@@ -210,7 +210,7 @@
     :select {:event/type :vibe/select :vibe a}
     :seek {:event/type :timeline/seek :beat a}
     :loop {:event/type :timeline/toggle-loop}
-    :pause {:event/type :timeline/pause}
+    :pause {:event/type :timeline/toggle-play}
     :option {:event/type :recording/set-option :key (first a) :value (second a)}
     :tap {:event/type :timing/tap-tempo}
     :undo {:event/type :edit/undo}

@@ -11,7 +11,6 @@
             [laser-show.animation.keyframes :as kf]
             [laser-show.output.jar-builder :as jar]
             [laser-show.routing.legacy-shows-test :as legacy]
-            [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
@@ -282,7 +281,7 @@
 
 (deftest test-obsolete-domains-removed
   (testing "Obsolete domains are not in registered domains"
-    (let [domains (state/get-registered-domains)]
+    (let [domains (domains/build-initial-state)]
       (is (not (contains? domains :cues)))
       (is (not (contains? domains :cue-lists)))
       (is (not (contains? domains :effect-registry))))))

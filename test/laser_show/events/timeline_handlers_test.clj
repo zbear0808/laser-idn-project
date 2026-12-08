@@ -345,8 +345,8 @@
 
 (deftest set-track-muted-test
   (let [s0 (show-state {:tracks [{:id :f :type :group :items [{:id :t1 :type :track}]}]})
-        muted (:state (run s0 {:event/type :timeline/set-track-muted :track-id :t1 :muted? true}))
-        unmuted (:state (run muted {:event/type :timeline/set-track-muted :track-id :t1 :muted? false}))]
+        muted (:state (run s0 {:event/type :timeline/apply-op :op {:op :set-track-muted :track-id :t1 :muted? true}}))
+        unmuted (:state (run muted {:event/type :timeline/apply-op :op {:op :set-track-muted :track-id :t1 :muted? false}}))]
     (is (true? (get-in (show-of muted) [:tracks 0 :items 0 :muted?])))
     (is (not (contains? (get-in (show-of unmuted) [:tracks 0 :items 0]) :muted?)))))
 
@@ -385,7 +385,6 @@
    {:event/type :timeline/quantize-selection}
    {:event/type :timeline/apply-quantize-settings}
    {:event/type :timeline/update-tracks :items [{:id :t2 :type :track}] :history/description "Reorder Items"}
-   {:event/type :timeline/set-track-muted :track-id :t1 :muted? true}
    {:event/type :timeline/add-track}
    {:event/type :timeline/add-folder}
    {:event/type :timeline/set-track-target :track-id :t1 :target :zone/a}
@@ -393,7 +392,6 @@
    {:event/type :timeline/add-preset-to-track :item-id :square :track-id :t1 :start 8.25}
    {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-id :c1 :index 1 :select-target? true}
    {:event/type :timeline/play :from 3.0}
-   {:event/type :timeline/pause}
    {:event/type :timeline/toggle-play}
    {:event/type :timeline/stop}
    {:event/type :timeline/seek :beat 6.0}
@@ -470,7 +468,7 @@
                (assoc-in [:ui :timeline-editor u :cursor-beat] 6.0))
         steps (reductions (fn [s ev] (:state (run s ev))) s0
                           [{:event/type :timeline/play}
-                           {:event/type :timeline/pause}
+                           {:event/type :timeline/toggle-play}
                            {:event/type :timeline/seek :beat 2.0}
                            {:event/type :timeline/stop}])
         [_ played paused sought stopped] steps]
@@ -483,14 +481,12 @@
 
 (deftest pause-freezes-position-test
   (let [s1 (:state (run (transport-state) {:event/type :timeline/play :from 2.0}))
-        s2 (:state (run s1 {:event/type :timeline/pause}))
+        s2 (:state (run s1 {:event/type :timeline/toggle-play}))
         s3 (:state (run s2 {:event/type :timeline/play}))]
     (is (true? (:paused? (timing-at s2))))
     (is (false? (:paused? (timing-at s3))) "play resumes")
     (is (= (:run (timing-at s1)) (:run (timing-at s3))) "the same run, so from where it paused")
     (is (nil? (:seek (timing-at s3))) "resuming without :from doesn't seek")
-    (is (nil? (timing-at (:state (run (transport-state) {:event/type :timeline/pause}))))
-        "pausing a stopped timeline does nothing")
     (testing "play with :from while paused resumes and seeks"
       (let [s4 (:state (run s2 {:event/type :timeline/play :from 7.0}))]
         (is (= [false 7.0] ((juxt :paused? (comp :beat :seek)) (timing-at s4))))))))
@@ -510,7 +506,7 @@
 
 (deftest seek-past-the-end-stops-at-the-end-test
   (let [after (fn [s & events] (reduce #(:state (run %1 %2)) s events))
-        paused (after (transport-state) {:event/type :timeline/play :from 4.0} {:event/type :timeline/pause})]
+        paused (after (transport-state) {:event/type :timeline/play :from 4.0} {:event/type :timeline/toggle-play})]
     (testing "a paused show seeked past its 16 beats is asked to 16, and stays paused"
       (let [s (after paused {:event/type :timeline/seek :beat 20.0})]
         (is (= 16.0 (get-in (timing-at s) [:seek :beat])))
@@ -554,7 +550,7 @@
 
 (deftest chasing-timeline-ignores-transport-test
   (let [s0 (assoc-in (transport-state) [:chains :shows u :timeline/chase] :mtc)]
-    (doseq [t [:timeline/play :timeline/toggle-play :timeline/pause :timeline/stop]]
+    (doseq [t [:timeline/play :timeline/toggle-play :timeline/stop]]
       (is (= s0 (:state (run s0 {:event/type t}))) (str t)))
     (testing ":set-chase"
       (let [run-op (fn [src] (:timeline/chase (show-of (:state (run (transport-state) {:event/type :timeline/apply-op

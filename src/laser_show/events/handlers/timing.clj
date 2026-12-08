@@ -130,10 +130,6 @@
       {:state (request state :shift {:offset offset})}
       {})))
 
-(defn- handle-timing-set-phase-offset-target
-  [{:keys [state offset]}]
-  {:state (request state :shift {:offset (double (or offset 0.0))})})
-
 (defn- handle-show-clock-cue-ended
   [{:keys [cell run position-ids state]}]
   (let [playback (:playback state)
@@ -279,10 +275,6 @@
       (h/show-notice state "Could not connect to Carabiner" :warning)
       {:state state})))
 
-(defn- handle-timing-link-enabled
-  [{:keys [state enabled?]}]
-  {:state (with-link-settings state (assoc (get-in state [:backend :link]) :link-enabled? enabled?))})
-
 (defn- handle-timing-set-global-trigger-mode
   [{:keys [fx/event state]}]
   (let [mode (or (:mode event) (:id event) :default)]
@@ -316,7 +308,6 @@
     :timing/toggle-link-sync (handle-timing-toggle-link-sync event)
     :timing/link-bpm-changed (handle-timing-link-bpm-changed event)
     :timing/align-to-link-beat (handle-timing-align-to-link-beat event)
-    :timing/set-phase-offset-target (handle-timing-set-phase-offset-target event)
     
     :timing/link-toggle (handle-timing-link-toggle event)
     :timing/link-set-sync-enabled (handle-timing-link-set-sync-enabled event)
@@ -328,7 +319,6 @@
     :timing/carabiner-auto-connect (handle-timing-carabiner-auto-connect event)
     :timing/carabiner-connect (handle-timing-carabiner-connect event)
     :timing/carabiner-connected (handle-timing-carabiner-connected event)
-    :timing/link-enabled (handle-timing-link-enabled event)
     
     :timing/set-global-trigger-mode (handle-timing-set-global-trigger-mode event)
     

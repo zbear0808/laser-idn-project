@@ -87,7 +87,7 @@
     (let [playing (rh-run (rh-world) {:event/type :timeline/play :show-id s1})]
       (is (= (intent playing) (intent (record playing))))
       (is (= :playing (get-in (record playing) [:recording :session :start :mode])))
-      (let [paused (rh-run playing {:event/type :timeline/pause :show-id s1})]
+      (let [paused (rh-run playing {:event/type :timeline/toggle-play :show-id s1})]
         (is (false? (:paused? (intent (record paused))))))))
   (testing "stopped, BLACKOUT on: it counts in and runs undrawn; Record never lights the output"
     (let [dark (rh-run (rh-world) {:event/type :vibe/press :role :blackout})

@@ -106,7 +106,7 @@
 (deftest test-cue-destinations-not-affected-by-preview-cells
   (testing "cue-destinations tracks every cue, whatever the preview's cells show"
     (doseq [target [nil :all :left :right :auto/center]]
-      (state/assoc-in-state! [:config :preview :grid-cells] [{:target target}])
+      (state/swap-state! assoc-in [:config :preview :grid-cells] [{:target target}])
       (is (= #{[5 0] [6 0]} (set (keys (:cue-destinations (frame-service/preview-data (two-cues))))))
           (str "with one cell on " target)))))
 
