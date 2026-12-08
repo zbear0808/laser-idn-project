@@ -41,6 +41,8 @@ Prior plans: tech-debt/06 (the streaming loop as `next-action`, plus a virtual-c
 - **Severity:** Med.
 
 ### F4. The status write-rate windows can't fail, and the dedupe they name has no test
+
+> **Verdict:** confirmed with corrections: the windows count only value changes, so they can never see the dedupe; the replacement test must write the status into app state between calls (verify-b.md)
 `output_lifecycle_test.clj:350-355` (`status-reports-engines-and-errors-test`, 1.51 s) and `:402-408` (`status-carries-each-lasers-load-test`, 1.42 s) · *Read*
 - **Problem:** each sleeps 1 s and asserts `<= 5` status writes. `publish-status!` runs on `scheduleWithFixedDelay` at 250 ms (`output_runtime.clj:314-316`), so a second never holds more than about 4 publishes. The bound holds even if the `(not= s current)` dedupe at `:305` is deleted. It would fail only if `STATUS_INTERVAL_MS` fell below about 200 ms or the ticker became fixed-rate with bursts. The second test's label says "a steady load writes nothing more", but it allows 5 writes. Meanwhile `publish-status!`'s dedupe is tested nowhere (`output_thumbnail_test.clj:305-318` calls it, but checks only "< 20 events").
 - **Action: delete both windows, and convert.** NEW `output-lifecycle-test/status-is-published-only-when-it-changes-test`: redefine `output-runtime/status` to return a fixed value and call `#'output-runtime/publish-status!` twice with a recording `:dispatch`. Expect one event. Change the value and call again: a second event. Deleting `:305`'s check fails this test.
@@ -172,6 +174,8 @@ These check threads, timing or OS behaviour, or are already pure-shelled:
 - **Severity:** Med.
 
 ### S2 (source). The engine's and runtime's timings are `^:const`, so tests can't shorten them
+
+> **Verdict:** confirmed with corrections: also `output_runtime.clj:378`, `STATUS_INTERVAL_MS` and the UI fixture at `projector_drivers_test.clj:560`; weigh dropping `^:const` + `with-redefs` over new `:or` fields (verify-b.md)
 `backend/streaming_engine.clj:54` (`REOPEN_MS`), `:59` (`CLOSE_MS`), `:579` (`STOP_JOIN_MS`); `backend/output_runtime.clj:38` (`STATUS_INTERVAL_MS`), `:40` (`STUCK_MS`) · *Read*
 - **Problem:** `^:const` values are inlined at compile time, so `with-redefs` can't touch them. Every retry, stuck or held-send test waits the production value. That is F13's table (about 22 s), plus the UI tests in § 4.
 - **Fix:** keep the constants as the defaults and the documented contract values (C-5 names `STUCK_MS` = 1000). Give each one a field set once where the data is made, not an `or` at the use site (AGENTS.md § Defaults):

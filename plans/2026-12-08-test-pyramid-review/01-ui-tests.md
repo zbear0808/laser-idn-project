@@ -20,6 +20,8 @@ Estimated saving if §3's quick wins and medium refactors land: about 65 s summe
 ## 2. Findings
 
 ### F1. The detail panel's resize drags 80 one-pixel robot steps (High)
+
+> **Verdict:** confirmed with corrections: `ui/fire-drag!` fits the handle (needs a probe run); bigger robot steps fail; ~48 s macOS is an upper bound (verify-a.md)
 - `test/laser_show/ui_test/timeline_editor_test.clj:532-535` (`drag-detail-up!`, `:steps px`). Used by `timeline-detail-height-survives-reopen` (`:537`; 6.68 s Linux, 7.19 s Windows, 21.06 s macOS) and `timeline-cell-switch-keeps-detail-height` (`:554`; 6.80 s, 7.32 s, 34.86 s). Both are `^:os-specific`.
 - **Problem.** `ui/drag-by!` runs `sync-fx!` after each `moveBy` (`testfx.clj:578-595`), so 80 px costs 80 FX round trips. The deleted docstring (git `70e049ef`) gave the reason: "in headless mode a bigger step jumps off the 5 px strip and the rest of the drag is lost". `ui/fire-drag!` (`testfx.clj:597-618`) exists for that case: it fires the events at the node itself, in 4 steps ("a small handle, such as a split pane's divider, needs this instead"), and `grid-test/split-position-is-remembered-test` already uses it.
 - **What the tests check.** The drag previews locally and commits on release, and the height survives a reopen and a cell switch. That is the gesture's wiring plus one preference value, and it needs no 80-step drag.
@@ -28,12 +30,16 @@ Estimated saving if §3's quick wins and medium refactors land: about 65 s summe
 - *Read*.
 
 ### F2. `intra-cell-motion-dispatches-nothing-test` fires 100 motions to check a `not=` (High)
+
+> **Verdict:** confirmed with corrections: 63 distinct offsets, all near the cell centre; shrinking the loop gets the ~3.5 s, `paint-event` adds little (verify-a.md)
 - `test/laser_show/ui_test/step_grid_test.clj:309-336` (4.72 s Linux, 5.14 s Windows). The loop is at `:320`.
 - **Problem.** Each `fire-grid!` fires one event and then `sync-fx!` (`:94-97`). The decision under test is `body-dragged!` (`src/laser_show/views/components/step_grid.clj:145-154`): `step-grid/cell-at` (pure), then `(not= at last-cell)`. Nine motions, one at each offset the loop's `mod` pattern produces, test it just as well. So would a unit test of an extracted `(paint-event capture at)` that returns the event or nil.
 - **Action:** shrink to wiring. Cut the loop to about 9 motions, and move the "same cell → nil, new cell → one paint with the press's gesture id" rule to a unit test of the extracted fn (see S5). Saves about 3.5 s Linux and 4 s Windows.
 - *Read*.
 
 ### F3. The show-lock refusal family tests one adapter about 30 times (High)
+
+> **Verdict:** confirmed with corrections: two of the 12 tests are handler refusals; `commit-field`'s put-back is a second, untested mechanism; several tests check more than the adapter; ~15–20 s, not ~25 (verify-a.md)
 - **Tests** (Linux s):
   - `zone_patterns_test.clj`: `:462` locked-pattern-controls… (5.13), `:555` locked-numeric-controls… (4.02), `:617` locked-keyframe-settings… (3.02)
   - `vibes_test.clj:507` locked-vibe-options-and-name… (4.18)

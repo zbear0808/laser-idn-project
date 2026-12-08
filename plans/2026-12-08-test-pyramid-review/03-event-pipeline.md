@@ -13,6 +13,8 @@
 ## 2. Findings
 
 ### F1. The scan tests run `discovery/scan` through the effect, a future and a promise, with the default 3 s timeout (High)
+
+> **Verdict:** confirmed: `:timeout-ms` reaches `discovery/scan`; same finding as 02 F6 and 04 F6, count it once (verify-b.md)
 - `test/laser_show/events/core_test.clj:998` `slow-discoverer-times-out-test`: **3.204 s**, the slowest test in scope. The other 7 scan tests (`:897-1044`) take 0.13 s together.
 - **Problem:** the helper `scan!` (`:879-895`) calls `((get events/effects :projectors/scan) …)`, waits on a promise for up to 10 s, and redefines `hello/discover-devices-with-services` and `discovery/interfaces`. The first assertion leaves `:timeout-ms` out, so it waits out `discovery/TIMEOUT_MS` (3000, `^:const`, `src/laser_show/output/discovery.clj:24`). Its stand-in sleeps `timeout-ms + 300`. The test exists to pin the warning text "no answer within 3 s". The same test's second case already shows that 200 ms works ("0.2 s").
 - **Why it matters:** this one test accounts for 11 % of the scope's CI time. Seven of the eight tests check `discovery/scan`'s merge, validation and warnings, which are output logic, not the event pipeline. Only `scan-sends-its-id-back-test` (`:1044`) checks the effect's own wiring (the `:scan-id`, and the scan-complete versus scan-failed event type at `src/laser_show/events/core.clj:406-415`).

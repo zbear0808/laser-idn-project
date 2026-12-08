@@ -35,6 +35,8 @@
 ### Findings
 
 **F1 · High · Handlers read the clock, random ids and the machine (02 P1–P3 open, and grown).** *Read*
+
+> **Verdict:** confirmed with corrections: counts right; the clock fallback matters only for direct handler calls; the debug toggles are untested, not restored; 5 walks + 1 property test (verify-c.md)
 - **Where:** the sites in § 2.0's first three rows.
 - **Why it matters:**
   - A handler called without `:time` reads the wall clock. So does the vibe engine (`vibes/engine.clj:416`, `(or (:input-time event) (h/current-time-ms event))`).
@@ -44,6 +46,8 @@
 - **Action:** carry out 02 P1–P3 as written. Re-count P1's and P2's sites on the current tree first, because `recording.clj` and `vibes.clj` are new callers.
 
 **F2 · High · `random-uuid` in the pure dirs has grown past 02 P4's list.** *Read*
+
+> **Verdict:** confirmed with corrections: all 13 sites real; also `recent_file.clj:79`; persistent.clj lines moved to :253 and :435 (verify-c.md)
 - **Where:** `timeline/recording.clj` (10 sites), `timeline/replay.clj:425`, `:477`, and `timeline/playback.clj:108`, beside the ones 02 lists.
 - **Why it matters:**
   - Recording's pure functions (`write-pass`, the capture plan at `:1751`) make ids inside the algorithm. So a test of a written pass can't compare the whole value, and replays can't be compared by `=`.
@@ -62,6 +66,8 @@
   - The `show-clock/tick!` callers are the services perspective's, under the same plan (§ 4).
 
 **F4 · Med · `app/load-rig` decides and acts, and has no unit test.** *Ran* (callgraph: callers are only `start!` and `start-test!`)
+
+> **Verdict:** confirmed with corrections: `rig-file/loaded-rig` would make a require cycle (history → rig-file); put it in `app.clj` or a namespace above both; ~0.8–1.2 s (verify-c.md)
 - **Where:** `app.clj:141-156`. It calls `rig-store/lock!` and `rig-store/read!`, reads `.lastModified`, then decides `:status` (`:locked` when another window holds the lock), `:read-only?` (not locked, or `:newer`), `:written-at`, `:recovered?`, and the group merge.
 - **Tests that reach it:**
   - `ui-test.rig-report-test/read-only-rig-shows-a-banner-test` (1.64 s): it starts the app twice and has a `Thread/sleep 800` (`rig_report_test.clj:114`).
@@ -99,6 +105,8 @@
 - **Saves** ~1 s.
 
 **F7 · Med · Some view callbacks dispatch instead of returning an event, and one of them hides a bug.** *Read*
+
+> **Verdict:** confirmed, worse than reported: "16", "," and "-1" give an empty filter (all MIDI but timecode dropped); "1, 16" drops 16 silently; reject out-of-range numbers (verify-c.md)
 - **Where:**
   - `views/components/midi_settings.clj:132-137`: `:on-action (fn [evt] … (events/dispatch! …))`.
   - `timeline_editor.clj:802-805` (`set-snap`) and `timeline/device_chain.clj:60-62`: both compare against a value captured at render (`(not= v (:value snap))`, `(not= on (boolean enabled?))`). That decision is stale-closure-shaped, and it belongs in the handler, which reads the current state.

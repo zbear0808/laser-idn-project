@@ -25,6 +25,8 @@ CI seconds are from `test-results/ci-times/combined-sorted.tsv` (run 48007269405
 
 ### F1 · `engine-status` decides and reads engine atoms, a Thread and the clock (High, *Read*)
 
+> **Verdict:** confirmed with corrections: ~9–10 s, not 12; keep busy-send/busy-then (only test of `report-error!` clearing `:busy?`) and an `:opening-since-ns` assertion (verify-b.md)
+
 - **Where:** `backend/output_runtime.clj:197-202` (`stuck?`), `:219-245` (`engine-status`), `:247-293` (`status`).
 - **Problem:** `engine-status [e errors id]` derefs `(:thread e)` and calls `se/get-stats`, `se/driver-status` and `se/busy?`, all atoms. It calls `.isAlive` and `.getState` on the thread. `stuck?` calls `se/running?` and `System/nanoTime`. It then picks one of seven statuses from those values.
 - **Why it matters:** every rule is reached only by a running engine.
@@ -65,6 +67,8 @@ CI seconds are from `test-results/ci-times/combined-sorted.tsv` (run 48007269405
 
 ### F2 · `poll-driver-status!` and `sanitize-status` run only under the status thread (Med, *Read*)
 
+> **Verdict:** confirmed; the 64-entry `MAX_STATUS_ENTRIES` cap is untested too (verify-b.md)
+
 - **Where:** `backend/streaming_engine.clj:629-647`; `output/driver.clj:381-417` (`plain-edn`, `sanitize-status`).
 - **Problem:** `sanitize-status` is public and pure, and its only caller is `poll-driver-status!` (callgraph, *Ran*). No test calls it. Its rules (200 characters, 64 entries, 4 levels, NaN, sets, symbol keys) are pinned only by `driver-status-is-sanitized-into-the-status-test` (2.51 s), through an engine, the status thread and a 3 × 250 ms sleep.
 - **The 2.26 s test:** `throwing-status-is-ignored-test` (`output_lifecycle_test.clj:1038`) checks `poll-driver-status!`'s catch: any Throwable, warned once per start, a non-map ignored. That fn is already callable without a thread. Build an engine with `create-driver-engine`, `reset!` its `:session` and `:running?`, and call it three times.
@@ -76,12 +80,16 @@ CI seconds are from `test-results/ci-times/combined-sorted.tsv` (run 48007269405
 
 ### F3 · `busy-message` is private and pure, tested only through 7 s of REOPEN waits (Med, *Read*)
 
+> **Verdict:** confirmed with corrections: 3 of 4 rows wait for a reopen; rows 3–4 as a table save ~2–2.5 s (verify-b.md)
+
 - **Where:** `backend/streaming_engine.clj:293-298`.
 - **Problem:** its four cases (a holder string, none, `42`, blank) cost a reopen cycle each in `busy-open-says-in-use-test` (F1 table).
 - **Action:** a unit test calls `#'se/busy-message` with each `ex-info`, as `load-rounds-only-finite-numbers-test` already calls `#'output-runtime/load-of` (`output_lifecycle_test.clj:413-418`). This is the S-sized half of F1's busy row, doable before F1.
 - **Severity:** Med.
 
 ### F4 · The streaming loop is one `while` that reads the clock where it decides (tech-debt/06 B1: still open; High, *Read*)
+
+> **Verdict:** confirmed with corrections: at most ~5.6 s, one wall-clock test stays; don't double-count draw-fps (verify-b.md)
 
 - **Where:** `backend/streaming_engine.clj:376-462` (`streaming-loop`; 06 cites `:509-637` at `70b87435`), `:330-343` (`await-ready!`), `:497-527` (`open-session!`).
 - **Problem:** as 06 § 1 says, `System/nanoTime` is read at 9 points in the loop, with parks between them, so the pacing rules can only be tested against the wall clock.
