@@ -353,14 +353,6 @@
           {:frames frames :steps {} :fs []}
           patterns))
 
-(defn apply-zone-stage
-  "frames after patterns, in order (run-stage; vibe Phase 8's
-   apply-zone-effects). With no pattern, the same map object."
-  [frames patterns ctx]
-  (if (empty? patterns)
-    frames
-    (:frames (run-stage frames patterns ctx))))
-
 (defn routing-ctx
   "What the stage reads of a tick's routing (routing.rig/routing), the rig
    alone (07 invariant 9): {:known? (a ref a lane may name: a zone, or any

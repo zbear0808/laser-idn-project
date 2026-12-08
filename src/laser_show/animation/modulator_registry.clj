@@ -113,26 +113,11 @@
   (when-let [modulator (get @!modulators id)]
     (:evaluator modulator)))
 
-(defn all-ui-modulators
-  "Get modulator maps for the modulator type dropdown, sorted by category and
-   name. Excludes the :internal category (e.g. :unified-keyframe-param), which
-   is only used to wrap keyframe params and isn't user-configurable."
-  []
-  (->> (vals @!modulators)
-       (remove #(= :internal (:category %)))
-       (sort-by (juxt :category :name))))
-
 (defn per-point?
   "Check if a modulator type requires per-point context.
    Returns false if modulator not found."
   [id]
   (boolean (:per-point? (get @!modulators id))))
-
-(defn retrigger?
-  "Check if a modulator type supports retriggering.
-   Returns false if modulator not found."
-  [id]
-  (boolean (:retrigger? (get @!modulators id))))
 
 (defn get-params
   "Get vector of parameter definitions for a modulator type.

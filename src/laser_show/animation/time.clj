@@ -15,11 +15,6 @@
   ^double [^double bpm]
   (/ 60000.0 bpm))
 
-(defn beats->ms
-  "Convert a number of beats to milliseconds at the given BPM."
-  ^double [^double beats ^double bpm]
-  (* beats (bpm->ms-per-beat bpm)))
-
 (defn ms->beats
   "Convert milliseconds to beats at the given BPM."
   ^double [^double ms ^double bpm]

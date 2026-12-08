@@ -124,19 +124,6 @@
   []
   (vals @!effect-registry))
 
-(defn- effect-in-category?
-  [effect category]
-  (let [effect-category (:category effect)]
-    (if (set? effect-category)
-      (contains? effect-category category)
-      (= effect-category category))))
-
-(defn list-effects-by-category
-  "List effects filtered by category.
-   Works with effects that have a single category keyword or a set of categories."
-  [category]
-  (filterv #(effect-in-category? % category) (list-effects)))
-
 (defn get-default-params
   "A registered effect's default-params, as cached when it was registered;
    nil for an id not registered."
@@ -166,10 +153,6 @@
   [item]
   (or (nil? (:type item))
       (= :effect (:type item))))
-
-(def effect-instance-enabled?
-  "Check if an effect instance is enabled."
-  chains/item-enabled?)
 
 (defn- extract-keyframe-param-keys
   [keyframe-mod]
@@ -324,7 +307,7 @@
    
    Returns: A transducer, or nil if effect is disabled or unknown."
   [effect-instance frame-ctx]
-  (when (effect-instance-enabled? effect-instance)
+  (when (chains/item-enabled? effect-instance)
     (let [effect-id (:effect-id effect-instance)]
       (when-let [effect-def (get-effect effect-id)]
         (try
@@ -364,22 +347,6 @@
 (defn- compose-pairs [pairs clamp-final?]
   (let [xf (apply comp (map second pairs))]
     (if clamp-final? (comp xf (map t/clamp-point-xy)) xf)))
-
-(defn compose-effect-transducers
-  "Compose transducers from a chain of effects.
-   
-   Supports nested groups - the chain is flattened before processing,
-   respecting enabled? flags at both effect and group level.
-   
-   Parameters:
-   - chain: Effect chain {:effects [...]} - may contain groups
-   - frame-ctx: {:point-count n :timing-ctx {...}} (see make-effect-transducer)
-   
-   Returns: A single transducer, including the final XY clamp for any
-   transform with deferred clamping. Empty chains pass through unchanged."
-  [chain frame-ctx]
-  (let [pairs (effect-transducers chain frame-ctx)]
-    (compose-pairs pairs (deferred-xy? pairs))))
 
 (defn- apply-pairs-one-by-one
   [frame pairs clamp-final?]
@@ -580,10 +547,6 @@
       :else
       (let [resolved (mod/resolve-param param-val (mod-context ctx time-ms bpm))]
         (constant-resolver resolved)))))
-
-(def resolve-param-fn
-  "Alias for make-param-resolver for compatibility with modulation architecture."
-  make-param-resolver)
 
 (defn zone-stage-effect?
   "Is effect-def (a registered effect) a zone-stage one: it moves frames

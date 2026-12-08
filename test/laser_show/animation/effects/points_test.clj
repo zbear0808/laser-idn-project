@@ -170,29 +170,33 @@
           "half a beat on, at its bottom, 30 fps")
       (is (= 2 @evaluations) "and once for the next frame"))))
 
+(defn- chain-budget-of
+  [items]
+  (:budget (points/chain-decimate items)))
+
 (deftest chain-budget-reads-the-params-test
-  (is (= 833 (points/chain-budget [(decimate)])) "the defaults: ⌊25,000 / 30⌋")
-  (is (= [1333 416] [(points/chain-budget [(decimate :kpps 40)]) (points/chain-budget [(decimate :fps 60)])]))
-  (is (= (count (decimated (lit-circle 3000) :kpps 30 :fps 45)) (points/chain-budget [(decimate :kpps 30 :fps 45)]))
+  (is (= 833 (chain-budget-of [(decimate)])) "the defaults: ⌊25,000 / 30⌋")
+  (is (= [1333 416] [(chain-budget-of [(decimate :kpps 40)]) (chain-budget-of [(decimate :fps 60)])]))
+  (is (= (count (decimated (lit-circle 3000) :kpps 30 :fps 45)) (chain-budget-of [(decimate :kpps 30 :fps 45)]))
       "the count it leaves a frame with points to lose")
-  (is (= 416 (points/chain-budget [(decimate) (scale 0.5) (decimate :fps 60)])) "several: the smallest")
-  (is (= [208 33] [(points/chain-budget [(decimate :fps 500)]) (points/chain-budget [(decimate :kpps 0)])])
+  (is (= 416 (chain-budget-of [(decimate) (scale 0.5) (decimate :fps 60)])) "several: the smallest")
+  (is (= [208 33] [(chain-budget-of [(decimate :fps 500)]) (chain-budget-of [(decimate :kpps 0)])])
       "clamped as the effect clamps them: 120 fps, 1 kpps")
   (doseq [bad [##NaN ##Inf ##-Inf "40" nil]]
-    (is (= 833 (points/chain-budget [(decimate :kpps bad)]) (points/chain-budget [(decimate :fps bad)]))
+    (is (= 833 (chain-budget-of [(decimate :kpps bad)]) (chain-budget-of [(decimate :fps bad)]))
         (str (pr-str bad) ": not a finite number, the default")))
   (testing "modulated: at its default"
-    (is (= 833 (points/chain-budget [(decimate :fps {:type :sine :min 30.0 :max 60.0 :period 1.0})])))
-    (is (= 1333 (points/chain-budget [(decimate :kpps 40 :fps {:type :sine :min 30.0 :max 60.0 :period 1.0})]))
+    (is (= 833 (chain-budget-of [(decimate :fps {:type :sine :min 30.0 :max 60.0 :period 1.0})])))
+    (is (= 1333 (chain-budget-of [(decimate :kpps 40 :fps {:type :sine :min 30.0 :max 60.0 :period 1.0})]))
         "only the modulated one")
-    (is (= 833 (points/chain-budget [(assoc (decimate :fps 60) :keyframe-modulator {:enabled? true :keyframes []})]))
+    (is (= 833 (chain-budget-of [(assoc (decimate :fps 60) :keyframe-modulator {:enabled? true :keyframes []})]))
         "under a keyframe modulator its params are the keyframes'"))
   (testing "only an enabled one counts, a group's too"
-    (is (nil? (points/chain-budget [(assoc (decimate) :enabled? false)])))
-    (is (= 416 (points/chain-budget [{:type :group :enabled? true :items [(decimate :fps 60)]}])))
-    (is (nil? (points/chain-budget [{:type :group :enabled? false :items [(decimate :fps 60)]}]))))
-  (is (nil? (points/chain-budget [(scale 0.5)])) "no Decimate: nil")
-  (is (nil? (points/chain-budget nil))))
+    (is (nil? (chain-budget-of [(assoc (decimate) :enabled? false)])))
+    (is (= 416 (chain-budget-of [{:type :group :enabled? true :items [(decimate :fps 60)]}])))
+    (is (nil? (chain-budget-of [{:type :group :enabled? false :items [(decimate :fps 60)]}]))))
+  (is (nil? (chain-budget-of [(scale 0.5)])) "no Decimate: nil")
+  (is (nil? (chain-budget-of nil))))
 
 (deftest chain-decimate-is-the-one-that-keeps-the-count-test
   (testing "Q-D-4 B: the cue warnings' advice reads the scan rate and target of the Decimate whose budget is the chain's"
@@ -205,7 +209,5 @@
     (is (= {:budget 1333 :kpps 40.0 :fps 30.0}
            (points/chain-decimate [(decimate :kpps 40 :fps {:type :sine :min 30.0 :max 60.0 :period 1.0})]))
         "a modulated one at its default")
-    (is (= (:budget (points/chain-decimate [(decimate :kpps 30 :fps 45)])) (points/chain-budget [(decimate :kpps 30 :fps 45)]))
-        "its budget is chain-budget's")
     (is (nil? (points/chain-decimate [(assoc (decimate) :enabled? false)])))
     (is (nil? (points/chain-decimate nil)))))
