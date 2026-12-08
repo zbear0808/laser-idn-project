@@ -38,7 +38,7 @@
     (loop [interrupted? (Thread/interrupted)]
       (let [left-ms (timing/nanos->ms (- deadline (System/nanoTime)))]
         (if (and (pos? left-ms) (.isAlive thread))
-          (recur (boolean (or (try (.join thread (long left-ms)) false
+          (recur (boolean (or (try (.join thread left-ms) false
                                    (catch InterruptedException _ true))
                               interrupted?)))
           (when interrupted?

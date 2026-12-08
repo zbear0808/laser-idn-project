@@ -93,7 +93,7 @@
   "The beat in the bar, 0-3, as the show clock last reported it
    (:show-clock/status)."
   [state]
-  (get-in state [:timing :beat-index] 0))
+  (get-in state [:timing :beat-index]))
 
 (defn playback [state]
   (:playback state))

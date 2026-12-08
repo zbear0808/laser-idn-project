@@ -9,6 +9,7 @@
    - Preview grid layout"
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.step-grid :as step-grid-handlers]))
 
@@ -98,8 +99,8 @@
 
 (defn- handle-ui-set-grid-split
   [{:keys [position state]}]
-  (if (number? position)
-    {:state (assoc-in state [:config :window :grid-split] (double position))}
+  (if-let [p (cue-timing/finite position)]
+    {:state (assoc-in state [:config :window :grid-split] p)}
     {}))
 
 (defn- parse-grid-layout

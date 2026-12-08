@@ -22,7 +22,8 @@
    an edit, a delete, undo, New, Open), the timeline middleware
    (events.handlers.timeline/wrap-normalize-timelines) finds every loaded
    deck's show again (rematch-decks)."
-  (:require [laser-show.djlink.decks :as decks]
+  (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.djlink.decks :as decks]
             [laser-show.events.helpers :as h]
             [laser-show.rekordbox.match :as match]))
 
@@ -129,9 +130,8 @@
 
 (defn- handle-set-latency
   [{:keys [state ms] :as event}]
-  (let [v (h/first-some ms (:fx/event event))
-        [lo hi] latency-range]
-    (if (number? v)
+  (let [[lo hi] latency-range]
+    (if-let [v (cue-timing/finite (h/first-some ms (:fx/event event)))]
       {:state (assoc-in state [:config :djlink :latency-ms] (int (Math/clamp (long v) (long lo) (long hi))))}
       {})))
 

@@ -455,7 +455,7 @@
   (future
     (dispatch
      (try
-       (let [{:keys [^File file replaced? descriptor]} (addons/install! file-path (or dir (addons/addons-dir)))]
+       (let [{:keys [^File file replaced? descriptor]} (addons/install! file-path dir)]
          {:event/type :addons/installed
           :file (.getAbsolutePath file)
           :replaced? replaced?
@@ -527,7 +527,7 @@
 (defn- effect-system-open-folder
   [{:keys [path on-failed]} dispatch]
   (future
-    (let [dir (io/file (or path (addons/addons-dir)))
+    (let [dir (io/file path)
           {:keys [desktop-open xdg-open os]} (merge folder-opener @!folder-opener)
           opened? (try
                     (Files/createDirectories (.toPath dir) (make-array FileAttribute 0))
