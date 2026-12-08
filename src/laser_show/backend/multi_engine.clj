@@ -78,7 +78,7 @@
   [projector-id projector-effects]
   (when (output-errors/failing?)
     (let [errors (output-errors/snapshot)
-          skipped (filterv #(contains? errors [:effect (or (:id %) (:effect-id %))])
+          skipped (filterv #(contains? errors (effects/effect-error-key %))
                            (chains/flatten-chain projector-effects))]
       (if (seq skipped)
         (output-errors/report! [:calibration projector-id]
