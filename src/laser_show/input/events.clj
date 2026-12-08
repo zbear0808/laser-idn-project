@@ -100,15 +100,6 @@
   [event]
   (= (:type event) :trigger-release))
 
-(defn matches?
-  "Returns true if event matches the given pattern.
-   Pattern is a map where each key-value pair must match the event.
-   Example: (matches? event {:type :note-on :channel 0})"
-  [event pattern]
-  (reduce-kv (fn [_ k v] (if (= (get event k) v) true (reduced false)))
-             true
-             pattern))
-
 (defn midi-to-normalized
   "Converts MIDI value (0-127) to normalized (0.0-1.0)."
   [midi-value]

@@ -896,7 +896,7 @@
                   (registered ended dispatch)
                   (is (nil? (router/learn-listener-id)))
                   (is (settles? #(empty? (learn/waiting)))))))))
-        (is (contains? (set (:global-handlers (router/list-handlers))) ::unrelated) "the other listeners stay"))
+        (is (contains? (:global-handlers @router/!router-state) ::unrelated) "the other listeners stay"))
       (finally
         (stop-learning!)))))
 

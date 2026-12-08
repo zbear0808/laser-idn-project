@@ -83,15 +83,6 @@
     (is (input-events/trigger-release? (input-events/trigger :keyboard :play :released)))
     (is (not (input-events/trigger-release? (input-events/trigger :keyboard :play :pressed))))))
 
-(deftest matches-test
-  (let [event (input-events/note-on :midi 0 60 1.0)]
-
-    (testing "Matches by multiple keys"
-      (is (input-events/matches? event {:type :note-on :source :midi :channel 0}))) 
-
-    (testing "Empty pattern matches everything"
-      (is (input-events/matches? event {})))))
-
 (deftest midi-to-normalized-test
   (testing "Converts MIDI values correctly"
     (is (= 0.0 (input-events/midi-to-normalized 0)))
