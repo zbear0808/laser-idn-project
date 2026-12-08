@@ -18,6 +18,7 @@
     :period 2.0
     :loop-mode :loop}"
   (:require
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.pulses :as pulses]
    [laser-show.animation.time :as time]
@@ -30,8 +31,8 @@
 
 (def default-config
   "A keyframe animation's settings when it is made, and what a saved one
-   missing any of them opens with (filled): the readers take them as
-   stored."
+   opens with for a setting it is missing or holds as a value no edit makes
+   (filled): the readers take them as stored."
   {:driver :time
    :period 4.0
    :time-unit :beats
@@ -39,17 +40,33 @@
    :edge-behavior :clamp
    :normalize? true})
 
+(def ^:private setting-valid?
+  {:driver #{:time :point-index :pos-x :pos-y :radial}
+   :period #(some? (cue-timing/positive %))
+   :time-unit #{:beats :seconds}
+   :loop-mode #{:loop :once}
+   :edge-behavior #{:clamp :wrap}
+   :normalize? boolean?})
+
+(defn- settings-filled
+  [km]
+  (if-let [bad (seq (remove #((setting-valid? %) (get km %)) (keys default-config)))]
+    (merge km (select-keys default-config bad))
+    km))
+
 (defn filled
   "x (chains, or any part of them) with every keyframe animation in it (an
-   effect's :keyframe-modulator) given each setting of default-config it
-   is missing: what a show, a rig file or a clip an older build saved opens
-   with. The same x (identical?) when none misses one."
+   effect's :keyframe-modulator) given default-config's value for each
+   setting it is missing or holds as a value no edit makes (a :period that
+   isn't a finite number above 0, a :driver the panel doesn't offer): what
+   a show, a rig file or a clip an older build saved opens with. The same x
+   (identical?) when none needs one."
   [x]
   (cond
     (map? x) (let [x (u/update-vals-same x filled)
                    km (:keyframe-modulator x)]
-               (if (and (map? km) (not-every? #(contains? km %) (keys default-config)))
-                 (assoc x :keyframe-modulator (merge default-config km))
+               (if (map? km)
+                 (u/update-same x :keyframe-modulator settings-filled)
                  x))
     (vector? x) (u/mapv-same filled x)
     :else x))

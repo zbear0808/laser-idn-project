@@ -70,7 +70,15 @@
                starter/apply-starter-cue-chains starter/apply-starter-vibes starter/apply-starter-effects
                (assoc-in [:timing :bpm] 120.0)
                (assoc-in [:chains :cue-chains [0 1]]
-                         {:items [(cue-chains/create-preset-instance :circle)]
+                         {:items [(cue-chains/create-preset-instance :circle)
+                                  (cue-chains/create-preset-instance
+                                   :circle {:effects [{:id #uuid "5a5a5a5a-0000-0000-0000-000000000001" :effect-id :translate
+                                                       :enabled? true :params {:x 0.0 :y 0.0}
+                                                       :keyframe-modulator {:enabled? true :driver :time :period 2.0
+                                                                            :time-unit :beats :loop-mode :loop
+                                                                            :edge-behavior :clamp :normalize? true
+                                                                            :keyframes [{:position 0.0 :params {:x 0.0}}
+                                                                                        {:position 1.0 :params {:x 0.5}}]}}]})]
                           :zone-patterns [(assoc (zone-patterns/preset-instance :random :cue) :id zone-pattern-id)]})
                (assoc-in [:chains :effect-chains [1 3]]
                          {:active? true :items [(assoc (zone-patterns/cycle-instance) :id map-cycle-id)]})
@@ -148,8 +156,9 @@
                      "[:automation false]" "[:blackout true]" "[:blackout false]" ":spans" ":timeline/offset"
                      ":zone-patterns :i :params :rate" ":zone-patterns :i :params :offset"
                      ":zone-patterns :i :params :width" ":zone-patterns :i :params :seed"
-                     ":effect-chains :cell :items :i :params :rate" ":effect-chains :cell :items :i :params :offset"])
-            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a zone pattern's and a Map cycle's numbers")
+                     ":effect-chains :cell :items :i :params :rate" ":effect-chains :cell :items :i :params :offset"
+                     ":keyframe-modulator :period"])
+            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a zone pattern's and a Map cycle's numbers, a keyframe animation's period")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
         (is (empty? (for [b bad-values

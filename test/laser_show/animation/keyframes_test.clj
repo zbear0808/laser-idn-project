@@ -41,6 +41,17 @@
     (is (= 80.0 (:x-scale (kf/eval-keyframe km (mod/make-context {:accumulated-beats 3.6 :bpm 120.0}))))
         "3.6 beats into 4 is past the last keyframe, which Clamp holds")))
 
+(deftest filled-replaces-settings-no-edit-makes-test
+  (let [km {:enabled? true :driver :time :period 2.0 :time-unit :seconds :loop-mode :once
+            :edge-behavior :wrap :normalize? false :keyframes []}]
+    (is (identical? km (:keyframe-modulator (kf/filled {:keyframe-modulator km}))) "valid settings stay")
+    (doseq [[k bad] [[:period ##NaN] [:period ##Inf] [:period 0] [:period -1.0] [:period "4"] [:period nil]
+                     [:driver :sideways] [:driver nil] [:time-unit :ms] [:loop-mode "loop"]
+                     [:edge-behavior nil] [:normalize? "yes"]]]
+      (is (= (assoc km k (get kf/default-config k))
+             (:keyframe-modulator (kf/filled {:keyframe-modulator (assoc km k bad)})))
+          (pr-str k bad)))))
+
 (deftest spatial-driver?-test
   (testing "time is not spatial"
     (is (false? (kf/spatial-driver? :time)))
