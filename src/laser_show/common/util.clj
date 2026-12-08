@@ -242,5 +242,11 @@
   [col row]
   (str (char (+ 65 (long (or row 0)))) (inc (long (or col 0)))))
 
+(defn cell-name
+  "What a grid cell is called: its name when it has one, else its
+   cell-label (\"A1\")."
+  [name col row]
+  (or (not-empty name) (cell-label col row)))
+
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)

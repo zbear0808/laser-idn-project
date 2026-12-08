@@ -155,7 +155,7 @@
 
 (defn- voice-name [entry cue]
   (let [[col row] (:cell entry)]
-    (str (or (:vibe-name entry) "Vibe") " · " (or (not-empty (:name cue)) (u/cell-label col row)))))
+    (str (or (:vibe-name entry) "Vibe") " · " (u/cell-name (:name cue) col row))))
 
 (defn voice-entry
   "What a voice-start entry says of voice v's {:cell :run :mode} in state:

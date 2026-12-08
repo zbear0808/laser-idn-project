@@ -443,9 +443,9 @@
 
 (defn fx-name
   "An FX item's name: \"<vibe> · <cell>\", the cell's name, else the grid's
-   (u/cell-label), and only the cell's without a vibe name."
+   (u/cell-name), and only the cell's without a vibe name."
   [vibe-name cell-name [col row]]
-  (let [n (or (not-empty cell-name) (u/cell-label col row))]
+  (let [n (u/cell-name cell-name col row)]
     (if (not-empty vibe-name) (str vibe-name " · " n) n)))
 
 (defn fx-items
