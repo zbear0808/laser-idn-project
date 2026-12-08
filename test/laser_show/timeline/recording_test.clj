@@ -9,6 +9,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]))
 
@@ -318,8 +319,6 @@
                 :offsets {:r0 37.25} :beat-offset 56.0 :samples {}}]
     {:world (-> w (assoc-in [:recording :session] sess) (assoc-in [:recording :log] log))
      :sess sess :log log :report report}))
-
-(defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
 
 (defn- timing [item] [(:type item) (:timeline/start item) (:timeline/duration item)])
 

@@ -121,7 +121,7 @@
    {:scheme :hour-per-track|:back-to-back|:none :gap-s 0 :fps 30}.
    Returns {:assignments {show-key tc-start-seconds}
             :refused [{:index :reason} …]}, refusals in row order."
-  [rows shows {:keys [scheme gap-s fps] :or {gap-s 0 fps tc/default-fps}}]
+  [rows shows {:keys [scheme gap-s fps]}]
   (if-not (#{:hour-per-track :back-to-back} scheme)
     {:assignments {} :refused []}
     (let [cands (candidates rows shows)
@@ -150,6 +150,6 @@
        (keep (fn [row]
                (when-let [s (get assignments (chosen-key row))]
                  (let [{:keys [title artist]} (:track row)]
-                   (str (format-start s fps) "  " (or title "Untitled")
+                   (str (format-start s fps) "  " (or title shows/untitled)
                         (when-not (str/blank? artist) (str " — " artist)))))))
        (str/join "\n")))

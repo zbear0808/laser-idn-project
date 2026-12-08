@@ -167,7 +167,7 @@
   [rows shows {:keys [scheme] :as timecode}]
   (if (= :djlink scheme)
     (assoc (follow-djlink rows shows) :assignments {})
-    (rtc/assign rows shows (or timecode {:scheme :none}))))
+    (rtc/assign rows shows timecode)))
 (defn apply-import
   "Apply the dialog's rows to shows ({show-key show}). Each row's :choice:
    - {:show-id k}  update that show (update-show); a show already chosen
