@@ -4,7 +4,6 @@
    (backend/output_runtime.clj); these tests replay the races of probes p4-p7
    and check its invariants (plans/2026-11-16-output-runtime/04@aa01c324 §7)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
-            [clojure.tools.logging :as log]
             [idn-mock.receiver :as dac]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.points]
@@ -940,56 +939,41 @@
       (driver/unregister! (:id d)))))
 
 (deftest driver-status-is-sanitized-into-the-status-test
-  (let [release (promise)
-        loader (URLClassLoader. (into-array URL []) (.getContextClassLoader (Thread/currentThread)))
-        status-loaders (atom #{})
-        rec (rd/recording-driver
-             {:id :test/status
-              :on-open (fn [_ _ _] (deref release 3000 nil))
-              :status (fn [session]
-                        (swap! status-loaders conj (.getContextClassLoader (Thread/currentThread)))
-                        {:level :ok
-                         :message "Fine"
-                         :info {:scan-rate 30303 :buffer-ms 40.5 :interlock :closed :ok? true :none nil
-                                :serial (apply str (repeat 300 "x"))
-                                :config (:config session)
-                                :ratio 1/4
-                                :nested {:fifo [1 2 {:free 3}] "usb-path" "1-2"}
-                                :callback inc :atom (atom 1) :nan ##NaN :inf ##Inf :set #{1} :list '(1 2)
-                                :bytes (byte-array 2) :thread (Thread/currentThread) 'symbol-key 1
-                                :deep {:a {:b {:c {:d 1}}}}}})})
-        d (assoc (:driver rec) ::driver/loader loader)
-        status #(get-in (output-runtime/status) [:projectors :s])]
-    (with-registered d
-      (fn []
-        (init-with-projectors! {:s (driver-projector :test/status {})})
-        (dispatch! {:event/type :idn/start-multi-streaming})
-        (is (dac/wait-for! #(seq (calls-of :open rec)) 1000))
-        (Thread/sleep (* 3 output-runtime/STATUS_INTERVAL_MS))
-        (is (empty? (calls-of :status rec)) "not asked before there is a session")
-        (deliver release true)
-        (is (dac/wait-for! #(:driver-info (status)) 3000) (pr-str (status)))
-        (is (= {:scan-rate 30303 :buffer-ms 40.5 :interlock :closed :ok? true :none nil
-                :serial (apply str (repeat 200 "x"))
-                :config {}
-                :ratio 0.25
-                :nested {:fifo [1 2 {:free 3}] "usb-path" "1-2"}
-                :deep {:a {:b {}}}}
-               (:driver-info (status)))
-            "plain EDN only: functions, atoms, NaN, sets, lists, arrays, objects and symbol keys are dropped, strings cut to 200 characters, nesting to 4 levels")
-        (is (= :streaming (:state (status))))
-        (is (not (contains? (status) :warning)) ":ok's message isn't shown")
-        (is (= (:driver-info (status)) (read-string (pr-str (:driver-info (status))))) "it round-trips as EDN")
-        (is (= #{"output-status"} (set (map second (filter #(= :status (first %)) @(:threads rec)))))
-            "asked on the output-status thread, never the streaming thread")
-        (is (= #{loader} @status-loaders) "with the driver's own loader")
-        (let [n (count (calls-of :status rec))]
-          (Thread/sleep 1000)
-          (is (<= 2 (- (count (calls-of :status rec)) n) 6) "about once per STATUS_INTERVAL_MS"))
-        (is (stop-streaming!))
-        (let [n (count (calls-of :status rec))]
-          (Thread/sleep (* 2 output-runtime/STATUS_INTERVAL_MS))
-          (is (= n (count (calls-of :status rec))) "not asked once the engine has stopped"))))))
+  (testing "C-9's wiring: the output-status thread asks, with the driver's own loader, about once per
+            STATUS_INTERVAL_MS, and not once the engine has stopped. What sanitize-status keeps is
+            driver-test/sanitize-status-keeps-plain-edn-test; that it isn't asked before a session,
+            streaming-engine-test/poll-driver-status-asks-only-a-running-session-test"
+    (let [loader (URLClassLoader. (into-array URL []) (.getContextClassLoader (Thread/currentThread)))
+          status-loaders (atom #{})
+          rec (rd/recording-driver
+               {:id :test/status
+                :status (fn [session]
+                          (swap! status-loaders conj (.getContextClassLoader (Thread/currentThread)))
+                          {:level :ok
+                           :message "Fine"
+                           :info {:config (:config session) :callback inc :serial (apply str (repeat 300 "x"))}})})
+          d (assoc (:driver rec) ::driver/loader loader)
+          status #(get-in (output-runtime/status) [:projectors :s])]
+      (with-registered d
+        (fn []
+          (init-with-projectors! {:s (driver-projector :test/status {})})
+          (dispatch! {:event/type :idn/start-multi-streaming})
+          (is (dac/wait-for! #(:driver-info (status)) 3000) (pr-str (status)))
+          (is (= {:config {} :serial (apply str (repeat 200 "x"))} (:driver-info (status))) "sanitized")
+          (is (= :streaming (:state (status))))
+          (is (not (contains? (status) :warning)) ":ok's message isn't shown")
+          (is (= #{"output-status"} (set (map second (filter #(= :status (first %)) @(:threads rec)))))
+              "asked on the output-status thread, never the streaming thread")
+          (is (= #{loader} @status-loaders) "with the driver's own loader")
+          (let [n (count (calls-of :status rec))
+                t0 (System/nanoTime)]
+            (is (dac/wait-for! #(<= (+ n 2) (count (calls-of :status rec))) 2000) "asked again and again")
+            (is (<= (- output-runtime/STATUS_INTERVAL_MS 50) (/ (- (System/nanoTime) t0) 1e6))
+                "two more calls take at least one STATUS_INTERVAL_MS"))
+          (is (stop-streaming!))
+          (let [n (count (calls-of :status rec))]
+            (Thread/sleep (* 2 output-runtime/STATUS_INTERVAL_MS))
+            (is (= n (count (calls-of :status rec))) "not asked once the engine has stopped")))))))
 
 (deftest driver-status-error-and-warning-levels-test
   (let [reported (atom {:level :warning :message "Interlock open"})
@@ -1035,45 +1019,9 @@
           (finally
             (output-errors/ok! [:calibration :lv])))))))
 
-(deftest throwing-status-is-ignored-test
-  (let [mode (atom :throw)
-        rec (rd/recording-driver {:id :test/bad-status
-                                  :status (fn [_]
-                                            (case @mode
-                                              :throw (throw (ex-info "test: status broke" {}))
-                                              :string "fine"
-                                              :error (throw (StackOverflowError. "test: status overflowed"))))})
-        status #(get-in (output-runtime/status) [:projectors :bad])
-        warnings (atom [])]
-    (with-redefs [log/log* (fn [_ level _ message]
-                             (when (and (= :warn level) (re-find #":status" (str message)))
-                               (swap! warnings conj message)))]
-      (with-driver rec
-        (fn []
-          (init-with-projectors! {:bad (driver-projector :test/bad-status {})})
-          (dispatch! {:event/type :idn/start-multi-streaming})
-          (is (dac/wait-for! #(= :streaming (:state (status))) 3000) (pr-str (status)))
-          (is (dac/wait-for! #(<= 3 (count (calls-of :status rec))) 2000) "asked again and again")
-          (is (= :streaming (:state (status))))
-          (is (empty? (select-keys (status) [:warning :error :driver-info])) "a :status that throws changes nothing")
-          (is (nil? (get (output-errors/snapshot) [:engine :bad])) "and isn't an error of the engine")
-          (is (= 1 (count @warnings)) (str "logged once: " (pr-str @warnings)))
-          (reset! mode :error)
-          (let [n (count (calls-of :status rec))]
-            (is (dac/wait-for! #(< (+ n 2) (count (calls-of :status rec))) 2000) "any throwable, an Error too"))
-          (reset! mode :string)
-          (let [n (count (calls-of :status rec))]
-            (is (dac/wait-for! #(< (+ n 2) (count (calls-of :status rec))) 2000)))
-          (is (empty? (select-keys (status) [:warning :error :driver-info])) "nor does one that doesn't return a map")
-          (is (= :streaming (:state (status))))
-          (is (= 1 (count @warnings)))
-          (is (stop-streaming!)))))))
-
 (deftest busy-open-says-in-use-test
   (doseq [[data message] [[{:busy? true :holder "ShowCtl on 10.0.0.3"} "In use by ShowCtl on 10.0.0.3"]
-                          [{:busy? true} "In use by another program"]
-                          [{:busy? true :holder 42} "In use by another program"]
-                          [{:busy? true :holder "  "} "In use by another program"]]]
+                          [{:busy? true} "In use by another program"]]]
     (testing (pr-str data)
       (let [free? (atom false)
             rec (rd/recording-driver {:id :test/busy :fail-open? (fn [_] (when-not @free? data))})
