@@ -252,7 +252,11 @@
                                   (fn [preview]
                                     (u/update-same preview :grid-cells #(if (vector? %) (u/mapv-same cell-z4 %) %))))))))
 
-(defn- keyframes-filled
+(defn keyframes-filled
+  "x (chains, or any part of them) with every keyframe animation in it (an
+   effect's :keyframe-modulator) given each setting of
+   keyframes/default-config it is missing. The same x (identical?) when none
+   misses one."
   [x]
   (cond
     (map? x) (let [x (u/update-vals-same x keyframes-filled)
@@ -264,10 +268,9 @@
     :else x))
 
 (defn keyframe-defaults
-  "state with every keyframe animation in its chains (an effect's
-   :keyframe-modulator, wherever the effect is) given each setting of
-   keyframes/default-config it is missing, as one is made with them all. The
-   same state (identical?) when none misses one."
+  "state with every keyframe animation in its chains (keyframes-filled),
+   as one is made with every setting. The same state (identical?) when none
+   misses one."
   [state]
   (u/update-same state :chains keyframes-filled))
 
