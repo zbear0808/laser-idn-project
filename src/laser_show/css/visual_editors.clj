@@ -16,7 +16,7 @@
 (def visual-editors
   "Visual editor styles for the application."
   (css/register ::visual-editors
-    (let [{:keys [bg-primary bg-surface bg-elevated bg-interactive bg-hover
+    (let [{:keys [bg-primary bg-elevated bg-interactive bg-hover
                   text-primary text-secondary text-muted
                   selection-bg]} theme/semantic-colors]
       

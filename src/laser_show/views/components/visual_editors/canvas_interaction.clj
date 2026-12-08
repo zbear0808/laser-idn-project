@@ -285,7 +285,6 @@
            initial-drag-state history-transaction? claimed-keys
            cursor focus-traversable? id style-class managed]
     :or {cursor "crosshair"
-         value nil
          history-transaction? true}}]
   {:fx/type fx/ext-on-instance-lifecycle
    :on-created (fn [^Canvas canvas]

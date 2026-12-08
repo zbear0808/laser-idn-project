@@ -408,7 +408,7 @@
 
 (defn- cards-height
   [n detail-line?]
-  (+ 72 6 (+ thumbnail-size 2) 14 (if detail-line? 14 0) (if (> n 6) 8 0)))
+  (+ 72 6 thumbnail-size 2 14 (if detail-line? 14 0) (if (> n 6) 8 0)))
 
 (defn- strip-height
   [rows n detail-line?]

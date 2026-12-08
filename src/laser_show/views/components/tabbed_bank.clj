@@ -21,9 +21,8 @@
     :on-tab-change {:event/type :my/tab-change}
     :items [{:id :item-1 :name \"Item 1\"} ...]
     :item-event-template {:event/type :my/item-click}
-    :item-id-key :id
-    :item-name-key :name
-    :empty-text \"No items\"}
+    :empty-text \"No items\"
+    :hgap 4 :vgap 4 :padding 8}
    ```"
   (:require [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.tabs :as tabs]
@@ -32,14 +31,11 @@
            [javafx.scene.input DragEvent MouseEvent TransferMode]))
 
 (defn- item-button
-  [{:keys [item item-name-key item-id-key event-template style-class drag-kind]}]
-  (let [name-key (or item-name-key :name)
-        id-key (or item-id-key :id)
-        item-id (get item id-key)
-        item-name (get item name-key "Unknown")]
+  [{:keys [item event-template drag-kind]}]
+  (let [item-id (:id item)]
     (cond-> {:fx/type :button
-             :text item-name
-             :style-class (or style-class "bank-item-btn")
+             :text (get item :name "Unknown")
+             :style-class "bank-item-btn"
              :on-action (merge event-template {:item-id item-id})}
       drag-kind
       (assoc :on-drag-detected (fn [^MouseEvent e]
@@ -68,36 +64,25 @@
    - :items - Direct vector of items to display (ignores tabs/categories)
    - :items-by-category - Map of category-id -> items vector
    
-   Item Configuration:
+   Items are maps with an :id and a :name.
    - :item-event-template - Event map base, will have :item-id merged
-   - :item-name-key - Key to get display name from item (default: :name)
-   - :item-id-key - Key to get item ID (default: :id)
-   - :button-style-class - CSS class for buttons (default: \"bank-item-btn\")
    - :drag-kind - :preset or :effect: buttons can also be dragged (see item-button)
    
    Layout:
-   - :empty-text - Text shown when category is empty (default: \"No items\")
-   - :hgap - Horizontal gap between buttons (default: 4)
-   - :vgap - Vertical gap between buttons (default: 4)
-   - :padding - Padding around flow pane (default: 8)
+   - :empty-text - Text shown when category is empty
+   - :hgap, :vgap - Gaps between buttons
+   - :padding - Padding around flow pane
    - :fill? - Grow with the parent instead of the fixed 80 px height
    - :hint, :hint-id - A line under the items (the effects grid's Zone tab
      says what order its patterns run in), and its node's id"
  [{:keys [tab-definitions active-tab on-tab-change
           items items-by-category
-          item-event-template item-name-key item-id-key button-style-class
-          drag-kind empty-text hgap vgap padding fill? hint hint-id]}]
+          item-event-template drag-kind empty-text hgap vgap padding fill? hint hint-id]}]
   (let [active (or active-tab (:id (first tab-definitions)))
         display-items (or items
                          (get items-by-category active)
                          [])
         h 80
-        hg (or hgap 4)
-        vg (or vgap 4)
-        pad (or padding 8)
-        empty-msg (or empty-text "No items")
-        name-key (or item-name-key :name)
-        id-key (or item-id-key :id)
         bg-color (::theme/bg-primary theme/theme)]
     {:fx/type :v-box
      :pref-height (if fill? -1.0 h)
@@ -114,22 +99,19 @@
                   :style-class "scroll-pane-base"
                  :style (str "-fx-background-color: " bg-color "; -fx-background: " bg-color ";")
                  :content {:fx/type :flow-pane
-                           :hgap hg
-                           :vgap vg
-                           :padding pad
+                           :hgap hgap
+                           :vgap vgap
+                           :padding padding
                            :style (str "-fx-background-color: " bg-color ";")
                            :children (if (seq display-items)
                                        (vec (for [item display-items]
                                               {:fx/type item-button
-                                               :fx/key (get item id-key)
+                                               :fx/key (:id item)
                                                :item item
-                                               :item-name-key name-key
-                                               :item-id-key id-key
                                                :event-template item-event-template
-                                               :style-class button-style-class
                                                :drag-kind drag-kind}))
                                        [{:fx/type :label
-                                         :text empty-msg
+                                         :text empty-text
                                          :style-class "text-muted"}])}}
                 (when hint
                   (cond-> {:fx/type :label

@@ -110,12 +110,10 @@
   (fx/sub-val context ex/project-dirty?))
 
 (defn can-undo?
-  "Check if undo is available."
   [context]
   (boolean (seq (fx/sub-val context get-in [:history :undo-stack]))))
 
 (defn can-redo?
-  "Check if redo is available."
   [context]
   (boolean (seq (fx/sub-val context get-in [:history :redo-stack]))))
 
@@ -154,7 +152,7 @@
    - :toggle - Override all cues to toggle mode
    - :retrigger - Override all cues to retrigger mode"
   [context]
-  (fx/sub-val context get-in [:config :cue :trigger-mode] :default))
+  (fx/sub-val context get-in [:config :cue :trigger-mode]))
 
 (defn document-id
   "The open show's identity ([:project :document-id]), which a control that
@@ -324,11 +322,6 @@
    :fps :text}. From the show clock's status, at most 10 times a second."
   [context]
   (select-keys (fx/sub-val context get-in [:backend :input :mtc]) [:state :fps :text]))
-
-(defn zone-groups-by-id
-  "Zone groups as {id -> group (with :id)}."
-  [context]
-  (into {} (map (fn [[id config]] [id (assoc config :id id)])) (fx/sub-val context :zone-groups)))
 
 (defn- active-cue? [state cell]
   (contains? (ex/active-cues state) cell))
@@ -513,14 +506,14 @@
    functions, as :registries/published last put them in [:backend
    :registries :effects]: at start and after a code reload."
   [context]
-  (fx/sub-val context get-in [:backend :registries :effects] {}))
+  (fx/sub-val context get-in [:backend :registries :effects]))
 
 (defn modulator-descriptors
   "{type descriptor} of every registered modulator type, without its
    evaluator, as :registries/published last put them in [:backend
    :registries :modulators]."
   [context]
-  (fx/sub-val context get-in [:backend :registries :modulators] {}))
+  (fx/sub-val context get-in [:backend :registries :modulators]))
 
 (defn effect-descriptor
   "effect-id's descriptor in effect-descriptors, nil for an id no effect
@@ -811,7 +804,7 @@
       reason {:text reason :refused? true}
       (nil? k) {:text "—"}
       (= :djlink scheme) {:text (if (some #{k} followers) "CDJ" "—")}
-      (contains? assignments k) {:text (tc/format-tc (tc/seconds->tc (get assignments k) (or fps 30)))}
+      (contains? assignments k) {:text (tc/format-tc (tc/seconds->tc (get assignments k) fps))}
       :else {:text "—"})))
 
 (defn rekordbox-import-rows
@@ -823,7 +816,7 @@
    or why the row is refused."
   [context]
   (let [{:keys [rows timecode]} (fx/sub-ctx context rekordbox-import)
-        library (or (fx/sub-val context get-in [:chains :shows]) {})
+        library (fx/sub-val context get-in [:chains :shows])
         preview (fx/sub-ctx context rekordbox-import-preview)
         prows (u/map-into :index (:rows preview))]
     (mapv (fn [{:keys [index track choice] :as row}]
@@ -861,14 +854,13 @@
   (:frame-stats (fx/sub-val context ex/streaming-data)))
 
 (defn preview-grid-layout
-  "Get the current grid layout [cols rows]."
+  "[cols rows]."
   [context]
   (get-in (fx/sub-val context :config) [:preview :grid-layout]))
 
 (defn preview-grid-cells
-  "Get the grid cell configurations."
   [context]
-  (get-in (fx/sub-val context :config) [:preview :grid-cells] []))
+  (get-in (fx/sub-val context :config) [:preview :grid-cells]))
 
 (defn preview-cell-config
   "A grid cell's config by index: {:target ref} (nil: the master view).
@@ -880,7 +872,7 @@
 (defn preview-show-labels?
   "Get whether to show zone labels on preview cells."
   [context]
-  (get-in (fx/sub-val context :config) [:preview :show-labels?] true))
+  (get-in (fx/sub-val context :config) [:preview :show-labels?]))
 
 (defn preview-zone-selector-open
   "Get the cell index whose zone selector popup is open, or nil if none."
@@ -934,19 +926,12 @@
   [context]
   (into #{} (comp (filter rig/enabled?) (keep rig/output-key)) (vals (fx/sub-val context :projectors))))
 
-(defn expanded-discovered-devices
-  "Get set of device addresses that are expanded in the discovery panel.
-   Used for showing/hiding service lists on multi-output devices.
-   Depends on: projector-ui domain"
-  [context]
-  (:expanded-devices (fx/sub-val context :projector-ui) #{}))
-
 (defn driver-descriptors
   "{driver-id descriptor} of every registered output driver
    (laser-show.output.driver/descriptors, written by :addons/loaded).
    Depends on: backend domain"
   [context]
-  (fx/sub-val context get-in [:backend :output :drivers] {}))
+  (fx/sub-val context get-in [:backend :output :drivers]))
 
 (defn driver-descriptor
   "The descriptor of output driver id, or nil when it isn't installed."
@@ -1070,7 +1055,7 @@
                                              (str n " (" id ")")
                                              (str id)))))
                :file file}))
-          (fx/sub-val context get-in [:backend :output :addons] []))))
+          (fx/sub-val context get-in [:backend :output :addons]))))
 
 (defn pending-install-rows
   "Settings → Add-ons: the jars Install add-on… copied in since startup,
@@ -1082,7 +1067,7 @@
             {:title (addon-title pending file-name)
              :state-text "Installed, loads at next start"
              :file file-name}))
-        (fx/sub-val context get-in [:backend :output :pending-installs] [])))
+        (fx/sub-val context get-in [:backend :output :pending-installs])))
 
 (defn calibrating-projector-id
   "Get the ID of the projector currently in calibration mode.
@@ -1095,7 +1080,7 @@
   "Get the current calibration test pattern brightness.
    Depends on: projector-ui domain"
   [context]
-  (fx/sub-val context get-in [:projector-ui :calibration-brightness] 0.1))
+  (fx/sub-val context get-in [:projector-ui :calibration-brightness]))
 
 (defn projector-effect-ui-state
   "Get the effect chain UI state for a specific projector.
@@ -1153,24 +1138,6 @@
   [context]
   (let [items (fx/sub-val context :virtual-projectors)]
     (mapv (fn [[id config]] (assoc config :id id)) items)))
-
-(defn projector-zone-groups
-  "Get the zone groups a projector belongs to.
-   Depends on: projectors domain (which IS the map of projector-id -> config)"
-  [context projector-id]
-  (get-in (fx/sub-val context :projectors)
-          [projector-id :zone-groups]
-          []))
-
-(defn zone-groups-list
-  "All (built in, laser-show.routing.rig) first, then the stored zone groups,
-   as a flat list.
-   Depends on: zone-groups domain"
-  [context]
-  (let [items (fx/sub-val context :zone-groups)]
-    (into [(assoc (rig/group-defs :all) :id :all)]
-          (keep (fn [[id config]] (when-not (rig/derived-ref? id) (assoc config :id id))))
-          items)))
 
 (defn zone-group
   "Get a single zone group by ID: a stored one, or All or an automatic
@@ -1256,18 +1223,13 @@
 (defn zone-labels
   "{zone \"text\"}: the zones' labels."
   [context]
-  (fx/sub-val context get-in [:zones :labels] {}))
+  (fx/sub-val context get-in [:zones :labels]))
 
 (defn names-ctx
   "What the Target texts read (routing.targets/names): the target groups
    and the zones' labels."
   [context]
   (targets/names (fx/sub-ctx context target-groups) (fx/sub-ctx context zone-labels)))
-
-(defn zone-map-state
-  "[:zone-map]: {:active :pending}, the map in use and a switch waiting."
-  [context]
-  (fx/sub-val context :zone-map))
 
 (defn zone-maps-list
   "Every map: the built-ins, then yours by name (routing.zone-maps/all-maps)."
@@ -1898,12 +1860,6 @@
   [context]
   (fx/sub-val context get-in [:backend :input :midi :connected-devices]))
 
-(defn midi-available-devices
-  "Get list of available MIDI device names.
-   Depends on: backend domain"
-  [context]
-  (fx/sub-val context get-in [:backend :input :midi :available-devices]))
-
 (defn midi-channel-filter
   "Get the current MIDI channel filter (nil = all channels).
    Depends on: backend domain"
@@ -1928,35 +1884,17 @@
   [context]
   (fx/sub-val context get-in [:backend :input :osc]))
 
-(defn osc-enabled?
-  "Check if OSC input is enabled.
-   Depends on: backend domain"
-  [context]
-  (fx/sub-val context get-in [:backend :input :osc :enabled?]))
-
-(defn osc-server-running?
-  "Check if the OSC server is running.
-   Depends on: backend domain"
-  [context]
-  (fx/sub-val context get-in [:backend :input :osc :server-running?]))
-
 (defn osc-port
   "Get the OSC server port.
    Depends on: backend domain"
   [context]
   (fx/sub-val context get-in [:backend :input :osc :port]))
 
-(defn osc-address-mappings
-  "Get the OSC address mappings.
-   Depends on: backend domain"
-  [context]
-  (fx/sub-val context get-in [:backend :input :osc :address-mappings]))
-
 (defn input-trigger-map
   "Get the global trigger mapping for generalized inputs.
    Depends on: config domain"
   [context]
-  (fx/sub-val context get-in [:config :input :trigger-map] {}))
+  (fx/sub-val context get-in [:config :input :trigger-map]))
 
 (defn trigger-editor-behavior
   "The behaviour the trigger editor shows for the cell target, :momentary
@@ -1997,25 +1935,12 @@
   (= {:type action-type :target [col row]} (fx/sub-ctx context input-learning-target)))
 
 (defn trigger-definitions
-  "Get configured internal trigger definitions."
   [context]
-  (fx/sub-val context get-in [:triggers :definitions] {}))
+  (fx/sub-val context get-in [:triggers :definitions]))
 
 (defn trigger-runtime
-  "Get transient internal trigger runtime state."
   [context]
   (fx/sub-val context :trigger-runtime))
-
-(defn active-trigger-count
-  "Get the number of currently active internal triggers."
-  [context]
-  (count (fx/sub-val context get-in [:trigger-runtime :active-triggers] {})))
-
-(defn link-connected?
-  "Check if Ableton Link is connected.
-   Depends on: backend domain"
-  [context]
-  (fx/sub-val context ex/link-connected?))
 
 (defn link-sync-enabled?
   "Check if Link BPM sync is enabled.
@@ -2338,7 +2263,7 @@
    its picker fills, vibes.library/slots)}."
   [context]
   {:vibe (fx/sub-ctx context vibe-edited-id)
-   :slot (fx/sub-val context get-in [:ui :vibes :slot] :hit)})
+   :slot (fx/sub-val context get-in [:ui :vibes :slot])})
 
 (defn vibe-editor
   "The vibe the Vibes tab edits, as the library has it, with :slot and
@@ -2705,7 +2630,7 @@
 (defn- show-title
   [context id]
   (let [title (fx/sub-val context get-in [:chains :shows id :name])]
-    (when-not (str/blank? title) title)))
+    (when (and (string? title) (not (str/blank? title))) title)))
 
 (defn show-list-rows
   "The Shows tab's list, [{:id :title}], one row per show in the library:
@@ -2726,14 +2651,14 @@
 (defn show-table-ui
   "The Shows tab header's values: {:query :scope :sort}."
   [context]
-  {:query (or (fx/sub-val context get-in [:ui :shows :query]) "")
-   :scope (or (fx/sub-val context get-in [:ui :shows :scope]) :all)
-   :sort (or (fx/sub-val context get-in [:ui :shows :sort]) {:column :title :dir :asc})})
+  {:query (fx/sub-val context get-in [:ui :shows :query])
+   :scope (fx/sub-val context get-in [:ui :shows :scope])
+   :sort (fx/sub-val context get-in [:ui :shows :sort])})
 
 (defn show-selection
   "The ids of the selected shows, as a set (some may be filtered out)."
   [context]
-  (or (fx/sub-val context get-in [:ui :shows :selected]) #{}))
+  (fx/sub-val context get-in [:ui :shows :selected]))
 
 (defn visible-show-rows
   "The rows the Shows table shows, filtered and in its order (timeline.shows
@@ -2877,7 +2802,7 @@
           global (fx/sub-ctx context bpm)
           artist (get-in show [:show/info :artist])]
       {:show-id id
-       :title (or (fx/sub-ctx context show-title id) "Untitled")
+       :title (shows/title show)
        :artist (when (and (string? artist) (not (str/blank? artist))) artist)
        :length (shows/length-beats show)
        :bpm (or locked global)
@@ -2928,7 +2853,7 @@
          (sort shows/key-order)
          (keep (fn [k]
                  (let [id (shows/key-show-id k)]
-                   (when (some? (fx/sub-ctx context show-cue id))
-                     {:show-id id :title (or (fx/sub-ctx context show-title id) "Untitled")}))))
+                   (when-let [show (fx/sub-ctx context show-cue id)]
+                     {:show-id id :title (shows/title show)}))))
          vec)
     []))

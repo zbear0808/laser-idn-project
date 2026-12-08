@@ -21,32 +21,25 @@
             [laser-show.views.components.vibe-rotation :as vibe-rotation]
             [laser-show.views.components.vibe-strip :as vibe-strip]
             [laser-show.views.components.zone-map-pads :as zone-map-pads]
-            [laser-show.views.components.pattern-pads :as pattern-pads])
+            [laser-show.views.components.pattern-pads :as pattern-pads]
+            [laser-show.views.components.text :as text])
   (:import [javafx.scene.control Labeled]))
 
 (defn- banner
   [{:keys [fx/context]}]
   (let [{:keys [banner]} (fx/sub-ctx context subs/vibe-header)]
-    {:fx/type :label
-     :id "vibe-banner"
-     :style-class "vibe-banner"
-     :max-width Double/MAX_VALUE
-     :wrap-text true
-     :text (or banner "")
-     :visible (some? banner)
-     :managed (some? banner)}))
+    (text/optional-label banner {:id "vibe-banner"
+                                 :style-class "vibe-banner"
+                                 :max-width Double/MAX_VALUE
+                                 :wrap-text true})))
 
 (defn- output-banner
   [{:keys [fx/context]}]
   (let [text (fx/sub-ctx context subs/vibe-output-banner)]
-    {:fx/type :label
-     :id "vibe-no-output"
-     :style-class "vibe-banner"
-     :max-width Double/MAX_VALUE
-     :wrap-text true
-     :text (or text "")
-     :visible (some? text)
-     :managed (some? text)}))
+    (text/optional-label text {:id "vibe-no-output"
+                               :style-class "vibe-banner"
+                               :max-width Double/MAX_VALUE
+                               :wrap-text true})))
 
 (defn- show-lock-controls
   [{:keys [fx/context]}]
@@ -54,12 +47,8 @@
     {:fx/type :h-box
      :spacing 12
      :alignment :center-right
-     :children [{:fx/type :label
-                 :id "vibe-lock-notice"
-                 :style-class "vibe-lock-notice"
-                 :text (or notice "")
-                 :visible (some? notice)
-                 :managed (some? notice)}
+     :children [(text/optional-label notice {:id "vibe-lock-notice"
+                                             :style-class "vibe-lock-notice"})
                 {:fx/type :toggle-button
                  :id "vibe-show-lock"
                  :text "SHOW LOCK"
@@ -207,12 +196,8 @@
                  :text (if (seq devices)
                          (str "MIDI: " (str/join ", " (sort devices)) " ✓")
                          "MIDI: none connected")}
-                {:fx/type :label
-                 :id "vibe-refused"
-                 :style-class ["vibe-status" "zone-pattern-warning" "zone-pattern-warning-warn"]
-                 :text (or refused "")
-                 :visible (some? refused)
-                 :managed (some? refused)}]}))
+                (text/optional-label refused {:id "vibe-refused"
+                                              :style-class ["vibe-status" "zone-pattern-warning" "zone-pattern-warning-warn"]})]}))
 
 (defn perform-tab
   "The Perform tab: the BLACKOUT and NO OUTPUT banners, header, vibe strip,

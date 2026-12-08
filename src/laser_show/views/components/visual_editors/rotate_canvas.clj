@@ -138,13 +138,12 @@
   "Circular dial canvas for rotation angle editing.
    
    Props:
-   - :width - Canvas width in pixels (default 280)
-   - :height - Canvas height in pixels (default 280)
+   - :width - Canvas width in pixels
+   - :height - Canvas height in pixels
    - :angle - Current angle in degrees (-360 to 360)
    - :on-angle-change - Event map to dispatch when angle changes
    - :on-reset - Event map to dispatch on right-click reset"
-  [{:keys [width height angle on-angle-change on-reset]
-    :or {width 280 height 280 angle 0.0}}]
+  [{:keys [width height angle on-angle-change on-reset]}]
 
   (let [cx (/ width 2.0)
         cy (/ height 2.0)
@@ -152,7 +151,7 @@
     (ci/interactive-canvas
      {:width  width
       :height height
-      :value (float (or angle 0.0))
+      :value (float angle)
       :cursor "crosshair"
 
       :render!
@@ -170,7 +169,7 @@
                        (:dragging? drag-info))))
 
       :on-press
-      (fn [mx my button angle _drag-info]
+      (fn [mx my button _angle _drag-info]
         (cond
           (= button MouseButton/SECONDARY)
           {:dispatch on-reset}

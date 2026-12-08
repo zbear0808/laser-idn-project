@@ -93,13 +93,12 @@
    Props:
    - :hue - Current hue in degrees (0 to 360)
    - :on-hue-change - Event map to dispatch when hue changes (nil = disabled/read-only)"
-  [{:keys [hue on-hue-change]
-    :or {hue 0.0}}]
+  [{:keys [hue on-hue-change]}]
 
   (ci/interactive-canvas
    {:width  hue-strip-width
     :height hue-strip-height
-    :value (or hue 0.0)
+    :value hue
     :cursor (if on-hue-change "crosshair" "default")
 
     :render!
@@ -107,7 +106,7 @@
       (draw-set-hue-gradient! canvas hue-strip-width hue-strip-height current-hue))
 
     :on-press
-    (fn [mx _my button value _drag-info]
+    (fn [mx _my button _value _drag-info]
       (when (and (= button MouseButton/PRIMARY) on-hue-change)
         (let [new-hue (mouse-to-hue mx)]
           {:drag-start true

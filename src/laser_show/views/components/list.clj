@@ -561,12 +561,7 @@
 (defn- list-sidebar
   [{:keys [fx/context items labels menus show-enable-toggle?
            header-label empty-text allow-groups? component-id
-           compact? scrollable?]
-    :or {header-label "LIST"
-         empty-text "No items"
-         allow-groups? true
-         compact? false
-         scrollable? true}}]
+           compact? scrollable?]}]
   (let [ui-state (fx/sub-ctx context subs/list-ui-state component-id)
         selection-count (count (:selected-ids ui-state))
         chain-depth (chains/nesting-depth items)
