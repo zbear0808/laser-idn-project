@@ -139,7 +139,6 @@
    :on-action {:event/type :timing/tap-tempo}})
 
 (defn beat-square
-  "Individual beat square in the indicator."
   [{:keys [index current-beat? downbeat?]}]
   {:fx/type :region
    :id (str "beat-square-" index)
@@ -191,7 +190,7 @@
                        (not link-enabled?) "Carabiner ready - Click to enable Link"
                        :else (format "%s (%s, %d peers)\nClick to %s BPM sync"
                                      (if sync-enabled? "Syncing BPM from Ableton Link" "Link enabled")
-                                     tempo (or link-peers 0) (if sync-enabled? "stop" "enable")))]
+                                     tempo link-peers (if sync-enabled? "stop" "enable")))]
     {:fx/type :button
      :id "link-sync-btn"
      :disable (and (not carabiner-connected?) (some? connecting))
@@ -243,14 +242,10 @@
   [{:keys [fx/context]}]
   (let [lows (fx/sub-ctx context subs/low-fps-projectors)
         text (load-warning/low-fps-text lows)]
-    {:fx/type :label
-     :id "low-fps-chip"
-     :text (or text "")
-     :style-class "low-fps-chip"
-     :tooltip {:fx/type :tooltip :text (load-warning/low-fps-tooltip lows)}
-     :visible (some? text)
-     :managed (some? text)
-     :on-mouse-clicked {:event/type :ui/reveal-projector :projector-id (:id (first lows))}}))
+    (text/optional-label text {:id "low-fps-chip"
+                               :style-class "low-fps-chip"
+                               :tooltip {:fx/type :tooltip :text (load-warning/low-fps-tooltip lows)}
+                               :on-mouse-clicked {:event/type :ui/reveal-projector :projector-id (:id (first lows))}})))
 
 (defn connection-status
   "Streaming status and the Stream/Stop button.
@@ -293,7 +288,6 @@
                                             :idn/start-multi-streaming)}}])}))
 
 (defn toolbar
-  "Main toolbar component."
   [{:keys [fx/context]}]
   {:fx/type :h-box
    :style-class "toolbar"

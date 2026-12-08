@@ -16,7 +16,8 @@
             [laser-show.subs :as subs]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.grid-cell :as grid-cell]
-            [laser-show.views.components.trigger-bank :as trigger-bank])
+            [laser-show.views.components.trigger-bank :as trigger-bank]
+            [laser-show.views.components.text :as text])
   (:import [javafx.scene Node]))
 
 (def ^:private roles
@@ -105,12 +106,8 @@
                :alignment :center
                :spacing 6
                :mouse-transparent true
-               :children [{:fx/type :label
-                           :id (str id "-badge")
-                           :text (or badge "")
-                           :visible (some? badge)
-                           :managed (some? badge)
-                           :style-class "vibe-pad-badge"}
+               :children [(text/optional-label badge {:id (str id "-badge")
+                                                      :style-class "vibe-pad-badge"})
                           {:fx/type :label
                            :id (str id "-audience")
                            :text "AUDIENCE"

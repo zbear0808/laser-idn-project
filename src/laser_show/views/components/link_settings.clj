@@ -115,7 +115,7 @@
                :value-factory {:fx/type :integer-spinner-value-factory
                                :min -500
                                :max 500
-                               :value (or latency-ms 0)
+                               :value latency-ms
                                :amount-to-step-by 5}
                :on-value-changed {:event/type :timing/link-set-latency}}
               {:fx/type :label
@@ -156,7 +156,7 @@
        :connecting connecting
        :link-enabled? link-enabled?
        :link-bpm link-bpm
-       :link-peers (or link-peers 0)}
+       :link-peers link-peers}
       
       {:fx/type :v-box
        :spacing 8
