@@ -799,7 +799,7 @@
                          pass (assoc :pass pass))]]
         (is (= (a1-in c) (a1-in (quantized c op))) (pr-str op))))))
 
-(deftest quantize-items-pass-test
+(deftest quantize-op-pass-test
   (let [item (fn [id type start len & kvs]
                (merge (cond-> {:id id :type type :track-id :t-hit :take-id :k1
                                :recorded {:session :rec-1 :pass 1}

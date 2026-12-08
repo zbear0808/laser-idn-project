@@ -5,8 +5,6 @@
   #_#_:unused-namespace {:level :off}
   :unresolved-namespace {:level :error}
   :unresolved-var {:level :error}
-  ;; Tests call this through the var: the chain-wise fallback.
-  :unused-private-var {:exclude #{laser-show.animation.effects/apply-effects-one-by-one}}
   ;; Two lanes' same-named private test helpers silently replaced each other
   ;; (c08ca5ab, 8ea4862f; agent practices 14).
   :redefined-var {:level :error}
@@ -103,10 +101,7 @@
     laser-show.views.harness harness
     laser-show.views.tabs.projectors projectors-tab
     laser-show.views.tabs.zones zones-tab}}
-  ;; The idn/ namespaces define each IDN spec table whole (chunk types,
-  ;; service modes, tags, service types), used or not.
-  :clojure-lsp/unused-public-var {:exclude-regex #{"laser-show\\.idn\\..*"}
-                                  :exclude-when-defined-by #{laser-show.state.core/defstate}}
+  :clojure-lsp/unused-public-var {:exclude-when-defined-by #{laser-show.state.core/defstate}}
   ;; Only the event pipeline writes app state (docs/CLJFX_STATE_MANAGEMENT.md),
   ;; and nothing waits on the FX thread. Exemptions are in :config-in-ns below.
   :discouraged-var

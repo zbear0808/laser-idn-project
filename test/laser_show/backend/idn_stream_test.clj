@@ -88,7 +88,7 @@
       (is (bit-test cfl 1) "Close flag (bit 1) should be set"))))
 
 (deftest service-config-tags-test
-  (testing "Default tags match ISP-DB25 compatibility (Section 3.4.10/3.4.11)"
+  (testing "Standard-config tags match ISP-DB25 compatibility (Section 3.4.10/3.4.11)"
     (is (= [0x4200 0x4010 0x4210 0x4010 0x527E 0x5214 0x51CC 0x4000] stream/tags-16bit-xy-8bit-color)))
 
   (testing "Tags are written correctly to packet"

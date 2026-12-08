@@ -37,3 +37,10 @@
     (is (nil? (dd/parse-drag-payload "#foo/bar {:id :x}" :bank-item bank-item?)))
     (is (nil? (dd/parse-drag-payload (dd/encode-drag-payload :bank-item (assoc preset-payload :pad (apply str (repeat 1100 "x"))))
                                      :bank-item bank-item?)))))
+
+(deftest cell-payload-takes-only-whole-coordinates-test
+  (let [cell-coords? @#'dd/cell-coords?
+        parse #(dd/parse-drag-payload (dd/encode-drag-payload :grid-cell %) :grid-cell cell-coords?)]
+    (is (= {:col 2 :row 3} (dissoc (parse {:col 2 :row 3}) :laser-show/drag)))
+    (doseq [bad [{:col -1 :row 0} {:col "0" :row 0} {:col 0} {:col 1.5 :row 0}]]
+      (is (nil? (parse bad)) (pr-str bad)))))
