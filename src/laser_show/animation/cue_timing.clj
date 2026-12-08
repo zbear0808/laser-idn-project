@@ -93,7 +93,10 @@
 
 (defn align-global-clock-phase
   "Set target phase offset on global clock so it smoothly glides to align
-   with the nearest integer beat boundary without visual snapping."
+   with the nearest integer beat boundary without visual snapping. The beat
+   is the clock's :effective-beats, or for a clock without them (a cue's
+   timing, align-cue-timing-phase) its accumulated beats plus its phase
+   offset."
   [global-clock]
   (with-aligned-target global-clock))
 
