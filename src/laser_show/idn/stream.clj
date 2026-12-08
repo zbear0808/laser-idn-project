@@ -16,44 +16,22 @@
   "The UDP port IDN-Hello and IDN-Stream use."
   7255)
 
-(def ^:const CONTENT_ID_CHANNEL_MSG_BASE
-  "Content identifier base for channel messages (0x8000-0xFFFF)"
-  0x8000)
-
 ;; IDN-Stream §2.1: chunk types
 (def ^:const CHUNK_TYPE_VOID 0x00)
-(def ^:const CHUNK_TYPE_WAVE_SAMPLES 0x01)
 (def ^:const CHUNK_TYPE_FRAME_SAMPLES 0x02)
 (def ^:const CHUNK_TYPE_FRAME_SAMPLES_FIRST 0x03)
-(def ^:const CHUNK_TYPE_OCTET_SEGMENT 0x10)
-(def ^:const CHUNK_TYPE_OCTET_STRING 0x11)
-(def ^:const CHUNK_TYPE_DIMMER_LEVELS 0x18)
-(def ^:const CHUNK_TYPE_AUDIO_WAVE 0x20)
 (def ^:const CHUNK_TYPE_FRAME_SAMPLES_SEQUEL 0xC0)
 
 ;; IDN-Stream §2.2: service modes
 (def ^:const SERVICE_MODE_VOID 0x00)
-(def ^:const SERVICE_MODE_GRAPHIC_CONTINUOUS 0x01)
 (def ^:const SERVICE_MODE_GRAPHIC_DISCRETE 0x02)
-(def ^:const SERVICE_MODE_EFFECTS_CONTINUOUS 0x03)
-(def ^:const SERVICE_MODE_EFFECTS_DISCRETE 0x04)
-(def ^:const SERVICE_MODE_DMX512_CONTINUOUS 0x05)
-(def ^:const SERVICE_MODE_DMX512_DISCRETE 0x06)
-(def ^:const SERVICE_MODE_AUDIO_CONTINUOUS 0x0C)
 
 ;; IDN-Stream §3.4: configuration tags
 (def ^:const TAG_VOID 0x0000)
-(def ^:const TAG_BREAK 0x1000)
 (def ^:const TAG_NOP 0x4000)
 (def ^:const TAG_PRECISION 0x4010)
-(def ^:const TAG_HINT_NO_SHUTTER 0x4100)
-(def ^:const TAG_HINT_WITH_SHUTTER 0x4101)
 (def ^:const TAG_X 0x4200)
 (def ^:const TAG_Y 0x4210)
-(def ^:const TAG_Z 0x4220)
-(def ^:const TAG_INTENSITY 0x5C10)
-(def ^:const TAG_BEAM_BRUSH 0x5C20)
-(def ^:const TAG_WAVELEN_PREFIX 0x5C00)
 
 ;; IDN-Stream §3.4.8: a colour tag is 0x5www, www the wavelength in nm in 10 bits
 (defn color-tag
@@ -66,15 +44,11 @@
 (def ^:const TAG_COLOR_RED (color-tag 638))
 (def ^:const TAG_COLOR_GREEN (color-tag 532))
 (def ^:const TAG_COLOR_BLUE (color-tag 460))
-(def ^:const TAG_COLOR_DEEP_BLUE (color-tag 445))
-(def ^:const TAG_COLOR_YELLOW (color-tag 577))
-(def ^:const TAG_COLOR_CYAN (color-tag 488))
 
 ;; IDN-Stream §2.2: channel configuration flags
 (def ^:const CFL_ROUTING 0x01)
 (def ^:const CFL_CLOSE 0x02)
 
-(def ^:const DEFAULT_CHANNEL_ID 0)
 ;; IDN-Stream §2.2: service ID 0 connects to the default service
 (def ^:const DEFAULT_SERVICE_ID 0)
 
@@ -114,8 +88,6 @@
    TAG_COLOR_RED TAG_PRECISION
    TAG_COLOR_GREEN TAG_PRECISION
    TAG_COLOR_BLUE TAG_PRECISION])
-
-(def default-graphic-tags tags-16bit-xy-8bit-color)
 
 (defn get-tags-for-config
   "Get appropriate tag configuration for output config."
@@ -177,13 +149,6 @@
     (+ channel-message-header-size
        frame-chunk-header-size
        (* bytes-per-pt point-count))))
-
-(defn max-points-for-size
-  "Calculate maximum points that fit in given packet size (without config)"
-  [max-size output-config]
-  (let [bytes-per-pt (output-config/bytes-per-sample output-config)]
-    (quot (- max-size channel-message-header-size frame-chunk-header-size)
-          bytes-per-pt)))
 
 (def ^:const MAX_PACKET_SIZE
   "Maximum IDN message size for buffer pre-allocation (spec limit 0xFF00)."
@@ -396,15 +361,6 @@
       (.get buf result 0 total-size)
       result)))
 
-(defn empty-frame-packet
-  "Create a packet for an empty frame (no points).
-   Per spec Section 6.2: empty sample array voids the frame buffer."
-  ([buf channel-id timestamp-us]
-   (empty-frame-packet buf channel-id timestamp-us output-config/default-config))
-  ([buf channel-id timestamp-us output-config]
-   (frame->packet buf (t/empty-frame) channel-id timestamp-us 0
-                  :output-config output-config)))
-
 (defn close-channel-packet
   "Create a packet to close a channel.
    Uses Void chunk type with Close flag set."
@@ -419,84 +375,6 @@
     (write-channel-config-header! buf 0 CFL_CLOSE 0 SERVICE_MODE_VOID)
 
     (.array buf)))
-
-(defn parse-channel-message-header
-  "Parse channel message header from byte array.
-   Returns map with header fields.
-   
-   CNL byte structure:
-   - Bit 7: Always 1 for channel messages
-   - Bit 6: CCLF: a configuration follows, except on a sequel fragment
-     (chunk type 0xC0-0xFF), which can't have one; there it marks the last
-     fragment, :last-fragment? (Section 2.1)
-   - Bits 5-0: Channel ID"
-  [^bytes packet]
-  (when (>= (alength packet) 8)
-    (let [buf (ByteBuffer/wrap packet)]
-      (.order buf ByteOrder/BIG_ENDIAN)
-      (let [total-size (bit-and (.getShort buf) 0xFFFF)
-            cnl-byte (bit-and (.get buf) 0xFF)
-            chunk-type (bit-and (.get buf) 0xFF)
-            timestamp (.getInt buf)
-            sequel? (>= chunk-type CHUNK_TYPE_FRAME_SAMPLES_SEQUEL)]
-        (cond-> {:total-size total-size
-                 :is-channel-msg? (bit-test cnl-byte 7)
-                 :has-config? (and (not sequel?) (bit-test cnl-byte 6))
-                 :channel-id (bit-and cnl-byte 0x3F)
-                 :chunk-type chunk-type
-                 :timestamp timestamp}
-          sequel? (assoc :last-fragment? (bit-test cnl-byte 6)))))))
-
-(defn parse-channel-config-header
-  "Parse channel configuration header from byte array at given offset.
-   Returns map with config fields."
-  [^bytes packet offset]
-  (when (>= (alength packet) (+ offset 4))
-    (let [buf (ByteBuffer/wrap packet)]
-      (.order buf ByteOrder/BIG_ENDIAN)
-      (.position buf (int offset))
-      {:scwc (bit-and (.get buf) 0xFF)
-       :flags (bit-and (.get buf) 0xFF)
-       :service-id (bit-and (.get buf) 0xFF)
-       :service-mode (bit-and (.get buf) 0xFF)})))
-
-(defn packet-info
-  "Get comprehensive information about a packet for debugging.
-   Returns map with all parsed header fields."
-  [^bytes packet]
-  (when (>= (alength packet) 8)
-    (let [msg-header (parse-channel-message-header packet)
-          config-offset 8
-          config-header (when (:has-config? msg-header)
-                          (parse-channel-config-header packet config-offset))]
-      (merge msg-header
-             {:packet-size (alength packet)}
-             (when config-header
-               {:config config-header})))))
-
-(defn validate-packet
-  "Validate that a packet has correct structure.
-   Returns map with :valid? boolean and optional :error string"
-  [^bytes packet]
-  (try
-    (when (< (alength packet) 8)
-      (throw (ex-info "Packet too small for channel message header"
-                      {:size (alength packet) :min-required 8})))
-
-    (let [info (packet-info packet)
-          expected-size (:total-size info)
-          actual-size (alength packet)]
-
-      (when (not= expected-size actual-size)
-        (throw (ex-info "Packet size mismatch"
-                        {:expected expected-size :actual actual-size})))
-
-      {:valid? true :info info})
-
-    (catch Exception e
-      {:valid? false
-       :error (.getMessage e)
-       :exception e})))
 
 (defn frame-duration-us
   "Calculate frame duration in microseconds for given FPS"

@@ -8,8 +8,6 @@
            [java.nio ByteBuffer ByteOrder]
            [java.nio.charset StandardCharsets]))
 
-(def ^:const LINK_TIMEOUT_MS 1000)
-
 (def ^:const CMD_PING_REQUEST 0x08)
 (def ^:const CMD_PING_RESPONSE 0x09)
 (def ^:const CMD_CLIENT_GROUP_REQUEST 0x0C)
@@ -389,12 +387,7 @@
         :services (vec (for [i (range service-count)]
                          (parse-service-map-entry data (+ relay-table-end (* i entry-size)) entry-size)))}))))
 
-(def ^:const SERVICE_TYPE_VOID 0x00)
-(def ^:const SERVICE_TYPE_UART 0x04)
-(def ^:const SERVICE_TYPE_DMX512 0x05)
-(def ^:const SERVICE_TYPE_MIDI 0x08)
 (def ^:const SERVICE_TYPE_LASER_OUTPUT 0x80)
-(def ^:const SERVICE_TYPE_AUDIO 0x84)
 (def ^:const SERVICE_TYPE_LASER_OUTPUT_PRE_REV002 0x01)
 
 (def service-type-names

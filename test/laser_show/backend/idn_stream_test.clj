@@ -1,9 +1,11 @@
 (ns laser-show.backend.idn-stream-test
   "Tests for IDN-Stream packet format compliance with ILDA spec (Revision 002, July 2025)"
   (:require [clojure.test :refer [deftest is testing]]
+            [idn-mock.wire :as wire]
             [laser-show.idn.stream :as stream]
             [laser-show.idn.output-config :as output-config]
-            [laser-show.animation.types :as t])
+            [laser-show.animation.types :as t]
+            [laser-show.test-support.idn-datagrams :as idn-datagrams])
   (:import [java.nio ByteBuffer ByteOrder]))
 
 (defn get-byte [^bytes arr idx]
@@ -24,7 +26,7 @@
 (deftest channel-message-header-test
   (testing "Empty frame packet has correct header structure"
     (let [buf (stream/create-packet-buffer)
-          packet (stream/empty-frame-packet buf 0 1000000)]
+          packet (stream/frame->packet buf (t/empty-frame) 0 1000000 0)]
       (is (>= (alength packet) 8) "Packet must be at least 8 bytes")
 
       (let [total-size (get-short packet 0)
@@ -87,7 +89,7 @@
 
 (deftest service-config-tags-test
   (testing "Default tags match ISP-DB25 compatibility (Section 3.4.10/3.4.11)"
-    (is (= [0x4200 0x4010 0x4210 0x4010 0x527E 0x5214 0x51CC 0x4000] stream/default-graphic-tags)))
+    (is (= [0x4200 0x4010 0x4210 0x4010 0x527E 0x5214 0x51CC 0x4000] stream/tags-16bit-xy-8bit-color)))
 
   (testing "Tags are written correctly to packet"
     (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
@@ -219,49 +221,26 @@
       (is (= 0 (get-short packet 22))))))
 
 (deftest packet-validation-test
-  (testing "Valid packet passes validation"
-    (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
+  (testing "A configured frame and one without keep every rule a DAC reads them by"
+    (let [frame (t/make-frame [(t/make-point 0 0 0 0 0) (t/make-point 0 0 1.0 1.0 1.0)])
           buf (stream/create-packet-buffer)
-          packet (stream/frame->packet buf frame 0 1000 33333)
-          result (stream/validate-packet packet)]
-      (is (:valid? result) "Packet should be valid")))
+          configured (stream/frame->packet-with-config buf frame 0 1000 33333)
+          plain (stream/frame->packet buf frame 0 2000 33333)]
+      (is (= [] (wire/check (idn-datagrams/datagrams [configured plain]))))))
 
-  (testing "Packet info extraction"
+  (testing "A DAC reads the headers as written"
     (let [frame (t/make-frame [(t/make-point 0 0 1.0 1.0 1.0)])
           buf (stream/create-packet-buffer)
           packet (stream/frame->packet-with-config buf frame 3 5000000 33333)
-          info (stream/packet-info packet)]
-      (is (= 3 (:channel-id info)))
-      (is (= 5000000 (:timestamp info)))
-      (is (= 0x02 (:chunk-type info)))
-      (is (:has-config? info)))))
+          [msg] (wire/decode-all (idn-datagrams/datagrams [packet]))]
+      (is (= {:channel-id 3 :timestamp 5000000 :chunk-type 0x02 :has-config? true}
+             (select-keys msg [:channel-id :timestamp :chunk-type :has-config?]))))))
 
 (deftest close-channel-packet-test
-  (testing "Close channel packet has correct structure"
-    (let [packet (stream/close-channel-packet 5 1000000)
-          info (stream/packet-info packet)]
-      (is (= 5 (:channel-id info)))
-      (is (= 0x00 (:chunk-type info)) "Chunk type should be VOID")
-      (is (:has-config? info) "Should have config header")
-
-      (let [cfl (get-byte packet 9)]
-        (is (bit-test cfl 1) "Close flag should be set")))))
-
-(deftest parse-sequel-header-test
-  (testing "a sequel's CCLF bit says it is the last fragment, and no configuration is read from it"
-    (let [sequel (fn [cnl] (byte-array (map unchecked-byte [0x00 0x14 cnl 0xC0 0x00 0x00 0x10 0x01
-                                                             0x03 0x01 0x01 0x02 0x40 0x40 0xFF 0x00
-                                                             0x00 0x00 0x7F 0x7F])))]
-      (is (= {:has-config? false :last-fragment? true :chunk-type 0xC0 :timestamp 4097}
-             (select-keys (stream/packet-info (sequel 0xC0)) [:has-config? :last-fragment? :chunk-type :timestamp :config])))
-      (is (= {:has-config? false :last-fragment? false}
-             (select-keys (stream/packet-info (sequel 0x80)) [:has-config? :last-fragment? :config])))))
-  (testing "a whole chunk's CCLF bit still says a configuration follows"
-    (let [whole (stream/frame->packet-with-config (stream/create-packet-buffer)
-                                                  [(t/make-point 0 0 0 0 0) (t/make-point 0.5 0 1 1 1)]
-                                                  0 1000 33333)]
-      (is (= {:has-config? true :config {:scwc 5 :flags 0x01 :service-id 0 :service-mode 0x02}}
-             (select-keys (stream/packet-info whole) [:has-config? :last-fragment? :config]))))))
+  (testing "Close channel packet: a void chunk with a configuration whose Close flag is set"
+    (let [[msg] (wire/decode-all (idn-datagrams/datagrams [(stream/close-channel-packet 5 1000000)]))]
+      (is (= {:channel-id 5 :chunk-type 0x00 :has-config? true :close? true}
+             (select-keys msg [:channel-id :chunk-type :has-config? :close?]))))))
 
 (deftest timestamp-wrapping-test
   (testing "Normal timestamp values work correctly"
@@ -322,6 +301,9 @@
       (is (= (unchecked-int (bit-and overflow-timestamp 0xFFFFFFFF)) read-timestamp)
           "Close packet should handle large timestamps correctly"))))
 
+(defn- size-problems [packet]
+  (filterv (comp #{:message-size} :rule) (wire/check (idn-datagrams/datagrams [packet]))))
+
 (defn- n-points [n]
   (vec (repeat n (t/make-point 0.25 -0.25 1.0 0.5 0.0))))
 
@@ -333,15 +315,14 @@
           expected (+ 12 (* 10 4000))]
       (is (= expected (alength packet)))
       (is (= expected (bit-and (get-short packet 0) 0xFFFF)))
-      (is (= expected (:total-size (stream/packet-info packet))))
-      (is (:valid? (stream/validate-packet packet)))))
+      (is (= [] (size-problems packet)))))
 
   (testing "Message with config over 32,767 bytes encodes"
     (let [buf (stream/create-packet-buffer)
           packet (stream/frame->packet-with-config buf (n-points 5000) 0 1000 16666
                                                    :output-config output-config/standard-config)]
       (is (> (alength packet) 32767))
-      (is (:valid? (stream/validate-packet packet)))))
+      (is (= [] (size-problems packet)))))
 
   (testing "Frames above the 0xFF00 limit are truncated to fit, never exceeding it"
     (doseq [cfg [output-config/default-config output-config/standard-config
@@ -364,7 +345,7 @@
                                                               (stream/get-tags-for-config cfg)))
                                                    cfg)
                                                   12))))
-        (is (:valid? (stream/validate-packet packet))))))
+        (is (= [] (size-problems packet))))))
 
   (testing "Packet buffer holds a maximum-size message"
     (is (= 0xFF00 (.capacity (stream/create-packet-buffer))))))

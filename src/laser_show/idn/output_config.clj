@@ -91,23 +91,6 @@
       (long (* clamped 65535))
       (long (* clamped 255)))))
 
-(defn point->output-values
-  "Convert a normalized LaserPoint vector to output values based on config.
-   
-   Returns a map with:
-   - :x - X coordinate in output format
-   - :y - Y coordinate in output format
-   - :r - Red in output format
-   - :g - Green in output format
-   - :b - Blue in output format
-   Each a Long (the conversions give primitive longs)."
-  [point {:keys [color-bit-depth xy-bit-depth]}]
-  {:x (normalized->output-xy (point t/X) xy-bit-depth)
-   :y (normalized->output-xy (point t/Y) xy-bit-depth)
-   :r (normalized->output-color (point t/R) color-bit-depth)
-   :g (normalized->output-color (point t/G) color-bit-depth)
-   :b (normalized->output-color (point t/B) color-bit-depth)})
-
 (defn config-name
   "Get a human-readable name for the configuration."
   [{:keys [color-bit-depth xy-bit-depth]}]
