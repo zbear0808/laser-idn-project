@@ -1,6 +1,6 @@
 # Repo deslop: the deslop skill's pass over the whole tree
 
-**Status:** Proposed (2026-12-07)   **Last verified against:** 1ce078bf (origin/master 39169412)
+**Status:** In progress (decisions answered 2026-12-07, all ★; phase 1 started)   **Last verified against:** c3a1394f (origin/master 39169412)
 **Depends on:** alias-drift/sweep (D1)   **Supersedes:** survey-followups Q2 (if D1 ★)   **Related findings:** this folder's 01–06 (the survey); tech-debt/01 D3, 02 P1, 03 P3, 05 P1, 06 P3, 07, 09 (items they own stay there, § 9)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/` or `.clj-kondo/`.
@@ -12,7 +12,9 @@ Paths are under `src/laser_show/` unless they start with `test/`, `plans/` or `.
 - **Size.** About **700 slop sites** in 175k lines: views 225, animation and routing 181, events/state/input 115, timeline/vibes 103, output 48, tests 34. Most are `or` defaults whose value already has a home: a domain default, a constructor, or the registry's merge. **13 bugs**, 5 of which a user can reach. **9 safety-stage items**, 7 of which the plan puts to you.
 - **The shape.** Phase 1 has one owner. It fixes the bugs, each with a failing test first, and gives every default and shared helper the tree needs its one home. Phase 2 has six lanes, one per area. Each deletes its area's copies of those defaults and the rest of its area's slop, and touches only its own files. Phase 3 is the safety commit, if D8 says yes.
 - **Timing.** `scripts/lanes` shows no unmerged branch but this one (2026-12-07). That is the window `alias-drift` and survey-followups Q2 were waiting for (D1).
-- **Next is** your answers in § 11, then phase 1 on `repo-deslop/homes`.
+- **Answered 2026-12-07: all ★** (§ 11). Reassessed the same day after pulling master: origin/master hadn't moved from `39169412`, the commit the survey read, so every citation holds.
+- **Order, as reassessed.** alias-drift's sweep script is idempotent: a branch that merges master after the sweep runs it again. So phase 1 runs **alongside** the alias sweep instead of after it: `alias-drift/sweep` lands first, then `repo-deslop/homes` merges master, reruns `scripts/alias_sweep.clj`, lints, and lands. The six phase-2 lanes fork from master only after both have landed, so they start on swept, homed code.
+- **Next is** phase 1 on `repo-deslop/homes` (worktree `../laser-idn-worktrees/repo-deslop-homes`) and the alias sweep on `alias-drift/sweep` (`../laser-idn-worktrees/alias-drift-sweep`), both running.
 
 ## 1. Current behaviour (file:line)
 
@@ -200,7 +202,7 @@ The integrator, once on the merged tree: CI on the branch (unit, UI, dev mode); 
 
 | Lane | Branch | Owns (files, interfaces) | Focused tests | Merges after |
 |---|---|---|---|---|
-| homes | `repo-deslop/homes` | `state/domains.clj`, `state/migration.clj`, the NEW defs and helpers of § 4, and their cross-area call sites | § 8 phase 1 | alias-drift/sweep (D1) |
+| homes | `repo-deslop/homes` | `state/domains.clj`, `state/migration.clj`, the NEW defs and helpers of § 4, and their cross-area call sites | § 8 phase 1 | runs alongside alias-drift/sweep; merges master after the sweep lands and reruns its script; lands on master before any lane starts |
 | views | `repo-deslop/views` | `views/` except `visual_editors/timeline*`, `css/`, `subs.clj` | `01-views.md` § 5 | homes |
 | anim | `repo-deslop/anim` | `animation/` (not `safety.clj`, not `test_pattern.clj`'s brightness), `routing/` | `02-…` § 5 | homes |
 | events | `repo-deslop/events` | `events/` (not `safety_guard.clj`), `state/` but domains and migration, `input/`, `common/`, `profiling/`, `app.clj`, `dev/` | `03-…` § 5 | homes |
@@ -253,3 +255,5 @@ Each lane edits the tests of its own namespaces. Lane tests edits only the helpe
   - Blocks phase 1.
 
 Reply all ★, or name the ids you'd change.
+
+**Answered 2026-12-07 by the owner: all ★.**
