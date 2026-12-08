@@ -177,24 +177,27 @@
                  (= drag-type (:drag-type entry)))
         entry))))
 
+(defn payload-of
+  "The payload of `drag-type` a board's content under the type's format
+   gives when it passes `valid?`, else nil. A string is the payload, parsed
+   (nil when malformed or invalid), and any other value is none. Only
+   hidden content (nil), as a platform may hide it before the drop, reads
+   origin-entry: the drag the event's gesture source started, while it is
+   still its scene's active drag (start-drag!), or nil."
+  [content origin-entry drag-type valid?]
+  (cond
+    (string? content) (parse-drag-payload content drag-type valid?)
+    (some? content) nil
+    :else (some-> origin-entry :encoded (parse-drag-payload drag-type valid?))))
+
 (defn read-payload
   "The payload of `drag-type` the drag event `e` carries when it passes
-   `valid?`, else nil; read it while handling the event. A string under the
-   type's format is the payload, parsed (nil when malformed or invalid), and
-   any other value is none. Only when the format is there with its content
-   hidden (nil), as a platform may hide it before the drop, does the event's
-   gesture source supply it: the drag that node started, while it is still
-   its scene's active drag (start-drag!)."
+   `valid?`, else nil (payload-of); read it while handling the event."
   [^DragEvent e drag-type valid?]
   (let [db (.getDragboard e)]
     (when (has-payload? db drag-type)
       (let [content (.getContent db (data-format drag-type))]
-        (cond
-          (string? content) (parse-drag-payload content drag-type valid?)
-          (some? content) nil
-          :else (some-> (origin-drag (.getGestureSource e) drag-type)
-                        :encoded
-                        (parse-drag-payload drag-type valid?)))))))
+        (payload-of content (when (nil? content) (origin-drag (.getGestureSource e) drag-type)) drag-type valid?)))))
 
 (defn make-drag-detected-handler
   "Create a drag-detected handler function.
