@@ -8,6 +8,7 @@
   (:require [clojure.edn]
             [clojure.walk]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.output.jar-builder :as jar]
             [laser-show.routing.legacy-shows-test :as legacy]
             [laser-show.state.core :as state]
@@ -819,9 +820,10 @@
    :cell [{:id #uuid "00000000-0000-0000-0000-0000000000b2" :type :group :enabled? false
            :items [{:id #uuid "00000000-0000-0000-0000-0000000000b3" :effect-id :zone-pattern :enabled? true
                     :params {:from pin}
-                    :keyframe-modulator {:enabled? false
-                                         :keyframes [{:position 0.0 :params {:zones [pin]}}
-                                                     {:position 1.0 :params {:steps [[pin] []]}}]}}]}]})
+                    :keyframe-modulator (assoc kf/default-config
+                                               :enabled? false
+                                               :keyframes [{:position 0.0 :params {:zones [pin]}}
+                                                           {:position 1.0 :params {:steps [[pin] []]}}])}]}]})
 
 (defn- with-pinned-patterns [state pin]
   (let [{:keys [cue cell]} (pinned-patterns pin)]

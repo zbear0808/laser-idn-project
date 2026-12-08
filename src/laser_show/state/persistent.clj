@@ -312,8 +312,8 @@
    first (checked-project-files): contents that aren't a show throw, and
    replace nothing.
    An old show is converted (state.migration: Z2's rows, its groups judged by
-   its own hardware, then Z4's, its routing as :target, then retired-keys,
-   which drops what nothing reads) before the saved baseline is taken, so it
+   its own hardware, then Z4's, its routing as :target, then
+   keyframe-defaults, then retired-keys, which drops what nothing reads) before the saved baseline is taken, so it
    isn't \"unsaved\" right after loading. A tempo that isn't a finite
    positive number opens as the default (opened-bpm). The show opened has a
    new identity (reset-session)."
@@ -330,6 +330,7 @@
         (update-in [:timing :bpm] opened-bpm)
         (migration/zones-z2-show hardware)
         (migration/zones-z4)
+        (migration/keyframe-defaults)
         (migration/retired-keys)
         (rig-file/rename-pins hardware)
         (rig-file/with-group-copy outgoing-copy)

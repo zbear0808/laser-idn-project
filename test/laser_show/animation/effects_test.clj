@@ -8,6 +8,7 @@
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.animation.modulation :as mod]
             [laser-show.animation.registries :as registries]
             [laser-show.animation.types :as t]
@@ -275,8 +276,8 @@
         "the next checked transform clamps even when its offset is zero")
     (is (= [1.0 -1.0] (mapv point-x (run delayed))) "the finished chain always bounds XY")
     (is (= frame (run {:type :group :enabled? true :items [delayed]} half)))
-    (let [animated (assoc delayed :keyframe-modulator {:enabled? true :driver :time
-                                                       :keyframes [{:position 0.0 :params {:x-scale 2.0}}]})]
+    (let [animated (assoc delayed :keyframe-modulator (assoc kf/default-config :enabled? true
+                                                                  :keyframes [{:position 0.0 :params {:x-scale 2.0}}]))]
       (is (= frame (run animated half)) "the option belongs to the transform, not to one keyframe"))
     (with-test-effects
       (log-test/with-log

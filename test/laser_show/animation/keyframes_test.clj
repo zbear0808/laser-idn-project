@@ -4,12 +4,41 @@
    Tests cover the unified driver system that supports both time-based
    and spatial keyframe evaluation, including:
    - Driver type detection
-   - Edge behavior defaults
+   - The settings a new or opened animation has (default-config)
    - Position calculation per driver type  
    - Full keyframe evaluation with driver context"
   (:require
    [clojure.test :refer [deftest is testing]]
-   [laser-show.animation.keyframes :as kf]))
+   [laser-show.animation.keyframes :as kf]
+   [laser-show.events.handlers.keyframe :as keyframe]
+   [laser-show.routing.legacy-shows-test :as legacy]
+   [laser-show.state.persistent :as persistent]))
+
+(deftest new-config-normalizes-as-shown-test
+  (let [path [:chains :effect-chains [0 0] :items]
+        state {:chains {:effect-chains {[0 0] {:items [{:id (random-uuid) :effect-id :scale :enabled? true
+                                                         :params {:x-scale 1.0 :y-scale 1.0}}]}}}}
+        km (get-in (keyframe/handle-toggle-enabled state {:items-path path} [0] true)
+                   (conj path 0 :keyframe-modulator))]
+    (is (true? (:normalize? km)) "stored ticked, as the panel shows it and the engine plays it")
+    (is (< (Math/abs (- (/ 1.0 (Math/sqrt 2.0))
+                        (kf/get-keyframe-position (assoc km :driver :radial) 0 {:x 1.0 :y 0.0})))
+           1e-9)
+        "and on the Radial driver it plays normalized")))
+
+(deftest missing-keys-play-as-the-panel-shows-test
+  (let [fx {:effect-id :scale :id #uuid "00000000-0000-4000-8000-00000000aaa1" :enabled? true
+            :params {:x-scale 1.0 :y-scale 1.0}
+            :keyframe-modulator {:enabled? true :driver :time
+                                 :keyframes [{:position 0.2 :params {:x-scale 20.0}}
+                                             {:position 0.8 :params {:x-scale 80.0}}]}}
+        files (assoc-in (legacy/show-file "starter") ["content.edn" :chains :cue-chains [0 0] :items 0 :effects] [fx])
+        opened (persistent/apply-loaded-project (legacy/rig-state) files "kf.zip")
+        km (get-in opened [:chains :cue-chains [0 0] :items 0 :effects 0 :keyframe-modulator])]
+    (is (= kf/default-config (select-keys km (keys kf/default-config)))
+        "opened with every setting the panel shows")
+    (is (= 80.0 (:x-scale (kf/eval-keyframe km 0 {:effective-beats 3.6 :bpm 120.0})))
+        "3.6 beats into 4 is past the last keyframe, which Clamp holds")))
 
 (deftest spatial-driver?-test
   (testing "time is not spatial"
@@ -25,22 +54,6 @@
   (testing "unknown drivers are not spatial"
     (is (false? (kf/spatial-driver? :unknown)))
     (is (false? (kf/spatial-driver? :foo-bar)))))
-
-(deftest get-edge-behavior-test
-  (testing "defaults for time driver"
-    (is (= :wrap (kf/get-edge-behavior {:driver :time})))
-    (is (= :wrap (kf/get-edge-behavior {}))))
-  
-  (testing "defaults for spatial drivers"
-    (is (= :clamp (kf/get-edge-behavior {:driver :point-index})))
-    (is (= :clamp (kf/get-edge-behavior {:driver :pos-x})))
-    (is (= :clamp (kf/get-edge-behavior {:driver :pos-y})))
-    (is (= :clamp (kf/get-edge-behavior {:driver :radial}))))
-  
-  (testing "explicit override"
-    (is (= :clamp (kf/get-edge-behavior {:driver :time :edge-behavior :clamp})))
-    (is (= :wrap (kf/get-edge-behavior {:driver :pos-x :edge-behavior :wrap})))
-    (is (= :wrap (kf/get-edge-behavior {:driver :point-index :edge-behavior :wrap})))))
 
 (deftest get-keyframe-position-time-driver-test
   (testing "time driver uses time calculation"
@@ -184,6 +197,7 @@
     (testing "radial driver"
       (let [config {:enabled? true
                     :driver :radial
+                    :edge-behavior :clamp
                     :keyframes keyframes}
             context {:x 0.0 :y 0.0}]
         (is (< (Math/abs (- 0.0 (:scale (kf/eval-keyframe config 0 context)))) 0.001))))
@@ -241,29 +255,19 @@
                     :keyframes keyframes}]
         (is (< (Math/abs (- 0.5 (:value (kf/eval-keyframe config 0 {:point-index 2 :point-count 9})))) 0.01))))))
 
-(deftest edge-behavior-default-by-driver-test
-  (testing "time driver defaults to wrap"
-    (let [config {:driver :time}]
-      (is (= :wrap (kf/get-edge-behavior config)))))
-  
-  (testing "spatial drivers default to clamp"
-    (doseq [driver [:point-index :pos-x :pos-y :radial]]
-      (let [config {:driver driver}]
-        (is (= :clamp (kf/get-edge-behavior config)) (str driver " should default to clamp"))))))
-
 (deftest eval-keyframe-applies-the-defaults-test
   (testing "a spatial driver past its first or last keyframe holds that keyframe (clamp)"
-    (let [config {:driver :pos-x
-                  :keyframes [{:position 0.2 :params {:value 10.0}}
-                              {:position 0.8 :params {:value 90.0}}]}]
+    (let [config (assoc kf/default-config
+                        :driver :pos-x
+                        :keyframes [{:position 0.2 :params {:value 10.0}}
+                                    {:position 0.8 :params {:value 90.0}}])]
       (is (< (Math/abs (- 10.0 (:value (kf/eval-keyframe config 0 {:x -1.0})))) 0.001))
       (is (< (Math/abs (- 90.0 (:value (kf/eval-keyframe config 0 {:x 1.0})))) 0.001))))
   (testing "a time driver loops: 1.5 beats into a 1-beat period is half way"
-    (let [config {:driver :time
-                  :period 1.0
-                  :time-unit :beats
-                  :keyframes [{:position 0.0 :params {:value 0.0}}
-                              {:position 1.0 :params {:value 100.0}}]}]
+    (let [config (assoc kf/default-config
+                        :period 1.0
+                        :keyframes [{:position 0.0 :params {:value 0.0}}
+                                    {:position 1.0 :params {:value 100.0}}])]
       (is (< (Math/abs (- 50.0 (:value (kf/eval-keyframe config {:time-ms 750.0 :bpm 120.0})))) 0.001)))))
 
 (deftest calculate-spatial-position-test

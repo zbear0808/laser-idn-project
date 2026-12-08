@@ -158,8 +158,7 @@
   [effect]
   (when-let [km (:keyframe-modulator effect)]
     (when (:enabled? km)
-      (let [driver (get km :driver :time)]
-        (kf/spatial-driver? driver)))))
+      (kf/spatial-driver? (:driver km)))))
 
 (defn within
   "v kept inside [lo, hi], either nil for no bound on that side: a number

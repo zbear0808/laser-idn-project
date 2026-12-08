@@ -15,8 +15,11 @@
    removed built-in already names the automatic group: every way an old show
    routed becomes a :target, and the Zone Selector goes.
 
-   retired-keys runs last: it drops what nothing reads any more."
+   keyframe-defaults gives a keyframe animation missing a setting the one it
+   is made with, and retired-keys runs last: it drops what nothing reads
+   any more."
   (:require [laser-show.animation.chains :as chains]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.common.util :as u]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
@@ -246,6 +249,25 @@
                      (u/update-same config :preview
                                   (fn [preview]
                                     (u/update-same preview :grid-cells #(if (vector? %) (u/mapv-same cell-z4 %) %))))))))
+
+(defn- keyframes-filled
+  [x]
+  (cond
+    (map? x) (let [x (u/update-vals-same x keyframes-filled)
+                   km (:keyframe-modulator x)]
+               (if (and (map? km) (not-every? #(contains? km %) (keys kf/default-config)))
+                 (assoc x :keyframe-modulator (merge kf/default-config km))
+                 x))
+    (vector? x) (u/mapv-same keyframes-filled x)
+    :else x))
+
+(defn keyframe-defaults
+  "state with every keyframe animation in its chains (an effect's
+   :keyframe-modulator, wherever the effect is) given each setting of
+   keyframes/default-config it is missing, as one is made with them all. The
+   same state (identical?) when none misses one."
+  [state]
+  (u/update-same state :chains keyframes-filled))
 
 (defn retired-keys
   "state without the keys nothing reads any more, so an old show doesn't
