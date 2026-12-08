@@ -227,7 +227,7 @@
 
 (defn- handle-projectors-set-service-enabled
   [{:keys [host service-id enabled? state]}]
-  (let [service (or service-id 0)
+  (let [service (rig/output-number service-id)
         projector-id (some (fn [[id p]] (when (= [host service] (rig/output-key p)) id))
                            (sort-by (comp str key) (:projectors state)))]
     (if projector-id
@@ -461,7 +461,7 @@
     (mapv (fn [device]
             (cond
               (and (= :idn (:driver p :idn)) (= :idn (:driver device :idn)) (= host (:address device)))
-              (update device :services (fn [services] (filterv #(not= (or service-id 0) (or (:service-id %) 0)) services)))
+              (update device :services (fn [services] (filterv #(not= (rig/output-number service-id) (rig/output-number (:service-id %))) services)))
 
               (and (= :device kind) (= driver (:driver device)) (= key (:device-key device)))
               (update device :outputs (fn [outputs] (filterv #(not= output-id (:output-id %)) outputs)))

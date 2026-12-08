@@ -149,7 +149,10 @@
       (when (and (seq tokens) (not-every? #{"00"} tokens) (not-every? #{"FF"} tokens))
         (str/join " " tokens)))))
 
-(defn- output-number [service-id]
+(defn output-number
+  "A projector's IDN service id as its scan and stable ids number it: the
+   integer, else 0 (a hand-added projector has none)."
+  [service-id]
   (if (integer? service-id) service-id 0))
 
 (defn stable-id
