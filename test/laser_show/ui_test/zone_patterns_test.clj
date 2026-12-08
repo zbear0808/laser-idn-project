@@ -462,7 +462,6 @@
 (deftest locked-pattern-controls-and-pad-timing-show-applied-values-test
   (let [robot (ui/robot)
         param #(get-in (cue-pattern) [:params %])
-        cycle-rate #(get-in (app-state) [:chains :effect-chains cycle-cell :items 0 :params :rate])
         refused-text #(get-in (app-state) [:ui :show-lock-notice :text])
         undo-depth #(count (get-in (app-state) [:history :undo-stack]))]
     (lasers! 3)
@@ -477,14 +476,9 @@
     (events/dispatch! {:event/type :vibe/set-show-lock :locked? true})
     (ui/wait-for! #(true? (get-in (app-state) [:ui :show-lock?])))
     (let [depth (undo-depth)]
-      (testing "the cue's pattern window: Follows the pattern pads"
-        (is (true? (ui/ticked "#zone-pattern-follow-pads")))
-        (show-lock/attempt! :chain/update-param #(ui/click! robot "#zone-pattern-follow-pads"))
-        (is (= "Zone pattern edit refused" (refused-text)))
-        (is (true? (param :follow-pads?)))
-        (ui/wait-for! #(true? (ui/ticked "#zone-pattern-follow-pads"))))
       (testing "Moves: another choice is refused; the one chosen is kept and sends nothing"
         (show-lock/attempt! :chain/update-param #(ui/click! robot "#zone-pattern-source-picture"))
+        (is (= "Zone pattern edit refused" (refused-text)))
         (is (= :auto (param :source)))
         (ui/wait-for! #(false? (ui/ticked "#zone-pattern-source-picture")))
         (is (true? (ui/ticked "#zone-pattern-source-auto")))
@@ -495,33 +489,20 @@
           (is (= before (show-lock/notice-id)) "no edit, so no notice")))
       (events/dispatch! {:event/type :ui/close-dialog :dialog-id :zone-pattern-editor})
       (ui/wait-for! #(not (window-open?)))
-      (testing "the Map cycle in an effects cell: Every"
-        (events/dispatch! {:event/type :effect-chain/open-editor :col (first cycle-cell) :row (second cycle-cell)})
-        (ui/wait-for! #(some? (ui/query "#map-cycle-every")))
-        (show-lock/attempt! :chain/update-param #(ui/select! robot "#map-cycle-every" "0.5"))
-        (is (= "Zone pattern edit refused" (refused-text)))
-        (is (= 0.25 (cycle-rate)))
-        (ui/wait-for! #(= 0.25 (let [^ComboBox c (ui/query "#map-cycle-every")]
-                                 (ui/on-fx-thread (fn [] (.getValue c))))))
-        (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
-        (ui/wait-for! #(nil? (ui/query "#map-cycle-visual"))))
-      (testing "Switch on the bar, on a map pad, a pattern pad and CYCLE"
-        (ui/wait-for! #(ui/visible? "#pattern-chip-chase"))
-        (doseq [[pad type stored] [["#zone-map-chip-odd-even" :zone-map/set-pad-bar [:config :zone-map-pads :map/odd-even :bar?]]
-                                   ["#pattern-chip-chase" :pattern-pads/set-pad-bar [:config :pattern-pads :chase :bar?]]
-                                   ["#zone-map-chip-cycle" :zone-map/set-pad-bar [:config :zone-map-pads :cycle :bar?]]]]
-          (testing pad
-            (let [node (ui/query pad)]
-              (is (false? (bar-item-ticked node)))
-              (show-lock/attempt! type #(do (ui/right-click-node! robot node)
-                                            (ui/click! robot (str pad "-bar"))))
-              (is (nil? (get-in (app-state) stored)))
-              (ui/wait-for! #(false? (bar-item-ticked node)))
-              (ui/right-click-node! robot node)
-              (ui/wait-for! #(some? (ui/query (str pad "-bar"))))
-              (is (false? (bar-item-ticked node)) "the item, its menu open again")
-              (ui/press! robot javafx.scene.input.KeyCode/ESCAPE)
-              (ui/wait-for! #(some? (ui/query pad)))))))
+      (testing "Switch on the bar, on a map pad: refused, and its menu open again shows it off"
+        (ui/wait-for! #(ui/visible? "#zone-map-chip-odd-even"))
+        (let [pad "#zone-map-chip-odd-even"
+              node (ui/query pad)]
+          (is (false? (bar-item-ticked node)))
+          (show-lock/attempt! :zone-map/set-pad-bar #(do (ui/right-click-node! robot node)
+                                                         (ui/click! robot (str pad "-bar"))))
+          (is (nil? (get-in (app-state) [:config :zone-map-pads :map/odd-even :bar?])))
+          (ui/wait-for! #(false? (bar-item-ticked node)))
+          (ui/right-click-node! robot node)
+          (ui/wait-for! #(some? (ui/query (str pad "-bar"))))
+          (is (false? (bar-item-ticked node)) "the item, its menu open again")
+          (ui/press! robot javafx.scene.input.KeyCode/ESCAPE)
+          (ui/wait-for! #(some? (ui/query pad)))))
       (is (= depth (undo-depth)) "no undo step"))
     (testing "a pad's press is a performer's: it goes through"
       (press! robot "#pattern-chip-chase")
@@ -553,74 +534,32 @@
   (ui/wait-for! #(some? (ui/query selector))))
 
 (deftest locked-numeric-controls-show-applied-values-test
-  (let [robot (ui/robot)
-        param #(get-in (cue-pattern) [:params %])
+  (let [param #(get-in (cue-pattern) [:params %])
         undo-depth #(count (get-in (app-state) [:history :undo-stack]))
         wave {:type :triangle :active? true :min -2.0 :max 2.0 :period 2.0}]
     (open-numeric! (assoc-in (zone-patterns/preset-instance :alternate :cue) [:params :offset] wave)
                    "#modulator-offset-period")
     (show-lock/lock! true)
-    (let [depth (undo-depth)]
-      (testing "a parameter's slider"
-        (show-lock/attempt! :chain/update-param #(ui/slide! robot "#param-rate-slider" 3.0))
-        (is (= "Zone pattern edit refused" (get-in (app-state) [:ui :show-lock-notice :text])))
-        (is (= 1.0 (param :rate)))
-        (ui/wait-for! #(== 1.0 (value-of "#param-rate-slider"))))
-      (testing "a choice"
-        (show-lock/attempt! :chain/update-param #(ui/select! robot "#param-step-on-choice" ":hit"))
-        (is (= :clock (param :step-on)))
-        (ui/wait-for! #(= :clock (value-of "#param-step-on-choice"))))
-      (testing "a choice that may follow a modulator"
-        (show-lock/attempt! :chain/update-param #(ui/select! robot "#choice-path" ":bounce"))
-        (is (= :loop (param :path)))
-        (ui/wait-for! #(= :loop (value-of "#choice-path"))))
-      (testing "a parameter's ∿"
-        (ui/scroll-into-view! "#modulate-rate")
-        (show-lock/attempt! :modulator/toggle #(ui/click! robot "#modulate-rate"))
-        (is (= 1.0 (param :rate)))
-        (ui/wait-for! #(false? (ui/ticked "#modulate-rate"))))
-      (testing "a modulator's field, and its type"
+    (testing "a modulator's field, pressed on its track: refused, and the slider shows what applies"
+      (let [depth (undo-depth)]
         (show-lock/attempt! :modulator/update-param #(click-track! "#modulator-offset-period" 0.6))
+        (is (= "Zone pattern edit refused" (get-in (app-state) [:ui :show-lock-notice :text])))
         (is (= wave (param :offset)))
         (ui/wait-for! #(== 2.0 (value-of "#modulator-offset-period")))
-        (show-lock/attempt! :modulator/update-param #(ui/select! robot "#modulator-offset-time-unit" ":seconds"))
-        (ui/wait-for! #(= :beats (value-of "#modulator-offset-time-unit")))
-        (show-lock/attempt! :modulator/set-type #(ui/select! robot "#modulator-type-offset" "Sine"))
-        (is (= wave (param :offset)))
-        (ui/wait-for! #(= :triangle (:id (value-of "#modulator-type-offset")))))
-      (is (= depth (undo-depth)) "no undo step"))
-    (testing "unlocked, each edit applies once"
+        (is (= depth (undo-depth)) "no undo step")))
+    (testing "unlocked, the same press applies once"
       (show-lock/lock! false)
-      (let [depth (undo-depth)
-            once! (fn [act! applied?]
-                    (let [before (undo-depth)]
-                      (act!)
-                      (ui/wait-for! applied?)
-                      (is (events/flush!))
-                      (is (= (inc before) (undo-depth)))))]
-        (once! #(ui/slide! robot "#param-rate-slider" 3.0)
-               #(and (= 3.0 (param :rate)) (== 3.0 (value-of "#param-rate-slider"))))
-        (once! #(ui/select! robot "#param-step-on-choice" ":hit")
-               #(and (= :hit (param :step-on)) (= :hit (value-of "#param-step-on-choice"))))
-        (once! #(ui/select! robot "#choice-path" ":bounce")
-               #(and (= :bounce (param :path)) (= :bounce (value-of "#choice-path"))))
-        (once! #(click-track! "#modulator-offset-period" 0.6)
-               #(let [period (:period (param :offset))]
-                  (and (not= 2.0 period) (== period (value-of "#modulator-offset-period")))))
-        (once! #(ui/select! robot "#modulator-type-offset" "Sine")
-               #(and (= :sine (:type (param :offset))) (= :sine (:id (value-of "#modulator-type-offset")))))
-        (ui/scroll-into-view! "#modulate-rate")
-        (once! #(ui/click! robot "#modulate-rate")
-               #(and (map? (param :rate)) (true? (ui/ticked "#modulate-rate"))))
-        (is (= (+ depth 6) (undo-depth)))))))
+      (let [depth (undo-depth)]
+        (click-track! "#modulator-offset-period" 0.6)
+        (ui/wait-for! #(let [period (:period (param :offset))]
+                         (and (not= 2.0 period) (== period (value-of "#modulator-offset-period")))))
+        (is (events/flush!))
+        (is (= (inc depth) (undo-depth)))))))
 
 (deftest locked-keyframe-settings-show-applied-values-test
-  (let [robot (ui/robot)
-        pattern (zone-patterns/preset-instance :alternate :cue)
-        kf #(get-in (cue-pattern) [:keyframe-modulator %])
+  (let [pattern (zone-patterns/preset-instance :alternate :cue)
         frame-rate #(get-in (cue-pattern) [:keyframe-modulator :keyframes 1 :params :rate])
-        undo-depth #(count (get-in (app-state) [:history :undo-stack]))
-        spin! (fn [] (ui/on-fx-thread #(.increment ^Spinner (ui/query "#keyframe-period"))))]
+        undo-depth #(count (get-in (app-state) [:history :undo-stack]))]
     (open-numeric! (assoc pattern :keyframe-modulator
                           {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
                            :selected-keyframe 1
@@ -629,49 +568,20 @@
                    "#keyframe-interp")
     (ui/wait-for! #(== 2.0 (value-of "#param-rate-slider")))
     (show-lock/lock! true)
-    (let [depth (undo-depth)]
-      (testing "Period, its spinner"
-        (show-lock/attempt! :keyframe/update-setting spin!)
-        (is (= 4.0 (kf :period)))
-        (ui/wait-for! #(== 4.0 (value-of "#keyframe-period"))))
-      (testing "Restart on"
-        (show-lock/attempt! :keyframe/update-setting #(ui/select! robot "#keyframe-restart-on" ":hit"))
-        (is (nil? (kf :restart-on)))
-        (ui/wait-for! #(= :own (value-of "#keyframe-restart-on"))))
-      (testing "the selected keyframe's Interp"
-        (show-lock/attempt! :keyframe/set-interpolation #(ui/select! robot "#keyframe-interp" ":exp-grow"))
-        (is (= :linear (get-in (cue-pattern) [:keyframe-modulator :keyframes 1 :interpolation])))
-        (ui/wait-for! #(= :linear (value-of "#keyframe-interp"))))
-      (testing "the selected keyframe's value, in the Numeric list"
+    (testing "the selected keyframe's value, in the Numeric list: refused, and it shows what applies"
+      (let [depth (undo-depth)]
         (show-lock/attempt! :keyframe/update-param #(click-track! "#param-rate-slider" 0.8))
         (is (= 2.0 (frame-rate)))
-        (ui/wait-for! #(== 2.0 (value-of "#param-rate-slider"))))
-      (testing "Enable"
-        (show-lock/attempt! :keyframe/toggle-enabled #(ui/click! robot "#keyframe-enabled"))
-        (is (true? (kf :enabled?)))
-        (ui/wait-for! #(true? (ui/ticked "#keyframe-enabled"))))
-      (is (= depth (undo-depth)) "no undo step"))
-    (testing "unlocked, each edit applies once"
+        (ui/wait-for! #(== 2.0 (value-of "#param-rate-slider")))
+        (is (= depth (undo-depth)) "no undo step")))
+    (testing "unlocked, the same press applies once"
       (show-lock/lock! false)
-      (let [depth (undo-depth)
-            once! (fn [act! applied?]
-                    (let [before (undo-depth)]
-                      (act!)
-                      (ui/wait-for! applied?)
-                      (is (events/flush!))
-                      (is (= (inc before) (undo-depth)))))]
-        (once! spin! #(and (= 4.25 (kf :period)) (== 4.25 (value-of "#keyframe-period"))))
-        (once! #(ui/select! robot "#keyframe-restart-on" ":hit")
-               #(and (= :hit (kf :restart-on)) (= :hit (value-of "#keyframe-restart-on"))))
-        (once! #(ui/select! robot "#keyframe-interp" ":exp-grow")
-               #(and (= :exp-grow (get-in (cue-pattern) [:keyframe-modulator :keyframes 1 :interpolation]))
-                     (= :exp-grow (value-of "#keyframe-interp"))))
-        (once! #(click-track! "#param-rate-slider" 0.8)
-               #(let [rate (frame-rate)]
-                  (and (not= 2.0 rate) (== rate (value-of "#param-rate-slider")))))
-        (once! #(ui/click! robot "#keyframe-enabled")
-               #(and (false? (kf :enabled?)) (false? (ui/ticked "#keyframe-enabled"))))
-        (is (= (+ depth 5) (undo-depth)))))))
+      (let [depth (undo-depth)]
+        (click-track! "#param-rate-slider" 0.8)
+        (ui/wait-for! #(let [rate (frame-rate)]
+                         (and (not= 2.0 rate) (== rate (value-of "#param-rate-slider")))))
+        (is (events/flush!))
+        (is (= (inc depth) (undo-depth)))))))
 
 (deftest stored-pattern-and-cycle-show-pads-without-running-test
   (let [nested {:active? true

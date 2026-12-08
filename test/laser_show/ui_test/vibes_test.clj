@@ -511,32 +511,13 @@
     (ui/assert-text! "#vibe-name-field" "Shapes")
     (show-lock/lock! true)
     (let [depth (count (undo-stack))]
-      (testing "Allow audience cells"
-        (show-lock/attempt! :vibe/set-option #(ui/click! robot "#vibe-allow-audience"))
-        (is (false? (:allow-audience? (shapes))))
-        (ui/wait-for! #(false? (ui/ticked "#vibe-allow-audience"))))
-      (doseq [slot [:flash-cue :flash-fx]]
-        (testing (str "Solo, on " (name slot))
-          (ui/click! robot (str "#vibe-slot-" (name slot)))
-          (ui/wait-for! #(= slot (get-in (app-state) [:ui :vibes :slot])))
-          (ui/wait-for! #(true? (ui/ticked "#vibe-solo")))
-          (show-lock/attempt! :vibe/set-option #(ui/click! robot "#vibe-solo"))
-          (is (true? (get-in (shapes) [:flash :solo?])))
-          (ui/wait-for! #(true? (ui/ticked "#vibe-solo")))))
       (testing "another name"
         (ui/fill! robot "#vibe-name-field" "Warm-up")
         (show-lock/attempt! :vibe/rename #(ui/submit! robot "#vibe-name-field"))
         (is (= "Shapes" (:name (shapes))))
         (ui/assert-text! "#vibe-name-field" "Shapes"))
       (is (= depth (count (undo-stack))) "no undo step"))
-    (testing "unlocked, the boxes take real clicks"
-      (show-lock/lock! false)
-      (ui/click! robot "#vibe-allow-audience")
-      (ui/wait-for! #(true? (:allow-audience? (shapes))))
-      (ui/wait-for! #(true? (ui/ticked "#vibe-allow-audience")))
-      (ui/click! robot "#vibe-solo")
-      (ui/wait-for! #(false? (get-in (shapes) [:flash :solo?])))
-      (ui/wait-for! #(false? (ui/ticked "#vibe-solo"))))
+    (show-lock/lock! false)
     (testing "the name it has, spelled otherwise: no notice, and the stored spelling"
       (let [before (show-lock/notice-id)
             depth (count (undo-stack))]

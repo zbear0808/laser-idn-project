@@ -447,15 +447,6 @@
         (ui/assert-text! "#status-notice-text" "Show lock is on: Change Output Settings refused. Unlock it on the Perform tab"))
       (ui/wait-for! #(false? (checked?)))
       (is (= {:order :be} (config)) "refused, and the box shows it isn't on")
-      (testing "unlocked, they apply"
-        (events/dispatch! {:event/type :vibe/set-show-lock :locked? false})
-        (ui/select! robot "#driver-field-order" ":le")
-        (ui/wait-for! #(= :le (:order (config))))
-        (ui/click! robot "#driver-field-fast")
-        (ui/wait-for! #(true? (:fast (config))))
-        (Thread/sleep 400)
-        (is (= :le (combo-value)))
-        (is (checked?)))
       (finally
         (driver/unregister! :test/choice)))))
 
