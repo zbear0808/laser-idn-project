@@ -360,11 +360,6 @@
                     pairs)]
     (if clamp-final? (mapv t/clamp-point-xy out) out)))
 
-(defn- apply-effects-one-by-one
-  [frame chain frame-ctx]
-  (let [pairs (effect-transducers chain frame-ctx)]
-    (apply-pairs-one-by-one frame pairs (deferred-xy? pairs))))
-
 (defn apply-effect-chain
   "Apply an effect chain to a frame using transducer composition.
    
