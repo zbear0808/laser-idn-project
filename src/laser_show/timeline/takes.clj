@@ -42,7 +42,8 @@
   (double (:timeline/start item)))
 
 (defn end-of
-  "An item's end in beats: start + :timeline/duration."
+  "An item's end in beats: start + :timeline/duration, for an item or span
+   that has both (model/clip-end is nil for one that hasn't)."
   ^double [item]
   (+ (start-of item) (double (:timeline/duration item))))
 
