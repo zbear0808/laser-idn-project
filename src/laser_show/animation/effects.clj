@@ -204,14 +204,17 @@
 (def ^:private failed-to-build
   (map identity))
 
+(defn- instance-key [effect-instance]
+  (or (:id effect-instance) (:effect-id effect-instance)))
+
 (defn effect-error-key
   "The output-errors key an effect instance's failure is reported under:
    [:effect its instance id], else [:effect its effect id]."
   [effect-instance]
-  [:effect (or (:id effect-instance) (:effect-id effect-instance))])
+  [:effect (instance-key effect-instance)])
 
 (defn- param-error-key [effect-instance]
-  [:effect-params (or (:id effect-instance) (:effect-id effect-instance))])
+  [:effect-params (instance-key effect-instance)])
 
 (defn- nan-number? [x]
   (and (number? x) (Double/isNaN (double x))))
