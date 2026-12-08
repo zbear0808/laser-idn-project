@@ -3,7 +3,7 @@
    (test-resources/rekordbox/usb-pdb), a built OneLibrary stick
    (onelibrary-fixture) and the XML export."
   (:require [clojure.java.io :as io]
-            [clojure.test :refer [deftest is testing]]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.rekordbox.onelibrary-fixture :as fixture]
             [laser-show.rekordbox.read :as rekordbox-read]
             [laser-show.test-support.files :as test-files])
@@ -11,6 +11,15 @@
            [java.nio.file Files StandardCopyOption]))
 
 (def ^:private pdb-stick "test-resources/rekordbox/usb-pdb")
+
+(def ^:dynamic ^:private *stick* nil)
+
+(use-fixtures :once
+  (fn [run]
+    (let [stick (fixture/temp-stick!)]
+      (try
+        (binding [*stick* stick] (run))
+        (finally (test-files/delete-tree! stick))))))
 (def ^:private demo-1 "t:/Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3")
 
 (defn- copy-tree! [^File from ^File to]
@@ -23,10 +32,7 @@
 
 (deftest usb-formats-test
   (is (= #{:pdb} (rekordbox-read/usb-formats pdb-stick)))
-  (let [stick (fixture/temp-stick!)]
-    (try
-      (is (= #{:onelibrary} (rekordbox-read/usb-formats stick)))
-      (finally (test-files/delete-tree! stick))))
+  (is (= #{:onelibrary} (rekordbox-read/usb-formats *stick*)))
   (let [empty-dir (test-files/temp-dir! "rekordbox-read-test")]
     (try
       (is (= #{} (rekordbox-read/usb-formats empty-dir)))
@@ -39,12 +45,9 @@
       (is (contains? (:tracks lib) demo-1))
       (is (nil? (:warnings lib)))))
   (testing "OneLibrary only"
-    (let [stick (fixture/temp-stick!)]
-      (try
-        (let [lib (rekordbox-read/read-source {:kind :usb :path stick})]
-          (is (= #{:onelibrary} (get-in lib [:source :formats])))
-          (is (seq (:tracks lib))))
-        (finally (test-files/delete-tree! stick)))))
+    (let [lib (rekordbox-read/read-source {:kind :usb :path *stick*})]
+      (is (= #{:onelibrary} (get-in lib [:source :formats])))
+      (is (seq (:tracks lib)))))
   (testing "XML"
     (let [lib (rekordbox-read/read-source {:kind :xml :path "test-resources/rekordbox/collection.xml"})]
       (is (= #{:xml} (get-in lib [:source :formats])))
@@ -98,17 +101,14 @@
         (is (= x (rekordbox-read/with-analysis x (:id (first (:playlists x))))))))))
 
 (deftest readers-agree-on-fixture-test
-  (let [stick (fixture/temp-stick!)]
-    (try
-      (let [by-title (fn [lib] (into {} (comp (filter :title) (map (juxt :title identity))) (vals (:tracks lib))))
-            o (by-title (rekordbox-read/read-source {:kind :usb :path stick}))
-            x (by-title (rekordbox-read/read-source {:kind :xml :path "test-resources/rekordbox/collection.xml"}))]
-        (is (seq o))
-        (doseq [[title ot] o
-                :let [xt (get x title)]]
-          (testing title
-            (is (some? xt))
-            (is (= (:artist xt) (:artist ot)))
-            (is (= (:bpm xt) (:bpm ot)))
-            (is (<= (abs (- (:duration-ms xt 0) (:duration-ms ot 0))) 1000)))))
-      (finally (test-files/delete-tree! stick)))))
+  (let [by-title (fn [lib] (into {} (comp (filter :title) (map (juxt :title identity))) (vals (:tracks lib))))
+        o (by-title (rekordbox-read/read-source {:kind :usb :path *stick*}))
+        x (by-title (rekordbox-read/read-source {:kind :xml :path "test-resources/rekordbox/collection.xml"}))]
+    (is (seq o))
+    (doseq [[title ot] o
+            :let [xt (get x title)]]
+      (testing title
+        (is (some? xt))
+        (is (= (:artist xt) (:artist ot)))
+        (is (= (:bpm xt) (:bpm ot)))
+        (is (<= (abs (- (:duration-ms xt 0) (:duration-ms ot 0))) 1000))))))
