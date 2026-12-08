@@ -194,12 +194,17 @@
     (finally
       (swap! !intent assoc :busy? false))))
 
-(defn- stuck?
-  [e ^Thread thread]
-  (let [{:keys [opening-since-ns last-attempt-ns]} (se/get-stats e)
+(defn stuck?
+  "Whether an engine's driver is stuck in a call at now-ns (C-5), from its
+   observation (projector-status): it runs, its streaming thread is alive,
+   and more than STUCK_MS has passed since its :open began
+   (:opening-since-ns), or, with no open under way, since it last tried a
+   frame (:last-attempt-ns)."
+  [{:keys [stats thread running?]} now-ns]
+  (let [{:keys [opening-since-ns last-attempt-ns]} stats
         since (or opening-since-ns last-attempt-ns)]
-    (boolean (and since thread (.isAlive thread) (se/running? e)
-                  (> (- (System/nanoTime) (long since)) (timing/ms->nanos STUCK_MS))))))
+    (boolean (and since running? (= :alive thread)
+                  (> (- (long now-ns) (long since)) (timing/ms->nanos STUCK_MS))))))
 
 (defn- load-of
   [fit]
@@ -216,22 +221,30 @@
     (:effect-points fit) (assoc :effect-points (fit-guard/whole (:effect-points fit)))
     (:no-room? fit) (assoc :no-room? true)))
 
-(defn- engine-status [e errors id]
+(defn projector-status
+  "One projector's entry in status, from its engine's observation at now-ns
+   and output-errors' snapshot (errors):
+   {:stats (streaming-engine/get-stats) :driver-status (streaming-engine/driver-status)
+    :busy? bool :running? bool :thread :none|:new|:alive|:ended}.
+   The first that holds: a safety error, a stuck driver (stuck?), an error
+   of the engine, the frame provider or the projector's effects (:busy?
+   when the engine's says the device is busy), the driver's :error level, a
+   streaming thread that ended, no frame sent yet (:starting), else
+   :streaming. The driver's :info is :driver-info in any of them."
+  [{:keys [stats driver-status busy? thread] :as observation} errors id now-ns]
   (let [safety-error (:message (get errors [:safety id]))
         engine-error (:message (get errors [:engine id]))
         error (some #(:message (get errors [% id])) [:engine :provider :projector-effects])
-        ^Thread thread @(:thread e)
-        {:keys [frames-sent draw-fps scan-limited? fit]} (se/get-stats e)
-        {driver-level :level driver-message :message driver-info :info} (se/driver-status e)]
+        {:keys [frames-sent draw-fps scan-limited? fit]} stats
+        {driver-level :level driver-message :message driver-info :info} driver-status]
     (cond->
      (cond
        safety-error {:state :error :kind :safety :error "Safety error: output off" :detail safety-error}
-       (stuck? e thread) {:state :error :kind :stuck :error "The output driver is not responding"}
+       (stuck? observation now-ns) {:state :error :kind :stuck :error "The output driver is not responding"}
        error (cond-> {:state :error :error error}
-               (and engine-error (se/busy? e)) (assoc :busy? true))
+               (and engine-error busy?) (assoc :busy? true))
        (= :error driver-level) {:state :error :error (or driver-message "The output driver reports an error")}
-       (and thread (not (.isAlive thread)) (not= Thread$State/NEW (.getState thread)))
-       {:state :error :error "The streaming thread ended"}
+       (= :ended thread) {:state :error :error "The streaming thread ended"}
        (zero? frames-sent) {:state :starting}
        :else (let [skipped (:message (get errors [:calibration id]))
                    warnings (cond-> []
@@ -243,6 +256,25 @@
                  (seq warnings) (assoc :warning (str/join "; " warnings))
                  fit (assoc :low? (boolean (:low? fit)) :load (load-of fit)))))
       driver-info (assoc :driver-info driver-info))))
+
+(defn- thread-state
+  [^Thread thread]
+  (cond
+    (nil? thread) :none
+    (.isAlive thread) :alive
+    (= Thread$State/NEW (.getState thread)) :new
+    :else :ended))
+
+(defn- observe
+  [e]
+  {:stats (se/get-stats e)
+   :driver-status (se/driver-status e)
+   :busy? (se/busy? e)
+   :running? (se/running? e)
+   :thread (thread-state @(:thread e))})
+
+(defn- engine-status [e errors id]
+  (projector-status (observe e) errors id (System/nanoTime)))
 
 (defn status
   "Pure-data status for app state, or nil when stopped with nothing running:

@@ -451,24 +451,6 @@
       (finally
         (output-errors/ok! [:safety :a])))))
 
-(deftest skipped-calibration-shows-as-a-warning-test
-  (init-with-projectors! {:a (projector 1 true)})
-  (let [status #(get-in (state/get-raw-state) [:backend :streaming :status :projectors :a])
-        lit [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]]
-    (try
-      (with-redefs-fn {#'me/projector-frame (constantly lit)}
-        (fn []
-          (dispatch! {:event/type :idn/start-multi-streaming})
-          (is (dac/wait-for! #(= :streaming (:state (status))) 3000) (pr-str (status)))
-          (output-errors/report! [:calibration :a] "Corner Pin skipped")
-          (is (dac/wait-for! #(= "Corner Pin skipped" (:warning (status))) 3000) (pr-str (status)))
-          (is (= :streaming (:state (status))) "it still streams")
-          (output-errors/ok! [:calibration :a])
-          (is (dac/wait-for! #(nil? (:warning (status))) 3000) "and the warning goes once it works")
-          (is (stop-streaming!))))
-      (finally
-        (output-errors/ok! [:calibration :a])))))
-
 (deftest slow-projector-does-not-delay-others-test
   (init-with-projectors! {:fast (projector 1 true) :slow (projector 2 true)})
   (let [threads (atom {})
@@ -904,18 +886,22 @@
         (is (zero? (sends-of rec)) "and never sent to")))))
 
 (deftest stuck-open-shows-not-responding-test
-  (let [rec (rd/recording-driver {:id :test/stuck-open :block-open-ms {0 1500}})
-        status #(get-in (output-runtime/status) [:projectors :slow])]
-    (with-driver rec
-      (fn []
-        (init-with-projectors! {:a (projector 1 true) :slow (driver-projector :test/stuck-open {})})
-        (dispatch! {:event/type :idn/start-multi-streaming})
-        (is (= {:state :starting} (status)) "an open in progress starts")
-        (is (dac/wait-for! #(= {:state :error :kind :stuck :error "The output driver is not responding"} (status)) 3000)
-            (pr-str (status)))
-        (is (= :streaming (get-in (output-runtime/status) [:projectors :a :state])))
-        (is (dac/wait-for! #(= :streaming (:state (status))) 3000) "it streams once the open returns")
-        (is (stop-streaming!))))))
+  (testing "an open under way is timed in the stats, which stuck? reads
+            (output-runtime-test/stuck-needs-a-running-live-engine-past-stuck-ms-test)"
+    (let [rec (rd/recording-driver {:id :test/stuck-open :block-open-ms {0 300}})
+          status #(get-in (output-runtime/status) [:projectors :slow])
+          opening-since #(some-> (output-runtime/registry) :slow :engine se/get-stats :opening-since-ns)]
+      (with-driver rec
+        (fn []
+          (init-with-projectors! {:a (projector 1 true) :slow (driver-projector :test/stuck-open {})})
+          (dispatch! {:event/type :idn/start-multi-streaming})
+          (is (= {:state :starting} (status)) "an open in progress starts")
+          (is (dac/wait-for! #(some? (opening-since)) 1000) "the open's start is in the stats while it blocks")
+          (is (= :starting (:state (status))))
+          (is (dac/wait-for! #(= :streaming (:state (status))) 3000) "it streams once the open returns")
+          (is (nil? (opening-since)) "and the open's start is cleared")
+          (is (= :streaming (get-in (output-runtime/status) [:projectors :a :state])))
+          (is (stop-streaming!)))))))
 
 (defn- calls-of [kind rec]
   (filterv #(= kind (first %)) @(:calls rec)))
@@ -966,48 +952,25 @@
             (is (= n (count (calls-of :status rec))) "not asked once the engine has stopped")))))))
 
 (deftest driver-status-error-and-warning-levels-test
-  (let [reported (atom {:level :warning :message "Interlock open"})
-        rec (rd/recording-driver {:id :test/levels :status (fn [_] @reported)})
-        status #(get-in (output-runtime/status) [:projectors :lv])
-        sends #(count (calls-of :send rec))]
-    (with-driver rec
-      (fn []
-        (try
+  (testing "a driver's :warning and :error reach the status, and the core streams on; the rest of the
+            rules are output-runtime-test/projector-status-joins-the-warnings-test and
+            projector-status-picks-the-first-that-holds-test"
+    (let [reported (atom {:level :warning :message "Interlock open"})
+          rec (rd/recording-driver {:id :test/levels :status (fn [_] @reported)})
+          status #(get-in (output-runtime/status) [:projectors :lv])
+          sends #(count (calls-of :send rec))]
+      (with-driver rec
+        (fn []
           (init-with-projectors! {:lv (driver-projector :test/levels {})})
           (dispatch! {:event/type :idn/start-multi-streaming})
-          (testing ":warning keeps the streaming state and adds the message"
-            (is (dac/wait-for! #(= "Interlock open" (:warning (status))) 3000) (pr-str (status)))
-            (is (= :streaming (:state (status))))
-            (is (pos? (:fps (status)))))
-          (testing "next to a skipped calibration effect's warning"
-            (output-errors/report! [:calibration :lv] "Corner Pin skipped")
-            (is (dac/wait-for! #(= "Corner Pin skipped; Interlock open" (:warning (status))) 3000) (pr-str (status)))
-            (output-errors/ok! [:calibration :lv]))
-          (testing ":error makes the state :error with the message, and :info is still there"
-            (reset! reported {:level :error :message "E-stop active" :info {:estop? true}})
-            (is (dac/wait-for! #(= {:state :error :error "E-stop active" :driver-info {:estop? true}} (status)) 3000)
-                (pr-str (status)))
-            (let [n (sends)]
-              (is (dac/wait-for! #(< (+ n 5) (sends)) 1000) "the core still streams: only the status says so")))
-          (testing ":error without a message"
-            (reset! reported {:level :error})
-            (is (dac/wait-for! #(= {:state :error :error "The output driver reports an error"} (status)) 3000)
-                (pr-str (status))))
-          (testing ":warning without a message"
-            (reset! reported {:level :warning :message ""})
-            (is (dac/wait-for! #(= "The output driver reports a warning" (:warning (status))) 3000)
-                (pr-str (status))))
-          (testing "back to :ok, or a level that isn't one: streaming, no warning"
-            (reset! reported {:level :ok :message "Interlock closed"})
-            (is (dac/wait-for! #(and (= :streaming (:state (status))) (not (contains? (status) :warning))) 3000)
-                (pr-str (status)))
-            (reset! reported {:level :purple :message "?"})
-            (Thread/sleep (* 2 output-runtime/STATUS_INTERVAL_MS))
-            (is (= :streaming (:state (status))))
-            (is (empty? (select-keys (status) [:warning :error :driver-info])) (pr-str (status))))
-          (is (stop-streaming!))
-          (finally
-            (output-errors/ok! [:calibration :lv])))))))
+          (is (dac/wait-for! #(= "Interlock open" (:warning (status))) 3000) (pr-str (status)))
+          (is (= :streaming (:state (status))))
+          (reset! reported {:level :error :message "E-stop active" :info {:estop? true}})
+          (is (dac/wait-for! #(= {:state :error :error "E-stop active" :driver-info {:estop? true}} (status)) 3000)
+              (pr-str (status)))
+          (let [n (sends)]
+            (is (dac/wait-for! #(< (+ n 5) (sends)) 1000) "the core still streams: only the status says so"))
+          (is (stop-streaming!)))))))
 
 (deftest busy-open-says-in-use-test
   (doseq [[data message] [[{:busy? true :holder "ShowCtl on 10.0.0.3"} "In use by ShowCtl on 10.0.0.3"]
