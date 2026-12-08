@@ -14,6 +14,11 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
+(def identity-points
+  "The curve that leaves every value as it is: just the corners (0, 0) and
+   (1, 1). An RGB Curves channel starts as it."
+  [[0.0 0.0] [1.0 1.0]])
+
 (defn- catmull-rom-segment
   [[x0' y0'] [x1' y1'] [x2' y2'] [x3' y3'] t]
   (let [t (double t)
@@ -141,7 +146,7 @@
    (sample-curve-for-display control-points 256))
   ([control-points num-samples]
    (if (or (nil? control-points) (empty? control-points))
-     [[0.0 0.0] [1.0 1.0]]
+     identity-points
      (let [sorted-points (vec (sort-by first control-points))
            num-samples-long (long num-samples)
            step (/ 1.0 (double (dec num-samples-long)))]

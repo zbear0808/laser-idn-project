@@ -9,7 +9,8 @@
    All functions are path-agnostic and take explicit paths to the effect's
    :params map. This allows the same logic to be reused across different
    domains without duplication."
-  (:require [laser-show.common.util :as u]))
+  (:require [laser-show.animation.effects.curves :as curves]
+            [laser-show.common.util :as u]))
 
 (defn add-curve-point
   "Add a new point to a curve, maintaining sorted order by X coordinate.
@@ -24,7 +25,7 @@
   [state params-path channel x y]
   (let [param-key (keyword (str (name channel) "-curve-points"))
         curve-path (conj params-path param-key)
-        current-points (get-in state curve-path [[0.0 0.0] [1.0 1.0]])
+        current-points (get-in state curve-path curves/identity-points)
         new-point [(double x) (double y)]
         new-points (->> (conj current-points new-point)
                         (sort-by first)
@@ -47,7 +48,7 @@
   [state params-path channel point-idx x y]
   (let [param-key (keyword (str (name channel) "-curve-points"))
         curve-path (conj params-path param-key)
-        current-points (get-in state curve-path [[0.0 0.0] [1.0 1.0]])
+        current-points (get-in state curve-path curves/identity-points)
         num-points (count current-points)
         is-corner? (or (= point-idx 0) (= point-idx (dec num-points)))
         current-point (nth current-points point-idx [0.0 0.0])
@@ -74,7 +75,7 @@
   [state params-path channel point-idx]
   (let [param-key (keyword (str (name channel) "-curve-points"))
         curve-path (conj params-path param-key)
-        current-points (get-in state curve-path [[0.0 0.0] [1.0 1.0]])
+        current-points (get-in state curve-path curves/identity-points)
         num-points (count current-points)
         is-corner? (or (= point-idx 0) (= point-idx (dec num-points)))]
     (if is-corner?
