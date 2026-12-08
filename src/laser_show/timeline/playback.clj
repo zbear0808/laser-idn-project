@@ -56,24 +56,22 @@
    time-ms is the local ms, so once-mode modulators measure their
    progress from the clip's own beat 0 too. Own time below 0 (before the
    clip's start, or in the empty space a negative offset leaves) is below
-   0 here: the render draws nothing there. A :trigger-time from an older
-   context is dropped: timing contexts hold relative time only.
-   :window-beats keeps the absolute position, because nested clips and
-   effects keep absolute windows (decision D5)."
+   0 here: the render draws nothing there. :window-beats keeps the
+   absolute position, because nested clips and effects keep absolute
+   windows (decision D5)."
   [timing-ctx clip bpm]
   (let [absolute (window-beats timing-ctx)
         local (+ (- absolute (double (or (model/clip-start clip) 0.0)))
                  (takes/clip-offset clip))
         ms (* local (/ 60000.0 (double bpm)))]
-    (-> timing-ctx
-        (dissoc :trigger-time)
-        (assoc :window-beats absolute
-               :accumulated-beats local
-               :effective-beats local
-               :phase-offset 0.0
-               :accumulated-ms ms
-               :time-ms ms
-               :bpm bpm))))
+    (assoc timing-ctx
+           :window-beats absolute
+           :accumulated-beats local
+           :effective-beats local
+           :phase-offset 0.0
+           :accumulated-ms ms
+           :time-ms ms
+           :bpm bpm)))
 
 (defn chases-mtc?
   "Does this cue follow incoming MIDI timecode?"
