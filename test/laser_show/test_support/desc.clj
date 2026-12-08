@@ -19,7 +19,17 @@
    components reads."
   (:require [cljfx.api :as fx]
             [clojure.core.cache :as cache]
-            [laser-show.state.domains :as domains]))
+            [laser-show.animation.effects.calibration]
+            [laser-show.animation.effects.color]
+            [laser-show.animation.effects.curves]
+            [laser-show.animation.effects.intensity]
+            [laser-show.animation.effects.points]
+            [laser-show.animation.effects.shape]
+            [laser-show.animation.effects.zone]
+            [laser-show.animation.modulators]
+            [laser-show.animation.registries :as registries]
+            [laser-show.events.handlers :as handlers]
+            [laser-show.test-support.starter :as starter]))
 
 (def ^:private desc-props
   [:children :content :graphic :tooltip :context-menu :items :menus :tabs :buttons
@@ -30,10 +40,23 @@
   [state]
   (fx/create-context state #(cache/lru-cache-factory % :threshold 4096)))
 
-(defn initial-state
-  "The app's state before anything is opened (state.domains)."
+(defn run
+  "state after each of events and the events their handlers :dispatch or
+   :dispatch-n, as the handlers return it (no pipeline: no show lock,
+   history or other effects)."
+  [state & events]
+  (reduce (fn [s e]
+            (let [{s' :state :keys [dispatch dispatch-n]} (handlers/handle-event (assoc e :state s))
+                  s' (if (some? s') s' s)]
+              (apply run s' (remove nil? (cons dispatch dispatch-n)))))
+          state
+          events))
+
+(defn starter-state
+  "The UI tests' starter show (test-support.starter), with the effects and
+   modulators published into it as app/start-test! publishes them."
   []
-  (domains/build-initial-state))
+  (run (starter/starter-state) (registries/published-event)))
 
 (declare render)
 
