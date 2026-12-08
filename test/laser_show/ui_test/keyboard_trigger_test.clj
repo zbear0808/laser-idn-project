@@ -35,7 +35,7 @@
   (let [edges (atom [])]
     (input-mapper/set-dispatch-fn! events/dispatch!)
     (input-mapper/start-mapper!)
-    (router/on-any! ::key-edges :keyboard #(swap! edges conj [(:id %) (:state %)]))
+    (router/register-global-handler! ::key-edges #(when (= :keyboard (:source %)) (swap! edges conj [(:id %) (:state %)])))
     (try
       (binding [*key-edges* edges] (test))
       (finally

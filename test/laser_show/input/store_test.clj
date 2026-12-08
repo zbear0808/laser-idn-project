@@ -1,8 +1,7 @@
 (ns laser-show.input.store-test
   "Unit tests for the fast continuous input store."
   (:require [clojure.test :refer [deftest testing is use-fixtures]]
-            [laser-show.input.store :as store]
-            [laser-show.input.router :as router]))
+            [laser-show.input.store :as store]))
 
 (defn reset-store-fixture [f]
   (store/clear-continuous-values!)
@@ -30,10 +29,3 @@
       (store/set-continuous-value! [:midi 0 1] 1.0)
       (is (= 0.25 (get snapshot [:midi 0 1])))
       (is (= 1.0 (store/get-continuous-value [:midi 0 1]))))))
-
-(deftest router-store-integration-test
-  (testing "router delegates continuous value operations to store"
-    (router/set-continuous-value! [:osc "/fader2"] 0.5)
-    (is (= 0.5 (router/get-continuous-value [:osc "/fader2"])))
-    (is (= 0.5 (store/get-continuous-value [:osc "/fader2"])))
-    (is (= 0.5 (get (router/get-all-continuous-values) [:osc "/fader2"])))))
