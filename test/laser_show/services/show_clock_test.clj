@@ -397,6 +397,25 @@
           (is (nil? (#'me/projector-frame :p1 (update s :composed dissoc :p1))))
           (is (= [] @calls)))))))
 
+(deftest a-tick-reads-one-wall-clock-test
+  (testing "the wall time tick! is given is the one auto-advance and the engines see"
+    (let [wall-ms (+ (System/currentTimeMillis) (* 10 3600 1000))]
+      (state/init-state! (-> (domains/build-initial-state)
+                             (assoc-in [:timing :bpm] 120.0)
+                             (assoc-in [:config :vibes :order] [:vibe-1 :vibe-2])
+                             (assoc-in [:config :vibes :library] {:vibe-1 {:id :vibe-1 :name "Shapes"}
+                                                                  :vibe-2 {:id :vibe-2 :name "Lines"}})
+                             (update :vibe-runtime merge {:current :vibe-1 :rotation :armed :auto? true
+                                                          :entered-at (- wall-ms 60000) :last-hit-at (- wall-ms 60000)})))
+      (show-time/reset-runtime!)
+      (let [sent (atom [])]
+        (with-redefs [events/dispatch! #(swap! sent conj %)]
+          (let [s (show-clock/tick! 0 wall-ms)]
+            (is (= wall-ms (get-in s [:engine-inputs :wall-ms])) "the engines' wall clock")
+            (is (= [{:event/type :vibe/advance :reason :gap :from :vibe-1}]
+                   (filterv (comp #{"vibe"} namespace :event/type) @sent))
+                "HIT last pressed a minute before by that clock, ten hours ahead of this machine's")))))))
+
 (deftest snapshot-carries-engine-inputs-test
   (testing "what the engines take from app state (state integrity 01): the tick's own maps and its wall clock"
     (init! {[0 0] (cue :circle)})
