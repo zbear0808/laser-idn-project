@@ -371,7 +371,6 @@
                                          :dialog-id :cue-chain-editor}}]}]}))
 
 (defn cue-chain-editor-dialog
-  "The cue chain editor dialog window."
   [{:keys [fx/context]}]
   (let [{:keys [col row]} (fx/sub-ctx context subs/dialog-data :cue-chain-editor)
         chain-name (:name (fx/sub-ctx context subs/cue-cell-chain col row))]

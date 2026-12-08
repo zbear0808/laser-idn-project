@@ -128,7 +128,6 @@
   (str "Timeline Editor - " (if (nil? show) "(deleted)" (shows/title show))))
 
 (defn timeline-cue-editor-dialog
-  "The timeline editor's dialog window."
   [{:keys [fx/context]}]
   (let [{:keys [show-id]} (fx/sub-ctx context subs/dialog-data :timeline-cue-editor)
         show (fx/sub-ctx context subs/show-cue show-id)]
