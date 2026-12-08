@@ -15,6 +15,7 @@
    in its future. All discoverers, including IDN, share the scan's deadline."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]
@@ -81,7 +82,7 @@
   (cond
     (or (nil? x) (boolean? x) (string? x) (keyword? x) (symbol? x) (char? x)
         (integer? x) (decimal? x) (ratio? x) (uuid? x) (inst? x)) true
-    (float? x) (Double/isFinite (double x))
+    (float? x) (some? (cue-timing/finite x))
     (record? x) false
     (map? x) (every? (fn [[k v]] (and (plain? k) (plain? v))) x)
     (or (vector? x) (set? x) (list? x)) (every? plain? x)

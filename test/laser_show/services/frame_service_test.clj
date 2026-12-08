@@ -17,6 +17,7 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.services.frame-service :as frame-service]
+            [laser-show.animation.frames :as frames]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.timeline.model :as model]
@@ -112,16 +113,16 @@
   (testing ":points joins every cue's zones, blanked between them"
     (let [cues (two-cues)
           {:keys [points]} (frame-service/preview-data cues)
-          [a b] (map #(frame-service/concatenate-frames (vec (vals (:zone-frames %)))) cues)]
+          [a b] (map #(frames/concatenate-frames (vec (vals (:zone-frames %)))) cues)]
       (is (vector? points))
-      (is (= (frame-service/concatenate-frames [a b]) points))))
+      (is (= (frames/concatenate-frames [a b]) points))))
   (testing "one join over every cue's zones is each cue's join, joined: a cue of two zones, one empty, one of nothing"
     (let [[c1 c2] (two-cues)
           cues [(update c1 :zone-frames assoc :auto/left (get-in c2 [:zone-frames :left]) :auto/right [])
                 {:cell [7 0] :zone-frames {}}
                 c2]
-          per-cue (keep #(frame-service/concatenate-frames (vec (vals (:zone-frames %)))) cues)]
-      (is (= (frame-service/concatenate-frames (vec per-cue)) (:points (frame-service/preview-data cues)))))))
+          per-cue (keep #(frames/concatenate-frames (vec (vals (:zone-frames %)))) cues)]
+      (is (= (frames/concatenate-frames (vec per-cue)) (:points (frame-service/preview-data cues)))))))
 
 (deftest test-zone-frames-single-active-cue
   (testing "Single active cue produces zone-frames entry for its destination zone"
@@ -136,7 +137,7 @@
                          [6 0] (chain-to :all :square track-2))
           [a b] (map #(get-in % [:zone-frames :all]) cues)
           zone (get-in (frame-service/preview-data cues) [:ref-frames :all])]
-      (is (= (frame-service/concatenate-frames [a b]) zone))
+      (is (= (frames/concatenate-frames [a b]) zone))
       (is (= (+ (count a) 2 (count b)) (count zone)) "two blanking points between the cues"))))
 
 (deftest test-zone-frames-empty-when-no-active-cues
@@ -359,7 +360,7 @@
     (let [frames (render [(item :a [:auto/right :auto/left]) (item :b [:auto/left :auto/right])])
           one (render [(item :a [:auto/left :auto/right])])]
       (is (= [[:auto/left :auto/right]] (keys frames)) "the same refs in another order: one key")
-      (is (= (frame-service/concatenate-frames [(val (first one)) (val (first one))]) (val (first frames)))
+      (is (= (frames/concatenate-frames [(val (first one)) (val (first one))]) (val (first frames)))
           "and their frames joined, as two items on one zone are"))
     (is (= #{[:auto/left :zone/a]} (set (keys (render [(item :a [:zone/a :auto/left])])))))
     (is (= #{:all} (set (keys (render [(item :a nil)])))) "a keyword, or the fallback, as before")
@@ -374,7 +375,7 @@
     (testing "two items on the same union share it, joined"
       (let [frames (render {:items [(item :a [:zone/b :zone/a]) (item :b [:zone/a :zone/b])]})]
         (is (= [[:zone/a :zone/b]] (keys frames)))
-        (is (= (frame-service/concatenate-frames [(val (first alone)) (val (first alone))]) (val (first frames))))))
+        (is (= (frames/concatenate-frames [(val (first alone)) (val (first alone))]) (val (first frames))))))
     (testing "a group's union reaches its children, and one of them can still go elsewhere"
       (let [frames (render {:items [{:id :g :type :group :enabled? true :target [:zone/a :graphics]
                                      :items [(item :c nil) (item :d :zone/c)]}]})]
@@ -446,7 +447,7 @@
         cues [{:cell [0 0] :zone-frames {[:auto/left :graphics] b :auto/left a}}
               {:cell [1 0] :zone-frames {:auto/left c}}]
         {:keys [ref-frames]} (frame-service/preview-data cues nil)]
-    (is (= (frame-service/concatenate-frames [a b c]) (:auto/left ref-frames))
+    (is (= (frames/concatenate-frames [a b c]) (:auto/left ref-frames))
         "every key that names Left, in key order (the single key first), then the next cue's")
     (is (= b (:graphics ref-frames)) "a key that names two refs counts for each")
     (is (= #{:auto/left :graphics} (set (keys ref-frames))))
@@ -463,11 +464,11 @@
           cues [{:cell [0 0] :zone-frames {:zone/a a :zone/b b :auto/left c [:zone/a :zone/c] b}}]
           ref-frames #(:ref-frames (frame-service/preview-data cues (rig/routing (rig/routing-inputs state %))))
           lr (ref-frames :map/left-right)]
-      (is (= (frame-service/concatenate-frames [a c b]) (:auto/left lr))
+      (is (= (frames/concatenate-frames [a c b]) (:auto/left lr))
           "Left: zone A's, its own, then the union of A and C's (once, both are Left), in key order")
       (is (= b (:auto/right lr)) "Right: zone B's")
-      (is (= (frame-service/concatenate-frames [a b]) (:zone/a lr)) "a zone's own cell: what is drawn into it, a union naming it too")
-      (is (= (frame-service/concatenate-frames [a b b]) (:all (ref-frames :map/unison))) "Unison: every zone is All")
+      (is (= (frames/concatenate-frames [a b]) (:zone/a lr)) "a zone's own cell: what is drawn into it, a union naming it too")
+      (is (= (frames/concatenate-frames [a b b]) (:all (ref-frames :map/unison))) "Unison: every zone is All")
       (is (= c (:auto/left (ref-frames :map/odd-even))) "Odd / Even: only Left's own key, its zones go to Odd and Even")
       (testing "without routing, a zone counts for itself only"
         (is (= c (:auto/left (:ref-frames (frame-service/preview-data cues)))))))))
@@ -654,7 +655,8 @@
 (deftest item-points-follow-the-stage-test
   (let [cue (assoc (circle-cue (pattern-fx :p :chase :cue :zones [:zone/a :zone/b])) :items
                    [{:id :ring :type :preset :preset-id :circle :enabled? true :effects []}])
-        out (frame-service/generate-frames-by-zone cue (at-beats 1.0) {:item-points? true :zone-ctx every-ref-ctx})]
+        out (frame-service/generate-frames-by-zone cue (at-beats 1.0) {:item-points? true :zone-ctx every-ref-ctx
+                                                                  :global-ctx (at-beats 1.0)})]
     (is (= [[:ring {:zone/b (count (:zone/b out))}]] (:item-points (meta out)))
         "an editor's \"Most points\" finds the item where the pattern put it")))
 

@@ -28,7 +28,6 @@
       (is (>= (alength packet) 8) "Packet must be at least 8 bytes")
 
       (let [total-size (get-short packet 0)
-            cnl-byte (get-byte packet 2)
             chunk-type (get-byte packet 3)
             timestamp (get-int packet 4)]
 
@@ -408,6 +407,10 @@
   (testing "at least 1 µs, at most what the 24-bit field holds"
     (is (= 1 (stream/scan-duration-us 1 25000)))
     (is (= 0xFFFFFF (stream/scan-duration-us 20000 1000)))))
+
+(deftest frame-scan-duration-us-test
+  (is (= 16666 (stream/frame-scan-duration-us 0 25000 16666)) "an empty frame: one frame interval")
+  (is (= 16680 (stream/frame-scan-duration-us 418 25000 16666)) "else its points' scan time"))
 
 (deftest clamp-scan-rate-test
   (is (= 25000 stream/DEFAULT_SCAN_RATE))
