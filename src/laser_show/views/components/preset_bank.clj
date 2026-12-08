@@ -27,10 +27,11 @@
           presets/all-presets))
 
 (defn- ilda-items
-  [files event-template]
+  [files event-template import-disabled?]
   (into [{:id :ilda-import
           :name "Import ILDA file…"
           :button-id "ilda-import"
+          :disabled? import-disabled?
           :event {:event/type :ilda/import :then event-template}}]
         (map (fn [file]
                {:id :ilda
@@ -53,14 +54,16 @@
      :row} in the cue chain editor. An imported ILDA file's clip is added
      with it too.
    - :fill? - Grow with the parent (default: fixed 80 px)
-   - :drag-kind - :preset to make the buttons drag sources (timeline browser)"
-  [{:keys [fx/context active-tab on-tab-change item-event-template fill? drag-kind]}]
+   - :drag-kind - :preset to make the buttons drag sources (timeline browser)
+   - :import-disabled? - Import ILDA file… can't be clicked (a show with no
+     track to add the clip to)"
+  [{:keys [fx/context active-tab on-tab-change item-event-template fill? drag-kind import-disabled?]}]
   (let [files (fx/sub-ctx context subs/show-ilda-files)]
     {:fx/type tabbed-bank/tabbed-bank
      :tab-definitions preset-bank-tab-definitions
      :active-tab active-tab
      :on-tab-change on-tab-change
-     :items-by-category (assoc presets-by-category :ilda (ilda-items files item-event-template))
+     :items-by-category (assoc presets-by-category :ilda (ilda-items files item-event-template (boolean import-disabled?)))
      :item-event-template item-event-template
      :empty-text "No presets in this category"
      :hgap 6
