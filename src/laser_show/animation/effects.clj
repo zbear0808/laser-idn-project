@@ -115,12 +115,11 @@
   effect-def)
 
 (defn get-effect
-  "Get an effect definition by ID."
+  "The registered effect effect-id, nil for one not registered."
   [effect-id]
   (get @!effect-registry effect-id))
 
 (defn list-effects
-  "List all registered effects."
   []
   (vals @!effect-registry))
 

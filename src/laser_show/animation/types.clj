@@ -164,7 +164,6 @@
   (vec points))
 
 (defn empty-frame
-  "Create an empty frame."
   []
   [])
 

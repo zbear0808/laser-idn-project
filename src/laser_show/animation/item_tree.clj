@@ -103,13 +103,7 @@
 
 (defn remove-by-ids
   "Remove all items with IDs in `ids-set` from the tree.
-   Single recursive walk — no path computation needed.
-
-   Parameters:
-   - items: Vector of items (the tree)
-   - ids-set: Set of UUIDs to remove
-
-   Returns: Updated tree with matching items removed"
+   Single recursive walk — no path computation needed."
   [items ids-set]
   (let [ids-set (set ids-set)]
     (reduce
@@ -124,14 +118,7 @@
      items)))
 
 (defn update-by-id
-  "Find item with `id` and apply `f` to it. Single recursive walk.
-
-   Parameters:
-   - items: Vector of items (the tree)
-   - id: UUID of item to update
-   - f: Function to apply to the found item
-
-   Returns: Updated tree"
+  "Find item with `id` and apply `f` to it. Single recursive walk."
   [items id f]
   (mapv
    (fn [item]
@@ -146,15 +133,7 @@
    items))
 
 (defn set-item-field
-  "Set a field on an item found by ID.
-
-   Parameters:
-   - items: Vector of items (the tree)
-   - id: UUID of item to update
-   - k: Keyword field to set
-   - v: Value to set
-
-   Returns: Updated tree"
+  "Set a field on an item found by ID."
   [items id k v]
   (update-by-id items id #(assoc % k v)))
 
@@ -181,36 +160,17 @@
        items))))
 
 (defn insert-after-id
-  "Insert `new-items` after the item with `target-id` in the tree.
-
-   Parameters:
-   - items: Vector of items (the tree)
-   - target-id: UUID of the item to insert after
-   - new-items: Vector of items to insert
-
-   Returns: Updated tree with new-items inserted after target"
+  "Insert `new-items` after the item with `target-id` in the tree."
   [items target-id new-items]
   (insert-relative-to-id items target-id :after new-items))
 
 (defn insert-before-id
-  "Insert `new-items` before the item with `target-id` in the tree.
-
-   Parameters:
-   - items: Vector of items (the tree)
-   - target-id: UUID of the item to insert before
-   - new-items: Vector of items to insert
-
-   Returns: Updated tree with new-items inserted before target"
+  "Insert `new-items` before the item with `target-id` in the tree."
   [items target-id new-items]
   (insert-relative-to-id items target-id :before new-items))
 
 (defn insert-into-group
   "Insert `new-items` at the end of a group's children.
-
-   Parameters:
-   - items: Vector of items (the tree)
-   - group-id: UUID of the group to insert into
-   - new-items: Vector of items to insert
 
    Returns: Updated tree with new-items appended to group's children"
   [items group-id new-items]
@@ -248,9 +208,7 @@
    - items: Vector of items (the tree)
    - source-ids: Collection of UUIDs to move
    - target-id: UUID of the target item, or :root-end
-   - position: :before, :after, :into, or :append
-
-   Returns: Updated tree with items moved"
+   - position: :before, :after, :into, or :append"
   [items source-ids target-id position]
   (let [normalized-sources (normalize-selected-ids source-ids items)
         self-move? (and (= 1 (count normalized-sources))
@@ -321,10 +279,6 @@
    current positions and placed into a new group at the position of the
    first selected item.
 
-   Parameters:
-   - items: Vector of items (the tree)
-   - ids-to-group: Set of UUIDs to group
-
    Returns: {:items updated-tree :group-id new-group-uuid}
             or nil if items aren't at the same level"
   [items ids-to-group]
@@ -372,10 +326,6 @@
 
 (defn ungroup-by-id
   "Replace a group with its contents (splice children into parent).
-
-   Parameters:
-   - items: Vector of items (the tree)
-   - group-id: UUID of the group to ungroup
 
    Returns: Updated tree with group replaced by its children,
             or items unchanged if group-id not found or not a group"
