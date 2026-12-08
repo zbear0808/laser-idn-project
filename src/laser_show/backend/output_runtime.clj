@@ -29,6 +29,7 @@
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.output.driver :as driver]
+            [laser-show.routing.rig :as rig]
             [laser-show.state.core :as state])
   (:import [java.lang Thread$State]
            [java.util.concurrent ExecutorService Executors ScheduledExecutorService
@@ -65,7 +66,7 @@
                 (let [host (:host p)]
                   (when (and (:enabled? p true)
                              (or (not= :idn (driver/projector-driver-id p))
-                                 (and (string? host) (not (str/blank? host)))))
+                                 (rig/idn-host? host)))
                     [id (fingerprint p)]))))
         projectors))
 

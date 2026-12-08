@@ -46,7 +46,8 @@
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.output.driver :as driver]
-            [laser-show.output.scan-rate :as scan-rate]))
+            [laser-show.output.scan-rate :as scan-rate]
+            [laser-show.routing.rig :as rig]))
 
 (def ^:private routing-log-counter (atom 0))
 (def ^:const ROUTING_LOG_INTERVAL 300)
@@ -230,7 +231,7 @@
   [projector-id projector]
   (let [[driver-id config] (driver/projector-config projector)
         host (:host config)]
-    (when (or (not= :idn driver-id) (and host (not (str/blank? host))))
+    (when (or (not= :idn driver-id) (rig/idn-host? host))
       (let [output-driver (or (driver/lookup driver-id)
                               (throw (ex-info (str "Output driver " driver-id " is not installed")
                                               {:driver driver-id})))

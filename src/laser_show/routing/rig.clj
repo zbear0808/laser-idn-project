@@ -43,6 +43,11 @@
   [p]
   (boolean (:enabled? p true)))
 
+(defn idn-host?
+  "Is host one an IDN projector can stream to: a string, not blank?"
+  [host]
+  (and (string? host) (not (str/blank? host))))
+
 (defn- excluded? [p]
   (true? (:exclude-from-all? p)))
 

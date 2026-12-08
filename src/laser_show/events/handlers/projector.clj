@@ -63,7 +63,7 @@
            driver driver-config]
     :or {port stream/IDN_PORT zone-groups [] tags #{} scan-rate stream/DEFAULT_SCAN_RATE enabled? false}}]
   {:pre [(or (and (keyword? driver) (not= :idn driver) (vector? stable-id))
-             (and host (not (str/blank? host))))]}
+             (rig/idn-host? host))]}
   (if (and driver (not= :idn driver))
     {:name name
      :driver driver
