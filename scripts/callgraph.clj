@@ -91,7 +91,8 @@
 (defn graph
   "The graph of analysis a, made of the files under root: :nodes by id,
   :edges sorted by from and to, each with its kinds, origin and sites
-  (file and line), and :roots, the app's (:app) and each origin's but src.
+  (file and line), and :roots: the config's :roots (:main), the app's
+  (:app, :main among them) and each origin's but src.
   A use's from node is the var kondo says holds it, else the var whose
   form holds its line, else its namespace's top-level forms."
   [root config a]
@@ -148,7 +149,8 @@
         origins (disj (set (vals (:paths config))) :src)]
     {:nodes (into (sorted-map-by #(compare (str %1) (str %2))) nodes)
      :edges edges
-     :roots (into {:app (app-roots config nodes a)}
+     :roots (into {:main (set (filter nodes (:roots config)))
+                   :app (app-roots config nodes a)}
                   (for [o origins]
                     [o (set (for [[id n] nodes :when (= o (:origin n))] id))]))}))
 
@@ -213,12 +215,13 @@
           (recur (into parent (map (fn [x] [x n]) nxt)) (into (pop todo) nxt)))))))
 
 (defn- root-classes [g]
-  (cons :app (sort (disj (set (keys (:roots g))) :app))))
+  (concat [:main :app] (sort (disj (set (keys (:roots g))) :main :app))))
 
 (defn why
-  "How target is reached: [class path], with class the first of :app, :dev
-  and :test whose roots reach it, and path the shortest from one of them;
-  nil when nothing reaches it."
+  "How target is reached: [class path], with class the first of :main (the
+  config's :roots, -main), :app (every app root), :dev and :test whose roots
+  reach it, and path the shortest from one of them; nil when nothing
+  reaches it."
   [g target]
   (let [adj (adjacency g all-kinds)]
     (some (fn [c] (some->> (path adj (get-in g [:roots c]) target) (vector c)))
