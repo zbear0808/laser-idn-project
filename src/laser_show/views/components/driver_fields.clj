@@ -74,11 +74,22 @@
                           (with-value typed))))}))))
 
 (defn grid-cells
-  "The cells of driver-fields' grid, the first field on grid row start-row:
-   for a form that puts its own rows (Type, Name) in the same grid, so every
-   label and control lines up. key (optional) is part of each cell's
-   :fx/key, so another driver's fields are new controls. Props as
-   driver-fields', and :start-row, :key."
+  "One row per field spec, for a grid pane: its label, its control and, when
+   it has one, its problem under the control, the first field on grid row
+   start-row, so a form that puts its own rows (Type, Name) in the same grid
+   lines up every label and control.
+
+   Props:
+   - :fields - the driver's field specs
+   - :values - {key value} each control shows (typed text in :live mode)
+   - :errors - {key text}, shown under the fields (optional)
+   - :mode - :live or :commit
+   - :event - the event each change dispatches, given :key and :value
+     (:fx/event in :live mode, or for a combo box or check box)
+   - :disable - every control off (optional)
+   - :start-row - the grid row of the first field
+   - :key - part of each cell's :fx/key (optional), so another driver's
+     fields are new controls"
   [{:keys [fields values errors mode event disable start-row key]}]
   (vec
    (mapcat (fn [row {k :key :keys [label] :as spec}]
@@ -109,21 +120,3 @@
                         :style-class ["label-error"]}))))
            (range)
            fields)))
-
-(defn driver-fields
-  "One row per field spec: its label, its control and, when it has one, its
-   problem under the control, the controls lined up in one column.
-
-   Props:
-   - :fields - the driver's field specs
-   - :values - {key value} each control shows (typed text in :live mode)
-   - :errors - {key text}, shown under the fields (optional)
-   - :mode - :live or :commit
-   - :event - the event each change dispatches, given :key and :value
-     (:fx/event in :live mode, or for a combo box or check box)
-   - :disable - every control off (optional)"
-  [props]
-  {:fx/type :grid-pane
-   :hgap 8
-   :vgap 4
-   :children (grid-cells (assoc props :start-row 0))})
