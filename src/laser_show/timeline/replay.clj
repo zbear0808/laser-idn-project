@@ -437,7 +437,7 @@
    fresh ids, never a Master, a zone pattern or a Map cycle (S-1). nil when
    nothing is left."
   [items]
-  (let [out (strip-masters (effects/point-effects (vec (or items []))))]
+  (let [out (strip-masters (effects/point-effects (vec items)))]
     (when (seq out)
       (chains/deep-copy-items out))))
 

@@ -39,6 +39,7 @@
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]
+            [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.replay :as replay]
@@ -147,6 +148,10 @@
 
 (defn- vibe-name [state id]
   (get-in state [:config :vibes :library id :name]))
+
+(defn- cursor-beat ^double [state show-id]
+  (double (or (get-in state [:ui :timeline-editor show-id :cursor-beat])
+              (:cursor-beat editor-defaults/default-view))))
 
 (defn- voice-name [entry cue]
   (let [[col row] (:cell entry)]
@@ -473,7 +478,7 @@
         chased? (= :waiting mode)
         brace (when show (model/loop-brace show))
         loop-on? (some? (model/loop-of show))
-        raw-cursor (double (or (get-in state [:ui :timeline-editor show-id :cursor-beat]) 0.0))
+        raw-cursor (cursor-beat state show-id)
         position (case mode
                    :stopped raw-cursor
                    (:playing :paused) (cue-timing/finite (get-in clock [:runs (:run intent) :accumulated-beats]))
@@ -927,7 +932,7 @@
             rec (if (identical? written (:written-seen rec))
                   rec
                   (-> rec
-                      (assoc :reports (drop-written (:reports rec) (or written #{}) (:id sess)))
+                      (assoc :reports (drop-written (:reports rec) written (:id sess)))
                       (assoc :written-seen written)))
             st (live-state rec sess obs)
             count-in-at (-> sess :start :at-global-beat)
@@ -1053,9 +1058,13 @@
     :fx-off (update carry :look dissoc (:cell e))
     carry))
 
+(defn- cause-beat
+  ^double [stamps entry b]
+  (double (or (get stamps (:cause entry)) b)))
+
 (defn- look-change
   [beat {:keys [cell by chain vibe vibe-name]}]
-  {:beat (double beat) :on {cell {:name (:name chain) :items (:items chain)}} :by (or by :set)
+  {:beat (double beat) :on {cell {:name (:name chain) :items (:items chain)}} :by by
    :vibe vibe :vibe-name vibe-name})
 
 (defn pass-takes
@@ -1096,7 +1105,7 @@
                       (if-let [{:keys [start src vibe continued?]} (get-in acc [:presses role])]
                         (-> acc
                             (update :items conj [role (press-item role start end
-                                                                  (if continued? {:continued? true :src (or src :input)} {:src (or src :input) :vibe vibe})
+                                                                  (assoc (if continued? {:continued? true} {:vibe vibe}) :src (or src :input))
                                                                   rec)])
                             (update :presses dissoc role))
                         acc))
@@ -1108,7 +1117,7 @@
                           :release (close-press acc role b)
                           :voice-start (if (contains? (:voices acc) run)
                                          acc
-                                         (let [start (double (or (get stamps (:cause entry)) b))
+                                         (let [start (cause-beat stamps entry b)
                                                floor (get-in acc [:ended (:voice entry)])]
                                            (assoc-in acc [:voices run] {:entry (dissoc entry :seq :t)
                                                                         :start (if (and floor (< start (double floor))) (double floor) start)
@@ -1129,10 +1138,10 @@
                                                                                            :recorded rec}]))
                                         acc))
                           :fx-on (-> acc
-                                     (update :changes conj (look-change (double (or (get stamps (:cause entry)) b)) entry))
+                                     (update :changes conj (look-change (cause-beat stamps entry b) entry))
                                      (assoc-in [:look (:cell entry)] (select-keys entry [:by :chain :vibe :vibe-name])))
                           :fx-off (-> acc
-                                      (update :changes conj {:beat (double (or (get stamps (:cause entry)) b)) :off #{(:cell entry)}})
+                                      (update :changes conj {:beat (cause-beat stamps entry b) :off #{(:cell entry)}})
                                       (update :look dissoc (:cell entry)))
                           acc)))
                     acc0
@@ -1364,7 +1373,7 @@
 (defn- sp-step
   [acc stamps {:keys [kind role run on? cell] :as entry} b]
   (let [b (double b)
-        at-cause (double (or (get stamps (:cause entry)) b))
+        at-cause (cause-beat stamps entry b)
         top (if (Double/isFinite b) (max (double (:max acc)) b) (double (:max acc)))
         acc (sp-commit-looks (assoc acc :max top) (- top span-lag))
         acc (case kind
@@ -1689,17 +1698,18 @@
         rts (when show (routes show (armed state show-id)))]
     (if-let [why (capture-refusal state show rts)]
       {:refusal why}
-      (let [log (get-in state [:recording :log])
+      (let [tick-beats (double tick-beats)
+            log (get-in state [:recording :log])
             stamps (if (number? stamped-to)
                      (into (or stamps {})
-                           (comp (filter #(> (long (:seq %)) (long stamped-to))) (map (fn [e] [(:seq e) (double (or tick-beats 0.0))])))
+                           (comp (filter #(> (long (:seq %)) (long stamped-to))) (map (fn [e] [(:seq e) tick-beats])))
                            log)
                      (or stamps {}))
             cut (- (double t) (double capture-window-ms))
             es (filterv #(contains? stamps (:seq %)) log)
             in-window? #(or (not (number? (:t %))) (>= (double (:t %)) cut))
             captured-to (capture-mark state)
-            g-now (reduce max (double (or tick-beats 0.0)) (map #(double (get stamps (:seq %))) es))
+            g-now (reduce max tick-beats (map #(double (get stamps (:seq %))) es))
             gs (phrase-start (filter #(> (long (nth % 2)) captured-to) (press-intervals (filterv in-window? es) stamps g-now)))]
         (if (nil? gs)
           {:refusal "Nothing to capture yet: play the pads, then Capture."}
@@ -1709,8 +1719,8 @@
                 playing? (and run (not (:paused? intent)) (true? (get-in state [:playback :playing?])))
                 g-bar (bar-floor gs)
                 off (if playing?
-                      (- (double (:accumulated-beats run 0.0)) (double (or tick-beats 0.0)))
-                      (- (bar-floor (or (get-in state [:ui :timeline-editor show-id :cursor-beat]) 0.0)) g-bar))
+                      (- (double (:accumulated-beats run 0.0)) tick-beats)
+                      (- (bar-floor (cursor-beat state show-id)) g-bar))
                 lp (model/loop-of show)
                 jumped? (and playing? (some #(and (= :jump (:kind %)) (= k (:key %))
                                                   (>= (double (get stamps (:seq %))) (double gs)))
@@ -1729,7 +1739,7 @@
                 offsets (into {} (map (fn [r]
                                         [r (if-let [rt-run (get runs r)]
                                              (- (+ (double (:accumulated-beats rt-run 0.0)) (double (:phase-offset rt-run 0.0)))
-                                                (- (double (or tick-beats 0.0)) g-s))
+                                                (- tick-beats g-s))
                                              (if-let [v (get starts r)]
                                                (- g-s (double (get stamps (:cause v) (get stamps (:seq v)))))
                                                0.0))]))
