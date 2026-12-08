@@ -12,7 +12,12 @@ Paths are under `src/laser_show/` unless they start with `test/`, `dev/`, `plans
 - **The answer: only one thing is an unfinished feature,** and it isn't one of the 208 vars: the gamepad on/off switch, an event pair the app handles but no control sends (§ 6, D-8). 0 of the 208 rows are class A. Every replaced var's replacement has shipped, with its own tests. The one near-miss is `hello/ping-device`, which the UX review's planned **Test** button would start from (§ 1, D-3).
 - **So the plan is to delete, apart from that one switch.** There are about 1,410 src and 755 test lines to delete, counting the unsent events. About 620 of the src lines are already owned by open tech-debt plans, so this plan adds about **790 src and 610 test lines**. Reachability adds more: the prototype finds **107 more src vars** that are dead only because dead code is all that uses them (§ 1.3).
 - **Answered 2026-12-08: all ★** (D-1 … D-9), with one condition from the owner: before anything is deleted, re-check that no other unfinished feature hides in it (the gamepad switch was one: backend built, no UI). Wave 1 runs now: four read-only feature hunts (`13-features-*.md`), lane `consolidation/kondo-defstate` (the `defstate` false positives), lane `consolidation/callgraph` (D0), lane `consolidation/gamepad-switch` (D-8). Brief: `brief-wave1.md`.
-- **Next is** the D1 deletion lanes, once the hunts report: each deletes only what no hunt says to finish.
+- **The feature hunts reported (2026-12-08):** `13-features-files.md`, `-events-subs.md`, `-registries.md`, `-plans.md`.
+  - **Your two examples have no feature behind them.** The "zip importing" code is the old lenient Open, which `0c28982f` replaced with the strict reader. The old save code was deleted in the deslop. File > Export was only ever a do-nothing stub, removed in `81543135`; Save As covers it.
+  - **They found five half-built features besides the gamepad switch** (§ 10, F-1 … F-6).
+  - **They also found things the deletion lists had wrong.** `save-state-debug!` is live (Help ▸ Save State Debug…, reached through `resolve`), so D3's move is dropped. The hold list (§ 10) names everything D1 must not delete.
+- **Wave 1 lanes:** `consolidation/gamepad-switch` is done (`6d833835`) and `consolidation/kondo-defstate` is done (`c574d792`); `consolidation/callgraph` is still running.
+- **Next is** wave 2, the D1 deletion lanes (`brief-wave2.md`), and the owner's answers to F-1 … F-6.
 
 ## 1. What the 208 rows are
 
@@ -125,7 +130,7 @@ Order inside the lane: input, state/subs, then the rest. Each group is one commi
 ### D3. After the test lanes (S)
 
 - If D-4 ★: rewrite the 131 test call sites of `reset-state!`/`assoc-in-state!` to `swap-state!` and delete both. Do this after the consolidation review's Phase 3 test lanes, so they don't collide.
-- Move `save-state-debug!`'s body into `dev/user.clj` (−32 src), with 05 F12.
+- ~~Move `save-state-debug!` into `dev/user.clj`~~: dropped. It is live (Help ▸ Save State Debug…, `menu.clj:443-448`); see F-4.
 - Move the colour wrappers into `colors_test` and the effects pin, with Q1 of `00-overview.md`.
 
 ## 5. The call-graph tool (from `11-call-graph-tooling.md`)
@@ -197,5 +202,36 @@ Order inside the lane: input, state/subs, then the rest. Each group is one commi
 - **D-7. The call-graph script.** (a) ★ Commit it as D0, lint and comment-check `scripts/`, and point the skills at it; (b) keep it as a plan attachment only.
 - **D-8. The gamepad on/off switch,** the one unfinished feature. The app can turn gamepad input off, but there is no control for it. (a) ★ Finish it: a Gamepad section in Settings like `keyboard_settings.clj:46`, with a TestFX test (S). The "is one connected" status IN-16 also asks for is a separate M; (b) delete the two events, as tech-debt/10 P0 plans.
 - **D-9. The show lock's blocked list.** Five of the unsent events are on it. Removing them changes nothing on stage, since nothing sends them, but the show lock is safety code. (a) ★ Remove them in the same commit as tech-debt/10 P0, before its P1 golden is recorded, with a `Safety-reviewed:` trailer; (b) leave the list as it is.
+
+Reply all ★, or name the ids you'd change.
+
+## 10. After the feature hunts: what to finish, and what D1 must not delete
+
+### Hold list (D1 deletes none of these)
+
+| Keep | Why | Source |
+|---|---|---|
+| `save-state-debug!`, `:help/save-state-debug` | Help ▸ Save State Debug… calls it through `resolve`, in every build | 13-files, -events-subs, -registries, -plans |
+| `recent-file/read-file`, `remember`, `max-projects`, the list shape | Open Recent (F-1) builds on them | 13-files |
+| `serialization/load-strict`, `entry-bytes`, `read-edn-member`, `save-to-zip!`, `:fx/show-file-chooser` | the strict Open; the ILDA import branch builds on them. Only the lenient branch of `load-from-zip` and the unused `deserialize` options go | 13-files |
+| `persistent/default-show-files`, `machine-config-keys` | the dev tool that writes the default show (dev keep list) | 13-files |
+| `[:config :midi]`, `[:config :osc]`, `[:config :window]` | saved slots for F-2 | 13-events-subs |
+| `[:debug …]` keys | live: written by `menu.clj:421,431`, read by `title_bar.clj:170-171` | 13-events-subs |
+| saved keys `[:config :idn]`, `[:config :grid]`, `:preview :show-labels?` | deleting a saved key needs a `migration/retired-keys` entry and an `open-sweep-test` row (tier 2); not in D1 | 13-events-subs |
+| trigger action branches `events/handlers/triggers.clj:107-118`, `:shows/toggle-run` (`shows.clj:617`) and their tests | F-3 | 13-plans |
+| `:input/gamepad-enable`/`-disable`, the gamepad flag | in use since `consolidation/gamepad-switch` | 13-plans |
+| the broadcast-address setting | the scan reads it (only `:expanded-devices` goes) | 13-plans |
+| `:max-points-per-frame` driver keys and docs, `:transport` | F-5; add-ons send `:transport` | 13-registries |
+| JFR `start-recording!`, `dump-recording!` | F-6 | 13-registries |
+| `resources/effect-presets/`, `effect_presets_test.clj` | `00-overview.md` Q4 decides; 13-registries says the tap reaction templates replaced it | 13-registries |
+
+### Questions for the owner (the half-built features)
+
+- **F-1. Open Recent.** The app keeps a list of your last 10 shows (`recent_file.clj:23`) but only reopens the newest at launch (`app.clj:168`). You said "not now" on 2026-12-04 (default-project Q5). The UX review asks for it again (FR-5, ER-6). (a) ★ Build File ▸ Open Recent ▸, ten items through Open's normal path (the unsaved-changes prompt, the same notice if a file won't open), a missing file greyed out, and a TestFX test marked `^:os-specific` (M); (b) still not now.
+- **F-2. Controller setup saved.** Each show saves `[:config :midi]` and `[:config :osc]` (`domains.clj:306-309`), but nothing reads or writes them. The live settings in `[:backend :input …]` aren't saved, so after each launch you reconnect the MIDI device, retype the channel filter, restart OSC and turn the keyboard off again. The window size is read (`root.clj:234`) but never written. UX IN-4 (High) and improvement-review decision 19 ask for this. (a) ★ Use the show's existing slots: apply them at launch, New and Open, and fix the saved OSC port default (8000, where the live one is 9000) (M, tier 2 for saved files); (b) a machine file next to `rig.edn`; (c) defer, keeping the slots.
+- **F-3. Shows, Stop and BLACKOUT on a controller.** The trigger table runs six saved actions (stop all, tap tempo, start and stop the timeline, toggle a show, pick a vibe), but no screen lets you learn the show, Stop or BLACKOUT ones. UX IN-13 asks for them, and controls-map ★7 covers only tap tempo and the vibe pick. (a) ★ "Learn Control…" on the Shows row menu and on the toolbar's Stop and BLACKOUT, with readable names and headless UI tests (S–M); (b) the Shows row only (S); (c) delete the four actions and `:shows/toggle-run`.
+- **F-4. Help ▸ Save State Debug….** In a packaged app it writes to a relative `debug-output/` folder and says nothing (UX ER-15), and no test covers it. (a) ★ Write under `~/LaserShowProjects` and show a notice with the path or the error, plus a test (S); (b) show it in dev mode only; (c) delete the item and the fn.
+- **F-5. A driver's points-per-frame limit.** Add-ons declare `:max-points-per-frame`, but nothing reads it, so a laser that takes at most N points gets every point and truncates or fails on its own. Improvement-review item 1.3 planned to cut each frame to N points, ending dark. (a) ★ Build item 1.3. It is in the safety stage, so it needs your yes and a `Safety-reviewed:` trailer (M); (b) drop the key from the docs and both built-in drivers.
+- **F-6. JFR.** `00-overview.md` Q2 (a) keeps saving a recording the moment a spike happens, which needs `start-recording!` and `dump-recording!`, the fns 05 F1 option A deletes. (a) ★ Keep those two with the spike capture and delete the rest; (b) keep only the frame event.
 
 Reply all ★, or name the ids you'd change.
