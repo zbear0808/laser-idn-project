@@ -190,13 +190,14 @@
   "Timeline beat for a deck's track position pos-ms (decks/position-at, at
    the tick's time, so pitch is in it): beat 0 sits at :show/anchor-ms, the
    track time of show beat 0, and latency-ms ([:config :djlink
-   :latency-ms]) plays the show that much ahead (RK-10):
+   :latency-ms], 0 when it isn't a finite number) plays the show that much
+   ahead (RK-10):
      beat = (pos-ms + latency-ms − anchor-ms) × bpm / 60000
    bpm the show's locked tempo, else global-bpm (cue-bpm). nil without a
    position."
   [cue pos-ms latency-ms global-bpm]
   (when (some? pos-ms)
-    (let [ms (- (+ (double pos-ms) (double (or latency-ms 0.0)))
+    (let [ms (- (+ (double pos-ms) (or (cue-timing/finite latency-ms) 0.0))
                 (model/anchor-ms cue))]
       (* ms (/ (double (cue-bpm cue global-bpm)) 60000.0)))))
 

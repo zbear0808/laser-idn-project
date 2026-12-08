@@ -235,7 +235,9 @@
   (let [entry {:ms 60120 :at-ns t-ns :playing? true}]
     (is (near? 128.085 (show-beats (dj-chase {} (djlink entry t-ns 40)) s1)) "+40 ms: ahead")
     (is (near? (- 128.0 (/ (* 40 128.0) 60000)) (show-beats (dj-chase {} (djlink entry t-ns -40)) s1)) "−40 ms: behind")
-    (is (near? 128.0 (show-beats (dj-chase {} (djlink entry t-ns nil)) s1)) "none set: 0")))
+    (is (near? 128.0 (show-beats (dj-chase {} (djlink entry t-ns nil)) s1)) "none set: 0")
+    (doseq [bad [##NaN ##Inf ##-Inf "40"]]
+      (is (near? 128.0 (show-beats (dj-chase {} (djlink entry t-ns bad)) s1)) (str (pr-str bad) " from a file: 0")))))
 
 (deftest chases-test
   (is (every? playback/chases? [chasing-cue cdj-show]))
