@@ -126,21 +126,20 @@
   (let [key (bindings/lookup-key input-event)
         press? (bindings/pressed? input-event)
         trigger-id (or (:trigger-id action) key)
-        state' (assoc-in state [:trigger-runtime :last-input-time] time)
-        state'' (if key
-                  (update-in state' [:trigger-runtime :held-inputs]
-                             (if press?
-                               (fnil conj #{})
-                               (fnil disj #{}))
-                             key)
-                  state')]
+        state' (if key
+                 (update-in state [:trigger-runtime :held-inputs]
+                            (if press?
+                              (fnil conj #{})
+                              (fnil disj #{}))
+                            key)
+                 state)]
     (cond
-      (nil? trigger-id) state''
-      press? (assoc-in state'' [:trigger-runtime :active-triggers trigger-id]
+      (nil? trigger-id) state'
+      press? (assoc-in state' [:trigger-runtime :active-triggers trigger-id]
                        {:started-at time
                         :input key
                         :behavior (:behavior action :retrigger)})
-      :else (update-in state'' [:trigger-runtime :active-triggers] dissoc trigger-id))))
+      :else (update-in state' [:trigger-runtime :active-triggers] dissoc trigger-id))))
 
 (defn- run-action [state input-event action time]
   (let [next-state (if (quiet-action? (:type action))
