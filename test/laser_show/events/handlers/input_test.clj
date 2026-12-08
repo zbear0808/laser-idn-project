@@ -35,8 +35,8 @@
           enabled (run state :input/osc-enable)
           disabled (run enabled :input/osc-disable)]
       (is (false? (get-in state [:backend :input :osc :enabled?])))
-      (is (true? (osc/enabled? (get-in enabled [:backend :input :osc]))))
-      (is (false? (osc/enabled? (get-in disabled [:backend :input :osc]))))
+      (is (true? (get-in enabled [:backend :input :osc :enabled?])))
+      (is (false? (get-in disabled [:backend :input :osc :enabled?])))
       (is (not (contains? (get-in enabled [:backend :input :osc]) :enabled))))))
 
 (deftest osc-handler-sees-enable-test
