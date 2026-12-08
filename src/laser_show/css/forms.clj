@@ -14,8 +14,7 @@
 (def forms
   "Form element styles for the application."
   (css/register ::forms
-                (let [{:keys [bg-interactive text-primary text-secondary border-default]} theme/semantic-colors
-                      {:keys [accent-success]} theme/semantic-colors]
+                (let [{:keys [bg-interactive text-primary]} theme/semantic-colors]
 
                   {".text-field"
                    {:-fx-background-color bg-interactive

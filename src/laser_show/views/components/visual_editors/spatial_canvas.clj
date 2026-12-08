@@ -197,7 +197,7 @@
             (draw-point gc cx cy 6 color label hover? keyboard-selected?)))))
 
     :on-press
-    (fn [mx my button points drag-info]
+    (fn [mx my button points _drag-info]
       (let [points-map (u/map-into :id points)
             hit-point-id (find-closest-point mx my (vals points-map) width height bounds 10)
             [wx wy] (canvas-to-world mx my width height bounds)]
@@ -265,7 +265,7 @@
           nil)))
 
     :on-hover
-    (fn [mx my points drag-info]
+    (fn [mx my points _drag-info]
       (let [points-map (u/map-into :id points)
             hover-point-id (find-closest-point mx my (vals points-map) width height bounds 10)
             inside-polygon? (and polygon

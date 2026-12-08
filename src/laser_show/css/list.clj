@@ -23,10 +23,10 @@
 (def list
   "Hierarchical list styles."
   (css/register ::list
-    (let [{:keys [bg-primary bg-surface bg-elevated bg-interactive bg-hover bg-active
-                  text-primary text-muted text-secondary
-                  selection-bg border-subtle border-default]} theme/semantic-colors
-          {:keys [selection-hover drop-target-bg drop-target-border
+    (let [{:keys [bg-primary bg-elevated bg-interactive bg-hover
+                  text-primary text-secondary
+                  selection-bg border-default]} theme/semantic-colors
+          {:keys [drop-target-bg drop-target-border
                   drop-target-glow]} theme/computed-colors
           {:keys [blue text-muted]} theme/base-colors
           

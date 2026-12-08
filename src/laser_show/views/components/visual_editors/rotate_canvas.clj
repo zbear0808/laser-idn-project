@@ -169,7 +169,7 @@
                        (:dragging? drag-info))))
 
       :on-press
-      (fn [mx my button angle _drag-info]
+      (fn [mx my button _angle _drag-info]
         (cond
           (= button MouseButton/SECONDARY)
           {:dispatch on-reset}

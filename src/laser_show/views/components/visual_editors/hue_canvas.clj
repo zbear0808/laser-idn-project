@@ -106,7 +106,7 @@
       (draw-set-hue-gradient! canvas hue-strip-width hue-strip-height current-hue))
 
     :on-press
-    (fn [mx _my button value _drag-info]
+    (fn [mx _my button _value _drag-info]
       (when (and (= button MouseButton/PRIMARY) on-hue-change)
         (let [new-hue (mouse-to-hue mx)]
           {:drag-start true

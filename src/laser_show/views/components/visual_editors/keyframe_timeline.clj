@@ -37,7 +37,7 @@
     (/ (- clamped-x padding-left) usable-width)))
 
 (defn- draw-timeline-bar
-  [^GraphicsContext gc ^double width ^double height]
+  [^GraphicsContext gc ^double width]
   (let [bar-y (+ padding-top 5)
         bar-height 8
         bar-x padding-left
@@ -49,7 +49,7 @@
     (.strokeRoundRect gc bar-x bar-y bar-width bar-height 4 4)))
 
 (defn- draw-tick-marks
-  [^GraphicsContext gc ^double width ^double height]
+  [^GraphicsContext gc ^double width]
   (let [bar-y (+ padding-top 5)
         tick-positions [0.0 0.25 0.5 0.75 1.0]
         labels ["0%" "25%" "50%" "75%" "100%"]]
@@ -65,7 +65,7 @@
         (.fillText gc label x (- bar-y 6))))))
 
 (defn- draw-playhead
-  [^GraphicsContext gc ^double width ^double height current-phase]
+  [^GraphicsContext gc ^double width current-phase]
   (when current-phase
     (let [x (position-to-x current-phase width)
           bar-y (+ padding-top 5)
@@ -108,9 +108,8 @@
                     3))))
 
 (defn- draw-keyframe-markers
-  [^GraphicsContext gc width height keyframes selected-idx hover-idx]
+  [^GraphicsContext gc width keyframes selected-idx hover-idx]
   (let [width (double width)
-        height (double height)
         marker-y (+ padding-top 9)]
     (doseq [[idx kf] (map-indexed vector keyframes)]
       (let [x (position-to-x (:position kf) width)
@@ -119,7 +118,7 @@
         (draw-keyframe-marker gc x marker-y selected? hover?)))))
 
 (defn- draw-position-tooltip
-  [^GraphicsContext gc width height keyframes hover-idx]
+  [^GraphicsContext gc width keyframes hover-idx]
   (let [width (double width)]
     (when hover-idx
       (when-let [kf (nth keyframes hover-idx nil)]
@@ -148,7 +147,6 @@
   (let [width (double width)
         bar-y (+ padding-top 5)
         bar-height 8
-        bar-x padding-left
         usable-width (- width padding-left padding-right)]
     (doseq [[idx kf] (map-indexed vector keyframes)]
       (let [x1 (position-to-x (:position kf) width)
@@ -165,7 +163,7 @@
           (.strokeRect gc x1 bar-y seg-width bar-height))))))
 
 (defn- find-closest-keyframe
-  [mx my keyframes width height threshold]
+  [mx my keyframes width threshold]
   (let [marker-y (+ padding-top 9)]
     (when (and (seq keyframes)
                (< (Math/abs (- my marker-y)) threshold))
@@ -174,7 +172,7 @@
                          (range (count keyframes))))))
 
 (defn- find-keyframe-segment
-  [mx my keyframes width height threshold]
+  [mx my keyframes width threshold]
   (let [bar-y (+ padding-top 5)
         bar-height 8]
     (when (and (seq keyframes)
@@ -217,19 +215,19 @@
       (let [gc (.getGraphicsContext2D canvas)
             hover-idx (:hover-id drag-info)]
         (ci/draw-background! gc width height cc/kf-bg)
-        (draw-timeline-bar gc width height)
+        (draw-timeline-bar gc width)
         (when (= param-type :zone-group-id)
           (draw-step-segments gc (u/->map width keyframes selected-idx param-key zone-groups)))
-        (draw-tick-marks gc width height)
-        (draw-keyframe-markers gc width height keyframes selected-idx hover-idx)
-        (draw-playhead gc width height current-phase)
-        (draw-position-tooltip gc width height keyframes hover-idx)))
+        (draw-tick-marks gc width)
+        (draw-keyframe-markers gc width keyframes selected-idx hover-idx)
+        (draw-playhead gc width current-phase)
+        (draw-position-tooltip gc width keyframes hover-idx)))
 
     :on-press
-    (fn [mx my button keyframes drag-info]
-      (let [hit-marker-idx (find-closest-keyframe mx my keyframes width height 15)
+    (fn [mx my button keyframes _drag-info]
+      (let [hit-marker-idx (find-closest-keyframe mx my keyframes width 15)
             hit-segment-idx (when (= param-type :zone-group-id)
-                              (find-keyframe-segment mx my keyframes width height 5))
+                              (find-keyframe-segment mx my keyframes width 5))
             hit-idx (or hit-marker-idx hit-segment-idx)]
         (cond
           (and (= button MouseButton/SECONDARY) hit-idx)
@@ -251,7 +249,7 @@
           :else nil)))
 
     :on-drag
-    (fn [mx my keyframes drag-info]
+    (fn [mx _my keyframes drag-info]
       (let [keyframe-idx (:drag-id drag-info)
             position (x-to-position mx width)
             clamped-pos (Math/clamp position 0.0 1.0)
@@ -268,7 +266,7 @@
             new-idx (assoc :drag-id new-idx)))))
 
     :on-hover
-    (fn [mx my keyframes drag-info]
-      (let [hover-idx (find-closest-keyframe mx my keyframes width height 15)]
+    (fn [mx my keyframes _drag-info]
+      (let [hover-idx (find-closest-keyframe mx my keyframes width 15)]
         {:hover-id hover-idx
          :cursor (if hover-idx "hand" "crosshair")}))}))
