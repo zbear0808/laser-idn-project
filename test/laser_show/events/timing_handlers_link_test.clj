@@ -98,25 +98,6 @@
     (is (nil? (get-in (handled :auto false) [:state :ui :notice])) "start-up's, failed: no notice, as before")
     (is (nil? (get-in (handled nil false) [:state :ui :notice])) "a close (no connect asked): no notice")))
 
-(deftest test-link-enabled
-  (testing "Update Link enabled status to true"
-    (let [state (assoc-in base-state [:backend :link :link-enabled?] false)
-          event {:state state
-                 :event/type :timing/link-enabled
-                 :enabled? true}
-          result (timing/handle event)
-          new-state (:state result)]
-      (is (true? (get-in new-state [:backend :link :link-enabled?]))))))
-
-(deftest test-link-disabled
-  (testing "Update Link enabled status to false"
-    (let [event {:state base-state
-                 :event/type :timing/link-enabled
-                 :enabled? false}
-          result (timing/handle event)
-          new-state (:state result)]
-      (is (false? (get-in new-state [:backend :link :link-enabled?]))))))
-
 (deftest test-link-bpm-changed
   (testing "Update Link BPM value"
     (let [event {:state base-state
@@ -134,26 +115,6 @@
           result (timing/handle event)
           new-state (:state result)]
       (is (= 3 (get-in new-state [:backend :link :link-peers]))))))
-
-(deftest test-set-phase-offset-target
-  (testing "Asks the show clock to shift the phase targets by the offset (its numbers: show-time-test)"
-    (let [event {:state base-state
-                 :event/type :timing/set-phase-offset-target
-                 :offset 0.25}
-          result (timing/handle event)
-          shift (get-in result [:state :playback :requests :shift])]
-      (is (uuid? (:id shift)))
-      (is (= 0.25 (:offset shift)))
-      (is (= (:playback base-state) (dissoc (get-in result [:state :playback]) :requests))
-          "only the request: the old target path, which nothing read, isn't written"))))
-
-(deftest test-set-negative-phase-offset
-  (testing "Set negative phase offset for backward correction"
-    (let [event {:state base-state
-                 :event/type :timing/set-phase-offset-target
-                 :offset -0.15}
-          result (timing/handle event)]
-      (is (= -0.15 (get-in result [:state :playback :requests :shift :offset]))))))
 
 (deftest align-to-link-beat-moves-the-phase-targets-while-aligning-test
   (let [aligning (update-in base-state [:backend :link] assoc :sync-enabled? true :beat-sync? true)

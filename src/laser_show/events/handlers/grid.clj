@@ -82,10 +82,6 @@
     {:state (untrigger-cue state col row)}
     {:state state}))
 
-(defn- handle-grid-select-cell
-  [{:keys [col row state]}]
-  {:state (assoc-in state [:grid :selected-cell] [col row])})
-
 (defn- handle-grid-move-cell
   [{:keys [from-col from-row to-col to-row state]}]
   (let [cue-chain-data (get-in state [:chains :cue-chains [from-col from-row]])]
@@ -144,10 +140,6 @@
       {:state (update-in state [:grid :column-targets] #(if (some? t) (assoc % col t) (dissoc % col)))})
     {:state state}))
 
-(defn- handle-grid-open-cell-editor
-  [{:keys [col row]}]
-  {:dispatch {:event/type :cue-chain/open-editor :col col :row row}})
-
 (defn handle
   "Dispatch grid events to their handlers.
    
@@ -157,9 +149,6 @@
     :grid/trigger-cell (handle-grid-trigger-cell event)
     :grid/activate-cell (handle-grid-activate-cell event)
     :grid/release-cell (handle-grid-release-cell event)
-    :grid/cell-clicked (handle-grid-trigger-cell event)
-    :grid/select-cell (handle-grid-select-cell event)
-    :grid/open-cell-editor (handle-grid-open-cell-editor event)
     :grid/move-cell (handle-grid-move-cell event)
     :grid/copy-cell (handle-grid-copy-cell event)
     :grid/paste-cell (handle-grid-paste-cell event)

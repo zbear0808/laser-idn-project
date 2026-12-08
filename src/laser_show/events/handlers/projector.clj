@@ -225,15 +225,6 @@
                        state (:projectors state))
             state)})
 
-(defn- handle-projectors-set-service-enabled
-  [{:keys [host service-id enabled? state]}]
-  (let [service (rig/output-number service-id)
-        projector-id (some (fn [[id p]] (when (= [host service] (rig/output-key p)) id))
-                           (sort-by (comp str key) (:projectors state)))]
-    (if projector-id
-      {:state (assoc-in state [:projectors projector-id :enabled?] enabled?)}
-      {:state state})))
-
 (defn- added
   [state projector-id projector]
   (-> state
@@ -359,13 +350,6 @@
              (or (not= config new-config) (and (some? stored) (not (map? stored)))))
       {:state (assoc-in state [:projectors projector-id :driver-config] new-config)}
       {:state state})))
-
-(defn- handle-projectors-toggle-enabled
-  [{:keys [projector-id state]}]
-  (let [current (boolean (get-in state [:projectors projector-id :enabled?]))]
-    {:state (cond-> state
-              (contains? (:projectors state) projector-id)
-              (assoc-in [:projectors projector-id :enabled?] (not current)))}))
 
 (defn- handle-projectors-set-enabled
   [{:keys [projector-id enabled? state]}]
@@ -632,14 +616,6 @@
   {:state (assoc-in state [:projector-ui :calibration-brightness]
                     (test-pattern/clamp-brightness brightness))})
 
-(defn- handle-projectors-toggle-device-expand
-  [{:keys [address state]}]
-  (let [current-expanded (get-in state [:projector-ui :expanded-devices] #{})]
-    {:state (assoc-in state [:projector-ui :expanded-devices]
-                      (if (contains? current-expanded address)
-                        (disj current-expanded address)
-                        (conj current-expanded address)))}))
-
 (defn handle
   "Dispatch projector events to their handlers.
    
@@ -652,7 +628,6 @@
     
     :projectors/enable-all-by-ip (handle-projectors-enable-all-by-ip event)
     :projectors/enable-device (handle-projectors-enable-device event)
-    :projectors/set-service-enabled (handle-projectors-set-service-enabled event)
     :projectors/add-manual (handle-projectors-add-manual event)
     :projectors/submit-manual-form (handle-projectors-submit-manual-form event)
     :projectors/set-manual-driver (handle-projectors-set-manual-driver event)
@@ -661,7 +636,6 @@
     :projectors/select-projector (handle-projectors-select-projector event)
     :projectors/update-settings (handle-projectors-update-settings event)
     :projectors/update-driver-config (handle-projectors-update-driver-config event)
-    :projectors/toggle-enabled (handle-projectors-toggle-enabled event)
     
     :projectors/toggle-zone-group (handle-projectors-toggle-zone-group event)
     
@@ -687,7 +661,4 @@
     :projectors/set-tag (handle-projectors-set-tag event)
     
     :projectors/set-fit (handle-projectors-set-fit event)
-    
-    :projectors/toggle-device-expand (handle-projectors-toggle-device-expand event)
-    
     {}))

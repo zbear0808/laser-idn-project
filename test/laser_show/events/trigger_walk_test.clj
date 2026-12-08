@@ -42,7 +42,7 @@
      the app keeps an activation for;
    - I-4: an input with no binding and no activation changes no root of
      app state but the trigger runtime's bookkeeping (:held-inputs,
-     :active-triggers, :last-input-time, which the same review's 05 QW4 and
+     :active-triggers, which the same review's 05 QW4 and
      QW5 delete), and a control change none at all.
    I-5 (an OSC address toggles a cue at most once per rise from 0) waits
    for its 05 M1 (decision 11 of its 00 §6), and I-6 (nothing plays during
@@ -465,8 +465,6 @@
                           {:event/type :input/osc-stopped})
       :osc-start (osc-at c-osc-port)
       :osc-move (osc-at 9100)
-      :osc-off (c-handle world {:event/type :input/osc-disable})
-      :osc-on (c-handle world {:event/type :input/osc-enable})
       :pad-off (c-flush (c-poll (c-handle world {:event/type :input/gamepad-disable})))
       :pad-on (c-flush (c-poll (c-handle world {:event/type :input/gamepad-enable})))
       :keys-off (c-handle world {:event/type :input/keyboard-disable})
@@ -645,7 +643,7 @@
 
 (def ^:private c-device-ops
   [:midi-off :midi-on :midi-disconnect :midi-connect :all-notes-off :filter-1 :filter-all
-   :osc-stop :osc-start :osc-move :osc-off :osc-on :pad-off :pad-on :keys-off :keys-on :focus-lost])
+   :osc-stop :osc-start :osc-move :pad-off :pad-on :keys-off :keys-on :focus-lost])
 
 (defn- c-off?
   [state]

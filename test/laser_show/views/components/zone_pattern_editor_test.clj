@@ -69,9 +69,7 @@
         "a step grid (zones plan Z6): its small grid in place of Zones, whose rows are the grid's")
     (is (some #{:steps} (zone-pattern-editor/rows nil :clock)) "a style a modulator picks: the grid's row too")
     (is (= :pair (zone-pattern-editor/lane-mode :swap)) "Swap's zones are two pickers")
-    (is (= :list (zone-pattern-editor/lane-mode :chase))))
-  (testing "a Map cycle's"
-    (is (= [:maps :rate :path :step-on :offset] (zone-pattern-editor/cycle-rows)))))
+    (is (= :list (zone-pattern-editor/lane-mode :chase)))))
 
 (defn- lasers [n]
   (into {} (for [k (range 1 (inc n))]
@@ -80,16 +78,16 @@
 (deftest fold-text-test
   (let [state (fn [n & {:as more}] (merge {:projectors (lasers n) :zone-map {:active :map/left-right}} more))
         ab (:params (preset :alternate :cue))]
-    (is (= "This rig (1 laser, Left / Right): A is its left half, B its right half." (zone-pattern-editor/fold-text (state 1) ab names)))
+    (is (= "This rig (1 laser, Left / Right): A is its left half, B its right half." (zone-patterns/fold-text (state 1) ab names)))
     (is (= "This rig (3 lasers, Left / Right): A is Laser 1 and the left half of Laser 2; B the right half of Laser 2 and Laser 3."
-           (zone-pattern-editor/fold-text (state 3) ab names)))
-    (is (= "This rig (2 lasers, Odd / Even): A is Laser 1; B Laser 2." (zone-pattern-editor/fold-text (state 2 :zone-map {:active :map/odd-even}) ab names)))
-    (is (= "Under Unison every zone is All, so this pattern doesn't move." (zone-pattern-editor/fold-text (state 3 :zone-map {:active :map/unison}) ab names)))
-    (is (= "This rig (3 lasers): Laser 1, Laser 2 and Laser 3, left to right." (zone-pattern-editor/fold-text (state 3) (:params (preset :chase :cue)) names)))
-    (is (= "This rig (1 laser): its left half, then its right half." (zone-pattern-editor/fold-text (state 1) (:params (preset :chase :cue)) names)))
-    (is (= "No laser is on, so this pattern has nowhere to send anything." (zone-pattern-editor/fold-text (state 0) ab names)))
+           (zone-patterns/fold-text (state 3) ab names)))
+    (is (= "This rig (2 lasers, Odd / Even): A is Laser 1; B Laser 2." (zone-patterns/fold-text (state 2 :zone-map {:active :map/odd-even}) ab names)))
+    (is (= "Under Unison every zone is All, so this pattern doesn't move." (zone-patterns/fold-text (state 3 :zone-map {:active :map/unison}) ab names)))
+    (is (= "This rig (3 lasers): Laser 1, Laser 2 and Laser 3, left to right." (zone-patterns/fold-text (state 3) (:params (preset :chase :cue)) names)))
+    (is (= "This rig (1 laser): its left half, then its right half." (zone-patterns/fold-text (state 1) (:params (preset :chase :cue)) names)))
+    (is (= "No laser is on, so this pattern has nowhere to send anything." (zone-patterns/fold-text (state 0) ab names)))
     (is (= "This rig (2 lasers, Left / Right): A is Laser 1; Graphics nothing."
-           (zone-pattern-editor/fold-text (state 2 :zone-groups {:graphics {:name "Graphics"}}) (assoc ab :zones [:zone/a :graphics]) names))
+           (zone-patterns/fold-text (state 2 :zone-groups {:graphics {:name "Graphics"}}) (assoc ab :zones [:zone/a :graphics]) names))
         "a place that reaches no laser says so")))
 
 (deftest a-bad-saved-rate-is-drawn-as-not-whole-test

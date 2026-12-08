@@ -1,0 +1,28 @@
+- `animation.effects` (test-only, 1): apply-effects-one-by-one
+- `animation.modulation` (test-only, 1): any-param-requires-per-point?
+- `animation.modulation-diagnostics` (none, 4): !diagnostic-state, analyze-params, test-modulator-with-points, get-captured-data
+- `animation.time` (none, 1): bpm->ms-per-beat
+- `app` (dev-only, 2): start-test!, test-mode?
+- `backend.output-runtime` (dev-only, 1): registry
+- `events.core` (dev-only, 1): write-state!
+- `experiments.check-max-chroma` (none, 1): check-max-chroma
+- `experiments.dnd-repro` (none, 9): state, log, draggable-item, drop-target, dnd-view, root-view, dialog-view, app-view, renderer
+- `idn.driver` (test-only, 1): DEFAULT_CHANNEL_ID
+- `idn.fragmentation` (test-only, 1): MAX_FRAGMENTS_PER_FRAME
+- `idn.hello` (none, 7): send-ping, send-rt-close, send-rt-abort, service-type-names, ping-device, discover-and-register!, discover-and-register-with-services!
+- `idn.hello` (test-only, 15): CMD_PING_REQUEST, CMD_PING_RESPONSE, CMD_RT_ABORT, !dac-registry, get-dac-registry, register-dac!, clear-dac-registry!, get-dac, list-dacs, update-dac!, !dac-sequence-counters, get-dac-sequence, send-to-dac!, send-to-all-dacs!, get-available-dacs
+- `idn.stream` (test-only, 4): empty-frame-packet, parse-channel-message-header, parse-channel-config-header, packet-info
+- `input.djlink` (dev-only, 3): reset-positions!, active?, set-simulated!
+- `input.djlink-sim` (dev-only, 17): default-caps, !sim, lock, now-ms, send!, start!, stop!, change!, restatus, move!, with-track, place!, add-deck!, play!, seek!, set-pitch!, set-master!
+- `input.djlink-sim` (none, 2): caps-of, load-track!
+- `input.router` (test-only, 1): register-handler!
+- `input.store` (test-only, 2): get-continuous-value, clear-continuous-values!
+- `profiling.jfr-profiler` (dev-only, 19): output-dir, default-max-age, default-max-size, ensure-output-dir!, !recording, !stream, !spike-callback, parse-size, parse-duration, start-recording!, stop-recording!, recording-active?, dump-recording!, start-spike-detection!, stop-spike-detection!, spike-detection-active?, spike-auto-dump!, status, list-recordings
+- `services.show-clock` (dev-only, 1): running?
+- `state.extractors` (none, 3): preview-config, link-bpm, project-file
+- `state.extractors` (test-only, 2): projectors, projectors-items
+- `state.persistent` (dev-only, 2): machine-config-keys, default-show-files
+- `subs` (none, 1): zone-group
+- `subs` (test-only, 3): projectors-in-zone-group, virtual-projectors-in-zone-group, show-title
+- `triggers.tap-tempo` (test-only, 1): beats-per-minute
+- `views.components.drag-drop-cell` (test-only, 1): drag-content

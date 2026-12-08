@@ -146,13 +146,6 @@
           params
           (:parameters effect-def)))
 
-(defn effect?
-  "Check if an item is an effect (not a group).
-   Items without :type or with :type :effect are effects."
-  [item]
-  (or (nil? (:type item))
-      (= :effect (:type item))))
-
 (defn- extract-keyframe-param-keys
   [keyframe-mod]
   (let [keyframes (get keyframe-mod :keyframes [])]
@@ -366,11 +359,6 @@
                     (into [] frame)
                     pairs)]
     (if clamp-final? (mapv t/clamp-point-xy out) out)))
-
-(defn- apply-effects-one-by-one
-  [frame chain frame-ctx]
-  (let [pairs (effect-transducers chain frame-ctx)]
-    (apply-pairs-one-by-one frame pairs (deferred-xy? pairs))))
 
 (defn apply-effect-chain
   "Apply an effect chain to a frame using transducer composition.

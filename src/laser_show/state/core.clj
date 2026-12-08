@@ -151,18 +151,9 @@
   (check-write!)
   (swap! *context successor #(apply f % args)))
 
-(defn reset-state!
-  "Reset state to a completely new value.
-   Preserves the context wrapper for memoization.
-   
-   Parameters:
-   - new-state: The new state map"
-  [new-state]
-  (check-write!)
-  (swap! *context successor (constantly new-state)))
-
 (defn reset-state-vals!
-  "Like reset-state!, but returns [old-state new-state], with old-state the
+  "Replaces the state with new-state, keeping the context wrapper for
+   memoization, and returns [old-state new-state], with old-state the
    map it replaced: taken from the old root the atomic swap returned, never
    from reading the atom again, which can already hold a later write. The
    dev lost-update check compares it to the event's snapshot by identity."
@@ -193,18 +184,6 @@
             [(root-context->snapshot ctx) (root-context->snapshot next-ctx)]
             (recur)))))))
 
-(defn assoc-in-state!
-  "Set a value at a path in state.
-   
-   Parameters:
-   - path: Vector path into state
-   - value: New value
-   
-   Example:
-   (assoc-in-state! [:timing :bpm] 140.0)"
-  [path value]
-  (swap-state! assoc-in path value))
-
 (defn init-state!
   "Initialize the state atom with the given initial state.
    
@@ -221,24 +200,13 @@
   (log/info "State initialized with" (count initial-state) "top-level keys"))
 
 (defn register-domain!
-  "Register a state domain. Called by defstate macro.
-   
-   Parameters:
-   - domain-key: Keyword identifying the domain (e.g., :timing)
-   - initial-value: Initial state map for this domain
-   - field-specs: Map of field-name -> {:default :doc}"
-  [domain-key initial-value field-specs]
-  (swap! *domain-registry assoc domain-key
-         {:initial initial-value
-          :fields field-specs}))
-
-(defn get-registered-domains
-  []
-  @*domain-registry)
+  "Register a state domain's initial value. Called by defstate macro."
+  [domain-key initial-value]
+  (swap! *domain-registry assoc domain-key initial-value))
 
 (defn build-initial-state-from-domains
   []
-  (update-vals @*domain-registry :initial))
+  @*domain-registry)
 
 (defmacro defstate
   "Define a state domain declaratively.
@@ -250,7 +218,7 @@
    State writes come from event handlers, which return {:state new-state}
    for the event pipeline to write; tests and the REPL use
    laser-show.events.core/write-state!. The write fns here (swap-state!,
-   assoc-in-state!, ...) are the pipeline's primitives.
+   reset-state-vals!, ...) are the pipeline's primitives.
    
    State reads should use:
    - extractors directly with get-raw-state for backend/services (thread-safe, no memoization)
@@ -284,7 +252,7 @@
          ~(str "Initial state for " domain-name " domain. " docstring)
          ~initial-value)
        
-       (register-domain! ~domain-kw ~initial-value ~field-specs)
+       (register-domain! ~domain-kw ~initial-value)
        
        ~domain-kw)))
 

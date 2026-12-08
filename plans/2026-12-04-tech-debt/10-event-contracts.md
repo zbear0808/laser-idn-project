@@ -298,7 +298,7 @@ Added by the integrator on 2026-12-04, so each item has one home (rule 8).
   - `:projectors/toggle-enabled`, together with its reading of a missing `:enabled?` as off (`events/handlers/projector.clj:534-542`; the engines read a missing one as on, `routing/rig.clj:42-45`);
   - `:projectors/toggle-device-expand`;
   - `:timing/link-enabled` and `:timing/set-phase-offset-target`;
-  - `:input/osc-enable`, `:input/osc-disable`, `:input/gamepad-enable` and `:input/gamepad-disable`;
+  - `:input/osc-enable` and `:input/osc-disable` (the gamepad pair is in use: Settings' Gamepad switch, consolidation D-8);
   - `:grid/select-cell` and `:grid/open-cell-editor`;
   - `:timeline/pause`, which waits until performance-recording's branches have merged, because they are changing `events/handlers/timeline.clj`.
 

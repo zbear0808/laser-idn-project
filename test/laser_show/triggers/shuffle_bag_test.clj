@@ -22,7 +22,7 @@
         [z _] (bag/next d identity)]
     (is (= [:a :b :c] [a x y]))
     (is (= :a z))
-    (is (= 0 (bag/remaining-count d)))))
+    (is (= 0 (count (:remaining d))))))
 
 (deftest never-repeats-back-to-back-test
   (testing "10,000 picks from pools of 2 to 8, a new seed every refill (probe v1: 25 % repeats for 2 before the guard)"

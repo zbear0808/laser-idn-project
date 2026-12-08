@@ -207,12 +207,11 @@
       (is (= clipboard-data (get-in result [:state :chains :cue-chains [0 0]])))
       (is (history/derive-dirty (:state event) (:state result))))))
 
-(deftest handle-grid-cell-clicked-with-content
-  (testing "Clicking cell with content triggers playback and selects cell, whatever the click says the cell showed"
-    (let [event {:event/type :grid/cell-clicked
+(deftest handle-grid-trigger-cell-with-content
+  (testing "Clicking cell with content triggers playback and selects cell"
+    (let [event {:event/type :grid/trigger-cell
                  :col 0
                  :row 0
-                 :has-content? false
                  :state (assoc-in sample-state-empty [:chains :cue-chains [0 0]]
                                   {:items [{:type :preset :preset-id :circle}]})
                  :time 5000}
@@ -223,12 +222,11 @@
       (is (uuid? (get-in result [:state :playback :active-cues [0 0] :run]))
           "the cue's intent names a new run; the show clock starts it at its next tick"))))
 
-(deftest handle-grid-cell-clicked-empty
-  (testing "Clicking empty cell selects it, though the click says the cell had content"
-    (let [event {:event/type :grid/cell-clicked
+(deftest handle-grid-trigger-cell-empty
+  (testing "Clicking empty cell selects it"
+    (let [event {:event/type :grid/trigger-cell
                  :col 2
                  :row 2
-                 :has-content? true
                  :state sample-state-empty}
           result (grid/handle event)]
       (is (= [2 2] (get-in result [:state :grid :selected-cell])))
@@ -258,46 +256,6 @@
           result (grid/handle event)]
       (is (nil? (get-in result [:state :chains :cue-chains [0 0]])))
       (is (history/derive-dirty (:state event) (:state result))))))
-
-(deftest handle-grid-select-cell-test
-  (testing "Selecting cell updates grid selected-cell"
-    (let [event {:event/type :grid/select-cell
-                 :col 1
-                 :row 3
-                 :state sample-state-empty}
-          result (grid/handle event)]
-      (is (= [1 3] (get-in result [:state :grid :selected-cell]))))))
-
-(deftest handle-grid-open-cell-editor-test
-  (testing "Opens the cue chain editor, even for a stray timeline cell (TS-3: timelines open from the Shows tab)"
-    (doseq [cell [{:editor-type :timeline :items []}
-                  {:tracks [{:id "t1"}] :items []}]]
-      (let [event {:event/type :grid/open-cell-editor
-                   :col 1
-                   :row 1
-                   :state (assoc-in sample-state-empty [:chains :cue-chains [1 1]] cell)}
-            result (grid/handle event)]
-        (is (= {:event/type :cue-chain/open-editor :col 1 :row 1}
-               (:dispatch result))
-            (pr-str cell)))))
-
-  (testing "Dispatches to cue chain editor for standard cues"
-    (let [event {:event/type :grid/open-cell-editor
-                 :col 0
-                 :row 0
-                 :state sample-state-with-content}
-          result (grid/handle event)]
-      (is (= {:event/type :cue-chain/open-editor :col 0 :row 0}
-             (:dispatch result)))))
-
-  (testing "Dispatches to cue chain editor for empty cells"
-    (let [event {:event/type :grid/open-cell-editor
-                 :col 3
-                 :row 3
-                 :state sample-state-empty}
-          result (grid/handle event)]
-      (is (= {:event/type :cue-chain/open-editor :col 3 :row 3}
-             (:dispatch result))))))
 
 (deftest set-column-target-test
   (let [set-target #(grid/handle (merge {:event/type :grid/set-column-target :state sample-state-with-content} %))

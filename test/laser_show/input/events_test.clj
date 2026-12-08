@@ -83,39 +83,11 @@
     (is (input-events/trigger-release? (input-events/trigger :keyboard :play :released)))
     (is (not (input-events/trigger-release? (input-events/trigger :keyboard :play :pressed))))))
 
-(deftest matches-test
-  (let [event (input-events/note-on :midi 0 60 1.0)]
-
-    (testing "Matches by multiple keys"
-      (is (input-events/matches? event {:type :note-on :source :midi :channel 0}))) 
-
-    (testing "Empty pattern matches everything"
-      (is (input-events/matches? event {})))))
-
 (deftest midi-to-normalized-test
   (testing "Converts MIDI values correctly"
     (is (= 0.0 (input-events/midi-to-normalized 0)))
     (is (= 1.0 (input-events/midi-to-normalized 127)))
     (is (< 0.49 (input-events/midi-to-normalized 64) 0.51))))
-
-(deftest normalized-to-midi-test
-  (testing "Converts normalized values correctly"
-    (is (= 0 (input-events/normalized-to-midi 0.0)))
-    (is (= 127 (input-events/normalized-to-midi 1.0)))
-    (is (= 63 (input-events/normalized-to-midi 0.5)))))
-
-(deftest scale-value-test
-  (testing "Scales values to target range"
-    (is (= 0.0 (input-events/scale-value 0.0 0.0 100.0)))
-    (is (= 100.0 (input-events/scale-value 1.0 0.0 100.0)))
-    (is (= 50.0 (input-events/scale-value 0.5 0.0 100.0)))
-    (is (= -50.0 (input-events/scale-value 0.5 -100.0 0.0)))))
-
-(deftest unscale-value-test
-  (testing "Unscales values from range to normalized"
-    (is (= 0.0 (input-events/unscale-value 0.0 0.0 100.0)))
-    (is (= 1.0 (input-events/unscale-value 100.0 0.0 100.0)))
-    (is (= 0.5 (input-events/unscale-value 50.0 0.0 100.0)))))
 
 (deftest midi-msg->event-normalization-test
   (testing "MIDI CC messages normalized to 0.0-1.0 float range"

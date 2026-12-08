@@ -13,43 +13,6 @@
     (is (model/track-group? {:type :track :items []}))
     (is (not (model/track-group? {:type :track})))))
 
-(deftest flatten-visible-tracks-test
-  (testing "flattens and inherits targets; collapsed folders hide their children"
-    (let [tracks [{:id "t1"
-                   :type :track
-                   :target :zone/a}
-                  {:id "g1"
-                   :type :group
-                   :target :zone/b
-                   :items [{:id "t2"
-                            :type :track}
-                           {:id "t3"
-                            :type :track
-                            :target :zone/c}]}
-                  {:id "g2"
-                   :type :group
-                   :collapsed? true
-                   :target [:graphics :zone/d]
-                   :items [{:id "t4"
-                            :type :track}]}
-                  {:id "t5" :type :track}]
-          result (model/flatten-visible-tracks tracks)]
-
-      (is (= 6 (count result)) "t1, g1, t2, t3, g2, t5")
-      (is (= ["t1" "g1" "t2" "t3" "g2" "t5"] (mapv :id result)))
-      (is (= [:zone/a :zone/b :zone/b :zone/c [:graphics :zone/d] nil] (mapv :target result))
-          "each row its effective target; nil at the top: the cue's"))))
-
-(deftest flatten-visible-tracks-hidden-descendants-test
-  (let [tracks [{:id :f :type :group :collapsed? true
-                 :items [{:id :t1 :type :track}
-                         {:id :g :type :group :items [{:id :t2 :type :track}]}]}
-                {:id :open :type :group :items [{:id :t3 :type :track}]}]
-        rows (model/flatten-visible-tracks tracks)]
-    (is (= [:f :open :t3] (mapv :id rows)))
-    (is (= #{:t1 :g :t2} (:hidden-descendants (first rows))))
-    (is (nil? (:hidden-descendants (second rows))))))
-
 (deftest first-leaf-track-test
   (testing "finds the first non-group track at any depth"
     (let [tracks [{:id "g1"
@@ -368,12 +331,6 @@
                                        {:id :g :type :group :items [{:id :t2} {:id :t3 :type :track}]}]}
                               {:id :t4 :type :track}])))
   (is (= #{:t4} (model/muted-track-ids [{:id :t4 :type :track :muted? true}]))))
-
-(deftest parent-track-test
-  (let [tracks [{:id :f :type :group :items [{:id :t1 :type :track}]} {:id :t2 :type :track}]]
-    (is (= :f (:id (model/parent-track tracks :t1))))
-    (is (nil? (model/parent-track tracks :t2)))
-    (is (nil? (model/parent-track tracks :missing)))))
 
 (defn- legacy-in-timeline-window?
   [item current-beats]
@@ -840,13 +797,9 @@
               pass [nil {:span [0.0 16.0]}]
               :let [op (cond-> {:clip-ids ids :grid 0.25 :amount amount :starts? true :ends? true}
                          pass (assoc :pass pass))]]
-        (is (= (a1-in c) (a1-in (quantized c op))) (pr-str op)))
-      (doseq [opts [{:grid 0.25 :amount 1.0 :starts? true :ends? true}
-                    {:grid 0.25 :amount 0.5 :starts? true}
-                    {:grid 0.25 :amount 1.0 :starts? true :pass {:span [0.0 16.0]}}]]
-        (is (= a1 (first (model/quantize-items [a1] opts))) (pr-str opts))))))
+        (is (= (a1-in c) (a1-in (quantized c op))) (pr-str op))))))
 
-(deftest quantize-items-pass-test
+(deftest quantize-op-pass-test
   (let [item (fn [id type start len & kvs]
                (merge (cond-> {:id id :type type :track-id :t-hit :take-id :k1
                                :recorded {:session :rec-1 :pass 1}
@@ -1447,7 +1400,7 @@
 (deftest move-tracks-keeps-takes-test
   (let [r (model/apply-op row-1 {:op :move-tracks :track-ids #{:t} :target-id :f :position :into} q)
         t (model/find-track (:tracks r) :t)]
-    (is (= :f (:id (model/parent-track (:tracks r) :t))))
+    (is (some #(= :t (:id %)) (:items (model/find-track (:tracks r) :f))))
     (is (= (t-takes row-1) (:takes t)) "its takes go with it")
     (is (= (:items row-1) (:items r)))))
 
