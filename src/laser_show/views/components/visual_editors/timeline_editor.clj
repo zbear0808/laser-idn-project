@@ -888,15 +888,15 @@
 
 (defn- editor-body
   [{:keys [fx/context state swap-state show-id cue timeline-ui timeline-prefs title]}]
-  (let [{:keys [selection cursor-beat] :or {selection #{} cursor-beat 0.0}} timeline-ui
-        snap (merge {:enabled? true :value 0.25} (:snap timeline-prefs))
+  (let [{:keys [selection cursor-beat]} timeline-ui
+        snap (:snap timeline-prefs)
         {drawer-open? :open? preset-tab :preset-tab effect-tab :effect-tab} (:add-panel timeline-prefs)
-        inspector-open? (:inspector-open? timeline-prefs true)
+        inspector-open? (:inspector-open? timeline-prefs)
         tracks (:tracks cue [])
         explain (fx/sub-ctx context subs/show-target-explain show-id)
         global-bpm (fx/sub-ctx context subs/bpm)
         transport (fx/sub-ctx context subs/timeline-transport show-id)
-        ruler-opts {:mode (:ruler-mode timeline-prefs :bars)
+        ruler-opts {:mode (:ruler-mode timeline-prefs)
                     :bpm (playback/cue-bpm cue global-bpm)
                     :tc-start (shows/tc-start cue)
                     :fps (tc/cue-fps cue)}

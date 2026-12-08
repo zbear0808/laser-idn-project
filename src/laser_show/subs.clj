@@ -50,6 +50,7 @@
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.timecode :as tc]
@@ -216,14 +217,11 @@
   [context id]
   (fx/sub-val context get-in (shows/show-path id)))
 
-(def ^:private timeline-view-defaults
-  {:selection #{} :cursor-beat 0.0})
-
 (defn timeline-ui
   "Timeline editor view state for show show-id ({:selection :cursor-beat}),
    with defaults."
   [context show-id]
-  (merge timeline-view-defaults
+  (merge editor-defaults/default-view
          (fx/sub-val context get-in [:ui :timeline-editor show-id])))
 
 (defn timeline-prefs

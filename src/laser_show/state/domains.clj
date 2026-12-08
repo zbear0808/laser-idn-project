@@ -17,6 +17,7 @@
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.idn.stream :as stream]
             [laser-show.state.core :refer [defstate build-initial-state-from-domains]]
+            [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.timecode :as tc]))
 
 (def default-bpm cue-timing/default-bpm)
@@ -232,12 +233,7 @@
              :doc "preview panel state"}
    :timeline-editor {:default {}
                      :doc "timeline editor view state per show: show-id -> {:selection #{clip-id} :cursor-beat}; for the session, reset on New and Open"}
-   :timeline-prefs {:default {:snap {:enabled? true :value 0.25}
-                              :add-panel {:open? false :preset-tab :geometric :effect-tab :shape}
-                              :inspector-open? true
-                              :ruler-mode :bars
-                              :detail-height 300.0
-                              :quantize {:grid :current :amount 1.0 :starts? true :ends? false :record nil}}
+   :timeline-prefs {:default editor-defaults/default-prefs
                     :doc "timeline editor preferences shared by every cue (snap, preset drawer, inspector, ruler mode, detail panel height, and Quantize's settings, timeline.quantize/default-settings, with :record the Record Quantization grid or nil); kept for the session, not saved"}
    :preview-zone-selector-open {:default nil
                                 :doc "Cell index whose zone selector popup is open, or nil if none"}

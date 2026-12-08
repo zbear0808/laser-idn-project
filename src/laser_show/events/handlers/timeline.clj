@@ -29,6 +29,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.events.handlers.djlink :as djlink]
+            [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.playback :as playback]
             [laser-show.animation.item-tree :as item-tree]
@@ -38,19 +39,6 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]))
 
-(def default-view
-  "Per-show editor view state. Zoom and scroll are view-local in the editor."
-  {:selection #{} :cursor-beat 0.0})
-
-(def default-prefs
-  "Editor-wide timeline preferences."
-  {:snap {:enabled? true :value 0.25}
-   :add-panel {:open? false :preset-tab :geometric :effect-tab :shape}
-   :inspector-open? true
-   :ruler-mode :bars
-   :detail-height layout/default-detail-height
-   :quantize quantize/default-settings})
-
 (defn view-path [show-id] [:ui :timeline-editor show-id])
 
 (defn tracks-list-id
@@ -59,13 +47,13 @@
   [:timeline-tracks show-id])
 
 (defn- view-get [state show-id k]
-  (get-in state (conj (view-path show-id) k) (get default-view k)))
+  (get-in state (conj (view-path show-id) k) (get editor-defaults/default-view k)))
 
 (defn- view-assoc [state show-id k v]
   (assoc-in state (conj (view-path show-id) k) v))
 
 (defn- prefs-get [state ks]
-  (get-in state (into [:ui :timeline-prefs] ks) (get-in default-prefs ks)))
+  (get-in state (into [:ui :timeline-prefs] ks) (get-in editor-defaults/default-prefs ks)))
 
 (defn- prefs-assoc [state ks v]
   (assoc-in state (into [:ui :timeline-prefs] ks) v))
