@@ -80,17 +80,14 @@
    :timestamp (System/currentTimeMillis)})
 
 (defn control-change?
-  "Returns true if event is a control change."
   [event]
   (= (:type event) :control-change))
 
 (defn note-on?
-  "Returns true if event is a note-on."
   [event]
   (= (:type event) :note-on))
 
 (defn note-off?
-  "Returns true if event is a note-off."
   [event]
   (= (:type event) :note-off))
 
@@ -100,7 +97,6 @@
   (= (:type event) :trigger))
 
 (defn trigger-release?
-  "Returns true if event is a trigger release."
   [event]
   (= (:type event) :trigger-release))
 

@@ -463,12 +463,10 @@
               :redo-stack [])))))
 
 (defn can-undo?
-  "Returns true if an undo action is available."
   [history-state]
   (boolean (seq (:undo-stack history-state))))
 
 (defn can-redo?
-  "Returns true if a redo action is available."
   [history-state]
   (boolean (seq (:redo-stack history-state))))
 
@@ -617,7 +615,6 @@
         :snapshot snapshot-to-restore}))))
 
 (defn clear-history
-  "Clears all undo and redo history."
   [_history-state]
   {:undo-stack []
    :redo-stack []

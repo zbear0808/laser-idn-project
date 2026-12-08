@@ -171,7 +171,6 @@
     server))
 
 (defn server-running?
-  "Returns true if OSC server is running."
   [osc-state]
   (:server-running? osc-state false))
 
@@ -206,7 +205,6 @@
   (assoc osc-state :enabled? false))
 
 (defn enabled?
-  "Returns true if OSC input is enabled."
   [osc-state]
   (:enabled? osc-state true))
 

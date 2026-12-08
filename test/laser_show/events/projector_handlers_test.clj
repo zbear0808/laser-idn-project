@@ -1,10 +1,9 @@
 (ns laser-show.events.projector-handlers-test
   "Tests for complex projector handler logic.
    
-   SIMPLIFIED ARCHITECTURE (v2):
    Tests projector operations including:
    - Adding projectors from discovered devices
-   - Corner-pin configuration (now directly on projectors)
+   - Corner-pin configuration (on the projectors)
    - Zone group assignments
    - Virtual projector management
    - Path-based selection with Ctrl/Shift modifiers"

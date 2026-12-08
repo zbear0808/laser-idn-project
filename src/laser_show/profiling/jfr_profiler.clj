@@ -152,7 +152,6 @@
         (println "❌ Error stopping JFR recording:" (.getMessage e))))))
 
 (defn recording-active?
-  "Check if a JFR recording is currently active."
   []
   (boolean @!recording))
 
@@ -276,7 +275,6 @@
     (println "👁️  Spike detection stopped")))
 
 (defn spike-detection-active?
-  "Check if spike detection is currently active."
   []
   (boolean @!stream))
 
