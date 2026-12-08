@@ -2,7 +2,7 @@
   "Tests for grid event handlers focusing on complex state transitions."
   (:require
    [cljfx.api :as fx]
-   [clojure.test :refer [deftest is testing use-fixtures]]
+   [clojure.test :refer [deftest is testing]]
    [laser-show.state.clipboard :as clipboard]
    [laser-show.state.history :as history]
    [laser-show.state.core :as state]
@@ -13,12 +13,6 @@
 (def base-state
   "Base state using actual app initial state structure."
   (build-initial-state))
-
-(defn init-state-fixture [f]
-  (state/init-state! base-state)
-  (f))
-
-(use-fixtures :each init-state-fixture)
 
 (def sample-state-empty
   "Empty grid state - clear out default cue chains from initial state."
