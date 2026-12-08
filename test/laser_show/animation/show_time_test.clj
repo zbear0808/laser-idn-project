@@ -247,7 +247,9 @@
                (assoc-in [:global :phase-offset] 0.1)
                (assoc-in [:global :phase-offset-target] 0.1)
                (with-runs {[0 0] {:phase-offset 0.05 :phase-offset-target 0.05}}))]
-    (handle! {:event/type :timing/set-phase-offset-target :offset 0.25})
+    (events/write-state! update-in [:backend :link] assoc
+                         :carabiner-connected? true :link-enabled? true :sync-enabled? true :beat-sync? true)
+    (handle! {:event/type :timing/align-to-link-beat :offset 0.25})
     (is (= 0.25 (get-in (state/get-raw-state) [:playback :requests :shift :offset])))
     (let [rt1 (run-at rt 1000.0)]
       (is (close? 0.35 (:phase-offset-target (:global rt1))))
