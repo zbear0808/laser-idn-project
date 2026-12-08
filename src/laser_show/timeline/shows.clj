@@ -57,6 +57,10 @@
     (show-path (key-show-id k))
     [:chains :cue-chains k]))
 
+(def untitled
+  "The name of a show or track without one."
+  "Untitled")
+
 (defn new-show
   "An empty show named name (\"Untitled\" when blank): a timeline with no
    clips, made as an empty grid cell's was (model/convert-to-timeline: a
@@ -64,7 +68,7 @@
    in the library."
   [{:keys [name]}]
   (assoc (model/convert-to-timeline nil {})
-         :name (if (and (string? name) (not (str/blank? name))) (str/trim name) "Untitled")))
+         :name (if (and (string? name) (not (str/blank? name))) (str/trim name) untitled)))
 
 (defn cue-at
   "The cue the playback key k plays in state, or nil."
@@ -305,7 +309,7 @@
   "What a notice calls show: its :name, or \"Untitled\"."
   [show]
   (let [n (:name show)]
-    (if (and (string? n) (not (str/blank? n))) n "Untitled")))
+    (if (and (string? n) (not (str/blank? n))) n untitled)))
 
 (defn tc-range-text
   "A range ({:start :end :fps}, tc-range's) as a notice writes it, at its

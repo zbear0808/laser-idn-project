@@ -33,7 +33,7 @@
   (let [shows {[0 0] aligned-show}
         rows [(row 0 strobe {:show-id [0 0]} {:status :matched :show-id [0 0] :by :isrc})]
         out (rk-apply/apply-import shows rows {:new-key-fn keys-from
-                                               :timecode {:scheme :hour-per-track :fps 30}})
+                                               :timecode {:scheme :hour-per-track :fps 30 :gap-s 0}})
         s (get-in out [:shows [0 0]])]
     (is (identical? (:items aligned-show) (:items s)))
     (is (identical? (:tracks aligned-show) (:tracks s)))
@@ -133,7 +133,7 @@
               (row 3 radio {:show-id :old})
               (row 4 radio :skip)]
         out (rk-apply/apply-import shows rows {:new-key-fn keys-from
-                                               :timecode {:scheme :hour-per-track :fps 25}})
+                                               :timecode {:scheme :hour-per-track :fps 25 :gap-s 0}})
         old (get-in out [:shows :old])
         made (get-in out [:shows [:new 0]])]
     (is (= {:matched 1 :created 1 :skipped 3} (:counts out)) "a show chosen twice is applied once")
@@ -154,7 +154,7 @@
       (let [long-show (assoc aligned-show :timeline/tempo-bpm 120.0 :timeline/length (* 2 3900.0))
             out (rk-apply/apply-import {:a long-show :b aligned-show}
                                        [(row 0 strobe {:show-id :a}) (row 1 ghosts {:show-id :b})]
-                                       {:timecode {:scheme :hour-per-track :fps 30}})]
+                                       {:timecode {:scheme :hour-per-track :fps 30 :gap-s 0}})]
         (is (= [0] (mapv :index (get-in out [:timecode :refused]))))
         (is (= 3600.12 (get-in out [:shows :a :timeline/tc-start])))
         (is (nil? (get-in out [:shows :a :timeline/chase])))

@@ -33,7 +33,8 @@
    - BPM 0 (not analysed) reads as nil. A value that doesn't parse is nil:
      one bad row never fails the read."
   (:require [clojure.string :as str]
-            [clojure.tools.logging :as log])
+            [clojure.tools.logging :as log]
+            [laser-show.animation.cue-timing :as cue-timing])
   (:import [java.io File]
            [java.nio.file CopyOption Files Path StandardCopyOption]
            [java.nio.file.attribute FileAttribute]
@@ -66,7 +67,10 @@
     :else nil))
 
 (defn- positive [x]
-  (when (and x (pos? x)) x))
+  (when (cue-timing/positive x) x))
+
+(defn- sequence-no [row]
+  (or (->long (row "sequenceNo")) 0))
 
 (defn- length->ms
   [length file-size bitrate]
@@ -173,7 +177,7 @@
        (group-by #(->long (% id-col)))
        (into {} (map (fn [[id entries]]
                        [id (into [] (comp (map #(key-of (->long (% "content_id")))) (remove nil?))
-                                 (sort-by #(or (->long (% "sequenceNo")) 0) entries))])))))
+                                 (sort-by sequence-no entries))])))))
 
 (defn- folder? [row]
   (= 1 (->long (row "attribute"))))
@@ -198,7 +202,7 @@
                                         :children (children id (conj seen id))}
                                        {:id id :name (->str (row "name")) :folder? false
                                         :tracks (tracks-of id [])})))))
-                         (sort-by #(or (->long (% "sequenceNo")) 0) (get by-parent parent))))]
+                         (sort-by sequence-no (get by-parent parent))))]
     (children ::root #{})))
 
 (defn- read-histories
@@ -209,7 +213,7 @@
                   (when-let [id (->long (row "history_id"))]
                     (when-not (folder? row)
                       {:id id :name (->str (row "name")) :tracks (tracks-of id [])}))))
-          (sort-by #(or (->long (% "sequenceNo")) 0)
+          (sort-by sequence-no
                    (select-existing conn "history" ["history_id" "sequenceNo" "name" "attribute"])))))
 
 (defn- read-library [conn]
