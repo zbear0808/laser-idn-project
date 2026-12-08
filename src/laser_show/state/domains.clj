@@ -191,6 +191,7 @@
                                           :col nil
                                           :row nil
                                           :active-preset-tab :geometric
+                                          :active-effect-tab :shape
                                           :selected-effect-id nil
                                           :item-effects-ui {}}
                        :effect-chain-editor {:open? false
