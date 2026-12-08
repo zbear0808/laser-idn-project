@@ -102,6 +102,15 @@
     (is (= (bits expected) (bits (through))) "every level, past the ends and NaN, bit for bit")
     (is (= (bits expected) (bits (through))) "the same curves again")))
 
+(deftest rgb-curves-a-saved-nil-or-missing-channel-is-the-identity-test
+  (let [g [[0.0 0.1] [0.7 0.4] [1.0 0.9]]
+        in (d-grey-ramp)
+        through #(effects/apply-effect-chain in {:effects [%]})
+        expected (through (d-curves d-identity-points g d-identity-points))]
+    (is (= expected (through (d-curves nil g nil))) "saved nil")
+    (is (= expected (through (update (d-curves nil g nil) :params dissoc :r-curve-points :b-curve-points)))
+        "missing: the registry's default")))
+
 (deftest rgb-curves-keep-a-bounded-lut-cache-test
   (let [luts #'laser-show.animation.effects.calibration/channel-luts
         bent (fn [i] [[[0.0 0.0] [0.5 (+ 0.3141 (/ (double i) 1000.0))] [1.0 1.0]] d-identity-points d-identity-points])

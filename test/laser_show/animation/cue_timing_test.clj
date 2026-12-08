@@ -98,7 +98,7 @@
     (is (not (contains? ctx :trigger-time)) "no wall-clock time in a timing context")
     (is (= 1000.0 (:accumulated-ms ctx)))
     (is (< (Math/abs (- 2.0 (:accumulated-beats ctx))) 1e-9))
-    (is (not (contains? (cue-timing/get-global-timing-context {:accumulated-beats 1.0 :accumulated-ms 500.0} 120.0)
+    (is (not (contains? (cue-timing/get-global-timing-context (cue-timing/reset-global-clock {}) 120.0)
                         :trigger-time)))))
 
 (deftest phase-glide-is-the-same-for-both-clocks-test

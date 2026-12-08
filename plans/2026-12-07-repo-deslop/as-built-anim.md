@@ -42,11 +42,11 @@ modulation, pulses, time, registry-property, effects-pin, effects, effects-cover
 
 ## Left, and why
 
-- `cue-timing/get-global-timing-context` keeps its `or`s, because `frame_service_test` hands it bare clocks (see the requests below).
+- `cue-timing/get-global-timing-context` kept its `or`s in round 1, because `frame_service_test` handed it bare clocks. Round 2 removed them (`69085be2`).
 - `zone-remap/pattern-t`'s `:step-on` default stays, because `zone-patterns-test` pins `{}` as "the beat". `zone-patterns`' `rate-text` and the `zone-maps` press-clock reads are fed by the events callers.
 - `fit-guard/clamped` stays, because `finite-in` returns a double where `:min-fps` is a long.
 - These are not no-ops: `effects.clj` `as-the-editor-shows` `(or params {})` returns `{}` where it would give nil, `pulses/join-views` `(or live {})` would call nil when a view is only `:any`, and `rig` `:overrides` is an output value.
-- `rig` `match-outputs` is unverified, so I left it.
+- `rig` `match-outputs`'s port `or` was unverified in round 1. Round 2 removed it (`fcb1459a`).
 - `activate-cue`'s `start-beat` default stays, because the events callers rely on it. The keyframes spatial `(or (:x ctx) 0.0)` reads stay, because the zone-stage keyframes have no point (keep-nil).
 - `compose/cue-plan` is kept as a seam: `compose-test` and `scale-test` read routing plans through it.
 - Cat 7 copies not merged: the spatial position (3 copies), `0.9999`, and effective-beats (one per constructor).
@@ -54,9 +54,32 @@ modulation, pulses, time, registry-property, effects-pin, effects, effects-cover
 
 ## Requests for other lanes
 
-- **output**: `test/laser_show/services/frame_service_test.clj:400`, `:411`, `:413`, `:424`, `:582` pass `{:effective-beats 0.0}` as the global clock. Use `(:global laser-show.animation.show-time/initial-runtime)`. `test/laser_show/perf/scorecard_test.clj:136`, `:382` (and my `effects_pin_test.clj:47-48`) pass `{}`; use `(cue-timing/reset-global-clock {})`. Then `get-global-timing-context` can read `(double accumulated-beats)` … bare.
+- **output** (done in round 2 by this lane, `69085be2`): `test/laser_show/services/frame_service_test.clj:400`, `:411`, `:413`, `:424`, `:582` pass `{:effective-beats 0.0}` as the global clock. Use `(:global laser-show.animation.show-time/initial-runtime)`. `test/laser_show/perf/scorecard_test.clj:136`, `:382` (and my `effects_pin_test.clj:47-48`) pass `{}`; use `(cue-timing/reset-global-clock {})`. Then `get-global-timing-context` can read `(double accumulated-beats)` … bare.
 - **timeline**: `timeline/playback.clj:58-59`, `:68`: no timing context carries `:trigger-time` now (`make-context` dropped it), so `(dissoc :trigger-time)` and "A :trigger-time from an older context is dropped" can go.
 
 ## Question for the owner
 
 The nil-safety tests in 3B (`update-cue-timing-is-nil-safe-test` and the rest above) tested defaults that only hand-built test maps reached. I read D6 as covering them, following the report's "that contract goes with the defaults". If you meant to keep that contract, revert `0636ba80`'s test deletions and its `cue_timing.clj` hunks.
+
+## Round 2 (integrator's, from `1090ed7b`)
+
+| Commit | What |
+|---|---|
+| `69085be2` | My request to output, made here. `frame_service_test` (5 setups) passes `(:global show-time/initial-runtime)`. `scorecard_test` (2), `effects_pin_test` (2) and `cue_timing_test` (1) pass `(cue-timing/reset-global-clock {})`. `modulation_test` assocs onto it. `get-global-timing-context` reads its four keys bare. Only setup lines changed; no assertion did |
+| `28a8db0d` | `show-time/djlink-inputs` reads `[:config :djlink :latency-ms]` without the `0` default (below) |
+| `fcb1459a` | Phase 1's leftovers. `calibration/rgb-curves-xf` reads its three channels bare. `rig/match-discovered`'s move reads `(:port d)` bare, and rig drops its `idn.stream` require. One new pin test: `calibration-test/rgb-curves-a-saved-nil-or-missing-channel-is-the-identity-test` |
+
+**Item 2, the latency default: dropped.** On open, `[:config]` is `{:owner :show :merge-defaults? true}` (`state/persistent.clj`'s `replace-at-path`). Each map inside it is merged over its domain default, and `state/domains.clj` holds `:djlink {:enabled? false :latency-ms 0}`. So a file without `:djlink`, or with a `:djlink` that has no `:latency-ms`, opens with 0. A fresh state has 0 (`build-initial-state`). `events/handlers/djlink.clj` writes only a clamped int. `get-in`'s not-found never fired, except in one case: a hand-edited file whose `:djlink` isn't a map. That case now gives nil, and `timeline/playback.clj:201`'s `(or latency-ms 0.0)` (lane timeline's) still reads it as 0. The test sites build state from the domain.
+
+**Item 3.** No `or` around `default-resync-rate` is left (`grep` finds none in `animation/` or `routing/`).
+- `rgb-curves`: the registry's `:default` is `curves/identity-points`, and `merge-with-defaults` fills a missing key. A saved explicit nil passes through. `curves/identity-curve?` and `generate-curve-lut` already read nil as the identity, so the `or` changed no frame (the new test pins both cases).
+- `match-discovered`: every IDN device it gets comes from `output.discovery/scan`. That goes through `idn-devices`, which fills `:port` from `(or (:port device) stream/IDN_PORT)`, the one reader where the value enters from the device. Other drivers' devices take `match-driver-output`.
+- `curves/sample-curve-for-display`'s `identity-points` for no points is its return value, not a default. It stays.
+
+**Tests** (focused): frame-service, effects-pin, modulation, cue-timing, show-clock, open-sweep, contact-sheet, starter, legacy-shows, show-time, transport-walk, playback, calibration, rig, projector-handlers, effects-coverage, discovery. Scorecard: 0 failures, `scorecard-baseline` unchanged (not a speed claim). Kondo on `src test`: 0 warnings. Reflection: passed.
+
+**Sheets**: `r2-before` (1090ed7b), `r2-1-after` (item 1), `r2-3-after` (items 2 and 3). All seven EDN files are identical to `r2-before`.
+
+**Seen, not mine** (for lane events, or a later pass):
+- `events/handlers/projector.clj:80` `(or port stream/IDN_PORT)`.
+- Nothing checks a saved `:latency-ms` that is NaN, text or out of range when a file opens. `playback`'s `(double …)` would throw on text. `open-sweep-test`'s fixture has no `[:config :djlink]`.
