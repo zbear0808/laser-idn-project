@@ -16,4 +16,5 @@
         new-node (api/list-node
                    [(api/token-node 'do)
                     initial-def-node])]
-    {:node new-node}))
+    {:node new-node
+     :defined-by 'laser-show.state.core/defstate}))
