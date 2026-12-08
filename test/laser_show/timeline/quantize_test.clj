@@ -93,7 +93,7 @@
      :opts (cond-> {:grid grid :amount amount :starts? starts? :ends? ends?} pass (assoc :pass pass))}))
 
 (defn- span-problems
-  [{[start end :as span] :span opts :opts} other-start]
+  [{[start :as span] :span opts :opts} other-start]
   (let [{:keys [grid amount starts? pass]} opts
         [s' e' :as got] (quantize/quantize-span span opts)
         [o'] (quantize/quantize-span [other-start (+ other-start 1.0)] opts)
