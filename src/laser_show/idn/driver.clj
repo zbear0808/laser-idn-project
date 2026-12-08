@@ -24,7 +24,7 @@
             [laser-show.idn.stream :as stream])
   (:import [java.net DatagramSocket InetAddress]))
 
-(def ^:const DEFAULT_PORT idn-stream/IDN_PORT)
+(def ^:const DEFAULT_PORT stream/IDN_PORT)
 
 (def ^:const DEFAULT_CHANNEL_ID 0)
 
