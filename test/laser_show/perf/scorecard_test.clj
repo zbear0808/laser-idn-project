@@ -37,7 +37,12 @@
      compose, fit guard, calibration chain, safety stage), 1,000 points to
      All: with no zone and no calibration; with a limit and a blocked area
      the frame crosses; with no zone and a Corner Pin (04 #14); with a limit
-     alone that clips the frame.
+     alone that clips the frame;
+   - ilda-decode: animation.ilda/decode-frame on ILDA's sample GHOST.ild's
+     largest frame (1,545 points), what a clip pays the first time a frame
+     plays; ilda-frame-hit: the :ilda preset's generator on a frame it has
+     kept, what it pays every tick after; tick-ilda: show-clock/tick! with
+     one cue looping GHOST.ild at 30 fps, every frame kept by then.
 
    The counting runs in a JVM of the test's own with escape analysis off
    (counting-jvm-opts), so a count is what the code allocates: the same in
@@ -60,6 +65,8 @@
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
+            [laser-show.animation.ilda :as ilda]
+            [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
@@ -382,6 +389,54 @@
      :moved? (not= (mapv #(subvec % 0 2) frame) (mapv #(subvec % 0 2) out))
      :errors (output-errors/snapshot)}))
 
+(defn- scorecard-ghost []
+  (let [data (java.nio.file.Files/readAllBytes (.toPath (File. "test-resources/ilda-files/GHOST.ild")))
+        index (ilda/index data)]
+    (ilda-store/put! "scorecard-ghost" "GHOST.ild" data index)
+    {:data data :index index :file {:sha "scorecard-ghost" :name "GHOST.ild" :frames (count (:frames index))}}))
+
+(defn- ilda-decode []
+  (let [{:keys [data index]} (scorecard-ghost)
+        biggest (apply max-key :records (:frames index))
+        frame (ilda/decode-frame data biggest)]
+    {:bytes (bytes-per-call (fn [_] (ilda/decode-frame data biggest)))
+     :floor (points-floor (count frame))
+     :points (count frame)}))
+
+(defn- ilda-frame-hit []
+  (let [{:keys [file]} (scorecard-ghost)
+        params {:file file :playback :loop :timing :fps :fps 30.0}
+        ctx {:time-ms 1000.0 :effective-beats 2.0}
+        frame (ilda/ilda-frame params ctx)]
+    {:bytes (bytes-per-call (fn [_] (ilda/ilda-frame params ctx)))
+     :floor (assoc (points-floor (count frame)) :what (format "a decoded frame's %,d points, which a hit doesn't make" (count frame)))
+     :points (count frame)
+     :kept? (identical? frame (ilda/ilda-frame params ctx))}))
+
+(defn- tick-ilda []
+  (let [{:keys [file]} (scorecard-ghost)]
+    (state/init-state! (-> (domains/build-initial-state)
+                           (assoc-in [:chains :cue-chains] {[0 0] {:items [{:id (java.util.UUID. 5 1) :type :preset :preset-id :ilda
+                                                                            :enabled? true :effects []
+                                                                            :params {:file file :playback :loop :timing :fps :fps 30.0}}]}})
+                           (assoc-in [:timing :bpm] 120.0)))
+    (show-time/reset-runtime!)
+    (output-errors/clear!)
+    (store/clear-continuous-values!)
+    (try
+      (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})
+      (with-redefs [events/dispatch! (fn [_])]
+        (let [per-call (bytes-per-call (fn [i] (show-clock/tick! (* (long i) tick-ns))))
+              frames (mapcat (comp vals :zone-frames) (:cues (show-clock/tick! (* (+ warm-up measured) tick-ns))))]
+          {:bytes per-call
+           :floor (points-floor (reduce + (map count frames)))
+           :points (mapv count frames)
+           :errors (output-errors/snapshot)}))
+      (finally
+        (show-time/reset-runtime!)
+        (output-errors/clear!)
+        (state/init-state! (domains/build-initial-state))))))
+
 (defn- count-metrics []
   [[:chain-1fx (chain (subvec four-effects 0 1))]
    [:chain-4fx (chain four-effects)]
@@ -396,7 +451,10 @@
    [:projector-frame (b-projector-frame nil nil)]
    [:projector-frame-blocked (b-projector-frame b-blocked-zone nil)]
    [:projector-frame-pin (b-projector-frame nil [b-corner-pin])]
-   [:projector-frame-limit (b-projector-frame b-limit-zone nil)]])
+   [:projector-frame-limit (b-projector-frame b-limit-zone nil)]
+   [:ilda-decode (ilda-decode)]
+   [:ilda-frame-hit (ilda-frame-hit)]
+   [:tick-ilda (tick-ilda)]])
 
 (defn write-counts!
   "Count every metric and write them to file as EDN: what the counting JVM
@@ -509,6 +567,9 @@
               (is (pos? (:dark (frame-of :projector-frame-blocked))) "the blocked area cuts the circle: dark points")
               (is (= {:points 1000 :dark 0 :moved? true} (frame-of :projector-frame-pin)) "the Corner Pin moves them")
               (is (pos? (:dark (frame-of :projector-frame-limit))) "the limit clips the circle: dark points"))
+            (is (= 1545 (get-in by-metric [:ilda-decode :points])) "ilda-decode: GHOST.ild's largest frame")
+            (is (true? (get-in by-metric [:ilda-frame-hit :kept?])) "ilda-frame-hit: a kept frame, the same each call")
+            (is (= 1 (count (get-in by-metric [:tick-ilda :points]))) "tick-ilda: the one ILDA cue drew")
             (is (= {} (into {} (mapcat :errors) (vals by-metric))) "nothing failed while counting"))
           (is (= (set (keys by-metric)) (set (keys baselines))) (str "one baseline for each metric in " baseline-file))
           (doseq [[metric {:keys [bytes]}] results

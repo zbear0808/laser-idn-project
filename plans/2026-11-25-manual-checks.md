@@ -19,6 +19,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H10 · Held keys and window focus](#h10--held-keys-and-window-focus-p2) | A macOS desktop | ☐ |
 | P2 | [H11 · Quit with unsaved changes](#h11--quit-with-unsaved-changes-on-macos-p2) | A macOS desktop | ☐ |
 | P2 | [H13 · Performance recording on a controller and lasers](#h13--performance-recording-on-a-controller-and-lasers-p2) | A MIDI pad controller, a desktop, and an IDN DAC with two or three projectors | ☐ |
+| P2 | [H14 · ILDA test patterns on a projector](#h14--ilda-test-patterns-on-a-projector-p2) | An IDN DAC and a projector whose scan rate can be set to 12 and 30 kpps | ☐ |
 | P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
 
 H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the same sitting.
@@ -176,6 +177,16 @@ On a desktop, with the show clock running, a pad controller learned to HIT, VIBE
 7. **A show the CDJs drive** (H9's setup): arm a track on a show that follows a deck and press Record before the deck plays. The Perform tab reads ● REC while it waits, the pass starts with the deck, its presses land on the deck's beats, and Punch doesn't apply.
 
 **If not:** `views/components/visual_editors/timeline/recording.clj` (the overlay, the ●), `timeline/recording.clj` (stamps, passes, Capture), `events/handlers/recording.clj`, `timeline/replay.clj` and `cue-render` in `services/frame_service.clj` (replay), `animation/show_time.clj` (the recording and replay steps).
+
+## H14 · ILDA test patterns on a projector (P2)
+
+**Why:** an ILDA clip draws a file's points as they are (`animation/ilda.clj`). Each file is made for a scan rate, and the ILDA test patterns are made to show a scanner's overshoot and its blanking at theirs. Loopback can't show either. From the ILDA import (`plans/2026-12-07-ilda-import.md`, §7b).
+
+1. Import `test-resources/ilda-files/TEST_12K.ILD` into a cue, set the projector to 12 kpps, and play it. The circle sits inside the square, the lines meet at their marks, and no blanking line shows. Then do the same with `TEST_30K.ILD` at 30 kpps.
+2. Play `TEST_12K.ILD` at 30 kpps. It looks worse (more overshoot), but it still draws only where the safety zone lets it.
+3. Play `GHOST.ild` (916 frames) looping at 30 fps for a minute. It plays smoothly, and the laser's card shows a frame rate at or above its minimum (the fit guard thins its largest frames at 30 kpps).
+
+**If not:** check the frame in the preview first. If the preview is right and the laser isn't, look at the projector's scan rate setting and the fit guard (`animation/fit_guard.clj`). If the preview is wrong too, the cause is in `animation/ilda.clj`'s `decode-frame`.
 
 ## H6 · GPU memory after start/stop (P3)
 
