@@ -29,6 +29,7 @@
    zone through the map's lanes (zones plan Z4)."
   (:require [clojure.edn :as edn]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.points :as points]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.safety :as safety]
@@ -245,12 +246,10 @@
     (if (contains? middle-policies m) m :split)))
 
 (defn split-width
-  "[:rig :split-width] clamped to 0.5-1.0, or 0.75 when it isn't a number."
+  "[:rig :split-width] clamped to 0.5-1.0, or default-split-width when it
+   isn't a finite number."
   [rig]
-  (let [w (:split-width rig)]
-    (if (and (number? w) (not (Double/isNaN (double w))))
-      (max 0.5 (min 1.0 (double w)))
-      default-split-width)))
+  (cue-timing/finite-in (:split-width rig) 0.5 1.0 default-split-width))
 
 (defn rig-inputs
   "What the groups are folded from: {:order (effective-order) :enabled #{id}

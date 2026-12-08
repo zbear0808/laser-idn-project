@@ -82,7 +82,9 @@
     (is (= 0.75 (:split-width (rig/rig-inputs {}))))
     (is (= 0.5 (:split-width (rig/rig-inputs {:rig {:split-width 0.1}}))))
     (is (= 1.0 (:split-width (rig/rig-inputs {:rig {:split-width 3}}))))
-    (is (= 0.75 (:split-width (rig/rig-inputs {:rig {:split-width "wide"}}))))))
+    (is (= 0.75 (:split-width (rig/rig-inputs {:rig {:split-width "wide"}}))))
+    (doseq [bad [##NaN ##Inf ##-Inf]]
+      (is (= 0.75 (:split-width (rig/rig-inputs {:rig {:split-width bad}}))) (str bad ": not a finite number, the default")))))
 
 (deftest one-laser-splits-left-right-and-odd-even-test
   (let [state (rig-state 1)]
