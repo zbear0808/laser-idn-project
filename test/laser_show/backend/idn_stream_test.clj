@@ -409,8 +409,8 @@
     (is (= 0xFFFFFF (stream/scan-duration-us 20000 1000)))))
 
 (deftest frame-scan-duration-us-test
-  (is (= 16666 (stream/frame-scan-duration-us 0 25000 60)) "an empty frame: one frame interval")
-  (is (= 16680 (stream/frame-scan-duration-us 418 25000 60)) "else its points' scan time"))
+  (is (= 16666 (stream/frame-scan-duration-us 0 25000 16666)) "an empty frame: one frame interval")
+  (is (= 16680 (stream/frame-scan-duration-us 418 25000 16666)) "else its points' scan time"))
 
 (deftest clamp-scan-rate-test
   (is (= 25000 stream/DEFAULT_SCAN_RATE))
