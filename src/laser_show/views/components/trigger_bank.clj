@@ -6,6 +6,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.common.util :as u]
+            [laser-show.css.core :as css]
             [laser-show.input.keyboard :as keyboard]
             [laser-show.input.learn-attempt :as learn-attempt])
   (:import [javafx.util StringConverter]))
@@ -59,6 +60,35 @@
        (keep (fn [[k action]] (when (= target (learn-attempt/learn-target action)) k)))
        (sort-by pr-str)
        vec))
+
+(defn learn-menu-items
+  "A control's Learn, Cancel Learning and Clear menu items for target,
+   ids id-prefix-learn, -cancel-learn and -clear: Learn starts a learn
+   into document-id, Cancel ends learn (subs/learn-for-target, nil while
+   none waits), and Clear, named with its bindings, unbinds them. noun is
+   what the items call it: \"Control\", \"Stop Control\"."
+  [{:keys [id-prefix noun target learn bindings document-id]}]
+  [{:fx/type :menu-item
+    :id (str id-prefix "-learn")
+    :text (str "Learn " noun "…")
+    :on-action {:event/type :input/start-learn :target-action target :document-id document-id}}
+   {:fx/type :menu-item
+    :id (str id-prefix "-cancel-learn")
+    :text "Cancel Learning"
+    :disable (nil? learn)
+    :on-action (merge {:event/type :input/cancel-learn} learn)}
+   {:fx/type :menu-item
+    :id (str id-prefix "-clear")
+    :text (if (seq bindings)
+            (str "Clear " noun " (" (bindings-text bindings "") ")")
+            (str "Clear " noun))
+    :disable (empty? bindings)
+    :on-action {:event/type :input/clear-cell-triggers :target-action target}}])
+
+(defn learn-prompt-style
+  "The inline style of a learn's waiting prompt in a toolbar or a table row."
+  []
+  (str "-fx-text-fill: " (css/orange) "; -fx-font-weight: bold;"))
 
 (defn- binding-row [{:keys [source id] :as trigger-key}]
   (let [shortcut (when (= :keyboard source) (keyboard/builtin-shortcut id))]

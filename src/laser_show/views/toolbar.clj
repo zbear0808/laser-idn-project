@@ -3,7 +3,6 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.css.core :as css]
             [laser-show.subs :as subs]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.load-warning :as load-warning]
@@ -39,26 +38,6 @@
 (def ^:private stop-target
   {:type :stop-all})
 
-(defn- stop-menu
-  [learn bindings document-id]
-  {:fx/type :context-menu
-   :items [{:fx/type :menu-item
-            :id "transport-stop-learn"
-            :text "Learn Stop Control…"
-            :on-action {:event/type :input/start-learn :target-action stop-target :document-id document-id}}
-           {:fx/type :menu-item
-            :id "transport-stop-cancel-learn"
-            :text "Cancel Learning"
-            :disable (nil? learn)
-            :on-action (merge {:event/type :input/cancel-learn} learn)}
-           {:fx/type :menu-item
-            :id "transport-stop-clear"
-            :text (if (seq bindings)
-                    (str "Clear Stop Control (" (trigger-bank/bindings-text bindings "") ")")
-                    "Clear Stop Control")
-            :disable (empty? bindings)
-            :on-action {:event/type :input/clear-cell-triggers :target-action stop-target}}]})
-
 (defn transport-controls
   "Play/Stop/Retrigger controls. Stop is the blackout: it holds the cues in
    play (subs/held-cue-count), and Play resumes them. Play/Stop's menu
@@ -82,7 +61,11 @@
                             tip)
                  :on-action {:event/type (if playing? :transport/stop :transport/play)}
                  :active? playing?
-                 :context-menu (stop-menu learn bindings (fx/sub-ctx context subs/document-id))}
+                 :context-menu {:fx/type :context-menu
+                                :items (trigger-bank/learn-menu-items
+                                        {:id-prefix "transport-stop" :noun "Stop Control" :target stop-target
+                                         :learn learn :bindings bindings
+                                         :document-id (fx/sub-ctx context subs/document-id)})}}
                 {:fx/type transport-button
                  :icon :rotate-right
                  :tooltip "Retrigger"
@@ -91,7 +74,7 @@
                 {:fx/type :label
                  :id "transport-learn-prompt"
                  :text "Press the control for Stop"
-                 :style (str "-fx-text-fill: " (css/orange) "; -fx-font-weight: bold;")
+                 :style (trigger-bank/learn-prompt-style)
                  :visible (some? learn)
                  :managed (some? learn)}]}))
 

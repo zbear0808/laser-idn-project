@@ -28,7 +28,6 @@
             [clojure.set :as set]
             [clojure.string :as str]
             [laser-show.common.util :as u]
-            [laser-show.css.core :as css]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.timeline.shows :as shows]
@@ -310,7 +309,7 @@
     (cond
       (fx/sub-ctx context subs/learn-for-target (learn-target show-id))
       {:fx/type :label :id (str "shows-learn-" show-id) :text "LEARN"
-       :style (str "-fx-text-fill: " (css/orange) "; -fx-font-weight: bold;")
+       :style (trigger-bank/learn-prompt-style)
        :tooltip {:fx/type :tooltip :text "Press the control for this show"}}
 
       (some? deck) (chip (str "CDJ " deck) (str "CDJ " deck " plays this show's track"))
@@ -475,43 +474,23 @@
 (defn- row-menu
   [{:keys [fx/context show-id]}]
   (let [target (learn-target show-id)
-        learn (fx/sub-ctx context subs/learn-for-target target)
-        bindings (fx/sub-ctx context trigger-bank/target-bindings target)]
+        item (fn [text event] {:fx/type :menu-item :text text :on-action (assoc event :from-row show-id)})]
     {:fx/type :context-menu
-     :items [{:fx/type :menu-item :text "Play"
-              :on-action {:event/type :shows/play :from-row show-id}}
-             {:fx/type :menu-item :text "Open in Editor"
-              :on-action {:event/type :shows/open-editor :from-row show-id}}
-             {:fx/type :separator-menu-item}
-             {:fx/type :menu-item :text "Sync: Off"
-              :on-action {:event/type :shows/set-sync :from-row show-id :sync nil}}
-             {:fx/type :menu-item :text "Sync: Timecode"
-              :on-action {:event/type :shows/set-sync :from-row show-id :sync :mtc}}
-             {:fx/type :menu-item :text "Sync: CDJ"
-              :on-action {:event/type :shows/set-sync :from-row show-id :sync :djlink}}
-             {:fx/type :separator-menu-item}
-             {:fx/type :menu-item
-              :id (str "shows-row-learn-" show-id)
-              :text "Learn Control…"
-              :on-action {:event/type :input/start-learn :target-action target
-                          :document-id (fx/sub-ctx context subs/document-id)}}
-             {:fx/type :menu-item
-              :id (str "shows-row-cancel-learn-" show-id)
-              :text "Cancel Learning"
-              :disable (nil? learn)
-              :on-action (merge {:event/type :input/cancel-learn} learn)}
-             {:fx/type :menu-item
-              :id (str "shows-row-clear-" show-id)
-              :text (if (seq bindings)
-                      (str "Clear Control (" (trigger-bank/bindings-text bindings "") ")")
-                      "Clear Control")
-              :disable (empty? bindings)
-              :on-action {:event/type :input/clear-cell-triggers :target-action target}}
-             {:fx/type :separator-menu-item}
-             {:fx/type :menu-item :text "Duplicate"
-              :on-action {:event/type :shows/duplicate :from-row show-id}}
-             {:fx/type :menu-item :text "Delete…"
-              :on-action {:event/type :shows/request-delete :from-row show-id}}]}))
+     :items (-> [(item "Play" {:event/type :shows/play})
+                 (item "Open in Editor" {:event/type :shows/open-editor})
+                 {:fx/type :separator-menu-item}
+                 (item "Sync: Off" {:event/type :shows/set-sync :sync nil})
+                 (item "Sync: Timecode" {:event/type :shows/set-sync :sync :mtc})
+                 (item "Sync: CDJ" {:event/type :shows/set-sync :sync :djlink})
+                 {:fx/type :separator-menu-item}]
+                (into (trigger-bank/learn-menu-items
+                       {:id-prefix (str "shows-row-" show-id) :noun "Control" :target target
+                        :learn (fx/sub-ctx context subs/learn-for-target target)
+                        :bindings (fx/sub-ctx context trigger-bank/target-bindings target)
+                        :document-id (fx/sub-ctx context subs/document-id)}))
+                (into [{:fx/type :separator-menu-item}
+                       (item "Duplicate" {:event/type :shows/duplicate})
+                       (item "Delete…" {:event/type :shows/request-delete})]))}))
 
 (defn- row-desc
   [{:keys [id]}]
