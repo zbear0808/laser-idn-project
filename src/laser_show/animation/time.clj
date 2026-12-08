@@ -141,7 +141,7 @@
    Beats are counted as beats, so a tempo change doesn't move a beats-unit
    modulator. A duration of 0 or less is done (1.0)."
   ^double [context duration time-unit]
-  (let [duration' (double (or duration 1.0))]
+  (let [duration' (double duration)]
     (if (pos? duration')
       (Math/clamp (/ (elapsed context time-unit) duration') 0.0 1.0)
       1.0)))
@@ -159,10 +159,8 @@
    - :done? - true if animation has completed all cycles
    - :num-cycles - number of cycles to complete
    - :phase - the phase offset parameter"
-  [{:keys [period phase once-periods time-unit]
-    :or {period 1.0 phase 0.0 once-periods 1.0 time-unit :beats}}
-   context]
-  (let [num-cycles (double (or once-periods 1.0))
+  [{:keys [period phase once-periods time-unit]} context]
+  (let [num-cycles (double once-periods)
         total-duration (* (double period) num-cycles)
         progress (calculate-once-progress context total-duration time-unit)
         phase (double phase)

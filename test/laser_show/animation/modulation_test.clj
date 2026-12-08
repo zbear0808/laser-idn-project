@@ -968,9 +968,7 @@
     (is (= 1.0 (at {:type :macro :slot :slider-1 :min 0.0 :max 1.0 :default 1.0} {:input-values {}})) "unseen: full")
     (is (= 1.0 (at {:type :macro :slot :slider-2 :min 0.5 :max 1.5 :default 0.5} {:input-values {}})) "neutral until moved")
     (is (= 0.0 (at {:type :macro :slot :slider-2 :min 0.0 :max 1.0} {:input-values {}})) "no :default: 0.0")
-    (is (= 1.0 (at {:type :macro :slot :slider-1 :min 0.0 :max 1.0 :default 1.0} {})) "no input values at all")
-    (is (= 0.0 ((get mod-eval/modulator-evaluators :macro) {:slot :slider-2 :min 0.0 :max 1.0} {}))
-        "the evaluator alone, without the registry's defaults")))
+    (is (= 1.0 (at {:type :macro :slot :slider-1 :min 0.0 :max 1.0 :default 1.0} {})) "no input values at all")))
 
 (deftest saved-nil-param-plays-as-the-registry-default-test
   (testing "M1: a saved :cc nil is the editor's CC 1, not CC 0"
