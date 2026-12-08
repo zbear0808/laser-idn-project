@@ -531,61 +531,64 @@
         (ui/wait-for! #(nil? (ui/query "#projector-status-rec")))))))
 
 (deftest ^:os-specific reopen-error-shows-the-drivers-message-then-recovers-test
-  (let [robot (ui/robot)
-        failing (atom false)
-        rec (rd/recording-driver {:id :test/reopen :fail-send? (fn [_] (when @failing {:reopen? true}))})
-        opens #(count (filter (fn [c] (= :open (first c))) @(:calls rec)))]
-    (with-driver rec
-      (fn []
-        (events/write-state! assoc :projectors {:rec (driver-projector :test/reopen)})
-        (ui/click! robot "#projectors-tab")
-        (ui/click! robot "#stream-btn")
-        (ui/wait-for! #(str/starts-with? (str (status-text)) "Streaming"))
-        (reset! failing true)
-        (ui/wait-for! #(str/starts-with? (str (status-text)) "Error: "))
-        (is (re-matches #"Error: test: send \d+ failed" (str (status-text)))
-            "the driver's own message, without the exception's class")
-        (assert-fits! "#projector-status-rec" :rec)
-        (let [n (opens)]
-          (reset! failing false)
-          (ui/wait-for! 5000 #(str/starts-with? (str (status-text)) "Streaming"))
-          (is (< n (opens)) "a new session was opened"))
-        (ui/click! robot "#stream-btn")
-        (ui/wait-for! #(nil? (ui/query "#projector-status-rec")))))))
+  (with-redefs [se/REOPEN_MS 200]
+    (let [robot (ui/robot)
+          failing (atom false)
+          rec (rd/recording-driver {:id :test/reopen :fail-send? (fn [_] (when @failing {:reopen? true}))})
+          opens #(count (filter (fn [c] (= :open (first c))) @(:calls rec)))]
+      (with-driver rec
+        (fn []
+          (events/write-state! assoc :projectors {:rec (driver-projector :test/reopen)})
+          (ui/click! robot "#projectors-tab")
+          (ui/click! robot "#stream-btn")
+          (ui/wait-for! #(str/starts-with? (str (status-text)) "Streaming"))
+          (reset! failing true)
+          (ui/wait-for! #(str/starts-with? (str (status-text)) "Error: "))
+          (is (re-matches #"Error: test: send \d+ failed" (str (status-text)))
+              "the driver's own message, without the exception's class")
+          (assert-fits! "#projector-status-rec" :rec)
+          (let [n (opens)]
+            (reset! failing false)
+            (ui/wait-for! 5000 #(str/starts-with? (str (status-text)) "Streaming"))
+            (is (< n (opens)) "a new session was opened"))
+          (ui/click! robot "#stream-btn")
+          (ui/wait-for! #(nil? (ui/query "#projector-status-rec"))))))))
 
 (def ^:private stuck-send-ms
   30000)
 
-(def ^:private stop-returns-within-ms
+(defn- stop-returns-within-ms
+  []
   (+ se/STOP_JOIN_MS se/CLOSE_MS output-runtime/STATUS_INTERVAL_MS (ui/scaled-ms 2000)))
 
 (deftest ^:os-specific not-responding-driver-shows-on-card-test
-  (let [robot (ui/robot)
-        stuck-since (promise)
-        rec (rd/recording-driver {:id :test/stuck
-                                  :block-send-ms (fn [i]
-                                                   (when (= 5 i)
-                                                     (deliver stuck-since (System/nanoTime))
-                                                     stuck-send-ms))})
-        ms-stuck #(/ (- (System/nanoTime) @stuck-since) 1e6)]
-    (is (< stop-returns-within-ms (/ stuck-send-ms 2)) "the send stays stuck well past Stop's allowance")
-    (with-driver rec
-      (fn []
-        (events/write-state! assoc :projectors {:rec (driver-projector :test/stuck)})
-        (ui/click! robot "#projectors-tab")
-        (ui/click! robot "#stream-btn")
-        (ui/assert-text! "#projector-status-rec" "Driver not responding")
-        (assert-fits! "#projector-status-rec" :rec)
-        (ui/wait-for! #(= "The output driver is not responding" (tooltip-of "#projector-status-rec")))
-        (is (= "The output driver is not responding" (tooltip-of "#projector-status-rec")))
-        (let [t0 (System/nanoTime)]
+  (with-redefs [output-runtime/STUCK_MS 200 se/STOP_JOIN_MS 300 se/CLOSE_MS 150]
+    (let [robot (ui/robot)
+          stuck-since (promise)
+          rec (rd/recording-driver {:id :test/stuck
+                                    :block-send-ms (fn [i]
+                                                     (when (= 5 i)
+                                                       (deliver stuck-since (System/nanoTime))
+                                                       stuck-send-ms))})
+          ms-stuck #(/ (- (System/nanoTime) @stuck-since) 1e6)]
+      (is (< (stop-returns-within-ms) (/ stuck-send-ms 2)) "the send stays stuck well past Stop's allowance")
+      (with-driver rec
+        (fn []
+          (events/write-state! assoc :projectors {:rec (driver-projector :test/stuck)})
+          (ui/click! robot "#projectors-tab")
           (ui/click! robot "#stream-btn")
-          (ui/wait-for! #(and (empty? (output-runtime/registry)) (nil? (ui/query "#projector-status-rec"))))
-          (let [ms (/ (- (System/nanoTime) t0) 1e6)]
-            (is (< (ms-stuck) stuck-send-ms) "Stop returned while the send was still stuck")
-            (is (< ms stop-returns-within-ms)
-                (str "Stop returned in " (long ms) " ms, not within " stop-returns-within-ms))))
-        (ui/assert-text! "#stream-btn" "Stream")))))
+          (ui/assert-text! "#projector-status-rec" "Driver not responding")
+          (assert-fits! "#projector-status-rec" :rec)
+          (ui/wait-for! #(= "The output driver is not responding" (tooltip-of "#projector-status-rec")))
+          (is (= "The output driver is not responding" (tooltip-of "#projector-status-rec")))
+          (let [t0 (System/nanoTime)]
+            (ui/click! robot "#stream-btn")
+            (ui/wait-for! #(and (empty? (output-runtime/registry)) (nil? (ui/query "#projector-status-rec"))))
+            (let [ms (/ (- (System/nanoTime) t0) 1e6)]
+              (is (< (ms-stuck) stuck-send-ms) "Stop returned while the send was still stuck")
+              (is (< ms (stop-returns-within-ms))
+                  (str "Stop returned in " (long ms) " ms, not within " (stop-returns-within-ms)))))
+          (ui/assert-text! "#stream-btn" "Stream"))))))
 
 (defn- circle-cue
   [n]
