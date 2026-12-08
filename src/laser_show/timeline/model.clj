@@ -241,7 +241,7 @@
   "Move a clip by delta beats, keeping its length. The new start is snapped
    and clamped to >= 0; nested children shift by the delta actually applied."
   [item delta snap-opts]
-  (let [start (double (or (clip-start item) 0.0))
+  (let [start (double (clip-start item))
         new-start (max 0.0 (snap (+ start (double delta)) snap-opts))
         applied (- new-start start)]
     (-> item
@@ -264,8 +264,8 @@
    min-clip-length]; an :automation item's start also stays at or after
    its curve's own beat 0, so its curve never moves."
   [item new-start snap-opts]
-  (let [start (double (or (clip-start item) 0.0))
-        end (double (or (clip-end item) (+ start default-clip-length)))
+  (let [start (double (clip-start item))
+        end (double (clip-end item))
         offset (double (or (:timeline/offset item) 0.0))
         lo (if (= :automation (:type item)) (max 0.0 (- start offset)) 0.0)
         s (-> (snap new-start snap-opts) (max lo) (min (- end min-clip-length)))]
@@ -277,7 +277,7 @@
   "Move the clip's right edge to new-end, keeping its start fixed.
    Length is at least min-clip-length."
   [item new-end snap-opts]
-  (let [start (double (or (clip-start item) 0.0))
+  (let [start (double (clip-start item))
         e (max (+ start min-clip-length) (snap new-end snap-opts))]
     (assoc item :timeline/start start :timeline/duration (- e start))))
 
@@ -702,9 +702,8 @@
 (defn- clips-span
   [clips]
   (when (seq clips)
-    (let [start #(double (or (clip-start %) 0.0))]
-      [(apply min (map start clips))
-       (apply max (map #(or (clip-end %) (start %)) clips))])))
+    [(apply min (map #(double (clip-start %)) clips))
+     (apply max (map #(double (clip-end %)) clips))]))
 
 (defn- group-role
   [item]
@@ -790,7 +789,7 @@
     (if (empty? clips)
       cue
       (let [earliest (first (clips-span clips))
-            anchor-start (or (some #(when (= anchor-id (:id %)) (double (or (clip-start %) 0.0))) clips)
+            anchor-start (or (some #(when (= anchor-id (:id %)) (double (clip-start %))) clips)
                              earliest)
             target (snap (if (some? start) (double start) (+ anchor-start (double delta))) snap-opts)
             applied (max (- earliest) (- target anchor-start))
@@ -815,7 +814,7 @@
   (if (or (= :automation (:type item)) (nil? (clip-start item)))
     item
     (let [start (double (clip-start item))
-          end (double (or (clip-end item) (+ start default-clip-length)))
+          end (double (clip-end item))
           offset (double (or (:timeline/offset item) 0.0))
           edge (if (neg? offset) (- start offset) start)
           [edge' end'] (quantize/quantize-span [edge end] opts)
@@ -875,8 +874,8 @@
    left."
   [item a b]
   (let [a (double a) b (double b)
-        s (double (or (clip-start item) 0.0))
-        e (double (or (clip-end item) s))]
+        s (double (clip-start item))
+        e (double (clip-end item))]
     (if (mark? item)
       (when (and (<= a s) (< s b)) item)
       (let [s' (max s a) e' (min e b)]
@@ -893,8 +892,8 @@
    or when a half would be under min-clip-length."
   [item at]
   (when-not (mark? item)
-    (let [s (double (or (clip-start item) 0.0))
-          e (double (or (clip-end item) s))
+    (let [s (double (clip-start item))
+          e (double (clip-end item))
           left (clip-to item s at)
           right (clip-to item at e)]
       (when (and left right (not (identical? left item)) (not (identical? right item)))
@@ -902,8 +901,8 @@
 
 (defn- touches?
   [item a b]
-  (let [s (double (or (clip-start item) 0.0))
-        e (double (or (clip-end item) s))]
+  (let [s (double (clip-start item))
+        e (double (clip-end item))]
     (if (mark? item)
       (and (<= (double a) s) (< s (double b)))
       (and (< s (double b)) (> e (double a))))))
@@ -1239,7 +1238,7 @@
     :trim-start (update cue :items update-items-by-id #{(:clip-id o)} #(trim-start % (:to o) snap-opts))
     :trim-end (update cue :items update-items-by-id #{(:clip-id o)}
                       #(trim-end % (if-some [length (:length o)]
-                                     (+ (double (or (clip-start %) 0.0)) (double length))
+                                     (+ (double (clip-start %)) (double length))
                                      (:to o))
                                  snap-opts))
     :delete-clips (update cue :items #(remove-ids (or % []) (with-partners (or % []) (:clip-ids o) (:tracks cue))))

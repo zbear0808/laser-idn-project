@@ -120,8 +120,8 @@
     (into #{}
           (comp (mapcat #(:clips (nth rows % nil)))
                 (filter (fn [c]
-                          (let [s (double (or (model/clip-start c) 0.0))
-                                e (double (or (model/clip-end c) s))]
+                          (let [s (double (model/clip-start c))
+                                e (double (model/clip-end c))]
                             (and (< s b1) (> e b0)))))
                 (map :id))
           (range first-row (inc last-row)))))

@@ -53,11 +53,6 @@
   [x]
   (or (cue-timing/finite x) 0.0))
 
-(defn- start-of ^double [item] (double (or (model/clip-start item) 0.0)))
-
-(defn- end-of ^double [item]
-  (+ (start-of item) (double (or (model/clip-length item) 0.0))))
-
 (defn- pulses? [item]
   (and (= :press (:type item))
        (contains? press-roles (:role item))
@@ -67,10 +62,10 @@
   [item]
   (when (and (some? (get-in item [:recorded :role]))
              (not (contains? takes/no-light-types (:type item))))
-    (let [s (start-of item)
+    (let [s (takes/start-of item)
           o (double (saved-offset (:timeline/offset item)))
           origin (- s o)]
-      (when (and (<= o 0.0) (< origin (end-of item)))
+      (when (and (<= o 0.0) (< origin (takes/end-of item)))
         origin))))
 
 (defn- same-lane? [a b]
@@ -80,9 +75,9 @@
 
 (defn- role-index
   [items loop-span]
-  (let [items (vec (sort-by start-of items))
+  (let [items (vec (sort-by takes/start-of items))
         step (fn [{:keys [presses holds seen] :as acc} item]
-               (let [s (start-of item) e (end-of item)]
+               (let [s (takes/start-of item) e (takes/end-of item)]
                  (if-not (get-in item [:press :continued?])
                    (-> acc
                        (update :presses conj {:start s :end e})
@@ -148,7 +143,7 @@
                    (when (and (= :automation (:type item)) (contains? fader-slots (:slot item)) (seq (:points item)))
                      (let [pts (sort-by first (filter model/finite-point? (:points item)))]
                        (when (seq pts)
-                         {:slot (:slot item) :start (start-of item) :end (end-of item) :order i
+                         {:slot (:slot item) :start (takes/start-of item) :end (takes/end-of item) :order i
                           :offset (max 0.0 (double (saved-offset (:timeline/offset item))))
                           :xs (double-array (map first pts))
                           :vs (double-array (map #(clamp01 (second %)) pts))}))))
@@ -172,13 +167,13 @@
                   (seq origins) (assoc :cue (cue-index origins)))
         fx (keep-indexed (fn [i item]
                            (when (= :fx (:type item))
-                             {:start (start-of item) :end (end-of item) :cell (:fx/cell item)
+                             {:start (takes/start-of item) :end (takes/end-of item) :cell (:fx/cell item)
                               :offset (double (saved-offset (:fx/beat-offset item)))
                               :effects (strip-masters (effects/point-effects (vec (:effects item []))))
                               :order i}))
                          playing)
         looks (vec (sort-by (juxt :start :order) fx))
-        blackouts (vec (sort (keep #(when (= :blackout (:type %)) [(start-of %) (end-of %)]) playing)))
+        blackouts (vec (sort (keep #(when (= :blackout (:type %)) [(takes/start-of %) (takes/end-of %)]) playing)))
         bed? (boolean (some #(and (= :bed (get-in % [:recorded :voice]))
                                   (not (contains? takes/no-light-types (:type %))))
                             playing))
