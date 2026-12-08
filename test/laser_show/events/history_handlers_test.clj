@@ -272,18 +272,17 @@
 (deftest undo-removing-show-stops-it-test
   (testing "the undo takes the show away: its key goes, the grid cue plays on"
     (let [s0 (play (test-state) [0 0])
-          s1 (-> (run s0 {:event/type :history/record-snapshot :description "Add Show"})
-                 (assoc-in [:chains :shows show-u] a-show)
-                 (play (shows/play-key show-u)))
-          s2 (run s1 {:event/type :edit/undo})]
-      (is (not (contains? (get-in s2 [:chains :shows]) show-u)))
+          s1 (run s0 {:event/type :shows/create :title "Added"})
+          id (first (get-in s1 [:ui :shows :selected]))
+          s2 (run (play s1 (shows/play-key id)) {:event/type :edit/undo})]
+      (is (some? (get-in s1 [:chains :shows id])))
+      (is (not (contains? (get-in s2 [:chains :shows]) id)))
       (is (= #{[0 0]} (set (keys (get-in s2 [:playback :active-cues])))))
       (is (true? (get-in s2 [:playback :playing?])))))
   (testing "the show was the only cue: the transport stops"
-    (let [s1 (-> (run (test-state) {:event/type :history/record-snapshot :description "Add Show"})
-                 (assoc-in [:chains :shows show-u] a-show)
-                 (play (shows/play-key show-u)))
-          s2 (run s1 {:event/type :edit/undo})]
+    (let [s1 (run (test-state) {:event/type :shows/create :title "Added"})
+          id (first (get-in s1 [:ui :shows :selected]))
+          s2 (run (play s1 (shows/play-key id)) {:event/type :edit/undo})]
       (is (= {} (get-in s2 [:playback :active-cues])))
       (is (false? (get-in s2 [:playback :playing?]))))))
 

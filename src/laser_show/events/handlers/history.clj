@@ -80,17 +80,6 @@
                   (assoc :history history))}
       {:state (assoc state :history history)})))
 
-(defn handle-record-snapshot
-  "Record a pre-action snapshot for discrete edits: a boundary, so an open
-   press's step is sealed first."
-  [{:keys [description ui-context state time]}]
-  (let [state (settle state)
-        snapshot (history/make-snapshot {:state state
-                                         :description description
-                                         :ui-context ui-context
-                                         :timestamp time})]
-    {:state (update state :history history/push-undo-snapshot snapshot)}))
-
 (defn handle-gesture-timeout
   "The open press's wake-up (:history/gesture-alarm): its transaction sealed
    once due; before that (its last change moved the deadline), a wake-up for
@@ -179,24 +168,14 @@
         (log/debug "Redo requested but stack is empty")
         (nothing-to-restore state event)))))
 
-(defn handle-clear
-  "Clear all undo/redo history; an open press's transaction is dropped with
-   it."
-  [{:keys [state]}]
-  {:state (update state :history history/clear-history)})
-
 (def history-excluded-events
   "Events that should not trigger automatic discrete history snapshots."
   #{:edit/undo
     :edit/redo
-    :history/undo
-    :history/redo
     :history/begin-transaction
     :history/commit-transaction
     :history/abort-transaction
     :history/gesture-timeout
-    :history/clear
-    :history/record-snapshot
     :file/new-project
     :file/open
     :file/open-result
@@ -512,8 +491,4 @@
     :history/commit-transaction (handle-commit-transaction event)
     :history/abort-transaction (handle-abort-transaction event)
     :history/gesture-timeout (handle-gesture-timeout event)
-    :history/record-snapshot (handle-record-snapshot event)
-    :history/undo (handle-undo event)
-    :history/redo (handle-redo event)
-    :history/clear (handle-clear event)
     {}))
