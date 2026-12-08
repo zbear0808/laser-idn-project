@@ -110,12 +110,10 @@
   (fx/sub-val context ex/project-dirty?))
 
 (defn can-undo?
-  "Check if undo is available."
   [context]
   (boolean (seq (fx/sub-val context get-in [:history :undo-stack]))))
 
 (defn can-redo?
-  "Check if redo is available."
   [context]
   (boolean (seq (fx/sub-val context get-in [:history :redo-stack]))))
 
@@ -856,12 +854,11 @@
   (:frame-stats (fx/sub-val context ex/streaming-data)))
 
 (defn preview-grid-layout
-  "Get the current grid layout [cols rows]."
+  "[cols rows]."
   [context]
   (get-in (fx/sub-val context :config) [:preview :grid-layout]))
 
 (defn preview-grid-cells
-  "Get the grid cell configurations."
   [context]
   (get-in (fx/sub-val context :config) [:preview :grid-cells]))
 
@@ -1938,20 +1935,12 @@
   (= {:type action-type :target [col row]} (fx/sub-ctx context input-learning-target)))
 
 (defn trigger-definitions
-  "Get configured internal trigger definitions."
   [context]
   (fx/sub-val context get-in [:triggers :definitions]))
 
 (defn trigger-runtime
-  "Get transient internal trigger runtime state."
   [context]
   (fx/sub-val context :trigger-runtime))
-
-(defn link-connected?
-  "Check if Ableton Link is connected.
-   Depends on: backend domain"
-  [context]
-  (fx/sub-val context ex/link-connected?))
 
 (defn link-sync-enabled?
   "Check if Link BPM sync is enabled.

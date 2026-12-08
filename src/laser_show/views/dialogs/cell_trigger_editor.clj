@@ -12,7 +12,7 @@
 (defn- cell-trigger-editor-content
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :trigger-editor)
-        {:keys [col row cell-mode] :or {cell-mode :cue}} dialog-data
+        {:keys [col row cell-mode]} dialog-data
         target {:type (if (= cell-mode :effects) :trigger-effect :trigger-cue) :target [col row]}
         trigger-map (fx/sub-ctx context subs/input-trigger-map)
         learn (fx/sub-ctx context subs/learn-for-target target)
@@ -73,10 +73,9 @@
    :desc {:fx/type cell-trigger-editor-content}})
 
 (defn cell-trigger-editor-dialog
-  "The cell trigger editor dialog window."
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :trigger-editor)
-        {:keys [col row cell-mode] :or {cell-mode :cue}} dialog-data
+        {:keys [col row cell-mode]} dialog-data
         mode-title (if (= cell-mode :effects) "Effect Cell" "Cue Cell")]
     {:fx/type common/dialog-stage
      :dialog-id :trigger-editor
