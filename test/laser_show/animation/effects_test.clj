@@ -382,7 +382,9 @@
                            {:id :e5 :effect-id :test-halve-red :enabled? true :params {}}]}
           timing-ctx {:time-ms 250 :bpm 120.0}
           frame-ctx {:point-count (count frame) :timing-ctx timing-ctx}
-          composed (effects/apply-effect-chain frame chain timing-ctx)
+          composed (with-redefs-fn {#'effects/apply-pairs-one-by-one
+                                    (fn [& _] (throw (ex-info "the single pass fell back" {})))}
+                     #(effects/apply-effect-chain frame chain timing-ctx))
           one-by-one (resolve 'laser-show.animation.effects/apply-effects-one-by-one)]
       (is (some? one-by-one) "the per-effect fallback exists")
       (when one-by-one
