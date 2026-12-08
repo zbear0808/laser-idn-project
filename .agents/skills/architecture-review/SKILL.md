@@ -35,7 +35,7 @@ Use these in every finding:
    ```
 
    Look there first.
-2. Each agent measures its files: lines, public vars, requires in and out, and cross-directory edges. Check the edges against AGENTS.md's dependency rule and the ns-groups in `.clj-kondo/config.edn`. An edge the rule implies but kondo doesn't enforce is a finding, with a kondo rule as its fix.
+2. Each agent measures its files: lines, public vars, requires in and out, and cross-directory edges. The var call graph gives these without reading every file: `clj -M:callgraph callers|callees '<ns/var>' --depth n`, `ns-single` for namespaces with one user, `dead` for what the app can't reach, and `graph` for the whole graph as EDN (`scripts/callgraph.clj`). Check the edges against AGENTS.md's dependency rule and the ns-groups in `.clj-kondo/config.edn`. An edge the rule implies but kondo doesn't enforce is a finding, with a kondo rule as its fix.
 3. Look for:
    - one concept spread over several namespaces;
    - a pure dir or `subs.clj` requiring `events.handlers.*`;
