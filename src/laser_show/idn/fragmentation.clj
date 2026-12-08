@@ -14,8 +14,8 @@
    Fragments are cut at sample boundaries, which §6 allows (it allows any
    octet). Stream §6.2 prefers transport fragmentation (IP's) to this, so the
    driver fragments only when its config says :fragmentation-enabled?
-   (streaming-engine/create-engine's option); a projector's config never does
-   (output.driver/projector-config)."
+   (an option of test-support.engines/create-engine, which tests use); a
+   projector's config never does (output.driver/projector-config)."
   (:require [laser-show.idn.stream :as stream]
             [laser-show.idn.output-config :as output-config])
   (:import [java.nio ByteBuffer]))
