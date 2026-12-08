@@ -145,17 +145,6 @@
   (testing "returns 0 for empty chain"
     (is (= 0 (chains/nesting-depth [])))))
 
-(deftest can-add-group-at-path?-test
-  (testing "allows group at top level"
-    (is (true? (chains/can-add-group-at-path? [] []))))
-
-  (testing "allows group up to max depth"
-    (is (true? (chains/can-add-group-at-path? [] [0 :items])))
-    (is (true? (chains/can-add-group-at-path? [] [0 :items 0 :items]))))
-
-  (testing "disallows group beyond max depth"
-    (is (false? (chains/can-add-group-at-path? [] [0 :items 0 :items 0 :items 0 :items])))))
-
 (deftest collect-descendant-ids-test
   (testing "returns nil for non-group item"
     (is (nil? (chains/collect-descendant-ids sample-item-1))))

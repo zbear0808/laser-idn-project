@@ -211,7 +211,7 @@
     (is (= #{:zone/c :crowd :all :zone/a :graphics :auto/left} (targets/cue-refs cue nil nil)) "All by default")
     (is (= #{} (targets/cue-refs {:target :zone/a :items []} nil nil)) "no preset: nowhere")))
 
-(deftest badge-text-test
+(deftest badge-test
   (testing "06 §8.5's table"
     (doseq [[ts badge tooltip] [[#{:all} nil nil]
                                 [#{:zone/a} {:zones "Beams" :pins nil} "Beams → Left"]
@@ -232,11 +232,7 @@
     (is (= {:zones "A C" :pins nil} (targets/badge plain #{:zone/a :zone/c})) "not in a row")
     (is (= {:zones "A–C E" :pins nil} (targets/badge plain #{:zone/a :zone/b :zone/c :zone/e}))))
   (testing "the map's name, when it is given"
-    (is (= "A → Left · B → Right (map: Left / Right)" (targets/badge-tooltip plain left-right "Left / Right" #{:zone/a :zone/b}))))
-  (testing "as plain text"
-    (is (= "A pinned L/R" (targets/badge-text {:zones "A" :pins "L/R"})))
-    (is (= "A B" (targets/badge-text {:zones "A B"})))
-    (is (= "pinned Graph…" (targets/badge-text {:pins "Graph…"})))))
+    (is (= "A → Left · B → Right (map: Left / Right)" (targets/badge-tooltip plain left-right "Left / Right" #{:zone/a :zone/b})))))
 
 (deftest ref-name-test
   (is (= "A" (targets/ref-name plain :zone/a)))

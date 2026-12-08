@@ -456,11 +456,6 @@
       {:zones (when (seq zones) (str/join " " zones))
        :pins (when (seq pins) (str/join "/" pins))})))
 
-(defn badge-text
-  "A badge as plain text: \"A B\", \"A pinned L/R\", \"pinned Graph…\"."
-  [{:keys [zones pins]}]
-  (str/join " " (remove nil? [zones (when pins (str "pinned " pins))])))
-
 (defn badge-tooltip
   "The badge's line in its cell's tooltip (§8.5): each zone and where
    zone-map (named map-name) sends it, \"A → Left · B → Right (map: Left /
