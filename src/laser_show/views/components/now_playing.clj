@@ -45,7 +45,7 @@
                                    "loop"
                                    (str "-" (tc/format-clock (tc/beats->seconds (max 0.0 (- (double (or length 0.0)) pos)) bpm)))))
     (clock-view/set-text! (.get children 3) (str (when approx? "≈")
-                                      (tc/format-tc (tc/seconds->tc (+ (double (or tc-start 0.0)) elapsed-s) (or fps 30)))))
+                                      (tc/format-tc (tc/seconds->tc (+ (double (or tc-start 0.0)) elapsed-s) fps))))
     (when (and (nil? (gesture/capture slider)) (not= pos (.getValue slider)))
       (.setValue slider pos))))
 
