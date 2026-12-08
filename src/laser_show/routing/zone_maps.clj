@@ -63,6 +63,12 @@
       (when-let [m (get-in state [:zone-maps id])]
         (assoc m :id id))))
 
+(defn map-or-default
+  "The map id names in state's show (map-by-id), else the default map
+   (default-map-id's)."
+  [state id]
+  (or (map-by-id state id) (built-in-by-id default-map-id)))
+
 (def ^{:arglists '([m zone])
        :doc "routing.targets/zone-lane: zone's lane in map m, its override first,
    then lane i, then m's :past-lanes; nil (nothing) with no lane for it or
@@ -105,7 +111,7 @@
              due due
              (and cycle (not cycle-paused?)) cycle
              :else active)]
-    (if (map-by-id state id) id default-map-id)))
+    (:id (map-or-default state id))))
 
 (def window-s
   "A press this close after a beat counts from that beat: at once."
