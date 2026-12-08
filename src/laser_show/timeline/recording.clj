@@ -39,6 +39,7 @@
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]
+            [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.replay :as replay]
@@ -101,12 +102,6 @@
   [state]
   (get-in state [:recording :session]))
 
-(defn recording?
-  "Does a session record in state: there is one, and it isn't stopping?"
-  [state]
-  (let [s (session state)]
-    (boolean (and s (nil? (:stop s))))))
-
 (defn- leaf-tracks
   [tracks]
   (filterv model/leaf-track?
@@ -148,8 +143,12 @@
 (defn- vibe-name [state id]
   (get-in state [:config :vibes :library id :name]))
 
-(defn- cue-name [cue [col row]]
-  (or (not-empty (:name cue)) (str "Cue " (inc (long col)) "." (inc (long row)))))
+(defn- cursor-beat ^double [state show-id]
+  (double (:cursor-beat (editor-defaults/view (get-in state [:ui :timeline-editor show-id])))))
+
+(defn- voice-name [entry cue]
+  (let [[col row] (:cell entry)]
+    (str (or (:vibe-name entry) "Vibe") " · " (u/cell-name (:name cue) col row))))
 
 (defn voice-entry
   "What a voice-start entry says of voice v's {:cell :run :mode} in state:
@@ -472,7 +471,7 @@
         chased? (= :waiting mode)
         brace (when show (model/loop-brace show))
         loop-on? (some? (model/loop-of show))
-        raw-cursor (double (or (get-in state [:ui :timeline-editor show-id :cursor-beat]) 0.0))
+        raw-cursor (cursor-beat state show-id)
         position (case mode
                    :stopped raw-cursor
                    (:playing :paused) (cue-timing/finite (get-in clock [:runs (:run intent) :accumulated-beats]))
@@ -926,7 +925,7 @@
             rec (if (identical? written (:written-seen rec))
                   rec
                   (-> rec
-                      (assoc :reports (drop-written (:reports rec) (or written #{}) (:id sess)))
+                      (assoc :reports (drop-written (:reports rec) written (:id sess)))
                       (assoc :written-seen written)))
             st (live-state rec sess obs)
             count-in-at (-> sess :start :at-global-beat)
@@ -1023,7 +1022,7 @@
     (when (copyable? cue)
       (let [origin (- (double start) (double offset))]
         (-> {:id (random-uuid) :type :group :enabled? true
-             :name (str (or (:vibe-name entry) "Vibe") " · " (cue-name cue (:cell entry)))
+             :name (voice-name entry cue)
              :items (:items (model/shift-nested-starts {:items (chains/deep-copy-items (vec (:items cue [])))} origin))
              :target (:target entry)
              :timeline/start (double start) :timeline/duration (- (double end) (double start))
@@ -1052,9 +1051,13 @@
     :fx-off (update carry :look dissoc (:cell e))
     carry))
 
+(defn- cause-beat
+  ^double [stamps entry b]
+  (double (or (get stamps (:cause entry)) b)))
+
 (defn- look-change
   [beat {:keys [cell by chain vibe vibe-name]}]
-  {:beat (double beat) :on {cell {:name (:name chain) :items (:items chain)}} :by (or by :set)
+  {:beat (double beat) :on {cell {:name (:name chain) :items (:items chain)}} :by by
    :vibe vibe :vibe-name vibe-name})
 
 (defn pass-takes
@@ -1095,7 +1098,7 @@
                       (if-let [{:keys [start src vibe continued?]} (get-in acc [:presses role])]
                         (-> acc
                             (update :items conj [role (press-item role start end
-                                                                  (if continued? {:continued? true :src (or src :input)} {:src (or src :input) :vibe vibe})
+                                                                  (assoc (if continued? {:continued? true} {:vibe vibe}) :src (or src :input))
                                                                   rec)])
                             (update :presses dissoc role))
                         acc))
@@ -1107,7 +1110,7 @@
                           :release (close-press acc role b)
                           :voice-start (if (contains? (:voices acc) run)
                                          acc
-                                         (let [start (double (or (get stamps (:cause entry)) b))
+                                         (let [start (cause-beat stamps entry b)
                                                floor (get-in acc [:ended (:voice entry)])]
                                            (assoc-in acc [:voices run] {:entry (dissoc entry :seq :t)
                                                                         :start (if (and floor (< start (double floor))) (double floor) start)
@@ -1128,10 +1131,10 @@
                                                                                            :recorded rec}]))
                                         acc))
                           :fx-on (-> acc
-                                     (update :changes conj (look-change (double (or (get stamps (:cause entry)) b)) entry))
+                                     (update :changes conj (look-change (cause-beat stamps entry b) entry))
                                      (assoc-in [:look (:cell entry)] (select-keys entry [:by :chain :vibe :vibe-name])))
                           :fx-off (-> acc
-                                      (update :changes conj {:beat (double (or (get stamps (:cause entry)) b)) :off #{(:cell entry)}})
+                                      (update :changes conj {:beat (cause-beat stamps entry b) :off #{(:cell entry)}})
                                       (update :look dissoc (:cell entry)))
                           acc)))
                     acc0
@@ -1292,13 +1295,12 @@
   [entry start offset]
   {:entry entry :role (:role entry) :voice (:voice entry) :start (double start) :offset (double offset)
    :clip? (copyable? (:cue entry))
-   :name (str (or (:vibe-name entry) "Vibe") " · " (cue-name (:cue entry) (:cell entry)))})
+   :name (voice-name entry (:cue entry))})
 
 (defn- sp-look-info
   [cell {:keys [chain vibe-name]}]
-  (let [n (or (not-empty (:name chain)) (str "Cell " (inc (long (first cell))) "." (inc (long (second cell)))))]
-    {:name (if (not-empty vibe-name) (str vibe-name " · " n) n)
-     :effects (replay/look-effects (:items chain))}))
+  {:name (replay/fx-name vibe-name (:name chain) cell)
+   :effects (replay/look-effects (:items chain))})
 
 (defn- sp-add
   [acc span]
@@ -1364,7 +1366,7 @@
 (defn- sp-step
   [acc stamps {:keys [kind role run on? cell] :as entry} b]
   (let [b (double b)
-        at-cause (double (or (get stamps (:cause entry)) b))
+        at-cause (cause-beat stamps entry b)
         top (if (Double/isFinite b) (max (double (:max acc)) b) (double (:max acc)))
         acc (sp-commit-looks (assoc acc :max top) (- top span-lag))
         acc (case kind
@@ -1420,15 +1422,12 @@
         (into (map #(assoc % :open? true)) (:short cut))
         (into (map #(assoc % :open? true)) (:long cut)))))
 
-(defn- sp-end ^double [span]
-  (+ (double (:timeline/start span)) (double (:timeline/duration span))))
-
 (defn- sp-first-ending-after
   ^long [spans ^double x]
   (loop [lo 0 hi (count spans)]
     (if (< lo hi)
       (let [mid (quot (+ lo hi) 2)]
-        (if (< (sp-end (nth spans mid)) x) (recur (inc mid) hi) (recur lo mid)))
+        (if (< (takes/end-of (nth spans mid)) x) (recur (inc mid) hi) (recur lo mid)))
       lo)))
 
 (defn pass-view-spans
@@ -1443,7 +1442,7 @@
   [acc b0 b1 end]
   (let [b0 (double b0) b1 (double b1)
         margin (* 2.0 span-lag)
-        in? (fn [span] (and (< (double (:timeline/start span)) b1) (> (sp-end span) b0)))
+        in? (fn [span] (and (< (double (:timeline/start span)) b1) (> (takes/end-of span) b0)))
         short (:short acc)
         long (:long acc)
         n (count short)
@@ -1451,7 +1450,7 @@
         out (loop [i (sp-first-ending-after short (- b0 margin)) out (transient [])]
               (if (< i n)
                 (let [span (nth short i)]
-                  (if (> (sp-end span) stop)
+                  (if (> (takes/end-of span) stop)
                     out
                     (recur (inc i) (cond-> out (in? span) (conj! span)))))
                 out))
@@ -1689,17 +1688,18 @@
         rts (when show (routes show (armed state show-id)))]
     (if-let [why (capture-refusal state show rts)]
       {:refusal why}
-      (let [log (get-in state [:recording :log])
+      (let [tick-beats (double tick-beats)
+            log (get-in state [:recording :log])
             stamps (if (number? stamped-to)
                      (into (or stamps {})
-                           (comp (filter #(> (long (:seq %)) (long stamped-to))) (map (fn [e] [(:seq e) (double (or tick-beats 0.0))])))
+                           (comp (filter #(> (long (:seq %)) (long stamped-to))) (map (fn [e] [(:seq e) tick-beats])))
                            log)
                      (or stamps {}))
             cut (- (double t) (double capture-window-ms))
             es (filterv #(contains? stamps (:seq %)) log)
             in-window? #(or (not (number? (:t %))) (>= (double (:t %)) cut))
             captured-to (capture-mark state)
-            g-now (reduce max (double (or tick-beats 0.0)) (map #(double (get stamps (:seq %))) es))
+            g-now (reduce max tick-beats (map #(double (get stamps (:seq %))) es))
             gs (phrase-start (filter #(> (long (nth % 2)) captured-to) (press-intervals (filterv in-window? es) stamps g-now)))]
         (if (nil? gs)
           {:refusal "Nothing to capture yet: play the pads, then Capture."}
@@ -1709,8 +1709,8 @@
                 playing? (and run (not (:paused? intent)) (true? (get-in state [:playback :playing?])))
                 g-bar (bar-floor gs)
                 off (if playing?
-                      (- (double (:accumulated-beats run 0.0)) (double (or tick-beats 0.0)))
-                      (- (bar-floor (or (get-in state [:ui :timeline-editor show-id :cursor-beat]) 0.0)) g-bar))
+                      (- (double (:accumulated-beats run 0.0)) tick-beats)
+                      (- (bar-floor (cursor-beat state show-id)) g-bar))
                 lp (model/loop-of show)
                 jumped? (and playing? (some #(and (= :jump (:kind %)) (= k (:key %))
                                                   (>= (double (get stamps (:seq %))) (double gs)))
@@ -1729,7 +1729,7 @@
                 offsets (into {} (map (fn [r]
                                         [r (if-let [rt-run (get runs r)]
                                              (- (+ (double (:accumulated-beats rt-run 0.0)) (double (:phase-offset rt-run 0.0)))
-                                                (- (double (or tick-beats 0.0)) g-s))
+                                                (- tick-beats g-s))
                                              (if-let [v (get starts r)]
                                                (- g-s (double (get stamps (:cause v) (get stamps (:seq v)))))
                                                0.0))]))

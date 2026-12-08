@@ -27,7 +27,7 @@
       engine: each composes its laser's frame from the tick's cues and
       routing and sends it on its own thread (backend/multi_engine.clj,
       routing/compose.clj). The snapshot also carries what the engines take
-      from app state (multi-engine/engine-inputs: each laser's calibration
+      from app state (me/engine-inputs: each laser's calibration
       and safety zone, the test pattern, Identify, BLACKOUT, the tick's wall
       clock), where each cue is,
       the presses (the Perform pads' pulse bars), where the faders are (the
@@ -51,14 +51,14 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.backend.multi-engine :as multi-engine]
+            [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.events.core :as events]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.mtc :as mtc]
-            [laser-show.input.store :as input-store]
+            [laser-show.input.store :as store]
             [laser-show.profiling.frame-profiler :as profiler]
             [laser-show.profiling.jfr-profiler :as jfr]
             [laser-show.routing.compose :as compose]
@@ -237,7 +237,7 @@
   [now-ns]
   (let [state (state/get-raw-state)
         wall-ms (System/currentTimeMillis)
-        inputs (faders/tick-inputs (input-store/get-all-continuous-values)
+        inputs (faders/tick-inputs (store/get-all-continuous-values)
                                    (get-in state [:config :input :macro-map]))
         input-values (:input-values inputs)
         mtc-pos (mtc/current)
@@ -273,7 +273,7 @@
                                             :recording (:recording runtime)
                                             :routing (cond-> routing cycle (assoc :cycle cycle))
                                             :zone-steps (into {} (keep (comp :zone-steps meta :zone-frames)) cues)
-                                            :engine-inputs (multi-engine/engine-inputs state (System/currentTimeMillis))
+                                            :engine-inputs (me/engine-inputs state (System/currentTimeMillis))
                                             :composed composed
                                             :preview (delay (frame-service/preview-data cues routing composed))))
         [runtime status] (status-step runtime state snapshot mtc-pos now-ms)

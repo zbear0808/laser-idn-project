@@ -1,0 +1,36 @@
+(ns laser-show.views.components.visual-editors.custom-param-renderers-test
+  "The visual editors read a stored value that isn't a finite number as the
+   param's default. Pure: the descriptions only."
+  (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.shape]
+            [laser-show.views.components.visual-editors.custom-param-renderers :as renderers]
+            [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas]
+            [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]))
+
+(defn- renderers-child-of-type
+  [description fx-type]
+  (some #(when (= fx-type (:fx/type %)) %) (:children description)))
+
+(deftest scale-editor-reads-bad-values-as-1-test
+  (doseq [bad [nil ##NaN ##Inf "2"]]
+    (testing (pr-str bad)
+      (let [canvas (renderers-child-of-type
+                    (renderers/scale-visual-editor {:current-params {:x-scale bad :y-scale 2.0}
+                                                    :param-specs (:parameters (effects/get-effect :scale))
+                                                    :event-template {:event/type :x}
+                                                    :reset-event {:event/type :y}
+                                                    :fx-key :k})
+                    scale-canvas/scale-canvas)]
+        (is (= [1.0 2.0] [(:x-scale canvas) (:y-scale canvas)]))))))
+
+(deftest corner-pin-editor-reads-bad-values-as-the-corner-test
+  (doseq [bad [nil ##NaN ##-Inf "0.5"]]
+    (testing (pr-str bad)
+      (let [canvas (renderers-child-of-type
+                    (renderers/corner-pin-visual-editor {:current-params {:tl-x bad :tl-y 0.5 :br-y bad}
+                                                         :event-template {:event/type :x}
+                                                         :fx-key :k})
+                    spatial-canvas/spatial-canvas)
+            corners (into {} (map (juxt :id (juxt :x :y))) (:points canvas))]
+        (is (= {:tl [-1.0 0.5] :tr [1.0 1.0] :bl [-1.0 -1.0] :br [1.0 -1.0]} corners))))))

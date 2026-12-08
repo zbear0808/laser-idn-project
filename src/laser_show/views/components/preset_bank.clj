@@ -1,7 +1,7 @@
 (ns laser-show.views.components.preset-bank
   "Preset bank component for the cue chain editor.
    
-   Displays available presets organized by category tabs (Geometric, Wave, Beam, Abstract).
+   Displays available presets organized by category tabs (Geometric, Wave, Beam).
    Each preset can be added to the cue chain with a single click.
    
    Uses the data-driven tabbed-bank component for the UI structure."
@@ -27,8 +27,8 @@
    
    Props:
    - :cell - [col row] of the cell being edited
-   - :active-tab - Currently active category tab (default: :geometric)
-   - :on-tab-change - Event map or function for tab changes
+   - :active-tab - Currently active category tab
+   - :on-tab-change - Event map for tab changes
    - :item-event-template - Optional override for the event dispatched on item click.
                             Defaults to {:event/type :cue-chain/add-preset :col col :row row}
    - :fill? - Grow with the parent (default: fixed 80 px)
@@ -41,13 +41,10 @@
                             :row row})]
     {:fx/type tabbed-bank/tabbed-bank
      :tab-definitions preset-bank-tab-definitions
-     :active-tab (or active-tab :geometric)
-     :on-tab-change (or on-tab-change {:event/type :cue-chain/set-preset-tab})
+     :active-tab active-tab
+     :on-tab-change on-tab-change
      :items-by-category presets-by-category
      :item-event-template event-template
-     :item-name-key :name
-     :item-id-key :id
-     :button-style-class "bank-item-btn"
      :empty-text "No presets in this category"
      :hgap 6
      :vgap 6

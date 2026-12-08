@@ -8,11 +8,11 @@
    Create handlers with make-drag-* functions and pass them as inline props:
    
    {:fx/type :stack-pane
-    :on-drag-detected (drag-drop/make-drag-detected-handler
+    :on-drag-detected (dd/make-drag-detected-handler
                         {:drag-type :grid-cell :col 0 :row 0 :has-content? true})
-    :on-drag-done (drag-drop/make-drag-done-handler)
-    :on-drag-over (drag-drop/make-drag-over-handler {:drag-type :grid-cell})
-    :on-drag-dropped (drag-drop/make-drag-dropped-handler
+    :on-drag-done (dd/make-drag-done-handler)
+    :on-drag-over (dd/make-drag-over-handler {:drag-type :grid-cell})
+    :on-drag-dropped (dd/make-drag-dropped-handler
                        {:drag-type :grid-cell :col 0 :row 0
                         :on-drop {:event/type :grid/move-cell}})}
    
@@ -58,19 +58,6 @@
 
 (defn- cell-coords? [{:keys [col row]}]
   (and (nat-int? col) (nat-int? row)))
-
-(defn encode-payload
-  "Serialize a cell drag payload as an EDN string."
-  [drag-type col row]
-  (encode-drag-payload drag-type {:col col :row row}))
-
-(defn parse-payload
-  "Parse a cell drag payload produced by `encode-payload`.
-   Returns {:type :col :row} when `s` is a well-formed payload of `drag-type`,
-   otherwise nil. Never throws and never evaluates reader forms."
-  [s drag-type]
-  (when-let [data (parse-drag-payload s drag-type cell-coords?)]
-    {:type drag-type :col (:col data) :row (:row data)}))
 
 (defonce ^:private !formats (atom {}))
 

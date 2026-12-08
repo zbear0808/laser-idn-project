@@ -1,16 +1,13 @@
 (ns laser-show.events.zone-groups-handlers-test
-  "Tests for zone group handlers.
-   
-   SIMPLIFIED ARCHITECTURE (v2):
-   Tests zone group CRUD operations, selection, and editor dialog.
-   Zone groups now reference projectors instead of zones."
+  "Zone group CRUD operations, selection, and the editor dialog. Zone
+   groups reference projectors."
   (:require
    [clojure.test :refer [deftest is testing]] 
    [laser-show.state.history :as history]
    [laser-show.events.handlers.zone-groups :as zone-groups]
    [laser-show.state.domains :refer [build-initial-state]]
    [laser-show.events.core :as events]
-   [laser-show.events.handlers.ui :as ui]
+   [laser-show.events.handlers.ui :as ui-handlers]
    [laser-show.routing.refs :as refs]
    [laser-show.common.util :as u]))
 
@@ -386,7 +383,7 @@
 (deftest remove-is-one-undo-step-test
   (let [asked (:state (zone-groups/handle {:event/type :zone-groups/request-remove :group-id :group-balcony
                                            :state balcony-state}))
-        confirmed (ui/handle {:event/type :ui/confirm :state asked})
+        confirmed (ui-handlers/handle {:event/type :ui/confirm :state asked})
         undo-depth #(count (get-in % [:history :undo-stack]))
         after (:state (events/handle-event-pipeline (assoc (:dispatch confirmed) :state (:state confirmed))))]
     (is (nil? (get-in after [:zone-groups :group-balcony])))

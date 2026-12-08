@@ -6,13 +6,11 @@
      fixture's own on top, the placeholder namespace root
      laser-show-test-addon renamed to one of its own for each jar, so no two
      jars share a namespace.
-   - write-jar! makes a jar from a map of entries.
-   - temp-dir! and delete-tree! for the folders the jars go in."
+   - write-jar! makes a jar from a map of entries."
   (:require [clojure.java.io :as io]
             [clojure.string :as str])
   (:import [java.io File]
            [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]
            [java.util.jar Attributes$Name JarEntry JarOutputStream Manifest]))
 
 (def fixtures-dir
@@ -24,19 +22,6 @@
 (def ^:private placeholder-path "laser_show_test_addon")
 
 (defonce ^:private !builds (atom 0))
-
-(defn temp-dir!
-  "A new empty temp directory."
-  ^File [prefix]
-  (.toFile (Files/createTempDirectory prefix (make-array FileAttribute 0))))
-
-(defn delete-tree!
-  "Delete file and everything under it. Best effort: a file another process
-   (or a classloader, on Windows) holds open is left behind."
-  [^File file]
-  (when (.isDirectory file)
-    (run! delete-tree! (.listFiles file)))
-  (.delete file))
 
 (defn- entry-name
   [^File root ^File file]

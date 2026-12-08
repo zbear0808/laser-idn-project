@@ -255,7 +255,7 @@
 
    Drag-and-drop target opts (drops from other nodes, not mouse drags on the
    canvas; attached only when given). Each receives the DragEvent: read its
-   payload with drag-drop-cell/read-payload during the call, and keep only
+   payload with dd/read-payload during the call, and keep only
    plain data. The canvas accepts COPY only, and redraws only when
    :drag-updates change the interaction state:
      :on-drag-over     - (fn [mx my ^DragEvent e value drag-info])
@@ -285,7 +285,6 @@
            initial-drag-state history-transaction? claimed-keys
            cursor focus-traversable? id style-class managed]
     :or {cursor "crosshair"
-         value nil
          history-transaction? true}}]
   {:fx/type fx/ext-on-instance-lifecycle
    :on-created (fn [^Canvas canvas]

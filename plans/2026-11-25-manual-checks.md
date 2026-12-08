@@ -198,6 +198,6 @@ On a real display, start and stop the app many times from its REPL (20 or more),
 - **Taps and typed BPMs while following Link's tempo** (Link on with Sync BPM): they do nothing, from the TAP button and the BPM field (both disabled then), a tap key, a mapped MIDI/OSC control or HIT. The tempo and the beats are Link's (`events/handlers/timing.clj`, `views/toolbar.clj`).
 - **Undo of a cue move while the cue plays:** the cue stops playing. A rare edge case.
 - **An Exit queued behind the unsaved-changes question** does nothing if the answer replaced the show (New or Open); a queued Open still opens its file.
-- **Whole-grid selectors left on purpose:** `vibe-meter`'s effects side, `vibe-reactions`, `checklist-world`, `effect-ref-inputs`, `zone-group-usage`, `vibe-fader-actions`. They were measured, and narrowing them would need a second copy of their rules.
+- **Whole-grid selectors left on purpose:** `vibe-meter`'s effects side, `vibe-reactions`, `checklist-world`, `effect-ref-inputs`, `vibe-fader-actions`. They were measured, and narrowing them would need a second copy of their rules.
 - **UI tests can't start a real Carabiner:** the shared `with-app` fixture refuses `bc/connect`, and a stand-in with no port opens no query connection. Tests that need Link use the fakes in `test/laser_show/input/fixtures.clj`.
 - **`new-tick-goes-out-without-the-minimum-gap-test` is a timing test** (`^:timing`): the normal unit run skips it, `clj -M:mac-arm:test-timing new-tick-goes-out` runs it, and CI doesn't.

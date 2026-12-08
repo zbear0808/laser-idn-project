@@ -34,7 +34,7 @@
    [laser-show.animation.types :as t]
    [laser-show.common.util :as u]
    [laser-show.animation.keyframes :as kf]
-   [laser-show.backend.output-errors :as oe])
+   [laser-show.backend.output-errors :as output-errors])
   (:import
    [clojure.lang AFn Fn IFn IFn$DDLD IFn$LOO]))
 
@@ -115,27 +115,13 @@
   effect-def)
 
 (defn get-effect
-  "Get an effect definition by ID."
+  "The registered effect effect-id, nil for one not registered."
   [effect-id]
   (get @!effect-registry effect-id))
 
 (defn list-effects
-  "List all registered effects."
   []
   (vals @!effect-registry))
-
-(defn- effect-in-category?
-  [effect category]
-  (let [effect-category (:category effect)]
-    (if (set? effect-category)
-      (contains? effect-category category)
-      (= effect-category category))))
-
-(defn list-effects-by-category
-  "List effects filtered by category.
-   Works with effects that have a single category keyword or a set of categories."
-  [category]
-  (filterv #(effect-in-category? % category) (list-effects)))
 
 (defn get-default-params
   "A registered effect's default-params, as cached when it was registered;
@@ -159,17 +145,6 @@
                 :else ps)))
           params
           (:parameters effect-def)))
-
-(defn effect?
-  "Check if an item is an effect (not a group).
-   Items without :type or with :type :effect are effects."
-  [item]
-  (or (nil? (:type item))
-      (= :effect (:type item))))
-
-(def effect-instance-enabled?
-  "Check if an effect instance is enabled."
-  chains/item-enabled?)
 
 (defn- extract-keyframe-param-keys
   [keyframe-mod]
@@ -222,11 +197,17 @@
 (def ^:private failed-to-build
   (map identity))
 
-(defn- effect-error-key [effect-instance]
-  [:effect (or (:id effect-instance) (:effect-id effect-instance))])
+(defn- instance-key [effect-instance]
+  (or (:id effect-instance) (:effect-id effect-instance)))
+
+(defn effect-error-key
+  "The output-errors key an effect instance's failure is reported under:
+   [:effect its instance id], else [:effect its effect id]."
+  [effect-instance]
+  [:effect (instance-key effect-instance)])
 
 (defn- param-error-key [effect-instance]
-  [:effect-params (or (:id effect-instance) (:effect-id effect-instance))])
+  [:effect-params (instance-key effect-instance)])
 
 (defn- nan-number? [x]
   (and (number? x) (Double/isNaN (double x))))
@@ -261,9 +242,9 @@
 (defn- report-nan-param!
   [effect-instance effect-def]
   (if-let [k (nan-param effect-instance)]
-    (oe/report! (param-error-key effect-instance) (nan-message effect-def k))
-    (when (oe/failing?)
-      (oe/ok! (param-error-key effect-instance)))))
+    (output-errors/report! (param-error-key effect-instance) (nan-message effect-def k))
+    (when (output-errors/failing?)
+      (output-errors/ok! (param-error-key effect-instance)))))
 
 (defn- timing-of
   [ctx]
@@ -321,7 +302,7 @@
    
    Returns: A transducer, or nil if effect is disabled or unknown."
   [effect-instance frame-ctx]
-  (when (effect-instance-enabled? effect-instance)
+  (when (chains/item-enabled? effect-instance)
     (let [effect-id (:effect-id effect-instance)]
       (when-let [effect-def (get-effect effect-id)]
         (try
@@ -342,7 +323,7 @@
                      (and (:transforms-xy? effect-def) (false? (:clamp-after? effect-instance)))
                      (assoc :clamp-after? false))))
           (catch Throwable e
-            (oe/report! (effect-error-key effect-instance) e)
+            (output-errors/report! (effect-error-key effect-instance) e)
             failed-to-build))))))
 
 (defn- effect-transducers
@@ -362,22 +343,6 @@
   (let [xf (apply comp (map second pairs))]
     (if clamp-final? (comp xf (map t/clamp-point-xy)) xf)))
 
-(defn compose-effect-transducers
-  "Compose transducers from a chain of effects.
-   
-   Supports nested groups - the chain is flattened before processing,
-   respecting enabled? flags at both effect and group level.
-   
-   Parameters:
-   - chain: Effect chain {:effects [...]} - may contain groups
-   - frame-ctx: {:point-count n :timing-ctx {...}} (see make-effect-transducer)
-   
-   Returns: A single transducer, including the final XY clamp for any
-   transform with deferred clamping. Empty chains pass through unchanged."
-  [chain frame-ctx]
-  (let [pairs (effect-transducers chain frame-ctx)]
-    (compose-pairs pairs (deferred-xy? pairs))))
-
 (defn- apply-pairs-one-by-one
   [frame pairs clamp-final?]
   (let [out (reduce (fn [frame [effect xf]]
@@ -386,19 +351,14 @@
                         (let [k (effect-error-key effect)]
                           (try
                             (let [out (into [] xf frame)]
-                              (oe/ok! k)
+                              (output-errors/ok! k)
                               out)
                             (catch Throwable e
-                              (oe/report! k e)
+                              (output-errors/report! k e)
                               frame)))))
                     (into [] frame)
                     pairs)]
     (if clamp-final? (mapv t/clamp-point-xy out) out)))
-
-(defn- apply-effects-one-by-one
-  [frame chain frame-ctx]
-  (let [pairs (effect-transducers chain frame-ctx)]
-    (apply-pairs-one-by-one frame pairs (deferred-xy? pairs))))
 
 (defn apply-effect-chain
   "Apply an effect chain to a frame using transducer composition.
@@ -437,10 +397,10 @@
        (when (and deferred? defer-final!) (defer-final!))
        (try
          (let [out (into [] (compose-pairs pairs clamp-final?) frame)]
-           (when (oe/failing?)
+           (when (output-errors/failing?)
              (doseq [[effect xf] pairs
                      :when (not (identical? xf failed-to-build))]
-               (oe/ok! (effect-error-key effect))))
+               (output-errors/ok! (effect-error-key effect))))
            out)
          (catch Throwable _
            (apply-pairs-one-by-one frame pairs clamp-final?)))))))
@@ -577,10 +537,6 @@
       :else
       (let [resolved (mod/resolve-param param-val (mod-context ctx time-ms bpm))]
         (constant-resolver resolved)))))
-
-(def resolve-param-fn
-  "Alias for make-param-resolver for compatibility with modulation architecture."
-  make-param-resolver)
 
 (defn zone-stage-effect?
   "Is effect-def (a registered effect) a zone-stage one: it moves frames

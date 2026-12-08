@@ -177,8 +177,11 @@
      (fn [rng state] (when-let [id (one-of rng (show-ids state))] {:event/type :shows/duplicate :show-ids [id]}))
      (fn [rng state] (when-let [id (one-of rng (show-ids state))] {:event/type :shows/delete :show-ids [id]}))
      (fn [rng state] (when-let [id (one-of rng (show-ids state))]
-                       {:event/type :shows/set-info :show-id id :field (one-of rng [:name :artist]) :value (one-of rng ["Strobe" "Opus" ""])}))
-     (fn [rng state] (when-let [id (one-of rng (show-ids state))] {:event/type :shows/set-bpm :show-id id :text (one-of rng ["128" "90" ""])}))
+                       {:event/type :shows/start-edit :show-id id :column (one-of rng [:title :artist :bpm])}))
+     (fn [rng state] (when-let [{:keys [show-id column]} (get-in state [:ui :shows :editing])]
+                       {:event/type :shows/edit-draft :show-id show-id :column column :text (one-of rng ["Strobe" "Opus" "128" "90" ""])}))
+     (fn [_ state] (when-let [{:keys [show-id column]} (get-in state [:ui :shows :editing])]
+                     {:event/type :shows/commit-edit :show-id show-id :column column}))
      (fn [rng state] (when-let [id (one-of rng (show-ids state))] {:event/type :timeline/add-track :show-id id}))
      (fn [rng state] (when-let [id (one-of rng (show-ids state))]
                        {:event/type :timeline/apply-op :show-id id
@@ -199,7 +202,6 @@
 (defn- ui-events
   []
   [(fn [rng _] {:event/type :ui/set-active-tab :tab-id (one-of rng [:grid :effects :projectors :shows])})
-   (fn [rng _] (let [[c r] (any-cell rng)] {:event/type :grid/select-cell :col c :row r}))
    (fn [rng state] (when-let [[c r] (one-of rng (cue-cells state))] {:event/type :grid/trigger-cell :col c :row r}))
    (fn [rng state] (when-let [[c r] (one-of rng (cue-cells state))] {:event/type :grid/copy-cell :col c :row r}))
    (fn [rng _] {:event/type (one-of rng [:transport/play :transport/stop :transport/retrigger])})
@@ -244,7 +246,7 @@
 (defn- doc
   [state]
   (update-in (history/extract-document-state state) [:chains :effect-chains]
-             #(update-vals (or % {}) (fn [cell] (cond-> cell (map? cell) (dissoc :active?))))))
+             #(update-vals % (fn [cell] (cond-> cell (map? cell) (dissoc :active?))))))
 
 (defn- group-copy [state] (get-in state [:rig-file :group-copy]))
 (defn- undo-stack [state] (get-in state [:history :undo-stack]))

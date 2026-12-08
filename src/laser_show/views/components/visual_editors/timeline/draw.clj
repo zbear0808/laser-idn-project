@@ -63,7 +63,7 @@
         body (if (:selected? opts) (.brighter body) body)
         bright (cc/with-alpha base 0.75)
         top (if dimmed? (cc/with-alpha base 0.45) base)
-        offset (double (or (:timeline/offset clip) 0.0))
+        offset (takes/clip-offset clip)
         hollow-w (if (neg? offset) (min (double w) (* (- offset) (double (:zoom view)))) 0.0)]
     (.setFill gc body)
     (.fillRect gc (+ x hollow-w) y (- w hollow-w) h)

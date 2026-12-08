@@ -75,9 +75,6 @@
 (defn window-config [state]
   (:window (config state)))
 
-(defn preview-config [state]
-  (:preview (config state)))
-
 (defn timing [state]
   (:timing state))
 
@@ -93,7 +90,7 @@
   "The beat in the bar, 0-3, as the show clock last reported it
    (:show-clock/status)."
   [state]
-  (get-in state [:timing :beat-index] 0))
+  (get-in state [:timing :beat-index]))
 
 (defn playback [state]
   (:playback state))
@@ -110,7 +107,7 @@
 (defn resync-rate
   "Get the phase resync rate (beats to reach ~63% correction)."
   [state]
-  (or (:resync-rate (playback state)) 4.0))
+  (:resync-rate (playback state)))
 
 (defn grid [state]
   (:grid state))
@@ -148,14 +145,6 @@
 (defn link-data [state]
   (:link (backend state)))
 
-(defn link-connected?
-  "DEPRECATED: Use carabiner-connected? or link-enabled? instead.
-   Returns true if both Carabiner is connected AND Link is enabled."
-  [state]
-  (let [data (link-data state)]
-    (and (:carabiner-connected? data)
-         (:link-enabled? data))))
-
 (defn link-sync-enabled?
   "Is Link currently allowed to set the app tempo? The BPM-sync preference
    is kept when Link itself is turned off."
@@ -163,14 +152,8 @@
   (let [{:keys [link-enabled? sync-enabled?]} (link-data state)]
     (and link-enabled? sync-enabled?)))
 
-(defn link-bpm [state]
-  (:link-bpm (link-data state)))
-
 (defn project [state]
   (:project state))
-
-(defn project-file [state]
-  (:current-file (project state)))
 
 (defn project-dirty? [state]
   (:dirty? (project state)))

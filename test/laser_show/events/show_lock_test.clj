@@ -5,7 +5,7 @@
    event runs through the real pipeline (events/handle-event-pipeline), as
    the agent runs it."
   (:require [clojure.test :refer [deftest is testing]]
-            [clojure.walk :as walk]
+            [clojure.walk :as cwalk]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.history :as history-handlers]
@@ -75,7 +75,6 @@
    {:event/type :vibe/set-option :vibe :vibe-1 :role :flash :key :solo? :value false}
    {:event/type :vibe/add}
    {:event/type :vibe/clear-control :role :hit}
-   {:event/type :projectors/toggle-enabled :projector-id :p1}
    {:event/type :projectors/remove :projector-id :p1}
    {:event/type :zone-groups/remove :group-id :graphics}
    {:event/type :rig/move-projector :projector-id :p2 :target :p1 :side :before}
@@ -162,11 +161,9 @@
       (let [edited (run s0 {:event/type :grid/clear-cell :col 0 :row 0})
             locked (lock edited)]
         (is (seq (get-in edited [:history :undo-stack])))
-        (doseq [type [:edit/undo :history/undo]]
-          (is (= locked (without-notices (run locked {:event/type type}))) (str type)))
+        (is (= locked (without-notices (run locked {:event/type :edit/undo}))))
         (let [undone (lock (run edited {:event/type :edit/undo}))]
-          (doseq [type [:edit/redo :history/redo]]
-            (is (= undone (without-notices (run undone {:event/type type}))) (str type))))))
+          (is (= undone (without-notices (run undone {:event/type :edit/redo})))))))
     (testing "the file: no chooser, no read, no write"
       (doseq [type [:file/new-project :file/open :file/save :file/save-as]]
         (let [effects (handle (lock (assoc-in s0 [:project :current-file] "/tmp/show.zip")) {:event/type type})]
@@ -313,7 +310,7 @@
   (let [locked (run (starter) {:event/type :vibe/set-show-lock :locked? true})
         files (persistent/project-files locked)
         found (atom #{})]
-    (walk/postwalk #(do (when (#{:show-lock? :show-lock-notice :ui} %) (swap! found conj %)) %) files)
+    (cwalk/postwalk #(do (when (#{:show-lock? :show-lock-notice :ui} %) (swap! found conj %)) %) files)
     (is (empty? @found) "invariant 3: no [:ui] in the project's files")
     (is (false? (get-in (persistent/apply-loaded-project (starter) files "/tmp/show.zip") [:ui :show-lock?]))
         "a project opened (while unlocked: Open is refused while locked) starts unlocked")
@@ -884,32 +881,12 @@
     (testing "metadata edits, search and sort go through"
       (is (= "deadmau5" (get-in (edit :artist "deadmau5") [:chains :shows id :show/info :artist])))
       (is (= "x" (get-in (run s {:event/type :shows/set-query :text "x"}) [:ui :shows :query]))))
-    (testing "set-bpm, set-tc-start, request-delete and delete are refused"
-      (doseq [event [{:event/type :shows/set-bpm :show-id id :text "128"}
-                     {:event/type :shows/set-tc-start :show-id id :text "01:00:00:00"}
-                     {:event/type :shows/request-delete :show-ids [id]}
+    (testing "request-delete and delete are refused"
+      (doseq [event [{:event/type :shows/request-delete :show-ids [id]}
                      {:event/type :shows/delete :show-ids [id]}]]
         (let [s1 (run s event)]
           (is (= show (get-in s1 [:chains :shows id])) (str (:event/type event)))
           (is (not (get-in s1 [:ui :dialogs :confirm :open?])) (str (:event/type event))))))))
-
-(deftest locked-refuses-set-timecode-test
-  (let [id #uuid "00000000-0000-0000-0000-0000000005c1"
-        s0 (-> (starter)
-               (assoc-in [:chains :shows id] {:name "A" :editor-type :timeline :timeline/tempo-bpm 120.0
-                                              :tracks [{:id :t :type :track}]
-                                              :items [{:id :c :type :preset :preset-id :circle :track-id :t
-                                                       :enabled? true :effects []
-                                                       :timeline/start 0.0 :timeline/duration 8.0}]})
-               (history/mark-clean))
-        event {:event/type :shows/set-timecode :show-ids #{id} :enabled? true}]
-    (is (contains? show-lock/blocked-events :shows/set-timecode))
-    (testing "locked: refused, the document as it was, a notice"
-      (let [s (run (lock s0) event)]
-        (is (= (history/extract-document-state s0) (history/extract-document-state s)))
-        (is (some? (get-in s [:ui :show-lock-notice])))))
-    (testing "unlocked: it goes on"
-      (is (= :mtc (get-in (run s0 event) [:chains :shows id :timeline/chase]))))))
 
 (deftest locked-refuses-set-sync-test
   (let [id #uuid "00000000-0000-0000-0000-0000000005c2"

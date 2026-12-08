@@ -167,7 +167,7 @@
   [rows shows {:keys [scheme] :as timecode}]
   (if (= :djlink scheme)
     (assoc (follow-djlink rows shows) :assignments {})
-    (rtc/assign rows shows (or timecode {:scheme :none}))))
+    (rtc/assign rows shows timecode)))
 (defn apply-import
   "Apply the dialog's rows to shows ({show-key show}). Each row's :choice:
    - {:show-id k}  update that show (update-show); a show already chosen
@@ -190,7 +190,7 @@
   [shows rows {:keys [new-key-fn timecode]}]
   (let [{:keys [shows created counts rows]} (apply-rows shows rows new-key-fn)
         tc-result (sync-result rows shows timecode)
-        fps (or (some #(when (== % (double (:fps timecode 0))) (:fps timecode)) tc/frame-rates) 30)
+        fps (:fps timecode)
         shows (reduce #(update %1 %2 model/apply-op {:op :set-chase :source :djlink})
                       shows (:followers tc-result))]
     {:shows (write-timecode shows (:assignments tc-result) fps)

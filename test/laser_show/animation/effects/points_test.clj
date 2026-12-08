@@ -9,9 +9,9 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.points :as points]
             [laser-show.animation.effects.shape]
-            [laser-show.animation.fit-guard :as fg]
+            [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.modulation :as mod]
-            [laser-show.backend.output-errors :as oe]))
+            [laser-show.backend.output-errors :as output-errors]))
 
 (defn- lit [x y] [x y 1.0 1.0 1.0])
 
@@ -76,7 +76,7 @@
   (let [frame (tagged anchored)
         out (decimated frame)
         at (mapv #(nth % 5) out)
-        anchors (vec (keep-indexed (fn [i keep?] (when keep? i)) (fg/keep-mask anchored)))]
+        anchors (vec (keep-indexed (fn [i keep?] (when keep? i)) (fit-guard/keep-mask anchored)))]
     (is (= [1628 44] [(count anchored) (count anchors)]) "over the budget, 833")
     (is (= 833 (count out)) "thinned to it: the edges have points enough to lose")
     (is (apply < at) "in order, each point once")
@@ -96,12 +96,12 @@
 (deftest anchors-win-over-the-budget-test
   (let [dashes (vec (mapcat (fn [i] (let [x (- (* 0.004 i) 0.8)] [(dark x 0.0) (lit x 0.1) (lit x 0.2)]))
                             (range 400)))]
-    (is (every? true? (fg/keep-mask dashes)) "short dashes: every point dark or a dash's end")
+    (is (every? true? (fit-guard/keep-mask dashes)) "short dashes: every point dark or a dash's end")
     (is (= dashes (decimated dashes)) "back whole, 1,200 points, though the budget is 833")))
 
 (deftest decimate-in-a-chain-test
   (let [circle (lit-circle 3000)
-        thinned (fg/thin (effects/apply-effect-chain circle {:effects [(scale 0.5)]}) (- 3000 833))
+        thinned (fit-guard/thin (effects/apply-effect-chain circle {:effects [(scale 0.5)]}) (- 3000 833))
         out (effects/apply-effect-chain circle {:effects [(scale 0.5) (decimate) (translate 0.2)]})]
     (is (= 833 (count out)) "the count drops to the budget")
     (is (= (effects/apply-effect-chain thinned {:effects [(translate 0.2)]}) out)
@@ -117,9 +117,13 @@
 
 (defn- failing [effect-id] {:id effect-id :effect-id effect-id :enabled? true :params {}})
 
+(defn- chain-through-the-fallback [frame chain]
+  (with-redefs-fn {#'effects/compose-pairs (fn [& _] (throw (ex-info "the composed pass fails" {})))}
+    #(effects/apply-effect-chain frame chain)))
+
 (deftest decimate-through-the-one-by-one-fallback-test
   (run! effects/register-effect! failing-effects)
-  (oe/clear!)
+  (output-errors/clear!)
   (try
     (log-test/with-log
       (let [circle (lit-circle 3000)
@@ -132,14 +136,14 @@
         (testing "an effect after it fails on the points it emits"
           (is (= expected (effects/apply-effect-chain circle {:effects [s d (failing :test-fails-per-point) t]}))))
         (testing "only the failing effects are reported"
-          (is (= #{[:effect :test-fails-at-point-100] [:effect :test-fails-per-point]} (set (keys (oe/snapshot)))))))
+          (is (= #{[:effect :test-fails-at-point-100] [:effect :test-fails-per-point]} (set (keys (output-errors/snapshot)))))))
       (testing "one at a time with no error is the composed pass"
         (let [circle (lit-circle 3000)
               chain {:effects [(scale 0.5) (decimate) (translate 0.2)]}]
           (is (= (effects/apply-effect-chain circle chain)
-                 (#'effects/apply-effects-one-by-one circle chain {:point-count 3000 :timing-ctx nil}))))))
+                 (chain-through-the-fallback circle chain))))))
     (finally
-      (oe/clear!)
+      (output-errors/clear!)
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-effects))))))
 
 (deftest decimate-passes-reduced-on-test
@@ -170,29 +174,33 @@
           "half a beat on, at its bottom, 30 fps")
       (is (= 2 @evaluations) "and once for the next frame"))))
 
+(defn- anim-chain-budget
+  [items]
+  (:budget (points/chain-decimate items)))
+
 (deftest chain-budget-reads-the-params-test
-  (is (= 833 (points/chain-budget [(decimate)])) "the defaults: ⌊25,000 / 30⌋")
-  (is (= [1333 416] [(points/chain-budget [(decimate :kpps 40)]) (points/chain-budget [(decimate :fps 60)])]))
-  (is (= (count (decimated (lit-circle 3000) :kpps 30 :fps 45)) (points/chain-budget [(decimate :kpps 30 :fps 45)]))
+  (is (= 833 (anim-chain-budget [(decimate)])) "the defaults: ⌊25,000 / 30⌋")
+  (is (= [1333 416] [(anim-chain-budget [(decimate :kpps 40)]) (anim-chain-budget [(decimate :fps 60)])]))
+  (is (= (count (decimated (lit-circle 3000) :kpps 30 :fps 45)) (anim-chain-budget [(decimate :kpps 30 :fps 45)]))
       "the count it leaves a frame with points to lose")
-  (is (= 416 (points/chain-budget [(decimate) (scale 0.5) (decimate :fps 60)])) "several: the smallest")
-  (is (= [208 33] [(points/chain-budget [(decimate :fps 500)]) (points/chain-budget [(decimate :kpps 0)])])
+  (is (= 416 (anim-chain-budget [(decimate) (scale 0.5) (decimate :fps 60)])) "several: the smallest")
+  (is (= [208 33] [(anim-chain-budget [(decimate :fps 500)]) (anim-chain-budget [(decimate :kpps 0)])])
       "clamped as the effect clamps them: 120 fps, 1 kpps")
   (doseq [bad [##NaN ##Inf ##-Inf "40" nil]]
-    (is (= 833 (points/chain-budget [(decimate :kpps bad)]) (points/chain-budget [(decimate :fps bad)]))
+    (is (= 833 (anim-chain-budget [(decimate :kpps bad)]) (anim-chain-budget [(decimate :fps bad)]))
         (str (pr-str bad) ": not a finite number, the default")))
   (testing "modulated: at its default"
-    (is (= 833 (points/chain-budget [(decimate :fps {:type :sine :min 30.0 :max 60.0 :period 1.0})])))
-    (is (= 1333 (points/chain-budget [(decimate :kpps 40 :fps {:type :sine :min 30.0 :max 60.0 :period 1.0})]))
+    (is (= 833 (anim-chain-budget [(decimate :fps {:type :sine :min 30.0 :max 60.0 :period 1.0})])))
+    (is (= 1333 (anim-chain-budget [(decimate :kpps 40 :fps {:type :sine :min 30.0 :max 60.0 :period 1.0})]))
         "only the modulated one")
-    (is (= 833 (points/chain-budget [(assoc (decimate :fps 60) :keyframe-modulator {:enabled? true :keyframes []})]))
+    (is (= 833 (anim-chain-budget [(assoc (decimate :fps 60) :keyframe-modulator {:enabled? true :keyframes []})]))
         "under a keyframe modulator its params are the keyframes'"))
   (testing "only an enabled one counts, a group's too"
-    (is (nil? (points/chain-budget [(assoc (decimate) :enabled? false)])))
-    (is (= 416 (points/chain-budget [{:type :group :enabled? true :items [(decimate :fps 60)]}])))
-    (is (nil? (points/chain-budget [{:type :group :enabled? false :items [(decimate :fps 60)]}]))))
-  (is (nil? (points/chain-budget [(scale 0.5)])) "no Decimate: nil")
-  (is (nil? (points/chain-budget nil))))
+    (is (nil? (anim-chain-budget [(assoc (decimate) :enabled? false)])))
+    (is (= 416 (anim-chain-budget [{:type :group :enabled? true :items [(decimate :fps 60)]}])))
+    (is (nil? (anim-chain-budget [{:type :group :enabled? false :items [(decimate :fps 60)]}]))))
+  (is (nil? (anim-chain-budget [(scale 0.5)])) "no Decimate: nil")
+  (is (nil? (anim-chain-budget nil))))
 
 (deftest chain-decimate-is-the-one-that-keeps-the-count-test
   (testing "Q-D-4 B: the cue warnings' advice reads the scan rate and target of the Decimate whose budget is the chain's"
@@ -205,7 +213,5 @@
     (is (= {:budget 1333 :kpps 40.0 :fps 30.0}
            (points/chain-decimate [(decimate :kpps 40 :fps {:type :sine :min 30.0 :max 60.0 :period 1.0})]))
         "a modulated one at its default")
-    (is (= (:budget (points/chain-decimate [(decimate :kpps 30 :fps 45)])) (points/chain-budget [(decimate :kpps 30 :fps 45)]))
-        "its budget is chain-budget's")
     (is (nil? (points/chain-decimate [(assoc (decimate) :enabled? false)])))
     (is (nil? (points/chain-decimate nil)))))

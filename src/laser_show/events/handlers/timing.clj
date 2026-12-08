@@ -55,7 +55,7 @@
 (defn- handle-timing-tap-tempo
   [{:keys [state] :as event}]
   (let [now (or (:input-time event) (h/current-time-ms event))
-        taps (get-in state [:timing :tap] (tap/make))
+        taps (get-in state [:timing :tap])
         taps' (tap/tap taps now)]
     {:state (if (or (ex/link-sync-enabled? state) (identical? taps taps'))
               state
@@ -85,7 +85,6 @@
   [{:keys [state reason]}]
   {:state (-> state
               (assoc-in [:playback :playing?] false)
-              (assoc-in [:playback :active-cue] nil)
               (request :restart (if (and (= :blackout reason)
                                          (some? (get-in state [:recording :session]))
                                          (nil? (get-in state [:recording :session :stop])))
@@ -126,13 +125,10 @@
 
 (defn- handle-timing-align-to-link-beat
   [{:keys [state offset]}]
-  (if (and (number? offset) (link/aligning? state))
-    {:state (request state :shift {:offset (double offset)})}
-    {}))
-
-(defn- handle-timing-set-phase-offset-target
-  [{:keys [state offset]}]
-  {:state (request state :shift {:offset (double (or offset 0.0))})})
+  (let [offset (cue-timing/finite offset)]
+    (if (and offset (link/aligning? state))
+      {:state (request state :shift {:offset offset})}
+      {})))
 
 (defn- handle-show-clock-cue-ended
   [{:keys [cell run position-ids state]}]
@@ -228,7 +224,7 @@
 
 (defn- handle-timing-link-toggle
   [{:keys [state]}]
-  (let [link-enabled? (get-in state [:backend :link :link-enabled?] false)
+  (let [link-enabled? (get-in state [:backend :link :link-enabled?])
         link-state (get-in state [:backend :link])
         new-link-state (if link-enabled?
                          (link/disable-link! link-state)
@@ -253,11 +249,11 @@
 
 (defn- handle-timing-link-peers-changed
   [{:keys [state peers]}]
-  {:state (assoc-in state [:backend :link :link-peers] (or peers 0))})
+  {:state (assoc-in state [:backend :link :link-peers] peers)})
 
 (defn- handle-timing-carabiner-auto-connect
   [{:keys [state]}]
-  (if (get-in state [:backend :link :auto-connect?] true)
+  (if (get-in state [:backend :link :auto-connect?])
     {:state (assoc-in state [:backend :link :connecting] :auto)
      :link/connect {}}
     {}))
@@ -278,10 +274,6 @@
     (if (and (not connected?) (= :manual asked))
       (h/show-notice state "Could not connect to Carabiner" :warning)
       {:state state})))
-
-(defn- handle-timing-link-enabled
-  [{:keys [state enabled?]}]
-  {:state (with-link-settings state (assoc (get-in state [:backend :link]) :link-enabled? enabled?))})
 
 (defn- handle-timing-set-global-trigger-mode
   [{:keys [fx/event state]}]
@@ -316,7 +308,6 @@
     :timing/toggle-link-sync (handle-timing-toggle-link-sync event)
     :timing/link-bpm-changed (handle-timing-link-bpm-changed event)
     :timing/align-to-link-beat (handle-timing-align-to-link-beat event)
-    :timing/set-phase-offset-target (handle-timing-set-phase-offset-target event)
     
     :timing/link-toggle (handle-timing-link-toggle event)
     :timing/link-set-sync-enabled (handle-timing-link-set-sync-enabled event)
@@ -328,7 +319,6 @@
     :timing/carabiner-auto-connect (handle-timing-carabiner-auto-connect event)
     :timing/carabiner-connect (handle-timing-carabiner-connect event)
     :timing/carabiner-connected (handle-timing-carabiner-connected event)
-    :timing/link-enabled (handle-timing-link-enabled event)
     
     :timing/set-global-trigger-mode (handle-timing-set-global-trigger-mode event)
     

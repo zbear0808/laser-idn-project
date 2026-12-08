@@ -7,7 +7,7 @@
             [laser-show.events.show-lock :as show-lock]
             [laser-show.input.devices :as devices]
             [laser-show.input.events :as input-events]
-            [laser-show.input.fixtures :as fixtures]
+            [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
@@ -233,10 +233,10 @@
     (is (nil? (:dispatch (input state :note-off)))))
   (testing "a bound MIDI note and OSC button press A as a click on A does, by what A holds when handled (plan 10 §7)"
     (let [A [2 1]
-          sources {:midi [(midi/midi-msg->event (fixtures/note-on 0 60 100))
-                          (midi/midi-msg->event (fixtures/note-off 0 60))]
-                   :osc [(first (osc/osc-msg->events (fixtures/osc-msg "/1/push1" (float 1.0)) {}))
-                         (first (osc/osc-msg->events (fixtures/osc-msg "/1/push1" (float 0.0)) {}))]}
+          sources {:midi [(midi/midi-msg->event (input-fixtures/note-on 0 60 100))
+                          (midi/midi-msg->event (input-fixtures/note-off 0 60))]
+                   :osc [(first (osc/osc-msg->events (input-fixtures/osc-msg "/1/push1" (float 1.0)) {}))
+                         (first (osc/osc-msg->events (input-fixtures/osc-msg "/1/push1" (float 0.0)) {}))]}
           show (fn [cue]
                  {:config {:cue {:trigger-mode :default}
                            :input {:trigger-map {note-key {:type :trigger-cue :target A}
@@ -479,11 +479,11 @@
 
 (defn- midi-note
   [n velocity]
-  (key-event (midi/midi-msg->event (fixtures/note-on 0 n velocity))))
+  (key-event (midi/midi-msg->event (input-fixtures/note-on 0 n velocity))))
 
 (defn- osc-button
   [address v]
-  (key-event (first (osc/osc-msg->events (fixtures/osc-msg address (float v)) {}))))
+  (key-event (first (osc/osc-msg->events (input-fixtures/osc-msg address (float v)) {}))))
 
 (defn- pad-button
   [button down?]
@@ -564,7 +564,7 @@
     (is (nil? (playing released [1 0])))
     (is (empty? (activations released))))
   (testing "a press that holds nothing (a toggled cue) plays each time, a bang's too"
-    (let [bang (map key-event (osc/osc-msg->events (fixtures/osc-msg "/go") {}))
+    (let [bang (map key-event (osc/osc-msg->events (input-fixtures/osc-msg "/go") {}))
           on (apply played (world {{:source :osc :id "/go"} {:type :trigger-cue :target [2 0]}}) bang)
           off (apply played on bang)]
       (is (some? (playing on [2 0])))
@@ -573,7 +573,7 @@
 (deftest a-press-after-the-watchdog-let-go-plays-test
   (let [k {:source :midi :channel 0 :note 36}
         t0 1000000
-        note-on #(key-event (assoc (midi/midi-msg->event (fixtures/note-on 0 36 100)) :timestamp %))
+        note-on #(key-event (assoc (midi/midi-msg->event (input-fixtures/note-on 0 36 100)) :timestamp %))
         pulse #(get-in % [:playback :pulses :hit :id])
         pressed (played (world {k {:type :vibe :role :hit}}) (note-on t0))
         again (played pressed (note-on (+ t0 1000)))
@@ -620,7 +620,7 @@
 
 (deftest a-press-that-played-nothing-holds-its-pulse-test
   (let [k {:source :midi :channel 0 :note 36}
-        note-on #(key-event (assoc (midi/midi-msg->event (fixtures/note-on 0 36 100)) :timestamp %))
+        note-on #(key-event (assoc (midi/midi-msg->event (input-fixtures/note-on 0 36 100)) :timestamp %))
         pulse #(select-keys (get-in % [:playback :pulses :hit]) [:id :held? :src])
         empty-pool #(assoc-in % [:config :vibes :library :vibe-1 :hit :cells] [])
         s0 (world {k {:type :vibe :role :hit}})]
@@ -644,7 +644,7 @@
         (is (= {k {:type :vibe :role :hit}} (activations refilled)))))))
 
 (deftest a-bang-bound-to-a-while-held-cue-leaves-it-off-test
-  (let [bang #(map key-event (osc/osc-msg->events (fixtures/osc-msg "/go") {}))
+  (let [bang #(map key-event (osc/osc-msg->events (input-fixtures/osc-msg "/go") {}))
         s0 (world {{:source :osc :id "/go"} a1})
         once (apply played s0 (bang))
         later (apply played once (bang))
@@ -702,7 +702,7 @@
         (is (= 6 (count (activations s))))))
     (testing "MIDI switched off: its note-offs can't come in"
       (midi-gone? (played held {:event/type :input/midi-disable})))
-    (doseq [event [{:event/type :input/osc-stop-server} {:event/type :input/osc-disable}]]
+    (let [event {:event/type :input/osc-stop-server}]
       (testing (str (:event/type event) ": OSC's holds only")
         (let [s (played held event)]
           (is (not (effect-on? s [1 3])) "B4 goes off")

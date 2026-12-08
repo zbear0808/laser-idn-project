@@ -24,17 +24,15 @@
             [laser-show.input.link :as link]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
-            [laser-show.input.router :as input-router]
+            [laser-show.input.router :as router]
             [laser-show.output.discovery :as discovery]
             [laser-show.state.core :as state]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.files :as test-files]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [taoensso.timbre :as timbre])
-  (:import [java.io File]
-           [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]
-           [javafx.application Platform]))
+  (:import [javafx.application Platform]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -341,15 +339,15 @@
           (is (events/flush!))
           (let [old-handler (current-handler)
                 old (:learn-id (attempt))]
-            (is (= old (input-router/learn-listener-id)))
-            (input-router/dispatch! (note-on 60))
+            (is (= old (router/learn-listener-id)))
+            (router/dispatch! (note-on 60))
             (is (deref held 2000 false) "the old learn caught the input, and holds it")
             (app/start-test!)
             (start-learn! target)
             (is (events/flush!))
             (let [started (state/get-raw-state)
                   own (:learn-id (attempt))]
-              (is (= own (input-router/learn-listener-id)) "the new app's own learn listens")
+              (is (= own (router/learn-listener-id)) "the new app's own learn listens")
               (deliver release true)
               (is (dropped? :input/learn-captured) "the old learn's input comes back to the old app")
               (handled! old-handler)
@@ -358,7 +356,7 @@
                 (is (= (get-in started [:config :input :trigger-map]) (get-in s [:config :input :trigger-map]))
                     "nothing bound in the new show")
                 (is (= own (:learn-id (attempt))) "whose own learn still waits")
-                (is (= own (input-router/learn-listener-id)) "with its listener")
+                (is (= own (router/learn-listener-id)) "with its listener")
                 (is (false? (get-in s [:project :dirty?])))
                 (is (= (:history started) (:history s)) "no undo step"))
               (is (wait-until #(not (contains? (learn/waiting) old))) "the old waiter is gone")))
@@ -376,14 +374,14 @@
         (is (events/flush!))
         (let [old (:learn-id (attempt))]
           (is (some? old))
-          (is (= old (input-router/learn-listener-id)))
+          (is (= old (router/learn-listener-id)))
           (is (contains? (learn/waiting) old))
           (app/stop!)
-          (is (nil? (input-router/learn-listener-id)) "no retired slot")
+          (is (nil? (router/learn-listener-id)) "no retired slot")
           (is (wait-until #(not (contains? (learn/waiting) old))) "no retired waiter")
           (testing "and stopped again: nothing to do"
             (app/stop!)
-            (is (nil? (input-router/learn-listener-id))))))
+            (is (nil? (router/learn-listener-id))))))
       (testing "a capture held across stop and start: no old-app result, no write through dispatch!'s fallback"
         (app/start-test!)
         (let [release (promise)
@@ -401,10 +399,10 @@
               (is (events/flush!))
               (let [old (:learn-id (attempt))
                     old-handler (current-handler)]
-                (input-router/dispatch! (note-on 60))
+                (router/dispatch! (note-on 60))
                 (is (deref held 2000 false))
                 (app/stop!)
-                (is (nil? (input-router/learn-listener-id)))
+                (is (nil? (router/learn-listener-id)))
                 (app/start-test!)
                 (let [started (state/get-raw-state)]
                   (deliver release true)
@@ -419,11 +417,11 @@
                   (testing "the next app learns the same cell"
                     (start-learn! target)
                     (is (events/flush!))
-                    (is (= (:learn-id (attempt)) (input-router/learn-listener-id)))
-                    (input-router/dispatch! (note-on 61))
+                    (is (= (:learn-id (attempt)) (router/learn-listener-id)))
+                    (router/dispatch! (note-on 61))
                     (is (wait-until #(= target (get-in (state/get-raw-state)
                                                        [:config :input :trigger-map {:source :midi :channel 0 :note 61}]))))
-                    (is (wait-until #(nil? (input-router/learn-listener-id))) "its listener retired by its capture")
+                    (is (wait-until #(nil? (router/learn-listener-id))) "its listener retired by its capture")
                     (is (nil? (get-in (state/get-raw-state) [:config :input :trigger-map {:source :midi :channel 0 :note 60}]))))))
               (finally
                 (deliver release true)))))))))
@@ -454,29 +452,29 @@
         (is (events/flush!))
         (let [old (:learn-id (attempt))
               old-show (h/document-id (state/get-raw-state))
-              input-thread (future (input-router/dispatch! (note-on 60)))]
+              input-thread (future (router/dispatch! (note-on 60)))]
           (is (deref entered 2000 false) "the old callback delivered, and hasn't returned")
           (is (deref waited 2000 false) "its waiter has the capture")
           (events/dispatch! {:event/type :file/new-project :force? true})
           (is (events/flush!))
           (is (not= old-show (h/document-id (state/get-raw-state))) "another show")
-          (is (nil? (input-router/learn-listener-id)) "the old show's listener went with it")
+          (is (nil? (router/learn-listener-id)) "the old show's listener went with it")
           (start-learn! target)
           (is (events/flush!))
           (let [fresh (:learn-id (attempt))]
-            (is (= fresh (input-router/learn-listener-id)))
+            (is (= fresh (router/learn-listener-id)))
             (deliver resume true)
             (is (deref input-thread 2000 false) "the old callback returned")
             (deliver release true)
             (is (wait-until #(not (contains? (learn/waiting) old))) "the old waiter sent its capture and went")
             (is (events/flush!))
             (let [s (state/get-raw-state)]
-              (is (= fresh (input-router/learn-listener-id)) "the new listener survives the old callback and its capture")
+              (is (= fresh (router/learn-listener-id)) "the new listener survives the old callback and its capture")
               (is (= fresh (:learn-id (attempt))))
               (is (empty? (get-in s [:config :input :trigger-map])) "the old capture bound nothing")
               (is (false? (get-in s [:project :dirty?])))
               (is (empty? (get-in s [:history :undo-stack]))))
-            (input-router/dispatch! (note-on 61))
+            (router/dispatch! (note-on 61))
             (is (wait-until #(= {{:source :midi :channel 0 :note 61} target}
                                 (get-in (state/get-raw-state) [:config :input :trigger-map])))
                 "the new binding")
@@ -490,12 +488,12 @@
 
 (defn- with-temp-rig
   [f]
-  (let [dir (.toFile (Files/createTempDirectory "app-lifecycle-test" (make-array FileAttribute 0)))]
+  (let [dir (test-files/temp-dir! "app-lifecycle-test")]
     (try
       (f (str (io/file dir "rig.edn")))
       (finally
         (app/start-test!)
-        (doseq [^File file (reverse (file-seq dir))] (.delete file))))))
+        (test-files/delete-tree! dir)))))
 
 (deftest ^:os-specific retired-app-rig-results-and-exit-do-nothing-test
   (with-temp-rig

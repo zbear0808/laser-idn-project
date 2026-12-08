@@ -1,19 +1,8 @@
 (ns laser-show.dev-config
-  "Development mode configuration and detection.
-   
-   This namespace provides utilities for detecting whether the application
-   is running in development mode, enabling features like cljfx dev tools.
-   
-   Dev mode is controlled by the `laser-show.dev` system property:
-   - Set via JVM opts: -Dlaser-show.dev=true
-   - Automatically set in the :dev alias in deps.edn
-   
-   Usage:
-     (dev-mode?)  ; Returns true if running in dev mode
-     
-   Debug logging flags (runtime toggleable):
-     (set-idn-stream-logging! true)  ; Enable IDN stream debug logging
-     (idn-stream-logging?)           ; Check if IDN stream logging is enabled")
+  "Development mode, which enables features like cljfx dev tools: the
+   `laser-show.dev` system property, set by -Dlaser-show.dev=true (the :dev
+   alias in deps.edn sets it). And the IDN stream debug logging switch,
+   toggled at runtime.")
 
 (defonce ^:private !idn-stream-logging (atom false))
 
@@ -27,9 +16,9 @@
   "Enable or disable IDN stream debug logging at runtime.
    
    Usage from REPL:
-     (require '[laser-show.dev-config :as dev])
-     (dev/set-idn-stream-logging! true)  ; Enable logging
-     (dev/set-idn-stream-logging! false) ; Disable logging"
+     (require '[laser-show.dev-config :as dev-config])
+     (dev-config/set-idn-stream-logging! true)  ; Enable logging
+     (dev-config/set-idn-stream-logging! false) ; Disable logging"
   [enabled?]
   (reset! !idn-stream-logging (boolean enabled?)))
 

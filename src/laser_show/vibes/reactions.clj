@@ -26,10 +26,10 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]))
 
-(defn- envelope [source lo hi & {:keys [attack release curve hold?]
-                                 :or {attack 0.0 release 1.0 curve :exp hold? false}}]
-  {:type :envelope :active? true :source source :min lo :max hi
-   :attack attack :release release :curve curve :hold? hold?})
+(defn- envelope [source lo hi & {:as opts}]
+  (merge {:type :envelope :active? true :source source :min lo :max hi
+          :attack 0.0 :release 1.0 :curve :exp :hold? false}
+         opts))
 
 (defn- step [source lo hi steps & {:as opts}]
   (merge {:type :step :active? true :source source :min lo :max hi :steps steps
@@ -48,7 +48,8 @@
    :into :flash-fx for those that belong in the flash FX, on only while
    FLASH is held. Each is identity at rest but Pump, whose menu says its rest
    level, and Zone hop, which puts the All picture on its first laser until
-   the first HIT (the zone reactions: zone-reaction?)."
+   the first HIT (the zone reactions: those holding a :zone-pattern
+   effect)."
   (let [punch (envelope :hit 1.0 1.25 :release 0.5)
         swell (envelope :flash 1.0 1.4 :attack 0.5 :release 1.0 :curve :linear :hold? true)
         energy {:type :energy :active? true :source :any :min 1.0 :max 1.4 :rise 0.2 :fall 0.25}]
@@ -90,12 +91,6 @@
   "The template of kind, or nil."
   [kind]
   (get by-kind kind))
-
-(defn zone-reaction?
-  "Does template t hold a zone pattern: is it a zone reaction (vibe Phase
-   8b)?"
-  [t]
-  (boolean (some #(= :zone-pattern (:effect-id %)) (:effects t))))
 
 (defn- template-zones
   [t]
@@ -163,7 +158,7 @@
    cells made by hand (and after Phase 5's Master, at [0 3]). nil when the
    grid is full."
   [state]
-  (let [[cols rows] (or (get-in state [:grid :size]) [8 4])
+  (let [[cols rows] (get-in state [:grid :size])
         chains (get-in state [:chains :effect-chains])]
     (first (for [row (range (dec rows) -1 -1)
                  col (range cols)

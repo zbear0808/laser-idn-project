@@ -17,11 +17,8 @@
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
-            [laser-show.views.components.target-control :as target-control]))
-
-(defn- id-text
-  [id]
-  (name id))
+            [laser-show.views.components.target-control :as target-control]
+            [laser-show.views.components.text :as text]))
 
 (defn- show-default
   [{:keys [fx/context]}]
@@ -46,7 +43,7 @@
                      (mapcat (fn [zone]
                                [{:fx/type :label :text (targets/zone-letter zone) :style-class ["label-bold"]}
                                 {:fx/type commit-field/commit-field
-                                 :id (str "zone-label-" (id-text zone))
+                                 :id (str "zone-label-" (text/id-text zone))
                                  :text (get labels zone "")
                                  :pref-width 90
                                  :on-commit (fn [typed] {:event/type :zones/set-label :zone zone :label typed})}]))
@@ -55,7 +52,7 @@
 (defn- map-item
   [{:keys [map selected? manual?]}]
   {:fx/type :h-box
-   :id (str "zone-map-item-" (id-text (:id map)))
+   :id (str "zone-map-item-" (text/id-text (:id map)))
    :style-class ["zone-map-item" (if selected? "list-item-selected" "list-item")]
    :spacing 6
    :alignment :center-left
@@ -160,7 +157,7 @@
                   (when (and z (not= z zone))
                     {:event/type :zone-maps/set-override :map id :from zone :zone z :target ref}))
      :desc {:fx/type :combo-box
-            :id (str "zone-map-override-zone-" (id-text zone))
+            :id (str "zone-map-override-zone-" (text/id-text zone))
             :items choices
             :button-cell (fn [z] {:text (targets/zone-name names z)})
             :cell-factory {:fx/cell-type :list-cell :describe (fn [z] {:text (targets/zone-name names z)})}}}))
@@ -176,12 +173,12 @@
                         :choices (vec (sort-by targets/zone-index (cons zone free)))}
                        {:fx/type :label :text "→"}
                        {:fx/type target-control/target-chip
-                        :id (str "zone-map-override-" (id-text zone))
+                        :id (str "zone-map-override-" (text/id-text zone))
                         :scope :lane
                         :own ref
                         :on-set {:event/type :zone-maps/set-override :map id :zone zone}
                         :tooltip (str "Where zone " (targets/zone-name names zone) " goes, whatever its lane")}
-                       (remove-button (str "zone-map-remove-override-" (id-text zone))
+                       (remove-button (str "zone-map-remove-override-" (text/id-text zone))
                                       {:event/type :zone-maps/set-override :map id :zone zone :target nil})])
                     (sort-by (comp targets/zone-index key) overrides))
             [{:fx/type :button

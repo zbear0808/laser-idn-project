@@ -18,6 +18,7 @@
             [laser-show.djlink.decks :as decks]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
 
 (defn cue-bpm
@@ -41,6 +42,13 @@
   [cue beat]
   (max 0.0 (min (shows/length-beats cue) (double beat))))
 
+(defn window-beats
+  "Where a timing context is in its cue's timeline, in beats: its
+   :window-beats (a clip's absolute window) when set, else its
+   :effective-beats."
+  ^double [timing-ctx]
+  (double (or (:window-beats timing-ctx) (:effective-beats timing-ctx 0.0))))
+
 (defn clip-timing-ctx
   "The cue's timing context made local to a clip: beats and ms count its
    own time, beats − :timeline/start + :timeline/offset, so a cut clip
@@ -48,24 +56,22 @@
    time-ms is the local ms, so once-mode modulators measure their
    progress from the clip's own beat 0 too. Own time below 0 (before the
    clip's start, or in the empty space a negative offset leaves) is below
-   0 here: the render draws nothing there. A :trigger-time from an older
-   context is dropped: timing contexts hold relative time only.
-   :window-beats keeps the absolute position, because nested clips and
-   effects keep absolute windows (decision D5)."
+   0 here: the render draws nothing there. :window-beats keeps the
+   absolute position, because nested clips and effects keep absolute
+   windows (decision D5)."
   [timing-ctx clip bpm]
-  (let [absolute (double (or (:window-beats timing-ctx) (:effective-beats timing-ctx 0.0)))
+  (let [absolute (window-beats timing-ctx)
         local (+ (- absolute (double (or (model/clip-start clip) 0.0)))
-                 (double (or (:timeline/offset clip) 0.0)))
+                 (takes/clip-offset clip))
         ms (* local (/ 60000.0 (double bpm)))]
-    (-> timing-ctx
-        (dissoc :trigger-time)
-        (assoc :window-beats absolute
-               :accumulated-beats local
-               :effective-beats local
-               :phase-offset 0.0
-               :accumulated-ms ms
-               :time-ms ms
-               :bpm bpm))))
+    (assoc timing-ctx
+           :window-beats absolute
+           :accumulated-beats local
+           :effective-beats local
+           :phase-offset 0.0
+           :accumulated-ms ms
+           :time-ms ms
+           :bpm bpm)))
 
 (defn chases-mtc?
   "Does this cue follow incoming MIDI timecode?"
@@ -129,10 +135,10 @@
     :else [:other intent]))
 
 (defn chase-beat
-  "Timeline beat for show time `seconds`: beat 0 sits at shows/tc-start. nil
+  "Timeline beat for show time `seconds`: beat 0 sits at tc/tc-start. nil
    when the cue has no timecode start."
   [cue seconds global-bpm]
-  (when-let [start (shows/tc-start cue)]
+  (when-let [start (tc/tc-start cue)]
     (tc/seconds->beats (- (double seconds) (double start))
                        (cue-bpm cue global-bpm))))
 
@@ -178,20 +184,21 @@
            (some? (get-in pb [:active-cues k])) (update pb :active-cues dissoc k)
            :else pb))))
    chase
-   (or cues {})))
+   cues))
 
 (defn djlink-beat
   "Timeline beat for a deck's track position pos-ms (decks/position-at, at
    the tick's time, so pitch is in it): beat 0 sits at :show/anchor-ms, the
    track time of show beat 0, and latency-ms ([:config :djlink
-   :latency-ms]) plays the show that much ahead (RK-10):
+   :latency-ms], 0 when it isn't a finite number) plays the show that much
+   ahead (RK-10):
      beat = (pos-ms + latency-ms − anchor-ms) × bpm / 60000
    bpm the show's locked tempo, else global-bpm (cue-bpm). nil without a
    position."
   [cue pos-ms latency-ms global-bpm]
   (when (some? pos-ms)
-    (let [ms (- (+ (double pos-ms) (double (or latency-ms 0.0)))
-                (double (or (:show/anchor-ms cue) 0.0)))]
+    (let [ms (- (+ (double pos-ms) (or (cue-timing/finite latency-ms) 0.0))
+                (model/anchor-ms cue))]
       (* ms (/ (double (cue-bpm cue global-bpm)) 60000.0)))))
 
 (defn djlink-position
@@ -229,4 +236,4 @@
              (some? (get-in pb [:active-cues k])) (update pb :active-cues dissoc k)
              :else pb))))
      chase
-     (or cues {}))))
+     cues)))

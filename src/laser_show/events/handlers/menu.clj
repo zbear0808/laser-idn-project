@@ -7,6 +7,7 @@
    - View menu: Show Preview, Fullscreen
    - Help menu: Documentation, About, IDN Stream Logging, Zone Routing Debug"
   (:require [clojure.tools.logging :as log]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.common.util :as u]
             [laser-show.dev-config :as dev-config]
             [laser-show.routing.zone-effects :as ze]
@@ -15,8 +16,8 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.events.helpers :as h]
             [laser-show.events.handlers.grid :as grid]
-            [laser-show.events.handlers.effects :as effects]
-            [laser-show.events.handlers.history :as history]
+            [laser-show.events.handlers.effects :as effects-handlers]
+            [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.handlers.rig-autosave :as rig-autosave]))
 
 (def ^:private confirm-path [:ui :dialogs :unsaved-confirm])
@@ -36,7 +37,7 @@
   (and (not rig-force?)
        (not rig-waited?)
        (rig-autosave/writable? state)
-       (< (get-in state [:rig-file :written] 0) (get-in state [:rig-file :requested] 0))))
+       (< (get-in state [:rig-file :written]) (get-in state [:rig-file :requested]))))
 
 (defn- parked-request
   [event]
@@ -131,8 +132,7 @@
       (log/info "File > Open")
       {:state state
        :fx/show-file-chooser {:title "Open Project"
-                              :initial-directory (or persistent/default-projects-dir
-                                                    (System/getProperty "user.home"))
+                              :initial-directory persistent/default-projects-dir
                               :extension-filters [{:description "Laser Show Projects"
                                                   :extensions ["*.zip"]}]
                               :on-result {:event/type :file/open-result
@@ -170,7 +170,7 @@
   [state contents file-path]
   (let [loaded (persistent/apply-loaded-project state contents file-path)
         hardware (get contents (:hardware persistent/zip-filenames))
-        chains (get-in contents [(:content persistent/zip-filenames) :chains :projector-effects])
+        chains (kf/filled (get-in contents [(:content persistent/zip-filenames) :chains :projector-effects]))
         set-up? (boolean (and (not (rig-file/set-up? loaded)) (rig-file/set-up-question loaded hardware)))
         warnings? (and (not set-up?) (pos? (rig-file/warning-count (rig-file/match-report loaded hardware chains))))]
     (assoc-in loaded [:ui :dialogs :rig-report]
@@ -236,8 +236,7 @@
   (let [current-file (get-in state [:project :current-file])
         initial-dir (if current-file
                       (.getParent (java.io.File. current-file))
-                      (or persistent/default-projects-dir
-                          (System/getProperty "user.home")))]
+                      persistent/default-projects-dir)]
     {:state state
      :fx/show-file-chooser {:title "Save Project As"
                             :initial-directory initial-dir
@@ -322,12 +321,12 @@
 (defn- handle-edit-undo
   [event]
   (log/debug "Edit > Undo")
-  (history/handle-undo event))
+  (history-handlers/handle-undo event))
 
 (defn- handle-edit-redo
   [event]
   (log/debug "Edit > Redo")
-  (history/handle-redo event))
+  (history-handlers/handle-redo event))
 
 (defn- handle-edit-copy
   [{:keys [state time]}]
@@ -342,7 +341,7 @@
         (log/debug "Edit > Copy: delegating to" active-tab "handler" {:col col :row row})
         (case active-tab
           :grid (grid/handle {:event/type :grid/copy-cell :col col :row row :state state :time time})
-          :effects (effects/handle {:event/type :effects/copy-cell :col col :row row :state state :time time})
+          :effects (effects-handlers/handle {:event/type :effects/copy-cell :col col :row row :state state :time time})
           {:state state}))
       (do
         (log/debug "Edit > Copy: No cell selected")
@@ -360,7 +359,7 @@
         (log/debug "Edit > Paste: delegating to" active-tab "handler" {:col col :row row})
         (case active-tab
           :grid (grid/handle {:event/type :grid/paste-cell :col col :row row :state state :time time})
-          :effects (effects/handle {:event/type :effects/paste-cell :col col :row row :state state :time time})
+          :effects (effects-handlers/handle {:event/type :effects/paste-cell :col col :row row :state state :time time})
           {:state state}))
       (do
         (log/debug "Edit > Paste: No cell selected")
@@ -378,7 +377,7 @@
         (log/debug "Edit > Clear Cell: delegating to" active-tab "handler" {:col col :row row})
         (case active-tab
           :grid (grid/handle {:event/type :grid/clear-cell :col col :row row :state state})
-          :effects (effects/handle {:event/type :effects/clear-cell :col col :row row :state state})
+          :effects (effects-handlers/handle {:event/type :effects/clear-cell :col col :row row :state state})
           {:state state}))
       (do
         (log/debug "Edit > Clear Cell: No cell selected")

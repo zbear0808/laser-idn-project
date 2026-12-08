@@ -16,9 +16,7 @@
 
 (def ^:private writes
   {"swap-state!" #(state/swap-state! assoc-in [:timing :bpm] 99.0)
-   "reset-state!" #(state/reset-state! {:timing {:bpm 99.0}})
    "reset-state-vals!" #(state/reset-state-vals! {:timing {:bpm 99.0}})
-   "assoc-in-state!" #(state/assoc-in-state! [:timing :bpm] 99.0)
    "swap-state-in-epoch!" #(state/swap-state-in-epoch! (state/epoch) assoc-in [:timing :bpm] 99.0)
    "init-state!" #(state/init-state! {:timing {:bpm 99.0}})})
 
@@ -86,10 +84,10 @@
                           clojure.lang.ExceptionInfo
                           #"outside the event pipeline"))))
 
-(defn- legacy-reads
+(defn- snapshot-reads
   [path]
-  #_{:clj-kondo/ignore [:deprecated-var]}
-  [(state/get-state) (state/get-in-state path)])
+  (let [snapshot (state/get-raw-state)]
+    [snapshot (get-in snapshot path)]))
 
 (defn- adapter-error
   [x]
@@ -101,11 +99,11 @@
     (with-redefs [state/*context (atom nil)]
       (is (nil? (state/root-context->snapshot nil)))
       (is (nil? (state/get-raw-state)))
-      (is (= [nil nil] (legacy-reads [:timing :bpm])))
+      (is (= [nil nil] (snapshot-reads [:timing :bpm])))
       (let [empty-state {}]
         (state/init-state! empty-state)
         (is (identical? empty-state (state/get-raw-state)) "{}, not nil")
-        (is (= [{} nil] (legacy-reads [:timing :bpm])) "a missing path: nil"))))
+        (is (= [{} nil] (snapshot-reads [:timing :bpm])) "a missing path: nil"))))
   (testing "anything but a root context holding a map: an error naming the adapter and the pin"
     (doseq [x [{} {:timing {:bpm 120.0}} "context" [] (Object.) (fx/create-context [120.0])]]
       (let [e (adapter-error x)]
@@ -148,7 +146,7 @@
       (testing "swap-state!: the current snapshot is the new root's map"
         (is (identical? (state/get-raw-state) (state/root-context->snapshot root-c)))
         (is (identical? (state/get-raw-state) (fx/sub-val root-c identity)))
-        (is (= [150.0 150.0] (map #(get-in % [:timing :bpm]) (legacy-reads [])))))
+        (is (= [150.0 150.0] (map #(get-in % [:timing :bpm]) (snapshot-reads [])))))
       (is (every? true? (map identical? [a a' new] (map state/root-context->snapshot [root-a root-a' root-b])))
           "no write changed an earlier root's map"))))
 
@@ -167,7 +165,7 @@
         evaluations (fn [] (fx/sub-val root counted-bpm) @leaf-evaluations)
         warm (evaluations)
         after-reads [(do (state/get-raw-state) (evaluations))
-                     (do (legacy-reads [:timing :bpm]) (evaluations))
+                     (do (snapshot-reads [:timing :bpm]) (evaluations))
                      (do (state/root-context->snapshot root) (evaluations))
                      (do (state/epoch) (evaluations))]
         [replaced] (state/reset-state-vals! {:timing {:bpm 142.0}})]
@@ -178,7 +176,7 @@
 
 (defn- global-bpm
   [_context]
-  (second (legacy-reads [:timing :bpm])))
+  (second (snapshot-reads [:timing :bpm])))
 
 (deftest bound-bpm-follows-a-commit-test
   (let [a {:timing {:bpm 120.0}}

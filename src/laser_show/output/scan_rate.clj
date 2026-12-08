@@ -34,11 +34,10 @@
         hi (min hi)))))
 
 (defn clamp-to-range
-  "What an edit of the setting stores (driver/clamp-scan-rate, 01 §1):
-   rate (pts/s) through stream/clamp-scan-rate, then into the driver's
-   :min–:max, each when it is a finite number, the core's 1,000–100,000
-   winning last (bound); as on master for every finite bound inside the
-   core's range. nil unless rate is a finite number."
+  "What an edit of the setting stores (the settings handler and field,
+   01 §1): rate (pts/s) through stream/clamp-scan-rate, then into the
+   driver's :min–:max, each when it is a finite number, the core's
+   1,000–100,000 winning last (bound). nil unless rate is a finite number."
   [descriptor rate]
   (when-let [r (stream/clamp-scan-rate rate)]
     (let [{lo :min hi :max} (range-of descriptor)
@@ -52,7 +51,7 @@
   "The scan rate a projector set to rate draws at with its driver
    (descriptor): rate, or stream/DEFAULT_SCAN_RATE when it isn't a finite
    number, lowered to the driver's maximum (clamp). Its engine sends at it
-   (multi-engine/create-engine-for-projector), and its routing's fit guard
+   (me/create-engine-for-projector), and its routing's fit guard
    and cue warnings count with it (routing.rig/routing)."
   [descriptor rate]
   (or (clamp descriptor rate)

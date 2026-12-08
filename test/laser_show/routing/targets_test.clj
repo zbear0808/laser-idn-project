@@ -41,6 +41,17 @@
   (is (= [:zone/a] (targets/target-refs :zone/a)))
   (is (= [:zone/a :zone/b] (targets/target-refs [:zone/b :zone/a]))))
 
+(deftest pin-test
+  (let [crowd-sweep {:id :map/custom-1 :name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {:zone/c :auto/center}}]
+    (is (= :auto/left (targets/pin left-right :zone/a)))
+    (is (= [:auto/left :auto/right] (targets/pin left-right [:zone/a :zone/b])))
+    (is (= [:graphics :auto/right] (targets/pin left-right [:graphics :zone/b])) "a group stays")
+    (is (= :graphics (targets/pin left-right :graphics)))
+    (is (= :graphics (targets/pin {:lanes [nil]} [:zone/a :graphics])) "a zone on an empty lane goes")
+    (is (= :auto/left (targets/pin left-right [:zone/a :zone/c])) "and so does one past the lanes")
+    (is (nil? (targets/pin {:lanes []} :zone/a)))
+    (is (= [:crowd :auto/center] (targets/pin crowd-sweep [:zone/b :zone/c])) "overrides too")))
+
 (deftest zone-index-round-trip-test
   (doseq [[zone i letters] [[:zone/a 0 "A"] [:zone/z 25 "Z"] [:zone/aa 26 "AA"] [:zone/az 51 "AZ"] [:zone/ba 52 "BA"]
                             [:zone/zz 701 "ZZ"] [:zone/aaa 702 "AAA"]]]
@@ -211,7 +222,7 @@
     (is (= #{:zone/c :crowd :all :zone/a :graphics :auto/left} (targets/cue-refs cue nil nil)) "All by default")
     (is (= #{} (targets/cue-refs {:target :zone/a :items []} nil nil)) "no preset: nowhere")))
 
-(deftest badge-text-test
+(deftest badge-test
   (testing "06 §8.5's table"
     (doseq [[ts badge tooltip] [[#{:all} nil nil]
                                 [#{:zone/a} {:zones "Beams" :pins nil} "Beams → Left"]
@@ -232,11 +243,7 @@
     (is (= {:zones "A C" :pins nil} (targets/badge plain #{:zone/a :zone/c})) "not in a row")
     (is (= {:zones "A–C E" :pins nil} (targets/badge plain #{:zone/a :zone/b :zone/c :zone/e}))))
   (testing "the map's name, when it is given"
-    (is (= "A → Left · B → Right (map: Left / Right)" (targets/badge-tooltip plain left-right "Left / Right" #{:zone/a :zone/b}))))
-  (testing "as plain text"
-    (is (= "A pinned L/R" (targets/badge-text {:zones "A" :pins "L/R"})))
-    (is (= "A B" (targets/badge-text {:zones "A B"})))
-    (is (= "pinned Graph…" (targets/badge-text {:pins "Graph…"})))))
+    (is (= "A → Left · B → Right (map: Left / Right)" (targets/badge-tooltip plain left-right "Left / Right" #{:zone/a :zone/b})))))
 
 (deftest ref-name-test
   (is (= "A" (targets/ref-name plain :zone/a)))

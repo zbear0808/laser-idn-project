@@ -25,8 +25,9 @@
   (->OutputConfig BIT_DEPTH_16 BIT_DEPTH_16))
 
 (def standard-config
-  "Standard ISP-DB25 configuration: 8-bit color, 16-bit XY.
-   Use this for maximum compatibility with existing laser hardware."
+  "Standard ISP-DB25 configuration: 8-bit color, 16-bit XY, for maximum
+   compatibility with existing laser hardware. An IDN projector sends it
+   for each depth its :output-config doesn't name (output.driver)."
   (->OutputConfig BIT_DEPTH_8 BIT_DEPTH_16))
 
 (def compact-config
@@ -35,17 +36,11 @@
   (->OutputConfig BIT_DEPTH_8 BIT_DEPTH_8))
 
 (defn make-config
-  "Create an OutputConfig with the specified bit depths.
-   
-   Parameters:
-   - color-bit-depth: 8 or 16 (default 8)
-   - xy-bit-depth: 8 or 16 (default 16)"
-  ([]
-   default-config)
-  ([color-bit-depth xy-bit-depth]
-   {:pre [(contains? #{8 16} color-bit-depth)
-          (contains? #{8 16} xy-bit-depth)]}
-   (->OutputConfig color-bit-depth xy-bit-depth)))
+  "An OutputConfig of color-bit-depth and xy-bit-depth, each 8 or 16."
+  [color-bit-depth xy-bit-depth]
+  {:pre [(contains? #{8 16} color-bit-depth)
+         (contains? #{8 16} xy-bit-depth)]}
+  (->OutputConfig color-bit-depth xy-bit-depth))
 
 (defn bytes-per-color
   "Get the number of bytes per color channel for the given config."
@@ -64,7 +59,7 @@
    Each component can be 1 or 2 bytes depending on bit depth.
    Padded to even byte count so each sample byte maps to a descriptor tag
    and the tag array maintains 32-bit alignment per IDN spec Section 3.4.2."
-  [{:keys [color-bit-depth xy-bit-depth] :as config}]
+  [config]
   (let [raw (+ (* 2 (bytes-per-xy config))
                (* 3 (bytes-per-color config)))]
     (if (odd? raw) (inc raw) raw)))
@@ -95,23 +90,6 @@
     (if (= bit-depth BIT_DEPTH_16)
       (long (* clamped 65535))
       (long (* clamped 255)))))
-
-(defn point->output-values
-  "Convert a normalized LaserPoint vector to output values based on config.
-   
-   Returns a map with:
-   - :x - X coordinate in output format
-   - :y - Y coordinate in output format
-   - :r - Red in output format
-   - :g - Green in output format
-   - :b - Blue in output format
-   Each a Long (the conversions give primitive longs)."
-  [point {:keys [color-bit-depth xy-bit-depth]}]
-  {:x (normalized->output-xy (point t/X) xy-bit-depth)
-   :y (normalized->output-xy (point t/Y) xy-bit-depth)
-   :r (normalized->output-color (point t/R) color-bit-depth)
-   :g (normalized->output-color (point t/G) color-bit-depth)
-   :b (normalized->output-color (point t/B) color-bit-depth)})
 
 (defn config-name
   "Get a human-readable name for the configuration."

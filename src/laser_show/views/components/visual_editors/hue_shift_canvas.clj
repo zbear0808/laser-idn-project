@@ -18,7 +18,7 @@
             [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
-            [laser-show.views.components.visual-editors.gradient-cache :as grad])
+            [laser-show.views.components.visual-editors.gradient-cache :as gradient-cache])
   (:import [javafx.scene.canvas Canvas]
            [javafx.scene.input MouseButton KeyCode]
            [javafx.scene.text Font]))
@@ -50,11 +50,11 @@
         output-top (+ strip-height gap)
         label-y (+ output-top strip-height 16)
         gradient (case gradient-key
-                   :hsv (grad/get-hsv-gradient! (int strip-width))
-                   :oklab (grad/get-oklab-gradient! (int strip-width)))]
+                   :hsv (gradient-cache/get-hsv-gradient! (int strip-width))
+                   :oklab (gradient-cache/get-oklab-gradient! (int strip-width)))]
     (.clearRect gc 0 0 w h)
 
-    (grad/draw-gradient-strip! gc gradient 0 input-top strip-width strip-height)
+    (gradient-cache/draw-gradient-strip! gc gradient 0 input-top strip-width strip-height)
 
     (.setStroke gc cc/ve-outline)
     (.setLineWidth gc 1.0)
@@ -64,7 +64,7 @@
     (.setFont gc (Font. "System" 10))
     (.fillText gc "INPUT" (+ strip-width 6) (+ input-top (/ strip-height 2) 4))
 
-    (grad/draw-shifted-gradient-strip! gc gradient 0 output-top strip-width strip-height shift-degrees)
+    (gradient-cache/draw-shifted-gradient-strip! gc gradient 0 output-top strip-width strip-height shift-degrees)
 
     (.setStroke gc cc/ve-outline)
     (.setLineWidth gc 1.0)
@@ -89,16 +89,14 @@
    
    Props:
    - :degrees - Current shift in degrees (supports infinite looping)
-   - :gradient-key - :hsv or :oklab, determines which cached gradient to use (default: :hsv)
+   - :gradient-key - :hsv or :oklab, determines which cached gradient to use
    - :on-degrees-change - Event map to dispatch when degrees changes (nil = disabled/read-only)"
-  [{:keys [degrees gradient-key on-degrees-change]
-    :or {degrees 0.0
-         gradient-key :hsv}}]
+  [{:keys [degrees gradient-key on-degrees-change]}]
 
   (ci/interactive-canvas
    {:width  hue-shift-strip-width
     :height hue-shift-strip-height
-    :value (or degrees 0.0)
+    :value degrees
     :cursor (if on-degrees-change "ew-resize" "default")
 
     :render!

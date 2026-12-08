@@ -19,13 +19,13 @@
             [laser-show.views.components.effect-bank :as effect-bank]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
             [laser-show.views.components.inline-edit :as inline-edit]
-            [laser-show.views.components.list :as list]
+            [laser-show.views.components.list :as list-view]
             [laser-show.views.dialogs.common :as common]))
 
 (defn- effect-bank-tabs
   [{:keys [col row active-bank-tab]}]
   {:fx/type effect-bank/effect-bank
-   :active-tab (or active-bank-tab :shape)
+   :active-tab active-bank-tab
    :on-tab-change {:event/type :ui/update-dialog-data
                    :dialog-id :effect-chain-editor}
    :item-event-template {:event/type :effect-chain/add-effect-from-bank
@@ -96,7 +96,7 @@
                {:fx/type :h-box
                 :spacing 0
                 :v-box/vgrow :always
-                :children [{:fx/type list/list-editor
+                :children [{:fx/type list-view/list-editor
                             :h-box/hgrow :always
                             :items effect-chain
                             :component-id [:effect-chain col row]
@@ -150,7 +150,6 @@
                                         :dialog-id :effect-chain-editor}}]}]}))
 
 (defn effect-chain-editor-dialog
-  "The effect chain editor dialog window."
   [{:keys [fx/context]}]
   (let [{:keys [col row]} (fx/sub-ctx context subs/dialog-data :effect-chain-editor)
         chain-name (:name (fx/sub-ctx context subs/effect-cell-chain col row))]

@@ -16,7 +16,8 @@
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.css.core :as css]
-            [laser-show.views.components.measured :as measured]))
+            [laser-show.views.components.measured :as measured]
+            [laser-show.views.components.text :as text]))
 
 (def ^:private gap
   4)
@@ -216,12 +217,8 @@
                :id "grid-hint"
                :text hint-text
                :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 11;")}
-              {:fx/type :label
-               :id "grid-empty-hint"
-               :text (or empty-hint "")
-               :visible (some? empty-hint)
-               :managed (some? empty-hint)
-               :style (str "-fx-text-fill: " (css/text-secondary) "; -fx-font-size: 11;")}
+              (text/optional-label empty-hint {:id "grid-empty-hint"
+                                               :style (str "-fx-text-fill: " (css/text-secondary) "; -fx-font-size: 11;")})
               {:fx/type measured/measured
                :v-box/vgrow :always
                :desc {:fx/type grid-area

@@ -1,6 +1,6 @@
 (ns laser-show.ui-test.settings-test
   "The Settings tab: its cards, the MIDI card's buttons and fields, the OSC
-   and keyboard switches, and each card's Identify (reactivity plan 24).
+   keyboard and gamepad switches, and each card's Identify (reactivity plan 24).
    Nothing here opens a device or a socket:
    the connected and listening states are put in the state by hand, or the
    device worker (input.devices) finds a fake MIDI input or opens a stand-in
@@ -10,15 +10,13 @@
             [laser-show.input.devices :as devices]
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.midi :as midi]
-            [laser-show.input.osc :as osc-input]
+            [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent]
-           [javafx.scene.control Button CheckBox Labeled]
-           [javafx.scene.layout BackgroundFill Region]
-           [javafx.scene.paint Color]))
+           [javafx.scene.control Button CheckBox Labeled]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -51,13 +49,9 @@
 
 (defn- fill-hex
   [selector]
-  (let [^Region region (first (ui/query-all selector))]
-    (ui/on-fx-thread
-     #(do (.applyCss region)
-          (when-let [^Color c (some-> region .getBackground .getFills ^BackgroundFill first .getFill)]
-            (when (pos? (.getOpacity c))
-              (let [byte (fn [v] (Math/round (* 255.0 (double v))))]
-                (format "#%02X%02X%02X" (byte (.getRed c)) (byte (.getGreen c)) (byte (.getBlue c))))))))))
+  (when-let [c (ui/background-fill (first (ui/query-all selector)))]
+    (when (pos? (.getOpacity c))
+      (ui/color-hex c))))
 
 (defn- button-text [selector]
   (ui/on-fx-thread #(.getText ^Button (first (ui/query-all selector)))))
@@ -80,6 +74,21 @@
     (ui/wait-for! #(false? (enabled?)))
     (ui/click! robot switch)
     (ui/wait-for! #(true? (enabled?)))))
+
+(deftest gamepad-card-has-its-switch-test
+  (open-settings!)
+  (let [robot (ui/robot)
+        switch "#gamepad-enabled"
+        enabled? #(get-in (state/get-raw-state) [:backend :input :gamepad :enabled?])]
+    (is (contains? (texts) "Gamepad"))
+    (ui/assert-selected! switch)
+    (ui/scroll-into-view! switch)
+    (ui/click! robot switch)
+    (ui/wait-for! #(false? (enabled?)))
+    (ui/wait-for! #(not (ui/selected? switch)))
+    (ui/click! robot switch)
+    (ui/wait-for! #(true? (enabled?)))
+    (ui/wait-for! #(ui/selected? switch))))
 
 (deftest keyboard-card-lists-overridden-shortcuts-test
   (open-settings!)
@@ -162,8 +171,8 @@
 (defn- with-fake-osc-server
   [f]
   (let [opened (atom [])]
-    (with-redefs [osc-input/open-server! (fn [port _handler] (swap! opened conj port) {::port port})
-                  osc-input/close-server! identity]
+    (with-redefs [osc/open-server! (fn [port _handler] (swap! opened conj port) {::port port})
+                  osc/close-server! identity]
       (try
         (f opened)
         (finally
@@ -260,7 +269,7 @@
   (let [bindings (get-in (state/get-raw-state) [:config :input])
         history (get-in (state/get-raw-state) [:history])
         osc-mappings (get-in (state/get-raw-state) [:backend :input :osc :address-mappings])
-        push (fn [] (run! router/dispatch! (osc-input/osc-msg->events (input-fixtures/osc-msg "/1/push1" (float 1.0)) {})))
+        push (fn [] (run! router/dispatch! (osc/osc-msg->events (input-fixtures/osc-msg "/1/push1" (float 1.0)) {})))
         note-60 (fn [] (router/dispatch! (midi/midi-msg->event (input-fixtures/note-on 1 60 127))))]
     (testing "MIDI: an OSC message doesn't finish it; MIDI channel 2's note 60 does"
       (identify! :midi)

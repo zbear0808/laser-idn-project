@@ -23,12 +23,13 @@
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.fit-guard :as fit-guard]
-            [laser-show.backend.multi-engine :as multi-engine]
+            [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
-            [laser-show.backend.streaming-engine :as engine]
+            [laser-show.backend.streaming-engine :as se]
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.output.driver :as driver]
+            [laser-show.routing.rig :as rig]
             [laser-show.state.core :as state])
   (:import [java.lang Thread$State]
            [java.util.concurrent ExecutorService Executors ScheduledExecutorService
@@ -49,8 +50,8 @@
   "What an engine is built from. A change restarts the projector's engine;
    names, groups, the rig's order, fit and safety settings restart nothing:
    the routing, safety and calibration come with each tick. An IDN
-   projector has no :driver or :driver-config, so its fingerprint is the same
-   as before there were drivers (plans/2026-11-19-output-drivers/01@639000ae §5.5)."
+   projector has no :driver or :driver-config
+   (plans/2026-11-19-output-drivers/01@639000ae §5.5)."
   [projector]
   (select-keys projector [:driver :driver-config :host :port :service-id :output-config :scan-rate]))
 
@@ -62,11 +63,10 @@
   [projectors]
   (into {}
         (keep (fn [[id p]]
-                (let [host (:host p)]
-                  (when (and (:enabled? p true)
-                             (or (not= :idn (driver/projector-driver-id p))
-                                 (and (string? host) (not (str/blank? host)))))
-                    [id (fingerprint p)]))))
+                (when (and (rig/enabled? p)
+                           (or (not= :idn (driver/projector-driver-id p))
+                               (rig/idn-host? (:host p))))
+                  [id (fingerprint p)])))
         projectors))
 
 (defonce ^:private !registry (atom {}))
@@ -109,7 +109,7 @@
   [projector-id]
   (let [entry (get @!registry projector-id)
         {:keys [wanted busy?]} @!intent]
-    (or (some-> (:engine entry) engine/thumbnail)
+    (or (some-> (:engine entry) se/thumbnail)
         (if (or entry (contains? wanted projector-id) busy? (seq @!queue))
           :unknown
           :off))))
@@ -118,7 +118,7 @@
   [ids]
   (let [entries (into [] (keep #(find @!registry %)) ids)]
     (when (seq entries)
-      (let [stopped (engine/stop-all! (mapv (comp :engine val) entries))
+      (let [stopped (se/stop-all! (mapv (comp :engine val) entries))
             stopped? (fn [e] (some #(identical? e %) stopped))]
         (swap! !registry (fn [r]
                            (reduce (fn [r [id entry]]
@@ -139,9 +139,7 @@
 (defn- create-engine
   [id projector]
   (try
-    (or (multi-engine/create-engine-for-projector id projector)
-        (do (swap! !intent assoc-in [:failed id] "No host")
-            nil))
+    (me/create-engine-for-projector id projector)
     (catch Throwable t
       (if (contains? (ex-data t) :driver)
         (log/warn "Output: can't start" id "-" (ex-message t))
@@ -153,12 +151,12 @@
   (when-let [e (create-engine id projector)]
     (when (register! id {:engine e :fingerprint fp :started-ms (System/currentTimeMillis)})
       (try
-        (engine/start! e)
+        (se/start! e)
         (swap! !intent update :failed dissoc id)
         (when (closed?) (stop-engines! [id]))
         (catch Throwable t
           (log/error t "Output: could not start" id)
-          (engine/stop-all! [e])
+          (se/stop-all! [e])
           (swap! !registry #(if (identical? e (get-in % [id :engine])) (dissoc % id) %))
           (swap! !intent assoc-in [:failed id] (output-errors/message t)))))))
 
@@ -198,9 +196,9 @@
 
 (defn- stuck?
   [e ^Thread thread]
-  (let [{:keys [opening-since-ns last-attempt-ns]} (engine/get-stats e)
+  (let [{:keys [opening-since-ns last-attempt-ns]} (se/get-stats e)
         since (or opening-since-ns last-attempt-ns)]
-    (boolean (and since thread (.isAlive thread) (engine/running? e)
+    (boolean (and since thread (.isAlive thread) (se/running? e)
                   (> (- (System/nanoTime) (long since)) (timing/ms->nanos STUCK_MS))))))
 
 (defn- load-of
@@ -223,14 +221,14 @@
         engine-error (:message (get errors [:engine id]))
         error (some #(:message (get errors [% id])) [:engine :provider :projector-effects])
         ^Thread thread @(:thread e)
-        {:keys [frames-sent draw-fps scan-limited? fit]} (engine/get-stats e)
-        {driver-level :level driver-message :message driver-info :info} (engine/driver-status e)]
+        {:keys [frames-sent draw-fps scan-limited? fit]} (se/get-stats e)
+        {driver-level :level driver-message :message driver-info :info} (se/driver-status e)]
     (cond->
      (cond
        safety-error {:state :error :kind :safety :error "Safety error: output off" :detail safety-error}
        (stuck? e thread) {:state :error :kind :stuck :error "The output driver is not responding"}
        error (cond-> {:state :error :error error}
-               (and engine-error (engine/busy? e)) (assoc :busy? true))
+               (and engine-error (se/busy? e)) (assoc :busy? true))
        (= :error driver-level) {:state :error :error (or driver-message "The output driver reports an error")}
        (and thread (not (.isAlive thread)) (not= Thread$State/NEW (.getState thread)))
        {:state :error :error "The streaming thread ended"}
@@ -297,7 +295,7 @@
 (defn- poll-driver-statuses!
   []
   (doseq [{e :engine} (vals @!registry)]
-    (engine/poll-driver-status! e)))
+    (se/poll-driver-status! e)))
 
 (defn- publish-status!
   []
@@ -377,7 +375,7 @@
     (if (= :done first-wait)
       false
       (do (.shutdownNow executor)
-          (or (= :interrupted (await-termination executor engine/CLOSE_MS))
+          (or (= :interrupted (await-termination executor se/CLOSE_MS))
               (= :interrupted first-wait))))))
 
 (defn drain!

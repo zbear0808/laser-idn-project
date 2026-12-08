@@ -52,9 +52,3 @@
   "Forget every !positions entry."
   []
   (djlink/reset-positions!))
-
-(defn with-clean-positions
-  "Each fixture: no !positions entries before or after."
-  [t]
-  (reset-positions!)
-  (try (t) (finally (reset-positions!))))

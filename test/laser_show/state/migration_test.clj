@@ -10,6 +10,7 @@
    filter, which nothing reads."
   (:require [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
@@ -72,7 +73,13 @@
       (assoc-in [:chains :effect-chains] {[0 3] {:items [(old-selector "z2" :center)]}})
       (assoc-in [:config :preview] old-preview)))
 
-(def ^:private migrated (migration/zones-z2 old-state old-hardware))
+(defn- zones-z2-both [state hardware]
+  (if (migration/old-hardware? hardware)
+    (merge (migration/zones-z2-show state hardware)
+           (migration/zones-z2-rig (select-keys state [:projectors :virtual-projectors])))
+    state))
+
+(def ^:private migrated (zones-z2-both old-state old-hardware))
 
 (defn- projector [state id] (get-in state [:projectors id]))
 
@@ -89,7 +96,7 @@
       "virtual projectors too (S-8)")
   (testing "a flag that is there already is kept, and All still leaves the list"
     (let [hw (assoc-in old-hardware [:projectors :projector-10-0-0-5-1 :exclude-from-all?] true)
-          state (migration/zones-z2 (merge old-state hw) hw)]
+          state (zones-z2-both (merge old-state hw) hw)]
       (is (= {:zone-groups [:graphics] :exclude-from-all? true}
              (select-keys (projector state :projector-10-0-0-5-1) [:zone-groups :exclude-from-all?]))))))
 
@@ -119,13 +126,13 @@
   (testing "a member that is off or virtual counts as one (S-10)"
     (doseq [hw [(assoc-in old-hardware [:projectors :projector-10-0-0-8-1 :zone-groups] [:all :left])
                 (assoc-in old-hardware [:virtual-projectors :vp-1 :zone-groups] [:left])]]
-      (is (= "Left (manual)" (get-in (migration/zones-z2 (merge old-state hw) hw) [:zone-groups :left :name])))))
+      (is (= "Left (manual)" (get-in (zones-z2-both (merge old-state hw) hw) [:zone-groups :left :name])))))
   (testing "one you renamed keeps its name"
     (let [hw (assoc-in old-hardware [:zone-groups :right :name] "Stage right")]
-      (is (= "Stage right" (get-in (migration/zones-z2 (merge old-state hw) hw) [:zone-groups :right :name])))))
+      (is (= "Stage right" (get-in (zones-z2-both (merge old-state hw) hw) [:zone-groups :right :name])))))
   (testing "a built-in deleted before is left alone, and so is what still names it (S-12)"
     (let [hw (update old-hardware :zone-groups dissoc :left)
-          state (migration/zones-z2 (merge old-state hw) hw)]
+          state (zones-z2-both (merge old-state hw) hw)]
       (is (= :left (get-in state [:chains :cue-chains [0 0] :items 0 :zone-group-id])))
       (is (not (contains? (:zone-groups state) :left))))))
 
@@ -149,25 +156,25 @@
          (update-vals (:projectors migrated) :stable-id))
       "the unit id where it is usable, else the address")
   (let [hw (assoc-in old-hardware [:projectors :projector-10-0-0-5-1 :stable-id] [:host "10.0.0.5" 1])]
-    (is (= [:host "10.0.0.5" 1] (get-in (migration/zones-z2 (merge old-state hw) hw) [:projectors :projector-10-0-0-5-1 :stable-id]))
+    (is (= [:host "10.0.0.5" 1] (get-in (zones-z2-both (merge old-state hw) hw) [:projectors :projector-10-0-0-5-1 :stable-id]))
         "one it has is kept")))
 
 (deftest duplicate-unit-keeps-one-identity-test
   (let [hw (-> old-hardware
                (assoc-in [:projectors :projector-10-0-0-6-1] {:name "Laser L again" :host "10.0.0.6" :service-id 1
                                                               :enabled? false :unit-id unit-l :zone-groups [:all]}))
-        state (migration/zones-z2 (merge old-state hw) hw)]
+        state (zones-z2-both (merge old-state hw) hw)]
     (is (= [:unit unit-l 1] (get-in state [:projectors :projector-10-0-0-5-1 :stable-id])) "the enabled one keeps it")
     (is (= [:host "10.0.0.6" 1] (get-in state [:projectors :projector-10-0-0-6-1 :stable-id]))
         "the other one is known by its address, and stays where it is")))
 
 (deftest files-with-a-rig-are-left-alone-test
   (let [hw (assoc old-hardware :rig {:order [] :middle :split :split-width 0.75})]
-    (is (identical? old-state (migration/zones-z2 old-state hw)))))
+    (is (identical? old-state (zones-z2-both old-state hw)))))
 
 (deftest conversion-is-idempotent-test
-  (is (= migrated (migration/zones-z2 migrated old-hardware)) "converting again changes nothing")
-  (is (= migrated (migration/zones-z2 migrated (merge old-hardware (select-keys migrated [:projectors :virtual-projectors :zone-groups]))))
+  (is (= migrated (zones-z2-both migrated old-hardware)) "converting again changes nothing")
+  (is (= migrated (zones-z2-both migrated (merge old-hardware (select-keys migrated [:projectors :virtual-projectors :zone-groups]))))
       "nor does converting what it wrote"))
 
 (defn- sub-frame?
@@ -395,3 +402,50 @@
       (is (= cycle (nth cell 2)) "a Map cycle's maps are map ids")
       (is (= :left (get-in cue [:zone-patterns 0 :keyframe-modulator :restart-on])) "a keyframe animation's setting"))
     (is (= once (convert once)) "converting again changes nothing")))
+
+(deftest keyframe-defaults-fill-what-is-missing-test
+  (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
+        fx {:effect-id :translate :id 1 :params {:x 0.0} :keyframe-modulator km}
+        state {:chains {:cue-chains {[0 0] {:items [{:type :group :items [{:type :preset :effects [fx]}]}]}}
+                        :effect-chains {[1 0] {:items [fx]}}
+                        :shows {:s {:tracks [{:effects [fx]}]}}}}
+        filled (migration/keyframe-defaults state)
+        filled-km (merge kf/default-config km)]
+    (is (= filled-km (get-in filled [:chains :cue-chains [0 0] :items 0 :items 0 :effects 0 :keyframe-modulator]))
+        "in a group's preset, every missing setting, and what it has kept")
+    (is (= filled-km (get-in filled [:chains :effect-chains [1 0] :items 0 :keyframe-modulator])))
+    (is (= filled-km (get-in filled [:chains :shows :s :tracks 0 :effects 0 :keyframe-modulator])))
+    (is (= :radial (get-in filled [:chains :effect-chains [1 0] :items 0 :keyframe-modulator :driver])))
+    (is (identical? filled (migration/keyframe-defaults filled)) "safe to run twice")
+    (let [plain (assoc-in state [:chains :effect-chains [1 0] :items] [(dissoc fx :keyframe-modulator)])]
+      (is (identical? (:effect-chains (:chains plain))
+                      (:effect-chains (:chains (migration/keyframe-defaults plain))))
+          "a chain with no animation comes back identical"))))
+
+(deftest vibe-role-defaults-fill-what-is-missing-test
+  (let [state {:config {:vibes {:library {:v {:id :v :hit {:cells [[0 0]] :mode :sustain}
+                                              :accent {:cells [] :beats 4.0}}
+                                          :w {:id :w :hit {:cells [] :mode :gate :beats 3.0}
+                                              :accent {:cells [] :mode :decay :beats 2.0}}}}}}
+        filled (migration/vibe-role-defaults state)]
+    (is (= {:cells [[0 0]] :mode :sustain :beats 1.0} (get-in filled [:config :vibes :library :v :hit])))
+    (is (= {:cells [] :mode :decay :beats 4.0} (get-in filled [:config :vibes :library :v :accent])))
+    (is (identical? (get-in state [:config :vibes :library :w]) (get-in filled [:config :vibes :library :w]))
+        "a vibe that misses nothing is left as it is")
+    (is (identical? filled (migration/vibe-role-defaults filled)) "safe to run twice")
+    (testing "a setting saved as a value no edit can make is filled like a missing one"
+      (doseq [[bad want] [[{:cells [] :mode :gate :beats nil} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode :gate :beats ##NaN} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode :gate :beats "2"} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode nil :beats 3.0} {:cells [] :mode :decay :beats 3.0}]
+                          [{:cells [] :mode "gate" :beats 3.0} {:cells [] :mode :decay :beats 3.0}]]]
+        (is (= want (get-in (migration/vibe-role-defaults (assoc-in state [:config :vibes :library :v :hit] bad))
+                            [:config :vibes :library :v :hit]))
+            (pr-str bad))))
+    (testing "no vibes, or vibes that aren't a map: left as they are"
+      (doseq [s [{} {:config {}} {:config {:vibes "x"}} {:config {:vibes {:library 5}}} {:config 7}]]
+        (is (= s (migration/vibe-role-defaults s)) (pr-str s))))))
+
+(deftest keyframe-defaults-with-no-chains-test
+  (doseq [s [{} {:chains nil} {:chains "x"} {:chains {:cue-chains 5}}]]
+    (is (= s (migration/keyframe-defaults s)) (pr-str s))))

@@ -5,7 +5,7 @@
    frame provider. The frame provider composes, from the tick's snapshot,
    what that projector draws.
    
-   ZONE-BASED ARCHITECTURE (v3):
+   How a frame is made:
    - One streaming engine per enabled projector
    - The show clock renders every playing cue once per tick and works out the
      tick's routing (services/show_clock.clj), and publishes both
@@ -34,19 +34,23 @@
             [clojure.string :as str]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.output-errors :as output-errors]
-            [laser-show.backend.streaming-engine :as engine]
+            [laser-show.backend.streaming-engine :as se]
             [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
             [laser-show.state.core :as state]
+            [laser-show.state.domains :as domains]
             [laser-show.state.extractors :as ex]
             [laser-show.animation.chains :as chains]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.services.frame-service :as frame-service]
+            [laser-show.animation.frames :as frames]
             [laser-show.output.driver :as driver]
-            [laser-show.output.scan-rate :as scan-rate]))
+            [laser-show.output.scan-rate :as scan-rate]
+            [laser-show.routing.rig :as rig]))
 
 (def ^:private routing-log-counter (atom 0))
 (def ^:const ROUTING_LOG_INTERVAL 300)
@@ -64,12 +68,12 @@
    can't make the pattern brighter; one that isn't a finite number is nil,
    and the pattern then fails dark (guard-safety). Pure."
   [state wall-ms]
-  (let [brightness (get-in state [:projector-ui :calibration-brightness] 0.1)]
+  (let [brightness (get-in state [:projector-ui :calibration-brightness]
+                           (:calibration-brightness domains/projector-ui-initial))]
     {:projectors (:projectors state)
      :projector-effects (get-in state [:chains :projector-effects])
      :calibrating (get-in state [:projector-ui :calibrating-projector-id])
-     :brightness (when (and (number? brightness) (Double/isFinite (double brightness)))
-                   (test-pattern/clamp-brightness brightness))
+     :brightness (some-> (cue-timing/finite brightness) test-pattern/clamp-brightness)
      :identify (get-in state [:projector-ui :identify])
      :blackout? (boolean (get-in state [:vibe-runtime :blackout?]))
      :wall-ms wall-ms}))
@@ -78,7 +82,7 @@
   [projector-id projector-effects]
   (when (output-errors/failing?)
     (let [errors (output-errors/snapshot)
-          skipped (filterv #(contains? errors [:effect (or (:id %) (:effect-id %))])
+          skipped (filterv #(contains? errors (effects/effect-error-key %))
                            (chains/flatten-chain projector-effects))]
       (if (seq skipped)
         (output-errors/report! [:calibration projector-id]
@@ -90,17 +94,16 @@
 
 (defn- apply-projector-effects
   [frame projector-id items timing-ctx]
-  (let [projector-effects (or items [])]
-    (if (seq projector-effects)
-      (try
-        (let [out (effects/apply-effect-chain frame {:effects projector-effects} timing-ctx)]
-          (output-errors/ok! [:projector-effects projector-id])
-          (report-skips! projector-id projector-effects)
-          out)
-        (catch Throwable e
-          (output-errors/report! [:projector-effects projector-id] e)
-          frame))
-      frame)))
+  (if (seq items)
+    (try
+      (let [out (effects/apply-effect-chain frame {:effects items} timing-ctx)]
+        (output-errors/ok! [:projector-effects projector-id])
+        (report-skips! projector-id items)
+        out)
+      (catch Throwable e
+        (output-errors/report! [:projector-effects projector-id] e)
+        frame))
+    frame))
 
 (defn- chain-of
   [inputs projector-id]
@@ -139,10 +142,10 @@
 
 (defn- test-pattern-frame
   [inputs projector-id snapshot]
-  (let [brightness (:brightness inputs 0.1)]
+  (let [brightness (:brightness inputs)]
     (guard-safety inputs projector-id snapshot
                   (fn [zone]
-                    (frame-service/concatenate-frames
+                    (frames/concatenate-frames
                      [(apply-projector-effects (test-pattern/content-layer brightness) projector-id
                                                (chain-of inputs projector-id) (:projector-ctx snapshot))
                       (test-pattern/safety-layer zone brightness)])))))
@@ -230,17 +233,17 @@
   [projector-id projector]
   (let [[driver-id config] (driver/projector-config projector)
         host (:host config)]
-    (when (or (not= :idn driver-id) (and host (not (str/blank? host))))
+    (when (or (not= :idn driver-id) (rig/idn-host? host))
       (let [output-driver (or (driver/lookup driver-id)
                               (throw (ex-info (str "Output driver " driver-id " is not installed")
                                               {:driver driver-id})))
             frame-provider (create-projector-frame-provider projector-id)]
         (log/info (format "Creating engine for %s -> %s %s"
                           projector-id driver-id (pr-str (dissoc config :output-config))))
-        (engine/create-driver-engine output-driver config frame-provider
-                                     :id projector-id
-                                     :scan-rate (scan-rate/of-projector output-driver (:scan-rate projector))
-                                     :frame-signal show-time/frame-signal)))))
+        (se/create-driver-engine output-driver config frame-provider
+                                 :id projector-id
+                                 :scan-rate (scan-rate/of-projector output-driver (:scan-rate projector))
+                                 :frame-signal show-time/frame-signal)))))
 
 (defn create-engines
   "Create streaming engines for all enabled projectors.

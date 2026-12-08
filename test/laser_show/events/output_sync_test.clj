@@ -45,8 +45,8 @@
                          ["output config" {:event/type :projectors/update-settings :projector-id :a
                                            :updates {:output-config {:color-bit-depth 16
                                                                      :xy-bit-depth 16}}}]
-                         ["enable" {:event/type :projectors/toggle-enabled :projector-id :b}]
-                         ["disable" {:event/type :projectors/toggle-enabled :projector-id :a}]
+                         ["enable" {:event/type :projectors/set-enabled :projector-id :b :enabled? true}]
+                         ["disable" {:event/type :projectors/set-enabled :projector-id :a :enabled? false}]
                          ["enable all by IP" {:event/type :projectors/enable-all-by-ip
                                               :address "10.0.0.2"}]
                          ["add manual" {:event/type :projectors/add-manual
@@ -69,14 +69,6 @@
               effects (run s event)]
           (is (identical? (:projectors s) (get-in effects [:state :projectors])) "the rig stays (D-30)")
           (is (nil? (refresh effects)) "so no engine restarts while streaming"))))))
-
-(deftest service-enabled-uses-the-deterministic-id-test
-  (let [s (assoc-in (streaming-state) [:projectors :projector-10-0-0-5-0]
-                    (assoc projector-a :host "10.0.0.5" :enabled? false))
-        effects (run s {:event/type :projectors/set-service-enabled
-                        :host "10.0.0.5" :service-id 0 :enabled? true})]
-    (is (true? (get-in effects [:state :projectors :projector-10-0-0-5-0 :enabled?])))
-    (is (some? (refresh effects)))))
 
 (deftest name-or-zone-change-requests-nothing-test
   (doseq [[label event] [["name" {:event/type :projectors/update-settings :projector-id :a

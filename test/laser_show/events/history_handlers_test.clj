@@ -8,7 +8,7 @@
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.events.core :as events]
-            [laser-show.routing.zone-patterns :as zp]
+            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]))
 
@@ -119,8 +119,8 @@
 
 (deftest runtime-events-do-not-trigger-history-test
   (testing "runtime events such as selection do not push undo snapshots"
-    (let [s1 (run (test-state) {:event/type :grid/select-cell :col 1 :row 1})]
-      (is (= [1 1] (get-in s1 [:grid :selected-cell])))
+    (let [s1 (run (test-state) {:event/type :ui/set-active-tab :tab-id :effects})]
+      (is (= :effects (get-in s1 [:ui :active-tab])))
       (is (= 0 (undo-count s1))))))
 
 (deftest bpm-changes-are-not-undoable-test
@@ -272,18 +272,17 @@
 (deftest undo-removing-show-stops-it-test
   (testing "the undo takes the show away: its key goes, the grid cue plays on"
     (let [s0 (play (test-state) [0 0])
-          s1 (-> (run s0 {:event/type :history/record-snapshot :description "Add Show"})
-                 (assoc-in [:chains :shows show-u] a-show)
-                 (play (shows/play-key show-u)))
-          s2 (run s1 {:event/type :edit/undo})]
-      (is (not (contains? (get-in s2 [:chains :shows]) show-u)))
+          s1 (run s0 {:event/type :shows/create :title "Added"})
+          id (first (get-in s1 [:ui :shows :selected]))
+          s2 (run (play s1 (shows/play-key id)) {:event/type :edit/undo})]
+      (is (some? (get-in s1 [:chains :shows id])))
+      (is (not (contains? (get-in s2 [:chains :shows]) id)))
       (is (= #{[0 0]} (set (keys (get-in s2 [:playback :active-cues])))))
       (is (true? (get-in s2 [:playback :playing?])))))
   (testing "the show was the only cue: the transport stops"
-    (let [s1 (-> (run (test-state) {:event/type :history/record-snapshot :description "Add Show"})
-                 (assoc-in [:chains :shows show-u] a-show)
-                 (play (shows/play-key show-u)))
-          s2 (run s1 {:event/type :edit/undo})]
+    (let [s1 (run (test-state) {:event/type :shows/create :title "Added"})
+          id (first (get-in s1 [:ui :shows :selected]))
+          s2 (run (play s1 (shows/play-key id)) {:event/type :edit/undo})]
       (is (= {} (get-in s2 [:playback :active-cues])))
       (is (false? (get-in s2 [:playback :playing?]))))))
 
@@ -318,7 +317,7 @@
 (defn- valid-events
   []
   (let [s (-> (test-state)
-              (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zp/preset-instance :steps :cue) :id grid-id)])
+              (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zone-patterns/preset-instance :steps :cue) :id grid-id)])
               (run {:event/type :step-grid/open :target grid-target :editor-id grid-session}))
         press {:editor-id grid-session :target grid-target :history/gesture-id press-g}
         pressed (run s (assoc press :event/type :step-grid/paint-start :row 0 :step 0))]
@@ -505,7 +504,7 @@
   (let [tree {:active? true
               :items [{:id #uuid "77777777-0000-0000-0000-000000000001" :type :group :name "Outer"
                        :items [{:id #uuid "77777777-0000-0000-0000-000000000002" :type :group :name "Off" :enabled? false
-                                :items [(assoc (zp/preset-instance :chase :cell)
+                                :items [(assoc (zone-patterns/preset-instance :chase :cell)
                                                :id #uuid "77777777-0000-0000-0000-000000000003")
                                         {:id #uuid "77777777-0000-0000-0000-000000000004" :effect-id :scale}]}]}]}
         cell #(get-in %1 [:chains :effect-chains %2])
@@ -712,9 +711,9 @@
           (is (= [1 0] (get-in selected [:grid :selected-cell])) "an empty neighbour, selected")
           (doseq [s [started stopped selected]]
             (kept s0 s)))))
-    (testing "a press after Clear, by the click shown before it: nothing starts, nothing is recorded"
+    (testing "a press after Clear: nothing starts, nothing is recorded"
       (let [cleared (run (clean-state) {:event/type :grid/clear-cell :col 0 :row 0})
-            pressed (run cleared {:event/type :grid/cell-clicked :col 0 :row 0 :has-content? true})]
+            pressed (run cleared {:event/type :grid/trigger-cell :col 0 :row 0})]
         (is (= 1 (undo-count cleared)))
         (is (true? (get-in cleared [:project :dirty?])))
         (is (= [0 0] (get-in pressed [:grid :selected-cell])))
@@ -733,7 +732,7 @@
 
 (deftest track-mute-is-not-undoable-test
   (let [s0 (timeline-state)
-        s1 (run s0 {:event/type :timeline/set-track-muted :show-id timeline-u :track-id :t1 :muted? true})]
+        s1 (run s0 {:event/type :timeline/apply-op :show-id timeline-u :op {:op :set-track-muted :track-id :t1 :muted? true}})]
     (is (true? (get-in s1 [:chains :shows timeline-u :tracks 0 :items 0 :muted?])))
     (is (= (undo-count s0) (undo-count s1)))
     (is (false? (get-in s1 [:project :dirty?])))))
@@ -749,7 +748,7 @@
 
 (deftest undo-does-not-unmute-test
   (let [s0 (timeline-state)
-        s1 (run s0 {:event/type :timeline/set-track-muted :show-id timeline-u :track-id :t1 :muted? true})
+        s1 (run s0 {:event/type :timeline/apply-op :show-id timeline-u :op {:op :set-track-muted :track-id :t1 :muted? true}})
         s2 (run s1 {:event/type :timeline/apply-op :show-id timeline-u
                     :op {:op :move-clips :clip-ids #{item-id} :delta 8.0}})
         s3 (run s2 {:event/type :edit/undo})]
@@ -770,7 +769,7 @@
   (let [s0 (timeline-state)
         s (reduce run s0 [{:event/type :timeline/play :show-id timeline-u}
                           {:event/type :timeline/seek :show-id timeline-u :beat 2.0}
-                          {:event/type :timeline/pause :show-id timeline-u}
+                          {:event/type :timeline/toggle-play :show-id timeline-u}
                           {:event/type :timeline/stop :show-id timeline-u}
                           {:event/type :timeline/set-ruler-mode :mode :time}])]
     (is (= (undo-count s0) (undo-count s)))

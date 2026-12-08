@@ -13,7 +13,7 @@
    [laser-show.events.handlers :as handlers]
    [laser-show.events.handlers.menu :as menu]
    [laser-show.events.handlers.timing :as timing]
-   [laser-show.idn.hello :as idn-hello]
+   [laser-show.idn.hello :as hello]
    [laser-show.backend.output-runtime :as output-runtime]
    [laser-show.output.discovery :as discovery]
    [laser-show.output.driver :as driver]
@@ -24,6 +24,7 @@
    [laser-show.state.history :as history]
    [laser-show.state.persistent :as persistent]
    [laser-show.state.rig-store :as rig-store]
+   [laser-show.test-support.files :as test-files]
    [laser-show.test-support.strict-events :as strict])
   (:import [java.io File]
            [java.util.concurrent CountDownLatch TimeUnit]))
@@ -402,7 +403,7 @@
         (is (zero? @exits) "and the Exit after it didn't run")))))
 
 (deftest a-retired-app-s-try-again-never-quits-the-next-app-test
-  (let [dir (.toFile (java.nio.file.Files/createTempDirectory "core-rig-then" (make-array java.nio.file.attribute.FileAttribute 0)))
+  (let [dir (test-files/temp-dir! "core-rig-then")
         path (str (io/file dir "rig.edn"))
         exits (atom 0)
         entered (promise)
@@ -430,7 +431,7 @@
         (finally
           (deliver gate true)
           (rig-store/flush! 2000)
-          (doseq [^File f (reverse (file-seq dir))] (.delete f)))))))
+          (test-files/delete-tree! dir))))))
 
 (deftest a-retired-app-s-queued-exit-never-quits-the-next-app-test
   (let [exits (atom 0)
@@ -450,7 +451,7 @@
                                  (is (= [:file/exit] (mapv :event/type (:queued (dialog)))) "the Exit waits behind New's question"))]
     (events/set-exit-fn! #(swap! exits inc))
     (testing "in its own app, the Exit asks once the question is answered"
-      (state/reset-state! show)
+      (state/swap-state! (constantly show))
       (with-instance
         (fn [app]
           (exit-waits-behind-new! app)
@@ -458,7 +459,7 @@
           (is (handled? app))
           (is (asking? {:event/type :file/exit})))))
     (testing "an app stopped while it answered"
-      (state/reset-state! show)
+      (state/swap-state! (constantly show))
       (let [entered (promise)
             gate (promise)
             handle menu/handle]
@@ -651,7 +652,7 @@
       (testing "a write by another writer between snapshot and reset logs a WARN"
         (log-test/with-log
           (set-bpm-with-a-write-in-between!
-           #(state/assoc-in-state! [:projectors :elsewhere] {:name "written meanwhile"}))
+           #(state/swap-state! assoc-in [:projectors :elsewhere] {:name "written meanwhile"}))
           (let [entries (detector-entries)]
             (is (= 1 (count entries)))
             (is (= :warn (:level (first entries))))
@@ -661,7 +662,7 @@
       (testing "the cues and transport are the event flow's alone now: a write to them in between is a WARN"
         (log-test/with-log
           (set-bpm-with-a-write-in-between!
-           #(state/assoc-in-state! [:playback :active-cues [0 0]] {:run (random-uuid)}))
+           #(state/swap-state! assoc-in [:playback :active-cues [0 0]] {:run (random-uuid)}))
           (is (= 1 (count (filter #(= :warn (:level %)) (detector-entries)))))))
       (testing "nothing in between logs nothing"
         (log-test/with-log
@@ -682,7 +683,7 @@
                               [[:playback :positions] {[0 0] 2.5}]
                               [[:backend :streaming :current-frame] {:points []}]]]
           (log-test/with-log
-            (set-bpm-with-a-write-in-between! #(state/assoc-in-state! path value))
+            (set-bpm-with-a-write-in-between! #(state/swap-state! assoc-in path value))
             (is (= 1 (count (filter #(= :warn (:level %)) (detector-entries)))) (str path))))))))
 
 (deftest lost-update-detector-is-off-outside-dev-mode-test
@@ -690,7 +691,7 @@
     (fn []
       (log-test/with-log
         (set-bpm-with-a-write-in-between!
-         #(state/assoc-in-state! [:projectors :elsewhere] {:name "written meanwhile"}))
+         #(state/swap-state! assoc-in [:projectors :elsewhere] {:name "written meanwhile"}))
         (is (empty? (detector-entries)))))))
 
 (defn- seen-by-handler
@@ -702,8 +703,8 @@
     (is (= {:name "Balcony"}
            (:updates (seen-by-handler {:event/type :ui/update-dialog-data :dialog-id :zone-group-editor
                                        :updates {:name :fx/event} :fx/event "Balcony"}))))
-    (is (false? (:enabled? (seen-by-handler {:event/type :projectors/set-service-enabled :host "10.0.0.5"
-                                             :service-id 1 :enabled? :fx/event :fx/event false}))))
+    (is (false? (:enabled? (seen-by-handler {:event/type :projectors/set-enabled :projector-id :projector-10-0-0-5-1
+                                             :enabled? :fx/event :fx/event false}))))
     (is (= 0.4 (:brightness (seen-by-handler {:event/type :projectors/set-calibration-brightness
                                               :brightness :fx/event :fx/event 0.4}))))
     (doseq [unchanged [{:event/type :timing/set-bpm :bpm 128.0}
@@ -722,7 +723,7 @@
       (is (= "Balcony" (get-in (after {:event/type :ui/update-dialog-data :dialog-id :zone-group-editor
                                        :updates {:name :fx/event} :fx/event "Balcony"})
                                [:ui :dialogs :zone-group-editor :name])))
-      (is (false? (get-in (after {:event/type :projectors/set-service-enabled :host "10.0.0.5" :service-id 1
+      (is (false? (get-in (after {:event/type :projectors/set-enabled :projector-id :projector-10-0-0-5-1
                                   :enabled? :fx/event :fx/event false})
                           [:projectors :projector-10-0-0-5-1 :enabled?])))
       (is (= 0.4 (get-in (after {:event/type :projectors/set-calibration-brightness
@@ -738,11 +739,6 @@
                         (str/includes? (str (:message %)) ":ui/update-dialog-data"))
                   (log-test/the-log)))))))
 
-(defn- with-temp-dir
-  [f]
-  (let [dir (jar/temp-dir! "laser-show-core-test")]
-    (try (f dir) (finally (jar/delete-tree! dir)))))
-
 (defn- install-through-the-pipeline
   [src addons-dir]
   (state/swap-state! assoc-in [:backend :output :dir] (.getAbsolutePath ^File addons-dir))
@@ -755,7 +751,7 @@
       event)))
 
 (deftest install-effect-dispatches-installed-test
-  (with-temp-dir
+  (test-files/with-temp-dir "laser-show-core-test"
     (fn [dir]
       (let [{:keys [file]} (jar/build! (io/file dir "downloads") "sample")
             addons-dir (io/file dir "Zoë Smith" "addons")
@@ -779,7 +775,7 @@
                  (get-in (state/get-raw-state) [:ui :notice :text]))))))))
 
 (deftest install-effect-dispatches-failed-for-a-bad-jar-test
-  (with-temp-dir
+  (test-files/with-temp-dir "laser-show-core-test"
     (fn [dir]
       (let [{:keys [file]} (jar/build! (io/file dir "downloads") "api2")
             addons-dir (io/file dir "addons")
@@ -817,7 +813,7 @@
         (events/set-folder-opener! nil)))))
 
 (deftest open-folder-falls-back-to-xdg-open-test
-  (with-temp-dir
+  (test-files/with-temp-dir "laser-show-core-test"
     (fn [dir]
       (let [path (.getAbsolutePath (io/file dir "LaserShowProjects" "addons"))]
         (testing "Desktop can open it: only that"
@@ -834,7 +830,7 @@
           (is (= [[:desktop path]] (:calls (open-folder path {:desktop false :xdg-open true :os :macos})))))))))
 
 (deftest open-folder-falls-back-to-a-notice-test
-  (with-temp-dir
+  (test-files/with-temp-dir "laser-show-core-test"
     (fn [dir]
       (let [path (.getAbsolutePath (io/file dir "Zoë Smith" "addons"))
             notice (str "Couldn't open the add-ons folder. It is at " path)]
@@ -860,7 +856,7 @@
    {:name "en1" :up? true :loopback? false :broadcasts ["10.0.0.255"]}])
 
 (def ^:private idn-raw
-  {:address "10.0.0.5" :host-name "" :unit-id "0A 1B" :port nil :status {:ok true}
+  {:address "10.0.0.5" :host-name "" :unit-id "0A 1B" :port 7255 :status {:ok true}
    :protocol-version {:major 1 :minor 0} :services [{:service-id 1 :name "Out 1"}] :relays nil :extra 1})
 
 (def ^:private idn-found
@@ -882,10 +878,11 @@
 
 (defn- scan!
   [{:keys [idn drivers timeout-ms interfaces broadcast-address scan-id]
-    :or {idn (fn [& _] []) interfaces (constantly fake-interfaces) broadcast-address "255.255.255.255"}}]
+    :or {idn (fn [& _] []) interfaces (constantly fake-interfaces)
+         broadcast-address (get-in (domains/build-initial-state) [:projector-ui :broadcast-address])}}]
   (assert (not-any? :discover (driver/registered)) "no real :discover is registered")
   (let [got (promise)]
-    (with-redefs [idn-hello/discover-devices-with-services idn
+    (with-redefs [hello/discover-devices-with-services idn
                   discovery/interfaces interfaces]
       (run! driver/register! drivers)
       (try
@@ -984,7 +981,7 @@
       (is (= ["Acme Nova: no nova in java.library.path"]
              (:warnings (scan! {:drivers [(discoverer :acme/nova "Acme Nova"
                                                       (fn [_] (throw (UnsatisfiedLinkError. "no nova in java.library.path"))))]}))))
-      (is (= ["Acme Nova: java.lang.IllegalStateException"]
+      (is (= ["Acme Nova: IllegalStateException"]
              (:warnings (scan! {:drivers [(discoverer :acme/nova "Acme Nova" (fn [_] (throw (IllegalStateException.))))]}))))
       (is (= ["Acme Nova: :discover returned something other than a list of devices"]
              (:warnings (scan! {:drivers [(discoverer :acme/nova "Acme Nova" (fn [_] nova-device))]}))))

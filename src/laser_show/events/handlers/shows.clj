@@ -8,7 +8,7 @@
    - A trigger's toggle (:shows/toggle-run: a pad starts or stops its own
      show as a grid press does, TS-11)
    - A show's sync (:shows/set-sync: Off, Timecode or CDJ; rekordbox plan
-     R5; :shows/set-timecode, the TC column's tick, stays)
+     R5)
    - The Shows table (S3): metadata, tempo and TC start edits, the one
      edit field, Duplicate, Delete, and the table's search, sort and
      selection; :from-row and :from-selection name shows as the table
@@ -92,29 +92,25 @@
     {:state state}))
 
 (defn- cue->show
-  [state col row cue]
+  [state col cue]
   (let [names (u/map-into :id (rig/target-groups state))
         column-target (get-in state [:grid :column-targets col])
         show (-> (chains/fresh-ids cue)
                  (dissoc :id :trigger-mode :timeline/chase)
                  (model/convert-to-timeline names)
                  (assoc :editor-type :timeline)
-                 model/normalize-timeline-cue)
-        name (:name show)]
-    (cond-> show
+                 model/normalize-timeline-cue)]
+    (cond-> (assoc show :name (shows/title show))
       (and (nil? (targets/normalize-target (:target show)))
            (some? (targets/normalize-target column-target)))
-      (assoc :target column-target)
-
-      (not (and (string? name) (not (str/blank? name))))
-      (assoc :name "Untitled"))))
+      (assoc :target column-target))))
 
 (defn- handle-new-from-cue
   [{:keys [col row state]}]
   (if-not (and (int? col) (int? row))
     {:state state}
     (let [id (random-uuid)
-          show (cue->show state col row (get-in state [:chains :cue-chains [col row]]))
+          show (cue->show state col (get-in state [:chains :cue-chains [col row]]))
           added (-> state
                     (assoc-in (shows/show-path id) show)
                     (assoc-in [:ui :shows :selected] #{id})
@@ -196,10 +192,6 @@
     (assoc event :show-id (first (target-ids state event)))
     event))
 
-(def info-fields
-  "The fields :shows/set-info sets: the title (:name) and :show/info's."
-  #{:name :artist :album :key :genre})
-
 (def edit-columns
   "The table's editable columns, in its order (Tab goes right, Shift-Tab
    left)."
@@ -211,7 +203,7 @@
   (if-let [b (cue-timing/tempo bpm)] (format "%.1f" b) ""))
 
 (defn- tc-start-text [show]
-  (if-let [start (shows/tc-start show)]
+  (if-let [start (tc/tc-start show)]
     (tc/format-tc (tc/seconds->tc start (tc/cue-fps show)))
     ""))
 
@@ -275,20 +267,6 @@
         :else {:state (assoc-in state (shows/show-path id) show')
                :history/description (edit-label column)}))
     {:state state}))
-
-(defn- handle-set-info
-  [{:keys [show-id field value state]}]
-  (if (contains? info-fields field)
-    (apply-edit state show-id (if (= :name field) :title field) value)
-    {:state state}))
-
-(defn- handle-set-bpm
-  [{:keys [show-id text state]}]
-  (apply-edit state show-id :bpm text))
-
-(defn- handle-set-tc-start
-  [{:keys [show-id text state]}]
-  (apply-edit state show-id :tc-start text))
 
 (defn- editing [state] (get-in state [:ui :shows :editing]))
 
@@ -442,7 +420,7 @@
   (cond
     (nil? column)
     {:state (assoc-in state [:ui :shows :sort]
-                      {:column (get-in state [:ui :shows :sort :column] :title) :dir :asc})}
+                      {:column (get-in state [:ui :shows :sort :column]) :dir :asc})}
 
     (and (contains? shows/sort-columns column) (#{:asc :desc} dir))
     {:state (assoc-in state [:ui :shows :sort] {:column column :dir dir})}
@@ -539,13 +517,6 @@
       nil (disable-sync state ids some? (sync-labels nil))
       {:state state})))
 
-(defn- handle-set-timecode
-  [{:keys [enabled? on? state] :as event}]
-  (let [ids (event-ids state event)]
-    (if (if (contains? event :enabled?) enabled? on?)
-      (enable-sync state ids :mtc "Enable Timecode")
-      (disable-sync state ids #{:mtc} "Disable Timecode"))))
-
 (defn- by-hand?
   [state id]
   (let [show (shows/show-at state id)]
@@ -621,9 +592,6 @@
     :shows/toggle-run (handle-toggle-run event)
     :shows/play (handle-play (resolve-show event))
     :shows/stop (handle-stop event)
-    :shows/set-info (handle-set-info event)
-    :shows/set-bpm (handle-set-bpm event)
-    :shows/set-tc-start (handle-set-tc-start event)
     :shows/start-edit (handle-start-edit event)
     :shows/edit-draft (handle-edit-draft event)
     :shows/commit-edit (handle-commit-edit event)
@@ -635,7 +603,6 @@
     :shows/set-scope (handle-set-scope event)
     :shows/set-sort (handle-set-sort event)
     :shows/select (handle-select event)
-    :shows/set-timecode (handle-set-timecode event)
     :shows/set-sync (handle-set-sync event)
     :shows/toggle-play (handle-toggle-play event)
     :shows/seek (handle-seek event)

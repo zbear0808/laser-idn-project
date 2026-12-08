@@ -32,9 +32,8 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.events.show-lock :as show-lock]
-            [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.playback :as playback]
             [laser-show.triggers.shuffle-bag :as bag]
@@ -76,10 +75,7 @@
             :bed [0 1] :fx [[2 3] [0 3]]}})
 
 (defn- world-state []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
-      (assoc-in [:timing :bpm] 120.0)
+  (-> (vibe-starter/state)
       (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-0000000f022d")
       (update-in [:chains :cue-chains] update-vals #(assoc % :target :center))
       (update-in [:chains :cue-chains] merge extra-cues)
@@ -203,7 +199,7 @@
           (< (.nextInt rng 100) 3)
           (case (.nextInt rng 4)
             0 {:kind :vibe :event {:event/type :vibe/set-show-lock :locked? (not (get-in state [:ui :show-lock?]))}}
-            1 {:kind :undo :event {:event/type (one-of rng [:edit/undo :edit/undo :edit/redo :history/undo :history/redo])}}
+            1 {:kind :undo :event {:event/type (one-of rng [:edit/undo :edit/undo :edit/redo :edit/undo :edit/redo])}}
             2 {:kind :vibe :event (cond-> {:event/type :vibe/release :role (role) :reason :watchdog}
                                     (.nextBoolean rng) (assoc :pulse (inc (.nextInt rng 8))))}
             (stuck (role) (one-of rng [:input :pad])))
@@ -468,7 +464,7 @@
 
 (defn- requests-without-ids
   [state]
-  (update-in state [:playback :requests] #(update-vals (or % {}) (fn [r] (dissoc r :id)))))
+  (update-in state [:playback :requests] #(update-vals % (fn [r] (dissoc r :id)))))
 
 (defn- check-lock
   [before {:keys [kind event]} after t]
@@ -650,7 +646,7 @@
        (for [[role {:keys [cell run]}] (vr after :voices)
              :when (and run (not (contains? ours run)) (not (may-play? after vibe cell)))]
          (bad "inv 1: " type " started " cell " for " role ", which " (:id vibe) " may not play")))
-     (for [[[_ role :as k] bag1] (vr after :bags)
+     (for [[k bag1] (vr after :bags)
            :when (not= bag1 (vr before :bags k))
            :let [run (get-in after [:playback :active-cues (:last bag1) :run])]
            :when (not (and run (not (contains? ours run)) (some #(= run (:run %)) (vals (vr after :voices)))))]

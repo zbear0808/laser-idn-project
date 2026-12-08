@@ -42,7 +42,7 @@
      the app keeps an activation for;
    - I-4: an input with no binding and no activation changes no root of
      app state but the trigger runtime's bookkeeping (:held-inputs,
-     :active-triggers, :last-input-time, which the same review's 05 QW4 and
+     :active-triggers, which the same review's 05 QW4 and
      QW5 delete), and a control change none at all.
    I-5 (an OSC address toggles a cue at most once per rise from 0) waits
    for its 05 M1 (decision 11 of its 00 §6), and I-6 (nothing plays during
@@ -57,16 +57,17 @@
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input-mapper :as mapper]
+            [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.handlers.triggers :as triggers]
             [laser-show.input.events :as input-events]
-            [laser-show.input.fixtures :as fixtures]
+            [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]
             [laser-show.state.domains :as domains]
+            [laser-show.state.extractors :as ex]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.starter :as starter]
@@ -204,13 +205,13 @@
 (defn- c-with-input-path
   [f]
   (router/clear-handlers!)
-  (mapper/set-dispatch-fn! #(vswap! c-captured conj %))
-  (mapper/start-mapper!)
+  (input-mapper/set-dispatch-fn! #(vswap! c-captured conj %))
+  (input-mapper/start-mapper!)
   (try
     (f)
     (finally
-      (mapper/stop-mapper!)
-      (mapper/set-dispatch-fn! nil)
+      (input-mapper/stop-mapper!)
+      (input-mapper/set-dispatch-fn! nil)
       (c-clear-learn!)
       (router/clear-handlers!)
       (store/clear-continuous-values!))))
@@ -352,11 +353,11 @@
         state (:state world)]
     (c-flush
      (case source
-       :midi (do (c-midi! state (cond down? (fixtures/note-on channel note 100)
-                                      velocity-0? (fixtures/note-on channel note 0)
-                                      :else (fixtures/note-off channel note)))
+       :midi (do (c-midi! state (cond down? (input-fixtures/note-on channel note 100)
+                                      velocity-0? (input-fixtures/note-on channel note 0)
+                                      :else (input-fixtures/note-off channel note)))
                  world)
-       :osc (do (c-osc! state (fixtures/osc-msg (:id key) (float (if down? 1.0 0.0)))) world)
+       :osc (do (c-osc! state (input-fixtures/osc-msg (:id key) (float (if down? 1.0 0.0)))) world)
        :gamepad (c-poll world)
        :keyboard (c-key-filter world (:id key) down?)))))
 
@@ -366,7 +367,7 @@
         down? (get-in world [:controls id :down?])]
     (cond
       (= :bang kind)
-      (do (c-osc! (:state world) (fixtures/osc-msg (:id key)))
+      (do (c-osc! (:state world) (input-fixtures/osc-msg (:id key)))
           (c-flush world))
 
       (case edge :press true :release false (not down?))
@@ -387,10 +388,10 @@
         down? (pos? value)
         world (assoc-in world [:controls :fader :down?] down?)]
     (cond
-      down? (do (c-osc! (:state world) (fixtures/osc-msg (:id key) (float value)))
+      down? (do (c-osc! (:state world) (input-fixtures/osc-msg (:id key) (float value)))
                 (assoc-in (c-flush world) [:controls :fader :lost?] false))
       lose? (assoc-in world [:controls :fader :lost?] true)
-      :else (let [world (do (c-osc! (:state world) (fixtures/osc-msg (:id key) (float value))) (c-flush world))]
+      :else (let [world (do (c-osc! (:state world) (input-fixtures/osc-msg (:id key) (float value))) (c-flush world))]
               (assoc-in world [:controls :fader :lost?] (not (c-released? world key)))))))
 
 (defn- c-cc
@@ -398,8 +399,8 @@
   (let [state (:state world)]
     (c-flush
      (case what
-       :midi (do (c-midi! state (fixtures/control-change 0 7 (Math/round (* 127.0 (double value))))) world)
-       :osc (do (c-osc! state (fixtures/osc-msg "/1/fader1" (float value))) world)
+       :midi (do (c-midi! state (input-fixtures/control-change 0 7 (Math/round (* 127.0 (double value))))) world)
+       :osc (do (c-osc! state (input-fixtures/osc-msg "/1/fader1" (float value))) world)
        :axis (c-poll (assoc world :axis value))))))
 
 (defn- c-tick
@@ -410,7 +411,7 @@
                   wall (long (:wall-ms w))
                   {:keys [runtime reports]} (show-time/step (:rt w) state nil (:show-ms w))
                   stuck (watchdog/due state wall (show-time/pulse-view runtime))
-                  report (rotation/due state wall (double (or (get-in state [:timing :bpm]) 120.0)))
+                  report (rotation/due state wall (ex/bpm state))
                   [vibe-sent vibe-reports] (show-time/due-reports (:vibe-sent runtime) (cond-> (vec stuck) report (conj report))
                                                                   (:show-ms w))]
               (reduce c-handle (assoc w :rt (assoc runtime :vibe-sent vibe-sent)) (concat reports vibe-reports))))
@@ -456,7 +457,7 @@
       :midi-connect (c-answer world {:event/type :input/midi-connect-device :device-name c-device}
                               [:backend :input :midi :requests :connections]
                               {:event/type :input/midi-connected :connected-devices #{c-device}})
-      :all-notes-off (do (c-midi! (:state world) (fixtures/control-change 0 123 0))
+      :all-notes-off (do (c-midi! (:state world) (input-fixtures/control-change 0 123 0))
                          (c-flush world))
       :filter-1 (c-handle world {:event/type :input/midi-set-channel-filter :channels #{1}})
       :filter-all (c-handle world {:event/type :input/midi-set-channel-filter :channels nil})
@@ -464,8 +465,6 @@
                           {:event/type :input/osc-stopped})
       :osc-start (osc-at c-osc-port)
       :osc-move (osc-at 9100)
-      :osc-off (c-handle world {:event/type :input/osc-disable})
-      :osc-on (c-handle world {:event/type :input/osc-enable})
       :pad-off (c-flush (c-poll (c-handle world {:event/type :input/gamepad-disable})))
       :pad-on (c-flush (c-poll (c-handle world {:event/type :input/gamepad-enable})))
       :keys-off (c-handle world {:event/type :input/keyboard-disable})
@@ -644,7 +643,7 @@
 
 (def ^:private c-device-ops
   [:midi-off :midi-on :midi-disconnect :midi-connect :all-notes-off :filter-1 :filter-all
-   :osc-stop :osc-start :osc-move :osc-off :osc-on :pad-off :pad-on :keys-off :keys-on :focus-lost])
+   :osc-stop :osc-start :osc-move :pad-off :pad-on :keys-off :keys-on :focus-lost])
 
 (defn- c-off?
   [state]

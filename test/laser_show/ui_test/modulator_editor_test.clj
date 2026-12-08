@@ -32,7 +32,7 @@
   (:import [javafx.event Event]
            [javafx.scene Node Scene]
            [javafx.scene.control CheckBox ComboBox Label Slider Spinner TextField ToggleButton]
-           [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent]
+           [javafx.scene.input KeyCode KeyEvent MouseEvent]
            [javafx.stage Stage]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -90,6 +90,19 @@
     (is (ui/wait-for! #(and (not (ui/selected? enable-keyframes)) (ui/selected? ".modulator-toggle-active")
                             (= "△ Triangle" (shown "#modulator-type-amount")) (= config (amount))))
         "Redo restores the stored modulator and its controls")))
+
+(deftest new-keyframes-show-normalize-as-they-play-test
+  (events/write-state! assoc-in [:chains :effect-chains [0 0]]
+                       {:active? false
+                        :items [{:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}}]})
+  (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
+  (ui/wait-for! #(some? (node ".keyframe-panel-header .check-box")))
+  (ui/on-fx-thread #(.fire ^CheckBox (node ".keyframe-panel-header .check-box")))
+  (ui/wait-for! #(some? (node "#keyframe-driver")))
+  (choose! "#keyframe-driver" :radial)
+  (is (ui/wait-for! #(and (some? (node "#keyframe-normalize")) (ui/selected? "#keyframe-normalize")))
+      "a new animation on the Radial driver shows Normalize ticked, as it plays")
+  (is (true? (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :normalize?]))))
 
 (deftest modulate-queued-behind-a-reorder-turns-on-its-own-effect-test
   (let [a (random-uuid)
@@ -230,7 +243,7 @@
   [effect]
   (events/write-state! #(-> %
                             (assoc-in [:chains :effect-chains [0 0]] {:active? false :items [effect]})
-                            (update :history history/clear-history)
+                            (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
                             history/mark-clean))
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (node kf-actions))))
@@ -408,7 +421,7 @@
   (let [opts (context-opts)
         stage (ui/on-fx-thread
                #(let [component (fx/create-component
-                                 {:fx/type mod-param/modulator-param-control
+                                 {:fx/type mod-param/modulator-param-control :label-width 80
                                   :param-key :amount
                                   :param-spec {:key :amount :label "Amount" :type :float :min 0.0 :max 3.0 :default 1.0}
                                   :current-value {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0}
@@ -508,22 +521,9 @@
 (defn- sliders-in [^Stage stage]
   (ui/on-fx-thread #(vec (.lookupAll (.getRoot (.getScene stage)) ".slider"))))
 
-(defn- track-event!
-  [^Slider slider event-type fraction]
-  (let [^Node track (.lookup slider ".track")
-        b (.getLayoutBounds track)
-        x (* fraction (.getWidth b))
-        y (/ (.getHeight b) 2.0)
-        scene (.localToScene track x y)
-        screen (.localToScreen track x y)]
-    (Event/fireEvent track (MouseEvent. event-type (.getX scene) (.getY scene) (.getX screen) (.getY screen)
-                                        MouseButton/PRIMARY 1 false false false false
-                                        (not= event-type MouseEvent/MOUSE_RELEASED) false false
-                                        false false false nil))))
-
 (defn- fire-track!
   [slider event-type fraction]
-  (ui/on-fx-thread #(track-event! slider event-type fraction))
+  (ui/fire-slider-track! slider event-type fraction)
   (ui/sync-fx!))
 
 (defn- drag-track! [slider fractions]
@@ -540,7 +540,7 @@
   (let [spec {:key :amount :label "Amount" :type :float :min 0.0 :max 3.0 :default 1.0}
         amount-of (fn [cell] (get-in (state/get-raw-state) [:chains :effect-chains cell :items 0 :params :amount]))
         slider (fn [cell & {:keys [param-key value] :or {param-key :amount value 1.0}}]
-                 {:fx/type param-controls/param-slider
+                 {:fx/type param-controls/param-slider :label-width 80
                   :param-key param-key :param-spec (assoc spec :key param-key :label (str/capitalize (name param-key)))
                   :current-value value
                   :on-change-event {:event/type :chain/update-param :domain :effect-chains :entity-key cell :effect-path [0]}
@@ -619,7 +619,7 @@
             _ (events/write-state! assoc-in [:chains :effect-chains [0 0] :items 0 :params :amount] config)
             id (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :id])
             before (count (undo-labels))
-            [stage _] (mount-desc! {:fx/type mod-param/modulator-param-control
+            [stage _] (mount-desc! {:fx/type mod-param/modulator-param-control :label-width 80
                                     :param-key :amount :param-spec spec :current-value config
                                     :on-change-event {:event/type :chain/update-param :domain :effect-chains :entity-key [0 0] :effect-path [0]}
                                     :on-text-event {:event/type :chain/update-param-from-text :domain :effect-chains :entity-key [0 0] :effect-path [0]}
@@ -642,11 +642,11 @@
         intensity (fn [id amount] {:id id :effect-id :intensity :enabled? true :params {:amount amount}})
         amount-of (fn [i] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items i :params :amount]))
         address (fn [id i] {:domain :effect-chains :entity-key [0 0] :effect-path [i] :effect-instance-id id})
-        slider (fn [id i] {:fx/type param-controls/param-slider
+        slider (fn [id i] {:fx/type param-controls/param-slider :label-width 80
                            :param-key :amount :param-spec spec :current-value 1.0
                            :on-change-event (assoc (address id i) :event/type :chain/update-param)
                            :on-text-event (assoc (address id i) :event/type :chain/update-param-from-text)})
-        modulator (fn [id i] {:fx/type mod-param/modulator-param-control
+        modulator (fn [id i] {:fx/type mod-param/modulator-param-control :label-width 80
                               :param-key :amount :param-spec spec :current-value wave
                               :on-change-event (assoc (address id i) :event/type :chain/update-param)
                               :on-text-event (assoc (address id i) :event/type :chain/update-param-from-text)
@@ -692,8 +692,7 @@
     (let [min-slider (node lo)
           max-slider (node hi)]
       (ui/on-fx-thread #(doseq [[slider at] [[min-slider 0.2] [max-slider 0.5]]]
-                          (track-event! slider MouseEvent/MOUSE_PRESSED at)
-                          (track-event! slider MouseEvent/MOUSE_RELEASED at))))
+                          (ui/click-slider-track! slider at))))
     (is (ui/wait-for! #(let [{lo-value :min hi-value :max} (amount)]
                          (and (< 0.3 lo-value 1.0) (< 1.0 hi-value 2.2)
                               (== lo-value (slider-value lo))
@@ -736,8 +735,7 @@
     (is (= "4" (text-of field)))
     (testing "a click on the slider's track, 0.37 of the way along 2 to 16 (7.18)"
       (let [s (node slider)]
-        (ui/on-fx-thread #(do (track-event! s MouseEvent/MOUSE_PRESSED 0.37)
-                              (track-event! s MouseEvent/MOUSE_RELEASED 0.37))))
+        (ui/on-fx-thread #(ui/click-slider-track! s 0.37)))
       (is (ui/wait-for! #(let [steps (:steps (amount))]
                            (and (integer? steps) (not= 4 steps)
                                 (= (str steps) (text-of field))
@@ -777,7 +775,7 @@
     (testing "a parameter list's slider (param-slider, one press)"
       (let [id (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :id])
             address {:domain :effect-chains :entity-key [0 0] :effect-path [0] :effect-instance-id id}
-            desc (fn [] {:fx/type param-controls/param-slider
+            desc (fn [] {:fx/type param-controls/param-slider :label-width 80
                          :param-key :fps
                          :param-spec {:key :fps :label "Target fps" :type :int :default 30 :min 5 :max 120}
                          :current-value (param-of :fps)

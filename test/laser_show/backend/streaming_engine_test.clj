@@ -2,12 +2,13 @@
   (:require [clojure.test :refer [deftest is testing]]
             [clojure.tools.logging :as log]
             [idn-mock.receiver :as dac]
+            [idn-mock.wire :as wire]
             [laser-show.animation.show-time :as show-time]
             [laser-show.animation.types :as t]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.idn.hello :as hello]
-            [laser-show.idn.output-config :as oc]
+            [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
             [laser-show.output.recording-driver :as rd])
   (:import [java.net DatagramPacket DatagramSocket InetAddress SocketTimeoutException]
@@ -40,17 +41,18 @@
         (se/start! engine)
         (Thread/sleep 100)
         (se/stop! engine)
-        (let [packets (mapv header (receive-all receiver 300))
+        (let [received (receive-all receiver 300)
+              packets (mapv header received)
               [data-msgs tail] (split-at (- (count packets) 2) packets)
-              [close-msg rt-close] tail]
+              [close-msg rt-close] tail
+              decoded-close (first (take-last 2 (wire/decode-all (map-indexed (fn [i b] {:port 1 :ns i :bytes b}) received))))]
           (is (seq data-msgs) "Engine should have streamed some frames")
           (is (= (range 1 (inc (count packets))) (map :sequence packets))
               "Sequence numbers count up by one, close packets included")
           (is (= hello/CMD_RT_CHANNEL_MESSAGE (:command close-msg)))
-          (let [info (stream/packet-info (:payload close-msg))]
-            (is (= stream/CHUNK_TYPE_VOID (:chunk-type info)))
-            (is (= 3 (:channel-id info)))
-            (is (bit-test (get-in info [:config :flags]) 1) "Channel close flag set"))
+          (is (= {:chunk-type stream/CHUNK_TYPE_VOID :channel-id 3 :close? true}
+                 (select-keys decoded-close [:chunk-type :channel-id :close?]))
+              "Channel close flag set")
           (is (= hello/CMD_RT_CLOSE (:command rt-close)))
           (is (nil? (:payload rt-close)) "Graceful close is sent without payload"))))))
 
@@ -250,7 +252,7 @@
      (show-time/reset-runtime!)
      (show-time/set-clock-running! running?)
      (let [engine (se/create-engine "127.0.0.1" tick-provider :port (:port fake)
-                                    :output-config oc/standard-config
+                                    :output-config output-config/standard-config
                                     :frame-signal show-time/frame-signal)]
        (try
          (se/start! engine)
@@ -372,7 +374,7 @@
 (deftest engine-without-a-signal-paces-itself-test
   (let [fake (dac/start!)
         engine (se/create-engine "127.0.0.1" (constantly [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
-                                 :port (:port fake) :output-config oc/standard-config)]
+                                 :port (:port fake) :output-config output-config/standard-config)]
     (try
       (se/start! engine)
       (let [fs (frames-in-500-ms fake (local-port engine))]
@@ -456,7 +458,7 @@
       (show-time/set-clock-running! true)
       (let [engines (mapv (fn [[fps clock?]]
                             (se/create-engine "127.0.0.1" (constantly frame) :port (:port fake) :fps fps
-                                              :output-config oc/standard-config
+                                              :output-config output-config/standard-config
                                               :frame-signal (when clock? show-time/frame-signal)))
                           cases)
             ports (atom [])]
@@ -502,7 +504,7 @@
     (let [fake (dac/start!)
           frame [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]
           engine (se/create-engine "127.0.0.1" (constantly frame) :port (:port fake) :fps 10
-                                   :output-config oc/standard-config :frame-signal show-time/frame-signal)
+                                   :output-config output-config/standard-config :frame-signal show-time/frame-signal)
           stopped (atom nil)]
       (show-time/reset-runtime!)
       (show-time/set-clock-running! true)

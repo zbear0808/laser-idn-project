@@ -9,7 +9,7 @@
             [idn-mock.wire :as wire]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.idn.hello :as hello]
-            [laser-show.idn.output-config :as oc]
+            [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]))
 
 (def ^:private frame
@@ -19,12 +19,12 @@
    [1.0 1.0 1.0 1.0 1.0]])
 
 (def ^:private expected-samples
-  {oc/standard-config [[-32767 -32767 0 0 0] [0 0 127 127 127]
-                       [16383 16383 254 254 254] [32767 32767 255 255 255]]
-   oc/default-config [[-32767 -32767 0 0 0] [0 0 32767 32767 32767]
-                      [16383 16383 65469 65469 65469] [32767 32767 65535 65535 65535]]
-   oc/compact-config [[-127 -127 0 0 0] [0 0 127 127 127]
-                      [64 64 254 254 254] [127 127 255 255 255]]})
+  {output-config/standard-config [[-32767 -32767 0 0 0] [0 0 127 127 127]
+                                  [16383 16383 254 254 254] [32767 32767 255 255 255]]
+   output-config/default-config [[-32767 -32767 0 0 0] [0 0 32767 32767 32767]
+                                 [16383 16383 65469 65469 65469] [32767 32767 65535 65535 65535]]
+   output-config/compact-config [[-127 -127 0 0 0] [0 0 127 127 127]
+                                 [64 64 254 254 254] [127 127 255 255 255]]})
 
 (defn- datagram [port sequence ^bytes channel-message]
   {:port port :ns sequence
@@ -45,7 +45,7 @@
 
 (deftest decodes-what-stream-encodes-test
   (doseq [[output-config samples] expected-samples]
-    (testing (oc/config-name output-config)
+    (testing (output-config/config-name output-config)
       (let [msgs (wire/decode-all (encoded-stream output-config))
             [with-config without-config close rt-close] msgs
             [_ padded-tags] (stream/calculate-scwc (stream/get-tags-for-config output-config))]
@@ -90,7 +90,7 @@
 (deftest a-real-engines-stream-keeps-every-rule-test
   (let [fake (dac/start!)
         engine (se/create-engine "127.0.0.1" (constantly dark-first) :port (:port fake)
-                                 :output-config oc/standard-config)]
+                                 :output-config output-config/standard-config)]
     (try
       (se/start! engine)
       (is (dac/wait-for! #(<= 20 (count (dac/frames fake))) 3000))

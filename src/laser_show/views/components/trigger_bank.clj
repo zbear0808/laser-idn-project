@@ -87,7 +87,7 @@
    
    Props:
    - :col, :row - Cell coordinates
-   - :cell-mode - :cue or :effects (default: :cue)
+   - :cell-mode - :cue or :effects
    - :trigger-map - Map of input-key -> target-action
    - :learn - The learn waiting for this cell, as its Cancel names it
      ({:learn-id :document-id}), or nil
@@ -95,8 +95,7 @@
      subs/trigger-editor-behavior): a waiting learn's, else the cell's
      first binding's, else the editor's choice
    - :document-id - The open show's, sent with Learn and the choice"
-  [{:keys [col row cell-mode trigger-map learn behavior document-id]
-    :or {cell-mode :cue}}]
+  [{:keys [col row cell-mode trigger-map learn behavior document-id]}]
   (let [target-type (if (= cell-mode :effects) :trigger-effect :trigger-cue)
         target-label (if (= cell-mode :effects) "effect" "cue")
         current-target {:type target-type :target [col row]}

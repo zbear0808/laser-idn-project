@@ -99,7 +99,7 @@
             [laser-show.events.handlers.timeline :as timeline-handlers]
             [laser-show.events.handlers.recording :as recording-handlers]
             [laser-show.events.helpers :as h]
-            [laser-show.events.safety-guard :as safety-guard]
+            [laser-show.events.safety-guard :as guard]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
@@ -455,7 +455,7 @@
   (future
     (dispatch
      (try
-       (let [{:keys [^File file replaced? descriptor]} (addons/install! file-path (or dir (addons/addons-dir)))]
+       (let [{:keys [^File file replaced? descriptor]} (addons/install! file-path dir)]
          {:event/type :addons/installed
           :file (.getAbsolutePath file)
           :replaced? replaced?
@@ -464,7 +464,7 @@
          (log/warn "Could not install add-on" file-path ":" (.getMessage t))
          {:event/type :addons/install-failed
           :file-path file-path
-          :error (or (ex-message t) (.getName (class t)))})))))
+          :error (u/error-text t)})))))
 
 (defonce ^{:private true}
   !exit-fn
@@ -527,7 +527,7 @@
 (defn- effect-system-open-folder
   [{:keys [path on-failed]} dispatch]
   (future
-    (let [dir (io/file (or path (addons/addons-dir)))
+    (let [dir (io/file path)
           {:keys [desktop-open xdg-open os]} (merge folder-opener @!folder-opener)
           opened? (try
                     (Files/createDirectories (.toPath dir) (make-array FileAttribute 0))
@@ -641,7 +641,7 @@
   [source ^Throwable t]
   (if (and (instance? clojure.lang.ExceptionInfo t) (seq (ex-message t)))
     (ex-message t)
-    (str "Couldn't read " (:path source) ": " (or (ex-message t) (.getSimpleName (class t))) ".")))
+    (str "Couldn't read " (:path source) ": " (u/error-text t) ".")))
 
 (defn- effect-rekordbox-read
   [{:keys [source library playlist-id request-id on-result]} dispatch]
@@ -732,7 +732,7 @@
    unsaved-changes flag derived for every event
    (see handlers/history.clj), then the safety versions: a change to a
    projector's safety zone (undo included) moves its versions on
-   (safety-guard/wrap-safety-versions), then the output sync: a change to
+   (guard/wrap-safety-versions), then the output sync: a change to
    what the engines are built from (undo included) requests a refresh while
    streaming (handlers/output_sync.clj), and the rig autosave: a change to
    the rig (undo included) requests a write of the rig file
@@ -755,7 +755,7 @@
       recording-handlers/wrap-capture
       history-handlers/wrap-history
       history-handlers/wrap-dirty
-      safety-guard/wrap-safety-versions
+      guard/wrap-safety-versions
       output-sync/wrap-output-sync
       rig-autosave/wrap-rig-autosave
       input-handlers/wrap-learn-lifetime

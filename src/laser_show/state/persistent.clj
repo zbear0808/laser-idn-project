@@ -60,7 +60,8 @@
    - :keys - nil means save whole domain, vector means select-keys for partial save
    - :merge-defaults? - when loading, merge the file data over the domain defaults
                         (for settings maps, so keys added after the file was saved
-                        get their default value)
+                        get their default value), a map in it over its default
+                        map too ([:config :preview] without :grid-layout gets it)
    
    When loading: the value at each :path is REPLACED by the file data. Paths
                  missing from the file are reset to their initial value.
@@ -173,11 +174,6 @@
 (def ^:private all-path-specs
   (u/mapcatv :paths (vals persistent-state-mapping)))
 
-(defn owned-paths
-  "The saved paths owner (:show or :rig) owns."
-  [owner]
-  (into [] (comp (filter #(= owner (:owner %))) (map :path)) all-path-specs))
-
 (defn- collect-data-for-paths
   [state path-specs]
   (reduce
@@ -235,7 +231,7 @@
       (assoc-in state path
                 (cond
                   (nil? loaded) default
-                  merge-defaults? (merge default loaded)
+                  merge-defaults? (merge-with #(if (and (map? %1) (map? %2)) (merge %1 %2) %2) default loaded)
                   :else loaded)))))
 
 (defn- replace-document
@@ -312,8 +308,9 @@
    first (checked-project-files): contents that aren't a show throw, and
    replace nothing.
    An old show is converted (state.migration: Z2's rows, its groups judged by
-   its own hardware, then Z4's, its routing as :target, then retired-keys,
-   which drops what nothing reads) before the saved baseline is taken, so it
+   its own hardware, then Z4's, its routing as :target, then
+   keyframe-defaults and vibe-role-defaults, then retired-keys, which
+   drops what nothing reads) before the saved baseline is taken, so it
    isn't \"unsaved\" right after loading. A tempo that isn't a finite
    positive number opens as the default (opened-bpm). The show opened has a
    new identity (reset-session)."
@@ -330,6 +327,8 @@
         (update-in [:timing :bpm] opened-bpm)
         (migration/zones-z2-show hardware)
         (migration/zones-z4)
+        (migration/keyframe-defaults)
+        (migration/vibe-role-defaults)
         (migration/retired-keys)
         (rig-file/rename-pins hardware)
         (rig-file/with-group-copy outgoing-copy)
@@ -346,7 +345,7 @@
    member looked up by its name under default-show-resource with
    resource-fn (default io/resource, which finds a checkout's file: URL and
    the jar's jar: one alike; a jar's folder can't be listed, so the names
-   are zip-filenames'), read strictly (serialization/read-edn-member) and
+   are zip-filenames'), read strictly (ser/read-edn-member) and
    then checked (checked-project-files). A member that isn't there is left
    out, as a zip's would be. nil when the show isn't there or doesn't read;
    the reason is logged."
@@ -418,7 +417,7 @@
 
 (defn read-project
   "Read a project zip: the {filename data} of its members (zip-filenames),
-   each read strictly (serialization/load-from-zip :strict?) and then
+   each read strictly (ser/load-from-zip) and then
    checked (checked-project-files). nil when the file is missing, can't be
    read, or holds no show this build can open; the reason is logged, once."
   [zip-path]
@@ -426,7 +425,7 @@
     (if-not (.exists (java.io.File. ^String zip-path))
       (do (log/warn "Project file does not exist:" zip-path)
           nil)
-      (checked-project-files (ser/load-from-zip zip-path :strict? true :filenames member-names)))
+      (checked-project-files (ser/load-from-zip zip-path :filenames member-names)))
     (catch Exception e
       (log/error "Could not read project" zip-path "-" (ex-message e))
       nil)))

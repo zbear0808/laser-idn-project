@@ -11,7 +11,8 @@
    (views/dialogs/step_grid_editor.clj).
 
    What they say is worked out by pure functions (chip-text, chip-tooltip,
-   cell-tooltip, rows, fold-text, now-text), tested without a window."
+   cell-tooltip, rows, now-text), tested without a window; the ⓘ line's
+   is routing.zone-patterns/fold-text."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.modulator-registry :as reg]
@@ -187,17 +188,6 @@
   "How the Zones row picks the lane: Swap's two places (:pair), else a list."
   [style]
   (if (= :swap style) :pair :list))
-
-(defn cycle-rows
-  "A Map cycle's rows (07 §7.4)."
-  []
-  [:maps :rate :path :step-on :offset])
-
-(def ^{:arglists '([state params names])
-       :doc "routing.zone-patterns/fold-text: how a pattern folds onto state's rig under
-   the map in use, the pattern window's ⓘ line."}
-  fold-text
-  zone-patterns/fold-text)
 
 (defn- known? [state ref]
   (or (targets/zone-ref? ref) (rig/known-ref? state ref)))

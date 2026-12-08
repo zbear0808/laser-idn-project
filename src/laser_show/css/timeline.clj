@@ -7,7 +7,7 @@
 
 (def timeline
   (css/register ::timeline
-    (let [{:keys [bg-base interactive border text-muted blue orange red]} theme/base-colors
+    (let [{:keys [bg-base interactive text-muted blue orange red]} theme/base-colors
           {:keys [text-primary text-secondary]} theme/semantic-colors]
       {".tl-root"
        {:-fx-background-color bg-base}

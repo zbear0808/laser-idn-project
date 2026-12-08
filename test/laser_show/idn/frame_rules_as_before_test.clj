@@ -15,7 +15,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.types :as t]
-            [laser-show.idn.frame-rules :as rules]
+            [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.test-support.walk :as walk])
   (:import [java.util ArrayList IdentityHashMap SplittableRandom]))
 
@@ -162,7 +162,7 @@
       (dotimes [_ 20000]
         (let [frame (p4-frame rng)
               old (p4-sanitized p4-sanitize-as-before frame)
-              new (p4-sanitized rules/sanitize-frame frame)
+              new (p4-sanitized frame-rules/sanitize-frame frame)
               diffs (p4-differences frame old new)]
           (doseq [path (p4-paths frame old)] (vswap! seen update path (fnil inc 0)))
           (when (seq diffs)

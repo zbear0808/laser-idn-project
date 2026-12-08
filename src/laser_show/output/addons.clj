@@ -201,7 +201,7 @@
 
 (defn- root-message [^Throwable e]
   (let [root (last (take-while some? (iterate #(.getCause ^Throwable %) e)))]
-    (or (ex-message root) (.getName (class root)))))
+    (u/error-text root)))
 
 (defn- forget-failed-load!
   [ns-sym]
@@ -375,7 +375,7 @@
    this never throws.
 
    opts:
-   - :dir               the add-ons folder (default addons-dir)
+   - :dir               the add-ons folder (required)
    - :platform          {:os :arch} to load for (default current-platform)
    - :classpath-loader  the classloader whose laser-show-addon.edn resources
                         load first, with it as their loader (default the
@@ -384,7 +384,7 @@
                         context classloader)"
   [{:keys [dir platform parent-loader] :as opts}]
   (let [context (.getContextClassLoader (Thread/currentThread))
-        dir (io/file (or dir (addons-dir)))
+        dir (io/file dir)
         platform (or platform (current-platform))
         dir-status (ensure-dir! dir)
         swap-statuses (when-not dir-status (swap-pending! dir))

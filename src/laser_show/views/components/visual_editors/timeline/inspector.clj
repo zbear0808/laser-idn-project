@@ -329,7 +329,7 @@
         length (model/effective-length cue)
         locked (cue-timing/tempo (:timeline/tempo-bpm cue))
         fps (tc/cue-fps cue)
-        tc-start (or (shows/tc-start cue) 0.0)
+        tc-start (or (tc/tc-start cue) 0.0)
         chase (:timeline/chase cue)
         cell (fn [r c node] (assoc node :grid-pane/row r :grid-pane/column c))]
     [(title "TIMELINE")

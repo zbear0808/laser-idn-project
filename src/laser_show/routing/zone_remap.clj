@@ -290,7 +290,7 @@
 
 (defn- with-defaults [params]
   (reduce-kv (fn [p k v] (if (nil? (get p k)) (assoc p k v) p))
-             (or params {})
+             params
              pattern-defaults))
 
 (defn pattern-rate
@@ -338,28 +338,6 @@
    :apply-zones."
   [frames params ctx]
   (:frames (run-pattern frames params ctx)))
-
-(defn run-stage
-  "patterns ([{:id :params} …], params resolved) on frames in order (07
-   §8.7: the cue's own, then the effects grid's in reading order), at ctx:
-   {:frames :steps {pattern-id step} :fs [f …] (the key functions that
-   changed something, in order)}. With no pattern, frames itself."
-  [frames patterns ctx]
-  (reduce (fn [acc {:keys [id params]}]
-            (let [{:keys [frames step f]} (run-pattern (:frames acc) params ctx)]
-              (cond-> (assoc acc :frames frames)
-                (some? id) (assoc-in [:steps id] step)
-                f (update :fs conj f))))
-          {:frames frames :steps {} :fs []}
-          patterns))
-
-(defn apply-zone-stage
-  "frames after patterns, in order (run-stage; vibe Phase 8's
-   apply-zone-effects). With no pattern, the same map object."
-  [frames patterns ctx]
-  (if (empty? patterns)
-    frames
-    (:frames (run-stage frames patterns ctx))))
 
 (defn routing-ctx
   "What the stage reads of a tick's routing (routing.rig/routing), the rig

@@ -11,10 +11,8 @@
    [laser-show.state.domains :as domains]
    [laser-show.state.history :as history]
    [laser-show.state.persistent :as persistent]
-   [laser-show.state.rig-store :as rig-store])
-  (:import [java.io File]
-           [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]))
+   [laser-show.state.rig-store :as rig-store]
+   [laser-show.test-support.files :as test-files]))
 
 (use-fixtures :each (fn [f]
                       (state/init-state! (domains/build-initial-state))
@@ -52,13 +50,6 @@
     (testing "Don't Save then exits"
       (events/event-handler {:event/type :file/confirm-discard})
       (is (= 2 @exits)))))
-
-(defn- temp-dir ^File []
-  (.toFile (Files/createTempDirectory "menu-system-rig" (make-array FileAttribute 0))))
-
-(defn- delete-tree! [^File dir]
-  (doseq [^File f (reverse (file-seq dir))]
-    (.delete f)))
 
 (defn- rigged
   [path]
@@ -112,7 +103,7 @@
               :authorized {:document-id (get-in failed [:project :document-id]) :dirty? false}}
              exit-then)))
     (testing "an edit lands while the rig is written: once it is, the show's question, and no exit"
-      (state/reset-state! (:state retried))
+      (state/swap-state! (constantly (:state retried)))
       (rename-cue! "While the rig was written")
       (events/event-handler written)
       (is (zero? @exits))
@@ -124,13 +115,13 @@
         (is (= 1 @exits))))
     (testing "nothing changed meanwhile: it quits, once"
       (reset! exits 0)
-      (state/reset-state! (:state retried))
+      (state/swap-state! (constantly (:state retried)))
       (events/event-handler written)
       (is (= 1 @exits))
       (is (not (:open? (confirm-dialog)))))))
 
 (deftest try-again-superseded-by-an-autosave-still-quits-test
-  (let [dir (temp-dir)
+  (let [dir (test-files/temp-dir! "menu-system-rig")
         path (str (io/file dir "rig.edn"))
         exits (atom 0)
         entered (promise)
@@ -138,7 +129,7 @@
     (events/set-exit-fn! #(swap! exits inc))
     (with-redefs [rig-store/write! (gated-write entered gate)]
       (try
-        (state/reset-state! (update (rigged path) :rig-file assoc :status :write-failed :error "No space left on device"))
+        (state/swap-state! (constantly (update (rigged path) :rig-file assoc :status :write-failed :error "No space left on device")))
         (events/event-handler {:event/type :rig/retry-write})
         (is (true? (deref entered 2000 false)) "the writer is busy with a write")
         (events/event-handler {:event/type :file/exit})
@@ -154,10 +145,10 @@
         (finally
           (deliver gate true)
           (rig-store/flush! 2000)
-          (delete-tree! dir))))))
+          (test-files/delete-tree! dir))))))
 
 (deftest exit-waits-for-a-rig-write-in-flight-test
-  (let [dir (temp-dir)
+  (let [dir (test-files/temp-dir! "menu-system-rig")
         path (str (io/file dir "rig.edn"))
         exits (atom [])
         exit-while-writing! (fn [edit-text]
@@ -165,7 +156,7 @@
                                     gate (promise)]
                                 (with-redefs [rig-store/write! (gated-write entered gate)]
                                   (try
-                                    (state/reset-state! (rigged path))
+                                    (state/swap-state! (constantly (rigged path)))
                                     (events/event-handler {:event/type :rig/retry-write})
                                     (is (true? (deref entered 2000 false)) "the writer has taken the rig")
                                     (events/event-handler {:event/type :file/exit})
@@ -197,10 +188,10 @@
       (finally
         (rig-store/flush! 2000)
         (rig-store/unlock!)
-        (delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest shutdown-lets-go-of-the-rig-lock-after-the-write-test
-  (let [dir (temp-dir)
+  (let [dir (test-files/temp-dir! "menu-system-rig")
         path (str (io/file dir "rig.edn"))
         doc {:rig-file/version 1 :projectors {} :virtual-projectors {} :rig {:order []}
              :chains {:projector-effects {}} :zone-groups {}}
@@ -228,10 +219,10 @@
       (finally
         (rig-store/flush! 2000)
         (rig-store/unlock!)
-        (delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest shutdown-wait-for-the-rig-is-bounded-test
-  (let [dir (temp-dir)
+  (let [dir (test-files/temp-dir! "menu-system-rig")
         path (str (io/file dir "rig.edn"))
         entered (promise)
         gate (promise)]
@@ -249,10 +240,10 @@
           (deliver gate true)
           (rig-store/flush! 2000)
           (rig-store/unlock!)
-          (delete-tree! dir))))))
+          (test-files/delete-tree! dir))))))
 
 (deftest exit-asks-about-a-rig-write-that-failed-while-it-waited-test
-  (let [dir (temp-dir)
+  (let [dir (test-files/temp-dir! "menu-system-rig")
         path (str (io/file dir "rig.edn"))
         entered (promise)
         gate (promise)
@@ -263,7 +254,7 @@
                                      @gate
                                      {:error "No space left on device"})]
       (try
-        (state/reset-state! (rigged path))
+        (state/swap-state! (constantly (rigged path)))
         (events/event-handler {:event/type :rig/retry-write})
         (is (true? (deref entered 2000 false)) "the writer has taken the rig")
         (events/event-handler {:event/type :file/exit})
@@ -281,7 +272,7 @@
         (finally
           (deliver gate true)
           (rig-store/flush! 2000)
-          (delete-tree! dir))))))
+          (test-files/delete-tree! dir))))))
 
 (defn- asking?
   [pending]
@@ -292,14 +283,14 @@
   (mapv #(select-keys % [:event/type :file-path]) (:queued (confirm-dialog))))
 
 (deftest an-exit-asked-again-while-the-dialog-asks-waits-for-the-answer-test
-  (let [dir (temp-dir)
+  (let [dir (test-files/temp-dir! "menu-system-rig")
         a-path (str (io/file dir "A.zip"))
         exits (atom 0)
         clean (assoc-in (rigged nil) [:project :current-file] a-path)
         doc (get-in clean [:project :document-id])
         back {:event/type :file/exit :force? true :rig-waited? true :authorized {:document-id doc :dirty? false}}
         asked! (fn [question]
-                 (state/reset-state! clean)
+                 (state/swap-state! (constantly clean))
                  (rename-cue! "Edited while Exit waited")
                  (events/event-handler question)
                  (is (asking? (select-keys question [:event/type])))
@@ -340,7 +331,7 @@
               (is (= {:event/type :file/open :force? true} open) "the answer's own continuation")
               (is (contains? (events/handle-event-pipeline (assoc open :state s)) :fx/show-file-chooser))
               (is (= :file/exit (:event/type exit)) "then the Exit")
-              (state/reset-state! s)
+              (state/swap-state! (constantly s))
               (events/event-handler exit)
               (is (asking? {:event/type :file/exit}))
               (is (zero? @exits))))
@@ -352,7 +343,7 @@
               (is (= [:project/save :dispatch-n] (filterv #{:project/save :dispatch-n} (keys effects)))
                   "the Exit after the save")
               (is (= {:event/type :file/open :force? true} on-saved))
-              (state/reset-state! (:state effects))
+              (state/swap-state! (constantly (:state effects)))
               (is (empty? (waiting)) "the answer took it")
               (is (true? (persistent/write-project! file-path files)))
               (events/event-handler {:event/type :project/mark-clean :file-path file-path})
@@ -372,7 +363,7 @@
                                     ["File > Open" #(events/event-handler {:event/type :file/project-loaded :file-path a-path
                                                                             :contents (persistent/project-files clean)})]]]
             (testing label
-              (state/reset-state! clean)
+              (state/swap-state! (constantly clean))
               (replace!)
               (let [replaced (state/get-raw-state)]
                 (is (not= doc (get-in replaced [:project :document-id])))
@@ -381,7 +372,7 @@
                 (events/event-handler queued)
                 (is (= [replaced 0] [(state/get-raw-state) @exits])))))
           (testing "; back to its own show, with nothing unsaved by then, it quits"
-            (state/reset-state! clean)
+            (state/swap-state! (constantly clean))
             (reset! exits 0)
             (events/event-handler queued)
             (is (= 1 @exits)))))
@@ -394,7 +385,7 @@
             (is (= before (confirm-dialog)) (str (:event/type pressed))))
           (is (zero? @exits))))
       (finally
-        (delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest an-exit-back-from-its-rig-wait-asks-the-rig-s-question-after-the-one-open-test
   (let [exits (atom 0)
@@ -406,7 +397,7 @@
                    (assoc-in [:project :dirty?] true))
         back {:event/type :file/exit :force? true :rig-waited? true :authorized {:document-id doc :dirty? true}}]
     (events/set-exit-fn! #(swap! exits inc))
-    (state/reset-state! edited)
+    (state/swap-state! (constantly edited))
     (events/event-handler {:event/type :file/new-project})
     (is (asking? {:event/type :file/new-project}))
     (events/event-handler back)

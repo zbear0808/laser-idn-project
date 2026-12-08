@@ -27,7 +27,7 @@
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
-            [laser-show.views.components.drag-drop-cell :as drag-drop])
+            [laser-show.views.components.drag-drop-cell :as dd])
   (:import [javafx.scene.input MouseEvent MouseButton]))
 
 (defn- build-style-classes
@@ -186,15 +186,15 @@
                                   badge])}
         node (cond-> node
                drag-config
-               (assoc :on-drag-detected (drag-drop/make-drag-detected-handler
+               (assoc :on-drag-detected (dd/make-drag-detected-handler
                                          {:drag-type drag-type
                                           :col col
                                           :row row
                                           :has-content? has-content?})
-                      :on-drag-done (drag-drop/make-drag-done-handler)
-                      :on-drag-over (drag-drop/make-drag-over-handler
+                      :on-drag-done (dd/make-drag-done-handler)
+                      :on-drag-over (dd/make-drag-over-handler
                                      {:drag-type drag-type})
-                      :on-drag-dropped (drag-drop/make-drag-dropped-handler
+                      :on-drag-dropped (dd/make-drag-dropped-handler
                                         {:drag-type drag-type
                                          :col col
                                          :row row

@@ -3,7 +3,7 @@
             [laser-show.services.frame-service :as frame-service]
             [laser-show.animation.types :as t]
             [laser-show.idn.output-config :as output-config]
-            [laser-show.idn.fragmentation :as frag]))
+            [laser-show.idn.fragmentation :as fragmentation]))
 
 (defn validate-point [idx pt]
   (let [x (nth pt t/X)

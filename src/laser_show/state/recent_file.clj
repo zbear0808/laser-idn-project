@@ -8,6 +8,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.common.util :as u]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.serialization :as ser])
@@ -85,7 +86,7 @@
       (catch Exception e
         (log/warn "Could not write" (str path) "-" (ex-message e))
         (try (Files/deleteIfExists (.toPath ^File tmp)) (catch Exception _))
-        {:error (or (ex-message e) (.getName (class e)))}))))
+        {:error (u/error-text e)}))))
 
 (defn remember!
   "Put file-path first in recent.edn at path. A file from a newer build is

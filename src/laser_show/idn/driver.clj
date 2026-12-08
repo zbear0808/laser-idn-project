@@ -21,10 +21,8 @@
             [laser-show.idn.fragmentation :as fragmentation]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
-            [laser-show.idn.stream :as idn-stream])
+            [laser-show.idn.stream :as stream])
   (:import [java.net DatagramSocket InetAddress]))
-
-(def ^:const DEFAULT_PORT 7255)
 
 (def ^:const DEFAULT_CHANNEL_ID 0)
 
@@ -36,22 +34,21 @@
 (defn- open
   [{:keys [host port channel-id service-id output-config target-mtu fragmentation-enabled?]}
    {:keys [id scan-rate fps]}]
-  (let [output-config (or output-config output-config/default-config)
-        max-samples {true (idn-stream/max-points-per-message output-config true)
-                     false (idn-stream/max-points-per-message output-config false)}
-        packet-buffer (idn-stream/create-packet-buffer)
+  (let [max-samples {true (stream/max-points-per-message output-config true)
+                     false (stream/max-points-per-message output-config false)}
+        packet-buffer (stream/create-packet-buffer)
         socket (hello/create-udp-socket)]
     {:id id
      :target-host host
-     :target-port (or port DEFAULT_PORT)
-     :channel-id (or channel-id DEFAULT_CHANNEL_ID)
-     :service-id (or service-id 0)
+     :target-port port
+     :channel-id channel-id
+     :service-id service-id
      :output-config output-config
      :fps fps
-     :frame-interval-us (idn-stream/frame-duration-us fps)
+     :frame-interval-us (stream/frame-duration-us fps)
      :scan-rate scan-rate
      :max-samples max-samples
-     :target-mtu (or target-mtu DEFAULT_TARGET_MTU)
+     :target-mtu target-mtu
      :fragmentation-enabled? (boolean fragmentation-enabled?)
      :packet-buffer packet-buffer
      :socket socket
@@ -64,8 +61,8 @@
 (defn- describe
   [{:keys [host port service-id channel-id output-config fragmentation-enabled?]}]
   (format "%s:%d service %d channel %d (%s, fragmentation=%s)"
-          host (or port DEFAULT_PORT) (or service-id 0) (or channel-id DEFAULT_CHANNEL_ID)
-          (output-config/config-name (or output-config output-config/default-config))
+          host port service-id channel-id
+          (output-config/config-name output-config)
           (if fragmentation-enabled? "enabled" "disabled")))
 
 (defn- current-timestamp-us
@@ -82,13 +79,12 @@
 (defn- wire-duration-us
   ^long [session frame include-config?]
   (let [n (count frame)]
-    (if (zero? n)
-      (long (:frame-interval-us session))
-      (idn-stream/scan-duration-us
-       (if (:fragmentation-enabled? session)
-         n
-         (min n (long (get (:max-samples session) (boolean include-config?)))))
-       (:scan-rate session)))))
+    (stream/frame-scan-duration-us
+     (if (:fragmentation-enabled? session)
+       n
+       (min n (long (get (:max-samples session) (boolean include-config?)))))
+     (:scan-rate session)
+     (:frame-interval-us session))))
 
 (defn- create-idn-stream-packets
   [session frame include-config? timestamp-us duration-us]
@@ -108,11 +104,11 @@
        :include-config? include-config?
        :target-mtu target-mtu)
       [(if include-config?
-         (idn-stream/frame->packet-with-config buf frame channel-id timestamp-us duration-us
-                                               :service-id service-id
-                                               :output-config output-cfg)
-         (idn-stream/frame->packet buf frame channel-id timestamp-us duration-us
-                                   :output-config output-cfg))])))
+         (stream/frame->packet-with-config buf frame channel-id timestamp-us duration-us
+                                           :service-id service-id
+                                           :output-config output-cfg)
+         (stream/frame->packet buf frame channel-id timestamp-us duration-us
+                               :output-config output-cfg))])))
 
 (defn- get-next-sequence!
   [session]
@@ -144,10 +140,9 @@
             hello-packet (hello/wrap-channel-message idn-packet {:sequence seq-num})]
         
         (when (and (dev-config/idn-stream-logging?)
-                   (zero? (mod log-count STREAM_LOG_INTERVAL))
-                   (= service-id (or service-id 0)))
+                   (zero? (mod log-count STREAM_LOG_INTERVAL)))
           (log/debug (format "Streaming [%s:%d svc=%d ch=%d]: frame-points=%d, packets=%d, packet-size=%d, seq=%d"
-                             target-host target-port (or service-id 0) (or channel-id 0)
+                             target-host target-port service-id channel-id
                              (count frame) packet-count (alength hello-packet) seq-num)))
         
         (hello/send-packet-to socket hello-packet (target-address! session) target-port)))
@@ -164,7 +159,7 @@
   (if-let [address (or @(:target-address session) @(:last-address session))]
     (try
       (let [timestamp-us (current-timestamp-us session (timing/nanotime))
-            close-packet (idn-stream/close-channel-packet (:channel-id session) timestamp-us)
+            close-packet (stream/close-channel-packet (:channel-id session) timestamp-us)
             hello-packet (hello/wrap-channel-message close-packet
                                                      {:sequence (get-next-sequence! session)})
             rt-close-packet (hello/create-packet-header hello/CMD_RT_CLOSE 0
@@ -190,11 +185,11 @@
    :api 1
    :transport :network
    :fields [{:key :host :label "Host" :type :host :required? true}
-            {:key :port :label "Port" :type :int :min 1 :max 65535 :default DEFAULT_PORT}
+            {:key :port :label "Port" :type :int :min 1 :max 65535 :default stream/IDN_PORT}
             {:key :service-id :label "Service" :type :int :min 0 :max 255 :default 0}]
-   :capabilities {:scan-rate {:min idn-stream/MIN_SCAN_RATE
-                              :max idn-stream/MAX_SCAN_RATE
-                              :default idn-stream/DEFAULT_SCAN_RATE}
+   :capabilities {:scan-rate {:min stream/MIN_SCAN_RATE
+                              :max stream/MAX_SCAN_RATE
+                              :default stream/DEFAULT_SCAN_RATE}
                   :max-points-per-frame nil}
    :open (fn [config ctx] (open config ctx))
    :send-frame! (fn [session frame] (send-frame! session frame))

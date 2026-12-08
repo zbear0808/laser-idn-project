@@ -47,11 +47,11 @@
             [clojure.test :as test]
             [clojure.tools.cli :as cli]
             [clojure.tools.logging :as log]
-            [clojure.tools.namespace.find :as find]
+            [clojure.tools.namespace.find :as ns-find]
             [cognitect.test-runner :as runner]
             [laser-show.test-support.isolation :as isolation]
             [laser-show.test-support.machine :as machine]
-            [laser-show.test-support.strict-events :as strict-events])
+            [laser-show.test-support.strict-events :as strict])
   (:import [ch.qos.logback.classic Logger LoggerContext]
            [ch.qos.logback.classic.spi ILoggingEvent IThrowableProxy]
            [ch.qos.logback.core.read CyclicBufferAppender]
@@ -84,7 +84,7 @@
   (some? (System/getenv "CI")))
 
 (defn- namespaces-in [dirs]
-  (into (sorted-set) (mapcat #(find/find-namespaces-in-dir (io/file %))) dirs))
+  (into (sorted-set) (mapcat #(ns-find/find-namespaces-in-dir (io/file %))) dirs))
 
 (defn- available-namespaces
   [{:keys [dir skip-dir]}]
@@ -360,7 +360,7 @@
   (println "If neither -n nor -r is supplied, namespaces ending in '-test' are used."))
 
 (defn -main [& args]
-  (System/setProperty strict-events/property "true")
+  (System/setProperty strict/property "true")
   (isolation/isolate!)
   (let [{:keys [options arguments errors summary]} (cli/parse-opts args cli-options)]
     (cond

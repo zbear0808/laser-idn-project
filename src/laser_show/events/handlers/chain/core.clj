@@ -10,7 +10,7 @@
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
-   [laser-show.events.handlers.chain.helpers :as helpers]
+   [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]))
 
 (defn- handle-chain-event
@@ -71,12 +71,12 @@
    
    These events use :domain and :entity-key to create a config and
    delegate to chain-handlers functions. One for a projector's calibration
-   whose projector is gone (helpers/missing-owner?), a late one, does
+   whose projector is gone (chain-helpers/missing-owner?), a late one, does
    nothing ({}).
    
    This is the main entry point for :chain/* events from the dispatcher."
   [{:keys [event/type domain entity-key state] :as event}]
-  (if (helpers/missing-owner? state domain entity-key)
+  (if (chain-helpers/missing-owner? state domain entity-key)
     (do (log/debug "Ignoring" type "for a projector that is gone:" entity-key)
         {})
     (handle-chain-event event)))

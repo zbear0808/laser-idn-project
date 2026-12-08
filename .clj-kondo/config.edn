@@ -1,10 +1,10 @@
 {:linters
- {:unused-binding {:level :off}
+ {:unused-binding {:level :warning
+                   :exclude-destructured-keys-in-fn-args true
+                   :exclude-destructured-as true}
   #_#_:unused-namespace {:level :off}
   :unresolved-namespace {:level :error}
   :unresolved-var {:level :error}
-  ;; Tests call this through the var: the chain-wise fallback.
-  :unused-private-var {:exclude #{laser-show.animation.effects/apply-effects-one-by-one}}
   ;; Two lanes' same-named private test helpers silently replaced each other
   ;; (c08ca5ab, 8ea4862f; agent practices 14).
   :redefined-var {:level :error}
@@ -14,23 +14,101 @@
   :redundant-call {:level :warning}
   :redundant-let-binding {:level :warning}
   :used-underscored-binding {:level :warning}
-  ;; The idn/ namespaces keep protocol helpers nothing calls yet (Hello's
-  ;; ping and close, the owner's call on 2026-12-07).
-  :clojure-lsp/unused-public-var {:exclude-regex #{"laser-show\\.idn\\..*"}
-                                  :exclude-when-defined-by #{laser-show.state.core/defstate}}
+  ;; One alias per namespace. kondo doesn't check that two namespaces share an
+  ;; alias: scripts/alias_sweep.clj does, and renames every use to the table's.
+  :consistent-alias
+  {:level :error
+   :aliases
+   {clojure.pprint pprint
+    clojure.test test
+    clojure.tools.logging log
+    clojure.tools.namespace.find ns-find
+    clojure.walk cwalk
+    laser-show.animation.cue-timing cue-timing
+    laser-show.animation.effects effects
+    laser-show.animation.fit-guard fit-guard
+    laser-show.animation.item-tree item-tree
+    laser-show.animation.modulator-evaluators mod-eval
+    laser-show.animation.modulator-registry reg
+    laser-show.animation.test-pattern test-pattern
+    laser-show.backend.multi-engine me
+    laser-show.backend.output-errors output-errors
+    laser-show.backend.streaming-engine se
+    laser-show.events.handlers.chain.helpers chain-helpers
+    laser-show.events.handlers.djlink djlink-handlers
+    laser-show.events.handlers.effects effects-handlers
+    laser-show.events.handlers.files files
+    laser-show.events.handlers.grid grid
+    laser-show.events.handlers.history history-handlers
+    laser-show.events.handlers.input input-handlers
+    laser-show.events.handlers.input-mapper input-mapper
+    laser-show.events.handlers.list list-handlers
+    laser-show.events.handlers.projector projector-handlers
+    laser-show.events.handlers.recording recording-handlers
+    laser-show.events.handlers.rekordbox-import rekordbox-import-handlers
+    laser-show.events.handlers.rig rig-handlers
+    laser-show.events.handlers.shows shows-handlers
+    laser-show.events.handlers.step-grid step-grid-handlers
+    laser-show.events.handlers.timeline timeline-handlers
+    laser-show.events.handlers.ui ui-handlers
+    laser-show.events.handlers.zone-patterns zone-patterns-handlers
+    laser-show.events.safety-guard guard
+    laser-show.idn.driver idn-driver
+    laser-show.idn.fragmentation fragmentation
+    laser-show.idn.frame-rules frame-rules
+    laser-show.idn.hello hello
+    laser-show.idn.output-config output-config
+    laser-show.idn.stream stream
+    laser-show.input.events input-events
+    laser-show.input.fixtures input-fixtures
+    laser-show.input.osc osc
+    laser-show.input.router router
+    laser-show.input.store store
+    laser-show.rekordbox.apply rk-apply
+    laser-show.rekordbox.onelibrary onelibrary
+    laser-show.rekordbox.read rekordbox-read
+    laser-show.rekordbox.xml xml
+    laser-show.routing.step-grid step-grid
+    laser-show.routing.zone-effects ze
+    laser-show.routing.zone-patterns zone-patterns
+    laser-show.routing.zone-remap zone-remap
+    laser-show.services.frame-service frame-service
+    laser-show.state.clipboard clipboard
+    laser-show.state.core state
+    laser-show.state.serialization ser
+    laser-show.test-support.strict-events strict
+    laser-show.timeline.takes takes
+    laser-show.triggers.tap-tempo tap
+    laser-show.views.components.drag-drop-cell dd
+    laser-show.views.components.effect-parameter-editor param-editor
+    laser-show.views.components.grid-cell grid-cell
+    laser-show.views.components.list list-view
+    laser-show.views.components.list-dnd list-dnd
+    laser-show.views.components.load-warning load-warning
+    laser-show.views.components.slider-meters slider-meters
+    laser-show.views.components.step-grid step-grid-view
+    laser-show.views.components.visual-editors.curve-canvas curve-canvas
+    laser-show.views.components.visual-editors.gradient-cache gradient-cache
+    laser-show.views.components.visual-editors.hue-canvas hue-canvas
+    laser-show.views.components.visual-editors.keyframe-modulator-panel keyframe-panel
+    laser-show.views.components.visual-editors.keyframe-timeline keyframe-timeline
+    laser-show.views.components.visual-editors.scale-canvas scale-canvas
+    laser-show.views.components.visual-editors.spatial-canvas spatial-canvas
+    laser-show.views.components.zone-pattern-editor zone-pattern-editor
+    laser-show.views.dialogs.cue-chain-editor cue-editor
+    laser-show.views.dialogs.effect-chain-editor effect-editor
+    laser-show.views.dialogs.zone-pattern-editor zone-pattern-dialog
+    laser-show.views.harness harness
+    laser-show.views.tabs.projectors projectors-tab
+    laser-show.views.tabs.zones zones-tab}}
+  :clojure-lsp/unused-public-var {:exclude-when-defined-by #{laser-show.state.core/defstate}}
   ;; Only the event pipeline writes app state (docs/CLJFX_STATE_MANAGEMENT.md),
   ;; and nothing waits on the FX thread. Exemptions are in :config-in-ns below.
   :discouraged-var
   {laser-show.state.core/swap-state!
    {:level :error
     :message "App state is written by the event pipeline: return :state from a handler, or dispatch an event (docs/CLJFX_STATE_MANAGEMENT.md)"}
-   laser-show.state.core/reset-state!
-   {:level :error
-    :message "App state is written by the event pipeline: return :state from a handler, or dispatch an event (docs/CLJFX_STATE_MANAGEMENT.md)"}
    laser-show.state.core/reset-state-vals!
-   {:level :error
-    :message "App state is written by the event pipeline: return :state from a handler, or dispatch an event (docs/CLJFX_STATE_MANAGEMENT.md)"}
-   laser-show.state.core/assoc-in-state!
    {:level :error
     :message "App state is written by the event pipeline: return :state from a handler, or dispatch an event (docs/CLJFX_STATE_MANAGEMENT.md)"}
    laser-show.state.core/swap-state-in-epoch!
@@ -78,7 +156,10 @@
              {:pattern "^laser-show\\.events\\.handlers\\.(?!input-mapper$)" :name handlers}]
 
  :config-in-ns
- {test-code {:linters {:discouraged-var {:level :off}
+ {;; discover-devices' unread timeout-ms and -main's args: tech-debt/07 § 1 Discovery fixes them,
+  ;; then this goes.
+  laser-show.idn.hello {:linters {:unused-binding {:level :off}}}
+  test-code {:linters {:discouraged-var {:level :off}
                        :discouraged-java-method
                        {java.lang.Thread {sleep {:level :off}}
                         javafx.application.Platform {runLater {:level :off}}
@@ -86,6 +167,8 @@
                         {CONTROL {:level :error
                                   :message "Ctrl is Cmd on macOS: press KeyCode/SHORTCUT (98ac25f5)"}}}}}
   laser-show.ui-test.testfx {:linters {:discouraged-java-method {javafx.scene.input.KeyCode {CONTROL {:level :off}}}}}
+  ;; An outside oracle: never edited, so it keeps its own aliases.
+  laser-show.idn.reference-test {:linters {:consistent-alias {:level :off}}}
   ui-code {:linters {:discouraged-java-method {javafx.application.Platform {runLater {:level :off}}}
                      :discouraged-namespace {device-io {:level :error :message "Views don't touch devices or sockets: dispatch an event; its effect does the I/O (events/core.clj)"}}}}
   core-code {:linters {:discouraged-namespace {ui-layer {:level :error :message "Only views, css, subs and app require UI code: move the helper to common/ or a pure dir"}}}}
@@ -110,7 +193,6 @@
                        clojure.java.io/copy {:level :error :message "Handlers are pure: return a registered effect; a worker dispatches the result"}}}}
   laser-show.state.core {:linters {:discouraged-var {:level :off}}}
   laser-show.events.core {:linters {:discouraged-var {laser-show.state.core/swap-state! {:level :off}
-                                                      laser-show.state.core/reset-state! {:level :off}
                                                       laser-show.state.core/reset-state-vals! {:level :off}
                                                       laser-show.state.core/swap-state-in-epoch! {:level :off}}
                                     ;; :dispatch-later's worker waits out the delay; effects own FX work.

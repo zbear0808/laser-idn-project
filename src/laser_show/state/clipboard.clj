@@ -23,6 +23,7 @@
    nothing is copied in this app (events.helpers/with-clipboard)."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-chains :as cue-chains]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.state.serialization :as ser]
             [laser-show.animation.modulation :as mod]))
 
@@ -107,17 +108,19 @@
   (ser/serialize clip))
 
 (defn <-system-text
-  "The clip an OS clipboard text holds, or nil: text from another app, EDN
-   that isn't a map with a known :type, or a text longer than
-   max-system-text-length (not read at all)."
+  "The clip an OS clipboard text holds, its keyframe animations given the
+   settings an older build didn't save (keyframes/filled), or nil:
+   text from another app, EDN that isn't a map with a known :type, or a text
+   longer than max-system-text-length (not read at all)."
   [text]
   (when (and (string? text)
              (<= (count text) max-system-text-length)
              (str/starts-with? (str/triml text) "{"))
-    (let [data (try (ser/deserialize text :silent? true)
-                    (catch StackOverflowError _ nil))]
+    (let [data (try (ser/deserialize text)
+                    (catch StackOverflowError _ nil)
+                    (catch Exception _ nil))]
       (when (and (map? data) (valid-clipboard-type? (:type data)))
-        data))))
+        (kf/filled data)))))
 
 (def ^:private list-targets #{:cue-chain-items :item-effects})
 

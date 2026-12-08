@@ -4,7 +4,7 @@
    [cljfx.api :as fx]
    [clojure.test :refer [deftest is testing]]
    [laser-show.events.core :as events]
-   [laser-show.events.handlers.ui :as ui]
+   [laser-show.events.handlers.ui :as ui-handlers]
    [laser-show.events.helpers :as h]
    [laser-show.state.core :as state]
    [laser-show.state.domains :refer [build-initial-state]]
@@ -29,7 +29,7 @@
                  :dialog-id :effect-chain-editor
                  :updates {:editing-name? true :custom-value 42}
                  :state state-with-dialog-open}
-          result (ui/handle event)]
+          result (ui-handlers/handle event)]
       (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
       (is (= 42 (get-in result [:state :ui :dialogs :effect-chain-editor :custom-value])))
       (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col])))
@@ -41,7 +41,7 @@
                  :dialog-id :effect-chain-editor
                  :tab-id :color
                  :state state-with-dialog-open}
-          result (ui/handle event)]
+          result (ui-handlers/handle event)]
       (is (= :color (get-in result [:state :ui :dialogs :effect-chain-editor :active-bank-tab]))))))
 
 (deftest handle-update-dialog-data-with-extra-keys
@@ -50,7 +50,7 @@
                  :dialog-id :effect-chain-editor
                  :editing-name? true
                  :state state-with-dialog-open}
-          result (ui/handle event)]
+          result (ui-handlers/handle event)]
       (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
       (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col]))))))
 
@@ -62,7 +62,7 @@
                  :selected-item-id "item-123"
                  :custom-mode :advanced
                  :state state-with-dialog-open}
-          result (ui/handle event)]
+          result (ui-handlers/handle event)]
       (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
       (is (= "item-123" (get-in result [:state :ui :dialogs :effect-chain-editor :selected-item-id])))
       (is (= :advanced (get-in result [:state :ui :dialogs :effect-chain-editor :custom-mode]))))))
@@ -72,7 +72,7 @@
     (let [event {:event/type :ui/update-dialog-data
                  :dialog-id :effect-chain-editor
                  :state state-with-dialog-open}
-          result (ui/handle event)]
+          result (ui-handlers/handle event)]
       (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col])))
       (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :row]))))))
 
@@ -83,7 +83,7 @@
                  :editing-name? true
                  :fx/event {:some :event-data}
                  :state state-with-dialog-open}
-          result (ui/handle event)]
+          result (ui-handlers/handle event)]
       (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
       (is (nil? (get-in result [:state :ui :dialogs :effect-chain-editor :fx/event]))))))
 
@@ -93,7 +93,7 @@
                  :dialog-id :effect-chain-editor
                  :data {:col 1 :row 2}
                  :state base-state}
-          result (ui/handle event)]
+          result (ui-handlers/handle event)]
       (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :open?])))
       (is (= 1 (get-in result [:state :ui :dialogs :effect-chain-editor :col])))
       (is (= 2 (get-in result [:state :ui :dialogs :effect-chain-editor :row]))))))
@@ -118,7 +118,7 @@
                          (select-keys dialog (into [:open? :editing-name?] (keys addr)))))
                   (if modes-kept?
                     (is (= modes (get-in dialog modes-at)) "per-effect UI modes survive")
-                    (is (nil? (get-in dialog modes-at)) "another show's effect UI goes (shows/open-editor)"))
+                    (is (nil? (get-in dialog modes-at)) "another show's effect UI goes (shows-handlers/open-editor)"))
                   (is (= (:chains clean) (:chains after)))
                   (is (empty? (get-in after [:history :undo-stack])))
                   (is (false? (get-in after [:project :dirty?])))))]
@@ -143,7 +143,7 @@
     (let [event {:event/type :ui/close-dialog
                  :dialog-id :effect-chain-editor
                  :state state-with-dialog-open}
-          result (ui/handle event)]
+          result (ui-handlers/handle event)]
       (is (false? (get-in result [:state :ui :dialogs :effect-chain-editor :open?])))
       (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col]))))))
 
@@ -161,11 +161,11 @@
     (let [event {:event/type :ui/set-active-tab
                  :tab-id :effects
                  :state base-state}
-          result (ui/handle event)]
+          result (ui-handlers/handle event)]
       (is (= :effects (get-in result [:state :ui :active-tab]))))))
 
 (defn- clear [state id]
-  (ui/handle {:event/type :ui/clear-notice :id id :state state}))
+  (ui-handlers/handle {:event/type :ui/clear-notice :id id :state state}))
 
 (deftest notice-goes-after-6-s-or-on-a-click-test
   (let [{:keys [state dispatch-later]} (h/show-notice base-state "Could not open a.zip" :error)
@@ -211,6 +211,11 @@
       (is (= 0.42 (get-in (persistent/project-files moved)
                           ["project-metadata.edn" :config :window :grid-split]))))))
 
+(deftest grid-split-refuses-a-bad-number-test
+  (doseq [bad [##NaN ##Inf "0.5" nil]]
+    (is (= {} (ui-handlers/handle {:event/type :ui/set-grid-split :position bad :state base-state}))
+        (pr-str bad))))
+
 (deftest ui-confirm-continues-with-its-event-test
   (let [asking (update-in base-state [:ui :dialogs :confirm] merge
                           {:open? true
@@ -219,19 +224,19 @@
                            :choice {:key :retarget-to :label "Send its cues to:"
                                     :options [{:value :all :text "All"} {:value :left :text "Left"}]}
                            :choice-value :left})
-        result (ui/handle {:event/type :ui/confirm :state asking})]
+        result (ui-handlers/handle {:event/type :ui/confirm :state asking})]
     (is (false? (get-in result [:state :ui :dialogs :confirm :open?])) "it closes")
     (is (= {:event/type :zone-groups/remove :group-id :group-balcony :retarget-to :left}
            (:dispatch result))
         "and continues with its event and the choice")
     (testing "without a choice, the event as it is"
       (is (= {:event/type :projectors/remove :projector-id :p1}
-             (:dispatch (ui/handle {:event/type :ui/confirm
-                                    :state (update-in base-state [:ui :dialogs :confirm] merge
-                                                      {:open? true
-                                                       :confirm-event {:event/type :projectors/remove :projector-id :p1}})})))))
+             (:dispatch (ui-handlers/handle {:event/type :ui/confirm
+                                             :state (update-in base-state [:ui :dialogs :confirm] merge
+                                                               {:open? true
+                                                                :confirm-event {:event/type :projectors/remove :projector-id :p1}})})))))
     (testing "a closed dialog continues with nothing"
-      (is (nil? (:dispatch (ui/handle {:event/type :ui/confirm :state base-state})))))))
+      (is (nil? (:dispatch (ui-handlers/handle {:event/type :ui/confirm :state base-state})))))))
 
 (def ^:private a-streaming
   (-> base-state
@@ -330,7 +335,7 @@
                                        :updates {:choice-value :fx/event} :fx/event :left})]
         (is (= :left (get-in picked [:ui :dialogs :confirm :choice-value])))
         (is (= {:event/type :zone-groups/remove :group-id :group-balcony :retarget-to :left}
-               (:dispatch (ui/handle {:event/type :ui/confirm :state picked}))))))
+               (:dispatch (ui-handlers/handle {:event/type :ui/confirm :state picked}))))))
     (testing "Cancel still closes each"
       (doseq [[dialog-id close] [[:confirm {:event/type :ui/close-dialog :dialog-id :confirm
                                             :review-id (get-in asked [:ui :dialogs :confirm :safety-review :id])}]
@@ -348,15 +353,15 @@
     (testing "the co-effects and the meta keys an event can carry stay out of the dialog (improvement review 2026-12-03, 02 #10)"
       (is (= renamed (dialog (:state (events/handle-event-pipeline (merge rename carried {:state base-state}))))))
       (testing ", and a press's id, which the pipeline lets through only while its press is open"
-        (is (= renamed (dialog (:state (ui/handle (merge rename carried {:history/gesture-id #uuid "00000000-0000-0000-0000-0000000a0002"
-                                                                         :state base-state}))))))))
+        (is (= renamed (dialog (:state (ui-handlers/handle (merge rename carried {:history/gesture-id #uuid "00000000-0000-0000-0000-0000000a0002"
+                                                                                  :state base-state}))))))))
     (testing "through the pipeline's own co-effects"
       (state/init-state! base-state)
       (events/event-handler rename)
       (is (= renamed (dialog (state/get-raw-state))) "no :time"))
     (testing "an editor's own fields still go in, at the top or in :updates"
-      (is (= "Balcony" (get-in (:state (ui/handle {:event/type :ui/update-dialog-data :dialog-id :zone-group-editor
-                                                   :name "Balcony" :time 1000 :state base-state}))
+      (is (= "Balcony" (get-in (:state (ui-handlers/handle {:event/type :ui/update-dialog-data :dialog-id :zone-group-editor
+                                                            :name "Balcony" :time 1000 :state base-state}))
                                [:ui :dialogs :zone-group-editor :name]))))))
 
 (deftest reveal-projector-opens-its-card-test
@@ -364,33 +369,33 @@
                   (assoc-in [:projectors :p1] {:name "Laser R" :host "10.0.0.1"})
                   (assoc-in [:ui :active-tab] :grid)
                   (assoc-in [:projector-ui :active-virtual-projector] :vp-1))
-        out (:state (ui/handle {:event/type :ui/reveal-projector :projector-id :p1 :state state}))]
+        out (:state (ui-handlers/handle {:event/type :ui/reveal-projector :projector-id :p1 :state state}))]
     (is (= :projectors (get-in out [:ui :active-tab])) "the Projectors tab")
     (is (= :p1 (get-in out [:projector-ui :active-projector])) "with its card selected")
     (is (nil? (get-in out [:projector-ui :active-virtual-projector])))
     (testing "a laser that is gone: the tab, nothing selected anew"
-      (let [out (:state (ui/handle {:event/type :ui/reveal-projector :projector-id :gone :state state}))]
+      (let [out (:state (ui-handlers/handle {:event/type :ui/reveal-projector :projector-id :gone :state state}))]
         (is (= :projectors (get-in out [:ui :active-tab])))
         (is (nil? (get-in out [:projector-ui :active-projector])))))
-    (is (not= {} (ui/handle {:event/type :ui/reveal-projector :state base-state})) "no id: still a handler's answer")))
+    (is (not= {} (ui-handlers/handle {:event/type :ui/reveal-projector :state base-state})) "no id: still a handler's answer")))
 
 (deftest set-cell-zone-writes-a-target-test
   (let [state (-> base-state
                   (assoc-in [:config :preview :grid-cells] [{:target nil} {:zone-group-id :graphics}])
                   (assoc-in [:ui :preview-zone-selector-open] 1))
-        out (:state (ui/handle {:event/type :preview/set-cell-zone :cell-index 1 :target :auto.laser/p1 :state state}))]
+        out (:state (ui-handlers/handle {:event/type :preview/set-cell-zone :cell-index 1 :target :auto.laser/p1 :state state}))]
     (is (= {:target :auto.laser/p1} (get-in out [:config :preview :grid-cells 1])) "the old key goes")
     (is (nil? (get-in out [:ui :preview-zone-selector-open])) "and the picker closes")
     (is (= {:target :all}
-           (get-in (ui/handle {:event/type :preview/set-cell-zone :cell-index 0 :zone-group-id :all :state state})
+           (get-in (ui-handlers/handle {:event/type :preview/set-cell-zone :cell-index 0 :zone-group-id :all :state state})
                    [:state :config :preview :grid-cells 0]))
         ":zone-group-id still works")
     (is (= {:target nil}
-           (get-in (ui/handle {:event/type :preview/set-cell-zone :cell-index 1 :target nil :state state})
+           (get-in (ui-handlers/handle {:event/type :preview/set-cell-zone :cell-index 1 :target nil :state state})
                    [:state :config :preview :grid-cells 1]))
         "the master view")
     (testing "a bigger layout fills its new cells with targets"
-      (let [cells (get-in (ui/handle {:event/type :preview/set-grid-layout :fx/event "3x2" :state state})
+      (let [cells (get-in (ui-handlers/handle {:event/type :preview/set-grid-layout :fx/event "3x2" :state state})
                           [:state :config :preview :grid-cells])]
         (is (= 6 (count cells)))
         (is (= [{:target nil} {:zone-group-id :graphics}] (subvec cells 0 2)) "the cells it had stay as they were")
@@ -407,7 +412,7 @@
     (is (= {:target nil} (fx/sub-ctx ctx subs/preview-cell-config 9)) "a cell past the end: the master view")))
 
 (deftest preview-has-no-zone-filter-test
-  (is (= {} (ui/handle {:event/type :preview/set-zone-filter :fx/event {:id :left} :state base-state}))
+  (is (= {} (ui-handlers/handle {:event/type :preview/set-zone-filter :fx/event {:id :left} :state base-state}))
       "the event is gone, like the filter it set: nothing read it")
   (is (not (contains? (get-in base-state [:config :preview]) :zone-group-filter)) "and a new show has none"))
 
@@ -416,13 +421,13 @@
         state (-> base-state
                   (assoc :zone-groups {})
                   (assoc-in [:config :preview :grid-cells] kept))
-        cells (get-in (:state (ui/handle {:event/type :preview/set-grid-layout :fx/event "3x3" :state state}))
+        cells (get-in (:state (ui-handlers/handle {:event/type :preview/set-grid-layout :fx/event "3x3" :state state}))
                       [:config :preview :grid-cells])]
     (is (vector? cells))
     (is (= (into kept (map (fn [t] {:target t}))
                  [:auto/left :auto/right :auto/center :all :auto/left :auto/right :auto/center])
            cells))
     (is (= [{:target nil} {:target :all}]
-           (get-in (:state (ui/handle {:event/type :preview/set-grid-layout :fx/event "2x1"
-                                       :state (assoc-in state [:config :preview :grid-cells] [])}))
+           (get-in (:state (ui-handlers/handle {:event/type :preview/set-grid-layout :fx/event "2x1"
+                                                :state (assoc-in state [:config :preview :grid-cells] [])}))
                    [:config :preview :grid-cells])))))
