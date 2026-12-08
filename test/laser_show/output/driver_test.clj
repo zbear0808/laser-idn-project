@@ -69,6 +69,8 @@
            [[{:key :mode :label "Mode" :type :choice :options []}] ["field :mode: a :choice needs :options"]]
            [[{:key :port :label "Port" :type :int :min "1" :max 65535}] ["field :port: :min must be a number"]]
            [[{:key :port :label "Port" :type :int :max nil}] ["field :port: :max must be a number"]]
+           [[{:key :port :label "Port" :type :int :min ##NaN}] ["field :port: :min must be a number"]]
+           [[{:key :port :label "Port" :type :int :max ##Inf}] ["field :port: :max must be a number"]]
            [[{:key :port :label "Port" :type :int} {:key :port :label "Port 2" :type :int}] ["field :port appears 2 times"]]]]
     (is (= problems (driver/validate (test-driver {:fields fields}))) (pr-str fields))))
 
