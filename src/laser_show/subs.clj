@@ -887,7 +887,7 @@
   (let [items (fx/sub-val context :projectors)]
     (->> items
          (mapv (fn [[id config]] (assoc config :id id)))
-         (sort-by (fn [proj] [(or (:service-id proj) 0)])))))
+         (sort-by (fn [proj] [(rig/output-number (:service-id proj))])))))
 
 (defn active-projector-id
   "Get the ID of the currently selected projector.
@@ -1723,7 +1723,7 @@
   (into #{} (mapcat (fn [{:keys [driver address services device-key outputs]}]
                       (cond
                         (not= :idn (or driver :idn)) (map (fn [o] [driver device-key (:output-id o)]) outputs)
-                        (seq services) (map (fn [s] [address (or (:service-id s) 0)]) services)
+                        (seq services) (map (fn [s] [address (rig/output-number (:service-id s))]) services)
                         :else [[address 0]])))
         devices))
 

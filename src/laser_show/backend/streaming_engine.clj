@@ -185,7 +185,7 @@
   [target-host frame-provider & {:keys [id fps port channel-id service-id output-config
                                         scan-rate target-mtu fragmentation-enabled? frame-signal]
                                   :or {fps DEFAULT_FPS
-                                       port idn-driver/DEFAULT_PORT
+                                       port stream/IDN_PORT
                                        channel-id idn-driver/DEFAULT_CHANNEL_ID
                                        service-id 0
                                        output-config output-config/default-config

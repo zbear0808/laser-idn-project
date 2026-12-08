@@ -24,8 +24,6 @@
             [laser-show.idn.stream :as stream])
   (:import [java.net DatagramSocket InetAddress]))
 
-(def ^:const DEFAULT_PORT stream/IDN_PORT)
-
 (def ^:const DEFAULT_CHANNEL_ID 0)
 
 ;; IDN-Stream §2.2: on unreliable links the configuration SHALL be present every 200 or 250 ms
@@ -142,10 +140,9 @@
             hello-packet (hello/wrap-channel-message idn-packet {:sequence seq-num})]
         
         (when (and (dev-config/idn-stream-logging?)
-                   (zero? (mod log-count STREAM_LOG_INTERVAL))
-                   (= service-id (or service-id 0)))
+                   (zero? (mod log-count STREAM_LOG_INTERVAL)))
           (log/debug (format "Streaming [%s:%d svc=%d ch=%d]: frame-points=%d, packets=%d, packet-size=%d, seq=%d"
-                             target-host target-port (or service-id 0) (or channel-id 0)
+                             target-host target-port service-id channel-id
                              (count frame) packet-count (alength hello-packet) seq-num)))
         
         (hello/send-packet-to socket hello-packet (target-address! session) target-port)))
@@ -188,7 +185,7 @@
    :api 1
    :transport :network
    :fields [{:key :host :label "Host" :type :host :required? true}
-            {:key :port :label "Port" :type :int :min 1 :max 65535 :default DEFAULT_PORT}
+            {:key :port :label "Port" :type :int :min 1 :max 65535 :default stream/IDN_PORT}
             {:key :service-id :label "Service" :type :int :min 0 :max 255 :default 0}]
    :capabilities {:scan-rate {:min stream/MIN_SCAN_RATE
                               :max stream/MAX_SCAN_RATE

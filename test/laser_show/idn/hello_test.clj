@@ -3,6 +3,7 @@
   (:require [clojure.test :refer [deftest testing is]]
             [clojure.string :as str]
             [laser-show.idn.hello :as hello]
+            [laser-show.idn.stream :as stream]
             [laser-show.test-support.alloc :as alloc]))
 
 (def valid-scan-response
@@ -223,7 +224,7 @@
     
     (let [dac1 (hello/get-dac :dac1)]
       (is (= "192.168.1.101" (:address dac1)))
-      (is (= hello/IDN_HELLO_PORT (:port dac1)))
+      (is (= stream/IDN_PORT (:port dac1)))
       (is (= 0 (:client-group dac1))))
     
     (hello/update-dac! :dac1 {:client-group 3})

@@ -129,7 +129,8 @@
 (defn- discovered-idn-projector
   [device service stable-id]
   (let [{:keys [address host-name unit-id] device-port :port} device
-        {:keys [service-id] service-name :name :or {service-id 0}} service]
+        service-id (rig/output-number (:service-id service))
+        service-name (:name service)]
     (make-projector-config
       {:name (or service-name
                  (when host-name (str host-name (when (pos? service-id) (str " #" service-id))))
