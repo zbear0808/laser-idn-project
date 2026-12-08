@@ -143,7 +143,7 @@
           end (if (= \newline (.charAt s (dec (long to)))) (dec (long to)) to)]
       [ws-start end])))
 
-(defn- docstring-cut [^String s starts doc-loc]
+(defn- docstring-cut [starts doc-loc]
   (let [[from to] (span starts doc-loc)
         next-start (some->> (z/right* doc-loc)
                             (iterate z/right*)
@@ -274,7 +274,7 @@
         docs (keep private-docstring-loc tops)
         meta-docs (mapcat private-meta-doc-entries tops)]
     (collapse-blank-lines
-     (apply-cuts first-pass (merge-cuts (concat (map #(docstring-cut first-pass starts2 %) docs)
+     (apply-cuts first-pass (merge-cuts (concat (map #(docstring-cut starts2 %) docs)
                                                 (map #(meta-doc-cut starts2 %) meta-docs)))))))
 
 (defn- row-of [loc] (first (z/position loc)))
