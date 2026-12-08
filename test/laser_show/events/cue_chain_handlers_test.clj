@@ -629,10 +629,10 @@
           desc {:fx/type list-view/list-editor
                 :items items
                 :component-id [:test-list 0 0]
-                :get-context-menu (fn [item]
+                :get-context-menu (fn [_item]
                                     {:fx/type :context-menu
                                      :items [{:fx/type :menu-item :text "Action"}]})
-                :get-group-context-menu (fn [group]
+                :get-group-context-menu (fn [_group]
                                           {:fx/type :context-menu
                                            :items [{:fx/type :menu-item :text "Group Action"}]})
                 :header-label "TEST"}]
