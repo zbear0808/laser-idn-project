@@ -307,8 +307,7 @@
       (is (= 1 (count packets)))))
   
   (testing "Very large frame respects max fragments"
-    (let [frame (make-test-frame 10000)
-          frag-count (fragmentation/fragment-count 10000 standard-config)]
+    (let [frag-count (fragmentation/fragment-count 10000 standard-config)]
       (is (<= frag-count fragmentation/MAX_FRAGMENTS_PER_FRAME))))
 
   (testing "Large target MTU is capped at the 0xFF00 message limit"

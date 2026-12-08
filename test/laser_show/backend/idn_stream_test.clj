@@ -28,7 +28,6 @@
       (is (>= (alength packet) 8) "Packet must be at least 8 bytes")
 
       (let [total-size (get-short packet 0)
-            cnl-byte (get-byte packet 2)
             chunk-type (get-byte packet 3)
             timestamp (get-int packet 4)]
 

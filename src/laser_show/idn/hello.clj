@@ -85,7 +85,7 @@
         :length (.getLength packet)
         :address (.getAddress packet)
         :port (.getPort packet)}
-       (catch java.net.SocketTimeoutException e
+       (catch java.net.SocketTimeoutException _
          (log/debug "Receive timeout")
          nil)))))
 
@@ -501,7 +501,7 @@
    - socket: UDP socket to use"
   [dac-id socket]
   (when-let [dac (get-dac dac-id)]
-    (let [{:keys [address port client-group]} dac
+    (let [{:keys [address client-group]} dac
           seq-num (get-dac-sequence dac-id)]
       (send-rt-close socket address seq-num client-group))))
 
@@ -511,7 +511,7 @@
    - socket: UDP socket to use"
   [dac-id socket]
   (when-let [dac (get-dac dac-id)]
-    (let [{:keys [address port client-group]} dac
+    (let [{:keys [address client-group]} dac
           seq-num (get-dac-sequence dac-id)]
       (send-rt-abort socket address seq-num client-group))))
 
