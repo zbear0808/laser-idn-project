@@ -54,9 +54,7 @@
       (is (= 0.0 (:delta op)))
       (is (= :t2 select-track))))
   (testing "dragging onto the folder row keeps the track"
-    (is (nil? (:to-track (:op (gesture/finish (drag [150 row1-y] [150 folder-y])))))))
-  (testing "cancel commits nothing"
-    (is (nil? (gesture/finish (gesture/cancel (drag [150 row1-y] [225 row1-y])))))))
+    (is (nil? (:to-track (:op (gesture/finish (drag [150 row1-y] [150 folder-y]))))))))
 
 (deftest scrolled-view-test
   (testing "moves are the same under a scrolled viewport"

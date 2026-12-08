@@ -650,7 +650,7 @@
               cell (fn [col row] (node (sel col row)))
               drop! (fn [[col row] content & opts]
                       (apply ui/fire-drop! (cell col row) content 20 20 :mode TransferMode/MOVE opts))
-              payload (fn [col row] (dd/encode-payload drag-type col row))]
+              payload (fn [col row] (dd/encode-drag-payload drag-type {:col col :row row}))]
           (events/write-state! #(-> %
                                     (assoc-in [:chains chains [2 1]] a)
                                     (assoc-in [:chains chains [5 0]] b)
@@ -674,7 +674,7 @@
                 (is (= before (doc chains)))))
             (testing " a readable board is the payload, whatever A's drag keeps (§7 case 2)"
               (let [before (doc chains)]
-                (doseq [bad ["{" (dd/encode-payload other 2 1) (payload -1 0) 42]]
+                (doseq [bad ["{" (dd/encode-drag-payload other {:col 2 :row 1}) (payload -1 0) 42]]
                   (is (= refused (drop! [7 3] (native drag-type bad) :gesture-source A)) (pr-str bad)))
                 (is (= before (doc chains)) "an unreadable one is none: never A's")
                 (is (= moved (drop! [7 3] (native drag-type (payload 5 0)) :gesture-source A)))
