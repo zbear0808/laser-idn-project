@@ -142,7 +142,7 @@
              (sp-by-role (group-by :role spans)))))
     (testing "in beats, as stamped: the HIT's clip from its press to its decay's end, the press a tick at 8.5"
       (let [hit (sort-by (juxt :timeline/start :type) (filter #(= :hit (:role %)) spans))]
-        (is (= [[:group 8.5 (- 9.536 8.5) "Shapes · Cue 3.1"] [:press 8.5 (- 8.62 8.5) nil]]
+        (is (= [[:group 8.5 (- 9.536 8.5) "Shapes · A3"] [:press 8.5 (- 8.62 8.5) nil]]
                (mapv (juxt :type :timeline/start :timeline/duration :name) hit)))))
     (testing "each on the tracks the write lays its role on, at the same start and length"
       (let [state (:state (recording/write-pass world report))

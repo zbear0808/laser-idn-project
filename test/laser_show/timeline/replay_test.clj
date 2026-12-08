@@ -309,6 +309,14 @@
     (is (every? #(and (= :fx (:type %)) (= 3.0 (:fx/beat-offset %)) (uuid? (:id %))) items))
     (is (not= :e1 (get-in (first items) [:effects 0 :id])) "the effects copied, with fresh ids")))
 
+(deftest an-unnamed-cell-s-fx-item-is-named-as-the-grid-names-it-test
+  (let [hue {:items [{:id :e3 :effect-id :hue-shift :enabled? true :params {:degrees 30.0}}]}
+        names (fn [vibe-name]
+                (mapv :name (replay/fx-items [{:beat 0.0 :on {[2 1] hue} :vibe :v1 :vibe-name vibe-name}]
+                                             {:span [0.0 4.0] :beat-offset 0.0 :session :rec-1 :pass 1})))]
+    (is (= ["Groove · B3"] (names "Groove")))
+    (is (= ["B3"] (names nil)))))
+
 (deftest automation-at-a-beat-test
   (testing "§7.6's table on F: a1, a2 (offset 2) and a3 (later, over a1)"
     (let [idx (index-of (fixture))]

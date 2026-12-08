@@ -148,8 +148,9 @@
 (defn- vibe-name [state id]
   (get-in state [:config :vibes :library id :name]))
 
-(defn- cue-name [cue [col row]]
-  (or (not-empty (:name cue)) (str "Cue " (inc (long col)) "." (inc (long row)))))
+(defn- voice-name [entry cue]
+  (let [[col row] (:cell entry)]
+    (str (or (:vibe-name entry) "Vibe") " · " (or (not-empty (:name cue)) (u/cell-label col row)))))
 
 (defn voice-entry
   "What a voice-start entry says of voice v's {:cell :run :mode} in state:
@@ -1023,7 +1024,7 @@
     (when (copyable? cue)
       (let [origin (- (double start) (double offset))]
         (-> {:id (random-uuid) :type :group :enabled? true
-             :name (str (or (:vibe-name entry) "Vibe") " · " (cue-name cue (:cell entry)))
+             :name (voice-name entry cue)
              :items (:items (model/shift-nested-starts {:items (chains/deep-copy-items (vec (:items cue [])))} origin))
              :target (:target entry)
              :timeline/start (double start) :timeline/duration (- (double end) (double start))
@@ -1292,13 +1293,12 @@
   [entry start offset]
   {:entry entry :role (:role entry) :voice (:voice entry) :start (double start) :offset (double offset)
    :clip? (copyable? (:cue entry))
-   :name (str (or (:vibe-name entry) "Vibe") " · " (cue-name (:cue entry) (:cell entry)))})
+   :name (voice-name entry (:cue entry))})
 
 (defn- sp-look-info
   [cell {:keys [chain vibe-name]}]
-  (let [n (or (not-empty (:name chain)) (str "Cell " (inc (long (first cell))) "." (inc (long (second cell)))))]
-    {:name (if (not-empty vibe-name) (str vibe-name " · " n) n)
-     :effects (replay/look-effects (:items chain))}))
+  {:name (replay/fx-name vibe-name (:name chain) cell)
+   :effects (replay/look-effects (:items chain))})
 
 (defn- sp-add
   [acc span]
