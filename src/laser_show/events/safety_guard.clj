@@ -18,6 +18,7 @@
    moved on by wrap-safety-versions, are in [:projector-ui
    :safety-versions]."
   (:require [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.safety :as safety]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.helpers :as h]))
@@ -160,7 +161,9 @@
 
 (defn- coordinate-value?
   [v]
-  (and (number? v) (Double/isFinite (double v)) (<= -1.0 (double v) 1.0)))
+  (if-let [d (cue-timing/finite v)]
+    (<= -1.0 (double d) 1.0)
+    false))
 
 (defn- corner? [k]
   (and (integer? k) (<= 0 k 3)))
