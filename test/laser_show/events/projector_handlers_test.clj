@@ -874,6 +874,13 @@
                                                       :state (:state result)})
                           [:state :projector-ui :identify :p1]))))))
 
+(deftest identify-without-a-time-ends-after-now-test
+  (let [before (System/currentTimeMillis)
+        until (get-in (projector-handlers/handle {:event/type :projectors/identify :projector-id :p1
+                                                  :state outputting-state})
+                      [:state :projector-ui :identify :p1])]
+    (is (<= (+ before 3000) until) "3 seconds from the wall clock, not from 1970")))
+
 (deftest identify-ended-clears-only-its-own-test
   (let [s (assoc-in outputting-state [:projector-ui :identify :p1] 6000)]
     (is (= 6000 (get-in (projector-handlers/handle {:event/type :projectors/identify-ended :projector-id :p1 :until 4000

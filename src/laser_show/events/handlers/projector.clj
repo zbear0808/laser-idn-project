@@ -501,7 +501,7 @@
                 (seq (get-in state [:playback :active-cues])))))
 
 (defn- handle-projectors-identify
-  [{:keys [projector-id time confirmed? state] :as event}]
+  [{:keys [projector-id confirmed? state] :as event}]
   (cond
     (not (guard/outputting? state projector-id)) {:state state}
 
@@ -512,7 +512,7 @@
                               :event event})}
 
     :else
-    (let [until (+ (long (or time 0)) test-pattern/identify-ms)]
+    (let [until (+ (h/current-time-ms event) test-pattern/identify-ms)]
       {:state (assoc-in state [:projector-ui :identify projector-id] until)
        :dispatch-later {:event {:event/type :projectors/identify-ended :projector-id projector-id :until until}
                         :delay-ms test-pattern/identify-ms}})))
