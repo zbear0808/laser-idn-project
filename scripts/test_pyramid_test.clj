@@ -51,7 +51,8 @@
 
 (deftest tests-with-machinery-rank-by-seconds-times-their-pure-share
   (let [rows (tp/test-rows @fixture)]
-    (is (= '[fx.core-test/slow-runner-test fx.core-test/timed-test fx.core-test/events-test]
+    (is (= '[fx.core-test/slow-runner-test fx.core-test/timed-test fx.core-test/events-test
+             fx.os-test/os-clock-test]
            (mapv :test rows)))
     (is (= {:score 1.8 :secs 3.0 :test 'fx.core-test/slow-runner-test :file "test/fx/core_test.clj" :line 12
             :machinery {:sleep 1} :fixtures {}
@@ -64,8 +65,11 @@
     (testing "the reach stops at :reach-stops"
       (is (not (contains? (:reach (first (:tests @fixture))) 'fx.core/hidden-behind-hub))))
     (testing "an event type it names counts as pure"
-      (is (= {:score 0.5 :events [:fx/go]} (select-keys (last rows) [:score :events]))))
-    (is (= "^:timing" (:dont-flag (second rows))))))
+      (is (= {:score 0.5 :events [:fx/go]}
+             (select-keys (first (filter #(= 'fx.core-test/events-test (:test %)) rows)) [:score :events]))))
+    (is (= "^:timing" (:dont-flag (second rows))))
+    (testing "a namespace's metadata counts for its tests"
+      (is (= "^:os-specific" (:dont-flag (first (filter #(= 'fx.os-test/os-clock-test (:test %)) rows))))))))
 
 (deftest impure-fns-rank-by-logic-per-marker-and-slow-cover
   (let [rows (tp/impure-rows @fixture)]

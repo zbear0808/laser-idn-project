@@ -57,10 +57,10 @@
 
 (def analysis-options
   "The analysis the call graph needs, and keywords, Java class uses,
-  instance calls and each var's metadata."
+  instance calls and each var's and namespace's metadata."
   (merge cg/analysis-options
          {:keywords true :java-class-usages true :instance-invocations true
-          :var-definitions {:meta true}}))
+          :var-definitions {:meta true} :namespace-definitions {:meta true}}))
 
 (defn analyse
   "The call-graph config the config names and clj-kondo's analysis of the
@@ -155,9 +155,9 @@
 (defn- round2 [x]
   (/ (Math/round (* 100.0 x)) 100.0))
 
-(defn- dont-flag-test [config id d scope ns-uses]
+(defn- dont-flag-test [config id meta scope ns-uses]
   (let [df (:dont-flag config)]
-    (or (some (fn [[k reason]] (when (get-in d [:meta k]) reason)) (sort-by key (:test-meta df)))
+    (or (some (fn [[k reason]] (when (get meta k) reason)) (sort-by key (:test-meta df)))
         (get-in df [:test-namespaces (symbol (namespace id))])
         (some (fn [[used reason]] (when (some #(contains? (ns-uses %) used) scope) reason))
               (sort-by key (:test-uses df))))))
@@ -210,6 +210,7 @@
         mach-vars (set (keys (get-in config [:machinery :vars])))
         ns-uses (update-vals (group-by user (:var-usages a)) #(set (map :to %)))
         events (update-vals (group-by user (event-types a)) #(set (map :event %)))
+        ns-meta (into {} (map (juxt :name :meta)) (:namespace-definitions a))
         tests (for [[id n] nodes
                     :when (and (test-node? id) (= 'clojure.test/deftest (lint-as (defs id))))
                     :let [own (cg/reach test-adj [id])
@@ -224,7 +225,8 @@
                  :machinery own-sites :fixtures fixture-sites
                  :calls calls :reach reach
                  :events (set (mapcat events own))
-                 :dont-flag (dont-flag-test config id (defs id) (into own fixtures) ns-uses)})]
+                 :dont-flag (dont-flag-test config id (merge (ns-meta (:ns n)) (:meta (defs id)))
+                                            (into own fixtures) ns-uses)})]
     {:graph g :defs defs :config config :markers markers :impure impure
      :src-adj src-adj :fn-like? #((:fn-definers config) (lint-as (defs %)))
      :tests (vec (sort-by (comp str :test) (filter :machinery? tests)))

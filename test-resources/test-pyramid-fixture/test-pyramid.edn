@@ -17,7 +17,7 @@
              :methods {}}
  :observers #{fx.core/gone clojure.core/not-ours}
  :reach-stops {:vars #{fx.core/hub} :namespaces #{}}
- :dont-flag {:test-meta {:timing "^:timing"}
+ :dont-flag {:test-meta {:timing "^:timing" :os-specific "^:os-specific"}
              :test-namespaces {fx.gone "a deleted namespace" lib.other "a library"}
              :test-uses {}
              :src-files {"src/fx/safe.clj" "safety stage" "src/fx/gone.clj" "a deleted file"}
