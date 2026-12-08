@@ -215,6 +215,52 @@
     (testing "without a loader, f just runs"
       (is (identical? before (driver/with-loader (test-driver) #(.getContextClassLoader (Thread/currentThread))))))))
 
+(deftest sanitize-status-keeps-plain-edn-test
+  (testing "what isn't a map, or leaves nothing valid, is nil"
+    (doseq [status [nil "fine" [:ok] 42 {} {:level :purple} {:message "  "} {:info {}} {:info "x"}
+                    {:info {:f inc :nan ##NaN}}]]
+      (is (nil? (driver/sanitize-status status)) (pr-str status))))
+  (testing ":level one of three, :message non-blank and cut to MAX_STATUS_STRING"
+    (doseq [[status expected] [[{:level :ok :message "Fine"} {:level :ok :message "Fine"}]
+                               [{:level :warning :message ""} {:level :warning}]
+                               [{:level :error :message 42} {:level :error}]
+                               [{:level :purple :message "?"} {:message "?"}]
+                               [{:level "error" :message (apply str (repeat 300 "m"))}
+                                {:message (apply str (repeat driver/MAX_STATUS_STRING "m"))}]]]
+      (is (= expected (driver/sanitize-status status)) (pr-str status))))
+  (testing ":info as plain EDN: functions, atoms, NaN, sets, lists, arrays, objects and symbol keys are dropped, strings cut to 200 characters, nesting to 4 levels"
+    (is (= {:level :ok
+            :info {:scan-rate 30303 :buffer-ms 40.5 :interlock :closed :ok? true :none nil
+                   :serial (apply str (repeat 200 "x"))
+                   :ratio 0.25
+                   :nested {:fifo [1 2 {:free 3}] "usb-path" "1-2"}
+                   :deep {:a {:b {}}}
+                   (apply str (repeat 200 "k")) 1}}
+           (driver/sanitize-status
+            {:level :ok
+             :info {:scan-rate 30303 :buffer-ms 40.5 :interlock :closed :ok? true :none nil
+                    :serial (apply str (repeat 300 "x"))
+                    :ratio 1/4
+                    :nested {:fifo [1 2 {:free 3}] "usb-path" "1-2"}
+                    :callback inc :atom (atom 1) :nan ##NaN :inf ##Inf :set #{1} :list '(1 2)
+                    :bytes (byte-array 2) :thread (Thread/currentThread) 'symbol-key 1
+                    :deep {:a {:b {:c {:d 1}}}}
+                    (apply str (repeat 300 "k")) 1}})))
+    (let [info (:info (driver/sanitize-status {:info {:ratio 1/4 :f inc :v [1 {:k "s"}] "key" :x}}))]
+      (is (= {:ratio 0.25 :v [1 {:k "s"}] "key" :x} info))
+      (is (= info (read-string (pr-str info))) "it round-trips as EDN")))
+  (testing "a vector or map keeps its first MAX_STATUS_ENTRIES valid entries"
+    (is (= 64 driver/MAX_STATUS_ENTRIES))
+    (is (= {:info {:v (vec (range 64))}}
+           (driver/sanitize-status {:info {:v (into [##NaN inc] (range 100))}}))
+        "what is dropped doesn't count")
+    (is (= {:info {:m {}}} (driver/sanitize-status {:info {:m (zipmap (range 100) (range 100))}}))
+        "number keys aren't plain keys")
+    (is (= 64 (count (get-in (driver/sanitize-status {:info {:n (into {} (map (fn [i] [(keyword (str "k" i)) i])) (range 100))}})
+                             [:info :n]))))
+    (is (= 64 (count (:info (driver/sanitize-status {:info (into {} (map (fn [i] [(keyword (str "k" i)) i])) (range 100))}))))
+        "the :info map itself too")))
+
 (deftest idn-driver-is-valid-test
   (is (= [] (driver/validate idn-driver/driver)))
   (is (= [:host :port :service-id] (mapv :key (:fields idn-driver/driver))))
