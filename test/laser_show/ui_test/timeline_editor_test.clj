@@ -542,33 +542,36 @@
 (def ^:private detail-pref-path [:ui :timeline-prefs :detail-height])
 
 (defn- drag-detail-up!
-  ([robot px] (drag-detail-up! robot px nil))
-  ([robot px opts]
-   (ui/drag-by! robot "#timeline-detail-resize" 300 2 0 (- px) (merge {:steps px} opts))))
+  [px & opts]
+  (apply ui/fire-drag! (ui/query "#timeline-detail-resize") 0 (- px) opts))
 
 (deftest ^:os-specific timeline-detail-height-survives-reopen
   (let [robot (ui/robot)]
     (open-timeline!)
     (ui/wait-for! #(near? 300.0 (detail-height)))
-    (drag-detail-up! robot 80 {:hold? true})
-    (testing "the drag previews locally and commits nothing yet"
-      (ui/wait-for! #(near? 380.0 (detail-height)))
-      (is (= 300.0 (get-in (state/get-raw-state) detail-pref-path))))
-    (ui/release! robot)
+    (let [release! (drag-detail-up! 80 :hold? true)]
+      (testing "the drag previews locally and commits nothing yet"
+        (ui/wait-for! #(near? 380.0 (detail-height)))
+        (is (= 300.0 (get-in (state/get-raw-state) detail-pref-path))))
+      (release!))
     (testing "the release commits the height"
       (ui/wait-for! #(near? 380.0 (get-in (state/get-raw-state) detail-pref-path)))
       (is (near? 380.0 (detail-height))))
     (close-timeline!)
     (reopen-timeline!)
     (ui/wait-for! #(near? 380.0 (detail-height)))
-    (is (near? 380.0 (detail-height)) "reopening keeps the height")))
+    (is (near? 380.0 (detail-height)) "reopening keeps the height")
+    (testing "a real mouse finds the 5 px strip: 2 px steps keep it under the pointer"
+      (ui/drag-by! robot "#timeline-detail-resize" 300 2 0 -20 {:steps 10})
+      (ui/wait-for! #(near? 400.0 (get-in (state/get-raw-state) detail-pref-path)))
+      (is (near? 400.0 (detail-height))))))
 
 (deftest ^:os-specific timeline-cell-switch-keeps-detail-height
   (let [robot (ui/robot)]
     (open-timeline!)
     (ui/wait-for! #(pos? (canvas-width)))
     (let [initial (slider-value)]
-      (drag-detail-up! robot 80)
+      (drag-detail-up! 80)
       (ui/wait-for! #(near? 380.0 (get-in (state/get-raw-state) detail-pref-path)))
       (ui/click! robot "#timeline-zoom-in")
       (ui/wait-for! #(> (slider-value) initial))
