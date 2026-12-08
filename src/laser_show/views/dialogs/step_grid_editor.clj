@@ -27,10 +27,10 @@
   "\"Step Grid — Cue A1 \\\"Beams\\\" · Zone pattern\": where the pattern
    is, and its cue's or cell's name when it has one. A show's pattern (its
    entity-key [:show id]) gives \"Step Grid — Show \\\"Intro\\\" · Zone
-   pattern\", its name Untitled when it has none."
+   pattern\", its name as shows/title reads it."
   [{:keys [domain entity-key]} chain-name]
   (if (shows/play-key? entity-key)
-    (str "Step Grid — Show \"" (if (seq chain-name) chain-name "Untitled") "\" · Zone pattern")
+    (str "Step Grid — Show \"" (shows/title {:name chain-name}) "\" · Zone pattern")
     (let [[col row] entity-key]
       (str "Step Grid — " (if (= :effect-chains domain) "Effects " "Cue ") (u/cell-label col row)
            (when (seq chain-name) (str " \"" chain-name "\""))

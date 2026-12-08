@@ -15,7 +15,6 @@
             [laser-show.css.theme :as theme]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.input.events :as input-events]
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.input.router :as router]
@@ -39,18 +38,8 @@
            [javafx.scene.paint Color]
            [javafx.stage Stage]))
 
-(defn- with-input-mapper
-  [tests]
-  (input-mapper/set-dispatch-fn! events/dispatch!)
-  (input-mapper/start-mapper!)
-  (try
-    (tests)
-    (finally
-      (input-mapper/stop-mapper!)
-      (input-mapper/set-dispatch-fn! nil))))
-
 (use-fixtures :once fixtures/with-toolkit)
-(use-fixtures :each fixtures/with-app with-input-mapper)
+(use-fixtures :each fixtures/with-app fixtures/with-input-mapper)
 
 (def ^:private starter-names
   {[0 0] "circle" [1 0] "square" [2 0] "triangle" [3 0] "star"})

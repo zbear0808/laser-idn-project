@@ -629,29 +629,20 @@
           desc {:fx/type list-view/list-editor
                 :items items
                 :component-id [:test-list 0 0]
-                :get-context-menu (fn [item]
+                :get-context-menu (fn [_item]
                                     {:fx/type :context-menu
                                      :items [{:fx/type :menu-item :text "Action"}]})
-                :get-group-context-menu (fn [group]
+                :get-group-context-menu (fn [_group]
                                           {:fx/type :context-menu
                                            :items [{:fx/type :menu-item :text "Group Action"}]})
                 :header-label "TEST"}]
       (is (map? desc))
       (is (= list-view/list-editor (:fx/type desc))))))
 
-(deftest set-name-clears-given-dialog-flag-test
-  (let [s0 {:ui {:dialogs {:timeline-cue-editor {:editing-name? true}
-                           :cue-chain-editor {:editing-name? true}}}}]
-    (testing "the timeline dialog passes its own :dialog-id"
-      (let [s1 (:state (cue-chain/handle {:event/type :cue-chain/set-name
-                                          :col 0 :row 0 :name "Intro"
-                                          :dialog-id :timeline-cue-editor
-                                          :state s0}))]
-        (is (= "Intro" (get-in s1 [:chains :cue-chains [0 0] :name])))
-        (is (false? (get-in s1 [:ui :dialogs :timeline-cue-editor :editing-name?])))
-        (is (true? (get-in s1 [:ui :dialogs :cue-chain-editor :editing-name?])))))
-    (testing "without :dialog-id it clears the cue chain editor's flag"
-      (let [s1 (:state (cue-chain/handle {:event/type :cue-chain/set-name
-                                          :col 0 :row 0 :name "Intro"
-                                          :state s0}))]
-        (is (false? (get-in s1 [:ui :dialogs :cue-chain-editor :editing-name?])))))))
+(deftest set-name-clears-the-editor-name-flag-test
+  (let [s0 {:ui {:dialogs {:cue-chain-editor {:editing-name? true}}}}
+        s1 (:state (cue-chain/handle {:event/type :cue-chain/set-name
+                                      :col 0 :row 0 :name "Intro"
+                                      :state s0}))]
+    (is (= "Intro" (get-in s1 [:chains :cue-chains [0 0] :name])))
+    (is (false? (get-in s1 [:ui :dialogs :cue-chain-editor :editing-name?])))))

@@ -48,8 +48,6 @@
    Parameters:
    - time-ms: Current time in milliseconds
    - bpm: Current BPM
-   - trigger-time: (hand-built contexts only) what time-ms counts from when
-     there are no accumulators; timing contexts from cue-timing don't have it
    - input-values: Map of input values from generic router (optional)
    - pulses: the presses tap reactions follow (pulses/view), on the render's
      timing contexts (optional)
@@ -64,16 +62,17 @@
    - accumulated-beats: Running total of beats since cue trigger (incremental)
    - accumulated-ms: Running total of ms since cue trigger (incremental)
    - phase-offset: Current smoothed phase correction offset
-   - effective-beats: accumulated-beats + phase-offset (use for looping modulators)"
-  [{:keys [time-ms bpm trigger-time input-values pulses
+   - effective-beats: accumulated-beats + phase-offset (use for looping modulators)
+   An accumulator not given is 0: a context made without timing is at beat 0."
+  [{:keys [time-ms bpm input-values pulses
            x y point-index point-count
            accumulated-beats accumulated-ms phase-offset]
     :or {input-values {}
          accumulated-beats 0.0 accumulated-ms 0.0 phase-offset 0.0}}]
   (u/->map&
-   time-ms bpm trigger-time input-values pulses x y point-index
+   time-ms bpm input-values pulses x y point-index
    point-count accumulated-beats accumulated-ms phase-offset
-   :effective-beats (+ (double (or accumulated-beats 0.0)) (double (or phase-offset 0.0)))))
+   :effective-beats (+ (double accumulated-beats) (double phase-offset))))
 
 (defn make-base-context
   "Create a base modulation context optimized for per-point iteration.
@@ -89,14 +88,15 @@
   - point-count: Total number of points in frame
   - pulses: the presses tap reactions follow (optional, as make-context)
   - timing-ctx: Optional map with accumulated-beats, accumulated-ms, phase-offset"
-  [{:keys [time-ms bpm point-count trigger-time input-values pulses
+  [{:keys [time-ms bpm point-count input-values pulses
            accumulated-beats accumulated-ms phase-offset]
-    :or {input-values {}}}]
-  (let [acc-beats (double (or accumulated-beats 0.0))
-        acc-ms (double (or accumulated-ms 0.0))
-        phase-off (double (or phase-offset 0.0))]
+    :or {input-values {}
+         accumulated-beats 0.0 accumulated-ms 0.0 phase-offset 0.0}}]
+  (let [acc-beats (double accumulated-beats)
+        acc-ms (double accumulated-ms)
+        phase-off (double phase-offset)]
     (u/->map&
-     time-ms bpm trigger-time input-values pulses point-count
+     time-ms bpm input-values pulses point-count
      :accumulated-beats acc-beats
      :accumulated-ms acc-ms
      :phase-offset phase-off
@@ -107,13 +107,7 @@
 
 (defn with-point-context
   "Efficiently update a base context with per-point data.
-  Uses assoc instead of creating a new map, much faster than make-context.
-  
-  Parameters:
-  - base-ctx: Context created by make-base-context
-  - x: Point x coordinate
-  - y: Point y coordinate
-  - point-index: Index of current point"
+  Uses assoc instead of creating a new map, much faster than make-context."
   [base-ctx x y point-index]
   (assoc base-ctx :x x :y y :point-index point-index))
 
@@ -124,7 +118,7 @@
   [config]
   (and (modulator-config? config)
        (reg/per-point? (:type config))
-       (get config :active? true)))
+       (reg/active-modulator? config)))
 
 (defn any-param-requires-per-point?
   "Check if any parameter in a params map requires per-point context.
@@ -152,14 +146,11 @@
    individually since each point has different spatial coordinates.
    
    Parameters:
-   - effect: Effect map with optional :keyframe-modulator key
-   
-   Returns: Boolean"
+   - effect: Effect map with optional :keyframe-modulator key"
   [effect]
   (when-let [km (:keyframe-modulator effect)]
     (when (:enabled? km)
-      (let [driver (get km :driver :time)]
-        (kf/spatial-driver? driver)))))
+      (kf/spatial-driver? (:driver km)))))
 
 (defn within
   "v kept inside [lo, hi], either nil for no bound on that side: a number
@@ -189,10 +180,17 @@
     (within v lo hi)
     v))
 
+(defn- with-defaults
+  [config]
+  (reduce-kv (fn [m k v] (if (nil? v) m (assoc m k v)))
+             (reg/get-defaults (:type config))
+             config))
+
 (defn evaluate-modulator
   "Evaluate a modulator config with the given context.
    Uses the modulator registry to look up the evaluator fn (hot path).
-   Merges in default values from registry for any missing config keys.
+   A key config lacks, or holds nil, gets its registry default
+   (reg/get-defaults).
    A config whose :restart-on names a source (not :own) is evaluated at
    the time since that source's newest press (pulses/rebase; a Decay
    counts as once-mode).
@@ -201,8 +199,7 @@
   [config context]
   (in-bounds
    (if-let [eval-fn (reg/get-evaluator (:type config))]
-     (let [defaults (reg/get-defaults (:type config))
-           full-config (merge defaults config)
+     (let [full-config (with-defaults config)
            source (:restart-on full-config)]
        (eval-fn full-config
                 (if (or (nil? source) (= :own source))
@@ -223,7 +220,7 @@
     (not (modulator-config? param))
     param
 
-    (get param :active? true)
+    (reg/active-modulator? param)
     (evaluate-modulator param context)
 
     :else
@@ -235,7 +232,6 @@
                  param))))
 
 (defn resolve-params
-  "Resolve all parameters in a params map."
   [params context]
   (update-vals params #(resolve-param % context)))
 
@@ -244,7 +240,7 @@
    
    This is the main entry point for modulator compilation. It:
    1. Looks up the compiler from the registry
-   2. Merges defaults with config
+   2. Gives config its registry defaults, as evaluate-modulator does
    3. Calls the compiler to produce an optimized function
    4. Keeps its values inside the range config was bound to (bounded): as
       within does, and with nothing boxed when the compiled fn is an
@@ -260,9 +256,7 @@
    Returns: (fn [^double x ^double y ^long idx] -> double) or nil"
   [config point-count]
   (when-let [compiler (reg/get-compiler (:type config))]
-    (let [defaults (reg/get-defaults (:type config))
-          full-config (merge defaults config)
-          f (compiler full-config point-count)]
+    (let [f (compiler (with-defaults config) point-count)]
       (if-let [[lo hi] (::bounds config)]
         (if (instance? IFn$DDLD f)
           (let [lo? (some? lo) hi? (some? hi)

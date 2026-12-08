@@ -478,6 +478,13 @@
                   {:op :add-effect :clip-id :a :effect-id :scale :effect-instance-id :n :index ##-Inf}
                   {:op :set-tc-fps :fps ##Inf}]]
         (is (identical? c (model/apply-op c op q)) (pr-str op))))
+    (testing "an op with no number where it needs one, or text: refused"
+      (doseq [op [{:op :set-tc-start}
+                  {:op :set-tc-start :seconds nil}
+                  {:op :nudge-alignment :ms nil}
+                  {:op :set-tc-fps :fps "25"}
+                  {:op :set-tc-fps}]]
+        (is (identical? c (model/apply-op c op q)) (pr-str op))))
     (testing "finite numbers still apply, and nil still clears"
       (is (= 128.0 (:timeline/tempo-bpm (model/apply-op c {:op :set-tempo :bpm 128.0} q))))
       (is (= 999.0 (:timeline/tempo-bpm (model/apply-op c {:op :set-tempo :bpm 5000} q))) "clamped, as before")
@@ -583,7 +590,11 @@
               leaves (model/leaf-track-ids (:tracks cue'))]
           (is (identical? cue' (model/normalize-timeline-cue cue')) (pr-str op))
           (doseq [c (:items cue')]
-            (is (contains? leaves (:track-id c)) (pr-str op c)))
+            (is (contains? leaves (:track-id c)) (pr-str op c))
+            (is (and (double? (:timeline/start c)) (Double/isFinite (:timeline/start c)) (>= (:timeline/start c) 0.0)
+                     (double? (:timeline/duration c)) (Double/isFinite (:timeline/duration c))
+                     (>= (:timeline/duration c) model/min-clip-length))
+                (str "every top-level item is timed, so its start and length are read bare: " (pr-str op c))))
           (let [by-track (model/takes-by-track (:tracks cue'))]
             (doseq [c (:items cue') :when (:take-id c)]
               (is (some #(= (:take-id c) (:id %)) (get by-track (:track-id c))) (pr-str op c))))
@@ -651,6 +662,12 @@
         (is (= [:fx0 :fx1] (mapv :id (:effects (model/find-track (:tracks f) :f)))))
         (is (model/track-group? (model/find-track (:tracks f) :f)))))
     (is (= "Add Effect" (model/op-label {:op :add-effect :index 1})))))
+
+(deftest anchor-ms-bad-value-test
+  (doseq [[stored read] [[120 120.0] [nil 0.0] [##NaN 0.0] [##-Inf 0.0] ["x" 0.0]]]
+    (is (= read (model/anchor-ms (cond-> {} (some? stored) (assoc :show/anchor-ms stored)))) (pr-str stored)))
+  (is (= 10.0 (:show/anchor-ms (model/apply-op {:editor-type :timeline :show/anchor-ms ##NaN} {:op :nudge-alignment :ms 10})))
+      "Nudge repairs a NaN anchor"))
 
 (deftest nudge-alignment-keeps-slot-test
   (let [cue {:editor-type :timeline :items [] :tracks []
@@ -831,12 +848,12 @@
 
 (deftest quantize-items-pass-test
   (let [item (fn [id type start len & kvs]
-               (apply assoc (cond-> {:id id :type type :track-id :t-hit :take-id :k1
-                                     :recorded {:session :rec-1 :pass 1}
-                                     :timeline/start start :timeline/duration len}
-                              (= :press type) (assoc :role :hit :press {:src :input})
-                              (= :group type) (assoc :items [] :recorded {:role :hit :voice :hit :session :rec-1 :pass 1}))
-                      (or (seq kvs) [:id id])))
+               (merge (cond-> {:id id :type type :track-id :t-hit :take-id :k1
+                               :recorded {:session :rec-1 :pass 1}
+                               :timeline/start start :timeline/duration len}
+                        (= :press type) (assoc :role :hit :press {:src :input})
+                        (= :group type) (assoc :items [] :recorded {:role :hit :voice :hit :session :rec-1 :pass 1}))
+                      (apply hash-map kvs)))
         lane [(item :p1 :press 3.92 0.30) (item :v1 :group 3.92 0.94)
               (item :p2 :press 15.90 0.20) (item :v2 :group 15.90 0.10)]
         copies (mapv #(-> % (dissoc :take-id) (assoc :id (keyword (str (name (:id %)) "c"))
@@ -1006,14 +1023,14 @@
 (defn- tcue [& items] {:editor-type :timeline :tracks take-tracks :items (vec items)})
 
 (defn- c [id s e & kvs]
-  (apply assoc {:id id :type :preset :preset-id :circle :track-id :t :target :zone/a
-                :timeline/start s :timeline/duration (- e s)}
-         (or (seq kvs) [:id id])))
+  (merge {:id id :type :preset :preset-id :circle :track-id :t :target :zone/a
+          :timeline/start s :timeline/duration (- e s)}
+         (apply hash-map kvs)))
 
 (defn- prs [id s e & kvs]
-  (apply assoc {:id id :type :press :role :hit :track-id :t :timeline/start s :timeline/duration (- e s)
-                :press {:src :input}}
-         (or (seq kvs) [:id id])))
+  (merge {:id id :type :press :role :hit :track-id :t :timeline/start s :timeline/duration (- e s)
+          :press {:src :input}}
+         (apply hash-map kvs)))
 
 (defn- win
   [item]

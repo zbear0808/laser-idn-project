@@ -8,7 +8,7 @@
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.library :as library]
@@ -21,13 +21,8 @@
   {:editor-type :timeline :timeline/chase :mtc
    :items [{:type :preset :preset-id :circle :timeline/start 0.0 :timeline/duration 4.0}]})
 
-(defn- starter []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)))
-
 (deftest playable-cells-skips-empty-and-chasing-test
-  (let [state (-> (starter)
+  (let [state (-> (vibe-starter/state)
                   (assoc-in [:chains :cue-chains [1 0]] {:items []})
                   (update-in [:chains :cue-chains] dissoc [2 0])
                   (assoc-in [:chains :cue-chains [3 0]] chasing))
@@ -38,7 +33,7 @@
     (is (= [] (library/playable-cells state vibe nil)))))
 
 (deftest current-vibe-falls-back-to-first-test
-  (let [state (starter)]
+  (let [state (vibe-starter/state)]
     (is (= :vibe-1 (library/current-id state)) "nothing current yet: the first of :order")
     (is (= :vibe-2 (library/current-id (assoc-in state [:vibe-runtime :current] :vibe-2))))
     (is (= :vibe-1 (library/current-id (assoc-in state [:vibe-runtime :current] :gone)))
@@ -58,7 +53,7 @@
                                           projector)))
 
 (deftest audience-cell-test
-  (let [state (assoc-in (starter) [:chains :cue-chains [0 1]] shape)
+  (let [state (assoc-in (vibe-starter/state) [:chains :cue-chains [0 1]] shape)
         cell? #(library/audience-cell? %1 [0 1])]
     (testing "destination :all, no item rerouted, no projector tagged"
       (is (false? (cell? (with-projector state :p3 {:zone-groups [:front] :exclude-from-all? true})))))
@@ -105,14 +100,14 @@
         "its groups and its own; not All, nor the automatic groups, which it is out of")))
 
 (deftest crowd-laser-in-all-makes-all-audience-test
-  (let [state (-> (starter)
+  (let [state (-> (vibe-starter/state)
                   (with-projector :aud {:host "10.0.0.1" :zone-groups [] :tags #{:crowd-scanning}})
                   (assoc-in [:chains :cue-chains [0 1]] shape))]
     (is (contains? (library/audience-groups state) :all) "with nothing ticked, it plays All (D-20)")
     (is (true? (library/audience-cell? state [0 1])) "so every cue on All is an audience cue")))
 
 (deftest excluded-crowd-laser-leaves-all-alone-test
-  (let [state (-> (starter)
+  (let [state (-> (vibe-starter/state)
                   (with-projector :aud {:host "10.0.0.1" :zone-groups [:crowd] :tags #{:crowd-scanning}
                                         :exclude-from-all? true})
                   (with-projector :main {:host "10.0.0.2" :zone-groups []})
@@ -125,7 +120,7 @@
         "one aimed at the scanner itself is")))
 
 (deftest crowd-laser-at-the-left-end-makes-left-audience-test
-  (let [state (-> (starter)
+  (let [state (-> (vibe-starter/state)
                   (with-projector :aud {:host "10.0.0.1" :zone-groups [] :tags #{:crowd-scanning}})
                   (with-projector :main {:host "10.0.0.2" :zone-groups []}))]
     (is (contains? (library/audience-groups state) :auto/left))
@@ -136,7 +131,7 @@
         (is (not (contains? (library/audience-groups moved) :auto/left)))))))
 
 (deftest audience-cells-never-play-unless-allowed-test
-  (let [state (-> (starter)
+  (let [state (-> (vibe-starter/state)
                   (assoc-in [:chains :cue-chains [1 0] :target] :crowd)
                   (assoc-in [:chains :cue-chains [3 0] :target] :crowd)
                   (assoc-in [:config :vibes :settings :hit-taps-tempo?] false))
@@ -155,7 +150,7 @@
 (defn- sweep-rig
   []
   (-> (reduce (fn [s [id n]] (with-projector s id {:host (str "10.0.0." n) :zone-groups []}))
-              (starter)
+              (vibe-starter/state)
               [[:p1 1] [:p2 2] [:p3 3] [:p4 4]])
       (with-projector :p5 {:host "10.0.0.5" :zone-groups [:crowd] :tags #{:crowd-scanning} :exclude-from-all? true})
       (assoc-in [:zone-maps :map/custom-1] {:name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {:zone/c :auto/center}})))
@@ -199,22 +194,22 @@
     (is (false? (cell? (on (sweep-rig) :zone/a))) "p5 out of All: no map sends A to it")))
 
 (deftest lint-names-a-zone-that-goes-nowhere-test
-  (let [s (on (starter) [0 0] :zone/c)
+  (let [s (on (vibe-starter/state) [0 0] :zone/c)
         text "Shapes: A1 draws into Zone C, which goes nowhere under Left / Right"]
     (testing "zones revisions ZV2 (Q-ZV3 A): a cue a vibe plays draws into a zone past the manual map's lanes"
       (is (some #(= {:level :warn :vibe :vibe-1 :text text} %) (library/lint s)))
       (is (some #(= "Shapes: A1 draws into Zones C and D, which go nowhere under Left / Right" (:text %))
-                (library/lint (on (starter) [0 0] [:zone/c :zone/d]))))
+                (library/lint (on (vibe-starter/state) [0 0] [:zone/c :zone/d]))))
       (is (some #(= "Shapes: A1 draws into Zone C, which goes nowhere under Odd / Even" (:text %))
                 (library/lint (assoc-in s [:zone-map :active] :map/odd-even)))
           "the map the show is on"))
     (testing "no row where it has somewhere to go"
       (is (not-any? #(re-find #"goes nowhere" (:text %)) (library/lint (assoc-in s [:zone-map :active] :map/unison)))
           "Unison sends C to All")
-      (is (not-any? #(re-find #"goes nowhere" (:text %)) (library/lint (on (starter) [0 0] :zone/b)))))
+      (is (not-any? #(re-find #"goes nowhere" (:text %)) (library/lint (on (vibe-starter/state) [0 0] :zone/b)))))
     (testing "zones revisions ZV4: under Each laser, the lanes are the rig's lasers"
       (let [each (-> (reduce (fn [s [id n]] (with-projector s id {:host (str "10.0.0." n)}))
-                             (starter)
+                             (vibe-starter/state)
                              [[:p1 1] [:p2 2] [:p3 3]])
                      (assoc-in [:zone-map :active] :map/each-laser))]
         (is (not-any? #(re-find #"nowhere" (:text %)) (library/lint (on each [0 0] [:zone/a :zone/b])))
@@ -234,7 +229,7 @@
                     (:text %))
                 (library/lint (assoc-in s [:zones :labels :zone/b] "Fans"))))
       (is (some #(= "Shapes: A1 draws into Zone Drops, which goes nowhere under Left / Right" (:text %))
-                (library/lint (-> (on (starter) [0 0] :zone/c) (assoc-in [:zones :labels :zone/c] "Drops"))))))))
+                (library/lint (-> (on (vibe-starter/state) [0 0] :zone/c) (assoc-in [:zones :labels :zone/c] "Drops"))))))))
 
 (defn- pattern-fx
   [style zones & {:as more}]
@@ -306,7 +301,7 @@
 (defn- vibes [state] (get-in state [:config :vibes]))
 
 (deftest add-vibe-makes-a-unique-id-test
-  (let [v0 (vibes (starter))
+  (let [v0 (vibes (vibe-starter/state))
         v1 (library/add-vibe v0)]
     (is (= [:vibe-1 :vibe-2 :vibe-3] (:order v1)) "last in the order")
     (is (= 4 (:next-id v1)))
@@ -322,13 +317,13 @@
       (is (= [:vibe-1] (:order (library/add-vibe (dissoc library/empty-library :next-id))))))))
 
 (deftest ids-come-from-next-id-test
-  (let [v (-> (vibes (starter)) library/add-vibe (library/remove-vibe :vibe-3) library/add-vibe)]
+  (let [v (-> (vibes (vibe-starter/state)) library/add-vibe (library/remove-vibe :vibe-3) library/add-vibe)]
     (is (= [:vibe-1 :vibe-2 :vibe-4] (:order v)) "deleting the newest vibe and adding one: a new id")
     (is (nil? (get-in v [:library :vibe-3])))
     (is (= 5 (:next-id v)))))
 
 (deftest remove-vibe-drops-it-from-order-test
-  (let [v0 (vibes (starter))
+  (let [v0 (vibes (vibe-starter/state))
         v1 (library/remove-vibe v0 :vibe-1)]
     (is (= [:vibe-2] (:order v1)))
     (is (= #{:vibe-2} (set (keys (:library v1)))))
@@ -338,14 +333,14 @@
         "an id in :order whose vibe is gone goes too")))
 
 (deftest duplicate-vibe-test
-  (let [v0 (library/add-vibe (vibes (starter)))
+  (let [v0 (library/add-vibe (vibes (vibe-starter/state)))
         v1 (library/duplicate-vibe v0 :vibe-1)]
     (is (= [:vibe-1 :vibe-4 :vibe-2 :vibe-3] (:order v1)) "right after the original")
     (is (= (assoc (get-in v0 [:library :vibe-1]) :id :vibe-4 :name "Shapes copy") (get-in v1 [:library :vibe-4])))
     (is (= v0 (library/duplicate-vibe v0 :gone)))))
 
 (deftest reorder-test
-  (let [v0 (library/add-vibe (vibes (starter)))
+  (let [v0 (library/add-vibe (vibes (vibe-starter/state)))
         order #(:order (library/move-vibe v0 %1 %2))]
     (is (= [:vibe-2 :vibe-1 :vibe-3] (order :vibe-1 1)))
     (is (= [:vibe-3 :vibe-1 :vibe-2] (order :vibe-3 0)))
@@ -355,7 +350,7 @@
     (is (= (:order v0) (order :vibe-1 nil)))))
 
 (deftest toggle-cell-test
-  (let [v0 (library/add-vibe (vibes (starter)))
+  (let [v0 (library/add-vibe (vibes (vibe-starter/state)))
         in (fn [v slot] (library/slot-cells (get-in v [:library :vibe-3]) slot))
         clicks (fn [slot & cells] (reduce #(library/toggle-cell %1 :vibe-3 slot %2) v0 cells))]
     (doseq [slot [:hit :accent]]
@@ -386,7 +381,7 @@
       (is (= v0 (library/toggle-cell v0 :vibe-3 :hit nil))))))
 
 (deftest set-single-replaces-test
-  (let [v0 (vibes (starter))]
+  (let [v0 (vibes (vibe-starter/state))]
     (is (= [1 1] (get-in (library/set-single v0 :vibe-1 :flash-cue [1 1]) [:library :vibe-1 :flash :cue])))
     (is (= [1 1] (get-in (library/set-single v0 :vibe-1 :bed [1 1]) [:library :vibe-1 :bed])))
     (is (nil? (get-in (library/set-single v0 :vibe-1 :flash-cue nil) [:library :vibe-1 :flash :cue])) "nil clears it")
@@ -394,7 +389,7 @@
     (is (= v0 (library/set-single v0 :gone :bed [1 1])))))
 
 (deftest editing-a-vibe-takes-only-good-values-test
-  (let [v0 (vibes (starter))
+  (let [v0 (vibes (vibe-starter/state))
         vibe-1 #(get-in % [:library :vibe-1])]
     (is (= "Groove" (:name (vibe-1 (library/rename-vibe v0 :vibe-1 "  Groove ")))) "trimmed")
     (is (= v0 (library/rename-vibe v0 :vibe-1 "   ")) "a blank name changes nothing")
@@ -419,7 +414,7 @@
         chains (merge (into {} (for [col (range 8)] [[col 0] cue]))
                       (into {} (for [col (range 3)] [[col 1] cue]))
                       {[5 2] {:items []}})
-        v0 (vibes (starter))
+        v0 (vibes (vibe-starter/state))
         v1 (library/make-from-rows v0 chains [8 4])]
     (is (= [:vibe-1 :vibe-2 :vibe-3 :vibe-4] (:order v1)))
     (is (= 5 (:next-id v1)))
@@ -449,7 +444,7 @@
                                   library/roles))))
 
 (deftest lint-test
-  (let [s0 (learned-all (starter))
+  (let [s0 (learned-all (vibe-starter/state))
         with-vibe (fn [state id m] (update-in state [:config :vibes :library id] merge m))]
     (is (= [] (library/lint s0)) "the starter show with its five controls: nothing to fix")
     (testing "error: HIT has no playable cell, and no tap reaction"
@@ -481,16 +476,16 @@
     (testing "warn: two vibes with the same name"
       (is (has-row? (with-vibe s0 :vibe-2 {:name "Shapes"}) :warn "Two vibes are called Shapes")))
     (testing "info: fewer than five controls learned"
-      (is (= [[:info "0 of 5 controls learned"]] (lint-texts (starter))))
+      (is (= [[:info "0 of 5 controls learned"]] (lint-texts (vibe-starter/state))))
       (is (has-row? (update-in s0 [:config :input :trigger-map] dissoc {:source :midi :channel 0 :note 36})
                     :info "4 of 5 controls learned")))
     (testing "worst first, and each row says which vibe"
-      (let [rows (library/lint (-> (starter) (with-vibe :vibe-2 {:hit {:cells []}}) (with-vibe :vibe-1 {:hit {:cells [[0 0]]}})))]
+      (let [rows (library/lint (-> (vibe-starter/state) (with-vibe :vibe-2 {:hit {:cells []}}) (with-vibe :vibe-1 {:hit {:cells [[0 0]]}})))]
         (is (= [:error :warn :info] (mapv :level rows)))
         (is (= [:vibe-2 :vibe-1 nil] (mapv :vibe rows)))))))
 
 (deftest lint-names-the-automatic-group-and-its-scanner-test
-  (let [state (-> (learned-all (starter))
+  (let [state (-> (learned-all (vibe-starter/state))
                   (assoc-in [:projectors :aud] {:name "Aud" :host "10.0.0.1" :zone-groups [] :tags #{:crowd-scanning}})
                   (assoc-in [:projectors :main] {:name "Main" :host "10.0.0.2" :zone-groups []})
                   (assoc-in [:chains :cue-chains [1 0] :target] :auto/left))]
@@ -515,7 +510,7 @@
              #(into {} (remove (fn [[_ action]] (some (partial library/binds-role? action) roles))) %)))
 
 (deftest lint-effects-only-role-is-info-test
-  (let [s0 (learned-all (starter))
+  (let [s0 (learned-all (vibe-starter/state))
         with-vibe (fn [state id m] (update-in state [:config :vibes :library id] merge m))
         no-hits (with-vibe s0 :vibe-1 {:hit {:cells []}})
         does-nothing [:error "Shapes: HIT does nothing (no cues, no tap reactions)"]]
@@ -546,7 +541,7 @@
     (is (= [] (rows-about (react s0 :vibe-1 :punch-size :flip :swell) :vibe-1)) "roles that play cues: no row")))
 
 (deftest lint-reaction-on-an-unbound-role-test
-  (let [s0 (learned-all (starter))
+  (let [s0 (learned-all (vibe-starter/state))
         warns (fn [state] (into [] (comp (filter #(= :warn (:level %))) (map (juxt :vibe :text))) (library/lint state)))]
     (is (= [[:vibe-1 "Shapes · Scatter listens to ACCENT, which has no key yet"]]
            (warns (-> s0 (unbind :accent) (react :vibe-1 :scatter)))))
@@ -567,14 +562,14 @@
       (is (= [] (warns (-> (unbind s0 :accent)
                            (assoc-in [:chains :effect-chains [7 3]] (assoc (reactions/reaction-cell :scatter nil) :active? true)))))))
     (testing "while no key is bound at all, the controls' row says so, not one row a reaction"
-      (let [s (react (starter) :vibe-1 :scatter :punch-size)]
+      (let [s (react (vibe-starter/state) :vibe-1 :scatter :punch-size)]
         (is (= [] (warns s)))
         (is (has-row? s :info "0 of 5 controls learned"))))))
 
 (defn- four-lasers
   []
   (learned-all (reduce (fn [s [id n]] (with-projector s id {:host (str "10.0.0." n) :zone-groups []}))
-                       (starter)
+                       (vibe-starter/state)
                        [[:p1 1] [:p2 2] [:p3 3] [:p4 4]])))
 
 (defn- with-fx

@@ -19,21 +19,17 @@
    (< (Math/abs (- a b)) tolerance)))
 
 (defn make-test-context
-  "Create a test modulation context."
+  "A modulation context time-ms into its cue at bpm (mod/make-context)."
   [time-ms bpm]
-  {:time-ms time-ms :bpm bpm :midi-state {} :osc-state {}})
+  (mod/make-context {:time-ms time-ms :bpm bpm
+                     :accumulated-beats (/ (* (double time-ms) (double bpm)) 60000.0)
+                     :accumulated-ms (double time-ms)}))
 
 (defn make-point-context
-  "Create a test context with per-point data."
+  "make-test-context at a point."
   [time-ms bpm x y point-index point-count]
-  {:time-ms time-ms
-   :bpm bpm
-   :x x
-   :y y
-   :point-index point-index
-   :point-count point-count
-   :midi-state {}
-   :osc-state {}})
+  (assoc (make-test-context time-ms bpm)
+         :x x :y y :point-index point-index :point-count point-count))
 
 (deftest resolve-param-static-test
   (testing "Static values pass through unchanged"
@@ -137,9 +133,7 @@
       (doseq [bpm [60 120 140]]
         (is (approx= 0.5 (at bpm {:accumulated-ms 250.0
                                   :effective-beats (* 0.25 (/ bpm 60.0))}) 1e-9)
-            (str "accumulated-ms at bpm " bpm))
-        (is (approx= 0.5 (at bpm {:time-ms 250}) 1e-9)
-            (str "time-ms fallback at bpm " bpm)))
+            (str "accumulated-ms at bpm " bpm)))
       (is (= (at 60 {:accumulated-ms 400.0 :effective-beats 0.4})
              (at 120 {:accumulated-ms 400.0 :effective-beats 0.8})))))
   (testing "loop-mode :beats still follows BPM"
@@ -149,18 +143,10 @@
                         0.1))))))
 
 (deftest ui-modulator-list-test
-  (let [ids (set (map :id (reg/all-ui-modulators)))]
-    (testing "internal modulators are hidden from the dropdown"
-      (is (not (contains? ids :unified-keyframe-param)))
-      (is (not-any? #(= :internal (:category %)) (reg/all-ui-modulators))))
-    (testing "user-facing modulators, including MIDI/OSC, are listed"
-      (is (every? ids [:sine :triangle :sawtooth :square :random :decay
-                       :pos-x :pos-y :radial :point-index :angle :midi :osc])))
-    (testing "and the three that follow a press, under :pulse"
-      (is (every? ids [:envelope :step :energy]))
-      (is (= #{:pulse} (set (map #(:category (reg/get-modulator %)) [:envelope :step :energy])))))
-    (testing "internal modulator is still registered for keyframe evaluation"
-      (is (reg/valid-modulator-type? :unified-keyframe-param)))))
+  (testing "the three that follow a press, under :pulse"
+    (is (= #{:pulse} (set (map #(:category (reg/get-modulator %)) [:envelope :step :energy])))))
+  (testing "internal modulator is still registered for keyframe evaluation"
+    (is (reg/valid-modulator-type? :unified-keyframe-param))))
 
 (deftest decay-modulator-test
   (let [base {:type :decay :min 0.0 :max 1.0 :duration 2.0 :time-unit :beats}
@@ -183,10 +169,7 @@
         (is (approx= 0.75 (at config {:accumulated-ms 500.0 :accumulated-beats 99.0}) 1e-9))
         (is (approx= 0.75 (at config {:accumulated-ms 500.0 :bpm 60.0}) 1e-9))))
     (testing "default curve from the registry (:exp) is applied when unset"
-      (is (< (at base {:accumulated-beats 1.0}) 0.5)))
-    (testing "falls back to time-ms - trigger-time without accumulators"
-      (let [config (assoc base :decay-curve :linear)]
-        (is (approx= 0.5 (at config {:time-ms 10500 :trigger-time 10000}) 1e-9))))))
+      (is (< (at base {:accumulated-beats 1.0}) 0.5)))))
 
 (deftest random-mod-range-test
   (testing "Random modulator stays within bounds"
@@ -328,13 +311,9 @@
       (is (= 0.0 (mod/resolve-param {:type :point-index :min 0.0 :max 100.0} context))))))
 
 (defn make-once-mode-context
-  "Create a test context with trigger-time for once-mode testing."
+  "make-test-context for a cue started at trigger-time."
   [time-ms bpm trigger-time]
-  {:time-ms time-ms
-   :bpm bpm
-   :trigger-time trigger-time
-   :midi-state {}
-   :osc-state {}})
+  (make-test-context (- time-ms trigger-time) bpm))
 
 (deftest sine-once-mode-test
   (testing "Sine modulator in once mode holds at max after one period"
@@ -854,20 +833,20 @@
       (is (approx= 8.0 (mod/resolve-param osc-config ctx))))))
 
 (deftest param-resolver-fn-test
-  (testing "effects/resolve-param-fn and effects/make-param-resolver return constant fn for static & global modulators"
-    (let [resolver (effects/resolve-param-fn :amount {:amount 5.0} 0 120 {})]
+  (testing "effects/make-param-resolver returns a constant fn for static & global modulators"
+    (let [resolver (effects/make-param-resolver :amount {:amount 5.0} 0 120 {})]
       (is (= 5.0 (resolver 0.0 0.0 0)))
       (is (= 5.0 (resolver 1.0 1.0 99))))
 
     (let [params {:amount {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0}}
           ctx {:timing-ctx {:input-values {[:midi 0 1] 0.5}}}
-          resolver (effects/resolve-param-fn :amount params 0 120 ctx)]
+          resolver (effects/make-param-resolver :amount params 0 120 ctx)]
       (is (approx= 30.0 (resolver 0.1 0.2 0)))
       (is (approx= 30.0 (resolver 0.9 0.9 99))))
 
     (let [params {:amount {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0 :active? false :value 15.0}}
           ctx {:timing-ctx {:input-values {[:midi 0 1] 1.0}}}
-          resolver (effects/resolve-param-fn :amount params 0 120 ctx)]
+          resolver (effects/make-param-resolver :amount params 0 120 ctx)]
       (is (= 15.0 (resolver 0.0 0.0 0)))
       (is (= 15.0 (resolver 1.0 1.0 10))))))
 
@@ -877,7 +856,7 @@
                                   :since-release beats :recent [beats]}))
 
 (def ^:private cue-ctx
-  (cue-timing/get-cue-timing-context {:accumulated-beats 9.0 :accumulated-ms 4500.0} 120.0))
+  (cue-timing/get-cue-timing-context {:accumulated-beats 9.0 :accumulated-ms 4500.0 :phase-offset 0.0} 120.0))
 
 (defn- at [cfg ctx] (mod/resolve-param cfg (mod/make-context ctx)))
 
@@ -907,7 +886,9 @@
       (is (approx= 0.0 (at swing (with-press cue-ctx :hit 1.0)) 1e-9) "a beat after it: at rest again"))
     (testing "probe v15 turned around: a Decay on an effects-grid cell fires on each HIT"
       (let [decay {:type :decay :min 1.0 :max 1.5 :duration 1.0 :time-unit :beats :decay-curve :exp}
-            grid (cue-timing/get-global-timing-context {:accumulated-beats 8.0 :accumulated-ms 4000.0} 120.0)
+            grid (cue-timing/get-global-timing-context (assoc (cue-timing/reset-global-clock {}) :accumulated-beats 8.0
+                                                         :accumulated-ms 4000.0 :effective-beats 8.0)
+                                                  120.0)
             on-hit (assoc decay :restart-on :hit)]
         (is (approx= 1.0 (at decay grid) 1e-9) "8 beats into the clock: done, for ever")
         (is (approx= 1.0 (at on-hit grid) 1e-9) "no HIT yet: at rest")
@@ -926,7 +907,7 @@
 
 (deftest restart-on-random-gives-a-new-value-per-press-test
   (let [cfg {:type :random :min 0.0 :max 1.0 :period 1.0 :time-unit :beats :loop-mode :once :once-periods 1.0}
-        restarted (cue-timing/get-cue-timing-context {:accumulated-beats 0.0 :accumulated-ms 0.0} 120.0)]
+        restarted (cue-timing/get-cue-timing-context {:accumulated-beats 0.0 :accumulated-ms 0.0 :phase-offset 0.0} 120.0)]
     (testing "probe v16: today every restart of a once-mode random lands on the same value"
       (is (= 1 (count (set (repeatedly 5 #(at cfg restarted)))))))
     (testing "with Restart on, a different value after each press"
@@ -968,12 +949,22 @@
     (is (= 1.0 (at {:type :macro :slot :slider-1 :min 0.0 :max 1.0 :default 1.0} {:input-values {}})) "unseen: full")
     (is (= 1.0 (at {:type :macro :slot :slider-2 :min 0.5 :max 1.5 :default 0.5} {:input-values {}})) "neutral until moved")
     (is (= 0.0 (at {:type :macro :slot :slider-2 :min 0.0 :max 1.0} {:input-values {}})) "no :default: 0.0")
-    (is (= 1.0 (at {:type :macro :slot :slider-1 :min 0.0 :max 1.0 :default 1.0} {})) "no input values at all")
-    (is (= 0.0 ((get mod-eval/modulator-evaluators :macro) {:slot :slider-2 :min 0.0 :max 1.0} {}))
-        "the evaluator alone, without the registry's defaults")))
+    (is (= 1.0 (at {:type :macro :slot :slider-1 :min 0.0 :max 1.0 :default 1.0} {})) "no input values at all")))
+
+(deftest saved-nil-param-plays-as-the-registry-default-test
+  (testing "M1: a saved :cc nil is the editor's CC 1, not CC 0"
+    (is (approx= 0.8 (at {:type :midi :channel 1 :cc nil :min 0.0 :max 1.0}
+                         {:input-values {[:midi 0 1] 0.8 [:midi 0 0] 0.2}})
+                 1e-9)))
+  (testing "any nil param reads its registry default, as a missing one does"
+    (doseq [[cfg why] [[{:type :sine :min nil :max 1.0 :period nil} "sine"]
+                       [{:type :decay :min 0.0 :max 1.0 :duration nil :decay-curve nil} "decay"]
+                       [{:type :envelope :source nil :min 0.0 :max 1.0 :release nil} "envelope"]
+                       [{:type :macro :slot :slider-1 :min 0.0 :max 1.0 :default nil} "macro"]
+                       [{:type :pos-x :min nil :max 2.0} "pos-x"]]]
+      (is (= (at (into {} (remove (comp nil? val)) cfg) cue-ctx) (at cfg cue-ctx)) why))))
 
 (deftest macro-is-registered-and-listed-test
-  (is (some #{:macro} (map :id (reg/all-ui-modulators))) "a choice on every modulatable parameter")
   (let [{:keys [name category per-point? retrigger?]} (reg/get-modulator :macro)
         params (into {} (map (juxt :key identity)) (reg/get-params :macro))]
     (is (= ["Fader" :external false false] [name category per-point? retrigger?]))

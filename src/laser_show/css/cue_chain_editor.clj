@@ -16,9 +16,9 @@
 (def cue-chain-editor
   "Cue chain editor styles."
   (css/register ::cue-chain-editor
-    (let [{:keys [bg-primary bg-surface bg-elevated bg-interactive bg-hover bg-active
+    (let [{:keys [bg-primary bg-elevated bg-interactive bg-hover bg-active
                   text-primary text-muted text-secondary
-                  selection-bg border-subtle accent-success accent-danger]} theme/semantic-colors
+                  selection-bg border-subtle accent-danger]} theme/semantic-colors
           {:keys [blue]} theme/base-colors
           {:keys [drop-target-bg drop-target-border accent-danger-hover]} theme/computed-colors]
       

@@ -24,6 +24,7 @@
    [laser-show.state.history :as history]
    [laser-show.state.persistent :as persistent]
    [laser-show.state.rig-store :as rig-store]
+   [laser-show.test-support.files :as test-files]
    [laser-show.test-support.strict-events :as strict])
   (:import [java.io File]
            [java.util.concurrent CountDownLatch TimeUnit]))
@@ -402,7 +403,7 @@
         (is (zero? @exits) "and the Exit after it didn't run")))))
 
 (deftest a-retired-app-s-try-again-never-quits-the-next-app-test
-  (let [dir (.toFile (java.nio.file.Files/createTempDirectory "core-rig-then" (make-array java.nio.file.attribute.FileAttribute 0)))
+  (let [dir (test-files/temp-dir! "core-rig-then")
         path (str (io/file dir "rig.edn"))
         exits (atom 0)
         entered (promise)
@@ -430,7 +431,7 @@
         (finally
           (deliver gate true)
           (rig-store/flush! 2000)
-          (doseq [^File f (reverse (file-seq dir))] (.delete f)))))))
+          (test-files/delete-tree! dir))))))
 
 (deftest a-retired-app-s-queued-exit-never-quits-the-next-app-test
   (let [exits (atom 0)
@@ -738,11 +739,6 @@
                         (str/includes? (str (:message %)) ":ui/update-dialog-data"))
                   (log-test/the-log)))))))
 
-(defn- with-temp-dir
-  [f]
-  (let [dir (jar/temp-dir! "laser-show-core-test")]
-    (try (f dir) (finally (jar/delete-tree! dir)))))
-
 (defn- install-through-the-pipeline
   [src addons-dir]
   (state/swap-state! assoc-in [:backend :output :dir] (.getAbsolutePath ^File addons-dir))
@@ -755,7 +751,7 @@
       event)))
 
 (deftest install-effect-dispatches-installed-test
-  (with-temp-dir
+  (test-files/with-temp-dir "laser-show-core-test"
     (fn [dir]
       (let [{:keys [file]} (jar/build! (io/file dir "downloads") "sample")
             addons-dir (io/file dir "Zoë Smith" "addons")
@@ -779,7 +775,7 @@
                  (get-in (state/get-raw-state) [:ui :notice :text]))))))))
 
 (deftest install-effect-dispatches-failed-for-a-bad-jar-test
-  (with-temp-dir
+  (test-files/with-temp-dir "laser-show-core-test"
     (fn [dir]
       (let [{:keys [file]} (jar/build! (io/file dir "downloads") "api2")
             addons-dir (io/file dir "addons")
@@ -817,7 +813,7 @@
         (events/set-folder-opener! nil)))))
 
 (deftest open-folder-falls-back-to-xdg-open-test
-  (with-temp-dir
+  (test-files/with-temp-dir "laser-show-core-test"
     (fn [dir]
       (let [path (.getAbsolutePath (io/file dir "LaserShowProjects" "addons"))]
         (testing "Desktop can open it: only that"
@@ -834,7 +830,7 @@
           (is (= [[:desktop path]] (:calls (open-folder path {:desktop false :xdg-open true :os :macos})))))))))
 
 (deftest open-folder-falls-back-to-a-notice-test
-  (with-temp-dir
+  (test-files/with-temp-dir "laser-show-core-test"
     (fn [dir]
       (let [path (.getAbsolutePath (io/file dir "Zoë Smith" "addons"))
             notice (str "Couldn't open the add-ons folder. It is at " path)]
@@ -860,7 +856,7 @@
    {:name "en1" :up? true :loopback? false :broadcasts ["10.0.0.255"]}])
 
 (def ^:private idn-raw
-  {:address "10.0.0.5" :host-name "" :unit-id "0A 1B" :port nil :status {:ok true}
+  {:address "10.0.0.5" :host-name "" :unit-id "0A 1B" :port 7255 :status {:ok true}
    :protocol-version {:major 1 :minor 0} :services [{:service-id 1 :name "Out 1"}] :relays nil :extra 1})
 
 (def ^:private idn-found
@@ -882,7 +878,8 @@
 
 (defn- scan!
   [{:keys [idn drivers timeout-ms interfaces broadcast-address scan-id]
-    :or {idn (fn [& _] []) interfaces (constantly fake-interfaces) broadcast-address "255.255.255.255"}}]
+    :or {idn (fn [& _] []) interfaces (constantly fake-interfaces)
+         broadcast-address (get-in (domains/build-initial-state) [:projector-ui :broadcast-address])}}]
   (assert (not-any? :discover (driver/registered)) "no real :discover is registered")
   (let [got (promise)]
     (with-redefs [hello/discover-devices-with-services idn
@@ -984,7 +981,7 @@
       (is (= ["Acme Nova: no nova in java.library.path"]
              (:warnings (scan! {:drivers [(discoverer :acme/nova "Acme Nova"
                                                       (fn [_] (throw (UnsatisfiedLinkError. "no nova in java.library.path"))))]}))))
-      (is (= ["Acme Nova: java.lang.IllegalStateException"]
+      (is (= ["Acme Nova: IllegalStateException"]
              (:warnings (scan! {:drivers [(discoverer :acme/nova "Acme Nova" (fn [_] (throw (IllegalStateException.))))]}))))
       (is (= ["Acme Nova: :discover returned something other than a list of devices"]
              (:warnings (scan! {:drivers [(discoverer :acme/nova "Acme Nova" (fn [_] nova-device))]}))))

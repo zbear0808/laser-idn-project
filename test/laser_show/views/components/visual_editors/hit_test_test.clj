@@ -22,7 +22,7 @@
     (is (nil? (hit 180.0 20.0 [{:id :a :x 0.0 :y 0.0}])))))
 
 (deftest keyframe-hit-test
-  (let [hit #(#'keyframe-timeline/find-closest-keyframe %1 %2 %3 300.0 60 15)]
+  (let [hit #(#'keyframe-timeline/find-closest-keyframe %1 %2 %3 300.0 15)]
     (is (= 1 (hit 151.0 34.0 [{:position 0.0} {:position 0.5}])))
     (is (= 0 (hit 151.0 34.0 [{:position 0.5} {:position 0.5}])) "the first of equals")
     (is (nil? (hit 151.0 80.0 [{:position 0.5}])) "too far below the bar")

@@ -8,6 +8,7 @@
   (:require [clojure.edn]
             [clojure.walk]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.output.jar-builder :as jar]
             [laser-show.routing.legacy-shows-test :as legacy]
             [laser-show.state.core :as state]
@@ -17,6 +18,7 @@
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.serialization :as ser]
+            [laser-show.test-support.files :as test-files]
             [laser-show.test-support.starter :as starter]
             [laser-show.timeline.model :as model]
             [laser-show.vibes.engine :as engine]
@@ -539,7 +541,7 @@
     (let [files (-> (persistent/project-files (domains/build-initial-state))
                     (assoc-in ["project-metadata.edn" :config :input] {:trigger-map {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}}}))
           loaded (persistent/apply-loaded-project (persistent/new-project-state (domains/build-initial-state)) files "old.zip")]
-      (is (nil? (get-in loaded [:config :input :macro-map])) "[:config] merges shallowly: readers take nil as {}")
+      (is (= {} (get-in loaded [:config :input :macro-map])) "[:config]'s maps merge over their defaults: the default's empty map")
       (is (= 1 (count (get-in loaded [:config :input :trigger-map]))))
       (is (= {} (get-in loaded [:chains :effect-chains])) "its effects grid as it was: empty")
       (is (false? (get-in loaded [:project :dirty?]))))))
@@ -713,7 +715,7 @@
                   (assoc :rig {:order [:projector-acme-nova-NV-00123-0] :middle :split :split-width 0.75}))]
     (is (nil? (get-in state [:backend :output :drivers :acme/nova])) "not installed")
     (testing "through rig.edn: written, read and applied as it was"
-      (let [dir (.toFile (java.nio.file.Files/createTempDirectory "unknown-driver" (make-array java.nio.file.attribute.FileAttribute 0)))
+      (let [dir (test-files/temp-dir! "unknown-driver")
             path (str (io/file dir "rig.edn"))]
         (try
           (rig-store/write! path (rig-file/rig-document state))
@@ -722,7 +724,7 @@
             (is (= :ok status))
             (is (= nova-laser (get-in applied [:projectors :projector-acme-nova-NV-00123-0]))))
           (finally
-            (doseq [^java.io.File f (reverse (file-seq dir))] (.delete f))))))
+            (test-files/delete-tree! dir)))))
     (testing "through the show's zip: its copy of the rig, and set up on an empty rig from it"
       (save! state test-project-file)
       (let [hardware (get (ser/load-from-zip test-project-file) "hardware.edn")
@@ -819,9 +821,10 @@
    :cell [{:id #uuid "00000000-0000-0000-0000-0000000000b2" :type :group :enabled? false
            :items [{:id #uuid "00000000-0000-0000-0000-0000000000b3" :effect-id :zone-pattern :enabled? true
                     :params {:from pin}
-                    :keyframe-modulator {:enabled? false
-                                         :keyframes [{:position 0.0 :params {:zones [pin]}}
-                                                     {:position 1.0 :params {:steps [[pin] []]}}]}}]}]})
+                    :keyframe-modulator (assoc kf/default-config
+                                               :enabled? false
+                                               :keyframes [{:position 0.0 :params {:zones [pin]}}
+                                                           {:position 1.0 :params {:steps [[pin] []]}}])}]}]})
 
 (defn- with-pinned-patterns [state pin]
   (let [{:keys [cue cell]} (pinned-patterns pin)]
@@ -958,7 +961,7 @@
       (is (thrown? ExceptionInfo (persistent/apply-loaded-project (test-state) {"project-metadata.edn" {}} "x.zip"))))))
 
 (deftest checked-open-accepts-old-and-empty-shows-test
-  (let [^File dir (jar/temp-dir! "checked-open")
+  (let [^File dir (test-files/temp-dir! "checked-open")
         zip-of! (fn [file-name files]
                   (let [path (str (io/file dir file-name))]
                     (is (ser/save-to-zip! path files) "written as an older build wrote it")
@@ -1000,10 +1003,10 @@
           (is (= path (get-in opened [:project :current-file])))
           (is (false? (get-in opened [:project :dirty?])))))
       (finally
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest rejected-save-preserves-existing-archive-test
-  (let [^File dir (jar/temp-dir! "rejected-save")
+  (let [^File dir (test-files/temp-dir! "rejected-save")
         path (str (io/file dir "A.zip"))
         good (persistent/project-files (test-state))
         newer (persistent/project-files (assoc-in (test-state) [:timing :bpm] 99.0))]
@@ -1060,7 +1063,7 @@
           (is (= newer (persistent/read-project path)))
           (is (= #{"A.zip"} (names-in dir)))))
       (finally
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest default-show-reads-from-the-classpath-test
   (is (= "file" (.getProtocol ^java.net.URL (io/resource (str persistent/default-show-resource "content.edn"))))
@@ -1070,7 +1073,7 @@
     (is (= show @persistent/default-show))))
 
 (deftest default-show-reads-from-a-jar-test
-  (let [dir (jar/temp-dir! "default-show-jar")]
+  (let [dir (test-files/temp-dir! "default-show-jar")]
     (try
       (let [members (for [m (keys @persistent/default-show)
                           :let [entry (str persistent/default-show-resource m)]]
@@ -1082,7 +1085,7 @@
             (is (= @persistent/default-show
                    (persistent/read-default-show #(.getResource loader ^String %)))
                 "the jar's show is the checkout's"))))
-      (finally (jar/delete-tree! dir)))))
+      (finally (test-files/delete-tree! dir)))))
 
 (deftest default-show-round-trips-test
   (is (= @persistent/default-show

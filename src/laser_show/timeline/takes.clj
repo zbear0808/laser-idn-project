@@ -35,16 +35,28 @@
 (def ^:private origin-tolerance
   1e-9)
 
-(defn- start-of ^double [item]
-  (double (or (:timeline/start item) 0.0)))
+(defn start-of
+  "An item's start in beats. Every top-level item of a show has one
+   (model/normalize-timeline-cue)."
+  ^double [item]
+  (double (:timeline/start item)))
 
-(defn- end-of ^double [item]
-  (+ (start-of item) (double (or (:timeline/duration item) 0.0))))
+(defn end-of
+  "An item's end in beats: start + :timeline/duration, for an item or span
+   that has both (model/clip-end is nil for one that hasn't)."
+  ^double [item]
+  (+ (start-of item) (double (:timeline/duration item))))
+
+(defn clip-offset
+  "How far into its own content an item starts, in beats: its
+   :timeline/offset, 0 without one (with-offset drops a 0)."
+  ^double [item]
+  (double (or (:timeline/offset item) 0.0)))
 
 (defn origin
   "Where an item's own beat 0 falls: start − offset."
   ^double [item]
-  (- (start-of item) (double (or (:timeline/offset item) 0.0))))
+  (- (start-of item) (clip-offset item)))
 
 (defn same-origin?
   "Do two items' own beat 0 fall at the same beat, within 1e-9?"

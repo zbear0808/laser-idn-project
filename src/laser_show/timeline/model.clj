@@ -38,7 +38,8 @@
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.quantize :as quantize]
-            [laser-show.timeline.takes :as takes]))
+            [laser-show.timeline.takes :as takes]
+            [laser-show.timeline.timecode :as tc]))
 
 (def track-palette
   "Track colours, assigned round-robin to new tracks (clip colour = track colour)."
@@ -84,9 +85,8 @@
 (defn track-group?
   "Returns true if the track is a group/folder."
   [track]
-  (boolean
-   (or (= (:type track) :group)
-       (contains? track :items))))
+  (or (= (:type track) :group)
+      (contains? track :items)))
 
 (defn leaf-track?
   "Returns true if the track is a leaf track (not a group)."
@@ -181,6 +181,8 @@
 
 (def min-clip-length 0.0625)
 
+(def ^:private take-name "Take")
+
 (defn clamp-tempo
   "bpm as a show's locked tempo, :timeline/tempo-bpm: 20 to 999 BPM."
   [bpm]
@@ -241,7 +243,7 @@
   "Move a clip by delta beats, keeping its length. The new start is snapped
    and clamped to >= 0; nested children shift by the delta actually applied."
   [item delta snap-opts]
-  (let [start (double (or (clip-start item) 0.0))
+  (let [start (double (clip-start item))
         new-start (max 0.0 (snap (+ start (double delta)) snap-opts))
         applied (- new-start start)]
     (-> item
@@ -264,9 +266,9 @@
    min-clip-length]; an :automation item's start also stays at or after
    its curve's own beat 0, so its curve never moves."
   [item new-start snap-opts]
-  (let [start (double (or (clip-start item) 0.0))
-        end (double (or (clip-end item) (+ start default-clip-length)))
-        offset (double (or (:timeline/offset item) 0.0))
+  (let [start (double (clip-start item))
+        end (double (clip-end item))
+        offset (takes/clip-offset item)
         lo (if (= :automation (:type item)) (max 0.0 (- start offset)) 0.0)
         s (-> (snap new-start snap-opts) (max lo) (min (- end min-clip-length)))]
     (-> item
@@ -277,7 +279,7 @@
   "Move the clip's right edge to new-end, keeping its start fixed.
    Length is at least min-clip-length."
   [item new-end snap-opts]
-  (let [start (double (or (clip-start item) 0.0))
+  (let [start (double (clip-start item))
         e (max (+ start min-clip-length) (snap new-end snap-opts))]
     (assoc item :timeline/start start :timeline/duration (- e start))))
 
@@ -702,9 +704,8 @@
 (defn- clips-span
   [clips]
   (when (seq clips)
-    (let [start #(double (or (clip-start %) 0.0))]
-      [(apply min (map start clips))
-       (apply max (map #(or (clip-end %) (start %)) clips))])))
+    [(apply min (map #(double (clip-start %)) clips))
+     (apply max (map #(double (clip-end %)) clips))]))
 
 (defn- group-role
   [item]
@@ -790,7 +791,7 @@
     (if (empty? clips)
       cue
       (let [earliest (first (clips-span clips))
-            anchor-start (or (some #(when (= anchor-id (:id %)) (double (or (clip-start %) 0.0))) clips)
+            anchor-start (or (some #(when (= anchor-id (:id %)) (double (clip-start %))) clips)
                              earliest)
             target (snap (if (some? start) (double start) (+ anchor-start (double delta))) snap-opts)
             applied (max (- earliest) (- target anchor-start))
@@ -815,8 +816,8 @@
   (if (or (= :automation (:type item)) (nil? (clip-start item)))
     item
     (let [start (double (clip-start item))
-          end (double (or (clip-end item) (+ start default-clip-length)))
-          offset (double (or (:timeline/offset item) 0.0))
+          end (double (clip-end item))
+          offset (takes/clip-offset item)
           edge (if (neg? offset) (- start offset) start)
           [edge' end'] (quantize/quantize-span [edge end] opts)
           delta (- (double edge') edge)
@@ -846,14 +847,14 @@
                       :starts? (boolean starts?)
                       :ends? (boolean ends?)}
                pass (assoc :pass pass :amount 1.0 :starts? true :ends? false))]
-    (if (or (not (number? grid)) (not (pos? (double grid)))
+    (if (or (not (cue-timing/positive grid))
             (and pass (not (valid-pass? pass)))
             (and (not pass) (not starts?) (not ends?)))
       cue
       (let [ids (with-partners (:items cue []) (set clip-ids) (:tracks cue))]
         (update cue :items
                 (fn [items]
-                  (mapv #(if (contains? ids (:id %)) (quantize-item % opts) %) (or items []))))))))
+                  (mapv #(if (contains? ids (:id %)) (quantize-item % opts) %) items)))))))
 
 (defn- duplicate-clips
   [cue {:keys [clip-ids]}]
@@ -875,8 +876,8 @@
    left."
   [item a b]
   (let [a (double a) b (double b)
-        s (double (or (clip-start item) 0.0))
-        e (double (or (clip-end item) s))]
+        s (double (clip-start item))
+        e (double (clip-end item))]
     (if (mark? item)
       (when (and (<= a s) (< s b)) item)
       (let [s' (max s a) e' (min e b)]
@@ -885,7 +886,7 @@
           (and (== s' s) (== e' e)) item
           :else (-> item
                     (assoc :timeline/start s' :timeline/duration (- e' s'))
-                    (with-offset (+ (double (or (:timeline/offset item) 0.0)) (- s' s)))))))))
+                    (with-offset (+ (takes/clip-offset item) (- s' s)))))))))
 
 (defn split-clip
   "[left right]: item split at beat at, both halves keeping its content in
@@ -893,8 +894,8 @@
    or when a half would be under min-clip-length."
   [item at]
   (when-not (mark? item)
-    (let [s (double (or (clip-start item) 0.0))
-          e (double (or (clip-end item) s))
+    (let [s (double (clip-start item))
+          e (double (clip-end item))
           left (clip-to item s at)
           right (clip-to item at e)]
       (when (and left right (not (identical? left item)) (not (identical? right item)))
@@ -902,8 +903,8 @@
 
 (defn- touches?
   [item a b]
-  (let [s (double (or (clip-start item) 0.0))
-        e (double (or (clip-end item) s))]
+  (let [s (double (clip-start item))
+        e (double (clip-end item))]
     (if (mark? item)
       (and (<= (double a) s) (< s (double b)))
       (and (< s (double b)) (> e (double a))))))
@@ -1038,7 +1039,7 @@
                                                      %)
                                                   takes)
                                             (conj takes (cond-> {:id k
-                                                                 :name (or name (takes/next-take-name takes "Take"))
+                                                                 :name (or name (takes/next-take-name takes take-name))
                                                                  :spans [[s e]]}
                                                           recorded (assoc :recorded recorded))))))
                           (update :items (fnil into []) lane-items))]
@@ -1072,11 +1073,11 @@
           at (snap at snap-opts)]
       (update cue :items
               (fn [items]
-                (into [] (mapcat #(or (when (contains? ids (:id %)) (split-clip % at)) [%])) (or items [])))))))
+                (into [] (mapcat #(or (when (contains? ids (:id %)) (split-clip % at)) [%])) items))))))
 
 (defn- remove-lane-items
   [cue track-id take-ids]
-  (update cue :items (fn [items] (u/removev #(and (= track-id (:track-id %)) (contains? take-ids (:take-id %))) (or items [])))))
+  (update cue :items (fn [items] (u/removev #(and (= track-id (:track-id %)) (contains? take-ids (:take-id %))) items))))
 
 (defn- take-op
   [cue {:keys [op track-id take-id] :as o}]
@@ -1107,7 +1108,7 @@
       (and (= op :insert-take) (some? take-id) (nil? take)) cue
 
       (= op :insert-take)
-      (let [new-take {:id (or (:new-take-id o) (random-uuid)) :name (takes/next-take-name (:takes track) "Take") :spans []}]
+      (let [new-take {:id (or (:new-take-id o) (random-uuid)) :name (takes/next-take-name (:takes track) take-name) :spans []}]
         (-> cue
             (update-takes track-id (fn [takes]
                                      (u/insert-at takes
@@ -1147,7 +1148,7 @@
         (-> cue
             (update-takes track-id (fn [takes]
                                      (u/insert-at takes (inc (long (take-index takes take-id)))
-                                                {:id k :name (takes/next-take-name takes "Take") :spans (:spans take [])})))
+                                                {:id k :name (takes/next-take-name takes take-name) :spans (:spans take [])})))
             (update :items (fnil into []) copies)))
 
       :else cue)))
@@ -1163,7 +1164,7 @@
       cue
       (-> cue
           (assoc :tracks (remove-ids tracks removed))
-          (update :items #(remove-ids (or % []) clip-ids))))))
+          (update :items #(remove-ids % clip-ids))))))
 
 (defn- add-track [cue {:keys [track-id parent-id name folder? target]}]
   (let [tracks (:tracks cue [])
@@ -1194,7 +1195,7 @@
 
 (defn- update-effects
   [cue {:keys [clip-id track-id]} f]
-  (let [g #(update % :effects (fn [fx] (f (vec (or fx [])))))]
+  (let [g #(update % :effects (fn [fx] (f (vec fx))))]
     (cond
       clip-id (update cue :items update-items-by-id #{clip-id} g)
       track-id (update-track cue track-id g)
@@ -1212,12 +1213,18 @@
     (u/insert-at effects index fx)
     (conj effects fx)))
 
+(defn anchor-ms
+  "The track time of show's beat 0, in ms: its :show/anchor-ms, or 0.0
+   without one or with one that isn't a finite number."
+  ^double [show]
+  (or (cue-timing/finite (:show/anchor-ms show)) 0.0))
+
 (defn- nudge-alignment
   [cue ms]
-  (let [anchor (double (or (:show/anchor-ms cue) 0.0))
+  (let [anchor (anchor-ms cue)
         tc (cue-timing/finite (:timeline/tc-start cue))
         floor (cond-> (- anchor) (some? tc) (max (* -1000.0 (double tc))))
-        d (max floor (double (or ms 0.0)))]
+        d (max floor (double ms))]
     (if (zero? d)
       cue
       (cond-> (assoc cue :show/anchor-ms (+ anchor d))
@@ -1233,10 +1240,10 @@
     :trim-start (update cue :items update-items-by-id #{(:clip-id o)} #(trim-start % (:to o) snap-opts))
     :trim-end (update cue :items update-items-by-id #{(:clip-id o)}
                       #(trim-end % (if-some [length (:length o)]
-                                     (+ (double (or (clip-start %) 0.0)) (double length))
+                                     (+ (double (clip-start %)) (double length))
                                      (:to o))
                                  snap-opts))
-    :delete-clips (update cue :items #(remove-ids (or % []) (with-partners (or % []) (:clip-ids o) (:tracks cue))))
+    :delete-clips (update cue :items #(remove-ids % (with-partners % (:clip-ids o) (:tracks cue))))
     :duplicate-clips (duplicate-clips cue o)
     :quantize (quantize-clips cue o)
     :add-take (add-take cue (:track-id o) (:take o))
@@ -1291,8 +1298,8 @@
     :set-tempo (if-let [bpm (:bpm o)]
                  (assoc cue :timeline/tempo-bpm (clamp-tempo bpm))
                  (dissoc cue :timeline/tempo-bpm))
-    :set-tc-start (assoc cue :timeline/tc-start (max 0.0 (double (or (:seconds o) 0.0))))
-    :set-tc-fps (if (some #(== % (double (:fps o 0))) [24 25 29.97 30])
+    :set-tc-start (assoc cue :timeline/tc-start (max 0.0 (double (:seconds o))))
+    :set-tc-fps (if (tc/frame-rate? (:fps o))
                   (assoc cue :timeline/tc-fps (:fps o))
                   cue)
     :set-chase (if (#{:mtc :djlink} (:source o))
@@ -1387,17 +1394,22 @@
 (def ^:private timing-keys
   [:beats :bpm :delta :to :start :duration :length :seconds :ms])
 
+(def ^:private required-numbers
+  {:set-tc-start :seconds :nudge-alignment :ms})
+
 (defn- finite-numbers?
   [op]
   (and (every? (fn [v] (or (not (number? v)) (cue-timing/finite v))) (vals op))
-       (every? (fn [k] (let [v (get op k)] (or (nil? v) (number? v)))) timing-keys)))
+       (every? (fn [k] (let [v (get op k)] (or (nil? v) (number? v)))) timing-keys)
+       (if-let [k (required-numbers (:op op))] (number? (get op k)) true)))
 
 (defn apply-op
   "Apply one edit op to a timeline cue chain. Returns the cue normalized
    (normalize-timeline-cue). Unknown ops and unknown ids leave it unchanged,
-   and so does an op with a number that isn't finite, or a time, a length
-   or a tempo that isn't a number (finite-numbers?), so every timing
-   number in a show stays finite.
+   and so does an op with a number that isn't finite, a time, a length or
+   a tempo that isn't a number, or no :seconds for :set-tc-start or :ms for
+   :nudge-alignment (finite-numbers?), so every timing number in a show
+   stays finite.
    opts: {:snap {:enabled? bool :value beats}}; an op with :snap? false
    ignores snapping (e.g. Shift held during a drag)."
   ([cue op] (apply-op cue op nil))
@@ -1419,7 +1431,7 @@
     :move-clips (if (and to-track (nil? start) (zero? (double (or delta 0.0))))
                   (str "Move " (n-clips (count clip-ids)) (if (some? to-take) " to Take Lane" " to Track"))
                   (str "Move " (n-clips (count clip-ids))))
-    :add-take (str "Record " (or (get-in o [:take :name]) "Take"))
+    :add-take (str "Record " (or (get-in o [:take :name]) take-name))
     :split-clips (str "Split " (n-clips (count clip-ids)))
     :comp "Comp Take"
     :rename-take "Rename Take"

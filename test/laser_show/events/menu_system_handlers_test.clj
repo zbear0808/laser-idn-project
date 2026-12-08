@@ -11,10 +11,8 @@
    [laser-show.state.domains :as domains]
    [laser-show.state.history :as history]
    [laser-show.state.persistent :as persistent]
-   [laser-show.state.rig-store :as rig-store])
-  (:import [java.io File]
-           [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]))
+   [laser-show.state.rig-store :as rig-store]
+   [laser-show.test-support.files :as test-files]))
 
 (use-fixtures :each (fn [f]
                       (state/init-state! (domains/build-initial-state))
@@ -52,13 +50,6 @@
     (testing "Don't Save then exits"
       (events/event-handler {:event/type :file/confirm-discard})
       (is (= 2 @exits)))))
-
-(defn- temp-dir ^File []
-  (.toFile (Files/createTempDirectory "menu-system-rig" (make-array FileAttribute 0))))
-
-(defn- delete-tree! [^File dir]
-  (doseq [^File f (reverse (file-seq dir))]
-    (.delete f)))
 
 (defn- rigged
   [path]
@@ -130,7 +121,7 @@
       (is (not (:open? (confirm-dialog)))))))
 
 (deftest try-again-superseded-by-an-autosave-still-quits-test
-  (let [dir (temp-dir)
+  (let [dir (test-files/temp-dir! "menu-system-rig")
         path (str (io/file dir "rig.edn"))
         exits (atom 0)
         entered (promise)
@@ -154,10 +145,10 @@
         (finally
           (deliver gate true)
           (rig-store/flush! 2000)
-          (delete-tree! dir))))))
+          (test-files/delete-tree! dir))))))
 
 (deftest exit-waits-for-a-rig-write-in-flight-test
-  (let [dir (temp-dir)
+  (let [dir (test-files/temp-dir! "menu-system-rig")
         path (str (io/file dir "rig.edn"))
         exits (atom [])
         exit-while-writing! (fn [edit-text]
@@ -197,10 +188,10 @@
       (finally
         (rig-store/flush! 2000)
         (rig-store/unlock!)
-        (delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest shutdown-lets-go-of-the-rig-lock-after-the-write-test
-  (let [dir (temp-dir)
+  (let [dir (test-files/temp-dir! "menu-system-rig")
         path (str (io/file dir "rig.edn"))
         doc {:rig-file/version 1 :projectors {} :virtual-projectors {} :rig {:order []}
              :chains {:projector-effects {}} :zone-groups {}}
@@ -228,10 +219,10 @@
       (finally
         (rig-store/flush! 2000)
         (rig-store/unlock!)
-        (delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest shutdown-wait-for-the-rig-is-bounded-test
-  (let [dir (temp-dir)
+  (let [dir (test-files/temp-dir! "menu-system-rig")
         path (str (io/file dir "rig.edn"))
         entered (promise)
         gate (promise)]
@@ -249,10 +240,10 @@
           (deliver gate true)
           (rig-store/flush! 2000)
           (rig-store/unlock!)
-          (delete-tree! dir))))))
+          (test-files/delete-tree! dir))))))
 
 (deftest exit-asks-about-a-rig-write-that-failed-while-it-waited-test
-  (let [dir (temp-dir)
+  (let [dir (test-files/temp-dir! "menu-system-rig")
         path (str (io/file dir "rig.edn"))
         entered (promise)
         gate (promise)
@@ -281,7 +272,7 @@
         (finally
           (deliver gate true)
           (rig-store/flush! 2000)
-          (delete-tree! dir))))))
+          (test-files/delete-tree! dir))))))
 
 (defn- asking?
   [pending]
@@ -292,7 +283,7 @@
   (mapv #(select-keys % [:event/type :file-path]) (:queued (confirm-dialog))))
 
 (deftest an-exit-asked-again-while-the-dialog-asks-waits-for-the-answer-test
-  (let [dir (temp-dir)
+  (let [dir (test-files/temp-dir! "menu-system-rig")
         a-path (str (io/file dir "A.zip"))
         exits (atom 0)
         clean (assoc-in (rigged nil) [:project :current-file] a-path)
@@ -394,7 +385,7 @@
             (is (= before (confirm-dialog)) (str (:event/type pressed))))
           (is (zero? @exits))))
       (finally
-        (delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest an-exit-back-from-its-rig-wait-asks-the-rig-s-question-after-the-one-open-test
   (let [exits (atom 0)

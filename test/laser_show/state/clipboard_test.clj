@@ -4,6 +4,7 @@
    app state, no FX toolkit, no OS clipboard."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest testing is]]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.routing.targets :as targets]
             [laser-show.state.clipboard :as clipboard]))
 
@@ -59,6 +60,13 @@
     (let [text (clipboard/->system-text clip)]
       (is (not (str/includes? text "\n")) "one line of EDN")
       (is (= clip (clipboard/<-system-text text)) (str "the clip back, uuids included: " (:type clip))))))
+
+(deftest system-text-fills-keyframe-settings-test
+  (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
+        clip (clipboard/list-clip :item-effects [(assoc effect :keyframe-modulator km)] 2)]
+    (is (= (merge kf/default-config km)
+           (get-in (clipboard/<-system-text (clipboard/->system-text clip)) [:effects 0 :keyframe-modulator]))
+        "a clip an older build copied gets the keyframe settings it didn't save, as an opened show does")))
 
 (deftest system-text-ignores-foreign-text-test
   (doseq [text ["hello" "" "   " "{:a 1}" "{:type :no-such-type :items []}" "[1 2]" "{:type"

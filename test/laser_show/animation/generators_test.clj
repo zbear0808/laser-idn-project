@@ -1,10 +1,8 @@
 (ns laser-show.animation.generators-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.generators :as gen]
-            [laser-show.animation.types :as t]))
-
-(defn- finite-point? [pt]
-  (every? #(Double/isFinite (double %)) pt))
+            [laser-show.animation.types :as t]
+            [laser-show.test-support.points :as points]))
 
 (deftest wave-frame-starts-dark-test
   (let [frame (gen/wave-frame {})
@@ -18,6 +16,6 @@
   (doseq [n [0 1 2]]
     (testing (str n " points")
       (let [frame (gen/wave-frame {:num-points n})]
-        (is (every? finite-point? frame))
+        (is (every? points/finite-point? frame))
         (is (<= 3 (count frame)) "a dark point and at least 2 wave points")
         (is (t/blanked? (first frame)))))))

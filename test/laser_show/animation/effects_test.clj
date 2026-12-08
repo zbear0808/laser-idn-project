@@ -8,6 +8,7 @@
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.animation.modulation :as mod]
             [laser-show.animation.registries :as registries]
             [laser-show.animation.types :as t]
@@ -275,8 +276,8 @@
         "the next checked transform clamps even when its offset is zero")
     (is (= [1.0 -1.0] (mapv point-x (run delayed))) "the finished chain always bounds XY")
     (is (= frame (run {:type :group :enabled? true :items [delayed]} half)))
-    (let [animated (assoc delayed :keyframe-modulator {:enabled? true :driver :time
-                                                       :keyframes [{:position 0.0 :params {:x-scale 2.0}}]})]
+    (let [animated (assoc delayed :keyframe-modulator (assoc kf/default-config :enabled? true
+                                                                  :keyframes [{:position 0.0 :params {:x-scale 2.0}}]))]
       (is (= frame (run animated half)) "the option belongs to the transform, not to one keyframe"))
     (with-test-effects
       (log-test/with-log
@@ -381,10 +382,10 @@
                            {:id :e5 :effect-id :test-halve-red :enabled? true :params {}}]}
           timing-ctx {:time-ms 250 :bpm 120.0}
           frame-ctx {:point-count (count frame) :timing-ctx timing-ctx}
-          composed (into [] (effects/compose-effect-transducers chain frame-ctx) frame)
+          composed (with-redefs-fn {#'effects/apply-pairs-one-by-one
+                                    (fn [& _] (throw (ex-info "the single pass fell back" {})))}
+                     #(effects/apply-effect-chain frame chain timing-ctx))
           one-by-one (resolve 'laser-show.animation.effects/apply-effects-one-by-one)]
-      (is (= composed (effects/apply-effect-chain frame chain timing-ctx))
-          "the fast path is today's composed single pass")
       (is (some? one-by-one) "the per-effect fallback exists")
       (when one-by-one
         (is (= composed (one-by-one frame chain frame-ctx))
@@ -455,12 +456,11 @@
              (at half-a-beat-in)))
       (is (not= (at half-a-beat-in) (at (assoc half-a-beat-in :accumulated-beats 0.75 :effective-beats 0.75)))
           "a quarter beat later, another frame: the modulators read the context's time"))
-    (testing "the effects get the context's time and tempo: with no accumulators, trace fade
-              at 250 ms and 120 BPM is half a beat in"
+    (testing "the effects get the context's time: trace fade half a beat in"
       (let [fade {:effects [{:id :fade :effect-id :trace-fade :enabled? true
                              :params {:period 1.0 :tail-length 0.5}}]}]
         (is (= (each-param-its-own-context frame fade half-a-beat-in)
-               (effects/apply-effect-chain frame fade {:time-ms 250.0 :bpm 120.0})))))
+               (effects/apply-effect-chain frame fade half-a-beat-in)))))
     (testing "without a timing context, a static chain still applies"
       (let [shift {:effects [{:id :hue :effect-id :hue-shift :enabled? true :params {:degrees 90.0}}]}]
         (is (= (each-param-its-own-context frame shift nil)

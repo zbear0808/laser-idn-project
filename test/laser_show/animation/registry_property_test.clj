@@ -92,7 +92,7 @@
 
 (defn- user-modulators
   []
-  (sort-by :id (reg/all-ui-modulators)))
+  (sort-by :id (remove #(= :internal (:category %)) (vals @reg/!modulators))))
 
 (defn- random-modulator
   [^SplittableRandom rng]

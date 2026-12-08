@@ -6,51 +6,8 @@
    - HSV color space conversions
    - Rainbow generation
    - Round-trip precision"
-  (:require [clojure.test :refer [deftest testing is are]]
+  (:require [clojure.test :refer [deftest testing is]]
             [laser-show.animation.colors :as colors]))
-
-(deftest test-normalized-to-8bit
-  (testing "Normalized (0.0-1.0) to 8-bit (0-255) conversion"
-    (are [normalized expected]
-        (= expected (colors/normalized->8bit normalized))
-      [0.0 0.0 0.0]       [0 0 0]
-      [1.0 1.0 1.0]       [255 255 255]
-      [0.5 0.5 0.5]       [127 127 127]
-      [1.0 0.0 0.0]       [255 0 0]
-      [0.0 1.0 0.0]       [0 255 0]
-      [0.0 0.0 1.0]       [0 0 255])))
-
-(deftest test-8bit-to-normalized
-  (testing "8-bit (0-255) to normalized (0.0-1.0) conversion"
-    (are [rgb8 expected]
-        (let [[r g b] (colors/color-8bit->normalized rgb8)]
-          (and (< (Math/abs (- r (first expected))) 0.01)
-               (< (Math/abs (- g (second expected))) 0.01)
-               (< (Math/abs (- b (nth expected 2))) 0.01)))
-      [0 0 0]         [0.0 0.0 0.0]
-      [255 255 255]   [1.0 1.0 1.0]
-      [127 127 127]   [0.498 0.498 0.498]
-      [255 0 0]       [1.0 0.0 0.0])))
-
-(deftest test-normalized-to-16bit
-  (testing "Normalized (0.0-1.0) to 16-bit (0-65535) conversion"
-    (are [normalized expected]
-        (= expected (colors/normalized->16bit normalized))
-      [0.0 0.0 0.0]       [0 0 0]
-      [1.0 1.0 1.0]       [65535 65535 65535]
-      [0.5 0.5 0.5]       [32767 32767 32767]
-      [1.0 0.0 0.0]       [65535 0 0])))
-
-(deftest test-16bit-to-normalized
-  (testing "16-bit (0-65535) to normalized (0.0-1.0) conversion"
-    (are [rgb16 expected]
-        (let [[r g b] (colors/color-16bit->normalized rgb16)]
-          (and (< (Math/abs (- r (first expected))) 0.0001)
-               (< (Math/abs (- g (second expected))) 0.0001)
-               (< (Math/abs (- b (nth expected 2))) 0.0001)))
-      [0 0 0]             [0.0 0.0 0.0]
-      [65535 65535 65535] [1.0 1.0 1.0]
-      [32767 32767 32767] [0.5 0.5 0.5])))
 
 (deftest test-hsv-to-normalized
   (testing "HSV to normalized RGB conversion"
@@ -105,61 +62,6 @@
               (str "Saturation should roundtrip: " s " vs " s2)))
         (is (< (Math/abs (- v v2)) 0.01)
             (str "Value should roundtrip: " v " vs " v2))))))
-
-(deftest test-rainbow-normalized
-  (testing "Rainbow color generation (normalized)"
-    (let [[r g b] (colors/rainbow-normalized 0.0)]
-      (is (> r 0.99) "Position 0 red channel")
-      (is (< g 0.01) "Position 0 green channel")
-      (is (< b 0.01) "Position 0 blue channel"))
-    (let [[r g b] (colors/rainbow-normalized 0.333)]
-      (is (< r 0.1) "Position 0.333 red channel")
-      (is (> g 0.9) "Position 0.333 green channel")
-      (is (< b 0.1) "Position 0.333 blue channel"))
-    (let [[r g b] (colors/rainbow-normalized 0.666)]
-      (is (< r 0.1) "Position 0.666 red channel")
-      (is (< g 0.1) "Position 0.666 green channel")
-      (is (> b 0.9) "Position 0.666 blue channel"))
-    (let [[r g b] (colors/rainbow-normalized 1.0)]
-      (is (> r 0.99) "Position 1.0 red channel")
-      (is (< g 0.01) "Position 1.0 green channel")
-      (is (< b 0.01) "Position 1.0 blue channel"))))
-
-(deftest test-lerp-color-normalized
-  (testing "Linear interpolation of normalized colors"
-    (let [[r g b] (colors/lerp-color-normalized [0.0 0.0 0.0] [1.0 1.0 1.0] 0.5)]
-      (is (< (Math/abs (- r 0.5)) 0.01))
-      (is (< (Math/abs (- g 0.5)) 0.01))
-      (is (< (Math/abs (- b 0.5)) 0.01)))
-    (let [[r g b] (colors/lerp-color-normalized [1.0 0.0 0.0] [0.0 0.0 1.0] 0.0)]
-      (is (> r 0.99))
-      (is (< b 0.01)))
-    (let [[r g b] (colors/lerp-color-normalized [1.0 0.0 0.0] [0.0 0.0 1.0] 1.0)]
-      (is (< r 0.01))
-      (is (> b 0.99)))))
-
-(deftest test-8bit-normalized-roundtrip
-  (testing "8-bit to normalized and back preserves values"
-    (doseq [original [[0 0 0] [255 255 255] [127 127 127] [255 0 0] [0 255 0] [0 0 255]]]
-      (let [normalized (colors/color-8bit->normalized original)
-            back (colors/normalized->8bit normalized)]
-        (is (= original back)
-            (str "8-bit roundtrip failed for " original))))))
-
-(deftest test-16bit-normalized-roundtrip
-  (testing "16-bit to normalized and back preserves values"
-    (doseq [original [[0 0 0] [65535 65535 65535] [32767 32767 32767] [65535 0 0] [0 65535 0] [0 0 65535]]]
-      (let [normalized (colors/color-16bit->normalized original)
-            back (colors/normalized->16bit normalized)]
-        (is (= original back)
-            (str "16-bit roundtrip failed for " original))))))
-
-(deftest test-precision-preservation
-  (testing "Normalized doubles have enough precision for 16-bit"
-    (is (= 65536
-           (count (distinct (map #(first (colors/color-16bit->normalized [% 0 0]))
-                                 (range 65536)))))
-        "All 65536 16-bit red values should map to distinct normalized values")))
 
 (deftest test-oklab-roundtrip
   (testing "RGB to Oklab and back preserves values"

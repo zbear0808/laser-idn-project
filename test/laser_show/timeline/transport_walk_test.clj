@@ -31,7 +31,8 @@
      timeline;
    - at every tick, every run playing but the foreign show's moves on: a
      malformed show stops only itself; and no follower is chased while its
-     timecode start or its anchor is text;
+     timecode start is text (an anchor that is text reads as none,
+     timeline.model/anchor-ms);
    - every effect an event returns is one events/effects registers (run).
    A failure prints the seed and the steps, shrunk
    (test-support.walk/shrink). TRANSPORT_FUZZ_SEED=<seed> for one seed,
@@ -231,9 +232,7 @@
   [state runtime]
   (for [k (keys (:chase runtime))
         :let [show (shows/cue-at state k)
-              text (cond
-                     (and (playback/chases-mtc? show) (string? (:timeline/tc-start show))) "timecode start"
-                     (and (playback/chases-djlink? show) (string? (:show/anchor-ms show))) "anchor")]
+              text (when (and (playback/chases-mtc? show) (string? (:timeline/tc-start show))) "timecode start")]
         :when text]
     (str k " is chased, its " text " text")))
 

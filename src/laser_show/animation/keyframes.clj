@@ -18,6 +18,7 @@
     :period 2.0
     :loop-mode :loop}"
   (:require
+   [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.pulses :as pulses]
    [laser-show.animation.time :as time]
@@ -27,6 +28,48 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (def ^:private sqrt-2 (Math/sqrt 2.0))
+
+(def default-config
+  "A keyframe animation's settings when it is made, and what a saved one
+   opens with for a setting it is missing or holds as a value no edit makes
+   (filled): the readers take them as stored."
+  {:driver :time
+   :period 4.0
+   :time-unit :beats
+   :loop-mode :loop
+   :edge-behavior :clamp
+   :normalize? true})
+
+(def ^:private setting-valid?
+  {:driver #{:time :point-index :pos-x :pos-y :radial}
+   :period #(some? (cue-timing/positive %))
+   :time-unit #{:beats :seconds}
+   :loop-mode #{:loop :once}
+   :edge-behavior #{:clamp :wrap}
+   :normalize? boolean?})
+
+(defn- settings-filled
+  [km]
+  (if-let [bad (seq (remove #((setting-valid? %) (get km %)) (keys default-config)))]
+    (merge km (select-keys default-config bad))
+    km))
+
+(defn filled
+  "x (chains, or any part of them) with every keyframe animation in it (an
+   effect's :keyframe-modulator) given default-config's value for each
+   setting it is missing or holds as a value no edit makes (a :period that
+   isn't a finite number above 0, a :driver the panel doesn't offer): what
+   a show, a rig file or a clip an older build saved opens with. The same x
+   (identical?) when none needs one."
+  [x]
+  (cond
+    (map? x) (let [x (u/update-vals-same x filled)
+                   km (:keyframe-modulator x)]
+               (if (map? km)
+                 (u/update-same x :keyframe-modulator settings-filled)
+                 x))
+    (vector? x) (u/mapv-same filled x)
+    :else x))
 
 (defn spatial-driver?
   "Returns true if the driver type is spatial (requires per-point evaluation)"
@@ -40,22 +83,16 @@
    - config: Map with :period, :time-unit, :loop-mode keys, and :restart-on
      to count from the newest press of a source (pulses/rebase), as the
      waves do
-   - time-ms: Current time in milliseconds (used when context has no accumulators)
-   - context: Modulation context with the cue's accumulators and :bpm
+   - context: Modulation context with the cue's accumulators
    
    Returns: Position in [0, 1]"
-  ^double [{:keys [period time-unit loop-mode restart-on]
-            :or {period 1.0 time-unit :beats loop-mode :loop}}
-           time-ms
-           context]
+  ^double [{:keys [period time-unit loop-mode restart-on]} context]
   (let [period' (double period)
-        [time-ms context] (if (and restart-on (not= :own restart-on))
-                            (let [rebased (pulses/rebase (or context {}) restart-on (not= :once loop-mode))]
-                              [(:time-ms rebased time-ms) rebased])
-                            [time-ms context])]
+        context (if (and restart-on (not= :own restart-on))
+                  (pulses/rebase context restart-on (not= :once loop-mode))
+                  context)]
     (if (= loop-mode :once)
-      (time/calculate-once-progress (cond-> (or context {}) (some? time-ms) (assoc :time-ms time-ms))
-                                    period' (or time-unit :beats))
+      (time/calculate-once-progress context period' time-unit)
       (u/fmod (/ (time/get-loop-time-from-context context time-unit) period') 1.0))))
 
 (defn calculate-spatial-position
@@ -69,13 +106,13 @@
    
    Returns: Position in [0, 1]"
   (^double [driver context]
-   (calculate-spatial-position driver context nil))
+   (calculate-spatial-position driver context default-config))
   (^double [driver context config]
    (let [x (double (or (:x context) 0.0))
          y (double (or (:y context) 0.0))
          point-index (long (or (:point-index context) 0))
          point-count (long (or (:point-count context) 1))
-         normalize? (get config :normalize? true)]
+         normalize? (:normalize? config)]
      (case driver
        :point-index (let [pc (double point-count)]
                       (if (<= pc 1.0)
@@ -95,28 +132,13 @@
    
    Parameters:
    - config: Keyframe config map with :driver, :period, :time-unit, :loop-mode
-   - time-ms: Current time in milliseconds
    - context: Modulation context with timing and spatial info
    
    Returns: Position in [0, 1]"
-  ^double [{:keys [driver] :as config :or {driver :time}} time-ms context]
+  ^double [{:keys [driver] :as config} context]
   (if (spatial-driver? driver)
     (calculate-spatial-position driver context config)
-    (calculate-time-position config time-ms context)))
-
-(defn get-edge-behavior
-  "Get edge behavior, defaulting based on driver type.
-   
-   Spatial drivers default to :clamp (stay at edges).
-   Time drivers default to :wrap (loop around).
-   
-   Parameters:
-   - config: Map with :driver and :edge-behavior keys
-   
-   Returns: Edge behavior keyword (:clamp or :wrap)"
-  [{:keys [driver edge-behavior] :or {driver :time}}]
-  (or edge-behavior
-      (if (spatial-driver? driver) :clamp :wrap)))
+    (calculate-time-position config context)))
 
 (defn find-surrounding-keyframes
   "Find the keyframes before and after the given phase position.
@@ -202,36 +224,25 @@
    Parameters:
    - config: Keyframe modulator config map with:
      - :keyframes - Vector of {:position (0.0-1.0) :params {...} :interpolation kw} maps
-     - :driver - Driver type (:time, :point-index, :pos-x, :pos-y, :radial) (default :time)
-     - :edge-behavior - Edge behavior (:wrap or :clamp) (default based on driver type)
-     - :period - Beats per cycle for time driver (default 1.0)
-     - :time-unit - :beats or :seconds (default :beats)
-     - :loop-mode - :loop or :once (default :loop)
-   - time-ms-or-context: Either time in milliseconds (number) or modulation context (map)
-   - context: Optional modulation context with timing (:bpm, :trigger-time) and spatial info
-              (:x, :y, :point-index, :point-count) for spatial drivers
+     - :driver - Driver type (:time, :point-index, :pos-x, :pos-y, :radial)
+     - :edge-behavior - Edge behavior (:wrap or :clamp)
+     - :period - Beats (or seconds) per cycle for the time driver
+     - :time-unit - :beats or :seconds
+     - :loop-mode - :loop or :once
+     (default-config holds each one's value when it is made)
+   - context: Modulation context (mod/make-context) with its timing, and
+     for spatial drivers its point (:x, :y, :point-index, :point-count)
    
    Returns: Interpolated params map, or nil if no keyframes"
-  ([config time-ms-or-context]
-   (if (map? time-ms-or-context)
-     (eval-keyframe config (:time-ms time-ms-or-context) time-ms-or-context)
-     (eval-keyframe config time-ms-or-context nil)))
-  ([config time-ms context]
-   (when-let [keyframes (seq (:keyframes config))]
-     (let [position (get-keyframe-position config time-ms context)
-           
-           edge-behavior (get-edge-behavior config)
-           
-           sorted-keyframes (vec (sort-by :position keyframes))
-           
-           [before after] (if (= edge-behavior :clamp)
+  [config context]
+  (when-let [keyframes (seq (:keyframes config))]
+    (let [position (get-keyframe-position config context)
+          sorted-keyframes (vec (sort-by :position keyframes))
+          [before after] (if (= :clamp (:edge-behavior config))
                            (find-surrounding-keyframes-clamped sorted-keyframes position)
                            (find-surrounding-keyframes sorted-keyframes position))
-
-           t (calculate-interp-factor before after position)
-           interpolation (or (:interpolation before) :linear)]
-
-       (interp/interpolate-params (:params before) (:params after) t interpolation)))))
+          t (calculate-interp-factor before after position)]
+      (interp/interpolate-params (:params before) (:params after) t (:interpolation before)))))
 
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)

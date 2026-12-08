@@ -19,10 +19,10 @@
 (defn window-title
   "\"Zone Pattern — Cue A1 \\\"Beams\\\"\": the cell, and the cue's name when
    it has one. A show's key gives \"Zone Pattern — Show \\\"Intro\\\"\", its
-   name Untitled when it has none."
+   name as shows/title reads it."
   [cue-key cue-name]
   (if (shows/play-key? cue-key)
-    (str "Zone Pattern — Show \"" (if (seq cue-name) cue-name "Untitled") "\"")
+    (str "Zone Pattern — Show \"" (shows/title {:name cue-name}) "\"")
     (let [[col row] cue-key]
       (str "Zone Pattern — Cue " (u/cell-label col row)
            (when (seq cue-name) (str " \"" cue-name "\""))))))

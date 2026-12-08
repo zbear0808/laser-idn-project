@@ -24,7 +24,9 @@
    [laser-show.routing.rig :as rig]
    [laser-show.routing.targets :as targets]
    [laser-show.routing.zone-maps :as zone-maps]
+   [laser-show.routing.legacy-shows-test :as legacy]
    [laser-show.routing.zone-patterns :as zone-patterns]
+   [laser-show.state.persistent :as persistent]
    [laser-show.test-support.starter :as starter]
    [laser-show.timeline.shows :as shows]
    [laser-show.vibes.engine :as engine]
@@ -2850,7 +2852,11 @@
     (let [ctx' (fx/swap-context ctx assoc-in [:chains :shows c :items] [{:id 1 :type :preset}])]
       (is (identical? rows (fx/sub-ctx ctx' subs/show-list-rows)) "an edit inside a show keeps the rows"))
     (let [ctx' (fx/swap-context ctx assoc-in [:chains :shows a :name] "Aardvark")]
-      (is (= [a c d e b] (mapv :id (fx/sub-ctx ctx' subs/show-list-rows))) "a rename re-sorts"))))
+      (is (= [a c d e b] (mapv :id (fx/sub-ctx ctx' subs/show-list-rows))) "a rename re-sorts"))
+    (testing "a name from a file that isn't text is no title (shows/title), no throw"
+      (let [ctx' (fx/swap-context ctx assoc-in [:chains :shows a :name] 42)]
+        (is (= [c d e a b] (mapv :id (fx/sub-ctx ctx' subs/show-list-rows))))
+        (is (nil? (:title (last (butlast (fx/sub-ctx ctx' subs/show-list-rows))))))))))
 
 (def ^:private table-ids
   (mapv #(parse-uuid (str "00000000-0000-0000-0000-0000000000a" %)) (range 1 5)))
@@ -3063,6 +3069,9 @@
                   (assoc-in [:timing :bpm] 128.0))]
         (is (= {:bpm 128.0 :approx? true :title "Untitled" :loop? true}
                (select-keys (fx/sub-ctx (context s) subs/now-playing) [:bpm :approx? :title :loop?])))))
+    (testing "a name that isn't text: untitled, no throw"
+      (let [s (assoc-in (np-state np-u {ku {:run r}} true) [:chains :shows np-u :name] 42)]
+        (is (= "Untitled" (:title (fx/sub-ctx (context s) subs/now-playing))))))
     (testing "a locked tempo of ##Inf or 0 is no lock: the global BPM, approximate"
       (doseq [bad [##Inf 0.0]]
         (let [s (-> (np-state np-u {ku {:run r}} true)
@@ -3070,7 +3079,7 @@
                     (assoc-in [:timing :bpm] 128.0))]
           (is (= {:bpm 128.0 :approx? true} (select-keys (fx/sub-ctx (context s) subs/now-playing) [:bpm :approx?]))
               (pr-str bad)))))
-    (testing "a tc-start that isn't a finite number is no timecode start (shows/tc-start): nil"
+    (testing "a tc-start that isn't a finite number is no timecode start (tc/tc-start): nil"
       (doseq [bad [##NaN ##-Inf "3600"]]
         (let [s (assoc-in (np-state np-u {ku {:run r}} true) [:chains :shows np-u :timeline/tc-start] bad)]
           (is (nil? (:tc-start (fx/sub-ctx (context s) subs/now-playing))) (pr-str bad)))))
@@ -3208,3 +3217,11 @@
         problem #(fx/sub-ctx ctx subs/show-timecode-problem %)]
     (is (= :no-bpm (:reason (problem c))) "a follower a file left with no tempo")
     (is (= #{:overlap} (set (map (comp :reason problem) [a b]))) "two followers a file left overlapping: one is named")))
+
+(deftest preview-grid-layout-without-key-is-domain-default-test
+  (let [files (assoc-in (legacy/show-file "starter") ["project-metadata.edn" :config :preview] {:show-labels? false})
+        opened (persistent/apply-loaded-project (legacy/rig-state) files "no-layout.zip")]
+    (is (= (get-in (domains/build-initial-state) [:config :preview :grid-layout])
+           (subs/preview-grid-layout (context opened)))
+        "a saved preview without a layout opens with the domain's")
+    (is (false? (get-in opened [:config :preview :show-labels?])) "what it saved stays")))

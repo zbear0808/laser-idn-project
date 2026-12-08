@@ -85,7 +85,7 @@
   (let [start-text (fn [c] (:text (field (#'inspector/timeline-section {:show-id show-id :cue c :global-bpm 120.0})
                                          "timeline-tc-start")))
         zero (start-text cue)]
-    (is (= zero (start-text (assoc cue :timeline/tc-start "1:00"))) "a text start (shows/tc-start: nil), no throw")
+    (is (= zero (start-text (assoc cue :timeline/tc-start "1:00"))) "a text start (tc/tc-start: nil), no throw")
     (is (= zero (start-text (assoc cue :timeline/tc-start ##NaN))))
     (is (not= zero (start-text (assoc cue :timeline/tc-start 3600.0))))))
 

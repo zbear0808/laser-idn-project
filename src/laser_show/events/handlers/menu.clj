@@ -7,6 +7,7 @@
    - View menu: Show Preview, Fullscreen
    - Help menu: Documentation, About, IDN Stream Logging, Zone Routing Debug"
   (:require [clojure.tools.logging :as log]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.common.util :as u]
             [laser-show.dev-config :as dev-config]
             [laser-show.routing.zone-effects :as ze]
@@ -36,7 +37,7 @@
   (and (not rig-force?)
        (not rig-waited?)
        (rig-autosave/writable? state)
-       (< (get-in state [:rig-file :written] 0) (get-in state [:rig-file :requested] 0))))
+       (< (get-in state [:rig-file :written]) (get-in state [:rig-file :requested]))))
 
 (defn- parked-request
   [event]
@@ -131,8 +132,7 @@
       (log/info "File > Open")
       {:state state
        :fx/show-file-chooser {:title "Open Project"
-                              :initial-directory (or persistent/default-projects-dir
-                                                    (System/getProperty "user.home"))
+                              :initial-directory persistent/default-projects-dir
                               :extension-filters [{:description "Laser Show Projects"
                                                   :extensions ["*.zip"]}]
                               :on-result {:event/type :file/open-result
@@ -170,7 +170,7 @@
   [state contents file-path]
   (let [loaded (persistent/apply-loaded-project state contents file-path)
         hardware (get contents (:hardware persistent/zip-filenames))
-        chains (get-in contents [(:content persistent/zip-filenames) :chains :projector-effects])
+        chains (kf/filled (get-in contents [(:content persistent/zip-filenames) :chains :projector-effects]))
         set-up? (boolean (and (not (rig-file/set-up? loaded)) (rig-file/set-up-question loaded hardware)))
         warnings? (and (not set-up?) (pos? (rig-file/warning-count (rig-file/match-report loaded hardware chains))))]
     (assoc-in loaded [:ui :dialogs :rig-report]
@@ -236,8 +236,7 @@
   (let [current-file (get-in state [:project :current-file])
         initial-dir (if current-file
                       (.getParent (java.io.File. current-file))
-                      (or persistent/default-projects-dir
-                          (System/getProperty "user.home")))]
+                      persistent/default-projects-dir)]
     {:state state
      :fx/show-file-chooser {:title "Save Project As"
                             :initial-directory initial-dir

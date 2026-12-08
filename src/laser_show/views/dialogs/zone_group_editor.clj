@@ -149,7 +149,6 @@
                                            :color color-value})}]}]}))
 
 (defn zone-group-editor-dialog
-  "The zone group editor dialog window."
   [{:keys [fx/context]}]
   (let [{:keys [editing?]} (fx/sub-ctx context subs/dialog-data :zone-group-editor)]
     {:fx/type common/dialog-stage

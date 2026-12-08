@@ -58,7 +58,7 @@
     :or {description "" color "#808080"}}]
   (let [group-id (unique-group-id state name)
         new-group {:id group-id
-                   :name (or name "New Group")
+                   :name name
                    :description description
                    :color color}]
     {:state (-> state
@@ -74,8 +74,8 @@
                            {}
                            outputs))]
     (-> state
-        (update :projectors #(strip (or % {})))
-        (update :virtual-projectors #(strip (or % {}))))))
+        (update :projectors strip)
+        (update :virtual-projectors strip))))
 
 (defn plural [n one many]
   (str n " " (if (= 1 n) one many)))

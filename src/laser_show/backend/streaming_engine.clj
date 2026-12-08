@@ -31,6 +31,7 @@
    with no error of the run before it."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
@@ -133,23 +134,25 @@
    what the driver's :open returned while it runs."
   [driver config frame-provider & {:keys [id fps scan-rate frame-signal]
                                    :or {fps DEFAULT_FPS}}]
-  {:id (or id (:id driver))
-   :driver-id (:id driver)
-   :driver driver
-   :driver-config config
-   :session (atom nil)
-   :frame-provider frame-provider
-   :frame-signal frame-signal
-   :fps (max fps MIN_FPS)
-   :scan-rate (or (stream/clamp-scan-rate scan-rate) stream/DEFAULT_SCAN_RATE)
-   :running? (atom false)
-   :thread (atom nil)
-   :stats (atom initial-stats)
-   :result-warned? (atom false)
-   :busy? (atom false)
-   :driver-status (atom nil)
-   :status-warned? (atom false)
-   :thumbnail (atom nil)})
+  (let [fps (max fps MIN_FPS)]
+    {:id (or id (:id driver))
+     :driver-id (:id driver)
+     :driver driver
+     :driver-config config
+     :session (atom nil)
+     :frame-provider frame-provider
+     :frame-signal frame-signal
+     :fps fps
+     :frame-interval-us (stream/frame-duration-us fps)
+     :scan-rate (or (stream/clamp-scan-rate scan-rate) stream/DEFAULT_SCAN_RATE)
+     :running? (atom false)
+     :thread (atom nil)
+     :stats (atom initial-stats)
+     :result-warned? (atom false)
+     :busy? (atom false)
+     :driver-status (atom nil)
+     :status-warned? (atom false)
+     :thumbnail (atom nil)}))
 
 (defn create-engine
   "Create a streaming engine for an IDN DAC (the :idn driver).
@@ -182,7 +185,7 @@
   [target-host frame-provider & {:keys [id fps port channel-id service-id output-config
                                         scan-rate target-mtu fragmentation-enabled? frame-signal]
                                   :or {fps DEFAULT_FPS
-                                       port idn-driver/DEFAULT_PORT
+                                       port stream/IDN_PORT
                                        channel-id idn-driver/DEFAULT_CHANNEL_ID
                                        service-id 0
                                        output-config output-config/default-config
@@ -264,16 +267,14 @@
 
 (defn- default-duration-us
   ^long [engine frame]
-  (let [n (count frame)]
-    (if (zero? n)
-      (stream/frame-duration-us (:fps engine))
-      (stream/scan-duration-us n (:scan-rate engine)))))
+  (stream/frame-scan-duration-us (count frame) (:scan-rate engine) (:frame-interval-us engine)))
 
 (defn- transfers? [x]
   (and (integer? x) (not (neg? x))))
 
 (defn- duration? [x]
-  (and (number? x) (Double/isFinite (double x)) (not (neg? x))))
+  (when-let [d (cue-timing/finite x)]
+    (not (neg? d))))
 
 (defn- frame-result
   [engine frame result]

@@ -14,7 +14,8 @@
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.pulses :as pulses]
-   [laser-show.common.util :as u])
+   [laser-show.common.util :as u]
+   [laser-show.input.store :as store])
   (:import
    [clojure.lang IFn$DDLLD]))
 
@@ -90,14 +91,9 @@
       (double max)
       (double min))))
 
-(def decay-curve-factor
-  "Remaining fraction (1.0 -> 0.0) of a decay at progress p in [0, 1]
-   (time/decay-curve-factor, which the Envelope's release shares)."
-  time/decay-curve-factor)
-
 (defn- eval-decay
   [{:keys [min max duration time-unit decay-curve]} context]
-  (let [duration (double (or duration 1.0))
+  (let [duration (double duration)
         elapsed (time/elapsed context time-unit)
         p (if (pos? duration)
             (Math/clamp (/ elapsed duration) 0.0 1.0)
@@ -131,8 +127,7 @@
         step (long (Math/floor (* phase steps-per-period)))
         step (if (= loop-mode :once)
                (clojure.core/min step
-                                 (dec (long (Math/ceil (* (double (or once-periods 1.0))
-                                                          steps-per-period)))))
+                                 (dec (long (Math/ceil (* (double once-periods) steps-per-period)))))
                step)
         t (hash-unit (+ step (* 7919 (long (or (:pulse-count context) 0)))))
         range-v (- (double max) (double min))]
@@ -151,39 +146,28 @@
   (pulses/energy config (get (:pulses context) source)))
 
 (defn- eval-midi
-  [{:keys [channel cc min max] :or {min 0.0 max 1.0}} {:keys [input-values]}]
+  [{:keys [channel cc min max]} {:keys [input-values]}]
   (let [ch (if (number? channel) (clojure.core/max 0 (dec (long channel))) 0)
-        cc-num (or cc 0)
-        val (or (get input-values [:midi ch cc-num]) 0.0)
+        val (or (get input-values (store/store-key :midi ch cc)) 0.0)
         cc-val (double val)
         range-v (- (double max) (double min))]
     (+ (double min) (* cc-val range-v))))
 
 (defn- eval-osc
-  [{:keys [path channel control min max] :or {min 0.0 max 1.0}} {:keys [input-values]}]
-  (let [val (or (when path (get input-values [:osc path]))
+  [{:keys [path channel control min max]} {:keys [input-values]}]
+  (let [val (or (get input-values [:osc path])
                 (when (some? control)
-                  (get input-values [:osc (or channel 0) control]))
+                  (get input-values (store/store-key :osc channel control)))
                 0.0)
         osc-val (double val)
         range-v (- (double max) (double min))]
     (+ (double min) (* osc-val range-v))))
 
-(defn- eval-input
-  [{:keys [source-key min max raw-min raw-max]} {:keys [input-values]}]
-  (let [raw-min (double (or raw-min 0.0))
-        raw-max (double (or raw-max 1.0))
-        raw-val (double (get input-values source-key raw-min))
-        raw-range (if (zero? (- raw-max raw-min)) 1.0 (- raw-max raw-min))
-        norm-val (/ (- raw-val raw-min) raw-range)
-        range-v (- (double max) (double min))]
-    (+ (double min) (* norm-val range-v))))
-
 (defn- eval-macro
   [{:keys [slot min max default]} {:keys [input-values]}]
-  (let [v (double (or (get input-values [:macro slot]) default 0.0))
-        lo (double (or min 0.0))]
-    (+ lo (* v (- (double (or max 1.0)) lo)))))
+  (let [v (double (or (get input-values [:macro slot]) default))
+        lo (double min)]
+    (+ lo (* v (- (double max) lo)))))
 
 (defn- eval-point-index
   [{:keys [min max wrap?]} {:keys [point-index point-count]}]
@@ -221,8 +205,7 @@
     (double min)))
 
 (defn- eval-angle
-  [{:keys [min max] :or {min 0.0 max 1.0}}
-   {:keys [x y]}]
+  [{:keys [min max]} {:keys [x y]}]
   (if (and x y)
     (let [raw-angle (Math/atan2 (double y) (double x))
           normalized (if (neg? raw-angle)
@@ -273,8 +256,7 @@
    
    Returns: The interpolated value for the specified param key"
   [{:keys [keyframe-mod param-key]} context]
-  (let [{:keys [keyframes driver normalize?]
-         :or {driver :point-index normalize? true}} keyframe-mod
+  (let [{:keys [keyframes driver normalize?]} keyframe-mod
         {:keys [x y point-index point-count]} context]
     (if (seq keyframes)
       (let [position (calculate-spatial-position-for-driver
@@ -287,8 +269,7 @@
             sorted-keyframes (vec (sort-by :position keyframes))
             [before after] (kf/find-surrounding-keyframes-clamped sorted-keyframes position)
             t (calculate-interp-factor before after position)
-            interpolation (or (:interpolation before) :linear)
-            curved-t (interp/apply-interpolation t interpolation)
+            curved-t (interp/apply-interpolation t (:interpolation before))
             v1 (get-in before [:params param-key] 0.0)
             v2 (get-in after [:params param-key] 0.0)]
         (if (and (number? v1) (number? v2))
@@ -310,7 +291,6 @@
    :energy       eval-energy
    :midi         eval-midi
    :osc          eval-osc
-   :input        eval-input
    :macro        eval-macro
    :point-index  eval-point-index
    :pos-x        eval-pos-x
@@ -333,8 +313,8 @@
    
    Returns: (fn [^double x ^double y ^long idx] -> double)"
   [config _point-count]
-  (let [min-v (double (get config :min 0.0))
-        max-v (double (get config :max 1.0))
+  (let [min-v (double (:min config))
+        max-v (double (:max config))
         range-v (- max-v min-v)]
     (fn ^double [^double x ^double _y ^long _idx]
       (let [t (/ (+ x 1.0) 2.0)]
@@ -350,8 +330,8 @@
    
    Returns: (fn [^double x ^double y ^long idx] -> double)"
   [config _point-count]
-  (let [min-v (double (get config :min 0.0))
-        max-v (double (get config :max 1.0))
+  (let [min-v (double (:min config))
+        max-v (double (:max config))
         range-v (- max-v min-v)]
     (fn ^double [^double _x ^double y ^long _idx]
       (let [t (/ (+ y 1.0) 2.0)]
@@ -367,10 +347,10 @@
    
    Returns: (fn [^double x ^double y ^long idx] -> double)"
   [config _point-count]
-  (let [min-v (double (get config :min 0.0))
-        max-v (double (get config :max 1.0))
+  (let [min-v (double (:min config))
+        max-v (double (:max config))
         range-v (- max-v min-v)
-        normalize? (get config :normalize? true)
+        normalize? (:normalize? config)
         max-dist (if normalize? (Math/sqrt 2.0) 1.0)]
     (fn ^double [^double x ^double y ^long _idx]
       (let [dist (Math/sqrt (+ (* x x) (* y y)))
@@ -387,10 +367,10 @@
    
    Returns: (fn [^double x ^double y ^long idx] -> double)"
   [config point-count]
-  (let [min-v (double (get config :min 0.0))
-        max-v (double (get config :max 1.0))
+  (let [min-v (double (:min config))
+        max-v (double (:max config))
         range-v (- max-v min-v)
-        wrap? (boolean (get config :wrap? false))
+        wrap? (boolean (:wrap? config))
         denom (clojure.core/max 1.0 (double (dec (long point-count))))]
     (if (pos? (long point-count))
       (fn ^double [^double _x ^double _y ^long idx]
@@ -409,8 +389,8 @@
    
    Returns: (fn [^double x ^double y ^long idx] -> double)"
   [config _point-count]
-  (let [min-v (double (get config :min 0.0))
-        max-v (double (get config :max 1.0))
+  (let [min-v (double (:min config))
+        max-v (double (:max config))
         range-v (- max-v min-v)
         two-pi (* 2.0 Math/PI)]
     (fn ^double [^double x ^double y ^long _idx]
@@ -442,8 +422,7 @@
    Returns: (fn [^double x ^double y ^long idx] -> double)"
   [config point-count]
   (let [{:keys [keyframe-mod param-key]} config
-        {:keys [keyframes driver normalize?]
-         :or {driver :point-index normalize? true}} keyframe-mod
+        {:keys [keyframes driver normalize?]} keyframe-mod
         point-count' (long point-count)]
 
     (if (seq keyframes)
@@ -482,7 +461,7 @@
                           (map #(double (get-in % [:params param-key] 0.0))
                                sorted-keyframes))
 
-            interp-modes (mapv #(or (:interpolation %) :linear) sorted-keyframes)]
+            interp-modes (mapv :interpolation sorted-keyframes)]
 
         (fn ^double [^double x ^double y ^long idx]
           (let [position (.invokePrim ^IFn$DDLLD pos-fn x y idx point-count')

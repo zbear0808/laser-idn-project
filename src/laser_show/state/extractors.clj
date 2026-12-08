@@ -93,7 +93,7 @@
   "The beat in the bar, 0-3, as the show clock last reported it
    (:show-clock/status)."
   [state]
-  (get-in state [:timing :beat-index] 0))
+  (get-in state [:timing :beat-index]))
 
 (defn playback [state]
   (:playback state))
@@ -110,7 +110,7 @@
 (defn resync-rate
   "Get the phase resync rate (beats to reach ~63% correction)."
   [state]
-  (or (:resync-rate (playback state)) 4.0))
+  (:resync-rate (playback state)))
 
 (defn grid [state]
   (:grid state))

@@ -7,6 +7,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.common.util :as u]
+            [laser-show.idn.stream :as stream]
             [laser-show.subs :as subs]
             [laser-show.views.components.driver-fields :as driver-fields]
             [laser-show.views.dialogs.common :as common]))
@@ -60,7 +61,7 @@
     :grid-pane/row (+ 2 row)
     :grid-pane/column 1
     :text port-value
-    :prompt-text "7255"
+    :prompt-text (str stream/IDN_PORT)
     :pref-width 80
     :max-width 80
     :style-class ["text-field"]
@@ -82,7 +83,7 @@
         idn? (= :idn driver)
         name-value (or (:name dialog-data) "")
         host-value (or (:host dialog-data) "")
-        port-value (or (:port dialog-data) "7255")]
+        port-value (or (:port dialog-data) (str stream/IDN_PORT))]
     {:fx/type :v-box
      :spacing 16
      :padding 20
@@ -147,7 +148,6 @@
    :desc {:fx/type add-projector-form}})
 
 (defn add-projector-manual-dialog
-  "The add projector dialog window."
   [_]
   {:fx/type common/dialog-stage
    :dialog-id :add-projector-manual

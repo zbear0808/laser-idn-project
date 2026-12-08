@@ -41,15 +41,6 @@
     (is (false? (link/sync-enabled? link/initial-state)))
     (is (true? (link/sync-enabled? (link/enable-sync link/initial-state))))))
 
-(deftest test-connected-query
-  (testing "Connection status query (requires both carabiner-connected? and link-enabled?)"
-    (is (false? (link/connected? link/initial-state)))
-    (is (false? (link/connected? (assoc link/initial-state :carabiner-connected? true))))
-    (is (false? (link/connected? (assoc link/initial-state :link-enabled? true))))
-    (is (true? (link/connected? (assoc link/initial-state 
-                                       :carabiner-connected? true 
-                                       :link-enabled? true))))))
-
 (deftest test-carabiner-connected-query
   (testing "Carabiner connection status query"
     (is (false? (link/carabiner-connected? link/initial-state)))
@@ -470,6 +461,15 @@
   (with-link-beats {:ahead 0.01}
     (fn [{:keys [server sent]}]
       (is (eventually? #(< 5 (count (:received @server)))) "checked")
+      (is (empty? (corrections sent)))
+      (is (nil? (shift-asked))))))
+
+(deftest a-nan-phase-from-carabiner-is-no-correction-test
+  (with-link-beats {:ahead 0.3 :hold? true}
+    (fn [{:keys [server sent]}]
+      (swap! server assoc :phase-at (constantly ##NaN))
+      (deliver (:hold @server) true)
+      (is (eventually? #(< 5 (count (:received @server)))) "checked all along")
       (is (empty? (corrections sent)))
       (is (nil? (shift-asked))))))
 

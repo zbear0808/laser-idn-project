@@ -121,7 +121,7 @@
               {:fx/type applied-value/applied-control
                :property :value
                :address [on-driver-change :driver]
-               :value (or driver :time)
+               :value driver
                :on-change (fn [d] (when (some? d) (assoc on-driver-change :fx/event d)))
                :desc {:fx/type :combo-box
                       :id "keyframe-driver"
@@ -144,7 +144,7 @@
               {:fx/type applied-value/applied-control
                :property :value
                :address [on-edge-behavior-change :edge-behavior]
-               :value (or edge-behavior :clamp)
+               :value edge-behavior
                :on-change (fn [b] (when (some? b) (assoc on-edge-behavior-change :fx/event b)))
                :desc {:fx/type :combo-box
                       :id "keyframe-edge"
@@ -217,7 +217,7 @@
                             {:fx/type applied-value/applied-control
                              :property :value
                              :address [on-settings-event :period]
-                             :value (double (or period 4.0))
+                             :value (double period)
                              :on-change (setting :period)
                              :desc {:fx/type :spinner
                                     :id "keyframe-period"
@@ -233,7 +233,7 @@
                  :children [{:fx/type applied-value/applied-control
                              :property :value
                              :address [on-settings-event :time-unit]
-                             :value (or time-unit :beats)
+                             :value time-unit
                              :on-change (setting :time-unit)
                              :desc {:fx/type :combo-box
                                     :id "keyframe-time-unit"
@@ -253,7 +253,7 @@
                             {:fx/type applied-value/applied-control
                              :property :value
                              :address [on-settings-event :loop-mode]
-                             :value (or loop-mode :loop)
+                             :value loop-mode
                              :on-change (setting :loop-mode)
                              :desc {:fx/type :combo-box
                                     :id "keyframe-loop-mode"
@@ -273,7 +273,7 @@
                             {:fx/type applied-value/applied-control
                              :property :value
                              :address [on-settings-event :restart-on]
-                             :value (or restart-on :own)
+                             :value restart-on
                              :on-change (setting :restart-on)
                              :desc {:fx/type :combo-box
                                     :id "keyframe-restart-on"
@@ -432,18 +432,18 @@
    - :param-key - Parameter key (e.g. :hue)
    - :current-phase - Current playback position for preview (optional, time-based only)"
   [{:keys [fx/context effect-def keyframe-modulator effect-keys param-key current-phase]}]
-  (let [driver (or (:driver keyframe-modulator) :time)
+  (let [driver (:driver keyframe-modulator)
         spatial? (spatial-driver? driver)
         enabled? (:enabled? keyframe-modulator false)
         selected-idx (:selected-keyframe keyframe-modulator 0)
         keyframes (:keyframes keyframe-modulator [])
         
-        period (:period keyframe-modulator 4.0)
-        time-unit (:time-unit keyframe-modulator :beats)
-        loop-mode (:loop-mode keyframe-modulator :loop)
+        period (:period keyframe-modulator)
+        time-unit (:time-unit keyframe-modulator)
+        loop-mode (:loop-mode keyframe-modulator)
         restart-on (:restart-on keyframe-modulator :own)
-        edge-behavior (:edge-behavior keyframe-modulator :clamp)
-        normalize? (:normalize? keyframe-modulator false)
+        edge-behavior (:edge-behavior keyframe-modulator)
+        normalize? (:normalize? keyframe-modulator)
         
         actual-param-key (or param-key (-> effect-def :parameters first :key))
         param-spec (u/seek #(= (:key %) actual-param-key) (:parameters effect-def))

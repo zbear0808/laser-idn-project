@@ -31,7 +31,7 @@
    second's wait."
   ([state] (write-request state nil))
   ([state {:keys [then now?]}]
-   (let [n (inc (get-in state [:rig-file :requested] 0))]
+   (let [n (inc (get-in state [:rig-file :requested]))]
      {:state (assoc-in state [:rig-file :requested] n)
       :rig/write (cond-> {:path (get-in state [:rig-file :path]) :doc (rig-file/rig-document state) :seq n}
                    then (assoc :then then)

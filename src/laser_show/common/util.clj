@@ -68,7 +68,7 @@
   (when m
     (persistent!
      (reduce-kv
-      (fn [m k v]
+      (fn [m k _]
         (if (f k) m (dissoc! m k)))
       (transient m)
       m))))
@@ -190,9 +190,10 @@
       (if (every? true? (map identical? v v')) v v'))))
 
 (defn update-same
-  "update m k f when m has k, keeping m when f returns the identical value."
+  "update m k f when m has k, keeping m when f returns the identical value;
+   m as it is when it isn't a map or vector (file data can be anything)."
   [m k f]
-  (if (contains? m k)
+  (if (and (associative? m) (contains? m k))
     (let [old (get m k)
           new (f old)]
       (if (identical? old new) m (assoc m k new)))
@@ -229,11 +230,23 @@
               (rf result v))
             result)))))))
 
+(defn error-text
+  "What a notice says of throwable t: its message, else its class's simple
+   name (\"NoSuchFileException\")."
+  [t]
+  (or (not-empty (ex-message t)) (.getSimpleName (class t))))
+
 (defn cell-label
   "A grid cell's name, as the grid's row letters and column numbers read:
    \"A1\" for [0 0], \"D8\" for col 7, row 3. A nil col or row counts as 0."
   [col row]
   (str (char (+ 65 (long (or row 0)))) (inc (long (or col 0)))))
+
+(defn cell-name
+  "What a grid cell is called: its name when it has one, else its
+   cell-label (\"A1\")."
+  [name col row]
+  (or (not-empty name) (cell-label col row)))
 
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)

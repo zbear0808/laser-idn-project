@@ -10,6 +10,7 @@
    filter, which nothing reads."
   (:require [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
@@ -395,3 +396,50 @@
       (is (= cycle (nth cell 2)) "a Map cycle's maps are map ids")
       (is (= :left (get-in cue [:zone-patterns 0 :keyframe-modulator :restart-on])) "a keyframe animation's setting"))
     (is (= once (convert once)) "converting again changes nothing")))
+
+(deftest keyframe-defaults-fill-what-is-missing-test
+  (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
+        fx {:effect-id :translate :id 1 :params {:x 0.0} :keyframe-modulator km}
+        state {:chains {:cue-chains {[0 0] {:items [{:type :group :items [{:type :preset :effects [fx]}]}]}}
+                        :effect-chains {[1 0] {:items [fx]}}
+                        :shows {:s {:tracks [{:effects [fx]}]}}}}
+        filled (migration/keyframe-defaults state)
+        filled-km (merge kf/default-config km)]
+    (is (= filled-km (get-in filled [:chains :cue-chains [0 0] :items 0 :items 0 :effects 0 :keyframe-modulator]))
+        "in a group's preset, every missing setting, and what it has kept")
+    (is (= filled-km (get-in filled [:chains :effect-chains [1 0] :items 0 :keyframe-modulator])))
+    (is (= filled-km (get-in filled [:chains :shows :s :tracks 0 :effects 0 :keyframe-modulator])))
+    (is (= :radial (get-in filled [:chains :effect-chains [1 0] :items 0 :keyframe-modulator :driver])))
+    (is (identical? filled (migration/keyframe-defaults filled)) "safe to run twice")
+    (let [plain (assoc-in state [:chains :effect-chains [1 0] :items] [(dissoc fx :keyframe-modulator)])]
+      (is (identical? (:effect-chains (:chains plain))
+                      (:effect-chains (:chains (migration/keyframe-defaults plain))))
+          "a chain with no animation comes back identical"))))
+
+(deftest vibe-role-defaults-fill-what-is-missing-test
+  (let [state {:config {:vibes {:library {:v {:id :v :hit {:cells [[0 0]] :mode :sustain}
+                                              :accent {:cells [] :beats 4.0}}
+                                          :w {:id :w :hit {:cells [] :mode :gate :beats 3.0}
+                                              :accent {:cells [] :mode :decay :beats 2.0}}}}}}
+        filled (migration/vibe-role-defaults state)]
+    (is (= {:cells [[0 0]] :mode :sustain :beats 1.0} (get-in filled [:config :vibes :library :v :hit])))
+    (is (= {:cells [] :mode :decay :beats 4.0} (get-in filled [:config :vibes :library :v :accent])))
+    (is (identical? (get-in state [:config :vibes :library :w]) (get-in filled [:config :vibes :library :w]))
+        "a vibe that misses nothing is left as it is")
+    (is (identical? filled (migration/vibe-role-defaults filled)) "safe to run twice")
+    (testing "a setting saved as a value no edit can make is filled like a missing one"
+      (doseq [[bad want] [[{:cells [] :mode :gate :beats nil} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode :gate :beats ##NaN} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode :gate :beats "2"} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode nil :beats 3.0} {:cells [] :mode :decay :beats 3.0}]
+                          [{:cells [] :mode "gate" :beats 3.0} {:cells [] :mode :decay :beats 3.0}]]]
+        (is (= want (get-in (migration/vibe-role-defaults (assoc-in state [:config :vibes :library :v :hit] bad))
+                            [:config :vibes :library :v :hit]))
+            (pr-str bad))))
+    (testing "no vibes, or vibes that aren't a map: left as they are"
+      (doseq [s [{} {:config {}} {:config {:vibes "x"}} {:config {:vibes {:library 5}}} {:config 7}]]
+        (is (= s (migration/vibe-role-defaults s)) (pr-str s))))))
+
+(deftest keyframe-defaults-with-no-chains-test
+  (doseq [s [{} {:chains nil} {:chains "x"} {:chains {:cue-chains 5}}]]
+    (is (= s (migration/keyframe-defaults s)) (pr-str s))))

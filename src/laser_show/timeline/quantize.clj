@@ -66,7 +66,7 @@
    line itself, so a second run finds it there."
   ^double [beat {:keys [grid amount]}]
   (let [b (double beat)
-        a (double (or amount 1.0))
+        a (double amount)
         q (grid-line b grid)]
     (if (== 1.0 a) q (+ b (* a (- q b))))))
 
@@ -103,7 +103,7 @@
       (let [s' (pass-start start grid pass)] [s' (+ s' length)])
       (let [s' (if starts? (max 0.0 (quantize-beat start opts)) start)
             e' (if ends?
-                 (let [a (double (or (:amount opts) 1.0))
+                 (let [a (double (:amount opts))
                        q (grid-line end grid)
                        target (if (> q (+ s' eps)) q (next-line s' grid))]
                    (if (== 1.0 a) target (+ end (* a (- target end)))))

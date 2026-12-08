@@ -9,6 +9,7 @@
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]))
 
@@ -319,8 +320,6 @@
     {:world (-> w (assoc-in [:recording :session] sess) (assoc-in [:recording :log] log))
      :sess sess :log log :report report}))
 
-(defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
-
 (defn- timing [item] [(:type item) (:timeline/start item) (:timeline/duration item)])
 
 (deftest pass-takes-two-tracks-test
@@ -332,7 +331,7 @@
         [d1] (:blackout by-role)]
     (is (= [:group 8.5] [(:type v1) (:timeline/start v1)]))
     (is (close? 1.036 (:timeline/duration v1)) "durations to 1e-9: 9.536 − 8.5")
-    (is (= "Shapes · Cue 3.1" (:name v1)))
+    (is (= "Shapes · A3" (:name v1)) "an unnamed cell is named as the grid names it, u/cell-label")
     (is (= :zone/a (:target v1)))
     (is (= {:role :hit :voice :hit :cell [2 0] :vibe :vibe-1 :session rec-1 :pass 1 :allow-audience? false} (:recorded v1)))
     (is (= [:press 8.5] [(:type p1) (:timeline/start p1)]))

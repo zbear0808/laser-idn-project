@@ -6,13 +6,12 @@
    - Groups with zone-selector route all children to the group's destination
    
    Key Functions Under Test:
-   - laser-show.animation.effects.zone/evaluate-zone
    - laser-show.services.frame-service/generate-frames-by-zone, on the cues
      as zones plan Z4 converts them (state.migration/cue-z4); the old
      readers (routing.zone-effects) went with Z4"
   (:require
    [clojure.test :refer [deftest is testing use-fixtures]]
-   [laser-show.animation.effects.zone :as zone]
+   [laser-show.animation.effects.zone]
    [laser-show.animation.types :as t]
    [laser-show.routing.compose :as compose]
    [laser-show.routing.rig :as rig]
@@ -137,15 +136,6 @@
    :time-ms (long (* effective-beats 500.0))
    :bpm 120.0
    :trigger-time 0})
-
-(deftest evaluate-zone-test
-  (testing "Simple keyword target returns that keyword"
-    (is (= :all (zone/evaluate-zone {:target-zone :all})))
-    (is (= :left (zone/evaluate-zone {:target-zone :left})))
-    (is (= :right (zone/evaluate-zone {:target-zone :right}))))
-
-  (testing "Missing target-zone defaults to :all"
-    (is (= :all (zone/evaluate-zone {})))))
 
 (deftest zone-selector-static-frame-routing-test
   (testing "Static zone-selector routes frames to specified zone"

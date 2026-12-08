@@ -168,15 +168,14 @@
   "Scale editor canvas with edge/corner handles.
  
    Props:
-   - :width - Canvas width in pixels (default 280)
-   - :height - Canvas height in pixels (default 280)
+   - :width - Canvas width in pixels
+   - :height - Canvas height in pixels
    - :x-scale - Current X scale (-5.0 to 5.0)
    - :y-scale - Current Y scale (-5.0 to 5.0)
    - :uniform? - When true, all handles scale both axes equally
    - :on-scale-change - Event map to dispatch when scale changes (receives :x-scale, :y-scale)
    - :on-reset - Event map to dispatch on right-click reset"
-  [{:keys [width height x-scale y-scale uniform? on-scale-change on-reset]
-    :or {width 280 height 280 x-scale 1.0 y-scale 1.0 uniform? false}}]
+  [{:keys [width height x-scale y-scale uniform? on-scale-change on-reset]}]
 
   (let [cx (/ width 2.0)
         cy (/ height 2.0)
@@ -187,7 +186,7 @@
     (ci/interactive-canvas
      {:width  width
       :height height
-      :value {:x (or x-scale 1.0) :y (or y-scale 1.0)}
+      :value {:x x-scale :y y-scale}
       :cursor "crosshair"
 
       :render!

@@ -10,12 +10,14 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.animation.safety :as safety]
+            [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.events.core :as events]
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.services.frame-service :as frame-service]
+            [laser-show.animation.frames :as frames]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -293,7 +295,7 @@
       (testing ":left and :center content IS included, in the spec's key order: Center before Left (S-4)"
         (is (= [0.5 0.5 0.0 1.0 0.0] (first combined)))
         (is (= [0.1 0.0 1.0 0.0 0.0] (last combined)))
-        (is (= (frame-service/concatenate-frames [(:center zone-frames) (:left zone-frames)]) combined)))
+        (is (= (frames/concatenate-frames [(:center zone-frames) (:left zone-frames)]) combined)))
       
       (testing "Blanking points exist between zone frames"
         (let [has-blank? (fn [pt] (and (= 0.0 (nth pt 2))
@@ -399,7 +401,7 @@
           {:keys [L R]} (get-in s [:routing :outputs :p :regions])
           out (#'me/projector-frame :p s)]
       (is (and (seq left) (seq right)))
-      (is (= (frame-service/concatenate-frames [(compose/fit-region left L) (compose/fit-region right R)]) out)
+      (is (= (frames/concatenate-frames [(compose/fit-region left L) (compose/fit-region right R)]) out)
           "the circle fitted in the left half, a blanking jump, the wave in the right")
       (is (= (+ (count left) 2 (count right)) (count out)))
       (is (every? (fn [[x]] (<= -1.0 x 0.5)) (compose/fit-region left L)) "Left is the left 75% of the width")
@@ -804,6 +806,29 @@
     (testing "the calibration brightness and BLACKOUT as set"
       (is (= [0.4 true] ((juxt :brightness :blackout?)
                          (me/engine-inputs {:projector-ui {:calibration-brightness 0.4} :vibe-runtime {:blackout? :yes}} 5)))))))
+
+(deftest calibration-brightness-reads-the-same-for-bad-values-test
+  (let [brightness (fn [b] (:brightness (me/engine-inputs {:projector-ui {:calibration-brightness b}} 5)))]
+    (testing "a value that isn't a finite number is nil: the pattern fails dark"
+      (doseq [b [##NaN ##Inf ##-Inf "0.3" nil :bright]]
+        (is (nil? (brightness b)) (pr-str b))))
+    (testing "a finite number of any type is clamped, as a double"
+      (doseq [[b want] [[0.3 0.3] [1 0.5] [1/10 0.1] [0 0.05] [-2.0 0.05] [1e300 0.5]]]
+        (is (= want (brightness b)) (pr-str b))
+        (is (instance? Double (brightness b)) (pr-str b))))
+    (testing "none stored: the domain's default"
+      (is (= (test-pattern/clamp-brightness (:calibration-brightness domains/projector-ui-initial))
+             (:brightness (me/engine-inputs {} 5))
+             (:brightness (me/engine-inputs {:projector-ui {}} 5)))))))
+
+(deftest a-test-pattern-without-a-brightness-is-dark-test
+  (state/swap-state! #(-> %
+                          (assoc-in [:projectors :p] {:zone-groups [:all]})
+                          (assoc-in [:projector-ui :calibrating-projector-id] :p)))
+  (let [snap (snapshot [] :playing? false)]
+    (is (seq (#'me/projector-frame :p snap)) "lit at the brightness engine-inputs reads")
+    (is (zero? (count (#'me/projector-frame :p (update snap :engine-inputs dissoc :brightness))))
+        "inputs with no brightness: dark, never a brightness of its own")))
 
 (def ^:private line-to-08
   [[0.0 0.0 0.0 0.0 0.0] [0.8 0.0 1.0 1.0 1.0]])

@@ -113,26 +113,11 @@
   (when-let [modulator (get @!modulators id)]
     (:evaluator modulator)))
 
-(defn all-ui-modulators
-  "Get modulator maps for the modulator type dropdown, sorted by category and
-   name. Excludes the :internal category (e.g. :unified-keyframe-param), which
-   is only used to wrap keyframe params and isn't user-configurable."
-  []
-  (->> (vals @!modulators)
-       (remove #(= :internal (:category %)))
-       (sort-by (juxt :category :name))))
-
 (defn per-point?
   "Check if a modulator type requires per-point context.
    Returns false if modulator not found."
   [id]
   (boolean (:per-point? (get @!modulators id))))
-
-(defn retrigger?
-  "Check if a modulator type supports retriggering.
-   Returns false if modulator not found."
-  [id]
-  (boolean (:retrigger? (get @!modulators id))))
 
 (defn get-params
   "Get vector of parameter definitions for a modulator type.
@@ -181,10 +166,8 @@
     (or value default 0.0)))
 
 (defn active-modulator?
-  "Check if a value is an active modulator config.
-   Returns true only if:
-   - Value is a modulator config (has :type key)
-   - :active? key is true (defaults to true for backward compatibility)"
+  "Is value a modulator (modulated?) that is switched on: :active? true, or
+   not set?"
   [value]
   (and (modulated? value)
        (get value :active? true)))
@@ -206,9 +189,6 @@
 (defn get-compiler
   "Get compiler function for a modulator type.
    Returns nil if no compiler registered (use interpreter fallback).
-   
-   Parameters:
-   - mod-type: Keyword modulator type
    
    Returns: Compiler function or nil"
   [mod-type]
