@@ -652,6 +652,12 @@
         (is (model/track-group? (model/find-track (:tracks f) :f)))))
     (is (= "Add Effect" (model/op-label {:op :add-effect :index 1})))))
 
+(deftest anchor-ms-bad-value-test
+  (doseq [[stored read] [[120 120.0] [nil 0.0] [##NaN 0.0] [##-Inf 0.0] ["x" 0.0]]]
+    (is (= read (model/anchor-ms (cond-> {} (some? stored) (assoc :show/anchor-ms stored)))) (pr-str stored)))
+  (is (= 10.0 (:show/anchor-ms (model/apply-op {:editor-type :timeline :show/anchor-ms ##NaN} {:op :nudge-alignment :ms 10})))
+      "Nudge repairs a NaN anchor"))
+
 (deftest nudge-alignment-keeps-slot-test
   (let [cue {:editor-type :timeline :items [] :tracks []
              :show/anchor-ms 120.0 :timeline/tc-start 3600.12}

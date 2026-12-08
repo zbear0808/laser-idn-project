@@ -191,7 +191,7 @@
   [cue pos-ms latency-ms global-bpm]
   (when (some? pos-ms)
     (let [ms (- (+ (double pos-ms) (double (or latency-ms 0.0)))
-                (double (or (:show/anchor-ms cue) 0.0)))]
+                (model/anchor-ms cue))]
       (* ms (/ (double (cue-bpm cue global-bpm)) 60000.0)))))
 
 (defn djlink-position
