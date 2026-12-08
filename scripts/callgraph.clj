@@ -44,13 +44,14 @@
   "clj-kondo's analysis of the config's paths under root, with quoted
   symbols, reading and writing no cache."
   [root config]
-  (:analysis
-   (kondo/run! {:lint (mapv #(str (canonical root) "/" %) (keys (:paths config)))
-                :parallel true
-                :cache false
-                :config-dir (str (canonical root) "/" (:config-dir config))
+  (let [dir (canonical root)]
+    (:analysis
+     (kondo/run! {:lint (mapv #(str dir "/" %) (keys (:paths config)))
+                  :parallel true
+                  :cache false
+                  :config-dir (str dir "/" (:config-dir config))
                 :config {:output {:analysis true}
-                         :analysis {:keywords false :symbols true}}})))
+                         :analysis {:keywords false :symbols true}}}))))
 
 (defn- var-id [ns-sym var-name]
   (symbol (str ns-sym) (str var-name)))
@@ -115,9 +116,9 @@
         holder (fn [u] (some #(when (inside? % u) (var-id (:ns %) (:name %))) (defs-by-file (:filename u))))
         from (fn [u]
                (let [held (some->> (:from-var u) (var-id (:from u)))]
-                 (cond (contains? var-nodes held) held
-                       (holder u) (holder u)
-                       :else (load-id (:from u)))))
+                 (if (contains? var-nodes held)
+                   held
+                   (or (holder u) (load-id (:from u))))))
         site (fn [u f t kind] {:from f :to t :kind kind :file (rel (:filename u)) :line (:row u)})
         sites (concat
                (for [u (:var-usages a)
@@ -326,9 +327,8 @@
 (defn- print-rows [rows]
   (doseq [r rows] (println (str/join "\t" r))))
 
-(defn- site [g id]
-  (let [n (get-in g [:nodes id])]
-    (str (:file n) ":" (:line n))))
+(defn- file-line [{:keys [file line]}]
+  (str file ":" line))
 
 (defn- known! [g id]
   (when-not (contains? (:nodes g) id)
@@ -345,7 +345,7 @@
                 (with-open [w (io/writer (io/file dir "callgraph.edn"))] (write-edn w g))
                 (when (:dot opts) (spit (io/file dir "callgraph.dot") (->dot g nil)))
                 (println (str "Wrote " (count (:nodes g)) " nodes and " (count (:edges g)) " edges to " (.getPath ^File dir))))
-      "dead" (print-rows (map (juxt :class :how #(str (:file %) ":" (:line %)) :var :test-callers) (dead g)))
+      "dead" (print-rows (map (juxt :class :how file-line :var :test-callers) (dead g)))
       "why" (do (known! g target)
                 (if-let [[c p] (why g target)]
                   (println (str (name c) " root " (str/join "\n  -> " p)))
@@ -355,7 +355,7 @@
                                   (if (:dot opts)
                                     (print (->dot g (conj (set (keys found)) target)))
                                     (print-rows (for [[id d] (sort-by (juxt val (comp str key)) found)]
-                                                  [d (name (get-in g [:nodes id :origin])) id (site g id)])))))
+                                                  [d (name (get-in g [:nodes id :origin])) id (file-line (get-in g [:nodes id]))])))))
       "ns-single" (print-rows (ns-single g)))))
 
 (defn -main
