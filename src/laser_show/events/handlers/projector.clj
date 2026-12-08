@@ -61,7 +61,7 @@
 (defn- make-projector-config
   [{:keys [name host port service-id service-name unit-id stable-id zone-groups tags scan-rate enabled?
            driver driver-config]
-    :or {port stream/IDN_PORT zone-groups [] tags #{} scan-rate stream/DEFAULT_SCAN_RATE enabled? false}}]
+    :or {zone-groups [] tags #{} scan-rate stream/DEFAULT_SCAN_RATE enabled? false}}]
   {:pre [(or (and (keyword? driver) (not= :idn driver) (vector? stable-id))
              (rig/idn-host? host))]}
   (if (and driver (not= :idn driver))
@@ -76,7 +76,7 @@
      :scan-rate scan-rate}
     {:name name
      :host host
-     :port port
+     :port (or port stream/IDN_PORT)
      :service-id service-id
      :service-name service-name
      :unit-id unit-id
@@ -91,7 +91,7 @@
 
 (defn- handle-projectors-scan-network
   [{:keys [state]}]
-  (let [broadcast-addr (get-in state [:projector-ui :broadcast-address] "255.255.255.255")
+  (let [broadcast-addr (get-in state [:projector-ui :broadcast-address])
         scan-id (random-uuid)]
     {:state (update state :projector-ui assoc :scanning? true :scan-id scan-id)
      :projectors/scan {:broadcast-address broadcast-addr :scan-id scan-id}}))
@@ -136,7 +136,7 @@
                  (when host-name (str host-name (when (pos? service-id) (str " #" service-id))))
                  (str address (when (pos? service-id) (str " #" service-id))))
        :host address
-       :port (or device-port stream/IDN_PORT)
+       :port device-port
        :service-id service-id
        :service-name service-name
        :unit-id unit-id
@@ -266,7 +266,7 @@
             projector-config (make-projector-config
                                {:name proj-name
                                 :host host
-                                :port (or port stream/IDN_PORT)
+                                :port port
                                 :enabled? true})]
         {:state (added state projector-id projector-config)}))))
 
@@ -285,7 +285,7 @@
 (defn- manual-port
   [text]
   (let [n (some-> text str str/trim parse-long)]
-    (if (and n (<= 1 n 65535)) n stream/IDN_PORT)))
+    (when (and n (<= 1 n 65535)) n)))
 
 (defn- manual-form-add
   [{:keys [driver name host port driver-config]}]
@@ -411,10 +411,9 @@
 
 (defn- toggled-groups
   [groups group-id]
-  (let [groups (or groups [])]
-    (if (some #{group-id} groups)
-      (u/removev #{group-id} groups)
-      (conj (vec groups) group-id))))
+  (if (some #{group-id} groups)
+    (u/removev #{group-id} groups)
+    (conj (vec groups) group-id)))
 
 (defn- handle-projectors-toggle-zone-group
   [{:keys [projector-id zone-group-id state]}]
