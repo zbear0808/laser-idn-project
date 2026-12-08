@@ -27,9 +27,9 @@
   "Enable or disable IDN stream debug logging at runtime.
    
    Usage from REPL:
-     (require '[laser-show.dev-config :as dev])
-     (dev/set-idn-stream-logging! true)  ; Enable logging
-     (dev/set-idn-stream-logging! false) ; Disable logging"
+     (require '[laser-show.dev-config :as dev-config])
+     (dev-config/set-idn-stream-logging! true)  ; Enable logging
+     (dev-config/set-idn-stream-logging! false) ; Disable logging"
   [enabled?]
   (reset! !idn-stream-logging (boolean enabled?)))
 

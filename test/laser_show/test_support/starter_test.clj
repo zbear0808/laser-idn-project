@@ -1,7 +1,7 @@
 (ns laser-show.test-support.starter-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.services.frame-service :as fs]
+            [laser-show.services.frame-service :as frame-service]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.starter :as starter]
@@ -63,8 +63,8 @@
   (let [c (assoc ctx :input-values input-values)]
     (into {}
           (for [[pos cue] cues]
-            [pos (fs/generate-frames-by-zone cue c {:global-effects (when cell {:effects (:items cell)})
-                                                    :global-ctx c})]))))
+            [pos (frame-service/generate-frames-by-zone cue c {:global-effects (when cell {:effects (:items cell)})
+                                                               :global-ctx c})]))))
 
 (defn- max-diff
   [a b]
@@ -97,10 +97,10 @@
   (testing "through the render context the show clock makes from a new project's state"
     (let [base (-> (domains/build-initial-state) (starter/apply-starter-cue-chains))
           frames (fn [state]
-                   (let [rctx (fs/render-context state {} (show-time/global-clock))]
+                   (let [rctx (frame-service/render-context state {} (show-time/global-clock))]
                      [(get-in rctx [:global-effects :effects])
                       (into {} (for [[pos cue] (get-in state [:chains :cue-chains])]
-                                 [pos (fs/generate-frames-by-zone cue ctx rctx)]))]))
+                                 [pos (frame-service/generate-frames-by-zone cue ctx rctx)]))]))
           [none plain] (frames base)
           [effects mastered] (frames (starter/apply-starter-effects base))]
       (is (nil? none))
@@ -137,7 +137,7 @@
       (is (not-any? #(contains? % :destination-zone) (vals cues)) "no old destination")
       (is (not-any? #(contains? % :target) (vals cues)))
       (is (not-any? #(contains? % :target) (mapcat :items (vals cues))))
-      (is (= #{:all} (into #{} (mapcat #(keys (fs/generate-frames-by-zone % {:effective-beats 0.0 :accumulated-beats 0.0 :bpm 120.0})))
+      (is (= #{:all} (into #{} (mapcat #(keys (frame-service/generate-frames-by-zone % {:effective-beats 0.0 :accumulated-beats 0.0 :bpm 120.0})))
                            (vals cues)))
           "they all draw on All"))))
 

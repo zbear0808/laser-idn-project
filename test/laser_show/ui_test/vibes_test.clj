@@ -14,7 +14,7 @@
             [laser-show.input.events :as input-events]
             [laser-show.input.learn :as learn]
             [laser-show.input.learn-attempt :as learn-attempt]
-            [laser-show.input.router :as input-router]
+            [laser-show.input.router :as router]
             [laser-show.input.store :as store]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -192,16 +192,16 @@
                        (ui/wait-for! #(= {:type :vibe :role role} (learning-target)))
                        (ui/assert-text! "#vibe-wizard-status"
                                         (str "Press the key for " (str/upper-case (name role)) " (" (inc i) " of 5)"))
-                       (input-router/dispatch! (note :note-on (+ 36 i)))
+                       (router/dispatch! (note :note-on (+ 36 i)))
                        (ui/wait-for! #(= {:type :vibe :role role}
                                          (get-in (app-state) [:config :input :trigger-map (note-key (+ 36 i))])))
-                       (input-router/dispatch! (note :note-off (+ 36 i))))
+                       (router/dispatch! (note :note-off (+ 36 i))))
                      (ui/wait-for! #(nil? (learning-target)))
                      (is (events/flush!)))]
     (open-vibes! robot)
     (learn-all!)
     (is (nil? (learn-attempt/active-learn (app-state))) "invariant 8: it ends, nothing left learning")
-    (is (nil? (input-router/learn-listener-id)) "and no listener")
+    (is (nil? (router/learn-listener-id)) "and no listener")
     (ui/wait-for! #(not (ui/visible? "#vibe-wizard-status")))
     (ui/assert-text! "#vibe-control-hit-keys" "MIDI Ch 1 Note 36")
     (ui/assert-text! "#vibe-control-blackout-keys" "MIDI Ch 1 Note 40")
@@ -222,8 +222,8 @@
         attempt #(learn-attempt/active-learn (app-state))
         status #(ui/node-text "#vibe-wizard-status")
         press! (fn [n]
-                 (input-router/dispatch! (note :note-on n))
-                 (input-router/dispatch! (note :note-off n)))]
+                 (router/dispatch! (note :note-on n))
+                 (router/dispatch! (note :note-off n)))]
     (with-redefs [learn/deliver-capture! (fn [gate event]
                                            (deliver-capture gate event)
                                            (when (= 1 (swap! deliveries inc))
@@ -233,32 +233,32 @@
         (open-vibes! robot)
         (ui/click! robot "#vibe-learn-all")
         (ui/wait-for! #(and (= {:type :vibe :role :hit} (learning-target))
-                            (= (:learn-id (attempt)) (input-router/learn-listener-id))))
+                            (= (:learn-id (attempt)) (router/learn-listener-id))))
         (let [hit-attempt (:learn-id (attempt))
-              input-thread (future (input-router/dispatch! (note :note-on 36)))]
+              input-thread (future (router/dispatch! (note :note-on 36)))]
           (is (deref entered 2000 false) "HIT's callback delivered, and is held before it returns")
           (ui/wait-for! #(and (= {:type :vibe :role :accent} (learning-target))
-                              (= (:learn-id (attempt)) (input-router/learn-listener-id))))
+                              (= (:learn-id (attempt)) (router/learn-listener-id))))
           (let [accent-attempt (:learn-id (attempt))]
             (is (not= hit-attempt accent-attempt))
             (deliver resume true)
             (is (deref input-thread 2000 false) "HIT's callback returned")
-            (input-router/dispatch! (note :note-off 36))
+            (router/dispatch! (note :note-off 36))
             (is (events/flush!))
-            (is (= accent-attempt (input-router/learn-listener-id)) "ACCENT's listener survives HIT's callback")
+            (is (= accent-attempt (router/learn-listener-id)) "ACCENT's listener survives HIT's callback")
             (ui/assert-text! "#vibe-wizard-status" "Press the key for ACCENT (2 of 5)")
             (testing "36 again: HIT's already, the same step waits again, as an attempt of its own"
               (press! 36)
               (ui/wait-for! #(= "Press the key for ACCENT (2 of 5) · that key is HIT's already" (status)))
               (is (= :hit (get-in (attempt) [:wizard :refused])))
               (is (not= accent-attempt (:learn-id (attempt))))
-              (is (= (:learn-id (attempt)) (input-router/learn-listener-id)))
+              (is (= (:learn-id (attempt)) (router/learn-listener-id)))
               (is (= {(note-key 36) {:type :vibe :role :hit}} (get-in (app-state) [:config :input :trigger-map])) "no edit")
               (is (= 1 (count (undo-stack)))))
             (testing "37 binds ACCENT and FLASH's step listens"
               (press! 37)
               (ui/wait-for! #(and (= {:type :vibe :role :flash} (learning-target))
-                                  (= (:learn-id (attempt)) (input-router/learn-listener-id))))
+                                  (= (:learn-id (attempt)) (router/learn-listener-id))))
               (is (= {:type :vibe :role :accent} (get-in (app-state) [:config :input :trigger-map (note-key 37)])))
               (ui/assert-text! "#vibe-wizard-status" "Press the key for FLASH (3 of 5)"))
             (doseq [[n role] [[38 :flash] [39 :vibe] [40 :blackout]]]
@@ -267,7 +267,7 @@
               (ui/wait-for! #(= {:type :vibe :role role} (get-in (app-state) [:config :input :trigger-map (note-key n)]))))
             (ui/wait-for! #(nil? (attempt)))
             (is (events/flush!))
-            (is (nil? (input-router/learn-listener-id)) "no listener left")
+            (is (nil? (router/learn-listener-id)) "no listener left")
             (is (= (zipmap (map note-key [36 37 38 39 40]) (map #(hash-map :type :vibe :role %) [:hit :accent :flash :vibe :blackout]))
                    (get-in (app-state) [:config :input :trigger-map])))
             (is (= (repeat 5 "Learn Trigger") (map :description (undo-stack))) "five changed bindings, five steps")
@@ -279,7 +279,7 @@
 
 (deftest learn-a-fader-binds-a-slot-test
   (let [robot (ui/robot)
-        cc! (fn [control & vs] (doseq [v vs] (input-router/dispatch! (input-events/control-change :midi 0 control v))))
+        cc! (fn [control & vs] (doseq [v vs] (router/dispatch! (input-events/control-change :midi 0 control v))))
         macro-map #(get-in (app-state) [:config :input :macro-map])
         learning-slider-1? #(= {:type :macro :slot :slider-1} (learning-target))]
     (try
@@ -293,8 +293,8 @@
       (ui/assert-text! "#vibe-control-slider-1-keys" "Move a fader…")
       (ui/assert-text! "#vibe-control-slider-1-learn" "Cancel")
       (testing "invariants 8 and 9: a note, and a fader's wiggle, bind nothing"
-        (input-router/dispatch! (note :note-on 36))
-        (input-router/dispatch! (note :note-off 36))
+        (router/dispatch! (note :note-on 36))
+        (router/dispatch! (note :note-off 36))
         (cc! 7 0.50 0.52)
         (is (events/flush!))
         (is (learning-slider-1?) "still waiting")

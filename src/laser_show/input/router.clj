@@ -10,7 +10,7 @@
    Settings' identify), a press reaches those handlers marked :learn-only?,
    so the input mapper doesn't play the key's old binding."
   (:require [clojure.tools.logging :as log]
-            [laser-show.input.events :as events]
+            [laser-show.input.events :as input-events]
             [laser-show.input.store :as store]))
 
 (defn set-continuous-value!
@@ -120,7 +120,7 @@
             (when log-errors
               (log/error "Error in the learn listener:" (.getMessage e)))))
         (cond-> event
-          (and binding? (or (events/note-on? event) (events/trigger? event)))
+          (and binding? (or (input-events/note-on? event) (input-events/trigger? event)))
           (assoc :learn-only? true)))
     event))
 
@@ -142,7 +142,7 @@
                 (log/error "Error in global handler:" (.getMessage e))))))
 
         (doseq [[_id {:keys [pattern handler]}] (:handlers state)]
-          (when (events/matches? routed pattern)
+          (when (input-events/matches? routed pattern)
             (try
               (handler routed)
               (catch Exception e

@@ -34,7 +34,7 @@
    [laser-show.animation.types :as t]
    [laser-show.common.util :as u]
    [laser-show.animation.keyframes :as kf]
-   [laser-show.backend.output-errors :as oe])
+   [laser-show.backend.output-errors :as output-errors])
   (:import
    [clojure.lang AFn Fn IFn IFn$DDLD IFn$LOO]))
 
@@ -261,9 +261,9 @@
 (defn- report-nan-param!
   [effect-instance effect-def]
   (if-let [k (nan-param effect-instance)]
-    (oe/report! (param-error-key effect-instance) (nan-message effect-def k))
-    (when (oe/failing?)
-      (oe/ok! (param-error-key effect-instance)))))
+    (output-errors/report! (param-error-key effect-instance) (nan-message effect-def k))
+    (when (output-errors/failing?)
+      (output-errors/ok! (param-error-key effect-instance)))))
 
 (defn- timing-of
   [ctx]
@@ -342,7 +342,7 @@
                      (and (:transforms-xy? effect-def) (false? (:clamp-after? effect-instance)))
                      (assoc :clamp-after? false))))
           (catch Throwable e
-            (oe/report! (effect-error-key effect-instance) e)
+            (output-errors/report! (effect-error-key effect-instance) e)
             failed-to-build))))))
 
 (defn- effect-transducers
@@ -386,10 +386,10 @@
                         (let [k (effect-error-key effect)]
                           (try
                             (let [out (into [] xf frame)]
-                              (oe/ok! k)
+                              (output-errors/ok! k)
                               out)
                             (catch Throwable e
-                              (oe/report! k e)
+                              (output-errors/report! k e)
                               frame)))))
                     (into [] frame)
                     pairs)]
@@ -437,10 +437,10 @@
        (when (and deferred? defer-final!) (defer-final!))
        (try
          (let [out (into [] (compose-pairs pairs clamp-final?) frame)]
-           (when (oe/failing?)
+           (when (output-errors/failing?)
              (doseq [[effect xf] pairs
                      :when (not (identical? xf failed-to-build))]
-               (oe/ok! (effect-error-key effect))))
+               (output-errors/ok! (effect-error-key effect))))
            out)
          (catch Throwable _
            (apply-pairs-one-by-one frame pairs clamp-final?)))))))

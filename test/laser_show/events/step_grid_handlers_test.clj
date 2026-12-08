@@ -13,14 +13,14 @@
             [laser-show.animation.chains :as chains]
             [laser-show.animation.modulation :as mod]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.step-grid :as sg]
-            [laser-show.routing.zone-patterns :as zp]
-            [laser-show.state.core :as state-core]
+            [laser-show.events.handlers.step-grid :as step-grid-handlers]
+            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.test-support.starter :as starter]
             [laser-show.subs :as subs]
-            [laser-show.views.components.step-grid :as grid-view]))
+            [laser-show.views.components.step-grid :as step-grid-view]))
 
 (defn- fresh
   []
@@ -54,7 +54,7 @@
 
 (defn- grid-pattern
   [steps & {:as more}]
-  (-> (zp/preset-instance :steps :cue)
+  (-> (zone-patterns/preset-instance :steps :cue)
       (assoc :id cue-grid-id)
       (update :params merge {:zones [A B C] :steps steps} more)))
 
@@ -215,7 +215,7 @@
             target (assoc cue-target :effect-instance-id chase-id)
             s1 (-> (fresh)
                    (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                             [(assoc (zp/preset-instance :chase :cue) :id chase-id
+                             [(assoc (zone-patterns/preset-instance :chase :cue) :id chase-id
                                      :keyframe-modulator {:enabled? true :keyframes []})]))
             s (run s1 {:event/type :step-grid/open :target target})]
         (is (= :chase (:style (params-at s target))))
@@ -226,7 +226,7 @@
         alt-target (assoc cue-target :effect-instance-id alt-id)
         s0 (-> (fresh)
                (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                         [(-> (zp/preset-instance :alternate :cue)
+                         [(-> (zone-patterns/preset-instance :alternate :cue)
                               (assoc :id alt-id)
                               (update :params merge {:zones [A B C :zone/d] :rate 1.5}))])
                (history/mark-clean))
@@ -245,7 +245,7 @@
         (is (= p (params-at again alt-target)))
         (is (= 1 (undo-depth again)))))
     (testing "an Open for a pattern that has gone opens nothing, and leaves the one in its place alone"
-      (let [q (assoc (zp/preset-instance :chase :cue) :id #uuid "00000000-0000-0000-0000-0000000006d5")
+      (let [q (assoc (zone-patterns/preset-instance :chase :cue) :id #uuid "00000000-0000-0000-0000-0000000006d5")
             s1 (-> s0 (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [q]) (history/mark-clean))
             s (run s1 {:event/type :step-grid/open :target alt-target})]
         (is (= [q] (get-in s [:chains :cue-chains [0 0] :zone-patterns])) "Q is made no grid")
@@ -258,7 +258,7 @@
             [fx :as fxs] (get-in s [:chains :cue-chains [1 0] :zone-patterns])
             target {:domain :cue-zone-patterns :entity-key [1 0] :effect-instance-id (:id fx)}]
         (is (= 1 (count fxs)))
-        (is (= (:params (zp/preset-instance :steps :cue)) (:params fx)))
+        (is (= (:params (zone-patterns/preset-instance :steps :cue)) (:params fx)))
         (is (uuid? (:id fx)))
         (is (= {:open? true :target target :cursor [0 0]}
                (select-keys (get-in s [:ui :dialogs :step-grid-editor]) [:open? :target :cursor]))
@@ -268,11 +268,11 @@
         (let [undone (run s {:event/type :edit/undo})
               redone (run undone {:event/type :edit/redo})]
           (is (= [] (get-in undone [:chains :cue-chains [1 0] :zone-patterns])) "undo takes it away")
-          (is (nil? (sg/locate undone target)) "and the window's pattern is gone")
+          (is (nil? (step-grid-handlers/locate undone target)) "and the window's pattern is gone")
           (is (false? (get-in undone [:project :dirty?])))
-          (is (= fx (:instance (sg/locate redone target))) "redo puts it back, and the window finds it again"))
+          (is (= fx (:instance (step-grid-handlers/locate redone target))) "redo puts it back, and the window finds it again"))
         (testing "only once: a request that comes after the cue has a pattern does nothing"
-          (let [q (assoc (zp/preset-instance :chase :cue) :id #uuid "00000000-0000-0000-0000-0000000006d6")
+          (let [q (assoc (zone-patterns/preset-instance :chase :cue) :id #uuid "00000000-0000-0000-0000-0000000006d6")
                 with-q (-> empty-cue (assoc-in [:chains :cue-chains [1 0] :zone-patterns] [q]) (history/mark-clean))]
             (doseq [[why state] [["its own grid" s] ["another pattern, Q" with-q]]]
               (let [again (run state first-grid)]
@@ -296,7 +296,7 @@
                    (assoc :projectors {:p1 {:name "L1" :host "10.0.0.1" :enabled? true :zone-groups []}
                                        :p2 {:name "L2" :host "10.0.0.2" :enabled? true :zone-groups []}
                                        :p3 {:name "L3" :host "10.0.0.3" :enabled? true :zone-groups []}})
-                   (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zp/preset-instance :chase :cue) :id chase-id)]))
+                   (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zone-patterns/preset-instance :chase :cue) :id chase-id)]))
             s (run s1 {:event/type :step-grid/open :target target})]
         (is (= [A B C] (:zones (params-at s target))))
         (is (= [[A] [B] [C] [A] [B] [C] [A] [B]] (steps-at s target)))
@@ -305,7 +305,7 @@
       (let [s1 (fresh)
             master-id (:id (get-in s1 [:chains :effect-chains [0 3] :items 0]))
             cycle-id #uuid "00000000-0000-0000-0000-0000000006e6"
-            s1 (assoc-in s1 [:chains :effect-chains [5 2]] {:active? false :items [(assoc (zp/cycle-instance) :id cycle-id)]})]
+            s1 (assoc-in s1 [:chains :effect-chains [5 2]] {:active? false :items [(assoc (zone-patterns/cycle-instance) :id cycle-id)]})]
         (is (uuid? master-id))
         (doseq [[why target] [["the Master is a point effect" {:domain :effect-chains :entity-key [0 3] :effect-instance-id master-id}]
                               ["a Map cycle isn't a zone pattern" {:domain :effect-chains :entity-key [5 2] :effect-instance-id cycle-id}]
@@ -437,8 +437,8 @@
 
 (defn- rate-control
   [state target]
-  (let [ctx (fx/create-context state state-core/cache-factory)
-        desc (grid-view/toolbar {:fx/context ctx :target target :grid (fx/sub-ctx ctx subs/step-grid target)})]
+  (let [ctx (fx/create-context state state/cache-factory)
+        desc (step-grid-view/toolbar {:fx/context ctx :target target :grid (fx/sub-ctx ctx subs/step-grid target)})]
     (some #(when (and (map? %) (= :rate (:param-key %))) %) (tree-seq coll? seq desc))))
 
 (defn- rate-edit
@@ -466,7 +466,7 @@
                 s (-> moved
                       (run {:event/type :step-grid/cursor :target p-target :move [0 1]})
                       (run {:event/type :step-grid/toggle :target p-target}))]
-            (is (= [1 :items 0] (:effect-path (sg/locate moved p-target))) "found where it is now")
+            (is (= [1 :items 0] (:effect-path (step-grid-handlers/locate moved p-target))) "found where it is now")
             (is (= [0 1] (get-in s [:ui :dialogs :step-grid-editor :cursor])))
             (is (= [[] [A]] (steps-at s p-target)))
             (is (= q (get-in (vec (owner-items s q-target)) [0])) "Q, in P's old place, as it was")
@@ -525,7 +525,7 @@
             (is (= [q] (owner-items released q-target)))))
         (testing "example 5: P gone, Q in its place: the keys, a press and the toolbar do nothing"
           (let [removed (set-items s0 domain [q])]
-            (is (nil? (sg/locate removed p-target)))
+            (is (nil? (step-grid-handlers/locate removed p-target)))
             (doseq [event [{:event/type :step-grid/toggle :target p-target :row A :step 0}
                            {:event/type :step-grid/clear :target p-target}
                            {:event/type :step-grid/cursor :target p-target :move [0 1]}
@@ -550,12 +550,12 @@
               (is (= (:chains retargeted) (:chains (run retargeted event))) (str (:event/type event))))))
         (testing "another kind under P's id: nothing"
           (let [other (set-items s0 domain [(assoc p :effect-id :scale) q])]
-            (is (nil? (sg/locate other p-target)))
+            (is (nil? (step-grid-handlers/locate other p-target)))
             (doseq [event [{:event/type :step-grid/toggle :target p-target :row A :step 0}
                            (rate-edit s0 p-target 3.0)]]
               (is (= (:chains other) (:chains (run other event))) (str (:event/type event))))))
         (testing "P's keyframes on: neither the grid nor the toolbar edits it"
-          (let [kf (assoc-in s0 (conj (:path (sg/locate s0 p-target)) :keyframe-modulator) {:enabled? true :keyframes []})]
+          (let [kf (assoc-in s0 (conj (:path (step-grid-handlers/locate s0 p-target)) :keyframe-modulator) {:enabled? true :keyframes []})]
             (doseq [event [{:event/type :step-grid/toggle :target p-target :row A :step 0}
                            (rate-edit s0 p-target 3.0)]]
               (is (= (:chains kf) (:chains (run kf event))) (str (:event/type event))))

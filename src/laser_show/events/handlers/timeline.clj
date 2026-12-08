@@ -28,7 +28,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
-            [laser-show.events.handlers.djlink :as djlink]
+            [laser-show.events.handlers.djlink :as djlink-handlers]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.playback :as playback]
             [laser-show.animation.item-tree :as item-tree]
@@ -605,7 +605,7 @@
    follow the change with the versions of the cues that follow timecode
    (reconcile-chase-sources), which also drops a turned-off show's chase
    marker in this same event, and find the loaded CDJ decks' shows again
-   when the library's track identities changed (djlink/rematch-decks: an
+   when the library's track identities changed (djlink-handlers/rematch-decks: an
    import, an edit, a delete; rekordbox plan R5). Undo and redo restore theirs as they were
    (not normalized again, no turn-off, no loop fitted), and are versioned
    too, as is a new show (New, Open: no turn-off and no loop fitted either,
@@ -640,7 +640,7 @@
                                (turn-off-invalid (get-in before [:chains :shows]) library))
               checked (if (seq off) (assoc-in fitted [:chains :shows] library') fitted)
               after' (-> (reconcile-chase-sources before checked)
-                         (djlink/rematch-decks (get-in before [:chains :shows])))
+                         (djlink-handlers/rematch-decks (get-in before [:chains :shows])))
               effects' (if (identical? after' after) effects (assoc effects :state after'))]
           (if (seq off)
             (h/merge-notice effects' before (turn-off-text library off) :warning)

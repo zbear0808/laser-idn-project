@@ -3,24 +3,24 @@
    settings, clamped; the budget; what thinning keeps and how it spreads the
    cut; dimming; the smoothed record and its low flag; seeded invariants."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.animation.fit-guard :as fg]
+            [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.types :as t]))
 
 (deftest settings-are-clamped-test
-  (is (= {:min-fps 20 :reduce-points? true :point-floor 0.6 :dim? false :dim-floor 0.5} (fg/settings nil))
+  (is (= {:min-fps 20 :reduce-points? true :point-floor 0.6 :dim? false :dim-floor 0.5} (fit-guard/settings nil))
       "no :fit: the defaults (D-18)")
-  (is (= fg/defaults (fg/settings {})))
-  (is (= (assoc fg/defaults :min-fps 30 :dim? true :dim-floor 0.7)
-         (fg/settings {:min-fps 30 :dim? true :dim-floor 0.7 :colour "red"}))
+  (is (= fit-guard/defaults (fit-guard/settings {})))
+  (is (= (assoc fit-guard/defaults :min-fps 30 :dim? true :dim-floor 0.7)
+         (fit-guard/settings {:min-fps 30 :dim? true :dim-floor 0.7 :colour "red"}))
       "a laser's own over the defaults, and nothing else")
   (testing "clamped to 5-60, 0.3-1.0 and 0.2-1.0"
-    (is (= [5 60 22.5] (mapv #(:min-fps (fg/settings {:min-fps %})) [1 100 22.5])))
-    (is (= [0.3 1.0] (mapv #(:point-floor (fg/settings {:point-floor %})) [0.1 2])))
-    (is (= [0.2 1.0] (mapv #(:dim-floor (fg/settings {:dim-floor %})) [0.0 5]))))
+    (is (= [5 60 22.5] (mapv #(:min-fps (fit-guard/settings {:min-fps %})) [1 100 22.5])))
+    (is (= [0.3 1.0] (mapv #(:point-floor (fit-guard/settings {:point-floor %})) [0.1 2])))
+    (is (= [0.2 1.0] (mapv #(:dim-floor (fit-guard/settings {:dim-floor %})) [0.0 5]))))
   (testing "a value of the wrong type takes its default"
-    (is (= fg/defaults (fg/settings {:min-fps "fast" :reduce-points? "yes" :point-floor nil :dim? 1 :dim-floor ##NaN})))
-    (is (= fg/defaults (fg/settings {:min-fps ##Inf})))
-    (is (= fg/defaults (fg/settings "not a map")))))
+    (is (= fit-guard/defaults (fit-guard/settings {:min-fps "fast" :reduce-points? "yes" :point-floor nil :dim? 1 :dim-floor ##NaN})))
+    (is (= fit-guard/defaults (fit-guard/settings {:min-fps ##Inf})))
+    (is (= fit-guard/defaults (fit-guard/settings "not a map")))))
 
 (defn- lit-circle
   [n]
@@ -36,7 +36,7 @@
   (mapv #(lit (+ x0 (* % dx)) y) (range n)))
 
 (defn- guarded [frame scan-rate & {:as fit}]
-  (fg/guard frame scan-rate (fg/settings fit)))
+  (fit-guard/guard frame scan-rate (fit-guard/settings fit)))
 
 (defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-6))
 
@@ -52,11 +52,11 @@
     (is (identical? frame (:frame (guarded frame 20000))) "exactly at the minimum: 1,000 fit 20 fps at 20,000")))
 
 (deftest budget-and-target-points-test
-  (is (= 1250 (fg/budget 25000 20)))
-  (is (= 1304 (fg/budget 30000 23)) "the floor, not the ceiling (S-5)")
-  (is (= 1250 (fg/target-points 2000 1250 fg/defaults)))
-  (is (= 1800 (fg/target-points 3000 1250 fg/defaults)) "never under 60% of the points")
-  (is (= 7 (fg/target-points 10 1 (assoc fg/defaults :point-floor 0.7))) "⌈0.7 · 10⌉ is 7, though 0.7 · 10 is 7.000000000000001")
+  (is (= 1250 (fit-guard/budget 25000 20)))
+  (is (= 1304 (fit-guard/budget 30000 23)) "the floor, not the ceiling (S-5)")
+  (is (= 1250 (fit-guard/target-points 2000 1250 fit-guard/defaults)))
+  (is (= 1800 (fit-guard/target-points 3000 1250 fit-guard/defaults)) "never under 60% of the points")
+  (is (= 7 (fit-guard/target-points 10 1 (assoc fit-guard/defaults :point-floor 0.7))) "⌈0.7 · 10⌉ is 7, though 0.7 · 10 is 7.000000000000001")
   (testing "1 dark + 1,999 lit (a circle): thinned to the budget, 12.5 → 20 fps, 750 of its 1,997 removable points"
     (let [{:keys [frame fit]} (guarded (into [(dark 0.5 0.0)] (lit-circle 1999)) 25000)]
       (is (= 1250 (count frame) (:points fit)))
@@ -65,14 +65,14 @@
       (is (close? 20.0 (:guard-fps fit)))
       (is (close? 37.5 (:reduced-pct fit)))
       (is (zero? (:dim-pct fit)))
-      (is (false? (:low? (fg/smooth nil fit))))))
+      (is (false? (:low? (fit-guard/smooth nil fit))))))
   (testing "3,000 lit: the floor stops it at 1,800, 8.3 → 13.9 fps, still low"
     (let [{:keys [frame fit]} (guarded (lit-circle 3000) 25000)]
       (is (= 1800 (count frame)))
       (is (close? (/ 25000.0 3000) (:est-fps fit)))
       (is (close? (/ 25000.0 1800) (:guard-fps fit)))
       (is (close? 40.0 (:reduced-pct fit)))
-      (is (true? (:low? (fg/smooth nil fit))))
+      (is (true? (:low? (fit-guard/smooth nil fit))))
       (testing "with dimming on: × max(0.5, 0.69), −31% bright"
         (let [{:keys [frame fit]} (guarded (lit-circle 3000) 25000 :dim? true)]
           (is (close? (* 100 (- 1 (/ (/ 25000.0 1800) 20))) (:dim-pct fit)))
@@ -89,7 +89,7 @@
     (let [{:keys [frame fit]} (guarded (lit-circle 2000) 30000 :min-fps 23)]
       (is (= 1304 (count frame)))
       (is (< 23.0 (:guard-fps fit) 23.01))
-      (is (false? (:low? (fg/smooth nil fit))) "with the ceiling's 1,305 it would read 22.99, low"))))
+      (is (false? (:low? (fit-guard/smooth nil fit))) "with the ceiling's 1,305 it would read 22.99, low"))))
 
 (def ^:private keeper-frame
   [(dark 0.0 0.0)
@@ -100,28 +100,28 @@
 
 (deftest thinning-keeps-blanking-ends-dwell-and-corners-test
   (is (= [true true false true true false true false false true true true true false true]
-         (vec (fg/keep-mask keeper-frame))))
-  (is (= (mapv keeper-frame [0 1 3 4 6 9 10 11 12 14]) (fg/thin keeper-frame 100))
+         (vec (fit-guard/keep-mask keeper-frame))))
+  (is (= (mapv keeper-frame [0 1 3 4 6 9 10 11 12 14]) (fit-guard/thin keeper-frame 100))
       "asked for more than it can take: every removable point goes, nothing else")
-  (is (= (mapv keeper-frame [0 1 2 3 4 6 7 9 10 11 12 13 14]) (fg/thin keeper-frame 2))
+  (is (= (mapv keeper-frame [0 1 2 3 4 6 7 9 10 11 12 13 14]) (fit-guard/thin keeper-frame 2))
       "two of them: both from the first run, which has 4 of the 5, its 2nd and 4th")
   (testing "a turn of more than 45° is a corner, a gentler one isn't"
     (let [turn (fn [deg] (let [r (Math/toRadians deg)]
                            [(lit -0.2 0.0) (lit -0.1 0.0) (lit 0.0 0.0)
                             (lit (* 0.1 (Math/cos r)) (* 0.1 (Math/sin r)))
                             (lit (* 0.2 (Math/cos r)) (* 0.2 (Math/sin r)))]))]
-      (is (= [true false false false true] (vec (fg/keep-mask (turn 30)))))
-      (is (= [true false false false true] (vec (fg/keep-mask (turn 44)))))
-      (is (= [true false true false true] (vec (fg/keep-mask (turn 46)))))
-      (is (= [true false true false true] (vec (fg/keep-mask (turn 120)))))))
+      (is (= [true false false false true] (vec (fit-guard/keep-mask (turn 30)))))
+      (is (= [true false false false true] (vec (fit-guard/keep-mask (turn 44)))))
+      (is (= [true false true false true] (vec (fit-guard/keep-mask (turn 46)))))
+      (is (= [true false true false true] (vec (fit-guard/keep-mask (turn 120)))))))
   (testing "a colour change isn't kept"
-    (is (= [true false true] (vec (fg/keep-mask [(lit 0.0 0.0) [0.1 0.0 1.0 0.0 0.0] [0.2 0.0 0.0 1.0 0.0]])))))
+    (is (= [true false true] (vec (fit-guard/keep-mask [(lit 0.0 0.0) [0.1 0.0 1.0 0.0 0.0] [0.2 0.0 0.0 1.0 0.0]])))))
   (testing "a lone lit point is its run's start and end"
-    (is (= [true true true] (vec (fg/keep-mask [(dark 0.0 0.0) (lit 0.1 0.0) (dark 0.2 0.0)]))))))
+    (is (= [true true true] (vec (fit-guard/keep-mask [(dark 0.0 0.0) (lit 0.1 0.0) (dark 0.2 0.0)]))))))
 
 (deftest thinning-spreads-evenly-along-a-run-test
   (let [run (line 102 -1.0 0.01 0.0)
-        out (fg/thin run 25)
+        out (fit-guard/thin run 25)
         kept (set out)
         gone (vec (keep-indexed (fn [i p] (when-not (kept p) i)) run))]
     (is (= 77 (count out)))
@@ -132,14 +132,14 @@
   (let [run-a (line 62 -1.0 0.01 0.5)
         run-b (line 22 -1.0 0.01 -0.5)
         frame (vec (concat run-a [(dark 0.0 0.0)] run-b))
-        out (set (fg/thin frame 40))
+        out (set (fit-guard/thin frame 40))
         removed (fn [run] (count (remove out run)))]
     (is (= [30 10] [(removed run-a) (removed run-b)]) "in proportion to their removable points, 60 and 20"))
   (testing "largest remainder, ties in frame order"
     (let [runs (mapv #(line 5 -1.0 0.01 (* 0.3 %)) (range 3))
           frame (vec (interpose (dark 0.0 0.0) runs))
           frame (vec (mapcat #(if (vector? (first %)) % [%]) frame))
-          out (set (fg/thin frame 4))]
+          out (set (fit-guard/thin frame 4))]
       (is (= [2 1 1] (mapv #(count (remove out %)) runs)) "3 removable points each, 4 to remove: 1 each, and the first one more"))))
 
 (deftest floor-stops-the-thinning-test
@@ -177,7 +177,7 @@
     (is (identical? frame out))
     (is (= [3000 3000 0.0] [(:points-in fit) (:points fit) (:reduced-pct fit)]))
     (is (close? (:est-fps fit) (:guard-fps fit)) "it draws what it would")
-    (is (true? (:low? (fg/smooth nil fit))))
+    (is (true? (:low? (fit-guard/smooth nil fit))))
     (testing "dimming alone"
       (let [{out :frame fit :fit} (guarded frame 25000 :reduce-points? false :dim? true)]
         (is (= 3000 (count out)))
@@ -188,12 +188,12 @@
            :est-fps guard-fps :guard-fps guard-fps :reduced-pct 0.0 :dim-pct 0.0}
     dark? (assoc :dark? true)))
 
-(defn- smoothed [records] (reductions fg/smooth nil records))
+(defn- smoothed [records] (reductions fit-guard/smooth nil records))
 
 (deftest smooth-averages-and-low-has-hysteresis-test
-  (is (nil? (fg/smooth nil nil)) "no record (nothing playing): none")
-  (is (nil? (fg/smooth (fg/smooth nil (record 30.0)) nil)))
-  (let [first-one (fg/smooth nil (record 15.0))]
+  (is (nil? (fit-guard/smooth nil nil)) "no record (nothing playing): none")
+  (is (nil? (fit-guard/smooth (fit-guard/smooth nil (record 30.0)) nil)))
+  (let [first-one (fit-guard/smooth nil (record 15.0))]
     (is (= [15.0 15.0 true] ((juxt :est-fps :guard-fps :low?) first-one)) "the first record is its own average")
     (is (= 1500 (:points-in first-one)) "and the rest of the record is kept"))
   (let [rs (vec (rest (smoothed (concat (repeat 10 (record 25.0)) (repeat 10 (record 15.0))))))]
@@ -202,10 +202,10 @@
     (is (not-any? :low? (take 16 rs)) "the average takes 7 frames to fall under 20")
     (is (:low? (nth rs 16)))
     (testing "it stays low until 1 fps above the minimum"
-      (let [after (vec (rest (reductions fg/smooth (peek rs) (repeat 40 (record 20.5)))))]
+      (let [after (vec (rest (reductions fit-guard/smooth (peek rs) (repeat 40 (record 20.5)))))]
         (is (< 20.0 (:guard-fps (peek after)) 21.0))
         (is (every? :low? after) "20.5 fps on average is above 20, but not 21"))
-      (let [after (vec (rest (reductions fg/smooth (peek rs) (repeat 40 (record 25.0)))))]
+      (let [after (vec (rest (reductions fit-guard/smooth (peek rs) (repeat 40 (record 25.0)))))]
         (is (not (:low? (peek after))))
         (is (every? #(or (:low? %) (<= 21.0 (:guard-fps %))) after) "cleared only at 21")))))
 
@@ -216,21 +216,21 @@
       (is (every? #(close? 20.0 (:guard-fps %)) rs) "the dark ones leave the average alone")
       (is (every? :dark? (take-nth 2 (rest rs))) "each still says what it is")))
   (testing "low, then the Master pulled down: still low, not cleared"
-    (let [low (reduce fg/smooth nil (repeat 20 (record 10.0)))]
+    (let [low (reduce fit-guard/smooth nil (repeat 20 (record 10.0)))]
       (is (:low? low))
-      (is (every? :low? (rest (reductions fg/smooth low (repeat 50 (record 8.3 :dark? true))))))))
+      (is (every? :low? (rest (reductions fit-guard/smooth low (repeat 50 (record 8.3 :dark? true))))))))
   (testing "dark before anything lit: not low, and the next lit frame starts the average"
-    (let [d (fg/smooth nil (record 8.3 :dark? true))]
+    (let [d (fit-guard/smooth nil (record 8.3 :dark? true))]
       (is (false? (:low? d)))
-      (is (close? 30.0 (:guard-fps (fg/smooth d (record 30.0)))))))
+      (is (close? 30.0 (:guard-fps (fit-guard/smooth d (record 30.0)))))))
   (testing "the guard says a frame with no lit point is dark, under budget too"
     (is (:dark? (:fit (guarded (vec (repeat 100 (dark 0.0 0.0))) 25000))))
     (is (not (:dark? (:fit (guarded (lit-circle 100) 25000)))))))
 
 (deftest recount-counts-what-is-drawn-test
   (let [{fit :fit} (guarded (lit-circle 3000) 25000)
-        after (fg/recount fit 833)]
-    (is (identical? fit (fg/recount fit 1800)) "the count the guard left: its own record")
+        after (fit-guard/recount fit 833)]
+    (is (identical? fit (fit-guard/recount fit 1800)) "the count the guard left: its own record")
     (is (not (contains? fit :effect-points)) "so the load meter counts what the laser is asked for (Q-Z3-4 A)")
     (testing "what an effect after the guard left (Decimate, zones plan 12), counted against what it was asked for"
       (is (= [3000 833] ((juxt :points-in :points) after)))
@@ -239,12 +239,12 @@
       (is (= 833 (:effect-points after)) "the load meter counts it too: what the laser draws (Q-D-1 B)")
       (is (= (dissoc fit :points :guard-fps :reduced-pct) (dissoc after :points :guard-fps :reduced-pct :effect-points))
           "the budget, the minimum, the dimming and the fps before the guard stay the guard's")
-      (is (false? (:low? (fg/smooth nil after))) "30 fps: not low"))
+      (is (false? (:low? (fit-guard/smooth nil after))) "30 fps: not low"))
     (testing "none left: dark, so it leaves the low flag as it was (S-14)"
-      (let [none (fg/recount fit 0)]
+      (let [none (fit-guard/recount fit 0)]
         (is (= [0 nil true] ((juxt :points :guard-fps :dark?) none)))
-        (is (true? (:low? (fg/smooth (fg/smooth nil fit) none))))
-        (is (not (contains? (fg/smooth (fg/smooth nil fit) none) :effect-points)) "and the meter as it was")))))
+        (is (true? (:low? (fit-guard/smooth (fit-guard/smooth nil fit) none))))
+        (is (not (contains? (fit-guard/smooth (fit-guard/smooth nil fit) none) :effect-points)) "and the meter as it was")))))
 
 (deftest dark-frames-leave-the-meter-as-it-was-test
   (testing "lit frames Decimate thinned, every other one dark (a Strobe), which it can't thin: the meter keeps what it left (S-14)"
@@ -256,18 +256,18 @@
     (is (not-any? #(contains? % :effect-points) (rest (smoothed (take 20 (cycle [(record 30.0) (record 8.3 :dark? true)])))))))
   (testing "a lit frame the effects left as it was: what the laser is asked for again"
     (let [thinned (assoc (record 30.0) :points 833 :effect-points 833)]
-      (is (not (contains? (fg/smooth (fg/smooth nil thinned) (record 30.0)) :effect-points))))))
+      (is (not (contains? (fit-guard/smooth (fit-guard/smooth nil thinned) (record 30.0)) :effect-points))))))
 
 (deftest drawn-meters-what-the-laser-draws-test
   (testing "Q-D-3 B: a laser whose chain has Decimate meters its points, whether or not Decimate cut any"
     (let [{fit :fit} (guarded (lit-circle 2700) 25000)]
-      (is (= [2700 1620 1620] ((juxt :points-in :points :effect-points) (fg/drawn fit))) "the guard's 1,620, not the 2,700")
-      (is (= (dissoc (fg/drawn fit) :effect-points) fit) "and nothing else changes")
-      (is (= (fg/recount fit 1500) (fg/drawn (fg/recount fit 1500))) "a frame the effects recounted: as it was")))
+      (is (= [2700 1620 1620] ((juxt :points-in :points :effect-points) (fit-guard/drawn fit))) "the guard's 1,620, not the 2,700")
+      (is (= (dissoc (fit-guard/drawn fit) :effect-points) fit) "and nothing else changes")
+      (is (= (fit-guard/recount fit 1500) (fit-guard/drawn (fit-guard/recount fit 1500))) "a frame the effects recounted: as it was")))
   (testing "a dark one, which Decimate can't thin, still leaves the meter as it was (S-14)"
-    (let [lit (fg/drawn (assoc (record 30.0) :points 833))
-          dark (fg/drawn (record 8.3 :dark? true))]
-      (is (= 833 (:effect-points (fg/smooth (fg/smooth nil lit) dark)))))))
+    (let [lit (fit-guard/drawn (assoc (record 30.0) :points 833))
+          dark (fit-guard/drawn (record 8.3 :dark? true))]
+      (is (= 833 (:effect-points (fit-guard/smooth (fit-guard/smooth nil lit) dark)))))))
 
 (defn- random-frame
   [^java.util.Random rng]
@@ -310,16 +310,16 @@
   (let [rng (java.util.Random. 20261120)]
     (dotimes [_ 2000]
       (let [frame (random-frame rng)
-            settings (fg/settings {:min-fps (+ 5 (.nextInt rng 56))
-                                   :reduce-points? (< (.nextDouble rng) 0.85)
-                                   :point-floor (+ 0.3 (* 0.7 (.nextDouble rng)))
-                                   :dim? (.nextBoolean rng)
-                                   :dim-floor (+ 0.2 (* 0.8 (.nextDouble rng)))})
+            settings (fit-guard/settings {:min-fps (+ 5 (.nextInt rng 56))
+                                          :reduce-points? (< (.nextDouble rng) 0.85)
+                                          :point-floor (+ 0.3 (* 0.7 (.nextDouble rng)))
+                                          :dim? (.nextBoolean rng)
+                                          :dim-floor (+ 0.2 (* 0.8 (.nextDouble rng)))})
             scan-rate (+ 1000 (.nextInt rng 99001))
-            {out :frame fit :fit} (fg/guard frame scan-rate settings)
+            {out :frame fit :fit} (fit-guard/guard frame scan-rate settings)
             n (count frame)
-            budget (fg/budget scan-rate (:min-fps settings))
-            mask (fg/keep-mask frame)
+            budget (fit-guard/budget scan-rate (:min-fps settings))
+            mask (fit-guard/keep-mask frame)
             kept (filterv #(aget ^booleans mask %) (range n))
             dimmed? (pos? (:dim-pct fit))]
         (is (= (count out) (:points fit)))
@@ -331,7 +331,7 @@
             (is (subsequence? out (mapv frame kept) position)
                 "every blanked point, run end, dwell point and corner stays")
             (when (and (:reduce-points? settings) (not (:dark? fit)))
-              (let [target (fg/target-points n budget settings)]
+              (let [target (fit-guard/target-points n budget settings)]
                 (is (<= target (count out)) "never fewer than the floor's points")
                 (is (= (max target (count kept)) (count out))
                     "as few as the floor allows, or every removable point gone")))
@@ -343,7 +343,7 @@
           (is (:dark? fit))
           (doseq [low? [true false]]
             (let [prev (assoc (record (if low? 10.0 30.0)) :low? low? :samples 5)]
-              (is (= low? (:low? (fg/smooth prev fit))) "a frame with no lit point never sets or clears low"))))))))
+              (is (= low? (:low? (fit-guard/smooth prev fit))) "a frame with no lit point never sets or clears low"))))))))
 
 (defn- lit-as-before?
   [p]
@@ -417,18 +417,18 @@
     (dotimes [_ 2000]
       (let [frame (random-frame rng)
             n (count frame)]
-        (is (= (vec (mask-as-before frame)) (vec (fg/keep-mask frame))) (str "the mask of " n " points"))
+        (is (= (vec (mask-as-before frame)) (vec (fit-guard/keep-mask frame))) (str "the mask of " n " points"))
         (doseq [k [0 1 2 (quot n 7) (quot n 3) (quot n 2) n (* 2 n) (.nextInt rng (inc (* 2 n)))]]
-          (is (= (thinned-as-before frame k) (fg/thin frame k)) (str k " of " n " points")))))
-    (is (= (thinned-as-before keeper-frame 2) (fg/thin keeper-frame 2)) "the keeper frame")
-    (is (= [] (fg/thin [] 5)) "no points")
-    (is (= (vec (repeat 4 (dark 0.0 0.0))) (fg/thin (repeat 4 (dark 0.0 0.0)) 3)) "dark only: nothing to take")))
+          (is (= (thinned-as-before frame k) (fit-guard/thin frame k)) (str k " of " n " points")))))
+    (is (= (thinned-as-before keeper-frame 2) (fit-guard/thin keeper-frame 2)) "the keeper frame")
+    (is (= [] (fit-guard/thin [] 5)) "no points")
+    (is (= (vec (repeat 4 (dark 0.0 0.0))) (fit-guard/thin (repeat 4 (dark 0.0 0.0)) 3)) "dark only: nothing to take")))
 
 (deftest whole-and-tens-read-only-finite-numbers-test
-  (is (= 30 (fg/whole 29.6)))
-  (is (= 30 (fg/whole 30)))
-  (is (= 1240 (fg/tens 1236)))
-  (is (= 1230 (fg/tens 1234.9)))
+  (is (= 30 (fit-guard/whole 29.6)))
+  (is (= 30 (fit-guard/whole 30)))
+  (is (= 1240 (fit-guard/tens 1236)))
+  (is (= 1230 (fit-guard/tens 1234.9)))
   (doseq [bad [nil ##NaN ##Inf ##-Inf "30"]]
-    (is (nil? (fg/whole bad)) (pr-str bad))
-    (is (nil? (fg/tens bad)) (pr-str bad))))
+    (is (nil? (fit-guard/whole bad)) (pr-str bad))
+    (is (nil? (fit-guard/tens bad)) (pr-str bad))))

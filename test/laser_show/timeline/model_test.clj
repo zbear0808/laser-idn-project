@@ -4,7 +4,7 @@
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize]
-            [laser-show.timeline.takes :as tk])
+            [laser-show.timeline.takes :as takes])
   (:import [java.util Random]))
 
 (deftest track-group?-test
@@ -1407,8 +1407,8 @@
       (let [split (model/apply-op r {:op :split-clips :clip-ids #{:v} :at 2.0 :snap? false} q)
             [left right] (filter #(and (= :k1 (:take-id %)) (= :preset (:type %))) (:items split))]
         (is (every? #(same? v %) [left right]))
-        (is (= 0.5 (tk/origin left)) "the first half keeps its origin, inside it")
-        (is (< (tk/origin right) (:timeline/start right)) "the second's is before its start: PR-P pulses no :cue there")))))
+        (is (= 0.5 (takes/origin left)) "the first half keeps its origin, inside it")
+        (is (< (takes/origin right) (:timeline/start right)) "the second's is before its start: PR-P pulses no :cue there")))))
 
 (deftest move-clips-between-lanes-test
   (let [mv #(model/apply-op row-1 (merge {:op :move-clips :delta 0.0} %) q)

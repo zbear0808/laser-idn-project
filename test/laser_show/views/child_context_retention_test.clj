@@ -25,7 +25,7 @@
             [laser-show.timeline.model :as model]
             [laser-show.views.components.effect-param-ui :as effect-param-ui]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
-            [laser-show.views.components.list :as list]
+            [laser-show.views.components.list :as list-view]
             [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.safety-editor :as safety-editor]
             [laser-show.views.components.target-control :as target-control]
@@ -39,10 +39,10 @@
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
             [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
             [laser-show.views.dialogs.timeline-cue-editor :as timeline-cue-editor]
-            [laser-show.views.harness :as h :refer [contexts-in each-render given lru-512 mounted
-                                                    node-by-id none on-fx opts returned unbounded
-                                                    unrelated with-context]]
-            [laser-show.views.tabs.projectors :as projectors])
+            [laser-show.views.harness :as harness :refer [contexts-in each-render given lru-512 mounted
+                                                          node-by-id none on-fx opts returned unbounded
+                                                          unrelated with-context]]
+            [laser-show.views.tabs.projectors :as projectors-tab])
   (:import [javafx.scene Node Parent Scene]
            [javafx.scene.control Button ComboBox Label]
            [javafx.stage Stage]))
@@ -71,7 +71,7 @@
            (let [first-render @calls
                  _ (doseq [n (range 1 (inc updates))] (advance! assoc :n n))
                  after-updates @calls
-                 reachable (h/reachable-cache-atoms @ctx)]
+                 reachable (harness/reachable-cache-atoms @ctx)]
              (advance! assoc :stable 2)
              {:calls [first-render after-updates @calls]
               :reachable reachable
@@ -115,13 +115,13 @@
     (testing "600 names of cell [1 0], each rendered while the editor shows [0 0] and its effect: the newest cache leads to no older one"
       (is (= 1 (mounted state lru-512 effects-editor
                         (for [i (range 600)] #(assoc-in % [:chains :effect-chains [1 0] :name] (str "Cell " i)))
-                        (comp h/reachable-cache-atoms :ctx)))))
+                        (comp harness/reachable-cache-atoms :ctx)))))
     (testing "its effect selected and not, by turns, so the list renders its rows each time"
       (is (= {:reachable 1 :shows "1 selected"}
              (mounted state lru-512 effects-editor
                       (for [i (range 201)] #(selected % [:effect-chain 0 0] (if (even? i) #{u} #{})))
                       (fn [{:keys [ctx root]}]
-                        {:reachable (h/reachable-cache-atoms ctx)
+                        {:reachable (harness/reachable-cache-atoms ctx)
                          :shows (some-> ^Label (.lookup ^Node root ".chain-selection-count") .getText)})))))))
 
 (defn- cue-editor-state
@@ -179,7 +179,7 @@
 
 (defn- address-on
   [root id]
-  (::list/address (.getUserData ^Node (node-by-id root id))))
+  (::list-view/address (.getUserData ^Node (node-by-id root id))))
 
 (deftest outgoing-props-are-context-free-test
   (testing "the Cue Chain Editor: a preset in an open group, selected and being renamed, its effect selected"
@@ -188,11 +188,11 @@
           (mounted (cue-editor-state g p e) unbounded {:fx/type @#'cue-editor/cue-chain-editor-content} [unrelated]
                    (fn [{:keys [ctx root]}]
                      {:found (with-context ctx)
-                      :rows (given ctx @#'list/render-list-item)
-                      :headers (given ctx @#'list/group-header)
-                      :cards (given ctx @#'list/list-item-card)
-                      :renames (given ctx @#'list/rename-text-field)
-                      :toolbars (given ctx @#'list/group-toolbar)
+                      :rows (given ctx @#'list-view/render-list-item)
+                      :headers (given ctx @#'list-view/group-header)
+                      :cards (given ctx @#'list-view/list-item-card)
+                      :renames (given ctx @#'list-view/rename-text-field)
+                      :toolbars (given ctx @#'list-view/group-toolbar)
                       :chips (given ctx target-control/target-chip)
                       :middle (given ctx @#'cue-editor/middle-section)
                       :item-effect (given ctx @#'cue-editor/item-effect-parameter-editor)
@@ -256,20 +256,20 @@
 
   (testing "the projector inspector: a projector in memory selected, then renamed, then its test pattern on"
     (let [{:keys [found columns calibration-descs calibration lists canvases]}
-          (mounted (projectors-state (random-uuid)) unbounded {:fx/type @#'projectors/projector-config-panel}
+          (mounted (projectors-state (random-uuid)) unbounded {:fx/type @#'projectors-tab/projector-config-panel}
                    [#(assoc-in % [:projectors :p1 :name] "Renamed")
                     #(assoc-in % [:projector-ui :calibrating-projector-id] :p1)]
                    (fn [{:keys [ctx]}]
                      {:found (with-context ctx)
-                      :columns (into {} (map (juxt :id :children)) (given ctx @#'projectors/inspector-column))
-                      :calibration-descs (given ctx @#'projectors/calibration-controls)
-                      :calibration (returned ctx @#'projectors/calibration-controls)
-                      :lists (given ctx list/list-editor)
+                      :columns (into {} (map (juxt :id :children)) (given ctx @#'projectors-tab/inspector-column))
+                      :calibration-descs (given ctx @#'projectors-tab/calibration-controls)
+                      :calibration (returned ctx @#'projectors-tab/calibration-controls)
+                      :lists (given ctx list-view/list-editor)
                       :canvases (given ctx ci/interactive-canvas)}))
           types (fn [id] (set (map :fx/type (get columns id))))]
       (testing "every branch is there"
         (is (= #{"projector-column-left" "projector-column-middle" "projector-column-right"} (set (keys columns))))
-        (is (every? (types "projector-column-middle") [@#'projectors/calibration-controls @#'projectors/projector-effects-sidebar]))
+        (is (every? (types "projector-column-middle") [@#'projectors-tab/calibration-controls @#'projectors-tab/projector-effects-sidebar]))
         (is (contains? (types "projector-column-right") safety-editor/safety-section))
         (is (= #{[:projector-effects :p1]} (set (map :component-id lists))))
         (is (= #{"safety-canvas"} (set (map :id canvases)))))
@@ -277,13 +277,13 @@
         (is (= [#{:fx/type :projector-id}] (map (comp set keys) calibration-descs)))
         (is (= [:p1] (map :projector-id calibration-descs)))
         (is (= ["Hide test pattern"]
-               (keep #(when (= "projector-calibration-button" (:id %)) (:text %)) (mapcat h/descs-in calibration)))))
+               (keep #(when (= "projector-calibration-button" (:id %)) (:text %)) (mapcat harness/descs-in calibration)))))
       (is (= none found))))
 
   (testing "the safety zone's canvas keeps no context on its node"
     (let [kept (mounted (projectors-state (random-uuid)) unbounded {:fx/type safety-editor/safety-section :projector-id :p1}
                         [unrelated]
-                        (fn [{:keys [root]}] (h/kept-by-node (node-by-id root "safety-canvas"))))]
+                        (fn [{:keys [root]}] (harness/kept-by-node (node-by-id root "safety-canvas"))))]
       (is (seq (second kept)) "it keeps what it draws from")
       (is (zero? (count (contexts-in kept true))))))
 
@@ -301,7 +301,7 @@
                       :cards (given ctx @#'device-chain/effect-card)
                       :editors (given ctx param-editor/effect-parameter-editor)
                       :canvases (given ctx ci/interactive-canvas)
-                      :kept (h/kept-by-node (node-by-id root "timeline-canvas"))}))]
+                      :kept (harness/kept-by-node (node-by-id root "timeline-canvas"))}))]
       (testing "every branch is there"
         (is (= #{@#'timeline-editor/editor-body} (set (map :fx/type inner))) "the local state's inner description")
         (is (= #{show-id} (set (map :show-id bodies))))
@@ -329,14 +329,14 @@
         selector (some (fn [n]
                          (when (and (instance? Label n) (= "Target Zone:" (.getText ^Label n)))
                            (some #(when (instance? ComboBox %) %) (.getChildrenUnmodifiable (.getParent ^Node n)))))
-                       (h/nodes root))]
+                       (harness/nodes root))]
     {:selector (shown selector)
      :keyframe (shown (node-by-id root "keyframe-zone-value"))}))
 
 (deftest unchanged-child-props-still-track-selection-and-groups-test
   (testing "the same list description through a selection and a clipboard change: its sidebar shows both"
     (let [u (random-uuid)
-          desc {:fx/type list/list-editor
+          desc {:fx/type list-view/list-editor
                 :items [(intensity u)]
                 :component-id [:effect-chain 0 0]
                 :items-path [:chains :effect-chains [0 0] :items]

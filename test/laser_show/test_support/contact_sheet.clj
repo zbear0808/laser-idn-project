@@ -14,8 +14,8 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.backend.multi-engine :as multi-engine]
-            [laser-show.input.store :as input-store]
+            [laser-show.backend.multi-engine :as me]
+            [laser-show.input.store :as store]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -245,7 +245,7 @@
     (assoc rendered
            :routing routing
            :playing? (boolean (get-in state [:playback :playing?]))
-           :engine-inputs (multi-engine/engine-inputs state now-ms)
+           :engine-inputs (me/engine-inputs state now-ms)
            :composed composed
            :preview (delay (frame-service/preview-data cues routing composed)))))
 
@@ -278,7 +278,7 @@
         playing (played-alone state k)
         ms-per-beat (/ 60000.0 (double (playback/cue-bpm cue (ex/bpm state))))
         wanted (set (map double beats))
-        input-values (:input-values (faders/tick-inputs (input-store/get-all-continuous-values)
+        input-values (:input-values (faders/tick-inputs (store/get-all-continuous-values)
                                                         (get-in state [:config :input :macro-map])))]
     (loop [runtime (fresh-runtime state)
            [b & more] (seq (tick-beats beats ms-per-beat))
@@ -300,9 +300,9 @@
   [tick pid stage]
   (case stage
     :render (some-> (:preview tick) deref (get-in [:projector-frames pid]) deref :frame)
-    :calibrated (#'multi-engine/projector-frame
+    :calibrated (#'me/projector-frame
                  pid (update-in tick [:engine-inputs :projectors] #(cond-> % (contains? % pid) (update pid dissoc :safety))))
-    :sent (#'multi-engine/projector-frame pid tick)))
+    :sent (#'me/projector-frame pid tick)))
 
 (defn- cue-rows
   [state ticks beats stages]
@@ -362,11 +362,11 @@
    the app's REPL (the app-repl skill; the :dev alias puts test/ on the
    classpath):
 
-     (require '[laser-show.test-support.contact-sheet :as sheet])
-     (sheet/cue-sheet! \"debug-output/chase-before.png\" [0 0]) ; on master
-     (sheet/cue-sheet! \"debug-output/chase-after.png\" [0 0])  ; on the branch
-     (sheet/cue-sheet! \"debug-output/intro.png\" [:show id] {:beats [0 1 2 3 4]})
-     (sheet/cue-sheet! \"debug-output/stages.png\" [0 0] {:stages [:render :calibrated :sent]})
+     (require '[laser-show.test-support.contact-sheet :as contact-sheet])
+     (contact-sheet/cue-sheet! \"debug-output/chase-before.png\" [0 0]) ; on master
+     (contact-sheet/cue-sheet! \"debug-output/chase-after.png\" [0 0])  ; on the branch
+     (contact-sheet/cue-sheet! \"debug-output/intro.png\" [:show id] {:beats [0 1 2 3 4]})
+     (contact-sheet/cue-sheet! \"debug-output/stages.png\" [0 0] {:stages [:render :calibrated :sent]})
 
    Without the app, pass a state, e.g. a fixture show on its rig:
    {:state (laser-show.routing.legacy-shows-test/open-show \"item-zones\")}.

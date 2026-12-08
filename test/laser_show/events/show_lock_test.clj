@@ -5,7 +5,7 @@
    event runs through the real pipeline (events/handle-event-pipeline), as
    the agent runs it."
   (:require [clojure.test :refer [deftest is testing]]
-            [clojure.walk :as walk]
+            [clojure.walk :as cwalk]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.history :as history-handlers]
@@ -313,7 +313,7 @@
   (let [locked (run (starter) {:event/type :vibe/set-show-lock :locked? true})
         files (persistent/project-files locked)
         found (atom #{})]
-    (walk/postwalk #(do (when (#{:show-lock? :show-lock-notice :ui} %) (swap! found conj %)) %) files)
+    (cwalk/postwalk #(do (when (#{:show-lock? :show-lock-notice :ui} %) (swap! found conj %)) %) files)
     (is (empty? @found) "invariant 3: no [:ui] in the project's files")
     (is (false? (get-in (persistent/apply-loaded-project (starter) files "/tmp/show.zip") [:ui :show-lock?]))
         "a project opened (while unlocked: Open is refused while locked) starts unlocked")

@@ -7,7 +7,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.idn.hello :as hello]
-            [laser-show.idn.output-config :as oc]
+            [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
             [laser-show.output.recording-driver :as rd])
   (:import [java.net DatagramPacket DatagramSocket InetAddress SocketTimeoutException]
@@ -250,7 +250,7 @@
      (show-time/reset-runtime!)
      (show-time/set-clock-running! running?)
      (let [engine (se/create-engine "127.0.0.1" tick-provider :port (:port fake)
-                                    :output-config oc/standard-config
+                                    :output-config output-config/standard-config
                                     :frame-signal show-time/frame-signal)]
        (try
          (se/start! engine)
@@ -372,7 +372,7 @@
 (deftest engine-without-a-signal-paces-itself-test
   (let [fake (dac/start!)
         engine (se/create-engine "127.0.0.1" (constantly [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
-                                 :port (:port fake) :output-config oc/standard-config)]
+                                 :port (:port fake) :output-config output-config/standard-config)]
     (try
       (se/start! engine)
       (let [fs (frames-in-500-ms fake (local-port engine))]
@@ -456,7 +456,7 @@
       (show-time/set-clock-running! true)
       (let [engines (mapv (fn [[fps clock?]]
                             (se/create-engine "127.0.0.1" (constantly frame) :port (:port fake) :fps fps
-                                              :output-config oc/standard-config
+                                              :output-config output-config/standard-config
                                               :frame-signal (when clock? show-time/frame-signal)))
                           cases)
             ports (atom [])]
@@ -502,7 +502,7 @@
     (let [fake (dac/start!)
           frame [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]
           engine (se/create-engine "127.0.0.1" (constantly frame) :port (:port fake) :fps 10
-                                   :output-config oc/standard-config :frame-signal show-time/frame-signal)
+                                   :output-config output-config/standard-config :frame-signal show-time/frame-signal)
           stopped (atom nil)]
       (show-time/reset-runtime!)
       (show-time/set-clock-running! true)

@@ -4,7 +4,7 @@
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.types :as t]
-            [laser-show.events.handlers.projector :as projector]))
+            [laser-show.events.handlers.projector :as projector-handlers]))
 
 (def ^:private raised-red
   {:effects [{:id (random-uuid) :effect-id :rgb-curves :enabled? true
@@ -42,7 +42,7 @@
 (deftest identity-curves-change-nothing-test
   (testing "review 03 #2: a new projector's calibration chain leaves every colour as it is"
     (let [in (d-grey-ramp)
-          chain {:effects (filterv #(= :rgb-curves (:effect-id %)) projector/DEFAULT_PROJECTOR_EFFECTS)}]
+          chain {:effects (filterv #(= :rgb-curves (:effect-id %)) projector-handlers/DEFAULT_PROJECTOR_EFFECTS)}]
       (is (= 1 (count (:effects chain))))
       (is (= in (effects/apply-effect-chain in chain)))))
   (testing "an identity curve beside one that isn't: its channel is its input, within 1e-12, read through the LUT"
