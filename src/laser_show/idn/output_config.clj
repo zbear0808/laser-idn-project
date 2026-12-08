@@ -25,8 +25,9 @@
   (->OutputConfig BIT_DEPTH_16 BIT_DEPTH_16))
 
 (def standard-config
-  "Standard ISP-DB25 configuration: 8-bit color, 16-bit XY.
-   Use this for maximum compatibility with existing laser hardware."
+  "Standard ISP-DB25 configuration: 8-bit color, 16-bit XY, for maximum
+   compatibility with existing laser hardware. An IDN projector sends it
+   for each depth its :output-config doesn't name (output.driver)."
   (->OutputConfig BIT_DEPTH_8 BIT_DEPTH_16))
 
 (def compact-config
@@ -35,17 +36,11 @@
   (->OutputConfig BIT_DEPTH_8 BIT_DEPTH_8))
 
 (defn make-config
-  "Create an OutputConfig with the specified bit depths.
-   
-   Parameters:
-   - color-bit-depth: 8 or 16 (default 8)
-   - xy-bit-depth: 8 or 16 (default 16)"
-  ([]
-   default-config)
-  ([color-bit-depth xy-bit-depth]
-   {:pre [(contains? #{8 16} color-bit-depth)
-          (contains? #{8 16} xy-bit-depth)]}
-   (->OutputConfig color-bit-depth xy-bit-depth)))
+  "An OutputConfig of color-bit-depth and xy-bit-depth, each 8 or 16."
+  [color-bit-depth xy-bit-depth]
+  {:pre [(contains? #{8 16} color-bit-depth)
+         (contains? #{8 16} xy-bit-depth)]}
+  (->OutputConfig color-bit-depth xy-bit-depth))
 
 (defn bytes-per-color
   "Get the number of bytes per color channel for the given config."
