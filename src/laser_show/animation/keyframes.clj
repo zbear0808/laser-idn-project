@@ -51,21 +51,16 @@
    - config: Map with :period, :time-unit, :loop-mode keys, and :restart-on
      to count from the newest press of a source (pulses/rebase), as the
      waves do
-   - time-ms: Current time in milliseconds (used when context has no accumulators)
-   - context: Modulation context with the cue's accumulators and :bpm
+   - context: Modulation context with the cue's accumulators
    
    Returns: Position in [0, 1]"
-  ^double [{:keys [period time-unit loop-mode restart-on]}
-           time-ms
-           context]
+  ^double [{:keys [period time-unit loop-mode restart-on]} context]
   (let [period' (double period)
-        [time-ms context] (if (and restart-on (not= :own restart-on))
-                            (let [rebased (pulses/rebase (or context {}) restart-on (not= :once loop-mode))]
-                              [(:time-ms rebased time-ms) rebased])
-                            [time-ms context])]
+        context (if (and restart-on (not= :own restart-on))
+                  (pulses/rebase context restart-on (not= :once loop-mode))
+                  context)]
     (if (= loop-mode :once)
-      (time/calculate-once-progress (cond-> (or context {}) (some? time-ms) (assoc :time-ms time-ms))
-                                    period' time-unit)
+      (time/calculate-once-progress context period' time-unit)
       (u/fmod (/ (time/get-loop-time-from-context context time-unit) period') 1.0))))
 
 (defn calculate-spatial-position
@@ -105,14 +100,13 @@
    
    Parameters:
    - config: Keyframe config map with :driver, :period, :time-unit, :loop-mode
-   - time-ms: Current time in milliseconds
    - context: Modulation context with timing and spatial info
    
    Returns: Position in [0, 1]"
-  ^double [{:keys [driver] :as config} time-ms context]
+  ^double [{:keys [driver] :as config} context]
   (if (spatial-driver? driver)
     (calculate-spatial-position driver context config)
-    (calculate-time-position config time-ms context)))
+    (calculate-time-position config context)))
 
 (defn find-surrounding-keyframes
   "Find the keyframes before and after the given phase position.
@@ -204,24 +198,19 @@
      - :time-unit - :beats or :seconds
      - :loop-mode - :loop or :once
      (default-config holds each one's value when it is made)
-   - time-ms-or-context: Either time in milliseconds (number) or modulation context (map)
-   - context: Optional modulation context with timing (:bpm, :trigger-time) and spatial info
-              (:x, :y, :point-index, :point-count) for spatial drivers
+   - context: Modulation context (mod/make-context) with its timing, and
+     for spatial drivers its point (:x, :y, :point-index, :point-count)
    
    Returns: Interpolated params map, or nil if no keyframes"
-  ([config time-ms-or-context]
-   (if (map? time-ms-or-context)
-     (eval-keyframe config (:time-ms time-ms-or-context) time-ms-or-context)
-     (eval-keyframe config time-ms-or-context nil)))
-  ([config time-ms context]
-   (when-let [keyframes (seq (:keyframes config))]
-     (let [position (get-keyframe-position config time-ms context)
-           sorted-keyframes (vec (sort-by :position keyframes))
-           [before after] (if (= :clamp (:edge-behavior config))
-                            (find-surrounding-keyframes-clamped sorted-keyframes position)
-                            (find-surrounding-keyframes sorted-keyframes position))
-           t (calculate-interp-factor before after position)]
-       (interp/interpolate-params (:params before) (:params after) t (:interpolation before))))))
+  [config context]
+  (when-let [keyframes (seq (:keyframes config))]
+    (let [position (get-keyframe-position config context)
+          sorted-keyframes (vec (sort-by :position keyframes))
+          [before after] (if (= :clamp (:edge-behavior config))
+                           (find-surrounding-keyframes-clamped sorted-keyframes position)
+                           (find-surrounding-keyframes sorted-keyframes position))
+          t (calculate-interp-factor before after position)]
+      (interp/interpolate-params (:params before) (:params after) t (:interpolation before)))))
 
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)

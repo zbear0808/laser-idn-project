@@ -216,8 +216,6 @@
 
 (deftest no-pattern-is-the-same-map-test
   (let [frames {:all P :zone/a X}]
-    (is (identical? frames (zone-remap/apply-zone-stage frames [] (ctx 3.0))) "no pattern")
-    (is (identical? frames (zone-remap/apply-zone-stage frames nil (ctx 3.0))))
     (is (identical? frames (zone-remap/apply-pattern frames {:style :shift :zones [:zone/q :zone/r]} (ctx 1.0)))
         "a pattern that touches no key")
     (let [none {}]

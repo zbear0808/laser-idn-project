@@ -21,37 +21,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(def ^:const max-8bit 255)
-(def ^:const max-16bit 65535)
-
-(defn normalized->8bit
-  "Convert normalized [r g b] (0.0-1.0) to 8-bit [r g b] (0-255)."
-  [[r g b]]
-  [(int (* (double r) max-8bit))
-   (int (* (double g) max-8bit))
-   (int (* (double b) max-8bit))])
-
-(defn color-8bit->normalized
-  "Convert 8-bit [r g b] (0-255) to normalized [r g b] (0.0-1.0)."
-  [[r g b]]
-  [(/ (double r) max-8bit)
-   (/ (double g) max-8bit)
-   (/ (double b) max-8bit)])
-
-(defn normalized->16bit
-  "Convert normalized [r g b] (0.0-1.0) to 16-bit [r g b] (0-65535)."
-  [[r g b]]
-  [(int (* (double r) max-16bit))
-   (int (* (double g) max-16bit))
-   (int (* (double b) max-16bit))])
-
-(defn color-16bit->normalized
-  "Convert 16-bit [r g b] (0-65535) to normalized [r g b] (0.0-1.0)."
-  [[r g b]]
-  [(/ (double r) max-16bit)
-   (/ (double g) max-16bit)
-   (/ (double b) max-16bit)])
-
 (defn- pick
   ^double [^long k ^double a ^double b ^double c]
   (if (== k 0) a (if (== k 1) b c)))
@@ -116,23 +85,6 @@
   [r g b]
   (let [r (double r) g (double g) b (double b)]
     [(hsv-hue r g b) (hsv-saturation r g b) (hsv-value r g b)]))
-
-(defn rainbow-normalized
-  "Get a rainbow color based on position (0.0 to 1.0).
-   Returns normalized [r g b] vector (0.0-1.0)."
-  [position]
-  (hsv->normalized (* (double position) 360.0) 1.0 1.0))
-
-(defn lerp-color-normalized
-  "Linear interpolation between two normalized colors.
-   t should be in [0, 1]."
-  [[r1 g1 b1] [r2 g2 b2] t]
-  (let [r1' (double r1) g1' (double g1) b1' (double b1)
-        r2' (double r2) g2' (double g2) b2' (double b2)
-        t' (double t)]
-    [(+ r1' (* (- r2' r1') t'))
-     (+ g1' (* (- g2' g1') t'))
-     (+ b1' (* (- b2' b1') t'))]))
 
 (defn srgb->linear
   "Convert sRGB component to linear RGB."

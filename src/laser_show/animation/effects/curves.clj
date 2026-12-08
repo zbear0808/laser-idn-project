@@ -42,10 +42,6 @@
    Control points must be sorted by X coordinate.
    For X values outside the control point range, clamps to endpoint values.
    
-   Parameters:
-   - control-points: Sorted vector of [x y] points
-   - target-x: X coordinate to interpolate at
-   
    Returns interpolated Y value."
   ^double [control-points ^double target-x]
   (let [n (long (count control-points))]
@@ -96,9 +92,6 @@
    Takes a vector of control points [[x0 y0] [x1 y1] ...] sorted by X,
    where X and Y are normalized values in [0.0, 1.0] range.
    Returns a vector of 256 normalized float values (0.0-1.0).
-   
-   Parameters:
-   - control-points: Vector of [x y] pairs with normalized values, sorted by X
    
    Returns vector of 256 floats in [0.0, 1.0] range."
   [control-points]

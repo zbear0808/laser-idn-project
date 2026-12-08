@@ -290,7 +290,7 @@
 
 (defn- with-defaults [params]
   (reduce-kv (fn [p k v] (if (nil? (get p k)) (assoc p k v) p))
-             (or params {})
+             params
              pattern-defaults))
 
 (defn pattern-rate
@@ -352,14 +352,6 @@
                 f (update :fs conj f))))
           {:frames frames :steps {} :fs []}
           patterns))
-
-(defn apply-zone-stage
-  "frames after patterns, in order (run-stage; vibe Phase 8's
-   apply-zone-effects). With no pattern, the same map object."
-  [frames patterns ctx]
-  (if (empty? patterns)
-    frames
-    (:frames (run-stage frames patterns ctx))))
 
 (defn routing-ctx
   "What the stage reads of a tick's routing (routing.rig/routing), the rig

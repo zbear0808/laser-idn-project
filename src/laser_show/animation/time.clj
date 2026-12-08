@@ -11,14 +11,8 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (defn bpm->ms-per-beat
-  "Convert BPM to milliseconds per beat."
   ^double [^double bpm]
   (/ 60000.0 bpm))
-
-(defn beats->ms
-  "Convert a number of beats to milliseconds at the given BPM."
-  ^double [^double beats ^double bpm]
-  (* beats (bpm->ms-per-beat bpm)))
 
 (defn ms->beats
   "Convert milliseconds to beats at the given BPM."
@@ -89,30 +83,16 @@
     (/ 1.0 period)))
 
 (defn get-beats-from-context
-  "Get the current beat count from context with proper fallback.
-   
-   Priority:
-   1. effective-beats (includes phase correction for looping)
-   2. accumulated-beats (raw incremental beats)
-   3. Calculate from time-ms and bpm (backward compatibility with tests)
-   4. Default to 0.0
-   
-   This ensures backward compatibility with contexts that only have time-ms/bpm."
-  ^double [{:keys [effective-beats accumulated-beats time-ms bpm]}]
-  (double
-   (or effective-beats
-       accumulated-beats
-       (when (and time-ms bpm (pos? (double bpm)))
-         (ms->beats time-ms bpm))
-       0.0)))
+  "The context's beats, with the phase correction for looping
+   (:effective-beats)."
+  ^double [context]
+  (double (:effective-beats context)))
 
 (defn get-seconds-from-context
-  "Get elapsed real time in seconds from context.
-
-   Prefers accumulated-ms (time since cue trigger / clock start), falling back
-   to time-ms for contexts without accumulators."
-  ^double [{:keys [accumulated-ms time-ms]}]
-  (/ (double (or accumulated-ms time-ms 0.0)) 1000.0))
+  "The context's elapsed real time in seconds, since the cue started or the
+   clock did (:accumulated-ms)."
+  ^double [context]
+  (/ (double (:accumulated-ms context)) 1000.0))
 
 (defn get-loop-time-from-context
   "Get the loop-mode time base in the given unit: beats (effective-beats, BPM
@@ -125,15 +105,11 @@
 (defn elapsed
   "Time since the cue started (since the clip started, in a clip's context),
    in time-unit: seconds from :accumulated-ms, otherwise beats from
-   :accumulated-beats, the raw count without the phase glide. A context
-   without accumulators (built by hand) falls back to time-ms - trigger-time,
-   as beats at its :bpm, which it then needs."
-  ^double [{:keys [accumulated-beats accumulated-ms time-ms trigger-time bpm]} time-unit]
-  (let [fallback-ms (- (double (or time-ms 0.0)) (double (or trigger-time 0.0)))]
-    (if (= time-unit :seconds)
-      (/ (double (or accumulated-ms fallback-ms)) 1000.0)
-      (double (or accumulated-beats
-                  (ms->beats fallback-ms (double bpm)))))))
+   :accumulated-beats, the raw count without the phase glide."
+  ^double [{:keys [accumulated-beats accumulated-ms]} time-unit]
+  (if (= time-unit :seconds)
+    (/ (double accumulated-ms) 1000.0)
+    (double accumulated-beats)))
 
 (defn calculate-once-progress
   "Progress (0.0 to 1.0) of a once-mode modulator that lasts duration
@@ -141,7 +117,7 @@
    Beats are counted as beats, so a tempo change doesn't move a beats-unit
    modulator. A duration of 0 or less is done (1.0)."
   ^double [context duration time-unit]
-  (let [duration' (double (or duration 1.0))]
+  (let [duration' (double duration)]
     (if (pos? duration')
       (Math/clamp (/ (elapsed context time-unit) duration') 0.0 1.0)
       1.0)))
@@ -159,10 +135,8 @@
    - :done? - true if animation has completed all cycles
    - :num-cycles - number of cycles to complete
    - :phase - the phase offset parameter"
-  [{:keys [period phase once-periods time-unit]
-    :or {period 1.0 phase 0.0 once-periods 1.0 time-unit :beats}}
-   context]
-  (let [num-cycles (double (or once-periods 1.0))
+  [{:keys [period phase once-periods time-unit]} context]
+  (let [num-cycles (double once-periods)
         total-duration (* (double period) num-cycles)
         progress (calculate-once-progress context total-duration time-unit)
         phase (double phase)
@@ -181,7 +155,7 @@
   ^double [context period phase-param time-unit]
   (+ (* (get-loop-time-from-context context time-unit)
         (period->frequency (double period)))
-     (double (or phase-param 0.0))))
+     (double phase-param)))
 
 (def ^:private ^:const decay-curve-k 5.0)
 
