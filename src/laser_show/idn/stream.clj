@@ -49,7 +49,6 @@
 (def ^:const CFL_ROUTING 0x01)
 (def ^:const CFL_CLOSE 0x02)
 
-(def ^:const DEFAULT_CHANNEL_ID 0)
 ;; IDN-Stream §2.2: service ID 0 connects to the default service
 (def ^:const DEFAULT_SERVICE_ID 0)
 
@@ -89,8 +88,6 @@
    TAG_COLOR_RED TAG_PRECISION
    TAG_COLOR_GREEN TAG_PRECISION
    TAG_COLOR_BLUE TAG_PRECISION])
-
-(def default-graphic-tags tags-16bit-xy-8bit-color)
 
 (defn get-tags-for-config
   "Get appropriate tag configuration for output config."
@@ -152,13 +149,6 @@
     (+ channel-message-header-size
        frame-chunk-header-size
        (* bytes-per-pt point-count))))
-
-(defn max-points-for-size
-  "Calculate maximum points that fit in given packet size (without config)"
-  [max-size output-config]
-  (let [bytes-per-pt (output-config/bytes-per-sample output-config)]
-    (quot (- max-size channel-message-header-size frame-chunk-header-size)
-          bytes-per-pt)))
 
 (def ^:const MAX_PACKET_SIZE
   "Maximum IDN message size for buffer pre-allocation (spec limit 0xFF00)."
@@ -370,15 +360,6 @@
       (.position buf 0)
       (.get buf result 0 total-size)
       result)))
-
-(defn empty-frame-packet
-  "Create a packet for an empty frame (no points).
-   Per spec Section 6.2: empty sample array voids the frame buffer."
-  ([buf channel-id timestamp-us]
-   (empty-frame-packet buf channel-id timestamp-us output-config/default-config))
-  ([buf channel-id timestamp-us output-config]
-   (frame->packet buf (t/empty-frame) channel-id timestamp-us 0
-                  :output-config output-config)))
 
 (defn close-channel-packet
   "Create a packet to close a channel.
