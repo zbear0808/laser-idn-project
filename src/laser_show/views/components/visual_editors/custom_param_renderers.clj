@@ -96,14 +96,15 @@
    - :hint-text - (optional) Hint text shown above canvas"
   [{:keys [current-params param-specs event-template reset-event fx-key hint-text]}]
   {:pre [(some? event-template)]}
-  (let [tl-x (get current-params :tl-x -1.0)
-        tl-y (get current-params :tl-y 1.0)
-        tr-x (get current-params :tr-x 1.0)
-        tr-y (get current-params :tr-y 1.0)
-        bl-x (get current-params :bl-x -1.0)
-        bl-y (get current-params :bl-y -1.0)
-        br-x (get current-params :br-x 1.0)
-        br-y (get current-params :br-y -1.0)
+  (let [corner #(param-controls/static-value {:default %2} (get current-params %1))
+        tl-x (corner :tl-x -1.0)
+        tl-y (corner :tl-y 1.0)
+        tr-x (corner :tr-x 1.0)
+        tr-y (corner :tr-y 1.0)
+        bl-x (corner :bl-x -1.0)
+        bl-y (corner :bl-y -1.0)
+        br-x (corner :br-x 1.0)
+        br-y (corner :br-y -1.0)
 
         {:keys [x-min x-max y-min y-max]}
         (if param-specs
@@ -246,8 +247,8 @@
   - :fx-key - Unique key for canvas"
   [{:keys [current-params event-template reset-event fx-key]}]
   {:pre [(some? event-template) (some? reset-event)]}
-  (let [x-scale (get current-params :x-scale 1.0)
-        y-scale (get current-params :y-scale 1.0)
+  (let [x-scale (param-controls/static-value {:default 1.0} (:x-scale current-params))
+        y-scale (param-controls/static-value {:default 1.0} (:y-scale current-params))
         uniform? (get current-params :uniform? false)
         on-uniform-change-event (assoc event-template :param-key :uniform?)]
 
