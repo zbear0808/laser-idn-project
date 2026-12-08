@@ -82,9 +82,9 @@
     (ui/wait-for! #(ui/visible? row-cell))
     (ui/right-click-node! robot (ui/query row-cell))
     (testing "nothing learned yet: nothing to clear or cancel"
-      (is (lc-item-disabled? (str "shows-row-clear-" headliner)))
-      (is (lc-item-disabled? (str "shows-row-cancel-learn-" headliner))))
-    (lc-fire! (str "shows-row-learn-" headliner))
+      (is (lc-item-disabled? (str "shows-row-" headliner "-clear")))
+      (is (lc-item-disabled? (str "shows-row-" headliner "-cancel-learn"))))
+    (lc-fire! (str "shows-row-" headliner "-learn"))
     (ui/wait-for! #(= target (lc-learning)))
     (ui/assert-text! (str "#shows-learn-" headliner) "LEARN")
     (is (not (lc-show-playing?)) "the menu played nothing")
@@ -99,15 +99,15 @@
       (ui/wait-for! #(not (lc-show-playing?))))
     (testing "the row menu names the control, and Clear unbinds it"
       (ui/right-click-node! robot (ui/query row-cell))
-      (is (= "Clear Control (MIDI Ch 1 Note 36)" (lc-item-text (str "shows-row-clear-" headliner))))
-      (lc-fire! (str "shows-row-clear-" headliner))
+      (is (= "Clear Control (MIDI Ch 1 Note 36)" (lc-item-text (str "shows-row-" headliner "-clear"))))
+      (lc-fire! (str "shows-row-" headliner "-clear"))
       (ui/wait-for! #(nil? (get-in (lc-state) [:config :input :trigger-map k36]))))
     (testing "Cancel ends a learn that waits"
       (ui/right-click-node! robot (ui/query row-cell))
-      (lc-fire! (str "shows-row-learn-" headliner))
+      (lc-fire! (str "shows-row-" headliner "-learn"))
       (ui/wait-for! #(= target (lc-learning)))
       (ui/right-click-node! robot (ui/query row-cell))
-      (lc-fire! (str "shows-row-cancel-learn-" headliner))
+      (lc-fire! (str "shows-row-" headliner "-cancel-learn"))
       (ui/wait-for! #(nil? (lc-learning))))
     (lc-hide-menus!)))
 
