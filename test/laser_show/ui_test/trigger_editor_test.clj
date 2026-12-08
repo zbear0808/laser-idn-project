@@ -259,7 +259,7 @@
               (open-trigger-editor! (first cell) (second cell) :cue)
               (ui/wait-for! #(= [(first cell) (second cell)] ((juxt :col :row) (get-in (app-state) [:ui :dialogs :trigger-editor]))))
               (ui/click! robot "#trigger-learn-button")
-              (ui/wait-for! #(= {:type :trigger-cue :target cell} (learn-attempt/learning-target (app-state))))
+              (ui/wait-for! #(= {:type :trigger-cue :target cell} (:target (learn-attempt/binding-attempt (app-state)))))
               (ui/wait-for! #(= (:learn-id (attempt)) (router/learn-listener-id)))
               (let [held (:learn-id (attempt))]
                 (key-press! key-id)

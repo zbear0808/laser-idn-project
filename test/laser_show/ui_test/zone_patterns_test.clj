@@ -330,7 +330,7 @@
         (ui/assert-text! "#pattern-pad-chase-keys" "Right-click to learn")
         (ui/right-click-node! robot (ui/query "#pattern-pad-chase"))
         (ui/click! robot "#pattern-pad-chase-learn")
-        (ui/wait-for! #(= {:type :pattern-pad :target :chase} (learn-attempt/learning-target (app-state))))
+        (ui/wait-for! #(= {:type :pattern-pad :target :chase} (:target (learn-attempt/binding-attempt (app-state)))))
         (is (has-class? "#pattern-pad-chase" "pattern-pad-learning"))
         (is (nil? (pads-style)) "the menu pressed nothing")
         (router/dispatch! (note :note-on 40))
@@ -345,7 +345,7 @@
         (testing "learning it again for another pad moves it"
           (ui/right-click-node! robot (ui/query "#pattern-pad-swap"))
           (ui/click! robot "#pattern-pad-swap-learn")
-          (ui/wait-for! #(= {:type :pattern-pad :target :swap} (learn-attempt/learning-target (app-state))))
+          (ui/wait-for! #(= {:type :pattern-pad :target :swap} (:target (learn-attempt/binding-attempt (app-state)))))
           (router/dispatch! (note :note-on 40))
           (ui/wait-for! #(= {:type :pattern-pad :target :swap} (bound)))
           (router/dispatch! (note :note-off 40))
