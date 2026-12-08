@@ -18,7 +18,7 @@
 
 (defn- resolve-trigger-mode
   [state col row]
-  (let [global-mode (get-in state [:config :cue :trigger-mode] :default)
+  (let [global-mode (get-in state [:config :cue :trigger-mode])
         cue-mode (get-in state [:chains :cue-chains [col row] :trigger-mode] :toggle)
         resolved-mode (if (= global-mode :default) cue-mode global-mode)]
     (log/info "Trigger mode resolution:"
@@ -141,7 +141,7 @@
   (if (integer? col)
     (let [chosen (if (contains? event :target) (:target event) (:id (:fx/event event)))
           t (when-not (= :inherit chosen) (targets/normalize-target chosen))]
-      {:state (update-in state [:grid :column-targets] #(if (some? t) (assoc (or % {}) col t) (dissoc (or % {}) col)))})
+      {:state (update-in state [:grid :column-targets] #(if (some? t) (assoc % col t) (dissoc % col)))})
     {:state state}))
 
 (defn- handle-grid-open-cell-editor

@@ -44,10 +44,8 @@
 
 (defn- rgb-curves-xf
   [time-ms bpm params ctx]
-  (let [resolved (effects/resolve-params-global params time-ms bpm ctx)
-        r-points (or (:r-curve-points resolved) [[0.0 0.0] [1.0 1.0]])
-        g-points (or (:g-curve-points resolved) [[0.0 0.0] [1.0 1.0]])
-        b-points (or (:b-curve-points resolved) [[0.0 0.0] [1.0 1.0]])]
+  (let [{r-points :r-curve-points g-points :g-curve-points b-points :b-curve-points}
+        (effects/resolve-params-global params time-ms bpm ctx)]
     (if (and (curves/identity-curve? r-points) (curves/identity-curve? g-points) (curves/identity-curve? b-points))
       identity
       (let [[r-lut g-lut b-lut] (channel-luts [r-points g-points b-points])]
@@ -69,15 +67,15 @@
   :parameters [{:key :r-curve-points
                 :label "Red Curve"
                 :type :curve-points
-                :default [[0.0 0.0] [1.0 1.0]]}
+                :default curves/identity-points}
                {:key :g-curve-points
                 :label "Green Curve"
                 :type :curve-points
-                :default [[0.0 0.0] [1.0 1.0]]}
+                :default curves/identity-points}
                {:key :b-curve-points
                 :label "Blue Curve"
                 :type :curve-points
-                :default [[0.0 0.0] [1.0 1.0]]}]
+                :default curves/identity-points}]
   :apply-transducer rgb-curves-xf})
 
 (defn- axis-transform-xf [time-ms bpm params ctx]

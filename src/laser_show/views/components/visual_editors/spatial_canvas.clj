@@ -166,13 +166,8 @@
    - :polygon - Optional polygon {:points [...ids] :color}
    - :on-point-drag - Event map to dispatch when point is dragged
    - :on-reset - Event map to dispatch when right-click resets values
-   - :show-grid - Show grid background (default true)
-   - :show-axes - Show coordinate axes (default true)
-   - :show-labels - Show coordinate labels (default true)"
-  [{:keys [width height bounds points lines polygon on-point-drag on-reset
-           show-grid show-axes show-labels]
-    :or {width 300 height 300
-         show-grid true show-axes true show-labels true}}]
+   Draws a grid, the axes and coordinate labels under the points."
+  [{:keys [width height bounds points lines polygon on-point-drag on-reset]}]
 
   (ci/interactive-canvas
    {:width width
@@ -188,12 +183,9 @@
             points-map (u/map-into :id points)]
         (.clearRect gc 0 0 width height)
         (ci/draw-background! gc width height cc/ve-bg)
-        (when show-grid
-          (draw-grid gc width height bounds))
-        (when show-axes
-          (draw-axes gc width height bounds))
-        (when show-labels
-          (draw-coordinate-labels gc width height bounds))
+        (draw-grid gc width height bounds)
+        (draw-axes gc width height bounds)
+        (draw-coordinate-labels gc width height bounds)
         (when polygon
           (draw-polygon gc width height bounds polygon points-map))
         (doseq [line lines]
@@ -205,7 +197,7 @@
             (draw-point gc cx cy 6 color label hover? keyboard-selected?)))))
 
     :on-press
-    (fn [mx my button points drag-info]
+    (fn [mx my button points _drag-info]
       (let [points-map (u/map-into :id points)
             hit-point-id (find-closest-point mx my (vals points-map) width height bounds 10)
             [wx wy] (canvas-to-world mx my width height bounds)]
@@ -273,7 +265,7 @@
           nil)))
 
     :on-hover
-    (fn [mx my points drag-info]
+    (fn [mx my points _drag-info]
       (let [points-map (u/map-into :id points)
             hover-point-id (find-closest-point mx my (vals points-map) width height bounds 10)
             inside-polygon? (and polygon

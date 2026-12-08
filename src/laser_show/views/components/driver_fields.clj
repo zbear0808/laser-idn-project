@@ -79,7 +79,7 @@
    label and control lines up. key (optional) is part of each cell's
    :fx/key, so another driver's fields are new controls. Props as
    driver-fields', and :start-row, :key."
-  [{:keys [fields values errors mode event disable start-row key] :or {start-row 0}}]
+  [{:keys [fields values errors mode event disable start-row key]}]
   (vec
    (mapcat (fn [row {k :key :keys [label] :as spec}]
              (let [r (+ start-row (* 2 row))]
@@ -126,4 +126,4 @@
   {:fx/type :grid-pane
    :hgap 8
    :vgap 4
-   :children (grid-cells props)})
+   :children (grid-cells (assoc props :start-row 0))})

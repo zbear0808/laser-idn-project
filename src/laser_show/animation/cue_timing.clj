@@ -37,6 +37,11 @@
    state.domains, so the pure dirs can read it without loading state.core."
   120.0)
 
+(def default-resync-rate
+  "Beats a cue's phase takes to reach ~63% of a correction when none is
+   set: the shared [:playback :resync-rate]'s default."
+  4.0)
+
 (defn finite
   "x as a double when it is a finite number, else nil: how show time reads
    a cue's numbers, which a hand-edited or foreign file can make anything
@@ -72,11 +77,9 @@
 
 (defn- with-aligned-target
   [{:keys [accumulated-beats phase-offset effective-beats] :as timing}]
-  (let [eff-beats (double (or effective-beats
-                              (+ (double (or accumulated-beats 0.0))
-                                 (double (or phase-offset 0.0)))))
-        correction (calculate-beat-phase-correction eff-beats)
-        current-phase (double (or phase-offset 0.0))]
+  (let [current-phase (double phase-offset)
+        correction (calculate-beat-phase-correction
+                    (double (or effective-beats (+ (double accumulated-beats) current-phase))))]
     (assoc timing
            :phase-offset current-phase
            :phase-offset-target (+ current-phase correction))))
@@ -90,9 +93,12 @@
 
 (defn align-global-clock-phase
   "Set target phase offset on global clock so it smoothly glides to align
-   with the nearest integer beat boundary without visual snapping."
+   with the nearest integer beat boundary without visual snapping. The beat
+   is the clock's :effective-beats, or for a clock without them (a cue's
+   timing, align-cue-timing-phase) its accumulated beats plus its phase
+   offset."
   [global-clock]
-  (with-aligned-target (or global-clock {:accumulated-beats 0.0 :accumulated-ms 0.0 :last-frame-time 0})))
+  (with-aligned-target global-clock))
 
 (defn align-cue-timing-phase
   "Set target phase offset on a cue timing state so it smoothly glides to align
@@ -111,40 +117,31 @@
    toward phase-offset-target to enable tap-tempo and external sync beat alignment
    without visual snapping.
    
-   Parameters:
-   - global-clock: Current global clock state map
-   - current-time-ms: Current time in milliseconds
-   - bpm: Current BPM
-   - resync-rate: (optional) Beats to reach ~63% of phase correction, defaults to 4.0
-   
-   Returns: Updated global clock state"
-  ([global-clock current-time-ms bpm]
-   (update-global-clock global-clock current-time-ms bpm 4.0))
-  ([{:keys [accumulated-beats accumulated-ms phase-offset phase-offset-target last-frame-time] :as gc}
-    current-time-ms bpm resync-rate]
-   (let [phase-offset' (double (or phase-offset 0.0))
-         target' (double (or phase-offset-target 0.0))
-         resync-rate' (double (or resync-rate 4.0))]
-     (if last-frame-time
-       (let [delta-ms (- current-time-ms last-frame-time)]
-         (if (> delta-ms 1000)
-           (assoc gc :last-frame-time current-time-ms)
-           (let [delta-beats (* delta-ms (/ (double bpm) 60000.0))
-                 new-phase (glide-phase phase-offset' target' delta-beats resync-rate')
-                 new-acc-beats (+ (double (or accumulated-beats 0.0)) delta-beats)
-                 new-acc-ms (+ (double (or accumulated-ms 0.0)) delta-ms)]
-             (u/->map&
-              :accumulated-beats new-acc-beats
-              :accumulated-ms new-acc-ms
-              :phase-offset new-phase
-              :phase-offset-target target'
-              :effective-beats (+ new-acc-beats new-phase)
-              :last-frame-time current-time-ms))))
-       (assoc gc
-              :last-frame-time current-time-ms
-              :phase-offset phase-offset'
-              :phase-offset-target target'
-              :effective-beats (double (or accumulated-beats 0.0)))))))
+   resync-rate: beats to reach ~63% of a phase correction."
+  [{:keys [accumulated-beats accumulated-ms phase-offset phase-offset-target last-frame-time] :as gc}
+   current-time-ms bpm resync-rate]
+  (let [phase-offset' (double phase-offset)
+        target' (double phase-offset-target)]
+    (if last-frame-time
+      (let [delta-ms (- current-time-ms last-frame-time)]
+        (if (> delta-ms 1000)
+          (assoc gc :last-frame-time current-time-ms)
+          (let [delta-beats (* delta-ms (/ (double bpm) 60000.0))
+                new-phase (glide-phase phase-offset' target' delta-beats (double resync-rate))
+                new-acc-beats (+ (double accumulated-beats) delta-beats)
+                new-acc-ms (+ (double accumulated-ms) delta-ms)]
+            (u/->map&
+             :accumulated-beats new-acc-beats
+             :accumulated-ms new-acc-ms
+             :phase-offset new-phase
+             :phase-offset-target target'
+             :effective-beats (+ new-acc-beats new-phase)
+             :last-frame-time current-time-ms))))
+      (assoc gc
+             :last-frame-time current-time-ms
+             :phase-offset phase-offset'
+             :phase-offset-target target'
+             :effective-beats (double accumulated-beats)))))
 
 (defn update-cue-timing
   "Update a cue's timing accumulators based on delta time.
@@ -165,13 +162,10 @@
    :length moves to it: the show clock passes each tick's length, so a show
    made shorter under its playhead, by any edit, is caught here. A cue with :decay-beats
    (vibe mode) ends with :ended? true once its accumulated beats reach them
-   while :hold? is false. Missing accumulators and phase keys count as 0, and
-   a missing resync-rate as 4 beats. A loop whose start or duration isn't a
+   while :hold? is false. A loop whose start or duration isn't a
    finite number (finite) counts as switched off. A run that wraps into its
    loop is marked :wrapped? true until a seek or a reset (a show's replay
-   looks back across the seam only then: timeline.replay/pulses-at).
-   
-   Returns: Updated cue timing state"
+   looks back across the seam only then: timeline.replay/pulses-at)."
   ([ct current-time-ms bpm resync-rate loop-config]
    (update-cue-timing ct current-time-ms bpm resync-rate loop-config nil))
   ([{:keys [accumulated-beats accumulated-ms phase-offset phase-offset-target
@@ -184,7 +178,7 @@
      (or paused? (:ended? ct))
      (let [length (:length timeline-cfg)]
        (cond-> (assoc ct :last-frame-time current-time-ms)
-         (and timeline? (number? length) (> (double (or accumulated-beats 0.0)) (double length)))
+         (and timeline? (number? length) (> (double accumulated-beats) (double length)))
          (assoc :accumulated-beats (double length))))
 
      :else
@@ -194,12 +188,12 @@
          (let [delta-beats (* delta-ms (/ bpm 60000.0))
                new-phase (if timeline?
                            0.0
-                           (glide-phase (double (or phase-offset 0.0))
-                                        (double (or phase-offset-target 0.0))
+                           (glide-phase (double phase-offset)
+                                        (double phase-offset-target)
                                         delta-beats
-                                        (double (or resync-rate 4.0))))
+                                        (double resync-rate)))
 
-               new-accumulated-beats (+ (or accumulated-beats 0.0) delta-beats)
+               new-accumulated-beats (+ accumulated-beats delta-beats)
                loop-start (when enabled? (finite start))
                loop-duration (when loop-start (finite duration))
                looping? (and loop-duration (pos? (double loop-duration)))
@@ -216,7 +210,7 @@
                              (>= (+ new-accumulated-beats decay-epsilon) (double decay-beats)))]
            (cond-> (assoc ct
                           :accumulated-beats (if at-end? (double length) wrapped-beats)
-                          :accumulated-ms (+ (or accumulated-ms 0.0) delta-ms)
+                          :accumulated-ms (+ accumulated-ms delta-ms)
                           :phase-offset new-phase
                           :last-frame-time current-time-ms)
              timeline? (assoc :phase-offset-target 0.0)
@@ -226,13 +220,7 @@
 (defn get-cue-timing-context
   "Build timing context map for modulator evaluation from cue timing state.
    A timing context holds relative time only: the cue's wall-clock
-   :trigger-time stays in the timing state. Missing keys count as 0.
-   
-   Parameters:
-   - cue-timing: Cue timing state map
-   - bpm: Current BPM
-   
-   Returns: Timing context map with keys:
+   :trigger-time stays in the timing state. Its keys:
    - :accumulated-beats - Total beats accumulated since cue trigger
    - :accumulated-ms - Total milliseconds since cue trigger
    - :phase-offset - Current phase offset for beat sync
@@ -240,15 +228,12 @@
    - :time-ms - Same as accumulated-ms
    - :bpm - Current BPM"
   [{:keys [accumulated-beats accumulated-ms phase-offset]} bpm]
-  (let [beats (or accumulated-beats 0.0)
-        ms (or accumulated-ms 0.0)
-        phase (or phase-offset 0.0)]
-    {:accumulated-beats beats
-     :accumulated-ms ms
-     :phase-offset phase
-     :effective-beats (+ beats phase)
-     :time-ms ms
-     :bpm bpm}))
+  {:accumulated-beats accumulated-beats
+   :accumulated-ms accumulated-ms
+   :phase-offset phase-offset
+   :effective-beats (+ accumulated-beats phase-offset)
+   :time-ms accumulated-ms
+   :bpm bpm})
 
 (defn get-global-timing-context
   "Build timing context map for global effects from global clock state.
@@ -258,11 +243,7 @@
    - Use global clock's smooth phase offset for beat alignment
    - Use accumulated-ms as effective elapsed time
    
-   Parameters:
-   - global-clock: Global clock state map
-   - bpm: Current BPM
-   
-   Returns: Timing context map with keys:
+   Its keys:
    - :accumulated-beats - Total beats accumulated since startup/last reset
    - :accumulated-ms - Total milliseconds since startup/last reset
    - :phase-offset - Current smooth phase offset
@@ -270,15 +251,12 @@
    - :time-ms - Same as accumulated-ms
    - :bpm - Current BPM"
   [{:keys [accumulated-beats accumulated-ms phase-offset effective-beats]} bpm]
-  (let [phase (double (or phase-offset 0.0))
-        acc-beats (double (or accumulated-beats 0.0))
-        eff-beats (double (or effective-beats (+ acc-beats phase)))]
-    {:accumulated-beats acc-beats
-     :accumulated-ms (double (or accumulated-ms 0.0))
-     :phase-offset phase
-     :effective-beats eff-beats
-     :time-ms (double (or accumulated-ms 0.0))
-     :bpm bpm}))
+  {:accumulated-beats (double accumulated-beats)
+   :accumulated-ms (double accumulated-ms)
+   :phase-offset (double phase-offset)
+   :effective-beats (double effective-beats)
+   :time-ms (double accumulated-ms)
+   :bpm bpm})
 
 (defn create-cue-timing-state
   "Create initial timing state for a newly triggered cue.
@@ -304,9 +282,6 @@
   "Reset cue timing accumulators to zero (for retrigger).
    Keeps the trigger time.
    
-   Parameters:
-   - cue-timing: Cue timing state to reset
-   
    Returns: Reset cue timing state"
   [cue-timing]
   (-> cue-timing
@@ -318,9 +293,6 @@
 
 (defn reset-global-clock
   "Reset global clock accumulators to zero.
-   
-   Parameters:
-   - global-clock: Global clock state to reset
    
    Returns: Reset global clock state"
   [global-clock]
@@ -340,7 +312,7 @@
     (if timeline?
       (assoc base
              :timeline? true
-             :accumulated-beats (double (or start-beat 0.0))
+             :accumulated-beats (double start-beat)
              :phase-offset 0.0
              :phase-offset-target 0.0
              :paused? false)

@@ -11,6 +11,7 @@
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.state.domains :as domains]
             [laser-show.test-support.walk :as walk]))
 
 (def ^:private crowd-sweep
@@ -112,7 +113,7 @@
 (defn- zm-fuzz-state
   [steps]
   (let [lasers (filter #(= :laser (:op %)) steps)
-        {:keys [built-in middle] :or {middle :split}} (some #(when (= :map (:op %)) %) steps)]
+        {:keys [built-in middle] :or {middle (get-in (domains/build-initial-state) [:rig :middle])}} (some #(when (= :map (:op %)) %) steps)]
     {:projectors (into {} (map-indexed (fn [i {:keys [id enabled? excluded? groups]}]
                                          [id {:name (name id) :host (str "10.0.1." (inc i)) :service-id 1
                                               :enabled? enabled? :exclude-from-all? excluded? :zone-groups groups}])

@@ -21,11 +21,7 @@
    - The test pattern (animation/test_pattern.clj) is made by the engine
      (backend/multi_engine.clj projector-frame), not here: only the calibrating
      or identified projector shows it, its grid through the corner pin and its
-     safety outline on top
-   
-   Performance Note:
-   - All collection operations use eager evaluation (vec, mapv, filterv, keepv)
-   - Lazy sequences avoided in frame generation hot paths"
+     safety outline on top"
   (:require [laser-show.state.core :as state]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.effects :as effects]
@@ -65,9 +61,7 @@
   "The active point effects of the effects grid in state, as one effect
    chain, or nil if there are none; without the cells in except (a set), if
    given. Its zone patterns and Map cycles aren't point effects
-   (get-active-zone-effects, the show clock's cycle).
-   
-   Performance: Uses eager collection operations to avoid lazy evaluation overhead."
+   (get-active-zone-effects, the show clock's cycle)."
   ([state] (get-active-global-effects state nil))
   ([state except]
    (let [effect-chains (get-in state [:chains :effect-chains] {})]
@@ -173,7 +167,7 @@
    (render-context state input-values global-clock nil))
   ([state input-values global-clock pulses]
    (render-context state input-values global-clock pulses
-                   (state-zone-ctx state (double (or (:effective-beats global-clock) 0.0)))))
+                   (state-zone-ctx state (double (:effective-beats global-clock)))))
   ([state input-values global-clock pulses zone-ctx]
    (render-context-with-inputs state (faders/with-faders input-values (get-in state [:config :input :macro-map]))
                                global-clock pulses zone-ctx)))
@@ -185,10 +179,6 @@
       (presets/generate-frame-with-params preset-id params)
       (presets/generate-frame preset-id))))
 
-(defn- window-beats
-  ^double [timing-ctx]
-  (double (or (:window-beats timing-ctx) (:effective-beats timing-ctx 0.0))))
-
 (defn- wrap-into-loop
   ^double [beats cue]
   (let [beats (double beats)]
@@ -197,27 +187,24 @@
         (if (>= beats e) (+ s (u/mod-double (- beats s) (- e s))) beats))
       beats)))
 
+(defn- guarded-chain
+  [k frame chain ctx]
+  (try
+    (let [out (effects/apply-effect-chain frame chain ctx)]
+      (output-errors/ok! k)
+      out)
+    (catch Throwable e
+      (output-errors/report! k e)
+      frame)))
+
 (defn- apply-item-effects
   [frame item timing-ctx]
-  (let [current-beats (window-beats timing-ctx)
+  (let [current-beats (playback/window-beats timing-ctx)
         item-effects (->> (:effects item [])
                           (filterv #(model/active-at? % current-beats)))]
     (if (seq item-effects)
-      (try
-        (let [out (effects/apply-effect-chain frame {:effects item-effects} timing-ctx)]
-          (output-errors/ok! [:item-effects (:id item)])
-          out)
-        (catch Throwable e
-          (output-errors/report! [:item-effects (:id item)] e)
-          frame))
+      (guarded-chain [:item-effects (:id item)] frame {:effects item-effects} timing-ctx)
       frame)))
-
-(def ^{:arglists '([frames])
-       :doc "Concatenate multiple frames with blanking points between them.
-   Returns a frame (vector of points) or nil. (animation.frames, where the
-   routing can reach it.)"}
-  concatenate-frames
-  frames/concatenate-frames)
 
 (defn- merge-zone-maps
   [zone-maps]
@@ -228,7 +215,7 @@
         (update m zone-id
                 (fn [existing]
                   (if existing
-                    (concatenate-frames [existing frame])
+                    (frames/concatenate-frames [existing frame])
                     frame))))
       acc
       item-map))
@@ -237,7 +224,7 @@
 
 (defn- render-item-tree-by-zone
   [item parent timing-ctx by-track fallback]
-  (let [current-beats (window-beats timing-ctx)]
+  (let [current-beats (playback/window-beats timing-ctx)]
     (if-not (and (:enabled? item true)
                  (model/active-at? item current-beats))
       {}
@@ -275,13 +262,7 @@
 (defn- apply-global-effects-to-frame
   [frame global-effects global-ctx]
   (if global-effects
-    (try
-      (let [out (effects/apply-effect-chain frame global-effects global-ctx)]
-        (output-errors/ok! [:global-effects])
-        out)
-      (catch Throwable e
-        (output-errors/report! [:global-effects] e)
-        frame))
+    (guarded-chain [:global-effects] frame global-effects global-ctx)
     frame))
 
 (defn- map-frames-once
@@ -499,7 +480,7 @@
    (ze/log-once :frame-service-generate
                 (format "[zone-debug] generate-frames-by-zone: target=%s effective-beats=%.2f item-count=%d"
                         (pr-str (:target cue-chain))
-                        (double (:effective-beats timing-ctx 0.0))
+                        (double (:effective-beats timing-ctx))
                         (count (:items cue-chain []))))
    (let [needs-xy-clamp? (volatile! false)
          defer-final! #(vreset! needs-xy-clamp? true)
@@ -513,7 +494,7 @@
          fallback (targets/cue-fallback (:target cue-chain) column-target show-target)
          by-track (targets/track-targets tracks)
          timing-ctx (if (:loop cue-chain)
-                      (assoc timing-ctx :window-beats (wrap-into-loop (:effective-beats timing-ctx 0.0) cue-chain))
+                      (assoc timing-ctx :window-beats (wrap-into-loop (:effective-beats timing-ctx) cue-chain))
                       timing-ctx)
          timeline? (cue-chains/timeline-cue? cue-chain)
          item-zone-maps (u/keepv
@@ -541,8 +522,8 @@
          stage (when (seq patterns)
                  (run-zone-stage combined-by-zone patterns
                                  (assoc zone-ctx
-                                        :beats {:cue (window-beats timing-ctx)
-                                                :global (double (or (:effective-beats global-ctx) 0.0))}
+                                        :beats {:cue (playback/window-beats timing-ctx)
+                                                :global (double (:effective-beats global-ctx))}
                                         :pulses (or (:pulses timing-ctx) (:pulses global-ctx)))))
          steps (:steps stage)
          staged (if stage (:frames stage) combined-by-zone)
@@ -578,8 +559,8 @@
                                  {}
                                  (compose/in-key-order identity (keys zone-frames)))]
               (reduce-kv (fn [acc ref frames]
-                           (let [frame (concatenate-frames frames)]
-                             (update acc ref #(if % (concatenate-frames [% frame]) frame))))
+                           (let [frame (frames/concatenate-frames frames)]
+                             (update acc ref #(if % (frames/concatenate-frames [% frame]) frame))))
                          acc
                          by-ref)))
           {}
@@ -632,7 +613,7 @@
   ([cues] (preview-data cues nil))
   ([cues routing] (preview-data cues routing (laser-frames cues routing)))
   ([cues routing composed]
-   (when-let [points (concatenate-frames (into [] (mapcat #(vals (:zone-frames %))) cues))]
+   (when-let [points (frames/concatenate-frames (into [] (mapcat #(vals (:zone-frames %))) cues))]
      {:points points
       :ref-frames (ref-frames cues routing)
       :projector-frames composed

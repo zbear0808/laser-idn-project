@@ -73,10 +73,9 @@
             [laser-show.routing.rig :as rig]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
-            [laser-show.state.domains :as domains])
-  (:import [com.sun.management ThreadMXBean]
-           [java.io File]
-           [java.lang.management ManagementFactory]
+            [laser-show.state.domains :as domains]
+            [laser-show.test-support.alloc :as alloc])
+  (:import [java.io File]
            [java.util Map]
            [java.util.concurrent TimeUnit]))
 
@@ -90,19 +89,12 @@
    "-Djavafx.enablePreview=true" "-Djavafx.suppressPreviewWarning=true" "--enable-native-access=ALL-UNNAMED"
    "-Dglass.platform=headless" "-Dprism.order=sw" "-Djava.awt.headless=true"])
 
-(defn- allocated-bytes ^long []
-  (.getCurrentThreadAllocatedBytes ^ThreadMXBean (ManagementFactory/getThreadMXBean)))
-
-(defn- counts-allocations? []
-  (let [mx (ManagementFactory/getThreadMXBean)]
-    (and (instance? ThreadMXBean mx) (.isThreadAllocatedMemorySupported ^ThreadMXBean mx))))
-
 (defn- bytes-per-call
   ^double [f]
   (dotimes [i warm-up] (f i))
-  (let [before (allocated-bytes)]
+  (let [before (alloc/allocated-bytes)]
     (dotimes [i measured] (f (+ warm-up i)))
-    (/ (- (allocated-bytes) before) (double measured))))
+    (/ (- (alloc/allocated-bytes) before) (double measured))))
 
 (defn- circle-frame
   [n]
@@ -133,7 +125,7 @@
   (output-errors/clear!)
   (let [frame (circle-frame 1000)
         chain {:effects fx}
-        ctx (assoc (cue-timing/get-global-timing-context {} 120.0) :input-values input-values)
+        ctx (assoc (cue-timing/get-global-timing-context (cue-timing/reset-global-clock {}) 120.0) :input-values input-values)
         out (effects/apply-effect-chain frame chain ctx)]
     {:bytes (bytes-per-call (fn [_] (effects/apply-effect-chain frame chain ctx)))
      :floor (points-floor (count out))
@@ -379,7 +371,7 @@
                 chain (assoc-in [:chains :projector-effects :p :items] chain))
         tick {:tick 1 :at-ns 0 :playing? true
               :cues [{:cell [0 0] :zone-frames {:all frame}}]
-              :projector-ctx (cue-timing/get-global-timing-context {} 120.0)
+              :projector-ctx (cue-timing/get-global-timing-context (cue-timing/reset-global-clock {}) 120.0)
               :routing (rig/routing (rig/routing-inputs state nil))
               :engine-inputs (me/engine-inputs state 0)}
         out (#'me/projector-frame :p tick)]
@@ -480,7 +472,7 @@
   (let [{baselines :bytes-per-call baseline-jdk :jdk recorded-on :recorded-on}
         (edn/read-string (slurp (io/resource "laser_show/perf/scorecard.edn")))]
     (cond
-      (not (counts-allocations?))
+      (not (alloc/counts-allocations?))
       (println "Allocation scorecard skipped: this JVM doesn't count the bytes a thread allocates.")
 
       (not= baseline-jdk (jdk))

@@ -15,8 +15,7 @@
            [javafx.scene Group Node Scene]
            [javafx.scene.control Labeled MenuItem SplitPane]
            [javafx.scene.input ClipboardContent KeyCode MouseButton TransferMode]
-           [javafx.scene.layout BackgroundFill BorderStroke Region]
-           [javafx.scene.paint Color]
+           [javafx.scene.layout BorderStroke Region]
            [javafx.stage Stage]
            [org.testfx.api FxRobot FxRobotInterface]
            [org.testfx.robot Motion]))
@@ -33,18 +32,7 @@
   ^Node [selector]
   (first (ui/query-all selector)))
 
-(defn- hex
-  [^Color c]
-  (let [byte (fn [v] (Math/round (* 255.0 (double v))))]
-    (format "#%02X%02X%02X" (byte (.getRed c)) (byte (.getGreen c)) (byte (.getBlue c)))))
-
-(defn- fill-hex
-  [selector]
-  (let [^Region region (node selector)]
-    (ui/on-fx-thread
-     #(do (.applyCss region)
-          (when-let [^Color c (some-> region .getBackground .getFills ^BackgroundFill first .getFill)]
-            (hex c))))))
+(defn- fill-hex [selector] (ui/fill-hex (node selector)))
 
 (defn- outline
   [selector]
@@ -52,7 +40,7 @@
     (ui/on-fx-thread
      #(do (.applyCss region)
           (when-let [^BorderStroke s (some-> region .getBorder .getStrokes first)]
-            {:color (hex (.getTopStroke s))
+            {:color (ui/color-hex (.getTopStroke s))
              :dashed? (boolean (seq (.getDashArray (.getTopStyle s))))})))))
 
 (defn- opacity [selector]

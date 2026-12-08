@@ -247,7 +247,7 @@
   [state vibe-id role pool select mode beats t]
   (let [[cell state] (pick state vibe-id role pool select t)
         [run state] (start state cell (if (= :decay mode)
-                                        {:decay-beats (double (or beats 1.0)) :hold? true}
+                                        {:decay-beats (double beats) :hold? true}
                                         {})
                            t)]
     (assoc-in state [:vibe-runtime :voices role] {:cell cell :run run :mode mode})))
@@ -272,8 +272,7 @@
       (nil? vibe) (with-tap {:state (problem state {:why :no-vibes})} state role t)
       (empty? pool) (with-tap {:state (problem state {:role role :why :empty-pool})} state role t)
       :else
-      (let [mode (or mode :decay)
-            state (forget-stale state)
+      (let [state (forget-stale state)
             state (-> (stop-voice state (get-in state [:vibe-runtime :voices role]))
                       (update-in [:vibe-runtime :voices] dissoc role)
                       (update-in [:vibe-runtime :duck] dissoc role))
@@ -317,8 +316,7 @@
                      (let [[run s] (start s cell {} t)]
                        (assoc-in s [:vibe-runtime :voices role] (cond-> {:cell cell :run run} mode (assoc :mode mode))))
                      s)
-                   (let [{:keys [cells select] :as cfg} (get vibe role)
-                         now-mode (or (:mode cfg) :decay)
+                   (let [{:keys [cells select] now-mode :mode} (get vibe role)
                          pool (library/playable-cells s vibe cells)]
                      (if (or (empty? pool) (= :decay now-mode))
                        s

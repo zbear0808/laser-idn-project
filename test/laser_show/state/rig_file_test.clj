@@ -3,6 +3,7 @@
    rig file holds, and how a show's lasers and groups are matched onto this
    rig. Pure."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.animation.safety :as safety]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
@@ -70,6 +71,16 @@
         (is (= {} (:projectors applied)))
         (is (= {} (get-in applied [:chains :projector-effects])))
         (is (= {:order [:p] :middle :split :split-width 0.75} (:rig applied)))))))
+
+(deftest rig-document-fills-keyframe-settings-test
+  (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
+        doc {:rig-file/version 1
+             :chains {:projector-effects {:p {:items [{:effect-id :translate :id 1 :params {:x 0.0}
+                                                       :keyframe-modulator km}]}}}}
+        applied (rig-file/apply-rig-document (rigged) doc)]
+    (is (= (merge kf/default-config km)
+           (get-in applied [:chains :projector-effects :p :items 0 :keyframe-modulator]))
+        "a rig file's projector effects open with keyframes/default-config's missing settings")))
 
 (deftest rig-changed-ignores-show-edits-test
   (let [s (rigged)]

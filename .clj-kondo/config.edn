@@ -1,5 +1,7 @@
 {:linters
- {:unused-binding {:level :off}
+ {:unused-binding {:level :warning
+                   :exclude-destructured-keys-in-fn-args true
+                   :exclude-destructured-as true}
   #_#_:unused-namespace {:level :off}
   :unresolved-namespace {:level :error}
   :unresolved-var {:level :error}
@@ -165,7 +167,10 @@
              {:pattern "^laser-show\\.events\\.handlers\\.(?!input-mapper$)" :name handlers}]
 
  :config-in-ns
- {test-code {:linters {:discouraged-var {:level :off}
+ {;; discover-devices' unread timeout-ms and -main's args: tech-debt/07 § 1 Discovery fixes them,
+  ;; then this goes.
+  laser-show.idn.hello {:linters {:unused-binding {:level :off}}}
+  test-code {:linters {:discouraged-var {:level :off}
                        :discouraged-java-method
                        {java.lang.Thread {sleep {:level :off}}
                         javafx.application.Platform {runLater {:level :off}}

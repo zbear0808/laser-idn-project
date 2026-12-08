@@ -10,18 +10,11 @@
             [laser-show.services.frame-service :as frame-service]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
-            [laser-show.state.domains :as domains]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]))
-
-(defn- starter []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
-      (assoc-in [:timing :bpm] 120.0)))
 
 (use-fixtures :each (fn [f]
                       (try (f)
@@ -37,7 +30,7 @@
   ([cell] (render cell ctx))
   ([cell c]
    (into {}
-         (for [[pos cue] (get-in (starter) [:chains :cue-chains])]
+         (for [[pos cue] (get-in (vibe-starter/state) [:chains :cue-chains])]
            [pos (frame-service/generate-frames-by-zone cue c {:global-effects (when cell {:effects (:items cell)})
                                                               :global-ctx c})]))))
 
@@ -110,7 +103,7 @@
     (is (< (max-diff plain (render punch (assoc ctx :pulses (press :accent 0.0)))) 1e-9) "ACCENT isn't HIT")))
 
 (deftest first-empty-effect-cell-test
-  (let [s (starter)]
+  (let [s (vibe-starter/state)]
     (is (= [0 3] (reactions/first-empty-effect-cell s)) "the bottom row first, out of the way")
     (is (= [1 3] (reactions/first-empty-effect-cell (assoc-in s [:chains :effect-chains [0 3]] {:name "Master" :items []}))))
     (is (= [0 2] (reactions/first-empty-effect-cell
@@ -131,7 +124,7 @@
   (is (nil? (reactions/reaction-cell :no-such-kind "Groove"))))
 
 (deftest strobe-goes-into-flash-fx-test
-  (let [s (reactions/add-to-vibe (starter) :vibe-1 :strobe)]
+  (let [s (reactions/add-to-vibe (vibe-starter/state) :vibe-1 :strobe)]
     (is (= [[0 3]] (get-in s [:config :vibes :library :vibe-1 :flash :fx])))
     (is (= [] (get-in s [:config :vibes :library :vibe-1 :fx])))
     (is (= "Shapes · Strobe" (get-in s [:chains :effect-chains [0 3] :name])))
@@ -144,7 +137,7 @@
                   (+ r g b))))
 
 (deftest fade-in-starts-dark-and-returns-to-full-test
-  (state/init-state! (assoc-in (starter) [:config :vibes :settings :hit-taps-tempo?] false))
+  (state/init-state! (assoc-in (vibe-starter/state) [:config :vibes :settings :hit-taps-tempo?] false))
   (show-time/reset-runtime!)
   (with-redefs [events/dispatch! (fn [_])]
     (events/event-handler {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :fade-in})
@@ -169,7 +162,7 @@
   (let [env (fn [source] {:type :envelope :source source :min 1.0 :max 1.25})
         cell (fn [name & params] {:name name :active? false
                                   :items [{:effect-id :scale :enabled? true :params (apply hash-map params)}]})
-        s (-> (starter)
+        s (-> (vibe-starter/state)
               (assoc-in [:chains :effect-chains [0 3]] (cell "Shapes · Punch size" :x-scale (env :hit)))
               (assoc-in [:chains :effect-chains [1 3]] (cell "Shapes · Energy" :x-scale {:type :energy :min 1.0 :max 1.4}))
               (assoc-in [:chains :effect-chains [2 3]] (cell "Strobe" :x-scale {:type :square :restart-on :flash}))
@@ -213,7 +206,7 @@
    :items [(update (zone-patterns/preset-instance :chase :cell) :params merge params)]})
 
 (deftest pattern-on-hit-is-a-hit-reaction-test
-  (let [s (-> (starter)
+  (let [s (-> (vibe-starter/state)
               (assoc-in [:chains :effect-chains [2 1]] (pattern-cell "Shapes · Run" :step-on :hit))
               (update-in [:config :vibes :library :vibe-1] merge {:fx [[2 1]]}))]
     (is (= #{:hit} (reactions/listens-to (get-in s [:chains :effect-chains [2 1]]))) "its Step on, a plain parameter")
@@ -241,7 +234,7 @@
   (is (= #{} (reactions/listens-to {:items [(zone-patterns/cycle-instance)]})) "a Map cycle, a bar each"))
 
 (deftest zone-step-is-no-roles-test
-  (let [s (-> (starter)
+  (let [s (-> (vibe-starter/state)
               (assoc-in [:chains :effect-chains [2 1]] (pattern-cell "Run" :step-on :zone-step))
               (update-in [:config :vibes :library :vibe-1] merge {:fx [[2 1]]}))]
     (is (= #{:zone-step} (reactions/listens-to (get-in s [:chains :effect-chains [2 1]]))))
@@ -249,7 +242,7 @@
     (is (= {} (reactions/reactions s :vibe-1)) "so no role's tap reaction")))
 
 (deftest own-reactions-leave-the-grid-out-test
-  (let [s (-> (starter)
+  (let [s (-> (vibe-starter/state)
               (reactions/add-to-vibe :vibe-1 :punch-size)
               (assoc-in [:chains :effect-chains [7 3]] (assoc (reactions/reaction-cell :flip nil) :active? true)))]
     (is (= {:hit [{:grid :effects :cell [0 3] :name "Punch size"}]
@@ -265,7 +258,7 @@
    :p2 {:name "Laser 2" :host "10.0.0.2" :zone-groups [] :enabled? true}
    :p3 {:name "Laser 3" :host "10.0.0.3" :zone-groups [] :enabled? true}})
 
-(defn- on-lasers [projectors] (assoc (starter) :projectors projectors))
+(defn- on-lasers [projectors] (assoc (vibe-starter/state) :projectors projectors))
 
 (defn- scanning
   [projectors id & {:as more}]

@@ -10,7 +10,6 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.input.events :as input-events]
             [laser-show.input.learn :as learn]
             [laser-show.input.learn-attempt :as learn-attempt]
@@ -18,24 +17,15 @@
             [laser-show.input.store :as store]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
+            [laser-show.ui-test.show-lock :as show-lock]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.vibes.faders :as faders]
             [laser-show.views.components.applied-value :as applied-value])
   (:import [javafx.scene Node Parent]
-           [javafx.scene.control CheckBox Labeled MenuButton MenuItem]))
-
-(defn- with-input-mapper
-  [tests]
-  (input-mapper/set-dispatch-fn! events/dispatch!)
-  (input-mapper/start-mapper!)
-  (try
-    (tests)
-    (finally
-      (input-mapper/stop-mapper!)
-      (input-mapper/set-dispatch-fn! nil))))
+           [javafx.scene.control Labeled MenuButton MenuItem]))
 
 (use-fixtures :once fixtures/with-toolkit)
-(use-fixtures :each fixtures/with-app with-input-mapper)
+(use-fixtures :each fixtures/with-app fixtures/with-input-mapper)
 
 (defn- app-state [] (state/get-raw-state))
 (defn- vibes [& ks] (get-in (app-state) (into [:config :vibes] ks)))
@@ -514,58 +504,41 @@
     (events/dispatch! {:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :hit :cell [0 0]})
     (ui/wait-for! #(= "Vibes" (tab-text)))))
 
-(defn- notice-id [] (get-in (app-state) [:ui :notice :id]))
-
-(defn- ticked
-  [selector]
-  (when-let [box (ui/query selector)]
-    (ui/on-fx-thread #(.isSelected ^CheckBox box))))
-
-(defn- attempt!
-  [type act!]
-  (let [before (notice-id)]
-    (act!)
-    (ui/wait-for! #(and (some? (notice-id)) (not= before (notice-id))
-                        (= type (get-in (app-state) [:ui :show-lock-notice :event]))))))
-
 (deftest locked-vibe-options-and-name-show-applied-values-test
   (let [robot (ui/robot)
-        shapes #(vibes :library :vibe-1)
-        lock! (fn [locked?]
-                (events/dispatch! {:event/type :vibe/set-show-lock :locked? locked?})
-                (ui/wait-for! #(= locked? (true? (get-in (app-state) [:ui :show-lock?])))))]
+        shapes #(vibes :library :vibe-1)]
     (open-vibes! robot)
     (ui/assert-text! "#vibe-name-field" "Shapes")
-    (lock! true)
+    (show-lock/lock! true)
     (let [depth (count (undo-stack))]
       (testing "Allow audience cells"
-        (attempt! :vibe/set-option #(ui/click! robot "#vibe-allow-audience"))
+        (show-lock/attempt! :vibe/set-option #(ui/click! robot "#vibe-allow-audience"))
         (is (false? (:allow-audience? (shapes))))
-        (ui/wait-for! #(false? (ticked "#vibe-allow-audience"))))
+        (ui/wait-for! #(false? (ui/ticked "#vibe-allow-audience"))))
       (doseq [slot [:flash-cue :flash-fx]]
         (testing (str "Solo, on " (name slot))
           (ui/click! robot (str "#vibe-slot-" (name slot)))
           (ui/wait-for! #(= slot (get-in (app-state) [:ui :vibes :slot])))
-          (ui/wait-for! #(true? (ticked "#vibe-solo")))
-          (attempt! :vibe/set-option #(ui/click! robot "#vibe-solo"))
+          (ui/wait-for! #(true? (ui/ticked "#vibe-solo")))
+          (show-lock/attempt! :vibe/set-option #(ui/click! robot "#vibe-solo"))
           (is (true? (get-in (shapes) [:flash :solo?])))
-          (ui/wait-for! #(true? (ticked "#vibe-solo")))))
+          (ui/wait-for! #(true? (ui/ticked "#vibe-solo")))))
       (testing "another name"
         (ui/fill! robot "#vibe-name-field" "Warm-up")
-        (attempt! :vibe/rename #(ui/submit! robot "#vibe-name-field"))
+        (show-lock/attempt! :vibe/rename #(ui/submit! robot "#vibe-name-field"))
         (is (= "Shapes" (:name (shapes))))
         (ui/assert-text! "#vibe-name-field" "Shapes"))
       (is (= depth (count (undo-stack))) "no undo step"))
     (testing "unlocked, the boxes take real clicks"
-      (lock! false)
+      (show-lock/lock! false)
       (ui/click! robot "#vibe-allow-audience")
       (ui/wait-for! #(true? (:allow-audience? (shapes))))
-      (ui/wait-for! #(true? (ticked "#vibe-allow-audience")))
+      (ui/wait-for! #(true? (ui/ticked "#vibe-allow-audience")))
       (ui/click! robot "#vibe-solo")
       (ui/wait-for! #(false? (get-in (shapes) [:flash :solo?])))
-      (ui/wait-for! #(false? (ticked "#vibe-solo"))))
+      (ui/wait-for! #(false? (ui/ticked "#vibe-solo"))))
     (testing "the name it has, spelled otherwise: no notice, and the stored spelling"
-      (let [before (notice-id)
+      (let [before (show-lock/notice-id)
             depth (count (undo-stack))]
         (ui/fill! robot "#vibe-name-field" " Shapes ")
         (ui/submit! robot "#vibe-name-field")
@@ -575,7 +548,7 @@
         (is (events/flush!))
         (is (= "Shapes" (ui/node-text "#vibe-name-field")) "and leaving the field sends nothing")
         (is (= "Shapes" (:name (shapes))))
-        (is (contains? #{before nil} (notice-id))
+        (is (contains? #{before nil} (show-lock/notice-id))
             "no new notice: the one before may have timed out on a slow runner (CI 47924087681)")
         (is (= depth (count (undo-stack))))))))
 

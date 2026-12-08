@@ -22,8 +22,6 @@
             [laser-show.routing.targets :as targets])
   (:import [javafx.scene.input KeyCode KeyEvent]))
 
-(def ^:private untitled "Untitled")
-
 (def ^:private close-button
   {:fx/type :button
    :text "Close"
@@ -83,7 +81,7 @@
            :timeline-prefs timeline-prefs
            :title {:fx/type inline-edit/inline-edit-text
                    :value (:name show)
-                   :placeholder untitled
+                   :placeholder "Untitled"
                    :editing? editing-name?
                    :on-start-edit {:event/type :ui/update-dialog-data
                                    :dialog-id :timeline-cue-editor
@@ -127,14 +125,9 @@
 
 (defn- window-title
   [show]
-  (str "Timeline Editor - "
-       (cond
-         (nil? show) "(deleted)"
-         (seq (:name show)) (:name show)
-         :else untitled)))
+  (str "Timeline Editor - " (if (nil? show) "(deleted)" (shows/title show))))
 
 (defn timeline-cue-editor-dialog
-  "The timeline editor's dialog window."
   [{:keys [fx/context]}]
   (let [{:keys [show-id]} (fx/sub-ctx context subs/dialog-data :timeline-cue-editor)
         show (fx/sub-ctx context subs/show-cue show-id)]

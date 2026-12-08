@@ -25,7 +25,7 @@
 (defn- effect-bank-tabs
   [{:keys [col row active-bank-tab]}]
   {:fx/type effect-bank/effect-bank
-   :active-tab (or active-bank-tab :shape)
+   :active-tab active-bank-tab
    :on-tab-change {:event/type :ui/update-dialog-data
                    :dialog-id :effect-chain-editor}
    :item-event-template {:event/type :effect-chain/add-effect-from-bank
@@ -150,7 +150,6 @@
                                         :dialog-id :effect-chain-editor}}]}]}))
 
 (defn effect-chain-editor-dialog
-  "The effect chain editor dialog window."
   [{:keys [fx/context]}]
   (let [{:keys [col row]} (fx/sub-ctx context subs/dialog-data :effect-chain-editor)
         chain-name (:name (fx/sub-ctx context subs/effect-cell-chain col row))]

@@ -16,9 +16,7 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent]
-           [javafx.scene.control Button CheckBox Labeled]
-           [javafx.scene.layout BackgroundFill Region]
-           [javafx.scene.paint Color]))
+           [javafx.scene.control Button CheckBox Labeled]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -51,13 +49,9 @@
 
 (defn- fill-hex
   [selector]
-  (let [^Region region (first (ui/query-all selector))]
-    (ui/on-fx-thread
-     #(do (.applyCss region)
-          (when-let [^Color c (some-> region .getBackground .getFills ^BackgroundFill first .getFill)]
-            (when (pos? (.getOpacity c))
-              (let [byte (fn [v] (Math/round (* 255.0 (double v))))]
-                (format "#%02X%02X%02X" (byte (.getRed c)) (byte (.getGreen c)) (byte (.getBlue c))))))))))
+  (when-let [c (ui/background-fill (first (ui/query-all selector)))]
+    (when (pos? (.getOpacity c))
+      (ui/color-hex c))))
 
 (defn- button-text [selector]
   (ui/on-fx-thread #(.getText ^Button (first (ui/query-all selector)))))

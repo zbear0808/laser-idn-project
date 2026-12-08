@@ -12,6 +12,10 @@
             [laser-show.idn.output-config :as output-config])
   (:import [java.nio ByteBuffer ByteOrder]))
 
+(def ^:const IDN_PORT
+  "The UDP port IDN-Hello and IDN-Stream use."
+  7255)
+
 (def ^:const CONTENT_ID_CHANNEL_MSG_BASE
   "Content identifier base for channel messages (0x8000-0xFFFF)"
   0x8000)
@@ -276,12 +280,12 @@
         r-out (output-config/normalized->output-color (double (point t/R)) color-bit-depth)
         g-out (output-config/normalized->output-color (double (point t/G)) color-bit-depth)
         b-out (output-config/normalized->output-color (double (point t/B)) color-bit-depth)]
-    (if (= xy-bit-depth 16)
+    (if (= xy-bit-depth output-config/BIT_DEPTH_16)
       (do (.putShort buf (short x-out))
           (.putShort buf (short y-out)))
       (do (.put buf (unchecked-byte x-out))
           (.put buf (unchecked-byte y-out))))
-    (if (= color-bit-depth 16)
+    (if (= color-bit-depth output-config/BIT_DEPTH_16)
       (do (.putShort buf (unchecked-short r-out))
           (.putShort buf (unchecked-short g-out))
           (.putShort buf (unchecked-short b-out)))
@@ -531,3 +535,12 @@
   (-> (Math/round (/ (* 1e6 (dec samples)) scan-rate))
       (max 1)
       (min 0xFFFFFF)))
+
+(defn frame-scan-duration-us
+  "How long a frame of n points lasts, in µs: interval-us, one frame
+   interval (frame-duration-us), when n is 0, else scan-duration-us of n
+   at scan-rate."
+  ^long [^long n scan-rate interval-us]
+  (if (zero? n)
+    (long interval-us)
+    (scan-duration-us n scan-rate)))

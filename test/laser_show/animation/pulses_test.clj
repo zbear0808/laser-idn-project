@@ -3,6 +3,9 @@
    what effects see of them, Restart on, and the Envelope, Step and Energy
    maths (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md@f4139d43 §7)."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.modulator-registry :as reg]
+            [laser-show.animation.modulators]
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.show-time :as show-time]))
 
@@ -14,6 +17,10 @@
   ([expected actual] (close? expected actual 1e-9))
   ([expected actual tolerance]
    (and (number? actual) (< (Math/abs (- (double expected) (double actual))) tolerance))))
+
+(defn- anim-step-value
+  [cfg pulse]
+  (pulses/step-value (merge (reg/get-defaults :step) cfg) pulse))
 
 (defn- stamps-at
   [& steps]
@@ -71,7 +78,8 @@
   (testing "invariant 5: Stop, Retrigger, a tap's beat alignment and a Link shift never move a pulse's age"
     (let [tick (/ 1000.0 60)
           state (fn [requests] {:timing {:bpm 120.0}
-                                :playback {:pulses {:hit {:id 1 :held? false}} :requests requests}})
+                                :playback {:pulses {:hit {:id 1 :held? false}} :requests requests
+                                           :resync-rate cue-timing/default-resync-rate}})
           rt0 (reduce (fn [rt i] (:runtime (show-time/step rt (state {}) nil (* i tick))))
                       show-time/initial-runtime
                       (range 60))
@@ -151,9 +159,9 @@
   (testing "invariant 2: before a source's first press every Envelope, Step and Energy sits at rest"
     (is (= 1.0 (pulses/envelope {:min 1.0 :max 1.25 :release 0.5 :curve :exp :hold? false} nil)))
     (is (= 1.0 (pulses/envelope {:min 1.0 :max 0.0 :release 1.0 :curve :linear :hold? false} nil)) "Fade in: full")
-    (is (= 0.0 (pulses/step-value {:min 0.0 :max 360.0 :steps 8 :wrap? true :order :up :glide 0.25} nil)))
-    (is (= 1.0 (pulses/step-value {:min -1.0 :max 1.0 :steps 2 :order :down} nil)) "Flip: as it is")
-    (is (close? 0.0 (pulses/step-value {:min -0.4 :max 0.4 :steps 9 :order :scatter} nil)) "Scatter: centred")
+    (is (= 0.0 (anim-step-value {:min 0.0 :max 360.0 :steps 8 :wrap? true :order :up :glide 0.25} nil)))
+    (is (= 1.0 (anim-step-value {:min -1.0 :max 1.0 :steps 2 :order :down} nil)) "Flip: as it is")
+    (is (close? 0.0 (anim-step-value {:min -0.4 :max 0.4 :steps 9 :order :scatter} nil)) "Scatter: centred")
     (is (= 1.0 (pulses/energy {:min 1.0 :max 1.4 :rise 0.25 :fall 0.25} nil)))))
 
 (deftest envelope-examples-test
@@ -185,7 +193,7 @@
 
 (defn- steps
   [cfg]
-  (mapv #(pulses/step-value cfg (when (pos? %) (pulse 1.0 :count %))) (range 9)))
+  (mapv #(anim-step-value cfg (when (pos? %) (pulse 1.0 :count %))) (range 9)))
 
 (defn- rounded [xs] (mapv #(/ (Math/round (* 10.0 (double %))) 10.0) xs))
 
@@ -209,22 +217,22 @@
 
 (deftest step-glide-and-wrap-test
   (let [spin {:min 0 :max 360 :steps 8 :wrap? true :order :up :glide 0.25}]
-    (is (close? 337.5 (pulses/step-value spin (pulse 0.125 :count 8)))
+    (is (close? 337.5 (anim-step-value spin (pulse 0.125 :count 8)))
         "half way from 315 forward to 360 (= 0), the shorter way round")
-    (is (close? 0.0 (pulses/step-value spin (pulse 0.25 :count 8))) "the glide over")
-    (is (close? 45.0 (pulses/step-value spin (pulse 0.0 :count 2))) "a glide starts where the last press left it"))
+    (is (close? 0.0 (anim-step-value spin (pulse 0.25 :count 8))) "the glide over")
+    (is (close? 45.0 (anim-step-value spin (pulse 0.0 :count 2))) "a glide starts where the last press left it"))
   (testing "without wrap, a glide goes the straight way"
-    (is (close? 90.0 (pulses/step-value {:min 0 :max 180 :steps 4 :order :up :glide 1.0} (pulse 0.5 :count 4)))
+    (is (close? 90.0 (anim-step-value {:min 0 :max 180 :steps 4 :order :up :glide 1.0} (pulse 0.5 :count 4)))
         "from 180 down to 0"))
   (testing "a palette on a circle of 360: hues glide the short way"
-    (is (close? 345.0 (pulses/step-value {:values [330 0] :wrap? true :order :up :glide 1.0} (pulse 0.5 :count 3)))
+    (is (close? 345.0 (anim-step-value {:values [330 0] :wrap? true :order :up :glide 1.0} (pulse 0.5 :count 3)))
         "from 330 on to 0 (= 360) through 345, not back through 165"))
   (testing "a glide round that passes an end of the Step's circle carries on from its other end"
     (let [hue {:min -180.0 :max 180.0 :steps 4 :order :down :wrap? true :glide 1.0}]
-      (is (close? -180.0 (pulses/step-value hue (pulse 0.0 :count 4))) "Hue Shift's Step from -180 down to 90")
-      (is (close? 135.0 (pulses/step-value hue (pulse 0.5 :count 4))) "half way, -225 is 135: the same hue")
-      (is (close? 90.0 (pulses/step-value hue (pulse 1.0 :count 4)))))
-    (is (close? 30.9375 (pulses/step-value {:values [315.0 45.0] :wrap? true :order :up :glide 1.0} (pulse 0.75 :count 3)))
+      (is (close? -180.0 (anim-step-value hue (pulse 0.0 :count 4))) "Hue Shift's Step from -180 down to 90")
+      (is (close? 135.0 (anim-step-value hue (pulse 0.5 :count 4))) "half way, -225 is 135: the same hue")
+      (is (close? 90.0 (anim-step-value hue (pulse 1.0 :count 4)))))
+    (is (close? 30.9375 (anim-step-value {:values [315.0 45.0] :wrap? true :order :up :glide 1.0} (pulse 0.75 :count 3)))
         "a palette's circle starts at :min, 0: from 315 up to 45, 390.9375 is 30.9375")))
 
 (deftest scatter-never-repeats-test

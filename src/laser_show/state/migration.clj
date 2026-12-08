@@ -15,12 +15,17 @@
    removed built-in already names the automatic group: every way an old show
    routed becomes a :target, and the Zone Selector goes.
 
-   retired-keys runs last: it drops what nothing reads any more."
+   keyframe-defaults gives a keyframe animation missing a setting the one it
+   is made with, vibe-role-defaults a vibe's HIT or ACCENT missing its mode
+   or length a new vibe's, and retired-keys runs last: it drops what nothing reads
+   any more."
   (:require [laser-show.animation.chains :as chains]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.common.util :as u]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.targets :as targets]))
+            [laser-show.routing.targets :as targets]
+            [laser-show.vibes.library :as library]))
 
 (defn- zone-selector? [fx]
   (= :zone-selector (:effect-id fx)))
@@ -246,6 +251,43 @@
                      (u/update-same config :preview
                                   (fn [preview]
                                     (u/update-same preview :grid-cells #(if (vector? %) (u/mapv-same cell-z4 %) %))))))))
+
+(defn keyframe-defaults
+  "state with every keyframe animation in its chains (keyframes/filled),
+   as one is made with every setting. The same state (identical?) when none
+   misses one."
+  [state]
+  (u/update-same state :chains kf/filled))
+
+(def ^:private role-settings [:mode :beats])
+
+(defn- role-filled
+  [role-key made role]
+  (if-let [bad (and (map? role)
+                    (seq (remove #(library/role-option? role-key % (get role %)) role-settings)))]
+    (merge role (select-keys made bad))
+    role))
+
+(defn- vibe-filled
+  [vibe]
+  (if (map? vibe)
+    (let [made (library/new-vibe (:id vibe) 1 (:name vibe))]
+      (-> vibe
+          (u/update-same :hit #(role-filled :hit (:hit made) %))
+          (u/update-same :accent #(role-filled :accent (:accent made) %))))
+    vibe))
+
+(defn vibe-role-defaults
+  "state with each vibe's HIT and ACCENT given the :mode and :beats it is
+   missing, or has saved as a value no edit makes (library/role-option?),
+   as library/new-vibe makes them (HIT 1 beat, ACCENT 2, both decaying).
+   The same state (identical?) when none needs one."
+  [state]
+  (u/update-same state :config
+                 (fn [config]
+                   (u/update-same config :vibes
+                                  (fn [vibes]
+                                    (u/update-same vibes :library #(u/update-vals-same % vibe-filled)))))))
 
 (defn retired-keys
   "state without the keys nothing reads any more, so an old show doesn't

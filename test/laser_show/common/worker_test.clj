@@ -1,7 +1,8 @@
 (ns laser-show.common.worker-test
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.common.worker :as worker])
-  (:import [java.util.concurrent CountDownLatch ExecutorService Executors TimeUnit]))
+  (:import [java.lang Thread$State]
+           [java.util.concurrent CountDownLatch ExecutorService Executors TimeUnit]))
 
 (def ^:private ^:dynamic *worker-dedupe-binding* :root)
 
@@ -138,6 +139,15 @@
     (is (.await started 5 TimeUnit/SECONDS))
     {:executor (:executor (worker/close! !runtime)) :interrupted interrupted}))
 
+(defn- worker-timed-waiting?
+  [^Thread t timeout-ms]
+  (let [deadline (+ (System/currentTimeMillis) (long timeout-ms))]
+    (loop []
+      (cond
+        (= Thread$State/TIMED_WAITING (.getState t)) true
+        (< (System/currentTimeMillis) deadline) (do (Thread/sleep 1) (recur))
+        :else false))))
+
 (deftest stop-on-an-interrupted-thread-stops-and-keeps-the-interrupt-test
   (doseq [[what before?] [["interrupted before stop!" true]
                           ["interrupted while stop! waits" false]]]
@@ -153,7 +163,7 @@
                (worker/stop! executor 10000 #(swap! warned inc))))]
         (when-not before?
           (is (.await waiting 5 TimeUnit/SECONDS))
-          (Thread/sleep 50)
+          (is (worker-timed-waiting? thread 5000) "stop! is in its await")
           (.interrupt thread))
         (let [r (deref result 5000 ::timed-out)]
           (is (not= ::timed-out r) "stop! stops waiting at the interrupt")

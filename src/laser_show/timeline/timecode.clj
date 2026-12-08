@@ -10,6 +10,21 @@
   "Supported frame rates. 29.97 is drop-frame."
   [24 25 29.97 30])
 
+(def default-fps
+  "The frame rate of a show or an import that names none it can use."
+  30)
+
+(defn frame-rate?
+  "Is fps one of frame-rates (as a number: 30.0 is 30)?"
+  [fps]
+  (boolean (and (number? fps) (some #(== % (double fps)) frame-rates))))
+
+(defn frame-rate
+  "fps when it is one of frame-rates (frame-rate?), else default-fps: what a
+   frame rate read from a file or a dialog is."
+  [fps]
+  (if (frame-rate? fps) fps default-fps))
+
 (defn drop-frame? [fps] (== 29.97 (double fps)))
 
 (defn- nominal-fps
@@ -76,20 +91,33 @@
       (when (and (< (:m tc) 60) (< (:s tc) 60) (< (:f tc) (nominal-fps fps)))
         tc))))
 
+(defn tc-start
+  "show's timecode start, :timeline/tc-start, in seconds as a double: 0.0
+   when it has none (missing or nil), nil when it is set but isn't a finite
+   number. nil is no timecode start: the show has no timecode range
+   (shows/tc-range) and never chases."
+  [show]
+  (let [v (:timeline/tc-start show)]
+    (if (nil? v)
+      0.0
+      (some-> (cue-timing/finite v) double))))
+
 (defn show-seconds
   "Show time at a timeline beat: :timeline/tc-start + the beats at the cue's
    tempo, a fallback chain: its locked tempo (:timeline/tempo-bpm) when
    usable (cue-timing/tempo), else global-bpm, an estimate, so :approx? is
-   true. A start that is missing or isn't a finite number counts from 0:
-   this reads it itself because timeline.shows, whose tc-start is the
-   reader, requires this namespace."
+   true. A start that is missing or isn't a finite number counts from 0,
+   where tc-start reads it as no start."
   [cue beats global-bpm]
   (let [locked (cue-timing/tempo (:timeline/tempo-bpm cue))
         bpm (or locked global-bpm)]
-    {:seconds (+ (double (or (cue-timing/finite (:timeline/tc-start cue)) 0.0)) (beats->seconds beats bpm))
+    {:seconds (+ (double (or (tc-start cue) 0.0)) (beats->seconds beats bpm))
      :approx? (nil? locked)}))
 
-(defn cue-fps [cue] (or (:timeline/tc-fps cue) 30))
+(defn cue-fps
+  "cue's timecode frame rate: its :timeline/tc-fps, read with frame-rate."
+  [cue]
+  (frame-rate (:timeline/tc-fps cue)))
 
 (defn format-clock
   "\"mm:ss\" (or \"h:mm:ss\" past an hour) for ruler labels."

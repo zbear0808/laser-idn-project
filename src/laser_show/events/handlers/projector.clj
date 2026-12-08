@@ -1,8 +1,7 @@
 (ns laser-show.events.handlers.projector
   "Event handlers for projector configuration and effects.
    
-   SIMPLIFIED ARCHITECTURE (v2):
-   - Projectors have corner-pin geometry directly (no separate zones)
+   - Projectors have corner-pin geometry directly
    - Projectors are assigned to zone groups directly
    - Virtual projectors provide alternate corner-pin with inherited color curves
    
@@ -32,11 +31,14 @@
             [laser-show.events.handlers.zone-groups :as zone-groups]
             [laser-show.events.helpers :as h]
             [laser-show.idn.stream :as stream]
+            [laser-show.animation.effects.curves :as curves]
+            [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.events.safety-guard :as guard]
             [laser-show.output.driver :as driver]
+            [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
             [laser-show.state.rig-file :as rig-file]))
@@ -47,23 +49,20 @@
   [{:effect-id :rgb-curves
     :id (random-uuid)
     :enabled? true
-    :params {:r-curve-points [[0.0 0.0] [1.0 1.0]]
-             :g-curve-points [[0.0 0.0] [1.0 1.0]]
-             :b-curve-points [[0.0 0.0] [1.0 1.0]]}}
+    :params {:r-curve-points curves/identity-points
+             :g-curve-points curves/identity-points
+             :b-curve-points curves/identity-points}}
    {:effect-id :corner-pin
     :id (random-uuid)
     :enabled? true
-    :params {:tl-x -1.0 :tl-y 1.0
-             :tr-x 1.0 :tr-y 1.0
-             :bl-x -1.0 :bl-y -1.0
-             :br-x 1.0 :br-y -1.0}}])
+    :params shape/corner-pin-identity}])
 
 (defn- make-projector-config
   [{:keys [name host port service-id service-name unit-id stable-id zone-groups tags scan-rate enabled?
            driver driver-config]
-    :or {port 7255 zone-groups [] tags #{} scan-rate stream/DEFAULT_SCAN_RATE enabled? false}}]
+    :or {zone-groups [] tags #{} scan-rate stream/DEFAULT_SCAN_RATE enabled? false}}]
   {:pre [(or (and (keyword? driver) (not= :idn driver) (vector? stable-id))
-             (and host (not (str/blank? host))))]}
+             (rig/idn-host? host))]}
   (if (and driver (not= :idn driver))
     {:name name
      :driver driver
@@ -76,7 +75,7 @@
      :scan-rate scan-rate}
     {:name name
      :host host
-     :port port
+     :port (or port stream/IDN_PORT)
      :service-id service-id
      :service-name service-name
      :unit-id unit-id
@@ -91,7 +90,7 @@
 
 (defn- handle-projectors-scan-network
   [{:keys [state]}]
-  (let [broadcast-addr (get-in state [:projector-ui :broadcast-address] "255.255.255.255")
+  (let [broadcast-addr (get-in state [:projector-ui :broadcast-address])
         scan-id (random-uuid)]
     {:state (update state :projector-ui assoc :scanning? true :scan-id scan-id)
      :projectors/scan {:broadcast-address broadcast-addr :scan-id scan-id}}))
@@ -130,13 +129,14 @@
 (defn- discovered-idn-projector
   [device service stable-id]
   (let [{:keys [address host-name unit-id] device-port :port} device
-        {:keys [service-id] service-name :name :or {service-id 0}} service]
+        service-id (rig/output-number (:service-id service))
+        service-name (:name service)]
     (make-projector-config
       {:name (or service-name
                  (when host-name (str host-name (when (pos? service-id) (str " #" service-id))))
                  (str address (when (pos? service-id) (str " #" service-id))))
        :host address
-       :port (or device-port 7255)
+       :port device-port
        :service-id service-id
        :service-name service-name
        :unit-id unit-id
@@ -227,7 +227,7 @@
 
 (defn- handle-projectors-set-service-enabled
   [{:keys [host service-id enabled? state]}]
-  (let [service (or service-id 0)
+  (let [service (rig/output-number service-id)
         projector-id (some (fn [[id p]] (when (= [host service] (rig/output-key p)) id))
                            (sort-by (comp str key) (:projectors state)))]
     (if projector-id
@@ -266,7 +266,7 @@
             projector-config (make-projector-config
                                {:name proj-name
                                 :host host
-                                :port (or port 7255)
+                                :port port
                                 :enabled? true})]
         {:state (added state projector-id projector-config)}))))
 
@@ -285,7 +285,7 @@
 (defn- manual-port
   [text]
   (let [n (some-> text str str/trim parse-long)]
-    (if (and n (<= 1 n 65535)) n 7255)))
+    (when (and n (<= 1 n 65535)) n)))
 
 (defn- manual-form-add
   [{:keys [driver name host port driver-config]}]
@@ -319,7 +319,7 @@
 
 (defn- clamp-scan-rate-update
   [updates descriptor]
-  (if-let [rate (driver/clamp-scan-rate descriptor (:scan-rate updates))]
+  (if-let [rate (scan-rate/clamp-to-range descriptor (:scan-rate updates))]
     (assoc updates :scan-rate rate)
     (dissoc updates :scan-rate)))
 
@@ -411,10 +411,9 @@
 
 (defn- toggled-groups
   [groups group-id]
-  (let [groups (or groups [])]
-    (if (some #{group-id} groups)
-      (u/removev #{group-id} groups)
-      (conj (vec groups) group-id))))
+  (if (some #{group-id} groups)
+    (u/removev #{group-id} groups)
+    (conj (vec groups) group-id)))
 
 (defn- handle-projectors-toggle-zone-group
   [{:keys [projector-id zone-group-id state]}]
@@ -462,7 +461,7 @@
     (mapv (fn [device]
             (cond
               (and (= :idn (:driver p :idn)) (= :idn (:driver device :idn)) (= host (:address device)))
-              (update device :services (fn [services] (filterv #(not= (or service-id 0) (or (:service-id %) 0)) services)))
+              (update device :services (fn [services] (filterv #(not= (rig/output-number service-id) (rig/output-number (:service-id %))) services)))
 
               (and (= :device kind) (= driver (:driver device)) (= key (:device-key device)))
               (update device :outputs (fn [outputs] (filterv #(not= output-id (:output-id %)) outputs)))
@@ -501,7 +500,7 @@
                 (seq (get-in state [:playback :active-cues])))))
 
 (defn- handle-projectors-identify
-  [{:keys [projector-id time confirmed? state] :as event}]
+  [{:keys [projector-id confirmed? state] :as event}]
   (cond
     (not (guard/outputting? state projector-id)) {:state state}
 
@@ -512,7 +511,7 @@
                               :event event})}
 
     :else
-    (let [until (+ (long (or time 0)) test-pattern/identify-ms)]
+    (let [until (+ (h/current-time-ms event) test-pattern/identify-ms)]
       {:state (assoc-in state [:projector-ui :identify projector-id] until)
        :dispatch-later {:event {:event/type :projectors/identify-ended :projector-id projector-id :until until}
                         :delay-ms test-pattern/identify-ms}})))

@@ -367,16 +367,22 @@
               :beats #(and (number? %) (<= 0.25 % 64))}]
     {:hit pool :accent pool :flash {:solo? boolean?} nil {:allow-audience? boolean?}}))
 
+(defn role-option?
+  "Is v a value option k of role (nil: the vibe's own) takes, as
+   set-role-option checks it?"
+  [role k v]
+  (let [valid? (get-in options [role k])]
+    (boolean (and valid? (valid? v)))))
+
 (defn set-role-option
   "vibes with option k of role (nil: the vibe's own) of the vibe with id set
    to v, if it is a value that option takes: HIT's and ACCENT's :mode
    (:decay :gate :sustain), :select (:shuffle :sequence) and :beats (0.25
    to 64), FLASH's :solo?, and the vibe's :allow-audience?."
   [vibes id role k v]
-  (let [valid? (get-in options [role k])]
-    (if (and valid? (valid? v))
-      (edit-vibe vibes id assoc-in (if role [role k] [k]) (if (= :beats k) (double v) v))
-      vibes)))
+  (if (role-option? role k v)
+    (edit-vibe vibes id assoc-in (if role [role k] [k]) (if (= :beats k) (double v) v))
+    vibes))
 
 (defn make-from-rows
   "vibes with a vibe per row of the cue grid that has cues, \"Row A\" …,
@@ -386,7 +392,7 @@
    :cue-chains]; size: the grid's [cols rows]."
   [vibes cue-chains [cols rows]]
   (reduce (fn [vibes row]
-            (let [cells (filterv #(seq (:items (get cue-chains %))) (for [col (range (or cols 0))] [col row]))
+            (let [cells (filterv #(seq (:items (get cue-chains %))) (for [col (range cols)] [col row]))
                   pools (set (map #(set (get-in % [:hit :cells])) (vals (:library vibes))))]
               (if (or (empty? cells) (contains? pools (set cells)))
                 vibes
@@ -395,7 +401,7 @@
                       (assoc-in [:library id] (assoc-in (new-vibe id n (str "Row " (char (+ 65 row)))) [:hit :cells] cells))
                       (append-id id))))))
           vibes
-          (range (or rows 0))))
+          (range rows)))
 
 (defn cell-index
   "Who names each cell, and as what: {cell [{:vibe :color :role :pos}]}, on
@@ -466,7 +472,7 @@
   (let [hits (filter #(audience-ref? state groups %) (cue-refs state cell cue))
         ref (if (some #{:crowd} hits)
               :crowd
-              (first (sort-by (fn [r] [(boolean (targets/zone-ref? r)) (or (targets/zone-index r) 0) r]) hits)))
+              (first (sort-by (fn [r] [(targets/zone-ref? r) (or (targets/zone-index r) 0) r]) hits)))
         through (cond
                   (nil? ref)
                   (let [[audience] (some #(place-audience state groups (:params %)) (cue-patterns cue))]
@@ -491,8 +497,7 @@
 
 (defn- nowhere-rows
   [state vibe-name label cell cue]
-  (let [m (rig/rig-map state (or (zone-maps/map-by-id state (get-in state [:zone-map :active]))
-                                 (zone-maps/map-by-id state zone-maps/default-map-id)))
+  (let [m (rig/rig-map state (zone-maps/map-or-default state (get-in state [:zone-map :active])))
         zones (sort-by targets/zone-index (filter #(targets/goes-nowhere? m %) (cue-refs state cell cue)))]
     (when (seq zones)
       [{:level :warn :text (str vibe-name ": " label (cell-name cell) " draws into " (zone-words (fx-names state) zones)

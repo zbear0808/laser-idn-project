@@ -229,7 +229,7 @@
             (some-> (:hold @server) (deref 5000 nil))
             (let [phase (double ((:phase-at @server) (parse-long t)))]
               (write! (str greeting "phase-at-time { :when " t " :quantum " q
-                           " :phase " (String/format Locale/ROOT "%.6f" (object-array [phase])) " }\n"))))
+                           " :phase " (if (Double/isNaN phase) "##NaN" (String/format Locale/ROOT "%.6f" (object-array [phase]))) " }\n"))))
           (recur))))
     (catch Exception _ nil)
     (finally

@@ -60,7 +60,8 @@
    - :keys - nil means save whole domain, vector means select-keys for partial save
    - :merge-defaults? - when loading, merge the file data over the domain defaults
                         (for settings maps, so keys added after the file was saved
-                        get their default value)
+                        get their default value), a map in it over its default
+                        map too ([:config :preview] without :grid-layout gets it)
    
    When loading: the value at each :path is REPLACED by the file data. Paths
                  missing from the file are reset to their initial value.
@@ -235,7 +236,7 @@
       (assoc-in state path
                 (cond
                   (nil? loaded) default
-                  merge-defaults? (merge default loaded)
+                  merge-defaults? (merge-with #(if (and (map? %1) (map? %2)) (merge %1 %2) %2) default loaded)
                   :else loaded)))))
 
 (defn- replace-document
@@ -312,8 +313,9 @@
    first (checked-project-files): contents that aren't a show throw, and
    replace nothing.
    An old show is converted (state.migration: Z2's rows, its groups judged by
-   its own hardware, then Z4's, its routing as :target, then retired-keys,
-   which drops what nothing reads) before the saved baseline is taken, so it
+   its own hardware, then Z4's, its routing as :target, then
+   keyframe-defaults and vibe-role-defaults, then retired-keys, which
+   drops what nothing reads) before the saved baseline is taken, so it
    isn't \"unsaved\" right after loading. A tempo that isn't a finite
    positive number opens as the default (opened-bpm). The show opened has a
    new identity (reset-session)."
@@ -330,6 +332,8 @@
         (update-in [:timing :bpm] opened-bpm)
         (migration/zones-z2-show hardware)
         (migration/zones-z4)
+        (migration/keyframe-defaults)
+        (migration/vibe-role-defaults)
         (migration/retired-keys)
         (rig-file/rename-pins hardware)
         (rig-file/with-group-copy outgoing-copy)

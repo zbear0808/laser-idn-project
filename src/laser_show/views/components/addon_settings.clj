@@ -56,7 +56,6 @@
                                                 (str "-fx-text-fill: " (css/text-secondary) "; -fx-font-size: 11;")))])}]})
 
 (defn addon-settings-section
-  "Add-ons section for the settings tab."
   [{:keys [fx/context]}]
   (let [dir (fx/sub-ctx context subs/addons-dir)
         rows (fx/sub-ctx context subs/addon-rows)

@@ -1,9 +1,6 @@
 (ns laser-show.events.zone-groups-handlers-test
-  "Tests for zone group handlers.
-   
-   SIMPLIFIED ARCHITECTURE (v2):
-   Tests zone group CRUD operations, selection, and editor dialog.
-   Zone groups now reference projectors instead of zones."
+  "Zone group CRUD operations, selection, and the editor dialog. Zone
+   groups reference projectors."
   (:require
    [clojure.test :refer [deftest is testing]] 
    [laser-show.state.history :as history]

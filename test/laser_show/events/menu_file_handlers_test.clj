@@ -7,6 +7,7 @@
   (:require
    [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing use-fixtures]]
+   [laser-show.animation.keyframes :as kf]
    [laser-show.app :as app]
    [laser-show.events.core :as events]
    [laser-show.events.handlers.files :as files]
@@ -17,7 +18,8 @@
    [laser-show.state.history :as history]
    [laser-show.state.persistent :as persistent]
    [laser-show.state.recent-file :as recent-file]
-   [laser-show.state.serialization :as ser])
+   [laser-show.state.serialization :as ser]
+   [laser-show.test-support.files :as test-files])
   (:import [java.io File]
            [java.nio.file AtomicMoveNotSupportedException Files]
            [javafx.event ActionEvent]))
@@ -251,7 +253,7 @@
   (vec (Files/readAllBytes (.toPath (io/file path)))))
 
 (deftest corrupt-open-keeps-current-show-test
-  (let [^File dir (jar/temp-dir! "corrupt-open")
+  (let [^File dir (test-files/temp-dir! "corrupt-open")
         a-path (str (io/file dir "A.zip"))
         b-path (str (io/file dir "B.zip"))
         companions {"project-metadata.edn" (pr-str {:timing {:bpm 90.0} :grid {:size [4 2]}})
@@ -313,7 +315,7 @@
             (is (nil? (get-in opened [:ui :notice])))
             (assert-runtime-kept opened))))
       (finally
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest new-project-resets-document-only-test
   (let [current (-> document-state
@@ -390,6 +392,16 @@
         (is (false? (get-in not-now [:ui :dialogs :rig-report :open?])))
         (is (= {} (:projectors not-now)))
         (is (true? (get-in (open not-now two-lasers) [:ui :dialogs :rig-report :open?])))))))
+
+(deftest open-fills-keyframe-settings-in-the-show-s-laser-effects-test
+  (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
+        show (assoc-in two-lasers [:chains :projector-effects :p-l]
+                       {:items [{:effect-id :translate :id 1 :params {:x 0.0} :keyframe-modulator km}]})
+        opened (:state (menu/handle {:event/type :file/project-loaded :file-path "shows/friday.zip"
+                                     :contents (zip-contents-of show) :state document-state}))]
+    (is (= (merge kf/default-config km)
+           (get-in opened [:ui :dialogs :rig-report :chains :p-l :items 0 :keyframe-modulator]))
+        "the show's laser effects, which Set up rig and Use the show's setup copy, open with every setting")))
 
 (deftest open-shows-the-report-only-with-a-warning-test
   (let [open (fn [show]
@@ -559,7 +571,7 @@
         (is (false? (:open? (confirm-dialog s))))))))
 
 (deftest exit-waits-for-verified-show-test
-  (let [^File dir (jar/temp-dir! "exit-waits")
+  (let [^File dir (test-files/temp-dir! "exit-waits")
         a-path (str (io/file dir "A.zip"))
         b-path (str (io/file dir "B.zip"))
         amount [:chains :effect-chains [1 1] :items 0 :params :amount]
@@ -640,7 +652,7 @@
             (is (= #{"A.zip" "B.zip"} (names-in dir))))))
       (finally
         (events/set-exit-fn! nil)
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest discard-pipeline-test
   (state/reset-state! document-state)
@@ -708,7 +720,7 @@
          :file-path file-path))
 
 (deftest document-id-rotates-on-successful-new-and-open-test
-  (let [^File dir (jar/temp-dir! "document-id")
+  (let [^File dir (test-files/temp-dir! "document-id")
         a-path (str (io/file dir "A.zip"))
         b-path (str (io/file dir "B.zip"))
         id #(document-id (state/get-raw-state))
@@ -763,10 +775,10 @@
             (is (every? uuid? [b c d e]))
             (is (= 5 (count (distinct [a b c d e])))))))
       (finally
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest chooser-open-rechecks-a-document-changed-while-choosing-test
-  (let [^File dir (jar/temp-dir! "open-rechecks")
+  (let [^File dir (test-files/temp-dir! "open-rechecks")
         a-path (str (io/file dir "A.zip"))
         b-path (str (io/file dir "B.zip"))
         clean (-> document-state
@@ -844,10 +856,10 @@
             (is (asked? (now)))
             (is (= "Another show's" (get-in (now) [:chains :cue-chains [2 0] :name]))))))
       (finally
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest an-open-asked-about-again-waits-for-the-question-open-test
-  (let [^File dir (jar/temp-dir! "open-waits")
+  (let [^File dir (test-files/temp-dir! "open-waits")
         a-path (str (io/file dir "A.zip"))
         b-path (str (io/file dir "B.zip"))
         clean (-> document-state
@@ -902,7 +914,7 @@
       (is (zero? @exits))
       (finally
         (events/set-exit-fn! nil)
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (deftest parked-paste-from-a-replaced-document-does-nothing-test
   (let [clip {:type :cue-chain :data {:items [{:type :preset :preset-id :star}]} :copied-at 1}
@@ -953,7 +965,7 @@
           (is (= replaced (now)) "after New, nothing"))))))
 
 (deftest save-as-chooser-for-a-replaced-document-saves-nothing-test
-  (let [^File dir (jar/temp-dir! "save-as-replaced")
+  (let [^File dir (test-files/temp-dir! "save-as-replaced")
         path (str (io/file dir "A.zip"))
         show (assoc-in document-state [:project :document-id] (random-uuid))
         exits (atom 0)
@@ -980,7 +992,7 @@
         (is (= 1 @exits)))
       (finally
         (events/set-exit-fn! nil)
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))
 
 (def ^:private recent-path "test-output/menu-file-handlers-recent.edn")
 

@@ -455,7 +455,7 @@
   (future
     (dispatch
      (try
-       (let [{:keys [^File file replaced? descriptor]} (addons/install! file-path (or dir (addons/addons-dir)))]
+       (let [{:keys [^File file replaced? descriptor]} (addons/install! file-path dir)]
          {:event/type :addons/installed
           :file (.getAbsolutePath file)
           :replaced? replaced?
@@ -464,7 +464,7 @@
          (log/warn "Could not install add-on" file-path ":" (.getMessage t))
          {:event/type :addons/install-failed
           :file-path file-path
-          :error (or (ex-message t) (.getName (class t)))})))))
+          :error (u/error-text t)})))))
 
 (defonce ^{:private true}
   !exit-fn
@@ -527,7 +527,7 @@
 (defn- effect-system-open-folder
   [{:keys [path on-failed]} dispatch]
   (future
-    (let [dir (io/file (or path (addons/addons-dir)))
+    (let [dir (io/file path)
           {:keys [desktop-open xdg-open os]} (merge folder-opener @!folder-opener)
           opened? (try
                     (Files/createDirectories (.toPath dir) (make-array FileAttribute 0))
@@ -641,7 +641,7 @@
   [source ^Throwable t]
   (if (and (instance? clojure.lang.ExceptionInfo t) (seq (ex-message t)))
     (ex-message t)
-    (str "Couldn't read " (:path source) ": " (or (ex-message t) (.getSimpleName (class t))) ".")))
+    (str "Couldn't read " (:path source) ": " (u/error-text t) ".")))
 
 (defn- effect-rekordbox-read
   [{:keys [source library playlist-id request-id on-result]} dispatch]

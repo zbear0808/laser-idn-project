@@ -298,3 +298,38 @@
 (deftest mirror-x-test
   (is (= {:limit [-0.8 -0.9 0.7 0.95] :blocked [[0.5 -1.0 0.9 -0.4]]}
          (safety/mirror-x {:limit [-0.7 -0.9 0.8 0.95] :blocked [[-0.9 -1.0 -0.5 -0.4]]}))))
+
+(defn- safety-lane-outcome [f]
+  (try (f) (catch Exception e (class e))))
+
+(deftest a-zones-limit-reads-the-same-for-bad-values-test
+  (let [move (fn [s] (safety-lane-outcome #(safety/intervals s (w -0.5 0.5) (w 0.5 0.5))))
+        point (fn [s] (safety-lane-outcome #(safety/inside? s -0.5 0.5)))
+        whole? (fn [s] (safety-lane-outcome #(safety/identity? s)))]
+    (testing "no limit, or a nil one, is the whole range"
+      (doseq [s [{} {:limit nil} {:blocked []} {:limit nil :blocked [[-0.2 -0.2 0.2 0.2]]}]]
+        (is (= [[0.0 1.0]] (move s)) (pr-str s))
+        (is (true? (point s)) (pr-str s))
+        (is (= [[0.0 1.0]] (safety-lane-outcome #(safety/intervals s (w -1.0 0.99) (w 1.0 0.99)))) (pr-str s))
+        (is (true? (safety-lane-outcome #(safety/inside? s 1.0 -1.0))) (pr-str s))))
+    (testing "a limit with a NaN allows nothing"
+      (is (= [] (move {:limit [##NaN -1.0 1.0 1.0]})))
+      (is (false? (point {:limit [##NaN -1.0 1.0 1.0]}))))
+    (testing "an infinite edge is read as it is"
+      (is (= [[0.0 1.0]] (move {:limit [##-Inf -1.0 1.0 ##Inf]})))
+      (is (true? (point {:limit [##-Inf -1.0 1.0 ##Inf]})))
+      (is (= [] (move {:limit [##Inf -1.0 1.0 1.0]})))
+      (is (false? (point {:limit [##Inf -1.0 1.0 1.0]}))))
+    (testing "text or a nil corner throws"
+      (doseq [s [{:limit ["-1" -1.0 1.0 1.0]} {:limit [nil -1.0 1.0 1.0]}]]
+        (is (class? (move s)) (pr-str s))
+        (is (class? (point s)) (pr-str s))))
+    (testing "identity? is the whole range and nothing blocked"
+      (is (true? (whole? nil)))
+      (is (true? (whole? {})))
+      (is (true? (whole? {:limit [-1 -1 1 1]})))
+      (is (true? (whole? {:limit [1 1 -1 -1] :blocked []})))
+      (is (false? (whole? {:limit [-1 -1 1 0.99]})))
+      (is (false? (whole? {:blocked [[-0.2 -0.2 0.2 0.2]]})))
+      (doseq [s [{:limit nil} {:limit [##NaN -1 1 1]} {:limit [##-Inf -1 1 1]} {:limit [-1 -1 ##Inf 1]} {:limit ["-1" -1 1 1]}]]
+        (is (= clojure.lang.ExceptionInfo (whole? s)) (pr-str s))))))

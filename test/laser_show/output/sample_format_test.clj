@@ -4,10 +4,9 @@
    invariants E-1 to E-5."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.types :as t]
-            [laser-show.output.sample-format :as sf])
-  (:import [com.sun.management ThreadMXBean]
-           [java.lang.management ManagementFactory]
-           [java.nio ByteBuffer]))
+            [laser-show.output.sample-format :as sf]
+            [laser-show.test-support.alloc :as alloc])
+  (:import [java.nio ByteBuffer]))
 
 (defn- encode
   [layout frame]
@@ -208,9 +207,6 @@
       (is (= 0 (sf/scale-color 0.0 type)))
       (is (= (full-scale type) (sf/scale-color 1.0 type))))))
 
-(defn- allocated-bytes ^long []
-  (.getCurrentThreadAllocatedBytes ^ThreadMXBean (ManagementFactory/getThreadMXBean)))
-
 (deftest encode-allocates-nothing-per-point-test
   (testing "E-5: bytes this thread allocated encoding 100 frames of 1,000 points
             (a count, not a timing), with every source in the layout. One boxed
@@ -230,8 +226,8 @@
                          (.clear buf)
                          (sf/encode-points! compiled buf frame 0 1000))]
       (encode-100!)
-      (allocated-bytes)
-      (let [before (allocated-bytes)]
+      (alloc/allocated-bytes)
+      (let [before (alloc/allocated-bytes)]
         (encode-100!)
-        (let [bytes (- (allocated-bytes) before)]
+        (let [bytes (- (alloc/allocated-bytes) before)]
           (is (< bytes 16384) (str bytes " bytes for 100,000 points")))))))

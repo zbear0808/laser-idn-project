@@ -11,24 +11,17 @@
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-file :as rig-file]
-            [laser-show.state.rig-store :as rig-store])
+            [laser-show.state.rig-store :as rig-store]
+            [laser-show.test-support.files :as test-files])
   (:import [java.io File]
-           [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]
            [java.time LocalDateTime ZoneId]
            [java.util.concurrent Executors ScheduledExecutorService ScheduledThreadPoolExecutor TimeUnit]))
 
 (def ^:dynamic ^File *dir* nil)
 
-(defn- delete-tree! [^File dir]
-  (doseq [^File f (reverse (file-seq dir))]
-    (.delete f)))
-
 (use-fixtures :each
   (fn [t]
-    (let [dir (.toFile (Files/createTempDirectory "rig-store-test" (make-array FileAttribute 0)))]
-      (try (binding [*dir* dir] (t))
-           (finally (delete-tree! dir))))))
+    (test-files/with-temp-dir "rig-store-test" #(binding [*dir* %] (t)))))
 
 (defn- file ^File [name] (io/file *dir* name))
 (defn- rig-path [] (str (file "rig.edn")))
@@ -129,7 +122,7 @@
       (is (string? (:error (rig-store/write! (rig-path) (doc "Laser L 3")))))
       (is (= good (slurp (rig-path))))
       (is (= backup (slurp (file "rig.edn.bak"))))
-      (delete-tree! (file "rig.edn.tmp")))
+      (test-files/delete-tree! (file "rig.edn.tmp")))
     (testing "the move fails: the file stays the old one, which is also the backup now, and no temp file is left"
       (with-redefs-fn {#'rig-store/move-into-place! (fn [& _] (throw (java.io.IOException. "No space left on device")))}
         #(is (= {:error "No space left on device"} (rig-store/write! (rig-path) (doc "Laser L 4")))))

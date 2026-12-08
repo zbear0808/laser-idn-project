@@ -16,11 +16,11 @@
             [laser-show.subs :as subs]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.idn.stream :as stream]
-            [laser-show.output.driver :as driver]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
@@ -83,7 +83,7 @@
     :grid-pane/row (+ 2 row)
     :grid-pane/column 1
     :id "projector-port-field"
-    :text (str (or port 7255))
+    :text (str (or port stream/IDN_PORT))
     :pref-width 60
     :on-commit (fn [typed]
                  (when-let [new-port (commit-field/parse-port typed)]
@@ -212,7 +212,7 @@
                                               :text (str stored-rate)
                                               :pref-width 80
                                               :on-commit (fn [typed]
-                                                           (let [rate (driver/clamp-scan-rate descriptor (parse-scan-rate typed))]
+                                                           (let [rate (scan-rate/clamp-to-range descriptor (parse-scan-rate typed))]
                                                              (when (and rate (not= rate stored-rate))
                                                                {:event/type :projectors/update-settings
                                                                 :projector-id id
@@ -413,14 +413,11 @@
                   
                   (= :corner-pin-2d renderer-type)
                   {:fx/type custom-renderers/corner-pin-visual-editor
-                   :params params
+                   :current-params params
                    :event-template (assoc address :event/type :chain/update-spatial-params)
                    :reset-event (assoc address
                                        :event/type :chain/reset-params
-                                       :defaults-map {:tl-x -1.0 :tl-y 1.0
-                                                      :tr-x 1.0 :tr-y 1.0
-                                                      :bl-x -1.0 :bl-y -1.0
-                                                      :br-x 1.0 :br-y -1.0})
+                                       :defaults-map shape/corner-pin-identity)
                    :fx-key [:projector projector-id effect-path]
                    :hint-text "Drag corners to adjust output geometry"}
                   

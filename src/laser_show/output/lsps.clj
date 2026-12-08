@@ -141,8 +141,8 @@
          :socket socket
          :max-packet-bytes max-packet-bytes
          :points-per-packet (quot (- (long max-packet-bytes) HEADER_BYTES) POINT_BYTES)
-         :scan-rate (long (or (:scan-rate ctx) stream/DEFAULT_SCAN_RATE))
-         :fps (or (:fps ctx) 60)
+         :scan-rate (long (:scan-rate ctx))
+         :frame-interval-us (stream/frame-duration-us (:fps ctx))
          :buffer buf
          :packet (DatagramPacket. (.array buf) 0 address (int port))
          :next-sequence (atom 0)
@@ -163,9 +163,7 @@
   (let [^ReentrantLock lock (:lock session)
         ^ByteBuffer buf (:buffer session)
         total (min (count frame) MAX_POINTS)
-        duration-us (if (zero? total)
-                      (stream/frame-duration-us (:fps session))
-                      (stream/scan-duration-us total (:scan-rate session)))
+        duration-us (stream/frame-scan-duration-us total (:scan-rate session) (:frame-interval-us session))
         per-packet (long (:points-per-packet session))
         frame-no (next-frame! session)]
     (.lock lock)

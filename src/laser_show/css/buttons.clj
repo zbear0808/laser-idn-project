@@ -17,7 +17,7 @@
   "Button styles for the application."
   (css/register ::buttons
     (let [{:keys [bg-primary bg-interactive bg-hover bg-active
-                  text-primary text-muted border-default
+                  text-primary text-muted
                   accent-success accent-info accent-warning accent-danger]} theme/semantic-colors
           {:keys [accent-success-hover accent-danger-hover]} theme/computed-colors
           {:keys [border]} theme/base-colors

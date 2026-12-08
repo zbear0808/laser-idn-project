@@ -33,6 +33,7 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.frame-service :as frame-service]
+            [laser-show.animation.frames :as frames]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -287,7 +288,7 @@
         (with-redefs [frame-service/generate-frames-by-zone (fn [& args] (swap! renders inc) (apply render args))]
           (with-engines n
             (fn []
-              (dotimes [i 60]
+              (dotimes [_ 60]
                 (show-clock/tick! (System/nanoTime))
                 (Thread/sleep 5))
               (is (= 60 @renders) (str n " projector(s)")))))))))
@@ -628,7 +629,7 @@
           jump (subvec zone (count a) (+ 2 (count a)))]
       (is (= (+ (count a) 2 (count b)) (count zone)))
       (is (every? (fn [[_ _ r g b]] (= 0.0 r g b)) jump) "dark from the end of one to the start of the next")
-      (is (= (frame-service/concatenate-frames [a b]) zone))
+      (is (= (frames/concatenate-frames [a b]) zone))
       (is (= #{[0 0] [1 0]} (set (keys (:cue-destinations @(:preview s)))))))))
 
 (deftest render-is-timed-test

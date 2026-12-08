@@ -15,7 +15,11 @@
    
    NOTE: This is the single source of truth for ALL application state."
   (:require [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.state.core :refer [defstate build-initial-state-from-domains]]))
+            [laser-show.idn.stream :as stream]
+            [laser-show.state.core :refer [defstate build-initial-state-from-domains]]
+            [laser-show.timeline.editor-defaults :as editor-defaults]
+            [laser-show.timeline.timecode :as tc]
+            [laser-show.triggers.tap-tempo :as tap]))
 
 (def default-bpm cue-timing/default-bpm)
 (def default-osc-port 8000)
@@ -30,7 +34,7 @@
   "Timing and BPM management for animation synchronization."
   {:bpm {:default default-bpm
          :doc "Beats per minute"}
-   :tap {:default {:taps [] :bpm nil :last-tap nil}
+   :tap {:default (tap/make)
          :doc "Tap tempo (laser-show.triggers.tap-tempo): the last 5 taps of the series (ms), the tempo they give and the last tap's time. Session only: not saved, and the BPM it sets is [:timing :bpm]"}
    :beat-position {:default 0.0
                    :doc "Position within current beat (0.0-1.0)"}
@@ -56,9 +60,6 @@
      clock's newest tick (show-time/latest)"
   {:playing? {:default false
               :doc "The transport: whether the cues in play are drawn, not whether there are any. Play sets it, with no cue in play too; Stop clears it and keeps the cues' intents, held until Play; starting a cue sets it, and so does timecode taking a cell over while nothing held it closed (handlers/timing.clj install-chase); removing the last intent clears it, removing another leaves it as it is (cue-timing/deactivate-cue)"}
-   :active-cue {:default nil
-                :doc "Currently active cue data (legacy, may remove)"}
-
    :active-cues {:default {}
                  :doc "Map of key -> intent, a key a grid cell [col row] or a
                        show [:show id] (timeline.shows/play-key), with no position:
@@ -82,7 +83,7 @@
    :pulses {:default {}
             :doc "source -> {:id n :held? bool :src}: the presses tap reactions follow (laser-show.animation.pulses). The vibe engine counts each HIT, ACCENT and FLASH press, held until its release (:src while held), and each vibe change ({:id n}, :vibe); timeline.playback/start-cue each cue start (:cue); the STEP pad and its key each press of the Zone step key ({:id n}, :zone-step, zones plan Z5). The show clock stamps them on its pulse clock (show-time/step); their ages never come back here."}
 
-   :resync-rate {:default 4.0
+   :resync-rate {:default cue-timing/default-resync-rate
                  :doc "Beats to reach ~63% of target phase correction (shared across all cues)"}})
 
 (defstate triggers
@@ -188,6 +189,7 @@
                                           :col nil
                                           :row nil
                                           :active-preset-tab :geometric
+                                          :active-effect-tab :shape
                                           :selected-effect-id nil
                                           :item-effects-ui {}}
                        :effect-chain-editor {:open? false
@@ -217,7 +219,7 @@
                        :rekordbox-import {:open? false :request-id nil :reading? false
                                           :source nil :library nil :error nil
                                           :playlist-id nil :rows []
-                                          :timecode {:scheme :hour-per-track :gap-s 0 :fps 30}}
+                                          :timecode {:scheme :hour-per-track :gap-s 0 :fps tc/default-fps}}
                        :confirm {:open? false}
                        :about {:open? false}}
              :doc "dialog visibility and data states (fields alongside :open?, no nested :data key)"}
@@ -230,12 +232,7 @@
              :doc "preview panel state"}
    :timeline-editor {:default {}
                      :doc "timeline editor view state per show: show-id -> {:selection #{clip-id} :cursor-beat}; for the session, reset on New and Open"}
-   :timeline-prefs {:default {:snap {:enabled? true :value 0.25}
-                              :add-panel {:open? false :preset-tab :geometric :effect-tab :shape}
-                              :inspector-open? true
-                              :ruler-mode :bars
-                              :detail-height 300.0
-                              :quantize {:grid :current :amount 1.0 :starts? true :ends? false :record nil}}
+   :timeline-prefs {:default editor-defaults/default-prefs
                     :doc "timeline editor preferences shared by every cue (snap, preset drawer, inspector, ruler mode, detail panel height, and Quantize's settings, timeline.quantize/default-settings, with :record the Record Quantization grid or nil); kept for the session, not saved"}
    :preview-zone-selector-open {:default nil
                                 :doc "Cell index whose zone selector popup is open, or nil if none"}
@@ -304,7 +301,7 @@
                                     {:target :auto/center}]
                        :show-labels? true}
              :doc "Preview grid configuration. grid-layout is [cols rows], grid-cells is a vector of cells {:target ref}: nil is the master view (everything); a group shows what is sent to it; a laser's own ref (:auto.laser/<id>) shows what that laser draws, its halves fitted, before its calibration (zones plan Z3). An old cell {:zone-group-id x} reads as {:target x} (subs/preview-cell-config), and an old show's :zone-group-filter goes when it opens (state.migration/retired-keys). The cells take their size from the preview's pane (views/components/preview.clj canvas-side)"}
-   :idn {:default {:host nil :port 7255}
+   :idn {:default {:host nil :port stream/IDN_PORT}
          :doc "default IDN connection settings"}
    :osc {:default {:enabled? false :port default-osc-port}
          :doc "OSC server settings"}
@@ -313,7 +310,7 @@
    :djlink {:default {:enabled? false :latency-ms 0}
             :doc "The CDJ network (Pro DJ Link, rekordbox plan R4, RK-11): :enabled?, the Settings switch the connection follows (events/handlers/djlink.clj, :djlink/sync at start-up and after New or Open); :latency-ms, added to a deck's position when a show follows it (-500 to 500). Prefs: saved, not undoable"}
    :input {:default {:trigger-map {} :macro-map {}}
-           :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}: the control learned for each fader (plans/2026-11-18-vibe-mode/05@f4139d43), from which the render takes each fader's value at every tick (vibes.faders/fader-values). A project saved before it has no :macro-map ([:config] merges shallowly on load): read nil as {}"}
+           :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}: the control learned for each fader (plans/2026-11-18-vibe-mode/05@f4139d43), from which the render takes each fader's value at every tick (vibes.faders/fader-values). A project saved before it has no :macro-map, and opens with this default's {} (the open merges each [:config] map over its default)"}
    :cue {:default {:trigger-mode :default}
          :doc "Cue playback settings. :trigger-mode can be :default (use per-cue setting), :toggle (click ON/OFF), or :retrigger (always restart)"}
    :zone-map-pads {:default {}

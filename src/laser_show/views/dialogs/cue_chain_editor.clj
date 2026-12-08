@@ -33,7 +33,7 @@
 (defn- effect-bank-tabs
   [{:keys [col row item-id active-effect-tab]}]
   {:fx/type effect-bank/effect-bank
-   :active-tab (or active-effect-tab :shape)
+   :active-tab active-effect-tab
    :on-tab-change {:event/type :cue-chain/set-effect-tab}
    :item-event-template {:event/type :cue-chain/add-effect-from-bank
                          :col col
@@ -371,7 +371,6 @@
                                          :dialog-id :cue-chain-editor}}]}]}))
 
 (defn cue-chain-editor-dialog
-  "The cue chain editor dialog window."
   [{:keys [fx/context]}]
   (let [{:keys [col row]} (fx/sub-ctx context subs/dialog-data :cue-chain-editor)
         chain-name (:name (fx/sub-ctx context subs/cue-cell-chain col row))]

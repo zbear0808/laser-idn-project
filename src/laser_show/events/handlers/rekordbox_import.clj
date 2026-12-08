@@ -159,7 +159,7 @@
                                  (case k
                                    :scheme (contains? (set schemes) v)
                                    :gap-s (and (number? v) (<= 0 v 3600))
-                                   :fps (and (number? v) (some #(== % v) tc/frame-rates))
+                                   :fps (tc/frame-rate? v)
                                    false)))
                     given)]
     {:state (update-in state (conj dialog-path :timecode) merge valid)}))
@@ -168,7 +168,7 @@
   [{:keys [state]}]
   (let [{:keys [rows timecode]} (dialog state)
         preview (rk-apply/preview (library-shows state) rows timecode)
-        text (rtc/offset-list (:rows preview) (get-in preview [:timecode :assignments]) (:fps timecode 30))
+        text (rtc/offset-list (:rows preview) (get-in preview [:timecode :assignments]) (:fps timecode))
         n (count (get-in preview [:timecode :assignments]))]
     (if (str/blank? text)
       {:state state}

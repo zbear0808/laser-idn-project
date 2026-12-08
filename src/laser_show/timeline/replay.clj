@@ -53,11 +53,6 @@
   [x]
   (or (cue-timing/finite x) 0.0))
 
-(defn- start-of ^double [item] (double (or (model/clip-start item) 0.0)))
-
-(defn- end-of ^double [item]
-  (+ (start-of item) (double (or (model/clip-length item) 0.0))))
-
 (defn- pulses? [item]
   (and (= :press (:type item))
        (contains? press-roles (:role item))
@@ -67,10 +62,10 @@
   [item]
   (when (and (some? (get-in item [:recorded :role]))
              (not (contains? takes/no-light-types (:type item))))
-    (let [s (start-of item)
-          o (double (saved-offset (:timeline/offset item)))
+    (let [s (takes/start-of item)
+          o (takes/clip-offset item)
           origin (- s o)]
-      (when (and (<= o 0.0) (< origin (end-of item)))
+      (when (and (<= o 0.0) (< origin (takes/end-of item)))
         origin))))
 
 (defn- same-lane? [a b]
@@ -80,9 +75,9 @@
 
 (defn- role-index
   [items loop-span]
-  (let [items (vec (sort-by start-of items))
+  (let [items (vec (sort-by takes/start-of items))
         step (fn [{:keys [presses holds seen] :as acc} item]
-               (let [s (start-of item) e (end-of item)]
+               (let [s (takes/start-of item) e (takes/end-of item)]
                  (if-not (get-in item [:press :continued?])
                    (-> acc
                        (update :presses conj {:start s :end e})
@@ -148,8 +143,8 @@
                    (when (and (= :automation (:type item)) (contains? fader-slots (:slot item)) (seq (:points item)))
                      (let [pts (sort-by first (filter model/finite-point? (:points item)))]
                        (when (seq pts)
-                         {:slot (:slot item) :start (start-of item) :end (end-of item) :order i
-                          :offset (max 0.0 (double (saved-offset (:timeline/offset item))))
+                         {:slot (:slot item) :start (takes/start-of item) :end (takes/end-of item) :order i
+                          :offset (max 0.0 (takes/clip-offset item))
                           :xs (double-array (map first pts))
                           :vs (double-array (map #(clamp01 (second %)) pts))}))))
                  playing)]
@@ -172,13 +167,13 @@
                   (seq origins) (assoc :cue (cue-index origins)))
         fx (keep-indexed (fn [i item]
                            (when (= :fx (:type item))
-                             {:start (start-of item) :end (end-of item) :cell (:fx/cell item)
+                             {:start (takes/start-of item) :end (takes/end-of item) :cell (:fx/cell item)
                               :offset (double (saved-offset (:fx/beat-offset item)))
                               :effects (strip-masters (effects/point-effects (vec (:effects item []))))
                               :order i}))
                          playing)
         looks (vec (sort-by (juxt :start :order) fx))
-        blackouts (vec (sort (keep #(when (= :blackout (:type %)) [(start-of %) (end-of %)]) playing)))
+        blackouts (vec (sort (keep #(when (= :blackout (:type %)) [(takes/start-of %) (takes/end-of %)]) playing)))
         bed? (boolean (some #(and (= :bed (get-in % [:recorded :voice]))
                                   (not (contains? takes/no-light-types (:type %))))
                             playing))
@@ -442,12 +437,15 @@
    fresh ids, never a Master, a zone pattern or a Map cycle (S-1). nil when
    nothing is left."
   [items]
-  (let [out (strip-masters (effects/point-effects (vec (or items []))))]
+  (let [out (strip-masters (effects/point-effects (vec items)))]
     (when (seq out)
       (chains/deep-copy-items out))))
 
-(defn- fx-name [vibe-name cell-name cell]
-  (let [n (or (not-empty cell-name) (str "Cell " (inc (long (first cell))) "." (inc (long (second cell)))))]
+(defn fx-name
+  "An FX item's name: \"<vibe> · <cell>\", the cell's name, else the grid's
+   (u/cell-name), and only the cell's without a vibe name."
+  [vibe-name cell-name [col row]]
+  (let [n (u/cell-name cell-name col row)]
     (if (not-empty vibe-name) (str vibe-name " · " n) n)))
 
 (defn fx-items

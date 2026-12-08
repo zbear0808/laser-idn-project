@@ -241,11 +241,11 @@
               (reduce (fn [usage ref] (update usage ref #(update (or % owners) k conj cell))) usage refs))
         cue-owners (fn [k]
                      (fn [usage id cue] (if (map? cue) (add usage k id (cue-refs cue)) usage)))
-        usage (reduce-kv (cue-owners :cues) {} (or cue-chains {}))
-        usage (reduce-kv (cue-owners :shows) usage (or shows {}))]
+        usage (reduce-kv (cue-owners :cues) {} cue-chains)
+        usage (reduce-kv (cue-owners :shows) usage shows)]
     (reduce-kv (fn [usage cell chain] (if (map? chain) (add usage :effect-cells cell (pattern-refs (:items chain))) usage))
                usage
-               (or effect-chains {}))))
+               effect-chains)))
 
 (defn shows-using
   "The sorted set of show ids whose show names ref, from shows ([:chains

@@ -11,7 +11,7 @@
   (:import [javafx.event ActionEvent Event]
            [javafx.scene Node Parent]
            [javafx.scene.control TextField]
-           [javafx.scene.input KeyCode MouseButton MouseEvent]))
+           [javafx.scene.input KeyCode MouseEvent]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -36,20 +36,10 @@
 (defn- py [y]
   (+ 10.0 (* (/ (- 1.0 y) 2.0) 240.0)))
 
-(defn- mouse-event!
-  [^Node node event-type x y]
-  (let [scene (.localToScene node (double x) (double y))
-        screen (.localToScreen node (double x) (double y))]
-    (Event/fireEvent node
-                     (MouseEvent. event-type (.getX scene) (.getY scene) (.getX screen) (.getY screen)
-                                  MouseButton/PRIMARY 1 false false false false
-                                  (not= event-type MouseEvent/MOUSE_RELEASED) false false
-                                  false false false nil))))
-
 (defn- fire-canvas!
   [event-type x y]
   (let [^Node node (ui/query "#safety-canvas")]
-    (ui/on-fx-thread #(mouse-event! node event-type x y))
+    (ui/fire-mouse-at! node event-type x y)
     (ui/sync-fx!)))
 
 (defn- fire-press-and-drag!
@@ -127,10 +117,10 @@
     (in-one-render! (fn [find]
                       (enter! (find "#safety-limit-x0") "-0.6")
                       (let [canvas (find "#safety-canvas")]
-                        (mouse-event! canvas MouseEvent/MOUSE_PRESSED (px 0.8) (py 0.0))
+                        (ui/fire-mouse-at! canvas MouseEvent/MOUSE_PRESSED (px 0.8) (py 0.0))
                         (doseq [i (range 1 5)]
-                          (mouse-event! canvas MouseEvent/MOUSE_DRAGGED (- (px 0.8) (* 10.0 i)) (py 0.0)))
-                        (mouse-event! canvas MouseEvent/MOUSE_RELEASED (- (px 0.8) 40.0) (py 0.0)))))
+                          (ui/fire-mouse-at! canvas MouseEvent/MOUSE_DRAGGED (- (px 0.8) (* 10.0 i)) (py 0.0)))
+                        (ui/fire-mouse-at! canvas MouseEvent/MOUSE_RELEASED (- (px 0.8) 40.0) (py 0.0)))))
     (ui/wait-for! #(< (get-in (zone) [:limit 2]) 0.5))
     (ui/wait-for! #(nil? (get-in (app-state) [:history :transaction])))
     (is (= -0.6 (get-in (zone) [:limit 0])) "the field's edit stays")

@@ -80,17 +80,14 @@
    :timestamp (System/currentTimeMillis)})
 
 (defn control-change?
-  "Returns true if event is a control change."
   [event]
   (= (:type event) :control-change))
 
 (defn note-on?
-  "Returns true if event is a note-on."
   [event]
   (= (:type event) :note-on))
 
 (defn note-off?
-  "Returns true if event is a note-off."
   [event]
   (= (:type event) :note-off))
 
@@ -100,34 +97,8 @@
   (= (:type event) :trigger))
 
 (defn trigger-release?
-  "Returns true if event is a trigger release."
   [event]
   (= (:type event) :trigger-release))
-
-(defn from-source?
-  "Returns true if event is from the specified source."
-  [event source]
-  (= (:source event) source))
-
-(defn midi-event?
-  "Returns true if event is from MIDI."
-  [event]
-  (from-source? event :midi))
-
-(defn osc-event?
-  "Returns true if event is from OSC."
-  [event]
-  (from-source? event :osc))
-
-(defn keyboard-event?
-  "Returns true if event is from keyboard."
-  [event]
-  (from-source? event :keyboard))
-
-(defn gamepad-event?
-  "Returns true if event is from gamepad."
-  [event]
-  (from-source? event :gamepad))
 
 (defn matches?
   "Returns true if event matches the given pattern.
@@ -137,20 +108,6 @@
   (reduce-kv (fn [_ k v] (if (= (get event k) v) true (reduced false)))
              true
              pattern))
-
-(defn event-id
-  "Returns a unique identifier for this event type (not instance).
-   Useful for creating mappings.
-   Example: [:midi :control-change 0 1] for MIDI CC 1 on channel 0"
-  [event]
-  (case (:type event)
-    :control-change [(:source event) :control-change (:channel event) (:control event)]
-    :note-on [(:source event) :note (:channel event) (:note event)]
-    :note-off [(:source event) :note (:channel event) (:note event)]
-    :trigger [(:source event) :trigger (:id event)]
-    :trigger-release [(:source event) :trigger (:id event)]
-    :program-change [(:source event) :program-change (:channel event)]
-    [(:source event) (:type event)]))
 
 (defn midi-to-normalized
   "Converts MIDI value (0-127) to normalized (0.0-1.0)."

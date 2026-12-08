@@ -6,14 +6,13 @@
 (deftest clip-timing-ctx-test
   (testing "plan §7.2: BPM 120, absolute beat 18, clip start 16"
     (let [ctx (playback/clip-timing-ctx {:accumulated-beats 18.0 :effective-beats 18.0 :phase-offset 0.0
-                                         :accumulated-ms 9000.0 :time-ms 9000.0 :trigger-time 12345}
+                                         :accumulated-ms 9000.0 :time-ms 9000.0}
                                         {:timeline/start 16.0} 120.0)]
       (is (= {:accumulated-beats 2.0 :effective-beats 2.0 :phase-offset 0.0
               :accumulated-ms 1000.0 :time-ms 1000.0 :bpm 120.0
               :window-beats 18.0}
-             (dissoc ctx :trigger-time))
-          "local time; the cue's wall-clock trigger time isn't kept")
-      (is (not (contains? ctx :trigger-time)))))
+             ctx)
+          "local time")))
   (testing "the window position stays absolute (looping cues pass :window-beats)"
     (is (= 2.0 (:window-beats (playback/clip-timing-ctx {:effective-beats 18.5 :window-beats 2.0}
                                                         {:timeline/start 0.0} 120.0)))))
@@ -173,6 +172,11 @@
 (defn- near? [expected actual]
   (and (number? actual) (< (Math/abs (- (double expected) (double actual))) 1e-3)))
 
+(deftest djlink-beat-with-nan-anchor-test
+  (doseq [bad [##NaN ##Inf "x"]]
+    (is (near? 128.0 (playback/djlink-beat (assoc cdj-show :show/anchor-ms bad) 60000 0 120.0))
+        (str (pr-str bad) " reads as no anchor: beat 0 at the track's start, as the Sync panel shows it"))))
+
 (deftest djlink-beat-test
   (testing "00 §7, every row: bpm 128, anchor 120 ms, length 512"
     (is (near? 128.0 (playback/djlink-beat cdj-show 60120 0 120.0)) "{:ms 60120 :playing? true}, latency 0")
@@ -231,7 +235,9 @@
   (let [entry {:ms 60120 :at-ns t-ns :playing? true}]
     (is (near? 128.085 (show-beats (dj-chase {} (djlink entry t-ns 40)) s1)) "+40 ms: ahead")
     (is (near? (- 128.0 (/ (* 40 128.0) 60000)) (show-beats (dj-chase {} (djlink entry t-ns -40)) s1)) "−40 ms: behind")
-    (is (near? 128.0 (show-beats (dj-chase {} (djlink entry t-ns nil)) s1)) "none set: 0")))
+    (is (near? 128.0 (show-beats (dj-chase {} (djlink entry t-ns nil)) s1)) "none set: 0")
+    (doseq [bad [##NaN ##Inf ##-Inf "40"]]
+      (is (near? 128.0 (show-beats (dj-chase {} (djlink entry t-ns bad)) s1)) (str (pr-str bad) " from a file: 0")))))
 
 (deftest chases-test
   (is (every? playback/chases? [chasing-cue cdj-show]))

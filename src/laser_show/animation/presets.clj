@@ -5,12 +5,10 @@
             [laser-show.common.util :as u]))
 
 (defn float-param
-  "Define a float parameter."
   [key label default min-val max-val]
   {:key key :label label :type :float :default default :min min-val :max max-val})
 
 (defn int-param
-  "Define an integer parameter."
   [key label default min-val max-val]
   {:key key :label label :type :int :default default :min min-val :max max-val})
 

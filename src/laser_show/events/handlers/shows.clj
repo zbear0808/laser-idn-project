@@ -92,29 +92,25 @@
     {:state state}))
 
 (defn- cue->show
-  [state col row cue]
+  [state col cue]
   (let [names (u/map-into :id (rig/target-groups state))
         column-target (get-in state [:grid :column-targets col])
         show (-> (chains/fresh-ids cue)
                  (dissoc :id :trigger-mode :timeline/chase)
                  (model/convert-to-timeline names)
                  (assoc :editor-type :timeline)
-                 model/normalize-timeline-cue)
-        name (:name show)]
-    (cond-> show
+                 model/normalize-timeline-cue)]
+    (cond-> (assoc show :name (shows/title show))
       (and (nil? (targets/normalize-target (:target show)))
            (some? (targets/normalize-target column-target)))
-      (assoc :target column-target)
-
-      (not (and (string? name) (not (str/blank? name))))
-      (assoc :name "Untitled"))))
+      (assoc :target column-target))))
 
 (defn- handle-new-from-cue
   [{:keys [col row state]}]
   (if-not (and (int? col) (int? row))
     {:state state}
     (let [id (random-uuid)
-          show (cue->show state col row (get-in state [:chains :cue-chains [col row]]))
+          show (cue->show state col (get-in state [:chains :cue-chains [col row]]))
           added (-> state
                     (assoc-in (shows/show-path id) show)
                     (assoc-in [:ui :shows :selected] #{id})
@@ -211,7 +207,7 @@
   (if-let [b (cue-timing/tempo bpm)] (format "%.1f" b) ""))
 
 (defn- tc-start-text [show]
-  (if-let [start (shows/tc-start show)]
+  (if-let [start (tc/tc-start show)]
     (tc/format-tc (tc/seconds->tc start (tc/cue-fps show)))
     ""))
 
@@ -442,7 +438,7 @@
   (cond
     (nil? column)
     {:state (assoc-in state [:ui :shows :sort]
-                      {:column (get-in state [:ui :shows :sort :column] :title) :dir :asc})}
+                      {:column (get-in state [:ui :shows :sort :column]) :dir :asc})}
 
     (and (contains? shows/sort-columns column) (#{:asc :desc} dir))
     {:state (assoc-in state [:ui :shows :sort] {:column column :dir dir})}

@@ -229,7 +229,7 @@
                           {:fx/type :combo-box
                            :id "rekordbox-sync-gap"
                            :items gaps
-                           :value (or gap-s 0)
+                           :value gap-s
                            :button-cell (fn [g] {:text (str g " s")})
                            :cell-factory {:fx/cell-type :list-cell :describe (fn [g] {:text (str g " s")})}
                            :on-value-changed {:event/type :rekordbox-import/set-timecode :key :gap-s}}])
@@ -238,7 +238,7 @@
                           {:fx/type :combo-box
                            :id "rekordbox-sync-fps"
                            :items tc/frame-rates
-                           :value (or fps 30)
+                           :value fps
                            :button-cell (fn [f] {:text (str f " fps")})
                            :cell-factory {:fx/cell-type :list-cell :describe (fn [f] {:text (str f " fps")})}
                            :on-value-changed {:event/type :rekordbox-import/set-timecode :key :fps}}

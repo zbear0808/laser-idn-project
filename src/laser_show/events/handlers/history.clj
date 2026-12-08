@@ -51,7 +51,7 @@
   "A press's transaction, on mouse down: :history/gesture-id is the press's
    own fresh UUID (history/begin-transaction). Without one nothing begins."
   [{:keys [label source-id ui-context state time] id :history/gesture-id}]
-  (let [current-history (get state :history {})
+  (let [current-history (:history state)
         updated-history (history/begin-transaction current-history state
                                                    {:label (or label "Edit")
                                                     :gesture-id id
@@ -64,7 +64,7 @@
   "A press's end, on mouse up: its transaction sealed when
    :history/gesture-id is the open one's (history/finish-transaction)."
   [{:keys [state] id :history/gesture-id}]
-  (let [current-history (get state :history {})
+  (let [current-history (:history state)
         updated-history (history/finish-transaction current-history state id)]
     {:state (assoc state :history updated-history)}))
 
@@ -72,7 +72,7 @@
   "A press's abort (Escape): its transaction dropped and the document put
    back to its baseline, when :history/gesture-id is the open one's."
   [{:keys [state] id :history/gesture-id}]
-  (let [current-history (get state :history {})
+  (let [current-history (:history state)
         {:keys [history baseline]} (history/abort-transaction current-history id)]
     (if baseline
       {:state (-> state
@@ -86,17 +86,17 @@
   [{:keys [description ui-context state time]}]
   (let [state (settle state)
         snapshot (history/make-snapshot {:state state
-                                         :description (or description "Action")
+                                         :description description
                                          :ui-context ui-context
                                          :timestamp time})]
-    {:state (update state :history #(history/push-undo-snapshot (or % {}) snapshot))}))
+    {:state (update state :history history/push-undo-snapshot snapshot)}))
 
 (defn handle-gesture-timeout
   "The open press's wake-up (:history/gesture-alarm): its transaction sealed
    once due; before that (its last change moved the deadline), a wake-up for
    the rest of its time and no state. Any other press's: {}."
   [{:keys [state time] id :history/gesture-id}]
-  (let [h (get state :history {})
+  (let [h (:history state)
         now (or time (System/currentTimeMillis))]
     (cond
       (or (nil? id) (not= id (history/gesture-id h))) {}
@@ -156,7 +156,7 @@
    projector a larger safety zone asks first."
   [{:keys [state] :as event}]
   (let [state (settle state)
-        current-history (get state :history {})]
+        current-history (:history state)]
     (if (history/can-undo? current-history)
       (ask-first-if-it-grows state event
                              (apply-restore state (history/pop-undo current-history state (ui-context state)) "Undo")
@@ -170,7 +170,7 @@
    that would give a live projector a larger safety zone asks first."
   [{:keys [state] :as event}]
   (let [state (settle state)
-        current-history (get state :history {})]
+        current-history (:history state)]
     (if (history/can-redo? current-history)
       (ask-first-if-it-grows state event
                              (apply-restore state (history/pop-redo current-history state (ui-context state)) "Redo")
@@ -334,7 +334,7 @@
 
 (defn- seal-due
   [{:keys [state] :as event} now]
-  (let [h (get state :history {})]
+  (let [h (:history state)]
     (if (history/stale-transaction? h now)
       (do (log/info "Sealing a press's step after its deadline:" (get-in h [:transaction :label]))
           (assoc event :state (settle state)))
@@ -343,12 +343,12 @@
 (defn- apply-backfill
   [new-state backfill]
   (if backfill
-    (update new-state :history #(history/backfill-history (or % {}) backfill))
+    (update new-state :history history/backfill-history backfill)
     new-state))
 
 (defn- push-step
   [history-state state type description coalesce-key now]
-  (history/push-undo-snapshot (or history-state {})
+  (history/push-undo-snapshot history-state
                               (history/make-snapshot {:state state
                                                       :description (or description (format-event-description type))
                                                       :ui-context (ui-context state)
@@ -496,11 +496,10 @@
                    (not (transaction-closed? state new-state))))
         effects
         (let [new-state (cond-> new-state backfill (history/backfill-baseline backfill))
-              dirty? (if backfill
-                       (if (get-in new-state [:project :saved-document])
-                         (history/derive-dirty state new-state)
-                         (boolean (get-in state [:project :dirty?])))
-                       (next-dirty type state new-state))]
+              dirty? (cond
+                       (not backfill) (next-dirty type state new-state)
+                       (get-in new-state [:project :saved-document]) (history/derive-dirty state new-state)
+                       :else (boolean (get-in state [:project :dirty?])))]
           (assoc effects :state
                  (if (= dirty? (boolean (get-in new-state [:project :dirty?])))
                    new-state

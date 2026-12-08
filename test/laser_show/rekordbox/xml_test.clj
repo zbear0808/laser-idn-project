@@ -2,9 +2,8 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
-            [laser-show.rekordbox.xml :as xml])
-  (:import [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]))
+            [laser-show.rekordbox.xml :as xml]
+            [laser-show.test-support.files :as test-files]))
 
 (def ^:private fixture "test-resources/rekordbox/collection.xml")
 
@@ -93,9 +92,9 @@
     (is (nil? (xml/location->path "")))))
 
 (deftest rejects-external-entities-test
-  (let [dir (Files/createTempDirectory "rekordbox-xxe" (make-array FileAttribute 0))
-        secret (io/file (.toFile dir) "secret.txt")
-        evil (io/file (.toFile dir) "evil.xml")]
+  (let [dir (test-files/temp-dir! "rekordbox-xxe")
+        secret (io/file dir "secret.txt")
+        evil (io/file dir "evil.xml")]
     (try
       (spit secret "TOP-SECRET-CONTENTS")
       (spit evil (str "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -117,11 +116,11 @@
         (is (= :parse
                (:reason (ex-data (try (xml/read-xml evil) nil (catch clojure.lang.ExceptionInfo e e)))))))
       (finally
-        (run! #(.delete ^java.io.File %) [secret evil (.toFile dir)])))))
+        (test-files/delete-tree! dir)))))
 
 (deftest numbers-past-the-long-range-read-as-missing-test
-  (let [dir (Files/createTempDirectory "rekordbox-huge-numbers" (make-array FileAttribute 0))
-        f (io/file (.toFile dir) "huge.xml")]
+  (let [dir (test-files/temp-dir! "rekordbox-huge-numbers")
+        f (io/file dir "huge.xml")]
     (try
       (spit f (str "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                    "<DJ_PLAYLISTS Version=\"1.0.0\"><COLLECTION Entries=\"1\">"
@@ -135,11 +134,11 @@
                (select-keys track [:file-size :first-beat-ms]))
             "no size; a bar of 4 and the section's own beat, as for a missing Metro and Battito"))
       (finally
-        (run! #(.delete ^java.io.File %) [f (.toFile dir)])))))
+        (test-files/delete-tree! dir)))))
 
 (deftest numbers-that-are-not-finite-read-as-missing-test
-  (let [dir (Files/createTempDirectory "rekordbox-bad-numbers" (make-array FileAttribute 0))
-        f (io/file (.toFile dir) "bad.xml")]
+  (let [dir (test-files/temp-dir! "rekordbox-bad-numbers")
+        f (io/file dir "bad.xml")]
     (try
       (spit f (str "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                    "<DJ_PLAYLISTS Version=\"1.0.0\"><COLLECTION Entries=\"1\">"
@@ -152,4 +151,4 @@
         (is (= {:bpm nil :duration-ms nil :file-size nil :first-beat-ms nil}
                (select-keys track [:bpm :duration-ms :file-size :first-beat-ms]))))
       (finally
-        (run! #(.delete ^java.io.File %) [f (.toFile dir)])))))
+        (test-files/delete-tree! dir)))))

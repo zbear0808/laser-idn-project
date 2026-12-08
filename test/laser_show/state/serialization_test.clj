@@ -3,7 +3,8 @@
    [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing]]
    [laser-show.output.jar-builder :as jar]
-   [laser-show.state.serialization :as ser])
+   [laser-show.state.serialization :as ser]
+   [laser-show.test-support.files :as test-files])
   (:import [clojure.lang ExceptionInfo]
            [java.io ByteArrayOutputStream File]
            [java.nio ByteBuffer ByteOrder]
@@ -30,77 +31,6 @@
     (let [result (ser/deserialize "[1 2 3]")]
       (is (sequential? result))
       (is (= [1 2 3] result)))))
-
-(deftest type-check-validation-test
-  (testing "Accept correct type"
-    (let [cue-data {:type :cue :data {}}
-          serialized (ser/serialize cue-data)
-          result (ser/deserialize-with-schema serialized
-                   :schema-fn (ser/with-type-check :cue))]
-      (is (some? result))
-      (is (= :cue (:type result)))))
-  
-  (testing "Reject wrong type"
-    (let [effect-data {:type :effect :data {}}
-          serialized (ser/serialize effect-data)
-          result (ser/deserialize-with-schema serialized
-                   :schema-fn (ser/with-type-check :cue)
-                   :on-invalid (constantly nil))]
-      (is (nil? result))))
-  
-  (testing "Reject data without type"
-    (let [no-type-data {:data {}}
-          serialized (ser/serialize no-type-data)
-          result (ser/deserialize-with-schema serialized
-                   :schema-fn (ser/with-type-check :cue)
-                   :on-invalid (constantly nil))]
-      (is (nil? result)))))
-
-(deftest clipboard-type-safety-test
-  (testing "Can't paste effect into cue grid"
-    (let [effect {:type :effect-assignment :effect-id :color-cycle}
-          serialized (ser/serialize-for-clipboard effect)
-          result (ser/deserialize-from-clipboard serialized
-                   :schema-fn (ser/with-type-check :cell-assignment)
-                   :on-invalid (constantly nil))]
-      (is (nil? result))
-      (is (not= effect result))))
-  
-  (testing "Can paste cue into cue grid"
-    (let [cue {:type :cell-assignment :preset-id :circle}
-          serialized (ser/serialize-for-clipboard cue)
-          result (ser/deserialize-from-clipboard serialized
-                   :schema-fn (ser/with-type-check :cell-assignment))]
-      (is (some? result))
-      (is (= cue result))))
-  
-  (testing "Can't paste cue into effect grid"
-    (let [cue {:type :cell-assignment :preset-id :circle}
-          serialized (ser/serialize-for-clipboard cue)
-          result (ser/deserialize-from-clipboard serialized
-                   :schema-fn (ser/with-type-check :effect-assignment)
-                   :on-invalid (constantly nil))]
-      (is (nil? result))
-      (is (not= cue result))))
-  
-  (testing "Can paste effect into effect grid"
-    (let [effect {:type :effect-assignment :effect-id :color-cycle}
-          serialized (ser/serialize-for-clipboard effect)
-          result (ser/deserialize-from-clipboard serialized
-                   :schema-fn (ser/with-type-check :effect-assignment))]
-      (is (some? result))
-      (is (= effect result)))))
-
-(deftest file-operations-test
-  (let [test-file "test-serialization.edn"
-        test-data {:type :projector :id :proj-1 :host "192.168.1.100"}]
-    
-    (testing "Save and load file"
-      (is (ser/save-to-file! test-file test-data))
-      (is (= test-data (ser/load-from-file test-file))))
-    
-    (when (.exists (io/file test-file))
-      (.delete (io/file test-file)))))
 
 (defn- little-endian
   ^bytes [n size]
@@ -159,7 +89,7 @@
       (ex-data e))))
 
 (deftest strict-zip-requires-one-complete-form-test
-  (let [^File dir (jar/temp-dir! "strict-zip")
+  (let [^File dir (test-files/temp-dir! "strict-zip")
         zip! (fn [file-name entries] (str (jar/write-jar! (io/file dir file-name) entries)))
         bytes! (fn [file-name ^bytes bytes] (let [f (io/file dir file-name)] (io/copy bytes f) (str f)))]
     (try
@@ -207,4 +137,4 @@
                                           :effect-chains {}}}}
                  (read-strict path)))))
       (finally
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))

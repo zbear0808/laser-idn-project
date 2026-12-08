@@ -81,9 +81,24 @@
       (is (= {:x {:a 1} :y 0} (u/update-vals-same m #(if (= 2 (:a %)) 0 %)))))
     (testing "update-vals-same leaves anything but a map as it is"
       (is (nil? (u/update-vals-same nil (constantly 1))))
-      (is (= [1 2] (u/update-vals-same [1 2] (constantly 0)))))))
+      (is (= [1 2] (u/update-vals-same [1 2] (constantly 0)))))
+    (testing "update-same leaves what isn't a map or vector as it is (file data can be anything)"
+      (doseq [bad ["text" 5 :k #{:x}]]
+        (is (= bad (u/update-same bad :x (constantly 1))))))))
 
 (deftest ->map-test
   (let [a 1 b 2]
     (is (= {:a 1 :b 2} (u/->map a b))))
   (is (some? (:doc (meta #'u/->map)))))
+
+(deftest cell-name-test
+  (is (= "Strobe" (u/cell-name "Strobe" 7 3)))
+  (is (= "D8" (u/cell-name nil 7 3)) "no name: the grid's label")
+  (is (= "A1" (u/cell-name "" 0 0)) "an empty name too"))
+
+(deftest error-text-test
+  (is (= "disk full" (u/error-text (java.io.IOException. "disk full"))) "its message")
+  (is (= "NoSuchFileException" (u/error-text (java.nio.file.NoSuchFileException. nil)))
+      "without one, its class's simple name")
+  (is (= "ExceptionInfo" (u/error-text (ex-info "" {}))) "an empty message counts as none")
+  (is (= "BindException" (u/error-text (java.net.BindException.)))))

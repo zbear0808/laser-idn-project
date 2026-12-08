@@ -68,7 +68,7 @@
     (is (= 0.5 (width 0.2)) "0.5 at least")
     (is (= 1.0 (width 1.4)) "1.0 at most")
     (is (= 0.75 (width 3/4)))
-    (doseq [bad ["wide" ##NaN nil]]
+    (doseq [bad ["wide" ##NaN ##Inf ##-Inf nil]]
       (is (identical? s (handle s {:event/type :rig/set-split-width :split-width bad})) (pr-str bad)))))
 
 (deftest split-width-drag-is-one-undo-step-test

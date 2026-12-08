@@ -5,16 +5,13 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.rekordbox.onelibrary-fixture :as fixture]
-            [laser-show.rekordbox.read :as rekordbox-read])
+            [laser-show.rekordbox.read :as rekordbox-read]
+            [laser-show.test-support.files :as test-files])
   (:import [java.io File]
-           [java.nio.file Files StandardCopyOption]
-           [java.nio.file.attribute FileAttribute]))
+           [java.nio.file Files StandardCopyOption]))
 
 (def ^:private pdb-stick "test-resources/rekordbox/usb-pdb")
 (def ^:private demo-1 "t:/Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3")
-
-(defn- temp-dir ^File []
-  (.toFile (Files/createTempDirectory "rekordbox-read-test" (make-array FileAttribute 0))))
 
 (defn- copy-tree! [^File from ^File to]
   (doseq [^File f (file-seq from)
@@ -29,11 +26,11 @@
   (let [stick (fixture/temp-stick!)]
     (try
       (is (= #{:onelibrary} (rekordbox-read/usb-formats stick)))
-      (finally (fixture/delete-tree! stick))))
-  (let [empty-dir (temp-dir)]
+      (finally (test-files/delete-tree! stick))))
+  (let [empty-dir (test-files/temp-dir! "rekordbox-read-test")]
     (try
       (is (= #{} (rekordbox-read/usb-formats empty-dir)))
-      (finally (fixture/delete-tree! empty-dir)))))
+      (finally (test-files/delete-tree! empty-dir)))))
 
 (deftest reads-each-source-kind-test
   (testing "export.pdb only"
@@ -47,7 +44,7 @@
         (let [lib (rekordbox-read/read-source {:kind :usb :path stick})]
           (is (= #{:onelibrary} (get-in lib [:source :formats])))
           (is (seq (:tracks lib))))
-        (finally (fixture/delete-tree! stick)))))
+        (finally (test-files/delete-tree! stick)))))
   (testing "XML"
     (let [lib (rekordbox-read/read-source {:kind :xml :path "test-resources/rekordbox/collection.xml"})]
       (is (= #{:xml} (get-in lib [:source :formats])))
@@ -65,7 +62,7 @@
           (is (< (count (:tracks pdb-only)) (count (:tracks lib)))))
         (testing "OneLibrary's playlists win"
           (is (not= (:playlists pdb-only) (:playlists lib)))))
-      (finally (fixture/delete-tree! stick)))))
+      (finally (test-files/delete-tree! stick)))))
 
 (deftest one-unreadable-library-gives-warning-test
   (let [stick (fixture/temp-stick! :key "not-the-rekordbox-key")]
@@ -75,16 +72,16 @@
         (is (= #{:pdb} (get-in lib [:source :formats])))
         (is (= 1 (count (:warnings lib))))
         (is (re-find #"OneLibrary" (first (:warnings lib)))))
-      (finally (fixture/delete-tree! stick)))))
+      (finally (test-files/delete-tree! stick)))))
 
 (deftest no-library-gives-sentence-test
-  (let [dir (temp-dir)]
+  (let [dir (test-files/temp-dir! "rekordbox-read-test")]
     (try
       (let [e (try (rekordbox-read/read-source {:kind :usb :path dir}) nil
                    (catch clojure.lang.ExceptionInfo e e))]
         (is (= :not-found (:reason (ex-data e))))
         (is (re-find #"top folder" (ex-message e))))
-      (finally (fixture/delete-tree! dir)))))
+      (finally (test-files/delete-tree! dir)))))
 
 (deftest with-analysis-fills-playlist-tracks-test
   (let [lib (rekordbox-read/read-source {:kind :usb :path pdb-stick})
@@ -114,4 +111,4 @@
             (is (= (:artist xt) (:artist ot)))
             (is (= (:bpm xt) (:bpm ot)))
             (is (<= (abs (- (:duration-ms xt 0) (:duration-ms ot 0))) 1000)))))
-      (finally (fixture/delete-tree! stick)))))
+      (finally (test-files/delete-tree! stick)))))
