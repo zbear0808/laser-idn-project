@@ -7,7 +7,8 @@
             [laser-show.backend.multi-engine :as me]
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.output-config :as output-config]
-            [laser-show.output.driver :as driver])
+            [laser-show.output.driver :as driver]
+            [laser-show.output.scan-rate :as scan-rate])
   (:import [java.net URL URLClassLoader]))
 
 (defn- test-driver
@@ -287,15 +288,15 @@
 
 (deftest clamp-scan-rate-test
   (let [narrow {:capabilities {:scan-rate {:min 5000 :max 30000 :default 40000}}}]
-    (is (= [5000 30000 20000 20000] (mapv #(driver/clamp-scan-rate narrow %) [2000 40000 20000 20000.4]))
+    (is (= [5000 30000 20000 20000] (mapv #(scan-rate/clamp-to-range narrow %) [2000 40000 20000 20000.4]))
         "an edit is kept in the whole range, its minimum too, as on master: decision 32 leaves edits alone")
-    (is (= [1000 100000] (mapv #(driver/clamp-scan-rate nil %) [500 200000])) "without one, the core's range")
-    (is (= 29999 (driver/clamp-scan-rate {:capabilities {:scan-rate {:max 29999.7}}} 60000))
+    (is (= [1000 100000] (mapv #(scan-rate/clamp-to-range nil %) [500 200000])) "without one, the core's range")
+    (is (= 29999 (scan-rate/clamp-to-range {:capabilities {:scan-rate {:max 29999.7}}} 60000))
         "a fractional bound truncated, as on master, so never above it")
-    (is (= 60000 (driver/clamp-scan-rate {:capabilities {:scan-rate '(1000 30000 5)}} 60000))
+    (is (= 60000 (scan-rate/clamp-to-range {:capabilities {:scan-rate '(1000 30000 5)}} 60000))
         "a range that isn't a map (a list of odd length) counts for nothing, and doesn't throw")
-    (is (nil? (driver/clamp-scan-rate narrow "fast")))
-    (is (nil? (driver/clamp-scan-rate narrow ##NaN)))
+    (is (nil? (scan-rate/clamp-to-range narrow "fast")))
+    (is (nil? (scan-rate/clamp-to-range narrow ##NaN)))
     (is (= 30000 (driver/default-scan-rate narrow)) "its default, in its range")
     (is (= 25000 (driver/default-scan-rate nil)))
     (is (= 25000 (driver/default-scan-rate (get (driver/descriptors) :lsps))))))
