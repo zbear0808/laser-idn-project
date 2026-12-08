@@ -13,4 +13,11 @@
         laser-show.app/test-mode? "AGENTS.md: true until start! or stop!"
         laser-show.events.core/write-state! "AGENTS.md: the writer tests and the REPL use"
         laser-show.events.core/flush! "AGENTS.md: waits for queued events, in tests and the REPL"
-        laser-show.services.show-clock/start! "AGENTS.md: starts the show clock in test mode"}}
+        laser-show.services.show-clock/start! "AGENTS.md: starts the show clock in test mode"
+        laser-show.idn.hello/service-type-name "reads IDN-Stream §1.2's service-type table, kept with the constants (consolidation 12 § 10b)"
+        laser-show.profiling.jfr-profiler/start-recording! "docs/PROFILING.md: F-6 ★, a REPL tool"
+        laser-show.profiling.jfr-profiler/dump-recording! "docs/PROFILING.md: F-6 ★, a REPL tool"
+        laser-show.profiling.jfr-profiler/start-spike-detection! "docs/PROFILING.md: F-6 ★, a REPL tool"
+        laser-show.profiling.jfr-profiler/stop-spike-detection! "docs/PROFILING.md: F-6 ★, a REPL tool"
+        laser-show.profiling.jfr-profiler/spike-auto-dump! "docs/PROFILING.md: F-6 ★, a REPL tool"}
+ :keep-regex {"laser-show\\.idn\\.[a-z-]+/[A-Z][A-Z0-9_]*" "the IDN spec's constants stay, used or not (consolidation 12 § 10b)"}}

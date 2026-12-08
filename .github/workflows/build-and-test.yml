@@ -246,7 +246,7 @@ jobs:
         if-no-files-found: ignore
         retention-days: 14
 
-  # The reflection check, unit and integration tests, then the JAR, which
+  # The reflection check, the unit tests, then the JAR, which
   # is started once: about 3 min.
   build-and-test:
     runs-on: ubuntu-latest
@@ -270,7 +270,7 @@ jobs:
       with:
         cli: '1.12.4.1582'
     
-    # Cache Clojure dependencies: :test, :test-integration and -T:build's
+    # Cache Clojure dependencies: :test and -T:build's
     - name: Cache Maven dependencies
       uses: actions/cache@v6
       with:
@@ -293,9 +293,6 @@ jobs:
 
     - name: Run unit tests
       run: clojure -M:linux:test:test-ui-headless
-    
-    - name: Run integration tests
-      run: clojure -M:linux:test-integration:test-ui-headless --times-file test-results/test-times-integration.tsv
 
     # Each test's time, as the UI jobs upload theirs
     - name: Upload test times

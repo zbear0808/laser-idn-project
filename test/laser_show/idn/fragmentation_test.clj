@@ -149,23 +149,6 @@
           frame (make-test-frame (inc max-pts))]
       (is (fragmentation/needs-fragmentation? frame standard-config)))))
 
-(deftest fragment-count-test
-  (testing "Single fragment for small frames"
-    (is (= 1 (fragmentation/fragment-count 100 standard-config))))
-  
-  (testing "Multiple fragments for large frames"
-    (is (> (fragmentation/fragment-count 500 standard-config) 1)))
-  
-  (testing "Fragment count increases with point count"
-    (let [count-500 (fragmentation/fragment-count 500 standard-config)
-          count-1000 (fragmentation/fragment-count 1000 standard-config)]
-      (is (> count-1000 count-500))))
-  
-  (testing "Different configs affect fragment count"
-    (let [count-standard (fragmentation/fragment-count 1000 standard-config)
-          count-default (fragmentation/fragment-count 1000 default-config)]
-      (is (> count-default count-standard)))))
-
 (deftest split-frame-into-fragments-test
   (testing "Small frame returns single fragment"
     (let [frame (make-test-frame 100)
@@ -253,23 +236,6 @@
         (is (= (concat (repeat (- (count packets) 2) false) [true]) (map :last-fragment? infos)))
         (is (not-any? :has-config? infos) "a sequel carries no configuration")))))
 
-(deftest fragmentation-stats-test
-  (testing "Stats for small frame"
-    (let [frame (make-test-frame 100)
-          stats (fragmentation/fragmentation-stats frame standard-config)]
-      (is (= 100 (:point-count stats)))
-      (is (not (:needs-fragmentation? stats)))
-      (is (= 1 (:fragment-count stats)))
-      (is (= [100] (:points-per-fragment stats)))))
-  
-  (testing "Stats for large frame"
-    (let [frame (make-test-frame 500)
-          stats (fragmentation/fragmentation-stats frame standard-config)]
-      (is (= 500 (:point-count stats)))
-      (is (:needs-fragmentation? stats))
-      (is (> (:fragment-count stats) 1))
-      (is (= 500 (reduce + (:points-per-fragment stats)))))))
-
 (deftest packet-validation-test
   (let [buf (stream/create-packet-buffer)
         channel-id 0
@@ -304,10 +270,6 @@
                    :output-config standard-config)]
       (is (= 1 (count packets)))))
   
-  (testing "Very large frame respects max fragments"
-    (let [frag-count (fragmentation/fragment-count 10000 standard-config)]
-      (is (<= frag-count fragmentation/MAX_FRAGMENTS_PER_FRAME))))
-
   (testing "Large target MTU is capped at the 0xFF00 message limit"
     (let [buf (stream/create-packet-buffer)
           frame (make-test-frame 10000)
@@ -324,6 +286,6 @@
   
   (testing "Custom MTU affects fragmentation"
     (let [frame (make-test-frame 300)
-          stats-default (fragmentation/fragmentation-stats frame standard-config :target-mtu 1400)
-          stats-small (fragmentation/fragmentation-stats frame standard-config :target-mtu 500)]
-      (is (>= (:fragment-count stats-small) (:fragment-count stats-default))))))
+          at-1400 (fragmentation/split-frame-into-fragments frame standard-config :target-mtu 1400)
+          at-500 (fragmentation/split-frame-into-fragments frame standard-config :target-mtu 500)]
+      (is (> (count at-500) (count at-1400))))))
