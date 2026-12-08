@@ -212,8 +212,8 @@
   (dispatch! {:event/type :idn/start-multi-streaming})
   (is (wait-for-senders! 1))
   (with-redefs [se/start! (slowed-start! 100 (promise))]
-    (dispatch! {:event/type :projectors/toggle-enabled :projector-id :b})
-    (dispatch! {:event/type :projectors/toggle-enabled :projector-id :c})
+    (dispatch! {:event/type :projectors/set-enabled :projector-id :b :enabled? true})
+    (dispatch! {:event/type :projectors/set-enabled :projector-id :c :enabled? true})
     (is (wait-settled!)))
   (is (wait-for-senders! 3))
   (let [per-channel (->> (dac/frames *dac* :since-ns (dac/ms-ago 150))

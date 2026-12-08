@@ -703,8 +703,8 @@
     (is (= {:name "Balcony"}
            (:updates (seen-by-handler {:event/type :ui/update-dialog-data :dialog-id :zone-group-editor
                                        :updates {:name :fx/event} :fx/event "Balcony"}))))
-    (is (false? (:enabled? (seen-by-handler {:event/type :projectors/set-service-enabled :host "10.0.0.5"
-                                             :service-id 1 :enabled? :fx/event :fx/event false}))))
+    (is (false? (:enabled? (seen-by-handler {:event/type :projectors/set-enabled :projector-id :projector-10-0-0-5-1
+                                             :enabled? :fx/event :fx/event false}))))
     (is (= 0.4 (:brightness (seen-by-handler {:event/type :projectors/set-calibration-brightness
                                               :brightness :fx/event :fx/event 0.4}))))
     (doseq [unchanged [{:event/type :timing/set-bpm :bpm 128.0}
@@ -723,7 +723,7 @@
       (is (= "Balcony" (get-in (after {:event/type :ui/update-dialog-data :dialog-id :zone-group-editor
                                        :updates {:name :fx/event} :fx/event "Balcony"})
                                [:ui :dialogs :zone-group-editor :name])))
-      (is (false? (get-in (after {:event/type :projectors/set-service-enabled :host "10.0.0.5" :service-id 1
+      (is (false? (get-in (after {:event/type :projectors/set-enabled :projector-id :projector-10-0-0-5-1
                                   :enabled? :fx/event :fx/event false})
                           [:projectors :projector-10-0-0-5-1 :enabled?])))
       (is (= 0.4 (get-in (after {:event/type :projectors/set-calibration-brightness
