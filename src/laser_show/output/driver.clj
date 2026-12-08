@@ -225,6 +225,21 @@
       :else
       [id (merge (field-defaults (:fields driver)) driver-config)])))
 
+(defn frame-limit
+  "The most points a frame sent through driver, opened with config, may
+   have (C-12), or nil for no limit. IDN's is what fits one message with its
+   configuration (Stream §2.1), unless it fragments; any other driver's is
+   its :capabilities :max-points-per-frame when that is a positive number,
+   rounded down and at least 2 (a frame's fewest points, C-1). A value that
+   isn't one is no limit, as it was before the engine read it."
+  [driver config]
+  (if (= :idn (:id driver))
+    (when-not (:fragmentation-enabled? config)
+      (stream/max-points-per-message (:output-config config) true))
+    (when-let [n (cue-timing/finite (get-in driver [:capabilities :max-points-per-frame]))]
+      (when (pos? (double n))
+        (max 2 (long (Math/min (Math/floor (double n)) (double Integer/MAX_VALUE))))))))
+
 (defn- blank-input? [input]
   (or (nil? input) (and (string? input) (str/blank? input))))
 

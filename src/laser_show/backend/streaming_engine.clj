@@ -3,8 +3,8 @@
    driver (plans/2026-11-19-output-drivers/01@639000ae §1). Each engine runs its own
    streaming thread, which decides when a frame goes out (the show clock's
    ticks or its own deadline, keepalive, a device-paced driver's :ready?),
-   checks it (frame-rules/sanitize-frame), keeps the stats and blanks after
-   an error. The driver only decides how the frame goes out: IDN is the
+   checks it and cuts it to the driver's limit (frame-rules/sanitize-frame,
+   driver/frame-limit; C-12), keeps the stats and blanks after an error. The driver only decides how the frame goes out: IDN is the
    built-in :idn driver (idn/driver.clj).
 
    The core calls into a driver only on the engine's streaming thread (:open
@@ -129,7 +129,8 @@
        paces itself at :fps
 
    Returns an engine map that can be started with start!. Its :session holds
-   what the driver's :open returned while it runs."
+   what the driver's :open returned while it runs; :max-points is the most
+   points a frame it sends has (driver/frame-limit, nil for no limit)."
   [driver config frame-provider & {:keys [id fps scan-rate frame-signal]
                                    :or {fps DEFAULT_FPS}}]
   (let [fps (max fps MIN_FPS)]
@@ -142,6 +143,7 @@
      :frame-signal frame-signal
      :fps fps
      :frame-interval-us (stream/frame-duration-us fps)
+     :max-points (driver/frame-limit driver config)
      :scan-rate (or (stream/clamp-scan-rate scan-rate) stream/DEFAULT_SCAN_RATE)
      :running? (atom false)
      :thread (atom nil)
@@ -322,7 +324,7 @@
 
 (defn- streaming-loop
   [engine session owner]
-  (let [{:keys [frame-provider frame-signal fps running? stats driver]} engine
+  (let [{:keys [frame-provider frame-signal fps running? stats driver max-points]} engine
         [run] owner
         on-error (:on-error driver)
         device-paced? (some? (:ready? driver))
@@ -362,7 +364,7 @@
                       {frame-tick :tick at-ns :at-ns fit :fit} (meta frame)
                       _ (when frame-tick (vreset! tick frame-tick))
                       new-tick? (and frame-tick (> (long frame-tick) (long @seen)))
-                      frame (frame-rules/sanitize-frame (or frame (t/empty-frame)))
+                      frame (frame-rules/sanitize-frame (or frame (t/empty-frame)) max-points)
                       produced (System/nanoTime)
                       _ (when-not paced? (await-gap!))
                       send-start (System/nanoTime)
