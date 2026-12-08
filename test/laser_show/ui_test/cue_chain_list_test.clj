@@ -491,7 +491,7 @@
         (ui/wait-for! #(= (mapv :id [c b]) (cell-ids)))
         (ui/wait-for! #(= ["Rotation" "Intensity"] (shown-names))))
       (testing "Undo puts it back between the others, which keep their rows"
-        (events/dispatch! {:event/type :history/undo})
+        (events/dispatch! {:event/type :edit/undo})
         (ui/wait-for! #(= (mapv :id [c a b]) (cell-ids)))
         (ui/wait-for! #(= ["Rotation" "Scale" "Intensity"] (shown-names)))
         (is (every? #(identical? (rows %) ((effect-rows) %)) ["Rotation" "Intensity"])))

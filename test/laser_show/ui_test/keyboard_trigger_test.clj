@@ -21,7 +21,7 @@
            [org.testfx.api FxRobot]))
 
 (defn- at [& path] (get-in (state/get-raw-state) path))
-(defn- learning-target [] (learn-attempt/learning-target (state/get-raw-state)))
+(defn- learning-target [] (:target (learn-attempt/binding-attempt (state/get-raw-state))))
 
 (defn- start-learn!
   [target-action & {:as opts}]
@@ -35,7 +35,7 @@
   (let [edges (atom [])]
     (input-mapper/set-dispatch-fn! events/dispatch!)
     (input-mapper/start-mapper!)
-    (router/on-any! ::key-edges :keyboard #(swap! edges conj [(:id %) (:state %)]))
+    (router/register-global-handler! ::key-edges #(when (= :keyboard (:source %)) (swap! edges conj [(:id %) (:state %)])))
     (try
       (binding [*key-edges* edges] (test))
       (finally

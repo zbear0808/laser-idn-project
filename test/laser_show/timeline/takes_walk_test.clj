@@ -149,6 +149,17 @@
       (and (<= (double a) s) (< s (double b)))
       (and (< s (double b)) (> (end-of item) (double a))))))
 
+(defn- spans-minus [spans [a b]]
+  (let [a (double a) b (double b)]
+    (takes/merge-spans (mapcat (fn [[s e]]
+                                 (let [s (double s) e (double e)]
+                                   (if (or (<= e a) (>= s b))
+                                     [[s e]]
+                                     (cond-> []
+                                       (< s a) (conj [s a])
+                                       (> e b) (conj [b e])))))
+                               spans))))
+
 (defn- by-id [items] (into {} (map (juxt :id identity)) items))
 
 (defn- backed?
@@ -289,7 +300,7 @@
          (str "an item outside the span, or off the track's main lane, changed: " (:id m)))
        (for [m changed
              :when (not (contains? takes/mark-types (:type m)))
-             :let [outside (reduce takes/subtract [[(:timeline/start m) (end-of m)]] pieces)
+             :let [outside (reduce spans-minus [[(:timeline/start m) (end-of m)]] pieces)
                    [gs] (first (filter (fn [[x y]] (>= (- (double y) (double x)) model/min-clip-length)) outside))
                    m' (a-by (:id m))]
              :when gs

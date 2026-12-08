@@ -398,7 +398,7 @@
                (when (pos? wanted)
                  (problem! world (str "drain! left " wanted " projector(s) wanted"))))
              (output-runtime/open!)
-             (state/assoc-in-state! [:backend :streaming :running?] false))
+             (state/swap-state! assoc-in [:backend :streaming :running?] false))
     :pause-ticks (reset! (:paused-until world) (+ (System/nanoTime) (* (long ms) 1000000)))
     :clock (set-walk-clock! world (not @(:clock-on? world)))
     :wait nil))

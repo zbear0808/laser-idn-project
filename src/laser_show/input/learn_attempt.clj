@@ -26,14 +26,6 @@
   [target-action]
   (select-keys target-action [:type :target :role :slot]))
 
-(defn learning-target
-  "The target of the attempt waiting to bind a control (learn-target), or
-   nil."
-  [state]
-  (let [attempt (active-learn state)]
-    (when (binds? attempt)
-      (learn-target (:target-action attempt)))))
-
 (defn binding-attempt
   "The attempt waiting to bind a control, as a view shows and cancels it:
    {:target (learn-target) :learn-id :document-id}, or nil."

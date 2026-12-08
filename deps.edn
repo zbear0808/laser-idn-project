@@ -274,6 +274,15 @@
   {:replace-deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}}
    :main-opts ["-m" "clj-kondo.main"]}
 
+  ;; The var call graph and its analyses (scripts/callgraph.clj), on the
+  ;; same kondo as :kondo, off the app's classpath.
+  ;; Use: clj -M:callgraph graph|dead|why|callers|callees|ns-single
+  ;; Its test: clj -X:callgraph callgraph-test/run
+  :callgraph
+  {:replace-deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}}
+   :replace-paths ["scripts"]
+   :main-opts ["-m" "callgraph"]}
+
   ;; Reflection check (test/laser_show/reflection_check.clj): loads every
   ;; src/ namespace, headless, and fails on reflection in the output path,
   ;; on boxed math, or on a file over or under its count in

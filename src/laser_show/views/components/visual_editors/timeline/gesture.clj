@@ -206,11 +206,6 @@
 
       :else nil)))
 
-(defn cancel
-  "Abandon the gesture (Escape). Nothing is committed."
-  [_gesture]
-  nil)
-
 (defn preview
   "The cue as it would be if the gesture were released now, its loop kept
    inside it as the commit keeps it (model/loop-inside)."

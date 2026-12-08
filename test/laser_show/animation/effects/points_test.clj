@@ -117,6 +117,10 @@
 
 (defn- failing [effect-id] {:id effect-id :effect-id effect-id :enabled? true :params {}})
 
+(defn- chain-through-the-fallback [frame chain]
+  (with-redefs-fn {#'effects/compose-pairs (fn [& _] (throw (ex-info "the composed pass fails" {})))}
+    #(effects/apply-effect-chain frame chain)))
+
 (deftest decimate-through-the-one-by-one-fallback-test
   (run! effects/register-effect! failing-effects)
   (output-errors/clear!)
@@ -137,7 +141,7 @@
         (let [circle (lit-circle 3000)
               chain {:effects [(scale 0.5) (decimate) (translate 0.2)]}]
           (is (= (effects/apply-effect-chain circle chain)
-                 (#'effects/apply-effects-one-by-one circle chain {:point-count 3000 :timing-ctx nil}))))))
+                 (chain-through-the-fallback circle chain))))))
     (finally
       (output-errors/clear!)
       (swap! effects/!effect-registry #(apply dissoc % (map :id failing-effects))))))

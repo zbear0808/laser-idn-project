@@ -41,7 +41,8 @@
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.recording :as recording])
+            [laser-show.timeline.recording :as recording]
+            [laser-show.timeline.shows :as shows])
   (:import [java.util SplittableRandom]))
 
 (def ^:private seeds (walk/seeds "RECORD_FUZZ" [20261202 7 4242]))
@@ -210,7 +211,7 @@
     :select {:event/type :vibe/select :vibe a}
     :seek {:event/type :timeline/seek :beat a}
     :loop {:event/type :timeline/toggle-loop}
-    :pause {:event/type :timeline/pause}
+    :toggle-play {:event/type :timeline/toggle-play}
     :option {:event/type :recording/set-option :key (first a) :value (second a)}
     :tap {:event/type :timing/tap-tempo}
     :undo {:event/type :edit/undo}
@@ -471,6 +472,7 @@
       :tick (nth (iterate #(if (:problem %) % (w-tick %)) w) n)
       :blackout-span (reduce #(if (:problem %1) %1 (run-step %1 %2)) w [[:blackout] [:tick n] [:blackout]])
       :blackout-release (cond-> w (true? (get-in (:state w) [:vibe-runtime :blackout?])) (run-step [:blackout]))
+      :pause (cond-> w (get-in (:state w) [:playback :active-cues (shows/play-key (show-of (:state w)))]) (run-step [:toggle-play]))
       :show (update w :state assoc-in [:ui :dialogs :timeline-cue-editor :show-id] n)
       :arm (let [sid (show-of (:state w))
                  armed? (contains? (get-in (:state w) [:recording :armed sid]) n)
@@ -505,7 +507,7 @@
               w)
       (let [state (:state w)
             event (cond-> (step-event step t)
-                    (#{:seek :loop :pause} kind) (assoc :show-id (show-of state)))
+                    (#{:seek :loop :toggle-play} kind) (assoc :show-id (show-of state)))
             lock (when (= :lock kind) {:event/type :vibe/set-show-lock :locked? (not (get-in state [:ui :show-lock?]))})
             event (or lock event)
             dark-before? (and (true? (get-in state [:vibe-runtime :blackout?])) (not (true? (get-in state [:playback :playing?]))))
@@ -530,7 +532,7 @@
                   (when (= :capture kind) (capture-step-problem state s)))
             w (cond-> w
                 (and (= :capture kind) (not= (:chains state) (:chains s))) (update :captured (fnil inc 0))
-                (and (= :pause kind) sid (nil? (:stop (recording/session state)))
+                (and (= :toggle-play kind) sid (nil? (:stop (recording/session state)))
                      (= :paused (get-in s [:recording :session :stop :why])))
                 (update :paused (fnil inc 0)))]
         (assoc w :state s :problem p)))))

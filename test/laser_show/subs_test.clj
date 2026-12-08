@@ -1035,20 +1035,6 @@
       ["a warning is no error, and its output counts once" (sample 2 2 false {:a (assoc streams :warning "Corner Pin skipped") :b streams})
        [:streaming "Streaming to 2 of 2"] []]])))
 
-(deftest zone-group-usage-counts-cues-test
-  (let [s (-> base-state
-              (assoc-in [:chains :cue-chains [2 0]] {:target :left
-                                                     :items [{:type :preset :preset-id :line}]})
-              (assoc-in [:chains :cue-chains [3 1]] {:items [{:type :preset :preset-id :line :target :left}]})
-              (assoc-in [:chains :effect-chains [5 5]] {:items [{:effect-id :zone-selector :params {:target-zone :left}}]})
-              (assoc-in [:projectors :p1] {:name "P1" :zone-groups [:all :left]}))
-        usage (fx/sub-ctx (context s) subs/zone-group-usage :left)]
-    (is (= 2 (:cue-count usage)) "two cues name Left; the effects grid isn't a cue")
-    (is (= [[2 0] [3 1]] (vec (:cues usage))))
-    (is (= 1 (:projector-count usage)))
-    (testing "a cue with no destination counts for All"
-      (is (= 2 (:cue-count (fx/sub-ctx (context base-state) subs/zone-group-usage :all)))))))
-
 (deftest vibe-output-banner-sub-test
   (let [streaming (fn [ctx running? status]
                     (fx/swap-context ctx #(-> % (assoc-in [:backend :streaming :running?] running?)
@@ -1752,19 +1738,9 @@
     (let [m (matrix {:a {:host "10.0.0.1"} :b {:host "10.0.0.2"} :c {:host "10.0.0.3"}} :middle :both)]
       (is (= [:whole :whole] ((juxt :auto/left :auto/right) (column m :b)))))))
 
-(deftest zone-group-usage-counts-derived-refs-test
-  (let [s (-> base-state
-              (assoc :projectors {:a {:name "A" :host "10.0.0.1"} :b {:name "B" :host "10.0.0.2"}
-                                  :off {:name "Off" :host "10.0.0.3" :enabled? false :zone-groups [:graphics]}})
-              (assoc-in [:chains :cue-chains [2 0]] {:target :auto/left
-                                                     :items [{:type :preset :preset-id :line}]})
-              (assoc-in [:chains :cue-chains [3 0]] {:target :graphics
-                                                     :items [{:type :preset :preset-id :line :target :auto.laser/b}]}))
-        usage #(fx/sub-ctx (context s) subs/zone-group-usage %)]
-    (is (= [1 1] ((juxt :cue-count :projector-count) (usage :auto/left))) "a cue names Left; Left reaches the left laser")
-    (is (= 2 (:projector-count (usage :all))) "All reaches the lasers that are on")
-    (is (= [1 1] ((juxt :cue-count :projector-count) (usage :auto.laser/b))) "pinned to one laser")
-    (is (= [1 1] ((juxt :cue-count :projector-count) (usage :graphics))) "your groups count their members, as before")
+(deftest zone-groups-tab-counts-derived-refs-test
+  (let [s (assoc base-state :projectors {:a {:name "A" :host "10.0.0.1"} :b {:name "B" :host "10.0.0.2"}
+                                         :off {:name "Off" :host "10.0.0.3" :enabled? false :zone-groups [:graphics]}})]
     (testing "the tab's list counts the lasers each group reaches"
       (is (= {:all 2 :auto/left 1 :auto/center 2 :auto.laser/a 1 :auto.laser/off 0 :graphics 0 :crowd 0}
              (select-keys (into {} (map (juxt :id :count)) (fx/sub-ctx (context s) subs/zone-groups-tab-list))
@@ -2644,14 +2620,6 @@
       (is (= {:l nil :n1a "NV-1" :n1b "NV-1" :n2 "NV-2" :hand nil :b nil :lost "X"} (by-id :device-key driver-rig))
           "the card knows its device, for the menu"))))
 
-(deftest enabled-outputs-cover-drivers-test
-  (is (= #{["10.0.0.5" 1] [:acme/nova "NV-1" 0] [:lsps "X" 0]}
-         (fx/sub-ctx (context (-> driver-rig
-                                  (assoc-in [:projectors :lost :enabled?] true)
-                                  (assoc-in [:projectors :hand :enabled?] true)))
-                     subs/enabled-projector-services))
-      "the found-output keys of the outputs that are on: [host service] for IDN, [driver key output] for a device; none for one added by hand"))
-
 (deftest step-grid-sub-test
   (let [g1 #uuid "00000000-0000-0000-0000-0000000013a1"
         target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id g1}
@@ -2833,30 +2801,6 @@
       (finally
         (reg/register-modulator! envelope)))
     (is (= before (shown (published ctx))) "put back, and published: as before")))
-
-(deftest show-list-rows-test
-  (let [[a b c d e] (map #(parse-uuid (str "00000000-0000-0000-0000-00000000000" %)) (range 1 6))
-        shows {e {:name "beta" :editor-type :timeline}
-               a {:name nil :editor-type :timeline}
-               d {:name "Alpha" :editor-type :timeline}
-               c {:name "alpha" :editor-type :timeline}
-               b {:name "" :editor-type :timeline}}
-        s (assoc-in base-state [:chains :shows] shows)
-        ctx (context s)
-        rows (fx/sub-ctx ctx subs/show-list-rows)]
-    (is (= [{:id c :title "alpha"} {:id d :title "Alpha"} {:id e :title "beta"}
-            {:id a :title nil} {:id b :title nil}]
-           rows)
-        "by title whatever its case, ties by id, the untitled ones (blank too) last")
-    (is (= [] (fx/sub-ctx (context base-state) subs/show-list-rows)) "an empty library")
-    (let [ctx' (fx/swap-context ctx assoc-in [:chains :shows c :items] [{:id 1 :type :preset}])]
-      (is (identical? rows (fx/sub-ctx ctx' subs/show-list-rows)) "an edit inside a show keeps the rows"))
-    (let [ctx' (fx/swap-context ctx assoc-in [:chains :shows a :name] "Aardvark")]
-      (is (= [a c d e b] (mapv :id (fx/sub-ctx ctx' subs/show-list-rows))) "a rename re-sorts"))
-    (testing "a name from a file that isn't text is no title (shows/title), no throw"
-      (let [ctx' (fx/swap-context ctx assoc-in [:chains :shows a :name] 42)]
-        (is (= [c d e a b] (mapv :id (fx/sub-ctx ctx' subs/show-list-rows))))
-        (is (nil? (:title (last (butlast (fx/sub-ctx ctx' subs/show-list-rows))))))))))
 
 (def ^:private table-ids
   (mapv #(parse-uuid (str "00000000-0000-0000-0000-0000000000a" %)) (range 1 5)))

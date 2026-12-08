@@ -78,7 +78,7 @@
           (events/dispatch! {:event/type :timeline/add-preset-to-track :show-id @!show
                              :item-id preset :track-id track :start start}))
         (ui/wait-for! #(= 7 (count (:items (cue)))))
-        (events/dispatch! {:event/type :timeline/set-track-muted :show-id @!show :track-id t3 :muted? true})
+        (events/dispatch! {:event/type :timeline/apply-op :show-id @!show :op {:op :set-track-muted :track-id t3 :muted? true}})
         (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id @!show :beat 10.0})
         (events/dispatch! {:event/type :timeline/toggle-loop :show-id @!show})
         (events/dispatch! {:event/type :timeline/select-track :show-id @!show :track-id t2})

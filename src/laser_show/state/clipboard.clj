@@ -116,8 +116,9 @@
   (when (and (string? text)
              (<= (count text) max-system-text-length)
              (str/starts-with? (str/triml text) "{"))
-    (let [data (try (ser/deserialize text :silent? true)
-                    (catch StackOverflowError _ nil))]
+    (let [data (try (ser/deserialize text)
+                    (catch StackOverflowError _ nil)
+                    (catch Exception _ nil))]
       (when (and (map? data) (valid-clipboard-type? (:type data)))
         (kf/filled data)))))
 

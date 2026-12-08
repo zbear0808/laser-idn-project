@@ -67,7 +67,7 @@
                  :document-id #uuid "00000000-0000-0000-0000-0000000024d1"
                  :fresh-learn-id #uuid "00000000-0000-0000-0000-0000000024e1"}
           started-state (:state (input-handlers/handle start))]
-      (is (= target-action (learn-attempt/learning-target started-state)))
+      (is (= target-action (:target (learn-attempt/binding-attempt started-state))))
       (is (= {} (input-handlers/handle (dissoc start :document-id))) "a Start that names no show starts nothing")
       (is (= {} (input-handlers/handle (dissoc start :fresh-learn-id))) "nor one the pipeline gave no id")
 

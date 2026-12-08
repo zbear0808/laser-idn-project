@@ -313,10 +313,6 @@
                   (view-assoc show-id :selection
                               (reduce disj (view-get state show-id :selection) orphan-ids))))}))
 
-(defn- handle-set-track-muted
-  [{:keys [show-id track-id muted? state]}]
-  (op-effects state show-id {:op :set-track-muted :track-id track-id :muted? muted?}))
-
 (defn- handle-set-track-target
   [{:keys [show-id track-id target state]}]
   (op-effects state show-id {:op :set-track-target :id track-id :target target}))
@@ -657,13 +653,11 @@
    :timeline/apply-quantize-settings handle-apply-quantize-settings
 
    :timeline/play (partial unless-chasing handle-play)
-   :timeline/pause (partial unless-chasing handle-pause)
    :timeline/toggle-play (partial unless-chasing handle-toggle-play)
    :timeline/stop (partial unless-chasing handle-stop)
    :timeline/seek (partial unless-chasing handle-seek)
 
    :timeline/update-tracks handle-update-tracks
-   :timeline/set-track-muted handle-set-track-muted
    :timeline/add-track handle-add-track
    :timeline/add-folder handle-add-folder
    :timeline/set-track-target handle-set-track-target

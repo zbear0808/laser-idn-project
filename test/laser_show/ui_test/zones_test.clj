@@ -423,7 +423,7 @@
         (ui/assert-text! "#zone-map-pad-odd-even-keys" "Right-click to learn a control")
         (ui/right-click-node! robot (ui/query "#zone-map-pad-odd-even"))
         (ui/click! robot "#zone-map-pad-odd-even-learn")
-        (ui/wait-for! #(= {:type :zone-map :target :map/odd-even} (learn-attempt/learning-target (app-state))))
+        (ui/wait-for! #(= {:type :zone-map :target :map/odd-even} (:target (learn-attempt/binding-attempt (app-state)))))
         (is (has-class? "#zone-map-pad-odd-even" "zone-map-pad-learning"))
         (is (= :map/left-right (active-map)) "the menu pressed nothing")
         (router/dispatch! (note :note-on 36))

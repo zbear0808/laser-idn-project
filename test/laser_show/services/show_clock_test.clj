@@ -302,7 +302,7 @@
           get-raw-state state/get-raw-state]
       (driver/register! (:driver rec))
       (try
-        (state/assoc-in-state! [:chains :projector-effects]
+        (state/swap-state! assoc-in [:chains :projector-effects]
                                (into {} (for [id [:p1 :p2 :p3 :p4]] [id {:items projector-handlers/DEFAULT_PROJECTOR_EFFECTS}])))
         (let [engines (with-engines 3 {:idn {:safety {:limit [-0.8 -0.8 0.8 0.8]}}
                                        :others {:p4 {:driver :test/recording :driver-config {}
@@ -426,12 +426,12 @@
   (let [s (show-clock/tick! 0)]
     (is (= {:map :map/left-right :lanes [:auto/left :auto/right] :overrides {}} (select-keys (:routing s) [:map :lanes :overrides])))
     (is (= [[:p1 nil nil]] (rig/resolve-ref (:routing s) :zone/a)) "A is Left"))
-  (state/assoc-in-state! [:zone-map :active] :map/odd-even)
+  (state/swap-state! assoc-in [:zone-map :active] :map/odd-even)
   (let [s (show-clock/tick! 16666667)]
     (is (= :map/odd-even (get-in s [:routing :map])) "the next tick")
     (is (= [:auto/odd :auto/even] (get-in s [:routing :lanes]))))
   (testing "an id that is no map: Left / Right"
-    (state/assoc-in-state! [:zone-map :active] :map/gone)
+    (state/swap-state! assoc-in [:zone-map :active] :map/gone)
     (is (= :map/left-right (get-in (show-clock/tick! 33333334) [:routing :map])))))
 
 (deftest pending-map-is-effective-once-due-test
@@ -439,7 +439,7 @@
     (init! {[0 0] (cue :circle)})
     (two-lasers!)
     (trigger! 0 0)
-    (state/assoc-in-state! [:zone-map :pending] {:id :p :map :map/unison :at-beat 1.0 :bar? false})
+    (state/swap-state! assoc-in [:zone-map :pending] {:id :p :map :map/unison :at-beat 1.0 :bar? false})
     (with-redefs [events/dispatch! (fn [_])]
       (let [before (show-clock/tick! 0)
             just-before (show-clock/tick! 450000000)
@@ -455,7 +455,7 @@
   (testing "06 SQ-4: once due, the switch is reported with the status, again 250 ms on while app state still has it pending"
     (init! {[0 0] (cue :circle)})
     (trigger! 0 0)
-    (state/assoc-in-state! [:zone-map :pending] {:id :p1 :map :map/unison :at-beat 1.0 :bar? false})
+    (state/swap-state! assoc-in [:zone-map :pending] {:id :p1 :map :map/unison :at-beat 1.0 :bar? false})
     (let [sent (atom [])
           due #(filterv (comp #{:show-clock/zone-map-due} :event/type) @sent)]
       (with-redefs [events/dispatch! #(swap! sent conj %)]
@@ -480,7 +480,7 @@
   (testing "06 invariant 6: the show clock never writes [:zone-map]"
     (init! {[0 0] (cue :circle)})
     (trigger! 0 0)
-    (state/assoc-in-state! [:zone-map :pending] {:id :p :map :map/unison :at-beat 1.0 :bar? false})
+    (state/swap-state! assoc-in [:zone-map :pending] {:id :p :map :map/unison :at-beat 1.0 :bar? false})
     (let [before (:zone-map (state/get-raw-state))
           writes (atom 0)
           k ::zone-map]
@@ -581,7 +581,7 @@
   (two-lasers!)
   (trigger! 0 0)
   (let [good (:routing (show-clock/tick! 0))]
-    (state/assoc-in-state! [:projectors :p2 :exclude-from-all?] true)
+    (state/swap-state! assoc-in [:projectors :p2 :exclude-from-all?] true)
     (with-redefs [rig/routing (fn [_] (throw (ex-info "test: resolver failed" {})))]
       (let [s (show-clock/tick! 16666667)]
         (is (identical? good (:routing s)) "the last routing")
@@ -760,7 +760,7 @@
     (ticks! 2)
     (is (some? (cue-warnings)))
     (is (not (contains? (get (cue-warnings) [0 0]) :item)) "its editor is closed: no item counts")
-    (state/assoc-in-state! [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0})
+    (state/swap-state! assoc-in [:ui :dialogs :cue-chain-editor] {:open? true :col 0 :row 0})
     (ticks! 20 50000000)
     (is (= {:id :big :points 2000} (get-in (cue-warnings) [[0 0] :item])) "open: the circle's 2,000 points")
     (testing "the timeline editor's show too, played under its key"
@@ -777,7 +777,7 @@
         (is (= :big (get-in (cue-warnings) [sk :item :id])))
         (is (not (contains? (get (cue-warnings) [0 0]) :item)) "the grid cue's editor is closed")
         (testing "another show's editor: not this show's"
-          (state/assoc-in-state! [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u2})
+          (state/swap-state! assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u2})
           (ticks! 20 750000000)
           (is (some? (get (cue-warnings) sk)))
           (is (not (contains? (get (cue-warnings) sk) :item))))))))
@@ -793,10 +793,10 @@
     (with-redefs [mtc/current (constantly {:state :stopped})]
       (ticks! 2)
       (is (= :p1 (get-in (cue-warnings) [[0 0] :projector])) "both draw its 2,000 points under 20 fps; p1 has the lower index")
-      (state/assoc-in-state! [:chains :projector-effects :p1 :items] [decimate])
+      (state/swap-state! assoc-in [:chains :projector-effects :p1 :items] [decimate])
       (ticks! 20 50000000)
       (is (= :p2 (get-in (cue-warnings) [[0 0] :projector])) "p1 draws 833 of them: only p2 is too slow")
-      (state/assoc-in-state! [:chains :projector-effects :p2 :items] [decimate])
+      (state/swap-state! assoc-in [:chains :projector-effects :p2 :items] [decimate])
       (ticks! 20 400000000)
       (is (nil? (cue-warnings)) "both do: no ⚠"))))
 
@@ -813,7 +813,7 @@
     (init! {[0 0] (cue :circle)
             [1 0] (assoc (cue :square) :target :left)
             [2 0] (cue :triangle)})
-    (state/assoc-in-state! [:chains :effect-chains [0 0]]
+    (state/swap-state! assoc-in [:chains :effect-chains [0 0]]
                            {:active? true
                             :items [{:id (random-uuid) :effect-id :rotation :enabled? true
                                      :params {:angle (sine 0.0 90.0 2.0)}}]})
@@ -844,7 +844,7 @@
 (deftest render-context-carries-pulses-test
   (init! {[0 0] {:destination-zone {:zone-group-id :all}
                  :items [(preset :circle [:scale {:x-scale (punch 1.0 1.5) :y-scale 1.0}])]}})
-  (state/assoc-in-state! [:chains :effect-chains [0 0]]
+  (state/swap-state! assoc-in [:chains :effect-chains [0 0]]
                          {:active? true
                           :items [{:id (random-uuid) :effect-id :scale :enabled? true
                                    :params {:x-scale (punch 1.0 1.2) :y-scale 1.0}}]})
@@ -856,7 +856,7 @@
                                                           (swap! seen conj [(:pulses ctx) (get-in render-ctx [:global-ctx :pulses])])
                                                           (render chain ctx render-ctx))]
       (let [rest-width (width (get-in (ticks! 2) [:cues 0 :zone-frames :all]))]
-        (state/assoc-in-state! [:playback :pulses :hit] {:id 1 :held? true})
+        (state/swap-state! assoc-in [:playback :pulses :hit] {:id 1 :held? true})
         (let [s (show-clock/tick! (* 2 16666667))
               [cue-pulses global-pulses] (peek @seen)]
           (is (= (show-time/pulse-view @show-time/!runtime) (:pulses s)) "the snapshot has the tick's view")
@@ -873,7 +873,7 @@
   (testing "invariant 4: calibration runs at the first cue's timing with the input values, and no presses"
     (init! {[0 0] (cue :circle)})
     (trigger! 0 0)
-    (state/assoc-in-state! [:playback :pulses] {:hit {:id 3 :held? false} :vibe {:id 1} :cue {:id 1}})
+    (state/swap-state! assoc-in [:playback :pulses] {:hit {:id 3 :held? false} :vibe {:id 1} :cue {:id 1}})
     (with-redefs [events/dispatch! (fn [_])]
       (let [s (ticks! 2)]
         (is (= #{:hit :vibe :cue :any} (set (keys (:pulses s)))))
@@ -1069,14 +1069,14 @@
 
 (defn- cycle-cell!
   []
-  (state/assoc-in-state! [:chains :effect-chains [1 1]]
+  (state/swap-state! assoc-in [:chains :effect-chains [1 1]]
                          {:active? true :items [(assoc (zone-patterns/cycle-instance) :id :c1)]}))
 
 (deftest map-cycle-sets-the-effective-map-test
   (init! {[0 0] (cue :circle)})
   (two-lasers!)
   (cycle-cell!)
-  (state/assoc-in-state! [:zone-map :active] :map/unison)
+  (state/swap-state! assoc-in [:zone-map :active] :map/unison)
   (with-redefs [events/dispatch! (fn [_])]
     (let [map-at (fn [[s _]] (get-in s [:routing :map]))
           t0 (show-clock/tick! 0)
@@ -1090,12 +1090,12 @@
       (is (= {:cell [1 1] :map :map/odd-even :paused? false} (get-in s2 [:routing :cycle])) "the snapshot says what the cycle shows")
       (is (= [[:p1 nil nil]] (rig/resolve-ref (:routing s2) :zone/a)) "and the routing follows it: A is Odd")
       (testing "paused, the active map; the snapshot says it is paused"
-        (state/assoc-in-state! [:zone-map :cycle-paused?] true)
+        (state/swap-state! assoc-in [:zone-map :cycle-paused?] true)
         (let [s (show-clock/tick! (+ 4100000000 0))]
           (is (= :map/unison (get-in s [:routing :map])))
           (is (true? (get-in s [:routing :cycle :paused?])))))
       (testing "its cell off: no cycle in the snapshot, the routing the cached one"
-        (state/assoc-in-state! [:chains :effect-chains [1 1] :active?] false)
+        (state/swap-state! assoc-in [:chains :effect-chains [1 1] :active?] false)
         (let [a (show-clock/tick! 4200000000)
               b (show-clock/tick! 4216666667)]
           (is (nil? (get-in a [:routing :cycle])))
@@ -1129,7 +1129,7 @@
     (init! {[0 0] (alternate-cue)})
     (two-lasers!)
     (trigger! 0 0)
-    (state/assoc-in-state! [:pattern-pads :pending] {:id :p :style :off :at-beat 1.0 :bar? false})
+    (state/swap-state! assoc-in [:pattern-pads :pending] {:id :p :style :off :at-beat 1.0 :bar? false})
     (with-redefs [events/dispatch! (fn [_])]
       (let [before (show-clock/tick! 0)
             [just-before n] (ticks-to! 100000000 0.9)
@@ -1142,7 +1142,7 @@
 (deftest pattern-due-is-reported-test
   (init! {[0 0] (alternate-cue)})
   (trigger! 0 0)
-  (state/assoc-in-state! [:pattern-pads :pending] {:id :p1 :style :chase :at-beat 1.0 :bar? false})
+  (state/swap-state! assoc-in [:pattern-pads :pending] {:id :p1 :style :chase :at-beat 1.0 :bar? false})
   (let [sent (atom [])
         due #(filterv (comp #{:show-clock/pattern-due} :event/type) @sent)]
     (with-redefs [events/dispatch! #(swap! sent conj %)]
@@ -1327,7 +1327,7 @@
   (two-lasers!)
   (still-cycle! 0.0)
   (learned! {[:gamepad 0 :trigger-left] :slider-1})
-  (state/assoc-in-state! [:zone-map :active] :map/unison)
+  (state/swap-state! assoc-in [:zone-map :active] :map/unison)
   (trigger! 0 0)
   (with-redefs [mtc/current (constantly {:state :stopped})
                 events/dispatch! (fn [_])]

@@ -1,9 +1,13 @@
 (ns laser-show.events.routing-contract-test
   "Every event type src/ sends is one a handler takes (improvement review
    2026-12-03, 02 Q3 and 06 Q5): each {:event/type …} literal names a domain
-   handlers/handle-event routes, and is a branch of that domain. src/ is
-   read with tools.reader, so nothing in it is loaded or run but the
-   handler namespaces, whose routing is read from their source."
+   handlers/handle-event routes, and is a branch of that domain. And the
+   reverse (consolidation review, 10-dead-events Q4): every branch is a
+   keyword that src/ or dev/ names somewhere other than a handler's case
+   tests, the show lock's sets and the history and show-handler tables,
+   but for b-known-unsent, the types only tests send. src/ is read with
+   tools.reader, so nothing in it is loaded or run but the handler
+   namespaces, whose routing is read from their source."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
@@ -130,3 +134,43 @@
     (is (contains? (branches :timeline/apply-op) :timeline/apply-op) "the timeline's show-handlers among them")
     (is (empty? failing) (str "sent, but no branch of their domain: " (pr-str failing)))
     (is (empty? stale) (str "known exceptions that are branches now, or aren't sent: drop them from a-known-exceptions " (pr-str stale)))))
+
+(def ^:private b-known-unsent
+  #{:projectors/add-manual})
+
+(def ^:private b-label-tables
+  {"history.clj" #{'event-descriptions 'history-excluded-events}
+   "timeline.clj" #{'show-handlers}})
+
+(defn- b-keywords-sent
+  [form]
+  (cond
+    (a-type-case? form) (concat (b-keywords-sent (second form))
+                                (mapcat (fn [[_ body]] (b-keywords-sent body)) (partition 2 (drop 2 form)))
+                                (when (odd? (count (drop 2 form))) (b-keywords-sent (last form))))
+    (qualified-keyword? form) [form]
+    (coll? form) (mapcat b-keywords-sent form)
+    :else []))
+
+(defn- b-sent-keywords
+  []
+  (set (for [dir ["src" "dev"]
+             ^java.io.File file (sort-by str (file-seq (io/file dir)))
+             :when (and (.isFile file) (str/ends-with? (.getName file) ".clj")
+                        (not= "show_lock.clj" (.getName file)))
+             form (a-read-forms file)
+             :when (not (and (seq? form) (contains? #{'def 'defn 'defn-} (first form))
+                             (contains? (b-label-tables (.getName file)) (second form))))
+             k (b-keywords-sent form)]
+         k)))
+
+(deftest every-branch-is-sent-test
+  (let [handled (set (mapcat a-branches (vals (a-routes))))
+        sent (b-sent-keywords)
+        unsent (remove sent handled)]
+    (is (< 300 (count handled)) "the handlers' branches were read")
+    (is (empty? (remove b-known-unsent unsent))
+        (str "handled, but nothing in src/ or dev/ sends them (outside case tests, the show lock and the history and show-handler tables): "
+             (pr-str (sort (remove b-known-unsent unsent)))))
+    (is (empty? (filter sent b-known-unsent))
+        (str "known unsent types that are sent now: drop them from b-known-unsent " (pr-str (filter sent b-known-unsent))))))

@@ -29,30 +29,24 @@
     (is (true? (status/midi-enabled? (get-in enabled [:backend :input :midi]))))
     (is (not (contains? (get-in enabled [:backend :input :midi]) :enabled)))))
 
-(deftest osc-enable-disable-test
-  (testing "OSC starts disabled and can be enabled"
-    (let [state (initial-state)
-          enabled (run state :input/osc-enable)
-          disabled (run enabled :input/osc-disable)]
-      (is (false? (get-in state [:backend :input :osc :enabled?])))
-      (is (true? (osc/enabled? (get-in enabled [:backend :input :osc]))))
-      (is (false? (osc/enabled? (get-in disabled [:backend :input :osc]))))
-      (is (not (contains? (get-in enabled [:backend :input :osc]) :enabled))))))
+(defn- answer
+  [effects effect-key type & {:as status}]
+  (merge {:event/type type :request-id (get-in effects [effect-key :request-id])} status))
 
 (deftest osc-handler-sees-enable-test
   (let [sent (atom [])
         state (atom (initial-state))
         handler (osc/create-osc-handler #(swap! sent conj %)
-                                        #(get-in @state [:backend :input :osc]))]
+                                        #(get-in @state [:backend :input :osc]))
+        start (input-handlers/handle {:event/type :input/osc-start-server :state @state})]
+    (is (false? (get-in @state [:backend :input :osc :enabled?])) "OSC starts disabled")
     (handler {:path "/btn" :args [(float 1.0)]})
     (is (empty? @sent))
-    (swap! state run :input/osc-enable)
+    (reset! state (:state (input-handlers/handle
+                           (assoc (answer start :input/osc-start :input/osc-started :server-running? true :port 9000)
+                                  :state (:state start)))))
     (handler {:path "/btn" :args [(float 1.0)]})
     (is (= 1 (count @sent)))))
-
-(defn- answer
-  [effects effect-key type & {:as status}]
-  (merge {:event/type type :request-id (get-in effects [effect-key :request-id])} status))
 
 (deftest osc-server-is-the-one-switch-test
   (let [osc-of #(get-in % [:backend :input :osc])
@@ -197,7 +191,7 @@
       (f))))
 
 (defn- active [state] (learn-attempt/active-learn state))
-(defn- learning-target [state] (learn-attempt/learning-target state))
+(defn- learning-target [state] (:target (learn-attempt/binding-attempt state)))
 (defn- wizard [state] (:wizard (active state)))
 
 (defn- start-learn
@@ -896,7 +890,7 @@
                   (registered ended dispatch)
                   (is (nil? (router/learn-listener-id)))
                   (is (settles? #(empty? (learn/waiting)))))))))
-        (is (contains? (set (:global-handlers (router/list-handlers))) ::unrelated) "the other listeners stay"))
+        (is (contains? (:global-handlers @router/!router-state) ::unrelated) "the other listeners stay"))
       (finally
         (stop-learning!)))))
 

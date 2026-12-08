@@ -532,7 +532,7 @@
     (is (= 1 (undo-count s1)))
     (is (= "Add Tap Reaction" (history/undo-label (:history s1))))
     (is (true? (get-in s1 [:project :dirty?])))
-    (let [undone (run s1 {:event/type :history/undo})]
+    (let [undone (run s1 {:event/type :edit/undo})]
       (is (nil? (get-in undone [:chains :effect-chains [1 3]])))
       (is (= [] (get-in undone [:config :vibes :library :vibe-2 :fx]))))))
 
@@ -587,7 +587,7 @@
           (is (= 1 (undo-count s1)) "one undo step")
           (is (= "Add Tap Reaction" (history/undo-label (:history s1))))
           (is (true? (get-in s1 [:project :dirty?])))
-          (let [undone (run s1 {:event/type :history/undo})]
+          (let [undone (run s1 {:event/type :edit/undo})]
             (is (nil? (new-cell undone)) "undone: gone")
             (is (= [] (get-in undone (into [:config :vibes :library :vibe-1] slot)))))
           (testing "the show lock refuses it, as every vibe edit: only the notice changes"
@@ -679,7 +679,7 @@
       (let [full (full-grid s0)]
         (is (= (:chains full) (:chains (run full {:event/type :vibe/add-master}))))))
     (testing "undone: gone"
-      (is (nil? (get-in (run s1 {:event/type :history/undo}) [:chains :effect-chains [1 3]]))))))
+      (is (nil? (get-in (run s1 {:event/type :edit/undo}) [:chains :effect-chains [1 3]]))))))
 
 (deftest add-morph-puts-the-cell-in-the-fx-set-test
   (let [s0 (history/mark-clean (starter))
@@ -723,7 +723,7 @@
       (let [full (full-grid s0)]
         (is (= (:config full) (:config (run full {:event/type :vibe/add-morph :vibe :vibe-1 :kind :size}))))))
     (testing "undone: the cell and its place in the FX set go"
-      (let [undone (run s1 {:event/type :history/undo})]
+      (let [undone (run s1 {:event/type :edit/undo})]
         (is (nil? (get-in undone [:chains :effect-chains [1 3]])))
         (is (= [] (get-in undone [:config :vibes :library :vibe-2 :fx])))))))
 
