@@ -14,13 +14,16 @@
   "The frame rate of a show or an import that names none it can use."
   30)
 
-(defn frame-rate
-  "fps when it is one of frame-rates (as a number: 30.0 is 30), else
-   default-fps: what a frame rate read from a file or a dialog is."
+(defn frame-rate?
+  "Is fps one of frame-rates (as a number: 30.0 is 30)?"
   [fps]
-  (if (and (number? fps) (some #(== % (double fps)) frame-rates))
-    fps
-    default-fps))
+  (boolean (and (number? fps) (some #(== % (double fps)) frame-rates))))
+
+(defn frame-rate
+  "fps when it is one of frame-rates (frame-rate?), else default-fps: what a
+   frame rate read from a file or a dialog is."
+  [fps]
+  (if (frame-rate? fps) fps default-fps))
 
 (defn drop-frame? [fps] (== 29.97 (double fps)))
 

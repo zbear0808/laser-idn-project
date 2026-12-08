@@ -453,7 +453,7 @@
               :on-scroll on-scroll
               :children [{:fx/type :v-box
                           :spacing (:row-gap layout/metrics)
-                          :translate-y (- (double (:scroll-y view 0.0)))
+                          :translate-y (- (double (:scroll-y view)))
                           :pref-width (:header-w layout/metrics)
                           :children (mapv (fn [r]
                                             (if (= :take (:kind r))
