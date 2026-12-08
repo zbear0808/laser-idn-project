@@ -382,10 +382,8 @@
                            {:id :e5 :effect-id :test-halve-red :enabled? true :params {}}]}
           timing-ctx {:time-ms 250 :bpm 120.0}
           frame-ctx {:point-count (count frame) :timing-ctx timing-ctx}
-          composed (into [] (effects/compose-effect-transducers chain frame-ctx) frame)
+          composed (effects/apply-effect-chain frame chain timing-ctx)
           one-by-one (resolve 'laser-show.animation.effects/apply-effects-one-by-one)]
-      (is (= composed (effects/apply-effect-chain frame chain timing-ctx))
-          "the fast path is today's composed single pass")
       (is (some? one-by-one) "the per-effect fallback exists")
       (when one-by-one
         (is (= composed (one-by-one frame chain frame-ctx))

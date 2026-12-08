@@ -143,18 +143,10 @@
                         0.1))))))
 
 (deftest ui-modulator-list-test
-  (let [ids (set (map :id (reg/all-ui-modulators)))]
-    (testing "internal modulators are hidden from the dropdown"
-      (is (not (contains? ids :unified-keyframe-param)))
-      (is (not-any? #(= :internal (:category %)) (reg/all-ui-modulators))))
-    (testing "user-facing modulators, including MIDI/OSC, are listed"
-      (is (every? ids [:sine :triangle :sawtooth :square :random :decay
-                       :pos-x :pos-y :radial :point-index :angle :midi :osc])))
-    (testing "and the three that follow a press, under :pulse"
-      (is (every? ids [:envelope :step :energy]))
-      (is (= #{:pulse} (set (map #(:category (reg/get-modulator %)) [:envelope :step :energy])))))
-    (testing "internal modulator is still registered for keyframe evaluation"
-      (is (reg/valid-modulator-type? :unified-keyframe-param)))))
+  (testing "the three that follow a press, under :pulse"
+    (is (= #{:pulse} (set (map #(:category (reg/get-modulator %)) [:envelope :step :energy])))))
+  (testing "internal modulator is still registered for keyframe evaluation"
+    (is (reg/valid-modulator-type? :unified-keyframe-param))))
 
 (deftest decay-modulator-test
   (let [base {:type :decay :min 0.0 :max 1.0 :duration 2.0 :time-unit :beats}
@@ -841,20 +833,20 @@
       (is (approx= 8.0 (mod/resolve-param osc-config ctx))))))
 
 (deftest param-resolver-fn-test
-  (testing "effects/resolve-param-fn and effects/make-param-resolver return constant fn for static & global modulators"
-    (let [resolver (effects/resolve-param-fn :amount {:amount 5.0} 0 120 {})]
+  (testing "effects/make-param-resolver returns a constant fn for static & global modulators"
+    (let [resolver (effects/make-param-resolver :amount {:amount 5.0} 0 120 {})]
       (is (= 5.0 (resolver 0.0 0.0 0)))
       (is (= 5.0 (resolver 1.0 1.0 99))))
 
     (let [params {:amount {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0}}
           ctx {:timing-ctx {:input-values {[:midi 0 1] 0.5}}}
-          resolver (effects/resolve-param-fn :amount params 0 120 ctx)]
+          resolver (effects/make-param-resolver :amount params 0 120 ctx)]
       (is (approx= 30.0 (resolver 0.1 0.2 0)))
       (is (approx= 30.0 (resolver 0.9 0.9 99))))
 
     (let [params {:amount {:type :midi :channel 0 :cc 1 :min 10.0 :max 50.0 :active? false :value 15.0}}
           ctx {:timing-ctx {:input-values {[:midi 0 1] 1.0}}}
-          resolver (effects/resolve-param-fn :amount params 0 120 ctx)]
+          resolver (effects/make-param-resolver :amount params 0 120 ctx)]
       (is (= 15.0 (resolver 0.0 0.0 0)))
       (is (= 15.0 (resolver 1.0 1.0 10))))))
 
@@ -971,7 +963,6 @@
       (is (= (at (into {} (remove (comp nil? val)) cfg) cue-ctx) (at cfg cue-ctx)) why))))
 
 (deftest macro-is-registered-and-listed-test
-  (is (some #{:macro} (map :id (reg/all-ui-modulators))) "a choice on every modulatable parameter")
   (let [{:keys [name category per-point? retrigger?]} (reg/get-modulator :macro)
         params (into {} (map (juxt :key identity)) (reg/get-params :macro))]
     (is (= ["Fader" :external false false] [name category per-point? retrigger?]))

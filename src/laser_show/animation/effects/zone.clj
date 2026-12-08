@@ -25,16 +25,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defn evaluate-zone
-  "Get which zone group is selected from effect params.
-   
-   Parameters:
-   - params: Effect params containing :target-zone keyword
-   
-   Returns: Zone group keyword (e.g., :left, :right, :all, :center)"
-  [params]
-  (:target-zone params :all))
-
 (defn- no-point-xf
   [_time-ms _bpm _params _ctx]
   identity)
