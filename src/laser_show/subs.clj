@@ -219,8 +219,7 @@
   "Timeline editor view state for show show-id ({:selection :cursor-beat}),
    with defaults."
   [context show-id]
-  (merge editor-defaults/default-view
-         (fx/sub-val context get-in [:ui :timeline-editor show-id])))
+  (editor-defaults/view (fx/sub-val context get-in [:ui :timeline-editor show-id])))
 
 (defn timeline-prefs
   "Timeline editor preferences: {:snap {:enabled? :value} :add-panel {...} :inspector-open?

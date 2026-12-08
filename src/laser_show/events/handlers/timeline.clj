@@ -47,13 +47,13 @@
   [:timeline-tracks show-id])
 
 (defn- view-get [state show-id k]
-  (get-in state (conj (view-path show-id) k) (get editor-defaults/default-view k)))
+  (get (editor-defaults/view (get-in state (view-path show-id))) k))
 
 (defn- view-assoc [state show-id k v]
   (assoc-in state (conj (view-path show-id) k) v))
 
 (defn- prefs-get [state ks]
-  (get-in state (into [:ui :timeline-prefs] ks) (get-in editor-defaults/default-prefs ks)))
+  (get-in state (into [:ui :timeline-prefs] ks)))
 
 (defn- prefs-assoc [state ks v]
   (assoc-in state (into [:ui :timeline-prefs] ks) v))
