@@ -3,6 +3,7 @@
    what effects see of them, Restart on, and the Envelope, Step and Energy
    maths (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md@f4139d43 §7)."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.modulators]
             [laser-show.animation.pulses :as pulses]
@@ -77,7 +78,8 @@
   (testing "invariant 5: Stop, Retrigger, a tap's beat alignment and a Link shift never move a pulse's age"
     (let [tick (/ 1000.0 60)
           state (fn [requests] {:timing {:bpm 120.0}
-                                :playback {:pulses {:hit {:id 1 :held? false}} :requests requests}})
+                                :playback {:pulses {:hit {:id 1 :held? false}} :requests requests
+                                           :resync-rate cue-timing/default-resync-rate}})
           rt0 (reduce (fn [rt i] (:runtime (show-time/step rt (state {}) nil (* i tick))))
                       show-time/initial-runtime
                       (range 60))
