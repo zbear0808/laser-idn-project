@@ -19,8 +19,6 @@
            [java.nio.file Paths]
            [java.util.function Consumer]))
 
-(declare stop-spike-detection!)
-
 (def ^:private output-dir "./profiling-results/jfr")
 
 (defn- ensure-output-dir!
@@ -79,6 +77,18 @@
       (println "⚠️  No active recording. Call (start-recording!) first.")
       nil)))
 
+(defn stop-spike-detection!
+  "Stop the watch start-spike-detection! began, if one runs."
+  []
+  (when-let [^RecordingStream stream @!stream]
+    (try
+      (.close stream)
+      (catch Exception e
+        (log/debug "Error closing JFR stream" e)))
+    (reset! !stream nil)
+    (log/info "JFR spike detection stopped")
+    (println "👁️  Spike detection stopped")))
+
 (defn- print-spike [{:keys [total-time-us base-time-us effects-time-us effect-count point-count]}]
   (println (format "⚠️  SPIKE: %d µs total (base: %d µs, effects: %d µs) [effects: %d, points: %d]"
                    total-time-us base-time-us effects-time-us effect-count point-count)))
@@ -116,18 +126,6 @@
      (log/info "JFR spike detection started" {:threshold-us threshold-us})
      (println (format "👁️  Spike detection started (threshold: %d µs = %.2f ms)"
                       threshold-us (/ threshold-us 1000.0))))))
-
-(defn stop-spike-detection!
-  "Stop the watch start-spike-detection! began, if one runs."
-  []
-  (when-let [^RecordingStream stream @!stream]
-    (try
-      (.close stream)
-      (catch Exception e
-        (log/debug "Error closing JFR stream" e)))
-    (reset! !stream nil)
-    (log/info "JFR spike detection stopped")
-    (println "👁️  Spike detection stopped")))
 
 (defn spike-auto-dump!
   "Watch for frames longer than threshold-us microseconds, and save the
