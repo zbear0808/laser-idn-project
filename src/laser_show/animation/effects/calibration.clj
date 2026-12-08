@@ -44,10 +44,8 @@
 
 (defn- rgb-curves-xf
   [time-ms bpm params ctx]
-  (let [resolved (effects/resolve-params-global params time-ms bpm ctx)
-        r-points (or (:r-curve-points resolved) curves/identity-points)
-        g-points (or (:g-curve-points resolved) curves/identity-points)
-        b-points (or (:b-curve-points resolved) curves/identity-points)]
+  (let [{r-points :r-curve-points g-points :g-curve-points b-points :b-curve-points}
+        (effects/resolve-params-global params time-ms bpm ctx)]
     (if (and (curves/identity-curve? r-points) (curves/identity-curve? g-points) (curves/identity-curve? b-points))
       identity
       (let [[r-lut g-lut b-lut] (channel-luts [r-points g-points b-points])]
