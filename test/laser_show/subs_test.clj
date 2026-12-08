@@ -24,7 +24,9 @@
    [laser-show.routing.rig :as rig]
    [laser-show.routing.targets :as targets]
    [laser-show.routing.zone-maps :as zone-maps]
+   [laser-show.routing.legacy-shows-test :as legacy]
    [laser-show.routing.zone-patterns :as zone-patterns]
+   [laser-show.state.persistent :as persistent]
    [laser-show.test-support.starter :as starter]
    [laser-show.timeline.shows :as shows]
    [laser-show.vibes.engine :as engine]
@@ -3208,3 +3210,11 @@
         problem #(fx/sub-ctx ctx subs/show-timecode-problem %)]
     (is (= :no-bpm (:reason (problem c))) "a follower a file left with no tempo")
     (is (= #{:overlap} (set (map (comp :reason problem) [a b]))) "two followers a file left overlapping: one is named")))
+
+(deftest preview-grid-layout-without-key-is-domain-default-test
+  (let [files (assoc-in (legacy/show-file "starter") ["project-metadata.edn" :config :preview] {:show-labels? false})
+        opened (persistent/apply-loaded-project (legacy/rig-state) files "no-layout.zip")]
+    (is (= (get-in (domains/build-initial-state) [:config :preview :grid-layout])
+           (subs/preview-grid-layout (context opened)))
+        "a saved preview without a layout opens with the domain's")
+    (is (false? (get-in opened [:config :preview :show-labels?])) "what it saved stays")))

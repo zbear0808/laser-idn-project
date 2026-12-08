@@ -865,7 +865,7 @@
 (defn preview-grid-layout
   "Get the current grid layout [cols rows]."
   [context]
-  (get-in (fx/sub-val context :config) [:preview :grid-layout] [1 1]))
+  (get-in (fx/sub-val context :config) [:preview :grid-layout]))
 
 (defn preview-grid-cells
   "Get the grid cell configurations."
