@@ -78,14 +78,14 @@
     (is (= 0.55 (get-in dragged [:rig :split-width])))
     (is (= ["Change Split Width"] (mapv :description (get-in dragged [:history :undo-stack])))
         "a drag of the slider is one step")
-    (is (= 0.75 (get-in (:state (pipeline dragged {:event/type :history/undo})) [:rig :split-width])))))
+    (is (= 0.75 (get-in (:state (pipeline dragged {:event/type :edit/undo})) [:rig :split-width])))))
 
 (deftest reorder-is-undoable-and-saves-itself-test
   (let [clean (history/mark-clean (rig-state))
         moved (:state (pipeline clean {:event/type :rig/move-projector :projector-id :c :target :a :side :before}))
         nudged (:state (pipeline moved {:event/type :rig/nudge-projector :projector-id :c :delta 1}))
-        undone (:state (pipeline nudged {:event/type :history/undo}))
-        undone-twice (:state (pipeline undone {:event/type :history/undo}))]
+        undone (:state (pipeline nudged {:event/type :edit/undo}))
+        undone-twice (:state (pipeline undone {:event/type :edit/undo}))]
     (is (false? (get-in moved [:project :dirty?])) "not an unsaved change: the rig file saves itself (zones plan ZR)")
     (is (= [:a :c :b] (order nudged)))
     (is (= ["Move Projector" "Move Projector"] (mapv :description (get-in nudged [:history :undo-stack]))))
@@ -165,7 +165,7 @@
     (is (= ["Set Up Rig From Show"] (mapv :description (get-in s [:history :undo-stack]))) "one undo step")
     (is (false? (get-in s [:project :dirty?])) "the rig's: not an unsaved change")
     (is (some? (:rig/write effects)) "the rig file follows")
-    (let [undone (:state (pipeline s {:event/type :history/undo}))]
+    (let [undone (:state (pipeline s {:event/type :edit/undo}))]
       (is (= (:projectors asked) (:projectors undone)) "Undo takes it all back")))
   (testing "called bare, or with the question gone: nothing"
     (let [s (rig-state)]
@@ -333,8 +333,8 @@
                          (get-in st [:chains :effect-chains [2 1] :items 0 :keyframe-modulator :keyframes 0 :params])])
         effects (pipeline s {:event/type :rig/repin :from :auto.laser/gone :to :auto.laser/b})
         repinned (:state effects)
-        undone (:state (pipeline repinned {:event/type :history/undo}))
-        redone (:state (pipeline undone {:event/type :history/redo}))]
+        undone (:state (pipeline repinned {:event/type :edit/undo}))
+        redone (:state (pipeline undone {:event/type :edit/redo}))]
     (is (= [{:ref :auto.laser/gone :name "Balcony" :cues 0 :effect-cells 1}] (missing s)))
     (testing "Pin it to… B: the lane and the keyframe, in one undo step, an unsaved show edit and no rig write"
       (is (= [{:zones [:zone/f :auto.laser/b]} {:steps [[:zone/c] [:auto.laser/b] []]}] (fields repinned)))

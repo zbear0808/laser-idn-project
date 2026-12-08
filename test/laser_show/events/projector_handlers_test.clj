@@ -165,7 +165,7 @@
         (is (= (boolean (get-in tagged [:project :dirty?])) (boolean (get-in edited [:project :dirty?])))
             "the show unsaved or not as a tag edit leaves it: :fit is saved with the projector (zones ZR saves the projectors with the rig)")
         (is (nil? (:multi-engine/refresh result)) "fit is no part of an engine's fingerprint")
-        (is (nil? (fit (:state (pipeline edited {:event/type :history/undo})))))))))
+        (is (nil? (fit (:state (pipeline edited {:event/type :edit/undo})))))))))
 
 (deftest set-enabled-turns-an-output-on-or-off-test
   (let [off (assoc-in state-with-projector [:projectors test-projector-id :enabled?] false)
@@ -502,7 +502,7 @@
                                  :updates {:name "Stage R"}})
         scanned-state (pipeline renamed {:event/type :projectors/scan-complete
                                          :devices [(scanned "10.0.0.57" unit-l 1)]})
-        undone (pipeline scanned-state {:event/type :history/undo})]
+        undone (pipeline scanned-state {:event/type :edit/undo})]
     (is (= "10.0.0.57" (get-in scanned-state [:projectors :projector-10-0-0-5-1 :host])))
     (is (= 1 (count (get-in scanned-state [:history :undo-stack]))) "the scan is no undo step")
     (is (= "Laser R" (get-in undone [:projectors :projector-10-0-0-9-1 :name])) "Undo takes back the rename")
@@ -675,7 +675,7 @@
     (testing "one undo step, which puts it back in its place"
       (let [removed (:state (events/handle-event-pipeline {:event/type :projectors/remove :projector-id :p1
                                                            :state placed}))
-            undone (:state (events/handle-event-pipeline {:event/type :history/undo :state removed}))]
+            undone (:state (events/handle-event-pipeline {:event/type :edit/undo :state removed}))]
         (is (= [:p2] (get-in removed [:rig :order])))
         (is (= [:p2 :p1] (get-in undone [:rig :order])))
         (is (some? (get-in undone [:projectors :p1])))))))
@@ -1708,7 +1708,7 @@
     (is (= "Change Output Settings" (history/undo-label (:history edited))))
     (is (= (get-in edited [:projectors :b]) (get-in result [:multi-engine/refresh :projectors :b]))
         "while streaming, its engine restarts with the new config")
-    (let [undone (pipeline edited {:event/type :history/undo})]
+    (let [undone (pipeline edited {:event/type :edit/undo})]
       (is (= 7266 (get-in undone [:state :projectors :b :driver-config :port])) "Undo puts it back")
       (is (= 7266 (get-in undone [:multi-engine/refresh :projectors :b :driver-config :port]))
           "and the engine follows"))
@@ -1883,7 +1883,7 @@
             clean (history/mark-clean s)
             renamed (pipeline clean {:event/type :projectors/update-settings :projector-id nova-id :updates {:name "SL"}})
             moved (pipeline renamed {:event/type :projectors/scan-complete :devices [(zeta "0x1A2B" "10.0.0.20")] :warnings []})
-            undone (pipeline moved {:event/type :history/undo})]
+            undone (pipeline moved {:event/type :edit/undo})]
         (is (= "10.0.0.20" (get-in undone [:projectors zeta-id :driver-config :host])) "Undo leaves the move")
         (is (= {:host "10.0.0.20"} (get-in undone [:project :saved-document :projectors zeta-id :driver-config]))
             "the baseline moved with it")
