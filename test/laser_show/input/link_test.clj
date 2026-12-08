@@ -16,41 +16,6 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]))
 
-(deftest test-initial-state
-  (testing "Initial Link state structure"
-    (is (= {:carabiner-connected? false
-            :link-enabled? false
-            :sync-enabled? false
-            :link-bpm nil
-            :link-peers 0}
-           link/initial-state))))
-
-(deftest test-enable-disable-sync
-  (testing "Enabling BPM sync"
-    (let [state link/initial-state
-          enabled (link/enable-sync state)]
-      (is (true? (:sync-enabled? enabled)))))
-  
-  (testing "Disabling BPM sync"
-    (let [state (link/enable-sync link/initial-state)
-          disabled (link/disable-sync state)]
-      (is (false? (:sync-enabled? disabled))))))
-
-(deftest test-sync-enabled-query
-  (testing "Sync enabled query"
-    (is (false? (link/sync-enabled? link/initial-state)))
-    (is (true? (link/sync-enabled? (link/enable-sync link/initial-state))))))
-
-(deftest test-carabiner-connected-query
-  (testing "Carabiner connection status query"
-    (is (false? (link/carabiner-connected? link/initial-state)))
-    (is (true? (link/carabiner-connected? (assoc link/initial-state :carabiner-connected? true))))))
-
-(deftest test-link-enabled-query
-  (testing "Link enabled status query"
-    (is (false? (link/link-enabled? link/initial-state)))
-    (is (true? (link/link-enabled? (assoc link/initial-state :link-enabled? true))))))
-
 (deftest test-bpm-changed
   (testing "BPM change detection with threshold"
     (let [bpm-changed? @#'link/bpm-changed?]
@@ -67,7 +32,7 @@
 
 (def ^:private following
   {:timing {:bpm 128.0}
-   :backend {:link (assoc link/initial-state :carabiner-connected? true :link-enabled? true
+   :backend {:link (assoc (get-in (domains/build-initial-state) [:backend :link]) :carabiner-connected? true :link-enabled? true
                           :sync-enabled? true :link-bpm 128.0 :link-peers 1)}})
 
 (defn- apply-event [s e] (:state (timing/handle (assoc e :state s))))
