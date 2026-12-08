@@ -236,13 +236,13 @@
     (is (= :chase (zone-remap/effective-style follower :chase)))))
 
 (deftest item-points-follow-the-keys-test
-  (let [stage (zone-remap/run-stage {:all P :zone/a X} [{:id :p1 :params {:style :chase :zones [:zone/a :zone/b] :source :picture}}] (ctx 1.0))
+  (let [{:keys [frames step f]} (zone-remap/run-pattern {:all P :zone/a X} {:style :chase :zones [:zone/a :zone/b] :source :picture} (ctx 1.0))
         item-points [[:i1 {:all 33}] [:i2 {:zone/a 33}] [:i3 {:graphics 9}]]]
-    (is (= {:zone/a X :zone/b P} (:frames stage)))
-    (is (= {:p1 1} (:steps stage)) "each pattern's step")
+    (is (= {:zone/a X :zone/b P} frames))
+    (is (= 1 step) "the pattern's step")
     (is (= [[:i1 {:zone/b 33}] [:i2 {:zone/a 33}] [:i3 {:graphics 9}]]
-           (reduce zone-remap/rekey-item-points item-points (:fs stage))))
-    (is (nil? (zone-remap/rekey-item-points nil (first (:fs stage)))))))
+           (zone-remap/rekey-item-points item-points f)))
+    (is (nil? (zone-remap/rekey-item-points nil f)))))
 
 (def ^:private abc [:zone/a :zone/b :zone/c])
 
@@ -323,10 +323,10 @@
   (let [frames {:all P :zone/a X}]
     (doseq [g [(grid []) (dissoc (grid []) :steps) (grid nil) (grid {:type :sine :min 0.0 :max 1.0})]]
       (is (identical? frames (run frames g 2.0)) (str "steps " (pr-str (:steps g)))))
-    (let [stage (zone-remap/run-stage frames [{:id :p1 :params (grid [])}] (ctx 2.0))]
-      (is (identical? frames (:frames stage)))
-      (is (= {:p1 2} (:steps stage)) "it still has a step")
-      (is (= [] (:fs stage)) "and no key function"))
+    (let [result (zone-remap/run-pattern frames (grid []) (ctx 2.0))]
+      (is (identical? frames (:frames result)))
+      (is (= 2 (:step result)) "it still has a step")
+      (is (nil? (:f result)) "and no key function"))
     (is (= #{} (set (zone-remap/lit-set :steps (grid []) abc 0))))))
 
 (deftest steps-on-a-press-test

@@ -97,19 +97,6 @@
                            (when (< s' e') [s' e'])))
                        spans))))
 
-(defn subtract
-  "spans with [a b] taken out, in normal form."
-  [spans [a b]]
-  (let [a (double a) b (double b)]
-    (merge-spans (mapcat (fn [[s e]]
-                           (let [s (double s) e (double e)]
-                             (if (or (<= e a) (>= s b))
-                               [[s e]]
-                               (cond-> []
-                                 (< s a) (conj [s a])
-                                 (> e b) (conj [b e])))))
-                         spans))))
-
 (defn overlaps?
   "Does any of spans meet [a b) in more than a point?"
   [spans [a b]]

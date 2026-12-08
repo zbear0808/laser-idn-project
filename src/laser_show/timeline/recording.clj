@@ -102,12 +102,6 @@
   [state]
   (get-in state [:recording :session]))
 
-(defn recording?
-  "Does a session record in state: there is one, and it isn't stopping?"
-  [state]
-  (let [s (session state)]
-    (boolean (and s (nil? (:stop s))))))
-
 (defn- leaf-tracks
   [tracks]
   (filterv model/leaf-track?
