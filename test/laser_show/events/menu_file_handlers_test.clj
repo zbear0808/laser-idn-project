@@ -7,6 +7,7 @@
   (:require
    [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing use-fixtures]]
+   [laser-show.animation.keyframes :as kf]
    [laser-show.app :as app]
    [laser-show.events.core :as events]
    [laser-show.events.handlers.files :as files]
@@ -391,6 +392,16 @@
         (is (false? (get-in not-now [:ui :dialogs :rig-report :open?])))
         (is (= {} (:projectors not-now)))
         (is (true? (get-in (open not-now two-lasers) [:ui :dialogs :rig-report :open?])))))))
+
+(deftest open-fills-keyframe-settings-in-the-show-s-laser-effects-test
+  (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
+        show (assoc-in two-lasers [:chains :projector-effects :p-l]
+                       {:items [{:effect-id :translate :id 1 :params {:x 0.0} :keyframe-modulator km}]})
+        opened (:state (menu/handle {:event/type :file/project-loaded :file-path "shows/friday.zip"
+                                     :contents (zip-contents-of show) :state document-state}))]
+    (is (= (merge kf/default-config km)
+           (get-in opened [:ui :dialogs :rig-report :chains :p-l :items 0 :keyframe-modulator]))
+        "the show's laser effects, which Set up rig and Use the show's setup copy, open with every setting")))
 
 (deftest open-shows-the-report-only-with-a-warning-test
   (let [open (fn [show]

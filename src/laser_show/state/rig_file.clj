@@ -469,7 +469,9 @@
   "state with its rig paths replaced by doc's (a rig file): a path the file
    doesn't have gets its initial value, and [:rig]'s keys the file doesn't
    have get their defaults. The file's group copy goes to
-   [:rig-file :group-copy]. The show's paths are left as they are."
+   [:rig-file :group-copy]. Its projector effects' keyframe animations get
+   the settings an older build didn't save (migration/keyframes-filled). The
+   show's paths are left as they are."
   [state doc]
   (let [initial (domains/build-initial-state)]
     (-> (reduce (fn [s path]
@@ -481,4 +483,5 @@
                                        :else v))))
                 state
                 rig-paths)
-        (assoc-in [:rig-file :group-copy] (or (:zone-groups doc) {})))))
+        (assoc-in [:rig-file :group-copy] (or (:zone-groups doc) {}))
+        (update-in [:chains :projector-effects] migration/keyframes-filled))))
