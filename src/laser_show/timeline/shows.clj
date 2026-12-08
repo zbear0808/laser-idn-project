@@ -61,6 +61,9 @@
   "The name of a show or track without one."
   "Untitled")
 
+(defn- text-value [v]
+  (when (and (string? v) (not (str/blank? v))) v))
+
 (defn new-show
   "An empty show named name (\"Untitled\" when blank): a timeline with no
    clips, made as an empty grid cell's was (model/convert-to-timeline: a
@@ -68,7 +71,7 @@
    in the library."
   [{:keys [name]}]
   (assoc (model/convert-to-timeline nil {})
-         :name (if (and (string? name) (not (str/blank? name))) (str/trim name) untitled)))
+         :name (or (some-> (text-value name) str/trim) untitled)))
 
 (defn cue-at
   "The cue the playback key k plays in state, or nil."
@@ -297,8 +300,7 @@
 (defn title
   "What a notice calls show: its :name, or \"Untitled\"."
   [show]
-  (let [n (:name show)]
-    (if (and (string? n) (not (str/blank? n))) n untitled)))
+  (or (text-value (:name show)) untitled))
 
 (defn tc-range-text
   "A range ({:start :end :fps}, tc-range's) as a notice writes it, at its
@@ -321,9 +323,6 @@
         locked (locked-bpm show)]
     {:seconds (tc/beats->seconds len (or locked (usable-bpm global-bpm)))
      :approx? (and (nil? locked) (pos? len))}))
-
-(defn- text-value [v]
-  (when (and (string? v) (not (str/blank? v))) v))
 
 (defn- row [id show]
   (let [info (:show/info show)

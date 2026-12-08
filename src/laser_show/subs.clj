@@ -824,7 +824,7 @@
                   k (when (map? choice) (:show-id choice))]
               {:index index
                :number (inc index)
-               :title (or (:title track) "Untitled")
+               :title (or (:title track) shows/untitled)
                :artist (:artist track)
                :bpm (import-bpm-text (:bpm track))
                :length (import-length-text (:duration-ms track))
