@@ -137,9 +137,6 @@
 
       :else bytes)))
 
-(defn- cause-text [^Throwable t]
-  (u/error-text t))
-
 (defn- load-strict
   [zip-path filenames]
   (try
@@ -158,13 +155,13 @@
                          [entry-name (read-edn-member entry-name (entry-bytes zip e))]
                          (catch Exception t
                            (throw (ex-info (if (= entry-name (:entry (ex-data t)))
-                                             (cause-text t)
-                                             (str entry-name ": " (cause-text t)))
+                                             (u/error-text t)
+                                             (str entry-name ": " (u/error-text t)))
                                            {:entry entry-name}
                                            t)))))))
               entries)))
     (catch Exception t
-      (throw (ex-info (cause-text t)
+      (throw (ex-info (u/error-text t)
                       (merge (select-keys (ex-data t) [:entry]) {:zip-path (str zip-path)})
                       t)))))
 
