@@ -182,9 +182,10 @@
 
 (defn- handle-select-items
   [{:keys [show-id ids mode state]}]
-  (let [current (view-get state show-id :selection)
+  (let [mode (or mode :replace)
+        current (view-get state show-id :selection)
         id-set (set ids)
-        new-selection (case (or mode :replace)
+        new-selection (case mode
                         :replace id-set
                         :add (into current id-set)
                         :toggle (reduce (fn [sel id]
@@ -193,7 +194,7 @@
                                             (conj sel id)))
                                         current id-set))]
     {:state (cond-> (view-assoc state show-id :selection new-selection)
-              (= :replace (or mode :replace)) (update-in (view-path show-id) dissoc :range))}))
+              (= :replace mode) (update-in (view-path show-id) dissoc :range))}))
 
 (defn- handle-clear-selection
   [{:keys [show-id state]}]
@@ -213,7 +214,7 @@
 
 (defn- handle-set-cursor-beat
   [{:keys [show-id beat state]}]
-  (let [snapped (max 0.0 (model/snap (or beat 0.0) (snap-opts state)))]
+  (let [snapped (max 0.0 (model/snap beat (snap-opts state)))]
     {:state (view-assoc state show-id :cursor-beat snapped)}))
 
 (defn- leaf-at [cue track-id]
@@ -444,7 +445,7 @@
 
 (defn- handle-seek
   [{:keys [show-id beat state]}]
-  (let [beat (max 0.0 (double (or beat 0.0)))]
+  (let [beat (max 0.0 (double beat))]
     {:state (cond-> (view-assoc state show-id :cursor-beat beat)
               (active-timing state show-id)
               (update-in [:playback :active-cues (shows/play-key show-id)]
@@ -461,7 +462,7 @@
 
 (defn- versioned
   [state cell]
-  (let [n (get-in state [:playback :chase-sources :next] 1)]
+  (let [n (get-in state [:playback :chase-sources :next])]
     (-> state
         (assoc-in [:playback :chase-sources :cells cell] n)
         (assoc-in [:playback :chase-sources :next] (inc n)))))
