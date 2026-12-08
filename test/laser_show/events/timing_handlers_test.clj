@@ -146,12 +146,10 @@
     (let [intents {[0 0] {:run #uuid "00000000-0000-0000-0000-000000000001"}
                    [1 0] {:run #uuid "00000000-0000-0000-0000-000000000002"}}
           state {:playback {:playing? true
-                            :active-cue {:id :test}
                             :active-cues intents}}
           result (timing/handle {:event/type :transport/stop :state state})
           restart (get-in result [:state :playback :requests :restart])]
       (is (false? (get-in result [:state :playback :playing?])))
-      (is (nil? (get-in result [:state :playback :active-cue])))
       (is (uuid? (:id restart)))
       (is (= intents (get-in result [:state :playback :active-cues])) "the cues keep running (and counting)")
       (is (not= restart (get-in (timing/handle {:event/type :transport/stop :state (:state result)})

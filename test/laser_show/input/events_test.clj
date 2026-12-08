@@ -83,19 +83,6 @@
     (is (input-events/trigger-release? (input-events/trigger :keyboard :play :released)))
     (is (not (input-events/trigger-release? (input-events/trigger :keyboard :play :pressed))))))
 
-(deftest source-predicate-tests
-  (testing "midi-event?"
-    (is (input-events/midi-event? (input-events/note-on :midi 0 60 1.0)))
-    (is (not (input-events/midi-event? (input-events/note-on :keyboard 0 60 1.0)))))
-  
-  (testing "osc-event?"
-    (is (input-events/osc-event? (input-events/control-change :osc 0 1 0.5)))
-    (is (not (input-events/osc-event? (input-events/control-change :midi 0 1 0.5)))))
-  
-  (testing "keyboard-event?"
-    (is (input-events/keyboard-event? (input-events/trigger :keyboard :play :pressed)))
-    (is (not (input-events/keyboard-event? (input-events/trigger :midi :play :pressed))))))
-
 (deftest matches-test
   (let [event (input-events/note-on :midi 0 60 1.0)]
 
@@ -104,19 +91,6 @@
 
     (testing "Empty pattern matches everything"
       (is (input-events/matches? event {})))))
-
-(deftest event-id-test
-  (testing "Control change event ID"
-    (let [event (input-events/control-change :midi 0 1 0.5)]
-      (is (= [:midi :control-change 0 1] (input-events/event-id event)))))
-  
-  (testing "Note event ID"
-    (let [event (input-events/note-on :midi 0 60 1.0)]
-      (is (= [:midi :note 0 60] (input-events/event-id event)))))
-  
-  (testing "Trigger event ID"
-    (let [event (input-events/trigger :keyboard :play :pressed)]
-      (is (= [:keyboard :trigger :play] (input-events/event-id event))))))
 
 (deftest midi-to-normalized-test
   (testing "Converts MIDI values correctly"

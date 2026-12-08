@@ -105,15 +105,6 @@
   []
   (root-context->snapshot @*context))
 
-(defn get-state
-  "Deprecated: get-raw-state's snapshot, the app map as it is now, nil if
-   context not initialized. A compatibility snapshot: no subscription, no
-   cache access, no render dependency. For display, subscribe through the
-   component's supplied :fx/context before returning (laser-show.subs)."
-  {:deprecated "1.0.0"}
-  []
-  (get-raw-state))
-
 (defonce ^{:private true}
   !write-guard
   (atom nil))
@@ -201,19 +192,6 @@
           (if (compare-and-set! *context ctx next-ctx)
             [(root-context->snapshot ctx) (root-context->snapshot next-ctx)]
             (recur)))))))
-
-(defn get-in-state
-  "Deprecated: (get-in (get-raw-state) path), the value at path in one
-   snapshot; nil if context not initialized or nothing is there. A
-   compatibility snapshot: no subscription, no cache access, no render
-   dependency. For display, subscribe through the component's supplied
-   :fx/context before returning (laser-show.subs).
-   
-   Example:
-   (get-in-state [:timing :bpm]) => 120.0"
-  {:deprecated "1.0.0"}
-  [path]
-  (get-in (get-raw-state) path))
 
 (defn assoc-in-state!
   "Set a value at a path in state.
