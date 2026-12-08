@@ -7,6 +7,7 @@
    candidate value. This catches param keys an effect never reads (e.g. the
    blackout :enabled / :enabled? mismatch)."
   (:require [clojure.test :refer [deftest testing is]]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
@@ -67,7 +68,10 @@
   [effect-id params]
   (let [{:keys [apply-transducer]} (effects/get-effect effect-id)
         merged (effects/merge-with-defaults effect-id params)
-        ctx {:point-count (count test-frame) :timing-ctx nil}]
+        ctx {:point-count (count test-frame)
+             :timing-ctx (cue-timing/get-cue-timing-context
+                          {:accumulated-beats (/ (* time-ms bpm) 60000.0) :accumulated-ms time-ms :phase-offset 0.0}
+                          bpm)}]
     (into [] (apply-transducer time-ms bpm merged ctx) test-frame)))
 
 (defn- candidate-values

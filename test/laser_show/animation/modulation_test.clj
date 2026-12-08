@@ -19,21 +19,17 @@
    (< (Math/abs (- a b)) tolerance)))
 
 (defn make-test-context
-  "Create a test modulation context."
+  "A modulation context time-ms into its cue at bpm (mod/make-context)."
   [time-ms bpm]
-  {:time-ms time-ms :bpm bpm :midi-state {} :osc-state {}})
+  (mod/make-context {:time-ms time-ms :bpm bpm
+                     :accumulated-beats (/ (* (double time-ms) (double bpm)) 60000.0)
+                     :accumulated-ms (double time-ms)}))
 
 (defn make-point-context
-  "Create a test context with per-point data."
+  "make-test-context at a point."
   [time-ms bpm x y point-index point-count]
-  {:time-ms time-ms
-   :bpm bpm
-   :x x
-   :y y
-   :point-index point-index
-   :point-count point-count
-   :midi-state {}
-   :osc-state {}})
+  (assoc (make-test-context time-ms bpm)
+         :x x :y y :point-index point-index :point-count point-count))
 
 (deftest resolve-param-static-test
   (testing "Static values pass through unchanged"
@@ -137,9 +133,7 @@
       (doseq [bpm [60 120 140]]
         (is (approx= 0.5 (at bpm {:accumulated-ms 250.0
                                   :effective-beats (* 0.25 (/ bpm 60.0))}) 1e-9)
-            (str "accumulated-ms at bpm " bpm))
-        (is (approx= 0.5 (at bpm {:time-ms 250}) 1e-9)
-            (str "time-ms fallback at bpm " bpm)))
+            (str "accumulated-ms at bpm " bpm)))
       (is (= (at 60 {:accumulated-ms 400.0 :effective-beats 0.4})
              (at 120 {:accumulated-ms 400.0 :effective-beats 0.8})))))
   (testing "loop-mode :beats still follows BPM"
@@ -183,10 +177,7 @@
         (is (approx= 0.75 (at config {:accumulated-ms 500.0 :accumulated-beats 99.0}) 1e-9))
         (is (approx= 0.75 (at config {:accumulated-ms 500.0 :bpm 60.0}) 1e-9))))
     (testing "default curve from the registry (:exp) is applied when unset"
-      (is (< (at base {:accumulated-beats 1.0}) 0.5)))
-    (testing "falls back to time-ms - trigger-time without accumulators"
-      (let [config (assoc base :decay-curve :linear)]
-        (is (approx= 0.5 (at config {:time-ms 10500 :trigger-time 10000}) 1e-9))))))
+      (is (< (at base {:accumulated-beats 1.0}) 0.5)))))
 
 (deftest random-mod-range-test
   (testing "Random modulator stays within bounds"
@@ -328,13 +319,9 @@
       (is (= 0.0 (mod/resolve-param {:type :point-index :min 0.0 :max 100.0} context))))))
 
 (defn make-once-mode-context
-  "Create a test context with trigger-time for once-mode testing."
+  "make-test-context for a cue started at trigger-time."
   [time-ms bpm trigger-time]
-  {:time-ms time-ms
-   :bpm bpm
-   :trigger-time trigger-time
-   :midi-state {}
-   :osc-state {}})
+  (make-test-context (- time-ms trigger-time) bpm))
 
 (deftest sine-once-mode-test
   (testing "Sine modulator in once mode holds at max after one period"
@@ -877,7 +864,7 @@
                                   :since-release beats :recent [beats]}))
 
 (def ^:private cue-ctx
-  (cue-timing/get-cue-timing-context {:accumulated-beats 9.0 :accumulated-ms 4500.0} 120.0))
+  (cue-timing/get-cue-timing-context {:accumulated-beats 9.0 :accumulated-ms 4500.0 :phase-offset 0.0} 120.0))
 
 (defn- at [cfg ctx] (mod/resolve-param cfg (mod/make-context ctx)))
 
@@ -926,7 +913,7 @@
 
 (deftest restart-on-random-gives-a-new-value-per-press-test
   (let [cfg {:type :random :min 0.0 :max 1.0 :period 1.0 :time-unit :beats :loop-mode :once :once-periods 1.0}
-        restarted (cue-timing/get-cue-timing-context {:accumulated-beats 0.0 :accumulated-ms 0.0} 120.0)]
+        restarted (cue-timing/get-cue-timing-context {:accumulated-beats 0.0 :accumulated-ms 0.0 :phase-offset 0.0} 120.0)]
     (testing "probe v16: today every restart of a once-mode random lands on the same value"
       (is (= 1 (count (set (repeatedly 5 #(at cfg restarted)))))))
     (testing "with Restart on, a different value after each press"
