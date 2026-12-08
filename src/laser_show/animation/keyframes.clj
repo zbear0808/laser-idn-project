@@ -30,14 +30,29 @@
 
 (def default-config
   "A keyframe animation's settings when it is made, and what a saved one
-   missing any of them opens with (state.migration/keyframe-defaults): the
-   readers take them as stored."
+   missing any of them opens with (filled): the readers take them as
+   stored."
   {:driver :time
    :period 4.0
    :time-unit :beats
    :loop-mode :loop
    :edge-behavior :clamp
    :normalize? true})
+
+(defn filled
+  "x (chains, or any part of them) with every keyframe animation in it (an
+   effect's :keyframe-modulator) given each setting of default-config it
+   is missing: what a show, a rig file or a clip an older build saved opens
+   with. The same x (identical?) when none misses one."
+  [x]
+  (cond
+    (map? x) (let [x (u/update-vals-same x filled)
+                   km (:keyframe-modulator x)]
+               (if (and (map? km) (not-every? #(contains? km %) (keys default-config)))
+                 (assoc x :keyframe-modulator (merge default-config km))
+                 x))
+    (vector? x) (u/mapv-same filled x)
+    :else x))
 
 (defn spatial-driver?
   "Returns true if the driver type is spatial (requires per-point evaluation)"

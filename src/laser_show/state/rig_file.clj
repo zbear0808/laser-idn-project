@@ -9,6 +9,7 @@
    a show that doesn't define them can be told so."
   (:require [clojure.string :as str]
             [clojure.walk :as cwalk]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.animation.safety :as safety]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
@@ -470,7 +471,7 @@
    doesn't have gets its initial value, and [:rig]'s keys the file doesn't
    have get their defaults. The file's group copy goes to
    [:rig-file :group-copy]. Its projector effects' keyframe animations get
-   the settings an older build didn't save (migration/keyframes-filled). The
+   the settings an older build didn't save (keyframes/filled). The
    show's paths are left as they are."
   [state doc]
   (let [initial (domains/build-initial-state)]
@@ -484,4 +485,4 @@
                 state
                 rig-paths)
         (assoc-in [:rig-file :group-copy] (or (:zone-groups doc) {}))
-        (update-in [:chains :projector-effects] migration/keyframes-filled))))
+        (update-in [:chains :projector-effects] kf/filled))))

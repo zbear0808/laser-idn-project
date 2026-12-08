@@ -7,10 +7,10 @@
    - View menu: Show Preview, Fullscreen
    - Help menu: Documentation, About, IDN Stream Logging, Zone Routing Debug"
   (:require [clojure.tools.logging :as log]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.common.util :as u]
             [laser-show.dev-config :as dev-config]
             [laser-show.routing.zone-effects :as ze]
-            [laser-show.state.migration :as migration]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.timeline.shows :as shows]
@@ -170,7 +170,7 @@
   [state contents file-path]
   (let [loaded (persistent/apply-loaded-project state contents file-path)
         hardware (get contents (:hardware persistent/zip-filenames))
-        chains (migration/keyframes-filled (get-in contents [(:content persistent/zip-filenames) :chains :projector-effects]))
+        chains (kf/filled (get-in contents [(:content persistent/zip-filenames) :chains :projector-effects]))
         set-up? (boolean (and (not (rig-file/set-up? loaded)) (rig-file/set-up-question loaded hardware)))
         warnings? (and (not set-up?) (pos? (rig-file/warning-count (rig-file/match-report loaded hardware chains))))]
     (assoc-in loaded [:ui :dialogs :rig-report]
