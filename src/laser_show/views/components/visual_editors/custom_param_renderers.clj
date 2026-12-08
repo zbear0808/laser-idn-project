@@ -46,12 +46,10 @@
    - :fx-key - Unique key for spatial canvas"
   [{:keys [current-params param-specs event-template fx-key]}]
   {:pre [(some? event-template)]}
-  (let [x-value (get current-params :x 0.0)
-        y-value (get current-params :y 0.0)
-        x (if (number? x-value) x-value (reg/get-static-value x-value 0.0))
-        y (if (number? y-value) y-value (reg/get-static-value y-value 0.0))
-        x-spec (u/seek #(= :x (:key %)) param-specs)
+  (let [x-spec (u/seek #(= :x (:key %)) param-specs)
         y-spec (u/seek #(= :y (:key %)) param-specs)
+        x (param-controls/static-value x-spec (:x current-params))
+        y (param-controls/static-value y-spec (:y current-params))
         on-point-drag-event (assoc event-template :param-map {:center {:x :x :y :y}})]
 
     {:fx/type :v-box
@@ -195,7 +193,7 @@
   {:pre [(some? event-template) (some? reset-event)]}
   (let [angle-value (get current-params :angle 0.0)
         is-modulated? (reg/active-modulator? angle-value)
-        static-angle (reg/get-static-value angle-value 0.0)]
+        static-angle (param-controls/static-value param-spec angle-value)]
 
     {:fx/type :v-box
      :spacing 8
@@ -438,7 +436,7 @@
            enable-modulator? param-spec modulator-event-base]}]
   (let [hue-value (get current-params :hue 0.0)
         is-modulated? (reg/active-modulator? hue-value)
-        static-hue (reg/get-static-value hue-value 0.0)]
+        static-hue (param-controls/static-value param-spec hue-value)]
     {:fx/type :v-box
      :spacing 8
      :padding 8
@@ -501,7 +499,7 @@
            enable-modulator? param-spec modulator-event-base]}]
   (let [degrees-value (get current-params :degrees 0.0)
         is-modulated? (reg/active-modulator? degrees-value)
-        static-degrees (reg/get-static-value degrees-value 0.0)]
+        static-degrees (param-controls/static-value param-spec degrees-value)]
     {:fx/type :v-box
      :spacing 8
      :padding 8

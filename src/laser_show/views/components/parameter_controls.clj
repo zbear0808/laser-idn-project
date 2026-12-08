@@ -95,14 +95,32 @@
    sends mid-drag as well (params/param-number)."
   {:snap-to-ticks true :major-tick-unit 1.0 :minor-tick-count 0 :block-increment 1.0})
 
+(defn static-value
+  "The number a param's slider and field show for its stored value v: v when
+   it is a finite number, a modulator's static value when that is
+   (reg/get-static-value), else the param's :default, else 0.0."
+  [param-spec v]
+  (or (cue-timing/finite (reg/get-static-value v (:default param-spec)))
+      (:default param-spec)
+      0.0))
+
+(defn int-text
+  "An :int param's field text for the number v: its whole part, or v as a
+   number past the long range."
+  [v]
+  (let [d (double v)]
+    (if (and (<= (double Long/MIN_VALUE) d) (< d (double Long/MAX_VALUE)))
+      (str (long d))
+      (str d))))
+
 (defn param-slider
   "Slider control for numeric parameters with editable text field.
    
    Supports both :float and :int parameter types.
    Int parameters step by whole numbers (int-slider) and display as integers.
    
-   Defensively handles modulator config maps by extracting static values.
-   This can happen in edge cases where keyframes/modulation state gets out of sync.
+   A modulator map shows its static value, and a stored value that isn't a
+   finite number the param's default (static-value).
    
    The slider and the field show the value that applies after a change the
    app refused (the show lock) too: applied-value, commit-field.
@@ -110,17 +128,14 @@
    Props:
    - :param-key - Parameter key (e.g., :x-scale)
    - :param-spec - Parameter specification {:min :max :default :type :label ...}
-   - :current-value - Current parameter value (should be numeric, but handles maps defensively)
+   - :current-value - Current parameter value
    - :on-change-event - Event template with :param-key and :fx/event added for slider changes
    - :on-text-event - Event template with :param-key, :min, :max, :is-int?
      and the typed :text added for the text field (number-field)
    - :label-width - Optional label width (default 80)"
   [{:keys [param-key param-spec current-value on-change-event on-text-event label-width]}]
   (let [{:keys [min max label]} param-spec
-        value (cond
-                (number? current-value) current-value
-                (reg/modulated? current-value) (reg/get-static-value current-value (:default param-spec))
-                :else (or (:default param-spec) 0))
+        value (static-value param-spec current-value)
         is-int? (= :int (:type param-spec))
         display-label (or label (name param-key))
         label-w (or label-width 80)]
@@ -149,7 +164,7 @@
                 {:fx/type number-field
                  :id (str "param-" (name param-key) "-field")
                  :text (if is-int?
-                         (str (int value))
+                         (int-text value)
                          (format "%.2f" (double value)))
                  :pref-width 55
                  :style "-fx-font-size: 11; -fx-padding: 2 4;"
