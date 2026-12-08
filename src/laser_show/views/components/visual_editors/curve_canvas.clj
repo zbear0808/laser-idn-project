@@ -157,7 +157,7 @@
           (draw-coordinate-tooltip gc width height padding points hover-idx)))
 
       :on-press
-      (fn [mx my button points drag-info]
+      (fn [mx my button points _drag-info]
         (let [hit-idx (find-closest-point mx my points width height padding 12)]
           (cond
             (and (= button MouseButton/SECONDARY) hit-idx)
@@ -193,7 +193,7 @@
                               :y (double y))})))
 
       :on-hover
-      (fn [mx my points drag-info]
+      (fn [mx my points _drag-info]
         (let [hover-idx (find-closest-point mx my points width height padding 12)]
           {:hover-id hover-idx
            :cursor (if hover-idx "hand" "crosshair")}))})))

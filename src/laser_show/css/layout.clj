@@ -15,8 +15,8 @@
 (def layout
   "Layout and container styles for the application."
   (css/register ::layout
-    (let [{:keys [bg-primary bg-surface bg-elevated bg-subtle
-                  text-primary text-muted border-subtle border-default
+    (let [{:keys [bg-primary bg-elevated bg-subtle
+                  text-muted border-subtle border-default
                   accent-info accent-success accent-danger accent-warning]} theme/semantic-colors]
       
       {".toolbar"
