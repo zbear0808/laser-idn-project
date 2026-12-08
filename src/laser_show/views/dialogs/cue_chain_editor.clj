@@ -87,8 +87,7 @@
 
 (defn- cue-chain-item-label
   [menu-ctx item]
-  (let [preset-def (presets/presets-by-id (:preset-id item))]
-    (routing-label menu-ctx (or (:name preset-def) (:name item) "Unknown Preset") item)))
+  (routing-label menu-ctx (or (presets/item-name item) (:name item) "Unknown Preset") item))
 
 (defn- cue-chain-group-label
   [menu-ctx group]
@@ -144,7 +143,7 @@
      :children (filterv
                 some?
                 [{:fx/type preset-bank/preset-bank
-                  :cell [col row]
+                  :item-event-template {:event/type :cue-chain/add-preset :col col :row row}
                   :active-tab active-preset-tab
                   :on-tab-change {:event/type :cue-chain/set-preset-tab}}
 

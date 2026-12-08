@@ -38,6 +38,7 @@
             [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.chains :as chains]
+            [laser-show.animation.ilda :as ilda]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.safety :as safety]
             [laser-show.djlink.decks :as decks]
@@ -187,6 +188,19 @@
   (= [col row] (case action-type
                  :trigger-cue (fx/sub-ctx context selected-grid-cell)
                  :trigger-effect (fx/sub-ctx context selected-effects-cell))))
+
+(defn- ilda-files-of [cue-chains shows]
+  (->> (ilda/files-in [cue-chains shows])
+       vals
+       (sort-by (juxt (comp str :name) :sha))
+       vec))
+
+(defn show-ilda-files
+  "The ILDA files the show's cues and timelines play (ilda/files-in), by
+   name: [{:sha :name :frames} …], the preset bank's ILDA tab."
+  [context]
+  (ilda-files-of (fx/sub-val context get-in [:chains :cue-chains])
+                 (fx/sub-val context get-in [:chains :shows])))
 
 (defn cue-cell-chain
   "Cue chain stored at [col row], or {:items []} when the cell is empty.
@@ -406,7 +420,7 @@
   (if (fx/sub-ctx context playing?)
     (mapv (fn [[col row]]
             (-> (fx/sub-ctx context cue-label-data col row)
-                (select-keys [:name :first-preset-id :preset-count :timeline?])
+                (select-keys [:name :first-preset-id :first-file-name :preset-count :timeline?])
                 (assoc :col col :row row)))
           (fx/sub-ctx context cue-cells-in-grid-order))
     []))
@@ -613,7 +627,7 @@
     (let [n (:name item)]
       (cond
         (and (string? n) (not (str/blank? n))) n
-        (:preset-id item) (or (get-in presets/presets-by-id [(:preset-id item) :name]) (name (:preset-id item)))
+        (:preset-id item) (or (presets/item-name item) (name (:preset-id item)))
         :else "Group"))))
 
 (defn key-cue-warning

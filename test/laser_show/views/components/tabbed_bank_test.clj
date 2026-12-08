@@ -29,3 +29,19 @@
       (is (= (:on-action (item-button props)) (:on-action b)))
       (is (fn? (:on-drag-detected b)))
       (is (fn? (:on-drag-done b))))))
+
+(deftest bank-item-own-event-and-params-test
+  (testing "an item's :params go with its click and its drag"
+    (let [file {:sha "abc" :name "GHOST.ild" :frames 916}
+          b (item-button (assoc props :item {:id :ilda :key "abc" :name "GHOST.ild" :category :ilda :params {:file file}}
+                                :drag-kind :preset))]
+      (is (= {:file file} (get-in b [:on-action :params])))
+      (is (= :ilda (get-in b [:on-action :item-id])))
+      (is (fn? (:on-drag-detected b)))))
+  (testing "an item's own :event replaces the template, and it isn't dragged"
+    (let [ev {:event/type :ilda/import :then {:event/type :x}}
+          b (item-button (assoc props :item {:id :ilda-import :name "Import" :event ev :button-id "ilda-import"}
+                                :drag-kind :preset))]
+      (is (= ev (:on-action b)))
+      (is (= "ilda-import" (:id b)))
+      (is (nil? (:on-drag-detected b))))))

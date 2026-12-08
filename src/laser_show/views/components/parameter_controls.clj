@@ -13,6 +13,8 @@
      from, its places, a Map cycle's maps (zones plan Z5): chips and the
      Target menu's rows
    - :step-list - A step grid's steps (zones plan Z6): how many
+   - :ilda-file - The ILDA file a clip plays, as text: it is chosen when the
+     clip is imported
    
    Note: Color parameters are now handled as separate :red, :green, :blue floats
    for modulator support. Use param-color-picker (or color-picker, without its
@@ -27,7 +29,8 @@
     :current-value 1.5
     :on-change-event {:event/type :my/update-param}}
    ```"
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.animation.ilda :as ilda]
+            [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulator-registry :as reg]
@@ -528,6 +531,21 @@
                :on-action {:event/type :step-grid/open
                            :target (select-keys on-change-event [:domain :entity-key :effect-instance-id])}}]})
 
+(defn param-ilda-file
+  "An :ilda-file param's row: its label and the file the clip plays
+   (ilda/file-text, #ilda-file-label)."
+  [{:keys [param-key param-spec current-value label-width]}]
+  {:fx/type :h-box
+   :spacing 8
+   :alignment :center-left
+   :children [{:fx/type :label
+               :text (param-label param-key param-spec)
+               :pref-width label-width
+               :style-class ["label-secondary"]}
+              {:fx/type :label
+               :id "ilda-file-label"
+               :text (ilda/file-text current-value)}]})
+
 (defn param-control
   "Render appropriate control based on parameter type.
    
@@ -540,8 +558,8 @@
    Props:
    - :param-key - Parameter key
    - :param-spec - Parameter specification with :type (:float :int :bool
-     :choice, zones plan Z5's :ref :ref-list :map-list, and Z6's
-     :step-list)
+     :choice, zones plan Z5's :ref :ref-list :map-list, Z6's
+     :step-list, and :ilda-file)
    - :current-value - Current parameter value
    - :on-change-event - Event template for value changes
    - :on-text-event - Event template for text field changes (slider only)
@@ -563,6 +581,11 @@
                                 :current-value (:current-value props)
                                 :on-change-event (:on-change-event props)
                                 :label-width (:label-width props)}
+    :ilda-file {:fx/type param-ilda-file
+                :param-key (:param-key props)
+                :param-spec param-spec
+                :current-value (:current-value props)
+                :label-width (:label-width props)}
     :step-list {:fx/type param-step-list
                 :param-key (:param-key props)
                 :param-spec param-spec

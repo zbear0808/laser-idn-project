@@ -60,8 +60,8 @@
               :items-path [:chains :cue-chains [col row] :items]}})
 
 (defn- handle-cue-chain-add-preset
-  [{:keys [col row item-id state]}]
-  (let [new-preset (h/ensure-item-fields (cue-chains/create-preset-instance item-id {}))
+  [{:keys [col row item-id params state]}]
+  (let [new-preset (h/ensure-item-fields (cue-chains/create-preset-instance item-id {:params params}))
         new-preset-id (:id new-preset)]
     {:state (-> state
                 (update-in (cue-chain-path col row) conj new-preset))

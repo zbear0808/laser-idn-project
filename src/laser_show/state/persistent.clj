@@ -425,16 +425,9 @@
   (str "ilda/" sha ".ild"))
 
 (defn referenced-ilda
-  "{sha name} of every ILDA file data names: the :file ({:sha :name}) of
-   each :ilda preset anywhere in it, a project-files map, a state or a
-   show."
+  "{sha name} of every ILDA file data names (ilda/files-in)."
   [data]
-  (into {}
-        (comp (filter #(and (map? %) (= :ilda (:preset-id %))))
-              (keep (fn [item]
-                      (let [{:keys [sha] file-name :name} (get-in item [:params :file])]
-                        (when (string? sha) [sha (str file-name)])))))
-        (tree-seq coll? seq data)))
+  (update-vals (ilda/files-in data) #(str (:name %))))
 
 (defn- read-ilda-members
   [zip-path refs]

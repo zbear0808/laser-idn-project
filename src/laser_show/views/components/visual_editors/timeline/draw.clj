@@ -24,7 +24,7 @@
 
 (defn- clip-label [clip]
   (or (:name clip)
-      (:name (presets/presets-by-id (:preset-id clip)))
+      (presets/item-name clip)
       (some-> (:preset-id clip) name)
       ""))
 

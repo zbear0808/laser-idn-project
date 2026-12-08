@@ -168,3 +168,13 @@
   "Is item an :ilda preset (a clip of an ILDA file)?"
   [item]
   (and (= :preset (:type item)) (= :ilda (:preset-id item))))
+
+(defn item-name
+  "The name a preset item (a cue's, or a timeline clip) shows: an ILDA
+   clip's file name, else its preset's name; nil for a preset this build
+   doesn't have."
+  [item]
+  (let [file-name (when (= :ilda (:preset-id item)) (get-in item [:params :file :name]))]
+    (if (string? file-name)
+      file-name
+      (:name (presets-by-id (:preset-id item))))))
