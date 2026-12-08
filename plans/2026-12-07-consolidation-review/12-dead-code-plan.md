@@ -1,6 +1,6 @@
 # Dead and test-only code: what it is, and what to do with it
 
-**Status:** In progress (2026-12-08)   **Last verified against:** 998732ea
+**Status:** In progress (2026-12-08; D0 and D1 built and merged on `consolidation/integration`)   **Last verified against:** 998732ea
 **Depends on:** repo-deslop (lands first); tech-debt/07 P1, 06 P3, 03 P3, 05 P3, 08 § 1.5, 11 P2 (items they own stay there, § 4)   **Supersedes:** none   **Related findings:** this folder's 02 F5/F6, 03 F9/F13, 04 #1/#3/#16, 05 F1/F2, 08 F4/F10
 
 Paths are under `src/laser_show/` unless they start with `test/`, `dev/`, `plans/` or `.clj-kondo/`.
@@ -235,3 +235,23 @@ Reply all ★, or name the ids you'd change.
 - **F-6. JFR.** `00-overview.md` Q2 (a) keeps saving a recording the moment a spike happens, which needs `start-recording!` and `dump-recording!`, the fns 05 F1 option A deletes. (a) ★ Keep those two with the spike capture and delete the rest; (b) keep only the frame event.
 
 Reply all ★, or name the ids you'd change.
+
+## 11. As built (consolidation/integration, 2026-12-08)
+
+- **Wave 1:**
+  - `consolidation/kondo-defstate` (`c574d792`): the defstate hook returns `:defined-by`. clojure-lsp now reports 42 unused public vars, where it reported 65, with no `*-initial`.
+  - `consolidation/gamepad-switch` (`17b0b467`): the Settings Gamepad card (D-8).
+  - `consolidation/callgraph` (`20996c4b`): `scripts/callgraph.clj`, its fixture test and its CI step (D0).
+- **Wave 2 (D1):** `consolidation/del-output` (`3207d1b9`), `del-input` (`3730f869`), `del-pure-views` (`0cef50a6`), `del-state-events` (`07d92687`). Each lane's as-built is `as-built-<lane>.md`.
+- **Integration fixes:**
+  - `3ab1d334`, `dbbad0d7`, `079c261d`: the reviews (`review-integration-*.md`). Stale kondo exemptions; the idn unused-var exclusion dropped; `cell-coords?` retested; `osc/enable`, `disable` and `clear-history` lost their last callers; the never-sent allow-list drops the gamepad pair.
+  - The recording walk's `:pause` op sends `:timeline/toggle-play` only while the show is active. That is exactly the old `:timeline/pause` coverage: the 200-seed counts match master's.
+- **Gate:**
+  - CI green on `dbbad0d7` (run 48148584082).
+  - 200-seed sweeps green: UNDO, RECORD, TRANSPORT, TRIGGER, VIBE, TAKES, ZONES (zone-maps, scale), EFFECT.
+  - No contact sheet: `oscillate` was checked bit-identical over 200,012 phases per wave (`as-built-del-pure-views.md`), and no other frame code changed.
+- **Left for later:**
+  - **Found by the walk, not fixed:** with Punch on, starting a stopped show with `:timeline/toggle-play` (Space) during a recording lets a pass end about 0.002 beat past the punch-out (invariant 15). It showed at RECORD seed 127 when the walk's `:pause` op could start a show. The src path is unchanged from master; master's walk never took it. Repro: in `recording_walk_test.clj`, make `:pause` always send `:timeline/toggle-play`, then `RECORD_FUZZ_SEEDS=200`.
+  - `[:triggers :definitions]`, `subs/trigger-definitions` and `bindings/definition-action`: nothing in src writes the key, but two UI tests use it for a momentary binding (`keyboard_trigger_test.clj:266`, `settings_test.clj:101`). Deleting it means moving those tests to the trigger map.
+  - The 12 inline `(:target (learn-attempt/binding-attempt …))` reads in tests (review-integration-quality #4): kept, since one helper would save about 3 lines.
+  - D2 (tech-debt/07 P1, 06 P3, 08 § 1.5, 05 P3) and D3's colour wrappers (overview Q1) are unchanged. F-1 … F-6 are open.

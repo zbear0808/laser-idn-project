@@ -41,7 +41,8 @@
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.recording :as recording])
+            [laser-show.timeline.recording :as recording]
+            [laser-show.timeline.shows :as shows])
   (:import [java.util SplittableRandom]))
 
 (def ^:private seeds (walk/seeds "RECORD_FUZZ" [20261202 7 4242]))
@@ -193,7 +194,7 @@
       (< r 87) [:new]
       (< r 89) [:show (if (zero? (.nextInt rnd 2)) s1 s2)]
       (< r 92) [:capture]
-      (< r 93) [:toggle-play]
+      (< r 93) [:pause]
       (< r 94) [:open]
       (< r 96) [:blackout-release]
       :else [:tick (inc (.nextInt rnd 5))])))
@@ -471,6 +472,7 @@
       :tick (nth (iterate #(if (:problem %) % (w-tick %)) w) n)
       :blackout-span (reduce #(if (:problem %1) %1 (run-step %1 %2)) w [[:blackout] [:tick n] [:blackout]])
       :blackout-release (cond-> w (true? (get-in (:state w) [:vibe-runtime :blackout?])) (run-step [:blackout]))
+      :pause (cond-> w (get-in (:state w) [:playback :active-cues (shows/play-key (show-of (:state w)))]) (run-step [:toggle-play]))
       :show (update w :state assoc-in [:ui :dialogs :timeline-cue-editor :show-id] n)
       :arm (let [sid (show-of (:state w))
                  armed? (contains? (get-in (:state w) [:recording :armed sid]) n)
