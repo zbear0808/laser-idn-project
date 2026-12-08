@@ -9,7 +9,24 @@ Branch `consolidation/callgraph`, base `950c4b1b`. Not merged.
 - `c41c399e` ci: lint and comment-check scripts/ and the callgraph fixture
 - `89e82c5e` docs: point AGENTS.md, deslop and architecture-review at the call graph
 - `2845c056` refactor: deslop consolidation/callgraph
+- `58e1f0b6` feat(scripts): callgraph why searches from -main first
+- `c3b95a82` ci: run the callgraph script's test in the lint job
+- `73651aca` docs(skills): integrate lints scripts as CI does
 - this note
+
+## Round 2 (the owner's answers, 2026-12-08)
+
+- **`why` searches from `-main` first.** The graph's `:roots` has a new `:main` class: the config's `:roots`, which today is just `-main`. `why` searches `:main`, then `:app` (keep vars, the API, root macros), then `:dev`, then `:test`. It prints the class it used: `main root laser-show.app/-main -> …`.
+  - In the fixture, `lib/kept` now calls `helper` and a new `kept-helper`.
+  - Red first: `helper` came back as `[:app [kept helper]]`, which gave 2 failures.
+  - Green after. `kept-helper` is `[:app [kept kept-helper]]`.
+  - `dead` on the repo is the same as before (271 rows).
+- **CI:** the lint job has a new step, `clojure -X:callgraph callgraph-test/run`.
+- **`integrate` skill:** step 2 now lints `src test scripts`.
+- **Checks:**
+  - `clj -X:callgraph callgraph-test/run`: 11 tests, 34 assertions, green.
+  - kondo on `src test scripts`: 0 errors, 0 warnings.
+  - docs-test and comments-test: green.
 
 ## What it is
 
@@ -67,15 +84,11 @@ Totals: none 68 direct / 25 transitive, test-only 105 / 28, dev-only 13 / 32.
 
 - AGENTS.md: besides the one new line, I added `scripts` to the lint line marked "as CI runs it", to keep it true. I made the same change to deslop's step 1.
 - `test-resources/callgraph-fixture` is in comments-test's roots too, because its files are Clojure code.
-- The script's own test isn't run by CI (see the requests below).
 
 ## Requests for other lanes / the integrator
 
-- `.agents/skills/integrate/SKILL.md:23`: `clj -M:kondo --lint src test scripts --parallel --fail-level warning`.
-- If wanted, a CI step: `clojure -X:callgraph callgraph-test/run`, about 5 s, in the lint job.
 - The plan's D0 line "Fix clojure-lsp's defstate exemption" belongs to kondo-defstate (`.clj-kondo/config.edn`).
 
 ## Left
 
 - The keyword pass for unsent events (plan § 6) is not built.
-- `why` takes the shortest path from any app root, so it can start at a keep var (`start-test!`) rather than `-main`.
