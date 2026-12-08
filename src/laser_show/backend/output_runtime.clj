@@ -35,9 +35,9 @@
            [java.util.concurrent ExecutorService Executors ScheduledExecutorService
             TimeUnit]))
 
-(def ^:const STATUS_INTERVAL_MS 250)
+(def STATUS_INTERVAL_MS 250)
 
-(def ^:const STUCK_MS
+(def STUCK_MS
   "A running engine whose driver's :open has taken this long, or whose
    streaming thread hasn't tried a frame for this long, is \"not
    responding\": its driver is stuck in a call
@@ -345,7 +345,7 @@
   (when (= :idle (:state @!runtime))
     (let [ticker (Executors/newSingleThreadScheduledExecutor (worker/daemon-factory "output-status"))]
       (.scheduleWithFixedDelay ticker ^Runnable publish-status!
-                               STATUS_INTERVAL_MS STATUS_INTERVAL_MS TimeUnit/MILLISECONDS)
+                               (long STATUS_INTERVAL_MS) (long STATUS_INTERVAL_MS) TimeUnit/MILLISECONDS)
       (swap! !runtime assoc
              :state :open
              :executor (Executors/newSingleThreadExecutor (worker/daemon-factory "output-lifecycle"))
