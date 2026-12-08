@@ -22,7 +22,6 @@
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.helpers :as h]
             [laser-show.input.learn-attempt :as learn-attempt]
-            [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.status :as status]
             [laser-show.input.events :as input-events]
@@ -30,9 +29,6 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.library :as library]))
-
-(defn- get-midi-state [state]
-  (get-in state (status/midi-path)))
 
 (defn- get-osc-state [state]
   (get-in state (status/osc-path)))
@@ -59,11 +55,11 @@
 
 (defn- handle-midi-enable
   [{:keys [state]}]
-  {:state (update-in state (status/midi-path) midi/enable)})
+  {:state (assoc-in state (status/midi-path :enabled?) true)})
 
 (defn- handle-midi-disable
   [{:keys [state]}]
-  {:state (update-in state (status/midi-path) midi/disable)
+  {:state (assoc-in state (status/midi-path :enabled?) false)
    :dispatch {:event/type :trigger/retire :source :midi}})
 
 (defn- handle-midi-refresh-devices
@@ -124,9 +120,7 @@
 
 (defn- handle-midi-set-channel-filter
   [{:keys [state channels]}]
-  (let [midi-state (get-midi-state state)
-        updated-midi (midi/set-channel-filter midi-state channels)]
-    {:state (assoc-in state (status/midi-path) updated-midi)}))
+  {:state (assoc-in state (status/midi-path :channel-filter) (some-> channels set))})
 
 (defn- handle-osc-start-server
   [{:keys [state]}]
@@ -174,15 +168,11 @@
 
 (defn- handle-osc-remove-address-mapping
   [{:keys [state address]}]
-  (let [osc-state (get-osc-state state)
-        updated-osc (osc/remove-address-mapping osc-state address)]
-    {:state (assoc-in state (status/osc-path) updated-osc)}))
+  {:state (update-in state (status/osc-path :address-mappings) dissoc address)})
 
 (defn- handle-osc-load-default-mappings
   [{:keys [state]}]
-  (let [osc-state (get-osc-state state)
-        updated-osc (osc/load-default-mappings osc-state)]
-    {:state (assoc-in state (status/osc-path) updated-osc)}))
+  {:state (assoc-in state (status/osc-path :address-mappings) osc/default-mappings)})
 
 (defn- set-device-enabled
   [{:keys [state]} device enabled?]

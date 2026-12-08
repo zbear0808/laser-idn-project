@@ -6,8 +6,8 @@
    and closes the server (open-server!, close-server!):
    laser-show.input.devices, which owns it, calls those on its worker
    thread. App state ([:backend :input :osc]) holds plain data only (the
-   switch, the port, the address mappings, whether the server listens);
-   the pure functions below take that map and return it changed."
+   switch, the port, the address mappings, whether the server listens),
+   which the input handlers (events/handlers/input.clj) change."
   (:require [clojure.tools.logging :as log]
             [overtone.osc :as o]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -169,35 +169,3 @@
         (throw e)))
     (log/info "OSC server started on port" port)
     server))
-
-(defn server-running?
-  [osc-state]
-  (:server-running? osc-state false))
-
-(defn remove-address-mapping
-  "Removes the mapping for a specific OSC address.
-   Returns updated state."
-  [osc-state address]
-  (update osc-state :address-mappings dissoc address))
-
-(defn set-mappings
-  "Sets all address mappings at once.
-   Returns updated state."
-  [osc-state mappings]
-  (assoc osc-state :address-mappings mappings))
-
-(defn load-default-mappings
-  "Loads the default address mappings.
-   Returns updated state."
-  [osc-state]
-  (set-mappings osc-state default-mappings))
-
-(def initial-state
-  "Default OSC state structure: plain data (the server is the device
-   worker's, input.devices). Settings' identify of an input is a learn
-   attempt (handlers/input.clj), not OSC state."
-  {:enabled? false
-   :server-running? false
-   :port 9000
-   :requests {}
-   :address-mappings {}})
