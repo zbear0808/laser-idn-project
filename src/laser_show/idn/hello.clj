@@ -2,12 +2,13 @@
   "IDN-Hello Protocol Implementation for Clojure
    Based on ILDA Digital Network Hello Protocol Specification (Draft 2022-03-27)"
   (:require [clojure.string :as str]
-            [clojure.tools.logging :as log])
+            [clojure.tools.logging :as log]
+            [laser-show.idn.stream :as stream])
   (:import [java.net DatagramSocket DatagramPacket InetAddress]
            [java.nio ByteBuffer ByteOrder]
            [java.nio.charset StandardCharsets]))
 
-(def ^:const IDN_HELLO_PORT 7255)
+(def ^:const IDN_HELLO_PORT stream/IDN_PORT)
 (def ^:const LINK_TIMEOUT_MS 1000)
 
 (def ^:const CMD_PING_REQUEST 0x08)

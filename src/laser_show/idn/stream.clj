@@ -12,6 +12,10 @@
             [laser-show.idn.output-config :as output-config])
   (:import [java.nio ByteBuffer ByteOrder]))
 
+(def ^:const IDN_PORT
+  "The UDP port IDN-Hello and IDN-Stream use."
+  7255)
+
 (def ^:const CONTENT_ID_CHANNEL_MSG_BASE
   "Content identifier base for channel messages (0x8000-0xFFFF)"
   0x8000)

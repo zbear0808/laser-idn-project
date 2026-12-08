@@ -33,6 +33,7 @@
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.safety :as safety]
             [laser-show.common.util :as u]
+            [laser-show.idn.stream :as stream]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps]))
@@ -794,7 +795,7 @@
                     (if-let [id (free (get by-sid sid))]
                       (cond-> (update acc :claimed conj id)
                         (not= address (get-in projectors [id :host]))
-                        (-> (assoc-in [:moves id] {:host address :port (or (:port d) 7255)})
+                        (-> (assoc-in [:moves id] {:host address :port (or (:port d) stream/IDN_PORT)})
                             (update :moved conj id)))
                       (if-let [id (or (free (get by-sid [:host address n])) hand-added)]
                         (-> acc

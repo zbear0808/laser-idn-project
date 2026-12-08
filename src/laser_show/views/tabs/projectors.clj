@@ -83,7 +83,7 @@
     :grid-pane/row (+ 2 row)
     :grid-pane/column 1
     :id "projector-port-field"
-    :text (str (or port 7255))
+    :text (str (or port stream/IDN_PORT))
     :pref-width 60
     :on-commit (fn [typed]
                  (when-let [new-port (commit-field/parse-port typed)]
