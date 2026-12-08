@@ -276,7 +276,7 @@
         px-per-s (* (double (:zoom view)) (/ bpm 60.0))
         major (or (u/seek #(>= (* px-per-s %) 70.0) time-steps) (peek time-steps))
         minor (cond
-                (>= px-per-s 400.0) (/ 1.0 (double (or fps 30)))
+                (>= px-per-s 400.0) (/ 1.0 (double fps))
                 (>= (* px-per-s major) 280.0) (/ major 10.0)
                 :else (/ major 5.0))
         [b0 b1] (visible-beat-range view)

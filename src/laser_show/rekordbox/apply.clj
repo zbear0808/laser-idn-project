@@ -190,7 +190,7 @@
   [shows rows {:keys [new-key-fn timecode]}]
   (let [{:keys [shows created counts rows]} (apply-rows shows rows new-key-fn)
         tc-result (sync-result rows shows timecode)
-        fps (or (some #(when (== % (double (:fps timecode 0))) (:fps timecode)) tc/frame-rates) 30)
+        fps (tc/frame-rate (:fps timecode))
         shows (reduce #(update %1 %2 model/apply-op {:op :set-chase :source :djlink})
                       shows (:followers tc-result))]
     {:shows (write-timecode shows (:assignments tc-result) fps)

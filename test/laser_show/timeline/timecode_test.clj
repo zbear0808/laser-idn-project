@@ -63,3 +63,10 @@
   (is (nil? (tc/parse-tc "nope" 25)))
   (is (= "01:05" (tc/format-clock 65.9)))
   (is (= "1:00:05" (tc/format-clock 3605.0))))
+
+(deftest cue-fps-bad-value-test
+  (doseq [[stored read] [[25 25] [nil 30] [0 30] [##NaN 30] ["25" 30] [29.97 29.97] [24.0 24.0]]]
+    (is (= read (tc/cue-fps (cond-> {} (some? stored) (assoc :timeline/tc-fps stored)))) (pr-str stored)))
+  (testing "what it gives formats a time without throwing"
+    (doseq [bad [0 ##NaN "25" -1]]
+      (is (string? (tc/format-tc (tc/seconds->tc 3600.5 (tc/cue-fps {:timeline/tc-fps bad}))))))))
