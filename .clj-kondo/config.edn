@@ -103,7 +103,8 @@
     laser-show.views.tabs.zones zones-tab}}
   ;; The IDN spec's constants stay, used or not (consolidation 12 § 10b).
   :clojure-lsp/unused-public-var {:exclude-when-defined-by #{laser-show.state.core/defstate}
-                                  :exclude-regex #{"laser-show\\.idn\\.[a-z-]+/[A-Z][A-Z0-9_]*"}}
+                                  :exclude-regex #{"laser-show\\.idn\\.[a-z-]+/[A-Z][A-Z0-9_]*"}
+                                  :exclude #{laser-show.idn.hello/service-type-name}}
   ;; Only the event pipeline writes app state (docs/CLJFX_STATE_MANAGEMENT.md),
   ;; and nothing waits on the FX thread. Exemptions are in :config-in-ns below.
   :discouraged-var
