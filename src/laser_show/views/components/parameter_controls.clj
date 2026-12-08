@@ -13,6 +13,8 @@
      from, its places, a Map cycle's maps (zones plan Z5): chips and the
      Target menu's rows
    - :step-list - A step grid's steps (zones plan Z6): how many
+   - :ilda-file - The ILDA file a clip plays, as text: it is chosen when the
+     clip is imported
    
    Note: Color parameters are now handled as separate :red, :green, :blue floats
    for modulator support. Use param-color-picker (or color-picker, without its
@@ -30,6 +32,7 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.ilda :as ilda]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
@@ -75,16 +78,18 @@
   "What a parameter's slider stands for, as its press's :source-id
    (gesture/slider): kind and key, and what its event template names: the
    chain (:domain :entity-key, or a cue's :col :row), the effect by its
-   instance (:effect-instance-id, with :owner-id) or a cue item by its
-   :item-id (the preset editor's), or by its place (:effect-path) for a
+   instance (:effect-instance-id, with :owner-id), a cue item by its
+   :item-id (the preset editor's) or a show's clip by its :show-id and
+   :clip-id (the clip inspector's), or by its place (:effect-path) for a
    template that names neither, the keyframe it edits (:keyframe-idx) and,
    for a modulator's field, the parameter (:param-key). Re-rendered for
    another effect or item under the same label, the slider stands for
    another control, so its press ends (reactivity plan 16); moved with its
    effect, it doesn't."
   [kind k template]
-  [kind k (select-keys template (if (or (some? (:effect-instance-id template)) (some? (:item-id template)))
-                                  [:domain :entity-key :col :row :owner-id :effect-instance-id :item-id :keyframe-idx :param-key]
+  [kind k (select-keys template (if (some #(some? (get template %)) [:effect-instance-id :item-id :clip-id])
+                                  [:domain :entity-key :col :row :owner-id :effect-instance-id :item-id
+                                   :show-id :clip-id :keyframe-idx :param-key]
                                   [:domain :entity-key :effect-path :keyframe-idx :param-key]))])
 
 (def int-slider
@@ -528,6 +533,21 @@
                :on-action {:event/type :step-grid/open
                            :target (select-keys on-change-event [:domain :entity-key :effect-instance-id])}}]})
 
+(defn param-ilda-file
+  "An :ilda-file param's row: its label and the file the clip plays
+   (ilda/file-text, #ilda-file-label)."
+  [{:keys [param-key param-spec current-value label-width]}]
+  {:fx/type :h-box
+   :spacing 8
+   :alignment :center-left
+   :children [{:fx/type :label
+               :text (param-label param-key param-spec)
+               :pref-width label-width
+               :style-class ["label-secondary"]}
+              {:fx/type :label
+               :id "ilda-file-label"
+               :text (ilda/file-text current-value)}]})
+
 (defn param-control
   "Render appropriate control based on parameter type.
    
@@ -540,8 +560,8 @@
    Props:
    - :param-key - Parameter key
    - :param-spec - Parameter specification with :type (:float :int :bool
-     :choice, zones plan Z5's :ref :ref-list :map-list, and Z6's
-     :step-list)
+     :choice, zones plan Z5's :ref :ref-list :map-list, Z6's
+     :step-list, and :ilda-file)
    - :current-value - Current parameter value
    - :on-change-event - Event template for value changes
    - :on-text-event - Event template for text field changes (slider only)
@@ -563,6 +583,11 @@
                                 :current-value (:current-value props)
                                 :on-change-event (:on-change-event props)
                                 :label-width (:label-width props)}
+    :ilda-file {:fx/type param-ilda-file
+                :param-key (:param-key props)
+                :param-spec param-spec
+                :current-value (:current-value props)
+                :label-width (:label-width props)}
     :step-list {:fx/type param-step-list
                 :param-key (:param-key props)
                 :param-spec param-spec
@@ -581,6 +606,28 @@
      :on-change-event (:on-change-event props)
      :on-text-event (:on-text-event props)
      :label-width (:label-width props)}))
+
+(defn preset-param-rows
+  "The rows of a preset's params (params-map, params-vector->map's), in
+   order: its :color-group? :red, :green and :blue as one
+   param-color-picker sent with on-color-event, every other one a
+   param-control sent with on-change-event and on-text-event."
+  [params-map current-params {:keys [on-change-event on-text-event on-color-event label-width]}]
+  (vec
+   (for [[param-key param-spec] params-map
+         :when (not (and (:color-group? param-spec) (#{:green :blue} param-key)))]
+     (if (and (:color-group? param-spec) (= :red param-key))
+       {:fx/type param-color-picker
+        :current-params current-params
+        :on-change-event on-color-event
+        :label-width label-width}
+       {:fx/type param-control
+        :param-key param-key
+        :param-spec param-spec
+        :current-value (get current-params param-key)
+        :on-change-event on-change-event
+        :on-text-event on-text-event
+        :label-width label-width}))))
 
 (defn param-controls-list
   "Render a list of parameter controls for all parameters in a params-map.

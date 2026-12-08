@@ -1,6 +1,7 @@
 (ns laser-show.animation.cue-chains-test
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.animation.cue-chains :as cue-chains]))
+            [laser-show.animation.cue-chains :as cue-chains]
+            [laser-show.animation.presets :as presets]))
 
 (deftest timeline-cue?-test
   (testing "returns false for nil or non-map"
@@ -29,3 +30,15 @@
   (testing "respects explicit :editor-type :cue-chain override"
     (is (false? (cue-chains/timeline-cue? {:editor-type :cue-chain
                                           :tracks [{:id "t1" :type :track}]})))))
+
+(deftest grid-content-names-an-ilda-file-test
+  (let [clip {:type :preset :preset-id :ilda :params {:file {:sha "abc" :name "GHOST.ild" :frames 916}}}]
+    (is (= "GHOST.ild" (:first-file-name (cue-chains/grid-content {:items [clip {:type :preset :preset-id :circle}]}))))
+    (is (not (contains? (cue-chains/grid-content {:items [{:type :preset :preset-id :circle} clip]}) :first-file-name)))
+    (is (not (contains? (cue-chains/grid-content {:items [(assoc-in clip [:params :file] nil)]}) :first-file-name)))))
+
+(deftest item-name-test
+  (is (= "GHOST.ild" (presets/item-name {:type :preset :preset-id :ilda :params {:file {:sha "a" :name "GHOST.ild"}}})))
+  (is (= "ILDA file" (presets/item-name {:type :preset :preset-id :ilda :params {:file nil}})))
+  (is (= "Circle" (presets/item-name {:preset-id :circle :params {:file {:name "x.ild"}}})))
+  (is (nil? (presets/item-name {:preset-id :gone}))))

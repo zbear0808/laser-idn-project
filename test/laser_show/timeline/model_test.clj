@@ -1657,3 +1657,19 @@
     (is (true? (model/track-effects? (assoc-in tracks [0 :items 0 :effects] fx))) "a folder inside a folder")
     (is (true? (model/track-effects? (assoc-in tracks [0 :effects] fx))) "the top folder")
     (is (false? (model/track-effects? (assoc-in tracks [0 :effects] []))) "an empty chain is none")))
+
+(deftest add-clip-with-params-test
+  (let [file {:sha "g" :name "GHOST.ild" :frames 916}
+        c (first (:items (model/apply-op (op-cue) {:op :add-clip :clip-id :n :preset-id :ilda :params {:file file} :length 61.0} q)))]
+    (is (= file (get-in c [:params :file])))
+    (is (= :fps (get-in c [:params :timing])))
+    (is (= 61.0 (:timeline/duration c)))))
+
+(deftest set-clip-param-test
+  (let [cue (op-cue (clip :a 0.0 4.0 :t1) {:id :fx1 :type :fx :timeline/start 0.0 :timeline/duration 2.0 :track-id :t1})]
+    (is (= 0.25 (get-in (model/apply-op cue {:op :set-clip-params :clip-id :a :params {:radius 0.25}} q)
+                        [:items 0 :params :radius])))
+    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-id :gone :params {:radius 0.25}} q)))
+    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-id :fx1 :params {:radius 0.25}} q))
+        "a clip with no preset has no params")
+    (is (= "Edit Clip" (model/op-label {:op :set-clip-params})))))

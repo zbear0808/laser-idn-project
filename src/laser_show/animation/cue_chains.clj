@@ -24,6 +24,7 @@
              :collapsed? false}]}"
   (:require
    [laser-show.animation.chains :as chains]
+   [laser-show.animation.ilda :as ilda]
    [laser-show.animation.presets :as presets]))
 
 (defn create-preset-instance
@@ -69,7 +70,9 @@
 
 (defn grid-content
   "What the cue-grid cell holding cue (its cue-chain map, nil when there is
-   none) holds: {:timeline? :preset-count :first-preset-id :has-content?}.
+   none) holds: {:timeline? :preset-count :first-preset-id :has-content?},
+   and :first-file-name, the file's name, when its first preset is an ILDA
+   clip.
    Its presets are the :type :preset items at the top of :items and in
    groups' :items, in order, enabled or not; a preset's params and effects
    aren't looked in. It has content when it is a timeline cue
@@ -80,8 +83,10 @@
   [cue]
   (let [presets (filterv #(= :preset (:type %))
                          (tree-seq chains/group? #(:items % []) {:type :group :items (:items cue [])}))
-        timeline? (timeline-cue? cue)]
-    {:timeline? timeline?
-     :preset-count (count presets)
-     :first-preset-id (:preset-id (first presets))
-     :has-content? (or timeline? (pos? (count presets)))}))
+        timeline? (timeline-cue? cue)
+        file (ilda/clip-file (first presets))]
+    (cond-> {:timeline? timeline?
+             :preset-count (count presets)
+             :first-preset-id (:preset-id (first presets))
+             :has-content? (or timeline? (pos? (count presets)))}
+      (some? file) (assoc :first-file-name (str (:name file))))))

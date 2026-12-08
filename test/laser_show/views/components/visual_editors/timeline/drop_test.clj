@@ -167,3 +167,11 @@
   (is (= :x (get-in (lane-drop scale 750 118) [:event :target-item-id])) "an :fx item takes it")
   (is (nil? (lane-drop scale 400 150)) "a lane row's background")
   (is (= :la (get-in (lane-drop scale 50 150) [:event :target-item-id])) "a lane item takes it"))
+
+(deftest preset-drop-carries-params-test
+  (let [file {:sha "g" :name "GHOST.ild" :frames 916}
+        ilda (assoc square :id :ilda :category :ilda :params {:file file})]
+    (is (drop/valid-payload? ilda))
+    (is (not (drop/valid-payload? (assoc ilda :params "x"))))
+    (is (= {:file file} (get-in (drop-at ilda 413 118) [:event :params])))
+    (is (not (contains? (:event (drop-at square 413 118)) :params)))))

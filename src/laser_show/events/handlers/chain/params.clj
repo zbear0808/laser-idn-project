@@ -117,14 +117,19 @@
     (:effect-id item) (:parameters (effects/get-effect (:effect-id item)))
     (:preset-id item) (:parameters (presets/presets-by-id (:preset-id item)))))
 
+(defn item-param-spec
+  "The definition of item's param-key: an effect's from the effect
+   registry, a cue item's or a clip's from its preset; nil when there is no
+   such definition or parameter."
+  [item param-key]
+  (u/seek #(= param-key (:key %)) (item-parameters item)))
+
 (defn param-spec
   "The definition of param-key for the item at effect-path (a path under
-   config's :items-path): an effect's from the effect registry, a cue
-   item's or a clip's from its preset (item-parameters); nil when there is
-   no such item, definition or parameter."
+   config's :items-path, item-param-spec); nil when there is no such item,
+   definition or parameter."
   [state config effect-path param-key]
-  (let [item (get-in state (into (:items-path config) effect-path))]
-    (u/seek #(= param-key (:key %)) (item-parameters item))))
+  (item-param-spec (get-in state (into (:items-path config) effect-path)) param-key))
 
 (defn param-number
   "value as a parameter of spec holds it: for an :int parameter a finite
