@@ -3,8 +3,8 @@
    reopens (plans/2026-12-04-default-project.md phase 2)."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
-            [laser-show.output.jar-builder :as jar]
-            [laser-show.state.recent-file :as recent-file])
+            [laser-show.state.recent-file :as recent-file]
+            [laser-show.test-support.files :as test-files])
   (:import [java.io File]))
 
 (defn- absolute-path [p] (str (.normalize (.toAbsolutePath (.toPath (io/file p))))))
@@ -17,12 +17,8 @@
   (is (= ["/a.zip"] (recent-file/remember ["/a.zip"] "/shows/../a.zip")) "normalized")
   (is (= [(absolute-path "show.zip")] (recent-file/remember [] "show.zip")) "made absolute"))
 
-(defn- with-dir [f]
-  (let [dir (jar/temp-dir! "recent-file-test")]
-    (try (f dir) (finally (jar/delete-tree! dir)))))
-
 (deftest read-missing-and-garbage-test
-  (with-dir
+  (test-files/with-temp-dir "recent-file-test"
     (fn [^File dir]
       (let [path (str (io/file dir "recent.edn"))]
         (is (= {:projects []} (recent-file/read-file path)) "none yet")
@@ -33,7 +29,7 @@
         (is (= {:projects ["/a.zip"] :newer? false} (recent-file/read-file path)))))))
 
 (deftest write-reads-back-test
-  (with-dir
+  (test-files/with-temp-dir "recent-file-test"
     (fn [^File dir]
       (let [path (str (io/file dir "nested" "recent.edn"))]
         (is (:at (recent-file/remember! path "/a.zip")) "the folder is made")
@@ -42,7 +38,7 @@
         (is (= ["recent.edn"] (vec (.list (io/file dir "nested")))) "no .tmp left behind")))))
 
 (deftest newer-version-is-never-written-test
-  (with-dir
+  (test-files/with-temp-dir "recent-file-test"
     (fn [^File dir]
       (let [path (str (io/file dir "recent.edn"))
             text "{:recent/version 2 :projects [\"/a.zip\"] :pinned [\"/a.zip\"]}"]
@@ -52,7 +48,7 @@
         (is (= text (slurp path)) "and left as it is")))))
 
 (deftest failed-write-keeps-the-file-test
-  (with-dir
+  (test-files/with-temp-dir "recent-file-test"
     (fn [^File dir]
       (let [path (str (io/file dir "recent.edn"))]
         (.mkdirs (io/file path))

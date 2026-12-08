@@ -70,7 +70,7 @@
         (ui/wait-for! #(some (comp #{:press} :kind) (get-in (tr-state) [:recording :log])))
         (Thread/sleep 300)
         (events/dispatch! {:event/type :vibe/release :role :hit :src :pad})
-        (Thread/sleep 300)
+        (ui/wait-for! #(some (comp #{:release} :kind) (get-in (tr-state) [:recording :log])))
         (ui/click! robot "#timeline-record")
         (ui/wait-for! 8000 #(nil? (get-in (tr-state) [:recording :session])))))
     (let [hit (tr-track show-id "HIT")

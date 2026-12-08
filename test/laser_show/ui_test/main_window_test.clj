@@ -15,8 +15,7 @@
   (:import [javafx.event Event]
            [javafx.scene Node Parent]
            [javafx.scene.control ComboBox Control Labeled]
-           [javafx.scene.layout BackgroundFill Region]
-           [javafx.scene.paint Color]
+           [javafx.scene.layout Region]
            [javafx.stage Stage Window WindowEvent]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -256,19 +255,11 @@
           (doseq [row rows]
             (is (inside? (ui/scene-bounds viewport) (ui/scene-bounds row)) (text-of row))))))))
 
-(defn- fill-hex
-  [^Region region]
-  (ui/on-fx-thread
-   #(do (.applyCss region)
-        (when-let [^Color c (some-> region .getBackground .getFills ^BackgroundFill first .getFill)]
-          (let [byte (fn [v] (Math/round (* 255.0 (double v))))]
-            (format "#%02X%02X%02X" (byte (.getRed c)) (byte (.getGreen c)) (byte (.getBlue c))))))))
-
 (defn- dialog-look
   [^Stage stage name-field]
   (let [root (scene-root stage)]
-    {:background (fill-hex root)
-     :field (fill-hex (ui/on-fx-thread #(.lookup root name-field)))}))
+    {:background (ui/fill-hex root)
+     :field (ui/fill-hex (ui/on-fx-thread #(.lookup root name-field)))}))
 
 (defn- inline-colours
   [root]
@@ -321,9 +312,9 @@
       (is (= "Delete group" (ui/on-fx-thread #(.getText ^Labeled (.lookup root "#confirm-ok")))))
       (is (some? (ui/on-fx-thread #(.lookup root "#confirm-cancel")))))
     (testing "it has the setup dialogs' background"
-      (let [background (fill-hex root)]
+      (let [background (ui/fill-hex root)]
         (events/dispatch! {:event/type :ui/close-dialog :dialog-id :confirm})
         (ui/wait-for! #(nil? (stage-titled "Delete \"Balcony\"?")))
         (events/dispatch! {:event/type :ui/open-dialog :dialog-id :add-projector-manual})
         (ui/wait-for! #(some? (stage-titled "Add Projector")))
-        (is (= (fill-hex (scene-root (stage-titled "Add Projector"))) background))))))
+        (is (= (ui/fill-hex (scene-root (stage-titled "Add Projector"))) background))))))

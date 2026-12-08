@@ -13,17 +13,17 @@
             [laser-show.events.core :as events]
             [laser-show.routing.legacy-shows-test :as legacy]
             [laser-show.state.core :as state]
-            [laser-show.test-support.contact-sheet :as contact-sheet])
+            [laser-show.test-support.contact-sheet :as contact-sheet]
+            [laser-show.test-support.files :as test-files])
   (:import [java.awt.image BufferedImage]
            [java.io File]
            [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]
            [java.util Arrays]
            [javax.imageio ImageIO]))
 
 (defn- temp-png
   [name]
-  (str (File. (.toFile (Files/createTempDirectory "contact-sheet-test" (make-array FileAttribute 0)))
+  (str (File. (test-files/temp-dir! "contact-sheet-test")
               (str name ".png"))))
 
 (defn- png ^BufferedImage [path]

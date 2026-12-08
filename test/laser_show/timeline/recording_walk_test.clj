@@ -35,6 +35,7 @@
             [laser-show.events.handlers.timeline :as timeline-handlers]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.state.domains :as domains]
+            [laser-show.state.extractors :as ex]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.starter :as starter]
@@ -336,7 +337,7 @@
         {:session (:id sess) :role role :beat nil :maybe true :unknown true}
       (let [now (double (:now w))
             m (max (- now (double latency)) (- (+ now tick) 250.0))
-            r (/ (double (or (get-in before [:timing :bpm]) 120.0)) 60000.0)
+            r (/ (ex/bpm before) 60000.0)
             beat (- (double pos) (* (- now m) r))
             open (get-in rec [:passes (:current rec)])
             closed (get-in rec [:passes (dec (long (or (:current rec) 0)))])

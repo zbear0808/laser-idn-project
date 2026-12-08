@@ -244,7 +244,7 @@
 (defn- doc
   [state]
   (update-in (history/extract-document-state state) [:chains :effect-chains]
-             #(update-vals (or % {}) (fn [cell] (cond-> cell (map? cell) (dissoc :active?))))))
+             #(update-vals % (fn [cell] (cond-> cell (map? cell) (dissoc :active?))))))
 
 (defn- group-copy [state] (get-in state [:rig-file :group-copy]))
 (defn- undo-stack [state] (get-in state [:history :undo-stack]))

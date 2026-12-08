@@ -468,7 +468,7 @@
 
 (defn- requests-without-ids
   [state]
-  (update-in state [:playback :requests] #(update-vals (or % {}) (fn [r] (dissoc r :id)))))
+  (update-in state [:playback :requests] #(update-vals % (fn [r] (dissoc r :id)))))
 
 (defn- check-lock
   [before {:keys [kind event]} after t]

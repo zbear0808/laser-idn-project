@@ -16,6 +16,8 @@
             [clojure.test :as test]
             [clojure.tools.logging :as log]
             [laser-show.app :as app]
+            [laser-show.events.core :as events]
+            [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.history :as history]
             [laser-show.test-support.isolation :as isolation]
@@ -221,6 +223,18 @@
           (finally
             (app/stop!)
             (report-unmount-errors! report @tested)))))))
+
+(defn with-input-mapper
+  "Each fixture (after with-app), or a wrapper: runs tests with the input
+   mapper started, dispatching to events/dispatch!, and stops it after."
+  [tests]
+  (input-mapper/set-dispatch-fn! events/dispatch!)
+  (input-mapper/start-mapper!)
+  (try
+    (tests)
+    (finally
+      (input-mapper/stop-mapper!)
+      (input-mapper/set-dispatch-fn! nil))))
 
 (defn with-clock
   "Call (f at-ms) while a thread ticks the show clock every 16 ms, as the
