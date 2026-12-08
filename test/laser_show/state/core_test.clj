@@ -16,9 +16,7 @@
 
 (def ^:private writes
   {"swap-state!" #(state/swap-state! assoc-in [:timing :bpm] 99.0)
-   "reset-state!" #(state/reset-state! {:timing {:bpm 99.0}})
    "reset-state-vals!" #(state/reset-state-vals! {:timing {:bpm 99.0}})
-   "assoc-in-state!" #(state/assoc-in-state! [:timing :bpm] 99.0)
    "swap-state-in-epoch!" #(state/swap-state-in-epoch! (state/epoch) assoc-in [:timing :bpm] 99.0)
    "init-state!" #(state/init-state! {:timing {:bpm 99.0}})})
 

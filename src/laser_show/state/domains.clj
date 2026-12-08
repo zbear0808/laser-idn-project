@@ -27,24 +27,13 @@
 (def default-window-height 800)
 (def default-grid-cols 8)
 (def default-grid-rows 4)
-(def default-log-path "idn-packets.log")
 
-#_{:clojure-lsp/ignore [:clojure-lsp/unused-public-var]}
 (defstate timing
   "Timing and BPM management for animation synchronization."
   {:bpm {:default default-bpm
          :doc "Beats per minute"}
    :tap {:default (tap/make)
          :doc "Tap tempo (laser-show.triggers.tap-tempo): the last 5 taps of the series (ms), the tempo they give and the last tap's time. Session only: not saved, and the BPM it sets is [:timing :bpm]"}
-   :beat-position {:default 0.0
-                   :doc "Position within current beat (0.0-1.0)"}
-   :bar-position {:default 0.0
-                  :doc "Position within current bar (0.0-1.0)"}
-   :last-beat-time {:default 0
-                    :doc "Timestamp of last beat"}
-   :beats-elapsed {:default 0
-                   :doc "Total beats elapsed since start"}
-
    :beat-index {:default 0
                 :doc "The beat in the bar, 0-3 (0 = downbeat), from the show clock's global clock (:show-clock/status, on each beat). The clock itself is show time (show-time/global-clock): only reset by Stop and Retrigger."}})
 
@@ -87,7 +76,7 @@
                  :doc "Beats to reach ~63% of target phase correction (shared across all cues)"}})
 
 (defstate triggers
-  "Internal trigger definitions (laser-show.events.handlers.triggers, :trigger/fire)."
+  "Trigger definitions, matched by input (laser-show.triggers.bindings)."
   {:definitions {:default {}
                  :doc "Map of trigger ID to trigger definition"}})
 
@@ -98,9 +87,7 @@
    :held-inputs {:default #{}
                  :doc "Input identities currently held"}
    :activations {:default {}
-                 :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :channel :note} (channels 0-15), {:source :osc|:gamepad|:keyboard :id}. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected, MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off), and with every other on New and Open"}
-   :last-input-time {:default nil
-                     :doc "Timestamp of the most recent discrete input"}})
+                 :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :channel :note} (channels 0-15), {:source :osc|:gamepad|:keyboard :id}. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected, MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off), and with every other on New and Open"}})
 
 (defstate recording
   "Recording the vibe pads into a show (performance recording PR-R,
@@ -171,9 +158,7 @@
 
 (defstate ui
   "UI interaction state including window, preview, and component references."
-  {:selected-preset {:default nil
-                     :doc "currently selected preset in browser"}
-   :clipboard {:default nil
+  {:clipboard {:default nil
                :doc "The clipboard: the last clip copied in this app ({:type :copied-at ...}, state/clipboard.clj), or one a paste read from the OS clipboard while this was nil. Written only in the :state copy and paste handlers return; not saved, not undone, kept across Open and New"}
    :active-tab {:default :grid
                 :doc "currently active tab (views/root.clj main-tabs): :grid :vibes :perform :shows :effects :projectors :zones :settings"}
@@ -414,9 +399,7 @@
    :scan-id {:default nil
              :doc "The id of the scan in progress (a random UUID each Scan, and the one at start-up, gets), which its result brings back: a result with another id (an earlier scan's, or one already in) changes nothing (handlers/projector.clj current-scan?). nil when no scan runs"}
    :broadcast-address {:default "255.255.255.255"
-                       :doc "Broadcast address for device discovery"}
-   :expanded-devices {:default #{}
-                      :doc "Set of device addresses expanded in discovery panel"}})
+                       :doc "Broadcast address for device discovery"}})
 
 (defstate zone-groups
   "Zone group definitions - routing targets for cues.
@@ -560,9 +543,7 @@
                             :available-devices []
                             :connected-devices #{}
                             :requests {}
-                            :channel-filter nil
-                            :note-mappings {}
-                            :cc-mappings {}}
+                            :channel-filter nil}
                      :osc {:enabled? false
                            :server-running? false
                            :listening-port nil
@@ -572,15 +553,8 @@
                      :mtc {:state :stopped :fps nil :text nil}
                      :gamepad {:enabled? true}
                      :keyboard {:enabled? true}
-                     :router {:handlers {}
-                              :event-log []
-                              :enabled? true}
                      :values {}}
            :doc "Input handling state for MIDI, OSC, and keyboard. Plain data: the MIDI inputs and the OSC server themselves belong to the device worker (laser-show.input.devices), which reports their status back as events (handlers/input.clj applies only the latest request's result)"}
-   :logging {:default {:enabled? false
-                       :file nil
-                       :path default-log-path}
-             :doc "Packet logging state"}
    :link {:default {:carabiner-connected? false
                     :link-enabled? false
                     :sync-enabled? false

@@ -165,7 +165,7 @@
         (is (= (boolean (get-in tagged [:project :dirty?])) (boolean (get-in edited [:project :dirty?])))
             "the show unsaved or not as a tag edit leaves it: :fit is saved with the projector (zones ZR saves the projectors with the rig)")
         (is (nil? (:multi-engine/refresh result)) "fit is no part of an engine's fingerprint")
-        (is (nil? (fit (:state (pipeline edited {:event/type :history/undo})))))))))
+        (is (nil? (fit (:state (pipeline edited {:event/type :edit/undo})))))))))
 
 (deftest set-enabled-turns-an-output-on-or-off-test
   (let [off (assoc-in state-with-projector [:projectors test-projector-id :enabled?] false)
@@ -409,63 +409,6 @@
 (defn- through-pipeline [event]
   (events/handle-event-pipeline event))
 
-(deftest handle-projectors-toggle-enabled-triggers-refresh-when-streaming-test
-  (testing "Toggle enabled requests a refresh when streaming is running"
-    (let [event {:event/type :projectors/toggle-enabled
-                 :projector-id test-projector-id
-                 :state state-with-streaming-running}
-          result (through-pipeline event)]
-      (is (= (get-in result [:state :projectors])
-             (get-in result [:multi-engine/refresh :projectors]))
-          "Should request a refresh with the new projectors when streaming is running")
-      (is (true? (get-in result [:state :projectors test-projector-id :enabled?]))
-          "Should toggle the enabled state")))
-  
-  (testing "Toggle enabled does NOT request a refresh when streaming is stopped"
-    (let [event {:event/type :projectors/toggle-enabled
-                 :projector-id test-projector-id
-                 :state state-with-streaming-stopped}
-          result (through-pipeline event)]
-      (is (nil? (:multi-engine/refresh result))
-          "Should NOT request a refresh when streaming is stopped")
-      (is (true? (get-in result [:state :projectors test-projector-id :enabled?]))
-          "Should still toggle the enabled state"))))
-
-(deftest handle-projectors-set-service-enabled-triggers-refresh-when-streaming-test
-  (let [host "192.168.1.100"
-        service-id 0
-        proj-id (keyword "projector-192-168-1-100-0")
-        state-with-proj (-> base-state
-                            (assoc-in [:projectors proj-id]
-                                      {:name "Test"
-                                       :host host
-                                       :enabled? false
-                                       :zone-groups [:all]})
-                            (assoc-in [:backend :streaming :running?] true))]
-    
-    (testing "Set service enabled requests a refresh when streaming is running"
-      (let [event {:event/type :projectors/set-service-enabled
-                   :host host
-                   :service-id service-id
-                   :enabled? true
-                   :state state-with-proj}
-            result (through-pipeline event)]
-        (is (contains? (get-in result [:multi-engine/refresh :projectors]) proj-id)
-            "Should request a refresh when streaming is running")
-        (is (true? (get-in result [:state :projectors proj-id :enabled?]))
-            "Should set the enabled state")))
-    
-    (testing "Set service enabled does NOT request a refresh when streaming is stopped"
-      (let [state-stopped (assoc-in state-with-proj [:backend :streaming :running?] false)
-            event {:event/type :projectors/set-service-enabled
-                   :host host
-                   :service-id service-id
-                   :enabled? true
-                   :state state-stopped}
-            result (through-pipeline event)]
-        (is (nil? (:multi-engine/refresh result))
-            "Should NOT request a refresh when streaming is stopped")))))
-
 (deftest handle-projectors-enable-all-by-ip-triggers-refresh-when-streaming-test
   (let [host "192.168.1.100"
         proj-id-1 (keyword (str "projector-" (str/replace host "." "-") "-0"))
@@ -559,7 +502,7 @@
                                  :updates {:name "Stage R"}})
         scanned-state (pipeline renamed {:event/type :projectors/scan-complete
                                          :devices [(scanned "10.0.0.57" unit-l 1)]})
-        undone (pipeline scanned-state {:event/type :history/undo})]
+        undone (pipeline scanned-state {:event/type :edit/undo})]
     (is (= "10.0.0.57" (get-in scanned-state [:projectors :projector-10-0-0-5-1 :host])))
     (is (= 1 (count (get-in scanned-state [:history :undo-stack]))) "the scan is no undo step")
     (is (= "Laser R" (get-in undone [:projectors :projector-10-0-0-9-1 :name])) "Undo takes back the rename")
@@ -590,16 +533,6 @@
   (is (nil? (get-in (scan placed-rig (scanned "10.0.0.5" unit-l 1)) [:state :ui :notice])) "nothing moved: no notice")
   (is (= "Two devices report the same unit id (10.0.0.5, 10.0.0.6): matched by IP."
          (get-in (scan base-state (scanned "10.0.0.6" "unit" 1) (scanned "10.0.0.5" "unit" 1)) [:state :ui :notice :text]))))
-
-(deftest set-service-enabled-finds-a-moved-laser-test
-  (let [moved (:state (scan (assoc-in placed-rig [:projectors :projector-10-0-0-5-1 :enabled?] false)
-                            (scanned "10.0.0.57" unit-l 1)))
-        result (projector-handlers/handle {:event/type :projectors/set-service-enabled
-                                           :host "10.0.0.57" :service-id 1 :enabled? true :state moved})]
-    (is (true? (get-in result [:state :projectors :projector-10-0-0-5-1 :enabled?])))
-    (is (= moved (:state (projector-handlers/handle {:event/type :projectors/set-service-enabled
-                                                     :host "10.0.0.5" :service-id 1 :enabled? true :state moved})))
-        "nothing is at its old address any more")))
 
 (deftest host-edit-moves-a-host-identity-test
   (let [state (assoc-in placed-rig [:projectors :hand] {:name "Hand" :host "10.0.0.20" :stable-id [:host "10.0.0.20" 0]
@@ -742,7 +675,7 @@
     (testing "one undo step, which puts it back in its place"
       (let [removed (:state (events/handle-event-pipeline {:event/type :projectors/remove :projector-id :p1
                                                            :state placed}))
-            undone (:state (events/handle-event-pipeline {:event/type :history/undo :state removed}))]
+            undone (:state (events/handle-event-pipeline {:event/type :edit/undo :state removed}))]
         (is (= [:p2] (get-in removed [:rig :order])))
         (is (= [:p2 :p1] (get-in undone [:rig :order])))
         (is (some? (get-in undone [:projectors :p1])))))))
@@ -1355,7 +1288,6 @@
               (assoc-in [:backend :output :drivers] (driver/descriptors)))]
     (doseq [event [{:event/type :projectors/update-settings :projector-id :nope :updates {:name "Renamed"}}
                    {:event/type :projectors/update-driver-config :projector-id :nope :key :host :value "127.0.0.1"}
-                   {:event/type :projectors/toggle-enabled :projector-id :nope}
                    {:event/type :projectors/set-enabled :projector-id :nope :enabled? false}
                    {:event/type :projectors/set-exclude-from-all :projector-id :nope :exclude? true}
                    {:event/type :projectors/set-tag :projector-id :nope :tag :graphics :on? true}
@@ -1776,7 +1708,7 @@
     (is (= "Change Output Settings" (history/undo-label (:history edited))))
     (is (= (get-in edited [:projectors :b]) (get-in result [:multi-engine/refresh :projectors :b]))
         "while streaming, its engine restarts with the new config")
-    (let [undone (pipeline edited {:event/type :history/undo})]
+    (let [undone (pipeline edited {:event/type :edit/undo})]
       (is (= 7266 (get-in undone [:state :projectors :b :driver-config :port])) "Undo puts it back")
       (is (= 7266 (get-in undone [:multi-engine/refresh :projectors :b :driver-config :port]))
           "and the engine follows"))
@@ -1951,7 +1883,7 @@
             clean (history/mark-clean s)
             renamed (pipeline clean {:event/type :projectors/update-settings :projector-id nova-id :updates {:name "SL"}})
             moved (pipeline renamed {:event/type :projectors/scan-complete :devices [(zeta "0x1A2B" "10.0.0.20")] :warnings []})
-            undone (pipeline moved {:event/type :history/undo})]
+            undone (pipeline moved {:event/type :edit/undo})]
         (is (= "10.0.0.20" (get-in undone [:projectors zeta-id :driver-config :host])) "Undo leaves the move")
         (is (= {:host "10.0.0.20"} (get-in undone [:project :saved-document :projectors zeta-id :driver-config]))
             "the baseline moved with it")
@@ -1992,10 +1924,9 @@
         turned-on (:state (enable two-novas {:driver :acme/nova :device-key "NV-1" :enabled? true}))]
     (is (= #{:n1a :n1b} (on turned-on)) "every output of that device, and only those")
     (is (= #{} (on (:state (enable turned-on {:driver :acme/nova :device-key "NV-1" :enabled? false})))) "and off again")
-    (testing "IDN's older enable events cannot turn a hostless driver output on"
-      (doseq [e [{:event/type :projectors/enable-all-by-ip :address nil}
-                 {:event/type :projectors/set-service-enabled :host nil :service-id 0 :enabled? true}]]
-        (is (empty? (on (:state (projector-handlers/handle (assoc e :state two-novas))))))))
+    (testing "IDN's enable-all-by-ip cannot turn a hostless driver output on"
+      (is (empty? (on (:state (projector-handlers/handle {:event/type :projectors/enable-all-by-ip :address nil
+                                                         :state two-novas}))))))
     (doseq [event [{:driver :acme/nova :device-key "NV-9" :enabled? true}
                    {:driver :acme/nova :device-key "NV-1" :enabled? "yes"}
                    {:driver :acme/nova :device-key "NV-1"}

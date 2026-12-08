@@ -73,7 +73,13 @@
       (assoc-in [:chains :effect-chains] {[0 3] {:items [(old-selector "z2" :center)]}})
       (assoc-in [:config :preview] old-preview)))
 
-(def ^:private migrated (migration/zones-z2 old-state old-hardware))
+(defn- zones-z2-both [state hardware]
+  (if (migration/old-hardware? hardware)
+    (merge (migration/zones-z2-show state hardware)
+           (migration/zones-z2-rig (select-keys state [:projectors :virtual-projectors])))
+    state))
+
+(def ^:private migrated (zones-z2-both old-state old-hardware))
 
 (defn- projector [state id] (get-in state [:projectors id]))
 
@@ -90,7 +96,7 @@
       "virtual projectors too (S-8)")
   (testing "a flag that is there already is kept, and All still leaves the list"
     (let [hw (assoc-in old-hardware [:projectors :projector-10-0-0-5-1 :exclude-from-all?] true)
-          state (migration/zones-z2 (merge old-state hw) hw)]
+          state (zones-z2-both (merge old-state hw) hw)]
       (is (= {:zone-groups [:graphics] :exclude-from-all? true}
              (select-keys (projector state :projector-10-0-0-5-1) [:zone-groups :exclude-from-all?]))))))
 
@@ -120,13 +126,13 @@
   (testing "a member that is off or virtual counts as one (S-10)"
     (doseq [hw [(assoc-in old-hardware [:projectors :projector-10-0-0-8-1 :zone-groups] [:all :left])
                 (assoc-in old-hardware [:virtual-projectors :vp-1 :zone-groups] [:left])]]
-      (is (= "Left (manual)" (get-in (migration/zones-z2 (merge old-state hw) hw) [:zone-groups :left :name])))))
+      (is (= "Left (manual)" (get-in (zones-z2-both (merge old-state hw) hw) [:zone-groups :left :name])))))
   (testing "one you renamed keeps its name"
     (let [hw (assoc-in old-hardware [:zone-groups :right :name] "Stage right")]
-      (is (= "Stage right" (get-in (migration/zones-z2 (merge old-state hw) hw) [:zone-groups :right :name])))))
+      (is (= "Stage right" (get-in (zones-z2-both (merge old-state hw) hw) [:zone-groups :right :name])))))
   (testing "a built-in deleted before is left alone, and so is what still names it (S-12)"
     (let [hw (update old-hardware :zone-groups dissoc :left)
-          state (migration/zones-z2 (merge old-state hw) hw)]
+          state (zones-z2-both (merge old-state hw) hw)]
       (is (= :left (get-in state [:chains :cue-chains [0 0] :items 0 :zone-group-id])))
       (is (not (contains? (:zone-groups state) :left))))))
 
@@ -150,25 +156,25 @@
          (update-vals (:projectors migrated) :stable-id))
       "the unit id where it is usable, else the address")
   (let [hw (assoc-in old-hardware [:projectors :projector-10-0-0-5-1 :stable-id] [:host "10.0.0.5" 1])]
-    (is (= [:host "10.0.0.5" 1] (get-in (migration/zones-z2 (merge old-state hw) hw) [:projectors :projector-10-0-0-5-1 :stable-id]))
+    (is (= [:host "10.0.0.5" 1] (get-in (zones-z2-both (merge old-state hw) hw) [:projectors :projector-10-0-0-5-1 :stable-id]))
         "one it has is kept")))
 
 (deftest duplicate-unit-keeps-one-identity-test
   (let [hw (-> old-hardware
                (assoc-in [:projectors :projector-10-0-0-6-1] {:name "Laser L again" :host "10.0.0.6" :service-id 1
                                                               :enabled? false :unit-id unit-l :zone-groups [:all]}))
-        state (migration/zones-z2 (merge old-state hw) hw)]
+        state (zones-z2-both (merge old-state hw) hw)]
     (is (= [:unit unit-l 1] (get-in state [:projectors :projector-10-0-0-5-1 :stable-id])) "the enabled one keeps it")
     (is (= [:host "10.0.0.6" 1] (get-in state [:projectors :projector-10-0-0-6-1 :stable-id]))
         "the other one is known by its address, and stays where it is")))
 
 (deftest files-with-a-rig-are-left-alone-test
   (let [hw (assoc old-hardware :rig {:order [] :middle :split :split-width 0.75})]
-    (is (identical? old-state (migration/zones-z2 old-state hw)))))
+    (is (identical? old-state (zones-z2-both old-state hw)))))
 
 (deftest conversion-is-idempotent-test
-  (is (= migrated (migration/zones-z2 migrated old-hardware)) "converting again changes nothing")
-  (is (= migrated (migration/zones-z2 migrated (merge old-hardware (select-keys migrated [:projectors :virtual-projectors :zone-groups]))))
+  (is (= migrated (zones-z2-both migrated old-hardware)) "converting again changes nothing")
+  (is (= migrated (zones-z2-both migrated (merge old-hardware (select-keys migrated [:projectors :virtual-projectors :zone-groups]))))
       "nor does converting what it wrote"))
 
 (defn- sub-frame?

@@ -493,16 +493,19 @@
     (is (= "" (:query (ui-shows s))) "a search that hides it is cleared")
     (is (nil? (:select? (:editing (ui-shows (run s {:event/type :shows/edit-draft :show-id id :column :title :text "A"}))))))))
 
-(deftest set-info-bpm-and-tc-start-test
+(defn- committed-edit [state column text]
+  (-> state
+      (run {:event/type :shows/start-edit :show-id u :column column})
+      (run {:event/type :shows/edit-draft :show-id u :column column :text text})
+      (handle {:event/type :shows/commit-edit :show-id u :column column})))
+
+(deftest info-bpm-and-tc-start-edits-test
   (let [s (table-state)]
-    (is (= "Discovery" (get-in (handle s {:event/type :shows/set-info :show-id u :field :album :value " Discovery "})
-                               [:state :chains :shows u :show/info :album])))
-    (is (= "Edit Show Info" (:history/description (handle s {:event/type :shows/set-info :show-id u :field :name :value "X"}))))
-    (is (= {:state s} (handle s {:event/type :shows/set-info :show-id u :field :tracks :value "X"})))
-    (is (= 99.5 (get-in (handle s {:event/type :shows/set-bpm :show-id u :text "99.5"}) [:state :chains :shows u :timeline/tempo-bpm])))
-    (is (string? (get-in (handle s {:event/type :shows/set-bpm :show-id u :text "fast"}) [:state :ui :notice :text])))
-    (is (= 60.0 (get-in (handle s {:event/type :shows/set-tc-start :show-id u :text "00:01:00:00"})
-                        [:state :chains :shows u :timeline/tc-start])))))
+    (is (= "Discovery" (get-in (committed-edit s :album " Discovery ") [:state :chains :shows u :show/info :album])))
+    (is (= "Edit Show Info" (:history/description (committed-edit s :title "X"))))
+    (is (= 99.5 (get-in (committed-edit s :bpm "99.5") [:state :chains :shows u :timeline/tempo-bpm])))
+    (is (string? (get-in (committed-edit s :bpm "fast") [:state :ui :notice :text])))
+    (is (= 60.0 (get-in (committed-edit s :tc-start "00:01:00:00") [:state :chains :shows u :timeline/tc-start])))))
 
 (deftest duplicate-copies-without-timecode-test
   (let [s0 (history/mark-clean (assoc-in (table-state) [:ui :shows :selected] #{w}))
@@ -562,7 +565,7 @@
       (is (= {:state s0} (handle s0 {:event/type :shows/delete :show-ids [#uuid "00000000-0000-0000-0000-0000000000ff"]}))))))
 
 (deftest table-events-return-state-test
-  (doseq [type [:shows/set-info :shows/set-bpm :shows/set-tc-start :shows/start-edit :shows/edit-draft
+  (doseq [type [:shows/start-edit :shows/edit-draft
                 :shows/commit-edit :shows/cancel-edit :shows/duplicate :shows/request-delete :shows/delete
                 :shows/set-query :shows/set-scope :shows/set-sort :shows/select]]
     (let [s (base)]
@@ -598,19 +601,19 @@
       (history/mark-clean)))
 
 (defn- set-tc [state ids enabled?]
-  (pipeline {:event/type :shows/set-timecode :show-ids ids :enabled? enabled? :state state}))
+  (pipeline {:event/type :shows/set-sync :show-ids ids :sync (when enabled? :mtc) :state state}))
 
 (defn- chase-of [state id] (get-in state [:chains :shows id :timeline/chase]))
 
-(deftest set-timecode-examples-test
-  (testing "A on [0, 300): B [300, 600) goes on, the ends touch; one step, Enable Timecode"
+(deftest timecode-sync-examples-test
+  (testing "A on [0, 300): B [300, 600) goes on, the ends touch; one step, Sync to Timecode"
     (let [s0 (tc-state {sa (on (tc-show "A" ca 0.0 600.0)) sb (tc-show "B" cb 300.0 600.0)})
           result (set-tc s0 #{sb} true)
           s1 (:state result)]
       (is (= :mtc (chase-of s1 sb)))
       (is (not (contains? result :dispatch-later)) "no notice")
       (is (= 1 (undo-count s1)))
-      (is (= "Enable Timecode" (history/undo-label (:history s1))))
+      (is (= "Sync to Timecode" (history/undo-label (:history s1))))
       (is (true? (get-in s1 [:project :dirty?])))))
   (testing "Trace 3: A on [0, 300), B [299, 600): refused, the document identical, no step"
     (let [s0 (tc-state {sa (on (tc-show "A" ca 0.0 600.0)) sb (tc-show "B" cb 299.0 602.0)})
@@ -629,7 +632,7 @@
           s1 (:state result)]
       (is (= [:mtc nil] [(chase-of s1 sa) (chase-of s1 sb)]))
       (is (= "'B' overlaps 'A' (00:00:00:00–00:05:00:00)" (get-in s1 [:ui :notice :text])))
-      (is (= "Enable Timecode" (history/undo-label (:history s1))))
+      (is (= "Sync to Timecode" (history/undo-label (:history s1))))
       (is (= 1 (undo-count s1)))))
   (testing "the table's order decides which of two goes on: B first when sorted by title, descending"
     (let [s0 (-> (tc-state {sa (tc-show "A" ca 0.0 600.0) sb (tc-show "B" cb 100.0 600.0)})
@@ -662,21 +665,18 @@
       (is (= "2 shows not enabled: 'B' (overlaps 'A'), 'C' (needs a BPM)"
              (get-in result [:state :ui :notice :text])))
       (is (not (contains? result :history/description)))))
-  (testing "A on: disable A; never refused, Disable Timecode"
+  (testing "A on: disable A; never refused, Sync Off"
     (let [s0 (tc-state {sa (on (tc-show "A" ca 0.0 600.0)) sb (on (tc-show "B" cb 300.0 600.0))})
           s1 (:state (set-tc s0 #{sa} false))]
       (is (= [nil :mtc] [(chase-of s1 sa) (chase-of s1 sb)]))
-      (is (= "Disable Timecode" (history/undo-label (:history s1))))
+      (is (= "Sync Off" (history/undo-label (:history s1))))
       (is (nil? (get-in s1 [:ui :notice])))))
   (testing "already so, or a missing show: nothing"
     (let [s0 (tc-state {sa (on (tc-show "A" ca 0.0 600.0)) sb (tc-show "B" cb 300.0 600.0)})]
-      (is (= {:state s0} (handle s0 {:event/type :shows/set-timecode :show-ids #{sa} :enabled? true})))
-      (is (= {:state s0} (handle s0 {:event/type :shows/set-timecode :show-ids #{sb} :enabled? false})))
-      (is (= {:state s0} (handle s0 {:event/type :shows/set-timecode :show-ids #{sc} :enabled? true})))
-      (is (= {:state s0} (handle s0 {:event/type :shows/set-timecode})))))
-  (testing "one :show-id with :on? reads as :show-ids #{id} :enabled?"
-    (let [s0 (tc-state {sb (tc-show "B" cb 300.0 600.0)})]
-      (is (= :mtc (chase-of (:state (handle s0 {:event/type :shows/set-timecode :show-id sb :on? true})) sb)))))
+      (is (= {:state s0} (handle s0 {:event/type :shows/set-sync :show-ids #{sa} :sync :mtc})))
+      (is (= {:state s0} (handle s0 {:event/type :shows/set-sync :show-ids #{sb} :sync nil})))
+      (is (= {:state s0} (handle s0 {:event/type :shows/set-sync :show-ids #{sc} :sync :mtc})))
+      (is (= {:state s0} (handle s0 {:event/type :shows/set-sync :sync :mtc})))))
   (testing "a show going on is versioned for the chase in the same event"
     (let [s0 (tc-state {sb (tc-show "B" cb 300.0 600.0)})
           s1 (:state (set-tc s0 #{sb} true))]
@@ -799,10 +799,10 @@
                 (let [id (ids (.nextInt r (count ids)))
                       op #(hash-map :event/type :timeline/apply-op :show-id id :op %)]
                   (case (.nextInt r 8)
-                    0 {:event/type :shows/set-timecode :show-ids #{id} :enabled? true}
-                    1 {:event/type :shows/set-timecode
+                    0 {:event/type :shows/set-sync :show-ids #{id} :sync :mtc}
+                    1 {:event/type :shows/set-sync
                        :show-ids (set (repeatedly (inc (.nextInt r 3)) #(ids (.nextInt r (count ids)))))
-                       :enabled? (.nextBoolean r)}
+                       :sync (when (.nextBoolean r) :mtc)}
                     2 (op {:op :set-tempo :bpm ([nil 90.0 120.0 150.0] (.nextInt r 4))})
                     3 (op {:op :set-tc-start :seconds (* 10.0 (.nextInt r 40))})
                     4 (op {:op :move-clips :clip-ids #{(clip-of id)} :delta (- (.nextInt r 65) 32.0)})
@@ -1001,27 +1001,27 @@
       (is (contains? (handlers/handle-event {:event/type type :state s}) :state)
           (str type " is routed to the shows handler")))))
 
-(deftest set-timecode-from-row-uses-selection-test
+(deftest set-sync-from-row-uses-selection-test
   (let [s0 (-> (tc-state {sa (tc-show "A" ca 0.0 600.0)
                           sb (tc-show "B" cb 300.0 600.0)
                           sc (tc-show "C" cc 600.0 600.0)})
                (assoc-in [:ui :shows :selected] #{sa sb}))
         on-ids (fn [result] (set (filter #(= :mtc (chase-of (:state result) %)) [sa sb sc])))]
     (testing "the row menu on a selected row: the visible selection"
-      (let [result (pipeline {:event/type :shows/set-timecode :from-row sb :enabled? true :state s0})]
+      (let [result (pipeline {:event/type :shows/set-sync :from-row sb :sync :mtc :state s0})]
         (is (= #{sa sb} (on-ids result)))
-        (is (= "Enable Timecode" (history/undo-label (:history (:state result)))))))
+        (is (= "Sync to Timecode" (history/undo-label (:history (:state result)))))))
     (testing "on a row outside the selection: that row"
-      (is (= #{sc} (on-ids (pipeline {:event/type :shows/set-timecode :from-row sc :enabled? true :state s0})))))
+      (is (= #{sc} (on-ids (pipeline {:event/type :shows/set-sync :from-row sc :sync :mtc :state s0})))))
     (testing "a selected row the search hides is left out"
       (let [hidden (assoc-in s0 [:ui :shows :query] "B")]
-        (is (= #{sb} (on-ids (pipeline {:event/type :shows/set-timecode :from-row sb :enabled? true :state hidden}))))))
+        (is (= #{sb} (on-ids (pipeline {:event/type :shows/set-sync :from-row sb :sync :mtc :state hidden}))))))
     (testing ":from-selection, and Disable for the selection"
-      (let [s1 (:state (pipeline {:event/type :shows/set-timecode :from-selection true :enabled? true :state s0}))
-            s2 (:state (pipeline {:event/type :shows/set-timecode :from-row sa :enabled? false :state s1}))]
+      (let [s1 (:state (pipeline {:event/type :shows/set-sync :from-selection true :sync :mtc :state s0}))
+            s2 (:state (pipeline {:event/type :shows/set-sync :from-row sa :sync nil :state s1}))]
         (is (= #{sa sb} (on-ids {:state s1})))
         (is (= #{} (on-ids {:state s2})))
-        (is (= "Disable Timecode" (history/undo-label (:history s2))))))))
+        (is (= "Sync Off" (history/undo-label (:history s2))))))))
 
 (def ^:private strobe {:title "Strobe" :artist "deadmau5" :duration-ms 637000})
 
@@ -1075,12 +1075,11 @@
       (let [s2 (:state (set-sync s1 #{sa} :mtc))]
         (is (= :djlink (chase-of s2 sa)) "but A can't then follow timecode there")
         (is (= "'A' overlaps 'B' (00:01:40:00–00:06:40:00)" (get-in s2 [:ui :notice :text]))))))
-  (testing "Off turns off either; set-timecode off leaves a CDJ show alone"
+  (testing "Off turns off either"
     (let [s0 (tc-state {sa (assoc (cdj-show "A" ca 0.0 600.0) :timeline/chase :djlink)
                         sb (on (tc-show "B" cb 300.0 600.0))})]
-      (is (= [nil nil] (map #(chase-of (:state (set-sync s0 #{sa sb} nil)) %) [sa sb])))
-      (is (= [:djlink nil] (map #(chase-of (:state (set-tc s0 #{sa sb} false)) %) [sa sb])))))
-  (testing "targets as set-timecode's: :show-id, :from-row, :from-selection"
+      (is (= [nil nil] (map #(chase-of (:state (set-sync s0 #{sa sb} nil)) %) [sa sb])))))
+  (testing "targets: :show-id, :from-row, :from-selection"
     (let [s0 (-> (tc-state {sa (cdj-show "A" ca 0.0 600.0) sb (cdj-show "B" cb 0.0 600.0)})
                  (assoc-in [:ui :shows :selected] #{sa sb}))]
       (is (= :djlink (chase-of (:state (handle s0 {:event/type :shows/set-sync :show-id sa :sync :djlink})) sa)))

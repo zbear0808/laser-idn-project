@@ -199,7 +199,7 @@
           (< (.nextInt rng 100) 3)
           (case (.nextInt rng 4)
             0 {:kind :vibe :event {:event/type :vibe/set-show-lock :locked? (not (get-in state [:ui :show-lock?]))}}
-            1 {:kind :undo :event {:event/type (one-of rng [:edit/undo :edit/undo :edit/redo :history/undo :history/redo])}}
+            1 {:kind :undo :event {:event/type (one-of rng [:edit/undo :edit/undo :edit/redo :edit/undo :edit/redo])}}
             2 {:kind :vibe :event (cond-> {:event/type :vibe/release :role (role) :reason :watchdog}
                                     (.nextBoolean rng) (assoc :pulse (inc (.nextInt rng 8))))}
             (stuck (role) (one-of rng [:input :pad])))

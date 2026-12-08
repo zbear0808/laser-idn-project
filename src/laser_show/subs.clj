@@ -103,9 +103,6 @@
   [context]
   (fx/sub-val context get-in [:ui :notice]))
 
-(defn project-file [context]
-  (fx/sub-val context ex/project-file))
-
 (defn project-dirty? [context]
   (fx/sub-val context ex/project-dirty?))
 
@@ -141,9 +138,6 @@
    unset means on)? The tabs that never show it still don't (root)."
   [context]
   (not (false? (fx/sub-val context get-in [:ui :preview-visible?]))))
-
-(defn preview-config [context]
-  (fx/sub-val context ex/preview-config))
 
 (defn global-trigger-mode
   "Get the global trigger mode setting.
@@ -917,14 +911,6 @@
   [context]
   (:scanning? (fx/sub-val context :projector-ui) false))
 
-(defn enabled-projector-services
-  "The found-output keys (rig/output-key: [host service-id] for IDN, [driver
-   device-key output-id] for another driver's device) of the ENABLED
-   projectors. No view uses it since zones Z2's rig strip.
-   Depends on: projectors domain (which IS the map of projector-id -> config)"
-  [context]
-  (into #{} (comp (filter rig/enabled?) (keep rig/output-key)) (vals (fx/sub-val context :projectors))))
-
 (defn driver-descriptors
   "{driver-id descriptor} of every registered output driver
    (laser-show.output.driver/descriptors, written by :addons/loaded).
@@ -1138,43 +1124,11 @@
   (let [items (fx/sub-val context :virtual-projectors)]
     (mapv (fn [[id config]] (assoc config :id id)) items)))
 
-(defn zone-group
-  "Get a single zone group by ID: a stored one, or All or an automatic
-   group (routing.rig/group-defs), which are built in.
-   Depends on: zone-groups domain"
-  [context group-id]
-  (when group-id
-    (if-let [g (get (fx/sub-val context :zone-groups) group-id)]
-      (assoc g :id group-id)
-      (when-let [d (get rig/group-defs group-id)]
-        (assoc d :id group-id)))))
-
 (defn selected-zone-group-id
   "Get the currently selected zone group ID.
    Depends on: zone-group-ui domain"
   [context]
   (:selected-group (fx/sub-val context :zone-group-ui)))
-
-(defn selected-zone-group
-  "Get the currently selected zone group.
-   Depends on: selected-zone-group-id, zone-group"
-  [context]
-  (when-let [id (fx/sub-ctx context selected-zone-group-id)]
-    (fx/sub-ctx context zone-group id)))
-
-(defn projectors-in-zone-group
-  "Get all projectors that belong to a specific zone group.
-   Depends on: projectors-list"
-  [context group-id]
-  (filterv #(some #{group-id} (:zone-groups %))
-           (fx/sub-ctx context projectors-list)))
-
-(defn virtual-projectors-in-zone-group
-  "Get all virtual projectors that belong to a specific zone group.
-   Depends on: virtual-projectors-list"
-  [context group-id]
-  (filterv #(some #{group-id} (:zone-groups %))
-           (fx/sub-ctx context virtual-projectors-list)))
 
 (defn ref-reach
   "{ref n}: how many lasers each ref the rig knows reaches (routing.rig/
@@ -1185,25 +1139,6 @@
                                                   :rig (fx/sub-val context :rig)
                                                   :zone-groups (fx/sub-val context :zone-groups)}))]
     (update-vals entries #(count (distinct (map first %))))))
-
-(defn zone-group-usage
-  "Usage info for a zone group: the projectors and VPs in it, and the cues
-   that name it anywhere (routing.refs/cues-using: a cue with no destination
-   counts for :all; effect cells and the preview aren't cues). For All and
-   the automatic groups, :projector-count is how many lasers they reach.
-   Returns: {:projector-count n :vp-count n :cue-count n :cues #{cell} :projectors [...] :virtual-projectors [...]}"
-  [context group-id]
-  (let [projectors (fx/sub-ctx context projectors-in-zone-group group-id)
-        vps (fx/sub-ctx context virtual-projectors-in-zone-group group-id)
-        cues (refs/cues-using (fx/sub-val context get-in [:chains :cue-chains]) group-id)]
-    {:projector-count (if (rig/derived-ref? group-id)
-                        (get (fx/sub-ctx context ref-reach) group-id 0)
-                        (count projectors))
-     :vp-count (count vps)
-     :cue-count (count cues)
-     :cues cues
-     :projectors projectors
-     :virtual-projectors vps}))
 
 (defn target-groups
   "Everything a zone picker offers, in order (routing.rig/target-groups):
@@ -1847,12 +1782,6 @@
   [context]
   (fx/sub-val context get-in [:backend :input :midi]))
 
-(defn midi-enabled?
-  "Check if MIDI input is enabled.
-   Depends on: backend domain"
-  [context]
-  (fx/sub-val context get-in [:backend :input :midi :enabled?]))
-
 (defn gamepad-enabled?
   "Is gamepad input on: the poller reads controllers only while it is.
    Depends on: backend domain"
@@ -1864,12 +1793,6 @@
    Depends on: backend domain"
   [context]
   (fx/sub-val context get-in [:backend :input :midi :connected-devices]))
-
-(defn midi-channel-filter
-  "Get the current MIDI channel filter (nil = all channels).
-   Depends on: backend domain"
-  [context]
-  (fx/sub-val context get-in [:backend :input :midi :channel-filter]))
 
 (defn settings-learn
   "Settings' identify of an input of source (:midi, :osc; reactivity plan
@@ -1888,12 +1811,6 @@
    Depends on: backend domain"
   [context]
   (fx/sub-val context get-in [:backend :input :osc]))
-
-(defn osc-port
-  "Get the OSC server port.
-   Depends on: backend domain"
-  [context]
-  (fx/sub-val context get-in [:backend :input :osc :port]))
 
 (defn input-trigger-map
   "Get the global trigger mapping for generalized inputs.
@@ -1943,21 +1860,11 @@
   [context]
   (fx/sub-val context get-in [:triggers :definitions]))
 
-(defn trigger-runtime
-  [context]
-  (fx/sub-val context :trigger-runtime))
-
 (defn link-sync-enabled?
   "Check if Link BPM sync is enabled.
    Depends on: backend domain"
   [context]
   (fx/sub-val context ex/link-sync-enabled?))
-
-(defn link-bpm
-  "Get the current BPM from Ableton Link (if connected).
-   Depends on: backend domain"
-  [context]
-  (fx/sub-val context ex/link-bpm))
 
 (defn link-status
   "Get complete Link status information.
@@ -2631,21 +2538,6 @@
   [context]
   (let [n (count (filter #(= :error (:level %)) (fx/sub-ctx context vibe-lint)))]
     (if (pos? n) (str "Vibes ⚠ " n) "Vibes")))
-
-(defn- show-title
-  [context id]
-  (let [title (fx/sub-val context get-in [:chains :shows id :name])]
-    (when (and (string? title) (not (str/blank? title))) title)))
-
-(defn show-list-rows
-  "The Shows tab's list, [{:id :title}], one row per show in the library:
-   by title, case-insensitive, the untitled ones (:title nil) last, ties by
-   the id's string. An edit inside a show doesn't change it."
-  [context]
-  (->> (fx/sub-ctx context show-ids)
-       (map (fn [id] {:id id :title (fx/sub-ctx context show-title id)}))
-       (sort-by (fn [{:keys [id title]}] [(nil? title) (some-> title str/lower-case) (str id)]))
-       vec))
 
 (defn show-rows
   "Every show's table row (timeline.shows/rows), in library order. No

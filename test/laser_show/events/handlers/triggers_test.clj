@@ -702,7 +702,7 @@
         (is (= 6 (count (activations s))))))
     (testing "MIDI switched off: its note-offs can't come in"
       (midi-gone? (played held {:event/type :input/midi-disable})))
-    (doseq [event [{:event/type :input/osc-stop-server} {:event/type :input/osc-disable}]]
+    (let [event {:event/type :input/osc-stop-server}]
       (testing (str (:event/type event) ": OSC's holds only")
         (let [s (played held event)]
           (is (not (effect-on? s [1 3])) "B4 goes off")
