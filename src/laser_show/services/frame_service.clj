@@ -173,11 +173,11 @@
                                global-clock pulses zone-ctx)))
 
 (defn- render-preset-instance
-  [preset-instance]
+  [preset-instance timing-ctx]
   (let [{:keys [preset-id params]} preset-instance]
     (if (seq params)
-      (presets/generate-frame-with-params preset-id params)
-      (presets/generate-frame preset-id))))
+      (presets/generate-frame-with-params preset-id params timing-ctx)
+      (presets/generate-frame preset-id timing-ctx))))
 
 (defn- wrap-into-loop
   ^double [beats cue]
@@ -233,7 +233,7 @@
         (let [target (:target (targets/resolve-item (:target item) (get by-track (:track-id item)) parent fallback))]
           (ze/log-once [:resolve-item (:id item)]
                        (format "[zone-debug] resolve-item: id=%s target=%s" (:id item) target))
-          (if-let [frame (render-preset-instance item)]
+          (if-let [frame (render-preset-instance item timing-ctx)]
             (let [frame-with-fx (apply-item-effects frame item timing-ctx)]
               (if (seq frame-with-fx)
                 {target frame-with-fx}

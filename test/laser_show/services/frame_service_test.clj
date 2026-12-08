@@ -9,6 +9,8 @@
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.ilda :as ilda]
+            [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.show-time :as show-time]
             [laser-show.animation.fit-guard :as fit-guard]
@@ -772,3 +774,24 @@
     (is (= #{:intensity :hue-shift} (set (map :effect-id (:effects global-effects)))))
     (is (not (contains? grid :zone-effects)) "the FX set's zone patterns aren't its: the live grid's stay on a show's frames (S-1)")
     (is (= 3 (count (:effects (frame-service/get-active-global-effects state)))) "the live grid, as today: every point effect")))
+
+(defn- frame-service-ilda-file []
+  (let [data (java.nio.file.Files/readAllBytes (.toPath (java.io.File. "test-resources/ilda-files/GHOST.ild")))]
+    (ilda-store/put! "frame-service-ghost" "GHOST.ild" data (ilda/index data))
+    {:sha "frame-service-ghost" :name "GHOST.ild" :frames 916}))
+
+(deftest ilda-item-follows-cue-time-test
+  (let [file (frame-service-ilda-file)
+        item {:id :g :type :preset :preset-id :ilda :enabled? true :effects []
+              :params {:file file :playback :loop :timing :fps :fps 30.0}}
+        frame-at (fn [i] (ilda/frame "frame-service-ghost" i))
+        ctx (fn [ms beats] {:accumulated-beats beats :effective-beats beats :phase-offset 0.0
+                            :accumulated-ms ms :time-ms ms :bpm 120.0})]
+    (testing "a grid cue's item shows the frame its cue's time gives"
+      (is (= (frame-at 0) (:all (frame-service/generate-frames-by-zone {:items [item]} (ctx 0.0 0.0)))))
+      (is (= (frame-at 30) (:all (frame-service/generate-frames-by-zone {:items [item]} (ctx 1000.0 2.0))))))
+    (testing "a show's clip counts from its own start"
+      (let [show (timeline-cue {:items [(assoc item :track-id :t :timeline/start 8.0 :timeline/duration 64.0)]})]
+        (is (= (frame-at 0) (:all (frame-service/generate-frames-by-zone show (ctx 4000.0 8.0)))))
+        (is (= (frame-at 30) (:all (frame-service/generate-frames-by-zone show (ctx 5000.0 10.0)))))
+        (is (empty? (frame-service/generate-frames-by-zone show (ctx 2000.0 4.0))) "before it starts")))))

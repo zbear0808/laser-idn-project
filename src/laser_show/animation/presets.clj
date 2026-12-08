@@ -1,7 +1,11 @@
 (ns laser-show.animation.presets
   "Pre-built shape presets for the laser show application.
-   Each preset has a name, category, parameters spec, and frame generator."
+   Each preset has a name, category, parameters spec, and a frame generator:
+   :generator takes the params, and :timed-generator (the :ilda preset's)
+   takes the params and the item's timing context, for a preset that moves
+   by itself."
   (:require [laser-show.animation.generators :as gen]
+            [laser-show.animation.ilda :as ilda]
             [laser-show.common.util :as u]))
 
 (defn float-param
@@ -101,6 +105,18 @@
                       (int-param :num-points "Point Count" 64 3 256)])
    :generator gen/horizontal-line-frame})
 
+(def preset-ilda
+  {:id :ilda
+   :name "ILDA file"
+   :category :ilda
+   :parameters [{:key :file :label "File" :type :ilda-file :default nil}
+                {:key :playback :label "Playback" :type :choice :choices [:loop :once :bounce] :default :loop}
+                {:key :timing :label "Timing" :type :choice :choices [:fps :beats]
+                 :labels {:fps "Frame rate" :beats "Beats"} :default :fps}
+                (float-param :fps "Frame rate" ilda/default-fps (first ilda/fps-range) (second ilda/fps-range))
+                (float-param :beats "Beats per loop" ilda/default-beats (first ilda/beats-range) (second ilda/beats-range))]
+   :timed-generator ilda/ilda-frame})
+
 (def all-presets
   "Vector of all available presets."
   [preset-circle
@@ -110,7 +126,8 @@
    preset-star
    preset-wave
    preset-beam-fan
-   preset-horizontal-line])
+   preset-horizontal-line
+   preset-ilda])
 
 (def presets-by-id
   "Map of preset ID to preset definition."
@@ -122,17 +139,32 @@
   (when-let [preset (presets-by-id preset-id)]
     (u/map-into :key :default (:parameters preset))))
 
+(def ^:private cue-start
+  {:time-ms 0.0 :accumulated-ms 0.0 :effective-beats 0.0 :accumulated-beats 0.0})
+
+(defn- run-generator [preset params timing-ctx]
+  (if-let [timed (:timed-generator preset)]
+    (timed params timing-ctx)
+    ((:generator preset) params)))
+
 (defn generate-frame
-  "Generate a frame from a preset with default parameters."
-  [preset-id]
-  (when-let [preset (presets-by-id preset-id)]
-    (let [params (get-default-params preset-id)]
-      ((:generator preset) params))))
+  "Generate a frame from a preset with default parameters, at timing-ctx
+   (a timed preset draws its cue's start without one)."
+  ([preset-id] (generate-frame preset-id cue-start))
+  ([preset-id timing-ctx]
+   (when-let [preset (presets-by-id preset-id)]
+     (run-generator preset (get-default-params preset-id) timing-ctx))))
 
 (defn generate-frame-with-params
-  "Generate a frame from a preset with custom parameters merged over defaults."
-  [preset-id params]
-  (when-let [preset (presets-by-id preset-id)]
-    (let [default-params (get-default-params preset-id)
-          merged-params (merge default-params params)]
-      ((:generator preset) merged-params))))
+  "Generate a frame from a preset with custom parameters merged over
+   defaults, at timing-ctx (a timed preset draws its cue's start without
+   one)."
+  ([preset-id params] (generate-frame-with-params preset-id params cue-start))
+  ([preset-id params timing-ctx]
+   (when-let [preset (presets-by-id preset-id)]
+     (run-generator preset (merge (get-default-params preset-id) params) timing-ctx))))
+
+(defn ilda-preset?
+  "Is item an :ilda preset (a clip of an ILDA file)?"
+  [item]
+  (and (= :preset (:type item)) (= :ilda (:preset-id item))))
