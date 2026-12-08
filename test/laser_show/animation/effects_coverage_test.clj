@@ -14,7 +14,8 @@
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
-            [laser-show.animation.types :as t]))
+            [laser-show.animation.types :as t]
+            [laser-show.test-support.points :as points]))
 
 (def ^:private param-exemptions
   {[:zone-selector :target-zone] "an old show's routing param, read by nothing"
@@ -83,9 +84,6 @@
     :curve-points [[[0.0 0.0] [0.5 0.2] [1.0 1.0]]]
     nil))
 
-(defn- finite-point? [pt]
-  (every? #(and (number? %) (Double/isFinite (double %))) pt))
-
 (deftest all-expected-effects-registered-test
   (is (every? (set (map :id (effects/list-effects))) expected-effect-ids)))
 
@@ -98,7 +96,7 @@
     (testing (str id)
       (let [out (run-effect id {})]
         (is (= (count test-frame) (count out)))
-        (is (every? finite-point? out))))))
+        (is (every? points/finite-point? out))))))
 
 (deftest every-param-changes-output-test
   (doseq [{effect-id :id :keys [parameters]} (effects/list-effects)

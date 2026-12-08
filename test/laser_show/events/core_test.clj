@@ -878,7 +878,8 @@
 
 (defn- scan!
   [{:keys [idn drivers timeout-ms interfaces broadcast-address scan-id]
-    :or {idn (fn [& _] []) interfaces (constantly fake-interfaces) broadcast-address "255.255.255.255"}}]
+    :or {idn (fn [& _] []) interfaces (constantly fake-interfaces)
+         broadcast-address (get-in (domains/build-initial-state) [:projector-ui :broadcast-address])}}]
   (assert (not-any? :discover (driver/registered)) "no real :discover is registered")
   (let [got (promise)]
     (with-redefs [hello/discover-devices-with-services idn

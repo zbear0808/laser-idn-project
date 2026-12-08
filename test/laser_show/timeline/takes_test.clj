@@ -59,9 +59,9 @@
         "§8.6: main t1 plays when the audition names no take")))
 
 (defn- item [id take-id start len & kvs]
-  (apply assoc (cond-> {:id id :track-id :t :timeline/start start :timeline/duration len}
-                 take-id (assoc :take-id take-id))
-         (or (seq kvs) [:id id])))
+  (merge (cond-> {:id id :track-id :t :timeline/start start :timeline/duration len}
+           take-id (assoc :take-id take-id))
+         (apply hash-map kvs)))
 
 (def ^:private a1 (item :a1 :k1 1.0 1.0))
 
