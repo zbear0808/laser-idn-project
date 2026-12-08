@@ -4,12 +4,13 @@
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
             [laser-show.animation.types :as t]
+            [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.walk :as walk])
   (:import [java.io ByteArrayOutputStream]
            [java.nio ByteBuffer]
            [java.util SplittableRandom]))
 
-(use-fixtures :each (fn [f] (reset! @#'store/files {}) (f) (reset! @#'store/files {})))
+(use-fixtures :each ilda-support/with-empty-store)
 
 (def ^:private record-size {0 8 1 6 2 3 4 10 5 8})
 
@@ -217,10 +218,25 @@
   (is (= "GHOST.ild · 916 frames" (ilda/file-text {:sha "a" :name "GHOST.ild" :frames 916})))
   (is (= "one.ild · 1 frame" (ilda/file-text {:sha "a" :name "one.ild" :frames 1})))
   (is (= "No file" (ilda/file-text nil)))
+  (is (= "No file" (ilda/file-text {:sha nil :name "GHOST.ild"})) "a file is named by its sha")
+  (doseq [bad [##NaN ##Inf "916" nil]]
+    (is (= "x.ild" (ilda/file-text {:sha "a" :name "x.ild" :frames bad})) "a count that can't be read isn't shown"))
+  (is (= "x.ild · 2000000 frames" (ilda/file-text {:sha "a" :name "x.ild" :frames 1.0e300})))
   (is (= "x.ild isn't an ILDA file." (ilda/refusal-text "x.ild" {:reason :not-ilda :frame 0})))
   (is (= "x.ild isn't a whole ILDA file: it ends inside section 3." (ilda/refusal-text "x.ild" {:reason :truncated :frame 3})))
   (is (str/includes? (ilda/refusal-text "x.ild" {:reason :format :frame 1 :format 3}) "format 3"))
   (is (= "x.ild holds no frames." (ilda/refusal-text "x.ild" {:reason :no-frames :frame 0}))))
+
+(deftest clip-file-test
+  (let [file {:sha "abc" :name "GHOST.ild" :frames 916}
+        clip {:type :preset :preset-id :ilda :params {:file file}}]
+    (is (= file (ilda/clip-file clip)))
+    (is (nil? (ilda/clip-file (assoc clip :preset-id :circle))))
+    (is (nil? (ilda/clip-file (dissoc clip :type))) "only a preset item plays a file")
+    (is (nil? (ilda/clip-file (assoc-in clip [:params :file :sha] nil))))
+    (is (nil? (ilda/clip-file (assoc-in clip [:params :file] "GHOST.ild"))))
+    (is (< (Math/abs (- 61.0667 (double (ilda/clip-beats {:file file :timing :fps :fps 30.0} 120.0)))) 1.0e-3))
+    (is (nil? (ilda/clip-beats {:file (assoc file :frames ##NaN)} 120.0)))))
 
 (deftest files-in-test
   (let [file {:sha "abc" :name "GHOST.ild" :frames 916}

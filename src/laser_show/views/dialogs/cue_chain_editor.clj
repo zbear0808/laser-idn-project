@@ -144,6 +144,7 @@
                 some?
                 [{:fx/type preset-bank/preset-bank
                   :item-event-template {:event/type :cue-chain/add-preset :col col :row row}
+                  :import-disabled? false
                   :active-tab active-preset-tab
                   :on-tab-change {:event/type :cue-chain/set-preset-tab}}
 

@@ -67,6 +67,7 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
+            [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
@@ -390,10 +391,9 @@
      :errors (output-errors/snapshot)}))
 
 (defn- scorecard-ghost []
-  (let [data (java.nio.file.Files/readAllBytes (.toPath (File. "test-resources/ilda-files/GHOST.ild")))
-        index (ilda/index data)]
-    (ilda-store/put! "scorecard-ghost" "GHOST.ild" data index)
-    {:data data :index index :file {:sha "scorecard-ghost" :name "GHOST.ild" :frames (count (:frames index))}}))
+  (let [file (ilda-support/load-fixture! "GHOST.ild")
+        {:keys [bytes index]} (ilda-store/entry (:sha file))]
+    {:data bytes :index index :file file}))
 
 (defn- ilda-decode []
   (let [{:keys [data index]} (scorecard-ghost)

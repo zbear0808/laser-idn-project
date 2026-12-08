@@ -1667,9 +1667,9 @@
 
 (deftest set-clip-param-test
   (let [cue (op-cue (clip :a 0.0 4.0 :t1) {:id :fx1 :type :fx :timeline/start 0.0 :timeline/duration 2.0 :track-id :t1})]
-    (is (= 0.25 (get-in (model/apply-op cue {:op :set-clip-param :clip-id :a :param-key :radius :value 0.25} q)
+    (is (= 0.25 (get-in (model/apply-op cue {:op :set-clip-params :clip-id :a :params {:radius 0.25}} q)
                         [:items 0 :params :radius])))
-    (is (identical? cue (model/apply-op cue {:op :set-clip-param :clip-id :gone :param-key :radius :value 0.25} q)))
-    (is (identical? cue (model/apply-op cue {:op :set-clip-param :clip-id :fx1 :param-key :radius :value 0.25} q))
+    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-id :gone :params {:radius 0.25}} q)))
+    (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-id :fx1 :params {:radius 0.25}} q))
         "a clip with no preset has no params")
-    (is (= "Edit Clip" (model/op-label {:op :set-clip-param})))))
+    (is (= "Edit Clip" (model/op-label {:op :set-clip-params})))))

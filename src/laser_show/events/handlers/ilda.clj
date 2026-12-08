@@ -8,6 +8,7 @@
    :item-id :ilda and the file as its :params. A file that can't be read
    adds nothing and says why. None of them changes the show itself."
   (:require [clojure.string :as str]
+            [laser-show.animation.ilda :as ilda]
             [laser-show.events.helpers :as h]))
 
 (defn- handle-import
@@ -35,7 +36,7 @@
   (if (string? error)
     (h/show-notice state error :error)
     (cond-> {:state state
-             :dispatch (assoc then :item-id :ilda :params {:file file})}
+             :dispatch (assoc then :item-id :ilda :params (ilda/clip-params file))}
       (seq skipped-projectors) (merge (h/show-notice state (skipped-text file projector skipped-projectors) :warning)))))
 
 (defn handle

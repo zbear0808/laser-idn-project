@@ -6,7 +6,7 @@
      view-local in the editor; these handlers never touch JavaFX)
    - Item selection within the timeline
    - Item timing updates (start/duration), and a clip's params
-     (:timeline/update-clip-param)
+     (:timeline/update-clip-param, :timeline/update-clip-color)
    - Track CRUD: add, delete, update, move, mute
    - Item-to-track assignment
    - Nudge of selected items
@@ -29,7 +29,6 @@
             [laser-show.events.helpers :as h]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
-            [laser-show.animation.ilda :as ilda]
             [laser-show.animation.presets :as presets]
             [laser-show.events.handlers.chain.params :as params]
             [laser-show.events.handlers.djlink :as djlink-handlers]
@@ -355,17 +354,16 @@
   [{:keys [panel tab-id state]}]
   {:state (prefs-assoc state [:add-panel (if (= panel :effect) :effect-tab :preset-tab)] tab-id)})
 
-(defn- ilda-clip-length
-  [state show-id params]
-  (when-let [frames (cue-timing/finite (get-in params [:file :frames]))]
-    (max (double model/min-clip-length)
-         (ilda/play-beats frames params (playback/cue-bpm (shows/show-at state show-id) (ex/bpm state))))))
+(defn- clip-length
+  [state show-id preset-id params]
+  (some->> (presets/clip-beats preset-id params (playback/cue-bpm (shows/show-at state show-id) (ex/bpm state)))
+           (max (double model/min-clip-length))))
 
 (defn- handle-add-preset-to-track
   [{:keys [show-id item-id track-id take-id start params state]}]
   (let [clip-id (random-uuid)
         cursor (view-get state show-id :cursor-beat)
-        length (when (= :ilda item-id) (ilda-clip-length state show-id params))
+        length (clip-length state show-id item-id params)
         new-state (apply-op-to-state state show-id (cond-> {:op :add-clip :clip-id clip-id :preset-id item-id
                                                             :track-id track-id :start (or start cursor 0.0)}
                                                      take-id (assoc :take-id take-id)
@@ -380,20 +378,37 @@
                   (select-track-in-sidebar show-id (:track-id clip)))
        :history/description "Add Clip"})))
 
+(def ^:private clip-param-types
+  #{:float :int :choice :bool :boolean})
+
 (defn- clip-param-value
   [spec {:keys [text] :as event}]
   (if (contains? event :text)
     (h/parse-number-text text (:min event) (:max event) (:is-int? event))
     (params/param-number spec (h/first-some (:fx/event event) (:value event)))))
 
+(defn- show-clip [state show-id clip-id]
+  (item-tree/find-by-id (:items (shows/show-at state show-id) []) clip-id))
+
+(defn- set-clip-params [state show-id clip-id new-params]
+  (if (some? new-params)
+    (op-effects state show-id {:op :set-clip-params :clip-id clip-id :params new-params})
+    {:state state}))
+
 (defn- handle-update-clip-param
   [{:keys [show-id clip-id param-key state] :as event}]
-  (let [clip (item-tree/find-by-id (:items (shows/show-at state show-id) []) clip-id)
-        spec (u/seek #(= param-key (:key %)) (:parameters (presets/presets-by-id (:preset-id clip))))
-        value (when (and spec (not= :ilda-file (:type spec))) (clip-param-value spec event))]
-    (if (some? value)
-      (op-effects state show-id {:op :set-clip-param :clip-id clip-id :param-key param-key :value value})
-      {:state state})))
+  (let [spec (params/item-param-spec (show-clip state show-id clip-id) param-key)
+        value (when (and (some? spec) (contains? clip-param-types (:type spec :float)))
+                (clip-param-value spec event))]
+    (set-clip-params state show-id clip-id (when (some? value) {param-key value}))))
+
+(defn- handle-update-clip-color
+  [{:keys [show-id clip-id state] :as event}]
+  (let [clip (show-clip state show-id clip-id)]
+    (set-clip-params state show-id clip-id
+                     (when-let [[r g b] (when (:color-group? (params/item-param-spec clip :red))
+                                          (params/color-value event))]
+                       {:red r :green g :blue b}))))
 
 (defn- handle-add-effect-to-timeline-item
   [{:keys [show-id item-id target-item-id target-track-id index select-target? state]}]
@@ -694,6 +709,7 @@
 
    :timeline/add-preset-to-track handle-add-preset-to-track
    :timeline/update-clip-param handle-update-clip-param
+   :timeline/update-clip-color handle-update-clip-color
    :timeline/add-effect-to-item handle-add-effect-to-timeline-item
 
    :timeline/set-name handle-set-name

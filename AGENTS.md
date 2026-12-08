@@ -13,7 +13,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | Path | Purpose |
 |------|---------|
 | `app.clj` | Entry point: `start!` (the full app), `start-test!` (the UI with no devices), `stop!` |
-| `state/` | App state: `core.clj` (context atom), `extractors.clj` (pure queries), `history.clj` (undo), `persistent.clj`, `rig_file.clj` and `migration.clj` (saved files) |
+| `state/` | App state: `core.clj` (context atom), `extractors.clj` (pure queries), `history.clj` (undo), `persistent.clj`, `rig_file.clj` and `migration.clj` (saved files), `ilda_files.clj` (ILDA files read from disk) |
 | `events/` | `core.clj` (the pipeline, effects, co-effects), `handlers/` (pure handlers, routed by domain in `handlers.clj`), `safety_guard.clj` and `show_lock.clj` (refuse unsafe or locked edits) |
 | `subs.clj` | Memoized subscriptions for the UI (`fx/sub-val`, `fx/sub-ctx`) |
 | `views/` | cljfx components: `root.clj`, `tabs/`, `dialogs/`, `components/` |

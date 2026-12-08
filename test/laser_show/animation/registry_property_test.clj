@@ -27,7 +27,7 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.ilda :as ilda]
-            [laser-show.animation.ilda-store :as ilda-store]
+            [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.modulation :as mod]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.presets :as presets]
@@ -376,16 +376,8 @@
                     :ctx (timing-ctx rng (mapcat (comp configs-in :params) chain))}))
                chain-problem)))
 
-(def ^:private registry-ghost-sha "registry-property-ghost")
-
-(defn- registry-ghost-file []
-  (let [data (java.nio.file.Files/readAllBytes (.toPath (java.io.File. "test-resources/ilda-files/GHOST.ild")))
-        index (ilda/index data)]
-    (ilda-store/put! registry-ghost-sha "GHOST.ild" data index)
-    {:sha registry-ghost-sha :name "GHOST.ild" :frames (count (:frames index))}))
-
 (deftest every-preset-draws-in-range-test
-  (let [ghost (registry-ghost-file)]
+  (let [ghost (ilda-support/load-fixture! "GHOST.ild")]
     (doseq [{:keys [id parameters]} presets/all-presets]
       (testing (str id)
         (check-all (str "preset " id)
@@ -397,8 +389,10 @@
                         :params (if (and (zero? (.nextInt rng 4)) (some #(= :red (:key %)) parameters))
                                   (assoc params :red 0.0 :green 0.0 :blue 0.0)
                                   params)}))
-                   (fn [{:keys [preset-id params] :as input}]
-                     (when-not (and (= :ilda preset-id) (= :once (:playback params)))
+                   (fn [{:keys [preset-id params time-ms] :as input}]
+                     (when-not (and (= :ilda preset-id)
+                                    (nil? (ilda/frame-index (:frames ghost) params
+                                                            {:time-ms time-ms :effective-beats (/ (double time-ms) 500.0)})))
                        (preset-problem input))))))))
 
 (deftest every-modulator-stays-in-its-range-test

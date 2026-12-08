@@ -190,14 +190,14 @@
                  :trigger-effect (fx/sub-ctx context selected-effects-cell))))
 
 (defn- ilda-files-of [cue-chains shows]
-  (->> (ilda/files-in [cue-chains shows])
+  (->> (ilda/files-in [(map :items (vals cue-chains)) (map :items (vals shows))])
        vals
        (sort-by (juxt (comp str :name) :sha))
        vec))
 
-(defn show-ilda-files
-  "The ILDA files the show's cues and timelines play (ilda/files-in), by
-   name: [{:sha :name :frames} …], the preset bank's ILDA tab."
+(defn ilda-files-in-use
+  "The ILDA files the grid's cues and the shows' clips play (ilda/files-in),
+   by name: [{:sha :name :frames} …], the preset bank's ILDA tab."
   [context]
   (ilda-files-of (fx/sub-val context get-in [:chains :cue-chains])
                  (fx/sub-val context get-in [:chains :shows])))
@@ -390,7 +390,8 @@
 (defn cue-label-data
   "What the cue at [col row] shows as its label (views/components/
    grid_cell.clj cell-label's keys, and :has-content?): {:name
-   :first-preset-id :preset-count :timeline? :has-content?}, all but :name
+   :first-preset-id :first-file-name :preset-count :timeline? :has-content?}
+   (:first-file-name only for an ILDA clip), all but :name
    cue-chains/grid-content's. Only that cell's chain: not whether it plays,
    nor the grid's selection."
   [context col row]
@@ -413,8 +414,8 @@
 
 (defn playing-cues
   "The grid cues that play (not shows), in grid order, each as what its cell's label is made
-   from (cue-label-data): {:col :row :name :first-preset-id :preset-count
-   :timeline?}. None while Stop holds them (output-held?): nothing is drawn
+   from (cue-label-data): {:col :row :name :first-preset-id :first-file-name
+   :preset-count :timeline?}. None while Stop holds them (output-held?): nothing is drawn
    then."
   [context]
   (if (fx/sub-ctx context playing?)

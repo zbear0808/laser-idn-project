@@ -10,6 +10,8 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
+            [laser-show.state.ilda-files :as ilda-files]
+            [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.keyframes :as kf]
             [laser-show.output.jar-builder :as jar]
             [laser-show.routing.legacy-shows-test :as legacy]
@@ -43,7 +45,7 @@
     (when (.exists file)
       (.delete file))))
 
-(use-fixtures :each cleanup-test-files)
+(use-fixtures :each cleanup-test-files ilda-support/with-empty-store)
 
 (defn test-state []
   (-> (domains/build-initial-state)
@@ -1129,11 +1131,7 @@
     (is (= {:id :mine :name "Mine"} (get-in fresh [:zone-groups :mine])) "its lasers' groups come into the new show")))
 
 (defn- persistent-ilda-file! [file-name]
-  (let [data (Files/readAllBytes (.toPath (io/file "test-resources/ilda-files" file-name)))
-        sha (ilda-store/sha-256 data)
-        index (ilda/index data)]
-    (ilda-store/put! sha file-name data index)
-    {:sha sha :name file-name :frames (count (:frames index)) :bytes data}))
+  (assoc (ilda-support/load-fixture! file-name) :bytes (ilda-support/fixture-bytes file-name)))
 
 (defn- ilda-item [id file]
   {:type :preset :id id :preset-id :ilda :effects [] :enabled? true
@@ -1162,10 +1160,12 @@
     (is (= {(:sha ghost) "GHOST.ild" (:sha dac) "laser-dac-test.ild"} (persistent/referenced-ilda files)))
     (is (persistent/write-project! test-project-file files))
     (is (= #{"project-metadata.edn" "hardware.edn" "content.edn"
-             (persistent/ilda-member (:sha ghost)) (persistent/ilda-member (:sha dac))}
+             (ilda-files/zip-member (:sha ghost)) (ilda-files/zip-member (:sha dac))}
            (zip-member-names test-project-file)))
-    (reset! @#'ilda-store/files {})
-    (let [contents (persistent/read-project test-project-file)]
+    (ilda-support/empty-store!)
+    (is (= files (persistent/read-project test-project-file)) "the document reads back as it was")
+    (is (nil? (ilda-store/entry (:sha ghost))) "a read changes nothing")
+    (let [contents (persistent/open-project test-project-file)]
       (is (= files contents) "the document comes back as it was")
       (is (java.util.Arrays/equals ^bytes (:bytes ghost) ^bytes (:bytes (ilda-store/entry (:sha ghost)))) "GHOST.ild's bytes are in the store again")
       (is (java.util.Arrays/equals ^bytes (:bytes dac) ^bytes (:bytes (ilda-store/entry (:sha dac)))))
@@ -1177,14 +1177,17 @@
   (let [ghost (persistent-ilda-file! "GHOST.ild")
         gone {:sha (apply str (repeat 64 "0")) :name "gone.ild" :frames 3}]
     (is (false? (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost gone)))))
-    (is (not (.exists (io/file test-project-file))) "nothing written")))
+    (is (not (.exists (io/file test-project-file))) "nothing written")
+    (is (= "its clips play gone.ild, not read in this session; import it again, or delete those clips"
+           (persistent/save-problem (persistent/project-files (ilda-show-state ghost gone)))))
+    (is (nil? (persistent/save-problem (persistent/project-files (ilda-show-state ghost ghost)))))))
 
 (deftest unreferenced-ilda-dropped-on-save-test
   (let [ghost (persistent-ilda-file! "GHOST.ild")
         unused (persistent-ilda-file! "TEST_12K.ILD")]
     (is (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost))))
-    (is (contains? (zip-member-names test-project-file) (persistent/ilda-member (:sha ghost))))
-    (is (not (contains? (zip-member-names test-project-file) (persistent/ilda-member (:sha unused)))))))
+    (is (contains? (zip-member-names test-project-file) (ilda-files/zip-member (:sha ghost))))
+    (is (not (contains? (zip-member-names test-project-file) (ilda-files/zip-member (:sha unused)))))))
 
 (defn- rewrite-zip! [path f]
   (let [members (with-open [zip (java.util.zip.ZipFile. (io/file path))]
@@ -1199,7 +1202,7 @@
 
 (deftest tampered-or-missing-ilda-member-refuses-open-test
   (let [ghost (persistent-ilda-file! "GHOST.ild")
-        member (persistent/ilda-member (:sha ghost))]
+        member (ilda-files/zip-member (:sha ghost))]
     (testing "a member whose bytes aren't the hash it's named by"
       (is (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost))))
       (rewrite-zip! test-project-file #(update % member (fn [^bytes b] (doto (aclone b) (aset-byte 100 (unchecked-byte 7))))))
@@ -1207,4 +1210,9 @@
     (testing "a member left out"
       (is (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost))))
       (rewrite-zip! test-project-file #(dissoc % member))
-      (is (nil? (persistent/read-project test-project-file))))))
+      (is (nil? (persistent/read-project test-project-file))))
+    (testing "a member longer than an ILDA file can be"
+      (is (persistent/write-project! test-project-file (persistent/project-files (ilda-show-state ghost ghost))))
+      (with-redefs [ilda-files/max-bytes 1000]
+        (is (nil? (persistent/read-project test-project-file)))
+        (is (nil? (persistent/open-project test-project-file)))))))

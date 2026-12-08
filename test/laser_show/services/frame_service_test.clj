@@ -10,7 +10,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.ilda :as ilda]
-            [laser-show.animation.ilda-store :as ilda-store]
+            [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.show-time :as show-time]
             [laser-show.animation.fit-guard :as fit-guard]
@@ -775,16 +775,11 @@
     (is (not (contains? grid :zone-effects)) "the FX set's zone patterns aren't its: the live grid's stay on a show's frames (S-1)")
     (is (= 3 (count (:effects (frame-service/get-active-global-effects state)))) "the live grid, as today: every point effect")))
 
-(defn- frame-service-ilda-file []
-  (let [data (java.nio.file.Files/readAllBytes (.toPath (java.io.File. "test-resources/ilda-files/GHOST.ild")))]
-    (ilda-store/put! "frame-service-ghost" "GHOST.ild" data (ilda/index data))
-    {:sha "frame-service-ghost" :name "GHOST.ild" :frames 916}))
-
 (deftest ilda-item-follows-cue-time-test
-  (let [file (frame-service-ilda-file)
+  (let [file (ilda-support/load-fixture! "GHOST.ild")
         item {:id :g :type :preset :preset-id :ilda :enabled? true :effects []
               :params {:file file :playback :loop :timing :fps :fps 30.0}}
-        frame-at (fn [i] (ilda/frame "frame-service-ghost" i))
+        frame-at (fn [i] (ilda/frame (:sha file) i))
         ctx (fn [ms beats] {:accumulated-beats beats :effective-beats beats :phase-offset 0.0
                             :accumulated-ms ms :time-ms ms :bpm 120.0})]
     (testing "a grid cue's item shows the frame its cue's time gives"

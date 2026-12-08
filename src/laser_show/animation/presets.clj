@@ -3,7 +3,8 @@
    Each preset has a name, category, parameters spec, and a frame generator:
    :generator takes the params, and :timed-generator (the :ilda preset's)
    takes the params and the item's timing context, for a preset that moves
-   by itself."
+   by itself. A preset may also say how long a new timeline clip of it is
+   (:clip-beats, clip-beats)."
   (:require [laser-show.animation.generators :as gen]
             [laser-show.animation.ilda :as ilda]
             [laser-show.common.util :as u]))
@@ -115,7 +116,8 @@
                  :labels {:fps "Frame rate" :beats "Beats"} :default :fps}
                 (float-param :fps "Frame rate" ilda/default-fps (first ilda/fps-range) (second ilda/fps-range))
                 (float-param :beats "Beats per loop" ilda/default-beats (first ilda/beats-range) (second ilda/beats-range))]
-   :timed-generator ilda/ilda-frame})
+   :timed-generator ilda/ilda-frame
+   :clip-beats ilda/clip-beats})
 
 (def all-presets
   "Vector of all available presets."
@@ -139,42 +141,37 @@
   (when-let [preset (presets-by-id preset-id)]
     (u/map-into :key :default (:parameters preset))))
 
-(def ^:private cue-start
-  {:time-ms 0.0 :accumulated-ms 0.0 :effective-beats 0.0 :accumulated-beats 0.0})
-
 (defn- run-generator [preset params timing-ctx]
   (if-let [timed (:timed-generator preset)]
     (timed params timing-ctx)
     ((:generator preset) params)))
 
 (defn generate-frame
-  "Generate a frame from a preset with default parameters, at timing-ctx
-   (a timed preset draws its cue's start without one)."
-  ([preset-id] (generate-frame preset-id cue-start))
-  ([preset-id timing-ctx]
-   (when-let [preset (presets-by-id preset-id)]
-     (run-generator preset (get-default-params preset-id) timing-ctx))))
+  "Generate a frame from a preset with default parameters, at timing-ctx."
+  [preset-id timing-ctx]
+  (when-let [preset (presets-by-id preset-id)]
+    (run-generator preset (get-default-params preset-id) timing-ctx)))
 
 (defn generate-frame-with-params
   "Generate a frame from a preset with custom parameters merged over
-   defaults, at timing-ctx (a timed preset draws its cue's start without
-   one)."
-  ([preset-id params] (generate-frame-with-params preset-id params cue-start))
-  ([preset-id params timing-ctx]
-   (when-let [preset (presets-by-id preset-id)]
-     (run-generator preset (merge (get-default-params preset-id) params) timing-ctx))))
+   defaults, at timing-ctx."
+  [preset-id params timing-ctx]
+  (when-let [preset (presets-by-id preset-id)]
+    (run-generator preset (merge (get-default-params preset-id) params) timing-ctx)))
 
-(defn ilda-preset?
-  "Is item an :ilda preset (a clip of an ILDA file)?"
-  [item]
-  (and (= :preset (:type item)) (= :ilda (:preset-id item))))
+(defn clip-beats
+  "How long a new timeline clip of preset-id with params is, in beats at
+   bpm, when the preset says (its :clip-beats, as the :ilda preset's one
+   play of its file); else nil, the timeline's usual length."
+  [preset-id params bpm]
+  (when-let [f (:clip-beats (presets-by-id preset-id))]
+    (f (merge (get-default-params preset-id) params) bpm)))
 
 (defn item-name
   "The name a preset item (a cue's, or a timeline clip) shows: an ILDA
-   clip's file name, else its preset's name; nil for a preset this build
-   doesn't have."
+   clip's file name (ilda/clip-file), else its preset's name; nil for a
+   preset this build doesn't have."
   [item]
-  (let [file-name (when (= :ilda (:preset-id item)) (get-in item [:params :file :name]))]
-    (if (string? file-name)
-      file-name
-      (:name (presets-by-id (:preset-id item))))))
+  (if-let [file (ilda/clip-file item)]
+    (str (:name file))
+    (:name (presets-by-id (:preset-id item)))))

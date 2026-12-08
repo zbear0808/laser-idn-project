@@ -1092,3 +1092,16 @@
                   {:param-key :radius :fx/event 0.4}
                   {:param-key :timing :fx/event :beats :clip-id (random-uuid)}]]
         (is (identical? s (:state (edit s ev))) (pr-str ev))))))
+
+(deftest update-clip-color-test
+  (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :circle}))
+        clip (ilda-clip-of s)
+        r (run s {:event/type :timeline/update-clip-color :clip-id (:id clip) :color [1.0 0.5 2.0]})]
+    (is (= {:red 1.0 :green 0.5 :blue 1.0} (select-keys (:params (ilda-clip-of (:state r))) [:red :green :blue]))
+        "a pick sets all three, clamped, as one step")
+    (is (= "Edit Clip" (:history/description r)))
+    (is (identical? s (:state (run s {:event/type :timeline/update-clip-color :clip-id (:id clip) :color [##NaN 0.0 0.0]}))))
+    (testing "a preset without a colour takes none"
+      (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :ilda :params {:file ghost-file}}))
+            id (:id (ilda-clip-of s))]
+        (is (identical? s (:state (run s {:event/type :timeline/update-clip-color :clip-id id :color [1.0 0.0 0.0]}))))))))

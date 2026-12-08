@@ -1235,10 +1235,9 @@
                                 #(-> % (assoc :track-id (:track-id o)) (dissoc :take-id))))
                       cue)
     :set-clip-target (update cue :items set-target (:id o) (:target o))
-    :set-clip-param (if (:preset-id (item-tree/find-by-id (:items cue []) (:clip-id o)))
-                      (update cue :items update-items-by-id #{(:clip-id o)}
-                              #(assoc-in % [:params (:param-key o)] (:value o)))
-                      cue)
+    :set-clip-params (if (and (map? (:params o)) (:preset-id (item-tree/find-by-id (:items cue []) (:clip-id o))))
+                       (update cue :items update-items-by-id #{(:clip-id o)} #(update % :params merge (:params o)))
+                       cue)
     :set-track-target (update cue :tracks set-target (:id o) (:target o))
     :add-track (add-track cue o)
     :add-folder (add-track cue (assoc o :folder? true))
@@ -1277,7 +1276,7 @@
 (def op-types
   "Every op apply-op knows."
   #{:move-clips :trim-start :trim-end :delete-clips :duplicate-clips :add-clip
-    :add-effect :remove-effect :set-clip-track :set-clip-target :set-clip-param :set-track-target :add-track
+    :add-effect :remove-effect :set-clip-track :set-clip-target :set-clip-params :set-track-target :add-track
     :add-folder :delete-tracks :move-tracks :rename-track :set-track-color
     :set-track-muted :set-collapsed :set-loop :move-loop :trim-loop-start
     :trim-loop-end :set-length :set-tempo :set-tc-start :set-tc-fps
@@ -1417,7 +1416,7 @@
     :move-effect "Move Effect"
     :set-clip-track "Move Clip to Track"
     :set-clip-target "Change Clip Target"
-    :set-clip-param "Edit Clip"
+    :set-clip-params "Edit Clip"
     :set-track-target "Change Track Target"
     :add-track "Add Track"
     :add-folder "Add Folder"

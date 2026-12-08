@@ -38,10 +38,20 @@
       (is (= {:file file} (get-in b [:on-action :params])))
       (is (= :ilda (get-in b [:on-action :item-id])))
       (is (fn? (:on-drag-detected b)))))
-  (testing "an item's own :event replaces the template, and it isn't dragged"
-    (let [ev {:event/type :ilda/import :then {:event/type :x}}
-          b (item-button (assoc props :item {:id :ilda-import :name "Import" :event ev :button-id "ilda-import"}
-                                :drag-kind :preset))]
-      (is (= ev (:on-action b)))
-      (is (= "ilda-import" (:id b)))
-      (is (nil? (:on-drag-detected b))))))
+  (testing "two items of one :id are told apart by :key"
+    (let [flow (fn [bank] (get-in bank [:children 1 :content :children]))
+          items [{:id :ilda :key "a" :name "a.ild"} {:id :ilda :key "b" :name "b.ild"}]
+          bank (tabbed-bank/tabbed-bank {:tab-definitions [{:id :ilda :label "ILDA"}] :active-tab :ilda
+                                         :items-by-category {:ilda items} :item-event-template {:event/type :x}})]
+      (is (= [[:ilda "a"] [:ilda "b"]] (mapv :fx/key (flow bank)))))))
+
+(deftest bank-tab-header-test
+  (let [flow (fn [bank] (get-in bank [:children 1 :content :children]))
+        header {:fx/type :button :id "ilda-import" :text "Import"}
+        bank (fn [tab items] (tabbed-bank/tabbed-bank {:tab-definitions [{:id :ilda :label "ILDA"} {:id :beam :label "Beam"}]
+                                                       :active-tab tab :items-by-category {:ilda items}
+                                                       :headers {:ilda header} :empty-text "None"}))]
+    (is (= [header] (flow (bank :ilda []))) "a tab with its header and no items shows the header, not the empty text")
+    (is (= ["ilda-import" [:x nil]] (mapv #(if (:id %) (:id %) (:fx/key %)) (flow (bank :ilda [{:id :x :name "X"}]))))
+        "the header comes first")
+    (is (= ["None"] (mapv :text (flow (bank :beam [])))) "another tab has none")))

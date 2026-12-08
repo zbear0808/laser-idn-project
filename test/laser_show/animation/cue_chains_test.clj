@@ -38,7 +38,7 @@
     (is (not (contains? (cue-chains/grid-content {:items [(assoc-in clip [:params :file] nil)]}) :first-file-name)))))
 
 (deftest item-name-test
-  (is (= "GHOST.ild" (presets/item-name {:preset-id :ilda :params {:file {:sha "a" :name "GHOST.ild"}}})))
-  (is (= "ILDA file" (presets/item-name {:preset-id :ilda :params {:file nil}})))
+  (is (= "GHOST.ild" (presets/item-name {:type :preset :preset-id :ilda :params {:file {:sha "a" :name "GHOST.ild"}}})))
+  (is (= "ILDA file" (presets/item-name {:type :preset :preset-id :ilda :params {:file nil}})))
   (is (= "Circle" (presets/item-name {:preset-id :circle :params {:file {:name "x.ild"}}})))
   (is (nil? (presets/item-name {:preset-id :gone}))))

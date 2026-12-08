@@ -210,9 +210,8 @@
   [n-frames params timing-ctx]
   (let [n (long n-frames)
         step (step-at n params timing-ctx)]
-    (cond
-      (<= n 1) (when (or (not= :once (:playback params)) (zero? step)) 0)
-      :else
+    (if (<= n 1)
+      (when (or (not= :once (:playback params)) (zero? step)) 0)
       (case (:playback params)
         :once (when (< -1 step n) step)
         :bounce (let [cycle (* 2 (dec n))
@@ -239,17 +238,59 @@
         (store/remember! sha i (decode-frame bytes (nth (:frames index) i)))
         [])))
 
+(defn as-file
+  "x when it names an ILDA file, a map {:sha :name :frames} with a string
+   :sha (the file's SHA-256, its name in the store); else nil. A clip's
+   :file param is read only through it."
+  [x]
+  (when (and (map? x) (string? (:sha x)))
+    x))
+
+(defn clip-file
+  "The ILDA file item plays (as-file): an :ilda preset's :file param; nil
+   for any other item, or one whose file isn't one."
+  [item]
+  (when (and (= :preset (:type item)) (= :ilda (:preset-id item)))
+    (as-file (get-in item [:params :file]))))
+
+(defn clip-params
+  "The params a new clip of file starts with, over the preset's defaults."
+  [file]
+  {:file file})
+
+(def max-frames
+  "More frames than an ILDA file the app reads can hold (64 MiB, at 38
+   bytes the smallest frame)."
+  2000000.0)
+
+(defn file-frames
+  "How many frames file says it has, clamped to 1..max-frames, or nil when
+   that isn't a finite number (a file's :frames is only what its import
+   counted: playing reads the store's index)."
+  [file]
+  (when (some? (cue-timing/finite (:frames file)))
+    (cue-timing/finite-in (:frames file) 1.0 max-frames 1.0)))
+
 (defn ilda-frame
   "The :ilda preset's timed generator: the frame of the params' :file
-   ({:sha :name :frames}) that timing-ctx shows (frame-index), or [] when
-   there's no file, the store hasn't read it, or a :once clip has ended."
-  [{:keys [file] :as params} timing-ctx]
-  (let [sha (:sha file)]
-    (if-let [{:keys [index]} (when (string? sha) (store/entry sha))]
+   (as-file) that timing-ctx shows (frame-index), or [] when there's no
+   file, the store hasn't read it, or a :once clip has ended."
+  [params timing-ctx]
+  (if-let [sha (:sha (as-file (:file params)))]
+    (if-let [{:keys [index]} (store/entry sha)]
       (if-let [i (frame-index (count (:frames index)) params timing-ctx)]
         (frame sha i)
         [])
-      [])))
+      [])
+    []))
+
+(defn clip-beats
+  "The :ilda preset's clip length: the beats one play of params' file
+   takes at bpm (play-beats), or nil when the file doesn't say how many
+   frames it has."
+  [params bpm]
+  (when-let [n (file-frames (as-file (:file params)))]
+    (play-beats n params bpm)))
 
 (defn refusal-text
   "What the import says about a file index refused, from file-name and the
@@ -266,21 +307,19 @@
 
 (defn file-text
   "An imported file as its clip's File control says it: \"GHOST.ild · 916
-   frames\", or \"No file\" when file ({:sha :name :frames}) isn't one."
+   frames\", its name alone when it doesn't say how many (file-frames), or
+   \"No file\" when file isn't one (as-file)."
   [file]
-  (if (string? (:sha file))
-    (let [n (:frames file)]
-      (str (:name file) " · " n (if (= 1 n) " frame" " frames")))
+  (if-let [f (as-file file)]
+    (let [n (file-frames f)]
+      (cond-> (str (:name f))
+        (some? n) (str " · " (Math/round (double n)) (if (== 1.0 (double n)) " frame" " frames"))))
     "No file"))
 
 (defn files-in
-  "{sha file} of every ILDA file data names: the :file ({:sha :name
-   :frames}) of each :ilda preset anywhere in it (a state, a show, a
-   project-files map, a chain)."
+  "{sha file} of every ILDA file data names: the clip-file of each item
+   anywhere in it (a state, a show, a project-files map, a chain)."
   [data]
   (into {}
-        (comp (filter #(and (map? %) (= :ilda (:preset-id %))))
-              (keep (fn [item]
-                      (let [file (get-in item [:params :file])]
-                        (when (string? (:sha file)) [(:sha file) file])))))
+        (keep (fn [x] (when-let [file (when (map? x) (clip-file x))] [(:sha file) file])))
         (tree-seq coll? seq data)))
