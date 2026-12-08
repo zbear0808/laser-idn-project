@@ -45,6 +45,7 @@
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.services.frame-service :as frame-service]
+            [laser-show.animation.frames :as frames]
             [laser-show.output.driver :as driver]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]))
@@ -142,7 +143,7 @@
   (let [brightness (:brightness inputs 0.1)]
     (guard-safety inputs projector-id snapshot
                   (fn [zone]
-                    (frame-service/concatenate-frames
+                    (frames/concatenate-frames
                      [(apply-projector-effects (test-pattern/content-layer brightness) projector-id
                                                (chain-of inputs projector-id) (:projector-ctx snapshot))
                       (test-pattern/safety-layer zone brightness)])))))

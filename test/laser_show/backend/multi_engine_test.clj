@@ -16,6 +16,7 @@
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.services.frame-service :as frame-service]
+            [laser-show.animation.frames :as frames]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -293,7 +294,7 @@
       (testing ":left and :center content IS included, in the spec's key order: Center before Left (S-4)"
         (is (= [0.5 0.5 0.0 1.0 0.0] (first combined)))
         (is (= [0.1 0.0 1.0 0.0 0.0] (last combined)))
-        (is (= (frame-service/concatenate-frames [(:center zone-frames) (:left zone-frames)]) combined)))
+        (is (= (frames/concatenate-frames [(:center zone-frames) (:left zone-frames)]) combined)))
       
       (testing "Blanking points exist between zone frames"
         (let [has-blank? (fn [pt] (and (= 0.0 (nth pt 2))
@@ -399,7 +400,7 @@
           {:keys [L R]} (get-in s [:routing :outputs :p :regions])
           out (#'me/projector-frame :p s)]
       (is (and (seq left) (seq right)))
-      (is (= (frame-service/concatenate-frames [(compose/fit-region left L) (compose/fit-region right R)]) out)
+      (is (= (frames/concatenate-frames [(compose/fit-region left L) (compose/fit-region right R)]) out)
           "the circle fitted in the left half, a blanking jump, the wave in the right")
       (is (= (+ (count left) 2 (count right)) (count out)))
       (is (every? (fn [[x]] (<= -1.0 x 0.5)) (compose/fit-region left L)) "Left is the left 75% of the width")
