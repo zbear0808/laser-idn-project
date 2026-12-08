@@ -386,6 +386,9 @@
   (or (some (fn [[label v]] (when (< (Math/abs (- (double v) (double value))) 1e-9) label)) options)
       (format "%.3g" (double value))))
 
+(defn- snap-text [options v]
+  (if (number? v) (snap-name options v) ""))
+
 (defn- readout-texts
   [cue pos global-bpm]
   (let [{:keys [seconds approx?]} (tc/show-seconds cue pos global-bpm)]
@@ -602,12 +605,12 @@
                 :id "timeline-snap-value"
                 :style-class ["combo-box" "tl-snap-combo"]
                 :focus-traversable false
-                :items (mapv first options)
-                :value (snap-name options (:value snap))
-                :on-value-changed (fn [label]
-                                    (when-let [v (some (fn [[l v]] (when (= l label) v)) options)]
-                                      (when (not= v (:value snap))
-                                        (events/dispatch! {:event/type :timeline/set-snap :value v}))))}
+                :items (mapv second options)
+                :value (:value snap)
+                :button-cell (fn [v] {:text (snap-text options v)})
+                :cell-factory {:fx/cell-type :list-cell
+                               :describe (fn [v] {:text (snap-text options v)})}
+                :on-value-changed {:event/type :timeline/set-snap}}
                (quantize-menu show-id selection-count record-quantize)
                (toggle {:id "timeline-loop-toggle" :icon :repeat :tooltip "Loop"
                         :selected loop-enabled?
