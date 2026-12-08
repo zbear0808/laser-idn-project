@@ -15,7 +15,8 @@
    
    NOTE: This is the single source of truth for ALL application state."
   (:require [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.state.core :refer [defstate build-initial-state-from-domains]]))
+            [laser-show.state.core :refer [defstate build-initial-state-from-domains]]
+            [laser-show.timeline.timecode :as tc]))
 
 (def default-bpm cue-timing/default-bpm)
 (def default-osc-port 8000)
@@ -217,7 +218,7 @@
                        :rekordbox-import {:open? false :request-id nil :reading? false
                                           :source nil :library nil :error nil
                                           :playlist-id nil :rows []
-                                          :timecode {:scheme :hour-per-track :gap-s 0 :fps 30}}
+                                          :timecode {:scheme :hour-per-track :gap-s 0 :fps tc/default-fps}}
                        :confirm {:open? false}
                        :about {:open? false}}
              :doc "dialog visibility and data states (fields alongside :open?, no nested :data key)"}

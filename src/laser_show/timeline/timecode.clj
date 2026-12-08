@@ -10,6 +10,18 @@
   "Supported frame rates. 29.97 is drop-frame."
   [24 25 29.97 30])
 
+(def default-fps
+  "The frame rate of a show or an import that names none it can use."
+  30)
+
+(defn frame-rate
+  "fps when it is one of frame-rates (as a number: 30.0 is 30), else
+   default-fps: what a frame rate read from a file or a dialog is."
+  [fps]
+  (if (and (number? fps) (some #(== % (double fps)) frame-rates))
+    fps
+    default-fps))
+
 (defn drop-frame? [fps] (== 29.97 (double fps)))
 
 (defn- nominal-fps
@@ -89,7 +101,10 @@
     {:seconds (+ (double (or (cue-timing/finite (:timeline/tc-start cue)) 0.0)) (beats->seconds beats bpm))
      :approx? (nil? locked)}))
 
-(defn cue-fps [cue] (or (:timeline/tc-fps cue) 30))
+(defn cue-fps
+  "cue's timecode frame rate: its :timeline/tc-fps, read with frame-rate."
+  [cue]
+  (frame-rate (:timeline/tc-fps cue)))
 
 (defn format-clock
   "\"mm:ss\" (or \"h:mm:ss\" past an hour) for ruler labels."

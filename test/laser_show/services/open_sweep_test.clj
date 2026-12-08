@@ -77,7 +77,7 @@
                (assoc-in [:chains :shows]
                          (merge {replay-show (model/normalize-timeline-cue
                                               (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn")))
-                                 mtc-show (timeline {:name "TC" :timeline/chase :mtc :timeline/tc-start 3600.0
+                                 mtc-show (timeline {:name "TC" :timeline/chase :mtc :timeline/tc-start 3600.0 :timeline/tc-fps 25
                                                      :timeline/tempo-bpm 120.0 :timeline/length 16.0})
                                  cdj-show (timeline {:name "Strobe" :timeline/chase :djlink :timeline/tempo-bpm 128.0
                                                      :show/anchor-ms 120 :show/track strobe :timeline/length 64.0})}
