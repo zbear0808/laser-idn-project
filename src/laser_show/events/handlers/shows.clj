@@ -92,7 +92,7 @@
     {:state state}))
 
 (defn- cue->show
-  [state col row cue]
+  [state col cue]
   (let [names (u/map-into :id (rig/target-groups state))
         column-target (get-in state [:grid :column-targets col])
         show (-> (chains/fresh-ids cue)
@@ -114,7 +114,7 @@
   (if-not (and (int? col) (int? row))
     {:state state}
     (let [id (random-uuid)
-          show (cue->show state col row (get-in state [:chains :cue-chains [col row]]))
+          show (cue->show state col (get-in state [:chains :cue-chains [col row]]))
           added (-> state
                     (assoc-in (shows/show-path id) show)
                     (assoc-in [:ui :shows :selected] #{id})

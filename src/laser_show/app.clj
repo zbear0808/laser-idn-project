@@ -83,7 +83,7 @@
         :else identity))))
 
 (defn- agent-error-handler
-  [agent-ref exception]
+  [_agent-ref exception]
   (log/error exception "Error in event processing agent:")
   (.printStackTrace exception *err*))
 
