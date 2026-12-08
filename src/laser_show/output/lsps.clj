@@ -24,6 +24,7 @@
 
    The registry (laser-show.output.driver) registers driver when it loads."
   (:require [clojure.string :as str]
+            [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
             [laser-show.output.sample-format :as sf])
   (:import [java.net DatagramPacket DatagramSocket InetAddress UnknownHostException]
@@ -156,13 +157,15 @@
 (defn send-frame!
   "The driver's :send-frame! (01 §1): send frame as LSPS packets, splitting
    it by the session's packet size, and return {:transfers packets
-   :duration-us d}. d is the scan time of the points sent at the session's
-   scan rate (stream/scan-duration-us), or one frame interval for an empty
-   frame. Only the streaming thread calls it (C-3)."
+   :duration-us d}. A frame over MAX_POINTS is cut to it, ending on a dark
+   hold (frame-rules/cut-frame, C-12). d is the scan time of the points
+   sent at the session's scan rate (stream/scan-duration-us), or one frame
+   interval for an empty frame. Only the streaming thread calls it (C-3)."
   [session frame]
   (let [^ReentrantLock lock (:lock session)
         ^ByteBuffer buf (:buffer session)
-        total (min (count frame) MAX_POINTS)
+        frame (frame-rules/cut-frame frame MAX_POINTS)
+        total (count frame)
         duration-us (stream/frame-scan-duration-us total (:scan-rate session) (:frame-interval-us session))
         per-packet (long (:points-per-packet session))
         frame-no (next-frame! session)]
