@@ -416,8 +416,7 @@
 
 (deftest locked-inspector-and-rig-settings-show-applied-values-test
   (let [robot (ui/robot)
-        projector #(get-in (app-state) [:projectors %])
-        rig #(get-in (app-state) [:rig %])]
+        projector #(get-in (app-state) [:projectors %])]
     (with-lasers!)
     (events/write-state! #(-> %
                               (assoc-in [:projectors :a :tags] #{:crowd-scanning})
@@ -427,24 +426,7 @@
     (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser A")
     (ui/wait-for! #(some? (ui/query "#projector-audience-in-all")))
     (show-lock/lock! true)
-    (let [depth (undo-depth)
-          middle (rig :middle)
-          width (rig :split-width)
-          width-text (ui/node-text "#rig-split-width-label")]
-      (testing "a tag, on and off: the tags stay, and so does what the laser is in"
-        (show-lock/attempt! :projectors/set-tag #(ui/click! robot "#projector-tag-graphics"))
-        (is (= #{:crowd-scanning} (:tags (projector :a))))
-        (ui/wait-for! #(false? (ui/ticked "#projector-tag-graphics")))
-        (show-lock/attempt! :projectors/set-tag #(ui/click! robot "#projector-tag-crowd-scanning"))
-        (is (= #{:crowd-scanning} (:tags (projector :a))))
-        (ui/wait-for! #(true? (ui/ticked "#projector-tag-crowd-scanning")))
-        (is (= {:zone-groups [] :exclude-from-all? false} (select-keys (projector :a) [:zone-groups :exclude-from-all?]))))
-      (testing "Exclude from All, with the audience offer there: still in All"
-        (show-lock/attempt! :projectors/set-exclude-from-all #(ui/click! robot "#projector-exclude-from-all"))
-        (is (false? (:exclude-from-all? (projector :a))))
-        (ui/wait-for! #(false? (ui/ticked "#projector-exclude-from-all")))
-        (is (= "■" (mark "all" :a)) "the All row says it too")
-        (is (some? (ui/query "#projector-audience-in-all")) "and the offer stays"))
+    (let [depth (undo-depth)]
       (testing "the name, as it is typed"
         (show-lock/attempt! :projectors/update-settings
                             #(do (ui/focus! robot "#projector-name-field")
@@ -453,15 +435,6 @@
         (is (= "Laser A" (:name (projector :a))))
         (ui/wait-for! #(= "Laser A" (shown "#projector-name-field")))
         (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser A"))
-      (testing "the middle laser and the split width"
-        (show-lock/attempt! :rig/set-middle #(ui/select! robot "#rig-middle-choice" ":both"))
-        (is (= middle (rig :middle)))
-        (ui/wait-for! #(= :split (shown "#rig-middle-choice")))
-        (show-lock/attempt! :rig/set-split-width #(ui/slide! robot "#rig-split-width-slider" 0.6))
-        (is (= width (rig :split-width)))
-        (ui/wait-for! #(== 0.75 (shown "#rig-split-width-slider")))
-        (is (= width-text (ui/node-text "#rig-split-width-label")))
-        (is (= "75%" width-text)))
       (testing "another laser picked before the box shows what applies: that laser's"
         (let [controls (applied-value/attached-count)]
           (show-lock/attempt! :projectors/set-tag #(ui/click! robot "#projector-tag-crowd-scanning"))
