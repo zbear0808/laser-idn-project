@@ -7,7 +7,7 @@
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
-            [laser-show.services.frame-service :as fs]
+            [laser-show.services.frame-service :as frame-service]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -38,8 +38,8 @@
   ([cell c]
    (into {}
          (for [[pos cue] (get-in (starter) [:chains :cue-chains])]
-           [pos (fs/generate-frames-by-zone cue c {:global-effects (when cell {:effects (:items cell)})
-                                                   :global-ctx c})]))))
+           [pos (frame-service/generate-frames-by-zone cue c {:global-effects (when cell {:effects (:items cell)})
+                                                              :global-ctx c})]))))
 
 (defn- max-diff
   [a b]
@@ -286,9 +286,9 @@
 (defn- staged
   [state cell cue beats pulses]
   (let [c (cond-> (assoc ctx :accumulated-beats beats :effective-beats beats) pulses (assoc :pulses pulses))]
-    (fs/generate-frames-by-zone cue c {:zone-effects (mapv (fn [fx] {:cell [1 3] :effect fx}) (:items cell))
-                                       :global-ctx c
-                                       :zone-ctx (fs/zone-ctx (rig/routing (rig/routing-inputs state nil)) nil)})))
+    (frame-service/generate-frames-by-zone cue c {:zone-effects (mapv (fn [fx] {:cell [1 3] :effect fx}) (:items cell))
+                                                  :global-ctx c
+                                                  :zone-ctx (frame-service/zone-ctx (rig/routing (rig/routing-inputs state nil)) nil)})))
 
 (deftest zone-templates-are-zone-patterns-test
   (testing "each is Z5's preset of its style for a cell, stepping on its role's press itself (07 §8.3), not a Step
@@ -329,8 +329,8 @@
 
 (deftest zone-reactions-at-rest-test
   (let [s (on-lasers three-lasers)
-        P (:all (fs/generate-frames-by-zone all-cue ctx {}))
-        drawn (fs/generate-frames-by-zone zones-cue ctx {})]
+        P (:all (frame-service/generate-frames-by-zone all-cue ctx {}))
+        drawn (frame-service/generate-frames-by-zone zones-cue ctx {})]
     (testing "the swap and the shift: as drawn, before ACCENT's first press"
       (doseq [kind [:zone-swap :zone-shift]]
         (is (= drawn (staged s (reactions/reaction-cell kind nil) zones-cue 4.0 nil)) (name kind))))
@@ -374,7 +374,7 @@
 
 (deftest zone-swap-and-shift-on-each-accent-test
   (let [s (on-lasers three-lasers)
-        {X :zone/a Y :zone/b} (fs/generate-frames-by-zone zones-cue ctx {})
+        {X :zone/a Y :zone/b} (frame-service/generate-frames-by-zone zones-cue ctx {})
         at (fn [kind n] (staged s (reactions/reaction-cell kind nil (when (= :zone-shift kind) [:zone/a :zone/b :zone/c :zone/d]))
                                 zones-cue 4.0 (presses :accent n)))]
     (testing "the swap: the 1st ACCENT trades A and B (Left and Right under Left / Right), the 2nd trades them back"
@@ -394,7 +394,7 @@
 (deftest zone-chase-restarts-on-each-flash-test
   (let [s (on-lasers three-lasers)
         chase (reactions/reaction-cell :zone-chase nil)
-        P (:all (fs/generate-frames-by-zone all-cue ctx {}))
+        P (:all (frame-service/generate-frames-by-zone all-cue ctx {}))
         at (fn [beats flash] (keys (staged s chase all-cue beats flash)))]
     (testing "a laser a beat, from the first at each FLASH (Restart on), whatever the show's beat"
       (is (= [:auto.laser/p1] (at 9.3 (presses :flash 1 0.0))) "the press: the first laser")

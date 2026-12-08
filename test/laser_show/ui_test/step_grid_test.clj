@@ -14,7 +14,7 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.shortcuts :as shortcuts]
-            [laser-show.views.components.step-grid :as step-grid]
+            [laser-show.views.components.step-grid :as step-grid-view]
             [laser-show.views.keys :as keys])
   (:import [javafx.event Event]
            [javafx.scene Node]
@@ -112,7 +112,7 @@
 
 (defn- cell-centre
   [row step]
-  [(* (+ step 0.5) step-grid/cell-w) (* (+ row 0.5) step-grid/cell-h)])
+  [(* (+ step 0.5) step-grid-view/cell-w) (* (+ row 0.5) step-grid-view/cell-h)])
 
 (defn- key!
   [code & {:keys [shift? shortcut?]}]
@@ -261,7 +261,7 @@
   (open-grid! cue-target)
   (testing "a press on an unlit cell lights every cell the drag crosses (Z6-Q3 A)"
     (let [depth (count (get-in (app-state) [:history :undo-stack]))]
-      (ui/fire-drag! (body) (* 3 step-grid/cell-w) 0)
+      (ui/fire-drag! (body) (* 3 step-grid-view/cell-w) 0)
       (ui/wait-for! #(= [[] [] [] [] [B] [B] [B] [B] []] (steps)))
       (is (= (inc depth) (count (get-in (app-state) [:history :undo-stack]))) "one drag, one undo step")
       (is (nil? (get-in (app-state) [:history :transaction])))
@@ -583,11 +583,11 @@
   []
   (let [w (long (ui/on-fx-thread #(.getWidth ^javafx.scene.canvas.Canvas (ui/query "#step-grid-playhead"))))
         px (ui/node-pixels "#step-grid-playhead")
-        y (long (/ step-grid/cell-h 2))]
+        y (long (/ step-grid-view/cell-h 2))]
     (vec (keep (fn [k]
-                 (let [x (long (+ (* k step-grid/cell-w) (/ step-grid/cell-w 2)))]
+                 (let [x (long (+ (* k step-grid-view/cell-w) (/ step-grid-view/cell-w 2)))]
                    (when (not= (unchecked-int 0xFFFFFFFF) (nth px (+ (* y w) x))) k)))
-               (range (quot w (long step-grid/cell-w)))))))
+               (range (quot w (long step-grid-view/cell-w)))))))
 
 (deftest playhead-follows-the-clock-test
   (events/write-state! assoc-in [:timing :bpm] 120.0)

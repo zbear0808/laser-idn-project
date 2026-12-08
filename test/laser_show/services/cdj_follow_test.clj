@@ -11,9 +11,9 @@
             [laser-show.events.core :as events]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.djlink-sim :as sim]
-            [laser-show.rekordbox.apply :as apply]
+            [laser-show.rekordbox.apply :as rk-apply]
             [laser-show.rekordbox.match :as match]
-            [laser-show.rekordbox.read :as read]
+            [laser-show.rekordbox.read :as rekordbox-read]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -162,12 +162,12 @@
     (is (close? (beat-at 1 250 1.0) (show-time/cue-beats (tick-after! 1 250) SA)))))
 
 (deftest imported-playlist-follows-simulated-deck-test
-  (let [library (read/read-source {:kind :xml :path "test-resources/rekordbox/collection.xml"})
+  (let [library (rekordbox-read/read-source {:kind :xml :path "test-resources/rekordbox/collection.xml"})
         friday (some (fn walk [p] (if (= "Friday" (:name p)) (:id p) (some walk (:children p))))
                      (:playlists library))
         rows (match/match-playlist {} library friday)
         ids (vec (repeatedly (count rows) random-uuid))
-        {:keys [shows created]} (apply/apply-import {} rows {:new-key-fn ids :timecode {:scheme :djlink}})
+        {:keys [shows created]} (rk-apply/apply-import {} rows {:new-key-fn ids :timecode {:scheme :djlink}})
         strobe-id (some (fn [[id s]] (when (= "Strobe (Original Mix)" (:name s)) id)) shows)
         k (shows/play-key strobe-id)]
     (is (= 3 (count created)))

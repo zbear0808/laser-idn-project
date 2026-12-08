@@ -3,7 +3,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.views.components.rig-file-status :as rig-file-status]
-            [laser-show.views.harness :as h])
+            [laser-show.views.harness :as harness])
   (:import [java.time LocalDateTime ZoneId]
            [javafx.scene.control Label]))
 
@@ -37,15 +37,15 @@
   (let [now (System/currentTimeMillis)
         rig-file {:path "/tmp/x/rig.edn" :status :saved :read-only? false :written-at now :error nil
                   :requested 3 :written 3 :group-copy {}}
-        steps (h/each-render (assoc (domains/build-initial-state) :rig-file rig-file)
-                             h/lru-512 {:fx/type rig-file-status/rig-file-status}
-                             [#(update-in % [:rig-file :requested] inc)
-                              #(update-in % [:rig-file :requested] inc)
-                              #(assoc-in % [:rig-file :group-copy] {:graphics {:id :graphics :name "Graphics"}})
-                              #(update % :rig-file assoc :written 5 :written-at (+ now 1000))]
-                             (fn [{:keys [root] :as step}]
-                               {:runs (count (h/ran-of step rig-file-status/rig-file-status))
-                                :text (.getText ^Label (h/node-by-id root "rig-file-status"))}))]
+        steps (harness/each-render (assoc (domains/build-initial-state) :rig-file rig-file)
+                                   harness/lru-512 {:fx/type rig-file-status/rig-file-status}
+                                   [#(update-in % [:rig-file :requested] inc)
+                                    #(update-in % [:rig-file :requested] inc)
+                                    #(assoc-in % [:rig-file :group-copy] {:graphics {:id :graphics :name "Graphics"}})
+                                    #(update % :rig-file assoc :written 5 :written-at (+ now 1000))]
+                                   (fn [{:keys [root] :as step}]
+                                     {:runs (count (harness/ran-of step rig-file-status/rig-file-status))
+                                      :text (.getText ^Label (harness/node-by-id root "rig-file-status"))}))]
     (is (= [true false false false true] (map #(boolean (re-matches #"Rig saved \d\d:\d\d" (:text %))) steps))
         "saved, a write asked for, another, the group copy, written")
     (is (= "Saving rig…" (:text (second steps))))

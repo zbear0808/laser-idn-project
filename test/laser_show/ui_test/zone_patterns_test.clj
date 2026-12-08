@@ -10,7 +10,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.input.learn-attempt :as learn-attempt]
-            [laser-show.input.router :as input-router]
+            [laser-show.input.router :as router]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
@@ -346,22 +346,22 @@
         (ui/wait-for! #(= {:type :pattern-pad :target :chase} (learn-attempt/learning-target (app-state))))
         (is (has-class? "#pattern-pad-chase" "pattern-pad-learning"))
         (is (nil? (pads-style)) "the menu pressed nothing")
-        (input-router/dispatch! (note :note-on 40))
+        (router/dispatch! (note :note-on 40))
         (ui/wait-for! #(= {:type :pattern-pad :target :chase} (bound)))
         (ui/assert-text! "#pattern-pad-chase-keys" "MIDI Ch 1 Note 40")
         (ui/wait-for! #(not (has-class? "#pattern-pad-chase" "pattern-pad-learning")))
-        (input-router/dispatch! (note :note-off 40))
+        (router/dispatch! (note :note-off 40))
         (testing "the key presses the pad"
-          (input-router/dispatch! (note :note-on 40))
+          (router/dispatch! (note :note-on 40))
           (ui/wait-for! #(= :chase (pads-style)))
-          (input-router/dispatch! (note :note-off 40)))
+          (router/dispatch! (note :note-off 40)))
         (testing "learning it again for another pad moves it"
           (ui/right-click-node! robot (ui/query "#pattern-pad-swap"))
           (ui/click! robot "#pattern-pad-swap-learn")
           (ui/wait-for! #(= {:type :pattern-pad :target :swap} (learn-attempt/learning-target (app-state))))
-          (input-router/dispatch! (note :note-on 40))
+          (router/dispatch! (note :note-on 40))
           (ui/wait-for! #(= {:type :pattern-pad :target :swap} (bound)))
-          (input-router/dispatch! (note :note-off 40))
+          (router/dispatch! (note :note-off 40))
           (ui/assert-text! "#pattern-pad-chase-keys" "Right-click to learn")
           (ui/assert-text! "#pattern-pad-swap-keys" "MIDI Ch 1 Note 40"))
         (testing "Clear control"

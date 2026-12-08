@@ -27,7 +27,7 @@
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.transform-advanced :as transform-advanced]
             [laser-show.views.components.safety-editor :as safety-editor]
-            [laser-show.views.components.list :as list]
+            [laser-show.views.components.list :as list-view]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.driver-fields :as driver-fields]
@@ -439,7 +439,7 @@
 (defn- projector-effects-sidebar
   [{:keys [fx/context projector-id]}]
   (let [effects (fx/sub-ctx context subs/projector-effect-chain projector-id)]
-    {:fx/type list/list-editor
+    {:fx/type list-view/list-editor
      :items (or effects [])
      :component-id [:projector-effects projector-id]
      :items-path [:chains :projector-effects projector-id :items]

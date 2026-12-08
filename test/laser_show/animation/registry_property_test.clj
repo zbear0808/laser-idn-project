@@ -31,7 +31,7 @@
             [laser-show.animation.presets :as presets]
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.types :as t]
-            [laser-show.backend.output-errors :as oe]
+            [laser-show.backend.output-errors :as output-errors]
             [laser-show.services.frame-service]
             [laser-show.test-support.walk :as walk])
   (:import [java.util SplittableRandom]))
@@ -208,15 +208,15 @@
     (catch Throwable e {:problem (str effect-id " threw " (.getName (class e)) ": " (.getMessage e))})))
 
 (defn- chain-problem [{:keys [chain frame ctx]}]
-  (oe/clear!)
+  (output-errors/clear!)
   (try
     (let [out (effects/apply-effect-chain frame {:effects chain} ctx)
           p (frame-problem frame out (if (some (comp point-count-exemptions :effect-id) chain) :thinned-chain :kept))]
       (cond
-        (oe/failing?) {:problem (str "an effect failed: " (pr-str (oe/snapshot)))}
+        (output-errors/failing?) {:problem (str "an effect failed: " (pr-str (output-errors/snapshot)))}
         p {:problem (str "the chain " (mapv :effect-id chain) ": " p)}))
     (catch Throwable e {:problem (str "the chain threw " (.getName (class e)) ": " (.getMessage e))})
-    (finally (oe/clear!))))
+    (finally (output-errors/clear!))))
 
 (defn- preset-problem [{:keys [preset-id params]}]
   (try
@@ -272,7 +272,7 @@
           (when-let [xf (effects/make-effect-transducer {:effect-id effect-id :enabled? true :params params}
                                                         {:point-count (count frame) :timing-ctx ctx})]
             (into [] xf frame)))
-        (finally (oe/clear!)))
+        (finally (output-errors/clear!)))
       @read)))
 
 (defn- outside? [v lo hi]

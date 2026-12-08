@@ -16,7 +16,7 @@
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
-            [laser-show.idn.hello :as idn-hello]
+            [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]
             [laser-show.output.driver :as driver])
   (:import [java.net Inet4Address InterfaceAddress NetworkInterface SocketException]))
@@ -70,7 +70,7 @@
                          :services (mapv #(cond-> % (str/blank? (:name %)) (dissoc :name)) (:services device))
                          :relays (vec (:relays device))
                          :driver :idn})
-                      (idn-hello/discover-devices-with-services broadcast-address timeout-ms 1000))]
+                      (hello/discover-devices-with-services broadcast-address timeout-ms 1000))]
     (log/info (format "Found %d IDN device(s)" (count devices)))
     (doseq [device devices]
       (log/debug (format "  Device %s: %d service(s)" (:address device) (count (:services device)))))

@@ -4,8 +4,8 @@
    the beat or the bar, the STEP pad, and a cue's pattern edited as a chain."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.zone-patterns :as zone-patterns]
-            [laser-show.routing.zone-patterns :as zp]
+            [laser-show.events.handlers.zone-patterns :as zone-patterns-handlers]
+            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
@@ -33,7 +33,7 @@
 (defn- clock [beats & {:as more}] (merge {:beats beats :running? true :now-ms 10000} more))
 
 (defn- schedule [state pad clock & {:as more}]
-  (:state (zone-patterns/handle (merge {:event/type :pattern-pads/schedule :pad pad :clock clock :state state} more))))
+  (:state (zone-patterns-handlers/handle (merge {:event/type :pattern-pads/schedule :pad pad :clock clock :state state} more))))
 
 (defn- pads [state] (select-keys (:pattern-pads state) [:style :pending]))
 
@@ -41,7 +41,7 @@
   (let [s (run (fresh) {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
         [p :as ps] (patterns s 0 0)]
     (is (= 1 (count ps)) "a cue keeps one pattern (v1)")
-    (is (= (:params (zp/preset-instance :alternate :cue)) (:params p)) "the style's preset, on the cue's clock")
+    (is (= (:params (zone-patterns/preset-instance :alternate :cue)) (:params p)) "the style's preset, on the cue's clock")
     (is (= :zone-pattern (:effect-id p)))
     (is (uuid? (:id p)))
     (is (true? (:enabled? p)))
@@ -72,7 +72,7 @@
         s (run s0 {:event/type :zone-patterns/set-cue-pattern :cue-key [:show u] :style :chase})
         [p :as ps] (get-in s [:chains :shows u :zone-patterns])]
     (is (= 1 (count ps)) "the show gets the style's preset")
-    (is (= (:params (zp/preset-instance :chase :cue)) (:params p)))
+    (is (= (:params (zone-patterns/preset-instance :chase :cue)) (:params p)))
     (is (= (:chains s0) (update-in (:chains s) [:shows u] dissoc :zone-patterns)) "only the show changes, never a grid cell")
     (is (= "Change Zone Pattern" (history/undo-label (:history s))))
     (is (= :alternate (get-in (run s {:event/type :zone-patterns/set-cue-pattern :cue-key [:show u] :style :alternate})
@@ -91,7 +91,7 @@
   (let [s (run (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :chase})
         cell (get-in s [:chains :effect-chains [2 1]])
         [fx] (:items cell)]
-    (is (= (:params (zp/preset-instance :chase :cell)) (:params fx)) "the style's preset, counting the show's beats")
+    (is (= (:params (zone-patterns/preset-instance :chase :cell)) (:params fx)) "the style's preset, counting the show's beats")
     (is (false? (:active? cell)) "it starts off: a pattern moves pictures at once")
     (is (some? (:id fx)))
     (is (= "New Zone Pattern" (history/undo-label (:history s))))
@@ -107,7 +107,7 @@
 
 (deftest press-reads-the-clock-then-schedules-test
   (is (= {:show-clock/read {:on-read {:event/type :pattern-pads/schedule :pad :chase :bar? false :input-time 1234}}}
-         (zone-patterns/handle {:event/type :pattern-pads/press :pad :chase :input-time 1234 :src :input :state (fresh)}))
+         (zone-patterns-handlers/handle {:event/type :pattern-pads/press :pad :chase :input-time 1234 :src :input :state (fresh)}))
       "no handler reads the clock: the inline effect hands it the beats")
   (testing "the effect continues the press with the clock: here no clock thread runs, so at once"
     (state/init-state! (fresh))
@@ -115,7 +115,7 @@
     (is (= {:style :chase :pending nil} (pads (state/get-raw-state)))))
   (testing "an unknown pad: nothing"
     (let [s0 (fresh)]
-      (is (= {:state s0} (zone-patterns/handle {:event/type :pattern-pads/press :pad :spin :state s0}))))))
+      (is (= {:state s0} (zone-patterns-handlers/handle {:event/type :pattern-pads/press :pad :spin :state s0}))))))
 
 (deftest press-within-50-ms-switches-now-test
   (is (= {:style :off :pending nil} (pads (schedule (fresh) :off (clock 16.04)))) "40 ms after beat 16")
@@ -185,12 +185,12 @@
                                                           javafx.scene.input.MouseButton/PRIMARY 1 (boolean shift?) false false false
                                                           true false false false false true nil))]
     (is (= {:event/type :pattern-pads/press :pad :chase :bar? false :src :pad}
-           (:dispatch (zone-patterns/handle {:event/type :pattern-pads/pointer :pad :chase :fx/event (mouse false) :state (fresh)}))))
-    (is (true? (get-in (zone-patterns/handle {:event/type :pattern-pads/pointer :pad :chase :fx/event (mouse true) :state (fresh)})
+           (:dispatch (zone-patterns-handlers/handle {:event/type :pattern-pads/pointer :pad :chase :fx/event (mouse false) :state (fresh)}))))
+    (is (true? (get-in (zone-patterns-handlers/handle {:event/type :pattern-pads/pointer :pad :chase :fx/event (mouse true) :state (fresh)})
                        [:dispatch :bar?]))
         "Shift: the bar")
     (is (= {:event/type :pattern-pads/step :src :pad}
-           (:dispatch (zone-patterns/handle {:event/type :pattern-pads/pointer :pad :step :fx/event (mouse false) :state (fresh)})))
+           (:dispatch (zone-patterns-handlers/handle {:event/type :pattern-pads/pointer :pad :step :fx/event (mouse false) :state (fresh)})))
         "STEP's press presses the Zone step key: at once, no beat to wait for"))
   (let [s (run (fresh) {:event/type :pattern-pads/set-pad-bar :pad :random :bar? true})]
     (is (= {:random {:bar? true}} (get-in s [:config :pattern-pads])))

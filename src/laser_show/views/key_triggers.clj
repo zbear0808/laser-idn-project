@@ -4,7 +4,7 @@
    whether a press belongs to the router or to the focused editor."
   (:require [cljfx.api :as fx]
             [laser-show.events.core :as events]
-            [laser-show.input.events :as input]
+            [laser-show.input.events :as input-events]
             [laser-show.input.keyboard :as keyboard]
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
@@ -28,13 +28,13 @@
   (let [before @held]
     (vreset! held {})
     (doseq [[id owner] before :when (= :binding owner)]
-      (router/dispatch! (input/trigger :keyboard id :released)))))
+      (router/dispatch! (input-events/trigger :keyboard id :released)))))
 
 (defn- handle-key! [^Scene scene held window-keys ^KeyEvent e]
   (let [phase (if (= KeyEvent/KEY_PRESSED (.getEventType e)) :pressed :released)
         id (keyboard/key-id (.name (.getCode e)))
         s (state/get-raw-state)
-        event (input/trigger :keyboard id phase)
+        event (input-events/trigger :keyboard id phase)
         owner (get @held id)
         enabled? (get-in s [:backend :input :keyboard :enabled?] true)
         typing? (keys/typing-target? e)

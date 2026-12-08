@@ -6,12 +6,12 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
-            [laser-show.events.handlers.projector :as projectors]
+            [laser-show.events.handlers.projector :as projector-handlers]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.applied-value :as applied-value]
-            [laser-show.views.components.drag-drop-cell :as dnd])
+            [laser-show.views.components.drag-drop-cell :as dd])
   (:import [javafx.event Event]
            [javafx.scene Node]
            [javafx.scene.control CheckBox ComboBox Slider TextField]
@@ -122,7 +122,7 @@
   (let [robot (ui/robot)
         width (fn [^Node n] (let [[x0 _ x1 _] (ui/scene-bounds n)] (- x1 x0)))
         drop! (fn [id onto x & opts]
-                (apply ui/fire-drop! (ui/query (str "#rig-card-" (name onto))) (dnd/drag-content :rig-card {:projector-id id})
+                (apply ui/fire-drop! (ui/query (str "#rig-card-" (name onto))) (dd/drag-content :rig-card {:projector-id id})
                        x 20 :mode TransferMode/MOVE opts))]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
@@ -142,11 +142,11 @@
       (ui/wait-for! #(nil? (get-in (app-state) [:rig-ui :drop])))
       (is (= [:a :b :c] (order)) "nothing moved"))
     (testing "its own drag with the content hidden at the target: the card that started it (plans/2026-11-23-cljfx-reactivity/38@385b6bac)"
-      (let [hidden (doto (ClipboardContent.) (.put (key (first (dnd/drag-content :rig-card {}))) nil))
+      (let [hidden (doto (ClipboardContent.) (.put (key (first (dd/drag-content :rig-card {}))) nil))
             c (ui/query "#rig-card-c")
             scene (ui/on-fx-thread #(.getScene ^Node c))
-            kept? #(ui/on-fx-thread (fn [] (.containsKey (.getProperties scene) ::dnd/active-drag)))]
-        (with-redefs-fn {#'dnd/open-dragboard! (fn [_ modes] (ui/test-dragboard {} modes))}
+            kept? #(ui/on-fx-thread (fn [] (.containsKey (.getProperties scene) ::dd/active-drag)))]
+        (with-redefs-fn {#'dd/open-dragboard! (fn [_ modes] (ui/test-dragboard {} modes))}
           #(ui/fire-drag-detected! c))
         (is (kept?))
         (is (:completed? (ui/fire-drop! (ui/query "#rig-card-a") hidden 5 20 :mode TransferMode/MOVE :gesture-source c)))
@@ -410,18 +410,18 @@
         entered (promise)
         release (promise)
         calls (atom 0)
-        handle projectors/handle]
+        handle projector-handlers/handle]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(true? (ticked "#rig-card-enable-a")))
     (let [depth (undo-depth)
           notice (get-in (app-state) [:ui :notice])]
-      (with-redefs [projectors/handle (fn [event]
-                                        (when (= :projectors/set-enabled (:event/type event))
-                                          (swap! calls inc)
-                                          (deliver entered true)
-                                          (deref release 5000 nil))
-                                        (handle event))]
+      (with-redefs [projector-handlers/handle (fn [event]
+                                                (when (= :projectors/set-enabled (:event/type event))
+                                                  (swap! calls inc)
+                                                  (deliver entered true)
+                                                  (deref release 5000 nil))
+                                                (handle event))]
         (try
           (ui/click! robot "#rig-card-enable-a")
           (is (deref entered 3000 false) "the setter has the edit")

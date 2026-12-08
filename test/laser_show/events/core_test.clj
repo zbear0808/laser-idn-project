@@ -13,7 +13,7 @@
    [laser-show.events.handlers :as handlers]
    [laser-show.events.handlers.menu :as menu]
    [laser-show.events.handlers.timing :as timing]
-   [laser-show.idn.hello :as idn-hello]
+   [laser-show.idn.hello :as hello]
    [laser-show.backend.output-runtime :as output-runtime]
    [laser-show.output.discovery :as discovery]
    [laser-show.output.driver :as driver]
@@ -885,7 +885,7 @@
     :or {idn (fn [& _] []) interfaces (constantly fake-interfaces) broadcast-address "255.255.255.255"}}]
   (assert (not-any? :discover (driver/registered)) "no real :discover is registered")
   (let [got (promise)]
-    (with-redefs [idn-hello/discover-devices-with-services idn
+    (with-redefs [hello/discover-devices-with-services idn
                   discovery/interfaces interfaces]
       (run! driver/register! drivers)
       (try

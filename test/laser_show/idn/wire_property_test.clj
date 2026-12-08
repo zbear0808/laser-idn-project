@@ -27,9 +27,9 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [idn-mock.wire :as wire]
-            [laser-show.idn.fragmentation :as frag]
+            [laser-show.idn.fragmentation :as fragmentation]
             [laser-show.idn.hello :as hello]
-            [laser-show.idn.output-config :as oc]
+            [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream])
   (:import [java.util Arrays SplittableRandom]))
 
@@ -42,7 +42,7 @@
     :else [20261201]))
 
 (def ^:private configs
-  [oc/default-config oc/standard-config oc/compact-config (oc/make-config 16 8)])
+  [output-config/default-config output-config/standard-config output-config/compact-config (output-config/make-config 16 8)])
 
 (defn- coordinate
   ^double [^SplittableRandom rng]
@@ -67,7 +67,7 @@
 (defn- point-count
   ^long [^SplittableRandom rng]
   (let [p (.nextDouble rng)
-        limit (long (stream/max-points-per-message oc/default-config true))]
+        limit (long (stream/max-points-per-message output-config/default-config true))]
     (cond
       (< p 0.1) 0
       (< p 0.2) (+ 2 (.nextInt rng 8))
@@ -211,7 +211,7 @@
         (let [c (random-case rng)]
           (or (some (fn [config]
                       (when-let [ps (seq (problems c config))]
-                        {:case i :config (oc/config-name config) :problems ps :input (summary c)}))
+                        {:case i :config (output-config/config-name config) :problems ps :input (summary c)}))
                     configs)
               (recur (inc i))))))))
 
@@ -263,9 +263,9 @@
         start-seq (long start-seq)
         [a b] frames
         [da db] durations
-        messages (concat (frag/frame->fragmented-packets buf a 0 ts da :output-config config :target-mtu mtu)
-                         (frag/frame->fragmented-packets buf b 0 (+ ts frame-us) db :output-config config
-                                                         :include-config? false :target-mtu mtu)
+        messages (concat (fragmentation/frame->fragmented-packets buf a 0 ts da :output-config config :target-mtu mtu)
+                         (fragmentation/frame->fragmented-packets buf b 0 (+ ts frame-us) db :output-config config
+                                                                  :include-config? false :target-mtu mtu)
                          [(stream/close-channel-packet 0 (+ ts (* 2 frame-us)))])
         n (count messages)]
     (conj (vec (map-indexed (fn [i m] {:port 7000 :ns i
@@ -319,7 +319,7 @@
         (let [c (random-fragmented-case rng)]
           (or (some (fn [config]
                       (when-let [ps (seq (fragmented-problems c config))]
-                        {:case i :config (oc/config-name config) :problems ps :input (summary c)}))
+                        {:case i :config (output-config/config-name config) :problems ps :input (summary c)}))
                     configs)
               (recur (inc i))))))))
 
