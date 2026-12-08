@@ -40,5 +40,14 @@
 (defn hub [x]
   (hidden-behind-hub x))
 
+(defn deep-c [x]
+  (* x x))
+
+(defn deep-b [x]
+  (deep-c x))
+
+(defn deep-a [x]
+  (deep-b x))
+
 (defn runner [m]
-  (hub (uncovered (:n (stamp m)))))
+  (hub (uncovered (deep-a (:n (stamp m))))))

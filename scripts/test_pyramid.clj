@@ -20,7 +20,8 @@
   what it reaches that is pure (event types it names count as pure: their
   handlers are), so a slow test that mostly reaches pure fns comes first.
   Its leads are the pure fns it reaches that no test calls directly and
-  no test without machinery reaches.
+  no test without machinery reaches within :unit-depth calls of what it
+  calls.
 
   impure: each src fn with markers, by how much of it is logic (its lines
   and pure callees over its marker lines and impure callees), weighted by
@@ -28,8 +29,9 @@
   it, and halved when a test calls it directly.
 
   leads: each pure src fn that only machinery tests reach (none calls it
-  directly, and no test without machinery reaches it), by its lines times
-  those tests' seconds: logic that only long tests cover.
+  directly, and no test without machinery comes within :unit-depth calls
+  of it), by its lines times those tests' seconds: logic that only long
+  tests cover.
 
   why: a var's own markers, or the shortest call path to a var with some.
 
@@ -51,7 +53,8 @@
 (defn read-config
   "The config at path: :callgraph (the call graph's config, from the
   root), :fn-definers, :mutable, the :impure and :machinery marker tables,
-  :local-mutation, :kind-weights, :bang-kind, :observers, :reach-stops and :dont-flag."
+  :local-mutation, :kind-weights, :bang-kind, :observers, :reach-stops,
+  :unit-depth and :dont-flag."
   [path]
   (edn/read-string (slurp path)))
 
@@ -185,9 +188,10 @@
   (by read-times): the :graph; :markers, each src var's own markers;
   :impure, the src vars that are; :tests, each deftest with machinery as
   a map of :test, :file, :line, :secs, :machinery and :fixtures (marker
-  sites), :calls (the src vars it and its helpers call), :reach, :events
-  and :dont-flag; :unit-reach, what the tests with no machinery reach;
-  and :test-callers, each var's count of direct test callers."
+  sites), :calls (the src vars it and its helpers call), :reach, :near
+  (its calls and what they call within :unit-depth steps), :events and
+  :dont-flag; :unit-reach, the :near of the tests with no machinery; and
+  :test-callers, each var's count of direct test callers."
   [root config times]
   (let [[cg-config a] (analyse root config)
         g (cg/graph root cg-config a)
@@ -219,18 +223,20 @@
                           fixture-sites (vec (mapcat machinery (sort-by str fixtures)))
                           calls (->> (mapcat use-adj own) (filter src?)
                                      (remove mach-vars) (remove (:observers config)) set)
-                          reach (cg/reach #(remove stop? (src-adj %)) (remove stop? calls))]]
+                          starts (remove stop? calls)
+                          reach (cg/reach #(remove stop? (src-adj %)) starts)
+                          near (into (set starts) (mapcat #(keys (cg/walk (fn [v] (remove stop? (src-adj v))) % (:unit-depth config)))) starts)]]
                 {:test id :file (:file n) :line (:line n) :secs (get times (str id) 0.0)
                  :machinery? (boolean (seq (concat own-sites fixture-sites)))
                  :machinery own-sites :fixtures fixture-sites
-                 :calls calls :reach reach
+                 :calls calls :reach reach :near near
                  :events (set (mapcat events own))
                  :dont-flag (dont-flag-test config id (merge (ns-meta (:ns n)) (:meta (defs id)))
                                             (into own fixtures) ns-uses)})]
     {:graph g :defs defs :config config :markers markers :impure impure
      :src-adj src-adj :fn-like? #((:fn-definers config) (lint-as (defs %)))
      :tests (vec (sort-by (comp str :test) (filter :machinery? tests)))
-     :unit-reach (into #{} (comp (remove :machinery?) (mapcat :reach)) tests)
+     :unit-reach (into #{} (comp (remove :machinery?) (mapcat :near)) tests)
      :test-callers test-callers}))
 
 (defn- kind-counts [sites]
@@ -255,7 +261,7 @@
   event types it names), :secs, :test, :file, :line, :machinery and
   :fixtures (kind to count), :calls and :reach (pure and impure counts),
   :events, :leads (the pure fns it reaches that no test calls directly
-  and no test without machinery reaches) and :dont-flag."
+  and no test without machinery comes near) and :dont-flag."
   [m]
   (let [impure (:impure m)]
     (->> (for [{:keys [secs reach events calls] :as t} (:tests m)
@@ -315,7 +321,7 @@
 
 (defn lead-rows
   "The pure src fns of model m that no test calls directly and no test
-  without machinery reaches, but machinery tests do: :score (its lines
+  without machinery comes near, but machinery tests reach: :score (its lines
   times :secs, those tests' seconds), :var, :file, :line, :lines, :tests
   (how many reach it) and :slowest (the slowest of them)."
   [m]

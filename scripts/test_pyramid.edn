@@ -118,6 +118,7 @@
                        "org.testfx.api.FxRobot" :ui}
              :methods {}}
  :observers #{laser-show.state.core/get-raw-state}
+ :unit-depth 1
  :reach-stops {:vars #{laser-show.events.handlers/handle-event}
                :namespaces #{laser-show.app laser-show.events.core laser-show.views.root}}
  :dont-flag {:test-meta {:timing "^:timing" :performance "^:performance" :os-specific "^:os-specific"}

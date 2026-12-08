@@ -16,6 +16,7 @@
              :classes {"java.lang.Thread" {"sleep" :sleep "*" :thread}}
              :methods {}}
  :observers #{fx.core/gone clojure.core/not-ours}
+ :unit-depth 1
  :reach-stops {:vars #{fx.core/hub} :namespaces #{}}
  :dont-flag {:test-meta {:timing "^:timing" :os-specific "^:os-specific"}
              :test-namespaces {fx.gone "a deleted namespace" lib.other "a library"}
