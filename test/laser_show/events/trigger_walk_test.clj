@@ -465,8 +465,6 @@
                           {:event/type :input/osc-stopped})
       :osc-start (osc-at c-osc-port)
       :osc-move (osc-at 9100)
-      :osc-off (c-handle world {:event/type :input/osc-disable})
-      :osc-on (c-handle world {:event/type :input/osc-enable})
       :pad-off (c-flush (c-poll (c-handle world {:event/type :input/gamepad-disable})))
       :pad-on (c-flush (c-poll (c-handle world {:event/type :input/gamepad-enable})))
       :keys-off (c-handle world {:event/type :input/keyboard-disable})
@@ -645,7 +643,7 @@
 
 (def ^:private c-device-ops
   [:midi-off :midi-on :midi-disconnect :midi-connect :all-notes-off :filter-1 :filter-all
-   :osc-stop :osc-start :osc-move :osc-off :osc-on :pad-off :pad-on :keys-off :keys-on :focus-lost])
+   :osc-stop :osc-start :osc-move :pad-off :pad-on :keys-off :keys-on :focus-lost])
 
 (defn- c-off?
   [state]

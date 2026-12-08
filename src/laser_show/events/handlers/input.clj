@@ -128,15 +128,6 @@
         updated-midi (midi/set-channel-filter midi-state channels)]
     {:state (assoc-in state (status/midi-path) updated-midi)}))
 
-(defn- handle-osc-enable
-  [{:keys [state]}]
-  {:state (update-in state (status/osc-path) osc/enable)})
-
-(defn- handle-osc-disable
-  [{:keys [state]}]
-  {:state (update-in state (status/osc-path) osc/disable)
-   :dispatch {:event/type :trigger/retire :source :osc}})
-
 (defn- handle-osc-start-server
   [{:keys [state]}]
   (let [[state id] (request state :osc :server)]
@@ -476,8 +467,6 @@
     :input/midi-connected (handle-midi-connected event)
     :input/midi-disconnected (handle-midi-disconnected event)
 
-    :input/osc-enable (handle-osc-enable event)
-    :input/osc-disable (handle-osc-disable event)
     :input/osc-start-server (handle-osc-start-server event)
     :input/osc-stop-server (handle-osc-stop-server event)
     :input/osc-set-port (handle-osc-set-port event)
