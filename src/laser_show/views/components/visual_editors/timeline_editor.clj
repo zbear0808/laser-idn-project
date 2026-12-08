@@ -134,8 +134,8 @@
                                                 audition cue] sel-range :range} width height]
   (let [[b0 b1] (layout/visible-beat-range view)
         half-mark (/ (/ (double (:mark-px m)) 2.0) (double (:zoom view)))
-        visible? (fn [c] (and (< (- (double (or (model/clip-start c) 0.0)) half-mark) b1)
-                              (> (+ (double (or (model/clip-end c) (model/clip-start c) 0.0)) half-mark) b0)))
+        visible? (fn [c] (and (< (- (double (model/clip-start c)) half-mark) b1)
+                              (> (+ (double (model/clip-end c)) half-mark) b0)))
         regions (comp-regions-of (:items cue) (into #{} (keep #(when (= :take (:kind %)) (:track-id %))) rows))]
     (.save gc)
     (.beginPath gc)

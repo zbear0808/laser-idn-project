@@ -44,7 +44,7 @@
           leaves)))
 
 (defn- sort-clips [clips]
-  (vec (sort-by #(double (or (model/clip-start %) 0.0)) clips)))
+  (vec (sort-by #(double (model/clip-start %)) clips)))
 
 (defn- take-rows
   [r takes by-lane y {:keys [take-h row-gap]}]
@@ -342,8 +342,8 @@
   "[x y w h] of a clip in a row on the canvas (inset so neighbours show a gap)."
   [view row clip]
   (let [{:keys [min-clip-px clip-inset-y summary-h]} metrics
-        x (beat->x view (or (model/clip-start clip) 0.0))
-        w (max min-clip-px (- (* (double (or (model/clip-length clip) 0.0)) (double (:zoom view))) 2.0))
+        x (beat->x view (model/clip-start clip))
+        w (max min-clip-px (- (* (double (model/clip-length clip)) (double (:zoom view))) 2.0))
         top (row-y view row)]
     (if (= :folder (:kind row))
       [(+ x 1.0) (+ top (/ (- (:h row) summary-h) 2.0)) w summary-h]
@@ -359,7 +359,7 @@
    its start, as tall as a clip."
   [view row item]
   (let [{:keys [mark-px clip-inset-y]} metrics
-        x (beat->x view (or (model/clip-start item) 0.0))
+        x (beat->x view (model/clip-start item))
         top (row-y view row)]
     [(- x (/ (double mark-px) 2.0)) (+ top clip-inset-y) (double mark-px) (- (:h row) (* 2 clip-inset-y))]))
 
@@ -378,8 +378,8 @@
    item's window (the value at each edge interpolated)."
   [view row item]
   (let [[_ cy _ ch] (clip-rect view row item)
-        s (double (or (model/clip-start item) 0.0))
-        e (double (or (model/clip-end item) s))
+        s (double (model/clip-start item))
+        e (double (model/clip-end item))
         origin (- s (double (or (:timeline/offset item) 0.0)))
         pts (into [] (comp (filter model/finite-point?) (map (fn [[b v]] [(+ origin (double b)) (double v)])))
                   (:points item))
