@@ -132,7 +132,7 @@
   (handle! {:event/type :timeline/play :show-id tl :from 2.0})
   (let [rt (run-at (:runtime start) 0.0)]
     (is (close? 2.0 (beats rt TL)))
-    (handle! {:event/type :timeline/pause :show-id tl})
+    (handle! {:event/type :timeline/toggle-play :show-id tl})
     (let [rt (run-at rt 500.0)]
       (is (close? 2.0 (beats rt TL)) "held")
       (handle! {:event/type :timeline/play :show-id tl})
@@ -141,7 +141,7 @@
 (deftest a-paused-show-made-shorter-moves-to-its-new-end-test
   (init! {} {tl (timeline {})})
   (handle! {:event/type :timeline/play :show-id tl :from 10.0})
-  (handle! {:event/type :timeline/pause :show-id tl})
+  (handle! {:event/type :timeline/toggle-play :show-id tl})
   (let [r (run-id TL)
         op! #(handle! {:event/type :timeline/apply-op :show-id tl :op %})
         rt (run-at (:runtime start) 0.0 100.0)
