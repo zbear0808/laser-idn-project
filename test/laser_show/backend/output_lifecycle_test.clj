@@ -876,7 +876,7 @@
     (is (= {:state :starting} (#'output-runtime/engine-status e {} :unstarted))
         "start! sets :thread before the thread starts; a status read in between isn't an ended thread")))
 
-(deftest failing-open-is-reported-and-retried-test
+(deftest ^:timing failing-open-is-reported-and-retried-test
   (let [rec (rd/recording-driver {:id :test/flaky :fail-open? #{0 1}})
         status #(get-in (output-runtime/status) [:projectors :flaky])]
     (with-driver rec
