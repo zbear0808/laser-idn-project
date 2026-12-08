@@ -456,7 +456,7 @@
         recorded (when (:current rec) (:slots (recording/open-pass-quiet state rec)))
         rec-key (:key rec)
         {:keys [refs overridden]} (:automation runtime)
-        step (fn [[refs overridden :as acc] k {:keys [index]}]
+        step (fn [acc k {:keys [index]}]
                (let [slots (:slots index)
                      mine (when (= k rec-key) recorded)]
                  (if (and (empty? slots) (empty? mine))

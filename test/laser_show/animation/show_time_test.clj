@@ -1182,7 +1182,7 @@
         (press! B)
         (is (= [false {} nil] (transport)) "B stopped, the last")
         (is (= {C k1} (stopped-for)) "C's stop is C's")
-        (let [{rt2 :runtime r2 :reports} (step rt1 370.0 (mtc-at 370))]
+        (let [{r2 :reports} (step rt1 370.0 (mtc-at 370))]
           (is (= [] r2))
           (is (= [false {} nil] (transport))))
         (press! B)
