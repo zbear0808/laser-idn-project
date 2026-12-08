@@ -411,8 +411,7 @@
                         :effect-count 3
                         :point-count 500})
    ```"
-  [{:keys [base-time-us effects-time-us effect-count point-count]
-    :or {base-time-us 0 effects-time-us 0 effect-count 0 point-count 0}}]
+  [{:keys [base-time-us effects-time-us effect-count point-count]}]
   (when-let [^java.lang.reflect.Method m @frame-event-method]
     (try
       (.invoke m nil (to-array [(long base-time-us)
