@@ -19,7 +19,7 @@
   (:import [javafx.event Event]
            [javafx.scene Node]
            [javafx.scene.control ButtonBase Control Labeled MenuButton MenuItem]
-           [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent]
+           [javafx.scene.input KeyCode KeyEvent MouseEvent]
            [javafx.stage Stage Window WindowEvent]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -99,16 +99,8 @@
 
 (defn- fire-grid!
   [event-type x y]
-  (let [^Node node (body)]
-    (ui/on-fx-thread
-     #(let [scene (.localToScene node (double x) (double y))
-            screen (.localToScreen node (double x) (double y))]
-        (Event/fireEvent node
-                         (MouseEvent. event-type (.getX scene) (.getY scene) (.getX screen) (.getY screen)
-                                      MouseButton/PRIMARY 1 false false false false
-                                      (not= event-type MouseEvent/MOUSE_RELEASED) false false
-                                      false false false nil))))
-    (ui/sync-fx!)))
+  (ui/fire-mouse-at! (body) event-type x y)
+  (ui/sync-fx!))
 
 (defn- cell-centre
   [row step]

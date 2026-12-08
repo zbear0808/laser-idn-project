@@ -32,7 +32,7 @@
   (:import [javafx.event Event]
            [javafx.scene Node Scene]
            [javafx.scene.control CheckBox ComboBox Label Slider Spinner TextField ToggleButton]
-           [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent]
+           [javafx.scene.input KeyCode KeyEvent MouseEvent]
            [javafx.stage Stage]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -521,22 +521,9 @@
 (defn- sliders-in [^Stage stage]
   (ui/on-fx-thread #(vec (.lookupAll (.getRoot (.getScene stage)) ".slider"))))
 
-(defn- track-event!
-  [^Slider slider event-type fraction]
-  (let [^Node track (.lookup slider ".track")
-        b (.getLayoutBounds track)
-        x (* fraction (.getWidth b))
-        y (/ (.getHeight b) 2.0)
-        scene (.localToScene track x y)
-        screen (.localToScreen track x y)]
-    (Event/fireEvent track (MouseEvent. event-type (.getX scene) (.getY scene) (.getX screen) (.getY screen)
-                                        MouseButton/PRIMARY 1 false false false false
-                                        (not= event-type MouseEvent/MOUSE_RELEASED) false false
-                                        false false false nil))))
-
 (defn- fire-track!
   [slider event-type fraction]
-  (ui/on-fx-thread #(track-event! slider event-type fraction))
+  (ui/fire-slider-track! slider event-type fraction)
   (ui/sync-fx!))
 
 (defn- drag-track! [slider fractions]
@@ -705,8 +692,7 @@
     (let [min-slider (node lo)
           max-slider (node hi)]
       (ui/on-fx-thread #(doseq [[slider at] [[min-slider 0.2] [max-slider 0.5]]]
-                          (track-event! slider MouseEvent/MOUSE_PRESSED at)
-                          (track-event! slider MouseEvent/MOUSE_RELEASED at))))
+                          (ui/click-slider-track! slider at))))
     (is (ui/wait-for! #(let [{lo-value :min hi-value :max} (amount)]
                          (and (< 0.3 lo-value 1.0) (< 1.0 hi-value 2.2)
                               (== lo-value (slider-value lo))
@@ -749,8 +735,7 @@
     (is (= "4" (text-of field)))
     (testing "a click on the slider's track, 0.37 of the way along 2 to 16 (7.18)"
       (let [s (node slider)]
-        (ui/on-fx-thread #(do (track-event! s MouseEvent/MOUSE_PRESSED 0.37)
-                              (track-event! s MouseEvent/MOUSE_RELEASED 0.37))))
+        (ui/on-fx-thread #(ui/click-slider-track! s 0.37)))
       (is (ui/wait-for! #(let [steps (:steps (amount))]
                            (and (integer? steps) (not= 4 steps)
                                 (= (str steps) (text-of field))

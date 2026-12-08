@@ -12,11 +12,10 @@
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.event ActionEvent Event]
-           [javafx.scene Node]
+  (:import [javafx.scene Node]
            [javafx.scene.canvas Canvas]
-           [javafx.scene.control Button TextField]
-           [javafx.scene.input MouseButton MouseEvent]))
+           [javafx.scene.control Button]
+           [javafx.scene.input MouseEvent]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -53,23 +52,14 @@
   [items]
   (events/dispatch! {:event/type :chain/set-items :domain :projector-effects :entity-key :a :items items}))
 
-(defn- type-into!
-  [^TextField field text]
-  (.setText field text)
-  (.fireEvent field (ActionEvent.)))
-
 (defn- curve-canvas
   ^Canvas []
   (some #(when (not= "safety-canvas" (.getId ^Node %)) %) (ui/query-all "#projector-column-right Canvas")))
 
 (defn- click-canvas!
-  [^Canvas canvas x y]
-  (let [scene (.localToScene canvas (double x) (double y))
-        screen (.localToScreen canvas (double x) (double y))]
-    (doseq [type [MouseEvent/MOUSE_PRESSED MouseEvent/MOUSE_RELEASED]]
-      (Event/fireEvent canvas (MouseEvent. type (.getX scene) (.getY scene) (.getX screen) (.getY screen)
-                                           MouseButton/PRIMARY 1 false false false false
-                                           (= type MouseEvent/MOUSE_PRESSED) false false false false false nil)))))
+  [canvas x y]
+  (doseq [event-type [MouseEvent/MOUSE_PRESSED MouseEvent/MOUSE_RELEASED]]
+    (ui/fire-mouse-at! canvas event-type x y)))
 
 (defn- tab-active? [selector] (ui/has-style-class? selector "tab-btn-active"))
 
@@ -79,7 +69,7 @@
     (let [before (undo-depth)
           field (node "#param-kpps-field")]
       (ui/on-fx-thread #(do (set-chain! (vec (reverse (chain))))
-                            (type-into! field "40")))
+                            (ui/fill-node! field "40")))
       (is (ui/wait-for! #(= 40 (get-in (effect a) [:params :kpps]))) "A's, now second")
       (is (= [b a] (mapv :id (chain))))
       (is (= 30 (get-in (effect b) [:params :kpps])) "B's, in A's place, as it was")
@@ -104,7 +94,7 @@
       (let [before (undo-depth)
             field (node "#param-kpps-field")]
         (ui/on-fx-thread #(do (set-chain! [(decimate b)])
-                              (type-into! field "40")))
+                              (ui/fill-node! field "40")))
         (is (ui/wait-for! #(= [b] (mapv :id (chain)))))
         (is (events/flush!))
         (is (= [(decimate b)] (chain)) "B, in A's place, exactly as it was")
@@ -114,7 +104,7 @@
       (let [before (undo-depth)
             field (node "#param-kpps-field")]
         (ui/on-fx-thread #(do (events/dispatch! {:event/type :projectors/remove :projector-id :a})
-                              (type-into! field "40")))
+                              (ui/fill-node! field "40")))
         (is (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:projectors :a]))))
         (is (events/flush!))
         (is (nil? (get-in (state/get-raw-state) [:chains :projector-effects :a])) "no chain made again for it")

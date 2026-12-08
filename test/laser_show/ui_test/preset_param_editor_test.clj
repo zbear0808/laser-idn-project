@@ -11,10 +11,9 @@
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.event ActionEvent Event]
+  (:import [javafx.event ActionEvent]
            [javafx.scene Node]
-           [javafx.scene.control ColorPicker Slider TextField]
-           [javafx.scene.input MouseButton MouseEvent]
+           [javafx.scene.control ColorPicker]
            [javafx.scene.paint Color]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -50,28 +49,10 @@
   [new-items]
   (events/dispatch! {:event/type :chain/set-items :domain :cue-chains :entity-key [0 0] :items new-items}))
 
-(defn- type-into!
-  [^TextField field text]
-  (.setText field text)
-  (.fireEvent field (ActionEvent.)))
-
 (defn- pick!
   [^ColorPicker picker ^Color color]
   (.setValue picker color)
   (.fireEvent picker (ActionEvent.)))
-
-(defn- click-track!
-  [^Slider slider fraction]
-  (let [^Node track (.lookup slider ".track")
-        b (.getLayoutBounds track)
-        x (* fraction (.getWidth b))
-        y (/ (.getHeight b) 2.0)
-        scene (.localToScene track x y)
-        screen (.localToScreen track x y)]
-    (doseq [type [MouseEvent/MOUSE_PRESSED MouseEvent/MOUSE_RELEASED]]
-      (Event/fireEvent track (MouseEvent. type (.getX scene) (.getY scene) (.getX screen) (.getY screen)
-                                          MouseButton/PRIMARY 1 false false false false
-                                          (= type MouseEvent/MOUSE_PRESSED) false false false false false nil)))))
 
 (deftest preset-edits-behind-a-reorder-land-on-their-item-test
   (let [[circle square] (open-on-circle!)
@@ -80,7 +61,7 @@
       (let [[c s] (items)
             field (node "#param-radius-field")]
         (ui/on-fx-thread #(do (set-items! [s c])
-                              (type-into! field "0.3")))
+                              (ui/fill-node! field "0.3")))
         (is (ui/wait-for! #(= 0.3 (:radius (params-of circle)))) "Circle's, now second")
         (is (= [square circle] (mapv :id (items))))
         (is (= square-params (params-of square)) "Square's, in Circle's place, as they were")))
@@ -96,7 +77,7 @@
       (let [[c s] (items)
             slider (node "#param-radius-slider")]
         (ui/on-fx-thread #(do (set-items! [s c])
-                              (click-track! slider 0.8)))
+                              (ui/click-slider-track! slider 0.8)))
         (is (ui/wait-for! #(let [r (:radius (params-of circle))] (and (number? r) (< 0.6 r))))
             "Circle's: 0.8 of 0.1 to 1.0")
         (is (= [square circle] (mapv :id (items))))
@@ -108,7 +89,7 @@
         field (node "#param-radius-field")
         before (undo-depth)]
     (ui/on-fx-thread #(do (set-items! [s])
-                          (type-into! field "0.3")))
+                          (ui/fill-node! field "0.3")))
     (is (ui/wait-for! #(= [square] (mapv :id (items)))))
     (is (events/flush!))
     (is (= [s] (items)) "Square, in Circle's place, exactly as it was")
