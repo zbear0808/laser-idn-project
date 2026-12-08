@@ -15,14 +15,14 @@
   "Serialize Clojure data to EDN string.
    
    Options:
-   - :pretty? - Pretty print with newlines (default false)
+   - :pretty? - Pretty print with newlines
    
    Returns: EDN string
    
    Example:
    (serialize {:type :cue :data {:name \"test\"}})
    => \"{:type :cue, :data {:name \\\"test\\\"}}\""
-  [data & {:keys [pretty?] :or {pretty? false}}]
+  [data & {:keys [pretty?]}]
   (if pretty?
     (with-out-str (pprint/pprint data))
     (pr-str data)))
@@ -64,44 +64,33 @@
       (.mkdirs parent))))
 
 (defn save-to-zip!
-  "Save multiple files to a zip archive.
+  "Save multiple files to a zip archive, its folder made if missing.
    
    Parameters:
    - zip-path: Path to the zip file to create
-   - files: Map of {filename data} where data will be serialized to EDN
+   - files: Map of {filename data}, each data written as pretty-printed EDN
    
-   Options:
-   - :pretty? - Pretty print EDN (default true)
-   - :create-dirs? - Create parent directories (default true)
-   - :on-error - Error handler: (on-error exception) -> value
-   
-   Returns: true on success, false on failure
+   Returns: true on success, false on failure (logged)
    
    Example:
    (save-to-zip! \"project.zip\"
                  {\"metadata.edn\" {:config {...}}
                   \"hardware.edn\" {:projectors {...}}})"
-  [zip-path files & {:keys [pretty? create-dirs? on-error]
-                     :or {pretty? true create-dirs? true}}]
+  [zip-path files]
   (try
-    (when create-dirs?
-      (ensure-parent-dirs! zip-path))
-    
+    (ensure-parent-dirs! zip-path)
     (with-open [file-out (io/output-stream zip-path)
                 zip-out (ZipOutputStream. file-out)]
       (doseq [[filename data] files]
         (let [entry (ZipEntry. filename)
-              edn-str (serialize data :pretty? pretty?)]
+              edn-str (serialize data :pretty? true)]
           (.putNextEntry zip-out entry)
           (.write zip-out (.getBytes edn-str "UTF-8"))
           (.closeEntry zip-out))))
     true
     (catch Exception e
-      (if on-error
-        (on-error e)
-        (do
-          (log/error "Error saving to zip" zip-path ":" (.getMessage e))
-          false)))))
+      (log/error "Error saving to zip" zip-path ":" (.getMessage e))
+      false)))
 
 (defn- utf-8-text
   ^String [^bytes bytes]
@@ -202,8 +191,7 @@
    Example:
    (load-from-zip \"project.zip\")
    => {\"metadata.edn\" {:config {...}}, \"hardware.edn\" {:projectors {...}}}"
-  [zip-path & {:keys [if-not-found on-error filenames strict?]
-               :or {if-not-found nil}}]
+  [zip-path & {:keys [if-not-found on-error filenames strict?]}]
   (let [file (io/file zip-path)]
     (cond
       (not (.exists file))

@@ -104,7 +104,7 @@
 
 (defn- load-addons
   [opts]
-  (let [dir (io/file (or (:dir opts) (addons/addons-dir)))
+  (let [dir (io/file (:dir opts))
         statuses (addons/load-all! (assoc opts :dir dir))
         {:keys [loaded failed skipped]} (group-by :state statuses)]
     (log/info "Add-ons from" (.getAbsolutePath dir) ":"
@@ -217,7 +217,7 @@
         rig (assoc rig
                    :state show
                    :notice (join-notices (:notice rig) notice (when-not reopened? (default-show-notice))))
-        loaded-addons (load-addons {})]
+        loaded-addons (load-addons {:dir (addons/addons-dir)})]
     (state/init-state! (:state rig))
 
     (output-runtime/open!)
