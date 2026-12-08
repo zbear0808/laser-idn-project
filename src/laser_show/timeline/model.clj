@@ -84,9 +84,8 @@
 (defn track-group?
   "Returns true if the track is a group/folder."
   [track]
-  (boolean
-   (or (= (:type track) :group)
-       (contains? track :items))))
+  (or (= (:type track) :group)
+      (contains? track :items)))
 
 (defn leaf-track?
   "Returns true if the track is a leaf track (not a group)."
@@ -180,6 +179,8 @@
 (def conversion-length 16.0)
 
 (def min-clip-length 0.0625)
+
+(def ^:private take-name "Take")
 
 (defn clamp-tempo
   "bpm as a show's locked tempo, :timeline/tempo-bpm: 20 to 999 BPM."
@@ -845,14 +846,14 @@
                       :starts? (boolean starts?)
                       :ends? (boolean ends?)}
                pass (assoc :pass pass :amount 1.0 :starts? true :ends? false))]
-    (if (or (not (number? grid)) (not (pos? (double grid)))
+    (if (or (not (cue-timing/positive grid))
             (and pass (not (valid-pass? pass)))
             (and (not pass) (not starts?) (not ends?)))
       cue
       (let [ids (with-partners (:items cue []) (set clip-ids) (:tracks cue))]
         (update cue :items
                 (fn [items]
-                  (mapv #(if (contains? ids (:id %)) (quantize-item % opts) %) (or items []))))))))
+                  (mapv #(if (contains? ids (:id %)) (quantize-item % opts) %) items)))))))
 
 (defn- duplicate-clips
   [cue {:keys [clip-ids]}]
@@ -1037,7 +1038,7 @@
                                                      %)
                                                   takes)
                                             (conj takes (cond-> {:id k
-                                                                 :name (or name (takes/next-take-name takes "Take"))
+                                                                 :name (or name (takes/next-take-name takes take-name))
                                                                  :spans [[s e]]}
                                                           recorded (assoc :recorded recorded))))))
                           (update :items (fnil into []) lane-items))]
@@ -1071,11 +1072,11 @@
           at (snap at snap-opts)]
       (update cue :items
               (fn [items]
-                (into [] (mapcat #(or (when (contains? ids (:id %)) (split-clip % at)) [%])) (or items [])))))))
+                (into [] (mapcat #(or (when (contains? ids (:id %)) (split-clip % at)) [%])) items))))))
 
 (defn- remove-lane-items
   [cue track-id take-ids]
-  (update cue :items (fn [items] (u/removev #(and (= track-id (:track-id %)) (contains? take-ids (:take-id %))) (or items [])))))
+  (update cue :items (fn [items] (u/removev #(and (= track-id (:track-id %)) (contains? take-ids (:take-id %))) items))))
 
 (defn- take-op
   [cue {:keys [op track-id take-id] :as o}]
@@ -1106,7 +1107,7 @@
       (and (= op :insert-take) (some? take-id) (nil? take)) cue
 
       (= op :insert-take)
-      (let [new-take {:id (or (:new-take-id o) (random-uuid)) :name (takes/next-take-name (:takes track) "Take") :spans []}]
+      (let [new-take {:id (or (:new-take-id o) (random-uuid)) :name (takes/next-take-name (:takes track) take-name) :spans []}]
         (-> cue
             (update-takes track-id (fn [takes]
                                      (u/insert-at takes
@@ -1146,7 +1147,7 @@
         (-> cue
             (update-takes track-id (fn [takes]
                                      (u/insert-at takes (inc (long (take-index takes take-id)))
-                                                {:id k :name (takes/next-take-name takes "Take") :spans (:spans take [])})))
+                                                {:id k :name (takes/next-take-name takes take-name) :spans (:spans take [])})))
             (update :items (fnil into []) copies)))
 
       :else cue)))
@@ -1162,7 +1163,7 @@
       cue
       (-> cue
           (assoc :tracks (remove-ids tracks removed))
-          (update :items #(remove-ids (or % []) clip-ids))))))
+          (update :items #(remove-ids % clip-ids))))))
 
 (defn- add-track [cue {:keys [track-id parent-id name folder? target]}]
   (let [tracks (:tracks cue [])
@@ -1193,7 +1194,7 @@
 
 (defn- update-effects
   [cue {:keys [clip-id track-id]} f]
-  (let [g #(update % :effects (fn [fx] (f (vec (or fx [])))))]
+  (let [g #(update % :effects (fn [fx] (f (vec fx))))]
     (cond
       clip-id (update cue :items update-items-by-id #{clip-id} g)
       track-id (update-track cue track-id g)
@@ -1222,7 +1223,7 @@
   (let [anchor (anchor-ms cue)
         tc (cue-timing/finite (:timeline/tc-start cue))
         floor (cond-> (- anchor) (some? tc) (max (* -1000.0 (double tc))))
-        d (max floor (double (or ms 0.0)))]
+        d (max floor (double ms))]
     (if (zero? d)
       cue
       (cond-> (assoc cue :show/anchor-ms (+ anchor d))
@@ -1241,7 +1242,7 @@
                                      (+ (double (clip-start %)) (double length))
                                      (:to o))
                                  snap-opts))
-    :delete-clips (update cue :items #(remove-ids (or % []) (with-partners (or % []) (:clip-ids o) (:tracks cue))))
+    :delete-clips (update cue :items #(remove-ids % (with-partners % (:clip-ids o) (:tracks cue))))
     :duplicate-clips (duplicate-clips cue o)
     :quantize (quantize-clips cue o)
     :add-take (add-take cue (:track-id o) (:take o))
@@ -1296,7 +1297,7 @@
     :set-tempo (if-let [bpm (:bpm o)]
                  (assoc cue :timeline/tempo-bpm (clamp-tempo bpm))
                  (dissoc cue :timeline/tempo-bpm))
-    :set-tc-start (assoc cue :timeline/tc-start (max 0.0 (double (or (:seconds o) 0.0))))
+    :set-tc-start (assoc cue :timeline/tc-start (max 0.0 (double (:seconds o))))
     :set-tc-fps (if (some #(== % (double (:fps o 0))) [24 25 29.97 30])
                   (assoc cue :timeline/tc-fps (:fps o))
                   cue)
@@ -1424,7 +1425,7 @@
     :move-clips (if (and to-track (nil? start) (zero? (double (or delta 0.0))))
                   (str "Move " (n-clips (count clip-ids)) (if (some? to-take) " to Take Lane" " to Track"))
                   (str "Move " (n-clips (count clip-ids))))
-    :add-take (str "Record " (or (get-in o [:take :name]) "Take"))
+    :add-take (str "Record " (or (get-in o [:take :name]) take-name))
     :split-clips (str "Split " (n-clips (count clip-ids)))
     :comp "Comp Take"
     :rename-take "Rename Take"

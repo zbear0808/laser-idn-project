@@ -164,18 +164,18 @@
 (defn lanes-height
   "Height of the lane area (canvas height minus the ruler)."
   [{:keys [height]}]
-  (max 0.0 (- (double (or height 0)) (:ruler-h metrics))))
+  (max 0.0 (- (double height) (:ruler-h metrics))))
 
 (defn row-y
   "Canvas y of a row's top edge."
   [view row]
-  (+ (:ruler-h metrics) (- (double (:y row)) (double (:scroll-y view 0)))))
+  (+ (:ruler-h metrics) (- (double (:y row)) (double (:scroll-y view)))))
 
 (defn row-at
   "The row at canvas y (lanes only), with its index: [idx row] or nil.
    The 1 px gaps between rows belong to the row above."
   [rows view y]
-  (let [cy (+ (- (double y) (:ruler-h metrics)) (double (:scroll-y view 0)))]
+  (let [cy (+ (- (double y) (:ruler-h metrics)) (double (:scroll-y view)))]
     (when (and (>= (double y) (:ruler-h metrics)) (>= cy 0.0))
       (first (keep-indexed (fn [i r]
                              (when (< cy (+ (:y r) (:h r) (:row-gap metrics)))
@@ -192,7 +192,7 @@
         max-y (max 0.0 (- (double content-height) (lanes-height view)))]
     (-> view
         (update :scroll-beat clamp 0.0 max-beat)
-        (update :scroll-y #(clamp (or % 0.0) 0.0 max-y)))))
+        (update :scroll-y clamp 0.0 max-y))))
 
 (defn zoom-at
   "Zoom by factor keeping the beat under focal-x where it is (scroll >= 0)."
@@ -209,7 +209,7 @@
   [view dx dy]
   (-> view
       (update :scroll-beat #(clojure.core/max 0.0 (+ (double %) (/ (double dx) (double (:zoom view))))))
-      (update :scroll-y #(clojure.core/max 0.0 (+ (double (or % 0.0)) (double dy))))))
+      (update :scroll-y #(clojure.core/max 0.0 (+ (double %) (double dy))))))
 
 (defn fit
   "Zoom so the whole content fits the width, scrolled to the start."
@@ -363,14 +363,6 @@
         top (row-y view row)]
     [(- x (/ (double mark-px) 2.0)) (+ top clip-inset-y) (double mark-px) (- (:h row) (* 2 clip-inset-y))]))
 
-(defn item-rect
-  "Where item is drawn and hit in row: mark-rect for a mark, else
-   clip-rect."
-  [view row item]
-  (if (and (mark? item) (not= :folder (:kind row)))
-    (mark-rect view row item)
-    (clip-rect view row item)))
-
 (defn automation-points
   "An :automation item's curve in canvas coordinates [[x y] …]: its
    [own-beat value] :points placed at origin + beat (origin = start −
@@ -464,7 +456,7 @@
       (if-let [[idx row] (row-at rows view y)]
         (let [inside? (fn [[cx cy cw ch]] (and (>= x cx) (<= x (+ cx cw)) (>= y cy) (<= y (+ cy ch))))
               folder? (= :folder (:kind row))
-              order (rseq (clip-draw-order row (or selection #{})))
+              order (rseq (clip-draw-order row selection))
               {marks true clips false} (group-by #(boolean (and (not folder?) (mark? %))) order)]
           (or (some (fn [m] (when (inside? (mark-rect view row m))
                               {:type :clip :clip m :row-idx idx :row row :edge :center}))
