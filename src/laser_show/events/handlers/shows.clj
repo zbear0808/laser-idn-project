@@ -99,15 +99,11 @@
                  (dissoc :id :trigger-mode :timeline/chase)
                  (model/convert-to-timeline names)
                  (assoc :editor-type :timeline)
-                 model/normalize-timeline-cue)
-        name (:name show)]
-    (cond-> show
+                 model/normalize-timeline-cue)]
+    (cond-> (assoc show :name (shows/title show))
       (and (nil? (targets/normalize-target (:target show)))
            (some? (targets/normalize-target column-target)))
-      (assoc :target column-target)
-
-      (not (and (string? name) (not (str/blank? name))))
-      (assoc :name "Untitled"))))
+      (assoc :target column-target))))
 
 (defn- handle-new-from-cue
   [{:keys [col row state]}]
