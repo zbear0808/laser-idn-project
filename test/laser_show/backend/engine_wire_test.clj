@@ -135,7 +135,7 @@
 
 (deftest idle-provider-sends-empty-frames-test
   (state/init-state! (domains/build-initial-state))
-  (state/assoc-in-state! [:playback :playing?] false)
+  (state/swap-state! assoc-in [:playback :playing?] false)
   (let [provider (:frame-provider (me/create-engine-for-projector
                                    :idle {:host "127.0.0.1" :zone-groups [:all]}))
         engine (start-engine! provider)]

@@ -856,7 +856,7 @@
     (with-driver rec
       (fn []
         (init-with-projectors! {:a (projector 1 true) :r (driver-projector :test/config {:port 1})})
-        (state/assoc-in-state! [:backend :output :drivers] (driver/descriptors))
+        (state/swap-state! assoc-in [:backend :output :drivers] (driver/descriptors))
         (dispatch! {:event/type :idn/start-multi-streaming})
         (is (wait-for-senders! 1))
         (is (dac/wait-for! #(pos? (sends-of rec)) 1000))

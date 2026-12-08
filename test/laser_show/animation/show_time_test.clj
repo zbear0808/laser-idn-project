@@ -877,7 +877,7 @@
           (is (identical? before (deliver! rt [(off-report CS nil [:chase k1])]))
               "an old Off for k1 leaves both"))))
     (testing "example 4: C's follower X replaced by Y, beat 0 at 3,604 s, while timecode runs at 3,605.55 s"
-      (state/reset-state! playing)
+      (state/swap-state! (constantly playing))
       (let [{rt-x :runtime x-reports :reports} (step rt1 100.0 stopped)]
         (is (= [(off-report CS 0 [:chase k1])] x-reports) "X's Off, held")
         (handle! {:event/type :timeline/apply-op :show-id cs :op {:op :set-tc-start :seconds 3604.0}})
@@ -897,7 +897,7 @@
           (is (= (marker k2) (intent CS)))
           (is (= [true {B b CS nil} CS] (transport)) "rebound: the focus and the transport as they were"))))
     (testing "Follow off, then Undo and Redo: one edit; timecode takes C again only while it runs; reports aren't edits"
-      (state/reset-state! playing)
+      (state/swap-state! (constantly playing))
       (let [undos (count (get-in (state/get-raw-state) [:history :undo-stack]))]
         (follow! CS false)
         (is (= (inc undos) (count (get-in (state/get-raw-state) [:history :undo-stack]))))
@@ -931,7 +931,7 @@
       (is (= [(off-report C nil [:chase k1])]
              (:reports (show-time/step rt1 (update-in playing [:chains :cue-chains] dissoc C) {:mtc (mtc-at 100)} 100.0)))))
     (testing "clearing C instead: no C position, nothing drawn there, no Off"
-      (state/reset-state! playing)
+      (state/swap-state! (constantly playing))
       (handle! {:event/type :grid/clear-cell :col 2 :row 0})
       (is (= [true {B b} B] (transport)))
       (let [{rt :runtime reports :reports} (step rt1 100.0 (mtc-at 100))]
@@ -940,7 +940,7 @@
         (is (= {B 1} (drawn rt)))
         (is (= [] reports) "Clear took the marker already")))
     (testing "B's circle pasted over C: the follower's marker goes with it"
-      (state/reset-state! playing)
+      (state/swap-state! (constantly playing))
       (handle! {:event/type :grid/copy-cell :col 1 :row 0})
       (handle! {:event/type :grid/paste-cell :col 2 :row 0})
       (is (= [:circle nil] ((juxt (comp :preset-id first :items) :timeline/chase)
@@ -953,7 +953,7 @@
         (is (= {B 1} (drawn rt)))
         (is (= [] reports))))
     (testing "C moved to D: its marker moves with it, not ended, and is rebound there"
-      (state/reset-state! playing)
+      (state/swap-state! (constantly playing))
       (handle! {:event/type :grid/move-cell :from-col 2 :from-row 0 :to-col 3 :to-row 0})
       (let [D [3 0]
             v (version D)
@@ -996,7 +996,7 @@
       (let [rt (:runtime (step rt1 32.0 stopped))]
         (is (= [{} {} {}] [(:runs rt) (:chase rt) (show-time/positions rt)]))))
     (testing "delivered after Follow off, timeline Stop and Play, and Follow on again: the new run survives"
-      (state/reset-state! queued)
+      (state/swap-state! (constantly queued))
       (follow! CS false)
       (is (= r1 (:run (intent CS))) "Follow off leaves a run alone")
       (handle! {:event/type :timeline/stop :show-id cs})
@@ -1009,11 +1009,11 @@
         (is (< v1 (version CS)) "following again: another version")
         (is (identical? before (deliver! rt1 reports)) "its whole intent, the focus and the transport")))
     (testing "the owner guard alone: the same show, version and absent episode, another run in r1's place"
-      (state/reset-state! (assoc-in queued [:playback :active-cues CS :run] (random-uuid)))
+      (state/swap-state! (constantly (assoc-in queued [:playback :active-cues CS :run] (random-uuid))))
       (let [before (state/get-raw-state)]
         (is (identical? before (deliver! rt1 reports)))))
     (testing "nor once a later episode took the cell over"
-      (state/reset-state! queued)
+      (state/swap-state! (constantly queued))
       (let [{rt2 :runtime ons :reports} (step rt1 300.0 (running 10.0))
             k (chase-id rt2 CS)]
         (is (= [(on-report CS v1 [:run r1] k {:restart nil :allowed? true})] ons))
@@ -1023,7 +1023,7 @@
           (is (identical? before (deliver! rt2 reports)) "the clock on that episode")
           (is (identical? before (deliver! rt1 reports)) "the clock on none"))))
     (testing "a missing owner is no :none"
-      (state/reset-state! (update queued :playback cue-timing/deactivate-cue CS))
+      (state/swap-state! (constantly (update queued :playback cue-timing/deactivate-cue CS)))
       (let [{rt2 :runtime [on :as ons] :reports} (step rt1 300.0 (running 10.0))
             before (state/get-raw-state)]
         (is (= [:none {:restart nil :allowed? true}] ((juxt :expected-owner :start) on)))
@@ -1032,12 +1032,12 @@
         (is (= (marker (:chase-id on)) (intent CS)) "the same On, with its :none")
         (is (= [true {CS nil} CS] (transport)))))
     (testing "a pending report goes again after 250 ms, a changed owner's at once"
-      (state/reset-state! queued)
+      (state/swap-state! (constantly queued))
       (let [{rt-a :runtime a :reports} (step rt0 16.0 stopped)
             {rt-b :runtime b :reports} (step rt-a 200.0 stopped)
             {rt-c :runtime c :reports} (step rt-b 266.0 stopped)
             r2 (random-uuid)
-            _ (state/reset-state! (assoc-in queued [:playback :active-cues CS :run] r2))
+            _ (state/swap-state! (constantly (assoc-in queued [:playback :active-cues CS :run] r2)))
             {d :reports} (step rt-c 300.0 stopped)]
         (is (= [reports [] reports] [a b c]) "the same report, at 16 and 266 ms")
         (is (= [(off-report CS v1 [:run r2])] d) "34 ms later, for another run")))))
@@ -1155,7 +1155,7 @@
           (is (identical? pressed (deliver! rt3 [(on-report C 0 :none k1 {:restart nil :allowed? true})]))
               "a late On for k1 changes nothing")))
       (testing "timecode stops, then runs again: a new episode, which plays"
-        (state/reset-state! pressed)
+        (state/swap-state! (constantly pressed))
         (let [{rt2 :runtime offs :reports} (step rt1 670.0 (mtc-at 670))
               {rt3 :runtime ons :reports} (step rt2 1000.0 (running 3610.0))
               k2 (chase-id rt3 C)]
@@ -1168,7 +1168,7 @@
           (is (= {} (stopped-for)) "C's stop is over")
           (is (= {B 1 C 1} (drawn rt3)))))
       (testing "pressed again while stopped: it follows k1 again, from the next tick"
-        (state/reset-state! pressed)
+        (state/swap-state! (constantly pressed))
         (press! C)
         (is (= {} (stopped-for)))
         (is (= [true {B b} B] (transport)) "until the clock says where timecode is")
@@ -1180,7 +1180,7 @@
           (is (= {B 1 C 1} (drawn rt2)))
           (is (= before-press (history-and-dirty)))))
       (testing "the only cue: its stop closes the transport, and k1 doesn't open it again"
-        (state/reset-state! pressed)
+        (state/swap-state! (constantly pressed))
         (press! B)
         (is (= [false {} nil] (transport)) "B stopped, the last")
         (is (= {C k1} (stopped-for)) "C's stop is C's")
@@ -1194,7 +1194,7 @@
         (doseq [[label event] [["New" {:event/type :file/new-project}]
                                ["Open" {:event/type :file/project-loaded :file-path "/tmp/show.zip"
                                         :contents (persistent/project-files pressed)}]]]
-          (state/reset-state! pressed)
+          (state/swap-state! (constantly pressed))
           (handle! event)
           (is (= {} (stopped-for)) label))))))
 

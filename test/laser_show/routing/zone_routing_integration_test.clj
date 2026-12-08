@@ -114,7 +114,7 @@
   "Set up minimal test state before each test."
   [f]
   (state/init-state! (domains/build-initial-state))
-  (state/assoc-in-state! [:zone-groups] {:left {:id :left :name "Left"}
+  (state/swap-state! assoc-in [:zone-groups] {:left {:id :left :name "Left"}
                                          :center {:id :center :name "Center"}
                                          :right {:id :right :name "Right"}
                                          :all {:id :all :name "All"}})

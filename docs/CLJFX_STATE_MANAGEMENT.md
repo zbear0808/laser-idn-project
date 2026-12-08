@@ -261,7 +261,7 @@ The restriction on a **bound render context** is its lifetime: do not call `sub-
 > 🔒 **In this app:** only the event pipeline writes app state. A handler returns `:state`, and the pipeline writes it on the one event thread (`laser-show-events`).
 > - **From other threads** (futures, the show clock, device callbacks), dispatch an event with the result, as in [Pattern 6](#pattern-6-using-effects-pure-event-handling).
 > - **A `swap!` from another thread is atomic, but not safe here:** an event in flight writes back the state it read before your `swap!`, and your change is gone.
-> - **While an app runs**, a direct write (`state/swap-state!`, `assoc-in-state!`, `reset-state!`, …) from any thread other than the event thread throws in dev mode and in tests (`app/start-test!`), and is logged at ERROR in production. Kondo flags direct writers in `src/` (`.clj-kondo/config.edn`).
+> - **While an app runs**, a direct write (`state/swap-state!`, `reset-state-vals!`, …) from any thread other than the event thread throws in dev mode and in tests (`app/start-test!`), and is logged at ERROR in production. Kondo flags direct writers in `src/` (`.clj-kondo/config.edn`).
 > - **Tests and the REPL** write with `(events/write-state! f & args)`, and wait for a dispatched event with `(events/dispatch! e)` then `(events/flush!)`.
 
 ### How the Renderer Handles Cross-Thread Updates
