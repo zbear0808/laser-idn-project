@@ -746,13 +746,6 @@
   [& args]
   (println "IDN-Hello Protocol - Clojure Implementation")
   (println "===========================================\n")
-  
-  (comment
-    (discover-devices "192.168.1.255"))
-  
-  (comment
-    (ping-device "192.168.1.100"))
-  
   (println "\nTo use this library, call the functions from your REPL or code:")
   (println "  (discover-devices \"192.168.1.255\")")
   (println "  (ping-device \"192.168.1.100\")"))
