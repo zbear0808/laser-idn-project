@@ -1,14 +1,14 @@
 (ns laser-show.state.serialization
-  "EDN text and the project zip: serialize and deserialize (the clipboard,
-   the rig and recent files), save-to-zip!, load-from-zip and
-   read-edn-member (projects)."
+  "EDN text and the project zip: serialize (the clipboard, the rig and
+   recent files), deserialize (the clipboard), save-to-zip!, load-from-zip
+   and read-edn-member (projects)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
             [clojure.tools.logging :as log]
             [laser-show.common.util :as u])
-  (:import [java.util.zip ZipOutputStream ZipInputStream ZipEntry ZipFile CRC32]
-           [java.io ByteArrayOutputStream PushbackReader StringReader]
+  (:import [java.util.zip ZipOutputStream ZipEntry ZipFile CRC32]
+           [java.io PushbackReader StringReader]
            [java.nio ByteBuffer]
            [java.nio.charset CharacterCodingException CodingErrorAction StandardCharsets]))
 
@@ -29,43 +29,17 @@
     (pr-str data)))
 
 (defn deserialize
-  "Deserialize EDN string to Clojure data.
-   
-   Options:
-   - :on-error - Error handler fn: (on-error exception) -> value
-                 Default returns nil and prints error
-   - :default - Default value to return on error (overrides :on-error)
-   - :silent? - Don't print errors (default false)
-   
-   Returns: Deserialized data or error value
-   
+  "The first EDN form in edn-str, ::eof when there is none. Throws on text
+   that isn't EDN.
+
    Example:
    (deserialize \"{:type :cue}\")
-   => {:type :cue}
-   
-   (deserialize \"invalid\" :default {})
-   => {}"
-  [edn-str & {:keys [on-error default silent?]}]
-  (try
-    (edn/read-string {:eof ::eof} edn-str)
-    (catch Exception e
-      (cond
-        default default
-        on-error (on-error e)
-        :else (do
-                (when-not silent?
-                  (log/error "Deserialization error:" (.getMessage e))
-                  (log/debug "Input string (first 100 chars):" (subs (str edn-str) 0 (min 100 (count (str edn-str))))))
-                nil)))))
-
-(defn- ensure-parent-dirs!
-  [filepath]
-  (when-let [parent (.getParentFile (io/file filepath))]
-    (when-not (.exists parent)
-      (.mkdirs parent))))
+   => {:type :cue}"
+  [edn-str]
+  (edn/read-string {:eof ::eof} edn-str))
 
 (defn save-to-zip!
-  "Save multiple files to a zip archive, its folder made if missing.
+  "Save multiple files to a zip archive, in a folder that exists.
    
    Parameters:
    - zip-path: Path to the zip file to create
@@ -79,7 +53,6 @@
                   \"hardware.edn\" {:projectors {...}}})"
   [zip-path files]
   (try
-    (ensure-parent-dirs! zip-path)
     (with-open [file-out (io/output-stream zip-path)
                 zip-out (ZipOutputStream. file-out)]
       (doseq [[filename data] files]
@@ -166,56 +139,19 @@
                       t)))))
 
 (defn load-from-zip
-  "Load files from a zip archive and deserialize EDN content.
-   
-   Parameters:
-   - zip-path: Path to the zip file to read
-   
-   Options:
-   - :if-not-found - Value to return if file doesn't exist (default nil)
-   - :on-error - Error handler for read/parse errors (not with :strict?)
-   - :filenames - Optional set of filenames to load (loads all if not specified)
-   - :strict? - Read a project file (state.persistent/read-project): the zip
-     by its central directory, and each member named in :filenames read to
-     its end, with the size and CRC-32 the zip records, as exactly one EDN
-     form (read-edn-member). A member that isn't, a name the zip holds twice,
-     or a file that isn't a whole zip throws ex-info: its :zip-path, and its
-     :entry when one member is the reason. Never a partial map, and nothing
-     in place of a member that can't be read. Other members (folders, a
-     thumbnail) aren't read at all.
-   
-   Returns: Map of {filename data} or default value
-   
+  "Read a project zip (state.persistent/read-project): the zip by its
+   central directory, and each member named in :filenames (every member
+   when it is nil) read to its end, with the size and CRC-32 the zip
+   records, as exactly one EDN form (read-edn-member). A member that isn't,
+   a name the zip holds twice, or a file that isn't a whole zip throws
+   ex-info: its :zip-path, and its :entry when one member is the reason.
+   Never a partial map, and nothing in place of a member that can't be
+   read. Other members (folders, a thumbnail) aren't read at all.
+
+   Returns: Map of {filename data}
+
    Example:
    (load-from-zip \"project.zip\")
    => {\"metadata.edn\" {:config {...}}, \"hardware.edn\" {:projectors {...}}}"
-  [zip-path & {:keys [if-not-found on-error filenames strict?]}]
-  (let [file (io/file zip-path)]
-    (cond
-      (not (.exists file))
-      if-not-found
-
-      strict?
-      (load-strict zip-path filenames)
-
-      :else
-      (try
-        (with-open [file-in (io/input-stream zip-path)
-                    zip-in (ZipInputStream. file-in)]
-          (loop [result {}]
-            (if-let [entry (.getNextEntry zip-in)]
-              (let [filename (.getName entry)]
-                (if (or (nil? filenames) (contains? filenames filename))
-                  (let [baos (ByteArrayOutputStream.)]
-                    (io/copy zip-in baos)
-                    (let [content (.toString baos "UTF-8")
-                          data (deserialize content :on-error on-error)]
-                      (recur (assoc result filename data))))
-                  (recur result)))
-              result)))
-        (catch Exception e
-          (cond
-            on-error (on-error e)
-            :else (do
-                    (log/error "Error loading from zip" zip-path ":" (.getMessage e))
-                    if-not-found)))))))
+  [zip-path & {:keys [filenames]}]
+  (load-strict zip-path filenames))

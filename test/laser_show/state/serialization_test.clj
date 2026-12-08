@@ -78,7 +78,7 @@
   (byte-array (map unchecked-byte [0x89 0x50 0x4E 0x47 0x0D 0x0A 0x1A 0x0A 0xFF 0xFE 0x00])))
 
 (defn- read-strict [path]
-  (ser/load-from-zip path :strict? true :filenames #{"content.edn" "hardware.edn"}))
+  (ser/load-from-zip path :filenames #{"content.edn" "hardware.edn"}))
 
 (defn- refusal
   [path]
