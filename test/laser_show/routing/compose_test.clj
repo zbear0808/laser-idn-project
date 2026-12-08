@@ -7,6 +7,7 @@
             [laser-show.animation.frames :as frames]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
+            [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-remap :as zone-remap]))
 
 (defn- pid [k] (keyword (str "p" k)))
@@ -399,7 +400,7 @@
 (defn- random-cue [^java.util.Random rng refs pool cell]
   (let [single #(pick rng refs)
         k (fn [] (if (< (.nextDouble rng) 0.3)
-                   (rig/normalize-target (repeatedly (+ 2 (.nextInt rng 2)) single))
+                   (targets/normalize-target (repeatedly (+ 2 (.nextInt rng 2)) single))
                    (single)))]
     (cue cell (into {} (repeatedly (inc (.nextInt rng 5)) #(vector (k) (pick rng pool)))))))
 

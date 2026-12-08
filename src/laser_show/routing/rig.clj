@@ -82,11 +82,6 @@
   (cond->> (custom-refs output)
     (not (excluded? output)) (into [:all])))
 
-(def ^{:arglists '([t])
-       :doc "routing.targets/normalize-target: a target in normal form."}
-  normalize-target
-  targets/normalize-target)
-
 (def ^{:arglists '([k])
        :doc "routing.targets/key-refs: the refs a frame key names."}
   key-refs

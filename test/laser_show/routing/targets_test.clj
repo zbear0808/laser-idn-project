@@ -41,6 +41,18 @@
   (is (= [:zone/a] (targets/target-refs :zone/a)))
   (is (= [:zone/a :zone/b] (targets/target-refs [:zone/b :zone/a]))))
 
+(deftest pin-test
+  (let [lr left-right
+        crowd-sweep {:id :map/custom-1 :name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {:zone/c :auto/center}}]
+    (is (= :auto/left (targets/pin lr :zone/a)))
+    (is (= [:auto/left :auto/right] (targets/pin lr [:zone/a :zone/b])))
+    (is (= [:graphics :auto/right] (targets/pin lr [:graphics :zone/b])) "a group stays")
+    (is (= :graphics (targets/pin lr :graphics)))
+    (is (= :graphics (targets/pin {:lanes [nil]} [:zone/a :graphics])) "a zone on an empty lane goes")
+    (is (= :auto/left (targets/pin lr [:zone/a :zone/c])) "and so does one past the lanes")
+    (is (nil? (targets/pin {:lanes []} :zone/a)))
+    (is (= [:crowd :auto/center] (targets/pin crowd-sweep [:zone/b :zone/c])) "overrides too")))
+
 (deftest zone-index-round-trip-test
   (doseq [[zone i letters] [[:zone/a 0 "A"] [:zone/z 25 "Z"] [:zone/aa 26 "AA"] [:zone/az 51 "AZ"] [:zone/ba 52 "BA"]
                             [:zone/zz 701 "ZZ"] [:zone/aaa 702 "AAA"]]]
