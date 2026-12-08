@@ -199,7 +199,6 @@
 (defn- ui-events
   []
   [(fn [rng _] {:event/type :ui/set-active-tab :tab-id (one-of rng [:grid :effects :projectors :shows])})
-   (fn [rng _] (let [[c r] (any-cell rng)] {:event/type :grid/select-cell :col c :row r}))
    (fn [rng state] (when-let [[c r] (one-of rng (cue-cells state))] {:event/type :grid/trigger-cell :col c :row r}))
    (fn [rng state] (when-let [[c r] (one-of rng (cue-cells state))] {:event/type :grid/copy-cell :col c :row r}))
    (fn [rng _] {:event/type (one-of rng [:transport/play :transport/stop :transport/retrigger])})
