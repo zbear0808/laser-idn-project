@@ -35,8 +35,8 @@
           enabled (run state :input/osc-enable)
           disabled (run enabled :input/osc-disable)]
       (is (false? (get-in state [:backend :input :osc :enabled?])))
-      (is (true? (osc/enabled? (get-in enabled [:backend :input :osc]))))
-      (is (false? (osc/enabled? (get-in disabled [:backend :input :osc]))))
+      (is (true? (get-in enabled [:backend :input :osc :enabled?])))
+      (is (false? (get-in disabled [:backend :input :osc :enabled?])))
       (is (not (contains? (get-in enabled [:backend :input :osc]) :enabled))))))
 
 (deftest osc-handler-sees-enable-test
@@ -197,7 +197,7 @@
       (f))))
 
 (defn- active [state] (learn-attempt/active-learn state))
-(defn- learning-target [state] (learn-attempt/learning-target state))
+(defn- learning-target [state] (:target (learn-attempt/binding-attempt state)))
 (defn- wizard [state] (:wizard (active state)))
 
 (defn- start-learn
@@ -896,7 +896,7 @@
                   (registered ended dispatch)
                   (is (nil? (router/learn-listener-id)))
                   (is (settles? #(empty? (learn/waiting)))))))))
-        (is (contains? (set (:global-handlers (router/list-handlers))) ::unrelated) "the other listeners stay"))
+        (is (contains? (:global-handlers @router/!router-state) ::unrelated) "the other listeners stay"))
       (finally
         (stop-learning!)))))
 

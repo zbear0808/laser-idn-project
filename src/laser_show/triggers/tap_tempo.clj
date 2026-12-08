@@ -42,9 +42,6 @@
                        (:bpm state))
                 :last-tap timestamp-ms))))))
 
-(defn bpm [state] (:bpm state))
-(defn reset [state] (assoc state :taps [] :bpm nil :last-tap nil))
-
 (defn beats-per-minute
   "The tempo taps at timestamps give, one after another, or nil while they
    make no interval."

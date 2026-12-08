@@ -222,7 +222,7 @@
       (is (zero? (rt :started))))
     (ui/right-click-node! robot (ui/query "#vibe-pad-hit"))
     (ui/click! robot "#vibe-pad-hit-learn")
-    (ui/wait-for! #(= {:type :vibe :role :hit} (learn-attempt/learning-target (app-state))))
+    (ui/wait-for! #(= {:type :vibe :role :hit} (:target (learn-attempt/binding-attempt (app-state)))))
     (ui/assert-text! "#vibe-pad-hit-badge" "LEARN")
     (ui/assert-text! "#vibe-learn-prompt" "Press the key for HIT")
     (is (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-learning"))

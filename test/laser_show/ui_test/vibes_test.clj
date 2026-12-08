@@ -33,7 +33,7 @@
 (defn- edited [] (get-in (app-state) [:ui :vibes :selected]))
 (defn- undo-stack [] (get-in (app-state) [:history :undo-stack]))
 (defn- undo-label [] (:description (peek (undo-stack))))
-(defn- learning-target [] (learn-attempt/learning-target (app-state)))
+(defn- learning-target [] (:target (learn-attempt/binding-attempt (app-state))))
 (defn- fx-on? [cell] (true? (get-in (app-state) [:chains :effect-chains cell :active?])))
 
 (defn- open-vibes! [robot]

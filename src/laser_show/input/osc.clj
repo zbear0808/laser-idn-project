@@ -204,10 +204,6 @@
   [osc-state]
   (assoc osc-state :enabled? false))
 
-(defn enabled?
-  [osc-state]
-  (:enabled? osc-state true))
-
 (def initial-state
   "Default OSC state structure: plain data (the server is the device
    worker's, input.devices). Settings' identify of an input is a learn

@@ -531,7 +531,7 @@
 
 (deftest cell-learn-and-trigger-badges-follow-the-target-test
   (let [robot (ui/robot)
-        learning #(learn-attempt/learning-target (state/get-raw-state))
+        learning #(:target (learn-attempt/binding-attempt (state/get-raw-state)))
         bound (fn [id] (some-> (get-in (state/get-raw-state) [:config :input :trigger-map {:source :keyboard :id id}])
                                (select-keys [:type :target])))
         waiting {:learn? true :trigger? false :menu ["Cancel Learning Trigger"]}
