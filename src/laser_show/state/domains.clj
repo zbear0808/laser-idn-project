@@ -15,6 +15,7 @@
    
    NOTE: This is the single source of truth for ALL application state."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.idn.stream :as stream]
             [laser-show.state.core :refer [defstate build-initial-state-from-domains]]
             [laser-show.timeline.timecode :as tc]))
 
@@ -305,7 +306,7 @@
                                     {:target :auto/center}]
                        :show-labels? true}
              :doc "Preview grid configuration. grid-layout is [cols rows], grid-cells is a vector of cells {:target ref}: nil is the master view (everything); a group shows what is sent to it; a laser's own ref (:auto.laser/<id>) shows what that laser draws, its halves fitted, before its calibration (zones plan Z3). An old cell {:zone-group-id x} reads as {:target x} (subs/preview-cell-config), and an old show's :zone-group-filter goes when it opens (state.migration/retired-keys). The cells take their size from the preview's pane (views/components/preview.clj canvas-side)"}
-   :idn {:default {:host nil :port 7255}
+   :idn {:default {:host nil :port stream/IDN_PORT}
          :doc "default IDN connection settings"}
    :osc {:default {:enabled? false :port default-osc-port}
          :doc "OSC server settings"}

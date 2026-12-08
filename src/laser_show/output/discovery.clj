@@ -17,6 +17,7 @@
             [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
             [laser-show.idn.hello :as idn-hello]
+            [laser-show.idn.stream :as stream]
             [laser-show.output.driver :as driver])
   (:import [java.net Inet4Address InterfaceAddress NetworkInterface SocketException]))
 
@@ -63,7 +64,7 @@
                          :host-name (let [name (:host-name device)]
                                       (if (str/blank? name) (:address device) name))
                          :unit-id (:unit-id device)
-                         :port (or (:port device) 7255)
+                         :port (or (:port device) stream/IDN_PORT)
                          :status (:status device)
                          :protocol-version (:protocol-version device)
                          :services (mapv #(cond-> % (str/blank? (:name %)) (dissoc :name)) (:services device))

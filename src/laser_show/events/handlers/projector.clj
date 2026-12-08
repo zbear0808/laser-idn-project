@@ -61,7 +61,7 @@
 (defn- make-projector-config
   [{:keys [name host port service-id service-name unit-id stable-id zone-groups tags scan-rate enabled?
            driver driver-config]
-    :or {port 7255 zone-groups [] tags #{} scan-rate stream/DEFAULT_SCAN_RATE enabled? false}}]
+    :or {port stream/IDN_PORT zone-groups [] tags #{} scan-rate stream/DEFAULT_SCAN_RATE enabled? false}}]
   {:pre [(or (and (keyword? driver) (not= :idn driver) (vector? stable-id))
              (and host (not (str/blank? host))))]}
   (if (and driver (not= :idn driver))
@@ -136,7 +136,7 @@
                  (when host-name (str host-name (when (pos? service-id) (str " #" service-id))))
                  (str address (when (pos? service-id) (str " #" service-id))))
        :host address
-       :port (or device-port 7255)
+       :port (or device-port stream/IDN_PORT)
        :service-id service-id
        :service-name service-name
        :unit-id unit-id
@@ -266,7 +266,7 @@
             projector-config (make-projector-config
                                {:name proj-name
                                 :host host
-                                :port (or port 7255)
+                                :port (or port stream/IDN_PORT)
                                 :enabled? true})]
         {:state (added state projector-id projector-config)}))))
 
@@ -285,7 +285,7 @@
 (defn- manual-port
   [text]
   (let [n (some-> text str str/trim parse-long)]
-    (if (and n (<= 1 n 65535)) n 7255)))
+    (if (and n (<= 1 n 65535)) n stream/IDN_PORT)))
 
 (defn- manual-form-add
   [{:keys [driver name host port driver-config]}]

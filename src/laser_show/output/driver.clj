@@ -191,7 +191,7 @@
   [projector]
   (let [service-id (or (:service-id projector) 0)]
     {:host (:host projector)
-     :port (or (:port projector) 7255)
+     :port (or (:port projector) stream/IDN_PORT)
      :service-id service-id
      :channel-id service-id
      :output-config (let [cfg (:output-config projector)
