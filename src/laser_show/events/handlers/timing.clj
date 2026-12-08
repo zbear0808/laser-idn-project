@@ -85,7 +85,6 @@
   [{:keys [state reason]}]
   {:state (-> state
               (assoc-in [:playback :playing?] false)
-              (assoc-in [:playback :active-cue] nil)
               (request :restart (if (and (= :blackout reason)
                                          (some? (get-in state [:recording :session]))
                                          (nil? (get-in state [:recording :session :stop])))

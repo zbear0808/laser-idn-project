@@ -175,19 +175,6 @@
   [osc-state]
   (:server-running? osc-state false))
 
-(defn get-port
-  "Returns the current OSC port."
-  [osc-state]
-  (:port osc-state 9000))
-
-(defn set-address-mapping
-  "Sets the mapping for a specific OSC address.
-   - address: OSC address string (e.g., '/fader1')
-   - mapping: {:type :control-change/:note/:trigger, :control/:note/:id value}
-   Returns updated state."
-  [osc-state address mapping]
-  (assoc-in osc-state [:address-mappings address] mapping))
-
 (defn remove-address-mapping
   "Removes the mapping for a specific OSC address.
    Returns updated state."
@@ -205,11 +192,6 @@
    Returns updated state."
   [osc-state]
   (set-mappings osc-state default-mappings))
-
-(defn get-mappings
-  "Returns current address mappings."
-  [osc-state]
-  (:address-mappings osc-state {}))
 
 (defn enable
   "Enables OSC input processing.

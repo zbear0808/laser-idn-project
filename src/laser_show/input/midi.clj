@@ -174,12 +174,6 @@
   (assoc midi-state :channel-filter 
          (when channels (set channels))))
 
-(defn clear-channel-filter
-  "Removes channel filter, listening to all channels.
-   Returns updated state."
-  [midi-state]
-  (assoc midi-state :channel-filter nil))
-
 (defn enable
   "Enables MIDI input processing.
    Returns updated state."
@@ -203,37 +197,3 @@
    :channel-filter nil
    :note-mappings {}
    :cc-mappings {}})
-
-(defn midi-note-name
-  "Converts a MIDI note number to a note name (e.g., 60 -> 'C4')."
-  [note-number]
-  (let [notes ["C" "C#" "D" "D#" "E" "F" "F#" "G" "G#" "A" "A#" "B"]
-        octave (- (quot note-number 12) 1)
-        note-idx (mod note-number 12)]
-    (str (notes note-idx) octave)))
-
-(defn midi-cc-name
-  "Returns a human-readable name for common MIDI CC numbers."
-  [cc-number]
-  (case cc-number
-    0 "Bank Select"
-    1 "Modulation"
-    2 "Breath Controller"
-    4 "Foot Controller"
-    5 "Portamento Time"
-    7 "Volume"
-    8 "Balance"
-    10 "Pan"
-    11 "Expression"
-    64 "Sustain Pedal"
-    65 "Portamento"
-    66 "Sostenuto"
-    67 "Soft Pedal"
-    68 "Legato Footswitch"
-    69 "Hold 2"
-    91 "Reverb"
-    92 "Tremolo"
-    93 "Chorus"
-    94 "Detune"
-    95 "Phaser"
-    (str "CC " cc-number)))

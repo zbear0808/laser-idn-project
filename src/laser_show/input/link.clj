@@ -463,14 +463,6 @@
   [link-state]
   (:sync-enabled? link-state false))
 
-(defn connected?
-  "DEPRECATED: Use carabiner-connected? or link-enabled?.
-   
-   Returns true if both Carabiner is connected AND Link is enabled."
-  [link-state]
-  (and (:carabiner-connected? link-state false)
-       (:link-enabled? link-state false)))
-
 (def initial-state
   "Default Link state structure."
   {:carabiner-connected? false
