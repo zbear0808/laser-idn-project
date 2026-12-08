@@ -64,7 +64,7 @@
   (let [new-preset (h/ensure-item-fields (cue-chains/create-preset-instance item-id {:params params}))
         new-preset-id (:id new-preset)]
     {:state (-> state
-                (update-in (cue-chain-path col row) conj new-preset))
+                (update-in (cue-chain-path col row) (fnil conj []) new-preset))
      :dispatch {:event/type :list/select-item
                 :component-id [:cue-chain col row]
                 :item-id new-preset-id

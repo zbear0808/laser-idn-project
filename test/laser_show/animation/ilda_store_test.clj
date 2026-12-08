@@ -1,12 +1,19 @@
 (ns laser-show.animation.ilda-store-test
-  (:require [clojure.test :refer [deftest is use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.ilda :as ilda]
-            [laser-show.animation.ilda-store :as store]))
+            [laser-show.animation.ilda-store :as store]
+            [laser-show.test-support.ilda :as ilda-support]))
 
-(use-fixtures :each (fn [f] (reset! @#'store/files {}) (f) (reset! @#'store/files {})))
+(use-fixtures :each ilda-support/with-empty-store)
 
 (def ^:private ghost-bytes
-  (delay (java.nio.file.Files/readAllBytes (.toPath (java.io.File. "test-resources/ilda-files/GHOST.ild")))))
+  (delay (ilda-support/fixture-bytes "GHOST.ild")))
+
+(defn- decoded-points [sha]
+  (.get ^java.util.concurrent.atomic.AtomicLong (:decoded-points (get @@#'store/files sha))))
+
+(defn- kept-frames [sha n]
+  (count (filter #(some? (store/cached sha %)) (range n))))
 
 (defn- put-ghost! [sha]
   (store/put! sha "GHOST.ild" @ghost-bytes (ilda/index @ghost-bytes)))
@@ -37,6 +44,19 @@
         (is (identical? frame-b (store/cached "b" 2)))
         (is (nil? (store/cached "a" 1)) "a's frames were cleared for b's")
         (is (= frame-a (ilda/frame "a" 1)) "and decode again the same")))))
+
+(deftest budget-caps-one-file-too-test
+  (put-ghost! "g")
+  (with-redefs [store/decoded-point-budget 10000]
+    (doseq [i (range 916)]
+      (ilda/frame "g" i))
+    (testing "a file bigger than the budget keeps no more than the budget"
+      (is (<= (decoded-points "g") 10000))
+      (is (< 0 (kept-frames "g" 916) 916))
+      (is (some? (store/cached "g" 915)) "the frame just decoded stays"))
+    (testing "the count is the frames kept"
+      (is (= (decoded-points "g")
+             (reduce + (keep #(some-> (store/cached "g" %) count) (range 916))))))))
 
 (deftest racing-decodes-keep-one-test
   (put-ghost! "g")

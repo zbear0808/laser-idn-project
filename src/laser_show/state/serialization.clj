@@ -149,13 +149,16 @@
   "{name bytes} of the members of the zip at zip-path named in names, each
    read to its end with the size and CRC-32 the zip records. A name the zip
    doesn't hold is left out. Throws ex-info naming the :entry when a member
-   can't be read whole."
-  [zip-path names]
+   can't be read whole, or its zip says it is more than max-bytes long (or
+   doesn't say), before it is read."
+  [zip-path names max-bytes]
   (with-open [zip (ZipFile. (io/file zip-path))]
     (into {}
           (keep (fn [entry-name]
-                  (when-let [e (.getEntry zip ^String entry-name)]
+                  (when-let [^ZipEntry e (.getEntry zip ^String entry-name)]
                     (try
+                      (when-not (<= 0 (.getSize e) (long max-bytes))
+                        (throw (ex-info (str "its zip says it is " (.getSize e) " bytes, more than " max-bytes) {})))
                       [entry-name (entry-bytes zip e)]
                       (catch Exception t
                         (throw (ex-info (str entry-name ": " (u/error-text t)) {:entry entry-name} t)))))))

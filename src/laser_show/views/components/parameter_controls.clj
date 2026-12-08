@@ -29,10 +29,10 @@
     :current-value 1.5
     :on-change-event {:event/type :my/update-param}}
    ```"
-  (:require [laser-show.animation.ilda :as ilda]
-            [cljfx.api :as fx]
+  (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.ilda :as ilda]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
@@ -78,16 +78,18 @@
   "What a parameter's slider stands for, as its press's :source-id
    (gesture/slider): kind and key, and what its event template names: the
    chain (:domain :entity-key, or a cue's :col :row), the effect by its
-   instance (:effect-instance-id, with :owner-id) or a cue item by its
-   :item-id (the preset editor's), or by its place (:effect-path) for a
+   instance (:effect-instance-id, with :owner-id), a cue item by its
+   :item-id (the preset editor's) or a show's clip by its :show-id and
+   :clip-id (the clip inspector's), or by its place (:effect-path) for a
    template that names neither, the keyframe it edits (:keyframe-idx) and,
    for a modulator's field, the parameter (:param-key). Re-rendered for
    another effect or item under the same label, the slider stands for
    another control, so its press ends (reactivity plan 16); moved with its
    effect, it doesn't."
   [kind k template]
-  [kind k (select-keys template (if (or (some? (:effect-instance-id template)) (some? (:item-id template)))
-                                  [:domain :entity-key :col :row :owner-id :effect-instance-id :item-id :keyframe-idx :param-key]
+  [kind k (select-keys template (if (some #(some? (get template %)) [:effect-instance-id :item-id :clip-id])
+                                  [:domain :entity-key :col :row :owner-id :effect-instance-id :item-id
+                                   :show-id :clip-id :keyframe-idx :param-key]
                                   [:domain :entity-key :effect-path :keyframe-idx :param-key]))])
 
 (def int-slider
@@ -604,6 +606,28 @@
      :on-change-event (:on-change-event props)
      :on-text-event (:on-text-event props)
      :label-width (:label-width props)}))
+
+(defn preset-param-rows
+  "The rows of a preset's params (params-map, params-vector->map's), in
+   order: its :color-group? :red, :green and :blue as one
+   param-color-picker sent with on-color-event, every other one a
+   param-control sent with on-change-event and on-text-event."
+  [params-map current-params {:keys [on-change-event on-text-event on-color-event label-width]}]
+  (vec
+   (for [[param-key param-spec] params-map
+         :when (not (and (:color-group? param-spec) (#{:green :blue} param-key)))]
+     (if (and (:color-group? param-spec) (= :red param-key))
+       {:fx/type param-color-picker
+        :current-params current-params
+        :on-change-event on-color-event
+        :label-width label-width}
+       {:fx/type param-control
+        :param-key param-key
+        :param-spec param-spec
+        :current-value (get current-params param-key)
+        :on-change-event on-change-event
+        :on-text-event on-text-event
+        :label-width label-width}))))
 
 (defn param-controls-list
   "Render a list of parameter controls for all parameters in a params-map.

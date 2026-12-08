@@ -10,7 +10,8 @@
    Decoded frames are kept per file, each frame in its slot, so a playing
    clip decodes a frame once and then reads the same vector every tick.
    Together they stay under decoded-point-budget points: a decode that would
-   pass it first clears every other file's frames."
+   pass it first clears every other file's frames, and then, when the one
+   file's would still pass it, that file's other frames."
   (:import [java.security MessageDigest]
            [java.util HexFormat]
            [java.util.concurrent.atomic AtomicLong AtomicReferenceArray]))
@@ -66,26 +67,31 @@
 (defn- decoded-total ^long [m]
   (reduce (fn [^long acc f] (+ acc (.get ^AtomicLong (:decoded-points f)))) 0 (vals m)))
 
-(defn- clear-others! [m sha]
-  (doseq [[k f] m
-          :when (not= k sha)
-          :let [^AtomicReferenceArray decoded (:decoded f)]]
-    (dotimes [i (.length decoded)]
-      (.set decoded i nil))
-    (.set ^AtomicLong (:decoded-points f) 0)))
+(defn- clear! [{:keys [^AtomicReferenceArray decoded ^AtomicLong decoded-points]} ^long kept]
+  (dotimes [i (.length decoded)]
+    (when-not (== i kept)
+      (when-let [frame (.getAndSet decoded i nil)]
+        (.addAndGet decoded-points (- (count frame)))))))
+
+(defn- over-budget? [m ^long n]
+  (> (+ (decoded-total m) n) (long decoded-point-budget)))
 
 (defn remember!
   "Keep frame (frame i of the file with sha, as decoded) and return the
    frame the store keeps: frame, or the one a decode that raced it kept
    first. When keeping it would pass decoded-point-budget, every other
-   file's frames are cleared first. A sha the store hasn't read keeps
-   nothing and returns frame."
+   file's frames are cleared first, and then, if it still would, this
+   file's other frames. A sha the store hasn't read keeps nothing and
+   returns frame."
   [sha i frame]
   (let [m @files]
-    (if-let [{:keys [^AtomicReferenceArray decoded ^AtomicLong decoded-points]} (get m sha)]
+    (if-let [{:keys [^AtomicReferenceArray decoded ^AtomicLong decoded-points] :as f} (get m sha)]
       (let [n (count frame)]
-        (when (> (+ (decoded-total m) n) (long decoded-point-budget))
-          (clear-others! m sha))
+        (when (over-budget? m n)
+          (doseq [[k other] m :when (not= k sha)]
+            (clear! other -1))
+          (when (over-budget? m n)
+            (clear! f i)))
         (if (.compareAndSet decoded (int i) nil frame)
           (do (.addAndGet decoded-points n)
               frame)

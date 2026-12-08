@@ -49,7 +49,7 @@
    grid any more (timelines are shows), but a cell an Open couldn't move
    still says what it holds."
   [{:keys [name first-preset-id first-file-name preset-count timeline?]}]
-  (let [first-text (if (string? first-file-name)
+  (let [first-text (if (some? first-file-name)
                      first-file-name
                      (some-> first-preset-id clojure.core/name (str/replace "-" " ")))]
     (cond

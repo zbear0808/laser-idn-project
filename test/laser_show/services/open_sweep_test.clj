@@ -20,8 +20,6 @@
             [clojure.test :refer [deftest is]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.ilda :as ilda]
-            [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.animation.show-time :as show-time]
             [laser-show.app]
             [laser-show.backend.output-errors :as output-errors]
@@ -33,6 +31,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.rigs :as rigs]
             [laser-show.timeline.model :as model]
@@ -65,16 +64,11 @@
                     :timeline/start 0.0 :timeline/duration 8.0}]}
           extra)))
 
-(def ^:private sweep-ilda-file
-  (delay
-    (let [data (java.nio.file.Files/readAllBytes (.toPath (java.io.File. "test-resources/ilda-files/laser-dac-test.ild")))
-          sha (ilda-store/sha-256 data)
-          index (ilda/index data)]
-      (ilda-store/put! sha "laser-dac-test.ild" data index)
-      {:sha sha :name "laser-dac-test.ild" :frames (count (:frames index))})))
+(defn- sweep-ilda-file []
+  (ilda-support/load-fixture! "laser-dac-test.ild"))
 
 (defn- sweep-ilda-item [timing]
-  (assoc (cue-chains/create-preset-instance :ilda {:params {:file @sweep-ilda-file :timing timing}})
+  (assoc (cue-chains/create-preset-instance :ilda {:params {:file (sweep-ilda-file) :timing timing}})
          :id (if (= :beats timing) #uuid "5a5a5a5a-0000-0000-0000-0000000001da" #uuid "5a5a5a5a-0000-0000-0000-0000000000da")))
 
 (defn- base-state []

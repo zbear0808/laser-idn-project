@@ -24,6 +24,7 @@
              :collapsed? false}]}"
   (:require
    [laser-show.animation.chains :as chains]
+   [laser-show.animation.ilda :as ilda]
    [laser-show.animation.presets :as presets]))
 
 (defn create-preset-instance
@@ -83,9 +84,9 @@
   (let [presets (filterv #(= :preset (:type %))
                          (tree-seq chains/group? #(:items % []) {:type :group :items (:items cue [])}))
         timeline? (timeline-cue? cue)
-        file-name (when (presets/ilda-preset? (first presets)) (get-in (first presets) [:params :file :name]))]
+        file (ilda/clip-file (first presets))]
     (cond-> {:timeline? timeline?
              :preset-count (count presets)
              :first-preset-id (:preset-id (first presets))
              :has-content? (or timeline? (pos? (count presets)))}
-      (string? file-name) (assoc :first-file-name file-name))))
+      (some? file) (assoc :first-file-name (str (:name file))))))
