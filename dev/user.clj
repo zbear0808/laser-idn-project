@@ -224,19 +224,19 @@
 (defn save-state-debug!
   "Save current application state to an EDN file for debugging.
    
-   Creates a timestamped file in the debug-output/ directory.
+   Creates a timestamped file in ~/LaserShowProjects/debug-output.
    The state is pretty-printed for readability.
    
    Returns the absolute path of the saved file.
    
    Example:
      (save-state-debug!)
-     ;; => \"c:/path/to/project/debug-output/state-debug-2026-02-01T041817.edn\""
+     ;; => \"/Users/me/LaserShowProjects/debug-output/state-debug-2026-02-01T041817.edn\""
   []
   (if @!app-started?
     (do
       (require 'laser-show.state.core)
-      ((resolve 'laser-show.state.core/save-state-debug!)))
+      ((resolve 'laser-show.state.core/save-state-debug!) (str (System/getProperty "user.home") "/LaserShowProjects/debug-output")))
     (println "⚠️  App not started. Call (start) first.")))
 
 (comment
