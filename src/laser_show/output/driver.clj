@@ -57,9 +57,9 @@
         (not (contains? field-types type)) (conj (str what ": :type must be one of :host :string :int :choice :boolean"))
         (and (= :choice type) (not (and (sequential? options) (seq options))))
         (conj (str what ": a :choice needs :options"))
-        (and (= :int type) (contains? spec :min) (not (number? min)))
+        (and (= :int type) (contains? spec :min) (nil? (cue-timing/finite min)))
         (conj (str what ": :min must be a number"))
-        (and (= :int type) (contains? spec :max) (not (number? max)))
+        (and (= :int type) (contains? spec :max) (nil? (cue-timing/finite max)))
         (conj (str what ": :max must be a number"))))))
 
 (defn- fields-problems [fields]
