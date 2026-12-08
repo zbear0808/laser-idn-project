@@ -7,11 +7,13 @@
    - MIDI input configuration
    - OSC input configuration
    - Keyboard triggers
+   - Gamepad input
    - Add-ons (output drivers from add-on jars)"
   (:require
    [laser-show.css.core :as css]
    [laser-show.views.components.addon-settings :as addon-settings]
    [laser-show.views.components.djlink-settings :as djlink-settings]
+   [laser-show.views.components.gamepad-settings :as gamepad-settings]
    [laser-show.views.components.keyboard-settings :as keyboard-settings]
    [laser-show.views.components.link-settings :as link-settings]
    [laser-show.views.components.midi-settings :as midi-settings]
@@ -60,6 +62,8 @@
                         {:fx/type osc-settings/osc-settings-section}
 
                         {:fx/type keyboard-settings/keyboard-settings-section}
+
+                        {:fx/type gamepad-settings/gamepad-settings-section}
 
                         {:fx/type :label
                          :text "OUTPUT"
