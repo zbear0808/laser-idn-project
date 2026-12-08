@@ -596,7 +596,7 @@
      :driving (when (some? show-id) driving)
      :show-key (when (some? show-id) (shows/play-key show-id))
      :track (:track deck)
-     :latency-ms (get-in state [:config :djlink :latency-ms] 0)
+     :latency-ms (get-in state [:config :djlink :latency-ms])
      :now-ns now-ns}))
 
 (defn active-runs
