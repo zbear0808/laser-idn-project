@@ -192,18 +192,6 @@
   [osc-state]
   (set-mappings osc-state default-mappings))
 
-(defn enable
-  "Enables OSC input processing.
-   Returns updated state."
-  [osc-state]
-  (assoc osc-state :enabled? true))
-
-(defn disable
-  "Disables OSC input processing.
-   Returns updated state."
-  [osc-state]
-  (assoc osc-state :enabled? false))
-
 (def initial-state
   "Default OSC state structure: plain data (the server is the device
    worker's, input.devices). Settings' identify of an input is a learn

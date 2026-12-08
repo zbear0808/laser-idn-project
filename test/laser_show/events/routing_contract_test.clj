@@ -136,7 +136,7 @@
     (is (empty? stale) (str "known exceptions that are branches now, or aren't sent: drop them from a-known-exceptions " (pr-str stale)))))
 
 (def ^:private b-known-unsent
-  #{:projectors/add-manual :input/gamepad-enable :input/gamepad-disable})
+  #{:projectors/add-manual})
 
 (def ^:private b-label-tables
   {"history.clj" #{'event-descriptions 'history-excluded-events}
