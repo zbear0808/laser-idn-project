@@ -413,7 +413,7 @@
                   
                   (= :corner-pin-2d renderer-type)
                   {:fx/type custom-renderers/corner-pin-visual-editor
-                   :params params
+                   :current-params params
                    :event-template (assoc address :event/type :chain/update-spatial-params)
                    :reset-event (assoc address
                                        :event/type :chain/reset-params

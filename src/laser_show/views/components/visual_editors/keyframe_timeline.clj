@@ -190,8 +190,8 @@
   "Canvas component for keyframe modulator timeline.
    
    Props:
-   - :width - Canvas width in pixels (default 400)
-   - :height - Canvas height in pixels (default 60)
+   - :width - Canvas width in pixels
+   - :height - Canvas height in pixels
    - :keyframes - Vector of {:position :params} maps
    - :selected-idx - Index of currently selected keyframe
    - :current-phase - Current playback position (0.0-1.0) for preview
@@ -204,8 +204,7 @@
    - :on-delete - Event template for deleting keyframe (receives :keyframe-idx)"
   [{:keys [width height keyframes selected-idx current-phase
            param-type param-key zone-groups
-           on-select on-add on-move on-delete]
-    :or {width 400 height 60}}]
+           on-select on-add on-move on-delete]}]
 
   (ci/interactive-canvas
    {:width width

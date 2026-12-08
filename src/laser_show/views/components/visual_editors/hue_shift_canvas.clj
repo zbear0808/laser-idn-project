@@ -89,16 +89,14 @@
    
    Props:
    - :degrees - Current shift in degrees (supports infinite looping)
-   - :gradient-key - :hsv or :oklab, determines which cached gradient to use (default: :hsv)
+   - :gradient-key - :hsv or :oklab, determines which cached gradient to use
    - :on-degrees-change - Event map to dispatch when degrees changes (nil = disabled/read-only)"
-  [{:keys [degrees gradient-key on-degrees-change]
-    :or {degrees 0.0
-         gradient-key :hsv}}]
+  [{:keys [degrees gradient-key on-degrees-change]}]
 
   (ci/interactive-canvas
    {:width  hue-shift-strip-width
     :height hue-shift-strip-height
-    :value (or degrees 0.0)
+    :value degrees
     :cursor (if on-degrees-change "ew-resize" "default")
 
     :render!

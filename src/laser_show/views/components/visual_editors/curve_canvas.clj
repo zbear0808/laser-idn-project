@@ -127,23 +127,21 @@
   "Canvas component for editing 1D brightness transfer curves.
    
    Props:
-   - :width - Canvas width in pixels (default 280)
-   - :height - Canvas height in pixels (default 280)
+   - :width - Canvas width in pixels
+   - :height - Canvas height in pixels
    - :color - Color for curve and points (e.g., \"#FF5555\" for red)
    - :control-points - Vector of [x y] pairs (must be sorted by x)
    - :on-add-point - Event map to dispatch when adding a point
    - :on-update-point - Event map for point updates
    - :on-remove-point - Event map for point removal"
-  [{:keys [width height color control-points on-add-point on-update-point on-remove-point]
-    :or {width 280 height 280 color "#FFFFFF"}}]
+  [{:keys [width height color control-points on-add-point on-update-point on-remove-point]}]
 
-  (let [padding 25
-        points (or control-points [[0.0 0.0] [1.0 1.0]])]
+  (let [padding 25]
 
     (ci/interactive-canvas
      {:width width
       :height height
-      :value points
+      :value control-points
       :cursor "crosshair"
 
       :render!
