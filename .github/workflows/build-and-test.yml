@@ -75,7 +75,7 @@ jobs:
     # the finding. dev/ is not linted yet: dev/cljfx/dev/help.clj is an
     # in-ns override of cljfx.dev internals that kondo can't resolve.
     - name: Lint (clj-kondo)
-      run: clojure -M:kondo --lint src test --parallel --fail-level warning
+      run: clojure -M:kondo --lint src test scripts --parallel --fail-level warning
 
     # scripts/lanes --prune deletes branches and worktrees; its sandbox test
     # pins that it never deletes unmerged, dirty or in-use work.
