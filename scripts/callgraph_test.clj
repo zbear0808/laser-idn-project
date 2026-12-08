@@ -46,11 +46,15 @@
     (is (every? app '[fixture.app/-main fixture.app/<load> fixture.lib/kept fixture.app/settings
                       fixture.app/timing-initial fixture.app/playback-initial fixture.api/published]))
     (is (not (app 'fixture.api/internal)))
+    (testing "a public var a :keep-regex matches"
+      (is (app 'fixture.lib/SPEC_VALUE))
+      (is (not (app 'fixture.lib/PRIVATE_VALUE))))
     (is (= '#{fixture.app/-main} (get-in @fixture [:roots :main])))
     (is (= '#{fixture.user/go fixture.user/<load>} (get-in @fixture [:roots :dev])))))
 
 (deftest dead-vars
   (is (= '#{[fixture.api/internal "none" "direct" 0]
+            [fixture.lib/PRIVATE_VALUE "none" "direct" 0]
             [fixture.lib/test-only "test-only" "direct" 1]
             [fixture.lib/dead-root "test-only" "direct" 1]
             [fixture.lib/dead-helper "test-only" "transitive" 0]
