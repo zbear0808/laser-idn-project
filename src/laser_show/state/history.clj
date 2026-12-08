@@ -615,9 +615,3 @@
                         :redo-stack new-redo
                         :transaction nil)
         :snapshot snapshot-to-restore}))))
-
-(defn clear-history
-  [_history-state]
-  {:undo-stack []
-   :redo-stack []
-   :transaction nil})

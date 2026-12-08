@@ -243,7 +243,7 @@
   [effect]
   (events/write-state! #(-> %
                             (assoc-in [:chains :effect-chains [0 0]] {:active? false :items [effect]})
-                            (update :history history/clear-history)
+                            (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
                             history/mark-clean))
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (node kf-actions))))
