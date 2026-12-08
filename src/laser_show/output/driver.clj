@@ -230,8 +230,8 @@
    have (C-12), or nil for no limit. IDN's is what fits one message with its
    configuration (Stream §2.1), unless it fragments; any other driver's is
    its :capabilities :max-points-per-frame when that is a positive number,
-   rounded down and at least 2 (a frame's fewest points, C-1). A value that
-   isn't one is no limit, as it was before the engine read it."
+   rounded down and at least 2 (a frame's fewest points, C-1); anything else
+   is no limit."
   [driver config]
   (if (= :idn (:id driver))
     (when-not (:fragmentation-enabled? config)
