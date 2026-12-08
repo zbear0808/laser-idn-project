@@ -95,6 +95,15 @@
    sends mid-drag as well (params/param-number)."
   {:snap-to-ticks true :major-tick-unit 1.0 :minor-tick-count 0 :block-increment 1.0})
 
+(def default-label-width
+  "A param control's label width, in pixels, in a list of them."
+  80)
+
+(defn param-label
+  "A param's label: its spec's :label, else its key's name."
+  [param-key param-spec]
+  (or (:label param-spec) (name param-key)))
+
 (defn static-value
   "The number a param's slider and field show for its stored value v: v when
    it is a finite number, a modulator's static value when that is
@@ -132,19 +141,18 @@
    - :on-change-event - Event template with :param-key and :fx/event added for slider changes
    - :on-text-event - Event template with :param-key, :min, :max, :is-int?
      and the typed :text added for the text field (number-field)
-   - :label-width - Optional label width (default 80)"
+   - :label-width - Label width"
   [{:keys [param-key param-spec current-value on-change-event on-text-event label-width]}]
-  (let [{:keys [min max label]} param-spec
+  (let [{:keys [min max]} param-spec
         value (static-value param-spec current-value)
         is-int? (= :int (:type param-spec))
-        display-label (or label (name param-key))
-        label-w (or label-width 80)]
+        display-label (param-label param-key param-spec)]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left
      :children [{:fx/type :label
                  :text display-label
-                 :pref-width label-w
+                 :pref-width label-width
                  :style-class ["label-secondary"]}
                 {:fx/type applied-value/applied-control
                  :property :value
@@ -189,20 +197,19 @@
      :label, and optional :labels {choice text} (else the choice's name)
    - :current-value - Current parameter value
    - :on-change-event - Event template with :param-key added
-   - :label-width - Optional label width (default 80)
+   - :label-width - Label width
    - :id - Optional id of the combo box (default param-<key>-choice)"
   [{:keys [param-key param-spec current-value on-change-event label-width id]}]
-  (let [{:keys [choices label labels]} param-spec
+  (let [{:keys [choices labels]} param-spec
         value (if (keyword? current-value) current-value (:default param-spec))
-        display-label (or label (name param-key))
-        label-w (or label-width 80)
+        display-label (param-label param-key param-spec)
         text #(choice-text param-spec %)]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left
      :children [{:fx/type :label
                  :text display-label
-                 :pref-width label-w
+                 :pref-width label-width
                  :style-class ["label-secondary"]}
                 {:fx/type applied-value/applied-control
                  :property :value
@@ -228,9 +235,8 @@
    - :current-value - Current parameter value
    - :on-change-event - Event template with :param-key added"
   [{:keys [param-key param-spec current-value on-change-event]}]
-  (let [{:keys [label]} param-spec
-        value (if (some? current-value) current-value (:default param-spec false))
-        display-label (or label (name param-key))]
+  (let [value (if (some? current-value) current-value (:default param-spec false))
+        display-label (param-label param-key param-spec)]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left
@@ -305,14 +311,14 @@
    - :current-params - Map containing :red, :green, :blue values (0.0-1.0)
    - :on-change-event - Event template for color changes (no :param-key
      needed): sent with the picked :color [red green blue]
-   - :label-width - Optional label width (default 80)"
+   - :label-width - Label width"
   [{:keys [current-params on-change-event label-width]}]
   {:fx/type :h-box
    :spacing 8
    :alignment :center-left
    :children [{:fx/type :label
                :text "Color"
-               :pref-width (or label-width 80)
+               :pref-width label-width
                :style-class ["label-secondary"]}
               {:fx/type color-picker
                :id "param-color-picker"
@@ -363,8 +369,8 @@
         send! #(send-value! on-change-event param-key %)
         text #(place-text names zone-map %)
         label {:fx/type :label
-               :text (or (:label param-spec) (name param-key))
-               :pref-width (or label-width 80)
+               :text (param-label param-key param-spec)
+               :pref-width label-width
                :min-width :use-pref-size
                :style-class ["label-secondary"]}]
     {:fx/type :h-box
@@ -426,8 +432,8 @@
      :spacing 8
      :alignment :center-left
      :children [{:fx/type :label
-                 :text (or (:label param-spec) (name param-key))
-                 :pref-width (or label-width 80)
+                 :text (param-label param-key param-spec)
+                 :pref-width label-width
                  :style-class ["label-secondary"]}
                 {:fx/type :menu-button
                  :id (str "zone-pattern-" (name param-key))
@@ -452,8 +458,8 @@
      :spacing 8
      :alignment :center-left
      :children [{:fx/type :label
-                 :text (or (:label param-spec) (name param-key))
-                 :pref-width (or label-width 80)
+                 :text (param-label param-key param-spec)
+                 :pref-width label-width
                  :min-width :use-pref-size
                  :style-class ["label-secondary"]}
                 {:fx/type :flow-pane
@@ -506,8 +512,8 @@
    :spacing 8
    :alignment :center-left
    :children [{:fx/type :label
-               :text (or (:label param-spec) (name param-key))
-               :pref-width (or label-width 80)
+               :text (param-label param-key param-spec)
+               :pref-width label-width
                :min-width :use-pref-size
                :style-class ["label-secondary"]}
               {:fx/type :label
@@ -539,7 +545,7 @@
    - :current-value - Current parameter value
    - :on-change-event - Event template for value changes
    - :on-text-event - Event template for text field changes (slider only)
-   - :label-width - Optional label width (default 80)"
+   - :label-width - Label width"
   [{:keys [param-spec] :as props}]
   (case (:type param-spec :float)
     :choice {:fx/type param-choice
@@ -584,11 +590,10 @@
    - :current-params - Map of param-key -> current-value
    - :on-change-event - Event template for value changes
    - :on-text-event - Event template for text field changes
-   - :label-width - Optional label width (default 80)
-   - :spacing - Optional spacing between controls (default 6)"
-  [{:keys [params-map current-params on-change-event on-text-event label-width spacing]}]
+   Each control's label is default-label-width wide."
+  [{:keys [params-map current-params on-change-event on-text-event]}]
   {:fx/type :v-box
-   :spacing (or spacing 6)
+   :spacing 6
    :children (vec
               (for [[param-key param-spec] params-map]
                 {:fx/type param-control
@@ -597,4 +602,4 @@
                  :current-value (get current-params param-key)
                  :on-change-event on-change-event
                  :on-text-event on-text-event
-                 :label-width label-width}))})
+                 :label-width default-label-width}))})
