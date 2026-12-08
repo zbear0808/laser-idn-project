@@ -71,6 +71,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.test-support.engines :as test-engines]
             [laser-show.events.core :as events]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]
@@ -302,7 +303,7 @@
           (f world))
         (finally
           (output-runtime/drain! 2000)
-          (run! (comp se/stop! :engine) @(:engines world))
+          (run! (comp test-engines/stop! :engine) @(:engines world))
           (dac/wait-for! #(zero? @(:blocked world)) 3000)
           (reset! (:clock-done? world) true)
           (.join clock 1000)
