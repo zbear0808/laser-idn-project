@@ -1,0 +1,145 @@
+{:callgraph "scripts/callgraph.edn"
+ :fn-definers #{clojure.core/defn clojure.core/defn-}
+ :mutable {:vars #{clojure.core/atom clojure.core/volatile! clojure.core/agent clojure.core/ref}
+           :classes #{"java.util.concurrent.ConcurrentHashMap" "java.util.concurrent.ConcurrentLinkedQueue"
+                      "java.util.concurrent.LinkedBlockingQueue" "java.util.concurrent.ArrayBlockingQueue"
+                      "java.util.concurrent.atomic.AtomicBoolean" "java.util.concurrent.atomic.AtomicInteger"
+                      "java.util.concurrent.atomic.AtomicLong" "java.util.concurrent.atomic.AtomicReference"
+                      "java.util.HashMap" "java.util.ArrayList"}}
+ :impure {:vars {clojure.core/swap! :mutate
+                 clojure.core/reset! :mutate
+                 clojure.core/swap-vals! :mutate
+                 clojure.core/reset-vals! :mutate
+                 clojure.core/vswap! :mutate
+                 clojure.core/vreset! :mutate
+                 clojure.core/compare-and-set! :mutate
+                 clojure.core/rand :random
+                 clojure.core/rand-int :random
+                 clojure.core/rand-nth :random
+                 clojure.core/shuffle :random
+                 clojure.core/random-sample :random
+                 clojure.core/random-uuid :random
+                 clojure.core/slurp :io
+                 clojure.core/spit :io
+                 clojure.core/future :thread
+                 clojure.core/future-call :thread
+                 clojure.core/send :thread
+                 clojure.core/send-off :thread
+                 clojure.core/pmap :thread
+                 clojure.core/deliver :thread
+                 clojure.core/deref {1 :deref 3 :thread}
+                 laser-show.common.timing/nanotime :clock
+                 laser-show.common.timing/park-until :thread
+                 laser-show.state.core/get-raw-state :state
+                 laser-show.state.core/get-context-atom :state
+                 laser-show.state.core/swap-state! :state
+                 laser-show.state.core/swap-state-in-epoch! :state
+                 laser-show.state.core/reset-state-vals! :state
+                 laser-show.state.core/init-state! :state
+                 laser-show.state.core/save-state-debug! :state
+                 laser-show.state.core/epoch :state
+                 laser-show.events.core/dispatch! :dispatch
+                 laser-show.events.core/flush! :dispatch
+                 laser-show.events.core/write-state! :dispatch}
+          :namespaces {clojure.java.io :io
+                       clojure.java.shell :io
+                       laser-show.common.worker :thread}
+          :classes {"java.lang.System" {"nanoTime" :clock "currentTimeMillis" :clock "getenv" :io "getProperty" :io}
+                    "java.time.Instant" {"now" :clock}
+                    "java.time.LocalDateTime" {"now" :clock}
+                    "java.time.LocalDate" {"now" :clock}
+                    "java.util.UUID" {"randomUUID" :random}
+                    "java.util.Random" :random
+                    "java.util.concurrent.ThreadLocalRandom" :random
+                    "java.lang.Thread" :thread
+                    "java.util.concurrent.Executors" :thread
+                    "java.util.concurrent.locks.LockSupport" :thread
+                    "javafx.application.Platform" {"runLater" :fx}
+                    "java.io.File" :io
+                    "java.io.FileInputStream" :io
+                    "java.io.FileOutputStream" :io
+                    "java.nio.file.Files" :io
+                    "java.nio.channels.FileChannel" :io
+                    "java.net.DatagramSocket" :socket
+                    "java.net.Socket" :socket
+                    "java.net.ServerSocket" :socket
+                    "java.net.InetAddress" :socket
+                    "java.net.NetworkInterface" :socket
+                    "java.net.URLClassLoader" :io}
+          :methods {"^addListener$" :listener
+                    "^setOn[A-Z]" :listener}}
+ :local-mutation #{:mutate :deref}
+ :kind-weights {:bang 1.0 :clock 1.0 :deref 0.75 :dispatch 1.0 :fx 1.0 :hidden-state 1.0 :io 1.0
+                :listener 1.0 :mutable-def 1.0 :mutate 0.5 :random 0.25 :socket 1.0 :state 1.0 :thread 1.0}
+ :bang-kind :bang
+ :slow-scale 3.0
+ :marks {:os-specific "^:os-specific"}
+ :machinery {:vars {laser-show.app/start-test! :app
+                    laser-show.app/start! :app
+                    laser-show.app/stop! :app
+                    laser-show.events.core/dispatch! :events
+                    laser-show.events.core/flush! :events
+                    laser-show.events.core/write-state! :events
+                    laser-show.services.show-clock/start! :clock
+                    laser-show.services.show-clock/tick! :clock
+                    laser-show.backend.output-runtime/open! :output
+                    laser-show.backend.output-runtime/drain! :output
+                    laser-show.output-watch/watch! :output
+                    laser-show.common.timing/park-until :wait
+                    laser-show.ui-test.testfx/wait-for! :wait
+                    laser-show.output.lsps-receiver/wait-for! :wait
+                    clojure.core/with-redefs :redefs
+                    clojure.core/with-redefs-fn :redefs
+                    clojure.core/future :thread
+                    clojure.core/future-call :thread
+                    clojure.core/send :thread
+                    clojure.core/send-off :thread
+                    clojure.core/pmap :thread
+                    clojure.core/promise :thread
+                    clojure.core/deref {3 :wait}
+                    clojure.core/slurp :file
+                    clojure.core/spit :file}
+             :namespaces {laser-show.ui-test.testfx :ui
+                          laser-show.ui-test.fixtures :ui
+                          laser-show.common.worker :thread
+                          clojure.java.io :file
+                          clojure.java.shell :file
+                          laser-show.test-support.files :file
+                          laser-show.output.lsps-receiver :socket
+                          idn-mock.receiver :socket}
+             :classes {"java.lang.Thread" {"sleep" :sleep "*" :thread}
+                       "java.util.concurrent.CountDownLatch" :thread
+                       "java.util.concurrent.Executors" :thread
+                       "java.lang.System" {"nanoTime" :clock "currentTimeMillis" :clock}
+                       "java.io.File" :file
+                       "java.nio.file.Files" :file
+                       "java.net.DatagramSocket" :socket
+                       "java.net.Socket" :socket
+                       "java.net.ServerSocket" :socket
+                       "javafx.application.Platform" :ui
+                       "org.testfx.api.FxRobot" :ui}
+             :methods {}}
+ :observers #{laser-show.state.core/get-raw-state}
+ :unit-depth 2
+ :reach-stops {:vars #{laser-show.events.handlers/handle-event}
+               :namespaces #{laser-show.app laser-show.events.core laser-show.views.root}
+               :var-patterns ["^laser-show\\.events\\.handlers\\.[a-z.-]+/handle$"]}
+ :dont-flag {:test-meta {:timing "^:timing" :performance "^:performance"}
+             :test-namespaces {laser-show.animation.safety-test "safety stage"
+                               laser-show.animation.safety-as-before-test "safety stage"
+                               laser-show.idn.frame-rules-test "safety stage"
+                               laser-show.idn.frame-rules-as-before-test "safety stage"
+                               laser-show.events.safety-guard-test "safety stage"
+                               laser-show.idn.reference-test "IDN oracle"
+                               laser-show.backend.output-runtime-walk-test "output lifecycle walk"
+                               laser-show.perf.scorecard-test "allocation scorecard"}
+             :test-uses {idn-mock.wire "IDN oracle"}
+             :src-files {"src/laser_show/animation/safety.clj" "safety stage"
+                         "src/laser_show/idn/frame_rules.clj" "safety stage"
+                         "src/laser_show/events/safety_guard.clj" "safety stage"}
+             :src-vars {laser-show.backend.multi-engine/guard-safety "safety stage"
+                        laser-show.backend.multi-engine/projector-frame "safety stage"
+                        laser-show.backend.multi-engine/engine-inputs "safety stage"
+                        laser-show.animation.test-pattern/min-brightness "safety stage"
+                        laser-show.animation.test-pattern/max-brightness "safety stage"
+                        laser-show.animation.test-pattern/clamp-brightness "safety stage"}}}
