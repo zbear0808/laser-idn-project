@@ -251,15 +251,12 @@
    - :time-ms - Same as accumulated-ms
    - :bpm - Current BPM"
   [{:keys [accumulated-beats accumulated-ms phase-offset effective-beats]} bpm]
-  (let [phase (double (or phase-offset 0.0))
-        acc-beats (double (or accumulated-beats 0.0))
-        eff-beats (double (or effective-beats (+ acc-beats phase)))]
-    {:accumulated-beats acc-beats
-     :accumulated-ms (double (or accumulated-ms 0.0))
-     :phase-offset phase
-     :effective-beats eff-beats
-     :time-ms (double (or accumulated-ms 0.0))
-     :bpm bpm}))
+  {:accumulated-beats (double accumulated-beats)
+   :accumulated-ms (double accumulated-ms)
+   :phase-offset (double phase-offset)
+   :effective-beats (double effective-beats)
+   :time-ms (double accumulated-ms)
+   :bpm bpm})
 
 (defn create-cue-timing-state
   "Create initial timing state for a newly triggered cue.
