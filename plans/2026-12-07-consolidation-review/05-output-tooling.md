@@ -1,5 +1,7 @@
 # 05 · Output and tooling: consolidation review
 
+**Verified:** the larger findings were re-checked at 998732ea in verify-d.md; corrected numbers and verdicts are there and in 00-overview.md § 1.
+
 **Status:** Review (2026-12-07)   **Last verified against:** `998732ea` (branch `consolidation-review/review`)
 **Scope:** `src/laser_show/{idn,output,backend,services,profiling,dev,experiments}/**`, `dev_config.clj`, `java/**`, `build.clj`, `deps.edn` (aliases), `scripts/**`, `.clj-kondo/`, `.github/workflows/**`. I also read `dev/` (the top-level folder), since tooling is the only area that covers it.
 **Method:** everything here is *Read* (rg and file reads at `998732ea`), plus *Ran* checks for dead vars and keys: a scratch rg loop over every top-level def in scope, and repo-wide rg for `-X:`, `exec-args`, `hawk`, `java-src-paths` and alias names. I ran no tests. Paths are under `src/laser_show/` unless they start with `dev/`, `test/`, `.github/`, `java/`, `scripts/` or `deps.edn`.

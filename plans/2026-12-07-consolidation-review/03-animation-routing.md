@@ -1,5 +1,7 @@
 # Consolidation review: 03 animation/routing
 
+**Verified:** the larger findings were re-checked at 998732ea in verify-c.md; corrected numbers and verdicts are there and in 00-overview.md § 1.
+
 **Scope:** `src/laser_show/animation/**`, `src/laser_show/routing/**`, `resources/effect-presets/**`. Read at `998732ea` (HEAD `b55800ee` adds only the brief, so every line number holds). Paths are under `src/laser_show/` unless they start with `test/` or `resources/`.
 *Ran*: a scan for public vars with no caller outside their own file (a Python grep over `src/ dev/ test/`, `/tmp/deadvars.py`), and `rg` for every claim of "no reader" or "only tests". Everything else is *Read*. I ran no test or lint: every finding below is read-only.
 

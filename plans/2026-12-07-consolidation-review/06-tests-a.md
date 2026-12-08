@@ -1,5 +1,7 @@
 # 06 tests A: `test/laser_show/events/**`, `ui_test/**`, `test_support/**`
 
+**Verified:** the larger findings were re-checked at 998732ea in verify-e.md; corrected numbers and verdicts are there and in 00-overview.md § 1.
+
 Reviewer 06, read-only, at `998732ea` (worktree `consolidation-review`, branch `consolidation-review/review`). Everything here is *Read*, plus *Ran* scans: within-file and cross-file deftest similarity (token-normalised `difflib`, threshold 0.72), a duplicate-`defn` name census over the three folders, a 4-line duplicate-window scan, and a "UI test with no UI read" pass. Their scripts are `/tmp/cr06-*.py`. I ran no tests.
 
 ## 1. Summary

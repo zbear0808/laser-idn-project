@@ -1,5 +1,7 @@
 # 07 · Tests B: consolidation review
 
+**Verified:** the larger findings were re-checked at 998732ea in verify-e.md; corrected numbers and verdicts are there and in 00-overview.md § 1.
+
 **Status:** Review (2026-12-07)   **Last verified against:** `998732ea`
 **Scope:** `test/laser_show/{animation,timeline,backend,routing,state,vibes,views,services,input,output,idn,rekordbox,perf,common,css,djlink,triggers}/**`, `test/integration/**`, `test-resources/**` (about 50,000 lines in 230 files). Read only. Paths below are under `test/laser_show/` unless they start with `test/`, `test-resources/` or `plans/`.
 

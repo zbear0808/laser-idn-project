@@ -1,5 +1,7 @@
 # 02 events/state: consolidation review
 
+**Verified:** the larger findings were re-checked at 998732ea in verify-b.md; corrected numbers and verdicts are there and in 00-overview.md § 1.
+
 **Status:** Review (2026-12-07)   **Read at:** `998732ea` (branch `consolidation-review/review`)
 **Scope:** `src/laser_show/events/**`, `src/laser_show/state/**`, `src/laser_show/subs.clj`, `src/laser_show/app.clj`, `src/laser_show/common/**` (18,692 lines).
 **Method:** *Read* the handler, state and subs namespaces, and *Ran* greps plus two throwaway scripts (`/tmp/dead.py`, `/tmp/deadsubs.py`). They list each public var with no caller outside its own file, and each `defstate` key that nothing reads. No test runs were needed: no claim here depends on a test's outcome.
