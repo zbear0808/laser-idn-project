@@ -95,18 +95,11 @@
   [on-change-event key]
   (str "modulator-" (some-> (:param-key on-change-event) name) "-" (name key)))
 
-(defn- int-text
-  [v]
-  (let [d (double v)]
-    (if (and (<= (double Long/MIN_VALUE) d) (< d (double Long/MAX_VALUE)))
-      (str (long d))
-      (str d))))
-
 (defn- modulator-param-slider
   [{:keys [param-def current-value on-change-event on-text-event]}]
   (let [{:keys [key label min max default type]} param-def
         is-int? (= :int type)
-        value (or (cue-timing/finite current-value) default 0.0)
+        value (param-controls/static-value param-def current-value)
         base-text-event (or on-text-event on-change-event)
         text-event (assoc base-text-event :mod-text-field? true)]
     {:fx/type :h-box
@@ -133,7 +126,7 @@
                 {:fx/type param-controls/number-field
                  :id (str (param-id on-change-event key) "-field")
                  :text (if is-int?
-                         (int-text value)
+                         (param-controls/int-text value)
                          (format "%.2f" (double value)))
                  :pref-width 50
                  :style "-fx-font-size: 10; -fx-padding: 2 4;"
@@ -388,9 +381,7 @@
         is-modulated? (reg/active-modulator? current-value)
         has-inactive-modulator? (and (reg/modulated? current-value)
                                      (not (reg/active-modulator? current-value)))
-        static-value (or (cue-timing/finite (reg/get-static-value current-value (:default param-spec)))
-                         (:default param-spec)
-                         0.0)
+        static-value (param-controls/static-value param-spec current-value)
         display-label (or label (name param-key))
         label-w (or label-width 80)
         is-int? (= :int (:type param-spec))
@@ -452,7 +443,7 @@
                                                    {:fx/type param-controls/number-field
                                                     :id (str "param-" (name param-key) "-field")
                                                     :text (if is-int?
-                                                            (int-text static-value)
+                                                            (param-controls/int-text static-value)
                                                             (format "%.2f" (double static-value)))
                                                     :pref-width 50
                                                     :style "-fx-background-color: #404040; -fx-text-fill: white; -fx-font-size: 10; -fx-padding: 2 4;"
