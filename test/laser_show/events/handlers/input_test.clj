@@ -197,7 +197,7 @@
       (f))))
 
 (defn- active [state] (learn-attempt/active-learn state))
-(defn- learning-target [state] (learn-attempt/learning-target state))
+(defn- learning-target [state] (:target (learn-attempt/binding-attempt state)))
 (defn- wizard [state] (:wizard (active state)))
 
 (defn- start-learn

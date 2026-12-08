@@ -21,7 +21,7 @@
            [org.testfx.api FxRobot]))
 
 (defn- at [& path] (get-in (state/get-raw-state) path))
-(defn- learning-target [] (learn-attempt/learning-target (state/get-raw-state)))
+(defn- learning-target [] (:target (learn-attempt/binding-attempt (state/get-raw-state))))
 
 (defn- start-learn!
   [target-action & {:as opts}]
