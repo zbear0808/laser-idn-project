@@ -1,0 +1,9 @@
+{:paths {"src" :src
+         "dev" :dev
+         "test" :test}
+ :config-dir ".clj-kondo"
+ :roots [fixture.app/-main]
+ :root-namespaces [fixture.app]
+ :root-macros [fixture.macros/defthing fixture.macros/defslot fixture.macros/defslot-named]
+ :api-namespaces [fixture.api]
+ :keep {fixture.lib/kept "the fixture's REPL API"}}

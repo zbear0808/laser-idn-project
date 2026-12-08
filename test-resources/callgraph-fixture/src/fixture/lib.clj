@@ -1,0 +1,37 @@
+(ns fixture.lib
+  (:require [fixture.registry :as registry]))
+
+(defn helper [x]
+  (inc x))
+
+(defn used [x]
+  (helper x))
+
+(defn resolved []
+  :resolved)
+
+(defn registered []
+  :registered)
+
+(registry/register! ::thing registered)
+
+(defn kept []
+  :kept)
+
+(defn test-only []
+  :test)
+
+(defn dev-only []
+  :dev)
+
+(defn dead-helper []
+  :dead)
+
+(defn dead-root []
+  (dead-helper))
+
+(defn countdown [n]
+  (when (pos? n)
+    (countdown (dec n))))
+
+(defrecord Point [x y])

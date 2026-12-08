@@ -1,0 +1,3 @@
+{:lint-as {fixture.macros/defthing clojure.core/def}
+ :hooks {:analyze-call {fixture.macros/defslot hooks.fixture/defslot
+                        fixture.macros/defslot-named hooks.fixture/defslot-named}}}
