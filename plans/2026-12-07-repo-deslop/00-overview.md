@@ -257,3 +257,41 @@ Each lane edits the tests of its own namespaces. Lane tests edits only the helpe
 Reply all ★, or name the ids you'd change.
 
 **Answered 2026-12-07 by the owner: all ★.**
+
+## 12. As built: phase 1
+
+Branch `repo-deslop/homes`, from `8fdff5ae`. One commit per item, in the plan's order; each bug's red run is in its commit body.
+
+**Bugs (§ 1), a failing test first:**
+
+| Item | Commit | Red, then green |
+|---|---|---|
+| K1–K3 | `eb92660b` fix(keyframes) | `keyframes-test/new-config-normalizes-as-shown-test` (`:normalize?` nil), `missing-keys-play-as-the-panel-shows-test` (opened `{:driver :time}`, played 60.0 where 4 beats, Clamp gives 80.0); headless `modulator-editor-test/new-keyframes-show-normalize-as-they-play-test` (Normalize unticked on Radial). NEW `migration-test/keyframe-defaults-fill-what-is-missing-test` |
+| G1 | `7af7a15f` fix(state) | `subs-test/preview-grid-layout-without-key-is-domain-default-test` ([1 1]) |
+| A1 | `812f0b50` fix(timeline), `ab3e7d5e` test(timeline) | `playback-test/djlink-beat-with-nan-anchor-test` (NaN, −Inf, ClassCastException); NEW `model-test/anchor-ms-bad-value-test` |
+| F1 | `62875c10` fix(timeline) | `timecode-test/cue-fps-bad-value-test` (0, NaN, "25" kept; formatting threw). `open-sweep-test`'s MTC show saves `:timeline/tc-fps 25` |
+| B1 | `bbb5242e` fix(output) | `driver-test/idn-bit-depth-default-test` (no `:output-config` gave 16/16). `engine-wire-test` and `idn.reference-test` green, unchanged |
+| V1 | `84916a89` fix(vibes) | `vibes.engine-test/role-without-beats-test` (ACCENT 1.0 beat). NEW `migration-test/vibe-role-defaults-fill-what-is-missing-test` |
+| C1 | `1a150faa` test(comments) | `comments-test/nested-comment-blocks-are-found`, then `comment-blocks-only-in-user` named `hello.clj:750`, `:753`, which go |
+| E1 | `e0d76215` fix(common) | `util-test/error-text-test` (no such fn) |
+
+**Homes (§ 4 table):** `b3b7fdd4` `IDN_PORT`; `b51031a6` `timeline.editor-defaults`; `27ebad2a` `:active-effect-tab :shape`; `6a150333` `cue-timing/default-resync-rate`; `7c2835ec` `curves/identity-points`; `46397b0e` `zone-maps/map-or-default`; `ff456782` `store/store-key`; `1a5482cd` `playback/window-beats`; `fb6c7ca5` `effects/effect-error-key`; `3519e9bf` `rig/idn-host?`; `e0d76215` `u/error-text` (E1, above); `ce17fd4b` `takes/clip-offset`. The deslop pass over the branch's diff found nothing to change, so it has no commit.
+
+**Deviations, and why:**
+- **service-id row: not built.** `routing/rig.clj:793` reads a nil `:service-id` as "added by hand": a scan adopts a hand-added projector at that address only while its service id is nil. Storing 0 from `make-projector-config` would change which projector a scan adopts. That is a behaviour change, so it is a question for the owner (below). Its five readers are untouched.
+- **`anchor-ms` is `timeline.model/anchor-ms`, not `shows/anchor-ms`.** `timeline.shows` requires `timeline.model`, and `model/nudge-alignment` reads and writes the anchor, so model can't require shows.
+- **F1:** `tc/frame-rate` (a value is one of `frame-rates` or `default-fps`) is the reader, and `cue-fps` calls it, because `rekordbox/apply` and the import handler read a dialog's `:fps`, not a cue's.
+- **G1:** the domain value arrives because the settings merge on open (`persistent/replace-at-path`, `:merge-defaults?`) now merges each map inside `[:config]` over its default map. `persistent-test/old-project-without-macro-map-loads-test` pinned the shallow merge (a nil `:macro-map`). It now expects the default's `{}`, and still no Master.
+- **K:** a keyframe's missing `:interpolation` already reads as linear (`interp/apply-interpolation`), so `default-config` doesn't hold it, and the three `(or … :linear)` just go. The fill walks the whole of `:chains` on open, so it also reaches the rig's projector effects in state then. A rig file opened by itself isn't filled. Test fixtures that leaned on a missing setting now store it: `effects-pin-test`'s spatial keyframes, as the old spatial defaults (pins unchanged), `persistent-test`'s pinned patterns and `effects-test`'s animated scale. The two tests of `get-edge-behavior`'s driver-based default go with the fn (D3 replaces it).
+- **B1:** `default-config` (16/16, the encoder's default, which ~100 encoder test calls and the IDN oracle lean on) is unchanged. `idn-config` takes each missing depth from `standard-config` instead. `projector-config-test`'s `{:host …}` row expects `standard-config` (D2).
+- **A1's tests (`ab3e7d5e`):** two tests pinned a text anchor going dark: `show-time-test/a-malformed-follower-stops-only-itself-test` and the transport walk's invariant at its default seed. Now a text anchor chases from the track's start, and the show-time test keeps its coverage of a CDJ follower whose beat throws by making `djlink-beat` throw (`with-bad-anchor-throwing`).
+- **`IDN_PORT`:** no spec section is cited. Neither IDN PDF in `docs/` could be searched here (no PDF text tool on this machine).
+- **Left to the lanes, by the "nothing more" rule:** `map-or-default` doesn't replace `zone_maps.clj:229`, a nil `:active` id, not a map lookup. `identity-points` copies remain in `custom_param_renderers.clj:369`, `:412-414`, `curve_canvas.clj:141` (lane views) and `DEFAULT_PROJECTOR_EFFECTS` (`projector.clj:50-52`, lane events). The `clip-offset` copy remains in `visual_editors/timeline/draw.clj:66` (lane timeline). The literal swaps (`IDN_PORT`, `default-resync-rate`, `default-fps`) keep their `or`s for the lanes to delete.
+
+**Contact sheets** (`debug-output/`, from `debug-output/sheets.clj`: the starter show with a time-driven translate keyframe at A1 and a radial scale keyframe at B1, both without their settings, as from a file; and A1 with Laser 1's red curve bent):
+- K: `kf-time-before.png` against `kf-time-k-after.png`. Before, the circle jumped every beat: a 1-beat period, wrapping from the last keyframe back to the first. After, it travels left to right over 4 beats and holds the ends (Clamp). `kf-radial-*` don't change: normalized before and after.
+- `identity-points`: `curves-k-after.png` against `curves-curves-after.png`, byte-identical (Laser 1's calibrated row cyan, red cut to 30 %). `map-or-default` (`*-maps-after.png`) and `window-beats` (`*-window-after.png`): byte-identical to the sheets before them.
+
+**Tests run (focused, all green at the end):** the unit namespaces named in each commit body. Also, after the A1 miss, a sweep of the namespaces that read the changed keys: multi-engine, output-lifecycle, output-runtime-walk (default seed), chain-params, output-sync, shows handlers, encode-as-before, wire-property, cdj-follow, history, rig-file, transport-walk, child-context-retention, published-effects, pulses, triggers, vibes handlers, trigger-walk, zone-patterns, frame-service, show-clock, recording, recording-spans, recording-count-in, recording-walk, history-walk and vibes.refs. Headless UI: modulator-editor, color-picker, preview, projector-drivers, projectors-layout, timeline-editor, cue-chain-list, calibration-editor, shows-cdj-views, shows-tab, perform, streaming-status, app-lifecycle, setup-dialogs, rig-report, step-grid, zone-patterns, timeline-record and zone-groups-tab. kondo (`src test`, warning level): 0 errors, 0 warnings. `clj -M:mac-arm:reflection`: passed, baseline unchanged. Not run (the integrator's): the full unit and UI suites, the 200-seed sweeps, `^:timing` tests.
+
+**Left:** the service-id question; merging master after `alias-drift/sweep` lands, then rerunning `scripts/alias_sweep.clj` (the integrator's, § Start here).
