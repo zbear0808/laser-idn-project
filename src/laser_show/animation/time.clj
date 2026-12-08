@@ -1,6 +1,6 @@
 (ns laser-show.animation.time
-  "Time utilities for BPM-synchronized effects.
-   Handles BPM conversions, phase calculations, and time-based computations.
+  "Time utilities for BPM-synchronized effects: waveforms, phase
+   calculations and time-based computations.
    
    Also provides context-aware beat extraction and modulator phase calculation
    utilities used by the modulator evaluation system." 
@@ -10,69 +10,18 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(defn bpm->ms-per-beat
-  ^double [^double bpm]
-  (/ 60000.0 bpm))
-
-(defn ms->beats
-  "Convert milliseconds to beats at the given BPM."
-  ^double [^double ms ^double bpm]
-  (/ ms (bpm->ms-per-beat bpm)))
-
-(defn sine-wave
-  "Generate a cosine wave value (-1.0 to 1.0) at the given phase (0.0 to 1.0).
-   Starts at peak (1.0) when phase=0 for intuitive visual behavior."
-  ^double [^double phase]
-  (Math/cos (* phase 2.0 Math/PI)))
-
-(defn sine-wave-normalized
-  "Generate a normalized cosine wave value (0.0 to 1.0) at the given phase.
-   Starts at peak (1.0) when phase=0."
-  ^double [^double phase]
-  (* 0.5 (+ 1.0 (sine-wave phase))))
-
-(defn triangle-wave
-  "Generate a triangle wave value (-1.0 to 1.0) at the given phase (0.0 to 1.0).
-   Starts at peak (1.0) when phase=0 for intuitive visual behavior."
-  ^double [^double phase]
-  (let [p (u/fmod (+ phase 0.5) 1.0)]
-    (if (< p 0.5)
-      (- (* 4.0 p) 1.0)
-      (- 3.0 (* 4.0 p)))))
-
-(defn triangle-wave-normalized
-  "Generate a normalized triangle wave value (0.0 to 1.0) at the given phase.
-   Starts at peak (1.0) when phase=0."
-  ^double [^double phase]
-  (* 0.5 (+ 1.0 (triangle-wave phase))))
-
-(defn sawtooth-wave-normalized
-  "Generate a normalized sawtooth wave value (0.0 to 1.0) at the given phase.
-   Starts at peak (1.0) when phase=0, ramps down to 0.0."
-  ^double [^double phase]
-  (- 1.0 (u/fmod phase 1.0)))
-
-(defn square-wave-normalized
-  "Generate a normalized square wave value (0.0 or 1.0) at the given phase."
-  (^double [^double phase]
-   (square-wave-normalized phase 0.5))
-  (^double [^double phase ^double duty-cycle]
-   (if (< (u/fmod phase 1.0) duty-cycle) 1.0 0.0)))
-
 (defn oscillate
-  "Oscillate a value between min-val and max-val based on phase.
-   waveform can be :sine, :triangle, :sawtooth, or :square."
-  (^double [^double min-val ^double max-val ^double phase]
-   (oscillate min-val max-val phase :sine))
-  ([^double min-val ^double max-val ^double phase waveform]
-   (let [normalized-phase (u/fmod phase 1.0)
-         t (case waveform
-             :sine (sine-wave-normalized normalized-phase)
-             :triangle (triangle-wave-normalized normalized-phase)
-             :sawtooth (sawtooth-wave-normalized normalized-phase)
-             :square (square-wave-normalized normalized-phase)
-             (sine-wave-normalized normalized-phase))]
-     (+ min-val (* t (- max-val min-val))))))
+  "A value from min-val to max-val at phase (cycles; only its fraction
+   counts) on waveform :sine, :triangle or :sawtooth. Each is at its peak,
+   max-val, at phase 0: the sine is a cosine, and the sawtooth ramps down."
+  [^double min-val ^double max-val ^double phase waveform]
+  (let [p (u/fmod phase 1.0)
+        t (case waveform
+            :sine (* 0.5 (+ 1.0 (Math/cos (* p 2.0 Math/PI))))
+            :triangle (let [q (u/fmod (+ p 0.5) 1.0)]
+                        (* 0.5 (+ 1.0 (if (< q 0.5) (- (* 4.0 q) 1.0) (- 3.0 (* 4.0 q))))))
+            :sawtooth (- 1.0 (u/fmod p 1.0)))]
+    (+ min-val (* t (- max-val min-val)))))
 
 (defn period->frequency
   "Convert period (beats per cycle) to frequency (cycles per beat).
