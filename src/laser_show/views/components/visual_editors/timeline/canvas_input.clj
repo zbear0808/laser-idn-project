@@ -1,0 +1,236 @@
+(ns laser-show.views.components.visual-editors.timeline.canvas-input
+  "What the timeline editor's lane canvas does with a press, a drag, a
+   release, a hover, a context menu and a key (canvas-interaction's
+   callbacks). Pure: the canvas's :value and the input in, the events to
+   dispatch, the drag state, the preview and the menu out. Gestures come from
+   timeline.gesture; this namespace turns their results into events."
+  (:require [laser-show.timeline.layout :as layout]
+            [laser-show.timeline.model :as model]
+            [laser-show.views.components.shortcuts :as shortcuts]
+            [laser-show.views.components.visual-editors.timeline.gesture :as gesture])
+  (:import [javafx.scene.input KeyCode MouseButton]))
+
+(defn- gesture-view [value]
+  (assoc (:view value) :rows (:rows value) :selection (:selection value)))
+
+(defn preview-value
+  "The canvas value to draw while gesture g is under way: the marquee and
+   the ids it covers, the scrub beat, or the show with the gesture's op
+   applied and its clips selected."
+  [value g]
+  (let [marquee (gesture/marquee-rect g)]
+    (cond
+      marquee (assoc value :marquee marquee
+                     :selection (cond-> (set (:marquee-ids g))
+                                  (:additive? g) (into (:selection value))))
+      (= :scrub (:kind g)) (assoc value :scrub-beat (:beat g))
+      (and (:moved? g) (:op g))
+      (let [cue (gesture/preview (:cue value) g {:snap (:snap value)})]
+        (assoc value
+               :cue cue
+               :rows (layout/rows (:tracks cue) (:items cue))
+               :selection (into (:selection value) (:clip-ids g))))
+      :else value)))
+
+(defn hit
+  "What is under canvas point x, y (layout/hit-test)."
+  [value x y]
+  (layout/hit-test (:rows value) (:cue value) (:view value) x y (:selection value)))
+
+(defn- row-track-id
+  [r]
+  (if (= :take (:kind r)) (:track-id r) (:id r)))
+
+(defn- main-range-on
+  [value track-id]
+  (let [r (:range value)]
+    (when (and r track-id (nil? (:take-id r)) (= (:track-id r) track-id)) r)))
+
+(defn on-press
+  "A press at mx, my: the events it dispatches at once and the gesture it
+   starts. Only the primary button starts anything. A press on a take lane
+   or in a main-lane range keeps the selection, so the release can comp."
+  [mx my button value {:keys [modifiers]}]
+  (when (= button MouseButton/PRIMARY)
+    (let [{:keys [show-id view]} value
+          h (hit value mx my)
+          pointer (assoc modifiers :x mx :y my)
+          g (gesture/start h pointer (:cue value) (gesture-view value))
+          beat (max 0.0 (layout/x->beat view mx))
+          select-track (when-let [r (:row h)]
+                         {:event/type :timeline/select-track :show-id show-id :track-id (row-track-id r)})
+          events (cond
+                   (= :range (:kind g)) (cond-> [] select-track (conj select-track))
+                   (main-range-on value (get-in g [:lane :track-id])) (cond-> [] select-track (conj select-track))
+                   :else
+                   (case (:type h)
+                     :clip (cond-> []
+                             (:press-select g) (conj (assoc (:press-select g) :event/type :timeline/select-items :show-id show-id))
+                             select-track (conj select-track))
+                     (:loop :end) []
+                     :ruler [{:event/type :timeline/seek :show-id show-id :beat beat}]
+                     (cond-> []
+                       (not (or (:shift? modifiers) (:shortcut? modifiers)))
+                       (conj {:event/type :timeline/clear-selection :show-id show-id})
+                       true (conj {:event/type :timeline/set-cursor-beat :show-id show-id :beat beat})
+                       select-track (conj select-track))))]
+      (cond-> {:dispatch events}
+        g (assoc :drag-start true
+                 :drag-id (or (:clip-id g) (:kind g))
+                 :drag-updates {:gesture g})))))
+
+(defn on-drag
+  "A drag to mx, my: the gesture moved on, and the preview it draws."
+  [mx my value {:keys [gesture modifiers]}]
+  (when gesture
+    (let [g (gesture/update gesture (assoc modifiers :x mx :y my) (:cue value) (gesture-view value))]
+      {:drag-updates {:gesture g}
+       :preview-value (preview-value value g)})))
+
+(defn on-release
+  "The release that ends a gesture: the events gesture/finish asks for.
+   A click on a take lane comps it into the main lane's range on that track,
+   and with no such range moves the cursor instead."
+  [value {:keys [gesture]}]
+  (let [{:keys [show-id]} value
+        {:keys [op select select-track seek select-range lane-click clip-lane-click]} (gesture/finish gesture)
+        main-range (main-range-on value (:track-id lane-click))
+        clip-comp (when (main-range-on value (:track-id clip-lane-click)) clip-lane-click)]
+    {:dispatch (cond-> []
+                 seek (conj {:event/type :timeline/seek :show-id show-id :beat seek})
+                 op (conj {:event/type :timeline/apply-op :show-id show-id :op op})
+                 (and select (not clip-comp)) (conj (assoc select :event/type :timeline/select-items :show-id show-id))
+                 select-track (conj {:event/type :timeline/select-track :show-id show-id :track-id select-track})
+                 select-range (conj (assoc select-range :event/type :timeline/select-range :show-id show-id))
+                 (and lane-click main-range)
+                 (conj {:event/type :timeline/comp-take-into-range :show-id show-id
+                        :track-id (:track-id lane-click) :take-id (:take-id lane-click)})
+                 clip-comp
+                 (conj {:event/type :timeline/comp-take-into-range :show-id show-id
+                        :track-id (:track-id clip-comp) :take-id (:take-id clip-comp)})
+                 (and lane-click (not main-range))
+                 (into [{:event/type :timeline/clear-selection :show-id show-id}
+                        {:event/type :timeline/set-cursor-beat :show-id show-id :beat (:beat lane-click)}]))}))
+
+(defn on-hover
+  "The clip under mx, my, and the cursor its edge or body shows."
+  [mx my value _]
+  (let [h (hit value mx my)]
+    {:hover-id (when (= :clip (:type h)) (get-in h [:clip :id]))
+     :cursor (case (:type h)
+               (:clip :loop) (case (:edge h) :left "w-resize" :right "e-resize" "move")
+               :end "e-resize"
+               :ruler "hand"
+               "default")}))
+
+(defn clip-menu-items
+  "The clip menu's items for the clip in hit, acting on ids: Quantize,
+   its settings, Split at Cursor, Copy to Main Lane on a take lane's clip,
+   and Delete."
+  [{:keys [show-id cursor-beat]} hit ids]
+  (let [{:keys [clip row]} hit]
+    (cond-> [{:id :timeline-clip-quantize
+              :text (str "Quantize (" (shortcuts/shortcut-text :u) ")")
+              :event {:event/type :timeline/quantize-selection :show-id show-id}}
+             {:id :timeline-clip-quantize-settings
+              :text (str "Quantize Settings… (" (shortcuts/shortcut-text-with :u {:shift? true}) ")")
+              :event {:event/type :timeline/open-quantize-settings}}
+             :separator
+             {:id :timeline-clip-split
+              :text (str "Split at Cursor (" (shortcuts/shortcut-text :e) ")")
+              :event {:event/type :timeline/apply-op :show-id show-id
+                      :op {:op :split-clips :clip-ids (set ids) :at cursor-beat :snap? false}}}]
+      (and (= :take (:kind row)) (model/clip-end clip))
+      (conj {:id :timeline-clip-copy-to-main
+             :text "Copy to Main Lane"
+             :event {:event/type :timeline/apply-op :show-id show-id
+                     :op {:op :comp :track-id (:track-id row) :take-id (:take-id row)
+                          :start (model/clip-start clip) :end (model/clip-end clip)}}})
+      true
+      (conj :separator
+            {:id :timeline-clip-delete
+             :text "Delete"
+             :event {:event/type :timeline/delete-selection :show-id show-id}}))))
+
+(defn on-context-menu
+  "A menu asked for at mx, my: on a clip, the clip menu, selecting the clip
+   first unless it is in the selection already; off a clip, nothing."
+  [mx my value _]
+  (let [{:keys [show-id selection]} value
+        h (hit value mx my)]
+    (when (= :clip (:type h))
+      (let [g (gesture/start h {:x mx :y my} (:cue value) (gesture-view value))
+            ids (if-let [ps (:press-select g)] (set (:ids ps)) selection)]
+        {:dispatch (cond-> []
+                     (:press-select g)
+                     (conj (assoc (:press-select g) :event/type :timeline/select-items :show-id show-id)))
+         :menu-id :timeline-clip-menu
+         :menu (clip-menu-items value h ids)}))))
+
+(defn on-key
+  "A key on the focused canvas: the event it dispatches and whether the
+   canvas takes the key. Space plays, Escape cancels a drag or clears the
+   selection, the arrows nudge, Delete deletes, Enter comps a take's range;
+   with the shortcut key, D duplicates, U quantizes (with Shift, its
+   settings), E splits, Up and Down swap the take, A selects what's shown."
+  [^KeyCode key-code shift? value {:keys [dragging? modifiers]}]
+  (let [{:keys [show-id selection cue rows cursor-beat] sel-range :range} value
+        shortcut? (:shortcut? modifiers)]
+    (cond
+      (= key-code KeyCode/SPACE)
+      {:dispatch {:event/type :timeline/toggle-play :show-id show-id} :consumed? true}
+
+      (= key-code KeyCode/ESCAPE)
+      (if dragging?
+        {:cancel-drag? true :consumed? true}
+        {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true})
+
+      (and shortcut? (= key-code KeyCode/D))
+      (when (seq selection)
+        {:dispatch {:event/type :timeline/apply-op :show-id show-id
+                    :op {:op :duplicate-clips :clip-ids selection}}
+         :consumed? true})
+
+      (and shortcut? (= key-code KeyCode/U))
+      (cond
+        shift? {:dispatch {:event/type :timeline/open-quantize-settings} :consumed? true}
+        dragging? {:consumed? true}
+        :else {:dispatch {:event/type :timeline/quantize-selection :show-id show-id} :consumed? true})
+
+      (and shortcut? (= key-code KeyCode/E))
+      (when (seq selection)
+        {:dispatch {:event/type :timeline/apply-op :show-id show-id
+                    :op {:op :split-clips :clip-ids selection :at cursor-beat :snap? false}}
+         :consumed? true})
+
+      (and shortcut? (or (= key-code KeyCode/DOWN) (= key-code KeyCode/UP)))
+      (when sel-range
+        {:dispatch {:event/type :timeline/swap-take :show-id show-id
+                    :direction (if (= key-code KeyCode/DOWN) :next :prev)}
+         :consumed? true})
+
+      (= key-code KeyCode/ENTER)
+      (cond-> {:consumed? true}
+        (:take-id sel-range) (assoc :dispatch {:event/type :timeline/comp-range :show-id show-id}))
+
+      (and shortcut? (= key-code KeyCode/A))
+      {:dispatch {:event/type :timeline/select-items :show-id show-id
+                  :ids (let [shown (layout/visible-item-ids rows)]
+                         (into [] (comp (map :id) (filter shown)) (:items cue)))
+                  :mode :replace}
+       :consumed? true}
+
+      (or (= key-code KeyCode/DELETE) (= key-code KeyCode/BACK_SPACE))
+      {:dispatch {:event/type :timeline/delete-selection :show-id show-id} :consumed? true}
+
+      (= key-code KeyCode/LEFT)
+      {:dispatch {:event/type :timeline/nudge-selection :show-id show-id
+                  :delta-beats (if shift? -0.25 -1.0)}
+       :consumed? true}
+
+      (= key-code KeyCode/RIGHT)
+      {:dispatch {:event/type :timeline/nudge-selection :show-id show-id
+                  :delta-beats (if shift? 0.25 1.0)}
+       :consumed? true}
+
+      :else nil)))
