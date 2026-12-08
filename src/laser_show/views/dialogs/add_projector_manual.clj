@@ -148,7 +148,6 @@
    :desc {:fx/type add-projector-form}})
 
 (defn add-projector-manual-dialog
-  "The add projector dialog window."
   [_]
   {:fx/type common/dialog-stage
    :dialog-id :add-projector-manual

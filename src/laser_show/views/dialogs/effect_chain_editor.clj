@@ -150,7 +150,6 @@
                                         :dialog-id :effect-chain-editor}}]}]}))
 
 (defn effect-chain-editor-dialog
-  "The effect chain editor dialog window."
   [{:keys [fx/context]}]
   (let [{:keys [col row]} (fx/sub-ctx context subs/dialog-data :effect-chain-editor)
         chain-name (:name (fx/sub-ctx context subs/effect-cell-chain col row))]

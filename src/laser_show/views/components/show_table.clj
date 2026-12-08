@@ -572,7 +572,6 @@
                    :on-action {:event/type :shows/set-query :text ""}}]})))
 
 (defn show-table
-  "The Shows table."
   [{:keys [fx/context]}]
   (let [items (fx/sub-ctx context table-items)
         selected (fx/sub-ctx context subs/show-selection)

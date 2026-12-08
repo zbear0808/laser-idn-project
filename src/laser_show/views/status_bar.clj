@@ -202,7 +202,6 @@
       {:fx/type :label :text "" :pref-width 0})))
 
 (defn project-status
-  "Status showing project dirty state."
   [{:keys [fx/context]}]
   (let [{:keys [dirty? has-project?]} (fx/sub-ctx context subs/project-status)]
     (if has-project?
