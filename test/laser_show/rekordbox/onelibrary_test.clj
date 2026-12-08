@@ -2,7 +2,8 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.rekordbox.onelibrary :as onelibrary]
-            [laser-show.rekordbox.onelibrary-fixture :as fixture])
+            [laser-show.rekordbox.onelibrary-fixture :as fixture]
+            [laser-show.test-support.files :as test-files])
   (:import [java.io File]
            [java.nio.file Files]
            [java.util Arrays]))
@@ -14,7 +15,7 @@
     (let [stick (fixture/temp-stick!)]
       (try
         (binding [*stick* stick] (run))
-        (finally (fixture/delete-tree! stick))))))
+        (finally (test-files/delete-tree! stick))))))
 
 (def ^:private strobe "t:/Contents/deadmau5/For Lack of a Better Name/Strobe.mp3")
 (def ^:private lights "t:/Contents/Lane 8/Brightest Lights/Brightest Lights.mp3")
@@ -99,8 +100,8 @@
             (try
               (io/copy (io/file stick onelibrary/db-path) (io/file bare onelibrary/db-path))
               (is (empty? (:tracks (onelibrary/read-onelibrary bare))))
-              (finally (fixture/delete-tree! bare)))))
-        (finally (fixture/delete-tree! stick)))))
+              (finally (test-files/delete-tree! bare)))))
+        (finally (test-files/delete-tree! stick)))))
   (testing "the temp copy is deleted"
     (let [tmp (io/file (System/getProperty "java.io.tmpdir"))
           copies #(set (filter (fn [^File f] (.startsWith (.getName f) "rekordbox-onelibrary"))
@@ -116,7 +117,7 @@
         (is (some? e))
         (is (= :not-decryptable (:reason (ex-data e))))
         (is (re-find #"isn't encrypted with the rekordbox key" (ex-message e))))
-      (finally (fixture/delete-tree! stick))))
+      (finally (test-files/delete-tree! stick))))
   (testing "a stick with no OneLibrary"
     (let [e (try (onelibrary/read-onelibrary (System/getProperty "java.io.tmpdir")) nil
                  (catch clojure.lang.ExceptionInfo e e))]

@@ -12,21 +12,18 @@
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-store :as rig-store]
+            [laser-show.test-support.files :as test-files]
             [laser-show.test-support.starter :as starter]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.io File]
-           [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]
            [javafx.scene.control Control]))
 
 (def ^:dynamic ^File *dir* nil)
 
 (defn- with-temp-dir
   [t]
-  (let [dir (.toFile (Files/createTempDirectory "rig-report-test" (make-array FileAttribute 0)))]
-    (try (binding [*dir* dir] (t))
-         (finally (doseq [^File f (reverse (file-seq dir))] (.delete f))))))
+  (test-files/with-temp-dir "rig-report-test" #(binding [*dir* %] (t))))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each with-temp-dir fixtures/with-app)

@@ -1,6 +1,7 @@
 (ns laser-show.timeline.shows-test
   (:require [clojure.edn :as edn]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.state.domains :as domains]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.timecode :as tc]))
@@ -456,7 +457,7 @@
         state (fn [ui & [bpm]]
                 {:chains {:shows lib}
                  :ui {:shows (merge {:query "" :scope :all :sort {:column :title :dir :asc}} ui)}
-                 :timing {:bpm (or bpm 120.0)}})]
+                 :timing {:bpm (or bpm domains/default-bpm)}})]
     (is (= [u2 u4 u1 u3] (shows/visible-ids (state {}))))
     (is (= [u3 u1 u4 u2] (shows/visible-ids (state {:sort {:column :title :dir :desc}}))))
     (is (= [u2 u1] (shows/visible-ids (state {:query "daft"}))))

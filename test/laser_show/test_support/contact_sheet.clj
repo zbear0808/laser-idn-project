@@ -107,6 +107,8 @@
           (finally
             (.dispose box)))))))
 
+(def ^:private default-cell 80)
+
 (defn sheet!
   "Draw rows of frames to a PNG at path, making its folders, and return
    path. rows: [{:label \"Laser 1\" :frames [frame …]} …], usually the
@@ -133,7 +135,7 @@
    columns as the longest row has frames, or as :columns has labels, if
    more; a shorter row's last cells are black."
   ([path rows] (sheet! path rows {}))
-  ([path rows {:keys [columns corner cell label-width] :or {cell 80 label-width 96}}]
+  ([path rows {:keys [columns corner cell label-width] :or {cell default-cell label-width 96}}]
    (let [rows (mapv #(update % :frames vec) rows)
          columns (vec columns)
          cell (long cell)
@@ -374,7 +376,7 @@
    loads cljfx (through state.core), which starts JavaFX, and its thread
    keeps the JVM alive after the PNG is written."
   ([path k] (cue-sheet! path k {}))
-  ([path k {:keys [beats cell stages] :or {beats default-beats cell 80 stages default-stages} :as opts}]
+  ([path k {:keys [beats cell stages] :or {beats default-beats cell default-cell stages default-stages} :as opts}]
    (when-not (and (sequential? stages) (every? (set all-stages) stages))
      (throw (ex-info "stages: any of :render, :calibrated and :sent" {:stages stages})))
    (let [state (or (:state opts)
