@@ -76,10 +76,6 @@
   "Get an item from a chain at the given path.
    Path is a vector like [1 :items 0].
    
-   Parameters:
-   - items: Vector of items (the chain)
-   - path: Path vector to the item
-   
    Returns: Item at path, or nil if not found"
   [items path]
   (get-in (vec items) (vec path)))
@@ -87,10 +83,6 @@
 (defn find-path-by-id
   "Find the path to an item with the given ID in a chain.
    Returns nil if not found.
-   
-   Parameters:
-   - items: Vector of items (the chain)
-   - id: UUID or other ID to find
    
    Returns: Path vector like [1 :items 0] or nil if not found"
   ([items id] (find-path-by-id items id []))
@@ -114,9 +106,6 @@
 
 (defn collect-all-ids
   "Collect all item IDs in a chain in document order, recursively including groups.
-  
-  Parameters:
-  - items: Vector of items (the chain)
   
   Returns: Vector of UUIDs in document order (for indexOf operations)"
   ([items] (collect-all-ids items []))
@@ -151,12 +140,7 @@
      (:items group []))))
 
 (defn count-items-recursive
-  "Count total leaf items in a chain, including those inside groups.
-   
-   Parameters:
-   - items: Vector of items (the chain)
-   
-   Returns: Integer count of leaf items"
+  "Count total leaf items in a chain, including those inside groups."
   [items]
   (reduce
    (fn [acc item]
@@ -188,9 +172,7 @@
    
    Parameters:
    - items: Vector of items to include in group
-   - opts: (optional) Map with :name, :enabled?, :collapsed?
-   
-   Returns: New group map"
+   - opts: (optional) Map with :name, :enabled?, :collapsed?"
   ([items] (create-group items {}))
   ([items {:keys [name enabled? collapsed?]
            :or {name "New Group" enabled? true collapsed? false}}]
@@ -233,9 +215,6 @@
    effects, any inner :id), references among them kept (fresh-ids). This
    is essential for paste operations to avoid ID collisions.
    
-   Parameters:
-   - item: Item to copy (effect, preset, or group)
-   
    Returns: New item with fresh UUIDs at all levels"
   [item]
   (fresh-ids (with-uuid item)))
@@ -243,9 +222,6 @@
 (defn deep-copy-items
   "Deep copy multiple items, as deep-copy-item does each; a reference from
    one to another follows it.
-   
-   Parameters:
-   - items: Vector of items to copy
    
    Returns: Vector of copied items with fresh UUIDs"
   [items]

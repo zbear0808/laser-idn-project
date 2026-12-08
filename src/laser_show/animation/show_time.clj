@@ -121,9 +121,7 @@
   250.0)
 
 (defn- effective-beats ^double [clock]
-  (double (or (:effective-beats clock)
-              (+ (double (or (:accumulated-beats clock) 0.0))
-                 (double (or (:phase-offset clock) 0.0))))))
+  (double (:effective-beats clock)))
 
 (def ^:private request-kinds [:restart :align :shift :look-touch :re-enable])
 
@@ -140,7 +138,7 @@
         request-kinds))
 
 (defn- shift-target [offset timing]
-  (assoc timing :phase-offset-target (+ (double (or (:phase-offset timing) 0.0)) offset)))
+  (assoc timing :phase-offset-target (+ (double (:phase-offset timing)) offset)))
 
 (defn- apply-request
   [runtime kind request]
@@ -213,7 +211,7 @@
         {:keys [id beat]} (:seek intent)]
     (if (and (some? id) (not= id (:seek-id run)))
       (-> run
-          (cue-timing/seek (or beat 0.0))
+          (cue-timing/seek beat)
           (assoc :seek-id id))
       run)))
 
@@ -227,7 +225,7 @@
                           acc
                           (assoc acc (:run intent) (run-for runs global k intent now-ms g))))
                       {}
-                      (or (get-in state [:playback :active-cues]) {})))))
+                      (ex/active-cues state)))))
 
 (defn- recorded-key
   [state]
@@ -302,7 +300,7 @@
                      (vswap! failed assoc k (output-errors/message e))
                      (update pb :active-cues dissoc k)))))
              pb
-             (or cues {})))
+             cues))
 
 (defn- chase
   [runtime state {:keys [mtc djlink]} bpm now-ms]
@@ -335,7 +333,7 @@
 
 (defn- chase-reports
   [runtime state]
-  (let [intents (or (get-in state [:playback :active-cues]) {})
+  (let [intents (ex/active-cues state)
         chase (:chase runtime)
         ks (sort shows/key-order
                  (distinct (concat (keys chase)
@@ -365,7 +363,7 @@
 
 (defn- pending-reports
   [runtime state failed-before]
-  (let [intents (or (get-in state [:playback :active-cues]) {})
+  (let [intents (ex/active-cues state)
         pending (get-in state [:zone-map :pending])
         style-pending (get-in state [:pattern-pads :pending])
         beats (effective-beats (:global runtime))]
@@ -458,7 +456,7 @@
         recorded (when (:current rec) (:slots (recording/open-pass-quiet state rec)))
         rec-key (:key rec)
         {:keys [refs overridden]} (:automation runtime)
-        step (fn [[refs overridden :as acc] k {:keys [index]}]
+        step (fn [acc k {:keys [index]}]
                (let [slots (:slots index)
                      mine (when (= k rec-key) recorded)]
                  (if (and (empty? slots) (empty? mine))
@@ -615,7 +613,7 @@
    episode (:stopped?, chase)."
   ([state] (active-runs state @!runtime))
   ([state {:keys [runs chase replay automation]}]
-   (let [intents (or (get-in state [:playback :active-cues]) {})
+   (let [intents (ex/active-cues state)
          overridden (:overridden automation)
          entry (fn [k run-id timing]
                  (let [chain (shows/cue-at state k)]
@@ -728,9 +726,9 @@
     (when (and t0-ns last-frame-time)
       (let [since-ms (- (/ (- (long now-ns) (long t0-ns)) 1e6) (double last-frame-time))]
         (when (<= since-ms STALE_MS)
-          (let [beats (+ (double (or accumulated-beats 0.0)) (* since-ms (/ (double bpm) 60000.0)))]
-            {:current (+ beats (double (or phase-offset 0.0)))
-             :settled (+ beats (double (or phase-offset-target 0.0)))}))))))
+          (let [beats (+ (double accumulated-beats) (* since-ms (/ (double bpm) 60000.0)))]
+            {:current (+ beats (double phase-offset))
+             :settled (+ beats (double phase-offset-target))}))))))
 
 (defn set-clock-running!
   "Whether a clock thread is running (show-clock/start! and stop!). While it

@@ -99,19 +99,7 @@
     (is (= 1000.0 (:accumulated-ms ctx)))
     (is (< (Math/abs (- 2.0 (:accumulated-beats ctx))) 1e-9))
     (is (not (contains? (cue-timing/get-global-timing-context {:accumulated-beats 1.0 :accumulated-ms 500.0} 120.0)
-                        :trigger-time))))
-  (testing "missing keys count as 0 instead of throwing"
-    (is (= 0.0 (:effective-beats (cue-timing/get-cue-timing-context {} 120.0))))))
-
-(deftest update-cue-timing-is-nil-safe-test
-  (testing "a timing map with only :last-frame-time advances instead of throwing"
-    (let [r (cue-timing/update-cue-timing {:last-frame-time 0} 500 120.0 4.0 no-loop)]
-      (is (< (Math/abs (- 1.0 (:accumulated-beats r))) 1e-9))
-      (is (= 500.0 (double (:accumulated-ms r))))))
-  (testing "a missing resync rate uses the default"
-    (is (some? (cue-timing/update-cue-timing {:accumulated-beats 0.0 :accumulated-ms 0.0 :phase-offset 0.0
-                                              :phase-offset-target 0.3 :last-frame-time 0}
-                                             500 120.0 nil no-loop)))))
+                        :trigger-time)))))
 
 (deftest phase-glide-is-the-same-for-both-clocks-test
   (let [start {:accumulated-beats 0.0 :accumulated-ms 0.0 :phase-offset 0.0
@@ -131,11 +119,7 @@
                              [{:accumulated-beats 4.7 :phase-offset 0.1} 0.3]
                              [{:effective-beats 2.25 :accumulated-beats 9.0 :phase-offset 0.05} -0.2]]]
       (is (< (Math/abs (- target (:phase-offset-target (cue-timing/align-cue-timing-phase timing)))) 1e-9) (pr-str timing))
-      (is (< (Math/abs (- target (:phase-offset-target (cue-timing/align-global-clock-phase timing)))) 1e-9) (pr-str timing))))
-  (testing "the global clock starts from zeros when there is none yet"
-    (is (= {:accumulated-beats 0.0 :accumulated-ms 0.0 :last-frame-time 0
-            :phase-offset 0.0 :phase-offset-target 0.0}
-           (cue-timing/align-global-clock-phase nil)))))
+      (is (< (Math/abs (- target (:phase-offset-target (cue-timing/align-global-clock-phase timing)))) 1e-9) (pr-str timing)))))
 
 (deftest non-timeline-cue-unchanged-test
   (let [t (cue-timing/create-cue-timing-state 0 2.25)

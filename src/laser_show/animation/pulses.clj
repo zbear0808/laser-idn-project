@@ -71,14 +71,14 @@
    held at the last tick and let go since is stamped let go now. A source app
    state no longer has is forgotten."
   [stamps app-pulses pulse-clock]
-  (let [beat (double (or (:accumulated-beats pulse-clock) 0.0))
-        ms (double (or (:accumulated-ms pulse-clock) 0.0))]
+  (let [beat (double (:accumulated-beats pulse-clock))
+        ms (double (:accumulated-ms pulse-clock))]
     (reduce-kv (fn [acc source pulse]
                  (if (:id pulse)
                    (assoc acc source (stamp-one (get stamps source) pulse beat ms))
                    acc))
                {}
-               (or app-pulses {}))))
+               app-pulses)))
 
 (defn- age [{:keys [count press-beat press-ms held? release-beat recent]} ^double beat ^double ms]
   {:count count
@@ -114,8 +114,8 @@
    ACCENT and FLASH together: their counts summed, the newest press's ages,
    their :recent merged."
   [stamps pulse-clock]
-  (let [beat (double (or (:accumulated-beats pulse-clock) 0.0))
-        ms (double (or (:accumulated-ms pulse-clock) 0.0))
+  (let [beat (double (:accumulated-beats pulse-clock))
+        ms (double (:accumulated-ms pulse-clock))
         v (reduce-kv (fn [acc source s]
                        (if (:press-beat s) (assoc acc source (age s beat ms)) acc))
                      {}
@@ -187,20 +187,20 @@
    is let go; for a source with no release (:vibe, :cue) or without :hold?,
    when the attack ends. :max may be below :min, a dip (Fade in)."
   ^double [{:keys [min max attack release curve hold?]} pulse]
-  (let [lo (double (or min 0.0))
-        hi (double (or max 1.0))]
+  (let [lo (double min)
+        hi (double max)]
     (if-not pulse
       lo
       (let [a (double (:beats pulse))
-            attack (double (or attack 0.0))
-            release (double (or release 1.0))
+            attack (double attack)
+            release (double release)
             since (:since-release pulse)]
         (cond
           (< a attack) (+ lo (* (- hi lo) (/ a attack)))
           (and hold? (:held? pulse)) hi
           :else (let [start (if (and hold? since) (clojure.core/max attack (- a (double since))) attack)
                       p (if (pos? release) (Math/clamp (/ (- a start) release) 0.0 1.0) 1.0)]
-                  (+ lo (* (time/decay-curve-factor (or curve :exp) p) (- hi lo)))))))))
+                  (+ lo (* (time/decay-curve-factor curve p) (- hi lo)))))))))
 
 (def ^:private ^:const phi 0.6180339887)
 
@@ -226,14 +226,14 @@
 (defn- position-count ^long [{:keys [values steps]}]
   (if (seq values)
     (count values)
-    (max 1 (long (or steps 4)))))
+    (max 1 (long steps))))
 
 (defn- position
   ^double [{:keys [min max wrap? values]} ^long n ^long i]
   (if (seq values)
     (double (nth values i))
-    (let [lo (double (or min 0.0))
-          hi (double (or max 1.0))]
+    (let [lo (double min)
+          hi (double max)]
       (if (<= n 1)
         lo
         (+ lo (* (double i) (/ (- hi lo) (double (if wrap? n (dec n))))))))))
@@ -260,12 +260,12 @@
   (let [n (position-count config)
         k (long (or (:count pulse) 0))
         to (position config n (step-index order n k))
-        glide (double (or glide 0.0))
+        glide (double glide)
         beats (double (or (:beats pulse) 0.0))]
     (if (and (pos? k) (pos? glide) (< beats glide))
       (let [from (position config n (step-index order n (dec k)))
-            lo (double (or min 0.0))
-            hi (if (seq values) (+ lo 360.0) (double (or max 1.0)))
+            lo (double min)
+            hi (if (seq values) (+ lo 360.0) (double max))
             span (- hi lo)
             round (if wrap? (turns from to span) 0.0)
             v (+ from (* (smoothstep (/ beats glide)) (- (- to (* round span)) from)))]
@@ -282,13 +282,13 @@
    the newest; :min at 0, :max at 1. Faster taps push it higher, and it
    settles back to :min when they stop."
   ^double [{:keys [min max rise fall]} pulse]
-  (let [lo (double (or min 0.0))
-        hi (double (or max 1.0))
+  (let [lo (double min)
+        hi (double max)
         recent (:recent pulse)]
     (if (empty? recent)
       lo
-      (let [rise (double (or rise 0.25))
-            fall (double (or fall 0.25))
+      (let [rise (double rise)
+            fall (double fall)
             oldest-first (rseq (vec recent))
             e (double (loop [e 0.0
                              prev (double (first oldest-first))

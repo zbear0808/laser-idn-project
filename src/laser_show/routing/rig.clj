@@ -29,6 +29,7 @@
    zone through the map's lanes (zones plan Z4)."
   (:require [clojure.edn :as edn]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.points :as points]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.safety :as safety]
@@ -208,18 +209,21 @@
 (defn- id-text [id]
   (if (keyword? id) (str (symbol id)) (str id)))
 
+(defn- ipv4-first
+  [ip]
+  [(if ip 0 1) (or ip [0 0 0 0])])
+
 (defn placement-key
   "Where a projector goes when it has no place yet: IPv4 hosts first, as
    four numbers, then other hosts by text; then name, service id and id."
   [id p]
   (let [ip (ipv4 (:host p))
         n (:name p)]
-    [(if ip 0 1)
-     (or ip [0 0 0 0])
-     (if ip "" (str/lower-case (str (:host p))))
-     (if (string? n) (str/lower-case n) "")
-     (output-number (:service-id p))
-     (id-text id)]))
+    (conj (ipv4-first ip)
+          (if ip "" (str/lower-case (str (:host p))))
+          (if (string? n) (str/lower-case n) "")
+          (output-number (:service-id p))
+          (id-text id))))
 
 (defn effective-order
   "The projectors from left to right: the stored order (ids that still
@@ -227,8 +231,7 @@
    show is ordered by IP, then name, and a newly found laser lands after the
    placed ones."
   [stored projectors]
-  (let [projectors (or projectors {})
-        placed (into [] (comp (filter #(contains? projectors %)) (distinct)) stored)
+  (let [placed (into [] (comp (filter #(contains? projectors %)) (distinct)) stored)
         placed? (set placed)]
     (into placed
           (comp (remove (comp placed? key))
@@ -246,19 +249,17 @@
     (if (contains? middle-policies m) m :split)))
 
 (defn split-width
-  "[:rig :split-width] clamped to 0.5-1.0, or 0.75 when it isn't a number."
+  "[:rig :split-width] clamped to 0.5-1.0, or default-split-width when it
+   isn't a finite number."
   [rig]
-  (let [w (:split-width rig)]
-    (if (and (number? w) (not (Double/isNaN (double w))))
-      (max 0.5 (min 1.0 (double w)))
-      default-split-width)))
+  (cue-timing/finite-in (:split-width rig) 0.5 1.0 default-split-width))
 
 (defn rig-inputs
   "What the groups are folded from: {:order (effective-order) :enabled #{id}
    :excluded #{id} :middle :split-width :member-of {id [custom group]}
    :groups #{custom group defined in [:zone-groups]}}."
   [state]
-  (let [projectors (or (:projectors state) {})
+  (let [projectors (:projectors state)
         rig (:rig state)
         order (effective-order (:order rig) projectors)]
     {:order order
@@ -570,7 +571,7 @@
    :custom; a laser's also has :projector-id. state needs :projectors,
    :rig and :zone-groups."
   [state]
-  (let [projectors (or (:projectors state) {})
+  (let [projectors (:projectors state)
         derived (for [ref (cons :all auto-refs)]
                   (assoc (group-defs ref) :id ref :kind (if (= :all ref) :all :auto)))
         lasers (for [id (effective-order (get-in state [:rig :order]) projectors)
@@ -713,8 +714,7 @@
             (group-by own (keys own)))))
 
 (defn- address-key [address]
-  (let [ip (ipv4 address)]
-    [(if ip 0 1) (or ip [0 0 0 0]) (str address)]))
+  (conj (ipv4-first (ipv4 address)) (str address)))
 
 (defn- count-word [n]
   (if (= 2 n) "Two" (str n)))
