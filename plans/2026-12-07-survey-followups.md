@@ -7,7 +7,7 @@ Each item is tier 0 or 1 on its own. None touches the safety stage.
 
 ## Start here
 
-Answer Q1 and Q2, then take the items in any order. Q2 and item 1 wait until few branches are open (`scripts/lanes`). The section-header gate is `tech-debt/13`'s phase 1, not here. Next is Q1.
+Answer Q1, then take the items in any order (Q2 is done, by repo-deslop). Item 1 waits until few branches are open (`scripts/lanes`). The section-header gate is `tech-debt/13`'s phase 1, not here. Next is Q1.
 
 ## Items
 
@@ -28,7 +28,7 @@ Answer Q1 and Q2, then take the items in any order. Q2 and item 1 wait until few
   - Or leave them as they are.
 
   Blocks nothing.
-- **Q2. kondo's `:unused-binding`.** With destructured function arguments and `:as` names exempt, it reports about 54 sites. Most are unused callback arguments and theme-colour names, plus a few dead locals, one of which hides an outer `refs`.
+- **Q2. kondo's `:unused-binding`.** *Done by `plans/2026-12-07-repo-deslop/` (D1, all ★ on 2026-12-07): on at warning, every site fixed, `idn.hello` exempt until tech-debt/07.* Was: With destructured function arguments and `:as` names exempt, it reports about 54 sites. Most are unused callback arguments and theme-colour names, plus a few dead locals, one of which hides an outer `refs`.
   - ★ Turn it on at warning and fix every site in one commit. CI fails on warnings, so the fix has to land with it.
   - Or keep it off and write the reason next to it in `.clj-kondo/config.edn`.
 
