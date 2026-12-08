@@ -221,24 +221,13 @@
   (log/info "State initialized with" (count initial-state) "top-level keys"))
 
 (defn register-domain!
-  "Register a state domain. Called by defstate macro.
-   
-   Parameters:
-   - domain-key: Keyword identifying the domain (e.g., :timing)
-   - initial-value: Initial state map for this domain
-   - field-specs: Map of field-name -> {:default :doc}"
-  [domain-key initial-value field-specs]
-  (swap! *domain-registry assoc domain-key
-         {:initial initial-value
-          :fields field-specs}))
-
-(defn get-registered-domains
-  []
-  @*domain-registry)
+  "Register a state domain's initial value. Called by defstate macro."
+  [domain-key initial-value]
+  (swap! *domain-registry assoc domain-key initial-value))
 
 (defn build-initial-state-from-domains
   []
-  (update-vals @*domain-registry :initial))
+  @*domain-registry)
 
 (defmacro defstate
   "Define a state domain declaratively.
@@ -284,7 +273,7 @@
          ~(str "Initial state for " domain-name " domain. " docstring)
          ~initial-value)
        
-       (register-domain! ~domain-kw ~initial-value ~field-specs)
+       (register-domain! ~domain-kw ~initial-value)
        
        ~domain-kw)))
 

@@ -174,11 +174,6 @@
 (def ^:private all-path-specs
   (u/mapcatv :paths (vals persistent-state-mapping)))
 
-(defn owned-paths
-  "The saved paths owner (:show or :rig) owns."
-  [owner]
-  (into [] (comp (filter #(= owner (:owner %))) (map :path)) all-path-specs))
-
 (defn- collect-data-for-paths
   [state path-specs]
   (reduce
