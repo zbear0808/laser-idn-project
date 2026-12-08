@@ -211,7 +211,7 @@
   (if-let [b (cue-timing/tempo bpm)] (format "%.1f" b) ""))
 
 (defn- tc-start-text [show]
-  (if-let [start (shows/tc-start show)]
+  (if-let [start (tc/tc-start show)]
     (tc/format-tc (tc/seconds->tc start (tc/cue-fps show)))
     ""))
 

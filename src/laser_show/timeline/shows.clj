@@ -136,17 +136,6 @@
   [show]
   (cue-timing/tempo (:timeline/tempo-bpm show)))
 
-(defn tc-start
-  "show's timecode start, :timeline/tc-start, in seconds as a double: 0.0
-   when it has none (missing or nil), nil when it is set but isn't a finite
-   number. nil is no timecode start: the show has no timecode range
-   (tc-range) and never chases."
-  [show]
-  (let [v (:timeline/tc-start show)]
-    (if (nil? v)
-      0.0
-      (some-> (cue-timing/finite v) double))))
-
 (defn length-beats
   "show's length in beats (model/effective-length): 0.0 when it isn't a
    finite number, and never below 0."
@@ -164,7 +153,7 @@
   [show]
   (let [bpm (locked-bpm show)
         len (length-beats show)
-        start (tc-start show)]
+        start (tc/tc-start show)]
     (when (and bpm (pos? len) start)
       {:start start
        :end (+ (double start) (tc/beats->seconds len bpm))
@@ -192,7 +181,7 @@
   [show others]
   (cond
     (not (locked-bpm show)) {:reason :no-bpm}
-    (nil? (tc-start show)) {:reason :bad-start}
+    (nil? (tc/tc-start show)) {:reason :bad-start}
     :else (if-let [r (tc-range show)]
             (some (fn [[id2 r2]] (when (tc-overlap? r r2) {:reason :overlap :with id2 :range r2}))
                   others)
@@ -349,7 +338,7 @@
      :length-beats (length-beats show)
      :duration-s (when-not approx? seconds)
      :approx? approx?
-     :tc-start-s (tc-start show)
+     :tc-start-s (tc/tc-start show)
      :tc-end-s (:end (tc-range show))
      :fps (tc/cue-fps show)
      :timecode? (= :mtc (:timeline/chase show))

@@ -898,7 +898,7 @@
         transport (fx/sub-ctx context subs/timeline-transport show-id)
         ruler-opts {:mode (:ruler-mode timeline-prefs)
                     :bpm (playback/cue-bpm cue global-bpm)
-                    :tc-start (shows/tc-start cue)
+                    :tc-start (tc/tc-start cue)
                     :fps (tc/cue-fps cue)}
         rows (layout/rows tracks (:items cue))
         content-beats (layout/content-beats cue)
