@@ -332,7 +332,7 @@
         [d1] (:blackout by-role)]
     (is (= [:group 8.5] [(:type v1) (:timeline/start v1)]))
     (is (close? 1.036 (:timeline/duration v1)) "durations to 1e-9: 9.536 − 8.5")
-    (is (= "Shapes · Cue 3.1" (:name v1)))
+    (is (= "Shapes · A3" (:name v1)) "an unnamed cell is named as the grid names it, u/cell-label")
     (is (= :zone/a (:target v1)))
     (is (= {:role :hit :voice :hit :cell [2 0] :vibe :vibe-1 :session rec-1 :pass 1 :allow-audience? false} (:recorded v1)))
     (is (= [:press 8.5] [(:type p1) (:timeline/start p1)]))

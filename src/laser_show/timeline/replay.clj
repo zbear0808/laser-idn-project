@@ -441,8 +441,11 @@
     (when (seq out)
       (chains/deep-copy-items out))))
 
-(defn- fx-name [vibe-name cell-name cell]
-  (let [n (or (not-empty cell-name) (str "Cell " (inc (long (first cell))) "." (inc (long (second cell)))))]
+(defn fx-name
+  "An FX item's name: \"<vibe> · <cell>\", the cell's name, else the grid's
+   (u/cell-label), and only the cell's without a vibe name."
+  [vibe-name cell-name [col row]]
+  (let [n (or (not-empty cell-name) (u/cell-label col row))]
     (if (not-empty vibe-name) (str vibe-name " · " n) n)))
 
 (defn fx-items
