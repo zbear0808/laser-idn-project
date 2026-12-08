@@ -636,12 +636,11 @@
   [context col row]
   (fx/sub-ctx context key-cue-warning [col row]))
 
-(defn connection-status
-  "Streaming status for the toolbar, from one published status.
-   
-   Depends on: [:backend :streaming :running?] (the operator's intent, which
-   picks the button) and the output runtime's status (what each output
-   reports: :streaming, :starting or :error). Only a :streaming report
+(defn connection-status-of
+  "Streaming status for the toolbar, from one published status: running?
+   (the operator's intent, which picks the button), the output runtime's
+   status (streaming-status: what each output reports, :streaming,
+   :starting or :error) and the rig's projectors. Only a :streaming report
    counts: a drained command queue doesn't mean an output streams. The
    rig's names only label the errors.
    
@@ -661,11 +660,8 @@
    - :errors - [\"<projector name>: <error>\" …], by projector id, while
      streaming is on; none once it is off (Stopping…), whatever the last
      report says"
-  [context]
-  (let [running? (boolean (fx/sub-val context get-in [:backend :streaming :running?]))
-        {:keys [engines wanted pending? projectors] :as status} (fx/sub-ctx context streaming-status)
-        names (fx/sub-val context :projectors)
-        wanted (or wanted 0)
+  [running? {:keys [engines wanted pending? projectors] :as status} names]
+  (let [wanted (or wanted 0)
         {streaming :streaming starting :starting :or {streaming 0 starting 0}}
         (frequencies (map :state (vals projectors)))
         errors (if running?
@@ -702,6 +698,15 @@
                     (:mixed :streaming) ratio
                     :error (str (or ratio "Updating outputs…")
                                 " · " (count errors) (if (= 1 (count errors)) " error" " errors")))}))
+
+(defn connection-status
+  "Streaming status for the toolbar (connection-status-of): from
+   [:backend :streaming :running?], streaming-status and the rig's
+   projectors."
+  [context]
+  (connection-status-of (boolean (fx/sub-val context get-in [:backend :streaming :running?]))
+                        (fx/sub-ctx context streaming-status)
+                        (fx/sub-val context :projectors)))
 
 (defn dialog-open?
   "Check if a specific dialog is open.
