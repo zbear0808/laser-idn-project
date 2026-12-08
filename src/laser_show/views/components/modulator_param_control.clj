@@ -97,7 +97,7 @@
 
 (defn- modulator-param-slider
   [{:keys [param-def current-value on-change-event on-text-event]}]
-  (let [{:keys [key label min max default type]} param-def
+  (let [{:keys [key label min max type]} param-def
         is-int? (= :int type)
         value (param-controls/static-value param-def current-value)
         base-text-event (or on-text-event on-change-event)
@@ -234,12 +234,9 @@
                       (remove #(= :restart-on (:key %))))
         params (mapv (fn [param-def]
                        (case (:key param-def)
-                         :min (assoc param-def
-                                     :min (or (:min param-spec) -10.0)
-                                     :max (or (:max param-spec) 10.0))
-                         :max (assoc param-def
-                                     :min (or (:min param-spec) -10.0)
-                                     :max (or (:max param-spec) 10.0))
+                         (:min :max) (assoc param-def
+                                            :min (or (:min param-spec) -10.0)
+                                            :max (or (:max param-spec) 10.0))
                          param-def))
                      base-params)]
     {:fx/type :v-box
@@ -312,7 +309,6 @@
                             effect's :effect-instance-id: field-event)"
   [{:keys [param-key param-spec current-value modulator-event-base]}]
   (let [is-modulated? (reg/active-modulator? current-value)
-        display-label (or (:label param-spec) (name param-key))
         toggle-event (assoc (field-event modulator-event-base :modulator/toggle param-key)
                             :param-spec param-spec)
         set-type-event (assoc (field-event modulator-event-base :modulator/set-type param-key)
@@ -375,15 +371,14 @@
    - :modulator-event-base - Base event template for modulator events
      (contains :domain, :entity-key and the effect's :effect-instance-id,
      with :owner-id for an owned effect: field-event)
-   - :label-width - Optional label width (default 80)"
+   - :label-width - Label width"
   [{:keys [param-key param-spec current-value on-change-event on-text-event modulator-event-base label-width]}]
-  (let [{:keys [min max label]} param-spec
+  (let [{:keys [min max]} param-spec
         is-modulated? (reg/active-modulator? current-value)
         has-inactive-modulator? (and (reg/modulated? current-value)
                                      (not (reg/active-modulator? current-value)))
         static-value (param-controls/static-value param-spec current-value)
-        display-label (or label (name param-key))
-        label-w (or label-width 80)
+        display-label (param-controls/param-label param-key param-spec)
         is-int? (= :int (:type param-spec))
         toggle-event (assoc (field-event modulator-event-base :modulator/toggle param-key)
                             :param-spec param-spec)
@@ -409,7 +404,7 @@
                           :alignment :center-left
                           :children [{:fx/type :label
                                       :text display-label
-                                      :pref-width label-w
+                                      :pref-width label-width
                                       :style "-fx-text-fill: #B0B0B0; -fx-font-size: 11;"}
 
                                      (modulate-toggle {:text "∿"
@@ -497,8 +492,8 @@
                           :spacing 8
                           :alignment :center-left
                           :children [{:fx/type :label
-                                      :text (or (:label param-spec) (name param-key))
-                                      :pref-width (or label-width 80)
+                                      :text (param-controls/param-label param-key param-spec)
+                                      :pref-width label-width
                                       :style "-fx-text-fill: #B0B0B0; -fx-font-size: 11;"}
                                      (modulate-toggle {:text "∿"
                                                        :focus-traversable false
@@ -576,14 +571,13 @@
    - :on-text-event - Event template for text field changes
    - :on-color-event - Event template for color picker changes (optional, auto-derived if not provided)
    - :modulator-event-base - Base event template for modulator events
-   - :label-width - Optional label width
-   - :spacing - Optional spacing between controls"
-  [{:keys [params-map current-params on-change-event on-text-event on-color-event modulator-event-base label-width spacing]}]
+   Each control's label is param-controls/default-label-width wide."
+  [{:keys [params-map current-params on-change-event on-text-event on-color-event modulator-event-base]}]
   (let [color-event (or on-color-event
                         (when on-change-event
                           (assoc on-change-event :event/type :chain/update-color-param)))]
     {:fx/type :v-box
-     :spacing (or spacing 6)
+     :spacing 6
      :children (vec
                 (for [[param-key param-spec] params-map]
                   (let [change-evt (if (= :color (:type param-spec))
@@ -596,4 +590,4 @@
                      :on-change-event change-evt
                      :on-text-event on-text-event
                      :modulator-event-base modulator-event-base
-                     :label-width label-width})))}))
+                     :label-width param-controls/default-label-width})))}))
