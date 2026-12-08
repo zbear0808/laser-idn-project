@@ -17,11 +17,6 @@
    :remaining []
    :last nil})
 
-(defn reset
-  "Returns a bag with all items available again."
-  [bag]
-  (assoc bag :remaining []))
-
 (defn empty?
   [bag]
   (clojure.core/empty? (:items bag)))
@@ -76,9 +71,3 @@
         (assoc bag
                :items items
                :remaining (into (filterv now (:remaining bag)) (remove known) items))))))
-
-(defn remaining-count [bag]
-  (count (:remaining bag)))
-
-(defn items [bag]
-  (:items bag))
