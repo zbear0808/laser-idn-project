@@ -72,6 +72,8 @@
  :kind-weights {:bang 1.0 :clock 1.0 :deref 0.75 :dispatch 1.0 :fx 1.0 :hidden-state 1.0 :io 1.0
                 :listener 1.0 :mutable-def 1.0 :mutate 0.5 :random 0.25 :socket 1.0 :state 1.0 :thread 1.0}
  :bang-kind :bang
+ :slow-scale 3.0
+ :marks {:os-specific "^:os-specific"}
  :machinery {:vars {laser-show.app/start-test! :app
                     laser-show.app/start! :app
                     laser-show.app/stop! :app
@@ -122,7 +124,7 @@
  :reach-stops {:vars #{laser-show.events.handlers/handle-event}
                :namespaces #{laser-show.app laser-show.events.core laser-show.views.root}
                :var-patterns ["^laser-show\\.events\\.handlers\\.[a-z.-]+/handle$"]}
- :dont-flag {:test-meta {:timing "^:timing" :performance "^:performance" :os-specific "^:os-specific"}
+ :dont-flag {:test-meta {:timing "^:timing" :performance "^:performance"}
              :test-namespaces {laser-show.animation.safety-test "safety stage"
                                laser-show.animation.safety-as-before-test "safety stage"
                                laser-show.idn.frame-rules-test "safety stage"
