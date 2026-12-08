@@ -15,6 +15,8 @@ Branch `consolidation2/idn`, base `086de549`.
 - `e1e06ec1` chore(kondo): idn.hello's unused-binding exemption names only `discover-devices`' `timeout-ms`
 - `baac8ecc` refactor: deslop consolidation2/idn
 - `9d2027b3` docs(plans): tech-debt/07's status and as-built
+- `f20a35a2` chore(callgraph): keep JFR's five REPL tools (misc lane's request, F-6 ★)
+- `a72eff35` docs(idn): fragmentation's docstring names `test-support.engines/create-engine` (backend-safety lane's request)
 
 ## What was built
 
