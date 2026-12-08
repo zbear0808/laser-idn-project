@@ -19,7 +19,8 @@
             [laser-show.backend.streaming-engine :as se]
             [laser-show.output.addons :as addons]
             [laser-show.output.driver :as driver]
-            [laser-show.output.jar-builder :as jar])
+            [laser-show.output.jar-builder :as jar]
+            [laser-show.test-support.files :as test-files])
   (:import [java.io File]
            [java.net URL URLClassLoader]))
 
@@ -39,7 +40,7 @@
 (def ^:private !dirs (atom []))
 
 (defn- temp-dir! ^File []
-  (let [dir (jar/temp-dir! "laser-show-addons-test")]
+  (let [dir (test-files/temp-dir! "laser-show-addons-test")]
     (swap! !dirs conj dir)
     dir))
 
@@ -53,11 +54,11 @@
 
 (use-fixtures :once
   (fn [f]
-    (let [dir (jar/temp-dir! "laser-show-addons-dir")]
+    (let [dir (test-files/temp-dir! "laser-show-addons-dir")]
       (try
         (with-system-properties {"laser-show.addons-dir" (.getAbsolutePath (io/file dir "addons"))} f)
         (finally
-          (jar/delete-tree! dir))))))
+          (test-files/delete-tree! dir))))))
 
 (use-fixtures :each
   (fn [f]
@@ -65,7 +66,7 @@
       (f)
       (finally
         (unload-addons!)
-        (run! jar/delete-tree! @!dirs)
+        (run! test-files/delete-tree! @!dirs)
         (reset! !dirs [])))))
 
 (defn- load!

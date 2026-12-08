@@ -3,7 +3,8 @@
    [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing]]
    [laser-show.output.jar-builder :as jar]
-   [laser-show.state.serialization :as ser])
+   [laser-show.state.serialization :as ser]
+   [laser-show.test-support.files :as test-files])
   (:import [clojure.lang ExceptionInfo]
            [java.io ByteArrayOutputStream File]
            [java.nio ByteBuffer ByteOrder]
@@ -159,7 +160,7 @@
       (ex-data e))))
 
 (deftest strict-zip-requires-one-complete-form-test
-  (let [^File dir (jar/temp-dir! "strict-zip")
+  (let [^File dir (test-files/temp-dir! "strict-zip")
         zip! (fn [file-name entries] (str (jar/write-jar! (io/file dir file-name) entries)))
         bytes! (fn [file-name ^bytes bytes] (let [f (io/file dir file-name)] (io/copy bytes f) (str f)))]
     (try
@@ -207,4 +208,4 @@
                                           :effect-chains {}}}}
                  (read-strict path)))))
       (finally
-        (jar/delete-tree! dir)))))
+        (test-files/delete-tree! dir)))))

@@ -28,13 +28,11 @@
             [laser-show.output.discovery :as discovery]
             [laser-show.state.core :as state]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.files :as test-files]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [taoensso.timbre :as timbre])
-  (:import [java.io File]
-           [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]
-           [javafx.application Platform]))
+  (:import [javafx.application Platform]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -490,12 +488,12 @@
 
 (defn- with-temp-rig
   [f]
-  (let [dir (.toFile (Files/createTempDirectory "app-lifecycle-test" (make-array FileAttribute 0)))]
+  (let [dir (test-files/temp-dir! "app-lifecycle-test")]
     (try
       (f (str (io/file dir "rig.edn")))
       (finally
         (app/start-test!)
-        (doseq [^File file (reverse (file-seq dir))] (.delete file))))))
+        (test-files/delete-tree! dir)))))
 
 (deftest ^:os-specific retired-app-rig-results-and-exit-do-nothing-test
   (with-temp-rig

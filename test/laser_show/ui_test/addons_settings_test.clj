@@ -29,6 +29,7 @@
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.rig-store :as rig-store]
+            [laser-show.test-support.files :as test-files]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.io File]
@@ -41,12 +42,11 @@
   nil)
 
 (defn- with-temp-dir [f]
-  (let [dir (jar/temp-dir! "laser-show-addons-ui")]
-    (try
-      (binding [*dir* dir] (f))
-      (finally
-        (app/stop!)
-        (jar/delete-tree! dir)))))
+  (test-files/with-temp-dir "laser-show-addons-ui"
+    (fn [dir]
+      (try
+        (binding [*dir* dir] (f))
+        (finally (app/stop!))))))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app with-temp-dir)

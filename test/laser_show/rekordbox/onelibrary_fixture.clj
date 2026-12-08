@@ -14,11 +14,10 @@
 
    The key and cipher settings are written out here, not taken from the
    reader, so a mistake in the reader's constant fails the tests."
+  (:require [laser-show.test-support.files :as test-files])
   (:import [java.io File]
-           [java.nio.file CopyOption Files Path StandardCopyOption]
-           [java.nio.file.attribute FileAttribute]
+           [java.nio.file CopyOption Files StandardCopyOption]
            [java.sql Connection PreparedStatement]
-           [java.util Comparator]
            [org.sqlite.mc SQLiteMCSqlCipherConfig]))
 
 (set! *warn-on-reflection* true)
@@ -149,12 +148,6 @@
     (Files/copy (.toPath src) (.toPath (File. to-dir ^String n))
                 ^"[Ljava.nio.file.CopyOption;" (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))))
 
-(defn delete-tree! [^File dir]
-  (when (.exists dir)
-    (with-open [paths (Files/walk (.toPath dir) (make-array java.nio.file.FileVisitOption 0))]
-      (doseq [^Path p (-> paths (.sorted (Comparator/reverseOrder)) .iterator iterator-seq)]
-        (Files/deleteIfExists p)))))
-
 (defn build!
   "Writes <stick>/PIONEER/rekordbox/exportLibrary.db. Returns stick.
 
@@ -163,7 +156,7 @@
                writer is still open, so the rows are only in the -wal, as on
                a stick pulled out before rekordbox checkpointed"
   [^File stick & {:keys [key leave-wal?] :or {key rekordbox-key}}]
-  (let [staging (.toFile (Files/createTempDirectory "onelibrary-build" (make-array FileAttribute 0)))
+  (let [staging (test-files/temp-dir! "onelibrary-build")
         target (File. stick "PIONEER/rekordbox")
         db (File. staging "exportLibrary.db")
         names ["exportLibrary.db" "exportLibrary.db-wal" "exportLibrary.db-shm"]]
@@ -175,9 +168,9 @@
         (when leave-wal? (copy-files! staging target names)))
       (when-not leave-wal? (copy-files! staging target names))
       stick
-      (finally (delete-tree! staging)))))
+      (finally (test-files/delete-tree! staging)))))
 
 (defn temp-stick!
   "A new temp folder holding a built stick (see build!)."
   ^File [& opts]
-  (apply build! (.toFile (Files/createTempDirectory "onelibrary-stick" (make-array FileAttribute 0))) opts))
+  (apply build! (test-files/temp-dir! "onelibrary-stick") opts))
