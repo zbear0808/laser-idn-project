@@ -18,15 +18,8 @@
    Profiling (CPU/allocation flamegraphs: call clj-async-profiler directly,
    docs/PROFILING.md):
       (profiler-ui 8080) - Browse them in its web UI
-      
-   JFR Profiling (low-overhead continuous profiling):
-      (jfr-start)       - Start continuous JFR recording
-      (jfr-stop)        - Stop JFR recording
-      (jfr-dump)        - Dump recording to file
-      (jfr-spikes 5000) - Alert on frames >5ms
-      (jfr-auto-dump 10000) - Auto-dump on frames >10ms
-      (jfr-status)      - Show JFR status
-      
+   JFR: require laser-show.profiling.jfr-profiler (docs/PROFILING.md)
+
    Debug:
       (save-state-debug!) - Save app state to timestamped EDN file"
   (:require [clojure.tools.namespace.find :as ns-find]
@@ -228,88 +221,6 @@
    ((requiring-resolve 'clj-async-profiler.core/serve-ui) port)
    (println (format "🌐 Profiler UI started at http://localhost:%d" port))))
 
-(defn jfr-start
-  "Start continuous JFR recording for frame profiling.
-   
-   JFR runs with <1% overhead, suitable for continuous use.
-   Records custom frame events and correlates with GC/JIT activity.
-   
-   Options:
-   - :max-age - How long to keep events (default \"5m\")
-   - :max-size - Maximum recording size (default \"100m\")
-   - :settings - :default, :profile, or path to .jfc file
-   
-   Example:
-     (jfr-start)
-     (jfr-start {:max-age \"10m\" :settings :profile})"
-  ([]
-   (require 'laser-show.profiling.jfr-profiler)
-   ((resolve 'laser-show.profiling.jfr-profiler/start-recording!)))
-  ([opts]
-   (require 'laser-show.profiling.jfr-profiler)
-   ((resolve 'laser-show.profiling.jfr-profiler/start-recording!) opts)))
-
-(defn jfr-stop
-  "Stop JFR recording."
-  []
-  (require 'laser-show.profiling.jfr-profiler)
-  ((resolve 'laser-show.profiling.jfr-profiler/stop-recording!)))
-
-(defn jfr-dump
-  "Dump current JFR recording to file.
-   Recording continues after dump.
-   
-   Example:
-     (jfr-dump)
-     (jfr-dump \"spike-investigation.jfr\")"
-  ([]
-   (require 'laser-show.profiling.jfr-profiler)
-   ((resolve 'laser-show.profiling.jfr-profiler/dump-recording!)))
-  ([filename]
-   (require 'laser-show.profiling.jfr-profiler)
-   ((resolve 'laser-show.profiling.jfr-profiler/dump-recording!) filename)))
-
-(defn jfr-spikes
-  "Start real-time spike detection (threshold in microseconds).
-   Alerts when frame generation exceeds threshold.
-   
-   Example:
-     (jfr-spikes 5000)   ; Alert on frames >5ms
-     (jfr-spikes 16000)  ; Alert on frames >16ms (60 FPS budget)"
-  [threshold-us]
-  (require 'laser-show.profiling.jfr-profiler)
-  ((resolve 'laser-show.profiling.jfr-profiler/start-spike-detection!) threshold-us))
-
-(defn jfr-auto-dump
-  "Auto-dump recording on spikes.
-   Automatically saves JFR when frame exceeds threshold.
-   
-   Parameters:
-   - threshold-us: Microseconds threshold for auto-dump
-   - cooldown-sec: (optional) Minimum seconds between dumps (default 30)
-   
-   Example:
-     (jfr-start)            ; Must start recording first
-     (jfr-auto-dump 10000)  ; Dump on frames >10ms"
-  ([threshold-us]
-   (require 'laser-show.profiling.jfr-profiler)
-   ((resolve 'laser-show.profiling.jfr-profiler/spike-auto-dump!) threshold-us))
-  ([threshold-us cooldown-sec]
-   (require 'laser-show.profiling.jfr-profiler)
-   ((resolve 'laser-show.profiling.jfr-profiler/spike-auto-dump!) threshold-us cooldown-sec)))
-
-(defn jfr-status
-  "Print JFR profiler status."
-  []
-  (require 'laser-show.profiling.jfr-profiler)
-  ((resolve 'laser-show.profiling.jfr-profiler/print-status)))
-
-(defn jfr-recordings
-  "List all JFR recordings in the output directory."
-  []
-  (require 'laser-show.profiling.jfr-profiler)
-  ((resolve 'laser-show.profiling.jfr-profiler/print-recordings)))
-
 (defn save-state-debug!
   "Save current application state to an EDN file for debugging.
    
@@ -346,16 +257,6 @@
   (prof/profile-for 30)
   (prof/profile-for 30 {:event :alloc})
   (profiler-ui 8080)
-  
-  (jfr-start)
-  (jfr-start {:max-age "10m"})
-  (jfr-spikes 5000)
-  (jfr-auto-dump 10000)
-  (jfr-dump)
-  (jfr-dump "my-recording.jfr")
-  (jfr-stop)
-  (jfr-status)
-  (jfr-recordings)
   
   (save-state-debug!)
 
