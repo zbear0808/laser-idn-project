@@ -1,0 +1,101 @@
+(ns laser-show.test-support.desc
+  "View descriptions as data, with no JavaFX: render calls each function
+   component on a real context (fx/create-context) and puts what it returns
+   in its place, through the props that hold descriptions (:children,
+   :content, :graphic, :tooltip, :context-menu, :items and the like), so a
+   test reads a label's text, a tooltip or a control's :disable from the
+   tree, and finds a control by its :id.
+
+   A lifecycle that isn't a function (fx/ext-on-instance-lifecycle,
+   fx/ext-let-refs, an ext made with fx/make-ext-with-props …) stays in the
+   tree as it is, and none of its callbacks runs: only the descriptions it
+   wraps, its :desc and its :refs, are rendered. Nothing cljfx calls later
+   with arguments of its own is called either: a cell factory's :describe,
+   an ext-instance-factory's :create, an :on-… handler. An ext-get-env
+   stays as it is, since the environment is the mounted tree's.
+
+   Each expanded description carries the ones it was made from (without
+   their context), innermost first, as its ::from metadata, which
+   components reads."
+  (:require [cljfx.api :as fx]
+            [clojure.core.cache :as cache]
+            [laser-show.state.domains :as domains]))
+
+(def ^:private desc-props
+  [:children :content :graphic :tooltip :context-menu :items :menus :tabs :buttons
+   :top :bottom :left :right :center :header :placeholder :root :scene])
+
+(defn context
+  "A context of state, with the app's 4096-entry LRU cache."
+  [state]
+  (fx/create-context state #(cache/lru-cache-factory % :threshold 4096)))
+
+(defn initial-state
+  "The app's state before anything is opened (state.domains)."
+  []
+  (domains/build-initial-state))
+
+(declare render)
+
+(defn- render-value
+  [ctx v]
+  (cond
+    (and (map? v) (contains? v :fx/type)) (render ctx v)
+    (sequential? v) (mapv #(if (and (map? %) (contains? % :fx/type)) (render ctx %) %) v)
+    :else v))
+
+(defn- render-keys
+  [ctx desc ks]
+  (reduce (fn [d k] (if (contains? d k) (update d k #(render-value ctx %)) d)) desc ks))
+
+(defn- render-refs
+  [ctx desc]
+  (if (map? (:refs desc))
+    (update desc :refs update-vals #(render-value ctx %))
+    desc))
+
+(defn render
+  "desc, each function component in it called on ctx and replaced by what
+   it returns, all the way down (see the namespace)."
+  [ctx desc]
+  (let [t (:fx/type desc)]
+    (cond
+      (fn? t) (let [out (render ctx (t (assoc desc :fx/context ctx)))]
+                (cond-> out
+                  (map? out) (vary-meta update ::from (fnil conj []) (dissoc desc :fx/context))))
+      (keyword? t) (render-keys ctx desc desc-props)
+      (some? t) (render-refs ctx (render-keys ctx desc [:desc]))
+      :else desc)))
+
+(defn descs
+  "Every map in tree, in order."
+  [tree]
+  (filter map? (tree-seq coll? seq tree)))
+
+(defn by-id
+  "The first description in tree with :id id, or nil."
+  [tree id]
+  (some #(when (= id (:id %)) %) (descs tree)))
+
+(defn components
+  "The descriptions function components of type f got in tree (without
+   their context), in order."
+  [tree f]
+  (into [] (comp (mapcat #(::from (meta %))) (filter #(identical? f (:fx/type %)))) (descs tree)))
+
+(defn texts
+  "Every :text in tree, in order."
+  [tree]
+  (into [] (keep :text) (descs tree)))
+
+(defn tooltip
+  "The tooltip text of the description with :id id in tree."
+  [tree id]
+  (let [t (:tooltip (by-id tree id))]
+    (if (string? t) t (:text t))))
+
+(defn style-classes
+  "The style classes of the description with :id id in tree, as a set."
+  [tree id]
+  (let [c (:style-class (by-id tree id))]
+    (if (string? c) #{c} (set c))))
