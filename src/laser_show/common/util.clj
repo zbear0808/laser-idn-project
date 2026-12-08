@@ -190,9 +190,10 @@
       (if (every? true? (map identical? v v')) v v'))))
 
 (defn update-same
-  "update m k f when m has k, keeping m when f returns the identical value."
+  "update m k f when m has k, keeping m when f returns the identical value;
+   m as it is when it isn't a map or vector (file data can be anything)."
   [m k f]
-  (if (contains? m k)
+  (if (and (associative? m) (contains? m k))
     (let [old (get m k)
           new (f old)]
       (if (identical? old new) m (assoc m k new)))

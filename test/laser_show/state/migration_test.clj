@@ -426,4 +426,20 @@
     (is (= {:cells [] :mode :decay :beats 4.0} (get-in filled [:config :vibes :library :v :accent])))
     (is (identical? (get-in state [:config :vibes :library :w]) (get-in filled [:config :vibes :library :w]))
         "a vibe that misses nothing is left as it is")
-    (is (identical? filled (migration/vibe-role-defaults filled)) "safe to run twice")))
+    (is (identical? filled (migration/vibe-role-defaults filled)) "safe to run twice")
+    (testing "a setting saved as a value no edit can make is filled like a missing one"
+      (doseq [[bad want] [[{:cells [] :mode :gate :beats nil} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode :gate :beats ##NaN} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode :gate :beats "2"} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode nil :beats 3.0} {:cells [] :mode :decay :beats 3.0}]
+                          [{:cells [] :mode "gate" :beats 3.0} {:cells [] :mode :decay :beats 3.0}]]]
+        (is (= want (get-in (migration/vibe-role-defaults (assoc-in state [:config :vibes :library :v :hit] bad))
+                            [:config :vibes :library :v :hit]))
+            (pr-str bad))))
+    (testing "no vibes, or vibes that aren't a map: left as they are"
+      (doseq [s [{} {:config {}} {:config {:vibes "x"}} {:config {:vibes {:library 5}}} {:config 7}]]
+        (is (= s (migration/vibe-role-defaults s)) (pr-str s))))))
+
+(deftest keyframe-defaults-with-no-chains-test
+  (doseq [s [{} {:chains nil} {:chains "x"} {:chains {:cue-chains 5}}]]
+    (is (= s (migration/keyframe-defaults s)) (pr-str s))))

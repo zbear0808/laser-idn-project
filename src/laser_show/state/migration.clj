@@ -277,9 +277,10 @@
 (def ^:private role-settings [:mode :beats])
 
 (defn- role-filled
-  [made role]
-  (if (and (map? role) (not-every? #(contains? role %) role-settings))
-    (merge (select-keys made role-settings) role)
+  [role-key made role]
+  (if-let [bad (and (map? role)
+                    (seq (remove #(library/role-option? role-key % (get role %)) role-settings)))]
+    (merge role (select-keys made bad))
     role))
 
 (defn- vibe-filled
@@ -287,14 +288,15 @@
   (if (map? vibe)
     (let [made (library/new-vibe (:id vibe) 1 (:name vibe))]
       (-> vibe
-          (u/update-same :hit #(role-filled (:hit made) %))
-          (u/update-same :accent #(role-filled (:accent made) %))))
+          (u/update-same :hit #(role-filled :hit (:hit made) %))
+          (u/update-same :accent #(role-filled :accent (:accent made) %))))
     vibe))
 
 (defn vibe-role-defaults
   "state with each vibe's HIT and ACCENT given the :mode and :beats it is
-   missing, as library/new-vibe makes them (HIT 1 beat, ACCENT 2, both
-   decaying). The same state (identical?) when none misses one."
+   missing, or has saved as a value no edit makes (library/role-option?),
+   as library/new-vibe makes them (HIT 1 beat, ACCENT 2, both decaying).
+   The same state (identical?) when none needs one."
   [state]
   (u/update-same state :config
                  (fn [config]
