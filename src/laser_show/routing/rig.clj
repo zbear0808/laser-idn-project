@@ -450,8 +450,7 @@
   (let [inputs (rig-inputs {:rig rig :projectors projectors :zone-groups zone-groups})
         index (zipmap (e-order inputs) (range))
         w (:split-width inputs)
-        zone-map (or (zone-maps/map-by-id {:zone-maps zone-maps} map-id)
-                     (zone-maps/map-by-id {} zone-maps/default-map-id))
+        zone-map (zone-maps/map-or-default {:zone-maps zone-maps} map-id)
         refs (ref-entries inputs)]
     {:map map-id
      :lanes (map-lanes inputs zone-map)

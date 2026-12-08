@@ -491,8 +491,7 @@
 
 (defn- nowhere-rows
   [state vibe-name label cell cue]
-  (let [m (rig/rig-map state (or (zone-maps/map-by-id state (get-in state [:zone-map :active]))
-                                 (zone-maps/map-by-id state zone-maps/default-map-id)))
+  (let [m (rig/rig-map state (zone-maps/map-or-default state (get-in state [:zone-map :active])))
         zones (sort-by targets/zone-index (filter #(targets/goes-nowhere? m %) (cue-refs state cell cue)))]
     (when (seq zones)
       [{:level :warn :text (str vibe-name ": " label (cell-name cell) " draws into " (zone-words (fx-names state) zones)

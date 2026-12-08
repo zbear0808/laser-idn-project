@@ -1293,8 +1293,8 @@
    routes by: a due switch or a running Map cycle's pick comes first
    (routing.zone-maps/effective-map-id)."
   [context]
-  (or (fx/sub-ctx context zone-map (fx/sub-val context get-in [:zone-map :active]))
-      (fx/sub-ctx context zone-map zone-maps/default-map-id)))
+  (fx/sub-ctx context zone-map (:id (zone-maps/map-or-default {:zone-maps (fx/sub-val context :zone-maps)}
+                                                              (fx/sub-val context get-in [:zone-map :active])))))
 
 (defn column-target
   "Column col's default target, or nil."
