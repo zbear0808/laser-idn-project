@@ -1,0 +1,24 @@
+{:callgraph "callgraph.edn"
+ :fn-definers #{clojure.core/defn clojure.core/defn-}
+ :mutable {:vars #{clojure.core/atom} :classes #{}}
+ :impure {:vars {clojure.core/swap! :mutate
+                 clojure.core/deref {1 :deref 3 :thread}
+                 clojure.core/random-uuid :random}
+          :namespaces {}
+          :classes {"java.lang.System" {"currentTimeMillis" :clock "nanoTime" :clock}}
+          :methods {"^setOn[A-Z]" :listener}}
+ :local-mutation #{:mutate :deref}
+ :kind-weights {:bang 1.0 :clock 1.0 :deref 0.75 :hidden-state 1.0 :listener 1.0 :mutable-def 1.0
+                :mutate 0.5 :random 0.25}
+ :bang-kind :bang
+ :machinery {:vars {clojure.core/with-redefs :redefs}
+             :namespaces {}
+             :classes {"java.lang.Thread" {"sleep" :sleep "*" :thread}}
+             :methods {}}
+ :observers #{}
+ :reach-stops {:vars #{fx.core/hub} :namespaces #{}}
+ :dont-flag {:test-meta {:timing "^:timing"}
+             :test-namespaces {}
+             :test-uses {}
+             :src-files {"src/fx/safe.clj" "safety stage"}
+             :src-vars {}}}
