@@ -86,7 +86,7 @@
        n
        (min n (long (get (:max-samples session) (boolean include-config?)))))
      (:scan-rate session)
-     (:fps session))))
+     (:frame-interval-us session))))
 
 (defn- create-idn-stream-packets
   [session frame include-config? timestamp-us duration-us]
