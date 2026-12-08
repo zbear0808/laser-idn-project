@@ -332,6 +332,20 @@
       (is (nil? (:multi-engine/refresh (events/handle-event-pipeline {:event/type :file/new-project
                                                                        :force? true :state current})))))))
 
+(deftest new-project-with-an-unreadable-default-show-starts-empty-test
+  (let [current (with-runtime document-state)
+        {:keys [state dispatch]} (menu/new-project current nil)]
+    (is (= {:text persistent/default-show-unreadable-text :level :error}
+           (select-keys (get-in state [:ui :notice]) [:text :level]))
+        "it says so")
+    (is (= (get-in (domains/build-initial-state) [:chains :cue-chains]) (get-in state [:chains :cue-chains]))
+        "an empty show")
+    (is (identical? (:projectors current) (:projectors state)) "on the same rig")
+    (is (false? (get-in state [:project :dirty?])))
+    (is (= {:event/type :djlink/sync} dispatch)))
+  (testing "the default show read: no notice"
+    (is (nil? (get-in (menu/new-project document-state @persistent/default-show) [:state :ui :notice])))))
+
 (deftest new-and-open-take-the-notice-away-test
   (let [noticed (assoc-in document-state [:ui :notice]
                           {:id (random-uuid) :text "Could not save friday.zip" :level :error})]

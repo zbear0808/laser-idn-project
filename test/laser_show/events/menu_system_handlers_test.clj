@@ -5,8 +5,10 @@
    [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing use-fixtures]]
    [laser-show.app :as app]
+   [laser-show.dev-config :as dev-config]
    [laser-show.events.core :as events]
    [laser-show.events.handlers.menu :as menu]
+   [laser-show.routing.zone-effects :as ze]
    [laser-show.state.core :as state]
    [laser-show.state.domains :as domains]
    [laser-show.state.history :as history]
@@ -402,6 +404,30 @@
     (is (zero? @exits))
     (events/event-handler {:event/type :file/confirm-discard})
     (is (= 1 @exits) "Quit anyway quits, once")))
+
+(deftest debug-toggles-flip-their-switch-and-say-so-in-state-test
+  (testing "IDN stream logging: the dev-config switch and [:debug :idn-stream-logging?]"
+    (let [was (dev-config/idn-stream-logging?)]
+      (try
+        (dev-config/set-idn-stream-logging! false)
+        (let [on (:state (menu/handle {:event/type :help/toggle-idn-stream-logging :state (state/get-raw-state)}))]
+          (is (true? (dev-config/idn-stream-logging?)))
+          (is (true? (get-in on [:debug :idn-stream-logging?])))
+          (let [off (:state (menu/handle {:event/type :help/toggle-idn-stream-logging :state on}))]
+            (is (false? (dev-config/idn-stream-logging?)))
+            (is (false? (get-in off [:debug :idn-stream-logging?])))))
+        (finally (dev-config/set-idn-stream-logging! was)))))
+  (testing "zone routing debug: from state's flag, the routing's switch follows"
+    (let [was (ze/routing-debug?)]
+      (try
+        (let [on (:state (menu/handle {:event/type :help/toggle-zone-routing-debug
+                                       :state (assoc-in (state/get-raw-state) [:debug :zone-routing-debug?] false)}))]
+          (is (true? (get-in on [:debug :zone-routing-debug?])))
+          (is (true? (ze/routing-debug?)))
+          (let [off (:state (menu/handle {:event/type :help/toggle-zone-routing-debug :state on}))]
+            (is (false? (get-in off [:debug :zone-routing-debug?])))
+            (is (false? (ze/routing-debug?)))))
+        (finally (if was (ze/enable-routing-debug!) (ze/disable-routing-debug!)))))))
 
 (deftest documentation-handler-test
   (let [result (menu/handle {:event/type :help/documentation :state (state/get-raw-state)})]
