@@ -42,6 +42,8 @@
                             (some? params) (assoc :params params)))}
       (some? button-id)
       (assoc :id button-id)
+      (:disabled? item)
+      (assoc :disable true)
       (and drag-kind (nil? own-event))
       (assoc :on-drag-detected (fn [^MouseEvent e]
                                  (dd/start-drag! (.getSource e) :bank-item
@@ -75,6 +77,7 @@
      clip: the preset bank's ILDA tab)
    - :event - the event a click dispatches instead (no template, no drag)
    - :button-id - the button's node id
+   - :disabled? - the button can't be clicked
    - :key - told apart from items with the same :id
    - :item-event-template - Event map base, will have :item-id merged
    - :drag-kind - :preset or :effect: buttons can also be dragged (see item-button)

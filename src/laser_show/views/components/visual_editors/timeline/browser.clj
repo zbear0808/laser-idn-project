@@ -39,6 +39,7 @@
        :drag-kind :preset
        :active-tab preset-tab
        :on-tab-change {:event/type :timeline/set-add-panel-tab :panel :preset}
+       :import-disabled? (nil? insert-track-id)
        :item-event-template {:event/type :timeline/add-preset-to-track
                              :show-id show-id
                              :track-id insert-track-id}}

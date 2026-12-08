@@ -16,6 +16,7 @@
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.commit-field :as commit-field]
+            [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.show-sync :as show-sync]
             [laser-show.views.components.target-control :as target-control]))
 
@@ -94,58 +95,71 @@
       (some->> (takes/take-name ts k) (str "On "))
       (some->> (get-in clip [:take/source :take-id]) (takes/take-name ts) (str "From ")))))
 
+(defn- clip-params-section
+  [show-id clip]
+  (when-let [preset-def (when (= :preset (:type clip)) (presets/presets-by-id (:preset-id clip)))]
+    (let [edit {:event/type :timeline/update-clip-param :show-id show-id :clip-id (:id clip)}]
+      [(title "PARAMS")
+       {:fx/type param-controls/param-controls-list
+        :params-map (param-controls/params-vector->map (:parameters preset-def))
+        :current-params (:params clip)
+        :on-change-event edit
+        :on-text-event edit}])))
+
 (defn- clip-section
   [{:keys [show-id tracks explain]} clip]
   (let [track (model/find-track tracks (:track-id clip))
         leaves (leaf-tracks tracks)
         take-label (take-text track clip)]
-    [(title (if (= :fx (:type clip)) "FX" "CLIP"))
-     {:fx/type :label
-      :text (clip-name clip)
-      :style-class "tl-inspector-name"}
-     (if take-label
-       {:fx/type :label :id "timeline-clip-take" :text take-label :style-class "tl-field-value"}
-       {:fx/type :region :managed false})
-     {:fx/type :grid-pane
-      :hgap 8 :vgap 6
-      :children [(assoc (field-label "Start") :grid-pane/row 0 :grid-pane/column 0)
-                 (assoc (beats-field {:id "timeline-clip-start"
-                                      :value (model/clip-start clip)
-                                      :floor 0.0
-                                      :event-for (fn [v]
-                                                   (op-event show-id {:op :move-clips :clip-ids #{(:id clip)}
-                                                                      :anchor-id (:id clip) :start v
-                                                                      :snap? false}))})
-                        :grid-pane/row 0 :grid-pane/column 1)
-                 (assoc (field-label "Length") :grid-pane/row 1 :grid-pane/column 0)
-                 (assoc (beats-field {:id "timeline-clip-length"
-                                      :value (model/clip-length clip)
-                                      :floor model/min-clip-length
-                                      :event-for (fn [v]
-                                                   (op-event show-id {:op :trim-end :clip-id (:id clip)
-                                                                      :length v
-                                                                      :snap? false}))})
-                        :grid-pane/row 1 :grid-pane/column 1)]}
-     (field-label "Track")
-     {:fx/type :combo-box
-      :items leaves
-      :value (or (u/seek #(= (:id %) (:id track)) leaves) track)
-      :max-width Double/MAX_VALUE
-      :button-cell (fn [t] {:text (:name t "Track")})
-      :cell-factory {:fx/cell-type :list-cell :describe (fn [t] {:text (:name t "Track")})}
-      :on-value-changed (fn [t]
-                          (when (and t (not= (:id t) (:track-id clip)))
-                            (apply-op! show-id {:op :set-clip-track :clip-id (:id clip) :track-id (:id t)})))}
-     (if (= :fx (:type clip))
-       {:fx/type :region :managed false}
-       {:fx/type target-control/target-field
-      :id "target-chip-clip"
-      :from-id "target-from-clip"
-      :scope :clip
-      :own (:target clip)
-      :inherited (get-in explain [:item-inherits (:id clip)])
-      :on-set {:event/type :timeline/set-clip-target :show-id show-id :item-id (:id clip)}
-      :tooltip "Where this clip goes"})]))
+    (into
+      [(title (if (= :fx (:type clip)) "FX" "CLIP"))
+       {:fx/type :label
+        :text (clip-name clip)
+        :style-class "tl-inspector-name"}
+       (if take-label
+         {:fx/type :label :id "timeline-clip-take" :text take-label :style-class "tl-field-value"}
+         {:fx/type :region :managed false})
+       {:fx/type :grid-pane
+        :hgap 8 :vgap 6
+        :children [(assoc (field-label "Start") :grid-pane/row 0 :grid-pane/column 0)
+                   (assoc (beats-field {:id "timeline-clip-start"
+                                        :value (model/clip-start clip)
+                                        :floor 0.0
+                                        :event-for (fn [v]
+                                                     (op-event show-id {:op :move-clips :clip-ids #{(:id clip)}
+                                                                        :anchor-id (:id clip) :start v
+                                                                        :snap? false}))})
+                          :grid-pane/row 0 :grid-pane/column 1)
+                   (assoc (field-label "Length") :grid-pane/row 1 :grid-pane/column 0)
+                   (assoc (beats-field {:id "timeline-clip-length"
+                                        :value (model/clip-length clip)
+                                        :floor model/min-clip-length
+                                        :event-for (fn [v]
+                                                     (op-event show-id {:op :trim-end :clip-id (:id clip)
+                                                                        :length v
+                                                                        :snap? false}))})
+                          :grid-pane/row 1 :grid-pane/column 1)]}
+       (field-label "Track")
+       {:fx/type :combo-box
+        :items leaves
+        :value (or (u/seek #(= (:id %) (:id track)) leaves) track)
+        :max-width Double/MAX_VALUE
+        :button-cell (fn [t] {:text (:name t "Track")})
+        :cell-factory {:fx/cell-type :list-cell :describe (fn [t] {:text (:name t "Track")})}
+        :on-value-changed (fn [t]
+                            (when (and t (not= (:id t) (:track-id clip)))
+                              (apply-op! show-id {:op :set-clip-track :clip-id (:id clip) :track-id (:id t)})))}
+       (if (= :fx (:type clip))
+         {:fx/type :region :managed false}
+         {:fx/type target-control/target-field
+        :id "target-chip-clip"
+        :from-id "target-from-clip"
+        :scope :clip
+        :own (:target clip)
+        :inherited (get-in explain [:item-inherits (:id clip)])
+        :on-set {:event/type :timeline/set-clip-target :show-id show-id :item-id (:id clip)}
+        :tooltip "Where this clip goes"})]
+      (clip-params-section show-id clip))))
 
 (defn- timing-grid
   [show-id item length-label]
