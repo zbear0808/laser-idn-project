@@ -32,9 +32,8 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.events.show-lock :as show-lock]
-            [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.playback :as playback]
             [laser-show.triggers.shuffle-bag :as bag]
@@ -76,10 +75,7 @@
             :bed [0 1] :fx [[2 3] [0 3]]}})
 
 (defn- world-state []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
-      (assoc-in [:timing :bpm] 120.0)
+  (-> (vibe-starter/state)
       (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-0000000f022d")
       (update-in [:chains :cue-chains] update-vals #(assoc % :target :center))
       (update-in [:chains :cue-chains] merge extra-cues)

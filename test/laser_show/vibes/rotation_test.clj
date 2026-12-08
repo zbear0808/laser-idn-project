@@ -3,8 +3,7 @@
    (plans/2026-11-18-vibe-mode/06@f4139d43 §7): settings 45 s and 2 beats, 120 BPM (a
    beat is 500 ms), three vibes, auto on; vibe-1 entered at 0."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.state.domains :as domains]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.vibes.rotation :as rotation])
   (:import [com.sun.management ThreadMXBean]
            [java.lang.management ManagementFactory]))
@@ -12,10 +11,7 @@
 (defn- world
   ([] (world {}))
   ([rt]
-   (let [s (-> (domains/build-initial-state)
-               (starter/apply-starter-cue-chains)
-               (starter/apply-starter-vibes)
-               (assoc-in [:timing :bpm] 120.0))]
+   (let [s (vibe-starter/state)]
      (-> s
          (assoc-in [:config :vibes :library :vibe-3]
                    (assoc (get-in s [:config :vibes :library :vibe-2]) :id :vibe-3 :name "Build"))

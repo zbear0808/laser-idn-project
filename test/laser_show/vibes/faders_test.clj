@@ -4,15 +4,12 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.modulator-registry :as reg]
-            [laser-show.state.domains :as domains]
             [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.vibes.faders :as faders]))
 
 (defn- starter []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
-      (starter/apply-starter-effects)))
+  (starter/apply-starter-effects (vibe-starter/state)))
 
 (defn- fader [slot lo hi default]
   {:type :macro :active? true :slot slot :min lo :max hi :default default})
