@@ -13,7 +13,6 @@
    (reactivity plan 16): a press, each other cell the drag reaches, and its
    end, nothing for motion inside a cell."
   (:require [cljfx.api :as fx]
-            [clojure.string :as str]
             [laser-show.events.core :as events]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -403,7 +402,7 @@
                      :text (str length)
                      :pref-width 48
                      :on-commit (fn [typed]
-                                  (when-let [n (parse-long (str/trim (str typed)))]
+                                  (when-let [n (commit-field/parse-whole typed)]
                                     (ev :step-grid/set-length :n n)))}]}
         {:fx/type :h-box
          :spacing 16
