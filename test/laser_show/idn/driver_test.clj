@@ -23,7 +23,8 @@
         {:keys [open send-frame! close!]} idn-driver/driver]
     (try
       (with-redefs [timing/nanotime (fn ^long [] (long @clock))]
-        (let [session (open {:host "127.0.0.1" :port (:port fake) :output-config output-config/standard-config}
+        (let [session (open {:host "127.0.0.1" :port (:port fake) :channel-id 0 :service-id 0
+                             :output-config output-config/standard-config :target-mtu 1400 :fragmentation-enabled? false}
                             (merge {:id :driver-test :scan-rate 25000 :fps 60} ctx))]
           (try
             (doseq [t times-ms]

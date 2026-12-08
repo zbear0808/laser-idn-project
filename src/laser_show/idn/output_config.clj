@@ -59,7 +59,7 @@
    Each component can be 1 or 2 bytes depending on bit depth.
    Padded to even byte count so each sample byte maps to a descriptor tag
    and the tag array maintains 32-bit alignment per IDN spec Section 3.4.2."
-  [{:keys [color-bit-depth xy-bit-depth] :as config}]
+  [config]
   (let [raw (+ (* 2 (bytes-per-xy config))
                (* 3 (bytes-per-color config)))]
     (if (odd? raw) (inc raw) raw)))

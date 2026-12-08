@@ -5,7 +5,7 @@
    frame provider. The frame provider composes, from the tick's snapshot,
    what that projector draws.
    
-   ZONE-BASED ARCHITECTURE (v3):
+   How a frame is made:
    - One streaming engine per enabled projector
    - The show clock renders every playing cue once per tick and works out the
      tick's routing (services/show_clock.clj), and publishes both
@@ -47,6 +47,7 @@
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
             [laser-show.services.frame-service :as frame-service]
+            [laser-show.animation.frames :as frames]
             [laser-show.output.driver :as driver]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]))
@@ -93,17 +94,16 @@
 
 (defn- apply-projector-effects
   [frame projector-id items timing-ctx]
-  (let [projector-effects (or items [])]
-    (if (seq projector-effects)
-      (try
-        (let [out (effects/apply-effect-chain frame {:effects projector-effects} timing-ctx)]
-          (output-errors/ok! [:projector-effects projector-id])
-          (report-skips! projector-id projector-effects)
-          out)
-        (catch Throwable e
-          (output-errors/report! [:projector-effects projector-id] e)
-          frame))
-      frame)))
+  (if (seq items)
+    (try
+      (let [out (effects/apply-effect-chain frame {:effects items} timing-ctx)]
+        (output-errors/ok! [:projector-effects projector-id])
+        (report-skips! projector-id items)
+        out)
+      (catch Throwable e
+        (output-errors/report! [:projector-effects projector-id] e)
+        frame))
+    frame))
 
 (defn- chain-of
   [inputs projector-id]
@@ -145,7 +145,7 @@
   (let [brightness (:brightness inputs)]
     (guard-safety inputs projector-id snapshot
                   (fn [zone]
-                    (frame-service/concatenate-frames
+                    (frames/concatenate-frames
                      [(apply-projector-effects (test-pattern/content-layer brightness) projector-id
                                                (chain-of inputs projector-id) (:projector-ctx snapshot))
                       (test-pattern/safety-layer zone brightness)])))))
@@ -234,9 +234,7 @@
   (let [[driver-id config] (driver/projector-config projector)
         host (:host config)]
     (when (or (not= :idn driver-id) (rig/idn-host? host))
-      (let [output-driver (or (driver/lookup driver-id)
-                              (throw (ex-info (str "Output driver " driver-id " is not installed")
-                                              {:driver driver-id})))
+      (let [output-driver (driver/lookup driver-id)
             frame-provider (create-projector-frame-provider projector-id)]
         (log/info (format "Creating engine for %s -> %s %s"
                           projector-id driver-id (pr-str (dissoc config :output-config))))

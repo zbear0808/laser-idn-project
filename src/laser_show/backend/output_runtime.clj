@@ -50,8 +50,8 @@
   "What an engine is built from. A change restarts the projector's engine;
    names, groups, the rig's order, fit and safety settings restart nothing:
    the routing, safety and calibration come with each tick. An IDN
-   projector has no :driver or :driver-config, so its fingerprint is the same
-   as before there were drivers (plans/2026-11-19-output-drivers/01@639000ae §5.5)."
+   projector has no :driver or :driver-config
+   (plans/2026-11-19-output-drivers/01@639000ae §5.5)."
   [projector]
   (select-keys projector [:driver :driver-config :host :port :service-id :output-config :scan-rate]))
 
@@ -63,11 +63,10 @@
   [projectors]
   (into {}
         (keep (fn [[id p]]
-                (let [host (:host p)]
-                  (when (and (:enabled? p true)
-                             (or (not= :idn (driver/projector-driver-id p))
-                                 (rig/idn-host? host)))
-                    [id (fingerprint p)]))))
+                (when (and (rig/enabled? p)
+                           (or (not= :idn (driver/projector-driver-id p))
+                               (rig/idn-host? (:host p))))
+                  [id (fingerprint p)])))
         projectors))
 
 (defonce ^:private !registry (atom {}))
@@ -140,9 +139,7 @@
 (defn- create-engine
   [id projector]
   (try
-    (or (me/create-engine-for-projector id projector)
-        (do (swap! !intent assoc-in [:failed id] "No host")
-            nil))
+    (me/create-engine-for-projector id projector)
     (catch Throwable t
       (if (contains? (ex-data t) :driver)
         (log/warn "Output: can't start" id "-" (ex-message t))
