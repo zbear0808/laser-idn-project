@@ -141,17 +141,6 @@
   [hardware]
   (not (contains? hardware :rig)))
 
-(defn zones-z2
-  "Z2's rows (04 §4), when hardware (the loaded hardware.edn) has no :rig:
-   show-rows, then rig-rows over state's projectors and virtual projectors.
-   state comes back identical when the file has a :rig. From ZR on a show's
-   load runs only the show half (zones-z2-show): the rig isn't the show's."
-  [state hardware]
-  (if (contains? hardware :rig)
-    state
-    (merge (show-rows state hardware)
-           (rig-rows (select-keys state [:projectors :virtual-projectors])))))
-
 (defn zones-z2-show
   "Z2's show rows on a show just opened (zones plan ZR), when its hardware
    is from before Z2: the built-in groups judged by the show's own hardware
