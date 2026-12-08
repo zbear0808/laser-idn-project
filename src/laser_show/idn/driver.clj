@@ -81,13 +81,12 @@
 (defn- wire-duration-us
   ^long [session frame include-config?]
   (let [n (count frame)]
-    (if (zero? n)
-      (long (:frame-interval-us session))
-      (stream/scan-duration-us
-       (if (:fragmentation-enabled? session)
-         n
-         (min n (long (get (:max-samples session) (boolean include-config?)))))
-       (:scan-rate session)))))
+    (stream/frame-scan-duration-us
+     (if (:fragmentation-enabled? session)
+       n
+       (min n (long (get (:max-samples session) (boolean include-config?)))))
+     (:scan-rate session)
+     (:fps session))))
 
 (defn- create-idn-stream-packets
   [session frame include-config? timestamp-us duration-us]
