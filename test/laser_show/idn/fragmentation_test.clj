@@ -1,9 +1,11 @@
 (ns laser-show.idn.fragmentation-test
   "Tests for IDN-Stream frame fragmentation support."
   (:require [clojure.test :refer [deftest testing is]]
+            [idn-mock.wire :as wire]
             [laser-show.idn.fragmentation :as fragmentation]
             [laser-show.idn.output-config :as output-config]
-            [laser-show.idn.stream :as stream]))
+            [laser-show.idn.stream :as stream]
+            [laser-show.test-support.idn-datagrams :as idn-datagrams]))
 
 (def standard-config output-config/standard-config)
 (def default-config output-config/default-config)
@@ -229,26 +231,24 @@
                      buf frame channel-id timestamp-us duration-us
                      :output-config standard-config
                      :include-config? true)
-            first-packet (first packets)
-            info (stream/parse-channel-message-header first-packet)]
-        (is (= stream/CHUNK_TYPE_FRAME_SAMPLES_FIRST (:chunk-type info)))))
+            [first-msg] (wire/decode-all (idn-datagrams/datagrams packets))]
+        (is (= stream/CHUNK_TYPE_FRAME_SAMPLES_FIRST (:chunk-type first-msg)))))
     
     (testing "Sequel packets have correct chunk type (0xC0)"
       (let [frame (make-test-frame 500)
             packets (fragmentation/frame->fragmented-packets 
                      buf frame channel-id timestamp-us duration-us
                      :output-config standard-config)
-            sequel-packets (rest packets)]
-        (doseq [pkt sequel-packets]
-          (let [info (stream/parse-channel-message-header pkt)]
-            (is (= stream/CHUNK_TYPE_FRAME_SAMPLES_SEQUEL (:chunk-type info)))))))
+            sequels (rest (wire/decode-all (idn-datagrams/datagrams packets)))]
+        (is (seq sequels))
+        (is (every? #(= stream/CHUNK_TYPE_FRAME_SAMPLES_SEQUEL (:chunk-type %)) sequels))))
     
     (testing "Only the last sequel packet has CCLF set, which on a sequel marks the last fragment"
       (let [frame (make-test-frame 500)
             packets (fragmentation/frame->fragmented-packets 
                      buf frame channel-id timestamp-us duration-us
                      :output-config standard-config)
-            infos (map stream/parse-channel-message-header (rest packets))]
+            infos (rest (wire/decode-all (idn-datagrams/datagrams packets)))]
         (is (< 2 (count packets)))
         (is (= (concat (repeat (- (count packets) 2) false) [true]) (map :last-fragment? infos)))
         (is (not-any? :has-config? infos) "a sequel carries no configuration")))))
@@ -282,10 +282,8 @@
                      buf frame channel-id timestamp-us duration-us
                      :output-config standard-config
                      :include-config? true)]
-        (doseq [pkt packets]
-          (let [result (stream/validate-packet pkt)]
-            (is (:valid? result) 
-                (str "Packet validation failed: " (:error result)))))))
+        (is (= [] (wire/check (idn-datagrams/datagrams packets) :skip [:frame]))
+            "the fragments keep every rule but :frame: the test frame's first point is lit")))
     
     (testing "Packet sizes are within MTU"
       (let [frame (make-test-frame 1000)
@@ -319,8 +317,8 @@
                    :target-mtu 100000)]
       (is (> (count packets) 1))
       (doseq [pkt packets]
-        (is (<= (alength pkt) stream/MAX_MESSAGE_SIZE))
-        (is (:valid? (stream/validate-packet pkt))))
+        (is (<= (alength pkt) stream/MAX_MESSAGE_SIZE)))
+      (is (= [] (wire/check (idn-datagrams/datagrams packets) :skip [:frame])))
       (is (some #(> (alength %) 32767) packets)
           "Fragments over 32 KB should encode without throwing")))
   
