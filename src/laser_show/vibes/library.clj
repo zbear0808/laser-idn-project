@@ -367,16 +367,22 @@
               :beats #(and (number? %) (<= 0.25 % 64))}]
     {:hit pool :accent pool :flash {:solo? boolean?} nil {:allow-audience? boolean?}}))
 
+(defn role-option?
+  "Is v a value option k of role (nil: the vibe's own) takes, as
+   set-role-option checks it?"
+  [role k v]
+  (let [valid? (get-in options [role k])]
+    (boolean (and valid? (valid? v)))))
+
 (defn set-role-option
   "vibes with option k of role (nil: the vibe's own) of the vibe with id set
    to v, if it is a value that option takes: HIT's and ACCENT's :mode
    (:decay :gate :sustain), :select (:shuffle :sequence) and :beats (0.25
    to 64), FLASH's :solo?, and the vibe's :allow-audience?."
   [vibes id role k v]
-  (let [valid? (get-in options [role k])]
-    (if (and valid? (valid? v))
-      (edit-vibe vibes id assoc-in (if role [role k] [k]) (if (= :beats k) (double v) v))
-      vibes)))
+  (if (role-option? role k v)
+    (edit-vibe vibes id assoc-in (if role [role k] [k]) (if (= :beats k) (double v) v))
+    vibes))
 
 (defn make-from-rows
   "vibes with a vibe per row of the cue grid that has cues, \"Row A\" …,

@@ -81,7 +81,10 @@
       (is (= {:x {:a 1} :y 0} (u/update-vals-same m #(if (= 2 (:a %)) 0 %)))))
     (testing "update-vals-same leaves anything but a map as it is"
       (is (nil? (u/update-vals-same nil (constantly 1))))
-      (is (= [1 2] (u/update-vals-same [1 2] (constantly 0)))))))
+      (is (= [1 2] (u/update-vals-same [1 2] (constantly 0)))))
+    (testing "update-same leaves what isn't a map or vector as it is (file data can be anything)"
+      (doseq [bad ["text" 5 :k #{:x}]]
+        (is (= bad (u/update-same bad :x (constantly 1))))))))
 
 (deftest ->map-test
   (let [a 1 b 2]
