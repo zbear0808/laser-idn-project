@@ -100,6 +100,11 @@
   (let [[header first-row] (str/split-lines (tp/report fixture-root "leads" fixture-opts))]
     (is (= (.indexOf ^String header "file:line") (.indexOf ^String first-row "src/fx/core.clj:8")))))
 
+(deftest check-names-what-the-config-has-and-the-tree-lacks
+  (is (= ["fx.core/gone" "fx.gone" "src/fx/gone.clj"] (tp/stale-config @fixture)))
+  (is (= "fx.core/gone is in the config but not the tree\nfx.gone is in the config but not the tree\nsrc/fx/gone.clj is in the config but not the tree\n"
+         (tp/report fixture-root "check" fixture-opts))))
+
 (defn run
   "Runs these tests, and exits 0 when they pass."
   [_]
