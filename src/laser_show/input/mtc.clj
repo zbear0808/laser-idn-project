@@ -203,6 +203,6 @@
   (position @!state (System/nanoTime) nil))
 
 (defn reset-decoder!
-  "Forget everything received (tests, or a fresh start)."
+  "Forget everything received (tests)."
   []
   (reset! !state initial-decoder))
