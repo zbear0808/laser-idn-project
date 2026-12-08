@@ -77,13 +77,14 @@
   "The whole range and nothing blocked: apply-safety changes nothing."
   [s]
   (let [{:keys [limit blocked]} (normalize s)]
-    (and (= [-1.0 -1.0 1.0 1.0] limit) (empty? blocked))))
+    (and (= (:limit default-safety) limit) (empty? blocked))))
 
 (def ^:private ^:const a-at 6)
 
 (defn- zone-doubles
-  ^doubles [limit blocked]
-  (let [bs (vec blocked)
+  ^doubles [{:keys [limit blocked]}]
+  (let [limit (or limit (:limit default-safety))
+        bs (vec blocked)
         z (double-array (* 4 (inc (count bs))))
         put! (fn [^long at r]
                (aset z at (double (nth r 0 nil)))
@@ -113,9 +114,9 @@
 
 (defn inside?
   "Is (x, y) allowed: inside the limit (edges count) and in no blocked area
-   (edges count as blocked)?"
-  [{:keys [limit blocked]} x y]
-  (z-inside? (zone-doubles (or limit (:limit default-safety)) blocked) (double x) (double y)))
+   (edges count as blocked)? A zone with no limit has the whole range."
+  [s x y]
+  (z-inside? (zone-doubles s) (double x) (double y)))
 
 (defn- clip!
   ^long [^doubles z ^long r ^doubles w]
@@ -195,9 +196,10 @@
    out. Sorted, not overlapping. Allowed parts shorter than 1e-6 are dropped,
    and a blocked part shorter than 1e-9 (a touch at a corner) is ignored. A
    zero-length move (a dwell) is [[0 1]] where it is allowed, else []. The
-   zone's rectangles must be a list of four numbers each, or it throws."
-  [{:keys [limit blocked]} p q]
-  (let [z (zone-doubles (or limit (:limit default-safety)) blocked)
+   zone's rectangles must be a list of four numbers each, or it throws. A
+   zone with no limit has the whole range."
+  [s p q]
+  (let [z (zone-doubles s)
         w (scratch z)
         n (parts! z w p q)]
     (loop [i 0 out (transient [])]
@@ -329,10 +331,10 @@
    zone, or a frame that is already wholly inside a zone with no blocked
    areas, comes back as it is (identical?)."
   [s frame]
-  (let [{:keys [limit blocked]} (normalize s)]
+  (let [{:keys [limit blocked] :as zone} (normalize s)]
     (if (and (= [-1.0 -1.0 1.0 1.0] limit) (empty? blocked))
       frame
-      (let [z (zone-doubles limit blocked)]
+      (let [z (zone-doubles zone)]
         (cond
           (and (empty? blocked) (wholly-inside? z frame)) frame
           (empty? blocked) (clip-frame z (scratch z) frame)
