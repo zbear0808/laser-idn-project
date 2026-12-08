@@ -1,6 +1,6 @@
 # Repo deslop: the deslop skill's pass over the whole tree
 
-**Status:** In progress (decisions answered 2026-12-07, all ★; phase 1 started)   **Last verified against:** c3a1394f (origin/master 39169412)
+**Status:** In progress (all phases built and merged into `repo-deslop/integration`; the gate is running)   **Last verified against:** c3a1394f (origin/master 39169412)
 **Depends on:** none (alias-drift/sweep, D1, landed on master at `70bfeb4e`)   **Supersedes:** survey-followups Q2 (if D1 ★)   **Related findings:** this folder's 01–06 (the survey); tech-debt/01 D3, 02 P1, 03 P3, 05 P1, 06 P3, 07, 09 (items they own stay there, § 9)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/` or `.clj-kondo/`.
@@ -17,7 +17,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `plans/` or `.
 - **alias-drift landed** on master at `70bfeb4e` (82 rows; CI green on the branch, run 47989883174). Its plan is deleted.
 - **Phases 2 and 3 started alongside phase 1** (the owner, 2026-12-07). `repo-deslop/integration` is phase 1 up to `3519e9bf`, merged with master after the alias sweep and the flaky-test tag (`ba5cd4a0`), with the alias script rerun. The seven lanes (six areas, plus safety) fork from it. Phase 1's last three homes (service-id, `u/error-text`, `takes/clip-offset`) merge in later. The lanes leave those sites alone.
 - **Phase 1 done** (§ 12), merged into `repo-deslop/integration` at `c232379a`. Its service-id row wasn't built: a nil `:service-id` marks a hand-added projector for the scan (`routing/rig.clj:793`), so storing 0 would change which projector a scan adopts. Instead, the integrator decided that the five `(or service-id 0)` readers call `rig/output-number` (`routing/rig.clj:146`), with nothing stored differently. That goes to lanes output and events in round 2, with the leftovers § 12 lists.
-- **Next is** the lanes' reports, merged into `repo-deslop/integration` one by one (§ 10), then round 2: each lane gets integration merged in and deletes the copies phase 1's last homes (`u/error-text`, `takes/clip-offset`) and § 12's leftovers replace.
+- **All lanes are merged** into `repo-deslop/integration` (round 2 included), and the integrator's review and fixes are in (§ 13). **Next is** the gate: CI on the branch, the local sweeps, then the land.
 
 ## 1. Current behaviour (file:line)
 
@@ -298,3 +298,38 @@ Branch `repo-deslop/homes`, from `8fdff5ae`. One commit per item, in the plan's 
 **Tests run (focused, all green at the end):** the unit namespaces named in each commit body. Also, after the A1 miss, a sweep of the namespaces that read the changed keys: multi-engine, output-lifecycle, output-runtime-walk (default seed), chain-params, output-sync, shows handlers, encode-as-before, wire-property, cdj-follow, history, rig-file, transport-walk, child-context-retention, published-effects, pulses, triggers, vibes handlers, trigger-walk, zone-patterns, frame-service, show-clock, recording, recording-spans, recording-count-in, recording-walk, history-walk and vibes.refs. Headless UI: modulator-editor, color-picker, preview, projector-drivers, projectors-layout, timeline-editor, cue-chain-list, calibration-editor, shows-cdj-views, shows-tab, perform, streaming-status, app-lifecycle, setup-dialogs, rig-report, step-grid, zone-patterns, timeline-record and zone-groups-tab. kondo (`src test`, warning level): 0 errors, 0 warnings. `clj -M:mac-arm:reflection`: passed, baseline unchanged. Not run (the integrator's): the full unit and UI suites, the 200-seed sweeps, `^:timing` tests.
 
 **Left:** the service-id question; merging master after `alias-drift/sweep` lands, then rerunning `scripts/alias_sweep.clj` (the integrator's, § Start here).
+
+## 13. As built: integration
+
+`repo-deslop/integration` merges phase 1 (`c232379a`), the seven lanes and their round 2 (`as-built-<lane>.md`). The integrator's own commits come after the last lane merge. Seven read-only reviews ran: `01-output-safety` … `06-anim-routing` by area, plus `07-quality` (the quality-review skill) over the whole diff. They are in `test-results/repo-deslop-integration-review/` in the worktree. None found a blocker. Every should-fix is fixed below, and each fix has a test that went red first where the fix changes behaviour.
+
+| Commit | What (review) |
+|---|---|
+| `ff89b679`, `a148d46d`, `82189720` | `driver/clamp-scan-rate` goes; `:unused-binding` on at warning (D1), `idn.hello` exempt until tech-debt/07; survey-followups Q2 done |
+| `d86238ef` | A saved CDJ latency that isn't finite plays as 0 (lane anim's find) |
+| `1a4451e0` | An engine for a driver that isn't installed throws "not installed" again (01 N1) |
+| `b82200b1` | Test nits (04) |
+| `151bcebc` | Fader learn clamps again (02 S1) |
+| `854ab5a5`, `ae2dd647`, `5c8c2826` | Keyframe settings are filled on every way in: Open, a rig file, Set up rig's copy, a paste. The fill is `keyframes/filled`, and it also replaces a value no edit makes, as vibe roles do (02 S2, 05 N1, 07 S10) |
+| `bdd66b28` | A vibe role's invalid `:mode`/`:beats` opens as `new-vibe`'s (`library/role-option?`); `u/update-same` leaves what isn't a map or vector (02 N2, N3; 03 S1) |
+| `53478d07` | Timecode ops with no number are refused; `tc/frame-rate?`; header `:scroll-y` bare (03 N1, N2, N5; 02 N1) |
+| `8c81a316`, `02f21e26` | The scale and corner-pin editors read bad values as defaults; one `shape/corner-pin-identity` (05 S1, 07 S1) |
+| `6937201f` | `tc-start` lives in `timeline.timecode` (as-built-timeline's request) |
+| `a49d7972` | The fast-path test fails if the single pass falls back; `modulator-choices` is tested for hiding internal types (06 S1, N1) |
+| `f4165269` … `373abf95` | 07's copies: one fps check (S2), the undo description (S3), one IDN port name and service-id reader (S4, S5), the show title (S6), item offset and end (S7), `u/cell-name` (S8), the editor view (S9), `instance-key` (N2) |
+
+**Not taken, and why:**
+- 03 N3 is wrong: `triggers/bindings.clj` calls `matcher/matches?`.
+- 07 S4: `idn-config` and the projectors view keep their port `or`, because they read projectors that came from a file, which may have no port. Discovery's default and the extra port names go.
+- 07 N1 (`keyframe-defaults` is a one-line wrapper) stays, so every migration step in `apply-loaded-project` is named alike.
+- 07 N3 (`int-text` into `text.clj`), N4 (the two context constructors' `:or`, on the per-frame path) and N5 (three nil `tc-start` → 0.0 readers) are small and left.
+- 07 N6 is in the safety stage, and the review proposed no change.
+- 06 N2: the anim lane's question (did D6 cover the deleted nil-safety tests of `0636ba80`?). Those tests checked defaults that only hand-built test maps reached, and D6 plus the no-users ruling cover them. They stay deleted.
+- An open-sweep row for a bad latency was tried and dropped. The chase catches the throw per show, so it stayed green on the old code; `playback-test/latency-test` is the test that goes red.
+
+**Checks on the merged tree:**
+- kondo `src test`: 0 errors, 0 warnings.
+- `clj -M:mac-arm:reflection`: passed, baseline unchanged.
+- `OUTPUT_WALK_SEEDS=200` output-runtime walk: 200 seeds, 0 failures, at `6937201f`. Nothing in `backend/` changed after that but the port constant's name.
+- **Frames:** the anim lane's `sheets.clj` dumped every frame of seven fixtures at `6937201f` and again at `373abf95`. Each was byte-identical to its `before/`, taken at the lanes' base `fdf46b50`. The safety lane's sheet was byte-identical to its `before.png` both times.
+- Focused unit and headless UI namespaces are named in each commit.
