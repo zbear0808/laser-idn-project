@@ -762,7 +762,7 @@
 
 (def frame-signal
   "What an engine paces itself by while the clock runs
-   (streaming-engine/create-engine :frame-signal):
+   (streaming-engine/create-driver-engine :frame-signal):
    - :tick, the newest tick's number (0 before the first);
    - :running?, whether a clock thread is running;
    - :await [seen deadline-ns keep-waiting?], see await-tick."
