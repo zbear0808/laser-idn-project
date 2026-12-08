@@ -263,9 +263,9 @@
     (+ (timing/nanos->micros now-ns) (* 1000 (long (get-in state [:backend :link :latency-ms]))))))
 
 (defn beat-offset
-  "The beat correction to dispatch, given Link's phase link-phase at the
-   instant phase-query named for now-ns, against the app's beats then
-   (runtime, one read of show-time's !runtime, at state's tempo): nil with
+  "The beat correction to dispatch: Link's phase link-phase at the instant
+   phase-query named (from now-ns), against the app's beats at now-ns
+   (runtime, one read of show-time's !runtime, at state's tempo). nil with
    no phase, before the show clock's first tick, or within the deadband
    (beat-correction)."
   [state runtime now-ns link-phase]
