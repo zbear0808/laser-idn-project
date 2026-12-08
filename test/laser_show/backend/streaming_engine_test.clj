@@ -821,3 +821,27 @@
       (is (dac/wait-for! #(= [:open :close] (kinds @(:calls rec))) 1000) (pr-str @(:calls rec)))
       (is (nil? @(:session engine)))
       (is (nil? (engine-error))))))
+
+(deftest driver-max-points-is-honoured-test
+  (testing "F-5 (C-12): a driver's :max-points-per-frame cuts the frame before :send-frame!, ending on a dark hold"
+    (let [rec (rd/recording-driver {:id :test/small-dac})
+          lit (fn [i] [(/ i 10.0) 0.0 1.0 1.0 1.0])
+          frame (into [[0.0 0.0 0.0 0.0 0.0]] (map lit (range 1 10)))
+          engine (se/start! (se/create-driver-engine (assoc-in (:driver rec) [:capabilities :max-points-per-frame] 4)
+                                                     {} (constantly frame) :id :rec))]
+      (try
+        (is (dac/wait-for! #(<= 3 (count @(:frames rec))) 2000))
+        (finally
+          (test-engines/stop! engine)))
+      (is (every? #(= [[0.0 0.0 0.0 0.0 0.0] (lit 1) (lit 2) [0.2 0.0 0.0 0.0 0.0]] %) @(:frames rec)))))
+  (testing "no limit, or one that isn't a count, sends the frame whole"
+    (doseq [limit [nil 0 -3 ##NaN "4" 1e30]]
+      (let [rec (rd/recording-driver {:id :test/any-dac})
+            frame (into [[0.0 0.0 0.0 0.0 0.0]] (for [i (range 1 12)] [(/ i 12.0) 0.0 1.0 1.0 1.0]))
+            engine (se/start! (se/create-driver-engine (assoc-in (:driver rec) [:capabilities :max-points-per-frame] limit)
+                                                       {} (constantly frame) :id :rec))]
+        (try
+          (is (dac/wait-for! #(seq @(:frames rec)) 2000))
+          (finally
+            (test-engines/stop! engine)))
+        (is (every? #(= frame %) @(:frames rec)) (pr-str limit))))))

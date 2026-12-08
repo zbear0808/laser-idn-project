@@ -448,3 +448,16 @@
       (doseq [{:keys [samples]} with-config]
         (is (= 6524 (count samples)))
         (is (every? true? (map near-input? (subvec samples 0 6523) p1c-frame)))))))
+
+(deftest over-limit-frame-ends-dark-test
+  (testing "F-5 (04 MR1, P1c): the engine cuts the frame to what fits one message with the config, before the driver, and ends it on a dark hold of its last kept point"
+    (let [frames (p1c-frames-on-the-wire)]
+      (is (some :has-config? frames))
+      (is (some (complement :has-config?) frames))
+      (doseq [{:keys [samples has-config?]} frames]
+        (testing (if has-config? "with the config" "without")
+          (is (= 6524 (count samples)) "every message the same frame, whether the config goes with it or not")
+          (is (every? true? (map near-input? (subvec samples 0 6523) p1c-frame)))
+          (is (not (lit-sample? (peek samples))) "it ends dark")
+          (is (= (subvec (nth samples 6522) 0 2) (subvec (peek samples) 0 2))
+              "where its last kept point was, so the jump back to the start is held"))))))
