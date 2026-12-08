@@ -110,7 +110,7 @@
 (defn resync-rate
   "Get the phase resync rate (beats to reach ~63% correction)."
   [state]
-  (or (:resync-rate (playback state)) 4.0))
+  (or (:resync-rate (playback state)) cue-timing/default-resync-rate))
 
 (defn grid [state]
   (:grid state))
