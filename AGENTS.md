@@ -83,7 +83,6 @@ clj -M:<platform>:reflection          # reflection check
 clj -M:<platform>:test                # unit tests (no TestFX, no ^:timing tests)
 clj -M:<platform>:test -n laser-show.events.grid-handlers-test   # one namespace
 clj -M:<platform>:test history        # tests whose ns/name contains "history"
-clj -M:<platform>:test-integration    # integration tests (test/integration)
 clj -M:<platform>:test-timing         # ^:timing and ^:performance tests only (see Parallel agents)
 
 # TestFX UI tests, headless: no windows, no mouse movement, no display needed
