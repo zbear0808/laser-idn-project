@@ -77,6 +77,11 @@ jobs:
     - name: Lint (clj-kondo)
       run: clojure -M:kondo --lint src test scripts --parallel --fail-level warning
 
+    # scripts/callgraph.clj's own test, on test-resources/callgraph-fixture.
+    - name: callgraph test
+      if: ${{ !cancelled() }}
+      run: clojure -X:callgraph callgraph-test/run
+
     # scripts/lanes --prune deletes branches and worktrees; its sandbox test
     # pins that it never deletes unmerged, dirty or in-use work.
     - name: lanes prune sandbox test
