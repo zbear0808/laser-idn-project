@@ -2852,7 +2852,11 @@
     (let [ctx' (fx/swap-context ctx assoc-in [:chains :shows c :items] [{:id 1 :type :preset}])]
       (is (identical? rows (fx/sub-ctx ctx' subs/show-list-rows)) "an edit inside a show keeps the rows"))
     (let [ctx' (fx/swap-context ctx assoc-in [:chains :shows a :name] "Aardvark")]
-      (is (= [a c d e b] (mapv :id (fx/sub-ctx ctx' subs/show-list-rows))) "a rename re-sorts"))))
+      (is (= [a c d e b] (mapv :id (fx/sub-ctx ctx' subs/show-list-rows))) "a rename re-sorts"))
+    (testing "a name from a file that isn't text is no title (shows/title), no throw"
+      (let [ctx' (fx/swap-context ctx assoc-in [:chains :shows a :name] 42)]
+        (is (= [c d e a b] (mapv :id (fx/sub-ctx ctx' subs/show-list-rows))))
+        (is (nil? (:title (last (butlast (fx/sub-ctx ctx' subs/show-list-rows))))))))))
 
 (def ^:private table-ids
   (mapv #(parse-uuid (str "00000000-0000-0000-0000-0000000000a" %)) (range 1 5)))
@@ -3065,6 +3069,9 @@
                   (assoc-in [:timing :bpm] 128.0))]
         (is (= {:bpm 128.0 :approx? true :title "Untitled" :loop? true}
                (select-keys (fx/sub-ctx (context s) subs/now-playing) [:bpm :approx? :title :loop?])))))
+    (testing "a name that isn't text: untitled, no throw"
+      (let [s (assoc-in (np-state np-u {ku {:run r}} true) [:chains :shows np-u :name] 42)]
+        (is (= "Untitled" (:title (fx/sub-ctx (context s) subs/now-playing))))))
     (testing "a locked tempo of ##Inf or 0 is no lock: the global BPM, approximate"
       (doseq [bad [##Inf 0.0]]
         (let [s (-> (np-state np-u {ku {:run r}} true)

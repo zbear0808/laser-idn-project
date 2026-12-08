@@ -2705,7 +2705,7 @@
 (defn- show-title
   [context id]
   (let [title (fx/sub-val context get-in [:chains :shows id :name])]
-    (when-not (str/blank? title) title)))
+    (when (and (string? title) (not (str/blank? title))) title)))
 
 (defn show-list-rows
   "The Shows tab's list, [{:id :title}], one row per show in the library:
@@ -2877,7 +2877,7 @@
           global (fx/sub-ctx context bpm)
           artist (get-in show [:show/info :artist])]
       {:show-id id
-       :title (or (fx/sub-ctx context show-title id) "Untitled")
+       :title (shows/title show)
        :artist (when (and (string? artist) (not (str/blank? artist))) artist)
        :length (shows/length-beats show)
        :bpm (or locked global)
@@ -2928,7 +2928,7 @@
          (sort shows/key-order)
          (keep (fn [k]
                  (let [id (shows/key-show-id k)]
-                   (when (some? (fx/sub-ctx context show-cue id))
-                     {:show-id id :title (or (fx/sub-ctx context show-title id) "Untitled")}))))
+                   (when-let [show (fx/sub-ctx context show-cue id)]
+                     {:show-id id :title (shows/title show)}))))
          vec)
     []))
