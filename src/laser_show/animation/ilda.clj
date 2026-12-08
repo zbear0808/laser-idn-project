@@ -46,6 +46,19 @@
    the palette of an indexed frame no format 2 section has set one for."
   (mapv (fn [[r g b]] [(unit r) (unit g) (unit b)]) appendix-a))
 
+(def test-patterns
+  "The ILDA test patterns the app ships (resources/ilda/, ILDA's own, made
+   for scanners at 12,000 and 30,000 points a second): each {:id (its
+   button's node id) :resource (its classpath name) :name (its file's
+   name) :label (its button's text)}."
+  [{:id "ilda-test-12k" :resource "ilda/TEST_12K.ILD" :name "TEST_12K.ILD" :label "Test pattern 12K"}
+   {:id "ilda-test-30k" :resource "ilda/TEST_30K.ILD" :name "TEST_30K.ILD" :label "Test pattern 30K"}])
+
+(defn test-pattern
+  "The test-patterns entry of resource, or nil when it isn't one."
+  [resource]
+  (some #(when (= resource (:resource %)) %) test-patterns))
+
 (def default-fps
   "A clip's frame rate when none is set: the format has none of its own
    (IDTF §1.1)."
