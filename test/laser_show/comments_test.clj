@@ -113,6 +113,12 @@
          (map :kind (sc/findings "(defn f \"Sleeps, a workaround for a race.\" [] nil)\n" false))))
   (is (empty? (sc/findings "(defn f \"Waits for the frame.\" [] nil)\n" false))))
 
+(deftest nested-comment-blocks-are-found
+  (is (= [{:kind :comment-block :line 3 :text "(comment"}]
+         (sc/findings "(defn f [x]\n  (println x)\n  (comment\n    (f 1))\n  x)\n" false))
+      "a (comment …) inside a fn breaks the rule too")
+  (is (empty? (sc/findings "(defn f [x]\n  (comment\n    (f 1))\n  x)\n" true))))
+
 (def ^:private repo-findings
   (delay (vec (for [path (sc/source-files sc/roots)
                     finding (sc/findings (slurp path) (contains? sc/comment-blocks-allowed path))]

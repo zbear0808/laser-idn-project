@@ -294,7 +294,7 @@
      (for [loc tops {:keys [value]} (private-meta-doc-entries loc)]
        {:kind :private-docstring :line (row-of value) :text (str (n/sexpr (z/node value)))})
      (when-not keep-blocks?
-       (for [loc tops :when (comment-block? loc)]
+       (for [loc all :when (comment-block? loc)]
          {:kind :comment-block :line (row-of loc) :text (first (str/split-lines (n/string (z/node loc))))}))
      (for [loc all
            :when (string-node? (z/node loc))
