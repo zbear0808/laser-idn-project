@@ -661,6 +661,4 @@
     :projectors/set-tag (handle-projectors-set-tag event)
     
     :projectors/set-fit (handle-projectors-set-fit event)
-    
-    
     {}))
