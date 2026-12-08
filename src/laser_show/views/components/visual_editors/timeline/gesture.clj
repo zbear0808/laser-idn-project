@@ -56,7 +56,7 @@
    row's clip carries :lane {:track-id :take-id}, for its click."
   [hit {:keys [shift? shortcut? alt?] :as pointer} cue view]
   (let [base {:origin (select-keys pointer [:x :y]) :pointer pointer}
-        selection (or (:selection view) #{})
+        selection (:selection view)
         row-kind (:kind (:row hit))]
     (cond
       (and (= :lane (:type hit)) (= :take row-kind))

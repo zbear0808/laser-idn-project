@@ -224,7 +224,7 @@
     (let [r (or (u/seek #(= :track (:kind %)) rows) (first rows))]
       (.setTextAlign gc TextAlignment/LEFT)
       (.fillText gc (str "Click or drag a preset from the browser to add it (cursor at bar "
-                         (bar-beat-sub (or cursor-beat 0.0)) ")")
+                         (bar-beat-sub cursor-beat) ")")
                  12 (+ (layout/row-y view r) (/ (:h r) 2.0) 4)))))
 
 (defn- draw-drop-preview!
@@ -399,7 +399,7 @@
              {:id :timeline-clip-split
               :text (str "Split at Cursor (" (shortcuts/shortcut-text :e) ")")
               :event {:event/type :timeline/apply-op :show-id show-id
-                      :op {:op :split-clips :clip-ids (set ids) :at (or cursor-beat 0.0) :snap? false}}}]
+                      :op {:op :split-clips :clip-ids (set ids) :at cursor-beat :snap? false}}}]
       (and (= :take (:kind row)) (model/clip-end clip))
       (conj {:id :timeline-clip-copy-to-main
              :text "Copy to Main Lane"
@@ -418,7 +418,7 @@
         h (hit value mx my)]
     (when (= :clip (:type h))
       (let [g (gesture/start h {:x mx :y my} (:cue value) (gesture-view value))
-            ids (if-let [ps (:press-select g)] (set (:ids ps)) (or selection #{}))]
+            ids (if-let [ps (:press-select g)] (set (:ids ps)) selection)]
         {:dispatch (cond-> []
                      (:press-select g)
                      (conj (assoc (:press-select g) :event/type :timeline/select-items :show-id show-id)))
@@ -453,7 +453,7 @@
       (and shortcut? (= key-code KeyCode/E))
       (when (seq selection)
         {:dispatch {:event/type :timeline/apply-op :show-id show-id
-                    :op {:op :split-clips :clip-ids selection :at (or cursor-beat 0.0) :snap? false}}
+                    :op {:op :split-clips :clip-ids selection :at cursor-beat :snap? false}}
          :consumed? true})
 
       (and shortcut? (or (= key-code KeyCode/DOWN) (= key-code KeyCode/UP)))
@@ -515,7 +515,7 @@
         height (.getHeight canvas)
         ruler-h (:ruler-h m)]
     (.clearRect gc 0 0 width height)
-    (let [x (draw/crisp (layout/beat->x view (or cursor-beat 0.0)))]
+    (let [x (draw/crisp (layout/beat->x view cursor-beat))]
       (when (<= 0 x width)
         (.save gc)
         (.setStroke gc cc/tl-cursor)
@@ -578,7 +578,7 @@
   [{:keys [mode bpm fps]}]
   (if (= mode :time)
     (mapv (fn [[label secs]] [label (tc/seconds->beats secs bpm)])
-          [["1 frame" (/ 1.0 (double (or fps 30)))] ["1/4 s" 0.25] ["1 s" 1.0] ["5 s" 5.0]])
+          [["1 frame" (/ 1.0 (double fps))] ["1/4 s" 0.25] ["1 s" 1.0] ["5 s" 5.0]])
     bar-snap-options))
 
 (defn- snap-name [options value]
@@ -601,7 +601,7 @@
 
 (defn- redraw-readout!
   [^HBox box snapshot {:keys [show-id cue cursor-beat global-bpm session-id count-in-at]}]
-  (let [pos (or (show-time/cue-beats snapshot (shows/play-key show-id)) cursor-beat 0.0)
+  (let [pos (or (show-time/cue-beats snapshot (shows/play-key show-id)) cursor-beat)
         [bbs timecode] (readout-texts cue pos global-bpm)
         bbs (or (count-in-text snapshot show-id session-id count-in-at) bbs)
         children (.getChildren box)
@@ -612,7 +612,7 @@
 
 (defn- readout
   [{:keys [fx/context show-id cue cursor-beat global-bpm]}]
-  (let [[bbs timecode] (readout-texts cue (or cursor-beat 0.0) global-bpm)
+  (let [[bbs timecode] (readout-texts cue cursor-beat global-bpm)
         approx? (nil? (cue-timing/tempo (:timeline/tempo-bpm cue)))
         {:keys [session-id count-in-at]} (fx/sub-ctx context subs/recording-status)]
     {:fx/type clock-view/ext-clock-redraw
@@ -974,7 +974,7 @@
                     :rows rows
                     :view view
                     :colors (layout/track-colors tracks)
-                    :selection (or selection #{})
+                    :selection selection
                     :selected-track-id selected-track-id
                     :insert-track-id insert-track-id
                     :muted-track-ids (model/muted-track-ids tracks)
@@ -1034,16 +1034,14 @@
       drawer-open?
       (assoc :right {:fx/type browser/browser
                      :show-id show-id :preset-tab preset-tab :effect-tab effect-tab
-                     :cursor-label (bar-beat-sub (or cursor-beat 0.0))
+                     :cursor-label (bar-beat-sub cursor-beat)
                      :insert-track-id insert-track-id
                      :insert-track-name (:name (model/find-track tracks insert-track-id))
                      :target target})
       inspector-open?
       (assoc :bottom {:fx/type detail-panel
                       :show-id show-id :target target
-                      :height (or (:detail-h state)
-                                  (:detail-height timeline-prefs)
-                                  layout/default-detail-height)
+                      :height (or (:detail-h state) (:detail-height timeline-prefs))
                       :lanes-height (:height view)
                       :swap-state swap-state
                       :inspector-props {:show-id show-id :cue cue :tracks tracks
