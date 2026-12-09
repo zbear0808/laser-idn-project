@@ -597,12 +597,17 @@
     (doseq [paste [item-fx-paste fx-chain-paste]
             clip [{:type :item-effects :effects [selector hue group] :copied-at 4}
                   {:type :effects-cell :data {:items [selector hue group] :active? true} :copied-at 4}]]
-      (let [pasted (get-in (list-handlers/handle (assoc paste :state (lists-state clip))) [:dispatch :items])]
+      (let [pasted (get-in (list-handlers/handle (assoc paste :state (lists-state nil)
+                                                        :clipboard/system (clipboard/<-system-text (pr-str clip))))
+                           [:dispatch :items])]
         (is (not-any? #{:zone-selector} (map :effect-id pasted))
             (str (:type clip) " into " (:component-id paste) ": a Zone Selector routes nothing since zones Z4"))
         (is (= [:hue-shift] (mapv :effect-id (:items (last pasted)))) "inside a group too")))
-    (let [s (lists-state {:type :item-effects :effects [selector] :copied-at 4})]
-      (is (= {:state s} (list-handlers/handle (assoc item-fx-paste :state s))) "selectors alone paste nothing"))))
+    (let [result (list-handlers/handle (assoc item-fx-paste :state (lists-state nil)
+                                              :clipboard/system (clipboard/<-system-text
+                                                                 (pr-str {:type :item-effects :effects [selector] :copied-at 4}))))]
+      (is (not (contains? result :dispatch)) "selectors alone paste nothing")
+      (is (= "Nothing to paste here" (get-in result [:state :ui :notice :text]))))))
 
 (deftest paste-a-timeline-cell-into-a-list-does-nothing-test
   (let [cell {:editor-type :timeline :tracks [{:id #uuid "00000000-0000-0000-0000-0000000000a1" :type :track}]
