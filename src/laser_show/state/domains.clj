@@ -610,10 +610,12 @@
 
 (defstate recent
   "The shows opened or saved last (state.recent-file), which start reopens:
-   where that file is. Runtime: not a document root, never saved with a
-   show, never reset by New or Open."
+   where that file is, and what File > Open Recent lists. Runtime: not a
+   document root, never saved with a show, never reset by New or Open."
   {:path {:default nil
-          :doc "recent.edn (recent-file/default-path), set by app/start! only; nil (start-test!, unit tests, the REPL): nothing is read or written"}})
+          :doc "recent.edn (recent-file/default-path), set by app/start! only; nil (start-test!, unit tests, the REPL): nothing is read or written"}
+   :shows {:default []
+           :doc "recent.edn's shows as the File menu last read them (recent-file/shows): [{:file-path :there?} …], newest first"}})
 
 (defn build-initial-state
   "Build the complete initial state map from all registered domains.
