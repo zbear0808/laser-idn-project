@@ -100,6 +100,23 @@
   [tree id]
   (some #(when (= id (:id %)) %) (descs tree)))
 
+(defn showing
+  "The descriptions in tree that show: neither they nor a description
+   around them has :visible false."
+  [tree]
+  (letfn [(walk [x]
+            (cond
+              (map? x) (when-not (false? (:visible x))
+                         (cons x (mapcat walk (vals x))))
+              (coll? x) (mapcat walk x)
+              :else nil))]
+    (walk tree)))
+
+(defn visible?
+  "Whether a description with :id id is in tree and shows (showing)."
+  [tree id]
+  (boolean (some #(= id (:id %)) (showing tree))))
+
 (defn components
   "The descriptions function components of type f got in tree (without
    their context), in order."
@@ -117,8 +134,18 @@
   (let [t (:tooltip (by-id tree id))]
     (if (string? t) t (:text t))))
 
+(defn classes
+  "The style classes of desc, as a set."
+  [desc]
+  (let [c (:style-class desc)]
+    (if (string? c) #{c} (set c))))
+
 (defn style-classes
   "The style classes of the description with :id id in tree, as a set."
   [tree id]
-  (let [c (:style-class (by-id tree id))]
-    (if (string? c) #{c} (set c))))
+  (classes (by-id tree id)))
+
+(defn with-class
+  "The descriptions in tree that show (showing) with style class c."
+  [tree c]
+  (filterv #(contains? (classes %) c) (showing tree)))
