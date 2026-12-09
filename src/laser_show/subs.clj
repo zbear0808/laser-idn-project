@@ -279,16 +279,6 @@
   [context]
   (merge {:count-in 1 :overdub? false :punch? false} (fx/sub-val context get-in [:recording :settings])))
 
-(defn record-bound?
-  "Has Record a learned control ({:type :record} in the trigger map)?"
-  [context]
-  (boolean (some #(= :record (:type %)) (vals (fx/sub-val context get-in [:config :input :trigger-map])))))
-
-(defn capture-bound?
-  "Has Capture a learned control ({:type :capture} in the trigger map)?"
-  [context]
-  (boolean (some #(= :capture (:type %)) (vals (fx/sub-val context get-in [:config :input :trigger-map])))))
-
 (defn- unguarded-recorded-clips
   [items]
   (filterv #(and (= :group (:type %)) (false? (get-in % [:recorded :allow-audience?]))) items))

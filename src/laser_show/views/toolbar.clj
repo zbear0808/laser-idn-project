@@ -63,9 +63,10 @@
                  :active? playing?
                  :context-menu {:fx/type :context-menu
                                 :items (trigger-bank/learn-menu-items
+                                        context
                                         {:id-prefix "transport-stop" :noun "Stop Control" :target stop-target
-                                         :learn learn :bindings bindings
-                                         :document-id (fx/sub-ctx context subs/document-id)})}}
+                                         :bindings bindings
+                                         :clear {:event/type :input/clear-cell-triggers :target-action stop-target}})}}
                 {:fx/type transport-button
                  :icon :rotate-right
                  :tooltip "Retrigger"

@@ -483,7 +483,11 @@
   [selector]
   {:learn? (boolean (seq (ui/query-all (str selector " .grid-cell-learning-badge"))))
    :trigger? (boolean (seq (ui/query-all (str selector " .grid-cell-trigger-indicator"))))
-   :menu (filterv #{"Learn Trigger..." "Cancel Learning Trigger" "Clear Triggers"} (menu-texts selector))})
+   :menu (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item]
+                                            (when (and (re-find #"-(learn|cancel-learn|clear)$" (str (.getId item)))
+                                                       (not (.isDisable item)))
+                                              (.getText item))))
+                                 (menu-items selector)))})
 
 (deftest cell-learn-and-trigger-badges-follow-the-target-test
   (let [robot (ui/robot)
@@ -491,28 +495,29 @@
         bound (fn [id] (some-> (get-in (state/get-raw-state) [:config :input :trigger-map {:source :keyboard :id id}])
                                (select-keys [:type :target])))
         offers? (fn [cell text] (some #{text} (:menu (trigger-marks cell))))
+        clear-text #(str "Clear Control (Key " (str/upper-case (name %)) ")")
         learn! (fn [cell target id]
-                 (fire-menu-item! cell "Learn Trigger...")
-                 (ui/wait-for! #(and (= target (learning)) (offers? cell "Cancel Learning Trigger")))
+                 (fire-menu-item! cell "Learn Control…")
+                 (ui/wait-for! #(and (= target (learning)) (offers? cell "Cancel Learning")))
                  (key-press! id)
                  (ui/wait-for! #(and (nil? (learning)) (= target (bound id))))
-                 (ui/wait-for! #(offers? cell "Clear Triggers")))
+                 (ui/wait-for! #(offers? cell (clear-text id))))
         clear! (fn [cell id]
-                 (fire-menu-item! cell "Clear Triggers")
+                 (fire-menu-item! cell (clear-text id))
                  (ui/wait-for! #(nil? (bound id))))
         cue-a2 "#grid-cell-1-0"
         fx-a2 "#effects-cell-1-0"]
     (try
       (testing "the Grid tab: the waiting cell shows LEARN, and its Cancel ends its learn"
         (ui/assert-visible! cue-a2)
-        (fire-menu-item! cue-a2 "Learn Trigger...")
-        (ui/wait-for! #(= {:learn? true :trigger? false :menu ["Cancel Learning Trigger"]} (trigger-marks cue-a2)))
-        (fire-menu-item! cue-a2 "Cancel Learning Trigger")
+        (fire-menu-item! cue-a2 "Learn Control…")
+        (ui/wait-for! #(= {:learn? true :trigger? false :menu ["Learn Control…" "Cancel Learning"]} (trigger-marks cue-a2)))
+        (fire-menu-item! cue-a2 "Cancel Learning")
         (ui/wait-for! #(nil? (learning)))
-        (ui/wait-for! #(= {:learn? false :trigger? false :menu ["Learn Trigger..."]} (trigger-marks cue-a2))))
+        (ui/wait-for! #(= {:learn? false :trigger? false :menu ["Learn Control…"]} (trigger-marks cue-a2))))
       (testing "the Grid tab: a learn from cue A2's menu, then a key press: ⚡"
         (learn! cue-a2 {:type :trigger-cue :target [1 0]} :h)
-        (ui/wait-for! #(= {:learn? false :trigger? true :menu ["Learn Trigger..." "Clear Triggers"]} (trigger-marks cue-a2))))
+        (ui/wait-for! #(= {:learn? false :trigger? true :menu ["Learn Control…" "Clear Control (Key H)"]} (trigger-marks cue-a2))))
       (testing "the Effects tab: the effects cell at the same place learns a key of its own"
         (ui/click! robot "#effects-tab")
         (ui/assert-visible! fx-a2)
@@ -522,7 +527,7 @@
       (testing "back on the Grid tab: cue A2 keeps its Clear until its own"
         (ui/click! robot "#grid-tab")
         (ui/assert-visible! cue-a2)
-        (ui/wait-for! #(offers? cue-a2 "Clear Triggers"))
+        (ui/wait-for! #(offers? cue-a2 (clear-text :h)))
         (clear! cue-a2 :h))
       (finally
         (when (learning)

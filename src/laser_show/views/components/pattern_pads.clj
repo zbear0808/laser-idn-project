@@ -67,7 +67,7 @@
     :else ""))
 
 (defn- pad-menu
-  [node-id pad {:keys [bar? learning? bindings learn document-id]}]
+  [context node-id pad {:keys [bar? bindings]}]
   {:fx/type :context-menu
    :items (into (if (= :step pad)
                   []
@@ -80,28 +80,19 @@
                            :id (str node-id "-bar")
                            :text "Switch on the bar"}}
                    {:fx/type :separator-menu-item}])
-                [{:fx/type :menu-item
-                  :id (str node-id "-learn")
-                  :text "Learn control…"
-                  :on-action {:event/type :input/start-learn
-                              :target-action (learn-target pad)
-                              :document-id document-id}}
-                 {:fx/type :menu-item
-                  :id (str node-id "-cancel-learn")
-                  :text "Cancel learning"
-                  :disable (not learning?)
-                  :on-action (merge {:event/type :input/cancel-learn} learn)}
-                 {:fx/type :menu-item
-                  :id (str node-id "-clear")
-                  :text "Clear control"
-                  :disable (empty? bindings)
-                  :on-action {:event/type :pattern-pads/clear-control :pad pad}}])})
+                (trigger-bank/learn-menu-items
+                 context
+                 {:id-prefix node-id
+                  :noun "Control"
+                  :target (learn-target pad)
+                  :bindings bindings
+                  :clear {:event/type :pattern-pads/clear-control :pad pad}}))})
 
 (defn- node-id [pad large?]
   (str (if large? "pattern-pad-" "pattern-chip-") (name pad)))
 
 (defn- shell
-  [id pad classes data large?]
+  [context id pad classes data large?]
   (let [pointer {:event/type :pattern-pads/pointer :pad pad}]
     {:fx/type :label
      :id id
@@ -110,7 +101,7 @@
      :style-class (into ["pattern-pad" (if large? "pattern-pad-large" "pattern-pad-small")] classes)
      :on-mouse-pressed pointer
      :on-touch-pressed pointer
-     :context-menu (pad-menu id pad data)}))
+     :context-menu (pad-menu context id pad data)}))
 
 (defn- large
   [desc children]
@@ -134,16 +125,13 @@
    waiting)."
   [{:keys [fx/context pad size]}]
   (let [{:keys [name active? pending learning? bindings] :as data} (fx/sub-ctx context subs/pattern-pad pad)
-        menu-data (assoc data
-                         :learn (fx/sub-ctx context subs/learn-for-target (learn-target pad))
-                         :document-id (fx/sub-ctx context subs/document-id))
         large? (= :large size)
         id (node-id pad large?)
-        desc (-> (shell id pad (cond-> []
+        desc (-> (shell context id pad (cond-> []
                                  active? (conj "pattern-pad-active")
                                  pending (conj "pattern-pad-pending")
                                  learning? (conj "pattern-pad-learning"))
-                        menu-data large?)
+                        data large?)
                  (assoc :user-data (some? pending)
                         :tooltip {:fx/type :tooltip :text (tooltip pad bindings)}))]
     {:fx/type clock-view/ext-clock-redraw
@@ -182,12 +170,9 @@
    presses counted and its control, and both flash on each press."
   [{:keys [fx/context size]}]
   (let [{:keys [learning? bindings] :as data} (fx/sub-ctx context subs/step-pad)
-        menu-data (assoc data
-                         :learn (fx/sub-ctx context subs/learn-for-target (learn-target :step))
-                         :document-id (fx/sub-ctx context subs/document-id))
         large? (= :large size)
         id (node-id :step large?)
-        desc (assoc (shell id :step (cond-> ["pattern-step-pad"] learning? (conj "pattern-pad-learning")) menu-data large?)
+        desc (assoc (shell context id :step (cond-> ["pattern-step-pad"] learning? (conj "pattern-pad-learning")) data large?)
                     :tooltip {:fx/type :tooltip :text (tooltip :step bindings)})]
     (if large?
       (large desc [{:fx/type :label :text "STEP" :style-class ["label" "pattern-pad-name"]}

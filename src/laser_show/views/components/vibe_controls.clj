@@ -38,10 +38,9 @@
                  :style-class (cond-> ["vibe-control-keys"] learning? (conj "vibe-control-waiting"))
                  :max-width Double/MAX_VALUE
                  :h-box/hgrow :always
-                 :text (cond
-                         learning? "Press a key…"
-                         (seq bindings) (str/join " · " (map trigger-bank/binding-label bindings))
-                         :else "Not learned")}
+                 :text (if learning?
+                         "Press a key…"
+                         (trigger-bank/bindings-text bindings "Not learned"))}
                 {:fx/type :button
                  :id (str id "-learn")
                  :style-class "button-secondary"
