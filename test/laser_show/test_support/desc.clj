@@ -12,7 +12,9 @@
    wraps, its :desc and its :refs, are rendered. Nothing cljfx calls later
    with arguments of its own is called either: a cell factory's :describe,
    an ext-instance-factory's :create, an :on-… handler. An ext-get-env
-   stays as it is, since the environment is the mounted tree's.
+   stays as it is, its :desc unrendered, since the environment is the
+   mounted tree's. An fx/ext-state's :desc renders as it first does: its
+   :state the :initial-state, its :swap-state doing nothing.
 
    Each expanded description carries the ones it was made from (without
    their context), innermost first, as its ::from metadata, which
@@ -87,6 +89,10 @@
                 (cond-> out
                   (map? out) (vary-meta update ::from (fnil conj []) (dissoc desc :fx/context))))
       (keyword? t) (render-keys ctx desc desc-props)
+      (identical? fx/ext-get-env t) desc
+      (identical? fx/ext-state t) (assoc desc :desc (render ctx (assoc (:desc desc)
+                                                                       :state (:initial-state desc)
+                                                                       :swap-state (fn [& _]))))
       (some? t) (render-refs ctx (render-keys ctx desc [:desc]))
       :else desc)))
 
