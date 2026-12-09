@@ -1,6 +1,6 @@
 # Dead and test-only code: what it is, and what to do with it
 
-**Status:** In progress (2026-12-08; D0 and D1 on master at `8045f8f9`; wave 3 running)   **Last verified against:** 998732ea
+**Status:** In progress (2026-12-09; D0, D1, D2 and F-1 … F-6 built; what's left is § 12)   **Last verified against:** 998732ea
 **Depends on:** repo-deslop (lands first); tech-debt/07 P1, 06 P3, 03 P3, 05 P3, 08 § 1.5, 11 P2 (items they own stay there, § 4)   **Supersedes:** none   **Related findings:** this folder's 02 F5/F6, 03 F9/F13, 04 #1/#3/#16, 05 F1/F2, 08 F4/F10
 
 Paths are under `src/laser_show/` unless they start with `test/`, `dev/`, `plans/` or `.clj-kondo/`.
@@ -265,3 +265,29 @@ Reply all ★, or name the ids you'd change.
   - `[:triggers :definitions]`, `subs/trigger-definitions` and `bindings/definition-action`: nothing in src writes the key, but two UI tests use it for a momentary binding (`keyboard_trigger_test.clj:266`, `settings_test.clj:101`). Deleting it means moving those tests to the trigger map.
   - The 12 inline `(:target (learn-attempt/binding-attempt …))` reads in tests (review-integration-quality #4): kept, since one helper would save about 3 lines.
   - D2 (tech-debt/07 P1, 06 P3, 08 § 1.5, 05 P3) and D3's colour wrappers (overview Q1) are unchanged. F-1 … F-6 are open.
+
+## 12. As built, wave 3 (consolidation2/integration, 2026-12-09)
+
+- **Lanes** (as-built notes `as-built-w3-<lane>.md`):
+  - `idn`: the 28 IDN spec constants are restored, and clojure-lsp and the call graph skip public IDN constants (`:keep-regex`). tech-debt/07 P1's deletions are built: Hello's registry, the per-DAC counters, ping and the sends; the fragment counters and cap; the integration suite.
+  - `backend-safety`: F-5, the frame cut (`frame-rules/cut-frame`, `driver/frame-limit`, `api/cut-frame`, C-12), and D-2.
+  - `input-state`: tech-debt/08 § 1.5's deletions, and F-2, the controller setup and the window size saved with the show.
+  - `file-menu`: F-1 Open Recent and F-4 Save State Debug.
+  - `learn-controls`: F-3, learning a show and Stop.
+  - `misc`: tech-debt/05 P3; the colour helpers moved into tests; trigger definitions gone; F-6, the JFR trim.
+- **Integration fixes:**
+  - The show lock refuses `:file/open-recent` (`757b289f`, tightening, `Safety-reviewed:`).
+  - Hello's global sequence counter is gone.
+  - Open applies the opened show's setup (`:input/sync :opened?`), but never turns MIDI off, disconnects an input or stops the server. At start-up the saved switch applies.
+  - The trigger walk's world saves its setup. The zone-show round trip leaves out the setup a pre-F-2 show takes from the one in use.
+  - A merge with master after the test-pyramid land.
+- **Gate:**
+  - 200-seed sweeps green: OUTPUT_WALK, TRIGGER, UNDO, RECORD, TRANSPORT, VIBE, EFFECT.
+  - CI on the branch, run 48204954953 (see the land's message).
+- **Left:**
+  - The Punch overrun (§ 11).
+  - F-3's toolbar BLACKOUT learn, which waits for dark-means-dark's BLACKOUT button.
+  - The copied learn menu items on the pads and cells, with labels that disagree (review-w3-ui S-3; consolidation 01 F3).
+  - tech-debt/07 P1's refactors, P2 and P3.
+  - The keyboard and gamepad switches aren't saved yet (IN-4's rest).
+  - Whether a show's learn offers "while held".
