@@ -14,7 +14,8 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.test-support.starter :as starter]))
+            [laser-show.test-support.starter :as starter]
+            [laser-show.timeline.shows :as shows]))
 
 (defn- initial-state []
   (domains/build-initial-state))
@@ -387,6 +388,22 @@
       (is (= [hit "Learn Trigger"] (learn nil hit)) "a free key replaces nothing")
       (is (= [hit nil] (learn hit hit))
           "HIT's own key: nothing changes, so no undo step (K-15: that press also fired HIT)"))
+    (finally
+      (stop-learning!))))
+
+(deftest learning-over-a-show-or-stop-names-it-in-the-undo-label-test
+  (try
+    (let [hit {:type :vibe :role :hit}
+          id #uuid "00000000-0000-4000-8000-00000000f003"
+          learn (fn [bound]
+                  (let [s (-> (shown)
+                              (assoc-in (shows/show-path id) {:name "Headliner" :editor-type :timeline})
+                              (assoc-in [:config :input :trigger-map] {(note-key 36) bound})
+                              (history/mark-clean)
+                              (learning hit))]
+                    (history/undo-label (:history (captured s (note 36))))))]
+      (is (= "Learn Trigger (replaces show Headliner)" (learn {:type :toggle-show :target (shows/play-key id)})))
+      (is (= "Learn Trigger (replaces Stop)" (learn {:type :stop-all}))))
     (finally
       (stop-learning!))))
 
