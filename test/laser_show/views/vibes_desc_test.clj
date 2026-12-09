@@ -3,11 +3,13 @@
    it counts the vibes' lint errors, and the lint row names each. And the
    Grid and Effects tabs show no vibe marks on cells that are in vibes (V8
    B): no vibe style class anywhere in the window, nor a vibe word in a
-   cell's labels or its menu. Editing vibes is
-   laser-show.ui-test.vibes-test's."
+   cell's labels or its menu. The tap menus' role headers and hints
+   (tap-menu-section); the templates' words are vibes.reactions-test's.
+   Editing vibes is laser-show.ui-test.vibes-test's."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
-            [laser-show.test-support.desc :as desc]))
+            [laser-show.test-support.desc :as desc]
+            [laser-show.views.tabs.vibes :as vibes-tab]))
 
 (deftest vibes-tab-label-counts-lint-errors-test
   (let [s0 (desc/starter-state)
@@ -50,3 +52,13 @@
         (is (empty? (vibe-classes tree)))
         (is (not-any? vibe-text? (cell-menu-texts tree "effects-cell-1-0")))
         (is (not-any? vibe-text? (desc/label-texts tree "effects-cell-1-0")))))))
+
+(deftest tap-menu-sections-name-their-role-test
+  (is (= {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :any "HIT, ACCENT or FLASH"}
+         (into {} (map (juxt identity #(:header (vibes-tab/tap-menu-section % {})))) [:hit :accent :flash :vibe :any])))
+  (testing "a hint follows the template's words, and only that entry has one"
+    (let [{:keys [entries]} (vibes-tab/tap-menu-section :hit {:zone-hop "no laser yet"})]
+      (is (= ["Punch: size" "Pump: brightness (35 % between hits)" "Step: colour" "Step: spin"
+              "Zone hop: next zone (one zone at a time) — no laser yet"]
+             (mapv :text entries)))
+      (is (= [:zone-hop] (keep #(when (:hint %) (:kind %)) entries))))))
