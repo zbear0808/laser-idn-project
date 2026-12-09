@@ -453,3 +453,10 @@
     (testing "not a zone reaction, or no such kind"
       (is (nil? (hint {} :punch-size)))
       (is (nil? (hint {} :nope))))))
+
+(deftest a-text-cue-reacts-under-its-text-test
+  (let [s (-> (vibe-starter/state)
+              (assoc-in [:chains :cue-chains [1 0] :items 0] {:type :preset :id :words :preset-id :text :params {:text "DROP"}
+                                                             :effects [{:effect-id :rotation :enabled? true
+                                                                        :params {:angle {:type :step :source :hit :min 0 :max 90}}}]}))]
+    (is (some #{{:grid :cues :cell [1 0] :name "“DROP”"}} (:hit (reactions/reactions s :vibe-1))))))

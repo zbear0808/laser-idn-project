@@ -184,7 +184,11 @@
                 both ["Outro" "Wiggle"]]])))))
 
 (deftest cell-label-says-an-ilda-file-test
-  (is (= "GHOST.ild" (grid-cell/cell-label {:first-preset-id :ilda :first-file-name "GHOST.ild" :preset-count 1})))
-  (is (= "GHOST.ild +1" (grid-cell/cell-label {:first-preset-id :ilda :first-file-name "GHOST.ild" :preset-count 2})))
+  (is (= "GHOST.ild" (grid-cell/cell-label {:first-preset-id :ilda :first-label "GHOST.ild" :preset-count 1})))
+  (is (= "GHOST.ild +1" (grid-cell/cell-label {:first-preset-id :ilda :first-label "GHOST.ild" :preset-count 2})))
   (is (= "ilda" (grid-cell/cell-label {:first-preset-id :ilda :preset-count 1})))
   (is (= "spiral wave" (grid-cell/cell-label {:first-preset-id :spiral-wave :preset-count 1}))))
+
+(deftest cell-label-says-a-texts-words-test
+  (is (= "“DROP”" (grid-cell/cell-label {:first-preset-id :text :first-label "“DROP”" :preset-count 1})))
+  (is (= "“DROP” +1" (grid-cell/cell-label {:first-preset-id :text :first-label "“DROP”" :preset-count 2}))))

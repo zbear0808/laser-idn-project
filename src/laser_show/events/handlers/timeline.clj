@@ -383,13 +383,13 @@
        :history/description "Add Clip"})))
 
 (def ^:private clip-param-types
-  #{:float :int :choice :bool :boolean})
+  #{:float :int :choice :bool :boolean :text})
 
 (defn- clip-param-value
   [spec {:keys [text] :as event}]
   (if (contains? event :text)
     (h/parse-number-text text (:min event) (:max event) (:is-int? event))
-    (params/param-number spec (h/first-some (:fx/event event) (:value event)))))
+    (params/param-value spec (h/first-some (:fx/event event) (:value event)))))
 
 (defn- show-clip [state show-id clip-id]
   (item-tree/find-by-id (:items (shows/show-at state show-id) []) clip-id))
