@@ -21,7 +21,6 @@
   (:require [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.vibes :as vibes]
-            [laser-show.events.helpers :as h]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.timeline.shows :as shows])
   (:import [javafx.scene.input MouseEvent]))
@@ -38,14 +37,14 @@
       (not (style? style)) {:state state}
       (seq (:zone-patterns cue)) {:state (assoc-in state (conj path :zone-patterns 0 :params :style) style)}
       :else {:state (assoc-in state (conj path :zone-patterns)
-                              [(h/ensure-item-fields (zone-patterns/preset-instance style :cue))])})))
+                              [(chains/ensure-item-fields (zone-patterns/preset-instance style :cue))])})))
 
 (defn- handle-new-cell
   [{:keys [col row style state]}]
   (if (and (some? col) (some? row)
            (not (:has-content? (chains/stored-effect-content (get-in state [:chains :effect-chains [col row] :items]))))
            (or (= :map-cycle style) (style? style)))
-    (let [fx (h/ensure-item-fields (if (= :map-cycle style)
+    (let [fx (chains/ensure-item-fields (if (= :map-cycle style)
                                      (zone-patterns/cycle-instance)
                                      (zone-patterns/preset-instance style :cell)))]
       {:state (-> state

@@ -7,7 +7,6 @@
    - Clipboard operations (copy, paste)"
   (:require [laser-show.events.helpers :as h]
             [laser-show.animation.chains :as chains]
-            [laser-show.state.migration :as migration]
             [laser-show.state.clipboard :as clipboard]
             [laser-show.routing.targets :as targets]
             [laser-show.animation.cue-chains :as cue-chains]
@@ -119,7 +118,7 @@
 
         (clipboard/accepts? clip :cue-chain)
         {:state (assoc-in state [:chains :cue-chains [col row]]
-                          ((comp chains/fresh-ids migration/cue-z4) (clipboard/payload clip :cue-chain)))}
+                          (chains/fresh-ids (clipboard/payload clip :cue-chain)))}
 
         :else nil))))
 

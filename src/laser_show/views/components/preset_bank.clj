@@ -20,7 +20,8 @@
   [{:id :geometric :label "Geometric"}
    {:id :wave :label "Wave"}
    {:id :beam :label "Beam"}
-   {:id :ilda :label "ILDA"}])
+   {:id :ilda :label "ILDA"}
+   {:id :text :label "Text"}])
 
 (def ^:private presets-by-category
   (reduce (fn [acc preset-def]

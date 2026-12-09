@@ -23,7 +23,6 @@
    UI components should use :chain/* events with {:domain :cue-chains}
    for cue-chain item operations and effect parameter editing."
   (:require [clojure.tools.logging :as log]
-            [laser-show.events.helpers :as h]
             [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
@@ -61,7 +60,7 @@
 
 (defn- handle-cue-chain-add-preset
   [{:keys [col row item-id params state]}]
-  (let [new-preset (h/ensure-item-fields (cue-chains/create-preset-instance item-id {:params params}))
+  (let [new-preset (chains/ensure-item-fields (cue-chains/create-preset-instance item-id {:params params}))
         new-preset-id (:id new-preset)]
     {:state (-> state
                 (update-in (cue-chain-path col row) (fnil conj []) new-preset))
@@ -74,7 +73,7 @@
   [{:keys [col row owner-id item-id state]}]
   (if-let [owner-path (cue-item-path state col row owner-id)]
     (if-let [params-map (effects/get-default-params item-id)]
-      (let [new-effect (h/ensure-item-fields {:effect-id item-id
+      (let [new-effect (chains/ensure-item-fields {:effect-id item-id
                                               :params params-map})
             new-effect-id (:id new-effect)
             target-path (conj owner-path :effects)

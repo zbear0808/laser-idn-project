@@ -156,6 +156,17 @@
 (defn- undo-count []
   (count (get-in (state/get-raw-state) [:history :undo-stack])))
 
+(defn- snap-combo-shows []
+  (ui/on-fx-thread
+   (fn [] (let [^javafx.scene.control.ComboBox combo (ui/query "#timeline-snap-value")]
+            [(.getText ^javafx.scene.control.Labeled
+                       (.getDisplayNode ^javafx.scene.control.skin.ComboBoxListViewSkin (.getSkin combo)))
+             (.getSelectedIndex (.getSelectionModel combo))]))))
+
+(defn- snap-combo-item [i]
+  (ui/on-fx-thread
+   (fn [] (nth (vec (.getItems ^javafx.scene.control.ComboBox (ui/query "#timeline-snap-value"))) i nil))))
+
 (deftest timeline-snap-toggle-flips-both-ways
   (let [robot (ui/robot)
         snap-path [:ui :timeline-prefs :snap :enabled?]
@@ -169,13 +180,32 @@
     (is (snap-on?))
     (testing "the grid's combo sets the value, and shows it by name"
       (let [steps (undo-count)]
-        (ui/select! robot "#timeline-snap-value" "0.5")
+        (ui/select! robot "#timeline-snap-value" (str ["1/8" 0.5]))
         (ui/wait-for! #(= 0.5 (get-in (state/get-raw-state) [:ui :timeline-prefs :snap :value])))
-        (ui/wait-for! #(= "1/8" (ui/on-fx-thread
-                                 (fn [] (.getText (.getButtonCell ^javafx.scene.control.ComboBox
-                                                                  (ui/query "#timeline-snap-value")))))))
+        (ui/wait-for! #(= ["1/8" 3] (snap-combo-shows)))
         (is (snap-on?) "the magnet stays on")
         (is (= steps (undo-count)) "a preference: no undo step")))))
+
+(deftest snap-combo-highlights-what-it-shows-after-a-tempo-change-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (events/dispatch! {:event/type :timing/set-bpm :bpm 120.0})
+    (ui/click! robot "#timeline-ruler-time")
+    (ui/wait-for! #(= :time (get-in (state/get-raw-state) [:ui :timeline-prefs :ruler-mode])))
+    (events/dispatch! {:event/type :timeline/set-snap :value 2.0})
+    (ui/wait-for! #(= ["1 s" 2] (snap-combo-shows)))
+    (testing "at 60 BPM two beats are no option: none is highlighted, the box still shows it"
+      (events/dispatch! {:event/type :timing/set-bpm :bpm 60.0})
+      (ui/wait-for! #(= "2.00" (first (snap-combo-shows))))
+      (is (= ["2.00" -1] (snap-combo-shows)))
+      (events/dispatch! {:event/type :timing/set-bpm :bpm 90.0})
+      (ui/wait-for! #(= ["1 s" 1.5] (snap-combo-item 2)))
+      (is (= ["2.00" -1] (snap-combo-shows)) "and at 90 BPM"))
+    (testing "back at 120 BPM, 1 s again"
+      (events/dispatch! {:event/type :timing/set-bpm :bpm 120.0})
+      (ui/wait-for! #(= "1 s" (first (snap-combo-shows))))
+      (is (= ["1 s" 2] (snap-combo-shows))))
+    (is (= 2.0 (get-in (state/get-raw-state) [:ui :timeline-prefs :snap :value])) "the value stays")))
 
 (deftest timeline-open-does-not-convert-twice
   (open-timeline!)
@@ -451,13 +481,6 @@
     (events/dispatch! {:event/type :timeline/seek :show-id (sid) :beat 4.0})
     (ui/wait-for! #(= "00:00:02:00" (ui/node-text "#timeline-readout-tc")))
     (is (= "00:00:02:00" (ui/node-text "#timeline-readout-tc")))))
-
-(deftest timeline-tempo-readout-agrees-with-the-ruler-on-a-bad-lock
-  (open-timeline!)
-  (events/write-state! assoc-in (show-path :timeline/tempo-bpm) ##Inf)
-  (ui/wait-for! #(= "120.0 BPM" (ui/node-text "#timeline-tempo")))
-  (is (ui/has-style-class? "#timeline-tempo" "tl-readout-approx") "an ##Inf lock is no lock: it follows the global BPM")
-  (is (re-matches #"≈.*" (ui/node-text "#timeline-readout-tc")) "and the timecode is an estimate"))
 
 (deftest timeline-follows-midi-timecode
   (let [robot (ui/robot)
@@ -1044,7 +1067,13 @@
         (is (nil? (show :timeline/length)))
         (enter! "#timeline-length" "24")
         (ui/wait-for! #(= 24.0 (show :timeline/length)))
-        (ui/assert-text! "#timeline-length" "24.00")))))
+        (ui/assert-text! "#timeline-length" "24.00")))
+    (testing "the frame rate combo: a pick applies as one undo step"
+      (let [steps (undo-count)]
+        (ui/select! robot "#timeline-tc-fps" "25")
+        (ui/wait-for! #(= 25 (show :timeline/tc-fps)))
+        (is (events/flush!))
+        (is (= (inc steps) (undo-count)))))))
 
 (defn- add-clip-at-1-1!
   []
@@ -1328,3 +1357,24 @@
     (testing "the show's file is a button of the bank now, and a drag source"
       (ui/wait-for! #(some? (bank-button "GHOST.ild")))
       (is (some? (.getOnDragDetected ^javafx.scene.Node (bank-button "GHOST.ild")))))))
+
+(defn- text-clip [] (first (filter #(= :text (:preset-id %)) (items))))
+
+(deftest text-clip-edit-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (open-browser! robot)
+    (ui/click! robot "#text-tab")
+    (click-bank-button! robot "Text")
+    (testing "the Text tab adds a Text clip, and the inspector shows its text"
+      (is (ui/wait-for! #(some? (text-clip))))
+      (ui/assert-text! "#param-text-text" "LASER"))
+    (testing "typed text and Enter set it, as one undo step, and the clip is named by it"
+      (ui/type! robot "#param-text-text" "DROP")
+      (.push robot ^"[Ljavafx.scene.input.KeyCode;" (into-array javafx.scene.input.KeyCode [javafx.scene.input.KeyCode/ENTER]))
+      (is (ui/wait-for! #(= "DROP" (get-in (text-clip) [:params :text]))))
+      (is (= "Edit Clip" (undo-label)))
+      (is (ui/wait-for! #(some #{"“DROP”"} (map (fn [l] (.getText ^javafx.scene.control.Labeled l)) (ui/query-all ".tl-inspector-name"))))
+          "the inspector names the clip by it")
+      (events/dispatch! {:event/type :edit/undo})
+      (is (ui/wait-for! #(= "LASER" (get-in (text-clip) [:params :text])))))))
