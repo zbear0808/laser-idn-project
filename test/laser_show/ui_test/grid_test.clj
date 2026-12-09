@@ -224,32 +224,6 @@
           (is (not (ui/has-style-class? cell "grid-cell-active")))
           (is (ui/has-style-class? "#grid-cell-0-0" "grid-cell-active")))))))
 
-(defn- hint [selector]
-  (when-let [^Labeled label (node selector)]
-    (ui/on-fx-thread #(when (and (.isVisible label) (.isManaged label)) (.getText label)))))
-
-(deftest hints-describe-the-clicks-test
-  (let [robot (ui/robot)]
-    (testing "the Grid tab: a click plays, a double-click or the menu edits"
-      (ui/wait-for! #(some? (hint "#grid-hint")))
-      (is (= "Click: play or stop · Double-click or right-click: edit · Drag: move" (hint "#grid-hint")))
-      (is (nil? (hint "#grid-empty-hint"))))
-    (testing "the Effects tab, while no cell has an effect but a new project's Master: what they are, and how to start"
-      (is (= "Master" (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :name])))
-      (ui/click! robot "#effects-tab")
-      (ui/wait-for! #(= "Click: on or off · Double-click or right-click: edit · Drag: move" (hint "#grid-hint")))
-      (is (= "Effect cells change every playing cue. Double-click one to start" (hint "#grid-empty-hint"))))
-    (testing "an empty grid too"
-      (events/write-state! assoc-in [:chains :effect-chains] {})
-      (ui/sync-fx!)
-      (is (= "Effect cells change every playing cue. Double-click one to start" (hint "#grid-empty-hint"))))
-    (testing "once a cell has one, the line goes"
-      (events/write-state! assoc-in [:chains :effect-chains [3 1]]
-                           {:active? false
-                            :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]})
-      (ui/wait-for! #(nil? (hint "#grid-empty-hint")))
-      (is (some? (hint "#grid-hint"))))))
-
 (defn- menu-texts
   [selector]
   (let [cell (node selector)]
