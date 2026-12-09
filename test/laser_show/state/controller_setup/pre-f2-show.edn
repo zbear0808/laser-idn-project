@@ -1,0 +1,23 @@
+;; A show as builds before F-2 saved it (the controller setup kept with the
+;; show, plans/2026-12-07-consolidation-review/12-dead-code-plan.md F-2):
+;; [:config :midi] {:enabled? false :device nil} and [:config :osc]
+;; {:enabled? false :port 8000}, the defaults nothing ever changed, and the
+;; window at its default. Its bindings: a MIDI note, an OSC address learned
+;; under the default mappings (a note), and an OSC trigger.
+{"project-metadata.edn"
+ {:config {:osc {:enabled? false :port 8000}
+           :midi {:enabled? false :device nil}
+           :window {:width 1200 :height 800}
+           :djlink {:enabled? false :latency-ms 0}
+           :input {:trigger-map {{:source :midi :channel 0 :note 36} {:type :trigger-cue :target [0 0]}
+                                 {:source :osc :channel 0 :note 0} {:type :trigger-cue :target [1 0]}
+                                 {:source :osc :id "/stop"} {:type :stop-all}}
+                   :macro-map {}}}
+  :timing {:bpm 124.0}
+  :grid {:size [8 4] :column-targets {}}}
+ "content.edn"
+ {:chains {:cue-chains {[0 0] {:items [{:type :preset :id #uuid "0f2a0000-0000-4000-8000-000000000001" :preset-id :circle
+                                         :params {} :effects [] :enabled? true}]}
+                        [1 0] {:items [{:type :preset :id #uuid "0f2a0000-0000-4000-8000-000000000002" :preset-id :star
+                                         :params {} :effects [] :enabled? true}]}}
+           :effect-chains {}}}}

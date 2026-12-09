@@ -49,9 +49,18 @@
     :ctor []
     :props header-bar-props))
 
+(defn- recent-item
+  [i {:keys [file-path there?]}]
+  {:fx/type :menu-item
+   :id (str "menu-open-recent-" i)
+   :text (.getName (io/file file-path))
+   :disable (not there?)
+   :on-action {:event/type :file/open-recent :file-path file-path}})
+
 (defn- file-menu-items
   [context]
-  (let [dirty? (fx/sub-ctx context subs/project-dirty?)]
+  (let [dirty? (fx/sub-ctx context subs/project-dirty?)
+        recent (fx/sub-val context get-in [:recent :shows])]
     [{:fx/type :menu-item
       :text "New Project"
       :accelerator [:shortcut :n]
@@ -61,6 +70,12 @@
       :text "Open..."
       :accelerator [:shortcut :o]
       :on-action {:event/type :file/open}}
+
+     {:fx/type :menu
+      :id "menu-open-recent"
+      :text "Open Recent"
+      :disable (empty? recent)
+      :items (into [] (map-indexed recent-item) recent)}
      
      {:fx/type :separator-menu-item}
      
@@ -221,6 +236,7 @@
              :id "file-menu-label"
              :text "File"
              :style-class "menu-label"}
+   :on-showing {:event/type :file/recent-refresh}
    :items (file-menu-items context)})
 
 (defn- edit-menu

@@ -1,20 +1,30 @@
 (ns laser-show.ui-test.applied-value-test
   "The applied-value adapter (views/components/applied_value.clj, reactivity
-   plan 13) on a spinner, whose value lives in its value factory: a step is
-   sent once, and settle-ms after one that doesn't apply the spinner shows
-   the value that applies again; one that applies stays; a later step is
-   sent whatever earlier renders showed; neither showing what applies nor a
-   render sends anything; with a new value factory it goes on working; and
-   its listener and timer go with it."
+   plan 13) on each kind of control it takes. On a spinner, whose value
+   lives in its value factory: a step is sent once, and settle-ms after one
+   that doesn't apply the spinner shows the value that applies again; one
+   that applies stays; a later step is sent whatever earlier renders
+   showed; neither showing what applies nor a render sends anything; with a
+   new value factory it goes on working; and its listener and timer go with
+   it. Then the same refusal and the same edit that applies on a check box,
+   a radio button, a toggle button, a check and a radio menu item, a combo
+   box, a choice box, a slider, a text field and a colour picker, which
+   sends its own pick; and on a gesture/slider, which sends its own drag and
+   is held while pressed. Which views wrap which controls is
+   laser-show.views.applied-controls-test's."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
-            [laser-show.views.components.applied-value :as applied-value])
+            [laser-show.views.components.applied-value :as applied-value]
+            [laser-show.views.components.gesture :as gesture])
   (:import [javafx.scene Node Scene]
-           [javafx.scene.control Spinner]
+           [javafx.scene.control CheckBox CheckMenuItem ChoiceBox ColorPicker ComboBox MenuButton MenuItem RadioMenuItem
+            Slider Spinner TextInputControl ToggleButton]
+           [javafx.scene.input MouseEvent]
            [javafx.scene.layout StackPane]
+           [javafx.scene.paint Color]
            [javafx.stage Stage]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -29,6 +39,20 @@
    :on-change (fn [v] {:event/type :test/set-count :value v})
    :desc {:fx/type :spinner :id "applied-spinner" :pref-width 80 :value-factory factory}})
 
+(def ^:private ui-b-witness
+  {:fx/type applied-value/applied-control
+   :property :selected
+   :address [:test :witness]
+   :value false
+   :on-change (fn [v] {:event/type :test/witness :value v})
+   :desc {:fx/type :check-box :id "applied-witness" :text "Witness"}})
+
+(defn- ui-b-witness-reverts?
+  [root]
+  (let [^CheckBox box (ui/on-fx-thread #(.lookup ^Node root "#applied-witness"))]
+    (ui/on-fx-thread #(.fire box))
+    (ui/wait-for! #(not (ui/on-fx-thread (fn [] (.isSelected box)))))))
+
 (def ^:private whole {:fx/type :integer-spinner-value-factory :min 0 :max 10 :amount-to-step-by 1})
 (def ^:private halves {:fx/type :double-spinner-value-factory :min 0.0 :max 10.0 :amount-to-step-by 0.5})
 
@@ -37,31 +61,33 @@
         steps #(mapv :value (filter (fn [e] (= :test/set-count (:event/type e))) @sent))
         attached (applied-value/attached-count)
         component (volatile! nil)
+        desc (fn [value factory] {:fx/type :h-box :children [(spinner value factory) ui-b-witness]})
         render! (fn [value factory]
                   (ui/on-fx-thread #(vswap! component (fn [c] (if c
-                                                                (fx/advance-component c (spinner value factory))
-                                                                (fx/create-component (spinner value factory))))))
+                                                                (fx/advance-component c (desc value factory))
+                                                                (fx/create-component (desc value factory))))))
                   (ui/sync-fx!))]
     (with-redefs [events/dispatch! (fn [event] (swap! sent conj event))]
       (render! 3 whole)
-      (let [^Spinner node (fx/instance @component)
+      (let [^Node root (fx/instance @component)
+            ^Spinner node (ui/on-fx-thread #(.lookup root "#applied-spinner"))
             stage (ui/on-fx-thread #(doto (Stage.)
-                                      (.setScene (Scene. (StackPane. (into-array Node [node])) 200 80))
+                                      (.setScene (Scene. (StackPane. (into-array Node [root])) 200 80))
                                       (.show)))
             shown #(ui/on-fx-thread (fn [] (.getValue node)))
             step! (fn [n] (ui/on-fx-thread #(if (pos? n) (.increment node (int n)) (.decrement node (int (- n))))))]
         (try
           (is (= 3 (shown)) "the value that applies, in its value factory")
-          (is (= (inc attached) (applied-value/attached-count)))
+          (is (= (+ 2 attached) (applied-value/attached-count)))
           (testing "a step that doesn't apply: sent once, then the value that applies"
             (step! 1)
             (is (= [4] (steps)))
             (is (ui/wait-for! #(= 3 (shown))))
             (is (= [4] (steps)) "showing what applies sent nothing"))
-          (testing "one that applies stays"
+          (testing "one that applies stays: a witness edited after it went back, so its wait is over"
             (step! 1)
             (render! 4 whole)
-            (Thread/sleep (+ applied-value/settle-ms 100))
+            (is (ui-b-witness-reverts? root))
             (is (= 4 (shown)))
             (is (= [4 4] (steps)) "the render sent nothing"))
           (testing "a step back to a value rendered before is sent too"
@@ -79,3 +105,176 @@
             (ui/on-fx-thread #(do (.close ^Stage stage)
                                   (fx/delete-component @component)))))
         (is (= attached (applied-value/attached-count)) "its listener and timer went with it")))))
+
+(def ^:private kinds
+  [{:kind :check-box :property :selected :before false :after true
+    :desc {:fx/type :check-box :text "Box"}}
+   {:kind :radio-button :property :selected :before false :after true
+    :desc {:fx/type :radio-button :text "Radio"}}
+   {:kind :toggle-button :property :selected :before false :after true
+    :desc {:fx/type :toggle-button :text "Toggle"}}
+   {:kind :check-menu-item :property :selected :before false :after true :menu? true
+    :desc {:fx/type :check-menu-item :text "Check item"}}
+   {:kind :radio-menu-item :property :selected :before false :after true :menu? true
+    :desc {:fx/type :radio-menu-item :text "Radio item"}}
+   {:kind :combo-box :property :value :before :a :after :b
+    :desc {:fx/type :combo-box :items [:a :b]}}
+   {:kind :choice-box :property :value :before :a :after :b
+    :desc {:fx/type :choice-box :items [:a :b]}}
+   {:kind :slider :property :value :before 1.0 :after 4.0
+    :desc {:fx/type :slider :min 0.0 :max 10.0}}
+   {:kind :text-field :property :text :before "Shapes" :after "Shapes!"
+    :desc {:fx/type :text-field}}
+   {:kind :color-picker :property :value :before Color/RED :after Color/BLUE :sends-its-own? true
+    :desc {:fx/type :color-picker}}])
+
+(defn- ui-b-kind-id [kind] (str "applied-" (name kind)))
+
+(defn- ui-b-control
+  [{:keys [kind property desc sends-its-own?]} value]
+  (cond-> {:fx/type applied-value/applied-control
+           :property property
+           :address [:test kind]
+           :value value
+           :desc (assoc desc :id (ui-b-kind-id kind))}
+    (not sends-its-own?) (assoc :on-change (fn [v] {:event/type :test/set :kind kind :value v}))))
+
+(defn- ui-b-controls
+  [values]
+  {:fx/type :v-box
+   :children (into [{:fx/type :menu-button
+                     :id "applied-menu"
+                     :text "Menu"
+                     :items (for [k kinds :when (:menu? k)] (ui-b-control k (values (:kind k))))}]
+                   (concat (for [k kinds :when (not (:menu? k))] (ui-b-control k (values (:kind k))))
+                           [ui-b-witness]))})
+
+(defn- ui-b-owner
+  [root {:keys [kind menu?]}]
+  (let [id (ui-b-kind-id kind)]
+    (if menu?
+      (some (fn [^MenuItem i] (when (= id (.getId i)) i)) (.getItems ^MenuButton (.lookup ^Node root "#applied-menu")))
+      (.lookup ^Node root (str "#" id)))))
+
+(defn- ui-b-shown
+  [owner property]
+  (ui/on-fx-thread
+   #(case property
+      :selected (condp instance? owner
+                  CheckMenuItem (.isSelected ^CheckMenuItem owner)
+                  RadioMenuItem (.isSelected ^RadioMenuItem owner)
+                  ToggleButton (.isSelected ^ToggleButton owner)
+                  CheckBox (.isSelected ^CheckBox owner))
+      :value (condp instance? owner
+               ComboBox (.getValue ^ComboBox owner)
+               ChoiceBox (.getValue ^ChoiceBox owner)
+               Slider (.getValue ^Slider owner)
+               ColorPicker (.getValue ^ColorPicker owner))
+      :text (.getText ^TextInputControl owner))))
+
+(defn- ui-b-edit!
+  [owner value]
+  (ui/on-fx-thread
+   #(condp instance? owner
+      CheckBox (.fire ^CheckBox owner)
+      ToggleButton (.fire ^ToggleButton owner)
+      CheckMenuItem (.setSelected ^CheckMenuItem owner (boolean value))
+      RadioMenuItem (.setSelected ^RadioMenuItem owner (boolean value))
+      ComboBox (.select (.getSelectionModel ^ComboBox owner) value)
+      ChoiceBox (.setValue ^ChoiceBox owner value)
+      Slider (.setValue ^Slider owner (double value))
+      ColorPicker (.setValue ^ColorPicker owner value)
+      TextInputControl (.appendText ^TextInputControl owner (subs (str value) (count (.getText ^TextInputControl owner)))))))
+
+(deftest each-control-kind-shows-the-applied-value-test
+  (let [sent (atom [])
+        sends (fn [kind] (mapv :value (filter #(= kind (:kind %)) @sent)))
+        before (into {} (map (juxt :kind :before)) kinds)
+        after (into {} (map (juxt :kind :after)) kinds)
+        attached (applied-value/attached-count)
+        component (volatile! nil)
+        render! (fn [values]
+                  (ui/on-fx-thread #(vswap! component (fn [c] (if c
+                                                                (fx/advance-component c (ui-b-controls values))
+                                                                (fx/create-component (ui-b-controls values))))))
+                  (ui/sync-fx!))]
+    (with-redefs [events/dispatch! (fn [event] (swap! sent conj event))]
+      (render! before)
+      (let [root (fx/instance @component)
+            stage (ui/on-fx-thread #(doto (Stage.)
+                                      (.setScene (Scene. (StackPane. (into-array Node [root])) 300 400))
+                                      (.show)))
+            owners (into {} (map (juxt :kind #(ui/on-fx-thread (fn [] (ui-b-owner root %))))) kinds)
+            shown (fn [{:keys [kind property]}] (ui-b-shown (owners kind) property))]
+        (try
+          (is (= (+ attached (count kinds) 1) (applied-value/attached-count)))
+          (testing "each shows the value that applies"
+            (doseq [k kinds]
+              (is (= (:before k) (shown k)) (name (:kind k)))))
+          (testing "an edit that doesn't apply: sent once, then the value that applies, which sends nothing"
+            (doseq [{:keys [kind]} kinds]
+              (ui-b-edit! (owners kind) (after kind)))
+            (doseq [{:keys [kind sends-its-own?]} kinds]
+              (is (= (if sends-its-own? [] [(after kind)]) (sends kind)) (name kind)))
+            (is (ui/wait-for! #(every? (fn [k] (= (:before k) (shown k))) kinds))
+                (pr-str (mapv (juxt :kind shown) kinds)))
+            (doseq [{:keys [kind sends-its-own?]} kinds]
+              (is (= (if sends-its-own? [] [(after kind)]) (sends kind)) (str (name kind) ": showing what applies sent nothing"))))
+          (testing "one that applies stays, and its render sends nothing: a witness edited after them went back, so their waits are over"
+            (reset! sent [])
+            (doseq [{:keys [kind]} kinds]
+              (ui-b-edit! (owners kind) (after kind)))
+            (render! after)
+            (is (ui-b-witness-reverts? root))
+            (doseq [{:keys [kind sends-its-own?] :as k} kinds]
+              (is (= (after kind) (shown k)) (name kind))
+              (is (= (if sends-its-own? [] [(after kind)]) (sends kind)) (name kind))))
+          (finally
+            (ui/on-fx-thread #(do (.close ^Stage stage)
+                                  (fx/delete-component @component)))))
+        (is (= attached (applied-value/attached-count)) "their listeners and timers went with them")))))
+
+(defn- ui-b-gesture-slider
+  [value]
+  {:fx/type applied-value/applied-control
+   :property :value
+   :address [:test :level]
+   :value value
+   :desc {:fx/type gesture/slider
+          :id "applied-gesture-slider"
+          :min 0.0
+          :max 10.0
+          :pref-width 200
+          :gesture {:label "Adjust level" :source-id [:test :level]
+                    :on-value-changed {:event/type :test/set-level}}}})
+
+(deftest gesture-slider-shows-the-applied-value-after-its-press-test
+  (let [sent (atom [])
+        levels #(mapv :fx/event (filter (fn [e] (= :test/set-level (:event/type e))) @sent))
+        types #(into [] (comp (map :event/type) (remove #{:test/witness})) @sent)
+        component (volatile! nil)]
+    (with-redefs [events/dispatch! (fn [event] (swap! sent conj event))]
+      (ui/on-fx-thread #(vreset! component (fx/create-component {:fx/type :v-box
+                                                                 :children [(ui-b-gesture-slider 2.0) ui-b-witness]})))
+      (let [^Node root (fx/instance @component)
+            ^Slider slider (ui/on-fx-thread #(.lookup root "#applied-gesture-slider"))
+            stage (ui/on-fx-thread #(doto (Stage.)
+                                      (.setScene (Scene. (StackPane. (into-array Node [root])) 300 80))
+                                      (.show)))
+            shown #(ui/on-fx-thread (fn [] (.getValue slider)))]
+        (try
+          (is (== 2.0 (shown)))
+          (testing "while pressed, the slider keeps what the user drags to, past settle-ms: an unpressed witness edited after it went back"
+            (ui/fire-mouse-at! slider MouseEvent/MOUSE_PRESSED 5 5)
+            (ui/on-fx-thread #(.setValue slider 6.0))
+            (is (ui-b-witness-reverts? root))
+            (is (== 6.0 (shown)))
+            (is (= [6.0] (levels)) "the slider sends its own edit, once"))
+          (testing "released, the press ends, and settle-ms later it shows what applies"
+            (ui/fire-mouse-at! slider MouseEvent/MOUSE_RELEASED 5 5)
+            (is (ui/wait-for! #(== 2.0 (shown))))
+            (is (= [:history/begin-transaction :test/set-level :history/commit-transaction] (types))
+                "showing what applies sent nothing"))
+          (finally
+            (ui/on-fx-thread #(do (.close ^Stage stage)
+                                  (fx/delete-component @component)))))))))

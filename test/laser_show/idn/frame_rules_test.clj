@@ -1,7 +1,10 @@
 (ns laser-show.idn.frame-rules-test
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.safety :as safety]
             [laser-show.animation.types :as t]
-            [laser-show.idn.frame-rules :as frame-rules]))
+            [laser-show.idn.frame-rules :as frame-rules]
+            [laser-show.test-support.walk :as walk])
+  (:import [java.util SplittableRandom]))
 
 (defn- d [x y] [x y 0.0 0.0 0.0])
 
@@ -54,3 +57,59 @@
           (is (= good (subvec output (- (count output) (count good))))
               "every good point is kept, in order, at the end")
           (is (<= (- (count output) (count good)) 1) "at most one point added"))))))
+
+(def ^:private cut-a [0.1 0.1 1.0 0.0 0.0])
+(def ^:private cut-b [0.2 0.2 0.0 1.0 0.0])
+(def ^:private cut-c [0.3 0.3 0.0 0.0 1.0])
+(def ^:private cut-e [0.5 0.5 1.0 1.0 1.0])
+
+(deftest cut-ends-on-a-hold-test
+  (testing "F-5 (04 MR1): a frame over n points keeps its start and ends on edge-dwell dark copies of its last kept point"
+    (is (= 1 safety/edge-dwell) "the table below is for an edge-dwell of 1")
+    (doseq [[frame n cut] [[[(d 0.0 0.0) cut-a cut-b cut-c cut-e] 4 [(d 0.0 0.0) cut-a cut-b (d 0.2 0.2)]]
+                           [[(d 0.0 0.0) cut-a cut-b (d 0.9 0.9) cut-e] 4 [(d 0.0 0.0) cut-a cut-b (d 0.9 0.9)]]
+                           [[(d 0.0 0.0) cut-a cut-b cut-c cut-e] 2 [(d 0.0 0.0) (d 0.0 0.0)]]
+                           [[(d 0.0 0.0) cut-a cut-b cut-c cut-e] 5 [(d 0.0 0.0) cut-a cut-b cut-c cut-e]]]]
+      (is (= cut (frame-rules/cut-frame frame n)) (str n " of " (pr-str frame)))))
+  (testing "a frame of n points or fewer comes back as it is"
+    (doseq [frame [[] [(d 0.0 0.0) cut-a] [(d 0.0 0.0) cut-a cut-b cut-c]]]
+      (is (identical? frame (frame-rules/cut-frame frame 4)))))
+  (testing "sanitize-frame cuts after its dark point goes in front, and only with a limit"
+    (let [frame [cut-a cut-b cut-c cut-e]]
+      (is (= [(d 0.1 0.1) cut-a cut-b (d 0.2 0.2)] (frame-rules/sanitize-frame frame 4)))
+      (is (= (frame-rules/sanitize-frame frame) (frame-rules/sanitize-frame frame nil)))
+      (is (= 5 (count (frame-rules/sanitize-frame frame)))))))
+
+(def ^:private cut-seeds (walk/seeds "CUT_FUZZ" [20261208]))
+
+(defn- cut-frame-of
+  [^SplittableRandom rng]
+  (vec (for [_ (range (.nextInt rng 40))]
+         (let [lit? (.nextBoolean rng)
+               c #(if lit? (.nextDouble rng) 0.0)]
+           [(- (* 2.0 (.nextDouble rng)) 1.0) (- (* 2.0 (.nextDouble rng)) 1.0) (c) (c) (c)]))))
+
+(defn- cut-problem
+  [frame n]
+  (let [out (frame-rules/cut-frame frame n)
+        lit (fn [f] (count (remove t/blanked? f)))
+        k (count out)
+        tail (subvec out (min k (count (take-while true? (map = out frame)))))]
+    (cond
+      (> k (max n 2)) "more than n points"
+      (and (<= (count frame) n) (not (identical? frame out))) "a frame that fits isn't the same vector"
+      (and (> (count frame) n) (not= k n)) "a cut frame isn't n points"
+      (not-every? t/blanked? tail) "not a prefix of the frame plus dark points"
+      (not-every? (fn [pt] (some #(= (subvec pt 0 2) (subvec % 0 2)) frame)) tail) "a dark point where the frame never went"
+      (> (lit out) (lit frame)) "more lit points than before"
+      (and (seq out) (> (count frame) n) (not (t/blanked? (peek out)))) "a cut frame ends lit")))
+
+(deftest cut-invariants-test
+  (doseq [seed cut-seeds]
+    (let [rng (SplittableRandom. (long seed))]
+      (dotimes [_ 2000]
+        (let [frame (cut-frame-of rng)
+              n (+ 2 (.nextInt rng 30))]
+          (when-let [problem (cut-problem frame n)]
+            (let [{small :steps} (walk/shrink frame (fn [pts] (cut-problem (vec pts) n)))]
+              (is false (str "seed " seed ", n " n ": " problem " for " (pr-str (vec small)))))))))))

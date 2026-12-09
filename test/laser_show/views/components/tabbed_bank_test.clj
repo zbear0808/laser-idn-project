@@ -48,10 +48,11 @@
 (deftest bank-tab-header-test
   (let [flow (fn [bank] (get-in bank [:children 1 :content :children]))
         header {:fx/type :button :id "ilda-import" :text "Import"}
+        other {:fx/type :button :id "ilda-test-12k" :text "12K"}
         bank (fn [tab items] (tabbed-bank/tabbed-bank {:tab-definitions [{:id :ilda :label "ILDA"} {:id :beam :label "Beam"}]
                                                        :active-tab tab :items-by-category {:ilda items}
-                                                       :headers {:ilda header} :empty-text "None"}))]
-    (is (= [header] (flow (bank :ilda []))) "a tab with its header and no items shows the header, not the empty text")
-    (is (= ["ilda-import" [:x nil]] (mapv #(if (:id %) (:id %) (:fx/key %)) (flow (bank :ilda [{:id :x :name "X"}]))))
-        "the header comes first")
+                                                       :headers {:ilda [header other]} :empty-text "None"}))]
+    (is (= [header other] (flow (bank :ilda []))) "a tab with its header and no items shows the header, not the empty text")
+    (is (= ["ilda-import" "ilda-test-12k" [:x nil]] (mapv #(if (:id %) (:id %) (:fx/key %)) (flow (bank :ilda [{:id :x :name "X"}]))))
+        "the header comes first, in order")
     (is (= ["None"] (mapv :text (flow (bank :beam [])))) "another tab has none")))

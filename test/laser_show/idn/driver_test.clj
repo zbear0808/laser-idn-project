@@ -10,6 +10,7 @@
             [idn-mock.wire :as wire]
             [laser-show.common.timing :as timing]
             [laser-show.idn.driver :as idn-driver]
+            [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config])
   (:import [java.util Random]))
 
@@ -113,3 +114,37 @@
       (is (= [0 1 2 3 4] (config-frames sent)))
       (is (= [:config :config :config :config] (mapv :rule found)))
       (is (every? #(str/includes? (:detail %) "300000") found)))))
+
+(deftest sequence-wraps-at-16-bits-test
+  (testing "a session whose counter stands at 65534 numbers two frames and the close pair 65535, 0, 1 and 2"
+    (let [fake (dac/start!)
+          {:keys [open send-frame! close!]} idn-driver/driver]
+      (try
+        (let [session (open {:host "127.0.0.1" :port (:port fake) :channel-id 0 :service-id 0
+                             :output-config output-config/standard-config :target-mtu 1400 :fragmentation-enabled? false}
+                            {:id :driver-test :scan-rate 25000 :fps 60})]
+          (reset! (:sequence-counter session) 65534)
+          (try
+            (send-frame! session lit)
+            (send-frame! session lit)
+            (finally
+              (close! session))))
+        (dac/wait-for! #(= 4 (count @(:received fake))) 2000)
+        (is (= [[0x40 65535] [0x40 0] [0x40 1] [0x44 2]]
+               (mapv (comp (juxt :command :sequence) hello/parse-packet-header :bytes) @(:received fake))))
+        (finally
+          (dac/stop! fake))))))
+
+(deftest config-due-looks-one-frame-ahead-test
+  (testing "Stream §2.2: the first frame carries the configuration, then each by which the time since
+            the last one, plus one frame interval, reaches 200 ms"
+    (doseq [[label last-ns now-ns interval-us due?]
+            [["the first frame" nil 5000000000 16666 true]
+             ["60 fps, 183.333999 ms on: the next frame would still be under 200 ms" 1000000000 1183333999 16666 false]
+             ["60 fps, 183.334 ms on: the next would be 200 ms on" 1000000000 1183334000 16666 true]
+             ["60 fps, the next frame" 1000000000 1016666000 16666 false]
+             ["6 fps, 33.333999 ms on" 1000000000 1033333999 166666 false]
+             ["6 fps, 33.334 ms on" 1000000000 1033334000 166666 true]
+             ["6 fps, the next frame: every frame carries it" 1000000000 1166666000 166666 true]
+             ["a stalled clock, 250 ms on" 1000000000 1250000000 16666 true]]]
+      (is (= due? (idn-driver/config-due? last-ns now-ns interval-us)) label))))

@@ -10,6 +10,7 @@
    - compile-layout, bytes-per-point, encode-points!, scale-xy and
      scale-color: the point encoder (laser-show.output.sample-format);
    - scan-duration-us: how long a frame takes to draw at a scan rate;
+   - cut-frame: cut a frame to a point limit, ending on a dark hold (C-12);
    - log: write to the app's log under a logger name of the add-on's own.
 
    Everything else here is a re-export: the behaviour is the namespaces'
@@ -18,6 +19,7 @@
             [clojure.tools.logging :as log]
             [clojure.tools.logging.impl :as tlog-impl]
             [laser-show.animation.types :as t]
+            [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
             [laser-show.output.sample-format :as sf]))
 
@@ -76,6 +78,16 @@
    and at most 0xFFFFFF."
   ^long [^long n ^long scan-rate]
   (stream/scan-duration-us n scan-rate))
+
+(defn cut-frame
+  "frame cut to at most n points (C-12), for a driver that cuts a frame
+   itself: the same vector when it has n or fewer; else its start, ending on
+   dark copies of its last kept point, so the beam is held still, dark,
+   before it jumps back to the frame's start. The app already cuts every
+   frame to :max-points-per-frame before :send-frame!; never cut a frame by
+   taking its first n points, which can end it lit."
+  [frame n]
+  (frame-rules/cut-frame frame n))
 
 (def ^:private log-levels [:trace :debug :info :warn :error])
 

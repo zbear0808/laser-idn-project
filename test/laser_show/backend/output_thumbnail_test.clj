@@ -44,7 +44,9 @@
   (output-errors/clear!)
   (reset! clock-ns 0)
   (try
-    (with-redefs [timing/nanotime (fn ^long [] (long @clock-ns))]
+    (with-redefs [timing/nanotime (fn ^long [] (long @clock-ns))
+                  se/REOPEN_MS 200
+                  se/STOP_JOIN_MS 300]
       (f))
     (finally
       (run! #(deliver % true) @gates)

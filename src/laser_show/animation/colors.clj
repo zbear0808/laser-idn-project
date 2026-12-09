@@ -43,8 +43,8 @@
     (+ base m)))
 
 (defn hsv-hue
-  "The hue, in degrees [0, 360], of normalized RGB r g b: normalized->hsv's
-   h, with no vector and nothing boxed."
+  "The hue, in degrees [0, 360], of normalized RGB r g b, with nothing
+   boxed."
   ^double [^double r ^double g ^double b]
   (let [cmax (max r g b)
         delta (- cmax (min r g b))
@@ -58,13 +58,13 @@
     (if (neg? h) (+ h 360.0) h)))
 
 (defn hsv-saturation
-  "normalized->hsv's s of r g b."
+  "The HSV saturation, in [0, 1], of normalized RGB r g b."
   ^double [^double r ^double g ^double b]
   (let [cmax (max r g b)]
     (if (zero? cmax) 0.0 (/ (- cmax (min r g b)) cmax))))
 
 (defn hsv-value
-  "normalized->hsv's v of r g b: the largest channel."
+  "The HSV value of normalized RGB r g b: the largest channel."
   ^double [^double r ^double g ^double b]
   (max r g b))
 
@@ -77,14 +77,6 @@
   [h s v]
   (let [h (double h) s (double s) v (double v)]
     [(hsv-channel h s v 0) (hsv-channel h s v 1) (hsv-channel h s v 2)]))
-
-(defn normalized->hsv
-  "Convert normalized RGB to HSV.
-   r, g, b: color values in [0.0, 1.0]
-   Returns: [h s v] with h in [0, 360], s and v in [0, 1]"
-  [r g b]
-  (let [r (double r) g (double g) b (double b)]
-    [(hsv-hue r g b) (hsv-saturation r g b) (hsv-value r g b)]))
 
 (defn srgb->linear
   "Convert sRGB component to linear RGB."
@@ -102,8 +94,7 @@
 
 (defmacro let-oklab
   "(let-oklab [[L a b] [r g b]] body): body with L, a and b bound to
-   normalized sRGB r g b's Oklab coordinates, as doubles; nothing boxed.
-   rgb->oklab is built on it."
+   normalized sRGB r g b's Oklab coordinates, as doubles; nothing boxed."
   [[[L a b] [red green blue]] & body]
   (let [[r' g' b' l m s l_ m_ s_] (repeatedly gensym)]
     `(let [~r' (srgb->linear ~red)
@@ -145,8 +136,7 @@
 
 (defmacro let-oklch
   "(let-oklch [[C h] [a b]] body): body with C and h bound to Oklab a b's
-   chroma and hue in degrees [0, 360], as doubles. oklab->oklch is built on
-   it."
+   chroma and hue in degrees [0, 360], as doubles."
   [[[C h] [a b]] & body]
   (let [[a' b' h'] (repeatedly gensym)]
     `(let [~a' (double ~a)
@@ -168,26 +158,12 @@
            ~b (* ~C' (Math/sin ~h-rad))]
        ~@body)))
 
-(defn rgb->oklab
-  "Convert normalized RGB to Oklab.
-   r, g, b: normalized sRGB values in [0.0, 1.0]
-   Returns: [L a b]"
-  [r g b]
-  (let-oklab [[L a b'] [r g b]] [L a b']))
-
 (defn oklab->rgb
   "Convert Oklab to normalized RGB.
    L, a, b: Oklab coordinates
    Returns: [r g b] normalized sRGB values in [0.0, 1.0]"
   [L a b]
   (let-rgb-of-oklab [[r g b'] [L a b]] [r g b']))
-
-(defn oklab->oklch
-  "Convert Oklab to Oklch (Lightness, Chroma, Hue).
-   L, a, b: Oklab coordinates
-   Returns: [L C h] where h is in degrees [0, 360]"
-  [L a b]
-  (let-oklch [[C h] [a b]] [L C h]))
 
 (defn oklch->oklab
   "Convert Oklch to Oklab.

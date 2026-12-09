@@ -1,9 +1,11 @@
 (ns laser-show.state.ilda-files
-  "ILDA files (.ild) read from disk: one the user imports (read-file), and
-   the ones a show's zip carries (zip-member, read-members). A file read is
+  "ILDA files (.ild) read from disk: one the user imports (read-file) or a
+   test pattern the app ships (read-resource), and the ones a show's zip
+   carries (zip-member, read-members). A file read is
    indexed and put in the ILDA store (admit!), so the clips that name it
    play; a file is never more than max-bytes long."
-  (:require [clojure.tools.logging :as log]
+  (:require [clojure.java.io :as io]
+            [clojure.tools.logging :as log]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
             [laser-show.common.util :as u]
@@ -31,6 +33,15 @@
     (store/put! sha file-name data index)
     {:sha sha :index index}))
 
+(defn- imported [file-name data]
+  (try
+    (let [{:keys [sha index]} (admit! file-name data)]
+      {:file {:sha sha :name file-name :frames (count (:frames index))}
+       :projector (:projector (first (:frames index)))
+       :skipped-projectors (:skipped-projectors index)})
+    (catch clojure.lang.ExceptionInfo e
+      {:error (ilda/refusal-text file-name (ex-data e))})))
+
 (defn read-file
   "Import the .ild file at path (admit!): {:file {:sha :name :frames}
    :projector :skipped-projectors}, its frames those of :projector, the
@@ -42,15 +53,26 @@
     (try
       (if (> (.length file) (long max-bytes))
         {:error (str file-name " is larger than " (max-text) ", more than an ILDA file this app reads.")}
-        (let [{:keys [sha index]} (admit! file-name (Files/readAllBytes (.toPath file)))]
-          {:file {:sha sha :name file-name :frames (count (:frames index))}
-           :projector (:projector (first (:frames index)))
-           :skipped-projectors (:skipped-projectors index)}))
-      (catch clojure.lang.ExceptionInfo e
-        {:error (ilda/refusal-text file-name (ex-data e))})
+        (imported file-name (Files/readAllBytes (.toPath file))))
       (catch Exception e
         (log/warn e "Couldn't read the ILDA file at" path)
         {:error (str "Couldn't read " file-name ": " (u/error-text e) ".")}))))
+
+(defn read-resource
+  "Import one of the test patterns the app ships (ilda/test-patterns), by
+   its :resource, as read-file imports a file: the same result, the file
+   named by its :name; {:error text} for a resource that isn't one, or
+   that this build doesn't have."
+  [resource]
+  (if-let [{file-name :name} (ilda/test-pattern resource)]
+    (if-let [url (io/resource resource)]
+      (try
+        (imported file-name (with-open [in (io/input-stream url)] (.readAllBytes in)))
+        (catch Exception e
+          (log/warn e "Couldn't read the ILDA test pattern" resource)
+          {:error (str "Couldn't read " file-name ": " (u/error-text e) ".")}))
+      {:error (str "This build has no " file-name ".")})
+    {:error (str resource " isn't a test pattern this app ships.")}))
 
 (defn zip-member
   "The zip member that holds the ILDA file whose SHA-256 is sha."

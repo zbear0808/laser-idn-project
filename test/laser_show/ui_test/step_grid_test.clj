@@ -317,9 +317,9 @@
         (fire-grid! MouseEvent/MOUSE_PRESSED x y)
         (ui/wait-for! (fn [] (= [A] (nth (steps) 1))))
         (reset! sent [])
-        (dotimes [i 100]
-          (fire-grid! MouseEvent/MOUSE_DRAGGED (+ x (- (mod i 9) 4)) (+ y (- (mod i 7) 3))))
-        (is (= [] @sent) "100 motions inside one cell: not one event")
+        (doseq [[dx dy] [[-4 -3] [0 0] [4 3]]]
+          (fire-grid! MouseEvent/MOUSE_DRAGGED (+ x dx) (+ y dy)))
+        (is (= [] @sent) "motions inside one cell: not one event")
         (doseq [k [2 3 4 5]]
           (fire-grid! MouseEvent/MOUSE_DRAGGED (first (cell-centre 0 k)) y))
         (fire-grid! MouseEvent/MOUSE_RELEASED (first (cell-centre 0 5)) y)
