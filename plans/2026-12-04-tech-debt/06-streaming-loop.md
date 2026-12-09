@@ -5,7 +5,7 @@
 
 ## Start here
 
-**Tests it frees (2026-12-08, `plans/2026-12-08-test-pyramid-review/04-impure-runtime-src.md` F4, `02-threads-timing.md` F12, `verify-b.md`):** after P1, four of the five `streaming-engine-test` pacing windows become virtual-time tables of `next-action`, keeping the longest-gap test as the one wall-clock check (≤ ~5.6 s of the unit suite). The engine's timings are no longer `^:const` (test-pyramid/out), so tests rebind them.
+**Tests it frees (2026-12-08, `plans/2026-12-08-test-pyramid-review/04-impure-runtime-src.md@af27a45b` F4, `02-threads-timing.md` F12, `verify-b.md`):** after P1, four of the five `streaming-engine-test` pacing windows become virtual-time tables of `next-action`, keeping the longest-gap test as the one wall-clock check (≤ ~5.6 s of the unit suite). The engine's timings are no longer `^:const` (test-pyramid/out), so tests rebind them.
 
 **Tier 2**, by the planning guide's path rule 4: every phase touches the engine lifecycle (open, send, close, stop). P1 also moves the sanitize call, which is on AGENTS.md's safety list (decision 2).
 
