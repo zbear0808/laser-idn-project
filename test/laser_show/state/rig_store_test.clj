@@ -160,7 +160,9 @@
     (let [done (promise)
           t0 (System/currentTimeMillis)]
       (rig-store/submit! (rig-path) (doc "A") #(deliver done %))
-      (is (<= 90 (- (:at (deref done 5000 nil) 0) t0)) "submit's 3-arity waits write-delay-ms"))))
+      (let [{:keys [at]} (deref done 5000 nil)]
+        (is (some? at))
+        (is (<= 90 (- at t0)) "submit's 3-arity waits write-delay-ms")))))
 
 (deftest writer-keeps-only-the-newest-test
   (let [results (atom [])
