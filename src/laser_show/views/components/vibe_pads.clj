@@ -62,8 +62,6 @@
   [{:keys [fx/context role]}]
   (let [{:keys [label bindings held? learning? dim? on? reactions] :as data} (fx/sub-ctx context subs/vibe-pad role)
         audience? (fx/sub-ctx context subs/vibe-pad-audience? role)
-        learn (fx/sub-ctx context subs/learn-for-target {:type :vibe :role role})
-        document-id (fx/sub-ctx context subs/document-id)
         id (str "vibe-pad-" (name role))
         pointer {:event/type :vibe/pointer :role role}
         badge (badge-text data)]
@@ -88,23 +86,13 @@
      :on-touch-pressed pointer
      :on-touch-released pointer
      :context-menu {:fx/type :context-menu
-                    :items [{:fx/type :menu-item
-                             :id (str id "-learn")
-                             :text "Learn control…"
-                             :on-action {:event/type :input/start-learn
-                                         :target-action {:type :vibe :role role}
-                                         :document-id document-id}}
-                            {:fx/type :menu-item
-                             :id (str id "-cancel-learn")
-                             :text "Cancel learning"
-                             :disable (not learning?)
-                             :on-action (merge {:event/type :input/cancel-learn} learn)}
-                            {:fx/type :separator-menu-item}
-                            {:fx/type :menu-item
-                             :id (str id "-clear")
-                             :text "Clear control"
-                             :disable (empty? bindings)
-                             :on-action {:event/type :vibe/clear-control :role role}}]}
+                    :items (trigger-bank/learn-menu-items
+                            context
+                            {:id-prefix id
+                             :noun "Control"
+                             :target {:type :vibe :role role}
+                             :bindings bindings
+                             :clear {:event/type :vibe/clear-control :role role}})}
      :graphic {:fx/type :v-box
                :alignment :center
                :spacing 6
