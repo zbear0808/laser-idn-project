@@ -51,7 +51,7 @@ The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop
 
 ### Cue chain editor
 
-**Edit Cue...** (or a double-click) opens the cue's chain: presets from the Geometric, Wave and Beam tabs, each with its own parameters, target and item effects. Items can be grouped, reordered, copied and pasted. **⚡ Triggers...** binds a key, MIDI note or OSC address to the cue, and **New Show from Cue** copies it onto a new timeline.
+**Edit Cue...** (or a double-click) opens the cue's chain: presets from the Geometric, Wave and Beam tabs, each with its own parameters, target and item effects. Items can be grouped, reordered, copied and pasted. **⚡ Controls…** binds a key, MIDI note or OSC address to the cue, and **New Show from Cue** copies it onto a new timeline.
 
 ![The cue chain editor: a spiral with a comet trail and a rotation](docs/images/cue-chain-editor.png)
 
@@ -126,7 +126,7 @@ Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_s
 - **Ableton Link** (**Settings → Ableton Link**, or the toolbar button): follows a Link session's tempo and beats, through Carabiner.
 - **Pro DJ Link**: see [Rekordbox and CDJs](#rekordbox-and-cdjs).
 
-To play a cue from your keyboard, right-click its cell, choose **Configure Controls…**, click **Learn Control…**, and press a key such as **1**. Choose **While held (momentary)** before learning if the cue should stop on release. Bindings are saved with the show. **Settings → Keyboard** turns keyboard triggers on or off for the session.
+To play a cue from your keyboard, right-click its cell, choose **Configure Controls…**, click **Learn Control…**, and press a key such as **1**. Choose **While held (momentary)** before learning if the cue should stop on release. Bindings are saved with the show. **Settings → Keyboard** turns keyboard controls on or off for the session.
 
 Keys work in the main window and non-modal editors. Text fields keep what you type, and a focused editor keeps the keys it edits with: for example, Space still toggles a step in the step grid. Elsewhere a bound Space overrides Play/Stop. Escape cannot be bound; Ctrl/Cmd/Alt shortcuts keep their usual behavior. Keys follow your keyboard layout, Shift does not create a separate binding, and leaving the window releases held keys.
 

@@ -221,7 +221,7 @@
       (is (= "No zone pattern: the cue's pictures stay in the zones they're drawn into. Pick a style to move them on the beat or on a press."
              (some-> pattern-chip tip))))
     (testing "and the buttons what they do; Close says it"
-      (is (seq (by-text "⚡ Triggers...")))
+      (is (seq (by-text "⚡ Controls…")))
       (is (= "Copy this cue into a new timeline show (the cue stays here)" (by-text "New Show from Cue")))
       (is (contains? by-text "Close")))))
 
