@@ -414,6 +414,6 @@ Every commit to `show_lock.clj` or to 10's golden classes carries the trailer (p
 ## 7. Plan hygiene
 
 - `clj -M .agents/skills/next-plan/plans_check.clj` reads each of the 14 docs here and resolves every Depends on.
-- `plans/2026-11-07-improvement-review/00-overview.md` still has no Status line (review decision 26).
+- `plans/2026-11-07-improvement-review/00-overview.md@e842569c` still has no Status line (review decision 26).
 - Several plans here cite the five proposed UX plans on the unmerged `ux-review/analysis` branch. Merge or drop that branch before those seams matter.
 - Every citation is at `70b87435`. Line numbers will drift in the files performance-recording is changing: `events/handlers/timeline.clj`, `services/frame_service.clj`, `state/domains.clj`, `subs.clj` and `timeline/*`. Check them again before each phase.

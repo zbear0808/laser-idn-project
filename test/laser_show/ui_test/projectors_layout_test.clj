@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.projectors-layout-test
-  "The Projectors tab's layout (plans/2026-11-19-zones/13): at 1200 × 800 a
+  "The Projectors tab's layout (plans/2026-11-19-zones/13@e842569c): at 1200 × 800 a
    selected laser's settings, test pattern and safety zone show without
    scrolling; with no laser selected the rig strip shows all its rows; each
    inspector column scrolls on its own; the divider between the rig strip

@@ -1,5 +1,5 @@
 (ns laser-show.state.rig-file
-  "The rig as a document of its own (D-30, plans/2026-11-19-zones/09): the
+  "The rig as a document of its own (D-30, plans/2026-11-19-zones/09@e842569c): the
    projectors, their order, safety zones, calibration and group membership
    belong to the machine and the venue, the show is the art. Pure: the file
    itself is state.rig-store's.

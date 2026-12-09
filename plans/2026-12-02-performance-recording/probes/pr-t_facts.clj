@@ -1,4 +1,4 @@
-;; PR-T probe (plans/2026-12-02-performance-recording/03-takes-and-comping.md).
+;; PR-T probe (plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c).
 ;; Run: clj -M:mac-arm -i plans/2026-12-02-performance-recording/probes/pr-t_facts.clj
 ;; What the code at 426648c2 does with the take keys of C-1/C-2 before PR-T
 ;; exists (the plan's §1 cites these lines as P-1 … P-9):

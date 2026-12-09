@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.rig-strip-test
-  "The rig strip on the Projectors tab (plans/2026-11-19-zones/04 §7): a card
+  "The rig strip on the Projectors tab (plans/2026-11-19-zones/04@e842569c §7): a card
    per output in rig order, its On box, reordering by drag and drop, by ◀ ▶
    and by Alt+← / Alt+→, the group rows under the cards and the audience
    offer in the inspector."

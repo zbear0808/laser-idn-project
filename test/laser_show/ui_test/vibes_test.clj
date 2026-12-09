@@ -439,7 +439,7 @@
     (ui/on-fx-thread #(.isDisable ^MenuItem (some (fn [^MenuItem item] (when (= id (.getId item)) item)) (.getItems menu))))))
 
 (deftest zone-reactions-in-the-tap-menus-test
-  (testing "vibe Phase 8b (plans/2026-11-19-zones/11 §12): the four zone reactions, under their roles"
+  (testing "vibe Phase 8b (plans/2026-11-19-zones/11@e842569c §12): the four zone reactions, under their roles"
     (let [robot (ui/robot)]
       (events/dispatch! {:event/type :vibe/select :vibe :vibe-1})
       (ui/wait-for! #(= :vibe-1 (rt :current)))

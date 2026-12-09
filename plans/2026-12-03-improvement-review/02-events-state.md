@@ -2,7 +2,7 @@
 
 **Status:** Review (2026-12-03)   **Last verified against:** `426648c2`
 **Scope:** `src/laser_show/events/**`, `src/laser_show/state/**`, `src/laser_show/subs.clj`, `src/laser_show/app.clj`, `src/laser_show/common/**`. Paths below are under `src/laser_show/` unless they start with `test/`, `resources/`, `plans/` or `docs/`.
-**Related:** `plans/2026-11-07-improvement-review/02-events-state.md` (the last review of this area), `plans/2026-11-24-plugins/00-overview.md` § 1 (parked), `performance-recording/plan:plans/2026-12-02-performance-recording/` (unmerged, Ready).
+**Related:** `plans/2026-11-07-improvement-review/02-events-state.md@e842569c` (the last review of this area), `plans/2026-11-24-plugins/00-overview.md` § 1 (parked), `performance-recording/plan:plans/2026-12-02-performance-recording/` (unmerged, Ready).
 
 **How this was checked.** Read the whole area at `426648c2`. Ran six one-shot probe JVMs (p1–p8 share one), none of them committed (scratch folder `review-02/`, outside the repo), and the dev script `dev/event_audit.clj`:
 
@@ -106,14 +106,14 @@ Schema: there is none for state or events (grep finds no `clojure.spec` or malli
 - Identify asks first while a cue plays and lasts 3 s (`projector.clj:756-775`). Calibration mode asks nothing and lasts until it is switched off.
 - A corner-pin edit also goes through while locked. a4: `tl-x` became 0.5 with one undo step; `pattern-edit?` only looks at zone patterns (`events/show_lock.clj:123-144`).
 - The light stays inside the safety zone, which is the last stage. But the lock refuses `:projectors/update-settings` (a4) while it lets these through, and its docstring says projectors are refused (`events/show_lock.clj:4-7`).
-- Q-Z3-6 decided only that the fit guard goes through, "like a calibration edit" (`plans/2026-11-19-zones/05-phase-z3-routing-core.md:522-524`, `:556`). Nothing decided calibration mode.
+- Q-Z3-6 decided only that the fit guard goes through, "like a calibration edit" (`plans/2026-11-19-zones/05-phase-z3-routing-core.md@e842569c:522-524`, `:556`). Nothing decided calibration mode.
 
 **4. A new laser starts lighting at once, at the full range, with no question.**
 **Severity** Low (owner decision) · **Verified** (a3) · **Headless** yes · **Prior:** new.
 - a3: Add Projector… while streaming. The new projector is `:enabled? true` with `:safety nil`, and the effects carry `:multi-engine/refresh` naming it. No question opens (`events/handlers/projector.clj:345-390`, `events/handlers/output_sync.clj:13-34`).
 - A nil zone is the full range (`animation/safety.clj:71`).
 - The same holds for Import n new lasers (`state/rig_file.clj:440-451`), an Undo of Remove, and an Undo of Off: `guard/growing` only counts lasers that were outputting before (`events/safety_guard.clj:62-71`).
-- D-28 is about a live laser's zone growing (`plans/2026-11-19-zones/00-overview.md:92`), and ZR's invariant 11 calls a show's setup "a choice the user made" (`plans/2026-11-19-zones/09-phase-zr-rig-file.md:273`). Neither covers a laser added by hand mid-show. Scan-found lasers start off (`projector.clj:77-83`).
+- D-28 is about a live laser's zone growing (`plans/2026-11-19-zones/00-overview.md@e842569c:92`), and ZR's invariant 11 calls a show's setup "a choice the user made" (`plans/2026-11-19-zones/09-phase-zr-rig-file.md@e842569c:273`). Neither covers a laser added by hand mid-show. Scan-found lasers start off (`projector.clj:77-83`).
 
 **5. The show zip isn't forced to disk before it replaces the old one.**
 **Severity** Med (data loss, low likelihood) · **Read** · **Headless** partly (the code path yes; a power cut no) · **Prior:** new.
@@ -164,7 +164,7 @@ Schema: there is none for state or events (grep finds no `clojure.spec` or malli
 **Severity** Low · **Read** · **Headless** yes · **Prior:** 02 #10.
 - A vibe pad's press becomes `:vibe/press` with no `:input-time` (`events/handlers/vibes.clj:70-81`), so the engine times it at handling (`vibes/engine.clj:495-496`). A zone map pad is the same (`events/handlers/zone_maps.clj:221-229`).
 - Behind a slow event (Save, Open, an import), a held pad can be taken for a tap, its HIT tap tempo is off, and a "next beat" switch can miss its beat.
-- The recording plan's capture path stamps entries `(or (:input-time event) (:time event))` (`git show performance-recording/plan:plans/2026-12-02-performance-recording/02a-capture-path.md`, lines 13 and 25), so recorded pad presses would inherit this.
+- The recording plan's capture path stamps entries `(or (:input-time event) (:time event))` (`git show performance-recording/plan:plans/2026-12-02-performance-recording/02a-capture-path.md@e842569c`, lines 13 and 25), so recorded pad presses would inherit this.
 - Handlers also read JavaFX events on the event thread (`events/handlers/vibes.clj:40-60`), which the state doc says to do on the FX thread (`docs/CLJFX_STATE_MANAGEMENT.md:11`).
 - Separately, `events/handlers/input_mapper.clj:107-110` passes `:time (:timestamp event)`, which `wrap-co-effects` overwrites. That key is dead and misleading.
 
