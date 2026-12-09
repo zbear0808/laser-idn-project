@@ -19,18 +19,6 @@
   [event]
   (or (:time event) (System/currentTimeMillis)))
 
-(defn ensure-item-fields
-  "Ensure item has :id and :enabled? fields.
-   Used when adding effects, presets, or other items to chains.
-   
-   Example:
-   (ensure-item-fields {:effect-id :scale})
-   => {:effect-id :scale :id #uuid \"...\" :enabled? true}"
-  [item]
-  (cond-> item
-    (not (contains? item :id)) (assoc :id (random-uuid))
-    (not (contains? item :enabled?)) (assoc :enabled? true)))
-
 (defn finite-number?
   "Is v a number a numeric parameter can hold: not NaN or an infinity?"
   [v]
@@ -207,22 +195,6 @@
     {:state (assoc-in state [:ui :clipboard] clip)
      :clipboard/write clip}
     {:state state}))
-
-(defn handle-paste-from-clipboard
-  "A cell's paste (with-clipboard): a clip of expected-type written to
-   target-path, through transform-fn (for example chains/fresh-ids, so the
-   pasted cell has ids of its own); a clip of another type, or of a cell
-   that is empty before or after transform-fn, does nothing.
-
-   Example:
-   (handle-paste-from-clipboard event [:chains :effect-chains [0 2]] :effects-cell chains/fresh-ids)"
-  [event target-path expected-type transform-fn]
-  (with-clipboard event
-    (fn [state clip]
-      (when (clipboard/accepts? clip expected-type)
-        (let [data (transform-fn (clipboard/payload clip expected-type))]
-          (when-not (clipboard/empty-cell? data)
-            {:state (assoc-in state target-path data)}))))))
 
 (defn prune-projector-ui
   "state with the projector UI's references to projectors and virtual
