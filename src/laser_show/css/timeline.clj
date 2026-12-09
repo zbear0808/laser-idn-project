@@ -5,10 +5,21 @@
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 
+(def ^:private toolbar-row-height 40)
+
+(def ^:private toolbar-control-height 26)
+
+(def ^:private toolbar-title-max-width 240)
+
+(def ^:private computed-size -1)
+
 (def timeline
   (css/register ::timeline
     (let [{:keys [bg-base interactive text-muted blue orange red]} theme/base-colors
-          {:keys [text-primary text-secondary]} theme/semantic-colors]
+          {:keys [text-primary text-secondary]} theme/semantic-colors
+          control-height {:-fx-min-height toolbar-control-height
+                          :-fx-pref-height toolbar-control-height
+                          :-fx-max-height toolbar-control-height}]
       {".tl-root"
        {:-fx-background-color bg-base}
 
@@ -20,6 +31,27 @@
         :-fx-spacing 6
         :-fx-alignment "center-left"
         :-fx-border-color ["transparent" "transparent" "#262626" "transparent"]}
+       ".tl-toolbar.tl-toolbar-wrap"
+       {:-fx-pref-height computed-size
+        :-fx-min-height computed-size
+        :-fx-alignment "top-left"}
+       ".tl-toolbar-row"
+       {:-fx-hgap 6}
+       ".tl-toolbar-group"
+       {:-fx-spacing 6
+        :-fx-alignment "center-left"
+        :-fx-min-height toolbar-row-height
+        :-fx-pref-height toolbar-row-height}
+       ".tl-toolbar-title"
+       {:-fx-max-width toolbar-title-max-width}
+       ".tl-toolbar-wrap .button" control-height
+       ".tl-toolbar-wrap .toggle-button" control-height
+       ".tl-toolbar-wrap .menu-button" control-height
+       ".tl-toolbar-wrap .combo-box" control-height
+       ".tl-toolbar-wrap .menu-button.tl-icon-button > .label"
+       {:-fx-padding 0}
+       ".tl-toolbar-wrap .menu-button.tl-icon-button > .arrow-button"
+       {:-fx-padding [0 0 0 4]}
        ".tl-toolbar-sep"
        {:-fx-background-color "#2E2E2E"
         :-fx-min-width 1 :-fx-pref-width 1 :-fx-max-width 1
