@@ -14,7 +14,8 @@
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.link :as link]
             [laser-show.state.core :as state]
-            [laser-show.state.domains :as domains]))
+            [laser-show.state.domains :as domains]
+            [laser-show.test-support.wait :as wait]))
 
 (deftest test-bpm-changed
   (testing "BPM change detection with threshold"
@@ -81,14 +82,6 @@
 
 (def ^:private calls input-fixtures/carabiner-calls)
 
-(defn- eventually?
-  [pred]
-  (loop [n 0]
-    (cond
-      (pred) true
-      (< n 250) (do (Thread/sleep 20) (recur (inc n)))
-      :else false)))
-
 (defn- app-dispatcher
   []
   (-> (events/instance-handler (events/new-instance!))
@@ -109,7 +102,7 @@
     (fn [carabiner]
       (let [sent (atom [])]
         (is (true? (link/connect! {} #(swap! sent conj %))))
-        (is (eventually? #(= 1 (count (filter #{connected} @sent)))))
+        (is (wait/until #(= 1 (count (filter #{connected} @sent)))))
         (is (= [{:event/type :timing/link-bpm-changed :bpm 140.0} connected] @sent)
             "a tempo that came before the listener was registered is picked up, then the connection reported")
         (is (= 1 (count (:status-listeners @carabiner))))
@@ -117,7 +110,7 @@
         (is (link/holds-connection?))
         (testing "connected again: nothing new opens, no second listener"
           (link/connect! {} #(swap! sent conj %))
-          (is (eventually? #(= 2 (count (filter #{connected} @sent)))))
+          (is (wait/until #(= 2 (count (filter #{connected} @sent)))))
           (is (= 1 (calls carabiner :connect)))
           (is (= 1 (calls carabiner :add-listener)))
           (is (= 1 (calls carabiner :add-closed-listener))))
@@ -130,7 +123,7 @@
     (fn [carabiner]
       (let [sent (atom [])]
         (link/connect! {} #(swap! sent conj %))
-        (is (eventually? #(seq @sent)))
+        (is (wait/until #(seq @sent)))
         (is (= [{:event/type :timing/carabiner-connected :connected? false}] @sent))
         (is (empty? (:status-listeners @carabiner)))
         (is (empty? (:disconnection-listeners @carabiner)))
@@ -144,7 +137,7 @@
       (let [sent (atom [])
             closes #(mapv (partial calls carabiner) [:remove-closed-listener :remove-listener :disconnect])]
         (link/connect! {} #(swap! sent conj %))
-        (is (eventually? link/holds-connection?))
+        (is (wait/until link/holds-connection?))
         (link/release! 1000)
         (is (= [1 1 1] (closes)) "its listeners removed, and disconnected")
         (is (empty? (:status-listeners @carabiner)))
@@ -156,11 +149,10 @@
           (is (= [1 1 1] (closes))))
         (testing "a connect after it is dropped, until open!"
           (is (false? (link/connect! {} #(swap! sent conj %))))
-          (Thread/sleep 50)
-          (is (= 1 (calls carabiner :connect)))
+          (is (wait/holds-for 50 #(= 1 (calls carabiner :connect))))
           (link/open!)
           (is (true? (link/connect! {} #(swap! sent conj %))))
-          (is (eventually? link/holds-connection?))
+          (is (wait/until link/holds-connection?))
           (is (= 2 (calls carabiner :connect))))))))
 
 (deftest a-connect-that-finishes-after-release-is-undone-test
@@ -174,7 +166,7 @@
           (link/connect! {} #(swap! sent conj %))
           (is (deref entered 2000 false))
           (let [released (future (link/release! 3000))]
-            (is (eventually? #(= :closed (:state @@#'link/!runtime))))
+            (is (wait/until #(= :closed (:state @@#'link/!runtime))))
             (deliver gate true)
             (is (nil? (deref released 5000 ::timeout)))
             (is (= 1 (calls carabiner :connect)) "it connected")
@@ -189,7 +181,7 @@
     (fn [carabiner]
       (let [sent (atom [])]
         (link/connect! {} #(swap! sent conj %))
-        (is (eventually? link/holds-connection?))
+        (is (wait/until link/holds-connection?))
         (let [entered (promise)
               gate (promise)
               active? bc/active?]
@@ -197,7 +189,7 @@
             (link/connect! {} #(swap! sent conj %))
             (is (deref entered 2000 false))
             (let [released (future (link/release! 3000))]
-              (is (eventually? #(= :closed (:state @@#'link/!runtime))))
+              (is (wait/until #(= :closed (:state @@#'link/!runtime))))
               (deliver gate true)
               (is (nil? (deref released 5000 ::timeout)))
               (is (= [1 1] (mapv (partial calls carabiner) [:remove-listener :disconnect]))
@@ -211,7 +203,7 @@
         (let [dispatch (app-dispatcher)
               link-state #(get-in (state/get-raw-state) [:backend :link])]
           (dispatch {:event/type :timing/carabiner-auto-connect})
-          (is (eventually? #(= [true 128.0 1] ((juxt :carabiner-connected? :link-bpm :link-peers) (link-state))))
+          (is (wait/until #(= [true 128.0 1] ((juxt :carabiner-connected? :link-bpm :link-peers) (link-state))))
               "the connection and the listener's first report, by events")
           (is (= 1 (count (:status-listeners @carabiner))))
           (is (not (contains? (link-state) :listener)))
@@ -226,11 +218,11 @@
         (try
           (let [old (app-dispatcher)]
             (old {:event/type :timing/carabiner-auto-connect})
-            (is (eventually? #(true? (get-in (state/get-raw-state) [:backend :link :carabiner-connected?]))))
+            (is (wait/until #(true? (get-in (state/get-raw-state) [:backend :link :carabiner-connected?]))))
             (let [successor (app-dispatcher)
                   before (get-in (state/get-raw-state) [:backend :link])]
               (report! carabiner {:link-bpm 133.0 :link-peers 3})
-              (is (eventually? #(log-test/logged? 'laser-show.events.core :info #"dropped :timing/link-bpm-changed"))
+              (is (wait/until #(log-test/logged? 'laser-show.events.core :info #"dropped :timing/link-bpm-changed"))
                   "its report came back to the stopped app")
               (is (handled? successor 2000))
               (is (= before (get-in (state/get-raw-state) [:backend :link])) "and changed nothing")))
@@ -246,7 +238,7 @@
         (fn [carabiner]
           (let [sent (atom [])]
             (link/connect! {} #(swap! sent conj %))
-            (is (eventually? #(= [connected] @sent)))
+            (is (wait/until #(= [connected] @sent)))
             (input-fixtures/drop-carabiner! carabiner unexpected?)
             (is (= [connected disconnected] @sent) "through the dispatcher that asked")
             (is (not (link/holds-connection?)))
@@ -264,11 +256,11 @@
     (fn [carabiner]
       (let [sent (atom [])]
         (link/connect! {} #(swap! sent conj %))
-        (is (eventually? link/holds-connection?))
+        (is (wait/until link/holds-connection?))
         (input-fixtures/drop-carabiner! carabiner)
         (reset! sent [])
         (is (true? (link/connect! {} #(swap! sent conj %))) "as start-up's auto-connect asks")
-        (is (eventually? #(= connected (last @sent))))
+        (is (wait/until #(= connected (last @sent))))
         (is (= 2 (calls carabiner :connect)) "a new connection")
         (is (link/holds-connection?))
         (is (= [1 1] [(count (:status-listeners @carabiner)) (count (:disconnection-listeners @carabiner))])
@@ -288,7 +280,7 @@
             add bc/add-disconnection-listener]
         (with-redefs [bc/add-disconnection-listener (fn [l] (swap! carabiner assoc :connected? false) (add l))]
           (link/connect! {} #(swap! sent conj %))
-          (is (eventually? #(seq @sent))))
+          (is (wait/until #(seq @sent))))
         (is (= [disconnected] @sent) "not connected")
         (is (not (link/holds-connection?)))
         (is (empty? (:status-listeners @carabiner)))
@@ -299,11 +291,11 @@
     (fn [carabiner]
       (let [sent (atom [])]
         (link/connect! {} #(swap! sent conj %))
-        (is (eventually? link/holds-connection?))
+        (is (wait/until link/holds-connection?))
         (let [[on-closed] (seq (:disconnection-listeners @carabiner))]
           (swap! carabiner assoc :connected? false)
           (link/connect! {} #(swap! sent conj %))
-          (is (eventually? #(= [connected connected] @sent)) "connected again")
+          (is (wait/until #(= [connected connected] @sent)) "connected again")
           (is (= 2 (calls carabiner :connect)))
           (on-closed true)
           (is (= [connected connected] @sent) "the late word of the drop changes nothing")
@@ -321,12 +313,12 @@
               link-state #(get-in (state/get-raw-state) [:backend :link])
               bpm #(get-in (state/get-raw-state) [:timing :bpm])]
           (dispatch {:event/type :timing/carabiner-auto-connect})
-          (is (eventually? #(= [true 128.0 1] ((juxt :carabiner-connected? :link-bpm :link-peers) (link-state)))))
+          (is (wait/until #(= [true 128.0 1] ((juxt :carabiner-connected? :link-bpm :link-peers) (link-state)))))
           (dispatch {:event/type :timing/link-toggle})
           (dispatch {:event/type :timing/link-set-sync-enabled :fx/event true})
-          (is (eventually? #(= 128.0 (bpm))) "Link on, its tempo followed")
+          (is (wait/until #(= 128.0 (bpm))) "Link on, its tempo followed")
           (input-fixtures/drop-carabiner! carabiner)
-          (is (eventually? #(false? (:carabiner-connected? (link-state)))))
+          (is (wait/until #(false? (:carabiner-connected? (link-state)))))
           (is (= {:link-enabled? false :link-bpm nil :link-peers 0 :sync-enabled? true}
                  (select-keys (link-state) [:link-enabled? :link-bpm :link-peers :sync-enabled?]))
               "Link is off, its tempo and peers forgotten; following its tempo stays selected")
@@ -334,9 +326,9 @@
           (testing "connected again: Link can be enabled again, and its tempo is followed again"
             (swap! carabiner assoc-in [:status :link-bpm] 131.0)
             (dispatch {:event/type :timing/carabiner-auto-connect})
-            (is (eventually? #(= [true 131.0] ((juxt :carabiner-connected? :link-bpm) (link-state)))))
+            (is (wait/until #(= [true 131.0] ((juxt :carabiner-connected? :link-bpm) (link-state)))))
             (dispatch {:event/type :timing/link-toggle})
-            (is (eventually? #(= 131.0 (bpm))))))
+            (is (wait/until #(= 131.0 (bpm))))))
         (finally (events/retire!))))))
 
 (defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
@@ -353,6 +345,52 @@
     (is (nil? (link/beat-correction 0.3 {:current 10.1 :settled 10.3}))))
   (testing "gliding elsewhere: the correction from where the phase is now, as :shift moves the target from there"
     (is (close? 0.2 (link/beat-correction 0.3 {:current 10.1 :settled 10.6})))))
+
+(defn- aligning-state
+  [link]
+  (update-in (domains/build-initial-state) [:backend :link] merge
+             {:carabiner-connected? true :link-enabled? true :sync-enabled? true :beat-sync? true :latency-ms 0}
+             link))
+
+(deftest aligning-needs-all-three-test
+  (doseq [[why link expected] [["connected, Link on, its tempo followed, Align beats on" {} true]
+                               ["Align beats unset is on" {:beat-sync? nil} true]
+                               ["Carabiner not connected" {:carabiner-connected? false} false]
+                               ["Link disabled" {:link-enabled? false} false]
+                               ["its tempo not followed" {:sync-enabled? false} false]
+                               ["Align beats with Link off" {:beat-sync? false} false]]]
+    (is (= expected (link/aligning? (aligning-state link))) why)))
+
+(deftest phase-query-runs-the-latency-ahead-test
+  (is (= 5000 (link/phase-query (aligning-state {}) 5000000)) "the instant, in Link's microseconds")
+  (is (= 105000 (link/phase-query (aligning-state {:latency-ms 100}) 5000000))
+      "output 100 ms late: Link is asked about 100 ms on")
+  (is (nil? (link/phase-query (aligning-state {:beat-sync? false}) 5000000)) "not aligning: no query"))
+
+(deftest beat-offset-is-link-s-phase-against-the-app-s-beats-test
+  (let [state (assoc-in (aligning-state {}) [:timing :bpm] 120.0)
+        runtime {:t0-ns 0 :global {:accumulated-beats 10.0 :phase-offset 0.0 :phase-offset-target 0.0
+                                   :last-frame-time 0.0}}]
+    (is (close? 0.3 (link/beat-offset state runtime 0 0.3)))
+    (is (close? -0.2 (link/beat-offset state runtime 0 0.8)) "the shorter way round")
+    (is (close? 0.3 (link/beat-offset state runtime 100000000 0.5))
+        "100 ms on at 120 BPM, the app is at 10.2 beats")
+    (is (nil? (link/beat-offset state runtime 0 0.01)) "within the deadband")
+    (is (nil? (link/beat-offset state runtime 0 nil)) "no phase from Carabiner (a NaN read as nil)")
+    (is (nil? (link/beat-offset state {} 0 0.3)) "the show clock hasn't ticked")))
+
+(deftest read-phase-answer-test
+  (is (= {:phase 0.25} (link/read-phase-answer "phase-at-time { :when 5000 :quantum 1.0 :phase 0.25 }" 5000)))
+  (is (= {:phase nil} (link/read-phase-answer "phase-at-time { :when 5000 :quantum 1.0 :phase ##NaN }" 5000))
+      "a NaN phase is no phase, so no correction")
+  (is (= :skip (link/read-phase-answer "phase-at-time { :when 4000 :quantum 1.0 :phase 0.25 }" 5000))
+      "an answer to another query")
+  (is (= :skip (link/read-phase-answer "status { :peers 1 :bpm 120.0 }" 5000)) "a status line between")
+  (doseq [at ["##Inf" "##-Inf" "##NaN" "1e300" "\"5000\""]]
+    (is (= :skip (link/read-phase-answer (str "phase-at-time { :when " at " :quantum 1.0 :phase 0.25 }") 5000))
+        (str "a :when of " at " answers no query of ours")))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Carabiner refused the query: bad-phase-at-time"
+                        (link/read-phase-answer "bad-phase-at-time 5000 1" 5000))))
 
 (defn- with-ticking-clock
   [f]
@@ -407,74 +445,51 @@
 (defn- shift-asked [] (get-in (state/get-raw-state) [:playback :requests :shift :offset]))
 
 (deftest a-beat-error-beyond-the-deadband-is-corrected-once-the-short-way-test
-  (doseq [[ahead expected] [[0.3 0.3] [0.8 -0.2]]]
-    (testing (str "Link's beats " ahead " of a beat ahead of the app's")
-      (with-link-beats {:ahead ahead}
-        (fn [{:keys [server carabiner sent]}]
-          (is (eventually? #(seq (corrections sent))) "corrected")
-          (Thread/sleep 500)
-          (let [[{:keys [offset]} :as all] (corrections sent)]
-            (is (= 1 (count all)) "once: the show clock is gliding onto Link's beat, so the checks after it find it settled")
-            (is (< (Math/abs (- expected offset)) 0.01) (str "the shorter way round: " offset)))
-          (is (< (Math/abs (- expected (or (shift-asked) 0.0))) 0.01) "the show clock moves its phase targets by it (:shift)")
-          (is (< 5 (count (:received @server))) "checked all along")
-          (is (every? #(str/starts-with? % "phase-at-time ") (:received @server))
-              "nothing but queries asked of Carabiner: nothing that changes the session")
-          (is (zero? (calls carabiner :beat-at-time)) "nor beat-carabiner's beat-at-time"))))))
-
-(deftest a-beat-error-within-the-deadband-is-left-alone-test
-  (with-link-beats {:ahead 0.01}
-    (fn [{:keys [server sent]}]
-      (is (eventually? #(< 5 (count (:received @server)))) "checked")
-      (is (empty? (corrections sent)))
-      (is (nil? (shift-asked))))))
-
-(deftest a-nan-phase-from-carabiner-is-no-correction-test
-  (with-link-beats {:ahead 0.3 :hold? true}
-    (fn [{:keys [server sent]}]
-      (swap! server assoc :phase-at (constantly ##NaN))
-      (deliver (:hold @server) true)
-      (is (eventually? #(< 5 (count (:received @server)))) "checked all along")
-      (is (empty? (corrections sent)))
-      (is (nil? (shift-asked))))))
+  (testing "Link's beats 0.8 of a beat ahead of the app's"
+    (with-link-beats {:ahead 0.8}
+      (fn [{:keys [server carabiner sent]}]
+        (is (wait/until #(seq (corrections sent))) "corrected")
+        (is (wait/holds-for 500 #(= 1 (count (corrections sent))))
+            "once: the show clock is gliding onto Link's beat, so the checks after it find it settled")
+        (let [[{:keys [offset]}] (corrections sent)]
+          (is (< (Math/abs (- -0.2 offset)) 0.01) (str "the shorter way round: " offset)))
+        (is (< (Math/abs (- -0.2 (or (shift-asked) 0.0))) 0.01) "the show clock moves its phase targets by it (:shift)")
+        (is (< 5 (count (:received @server))) "checked all along")
+        (is (every? #(str/starts-with? % "phase-at-time ") (:received @server))
+            "nothing but queries asked of Carabiner: nothing that changes the session")
+        (is (zero? (calls carabiner :beat-at-time)) "nor beat-carabiner's beat-at-time")))))
 
 (deftest the-latency-compensation-runs-the-beats-ahead-test
   (with-link-beats {:ahead 0.0 :link {:latency-ms 100}}
     (fn [{:keys [sent]}]
-      (is (eventually? #(seq (corrections sent))))
+      (is (wait/until #(seq (corrections sent))))
       (is (< (Math/abs (- 0.2 (:offset (first (corrections sent))))) 0.01)
-          "output 100 ms late, at 120 BPM: the beats run 0.2 of a beat ahead of Link's"))))
+          "output 100 ms late, at 120 BPM: check-beat! asks phase-query's instant, so the beats run 0.2 of a beat ahead of Link's"))))
 
 (deftest no-beat-check-while-the-app-doesnt-align-test
-  (doseq [[why link] [["Link disabled" {:link-enabled? false}]
-                      ["its tempo not followed" {:sync-enabled? false}]
-                      ["Align beats with Link off" {:beat-sync? false}]]]
-    (testing why
-      (with-link-beats {:ahead 0.3 :link link}
-        (fn [{:keys [server sent]}]
-          (Thread/sleep 300)
-          (is (empty? (:received @server)) "nothing asked of Carabiner")
-          (is (empty? (corrections sent))))))))
+  (testing "Link disabled: aligning-needs-all-three-test has the other gates"
+    (with-link-beats {:ahead 0.3 :link {:link-enabled? false}}
+      (fn [{:keys [server sent]}]
+        (is (wait/holds-for 300 #(and (empty? (:received @server)) (empty? (corrections sent))))
+            "nothing asked of Carabiner, and no correction")))))
 
 (deftest a-dropped-connection-stops-the-beat-checks-test
   (with-link-beats {:ahead 0.0}
     (fn [{:keys [server carabiner]}]
-      (is (eventually? #(seq (:received @server))) "a query connection, asked on")
+      (is (wait/until #(seq (:received @server))) "a query connection, asked on")
       (input-fixtures/drop-carabiner! carabiner)
-      (is (eventually? #(= (:clients @server) (:closed @server))) "closed with the connection")
+      (is (wait/until #(= (:clients @server) (:closed @server))) "closed with the connection")
       (let [asked (count (:received @server))]
-        (Thread/sleep 250)
-        (is (= asked (count (:received @server))) "and no check after it")))))
+        (is (wait/holds-for 250 #(= asked (count (:received @server)))) "and no check after it")))))
 
 (deftest release-closes-the-query-connection-test
   (with-link-beats {:ahead 0.0}
     (fn [{:keys [server]}]
-      (is (eventually? #(seq (:received @server))))
+      (is (wait/until #(seq (:received @server))))
       (link/release! 1000)
-      (is (eventually? #(= (:clients @server) (:closed @server))) "closed by release!")
+      (is (wait/until #(= (:clients @server) (:closed @server))) "closed by release!")
       (let [asked (count (:received @server))]
-        (Thread/sleep 250)
-        (is (= asked (count (:received @server))) "and no check runs after it")))))
+        (is (wait/holds-for 250 #(= asked (count (:received @server)))) "and no check runs after it")))))
 
 (defn- input-clock-on-interrupted-thread
   [f]
@@ -491,7 +506,7 @@
   (testing "with a beat check waiting on Carabiner's answer, the thread that releases is interrupted"
     (with-link-beats {:ahead 0.0 :hold? true}
       (fn [{:keys [server carabiner]}]
-        (is (eventually? #(seq (:received @server))) "a check's query, its answer held")
+        (is (wait/until #(seq (:received @server))) "a check's query, its answer held")
         (let [r (input-clock-on-interrupted-thread #(link/release! 1000))]
           (is (not= ::timed-out r))
           (is (nil? (:thrown r)) "release! doesn't throw")
@@ -501,19 +516,18 @@
         (is (not (link/holds-connection?)))
         (is (nil? @@#'link/!query) "the query connection is taken out")
         (deliver (:hold @server) true)
-        (is (eventually? #(= (:clients @server) (:closed @server))) "and closed")
+        (is (wait/until #(= (:clients @server) (:closed @server))) "and closed")
         (let [asked (count (:received @server))]
-          (Thread/sleep 250)
-          (is (= asked (count (:received @server))) "and no check runs after it"))))))
+          (is (wait/holds-for 250 #(= asked (count (:received @server)))) "and no check runs after it"))))))
 
 (deftest a-stopped-apps-late-beat-correction-is-dropped-test
   (log-test/with-log
     (with-link-beats {:ahead 0.3 :hold? true}
       (fn [{:keys [server]}]
-        (is (eventually? #(seq (:received @server))) "a check's query, its answer held")
+        (is (wait/until #(seq (:received @server))) "a check's query, its answer held")
         (let [successor (app-dispatcher)]
           (deliver (:hold @server) true)
-          (is (eventually? #(log-test/logged? 'laser-show.events.core :info #"dropped :timing/align-to-link-beat"))
+          (is (wait/until #(log-test/logged? 'laser-show.events.core :info #"dropped :timing/align-to-link-beat"))
               "its correction came back to the stopped app")
           (is (handled? successor 2000))
           (is (nil? (shift-asked)) "and asked nothing of the show clock"))))))
@@ -521,7 +535,6 @@
 (deftest a-tempo-change-brings-a-check-soon-test
   (with-link-beats {:ahead 0.0 :interval-ms 60000}
     (fn [{:keys [server carabiner]}]
-      (Thread/sleep 300)
-      (is (empty? (:received @server)) "no check yet: the next is a minute away")
+      (is (wait/holds-for 300 #(empty? (:received @server))) "no check yet: the next is a minute away")
       (input-fixtures/report-status! carabiner {:link-bpm 121.0})
-      (is (eventually? #(seq (:received @server))) "Link's tempo changed: checked soon after"))))
+      (is (wait/until #(seq (:received @server))) "Link's tempo changed: checked soon after"))))

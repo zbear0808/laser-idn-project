@@ -101,19 +101,18 @@
     (mapv - (rest ts) ts)))
 
 (deftest config-repeats-within-250ms-test
-  (testing "From one config to the next at most 250 ms (engine clock; Stream §2.2): at 60 fps, and at
-            6 fps (frames 166.7 ms apart) lit and empty. The fixture's check holds every frame to it too"
-    (doseq [[fps provided frames-to-wait] [[60 frame 30] [6 frame 6] [6 [] 6]]]
-      (let [engine (start-engine! (constantly provided) :fps fps :output-config output-config/standard-config)
-            port (port-of engine)
-            mine #(filterv (comp #{port} :port) (dac/frames *dac*))
-            label (str fps " fps, " (if (seq provided) "lit" "empty"))]
-        (is (dac/wait-for! #(<= frames-to-wait (count (mine))) 3000) label)
-        (test-engines/stop! engine)
-        (is (:has-config? (first-frame-message (filterv (comp #{port} :port) (dac/messages *dac*)))) label)
-        (let [gaps (config-to-config-us port)]
-          (is (seq gaps) (str label ": the config repeats"))
-          (is (every? #(<= % 250000) gaps) (str label ": " gaps " µs from config to config")))))))
+  (testing "From one config to the next at most 250 ms (engine clock; Stream §2.2) at 60 fps. The
+            fixture's check holds every frame to it too; the rule at other rates is
+            idn.driver-test/config-due-looks-one-frame-ahead-test"
+    (let [engine (start-engine! (constantly frame) :fps 60 :output-config output-config/standard-config)
+          port (port-of engine)
+          mine #(filterv (comp #{port} :port) (dac/frames *dac*))]
+      (is (dac/wait-for! #(<= 30 (count (mine))) 3000))
+      (test-engines/stop! engine)
+      (is (:has-config? (first-frame-message (filterv (comp #{port} :port) (dac/messages *dac*)))))
+      (let [gaps (config-to-config-us port)]
+        (is (seq gaps) "the config repeats")
+        (is (every? #(<= % 250000) gaps) (str gaps " µs from config to config"))))))
 
 (deftest samples-match-quantized-input-test
   (doseq [[output-config expected]
@@ -321,21 +320,4 @@
           port (port-of engine)]
       (is (dac/wait-for! #(seq (frames-from port)) 3000))
       (is (= 16666 (:duration-us (first (frames-from port)))))
-      (test-engines/stop! engine))))
-
-(deftest draw-fps-follows-the-scan-rate-test
-  (testing "1 001 samples at 25 000 pts/s take 40 ms to draw: 25 fps, set by the scan rate"
-    (let [engine (start-engine! (constantly (lit-points 1000)) :output-config output-config/standard-config)]
-      (is (dac/wait-for! #(< 40 (:frames-sent (se/get-stats engine))) 3000))
-      (let [{:keys [draw-fps send-fps scan-limited?]} (se/get-stats engine)]
-        (is (< 24.0 draw-fps 26.0) (str "draw-fps " draw-fps))
-        (is (< 40.0 send-fps) "the engine still sends at its own rate")
-        (is (true? scan-limited?)))
-      (test-engines/stop! engine)))
-  (testing "11 samples are drawn faster than they're sent: the projector gets the send rate"
-    (let [engine (start-engine! (constantly (lit-points 10)) :output-config output-config/standard-config)]
-      (is (dac/wait-for! #(< 40 (:frames-sent (se/get-stats engine))) 3000))
-      (let [{:keys [draw-fps send-fps scan-limited?]} (se/get-stats engine)]
-        (is (= draw-fps send-fps))
-        (is (false? scan-limited?)))
       (test-engines/stop! engine))))

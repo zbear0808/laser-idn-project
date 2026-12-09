@@ -205,7 +205,7 @@
       (is (= 0 (undo-count s)) "and there is no undo step")
       (is (false? (get-in s [:project :dirty?]))))
     (testing "New and Open forget it: the saved :mode again"
-      (is (nil? (rt (persistent/new-project-state s1) :auto?)))
+      (is (nil? (rt (persistent/default-show-state s1) :auto?)))
       (is (nil? (rt (persistent/apply-loaded-project s1 (persistent/project-files s1) "x.zip") :auto?))))))
 
 (deftest auto-defaults-from-the-saved-setting-test
@@ -751,7 +751,7 @@
         (is (= (:config old) (:config (run old {:event/type :vibe/clear-control :slot :slider-1}))))))))
 
 (deftest starter-project-reactions-find-a-free-cell-test
-  (let [fresh (persistent/new-project-state (domains/build-initial-state))
+  (let [fresh (persistent/default-show-state (domains/build-initial-state))
         master (get-in fresh [:chains :effect-chains [0 3]])
         s1 (run fresh {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :punch-size})]
     (is (= "Master" (:name master)) "a new project's Master, at [0 3]")

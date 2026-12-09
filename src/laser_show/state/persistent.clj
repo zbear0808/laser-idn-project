@@ -442,12 +442,6 @@
                      [:width :height]))]
     (update-in state [:config :window] merge size)))
 
-(defn new-project-state
-  "File > New: state with the default show on the same rig
-   (default-show-state)."
-  [state]
-  (default-show-state state))
-
 (def ^:private machine-config-keys
   [:window :idn :djlink :input])
 

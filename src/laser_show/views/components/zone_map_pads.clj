@@ -70,7 +70,10 @@
 (defn- keys-text [bindings]
   (trigger-bank/bindings-text bindings "Right-click to learn a control"))
 
-(defn- chip-tooltip [{:keys [name active? pending bar? bindings]}]
+(defn chip-tooltip
+  "A map pad's tooltip: whether its map is the one in use, switches next,
+   or switches on the next beat or bar when pressed, then its controls."
+  [{:keys [name active? pending bar? bindings]}]
   (str (cond
          active? (str name ": the manual map")
          pending (str name ": switching on the next " (if (= :bar pending) "bar" "beat"))
@@ -181,7 +184,10 @@
     on? "paused"
     :else "off"))
 
-(defn- cycle-tooltip [{:keys [on? running? pending bar? bindings description]}]
+(defn cycle-tooltip
+  "The CYCLE pad's tooltip: off (no Map cycle cell on), carrying on next,
+   running (the cycle's description), or paused, then its controls."
+  [{:keys [on? running? pending bar? bindings description]}]
   (str (cond
          (not on?) "Switch on a Map cycle cell on the Effects grid"
          pending (str "Carrying the Map cycle on, on the next " (if (= :bar pending) "bar" "beat"))

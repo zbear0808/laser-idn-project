@@ -248,7 +248,7 @@
 (deftest new-and-open-keep-the-setup-and-window-in-use-test
   (let [before (-> (in-use) (update-in [:config :window] assoc :width 1440.0 :height 900.0))
         other (-> (domains/build-initial-state) (update-in [:config :window] assoc :width 1000.0 :height 700.0))]
-    (doseq [[what state] [["New" (persistent/new-project-state before)]
+    (doseq [[what state] [["New" (persistent/default-show-state before)]
                           ["an empty show" (persistent/default-show-state before nil)]
                           ["Open" (persistent/apply-loaded-project before (persistent/project-files other) "/shows/other.zip")]]]
       (testing what

@@ -114,7 +114,9 @@
                                             {:text (or (:name mode) "Default")})}
                  :on-value-changed {:event/type :timing/set-global-trigger-mode}}]}))
 
-(defn- parse-bpm
+(defn parse-bpm
+  "The BPM typed into the BPM field, or nil unless it is a finite tempo
+   above 0 (cue-timing/tempo)."
   [text]
   (cue-timing/tempo (parse-double (str/trim text))))
 
@@ -197,34 +199,41 @@
               {:fx/type beat-indicator}
               {:fx/type tap-tempo-button}]})
 
+(defn link-button
+  "What the toolbar's Link button shows and does for subs/link-status:
+   :event connects Carabiner while it isn't connected (one click, as
+   Settings' Connect), then enables Link, then toggles whether the app
+   follows its tempo; :disable? while that connect waits; :active? while
+   the app follows Link's tempo; and its :tooltip."
+  [{:keys [carabiner-connected? connecting link-enabled? sync-enabled? link-bpm link-peers]}]
+  {:tooltip (cond
+              (and (not carabiner-connected?) connecting) "Connecting to Carabiner…"
+              (not carabiner-connected?) "Carabiner not connected — click to connect"
+              (not link-enabled?) "Carabiner ready - Click to enable Link"
+              :else (format "%s (%s, %d peers)\nClick to %s BPM sync"
+                            (if sync-enabled? "Syncing BPM from Ableton Link" "Link enabled")
+                            (if link-bpm (format "%.1f BPM" (double link-bpm)) "waiting for tempo")
+                            link-peers (if sync-enabled? "stop" "enable")))
+   :event {:event/type (cond
+                         (not carabiner-connected?) :timing/carabiner-connect
+                         link-enabled? :timing/toggle-link-sync
+                         :else :timing/link-toggle)}
+   :disable? (and (not carabiner-connected?) (some? connecting))
+   :active? (boolean (and link-enabled? sync-enabled?))})
+
 (defn link-sync-button
-  "Connect Carabiner while it isn't connected (one click, as Settings'
-   Connect: :timing/carabiner-connect; disabled while that connect waits);
-   then enable Link; once enabled, toggle whether the app follows its
-   tempo."
+  "The toolbar's Link button (link-button)."
   [{:keys [fx/context]}]
-  (let [{:keys [carabiner-connected? connecting link-enabled? sync-enabled? link-bpm link-peers]}
-        (fx/sub-ctx context subs/link-status)
-        tempo (if link-bpm (format "%.1f BPM" (double link-bpm)) "waiting for tempo")
-        tooltip-text (cond
-                       (and (not carabiner-connected?) connecting) "Connecting to Carabiner…"
-                       (not carabiner-connected?) "Carabiner not connected — click to connect"
-                       (not link-enabled?) "Carabiner ready - Click to enable Link"
-                       :else (format "%s (%s, %d peers)\nClick to %s BPM sync"
-                                     (if sync-enabled? "Syncing BPM from Ableton Link" "Link enabled")
-                                     tempo link-peers (if sync-enabled? "stop" "enable")))]
+  (let [{:keys [tooltip event disable? active?]} (link-button (fx/sub-ctx context subs/link-status))]
     {:fx/type :button
      :id "link-sync-btn"
-     :disable (and (not carabiner-connected?) (some? connecting))
+     :disable disable?
      :pref-width 50
      :graphic {:fx/type svg/icon :src "ableton.svg" :color :white :size 36}
-     :style-class (if (and link-enabled? sync-enabled?) "transport-btn-active" "transport-btn")
+     :style-class (if active? "transport-btn-active" "transport-btn")
      :focus-traversable false
-     :tooltip {:fx/type :tooltip :text tooltip-text}
-     :on-action {:event/type (cond
-                               (not carabiner-connected?) :timing/carabiner-connect
-                               link-enabled? :timing/toggle-link-sync
-                               :else :timing/link-toggle)}}))
+     :tooltip {:fx/type :tooltip :text tooltip}
+     :on-action event}))
 
 (defn connection-indicator
   "Visual streaming status indicator (a style class per state): green only

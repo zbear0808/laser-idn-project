@@ -11,8 +11,9 @@
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
+            [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd])
-  (:import [java.net DatagramPacket DatagramSocket InetAddress SocketTimeoutException]
+  (:import [java.net DatagramPacket DatagramSocket InetAddress SocketTimeoutException URL URLClassLoader]
            [java.util.concurrent.locks LockSupport]))
 
 (defn- receive-all
@@ -747,16 +748,17 @@
       calls)))
 
 (deftest reopen-error-closes-and-reopens-test
-  (testing "G1: a send throws {:reopen? true}"
-    (let [rec (rd/recording-driver {:fail-send? #(when (= 3 %) {:reopen? true})})
-          calls (check-reopen! rec #"test: send 3 failed")]
-      (is (= [:open :send :send :send :send :close :open :send] (subvec (kinds calls) 0 8))
-          "the fourth send fails, the session is closed, then a new one streams")))
-  (testing "G1: :ready? throws {:reopen? true}"
-    (let [rec (rd/recording-driver {:ready (constantly true) :fail-ready? #(when (= 2 %) {:reopen? true})})
-          calls (check-reopen! rec #"test: ready\? 2 failed")]
-      (is (= [:open :ready? :send :ready? :send :ready? :close :open :ready? :send] (subvec (kinds calls) 0 10))
-          "nothing is sent to the session after its :ready? asked for the reopen"))))
+  (with-redefs [se/REOPEN_MS 300]
+    (testing "G1: a send throws {:reopen? true}"
+      (let [rec (rd/recording-driver {:fail-send? #(when (= 3 %) {:reopen? true})})
+            calls (check-reopen! rec #"test: send 3 failed")]
+        (is (= [:open :send :send :send :send :close :open :send] (subvec (kinds calls) 0 8))
+            "the fourth send fails, the session is closed, then a new one streams")))
+    (testing "G1: :ready? throws {:reopen? true}"
+      (let [rec (rd/recording-driver {:ready (constantly true) :fail-ready? #(when (= 2 %) {:reopen? true})})
+            calls (check-reopen! rec #"test: ready\? 2 failed")]
+        (is (= [:open :ready? :send :ready? :send :ready? :close :open :ready? :send] (subvec (kinds calls) 0 10))
+            "nothing is sent to the session after its :ready? asked for the reopen")))))
 
 (deftest error-without-reopen-keeps-the-session-test
   (testing "without :reopen? (here false), an error is handled as before: :on-error, the blanking
@@ -844,3 +846,69 @@
           (finally
             (test-engines/stop! engine)))
         (is (every? #(= frame %) @(:frames rec)) (pr-str limit))))))
+
+(deftest busy-message-test
+  (doseq [[data message] [[{:busy? true :holder "ShowCtl on 10.0.0.3"} "In use by ShowCtl on 10.0.0.3"]
+                          [{:busy? true :holder "  ShowCtl  "} "In use by ShowCtl"]
+                          [{:busy? true :holder (apply str (repeat 300 "h"))} (str "In use by " (apply str (repeat 200 "h")))]
+                          [{:busy? true} "In use by another program"]
+                          [{:busy? true :holder 42} "In use by another program"]
+                          [{:busy? true :holder "  "} "In use by another program"]]]
+    (is (= message (se/busy-message (ex-info "test: busy" data))) (pr-str data))))
+
+(defn- polled-engine
+  [rec]
+  (se/create-driver-engine (:driver rec) {} (constantly []) :id :polled))
+
+(deftest poll-driver-status-asks-only-a-running-session-test
+  (let [loader (URLClassLoader. (into-array URL []) (.getContextClassLoader (Thread/currentThread)))
+        loaders (atom #{})
+        rec (rd/recording-driver {:status (fn [_]
+                                            (swap! loaders conj (.getContextClassLoader (Thread/currentThread)))
+                                            {:level :warning :message "Interlock open" :info {:f inc :n 1}})})
+        e (se/create-driver-engine (assoc (:driver rec) ::driver/loader loader) {} (constantly []) :id :polled)
+        asked #(count (calls-of :status @(:calls rec)))]
+    (testing "C-9: not asked before there is a session, nor while the engine isn't running"
+      (is (nil? (se/poll-driver-status! e)))
+      (reset! (:running? e) true)
+      (is (nil? (se/poll-driver-status! e)))
+      (reset! (:running? e) false)
+      (reset! (:session e) {:config {}})
+      (is (nil? (se/poll-driver-status! e)))
+      (is (zero? (asked))))
+    (testing "running with a session: asked on the calling thread, with the driver's own loader, and kept sanitized"
+      (reset! (:running? e) true)
+      (is (= {:level :warning :message "Interlock open" :info {:n 1}} (se/poll-driver-status! e)))
+      (is (= {:level :warning :message "Interlock open" :info {:n 1}} (se/driver-status e)))
+      (is (= [[:status (.getName (Thread/currentThread))]] (calls-of :status @(:threads rec))))
+      (is (= #{loader} @loaders)))
+    (testing "once it stops, the last status goes"
+      (reset! (:running? e) false)
+      (is (nil? (se/poll-driver-status! e)))
+      (is (nil? (se/driver-status e)))
+      (is (= 1 (asked))))))
+
+(deftest poll-driver-status-ignores-what-throws-test
+  (let [mode (atom :ok)
+        rec (rd/recording-driver {:status (fn [_]
+                                            (case @mode
+                                              :ok {:level :warning :message "Interlock open"}
+                                              :throw (throw (ex-info "test: status broke" {}))
+                                              :error (throw (StackOverflowError. "test: status overflowed"))
+                                              :string "fine"))})
+        e (polled-engine rec)
+        warnings (atom [])]
+    (reset! (:session e) {:config {}})
+    (reset! (:running? e) true)
+    (output-errors/clear!)
+    (with-redefs [log/log* (fn [_ level _ message]
+                             (when (and (= :warn level) (re-find #":status" (str message)))
+                               (swap! warnings conj message)))]
+      (is (= {:level :warning :message "Interlock open"} (se/poll-driver-status! e)))
+      (doseq [m [:throw :throw :error :error :string :string]]
+        (reset! mode m)
+        (is (nil? (se/poll-driver-status! e)) (str m ": nothing"))
+        (is (nil? (se/driver-status e)) (str m ": and the status before it is gone"))))
+    (is (= 7 (count (calls-of :status @(:calls rec)))) "asked each time")
+    (is (= 1 (count @warnings)) (str "any throwable, an Error too, logged once: " (pr-str @warnings)))
+    (is (nil? (get (output-errors/snapshot) [:engine :polled])) "and not an error of the engine")))

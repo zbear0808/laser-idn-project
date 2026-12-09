@@ -219,6 +219,25 @@
 
 (def ^:private phase-answer "phase-at-time ")
 
+(defn read-phase-answer
+  "One line Carabiner sent after a phase-at-time query for time-us:
+   {:phase p} when it answers that query (p nil unless a finite number),
+   :skip for any other line (an answer to another query, one whose :when
+   is no finite number, a status), and a throw when it refused the query
+   (a bad- line)."
+  [line time-us]
+  (cond
+    (str/starts-with? line phase-answer)
+    (let [{at :when phase :phase} (edn/read-string (subs line (count phase-answer)))]
+      (if (some-> (cue-timing/finite at) (== (double time-us)))
+        {:phase (cue-timing/finite phase)}
+        :skip))
+
+    (str/starts-with? line "bad-")
+    (throw (ex-info (str "Carabiner refused the query: " line) {}))
+
+    :else :skip))
+
 (defn- query-phase!
   [{:keys [^OutputStream writer ^BufferedReader reader]} time-us]
   (try
@@ -226,24 +245,33 @@
     (.flush writer)
     (loop []
       (let [line (.readLine reader)]
-        (cond
-          (nil? line)
-          (throw (EOFException. "Carabiner closed the query connection"))
-
-          (str/starts-with? line phase-answer)
-          (let [{at :when phase :phase} (edn/read-string (subs line (count phase-answer)))]
-            (if (and (number? at) (== (long at) (long time-us)))
-              (cue-timing/finite phase)
-              (recur)))
-
-          (str/starts-with? line "bad-")
-          (throw (ex-info (str "Carabiner refused the query: " line) {}))
-
-          :else (recur))))
+        (when (nil? line)
+          (throw (EOFException. "Carabiner closed the query connection")))
+        (let [answer (read-phase-answer line time-us)]
+          (if (= :skip answer) (recur) (:phase answer)))))
     (catch Exception e
       (log/debug "Link beat query failed:" (.getMessage e))
       (close-query!)
       nil)))
+
+(defn phase-query
+  "The instant, in Link's microseconds, to ask Carabiner the phase at, at
+   now-ns (System/nanoTime, Link's time base): latency-ms on, so the app's
+   late output lands on Link's beat. nil while the app doesn't align
+   (aligning?)."
+  [state now-ns]
+  (when (aligning? state)
+    (+ (timing/nanos->micros now-ns) (* 1000 (long (get-in state [:backend :link :latency-ms]))))))
+
+(defn beat-offset
+  "The beat correction to dispatch: Link's phase link-phase at the instant
+   phase-query named (from now-ns), against the app's beats at now-ns
+   (runtime, one read of show-time's !runtime, at state's tempo). nil with
+   no phase, before the show clock's first tick, or within the deadband
+   (beat-correction)."
+  [state runtime now-ns link-phase]
+  (when-let [app (and link-phase (show-time/global-beats-at runtime (ex/bpm state) now-ns))]
+    (beat-correction link-phase app)))
 
 (defn- check-beat!
   [token dispatch generation]
@@ -253,10 +281,8 @@
         (when (aligning? state)
           (when-let [q (query-connection! token generation)]
             (let [now-ns (System/nanoTime)
-                  ahead-us (* 1000 (long (get-in state [:backend :link :latency-ms])))
-                  link-phase (query-phase! q (+ (timing/nanos->micros now-ns) ahead-us))
-                  app (show-time/global-beats-at @show-time/!runtime (ex/bpm state) now-ns)]
-              (when-let [offset (and link-phase app (beat-correction link-phase app))]
+                  link-phase (query-phase! q (phase-query state now-ns))]
+              (when-let [offset (beat-offset state @show-time/!runtime now-ns link-phase)]
                 (dispatch {:event/type :timing/align-to-link-beat :offset offset})))))))
     (catch Throwable t
       (log/error t "Link beat check failed"))))

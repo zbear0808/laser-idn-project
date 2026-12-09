@@ -94,7 +94,7 @@
                :text (str latency-ms)
                :pref-width 70
                :on-commit (fn [typed]
-                            (when-let [ms (parse-long (.trim ^String typed))]
+                            (when-let [ms (commit-field/parse-whole typed)]
                               {:event/type :djlink/set-latency :ms ms}))}
               {:fx/type :label
                :text "ms (positive: the lasers run later; -500 to 500)"
