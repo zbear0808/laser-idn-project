@@ -1,5 +1,5 @@
 (ns laser-show.animation.text
-  "Laser text (the Text preset, plans/2026-12-07-text-cues.md): a string
+  "Laser text (the Text preset, plans/2026-12-07-text-cues.md@5dab4fff): a string
    drawn in the Hershey Simplex font (animation.fonts.hershey-simplex),
    still or scrolling across a window. Pure but for its cache of layouts
    and still frames.
