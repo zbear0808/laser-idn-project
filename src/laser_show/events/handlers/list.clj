@@ -220,7 +220,8 @@
     (h/with-clipboard
      event
      (fn [state clip]
-       (when-let [clipboard-items (not-empty (clipboard/payload clip list-type))]
+       (when-let [clipboard-items (not-empty (cond-> (clipboard/payload clip list-type)
+                                               (= list-type :item-effects) migration/effects-z4))]
          (let [items (get-in state items-path [])
                last-selected-id (get-in state [:list-ui component-id :last-selected-id])
                items-to-paste (cond-> (chains/deep-copy-items clipboard-items)
