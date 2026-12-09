@@ -1071,7 +1071,13 @@
         (is (nil? (show :timeline/length)))
         (enter! "#timeline-length" "24")
         (ui/wait-for! #(= 24.0 (show :timeline/length)))
-        (ui/assert-text! "#timeline-length" "24.00")))))
+        (ui/assert-text! "#timeline-length" "24.00")))
+    (testing "the frame rate combo: a pick applies as one undo step"
+      (let [steps (undo-count)]
+        (ui/select! robot "#timeline-tc-fps" "25")
+        (ui/wait-for! #(= 25 (show :timeline/tc-fps)))
+        (is (events/flush!))
+        (is (= (inc steps) (undo-count)))))))
 
 (defn- add-clip-at-1-1!
   []
