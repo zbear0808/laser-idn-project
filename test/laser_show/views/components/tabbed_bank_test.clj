@@ -29,3 +29,30 @@
       (is (= (:on-action (item-button props)) (:on-action b)))
       (is (fn? (:on-drag-detected b)))
       (is (fn? (:on-drag-done b))))))
+
+(deftest bank-item-own-event-and-params-test
+  (testing "an item's :params go with its click and its drag"
+    (let [file {:sha "abc" :name "GHOST.ild" :frames 916}
+          b (item-button (assoc props :item {:id :ilda :key "abc" :name "GHOST.ild" :category :ilda :params {:file file}}
+                                :drag-kind :preset))]
+      (is (= {:file file} (get-in b [:on-action :params])))
+      (is (= :ilda (get-in b [:on-action :item-id])))
+      (is (fn? (:on-drag-detected b)))))
+  (testing "two items of one :id are told apart by :key"
+    (let [flow (fn [bank] (get-in bank [:children 1 :content :children]))
+          items [{:id :ilda :key "a" :name "a.ild"} {:id :ilda :key "b" :name "b.ild"}]
+          bank (tabbed-bank/tabbed-bank {:tab-definitions [{:id :ilda :label "ILDA"}] :active-tab :ilda
+                                         :items-by-category {:ilda items} :item-event-template {:event/type :x}})]
+      (is (= [[:ilda "a"] [:ilda "b"]] (mapv :fx/key (flow bank)))))))
+
+(deftest bank-tab-header-test
+  (let [flow (fn [bank] (get-in bank [:children 1 :content :children]))
+        header {:fx/type :button :id "ilda-import" :text "Import"}
+        other {:fx/type :button :id "ilda-test-12k" :text "12K"}
+        bank (fn [tab items] (tabbed-bank/tabbed-bank {:tab-definitions [{:id :ilda :label "ILDA"} {:id :beam :label "Beam"}]
+                                                       :active-tab tab :items-by-category {:ilda items}
+                                                       :headers {:ilda [header other]} :empty-text "None"}))]
+    (is (= [header other] (flow (bank :ilda []))) "a tab with its header and no items shows the header, not the empty text")
+    (is (= ["ilda-import" "ilda-test-12k" [:x nil]] (mapv #(if (:id %) (:id %) (:fx/key %)) (flow (bank :ilda [{:id :x :name "X"}]))))
+        "the header comes first, in order")
+    (is (= ["None"] (mapv :text (flow (bank :beam [])))) "another tab has none")))

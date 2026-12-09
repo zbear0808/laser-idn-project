@@ -1078,3 +1078,57 @@
                                     (:items (show-of (:state (run s0 {:event/type :timeline/add-effect-to-item
                                                                        :item-id :scale :target-item-id :f}))))))))
         "an :fx item takes it")))
+
+(def ^:private ghost-file {:sha "g" :name "GHOST.ild" :frames 916})
+
+(defn- ilda-clip-of [s] (first (:items (show-of s))))
+
+(deftest add-ilda-clip-is-one-play-long-test
+  (let [s (:state (run (show-state (assoc-in base-state [:timing :bpm] 120.0) (empty-show))
+                       {:event/type :timeline/add-preset-to-track :item-id :ilda :params {:file ghost-file}}))
+        clip (ilda-clip-of s)]
+    (is (= ghost-file (get-in clip [:params :file])))
+    (is (= :loop (get-in clip [:params :playback])) "the rest of the params are the preset's")
+    (is (< (Math/abs (- 61.0667 (double (:timeline/duration clip)))) 1.0e-3) "916 frames at 30 fps, at 120 BPM"))
+  (testing "a locked tempo is the clip's"
+    (let [clip (ilda-clip-of (:state (run (show-state (assoc (empty-show) :timeline/tempo-bpm 60.0))
+                                          {:event/type :timeline/add-preset-to-track :item-id :ilda :params {:file ghost-file}})))]
+      (is (< (Math/abs (- 30.5333 (double (:timeline/duration clip)))) 1.0e-3))))
+  (testing "a file whose frame count can't be read gets the usual length; one frame at 120 fps the shortest"
+    (is (= 4.0 (:timeline/duration (ilda-clip-of (:state (run (show-state (empty-show))
+                                                              {:event/type :timeline/add-preset-to-track :item-id :ilda
+                                                               :params {:file (assoc ghost-file :frames ##NaN)}}))))))
+    (is (= (double model/min-clip-length)
+           (:timeline/duration (ilda-clip-of (:state (run (show-state (empty-show))
+                                                          {:event/type :timeline/add-preset-to-track :item-id :ilda
+                                                           :params {:file (assoc ghost-file :frames 1) :fps 120.0}}))))))))
+
+(deftest update-clip-param-test
+  (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :ilda :params {:file ghost-file}}))
+        id (:id (ilda-clip-of s))
+        edit (fn [s ev] (run s (merge {:event/type :timeline/update-clip-param :clip-id id} ev)))
+        r (edit s {:param-key :timing :fx/event :beats})]
+    (is (= :beats (get-in (ilda-clip-of (:state r)) [:params :timing])))
+    (is (= "Edit Clip" (:history/description r)))
+    (testing "a typed number, read as its field reads it"
+      (is (= 12.5 (get-in (ilda-clip-of (:state (edit s {:param-key :fps :text "12.5" :min 1.0 :max 120.0 :is-int? false})))
+                          [:params :fps]))))
+    (testing "nothing for text that isn't a number, the file, a key the preset hasn't, or a clip that's gone"
+      (doseq [ev [{:param-key :fps :text "fast" :min 1.0 :max 120.0 :is-int? false}
+                  {:param-key :file :fx/event {:sha "x"}}
+                  {:param-key :radius :fx/event 0.4}
+                  {:param-key :timing :fx/event :beats :clip-id (random-uuid)}]]
+        (is (identical? s (:state (edit s ev))) (pr-str ev))))))
+
+(deftest update-clip-color-test
+  (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :circle}))
+        clip (ilda-clip-of s)
+        r (run s {:event/type :timeline/update-clip-color :clip-id (:id clip) :color [1.0 0.5 2.0]})]
+    (is (= {:red 1.0 :green 0.5 :blue 1.0} (select-keys (:params (ilda-clip-of (:state r))) [:red :green :blue]))
+        "a pick sets all three, clamped, as one step")
+    (is (= "Edit Clip" (:history/description r)))
+    (is (identical? s (:state (run s {:event/type :timeline/update-clip-color :clip-id (:id clip) :color [##NaN 0.0 0.0]}))))
+    (testing "a preset without a colour takes none"
+      (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :ilda :params {:file ghost-file}}))
+            id (:id (ilda-clip-of s))]
+        (is (identical? s (:state (run s {:event/type :timeline/update-clip-color :clip-id id :color [1.0 0.0 0.0]}))))))))

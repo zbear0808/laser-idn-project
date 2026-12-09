@@ -7,13 +7,16 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging :as log]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.input.mtc :as mtc]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.state.extractors :as ex]
             [laser-show.state.history :as history]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.playback :as playback]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
@@ -1293,3 +1296,35 @@
     (ui/wait-for! #(nil? (record)))
     (ui/wait-for! #(= #{"timeline-record-quantization-off"} (selected)))
     (is (= :current (get-in (state/get-raw-state) [:ui :timeline-prefs :quantize :grid])) "Quantize's own grid stays")))
+
+(defn- ilda-clip [] (first (filter #(= :ilda (:preset-id %)) (items))))
+
+(deftest ilda-timeline-import-test
+  (let [path (.getAbsolutePath (java.io.File. "test-resources/ilda-files/GHOST.ild"))
+        robot (ui/robot)]
+    (with-redefs [events/effects (merge events/effects
+                                        {:fx/show-file-chooser (fn [opts dispatch]
+                                                                 (dispatch (assoc (:on-result opts) :file-path path)))})]
+      (app/start-test!))
+    (ui/sync-fx!)
+    (open-timeline!)
+    (open-browser! robot)
+    (ui/click! robot "#ilda-tab")
+    (ui/click! robot "#ilda-import")
+    (testing "the file is a clip on the insert track, one play of it long"
+      (is (ui/wait-for! #(some? (ilda-clip))))
+      (let [state (state/get-raw-state)
+            bpm (playback/cue-bpm (shows/show-at state (sid)) (ex/bpm state))
+            clip (ilda-clip)]
+        (is (= "GHOST.ild" (get-in clip [:params :file :name])))
+        (is (< (Math/abs (- (* (/ 916.0 30.0) (/ (double bpm) 60.0)) (double (:timeline/duration clip)))) 1.0e-6))))
+    (testing "the clip inspector edits its timing, as one undo step"
+      (ui/assert-text! "#ilda-file-label" "GHOST.ild · 916 frames")
+      (ui/on-fx-thread #(.setValue ^javafx.scene.control.ComboBox (ui/query "#param-timing-choice") :beats))
+      (is (ui/wait-for! #(= :beats (get-in (ilda-clip) [:params :timing]))))
+      (is (= "Edit Clip" (undo-label)))
+      (events/dispatch! {:event/type :edit/undo})
+      (is (ui/wait-for! #(= :fps (get-in (ilda-clip) [:params :timing])))))
+    (testing "the show's file is a button of the bank now, and a drag source"
+      (ui/wait-for! #(some? (bank-button "GHOST.ild")))
+      (is (some? (.getOnDragDetected ^javafx.scene.Node (bank-button "GHOST.ild")))))))

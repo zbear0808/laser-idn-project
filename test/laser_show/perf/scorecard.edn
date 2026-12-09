@@ -79,4 +79,12 @@
                   :projector-frame-pin 147642
                   ;; A limit that clips the frame (frame-copying phase 3):
                   ;; counted on macOS arm64 (Homebrew 25.0.5) only, 2026-12-04
-                  :projector-frame-limit 100442}}
+                  :projector-frame-limit 100442
+                  ;; ILDA clips (the ILDA import, I1): GHOST.ild's largest
+                  ;; frame decoded, a kept frame read, and a tick of one
+                  ;; cue looping GHOST.ild; counted on macOS arm64
+                  ;; (Homebrew 25.0.5, Apple M1) only, 2026-12-08, in the
+                  ;; commit that adds them
+                  :ilda-decode 231730
+                  :ilda-frame-hit 450
+                  :tick-ilda 45290}}

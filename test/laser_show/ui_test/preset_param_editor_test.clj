@@ -7,13 +7,15 @@
    colour land on their own preset where it is now, and on nothing once it
    is gone."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.event ActionEvent]
+  (:import [java.io File]
+           [javafx.event ActionEvent]
            [javafx.scene Node]
-           [javafx.scene.control ColorPicker]
+           [javafx.scene.control Button ColorPicker Labeled]
            [javafx.scene.paint Color]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -94,3 +96,46 @@
     (is (events/flush!))
     (is (= [s] (items)) "Square, in Circle's place, exactly as it was")
     (is (= (inc before) (undo-depth)) "the delete's undo step, and no other")))
+
+(defn- ilda-bank-button
+  ^Button [label]
+  (some #(when (= label (.getText ^Labeled %)) %) (ui/query-all ".bank-item-btn")))
+
+(deftest ilda-import-test
+  (let [path (.getAbsolutePath (File. "test-resources/ilda-files/GHOST.ild"))
+        asked (atom [])]
+    (with-redefs [events/effects (merge events/effects
+                                        {:fx/show-file-chooser (fn [opts dispatch]
+                                                                 (swap! asked conj (dissoc opts :on-result))
+                                                                 (dispatch (assoc (:on-result opts) :file-path path)))})]
+      (app/start-test!))
+    (ui/sync-fx!)
+    (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]] {:items []}))
+    (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+    (ui/wait-for! #(some? (node "#ilda-tab")))
+    (ui/click! (ui/robot) "#ilda-tab")
+    (ui/wait-for! #(some? (node "#ilda-import")))
+    (is (nil? (ilda-bank-button "GHOST.ild")) "no file in the show yet")
+    (ui/click! (ui/robot) "#ilda-import")
+    (testing "the chosen file is a clip of the cue, and its editor names it"
+      (is (ui/wait-for! #(= [:ilda] (mapv :preset-id (items)))))
+      (is (= [{:description "ILDA files (.ild)" :extensions ["*.ild" "*.ILD"]}] (:extension-filters (first @asked))))
+      (is (= {:name "GHOST.ild" :frames 916} (select-keys (:file (:params (first (items)))) [:name :frames])))
+      (ui/assert-text! "#ilda-file-label" "GHOST.ild · 916 frames"))
+    (testing "the bank has the show's file now, and it adds another clip of it"
+      (ui/wait-for! #(some? (ilda-bank-button "GHOST.ild")))
+      (ui/on-fx-thread #(.fire (ilda-bank-button "GHOST.ild")))
+      (is (ui/wait-for! #(= 2 (count (items)))))
+      (is (apply = (map (comp :file :params) (items))))
+      (is (= 1 (count @asked)) "no chooser for a file the show has"))))
+
+(deftest ilda-test-pattern-test
+  (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]] {:items []}))
+  (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+  (ui/wait-for! #(some? (node "#ilda-tab")))
+  (ui/click! (ui/robot) "#ilda-tab")
+  (ui/click! (ui/robot) "#ilda-test-30k")
+  (is (ui/wait-for! #(= ["TEST_30K.ILD"] (mapv (comp :name :file :params) (items))))
+      "the shipped test pattern is a clip of the cue, with no chooser")
+  (ui/assert-text! "#ilda-file-label" "TEST_30K.ILD · 1 frame")
+  (is (ui/wait-for! #(some? (ilda-bank-button "TEST_30K.ILD"))) "and a file in use, like an imported one"))
