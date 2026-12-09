@@ -447,9 +447,6 @@
 (def ^:private machine-config-keys
   [:window :idn :djlink :input])
 
-(def ^:private setup-config-keys
-  (keys setup-markers))
-
 (defn default-show-files
   "What laser-show.default-show/export! writes as the default show: the
    project files of state (project-files) on an empty rig, so the show
@@ -465,7 +462,7 @@
     (project-files (-> (reduce #(assoc-in %1 [:config %2] (get-in initial [:config %2]))
                                (replace-document state initial {} #{:rig})
                                machine-config-keys)
-                       (update :config #(apply dissoc % setup-config-keys))
+                       (update :config #(apply dissoc % (keys setup-markers)))
                        (assoc-in [:ui :window-size] nil)))))
 
 (defn referenced-ilda
