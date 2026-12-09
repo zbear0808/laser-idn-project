@@ -9,6 +9,8 @@
 
 (def ^:private toolbar-control-height 26)
 
+(def ^:private toolbar-gap 6)
+
 (def ^:private toolbar-title-max-width 240)
 
 (def ^:private computed-size -1)
@@ -36,9 +38,9 @@
         :-fx-min-height computed-size
         :-fx-alignment "top-left"}
        ".tl-toolbar-row"
-       {:-fx-hgap 6}
+       {:-fx-hgap toolbar-gap}
        ".tl-toolbar-group"
-       {:-fx-spacing 6
+       {:-fx-spacing toolbar-gap
         :-fx-alignment "center-left"
         :-fx-min-height toolbar-row-height
         :-fx-pref-height toolbar-row-height}
