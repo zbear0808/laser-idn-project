@@ -55,7 +55,7 @@
 | `clipboard-test/paste-is-a-maybe-before-the-first-copy-test` | the projector chain, a second cell | `subs-test/can-paste-test` ("nothing copied: every Paste is on") | `can-paste?` off for a nil slot |
 | `clipboard-test/menu-paste-agrees-with-the-clipboard-test` | a second cell's menu (the same component) | the first cell's check stays | — |
 | `clipboard-test/lists-refuse-each-others-items-test` | the effects grid's chain taking an item's effect | `paste-button-and-shortcut-agree-test` (effects pasted there), `accepts-strict-types-and-conversions-test` | `accepts?` refusing `:item-effects` for `:item-effects` |
-| `addons-settings-test/install-button-installs-and-shows-pending-test` | a refused jar's restart, a cancelled pick's restart | `addons-handlers-test/install-failed-shows-error-test`, `cancelled-pick-does-nothing-test`, `output.addons-test/install-writes-a-pending-jar-test` | `install!` without its API check |
+| `addons-settings-test/install-button-installs-and-shows-pending-test` | a refused jar's restart, a cancelled pick's restart | the refused jar end to end (the effect, `:addons/install-failed`, the notice, nothing written): `events.core-test/install-effect-dispatches-failed-for-a-bad-jar-test`; its handler alone: `addons-handlers-test/install-failed-shows-error-test`; `cancelled-pick-does-nothing-test`, `output.addons-test/install-writes-a-pending-jar-test` | `install!` without its API check |
 
 ## Times (s)
 

@@ -12,13 +12,14 @@
    wraps, its :desc and its :refs, are rendered. Nothing cljfx calls later
    with arguments of its own is called either: a cell factory's :describe,
    an ext-instance-factory's :create, an :on-… handler. An ext-get-env
-   stays as it is, since the environment is the mounted tree's.
+   stays as it is, its :desc unrendered, since the environment is the
+   mounted tree's. An fx/ext-state's :desc renders as it first does: its
+   :state the :initial-state, its :swap-state doing nothing.
 
    Each expanded description carries the ones it was made from (without
    their context), innermost first, as its ::from metadata, which
    components reads."
   (:require [cljfx.api :as fx]
-            [clojure.core.cache :as cache]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.curves]
@@ -29,21 +30,25 @@
             [laser-show.animation.modulators]
             [laser-show.animation.registries :as registries]
             [laser-show.events.handlers :as handlers]
-            [laser-show.test-support.starter :as starter]))
+            [laser-show.state.core :as state]
+            [laser-show.test-support.starter :as starter]
+            [laser-show.views.root :as root]))
 
 (def ^:private desc-props
   [:children :content :graphic :tooltip :context-menu :items :menus :tabs :buttons
    :top :bottom :left :right :center :header :placeholder :root :scene])
 
 (defn context
-  "A context of state, with the app's 4096-entry LRU cache."
+  "A context of state, with the app's cache (state.core/cache-factory)."
   [state]
-  (fx/create-context state #(cache/lru-cache-factory % :threshold 4096)))
+  (fx/create-context state state/cache-factory))
 
 (defn run
   "state after each of events and the events their handlers :dispatch or
    :dispatch-n, as the handlers return it (no pipeline: no show lock,
-   history or other effects)."
+   history or other effects). One of the handler runners tech-debt/09 P1's
+   test-support.pipeline/run-event replaces
+   (plans/2026-12-04-tech-debt/09-test-suite.md)."
   [state & events]
   (reduce (fn [s e]
             (let [{s' :state :keys [dispatch dispatch-n]} (handlers/handle-event (assoc e :state s))
@@ -87,8 +92,18 @@
                 (cond-> out
                   (map? out) (vary-meta update ::from (fnil conj []) (dissoc desc :fx/context))))
       (keyword? t) (render-keys ctx desc desc-props)
+      (identical? fx/ext-get-env t) desc
+      (identical? fx/ext-state t) (assoc desc :desc (render ctx (assoc (:desc desc)
+                                                                       :state (:initial-state desc)
+                                                                       :swap-state (fn [& _]))))
       (some? t) (render-refs ctx (render-keys ctx desc [:desc]))
       :else desc)))
+
+(defn main-window
+  "The main window (views.root/main-layout) for state on tab, rendered
+   (render) on its context."
+  [state tab]
+  (render (context (assoc-in state [:ui :active-tab] tab)) {:fx/type root/main-layout}))
 
 (defn descs
   "Every map in tree, in order."

@@ -53,7 +53,7 @@ The holders are the same for every refusal I removed:
 - `zone-patterns-test`: `footer-chip-menu-names-the-zones-test` (0.24 → 0.009), `stored-pattern-and-cycle-show-pads-without-running-test` (0.51 → 0.057).
 - `vibes-test/vibes-tab-label-counts-lint-errors-test` (0.50 → 0.027).
 
-Each assertion moved one for one; none was dropped.
+Each assertion moved, with two differences (review-ui-b F6): Perform's "no zone again: gone" and "none again: gone" transitions went, since for a pure view they are the first "none" case again; and "another vibe" now selects it with `:vibe/select` rather than clicking `#vibe-chip-vibe-2`. The lockable-controls table's row 1 ("follow pads") was the Numeric list's `param-follow-pads-check`, not the visual editor's `#zone-pattern-follow-pads`; the fix round (`as-built-fixes.md`) adds the Visual window's rows.
 
 Linux CI saving, estimated: about 22 s from F3 (35.5 s → about 13 s, plus about 2.3 s of new adapter UI tests) and about 4.9 s from F9. The local times are from a Mac shared with four lanes, so they are not evidence.
 
@@ -75,4 +75,5 @@ Linux CI saving, estimated: about 22 s from F3 (35.5 s → about 13 s, plus abou
   - The pending pad: "no clock, it stays lit" is the node's blink redraw.
   - `grid-and-effects-tabs-show-no-vibe-marks`: it reads every node's classes, skins included.
   - The Vibes and Perform tabs' first tests stay as each tab's smoke test.
+- **Open** (10-build §4 ui-b says so): these F9 vars and F10.
 - **F10 (strings through their pure fns) is not done**, for time. Left: `grid_test :169`, `:532`; `vibes_test` reaction menus and checklist; `zone_patterns_test` chip and tooltip text.
