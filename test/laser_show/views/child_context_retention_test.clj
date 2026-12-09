@@ -237,7 +237,7 @@
         (is (seq renderers))
         (is (seq sliders))
         (is (= #{true} (set (map (comp :enabled? :keyframe-modulator) panels))))
-        (is (= #{:float} (set (map :param-type actions))))
+        (is (= #{:hue} (set (map :param-key actions))))
         (is (= [:effect-chain 0 0] (:component-id address))))
       (is (= none found))
       (is (zero? (count (contexts-in address true))) "the address holds no context")))
