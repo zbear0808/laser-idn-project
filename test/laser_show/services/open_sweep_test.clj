@@ -195,7 +195,15 @@
                                                   "/tmp/x.zip")))]
                           :when r]
                       [b r]))
-            "an ILDA clip's file made bad costs only its own cue"))
+            "an ILDA clip's file made bad costs only its own cue")
+        (is (empty? (for [b ["abc" 5 [1200 800] nil]
+                          :let [r (try (trouble (play (persistent/apply-loaded-project
+                                                       base (assoc-in files ["project-metadata.edn" :config :window] b)
+                                                       "/tmp/x.zip")))
+                                       (catch Exception e (str "Open: " (.getSimpleName (class e)))))]
+                          :when r]
+                      [b r]))
+            "a window that isn't a map opens"))
       (finally
         (output-errors/clear!)
         (show-time/reset-runtime!)))))

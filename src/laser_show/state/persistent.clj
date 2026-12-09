@@ -261,7 +261,7 @@
                        (assoc-in s [:config k] (get-in outgoing [:config k])))))
                  state
                  setup-markers)
-      (update-in [:config :window] merge (select-keys (get-in outgoing [:config :window]) [:width :height]))))
+      (update-in [:config :window] #(merge (when (map? %) %) (select-keys (get-in outgoing [:config :window]) [:width :height])))))
 
 (defn- clear-input-holds
   [runtime]
@@ -425,16 +425,20 @@
          (update :zone-groups merge rig-groups)
          history/mark-clean))))
 
+(def ^:private smallest-window
+  {:width 400.0 :height 300.0})
+
 (defn with-saved-window-size
   "state with [:config :window]'s :width and :height as contents (a project
    zip's {filename data}) saved them, each one that is a finite positive
-   number: the start opens the window at the reopened show's size, which
-   apply-loaded-project then keeps (app/startup-show)."
+   number, and at least smallest-window's: the start opens the window at
+   the reopened show's size, which apply-loaded-project then keeps
+   (app/startup-show)."
   [state contents]
   (let [saved (get-in contents [(:project-metadata zip-filenames) :config :window])
         size (when (map? saved)
                (into {} (keep (fn [k] (when-let [v (cue-timing/finite (get saved k))]
-                                        (when (pos? v) [k v]))))
+                                        (when (pos? v) [k (max v (get smallest-window k))]))))
                      [:width :height]))]
     (update-in state [:config :window] merge size)))
 
