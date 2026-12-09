@@ -349,7 +349,10 @@
 (defn- effect-read-recent
   [{:keys [path on-result]} dispatch]
   (future
-    (dispatch (assoc on-result :shows (recent-file/shows path)))))
+    (try
+      (dispatch (assoc on-result :shows (recent-file/shows path)))
+      (catch Exception e
+        (log/warn "Could not read the recent shows from" path "-" (ex-message e))))))
 
 (defn- carried-then
   [waiting instance]

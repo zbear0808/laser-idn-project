@@ -82,8 +82,8 @@
     (ui/wait-for! #(ui/visible? row-cell))
     (ui/right-click-node! robot (ui/query row-cell))
     (testing "nothing learned yet: nothing to clear or cancel"
-      (is (lc-item-disabled? (str "shows-row-" headliner "-clear")))
-      (is (lc-item-disabled? (str "shows-row-" headliner "-cancel-learn"))))
+      (ui/wait-for! #(lc-item-disabled? (str "shows-row-" headliner "-clear")))
+      (ui/wait-for! #(lc-item-disabled? (str "shows-row-" headliner "-cancel-learn"))))
     (lc-fire! (str "shows-row-" headliner "-learn"))
     (ui/wait-for! #(= target (lc-learning)))
     (ui/assert-text! (str "#shows-learn-" headliner) "LEARN")
@@ -99,7 +99,7 @@
       (ui/wait-for! #(not (lc-show-playing?))))
     (testing "the row menu names the control, and Clear unbinds it"
       (ui/right-click-node! robot (ui/query row-cell))
-      (is (= "Clear Control (MIDI Ch 1 Note 36)" (lc-item-text (str "shows-row-" headliner "-clear"))))
+      (ui/wait-for! #(= "Clear Control (MIDI Ch 1 Note 36)" (lc-item-text (str "shows-row-" headliner "-clear"))))
       (lc-fire! (str "shows-row-" headliner "-clear"))
       (ui/wait-for! #(nil? (get-in (lc-state) [:config :input :trigger-map k36]))))
     (testing "Cancel ends a learn that waits"
@@ -116,8 +116,8 @@
         playing? #(true? (get-in (lc-state) [:playback :playing?]))]
     (ui/right-click-node! robot (ui/query "#play-btn"))
     (testing "nothing learned yet: nothing to clear or cancel"
-      (is (lc-item-disabled? "transport-stop-clear"))
-      (is (lc-item-disabled? "transport-stop-cancel-learn")))
+      (ui/wait-for! #(lc-item-disabled? "transport-stop-clear"))
+      (ui/wait-for! #(lc-item-disabled? "transport-stop-cancel-learn")))
     (lc-fire! "transport-stop-learn")
     (ui/wait-for! #(= {:type :stop-all} (lc-learning)))
     (ui/assert-text! "#transport-learn-prompt" "Press the control for Stop")
@@ -136,7 +136,7 @@
       (ui/wait-for! #(not (playing?))))
     (testing "the menu names the control, and Clear unbinds it"
       (ui/right-click-node! robot (ui/query "#play-btn"))
-      (is (= "Clear Stop Control (MIDI Ch 1 Note 36)" (lc-item-text "transport-stop-clear")))
+      (ui/wait-for! #(= "Clear Stop Control (MIDI Ch 1 Note 36)" (lc-item-text "transport-stop-clear")))
       (lc-fire! "transport-stop-clear")
       (ui/wait-for! #(nil? (get-in (lc-state) [:config :input :trigger-map k36])))
       (ui/wait-for! #(= "Play" (lc-tooltip "#play-btn"))))
