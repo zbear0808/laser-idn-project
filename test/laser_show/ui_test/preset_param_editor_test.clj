@@ -7,15 +7,18 @@
    colour land on their own preset where it is now, and on nothing once it
    is gone."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
+            [laser-show.views.components.grid-cell :as grid-cell]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.io File]
            [javafx.event ActionEvent]
            [javafx.scene Node]
            [javafx.scene.control Button ColorPicker Labeled]
+           [javafx.scene.input KeyCode]
            [javafx.scene.paint Color]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -128,3 +131,23 @@
       (is (ui/wait-for! #(= 2 (count (items)))))
       (is (apply = (map (comp :file :params) (items))))
       (is (= 1 (count @asked)) "no chooser for a file the show has"))))
+
+(deftest text-preset-edit-test
+  (let [robot (ui/robot)]
+    (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]] {:items []}))
+    (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+    (ui/wait-for! #(some? (node "#text-tab")))
+    (ui/click! robot "#text-tab")
+    (ui/wait-for! #(some? (ilda-bank-button "Text")))
+    (ui/on-fx-thread #(.fire (ilda-bank-button "Text")))
+    (testing "the Text tab adds a Text item, its text box showing the default"
+      (is (ui/wait-for! #(= [:text] (mapv :preset-id (items)))))
+      (ui/assert-text! "#param-text-text" "LASER"))
+    (testing "typed text and Enter set it, as one undo step, and the cell says it"
+      (let [id (:id (first (items)))
+            before (undo-depth)]
+        (ui/type! robot "#param-text-text" "DROP")
+        (.push robot ^"[Ljavafx.scene.input.KeyCode;" (into-array KeyCode [KeyCode/ENTER]))
+        (is (ui/wait-for! #(= "DROP" (:text (params-of id)))))
+        (is (ui/wait-for! #(= (inc before) (undo-depth))))
+        (is (= "“DROP”" (grid-cell/cell-label (cue-chains/grid-content (get-in (state/get-raw-state) [:chains :cue-chains [0 0]])))))))))

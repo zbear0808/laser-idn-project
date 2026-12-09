@@ -191,11 +191,19 @@
   (when-let [f (:clip-beats (presets-by-id preset-id))]
     (f (merge (get-default-params preset-id) params) bpm)))
 
-(defn item-name
-  "The name a preset item (a cue's, or a timeline clip) shows: an ILDA
-   clip's file name (ilda/clip-file), else its preset's name; nil for a
-   preset this build doesn't have."
+(defn item-label
+  "What a preset item (a cue's, or a timeline clip) shows in place of its
+   preset's name: an ILDA clip's file name (ilda/clip-file), a Text item's
+   text in quotes (“DROP”); else nil."
   [item]
-  (if-let [file (ilda/clip-file item)]
-    (str (:name file))
-    (:name (presets-by-id (:preset-id item)))))
+  (let [file (ilda/clip-file item)
+        words (get-in item [:params :text])]
+    (cond
+      (some? file) (str (:name file))
+      (and (= :preset (:type item)) (= :text (:preset-id item)) (string? words)) (str "“" words "”"))))
+
+(defn item-name
+  "The name a preset item shows: its item-label, else its preset's name;
+   nil for a preset this build doesn't have."
+  [item]
+  (or (item-label item) (:name (presets-by-id (:preset-id item)))))
