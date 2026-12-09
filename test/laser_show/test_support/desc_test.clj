@@ -73,3 +73,13 @@
     (is (= #{"button-primary" "small"} (desc/style-classes tree "b")))
     (is (= #{"label-dim"} (desc/style-classes tree "l")))
     (is (nil? (desc/by-id tree "nope")))))
+
+(deftest visible-test
+  (let [tree {:fx/type :v-box
+              :children [{:fx/type :label :id "shown" :text "a"}
+                         {:fx/type :label :id "hidden" :visible false}
+                         {:fx/type :h-box :visible false :children [{:fx/type :label :id "inside"}]}]}]
+    (is (desc/visible? tree "shown"))
+    (is (not (desc/visible? tree "hidden")))
+    (is (not (desc/visible? tree "inside")) "a description around it doesn't show")
+    (is (not (desc/visible? tree "absent")))))
