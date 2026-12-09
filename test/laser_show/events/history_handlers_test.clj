@@ -333,7 +333,12 @@
                      :cue-chain/update-preset-param-from-text (assoc preset :param-key :size :min 0.0 :max 10.0 :is-int? false
                                                                      :text "2.0")
                      :cue-chain/update-preset-color (assoc preset :color [0.5 0.5 0.5])
-                     :cue-chain/add-effect-from-bank {:state (test-state) :col 0 :row 0 :owner-id item-id :item-id :scale})]
+                     :cue-chain/add-effect-from-bank {:state (test-state) :col 0 :row 0 :owner-id item-id :item-id :scale}
+                     :input/update-cell-trigger-action
+                     (let [s (-> (persistent/begin-document (test-state))
+                                 (assoc-in [:ui :dialogs :trigger-editor] {:open? true :col 0 :row 0 :cell-mode :cue}))]
+                       {:state s :target-action {:type :trigger-cue :target [0 0]}
+                        :document-id (get-in s [:project :document-id]) :fx/event :momentary}))]
     (doseq [event-type (keys history-handlers/event-descriptions)]
       (let [event (get valid event-type {:state (test-state)})
             result (try (handlers/handle-event (assoc event :event/type event-type))
@@ -681,6 +686,16 @@
       (let [cleared (run s {:event/type :input/clear-cell-triggers :target-action target})]
         (is (empty? (get-in cleared [:config :input :trigger-map])))
         (is (= "Clear Control" (history/undo-label (:history cleared))))))
+    (testing "Remove Control, as the dialog's row takes one off"
+      (let [removed (run s {:event/type :input/remove-trigger :trigger-key {:source :midi :channel 0 :note 60}})]
+        (is (empty? (get-in removed [:config :input :trigger-map])))
+        (is (= "Remove Control" (history/undo-label (:history removed))))))
+    (testing "Change Control Behavior, as the dialog's Behavior picker changes the binding"
+      (let [editing (assoc-in s [:ui :dialogs :trigger-editor] {:open? true :col 0 :row 0 :cell-mode :cue})
+            changed (run editing {:event/type :input/update-cell-trigger-action :target-action target
+                                  :document-id doc :fx/event :momentary})]
+        (is (= :momentary (get-in changed [:config :input :trigger-map {:source :midi :channel 0 :note 60} :behavior])))
+        (is (= "Change Control Behavior" (history/undo-label (:history changed))))))
     (testing "Undo takes the binding back, and leaves no learn waiting"
       (let [undone (run s {:event/type :edit/undo})]
         (is (empty? (get-in undone [:config :input :trigger-map])))
