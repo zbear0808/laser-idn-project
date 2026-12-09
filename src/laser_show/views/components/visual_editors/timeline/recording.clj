@@ -74,13 +74,11 @@
   (let [status (fx/sub-ctx context subs/recording-status)
         armed (fx/sub-ctx context subs/armed-tracks show-id)
         {:keys [count-in overdub? punch?]} (fx/sub-ctx context subs/recording-settings)
-        document-id (fx/sub-val context get-in [:project :document-id])
         learn-items (fn [id-prefix noun target clear]
                       (trigger-bank/learn-menu-items
+                       context
                        {:id-prefix id-prefix :noun noun :target target
-                        :learn (fx/sub-ctx context subs/learn-for-target target)
                         :bindings (fx/sub-ctx context trigger-bank/target-bindings target)
-                        :document-id document-id
                         :clear clear}))
         recording-here? (= show-id (:show-id status))
         record-tip (record-tooltip status armed show-id)

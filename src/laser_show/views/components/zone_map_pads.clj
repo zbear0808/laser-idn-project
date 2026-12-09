@@ -92,22 +92,21 @@
           :text "Switch on the bar"}})
 
 (defn- map-menu-items
-  [node-id map-id {:keys [bar? bindings]} learn document-id]
+  [context node-id map-id {:keys [bar? bindings]}]
   (into [(bar-item node-id map-id bar?)
          {:fx/type :separator-menu-item}]
         (trigger-bank/learn-menu-items
+         context
          {:id-prefix node-id
           :noun "Control"
           :target {:type :zone-map :target map-id}
-          :learn learn
           :bindings bindings
-          :document-id document-id
           :clear {:event/type :zone-map/clear-control :map map-id}})))
 
 (defn- pad-menu
-  [node-id pad learn document-id]
+  [context node-id pad]
   {:fx/type :context-menu
-   :items (conj (map-menu-items node-id (:id pad) pad learn document-id)
+   :items (conj (map-menu-items context node-id (:id pad) pad)
                 {:fx/type :separator-menu-item}
                 {:fx/type :menu-item
                  :id (str node-id "-edit")
@@ -121,8 +120,6 @@
    children don't take the mouse, so a press reaches the pad itself."
   [{:keys [fx/context map-id size]}]
   (let [{:keys [name active? pending learning? bindings] :as pad} (fx/sub-ctx context subs/map-pad map-id)
-        learn (fx/sub-ctx context subs/learn-for-target {:type :zone-map :target map-id})
-        document-id (fx/sub-ctx context subs/document-id)
         large? (= :large size)
         node-id (str (if large? "zone-map-pad-" "zone-map-chip-") (clojure.core/name map-id))
         pointer {:event/type :zone-map/pointer :map map-id}
@@ -140,7 +137,7 @@
                                learning? (conj "zone-map-pad-learning"))
                 :on-mouse-pressed pointer
                 :on-touch-pressed pointer
-                :context-menu (pad-menu node-id pad learn document-id)}]
+                :context-menu (pad-menu context node-id pad)}]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-blink!
      :every-ms 40
@@ -194,9 +191,9 @@
        (when (seq bindings) (str " · " (keys-text bindings)))))
 
 (defn- cycle-menu
-  [node-id state learn document-id]
+  [context node-id state]
   {:fx/type :context-menu
-   :items (map-menu-items node-id :cycle state learn document-id)})
+   :items (map-menu-items context node-id :cycle state)})
 
 (defn cycle-pad
   "CYCLE (props :size): ↻ CYCLE, lit while a Map cycle picks the map,
@@ -204,8 +201,6 @@
    a press carries the cycle on (:zone-map/pointer :map :cycle)."
   [{:keys [fx/context size]}]
   (let [{:keys [on? running? paused? pending learning? bindings] :as state} (fx/sub-ctx context subs/map-cycle-state)
-        learn (fx/sub-ctx context subs/learn-for-target {:type :zone-map :target :cycle})
-        document-id (fx/sub-ctx context subs/document-id)
         large? (= :large size)
         node-id (if large? "zone-map-pad-cycle" "zone-map-chip-cycle")
         pointer {:event/type :zone-map/pointer :map :cycle}
@@ -222,7 +217,7 @@
                 :on-mouse-pressed pointer
                 :on-touch-pressed pointer
                 :tooltip {:fx/type :tooltip :text (cycle-tooltip state)}
-                :context-menu (cycle-menu node-id state learn document-id)}]
+                :context-menu (cycle-menu context node-id state)}]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-blink!
      :every-ms 40

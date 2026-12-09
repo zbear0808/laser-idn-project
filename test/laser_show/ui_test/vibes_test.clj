@@ -264,7 +264,7 @@
             (is (nil? (router/learn-listener-id)) "no listener left")
             (is (= (zipmap (map note-key [36 37 38 39 40]) (map #(hash-map :type :vibe :role %) [:hit :accent :flash :vibe :blackout]))
                    (get-in (app-state) [:config :input :trigger-map])))
-            (is (= (repeat 5 "Learn Trigger") (map :description (undo-stack))) "five changed bindings, five steps")
+            (is (= (repeat 5 "Learn Control") (map :description (undo-stack))) "five changed bindings, five steps")
             (is (empty? (rt :held)))
             (is (zero? (rt :started)) "no learning press played a role")
             (ui/wait-for! #(not (ui/visible? "#vibe-wizard-status")))))

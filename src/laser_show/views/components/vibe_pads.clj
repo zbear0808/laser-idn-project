@@ -62,8 +62,6 @@
   [{:keys [fx/context role]}]
   (let [{:keys [label bindings held? learning? dim? on? reactions] :as data} (fx/sub-ctx context subs/vibe-pad role)
         audience? (fx/sub-ctx context subs/vibe-pad-audience? role)
-        learn (fx/sub-ctx context subs/learn-for-target {:type :vibe :role role})
-        document-id (fx/sub-ctx context subs/document-id)
         id (str "vibe-pad-" (name role))
         pointer {:event/type :vibe/pointer :role role}
         badge (badge-text data)]
@@ -89,12 +87,11 @@
      :on-touch-released pointer
      :context-menu {:fx/type :context-menu
                     :items (trigger-bank/learn-menu-items
+                            context
                             {:id-prefix id
                              :noun "Control"
                              :target {:type :vibe :role role}
-                             :learn learn
                              :bindings bindings
-                             :document-id document-id
                              :clear {:event/type :vibe/clear-control :role role}})}
      :graphic {:fx/type :v-box
                :alignment :center
