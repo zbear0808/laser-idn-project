@@ -88,23 +88,14 @@
      :on-touch-pressed pointer
      :on-touch-released pointer
      :context-menu {:fx/type :context-menu
-                    :items [{:fx/type :menu-item
-                             :id (str id "-learn")
-                             :text "Learn control…"
-                             :on-action {:event/type :input/start-learn
-                                         :target-action {:type :vibe :role role}
-                                         :document-id document-id}}
-                            {:fx/type :menu-item
-                             :id (str id "-cancel-learn")
-                             :text "Cancel learning"
-                             :disable (not learning?)
-                             :on-action (merge {:event/type :input/cancel-learn} learn)}
-                            {:fx/type :separator-menu-item}
-                            {:fx/type :menu-item
-                             :id (str id "-clear")
-                             :text "Clear control"
-                             :disable (empty? bindings)
-                             :on-action {:event/type :vibe/clear-control :role role}}]}
+                    :items (trigger-bank/learn-menu-items
+                            {:id-prefix id
+                             :noun "Control"
+                             :target {:type :vibe :role role}
+                             :learn learn
+                             :bindings bindings
+                             :document-id document-id
+                             :clear {:event/type :vibe/clear-control :role role}})}
      :graphic {:fx/type :v-box
                :alignment :center
                :spacing 6

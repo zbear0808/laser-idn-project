@@ -91,31 +91,28 @@
           :id (str node-id "-bar")
           :text "Switch on the bar"}})
 
+(defn- map-menu-items
+  [node-id map-id {:keys [bar? bindings]} learn document-id]
+  (into [(bar-item node-id map-id bar?)
+         {:fx/type :separator-menu-item}]
+        (trigger-bank/learn-menu-items
+         {:id-prefix node-id
+          :noun "Control"
+          :target {:type :zone-map :target map-id}
+          :learn learn
+          :bindings bindings
+          :document-id document-id
+          :clear {:event/type :zone-map/clear-control :map map-id}})))
+
 (defn- pad-menu
-  [node-id {:keys [id bar? learning? bindings]} learn document-id]
+  [node-id pad learn document-id]
   {:fx/type :context-menu
-   :items [(bar-item node-id id bar?)
-           {:fx/type :separator-menu-item}
-           {:fx/type :menu-item
-            :id (str node-id "-learn")
-            :text "Learn control…"
-            :on-action {:event/type :input/start-learn :target-action {:type :zone-map :target id}
-                        :document-id document-id}}
-           {:fx/type :menu-item
-            :id (str node-id "-cancel-learn")
-            :text "Cancel learning"
-            :disable (not learning?)
-            :on-action (merge {:event/type :input/cancel-learn} learn)}
-           {:fx/type :menu-item
-            :id (str node-id "-clear")
-            :text "Clear control"
-            :disable (empty? bindings)
-            :on-action {:event/type :zone-map/clear-control :map id}}
-           {:fx/type :separator-menu-item}
-           {:fx/type :menu-item
-            :id (str node-id "-edit")
-            :text "Edit maps…"
-            :on-action {:event/type :ui/set-active-tab :tab-id :zones}}]})
+   :items (conj (map-menu-items node-id (:id pad) pad learn document-id)
+                {:fx/type :separator-menu-item}
+                {:fx/type :menu-item
+                 :id (str node-id "-edit")
+                 :text "Edit maps…"
+                 :on-action {:event/type :ui/set-active-tab :tab-id :zones}})})
 
 (defn map-pad
   "The pad of the map map-id (props :map-id :size): :large on Perform (its
@@ -197,25 +194,9 @@
        (when (seq bindings) (str " · " (keys-text bindings)))))
 
 (defn- cycle-menu
-  [node-id {:keys [bar? learning? bindings]} learn document-id]
+  [node-id state learn document-id]
   {:fx/type :context-menu
-   :items [(bar-item node-id :cycle bar?)
-           {:fx/type :separator-menu-item}
-           {:fx/type :menu-item
-            :id (str node-id "-learn")
-            :text "Learn control…"
-            :on-action {:event/type :input/start-learn :target-action {:type :zone-map :target :cycle}
-                        :document-id document-id}}
-           {:fx/type :menu-item
-            :id (str node-id "-cancel-learn")
-            :text "Cancel learning"
-            :disable (not learning?)
-            :on-action (merge {:event/type :input/cancel-learn} learn)}
-           {:fx/type :menu-item
-            :id (str node-id "-clear")
-            :text "Clear control"
-            :disable (empty? bindings)
-            :on-action {:event/type :zone-map/clear-control :map :cycle}}]})
+   :items (map-menu-items node-id :cycle state learn document-id)})
 
 (defn cycle-pad
   "CYCLE (props :size): ↻ CYCLE, lit while a Map cycle picks the map,
