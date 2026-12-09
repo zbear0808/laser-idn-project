@@ -676,7 +676,11 @@
     (is (= target (get-in s [:config :input :trigger-map {:source :midi :channel 0 :note 60}])))
     (is (nil? (get-in s [:ui :input-learn :active])))
     (is (true? (get-in s [:project :dirty?])))
-    (is (= "Learn Trigger" (history/undo-label (:history s))))
+    (is (= "Learn Control" (history/undo-label (:history s))))
+    (testing "Clear Control, as the menu item says, takes it off"
+      (let [cleared (run s {:event/type :input/clear-cell-triggers :target-action target})]
+        (is (empty? (get-in cleared [:config :input :trigger-map])))
+        (is (= "Clear Control" (history/undo-label (:history cleared))))))
     (testing "Undo takes the binding back, and leaves no learn waiting"
       (let [undone (run s {:event/type :edit/undo})]
         (is (empty? (get-in undone [:config :input :trigger-map])))

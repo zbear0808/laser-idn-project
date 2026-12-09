@@ -384,12 +384,12 @@
                               (learning target))
                         s' (captured s (note 36))]
                     [(get (trigger-map s') (note-key 36)) (history/undo-label (:history s'))]))]
-      (is (= [hit "Learn Trigger (replaces cue A1)"] (learn {:type :trigger-cue :target [0 0]} hit)))
-      (is (= [hit "Learn Trigger (replaces effect B3)"] (learn {:type :trigger-effect :target [2 1]} hit)))
-      (is (= [{:type :vibe :role :accent} "Learn Trigger (replaces HIT)"] (learn hit {:type :vibe :role :accent})))
-      (is (= [{:type :trigger-cue :target [0 0]} "Learn Trigger (replaces tap tempo)"]
+      (is (= [hit "Learn Control (replaces cue A1)"] (learn {:type :trigger-cue :target [0 0]} hit)))
+      (is (= [hit "Learn Control (replaces effect B3)"] (learn {:type :trigger-effect :target [2 1]} hit)))
+      (is (= [{:type :vibe :role :accent} "Learn Control (replaces HIT)"] (learn hit {:type :vibe :role :accent})))
+      (is (= [{:type :trigger-cue :target [0 0]} "Learn Control (replaces tap tempo)"]
              (learn {:type :tap-tempo} {:type :trigger-cue :target [0 0]})))
-      (is (= [hit "Learn Trigger"] (learn nil hit)) "a free key replaces nothing")
+      (is (= [hit "Learn Control"] (learn nil hit)) "a free key replaces nothing")
       (is (= [hit nil] (learn hit hit))
           "HIT's own key: nothing changes, so no undo step (K-15: that press also fired HIT)"))
     (finally
@@ -406,8 +406,8 @@
                               (history/mark-clean)
                               (learning hit))]
                     (history/undo-label (:history (captured s (note 36))))))]
-      (is (= "Learn Trigger (replaces show Headliner)" (learn {:type :toggle-show :target (shows/play-key id)})))
-      (is (= "Learn Trigger (replaces Stop)" (learn {:type :stop-all}))))
+      (is (= "Learn Control (replaces show Headliner)" (learn {:type :toggle-show :target (shows/play-key id)})))
+      (is (= "Learn Control (replaces Stop)" (learn {:type :stop-all}))))
     (finally
       (stop-learning!))))
 
@@ -440,7 +440,7 @@
       (is (= (zipmap (map note-key [36 37 38 39 40]) (map #(hash-map :type :vibe :role %) [:hit :accent :flash :vibe :blackout]))
              (trigger-map done)))
       (is (nil? (active done)) "invariant 8: it ends after BLACKOUT, nothing left learning")
-      (is (= ["Learn Trigger"] (distinct (map :description (get-in done [:history :undo-stack])))))
+      (is (= ["Learn Control"] (distinct (map :description (get-in done [:history :undo-stack])))))
       (is (= 5 (count (get-in done [:history :undo-stack]))) "one undo step a key")
       (testing "Undo takes a binding back, never an attempt"
         (let [undone (piped done {:event/type :edit/undo})]
@@ -680,12 +680,12 @@
                     (learning odd-even))
               s' (captured s (note 36))]
           (is (= {(note-key 36) odd-even} (trigger-map s')))
-          (is (= "Learn Trigger (replaces HIT)" (history/undo-label (:history s'))))))
+          (is (= "Learn Control (replaces HIT)" (history/undo-label (:history s'))))))
       (testing "the label names a pad over another pad's key"
         (let [s (-> (assoc-in (shown) [:config :input :trigger-map] {(note-key 37) unison})
                     (history/mark-clean)
                     (learning odd-even))]
-          (is (= "Learn Trigger (replaces zone map Unison)" (history/undo-label (:history (captured s (note 37)))))))))
+          (is (= "Learn Control (replaces zone map Unison)" (history/undo-label (:history (captured s (note 37)))))))))
     (finally
       (stop-learning!))))
 
@@ -706,9 +706,9 @@
                     (history/mark-clean)
                     (learning chase))
               label (fn [k] (history/undo-label (:history (captured s (note k)))))]
-          (is (= "Learn Trigger (replaces pattern pad Off)" (label 37)))
-          (is (= "Learn Trigger (replaces zone step)" (label 38)))
-          (is (= "Learn Trigger (replaces zone map CYCLE)"
+          (is (= "Learn Control (replaces pattern pad Off)" (label 37)))
+          (is (= "Learn Control (replaces zone step)" (label 38)))
+          (is (= "Learn Control (replaces zone map CYCLE)"
                  (history/undo-label (:history (-> (assoc-in (shown) [:config :input :trigger-map]
                                                              {(note-key 39) {:type :zone-map :target :cycle}})
                                                    (history/mark-clean)
@@ -863,7 +863,7 @@
                   s4 (piped s3 l2-capture)]
               (is (= {(note-key 61) cell} (trigger-map s4)))
               (is (nil? (active s4)))
-              (is (= ["Learn Trigger"] (map :description (get-in s4 [:history :undo-stack]))))
+              (is (= ["Learn Control"] (map :description (get-in s4 [:history :undo-stack]))))
               (is (= {} (pipe s4 l2-capture)) "the second delivery: L2 is over")
               (is (= (get-in s0 [:config :input :macro-map]) (get-in s4 [:config :input :macro-map]))))))))
     (finally
