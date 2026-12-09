@@ -20,6 +20,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H11 · Quit with unsaved changes](#h11--quit-with-unsaved-changes-on-macos-p2) | A macOS desktop | ☐ |
 | P2 | [H13 · Performance recording on a controller and lasers](#h13--performance-recording-on-a-controller-and-lasers-p2) | A MIDI pad controller, a desktop, and an IDN DAC with two or three projectors | ☐ |
 | P2 | [H14 · ILDA test patterns on a projector](#h14--ilda-test-patterns-on-a-projector-p2) | An IDN DAC and a projector whose scan rate can be set to 12 and 30 kpps | ☐ |
+| P2 | [H15 · Laser text on a projector](#h15--laser-text-on-a-projector-p2) | An IDN DAC and a projector at 20 to 30 kpps | ☐ |
 | P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
 
 H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the same sitting.
@@ -187,6 +188,17 @@ On a desktop, with the show clock running, a pad controller learned to HIT, VIBE
 3. Play `GHOST.ild` (916 frames) looping at 30 fps for a minute. It plays smoothly, and the laser's card shows a frame rate at or above its minimum (the fit guard thins its largest frames at 30 kpps).
 
 **If not:** check the frame in the preview first. If the preview is right and the laser isn't, look at the projector's scan rate setting and the fit guard (`animation/fit_guard.clj`). If the preview is wrong too, the cause is in `animation/ilda.clj`'s `decode-frame`.
+
+## H15 · Laser text on a projector (P2)
+
+**Why:** the Text preset (`animation/text.clj`) draws each letter's strokes with a blanked jump between them, a lit point at most `:point-spacing` (0.02) apart, and no dwell at corners or jump ends. Loopback can't show whether a real scanner draws that legibly, how much a long text flickers, or whether the jumps leave faint tails. From the text cues plan (`plans/2026-12-07-text-cues.md@22cf8d6f`, §7).
+
+1. Play a Text cue saying "HELLO" (Still, the default size) at 30 kpps, then at 20 kpps. The letters are readable from the back of the room, their corners are sharp, and no faint line joins two letters.
+2. Type "HELLO WORLD" with Fit to width on, then a 30-character line. The laser's card stays at or above its minimum frame rate, or the fit guard says it thinned it; note the length where the flicker gets distracting.
+3. Set Motion to Scroll with the Window at 2.0 and then 1.0. The banner moves smoothly at the show's tempo, nothing is lit outside the window, and its edges cut the letters cleanly.
+4. Try Detail at 0.005 and at 0.1: one is dense and dim, the other coarse and bright; note a better default if 0.02 isn't it.
+
+**If not:** check the frame in the preview first. If the preview is right and the laser isn't, a dwell at corners or before a jump (in `draw`, `animation/text.clj`) is the likely fix; if the preview is wrong too, the cause is in the layout or the clipping there.
 
 ## H6 · GPU memory after start/stop (P3)
 

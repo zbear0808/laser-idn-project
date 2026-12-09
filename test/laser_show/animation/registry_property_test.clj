@@ -48,11 +48,14 @@
    :ref-list "a zone pattern's zones: the zone stage reads them"
    :step-list "a step grid's steps: the zone stage reads them"
    :ref "a zone pattern's From: the zone stage reads it"
-   :text "an OSC path: it names an input"
+   :text "an OSC path: it names an input (a Text preset's text is made by random-text)"
    :ilda-file "an ILDA preset's file: the draws test gives it GHOST.ild"})
 
 (def ^:private point-count-exemptions
   {:decimate "thins lit runs to a budget, never a blanked point (fit-guard/keep-mask)"})
+
+(def ^:private may-draw-nothing
+  {:text "blank text, or a banner between passes"})
 
 (def ^:private range-exemptions
   {})
@@ -75,9 +78,19 @@
   (let [xs (sort (distinct (repeatedly (.nextInt rng 4) #(uniform rng 0.01 0.99))))]
     (mapv (fn [x] [x (in-range rng 0.0 1.0)]) (concat [0.0] xs [1.0]))))
 
+(defn- random-text
+  [^SplittableRandom rng]
+  (case (.nextInt rng 6)
+    0 ""
+    1 "café “OK” – ß…"
+    2 "A😀B\tC𠀡🏴󠁧󠁢󠁥󠁮󠁧󠁿"
+    3 (apply str (repeat 100 "W"))
+    (apply str (repeatedly (.nextInt rng 20) #(char (+ 32 (.nextInt rng 95)))))))
+
 (defn- param-value
-  [^SplittableRandom rng {:keys [type default min max choices]}]
+  [^SplittableRandom rng {:keys [type default min max choices max-length]}]
   (case type
+    :text (if max-length (random-text rng) default)
     :float (in-range rng min max)
     :int (+ (long min) (.nextInt rng (inc (- (long max) (long min)))))
     (:bool :boolean) (.nextBoolean rng)
@@ -225,7 +238,7 @@
     (let [frame (presets/generate-frame-with-params preset-id params {:time-ms time-ms :effective-beats (/ time-ms 500.0)})
           black? (every? #(zero? (double (get params % 1.0))) [:red :green :blue])]
       (when-let [p (cond
-                     (empty? frame) "drew no points"
+                     (and (empty? frame) (not (may-draw-nothing preset-id))) "drew no points"
                      :else (or (points-problem frame)
                                (when (and black? (not-every? t/blanked? frame)) "drawn black, lit a point")))]
         {:problem (str preset-id ": " p)}))

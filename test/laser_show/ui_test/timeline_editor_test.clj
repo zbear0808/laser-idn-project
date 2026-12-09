@@ -1357,3 +1357,24 @@
     (testing "the show's file is a button of the bank now, and a drag source"
       (ui/wait-for! #(some? (bank-button "GHOST.ild")))
       (is (some? (.getOnDragDetected ^javafx.scene.Node (bank-button "GHOST.ild")))))))
+
+(defn- text-clip [] (first (filter #(= :text (:preset-id %)) (items))))
+
+(deftest text-clip-edit-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (open-browser! robot)
+    (ui/click! robot "#text-tab")
+    (click-bank-button! robot "Text")
+    (testing "the Text tab adds a Text clip, and the inspector shows its text"
+      (is (ui/wait-for! #(some? (text-clip))))
+      (ui/assert-text! "#param-text-text" "LASER"))
+    (testing "typed text and Enter set it, as one undo step, and the clip is named by it"
+      (ui/type! robot "#param-text-text" "DROP")
+      (.push robot ^"[Ljavafx.scene.input.KeyCode;" (into-array javafx.scene.input.KeyCode [javafx.scene.input.KeyCode/ENTER]))
+      (is (ui/wait-for! #(= "DROP" (get-in (text-clip) [:params :text]))))
+      (is (= "Edit Clip" (undo-label)))
+      (is (ui/wait-for! #(some #{"“DROP”"} (map (fn [l] (.getText ^javafx.scene.control.Labeled l)) (ui/query-all ".tl-inspector-name"))))
+          "the inspector names the clip by it")
+      (events/dispatch! {:event/type :edit/undo})
+      (is (ui/wait-for! #(= "LASER" (get-in (text-clip) [:params :text])))))))
