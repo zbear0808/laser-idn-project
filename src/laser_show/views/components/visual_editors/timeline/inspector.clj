@@ -16,6 +16,7 @@
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]
             [laser-show.views.components.commit-field :as commit-field]
+            [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.show-sync :as show-sync]
             [laser-show.views.components.target-control :as target-control]))
 
@@ -73,7 +74,7 @@
       :else {:kind :timeline})))
 
 (defn clip-name [clip]
-  (or (:name clip) (:name (presets/presets-by-id (:preset-id clip))) "Clip"))
+  (or (:name clip) (presets/item-name clip) "Clip"))
 
 (defn target-name
   "Short label for a selection-target."
@@ -146,6 +147,21 @@
       :inherited (get-in explain [:item-inherits (:id clip)])
       :on-set {:event/type :timeline/set-clip-target :show-id show-id :item-id (:id clip)}
       :tooltip "Where this clip goes"})]))
+
+(defn- clip-params-section
+  [show-id clip]
+  (when-let [preset-def (when (= :preset (:type clip)) (presets/presets-by-id (:preset-id clip)))]
+    (let [target {:show-id show-id :clip-id (:id clip)}]
+      [(title "PARAMS")
+       {:fx/type :v-box
+        :spacing 6
+        :children (param-controls/preset-param-rows
+                   (param-controls/params-vector->map (:parameters preset-def))
+                   (:params clip)
+                   {:on-change-event (assoc target :event/type :timeline/update-clip-param)
+                    :on-text-event (assoc target :event/type :timeline/update-clip-param)
+                    :on-color-event (assoc target :event/type :timeline/update-clip-color)
+                    :label-width param-controls/default-label-width})}])))
 
 (defn- timing-grid
   [show-id item length-label]
@@ -417,7 +433,8 @@
    :content {:fx/type :v-box
              :style-class "tl-inspector"
              :children (case (:kind target)
-                         :clip (clip-section props (:entity target))
+                         :clip (into (clip-section props (:entity target))
+                                     (clip-params-section (:show-id props) (:entity target)))
                          (:press :automation :blackout) (no-light-section props (:kind target) (:entity target))
                          :clips (clips-section props (:ids target))
                          :track (track-section props (:entity target))

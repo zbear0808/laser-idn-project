@@ -56,22 +56,12 @@
                     :content {:fx/type :v-box
                               :spacing 8
                               :padding {:top 4}
-                              :children (vec
-                                         (for [[param-key param-spec] params-map
-                                               :when (not (and (:color-group? param-spec)
-                                                               (#{:green :blue} param-key)))]
-                                           (if (and (:color-group? param-spec) (= :red param-key))
-                                             {:fx/type param-controls/param-color-picker
-                                              :current-params current-params
-                                              :on-change-event on-color-event
-                                              :label-width 100}
-                                             {:fx/type param-controls/param-control
-                                              :param-key param-key
-                                              :param-spec param-spec
-                                              :current-value (get current-params param-key)
-                                              :on-change-event on-change-event
-                                              :on-text-event on-text-event
-                                              :label-width 100})))}}
+                              :children (param-controls/preset-param-rows
+                                         params-map current-params
+                                         {:on-change-event on-change-event
+                                          :on-text-event on-text-event
+                                          :on-color-event on-color-event
+                                          :label-width 100})}}
                    {:fx/type :label
                     :text "Select a preset from the chain"
                     :style-class "dialog-placeholder-text"})]}))

@@ -26,6 +26,8 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.ilda :as ilda]
+            [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.modulation :as mod]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.presets :as presets]
@@ -47,7 +49,8 @@
    :step-list "a step grid's steps: the zone stage reads them"
    :ref "a zone pattern's From: the zone stage reads it"
    :zone-group-id "an old show's Zone Selector target: nothing reads it"
-   :text "an OSC path: it names an input"})
+   :text "an OSC path: it names an input"
+   :ilda-file "an ILDA preset's file: the draws test gives it GHOST.ild"})
 
 (def ^:private point-count-exemptions
   {:decimate "thins lit runs to a budget, never a blanked point (fit-guard/keep-mask)"})
@@ -218,9 +221,9 @@
     (catch Throwable e {:problem (str "the chain threw " (.getName (class e)) ": " (.getMessage e))})
     (finally (output-errors/clear!))))
 
-(defn- preset-problem [{:keys [preset-id params]}]
+(defn- preset-problem [{:keys [preset-id params time-ms]}]
   (try
-    (let [frame (presets/generate-frame-with-params preset-id params)
+    (let [frame (presets/generate-frame-with-params preset-id params {:time-ms time-ms :effective-beats (/ time-ms 500.0)})
           black? (every? #(zero? (double (get params % 1.0))) [:red :green :blue])]
       (when-let [p (cond
                      (empty? frame) "drew no points"
@@ -374,13 +377,23 @@
                chain-problem)))
 
 (deftest every-preset-draws-in-range-test
-  (doseq [{:keys [id parameters]} presets/all-presets]
-    (testing (str id)
-      (check-all (str "preset " id)
-                 (fn [^SplittableRandom rng]
-                   (let [params (random-params rng parameters)]
-                     {:preset-id id :params (if (zero? (.nextInt rng 4)) (assoc params :red 0.0 :green 0.0 :blue 0.0) params)}))
-                 preset-problem))))
+  (let [ghost (ilda-support/load-fixture! "GHOST.ild")]
+    (doseq [{:keys [id parameters]} presets/all-presets]
+      (testing (str id)
+        (check-all (str "preset " id)
+                   (fn [^SplittableRandom rng]
+                     (let [params (cond-> (random-params rng parameters)
+                                    (= :ilda id) (assoc :file ghost))]
+                       {:preset-id id
+                        :time-ms (in-range rng 0.0 60000.0)
+                        :params (if (and (zero? (.nextInt rng 4)) (some #(= :red (:key %)) parameters))
+                                  (assoc params :red 0.0 :green 0.0 :blue 0.0)
+                                  params)}))
+                   (fn [{:keys [preset-id params time-ms] :as input}]
+                     (when-not (and (= :ilda preset-id)
+                                    (nil? (ilda/frame-index (:frames ghost) params
+                                                            {:time-ms time-ms :effective-beats (/ (double time-ms) 500.0)})))
+                       (preset-problem input))))))))
 
 (deftest every-modulator-stays-in-its-range-test
   (doseq [{:keys [id params per-point?]} (user-modulators)]

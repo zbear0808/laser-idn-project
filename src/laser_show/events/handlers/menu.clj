@@ -234,9 +234,9 @@
      :dispatch {:event/type :file/save-failed :file-path file-path}}))
 
 (defn- handle-file-save-failed
-  [{:keys [state file-path]}]
+  [{:keys [state file-path reason]}]
   (log/error "Failed to save project:" file-path)
-  (h/show-notice state (str "Could not save " (file-name file-path)) :error))
+  (h/show-notice state (str "Could not save " (file-name file-path) (when (string? reason) (str ": " reason))) :error))
 
 (defn- handle-file-save-as
   [{:keys [state then]}]

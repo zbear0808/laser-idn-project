@@ -111,6 +111,7 @@
             [laser-show.input.learn :as learn]
             [laser-show.input.link :as link]
             [laser-show.rekordbox.read :as rekordbox-read]
+            [laser-show.state.ilda-files :as ilda-files]
             [laser-show.animation.show-time :as show-time]
             [laser-show.timeline.recording :as recording])
   (:import [javafx.stage DirectoryChooser FileChooser FileChooser$ExtensionFilter Stage]
@@ -320,11 +321,13 @@
                   on-saved (assoc :then on-saved))
                 dispatch)
     (when on-failed
-      (run-inline (assoc on-failed :file-path file-path) dispatch))))
+      (run-inline (u/assoc-some (assoc on-failed :file-path file-path)
+                                :reason (persistent/save-problem files))
+                  dispatch))))
 
 (defn- effect-load-project
   [{:keys [file-path on-loaded on-failed]} dispatch]
-  (if-let [contents (persistent/read-project file-path)]
+  (if-let [contents (persistent/open-project file-path)]
     (run-inline (assoc on-loaded :file-path file-path :contents contents) dispatch)
     (when on-failed
       (run-inline (assoc on-failed :file-path file-path) dispatch))))
@@ -655,6 +658,13 @@
                      {:error (read-error-sentence source t)}))]
       (dispatch (merge on-result {:request-id request-id :playlist-id playlist-id} result)))))
 
+(defn- effect-ilda-read
+  [{:keys [path resource on-result]} dispatch]
+  (future
+    (dispatch (merge on-result (if (some? resource)
+                                 (ilda-files/read-resource resource)
+                                 (ilda-files/read-file path))))))
+
 (defn- effect-output-sync
   [{:keys [projectors]} dispatch]
   (output-runtime/submit-sync! projectors dispatch))
@@ -868,7 +878,8 @@
    - :output/write-status - store the output status at its path only
    - :output/error - report an output error ({:key :message}), or clear it
      (:message nil)
-   - :project/save - write project zip to disk, then :project/mark-clean (inline)
+   - :project/save - write project zip to disk, then :project/mark-clean, or
+     :on-failed with the :reason save-problem gives (inline)
    - :project/load - read project zip from disk, then :on-loaded (inline)
    - :recent/remember - put a show opened or saved first in recent.edn (inline)
    - :rig/write - hand the rig file's contents to the rig writer; :rig/written
@@ -883,6 +894,10 @@
    - :rekordbox/read - read a rekordbox stick or XML (and a playlist's track
      analysis), then dispatch :on-result with :library or :error (later,
      future)
+   - :ilda/read - import an .ild file (ilda-files/read-file, its :path) or a
+     shipped test pattern (ilda-files/read-resource, its :resource), then dispatch
+     :on-result with its result: :file, :projector and :skipped-projectors,
+     or :error (later, future)
    - :window/set-fullscreen - set fullscreen on the main window (FX thread)
    - :system/exit - end the application through the fn registered with set-exit-fn!
    - :system/open-url - open a URL in the system browser
@@ -927,6 +942,7 @@
     :addons/install effect-addons-install
     :fx/show-file-chooser effect-show-file-chooser
     :rekordbox/read effect-rekordbox-read
+    :ilda/read effect-ilda-read
     :window/set-fullscreen effect-window-set-fullscreen
     :system/exit effect-system-exit
     :system/open-url effect-system-open-url

@@ -1279,7 +1279,7 @@
             (is (= [[] nil] [(:cues s) (get (:positions s) c)]))
             (is (= [] (chases)))))
         (testing "File > Open of the same file, with the same cue at the same cell"
-          (with-redefs [persistent/read-project (fn [path] (when (= file path) saved))]
+          (with-redefs [persistent/open-project (fn [path] (when (= file path) saved))]
             (events/event-handler (assoc (get-in (menu/handle {:event/type :file/open :state (now)})
                                                  [:fx/show-file-chooser :on-result])
                                          :file-path file)))

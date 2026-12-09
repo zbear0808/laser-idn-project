@@ -161,7 +161,7 @@
     (if-not file-path
       {:state state :reopened? false}
       (let [there? (.exists (io/file file-path))
-            opened (when-let [contents (when there? (persistent/read-project file-path))]
+            opened (when-let [contents (when there? (persistent/open-project file-path))]
                      (try
                        (menu/prepare-open state contents file-path)
                        (catch Exception e

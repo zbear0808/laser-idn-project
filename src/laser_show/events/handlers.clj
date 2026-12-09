@@ -23,6 +23,7 @@
    [laser-show.events.handlers.input :as input-handlers]
    [laser-show.events.handlers.djlink :as djlink-handlers]
    [laser-show.events.handlers.rekordbox-import :as rekordbox-import-handlers]
+   [laser-show.events.handlers.ilda :as ilda-handlers]
    [laser-show.events.handlers.triggers :as triggers]
    [laser-show.events.handlers.vibes :as vibes]
    [laser-show.events.handlers.timeline :as timeline-handlers]
@@ -81,6 +82,7 @@
       "input" (input-handlers/handle event)
       "djlink" (djlink-handlers/handle event)
       "rekordbox-import" (rekordbox-import-handlers/handle event)
+      "ilda" (ilda-handlers/handle event)
       "trigger" (triggers/handle event)
       "vibe" (vibes/handle event)
       "timeline" (timeline-handlers/handle event)
