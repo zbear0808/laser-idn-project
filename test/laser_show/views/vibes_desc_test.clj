@@ -1,8 +1,12 @@
 (ns laser-show.views.vibes-desc-test
   "The Vibes tab's label for a state, as descriptions (test-support.desc):
-   it counts the vibes' lint errors, and the lint row names each. Editing
-   vibes is laser-show.ui-test.vibes-test's."
-  (:require [clojure.test :refer [deftest is]]
+   it counts the vibes' lint errors, and the lint row names each. And the
+   Grid and Effects tabs show no vibe marks on cells that are in vibes (V8
+   B): no vibe style class anywhere in the window, nor a vibe word in a
+   cell's labels or its menu. Editing vibes is
+   laser-show.ui-test.vibes-test's."
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.desc :as desc]))
 
 (deftest vibes-tab-label-counts-lint-errors-test
@@ -15,3 +19,38 @@
     (is (= "Vibes" (:text (desc/by-id (desc/main-window (desc/run empty-hit {:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :hit :cell [0 0]})
                                                         :grid)
                                        "vibes-tab"))))))
+
+(defn- vibe-classes
+  [tree]
+  (into [] (comp (mapcat desc/classes) (filter #(str/starts-with? % "vibe"))) (desc/descs tree)))
+
+(defn- cell-menu-texts
+  [tree id]
+  (let [holder (some #(when (= id (get-in % [:graphic :id])) %) (desc/descs tree))]
+    (is (some? (:context-menu holder)) (str id "'s menu"))
+    (into [] (keep :text) (desc/descs (:context-menu holder)))))
+
+(defn- cell-label-texts
+  [tree id]
+  (into [] (comp (filter #(= :label (:fx/type %))) (keep :text)) (desc/descs (desc/by-id tree id))))
+
+(deftest grid-and-effects-tabs-show-no-vibe-marks-test
+  (let [vibe-text? #(re-find #"(?i)vibe|\bHIT\b|ACCENT|FLASH|\bBED\b|Shapes|Lines" %)
+        s (-> (desc/starter-state)
+              (assoc-in [:chains :effect-chains [1 0]]
+                        {:active? false :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]})
+              (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 0]])
+              (assoc-in [:config :vibes :library :vibe-1 :bed] [0 1]))]
+    (testing "the Grid tab: cells in vibes (A1 in Shapes' HIT, A7 its FLASH cue, A5 in both vibes) look and read as any cell"
+      (let [tree (desc/main-window s :grid)]
+        (is (some? (desc/by-id tree "grid-cell-0-0")))
+        (is (empty? (vibe-classes tree)) "no vibe class anywhere in the window")
+        (doseq [cell ["grid-cell-0-0" "grid-cell-6-0" "grid-cell-4-0" "grid-cell-0-1"]]
+          (is (not-any? vibe-text? (cell-menu-texts tree cell)) (str cell "'s menu"))
+          (is (not-any? vibe-text? (cell-label-texts tree cell)) (str cell "'s labels")))))
+    (testing "the Effects tab: an effect cell in Shapes' FX set too"
+      (let [tree (desc/main-window s :effects)]
+        (is (some? (desc/by-id tree "effects-cell-1-0")))
+        (is (empty? (vibe-classes tree)))
+        (is (not-any? vibe-text? (cell-menu-texts tree "effects-cell-1-0")))
+        (is (not-any? vibe-text? (cell-label-texts tree "effects-cell-1-0")))))))
