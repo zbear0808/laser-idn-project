@@ -11,11 +11,13 @@
    {:fx/type hue-canvas
     :fx/key [unique-id]
     :hue 180.0
+    :size :compact
     :on-hue-change {:event/type :chain/update-param ...}}"
   (:require [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
-            [laser-show.views.components.visual-editors.gradient-cache :as gradient-cache])
+            [laser-show.views.components.visual-editors.gradient-cache :as gradient-cache]
+            [laser-show.views.components.visual-editors.sizing :as sizing])
   (:import [javafx.scene.canvas Canvas]
            [javafx.scene.input MouseButton KeyCode]
            [javafx.scene.text Font]))
@@ -77,12 +79,9 @@
   [hue]
   (u/clamp hue 0.0 360.0))
 
-(def ^:const hue-strip-width 420)
-(def ^:const hue-strip-height 60)
-
 (defn- mouse-to-hue
-  [mx]
-  (-> (/ mx (double hue-strip-width))
+  [mx width]
+  (-> (/ mx (double width))
       (* 360.0)
       (max 0.0)
       (min 360.0)))
@@ -92,41 +91,42 @@
    
    Props:
    - :hue - Current hue in degrees (0 to 360)
+   - :size - :full or :compact, its width and height (sizing/dims)
    - :on-hue-change - Event map to dispatch when hue changes (nil = disabled/read-only)"
-  [{:keys [hue on-hue-change]}]
+  [{:keys [hue size on-hue-change]}]
+  (let [[width height] (:hue-strip (sizing/dims size))]
+    (ci/interactive-canvas
+     {:width  width
+      :height height
+      :value hue
+      :cursor (if on-hue-change "crosshair" "default")
 
-  (ci/interactive-canvas
-   {:width  hue-strip-width
-    :height hue-strip-height
-    :value hue
-    :cursor (if on-hue-change "crosshair" "default")
+      :render!
+      (fn [^Canvas canvas current-hue _drag-info]
+        (draw-set-hue-gradient! canvas width height current-hue))
 
-    :render!
-    (fn [^Canvas canvas current-hue _drag-info]
-      (draw-set-hue-gradient! canvas hue-strip-width hue-strip-height current-hue))
+      :on-press
+      (fn [mx _my button _value _drag-info]
+        (when (and (= button MouseButton/PRIMARY) on-hue-change)
+          (let [new-hue (mouse-to-hue mx width)]
+            {:drag-start true
+             :preview-value new-hue
+             :dispatch (assoc on-hue-change :param-key :hue :value new-hue)})))
 
-    :on-press
-    (fn [mx _my button _value _drag-info]
-      (when (and (= button MouseButton/PRIMARY) on-hue-change)
-        (let [new-hue (mouse-to-hue mx)]
-          {:drag-start true
-           :preview-value new-hue
-           :dispatch (assoc on-hue-change :param-key :hue :value new-hue)})))
+      :on-drag
+      (fn [mx _my _value _drag-info]
+        (when on-hue-change
+          (let [new-hue (mouse-to-hue mx width)]
+            {:preview-value new-hue
+             :dispatch (assoc on-hue-change :param-key :hue :value new-hue)})))
 
-    :on-drag
-    (fn [mx _my _value _drag-info]
-      (when on-hue-change
-        (let [new-hue (mouse-to-hue mx)]
-          {:preview-value new-hue
-           :dispatch (assoc on-hue-change :param-key :hue :value new-hue)})))
-
-    :on-key
-    (fn [key-code shift? value _drag-info]
-      (when on-hue-change
-        (let [step (if shift? 10.0 1.0)]
-          (when (or (= key-code KeyCode/LEFT)
-                    (= key-code KeyCode/RIGHT))
-            (let [delta (if (= key-code KeyCode/RIGHT) step (- step))
-                  new-hue (clamp-hue (+ value delta))]
-              {:dispatch (assoc on-hue-change :param-key :hue :value new-hue)
-               :consumed? true})))))}))
+      :on-key
+      (fn [key-code shift? value _drag-info]
+        (when on-hue-change
+          (let [step (if shift? 10.0 1.0)]
+            (when (or (= key-code KeyCode/LEFT)
+                      (= key-code KeyCode/RIGHT))
+              (let [delta (if (= key-code KeyCode/RIGHT) step (- step))
+                    new-hue (clamp-hue (+ value delta))]
+                {:dispatch (assoc on-hue-change :param-key :hue :value new-hue)
+                 :consumed? true})))))})))
