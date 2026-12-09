@@ -16,6 +16,8 @@
     (is (= ["00:01" "loop" "00:00:01:00"] (now-playing/clock-texts 2.0 (assoc np :loop? true)))))
   (testing "the timecode counts from the show's start, ≈ while the tempo isn't locked"
     (is (= "00:00:11:00" (peek (now-playing/clock-texts 2.0 (assoc np :tc-start 10.0)))))
+    (is (= "00:00:01:00" (peek (now-playing/clock-texts 2.0 (assoc np :tc-start nil))))
+        "a start that is no number (tc/tc-start's nil): from 0")
     (is (= "≈00:00:01:00" (peek (now-playing/clock-texts 2.0 (assoc np :approx? true)))))
     (is (= "00:00:00:12" (peek (now-playing/clock-texts 1.0 np))) "half a second at 25 fps"))
   (testing "at 60 BPM, a beat a second"

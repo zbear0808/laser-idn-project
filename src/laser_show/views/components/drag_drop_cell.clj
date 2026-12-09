@@ -197,7 +197,7 @@
   (let [db (.getDragboard e)]
     (when (has-payload? db drag-type)
       (let [content (.getContent db (data-format drag-type))]
-        (payload-of content (when (nil? content) (origin-drag (.getGestureSource e) drag-type)) drag-type valid?)))))
+        (payload-of content (origin-drag (.getGestureSource e) drag-type) drag-type valid?)))))
 
 (defn make-drag-detected-handler
   "Create a drag-detected handler function.

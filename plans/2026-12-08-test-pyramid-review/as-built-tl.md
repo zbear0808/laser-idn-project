@@ -31,7 +31,7 @@ The deslop pass on the whole diff found nothing to change, so there is no deslop
    - The snap combo's items are now the values, shown by name through `:button-cell` and `:cell-factory`. It sends `{:event/type :timeline/set-snap}` with the value as `:fx/event`. `handle-set-snap` reads a number `:fx/event` and returns `state` unchanged when nothing changes.
    - The card's switch sends NEW `:timeline/set-effect-enabled`: the op, with `enabled?` read from `:fx/event`.
    - **Red first:** in `timeline-handlers-test` before the handler change, `set-snap-from-the-combo-test` had 4 failures (the number `:fx/event` was ignored, and the same value didn't leave state identical), and `set-effect-enabled-to-its-value-changes-nothing-test` had 3 (no such event). Both green after.
-   - The UI gained a combo selection in `timeline-snap-toggle-flips-both-ways`, and a one-undo-step check on the card's switch in `timeline-effects-from-browser-show-in-detail-panel`.
+   - The UI gained a combo selection in `timeline-snap-toggle-flips-both-ways`, and a one-undo-step check on the card's switch in `timeline-effects-from-browser-show-in-detail-panel`. Neither pins "same value, nothing sent" (the unit tests do, review-tl N4): the switch's `(inc steps)` fails only if one click dispatched twice, and the combo's `(= steps …)` no plausible change fails, since the snap prefs are under `[:ui]`, outside the document.
 4. **Detail-panel resize** (overview 2.3, 01 F1, D-5 a).
    - `drag-detail-up!` is now `ui/fire-drag!` on `#timeline-detail-resize` (4 steps). The probe is the run itself: both tests pass on fired events.
    - The held test calls the returned `release!`, per verify-a correction 2.

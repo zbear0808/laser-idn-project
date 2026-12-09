@@ -830,7 +830,7 @@
                           [{:busy? true} "In use by another program"]
                           [{:busy? true :holder 42} "In use by another program"]
                           [{:busy? true :holder "  "} "In use by another program"]]]
-    (is (= message (#'se/busy-message (ex-info "test: busy" data))) (pr-str data))))
+    (is (= message (se/busy-message (ex-info "test: busy" data))) (pr-str data))))
 
 (defn- polled-engine
   [rec]

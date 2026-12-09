@@ -56,7 +56,7 @@ Unit, one process: `output.discovery-test`, `events.core-test`, `test-support.wa
 | `…/no-beat-check-while-the-app-doesnt-align-test` | 0.913 | 0.319 |
 | `…/a-beat-error-within-the-deadband-is-left-alone-test` | 0.325 | deleted |
 | `…/a-nan-phase-from-carabiner-is-no-correction-test` | 0.325 | deleted |
-| `…/the-latency-compensation-runs-the-beats-ahead-test` | 0.063 | deleted |
+| `…/the-latency-compensation-runs-the-beats-ahead-test` | 0.063 | deleted here; back since the integrator's `6b3cb5ad` (the only check that `check-beat!` asks `phase-query`'s instant) |
 | `events.menu-file-handlers-test/corrupt-open-keeps-current-show-test` | 0.021 | 0.045 (load) |
 | `ui-test.rig-report-test/read-only-rig-shows-a-banner-test` | 1.641 (ui-linux) | 4.22: the run's first test (cold toolkit, loaded machine); the 0.8 s sleep and an uncheck are gone |
 
@@ -80,10 +80,10 @@ Unit, one process: `output.discovery-test`, `events.core-test`, `test-support.wa
 - `holds.clj` not built: per the integrator's correction, the namespace is tech-debt/09 P1's `laser-show.test-support.wait`, with `until` too.
 - `tick!`: the plan says "uses its `now-ns`". A wall clock can't come from `nanoTime`, so it's S5's fix: a 2-arity `[now-ns wall-ms]`, with the 1-arity (the clock thread and 148 test calls) reading the wall clock once. `run-clock` keeps the 1-arity: three tests redefine `tick!` as a 1-arity fn.
 - `renders-once-per-tick-test`: `with-engines` now passes the engines to `f` (one other caller takes `_`).
-- Link's latency row: a `check-beat!` that stopped calling `phase-query` would pass the 0-latency socket tests. Kept as the plan says (convert); flagged here.
+- Link's latency row: a `check-beat!` that stopped calling `phase-query` would pass the 0-latency socket tests. Flagged here; the integrator brought the latency test back in `6b3cb5ad`, so that wiring is held again.
 
 ## Left
 
-- `persistent/new-project-state` lost its last src caller (menu now calls `default-show-state` with the contents): test-only, in a file no lane owns. Delete it and move its persistent-test callers to `default-show-state`, or keep.
+- ~~`persistent/new-project-state` lost its last src caller~~: deleted by the integrator in `6b3cb5ad`, its test callers on `default-show-state`.
 - `show-clock-test/engines-read-no-app-state-test` still sleeps 5 ms per tick (not in this lane's list).
 - 03 F1 step 2 (scan logic tests into `discovery-test`) waits on tech-debt/04.
