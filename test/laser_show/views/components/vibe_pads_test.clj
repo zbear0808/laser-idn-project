@@ -9,7 +9,7 @@
             [laser-show.test-support.starter :as starter]
             [laser-show.views.components.vibe-pads :as vibe-pads]
             [laser-show.views.harness :as harness])
-  (:import [javafx.scene.control Label MenuItem]))
+  (:import [javafx.scene.control Label]))
 
 (def ^:private run-id #uuid "00000000-0000-0000-0000-0000000003a1")
 
@@ -54,7 +54,4 @@
     (is (= [["vibe-pad-hit-learn" "Learn Control…" false]
             ["vibe-pad-hit-cancel-learn" "Cancel Learning" true]
             ["vibe-pad-hit-clear" "Clear Control (MIDI Ch 1 Note 36)" false]]
-           (harness/mounted state harness/unbounded {:fx/type vibe-pads/pad :role :hit} []
-                            (fn [{:keys [root]}]
-                              (mapv (fn [^MenuItem item] [(.getId item) (.getText item) (.isDisable item)])
-                                    (.getItems (.getContextMenu ^Label root)))))))))
+           (harness/context-menu-items state {:fx/type vibe-pads/pad :role :hit})))))
