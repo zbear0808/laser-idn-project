@@ -211,6 +211,33 @@
       (is (false? (get-in res [:state :ui :timeline-prefs :snap :enabled?])))
       (is (== 0.5 (get-in res [:state :ui :timeline-prefs :snap :value]))))))
 
+(deftest set-snap-from-the-combo-test
+  (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap] {:enabled? false :value 0.25})]
+    (testing "the combo's value (:fx/event a number) sets the value, leaving the magnet alone"
+      (is (= {:enabled? false :value 0.5}
+             (get-in (run s0 {:event/type :timeline/set-snap :fx/event 0.5}) [:state :ui :timeline-prefs :snap]))))
+    (testing "the value it has already: nothing changes"
+      (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :fx/event 0.25}))))
+      (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :value 0.25}))))
+      (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :fx/event false})))))))
+
+(deftest set-effect-enabled-to-its-value-changes-nothing-test
+  (let [s0 (show-state {:editor-type :timeline
+                        :tracks [{:id :t1 :type :track}]
+                        :items [{:id :c1 :type :preset :preset-id :circle :track-id :t1 :enabled? true
+                                 :timeline/start 0.0 :timeline/duration 4.0
+                                 :effects [{:id :e0 :effect-id :scale :params {} :enabled? true}]}]})
+        op (fn [on] {:event/type :timeline/set-effect-enabled :fx/event on
+                     :op {:op :set-effect-enabled :clip-id :c1 :effect-instance-id :e0}})]
+    (testing "the card's check box set to the value it shows: no edit, no undo step"
+      (let [res (run s0 (op true))]
+        (is (identical? s0 (:state res)))
+        (is (nil? (:history/description res)))))
+    (testing "turned off: one edit"
+      (let [res (run s0 (op false))]
+        (is (false? (get-in (show-of (:state res)) [:items 0 :effects 0 :enabled?])))
+        (is (= "Toggle Effect" (:history/description res)))))))
+
 (deftest loop-op-on-missing-loop-stays-disabled-test
   (let [s0 (show-state {:editor-type :timeline :items []})
         res (run s0 {:event/type :timeline/apply-op :op {:op :move-loop :delta 2.0}})]
