@@ -344,31 +344,27 @@
             (is (eventually? #(= 3 (count @results))))
             (is (= #{"Pad"} (:connected-devices (last @results))))))))))
 
-(deftest a-shows-inputs-connect-and-the-others-disconnect-test
+(deftest a-shows-inputs-connect-and-the-others-stay-test
   (let [calls (atom [])
         pad (input-fixtures/midi-source "Pad" calls)
         keys-in (input-fixtures/midi-source "Keys" calls)
         apc (input-fixtures/midi-source "APC40" calls)
-        results (atom [])]
+        results (atom [])
+        doc #uuid "00000000-0000-4000-8000-00000000d0c1"]
     (with-redefs [midi/list-devices (constantly [pad keys-in apc])]
-      (is (devices/submit! {:op :midi/connect :request-id 1 :device-name "Pad" :save? true} (submitted results)))
-      (is (devices/submit! {:op :midi/connect :request-id 2 :device-name "Keys"} (submitted results)))
-      (is (devices/submit! {:op :midi/connect :request-id 3 :device-names ["APC40" "Keys" "Gone"] :only? true}
+      (is (devices/submit! {:op :midi/connect :request-id 1 :device-name "Pad" :save? true :document-id doc}
                            (submitted results)))
+      (is (devices/submit! {:op :midi/connect :request-id 2 :device-name "Keys"} (submitted results)))
+      (is (devices/submit! {:op :midi/connect :request-id 3 :device-names ["APC40" "Keys" "Gone"]} (submitted results)))
       (is (eventually? #(= 3 (count @results))))
-      (is (= [{:event/type :input/midi-connected :request-id 1 :connected-devices #{"Pad"} :save? true}
+      (is (= [{:event/type :input/midi-connected :request-id 1 :connected-devices #{"Pad"} :save? true :document-id doc}
               {:event/type :input/midi-connected :request-id 2 :connected-devices #{"Pad" "Keys"}}
-              {:event/type :input/midi-connected :request-id 3 :connected-devices #{"Keys" "APC40"}
+              {:event/type :input/midi-connected :request-id 3 :connected-devices #{"Pad" "Keys" "APC40"}
                :error "MIDI input Gone not found"}]
              @results)
-          "a request's :save? comes back with its result")
-      (is (= 1 (calls-of calls :close-device)) "Pad, which the show doesn't name, is closed")
-      (is (= 3 (calls-of calls :get-transmitter)) "Keys, already connected, isn't opened again")
-      (testing "none named: every input disconnects, and nothing is listed"
-        (with-redefs [midi/list-devices (fn [] (throw (ex-info "listed" {})))]
-          (is (devices/submit! {:op :midi/connect :request-id 4 :device-names [] :only? true} (submitted results)))
-          (is (eventually? #(= 4 (count @results))))
-          (is (= {:event/type :input/midi-connected :request-id 4 :connected-devices #{}} (last @results))))))))
+          "a request's :save? and :document-id come back with its result")
+      (is (zero? (calls-of calls :close-device)) "Pad, which the show doesn't name, stays")
+      (is (= 3 (calls-of calls :get-transmitter)) "Keys, already connected, isn't opened again"))))
 
 (deftest a-port-opened-during-release-is-closed-test
   (let [calls (atom [])
