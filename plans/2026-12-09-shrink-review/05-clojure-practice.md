@@ -240,3 +240,8 @@ Then run `scripts/alias_sweep.clj`, which renames the uses in one mechanical com
 | tech-debt/06 B7 `routing-log-counter` (plain `def`, CAS per frame) | still open | `backend/multi_engine.clj:53` |
 | tech-debt/08 C gamepad `Thread/sleep` loop | still open | `input/gamepad.clj:121`, `:129` |
 | 05 §5 `join-within` vs `join-fully` kept apart | unchanged; agreed | `streaming_engine.clj:426-431`, `common/worker.clj:30-45` |
+
+## Verification
+
+- **L1: confirmed** (verify-b, probe): `events/flush!`'s deref throws on an interrupted thread whether or not delivered, so `stop!` skips release, retires, rig unlock and resets. `rig-store/flush!` only loses the flag (its caller still unlocks).
+- **L2: confirmed** (verify-b); reload is `src/laser_show/dev/reload.clj:18-24`.

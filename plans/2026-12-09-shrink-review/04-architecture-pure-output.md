@@ -151,3 +151,8 @@ tech-debt/05 phase 3 (Proposed, verified at `70b87435`) would add a kondo runtim
 | 04 #1 (router's subscription API) | fixed | `input/router.clj` is 79 lines: register/unregister/clear, the learn slot, `dispatch!` |
 | 04 #14 (`triggers/janitor.clj`) | still open | the file exists (6 lines); `ns-single`: one user, `vibes.watchdog` |
 | tech-debt/05 phase 3 gate | stale list | F4 |
+
+## Verification
+
+- **F1 (High): confirmed** (verify-a): nothing in src, files, migrations, UI or add-ons can set `:fragmentation-enabled?` or `:target-mtu`; no oracle depends on it; ~305 src / ~450 test hold. Also remove the kondo alias (`.clj-kondo/config.edn:57`) and four docstring mentions.
+- **F2: overstated** (verify-a): the F1 docstrings were subtracted twice; `types/unit-box` and `zone-effects/log-once*` must stay public (inline / macro expansions). Corrected ~150–187 src. Every candidate needs a macro/inline check first.

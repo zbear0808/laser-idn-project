@@ -149,3 +149,8 @@ Severity is the brief's High / Med / Low. **Saves** is net of any helper added.
 | tech-debt/11.1 (the `subs.clj` split) | Future, **stale number** | the overview says 3,245 lines; it is 2,763 |
 | tech-debt/12, the `ArityException` second call | still open, **superseded by F2** | `canvas_interaction.clj:419` |
 | tech-debt § 6 ("`model.clj` belongs to performance-recording") | **stale** | `plans/2026-12-02-performance-recording/00-overview.md:3` says Future |
+
+## Verification
+
+- **F2: confirmed** (verify-a), saving is ~27 src (the scroll branch of `extract-event-info` dies too). Keep the key and wheel-bubbling checks of `canvas_interaction_test`.
+- **F3: confirmed, reachable** (verify-b): clearing a projector's Name sends `{:name ""}` and the handler keeps it.
