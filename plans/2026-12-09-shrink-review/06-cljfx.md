@@ -156,3 +156,8 @@ P2's § 1 names `.button-primary-sm`, `.button-info`, six `.visual-editor-*`, `.
 | 06 F4 UI kit round 2 | still open | `note` ×4, `node` ×6, `open-perform!` ×3, `circle-cue` ×4, `window-showing?`/`window-open?` ×4, `key-press!` ×2 (`rig_strip_test.clj:48` shares the name, not the body) |
 | 06 F5 `isolation.clj` | not re-checked (outside the UI lens) | – |
 | tech-debt/09 P5 tooltip/undo families | still open | `tooltip-of` ×5, `tooltip-text` ×5, `undo-count` ×3, `undo-labels` ×3 |
+
+## Verification
+
+- **F1: confirmed, effect overstated** (verify-b): rows differ only when squeezed below preferred width; the colour row `:327` also lacks it.
+- **F9 MIDI checkbox: confirmed** for the double event; nothing refuses it today, so the refusal half is overstated (verify-b).

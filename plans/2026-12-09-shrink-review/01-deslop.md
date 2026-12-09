@@ -145,3 +145,8 @@ By eye about a third to a half of each block is a name list; I count ~100 lines 
 - Docstring blocks: same classpath, `-m docs-scan src`.
 - `:or` and `(or x literal)`: `grep -rnE ':or \{'`, `grep -rnE '\(or [^()]+ (-?[0-9.]+|:[a-z-]+|"[^"]*"|\[\]|\{\}|#\{\}|true|false|nil)\)'`; the since-deslop delta with `git diff -U0 ac381033 e842569c -- src dev`.
 - Dead vars: `clj -M:callgraph dead`.
+
+## Verification
+
+- **F5 `:step-on`: confirmed**, reachable only through a hand-edited or bad file; a number also makes `(name 5)` throw in `describe` (display path) (verify-b).
+- **F4 ruler label: overstated** (verify-b): the ruler passes whole beats only, so no user sees it; the merged helper must keep floor (the punch refusal).
