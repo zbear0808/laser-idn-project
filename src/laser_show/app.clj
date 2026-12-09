@@ -159,6 +159,7 @@
   "The show start opens on state (the default show on this machine's rig):
    the first show in recent.edn at recent-path, opened as File > Open opens
    it (menu/prepare-open: this rig stays, its rig report as Open gives it),
+   and the window at the size it saved (persistent/with-saved-window-size),
    else state as it is. [:recent :path] is set either way, so what is
    opened or saved next is remembered. {:state :reopened? :notice}: the
    notice, when the show recent.edn names couldn't be opened, says so; the
@@ -171,7 +172,7 @@
       (let [there? (.exists (io/file file-path))
             opened (when-let [contents (when there? (persistent/open-project file-path))]
                      (try
-                       (menu/prepare-open state contents file-path)
+                       (menu/prepare-open (persistent/with-saved-window-size state contents) contents file-path)
                        (catch Exception e
                          (log/error "Can't reopen" file-path "-" (ex-message e))
                          nil)))
@@ -200,7 +201,8 @@
    startup-show), else the default show,
    loads the add-on jars (~/LaserShowProjects/addons) before the output
    runtime opens, creates renderer, and mounts the UI.
-   Auto-scans for IDN devices on startup, matched against the loaded rig.
+   Auto-scans for IDN devices on startup, matched against the loaded rig,
+   and applies the show's MIDI and OSC setup (:input/sync).
    Returns the app instance. Test mode ends first (test-mode?)."
   []
   (reset! *test-mode false)
@@ -244,6 +246,8 @@
   (events/dispatch! {:event/type :timing/carabiner-auto-connect})
 
   (events/dispatch! {:event/type :djlink/sync})
+
+  (events/dispatch! {:event/type :input/sync})
 
   (log/info "Starting automatic device discovery...")
   (events/dispatch! {:event/type :projectors/scan-network})

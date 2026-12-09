@@ -6,6 +6,7 @@
    - Dialog management
    - The status bar's notice (clearing it)
    - Where the divider between a tab and the preview sits
+   - The window's size now, which Save writes
    - Preview grid layout"
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
@@ -103,6 +104,13 @@
     {:state (assoc-in state [:config :window :grid-split] p)}
     {}))
 
+(defn- handle-ui-window-resized
+  [{:keys [state dimension] :as event}]
+  (let [v (cue-timing/finite (:fx/event event))]
+    (if (and (contains? #{:width :height} dimension) v (pos? v) (not (get-in state [:ui :fullscreen?])))
+      {:state (assoc-in state [:ui :window-size dimension] v)}
+      {})))
+
 (defn- parse-grid-layout
   [s]
   (let [[cols rows] (mapv #(Integer/parseInt %) (str/split s #"x"))]
@@ -158,6 +166,7 @@
     :ui/clear-notice (handle-ui-clear-notice event)
     :ui/confirm (handle-ui-confirm event)
     :ui/set-grid-split (handle-ui-set-grid-split event)
+    :ui/window-resized (handle-ui-window-resized event)
     :preview/set-grid-layout (handle-preview-set-grid-layout event)
     :preview/set-cell-zone (handle-preview-set-cell-zone event)
     :preview/open-zone-selector (handle-preview-open-zone-selector event)

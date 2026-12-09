@@ -14,7 +14,8 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.test-support.starter :as starter]))
+            [laser-show.test-support.starter :as starter]
+            [laser-show.timeline.shows :as shows]))
 
 (defn- initial-state []
   (domains/build-initial-state))
@@ -54,7 +55,7 @@
         set-port (:state (handle (initial-state) {:event/type :input/osc-set-port :port 9100}))
         start (handle set-port {:event/type :input/osc-start-server :port 9001})]
     (testing "Start asks the worker for the port set when it is handled, not one the button was drawn with"
-      (is (= {:request-id (get-in start [:state :backend :input :osc :requests :server]) :port 9100}
+      (is (= {:request-id (get-in start [:state :backend :input :osc :requests :server]) :port 9100 :save? true}
              (:input/osc-start start)))
       (is (uuid? (get-in start [:input/osc-start :request-id])))
       (is (= {:server-running? false :enabled? false} (select-keys (osc-of (:state start)) [:server-running? :enabled?]))
@@ -136,8 +137,8 @@
             d (pipe (:state c) {:event/type :input/midi-disconnect-device :device-name "Pad"})
             connected (answer c :input/midi-connect :input/midi-connected :connected-devices #{"Pad"})
             disconnected (answer d :input/midi-disconnect :input/midi-disconnected :connected-devices #{})]
-        (is (= {:request-id (:request-id connected) :device-name "Pad"} (:input/midi-connect c)))
-        (is (= {:request-id (:request-id disconnected) :device-name "Pad"} (:input/midi-disconnect d)))
+        (is (= {:request-id (:request-id connected) :device-name "Pad" :save? true} (:input/midi-connect c)))
+        (is (= {:request-id (:request-id disconnected) :device-name "Pad" :save? true} (:input/midi-disconnect d)))
         (testing "in order"
           (is (= {} (pipe (:state d) connected)) "superseded: no commit, no notice")
           (is (= #{} (get-in (:state (pipe (:state d) disconnected)) [:backend :input :midi :connected-devices]))))
@@ -157,7 +158,7 @@
   (let [handle (fn [state event] (input-handlers/handle (assoc event :state state)))
         auto (handle (initial-state) {:event/type :input/midi-auto-connect})
         connected (handle (:state auto) (answer auto :input/midi-connect :input/midi-connected :connected-devices #{"Pad"}))]
-    (is (= {:request-id (get-in auto [:input/midi-connect :request-id]) :auto? true} (:input/midi-connect auto)))
+    (is (= {:request-id (get-in auto [:input/midi-connect :request-id]) :auto? true :save? true} (:input/midi-connect auto)))
     (is (= #{"Pad"} (get-in connected [:state :backend :input :midi :connected-devices])))
     (is (nil? (get-in connected [:state :ui :notice])))
     (testing "the input couldn't be connected: the worker's sentence as a notice"
@@ -387,6 +388,22 @@
       (is (= [hit "Learn Trigger"] (learn nil hit)) "a free key replaces nothing")
       (is (= [hit nil] (learn hit hit))
           "HIT's own key: nothing changes, so no undo step (K-15: that press also fired HIT)"))
+    (finally
+      (stop-learning!))))
+
+(deftest learning-over-a-show-or-stop-names-it-in-the-undo-label-test
+  (try
+    (let [hit {:type :vibe :role :hit}
+          id #uuid "00000000-0000-4000-8000-00000000f003"
+          learn (fn [bound]
+                  (let [s (-> (shown)
+                              (assoc-in (shows/show-path id) {:name "Headliner" :editor-type :timeline})
+                              (assoc-in [:config :input :trigger-map] {(note-key 36) bound})
+                              (history/mark-clean)
+                              (learning hit))]
+                    (history/undo-label (:history (captured s (note 36))))))]
+      (is (= "Learn Trigger (replaces show Headliner)" (learn {:type :toggle-show :target (shows/play-key id)})))
+      (is (= "Learn Trigger (replaces Stop)" (learn {:type :stop-all}))))
     (finally
       (stop-learning!))))
 
