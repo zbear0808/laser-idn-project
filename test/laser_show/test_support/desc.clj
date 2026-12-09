@@ -20,7 +20,6 @@
    their context), innermost first, as its ::from metadata, which
    components reads."
   (:require [cljfx.api :as fx]
-            [clojure.core.cache :as cache]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.curves]
@@ -31,6 +30,7 @@
             [laser-show.animation.modulators]
             [laser-show.animation.registries :as registries]
             [laser-show.events.handlers :as handlers]
+            [laser-show.state.core :as state]
             [laser-show.test-support.starter :as starter]
             [laser-show.views.root :as root]))
 
@@ -39,9 +39,9 @@
    :top :bottom :left :right :center :header :placeholder :root :scene])
 
 (defn context
-  "A context of state, with the app's 4096-entry LRU cache."
+  "A context of state, with the app's cache (state.core/cache-factory)."
   [state]
-  (fx/create-context state #(cache/lru-cache-factory % :threshold 4096)))
+  (fx/create-context state state/cache-factory))
 
 (defn run
   "state after each of events and the events their handlers :dispatch or
