@@ -81,13 +81,9 @@
       (testing "an undo step: Change Cue Target"
         (is (= "Change Cue Target" (history/undo-label (:history s))))))))
 
-(defn- warnings
-  [tree]
-  (into [] (comp (filter #(= :label (:fx/type %))) (keep :text)) (desc/descs (desc/by-id tree "zone-map-warnings"))))
-
 (defn- d-goes-nowhere?
   [tree]
-  (boolean (some #(str/starts-with? % "Zone D goes nowhere:") (warnings tree))))
+  (boolean (some #(str/starts-with? % "Zone D goes nowhere:") (desc/label-texts tree "zone-map-warnings"))))
 
 (deftest past-lanes-chip-sends-the-rest-test
   (let [s0 (-> (desc/starter-state)
@@ -98,7 +94,7 @@
     (testing "your map: nowhere to start, and the warning says what to do"
       (is (= "Nowhere" (text-of tree "zone-map-past-lanes")))
       (is (some #{"Zone D goes nowhere: this map has 2 lanes. Give it a lane or an override, or set Past the lanes."}
-                (warnings tree)))
+                (desc/label-texts tree "zone-map-warnings")))
       (is (= ["✓ Nowhere" "   All" "GROUPS"] (take 3 (chip-item-texts tree "zone-map-past-lanes"))) "Nowhere, All, then the groups"))
     (testing "All sends D there, one undo step"
       (let [s (through-pipeline s0 (chip-item-event tree "zone-map-past-lanes" "All"))

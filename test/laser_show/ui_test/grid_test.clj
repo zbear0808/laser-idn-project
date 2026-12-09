@@ -1,5 +1,10 @@
 (ns laser-show.ui-test.grid-test
-  "Cue grid on the grid tab, and the effects grid."
+  "Cue grid on the grid tab, and the effects grid. What a click on a cell
+   does to playback and history is
+   events.grid-handlers-test/trigger-cell-plays-the-cue-there-now-test's,
+   and which cell shows LEARN, ⚡ and which trigger items, for each binding
+   and learn,
+   views.components.grid-tab-test/cell-wrappers-rerun-only-for-changed-indicators-test's."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging :as log]
@@ -173,8 +178,7 @@
         click {:event/type :grid/trigger-cell :col 2 :row 1}
         cue #(get-in (state/get-raw-state) [:chains :cue-chains A])]
     (ui/assert-visible! cell)
-    (testing "shown empty, filled before the click is handled: the click plays the cue there (§7 case 2;
-              what it does to playback and history is grid-handlers-test/trigger-cell-plays-the-cue-there-now-test)"
+    (testing "shown empty, filled before the click is handled: the click plays the cue there (§7 case 2)"
       (ui/wait-for! #(ui/has-style-class? cell "grid-cell-empty"))
       (let [clicks (recorded-click! robot cell)
             items [{:id (random-uuid) :type :group :name "Group" :enabled? false :items [circle]}]]
@@ -482,51 +486,49 @@
    :menu (filterv #{"Learn Trigger..." "Cancel Learning Trigger" "Clear Triggers"} (menu-texts selector))})
 
 (deftest cell-learn-and-trigger-badges-follow-the-target-test
-  (testing "which cell shows LEARN, ⚡ and which trigger items, for each binding and learn, is
-            views.components.grid-tab-test/cell-wrappers-rerun-only-for-changed-indicators-test's"
-    (let [robot (ui/robot)
-          learning #(:target (learn-attempt/binding-attempt (state/get-raw-state)))
-          bound (fn [id] (some-> (get-in (state/get-raw-state) [:config :input :trigger-map {:source :keyboard :id id}])
-                                 (select-keys [:type :target])))
-          offers? (fn [cell text] (some #{text} (:menu (trigger-marks cell))))
-          learn! (fn [cell target id]
-                   (fire-menu-item! cell "Learn Trigger...")
-                   (ui/wait-for! #(and (= target (learning)) (offers? cell "Cancel Learning Trigger")))
-                   (key-press! id)
-                   (ui/wait-for! #(and (nil? (learning)) (= target (bound id))))
-                   (ui/wait-for! #(offers? cell "Clear Triggers")))
-          clear! (fn [cell id]
-                   (fire-menu-item! cell "Clear Triggers")
-                   (ui/wait-for! #(nil? (bound id))))
-          cue-a2 "#grid-cell-1-0"
-          fx-a2 "#effects-cell-1-0"]
-      (try
-        (testing "the Grid tab: the waiting cell shows LEARN, and its Cancel ends its learn"
-          (ui/assert-visible! cue-a2)
-          (fire-menu-item! cue-a2 "Learn Trigger...")
-          (ui/wait-for! #(= {:learn? true :trigger? false :menu ["Cancel Learning Trigger"]} (trigger-marks cue-a2)))
-          (fire-menu-item! cue-a2 "Cancel Learning Trigger")
-          (ui/wait-for! #(nil? (learning)))
-          (ui/wait-for! #(= {:learn? false :trigger? false :menu ["Learn Trigger..."]} (trigger-marks cue-a2))))
-        (testing "the Grid tab: a learn from cue A2's menu, then a key press: ⚡"
-          (learn! cue-a2 {:type :trigger-cue :target [1 0]} :h)
-          (ui/wait-for! #(= {:learn? false :trigger? true :menu ["Learn Trigger..." "Clear Triggers"]} (trigger-marks cue-a2))))
-        (testing "the Effects tab: the effects cell at the same place learns a key of its own"
-          (ui/click! robot "#effects-tab")
-          (ui/assert-visible! fx-a2)
-          (learn! fx-a2 {:type :trigger-effect :target [1 0]} :j)
-          (clear! fx-a2 :j)
-          (is (= {:type :trigger-cue :target [1 0]} (bound :h)) "the cue's key stays"))
-        (testing "back on the Grid tab: cue A2 keeps its Clear until its own"
-          (ui/click! robot "#grid-tab")
-          (ui/assert-visible! cue-a2)
-          (ui/wait-for! #(offers? cue-a2 "Clear Triggers"))
-          (clear! cue-a2 :h))
-        (finally
-          (when (learning)
-            (events/dispatch! (merge {:event/type :input/cancel-learn}
-                                     (select-keys (learn-attempt/active-learn (state/get-raw-state)) [:learn-id :document-id])))
-            (events/flush!)))))))
+  (let [robot (ui/robot)
+        learning #(:target (learn-attempt/binding-attempt (state/get-raw-state)))
+        bound (fn [id] (some-> (get-in (state/get-raw-state) [:config :input :trigger-map {:source :keyboard :id id}])
+                               (select-keys [:type :target])))
+        offers? (fn [cell text] (some #{text} (:menu (trigger-marks cell))))
+        learn! (fn [cell target id]
+                 (fire-menu-item! cell "Learn Trigger...")
+                 (ui/wait-for! #(and (= target (learning)) (offers? cell "Cancel Learning Trigger")))
+                 (key-press! id)
+                 (ui/wait-for! #(and (nil? (learning)) (= target (bound id))))
+                 (ui/wait-for! #(offers? cell "Clear Triggers")))
+        clear! (fn [cell id]
+                 (fire-menu-item! cell "Clear Triggers")
+                 (ui/wait-for! #(nil? (bound id))))
+        cue-a2 "#grid-cell-1-0"
+        fx-a2 "#effects-cell-1-0"]
+    (try
+      (testing "the Grid tab: the waiting cell shows LEARN, and its Cancel ends its learn"
+        (ui/assert-visible! cue-a2)
+        (fire-menu-item! cue-a2 "Learn Trigger...")
+        (ui/wait-for! #(= {:learn? true :trigger? false :menu ["Cancel Learning Trigger"]} (trigger-marks cue-a2)))
+        (fire-menu-item! cue-a2 "Cancel Learning Trigger")
+        (ui/wait-for! #(nil? (learning)))
+        (ui/wait-for! #(= {:learn? false :trigger? false :menu ["Learn Trigger..."]} (trigger-marks cue-a2))))
+      (testing "the Grid tab: a learn from cue A2's menu, then a key press: ⚡"
+        (learn! cue-a2 {:type :trigger-cue :target [1 0]} :h)
+        (ui/wait-for! #(= {:learn? false :trigger? true :menu ["Learn Trigger..." "Clear Triggers"]} (trigger-marks cue-a2))))
+      (testing "the Effects tab: the effects cell at the same place learns a key of its own"
+        (ui/click! robot "#effects-tab")
+        (ui/assert-visible! fx-a2)
+        (learn! fx-a2 {:type :trigger-effect :target [1 0]} :j)
+        (clear! fx-a2 :j)
+        (is (= {:type :trigger-cue :target [1 0]} (bound :h)) "the cue's key stays"))
+      (testing "back on the Grid tab: cue A2 keeps its Clear until its own"
+        (ui/click! robot "#grid-tab")
+        (ui/assert-visible! cue-a2)
+        (ui/wait-for! #(offers? cue-a2 "Clear Triggers"))
+        (clear! cue-a2 :h))
+      (finally
+        (when (learning)
+          (events/dispatch! (merge {:event/type :input/cancel-learn}
+                                   (select-keys (learn-attempt/active-learn (state/get-raw-state)) [:learn-id :document-id])))
+          (events/flush!))))))
 
 (defn- format-of
   [drag-type]

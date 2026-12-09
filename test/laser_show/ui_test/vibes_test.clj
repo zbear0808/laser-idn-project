@@ -382,10 +382,8 @@
   [roles hints]
   (into []
         (mapcat (fn [role]
-                  (cons (get @#'vibes-tab/role-names role)
-                        (for [{:keys [kind menu] :as t} reactions/templates
-                              :when (= role (:role t))]
-                          (if-let [hint (get hints kind)] (str menu " — " hint) menu)))))
+                  (let [{:keys [header entries]} (vibes-tab/tap-menu-section role hints)]
+                    (cons header (map :text entries)))))
         roles))
 
 (defn- no-laser-hint
