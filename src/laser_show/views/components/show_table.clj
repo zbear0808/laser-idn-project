@@ -487,7 +487,8 @@
                        {:id-prefix (str "shows-row-" show-id) :noun "Control" :target target
                         :learn (fx/sub-ctx context subs/learn-for-target target)
                         :bindings (fx/sub-ctx context trigger-bank/target-bindings target)
-                        :document-id (fx/sub-ctx context subs/document-id)}))
+                        :document-id (fx/sub-ctx context subs/document-id)
+                        :clear {:event/type :input/clear-cell-triggers :target-action target}}))
                 (into [{:fx/type :separator-menu-item}
                        (item "Duplicate" {:event/type :shows/duplicate})
                        (item "Delete…" {:event/type :shows/request-delete})]))}))

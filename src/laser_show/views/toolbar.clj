@@ -65,7 +65,8 @@
                                 :items (trigger-bank/learn-menu-items
                                         {:id-prefix "transport-stop" :noun "Stop Control" :target stop-target
                                          :learn learn :bindings bindings
-                                         :document-id (fx/sub-ctx context subs/document-id)})}}
+                                         :document-id (fx/sub-ctx context subs/document-id)
+                                         :clear {:event/type :input/clear-cell-triggers :target-action stop-target}})}}
                 {:fx/type transport-button
                  :icon :rotate-right
                  :tooltip "Retrigger"

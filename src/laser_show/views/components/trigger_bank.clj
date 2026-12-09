@@ -65,9 +65,11 @@
   "A control's Learn, Cancel Learning and Clear menu items for target,
    ids id-prefix-learn, -cancel-learn and -clear: Learn starts a learn
    into document-id, Cancel ends learn (subs/learn-for-target, nil while
-   none waits), and Clear, named with its bindings, unbinds them. noun is
-   what the items call it: \"Control\", \"Stop Control\"."
-  [{:keys [id-prefix noun target learn bindings document-id]}]
+   none waits), and Clear, named with its bindings (the noun plural for
+   two or more), sends clear. noun is what the items call it: \"Control\",
+   \"Stop Control\". Every learn menu builds its items here, so they read
+   the same everywhere."
+  [{:keys [id-prefix noun target learn bindings document-id clear]}]
   [{:fx/type :menu-item
     :id (str id-prefix "-learn")
     :text (str "Learn " noun "…")
@@ -80,10 +82,10 @@
    {:fx/type :menu-item
     :id (str id-prefix "-clear")
     :text (if (seq bindings)
-            (str "Clear " noun " (" (bindings-text bindings "") ")")
+            (str "Clear " noun (when (< 1 (count bindings)) "s") " (" (str/join ", " (map binding-label bindings)) ")")
             (str "Clear " noun))
     :disable (empty? bindings)
-    :on-action {:event/type :input/clear-cell-triggers :target-action target}}])
+    :on-action clear}])
 
 (defn learn-prompt-style
   "The inline style of a learn's waiting prompt in a toolbar or a table row."
