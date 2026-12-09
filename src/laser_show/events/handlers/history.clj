@@ -207,6 +207,8 @@
    :cue-chain/update-preset-color "Change Preset Color"
    :cue-chain/set-trigger-mode "Change Trigger Mode"
    :input/clear-cell-triggers "Clear Control"
+   :input/remove-trigger "Remove Control"
+   :input/update-cell-trigger-action "Change Control Behavior"
    :timeline/add-track "Add Track"
    :timeline/add-folder "Add Folder"
    :timeline/update-tracks "Edit Tracks"
