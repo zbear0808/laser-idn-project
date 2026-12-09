@@ -40,7 +40,8 @@
             [laser-show.views.components.visual-editors.timeline.gesture :as gesture]
             [laser-show.views.components.visual-editors.timeline.header :as header]
             [laser-show.views.components.visual-editors.timeline.inspector :as inspector]
-            [laser-show.views.components.visual-editors.timeline.recording :as rec-view])
+            [laser-show.views.components.visual-editors.timeline.recording :as rec-view]
+            [laser-show.views.components.wrap-row :as wrap-row])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.input DragEvent KeyCode MouseButton MouseEvent ScrollEvent]
            [javafx.scene.layout HBox Region]
@@ -631,11 +632,14 @@
                         :style-class (cond-> ["tl-readout" "tl-readout-tc"] approx? (conj "tl-readout-approx"))
                         :text timecode}]}}))
 
+(defn- toolbar-icon [icon]
+  {:fx/type fa/icon :name icon :size 12 :min-width :use-pref-size})
+
 (defn- icon-button [{:keys [id icon tooltip on-action disable]}]
   (cond-> {:fx/type :button
            :style-class ["button" "tl-icon-button"]
            :focus-traversable false
-           :graphic {:fx/type fa/icon :name icon :size 12}
+           :graphic (toolbar-icon icon)
            :tooltip {:fx/type :tooltip :text tooltip}
            :on-action on-action}
     id (assoc :id id)
@@ -647,11 +651,19 @@
    :style-class ["toggle-button" "tl-toggle"]
    :focus-traversable false
    :selected (boolean selected)
-   :graphic {:fx/type fa/icon :name icon :size 12 :style-class "tl-toggle-icon"}
+   :graphic (toolbar-icon icon)
    :tooltip {:fx/type :tooltip :text (str tooltip (if selected " (on)" " (off)"))}
    :on-action on-action})
 
 (defn- separator [] {:fx/type :region :style-class "tl-toolbar-sep"})
+
+(defn- toolbar-group
+  [id {:keys [lead-sep?]} & children]
+  {:fx/type :h-box
+   :id id
+   :style-class "tl-toolbar-group"
+   :min-width :use-pref-size
+   :children (filterv some? (cons (when lead-sep? (separator)) children))})
 
 (defn- mtc-chip
   [{:keys [fx/context]}]
@@ -693,7 +705,7 @@
    :id "timeline-quantize-menu"
    :style-class ["menu-button" "tl-icon-button"]
    :focus-traversable false
-   :graphic {:fx/type fa/icon :name :grip-lines-vertical :size 12}
+   :graphic (toolbar-icon :grip-lines-vertical)
    :tooltip {:fx/type :tooltip :text "Quantize"}
    :items [{:fx/type :menu-item
             :id "timeline-quantize"
@@ -719,122 +731,148 @@
         chasing? (playback/chases? cue)
         chase-tip (if cdj? "Follows the CDJs" "Following MIDI timecode")]
     {:fx/type :h-box
-     :style-class "tl-toolbar"
+     :id "timeline-toolbar"
+     :style-class ["tl-toolbar" "tl-toolbar-wrap"]
      :children
-     (filterv some?
-              [title
-               (when title (separator))
-               (icon-button {:id "timeline-to-start" :icon :backward-step
-                             :tooltip (if chasing? chase-tip "Back to start")
-                             :disable chasing?
-                             :on-action {:event/type :timeline/seek :show-id show-id :beat 0.0}})
-               (icon-button {:id "timeline-play" :icon (if playing? :pause :play)
-                             :tooltip (cond chasing? chase-tip
-                                            playing? "Pause (Space)"
-                                            :else "Play from the cursor (Space)")
-                             :disable chasing?
-                             :on-action {:event/type :timeline/toggle-play :show-id show-id}})
-               (icon-button {:id "timeline-stop" :icon :stop :tooltip (if chasing? chase-tip "Stop")
-                             :disable (or chasing? (= :stopped transport))
-                             :on-action {:event/type :timeline/stop :show-id show-id}})
-               {:fx/type rec-view/record-controls :show-id show-id}
-               {:fx/type readout :show-id show-id :cue cue :cursor-beat cursor-beat :global-bpm global-bpm}
-               (when (playback/chases-mtc? cue) {:fx/type mtc-chip})
-               (separator)
-               {:fx/type :label
-                :id "timeline-tempo"
-                :style-class (cond-> ["tl-readout" "tl-tempo"] (not locked) (conj "tl-readout-approx"))
-                :text (format "%.1f BPM" (double (playback/cue-bpm cue global-bpm)))}
-               {:fx/type :toggle-button
-                :id "timeline-tempo-lock"
-                :style-class ["toggle-button" "tl-toggle"]
-                :focus-traversable false
-                :selected (some? locked)
-                :graphic {:fx/type fa/icon :name (if locked :lock :lock-open) :size 12}
-                :tooltip {:fx/type :tooltip
-                          :text (if locked
-                                  "Tempo locked: tap tempo and Link don't change this timeline. Click to follow the global BPM."
-                                  "Follows the global BPM. Click to lock this timeline at the current tempo.")}
-                :on-action {:event/type :timeline/apply-op :show-id show-id
-                            :op {:op :set-tempo :bpm (when-not locked global-bpm)}}}
-               {:fx/type :h-box
-                :children [{:fx/type :toggle-button
-                            :id "timeline-ruler-bars"
-                            :text "Bars"
-                            :style-class ["toggle-button" "tl-toggle" "tl-segment"]
-                            :focus-traversable false
-                            :selected (not= :time (:mode ruler-opts))
-                            :on-action {:event/type :timeline/set-ruler-mode :mode :bars}}
-                           {:fx/type :toggle-button
-                            :id "timeline-ruler-time"
-                            :text "Time"
-                            :style-class ["toggle-button" "tl-toggle" "tl-segment"]
-                            :focus-traversable false
-                            :selected (= :time (:mode ruler-opts))
-                            :on-action {:event/type :timeline/set-ruler-mode :mode :time}}]}
-               (separator)
-               {:fx/type :region :h-box/hgrow :always}
-               {:fx/type :button
-                :id "timeline-add-track"
-                :text "+ Track"
-                :style-class ["button" "tl-icon-button"]
-                :focus-traversable false
-                :on-action {:event/type :timeline/add-track :show-id show-id}}
-               {:fx/type :menu-button
-                :id "timeline-add-menu"
-                :style-class ["menu-button" "tl-icon-button"]
-                :focus-traversable false
-                :tooltip {:fx/type :tooltip :text "Add a folder"}
-                :items [{:fx/type :menu-item
-                         :id "timeline-add-folder"
-                         :text "Folder"
-                         :on-action {:event/type :timeline/add-folder :show-id show-id}}]}
-               (separator)
-               (toggle {:id "timeline-snap-toggle" :icon :magnet :tooltip "Snap to grid"
-                        :selected (:enabled? snap)
-                        :on-action {:event/type :timeline/set-snap :toggle? true}})
-               {:fx/type :combo-box
-                :id "timeline-snap-value"
-                :style-class ["combo-box" "tl-snap-combo"]
-                :focus-traversable false
-                :items (mapv first options)
-                :value (snap-name options (:value snap))
-                :on-value-changed (fn [label]
-                                    (when-let [v (some (fn [[l v]] (when (= l label) v)) options)]
-                                      (when (not= v (:value snap))
-                                        (events/dispatch! {:event/type :timeline/set-snap :value v}))))}
-               (quantize-menu show-id selection-count record-quantize)
-               (toggle {:id "timeline-loop-toggle" :icon :repeat :tooltip "Loop"
-                        :selected loop-enabled?
-                        :on-action {:event/type :timeline/toggle-loop :show-id show-id}})
-               (toggle {:id "timeline-follow-toggle" :icon :angles-right :tooltip "Follow playhead"
-                        :selected follow?
-                        :on-action (fn [_] (swap-state update :follow? not))})
-               (separator)
-               (icon-button {:id "timeline-zoom-out" :icon :minus :tooltip "Zoom out"
-                             :on-action (fn [_] (zoom-view! layout/zoom-at (/ (:width view) 2.0) (/ 1.0 1.25)))})
-               {:fx/type :slider
-                :id "timeline-zoom-slider"
-                :style-class ["slider" "tl-zoom-slider"]
-                :focus-traversable false
-                :min (log2 (:min layout/zoom-bounds))
-                :max (log2 (:max layout/zoom-bounds))
-                :value (log2 (:zoom view))
-                :on-value-changed (fn [v]
-                                    (let [z (Math/pow 2.0 (double v))]
-                                      (when (> (Math/abs (- z (double (:zoom view)))) 1e-6)
-                                        (zoom-view! layout/zoom-at (/ (:width view) 2.0) (/ z (double (:zoom view)))))))}
-               (icon-button {:id "timeline-zoom-in" :icon :plus :tooltip "Zoom in"
-                             :on-action (fn [_] (zoom-view! layout/zoom-at (/ (:width view) 2.0) 1.25))})
-               (icon-button {:id "timeline-zoom-fit" :icon :arrows-left-right :tooltip "Fit the whole timeline"
-                             :on-action (fn [_] (fit!))})
-               (separator)
-               (toggle {:id "timeline-add-content" :icon :layer-group :tooltip "Browser (presets and effects)"
-                        :selected drawer-open?
-                        :on-action {:event/type :timeline/toggle-add-panel}})
-               (toggle {:id "timeline-inspector-toggle" :icon :sliders :tooltip "Detail panel (properties and effects)"
-                        :selected inspector-open?
-                        :on-action {:event/type :timeline/toggle-inspector}})])}))
+     [{:fx/type wrap-row/wrap-row
+       :id "timeline-toolbar-left"
+       :style-class "tl-toolbar-row"
+       :alignment :center-left
+       :h-box/hgrow :always
+       :children
+       (filterv some?
+                [(when title
+                   {:fx/type :h-box
+                    :id "timeline-toolbar-title"
+                    :style-class ["tl-toolbar-group" "tl-toolbar-title"]
+                    :children [title]})
+                 (toolbar-group
+                  "timeline-toolbar-transport" {:lead-sep? (some? title)}
+                  (icon-button {:id "timeline-to-start" :icon :backward-step
+                                :tooltip (if chasing? chase-tip "Back to start")
+                                :disable chasing?
+                                :on-action {:event/type :timeline/seek :show-id show-id :beat 0.0}})
+                  (icon-button {:id "timeline-play" :icon (if playing? :pause :play)
+                                :tooltip (cond chasing? chase-tip
+                                               playing? "Pause (Space)"
+                                               :else "Play from the cursor (Space)")
+                                :disable chasing?
+                                :on-action {:event/type :timeline/toggle-play :show-id show-id}})
+                  (icon-button {:id "timeline-stop" :icon :stop :tooltip (if chasing? chase-tip "Stop")
+                                :disable (or chasing? (= :stopped transport))
+                                :on-action {:event/type :timeline/stop :show-id show-id}})
+                  {:fx/type rec-view/record-controls :show-id show-id})
+                 (toolbar-group
+                  "timeline-toolbar-position" {}
+                  {:fx/type readout :show-id show-id :cue cue :cursor-beat cursor-beat :global-bpm global-bpm}
+                  (when (playback/chases-mtc? cue) {:fx/type mtc-chip}))
+                 (toolbar-group
+                  "timeline-toolbar-tempo" {:lead-sep? true}
+                  {:fx/type :label
+                   :id "timeline-tempo"
+                   :style-class (cond-> ["tl-readout" "tl-tempo"] (not locked) (conj "tl-readout-approx"))
+                   :text (format "%.1f BPM" (double (playback/cue-bpm cue global-bpm)))}
+                  {:fx/type :toggle-button
+                   :id "timeline-tempo-lock"
+                   :style-class ["toggle-button" "tl-toggle"]
+                   :focus-traversable false
+                   :selected (some? locked)
+                   :graphic (toolbar-icon (if locked :lock :lock-open))
+                   :tooltip {:fx/type :tooltip
+                             :text (if locked
+                                     "Tempo locked: tap tempo and Link don't change this timeline. Click to follow the global BPM."
+                                     "Follows the global BPM. Click to lock this timeline at the current tempo.")}
+                   :on-action {:event/type :timeline/apply-op :show-id show-id
+                               :op {:op :set-tempo :bpm (when-not locked global-bpm)}}}
+                  {:fx/type :h-box
+                   :id "timeline-ruler-mode"
+                   :alignment :center-left
+                   :children [{:fx/type :toggle-button
+                               :id "timeline-ruler-bars"
+                               :text "Bars"
+                               :style-class ["toggle-button" "tl-toggle" "tl-segment"]
+                               :focus-traversable false
+                               :selected (not= :time (:mode ruler-opts))
+                               :on-action {:event/type :timeline/set-ruler-mode :mode :bars}}
+                              {:fx/type :toggle-button
+                               :id "timeline-ruler-time"
+                               :text "Time"
+                               :style-class ["toggle-button" "tl-toggle" "tl-segment"]
+                               :focus-traversable false
+                               :selected (= :time (:mode ruler-opts))
+                               :on-action {:event/type :timeline/set-ruler-mode :mode :time}}]})])}
+      {:fx/type wrap-row/wrap-row
+       :id "timeline-toolbar-right"
+       :style-class "tl-toolbar-row"
+       :alignment :center-right
+       :children
+       [(toolbar-group
+         "timeline-toolbar-add" {:lead-sep? true}
+         {:fx/type :button
+          :id "timeline-add-track"
+          :text "+ Track"
+          :style-class ["button" "tl-icon-button"]
+          :focus-traversable false
+          :on-action {:event/type :timeline/add-track :show-id show-id}}
+         {:fx/type :menu-button
+          :id "timeline-add-menu"
+          :style-class ["menu-button" "tl-icon-button"]
+          :focus-traversable false
+          :graphic (toolbar-icon :folder-plus)
+          :tooltip {:fx/type :tooltip :text "Add a folder"}
+          :items [{:fx/type :menu-item
+                   :id "timeline-add-folder"
+                   :text "Folder"
+                   :on-action {:event/type :timeline/add-folder :show-id show-id}}]})
+        (toolbar-group
+         "timeline-toolbar-grid" {:lead-sep? true}
+         (toggle {:id "timeline-snap-toggle" :icon :magnet :tooltip "Snap to grid"
+                  :selected (:enabled? snap)
+                  :on-action {:event/type :timeline/set-snap :toggle? true}})
+         {:fx/type :combo-box
+          :id "timeline-snap-value"
+          :style-class ["combo-box" "tl-snap-combo"]
+          :focus-traversable false
+          :items (mapv first options)
+          :value (snap-name options (:value snap))
+          :on-value-changed (fn [label]
+                              (when-let [v (some (fn [[l v]] (when (= l label) v)) options)]
+                                (when (not= v (:value snap))
+                                  (events/dispatch! {:event/type :timeline/set-snap :value v}))))}
+         (quantize-menu show-id selection-count record-quantize)
+         (toggle {:id "timeline-loop-toggle" :icon :repeat :tooltip "Loop"
+                  :selected loop-enabled?
+                  :on-action {:event/type :timeline/toggle-loop :show-id show-id}})
+         (toggle {:id "timeline-follow-toggle" :icon :angles-right :tooltip "Follow playhead"
+                  :selected follow?
+                  :on-action (fn [_] (swap-state update :follow? not))}))
+        (toolbar-group
+         "timeline-toolbar-zoom" {:lead-sep? true}
+         (icon-button {:id "timeline-zoom-out" :icon :minus :tooltip "Zoom out"
+                       :on-action (fn [_] (zoom-view! layout/zoom-at (/ (:width view) 2.0) (/ 1.0 1.25)))})
+         {:fx/type :slider
+          :id "timeline-zoom-slider"
+          :style-class ["slider" "tl-zoom-slider"]
+          :focus-traversable false
+          :min (log2 (:min layout/zoom-bounds))
+          :max (log2 (:max layout/zoom-bounds))
+          :value (log2 (:zoom view))
+          :on-value-changed (fn [v]
+                              (let [z (Math/pow 2.0 (double v))]
+                                (when (> (Math/abs (- z (double (:zoom view)))) 1e-6)
+                                  (zoom-view! layout/zoom-at (/ (:width view) 2.0) (/ z (double (:zoom view)))))))}
+         (icon-button {:id "timeline-zoom-in" :icon :plus :tooltip "Zoom in"
+                       :on-action (fn [_] (zoom-view! layout/zoom-at (/ (:width view) 2.0) 1.25))})
+         (icon-button {:id "timeline-zoom-fit" :icon :arrows-left-right :tooltip "Fit the whole timeline"
+                       :on-action (fn [_] (fit!))}))
+        (toolbar-group
+         "timeline-toolbar-panels" {:lead-sep? true}
+         (toggle {:id "timeline-add-content" :icon :layer-group :tooltip "Browser (presets and effects)"
+                  :selected drawer-open?
+                  :on-action {:event/type :timeline/toggle-add-panel}})
+         (toggle {:id "timeline-inspector-toggle" :icon :sliders :tooltip "Detail panel (properties and effects)"
+                  :selected inspector-open?
+                  :on-action {:event/type :timeline/toggle-inspector}}))]}]}))
 
 (defonce ^:private detail-drag
   (atom nil))
