@@ -236,7 +236,10 @@
     (testing "turned off: one edit"
       (let [res (run s0 (op false))]
         (is (false? (get-in (show-of (:state res)) [:items 0 :effects 0 :enabled?])))
-        (is (= "Toggle Effect" (:history/description res)))))))
+        (is (= "Toggle Effect" (:history/description res)))))
+    (testing "it only ever sets the switch, whatever op the event carries"
+      (let [res (run s0 (assoc-in (op false) [:op :op] :remove-effect))]
+        (is (= [false] (map :enabled? (get-in (show-of (:state res)) [:items 0 :effects]))))))))
 
 (deftest loop-op-on-missing-loop-stays-disabled-test
   (let [s0 (show-state {:editor-type :timeline :items []})

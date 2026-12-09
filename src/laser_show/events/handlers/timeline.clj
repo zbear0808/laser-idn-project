@@ -152,7 +152,7 @@
 
 (defn- handle-set-effect-enabled
   [{:keys [show-id op state] :as event}]
-  (op-effects state show-id (assoc op :enabled? (boolean (:fx/event event)))))
+  (op-effects state show-id (assoc op :op :set-effect-enabled :enabled? (true? (:fx/event event)))))
 
 (defn- quantize-prefs [state]
   (quantize/normalize-settings (prefs-get state [:quantize])))

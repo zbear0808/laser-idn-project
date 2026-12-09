@@ -259,11 +259,12 @@
 
 (defn- thread-state
   [^Thread thread]
-  (cond
-    (nil? thread) :none
-    (.isAlive thread) :alive
-    (= Thread$State/NEW (.getState thread)) :new
-    :else :ended))
+  (if (nil? thread)
+    :none
+    (condp = (.getState thread)
+      Thread$State/NEW :new
+      Thread$State/TERMINATED :ended
+      :alive)))
 
 (defn- observe
   [e]

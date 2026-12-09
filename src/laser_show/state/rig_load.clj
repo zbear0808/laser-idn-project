@@ -8,15 +8,15 @@
 
 (defn loaded-rig
   "state on the rig file at path, given locked? (this window took its lock),
-   read (rig-store/read!'s {:status :doc :notice}) and modified (the file's
+   found (rig-store/read!'s {:status :doc :notice}) and modified (the file's
    last-modified ms, nil when it isn't there). Another window's lock makes
    the status :locked, and that or a :newer file makes it read only; a doc
    brings its rig, its group copy joins :zone-groups and the saved
    baseline, and :written-at is modified. Returns {:state :notice
    :recovered?}: recovered? (the backup's rig was read) only in the window
    that writes the file."
-  [state {:keys [path locked? read modified]}]
-  (let [{:keys [status doc notice]} read
+  [state {:keys [path locked? found modified]}]
+  (let [{:keys [status doc notice]} found
         read-only? (or (not locked?) (= :newer status))
         rigged (-> (cond-> state doc (rig-file/apply-rig-document doc))
                    (update :rig-file merge {:path path

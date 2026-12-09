@@ -14,7 +14,8 @@
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.link :as link]
             [laser-show.state.core :as state]
-            [laser-show.state.domains :as domains]))
+            [laser-show.state.domains :as domains]
+            [laser-show.test-support.wait :as wait]))
 
 (deftest test-initial-state
   (testing "Initial Link state structure"
@@ -510,9 +511,8 @@
   (testing "Link disabled: aligning-needs-all-three-test has the other gates"
     (with-link-beats {:ahead 0.3 :link {:link-enabled? false}}
       (fn [{:keys [server sent]}]
-        (Thread/sleep 300)
-        (is (empty? (:received @server)) "nothing asked of Carabiner")
-        (is (empty? (corrections sent)))))))
+        (is (wait/holds-for 300 #(and (empty? (:received @server)) (empty? (corrections sent))))
+            "nothing asked of Carabiner, and no correction")))))
 
 (deftest a-dropped-connection-stops-the-beat-checks-test
   (with-link-beats {:ahead 0.0}
@@ -521,8 +521,7 @@
       (input-fixtures/drop-carabiner! carabiner)
       (is (eventually? #(= (:clients @server) (:closed @server))) "closed with the connection")
       (let [asked (count (:received @server))]
-        (Thread/sleep 250)
-        (is (= asked (count (:received @server))) "and no check after it")))))
+        (is (wait/holds-for 250 #(= asked (count (:received @server)))) "and no check after it")))))
 
 (deftest release-closes-the-query-connection-test
   (with-link-beats {:ahead 0.0}
@@ -531,8 +530,7 @@
       (link/release! 1000)
       (is (eventually? #(= (:clients @server) (:closed @server))) "closed by release!")
       (let [asked (count (:received @server))]
-        (Thread/sleep 250)
-        (is (= asked (count (:received @server))) "and no check runs after it")))))
+        (is (wait/holds-for 250 #(= asked (count (:received @server)))) "and no check runs after it")))))
 
 (defn- input-clock-on-interrupted-thread
   [f]
@@ -561,8 +559,7 @@
         (deliver (:hold @server) true)
         (is (eventually? #(= (:clients @server) (:closed @server))) "and closed")
         (let [asked (count (:received @server))]
-          (Thread/sleep 250)
-          (is (= asked (count (:received @server))) "and no check runs after it"))))))
+          (is (wait/holds-for 250 #(= asked (count (:received @server)))) "and no check runs after it"))))))
 
 (deftest a-stopped-apps-late-beat-correction-is-dropped-test
   (log-test/with-log
@@ -579,7 +576,6 @@
 (deftest a-tempo-change-brings-a-check-soon-test
   (with-link-beats {:ahead 0.0 :interval-ms 60000}
     (fn [{:keys [server carabiner]}]
-      (Thread/sleep 300)
-      (is (empty? (:received @server)) "no check yet: the next is a minute away")
+      (is (wait/holds-for 300 #(empty? (:received @server))) "no check yet: the next is a minute away")
       (input-fixtures/report-status! carabiner {:link-bpm 121.0})
       (is (eventually? #(seq (:received @server))) "Link's tempo changed: checked soon after"))))

@@ -139,13 +139,13 @@
   (let [robot (ui/robot)
         channels #(get-in (state/get-raw-state) [:backend :input :midi :channel-filter])]
     (open-settings!)
-    (ui/fill! robot "#midi-channel-filter-field" "1, 2")
+    (ui/fill! robot "#midi-channel-filter-field" "2, 3")
     (ui/submit! robot "#midi-channel-filter-field")
     (ui/wait-for! #(= #{1 2} (channels)))
     (testing "a channel MIDI doesn't have refuses the edit: the field shows the filter that is set again"
-      (ui/fill! robot "#midi-channel-filter-field" "1, 16")
+      (ui/fill! robot "#midi-channel-filter-field" "2, 17")
       (ui/submit! robot "#midi-channel-filter-field")
-      (ui/wait-for! #(= "1, 2" (ui/node-text "#midi-channel-filter-field")))
+      (ui/wait-for! #(= "2, 3" (ui/node-text "#midi-channel-filter-field")))
       (is (events/flush!))
       (is (= #{1 2} (channels))))))
 

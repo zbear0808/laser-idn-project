@@ -140,9 +140,9 @@
 (defn- load-rig
   [state path]
   (let [locked? (rig-store/lock! path)
-        read (rig-store/read! path {:read-only? (not locked?)})
+        found (rig-store/read! path {:read-only? (not locked?)})
         modified (let [f (java.io.File. ^String path)] (when (.exists f) (.lastModified f)))
-        loaded (rig-load/loaded-rig state {:path path :locked? locked? :read read :modified modified})
+        loaded (rig-load/loaded-rig state {:path path :locked? locked? :found found :modified modified})
         {:keys [status read-only?]} (get-in loaded [:state :rig-file])]
     (log/info "Rig file" path (name status) (when read-only? "(read only)"))
     loaded))
