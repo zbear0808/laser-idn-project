@@ -164,7 +164,7 @@
         both-held (:state (keyboard-edge midi-held :a :pressed))
         files (persistent/project-files both-held)]
     (is (= (persistent/project-files show) files) "holds don't change the saved show")
-    (doseq [next-show [(persistent/new-project-state both-held)
+    (doseq [next-show [(persistent/default-show-state both-held)
                        (persistent/apply-loaded-project both-held files "held.zip")]]
       (is (no-trigger-holds? next-show) "every source's holds were dropped (reactivity plan 26)")
       (is (nil? (:dispatch (keyboard-edge next-show :a :released))))
@@ -766,7 +766,7 @@
         held (played (world bindings) (midi-note 60 100) (osc-button "/1/push1" 1.0) (pad-button :a true) (keyboard :h :pressed))
         files (persistent/project-files held)]
     (is (= 4 (count (activations held))))
-    (doseq [[label next-show] [["New" (persistent/new-project-state held)]
+    (doseq [[label next-show] [["New" (persistent/default-show-state held)]
                                ["Open" (persistent/apply-loaded-project held files "held.zip")]]]
       (testing label
         (is (every? empty? ((juxt :activations :held-inputs :active-triggers) (:trigger-runtime next-show)))

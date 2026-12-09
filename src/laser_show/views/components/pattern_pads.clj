@@ -44,7 +44,10 @@
   [bindings]
   (trigger-bank/bindings-text bindings "Right-click to learn"))
 
-(defn- tooltip [id bindings]
+(defn tooltip
+  "A pattern pad's tooltip: what its style does (id, or :step), then its
+   controls."
+  [id bindings]
   (str (tooltips id) (when (seq bindings) (str " · " (keys-text bindings)))))
 
 (defn- keys-label [id bindings]

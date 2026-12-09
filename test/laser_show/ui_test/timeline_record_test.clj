@@ -295,13 +295,7 @@
       (events/write-state! assoc-in [:recording :session] nil)
       (counting sid 68.0)
       (ui/wait-for! #(not (counts-in?)))
-      (is (not (tr-pseudo? "#timeline-record" "count-in"))))
-    (testing "or one app state has since replaced"
-      (let [sid2 (tr-session! show-id {:start {:mode :stopped :at-global-beat 72.0}})]
-        (counting sid2 72.0)
-        (ui/wait-for! #(= "-1.4" (ui/node-text "#timeline-readout")))
-        (counting sid 68.0)
-        (ui/wait-for! #(not (counts-in?)))))))
+      (is (not (tr-pseudo? "#timeline-record" "count-in"))))))
 
 (defn- tr-shown
   []

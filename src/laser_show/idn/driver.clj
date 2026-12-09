@@ -69,12 +69,16 @@
   ^long [session ^long now-ns]
   (timing/nanos->micros (- now-ns (long (:start-ns session)))))
 
-(defn- should-resend-config?
-  [session ^long now-ns]
-  (let [last-ns @(:last-config-ns session)]
-    (or (nil? last-ns)
-        (>= (+ (- now-ns (long last-ns)) (* 1000 (long (:frame-interval-us session))))
-            (timing/ms->nanos CONFIG_RESEND_INTERVAL_MS)))))
+(defn config-due?
+  "Whether a frame sent at now-ns carries the configuration (Stream §2.2):
+   the session's first, and then each one by which the time since the last
+   configuration, plus one frame interval, reaches
+   CONFIG_RESEND_INTERVAL_MS, so the frame after it can't come too late.
+   last-config-ns is nil before the first."
+  [last-config-ns ^long now-ns ^long frame-interval-us]
+  (or (nil? last-config-ns)
+      (>= (+ (- now-ns (long last-config-ns)) (* 1000 frame-interval-us))
+          (timing/ms->nanos CONFIG_RESEND_INTERVAL_MS))))
 
 (defn- wire-duration-us
   ^long [session frame include-config?]
@@ -128,7 +132,7 @@
   [session frame]
   (let [{:keys [target-host target-port socket service-id channel-id]} session
         now-ns (timing/nanotime)
-        include-config? (should-resend-config? session now-ns)
+        include-config? (config-due? @(:last-config-ns session) now-ns (:frame-interval-us session))
         duration-us (wire-duration-us session frame include-config?)
         idn-packets (create-idn-stream-packets session frame include-config?
                                                (current-timestamp-us session now-ns) duration-us)

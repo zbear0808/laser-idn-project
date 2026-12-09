@@ -4,7 +4,7 @@
    selected on the grid or one of its presets' parameters changes, which
    the grid cell's display data it read also held. Mounted with
    views.harness."
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.starter :as starter]
             [laser-show.views.components.vibe-pads :as vibe-pads]
@@ -30,3 +30,19 @@
     (is (= ["circle" "circle" "circle" "Opener"] (map :now steps)))
     (is (= [1 0 0 1] (map :runs steps))
         "another cell selected, then a preset's radius: no render; the cue renamed: one")))
+
+(deftest now-text-says-what-a-pad-plays-test
+  (let [circle {:name nil :first-preset-id :circle :preset-count 1 :timeline? false :has-content? true}]
+    (testing "a problem first, the watchdog's above the role's"
+      (is (= "Stuck key released" (vibe-pads/now-text {:role :hit :problem :stuck-key :effects-only? true :playing [0 0]} circle)))
+      (is (= "Effects only" (vibe-pads/now-text {:role :accent :problem :no-cue :effects-only? true} nil)))
+      (is (= "Nothing to play" (vibe-pads/now-text {:role :hit :problem :no-cue :playing [0 0]} circle))))
+    (testing "VIBE says where a tap goes, BLACKOUT whether it is on"
+      (is (= "→ Warm" (vibe-pads/now-text {:role :vibe :next "Warm"} nil)))
+      (is (= "–" (vibe-pads/now-text {:role :vibe} nil)))
+      (is (= "ON" (vibe-pads/now-text {:role :blackout :on? true} nil)))
+      (is (= "" (vibe-pads/now-text {:role :blackout} nil))))
+    (testing "the others name the cue they play"
+      (is (= "circle" (vibe-pads/now-text {:role :hit :playing [0 0]} circle)))
+      (is (= "Opener" (vibe-pads/now-text {:role :flash :playing [0 0]} (assoc circle :name "Opener"))))
+      (is (= "–" (vibe-pads/now-text {:role :hit} nil)) "playing nothing"))))

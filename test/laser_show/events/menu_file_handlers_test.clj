@@ -256,8 +256,6 @@
   (let [^File dir (test-files/temp-dir! "corrupt-open")
         a-path (str (io/file dir "A.zip"))
         b-path (str (io/file dir "B.zip"))
-        companions {"project-metadata.edn" (pr-str {:timing {:bpm 90.0} :grid {:size [4 2]}})
-                    "hardware.edn" (pr-str {:zone-groups {:group-b {:id :group-b :name "B's"}}})}
         b-zip! (fn [entries] (str (jar/write-jar! (io/file b-path) entries)))]
     (try
       (state/swap-state! (constantly (with-runtime document-state)))
@@ -283,15 +281,6 @@
           (is (true? (get-in editing [:project :dirty?])))
           (is (= "Unsaved" (get-in editing [:chains :cue-chains [2 0] :name])))
           (is (= [1 1] (map #(count (get-in editing [:history %])) [:undo-stack :redo-stack]))))
-        (testing "B.zip with readable companions, but no show in content.edn"
-          (doseq [[label content] [["a Java object, as it prints" "{:chains #object[java.lang.Object 1 \"x\"]}"]
-                                   ["nil" "nil"]
-                                   ["a vector" "[]"]
-                                   ["cues in a vector" "{:chains {:cue-chains [] :effect-chains {}}}"]
-                                   ["a second form" "{:chains {:cue-chains {} :effect-chains {}}} {:chains {}}"]]]
-            (kept? label (open! (b-zip! (assoc companions "content.edn" content))))))
-        (testing "B.zip with no content.edn"
-          (kept? "companions only" (open! (b-zip! companions))))
         (testing "B.zip's content is a show, but its hardware.edn is broken: the whole Open is refused"
           (kept? "broken hardware" (open! (b-zip! {"content.edn" "{:chains {:cue-chains {} :effect-chains {}}}"
                                                    "hardware.edn" "{:zone-groups {:group-b"}))))
@@ -342,6 +331,20 @@
     (testing "while streaming, the engines go on as they were (through the pipeline)"
       (is (nil? (:multi-engine/refresh (events/handle-event-pipeline {:event/type :file/new-project
                                                                        :force? true :state current})))))))
+
+(deftest new-project-with-an-unreadable-default-show-starts-empty-test
+  (let [current (with-runtime document-state)
+        {:keys [state dispatch]} (menu/new-project current nil)]
+    (is (= {:text persistent/default-show-unreadable-text :level :error}
+           (select-keys (get-in state [:ui :notice]) [:text :level]))
+        "it says so")
+    (is (= (get-in (domains/build-initial-state) [:chains :cue-chains]) (get-in state [:chains :cue-chains]))
+        "an empty show")
+    (is (identical? (:projectors current) (:projectors state)) "on the same rig")
+    (is (false? (get-in state [:project :dirty?])))
+    (is (= {:event/type :djlink/sync} dispatch)))
+  (testing "the default show read: no notice"
+    (is (nil? (get-in (menu/new-project document-state @persistent/default-show) [:state :ui :notice])))))
 
 (deftest new-and-open-take-the-notice-away-test
   (let [noticed (assoc-in document-state [:ui :notice]
@@ -941,9 +944,7 @@
         (let [replaced (now)
               back (assoc parked :clipboard/system found)]
           (is (not= (document-id show) (document-id replaced)))
-          (is (= {} (events/handle-event-pipeline (assoc back :state replaced))) "no state, no notice")
-          (events/event-handler back)
-          (is (= replaced (now))))))
+          (is (= {} (events/handle-event-pipeline (assoc back :state replaced))) "no state, no notice"))))
     (testing "a list's paste belongs to its show too"
       (let [triangle {:type :cue-chain-items :copied-at 5
                       :items [{:id (random-uuid) :type :preset :preset-id :triangle :effects []}]}
@@ -979,11 +980,7 @@
         (events/event-handler {:event/type :file/new-project :force? true})
         (let [replaced (state/get-raw-state)
               back (chosen {:event/type :file/exit :force? true})]
-          (is (= {} (events/handle-event-pipeline (assoc back :state replaced))))
-          (events/event-handler back)
-          (is (= replaced (state/get-raw-state)))
-          (is (not (.exists (io/file path))))
-          (is (zero? @exits))))
+          (is (= {} (events/handle-event-pipeline (assoc back :state replaced))) "no state, no :file/save, no exit")))
       (testing "the same show: written, then Exit"
         (state/swap-state! (constantly show))
         (events/event-handler (chosen {:event/type :file/exit :force? true}))

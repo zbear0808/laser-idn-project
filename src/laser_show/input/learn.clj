@@ -51,22 +51,38 @@
   [gate ms]
   (deref gate ms ::timeout))
 
-(defn- takes?
+(defn takes?
+  "Whether a role's or a pad's learn attempt takes event: an :observe
+   attempt anything from its :source, a :press one a note on or a button
+   pressed, so a CC never captures it. A fader's learn (:continuous) goes by
+   fader-step instead."
   [{:keys [capture source]} event]
   (case capture
     :observe (= source (:source event))
     :press (or (input-events/note-on? event) (input-events/trigger? event))
     false))
 
+(defn fader-step
+  "One input event offered to a fader's learn: {:seen seen' :store-key k}.
+   seen maps each store key to the first value (clamped to 0..1) it was
+   seen with; k is the first of event's store keys that moved at least
+   fader-travel from its first value, else nil. A note or a button writes no
+   store key, so it never binds a fader."
+  [seen event]
+  (let [ks (input-mapper/store-keys event)]
+    (if (empty? ks)
+      {:seen seen :store-key nil}
+      (let [v (Math/clamp (double (:value event)) 0.0 1.0)
+            seen (reduce #(cond-> %1 (not (contains? %1 %2)) (assoc %2 v)) seen ks)]
+        {:seen seen
+         :store-key (u/seek #(>= (Math/abs (- v (double (get seen %)))) fader-travel) ks)}))))
+
 (defn- fader-offer
   [gate]
-  (let [!first (atom {})]
+  (let [!step (atom {:seen {}})]
     (fn [event]
-      (when-let [ks (seq (input-mapper/store-keys event))]
-        (let [v (Math/clamp (double (:value event)) 0.0 1.0)
-              seen (swap! !first (fn [m] (reduce #(cond-> %1 (not (contains? %1 %2)) (assoc %2 v)) m ks)))]
-          (when-let [k (u/seek #(>= (Math/abs (- v (double (get seen %)))) fader-travel) ks)]
-            (deliver-capture! gate (assoc event :store-key k))))))))
+      (when-let [k (:store-key (swap! !step #(fader-step (:seen %) event)))]
+        (deliver-capture! gate (assoc event :store-key k))))))
 
 (defn- listener
   [{:keys [learn-id capture] :as attempt}]

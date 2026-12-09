@@ -283,6 +283,16 @@
    :replace-paths ["scripts"]
    :main-opts ["-m" "callgraph"]}
 
+  ;; Tests that run machinery for logic a unit test could check, and src
+  ;; fns whose impurity is a small part (scripts/test_pyramid.clj, the
+  ;; test-pyramid skill), on the call graph's kondo.
+  ;; Use: clj -M:test-pyramid tests|impure|leads|why|check
+  ;; Its test: clj -X:test-pyramid test-pyramid-test/run
+  :test-pyramid
+  {:replace-deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}}
+   :replace-paths ["scripts"]
+   :main-opts ["-m" "test-pyramid"]}
+
   ;; Reflection check (test/laser_show/reflection_check.clj): loads every
   ;; src/ namespace, headless, and fails on reflection in the output path,
   ;; on boxed math, or on a file over or under its count in
