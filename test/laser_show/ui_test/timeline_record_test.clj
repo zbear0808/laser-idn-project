@@ -524,7 +524,11 @@
     (ui/wait-for! #(= {:type :record} (get-in (tr-state) [:ui :input-learn :active :target-action])))
     (let [^MenuButton menu (ui/query "#timeline-record-menu")]
       (is (ui/on-fx-thread #(some (fn [^MenuItem i] (and (= "timeline-record-clear" (.getId i)) (.isDisable i))) (.getItems menu)))
-          "nothing learned yet: nothing to clear"))))
+          "nothing learned yet: nothing to clear"))
+    (ui/wait-for! #(ui/on-fx-thread (fn [] (some (fn [^MenuItem i] (and (= "timeline-record-cancel-learn" (.getId i)) (not (.isDisable i))))
+                                                 (.getItems ^MenuButton (ui/query "#timeline-record-menu"))))))
+    (tr-fire-record-item! "timeline-record-cancel-learn")
+    (ui/wait-for! #(nil? (get-in (tr-state) [:ui :input-learn :active])))))
 
 (deftest audience-mark-test
   (let [show-id (tr-open!)

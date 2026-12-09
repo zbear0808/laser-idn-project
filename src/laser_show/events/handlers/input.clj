@@ -432,8 +432,8 @@
                                fresh-learn-id)
                   (over bound))
          :history/description (if (and replaced (not= (learn-attempt/learn-target replaced) target))
-                                (str "Learn Trigger (replaces " (action-name state replaced) ")")
-                                "Learn Trigger")}))))
+                                (str "Learn Control (replaces " (action-name state replaced) ")")
+                                "Learn Control")}))))
 
 (defn- fader-captured
   [{:keys [state input-event]} attempt]
