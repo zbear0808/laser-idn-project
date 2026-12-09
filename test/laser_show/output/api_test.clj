@@ -5,6 +5,7 @@
             [clojure.tools.logging :as log]
             [clojure.tools.logging.test :as log-test]
             [laser-show.animation.types :as t]
+            [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
             [laser-show.output.api :as api]
             [laser-show.output.driver :as driver]
@@ -28,6 +29,13 @@
     (is (= 8 (api/bytes-per-point compiled) (sf/bytes-per-point (sf/compile-layout layout))))
     (is (= 1 (api/encode-points! compiled buf [[0.0 1.0 0.2 0.9 0.1]] 0 1)))
     (is (= [0x00 0x08 0xFF 0x0F 0x33 0xE6 0x1A 0xE6] (mapv #(bit-and % 0xFF) (.array buf))))))
+
+(deftest api-cut-frame-is-the-engines-cut-test
+  (let [frame [[0.0 0.0 0.0 0.0 0.0] [0.1 0.1 1.0 0.0 0.0] [0.2 0.2 0.0 1.0 0.0] [0.3 0.3 0.0 0.0 1.0]]]
+    (is (= [[0.0 0.0 0.0 0.0 0.0] [0.1 0.1 1.0 0.0 0.0] [0.1 0.1 0.0 0.0 0.0]]
+           (api/cut-frame frame 3)
+           (frame-rules/cut-frame frame 3)))
+    (is (identical? frame (api/cut-frame frame 4)))))
 
 (defn- logged []
   (mapv (juxt :logger-ns :level :throwable :message) (log-test/the-log)))

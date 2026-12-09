@@ -15,6 +15,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.test-support.engines :as test-engines]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.idn.driver :as idn-driver]
@@ -56,7 +57,7 @@
           (f)))
       (finally
         (output-runtime/drain! 2000)
-        (run! se/stop! @started)
+        (run! test-engines/stop! @started)
         (output-runtime/open!)
         (output-errors/clear!)
         (show-time/reset-runtime!)))))
@@ -487,7 +488,7 @@
         "frames are computed and sent only on the engines' own threads")))
 
 (defn- engine-taking [ms id]
-  (se/create-engine "127.0.0.1"
+  (test-engines/create-engine "127.0.0.1"
                     (fn [] (Thread/sleep (long ms)) (t/empty-frame))
                     :id id :port (:port *dac*) :channel-id (case id :e1 1 :e2 2 :e3 3)))
 
@@ -525,7 +526,7 @@
 
 (deftest stop-does-not-wait-for-a-host-lookup-test
   (let [release (promise)
-        e (se/create-engine "slow-dns.test" (fn [] (t/empty-frame)) :id :slow-dns :port (:port *dac*))]
+        e (test-engines/create-engine "slow-dns.test" (fn [] (t/empty-frame)) :id :slow-dns :port (:port *dac*))]
     (with-redefs-fn {#'idn-driver/target-address! (fn [_] @release (throw (UnknownHostException. "slow-dns.test")))}
       (fn []
         (try

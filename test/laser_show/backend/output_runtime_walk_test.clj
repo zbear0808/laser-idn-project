@@ -49,7 +49,11 @@
       end, are reported only by the projector's engine in the registry, on
       its own thread (checked as they are reported);
    7. after a send that threw an error without :reopen?, the session's next
-      send is [] (C-2), unless the session ended first.
+      send is [] (C-2), unless the session ended first;
+   8. no frame a driver gets is longer than its :max-points-per-frame, and
+      one cut to it ends dark (C-12): :b's is B_MAX_POINTS, under the lit
+      line's 51 points, so each of its lit frames is cut (checked as each is
+      sent).
    At every step too: no engine starts while another of its projector runs
    (Phase 4 invariant 1), and drain! leaves the registry empty and nothing
    wanted, never throws, and leaves its thread's interrupt flag set when it
@@ -71,6 +75,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.test-support.engines :as test-engines]
             [laser-show.events.core :as events]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]
@@ -125,6 +130,16 @@
   [[_ _ r g b]]
   (or (< 1e-6 (double r)) (< 1e-6 (double g)) (< 1e-6 (double b))))
 
+(def ^:private B_MAX_POINTS 24)
+
+(defn- b-check-cut!
+  [world id frame]
+  (when (= :b id)
+    (let [n (count frame)]
+      (when (or (> n B_MAX_POINTS) (and (= n B_MAX_POINTS) (b-lit? (peek frame))))
+        (problem! world (str "inv 8: :b was sent " n " points, ending " (if (b-lit? (peek frame)) "lit" "dark")
+                             ", over or at its limit of " B_MAX_POINTS " (C-12)"))))))
+
 (defn- walk-driver
   [world id]
   (let [rec (rd/recording-driver
@@ -156,6 +171,7 @@
            :b-lit-at lit-at
            :driver (assoc (:driver rec)
                           :fields [{:key :port :label "Port" :type :int :min 1 :max 65535}]
+                          :capabilities (when (= :b id) {:max-points-per-frame B_MAX_POINTS})
                           :open (fn [config ctx]
                                   (let [session (open config ctx)]
                                     (swap! opened conj (:session (meta session)))
@@ -163,6 +179,7 @@
                           :send-frame! (fn [session frame]
                                          (let [s (:session (meta session))
                                                sent! #(swap! sends update s (fnil conj []) [(count frame) %])]
+                                           (b-check-cut! world id frame)
                                            (try
                                              (let [result (send-frame! session frame)]
                                                (sent! :ok)
@@ -302,7 +319,7 @@
           (f world))
         (finally
           (output-runtime/drain! 2000)
-          (run! (comp se/stop! :engine) @(:engines world))
+          (run! (comp test-engines/stop! :engine) @(:engines world))
           (dac/wait-for! #(zero? @(:blocked world)) 3000)
           (reset! (:clock-done? world) true)
           (.join clock 1000)

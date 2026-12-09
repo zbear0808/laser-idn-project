@@ -217,7 +217,9 @@
     (is (= (:zone-maps content) (:zone-maps opened)) "its zone maps")
     (is (= (:zones content) (:zones opened)) "its zone labels")
     (is (= :map/left-right (get-in opened [:zone-map :active])) "the map it reopens on")
-    (is (= files (persistent/project-files opened)) "and saving it again gives the same files")))
+    (let [without-setup #(update % "project-metadata.edn" update :config dissoc :midi :osc)]
+      (is (= (without-setup files) (without-setup (persistent/project-files opened)))
+          "and saving it again gives the same files, but for the controller setup: a show saved before F-2 takes the one in use (controller-setup-test)"))))
 
 (defn- sheet!
   [files rig-id map-id [col row :as cell]]

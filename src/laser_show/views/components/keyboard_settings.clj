@@ -17,8 +17,7 @@
     [id (str (keyboard/label id) " (" label ")")]))
 
 (defn- overridden-shortcuts [context]
-  (let [trigger-state {:config {:input {:trigger-map (fx/sub-ctx context subs/input-trigger-map)}}
-                  :triggers {:definitions (fx/sub-ctx context subs/trigger-definitions)}}]
+  (let [trigger-state {:config {:input {:trigger-map (fx/sub-ctx context subs/input-trigger-map)}}}]
     (sort (for [[id description] shortcuts
                 :when (bindings/bound? trigger-state (input-events/trigger :keyboard id :pressed))]
             description))))

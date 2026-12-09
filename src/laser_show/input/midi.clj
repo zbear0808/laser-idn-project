@@ -6,8 +6,8 @@
    its messages to, and opens and closes an input's port (open-input!,
    close-input!): laser-show.input.devices, which owns every port, calls
    those on its worker thread. App state ([:backend :input :midi]) holds
-   plain data only (the switch, the channel filter, the inputs' status);
-   the pure functions below take that map and return it changed."
+   plain data only (the switch, the channel filter, the inputs' status),
+   which the input handlers (events/handlers/input.clj) change."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [overtone.midi :as m]
@@ -159,39 +159,3 @@
       (catch Exception e
         (close-input! midi-in)
         (throw e)))))
-
-(defn connected-devices
-  [midi-state]
-  (:connected-devices midi-state #{}))
-
-(defn set-channel-filter
-  "Sets which MIDI channels to listen to.
-   Pass nil to listen to all channels, or a set of channel numbers (0-15).
-   Returns updated state."
-  [midi-state channels]
-  (assoc midi-state :channel-filter 
-         (when channels (set channels))))
-
-(defn enable
-  "Enables MIDI input processing.
-   Returns updated state."
-  [midi-state]
-  (assoc midi-state :enabled? true))
-
-(defn disable
-  "Disables MIDI input processing.
-   Returns updated state."
-  [midi-state]
-  (assoc midi-state :enabled? false))
-
-(def initial-state
-  "Default MIDI state structure: plain data (the ports are the device
-   worker's, input.devices). Settings' identify of an input is a learn
-   attempt (handlers/input.clj), not MIDI state."
-  {:enabled? true
-   :available-devices []
-   :connected-devices #{}
-   :requests {}
-   :channel-filter nil
-   :note-mappings {}
-   :cc-mappings {}})

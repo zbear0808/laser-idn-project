@@ -459,38 +459,3 @@
   (log/info "Ableton Link disabled")
   (-> link-state
       (assoc :link-enabled? false)))
-
-(defn carabiner-connected?
-  [link-state]
-  (:carabiner-connected? link-state false))
-
-(defn link-enabled?
-  [link-state]
-  (:link-enabled? link-state false))
-
-(defn enable-sync
-  "Enables BPM sync from Link to app.
-   This controls whether received Link BPM updates the app BPM.
-   Returns updated state."
-  [link-state]
-  (assoc link-state :sync-enabled? true))
-
-(defn disable-sync
-  "Disables BPM sync from Link to app.
-   Link data is still received, just not applied to app BPM.
-   Returns updated state."
-  [link-state]
-  (assoc link-state :sync-enabled? false))
-
-(defn sync-enabled?
-  "Returns true if BPM sync (Link BPM -> app BPM) is enabled."
-  [link-state]
-  (:sync-enabled? link-state false))
-
-(def initial-state
-  "Default Link state structure."
-  {:carabiner-connected? false
-   :link-enabled? false
-   :sync-enabled? false
-   :link-bpm nil
-   :link-peers 0})

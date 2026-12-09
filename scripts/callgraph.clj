@@ -20,8 +20,9 @@
   :in-ns (a var needs its namespace loaded, so its top-level forms run).
   The graph is directed but not acyclic: recursion makes cycles.
 
-  The app's roots are the config's :roots and :keep vars, the top-level
-  forms of its :root-namespaces, the defs a :root-macros call makes, and the
+  The app's roots are the config's :roots and :keep vars, the public vars
+  whose ns/name a :keep-regex matches, the top-level forms of its
+  :root-namespaces, the defs a :root-macros call makes, and the
   public vars of its :api-namespaces. Every node from dev or test is a root
   of its origin."
   (:require [clj-kondo.core :as kondo]
@@ -32,8 +33,9 @@
 
 (defn read-config
   "The config at path: :paths maps each linted path to its origin, then
-  :config-dir, :roots, :root-namespaces, :root-macros, :api-namespaces, and
-  :keep, each kept var with the reason it stays."
+  :config-dir, :roots, :root-namespaces, :root-macros, :api-namespaces,
+  :keep, each kept var with the reason it stays, and :keep-regex, each
+  pattern over ns/name with the reason its public vars stay."
   [path]
   (edn/read-string (slurp path)))
 
@@ -84,8 +86,14 @@
 
 (defn- app-roots [config nodes a]
   (let [macros (set (:root-macros config))
-        macro-calls (filter #(macros (var-id (:to %) (:name %))) (:var-usages a))]
+        macro-calls (filter #(macros (var-id (:to %) (:name %))) (:var-usages a))
+        kept-patterns (map re-pattern (keys (:keep-regex config)))]
     (set (concat (filter nodes (concat (:roots config) (keys (:keep config))))
+                 (for [[id n] nodes
+                       :when (and (= :var (:kind n))
+                                  (not (:private n))
+                                  (some #(re-matches % (str id)) kept-patterns))]
+                   id)
                  (map load-id (:root-namespaces config))
                  (for [d (:var-definitions a)
                        :when (or (some macros (defined-by d))

@@ -138,6 +138,20 @@
                                                               output-config (assoc :output-config output-config))))))
         (str (pr-str output-config) ": " colour "-bit colour, " xy "-bit XY, as a new projector has (D2)"))))
 
+(deftest frame-limit-test
+  (testing "F-5 (C-12): a driver's :max-points-per-frame, read as a count of at least 2"
+    (doseq [[limit expected] [[4096 4096] [65535 65535] [4096.7 4096] [1 2] [nil nil] [0 nil] [-3 nil]
+                              [##NaN nil] [##Inf nil] ["4096" nil] [1e30 Integer/MAX_VALUE]]]
+      (is (= expected (driver/frame-limit (test-driver {:capabilities {:max-points-per-frame limit}}) {}))
+          (pr-str limit)))
+    (is (nil? (driver/frame-limit (test-driver) {})) "no :capabilities, no limit"))
+  (testing "IDN's: one message with its configuration (Stream §2.1), at the projector's bit depths; none while it fragments"
+    (doseq [[colour xy expected] [[16 16 6524] [8 16 8156]]]
+      (let [[_ config] (driver/projector-config {:host "10.0.0.5" :output-config {:color-bit-depth colour :xy-bit-depth xy}})]
+        (is (= expected (driver/frame-limit idn-driver/driver config)) (str colour "-bit colour, " xy "-bit XY"))))
+    (let [[_ config] (driver/projector-config {:host "10.0.0.5"})]
+      (is (nil? (driver/frame-limit idn-driver/driver (assoc config :fragmentation-enabled? true)))))))
+
 (deftest projector-config-test
   (testing "IDN (01 §5.2), even with no :idn driver registered"
     (with-redefs [driver/lookup (constantly nil)]
