@@ -78,11 +78,11 @@
             shift (renderers/hue-shift-strip-visual-editor {:current-params {:degrees 10.0} :param-spec {:default 0.0}
                                                             :event-template {:event/type :x} :fx-key :k
                                                             :gradient-key :hsv :size size})
-            readouts? (some? size)]
+            compact? (some? size)]
         (is (= [size] (map :size (of-type hue hue-canvas/hue-canvas))))
         (is (= [size] (map :size (of-type shift hue-shift-canvas/hue-shift-canvas))))
-        (is (= (not readouts?) (contains? (texts hue) "Hue: 10.0°")))
-        (is (= (not readouts?) (contains? (texts shift) "Shift: 10.0°")))))))
+        (is (= (not compact?) (contains? (texts hue) "Hue: 10.0°")))
+        (is (= (not compact?) (contains? (texts shift) "Shift: 10.0°")))))))
 
 (deftest set-color-swatch-takes-its-size-test
   (doseq [[size [w h]] [[nil [60.0 40.0]] [:compact (:swatch (sizing/dims :compact))]]]
