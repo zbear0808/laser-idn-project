@@ -107,7 +107,9 @@
 
 (deftest frames-over-250-ms-apart-test
   (testing "timeline F: frames 300 ms apart each carry it, and check still finds each 300 ms gap,
-            which no rule in the driver can close; no engine sends frames that far apart
+            which no rule in the driver can close: an engine sends frames that far apart only while its
+            frame provider takes that long (output-lifecycle-test/slow-projector-rate-test), and
+            otherwise sends again before the longest gap
             (streaming-engine-test/engine-sends-again-before-the-longest-gap-test)"
     (let [sent (stream-at! {:fps 10/3} (range 0 1500 300) (constantly lit))
           found (wire/check sent :commands #{0x40 0x44})]
@@ -138,13 +140,24 @@
 (deftest config-due-looks-one-frame-ahead-test
   (testing "Stream §2.2: the first frame carries the configuration, then each by which the time since
             the last one, plus one frame interval, reaches 200 ms"
-    (doseq [[label last-ns now-ns interval-us due?]
-            [["the first frame" nil 5000000000 16666 true]
-             ["60 fps, 183.333999 ms on: the next frame would still be under 200 ms" 1000000000 1183333999 16666 false]
-             ["60 fps, 183.334 ms on: the next would be 200 ms on" 1000000000 1183334000 16666 true]
-             ["60 fps, the next frame" 1000000000 1016666000 16666 false]
-             ["6 fps, 33.333999 ms on" 1000000000 1033333999 166666 false]
-             ["6 fps, 33.334 ms on" 1000000000 1033334000 166666 true]
-             ["6 fps, the next frame: every frame carries it" 1000000000 1166666000 166666 true]
-             ["a stalled clock, 250 ms on" 1000000000 1250000000 16666 true]]]
-      (is (= due? (idn-driver/config-due? last-ns now-ns interval-us)) label))))
+    (doseq [[label last-ns last-send-ns now-ns interval-us due?]
+            [["the first frame" nil nil 5000000000 16666 true]
+             ["60 fps, 183.333999 ms on: the next frame would still be under 200 ms" 1000000000 1166667999 1183333999 16666 false]
+             ["60 fps, 183.334 ms on: the next would be 200 ms on" 1000000000 1166668000 1183334000 16666 true]
+             ["60 fps, the next frame" 1000000000 1000000000 1016666000 16666 false]
+             ["6 fps, 33.333999 ms on" 1000000000 1000000000 1033333999 166666 false]
+             ["6 fps, 33.334 ms on" 1000000000 1000000000 1033334000 166666 true]
+             ["6 fps, the next frame: every frame carries it" 1000000000 1000000000 1166666000 166666 true]
+             ["a stalled clock, 250 ms on" 1000000000 1000000000 1250000000 16666 true]
+             ["60 fps, frames 90 ms apart, 180 ms on: the next would be 270 ms on" 1000000000 1090000000 1180000000 16666 true]
+             ["60 fps, frames 90 ms apart, 90 ms on" 1000000000 1000000000 1090000000 16666 false]
+             ["60 fps, frames 150 ms apart, 150 ms on: the next would be 300 ms on" 1000000000 1000000000 1150000000 16666 true]]]
+      (is (= due? (idn-driver/config-due? last-ns last-send-ns now-ns interval-us)) label))))
+
+(deftest config-at-most-250-ms-apart-when-frames-come-slower-than-their-rate-test
+  (testing "timeline G: a 60 fps projector whose frames come 90, 130 or 150 ms apart (a slow frame
+            provider) gets the configuration within 250 ms: the look-ahead is the gap before, not
+            the 16.7 ms interval"
+    (doseq [gap [90 130 150 180]]
+      (let [sent (stream-at! {} (range 0 1500 gap) (constantly lit))]
+        (is (= [] (wire/check sent :commands #{0x40 0x44})) (str gap " ms apart"))))))

@@ -3,7 +3,8 @@
    projectors pointed at the fake DAC. The engines live in the output runtime
    (backend/output_runtime.clj); these tests replay the races of probes p4-p7
    and check its invariants (plans/2026-11-16-output-runtime/04@aa01c324 §7)."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.points]
@@ -33,13 +34,16 @@
 (def ^:dynamic *dac* nil)
 (def ^:dynamic *started* nil)
 
+(def ^:private lifecycle-broken-on-purpose (atom #{}))
+
 (defn- with-fake-dac
   [f]
   (let [fake (dac/start!)]
+    (reset! lifecycle-broken-on-purpose #{})
     (try
       (binding [*dac* fake] (f))
       (finally
-        (let [found (dac/violations fake :commands #{0x40 0x44})]
+        (let [found (dac/violations fake :commands #{0x40 0x44} :skip @lifecycle-broken-on-purpose)]
           (is (empty? found) (str "the stream breaks IDN rules: " (pr-str (take 5 found)))))
         (dac/stop! fake)))))
 
@@ -541,6 +545,7 @@
 
 (deftest ^:timing slow-projector-rate-test
   (init-with-projectors! {:fast (projector 1 true) :slow (projector 2 true)})
+  (swap! lifecycle-broken-on-purpose conj :config)
   (with-redefs-fn {#'me/projector-frame (fn [id _snapshot] (when (= :slow id) (Thread/sleep 250)) nil)}
     (fn []
       (dispatch! {:event/type :idn/start-multi-streaming})
@@ -550,7 +555,17 @@
         (let [per-channel (frequencies (map :channel-id (dac/frames *dac* :since-ns since)))]
           (is (<= 15 (get per-channel 1 0)) "the fast projector at its own rate")
           (is (<= (get per-channel 2 0) 5) "the slow one at its provider's rate")))
-      (is (stop-streaming!)))))
+      (is (stop-streaming!))
+      (testing "Stream §2.2: a frame that takes 250 ms to make leaves the slow channel's configurations
+                more than 250 ms apart, each on its own frame; the fast channel keeps the rule"
+        (let [port-of (into {} (map (juxt :channel-id :port)) (dac/frames *dac*))
+              found (dac/violations *dac* :commands #{0x40 0x44})]
+          (is (seq found))
+          (is (every? #(and (= :config (:rule %)) (= (port-of 2) (:port %))
+                            (str/includes? (:detail %) "after the last configuration"))
+                      found)
+              (pr-str (take 3 found)))
+          (is (every? :has-config? (filter #(= 2 (:channel-id %)) (dac/frames *dac*)))))))))
 
 (deftest ^:timing every-projector-sends-every-tick-once-test
   (testing "with the show clock running, three projectors send each tick once, in the same order (c1)"
