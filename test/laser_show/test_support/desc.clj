@@ -46,7 +46,9 @@
 (defn run
   "state after each of events and the events their handlers :dispatch or
    :dispatch-n, as the handlers return it (no pipeline: no show lock,
-   history or other effects)."
+   history or other effects). One of the handler runners tech-debt/09 P1's
+   test-support.pipeline/run-event replaces
+   (plans/2026-12-04-tech-debt/09-test-suite.md)."
   [state & events]
   (reduce (fn [s e]
             (let [{s' :state :keys [dispatch dispatch-n]} (handlers/handle-event (assoc e :state s))
