@@ -1,5 +1,5 @@
 (ns laser-show.state.rig-store
-  "The rig file on disk (plans/2026-11-19-zones/09 §4, §7), I/O at the edge:
+  "The rig file on disk (plans/2026-11-19-zones/09@e842569c §4, §7), I/O at the edge:
    state.rig-file is the pure side.
 
    - read! at startup: whatever the file holds, the app starts. One that

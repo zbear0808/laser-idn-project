@@ -35,7 +35,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `plans/`, `doc
 | **A helper copied because its home is in a view ns.** | `count-text` ×6 + `zone_groups/plural`, `owners-text` ×3, `number-text` ×2, `addon-title` ×2 (08 F5); the port 1–65535 check ×5 (01) | Move to `common/util` / `routing/refs` first, so the area lanes only delete |
 | **Copies inside one domain.** | pattern-pad vs zone-map-pad handlers and subs (02 F7), learn menus ×4 (01 F3), who-uses-this-ref ×5 (02 F8), keyframe spatial math ×2 (03 F6/F7), walk `replay` ×5 and interrupted-thread ×6 in tests (07 F3/F4), curve-point tests ×2 (06 #2) | Per area, in the lane that owns the files |
 | **Stale lists in open plans.** | tech-debt/11 P2 (dead subs: 12 of 23 remain, 14 now dead), tech-debt/09 P5 (misses six event runners; one row's file moved), tech-debt/08 § 1.5, tech-debt/03 P3 (keeps the router's log/enable) | Each phase that builds a tech-debt plan re-reads its list against this review |
-| **Finished plans and generic docs.** | `plans/2026-11-19-zones/`, `2026-11-07-improvement-review/`, done performance-recording phases, 12-03 lane briefs, `encode-garbage.md` (08 F1); `docs/CLJFX_STATE_MANAGEMENT.md` after line 25 (08 F6); `prompts/` (08 F7); run commands in four docs (08 F8) | Planning-guide rule 11; run `plan_links.clj` first (about 60 code files link into these plans without a pinned commit) |
+| **Finished plans and generic docs.** | `plans/2026-11-19-zones/@e842569c`, `2026-11-07-improvement-review/`, done performance-recording phases, 12-03 lane briefs, `encode-garbage.md` (08 F1); `docs/CLJFX_STATE_MANAGEMENT.md` after line 25 (08 F6); `prompts/` (08 F7); run commands in four docs (08 F8) | Planning-guide rule 11; run `plan_links.clj` first (about 60 code files link into these plans without a pinned commit) |
 
 ## 3. Ranked work
 
@@ -52,7 +52,7 @@ Each item: what, the area, verified lines saved, effort, and what it needs.
 
 | Item | Area | Saves |
 |---|---|---|
-| Finished plans (rule 11), after Phase 0 #4 | 08 F1 | ~10,900 plan lines |
+| Finished plans (rule 11), after Phase 0 #4 | 08 F1 | Done 2026-12-09 (links pinned `@e842569c`), all but F1b's `plans/2026-11-19-zones-needs/`, which waits on the owner |
 | Mockup PNGs, if Q6 | 08 F3 | 9.3 MB |
 | `prompts/` refactor script, `review-code.md`, the contradicting `refactor-clojure-file.md`; Calva prompt per Q7 | 08 F7 | ~500 (~1,300) |
 | `docs/CLJFX_STATE_MANAGEMENT.md` cut to its app rules (keep the `#reactive-state-in-this-app` anchor; ten links use it), `STALE_CLOSURES.md:85-126`, duplicate run-command docs | 08 F6, F8 | ~650–800 doc |

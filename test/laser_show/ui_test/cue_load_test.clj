@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.cue-load-test
-  "A cue too heavy for a laser (plans/2026-11-19-zones/05 §7, §9), from the
+  "A cue too heavy for a laser (plans/2026-11-19-zones/05@e842569c §7, §9), from the
    show clock's estimate to the screen: ⚠ on its cell while it plays, its
    tooltip naming the laser, and, with a laser's Decimate, the advice in
    the tooltip and the editor's line. Nothing streams: the warnings are the

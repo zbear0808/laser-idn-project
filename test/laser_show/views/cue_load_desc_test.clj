@@ -1,6 +1,6 @@
 (ns laser-show.views.cue-load-desc-test
   "What the grid cell and both editors show of a cue too heavy for a laser
-   (plans/2026-11-19-zones/05 §7, §9), as descriptions (test-support.desc),
+   (plans/2026-11-19-zones/05@e842569c §7, §9), as descriptions (test-support.desc),
    given the warning the show clock writes ([:backend :streaming
    :cue-warnings]), made by its own cue-warnings over compose's from a
    3,000-point frame on Laser A, with the heaviest item when the frame

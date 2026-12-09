@@ -14,7 +14,7 @@ The input layer is in much better shape than on 2026-11-07. Twelve of that revie
 
 ### 2.1 The 2026-11-07 review at HEAD
 
-From `plans/2026-11-07-improvement-review/05-input-triggers.md` and its overview's rows 4, 11 and 12.
+From `plans/2026-11-07-improvement-review/05-input-triggers.md@e842569c` and its overview's rows 4, 11 and 12.
 
 | 2026-11-07 | Now | Evidence |
 |---|---|---|
@@ -409,8 +409,8 @@ I also ran `clj -M:mac-arm:test` on `triggers-test`, `osc-test`, `watchdog-test`
 **The plugins plan:** QW5 deletes the `:triggers` root that `plans/2026-11-24-plugins/01-plugin-api.md:253` lists.
 
 **Plan hygiene:**
-- `plans/2026-11-07-improvement-review/00-overview.md:39` (row 21) says only `triggers.matcher` is used; `:41` and `:131` keep "adopt or delete" open. Both have been stale since `9177b1e3`.
-- `plans/2026-11-07-improvement-review/05-input-triggers.md` has no `**Status:**` line (`:1-7`), so `plans_check.clj` doesn't list it.
+- `plans/2026-11-07-improvement-review/00-overview.md@e842569c:39` (row 21) says only `triggers.matcher` is used; `:41` and `:131` keep "adopt or delete" open. Both have been stale since `9177b1e3`.
+- `plans/2026-11-07-improvement-review/05-input-triggers.md@e842569c` has no `**Status:**` line (`:1-7`), so `plans_check.clj` doesn't list it.
 - `plans/2026-12-02-cdj-follow-gaps.md` is 116 commits behind, but no change touched its files.
 
 **Candidate plans:**

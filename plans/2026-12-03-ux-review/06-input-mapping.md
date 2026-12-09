@@ -39,7 +39,7 @@ Kai sets up at home, plays in the dark, and expects the hardware to say what eac
 - `README.md:118-130`.
 
 **Prior work, checked against today's code:**
-- `plans/2026-11-07-improvement-review/05-input-triggers.md`:
+- `plans/2026-11-07-improvement-review/05-input-triggers.md@e842569c`:
   - **Fixed:**
     - F1: channels 2–16 work (`input/midi.clj:53-72`).
     - F2: the enable keys.

@@ -1,6 +1,6 @@
 (ns laser-show.timeline.recording
   "Recording the vibe pads into a show (performance recording PR-R,
-   plans/2026-12-02-performance-recording/02-record.md and
+   plans/2026-12-02-performance-recording/02-record.md@e842569c and
    02a-capture-path.md): the capture path, pure, for both threads.
 
    The event side writes what happened and when. capture compares an
