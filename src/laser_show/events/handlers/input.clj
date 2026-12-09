@@ -147,11 +147,20 @@
   [{:keys [state channels]}]
   {:state (with-setting state :midi :channel-filter (some-> channels set))})
 
+(defn- osc-start
+  [effects save?]
+  (let [[state id] (request (:state effects) :osc :server)]
+    (assoc effects :state state :input/osc-start (cond-> {:request-id id :port (get-in state (status/osc-path :port))}
+                                                   save? (assoc :save? true)))))
+
+(defn- osc-stop
+  [effects]
+  (let [[state id] (request (:state effects) :osc :server)]
+    (assoc effects :state (assoc-in state (status/osc-path :enabled?) false) :input/osc-stop {:request-id id})))
+
 (defn- handle-osc-start-server
   [{:keys [state]}]
-  (let [[state id] (request state :osc :server)]
-    {:state state
-     :input/osc-start {:request-id id :port (get-in state (status/osc-path :port)) :save? true}}))
+  (osc-start {:state state} true))
 
 (defn- handle-osc-started
   [{:keys [state server-running? port error] :as event}]
@@ -174,10 +183,8 @@
 
 (defn- handle-osc-stop-server
   [{:keys [state]}]
-  (let [[state id] (request state :osc :server)]
-    {:state (with-setting state :osc :enabled? false)
-     :input/osc-stop {:request-id id}
-     :dispatch {:event/type :trigger/retire :source :osc}}))
+  (assoc (osc-stop {:state (assoc-in state [:config :osc :enabled?] false)})
+         :dispatch {:event/type :trigger/retire :source :osc}))
 
 (defn- handle-osc-stopped
   [{:keys [state] :as event}]
@@ -243,16 +250,6 @@
   (let [[state id] (request (:state effects) :midi :connections)]
     (assoc effects :state state :input/midi-connect {:request-id id :device-names (vec (sort devices)) :only? true})))
 
-(defn- sync-osc-start
-  [effects]
-  (let [[state id] (request (:state effects) :osc :server)]
-    (assoc effects :state state :input/osc-start {:request-id id :port (get-in state (status/osc-path :port))})))
-
-(defn- sync-osc-stop
-  [effects]
-  (let [[state id] (request (:state effects) :osc :server)]
-    (assoc effects :state (assoc-in state (status/osc-path :enabled?) false) :input/osc-stop {:request-id id})))
-
 (defn- handle-sync
   [{:keys [state]}]
   (let [midi (saved-midi (get-in state [:config :midi]))
@@ -274,8 +271,8 @@
                  stop? (conj {:event/type :trigger/retire :source :osc}))]
     (cond-> {:state state}
       connect? (sync-midi-inputs devices)
-      start? sync-osc-start
-      stop? sync-osc-stop
+      start? (osc-start false)
+      stop? osc-stop
       (seq retire) (assoc :dispatch-n retire))))
 
 (defn- set-device-enabled
