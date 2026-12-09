@@ -172,7 +172,7 @@
         tree (desc/render (desc/context state)
                           {:fx/type :v-box
                            :children [{:fx/type :combo-box :id "fn-combo" :value :a :items [:a :b]
-                                       :on-value-changed (fn [v] (when v (events/dispatch! refused-edit)))}
+                                       :on-value-changed (fn [v] (when (= :b v) (events/dispatch! refused-edit)))}
                                       {:fx/type :check-box :id "fn-check" :selected true
                                        :on-selected-changed (fn [_] (events/dispatch! {:event/type :ui/set-active-tab :tab-id :grid}))}
                                       {:fx/type :text-field :id "fn-field" :text ""
@@ -182,7 +182,7 @@
     (is (= [[:combo-box "fn-combo" :on-value-changed :projectors/set-enabled]
             [:text-field "fn-field" :on-text-changed :projectors/set-enabled]]
            (vec (unwrapped-refused state tree)))
-        "a native control whose function sends a refused event, given the value it shows; a button shows none")))
+        "a native control whose function sends a refused event, given a value it could take; a button shows none")))
 
 (deftest projectors-tab-test
   (check-view!
