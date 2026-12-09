@@ -31,6 +31,7 @@
             [laser-show.events.handlers.zone-groups :as zone-groups]
             [laser-show.events.helpers :as h]
             [laser-show.idn.stream :as stream]
+            [laser-show.animation.chains :as chains]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.fit-guard :as fit-guard]
@@ -413,7 +414,7 @@
 
 (defn- handle-projectors-add-effect
   [{:keys [projector-id effect state]}]
-  (let [effect-with-fields (h/ensure-item-fields effect)]
+  (let [effect-with-fields (chains/ensure-item-fields effect)]
     {:state (cond-> state
               (contains? (:projectors state) projector-id)
               (update-in [:chains :projector-effects projector-id :items] conj effect-with-fields))}))

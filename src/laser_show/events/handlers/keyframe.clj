@@ -69,9 +69,8 @@
 
 (defn- create-default-keyframes
   [params]
-  (let [interp (if (contains? params :target-zone) :step :linear)]
-    [{:position 0.0 :params params :interpolation interp}
-     {:position 1.0 :params params :interpolation interp}]))
+  [{:position 0.0 :params params :interpolation :linear}
+   {:position 1.0 :params params :interpolation :linear}])
 
 (defn- clamp-position
   ^double [^double pos]
@@ -296,12 +295,6 @@
                          (not (h/finite-number? value))))
         [(params/param-value (params/param-spec state config effect-path param-key) value)]))))
 
-(defn- zone-value
-  [event]
-  (let [value (h/first-some (:value event) (:fx/event event))
-        id (if (map? value) (:id value) value)]
-    (when (keyword? id) id)))
-
 (defn- interpolation-mode
   [{:keys [interpolation]}]
   (when (contains? interp/interpolation-fns interpolation)
@@ -487,16 +480,6 @@
                                             (:y event)
                                             (:param-map event))}
                                             
-      :keyframe/set-zone-value
-      (if-let [zone (zone-value event)]
-        (keyframe-edit state
-                       (handle-update-keyframe-param state config effect-path
-                                                     (:keyframe-idx event)
-                                                     (:param-key event)
-                                                     zone)
-                       config effect-path)
-        {})
-
       :keyframe/set-interpolation
       (if-let [mode (interpolation-mode event)]
         (keyframe-edit state

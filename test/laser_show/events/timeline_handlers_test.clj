@@ -214,13 +214,16 @@
 
 (deftest set-snap-from-the-combo-test
   (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap] {:enabled? false :value 0.25})]
-    (testing "the combo's value (:fx/event a number) sets the value, leaving the magnet alone"
+    (testing "the combo's item (:fx/event [label beats]) sets the value, leaving the magnet alone"
       (is (= {:enabled? false :value 0.5}
-             (get-in (run s0 {:event/type :timeline/set-snap :fx/event 0.5}) [:state :ui :timeline-prefs :snap]))))
+             (get-in (run s0 {:event/type :timeline/set-snap :fx/event ["1/8" 0.5]}) [:state :ui :timeline-prefs :snap]))))
     (testing "the value it has already: nothing changes"
-      (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :fx/event 0.25}))))
+      (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :fx/event ["1/16" 0.25]}))))
       (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :value 0.25}))))
-      (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :fx/event false})))))))
+      (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :fx/event false})))))
+    (testing "what isn't an item, such as the nil a combo sends while its items change: nothing changes"
+      (doseq [e [nil 0.5 ["1/8"] ["1/8" "0.5"] ["1/8" ##NaN]]]
+        (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :fx/event e}))) (pr-str e))))))
 
 (deftest set-effect-enabled-to-its-value-changes-nothing-test
   (let [s0 (show-state {:editor-type :timeline
@@ -241,6 +244,25 @@
     (testing "it only ever sets the switch, whatever op the event carries"
       (let [res (run s0 (assoc-in (op false) [:op :op] :remove-effect))]
         (is (= [false] (map :enabled? (get-in (show-of (:state res)) [:items 0 :effects]))))))))
+
+(deftest set-tc-fps-from-the-combo-test
+  (let [s0 (show-state (empty-show))
+        s25 (show-state (assoc (empty-show) :timeline/tc-fps 25))
+        fps (fn [e] {:event/type :timeline/set-tc-fps :fx/event e})]
+    (testing "another frame rate: one edit"
+      (let [res (run s0 (fps 25))]
+        (is (= 25 (:timeline/tc-fps (show-of (:state res)))))
+        (is (= "Set Timecode" (:history/description res)))))
+    (testing "the rate the show has, the default included: no edit, no undo step"
+      (doseq [[s e] [[s0 30] [s0 30.0] [s25 25] [s25 25.0]]]
+        (let [res (run s (fps e))]
+          (is (identical? s (:state res)) (pr-str e))
+          (is (nil? (:history/description res))))))
+    (testing "what isn't a frame rate, such as the nil a combo sends while its items change: no edit"
+      (doseq [e [nil 48 "25" ##NaN]]
+        (let [res (run s25 (fps e))]
+          (is (identical? s25 (:state res)) (pr-str e))
+          (is (nil? (:history/description res))))))))
 
 (deftest loop-op-on-missing-loop-stays-disabled-test
   (let [s0 (show-state {:editor-type :timeline :items []})
@@ -708,6 +730,12 @@
     (is (= 160.0 (height-after 50)))
     (is (= 600.0 (height-after 9999)))
     (is (= 300.0 (height-after nil))))
+  (testing "the height it has already, or one that clamps to it: state unchanged"
+    (let [s600 (assoc-in base-state [:ui :timeline-prefs :detail-height] 600.0)]
+      (doseq [[s h] [[base-state 300.0] [base-state 300] [s600 9999.0]]]
+        (is (identical? s (:state (timeline-handlers/handle {:event/type :timeline/set-detail-height
+                                                              :height h :state s})))
+            (pr-str h)))))
   (testing "the other prefs are untouched"
     (let [s (:state (timeline-handlers/handle {:event/type :timeline/set-detail-height
                                                :height 420.5 :state base-state}))]
