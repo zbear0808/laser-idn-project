@@ -144,7 +144,11 @@
                     (first p2-frames) (first p2-contexts))])
          (for [{:keys [id]} presets/all-presets
                params [{} {:red 1.5 :green -0.2 :blue 0.3} {:red 0.0 :green 0.0 :blue 0.0} {:num-points 7}]]
-           [[[:preset id] params] (p2-frame-digest (presets/generate-frame-with-params id params {:time-ms 0.0 :effective-beats 0.0}))]))))
+           [[[:preset id] params] (p2-frame-digest (presets/generate-frame-with-params id params {:time-ms 0.0 :effective-beats 0.0}))])
+         (for [[params beats] [[{:text "HI"} 0.0] [{:text "café"} 0.0] [{:fit? false :text "HELLO WORLD"} 0.0]
+                               [{:motion :scroll} 2.0] [{:motion :scroll :window 1.0 :text "HELLO"} 5.0]]]
+           [[[:preset :text] [params beats]]
+            (p2-frame-digest (presets/generate-frame-with-params :text params {:time-ms 0.0 :effective-beats beats}))]))))
 
 (defn- p2-group-hashes
   []
