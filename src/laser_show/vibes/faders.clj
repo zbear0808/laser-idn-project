@@ -14,8 +14,8 @@
    Morphs (in a vibe's FX set), each neutral until its fader first moves;
    where they go, the first empty effect cell, as a tap reaction's
    (vibes.reactions); and whether a vibe wires a fader, for the meters."
-  (:require [laser-show.common.util :as u]
-            [laser-show.events.helpers :as h]
+  (:require [laser-show.animation.chains :as chains]
+            [laser-show.common.util :as u]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]))
 
@@ -69,7 +69,7 @@
    fader 1, full until the fader first moves."
   []
   {:name "Master" :active? true
-   :items [(h/ensure-item-fields {:effect-id :intensity :enabled? true
+   :items [(chains/ensure-item-fields {:effect-id :intensity :enabled? true
                                   :params {:amount (fader :slider-1 0.0 1.0 1.0)}})]})
 
 (def morph-templates
@@ -94,7 +94,7 @@
   (when-let [{:keys [name effects]} (by-kind kind)]
     {:name (if vibe-name (str vibe-name " · " name) name)
      :active? false
-     :items (mapv #(h/ensure-item-fields (assoc % :enabled? true)) effects)}))
+     :items (mapv #(chains/ensure-item-fields (assoc % :enabled? true)) effects)}))
 
 (defn- follows?
   [slot v]

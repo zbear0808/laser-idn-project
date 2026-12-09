@@ -1,9 +1,10 @@
 (ns laser-show.ui-test.now-playing-test
   "The Shows tab's now-playing bar (plans/2026-11-25-timeline-shows@f4086ea1 07 §4.8,
-   §8): its times follow the show clock, the seek bar seeks once on
-   release, timecode disables the transport, and HELD while Stop holds the
-   output. app/start-test! runs no show clock: these tests tick it by hand,
-   at most 1 s apart (cue timing takes a longer gap for a stall)."
+   §8): its times follow the show clock, and the seek bar seeks once on
+   release. What the bar shows for a state (the TC chip, HELD) is
+   laser-show.views.components.now-playing-test's. app/start-test! runs no
+   show clock: these tests tick it by hand, at most 1 s apart (cue timing
+   takes a longer gap for a stall)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.services.show-clock :as show-clock]
@@ -19,7 +20,6 @@
 (use-fixtures :each fixtures/with-app)
 
 (def ^:private u #uuid "00000000-0000-0000-0000-0000000005d1")
-(def ^:private v #uuid "00000000-0000-0000-0000-0000000005d2")
 
 (def ^:private a-show
   {:name "One More Time" :editor-type :timeline :show/info {:artist "Daft Punk"}
@@ -111,31 +111,3 @@
           (release!)
           (events/flush!)
           (is (= seek (:seek (intent u))) "the same seek as before"))))))
-
-(deftest timecode-show-disables-transport-test
-  (let [robot (ui/robot)]
-    (open-shows! robot {u a-show v (assoc a-show :name "Strobe" :timeline/chase :mtc)})
-    (ui/assert-visible! "#now-playing-toggle")
-    (is (not (ui/visible? "#now-playing-tc-chip")))
-    (events/write-state! update :playback assoc
-                         :active-cues {(shows/play-key v) {:chasing? true :timeline? true}}
-                         :playing? true)
-    (ui/assert-text! "#now-playing-title" "Strobe")
-    (ui/assert-visible! "#now-playing-tc-chip")
-    (is (not (ui/visible? "#now-playing-toggle")) "the TC chip stands in for ⏯")
-    (doseq [id ["#now-playing-seek" "#now-playing-prev" "#now-playing-next" "#now-playing-stop"]]
-      (is (not (ui/enabled? id)) (str id " is disabled")))
-    (ui/assert-enabled! "#now-playing-edit")))
-
-(deftest held-chip-while-stopped-test
-  (let [robot (ui/robot)]
-    (open-shows! robot {u a-show})
-    (play-u! robot)
-    (is (not (ui/visible? "#now-playing-held")))
-    (events/dispatch! {:event/type :transport/stop})
-    (ui/wait-for! #(false? (get-in (state/get-raw-state) [:playback :playing?])))
-    (ui/assert-visible! "#now-playing-held")
-    (is (some? (intent u)) "Stop holds the show")
-    (events/dispatch! {:event/type :transport/play})
-    (ui/wait-for! #(not (ui/visible? "#now-playing-held")))
-    (is (not (ui/visible? "#now-playing-held")))))

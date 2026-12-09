@@ -17,11 +17,11 @@
    tab and its lint (listens-to, reactions; laser-show.vibes.library's lint
    reads them, so this namespace reads the vibes without it)."
   (:require [clojure.string :as str]
+            [laser-show.animation.chains :as chains]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.modulators]
             [laser-show.common.util :as u]
-            [laser-show.events.helpers :as h]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -141,7 +141,7 @@
 (defn reaction-cell
   "An effect cell for the reaction kind, off, named after the vibe
    (\"Groove · Punch size\", just the reaction's name without one); its
-   effects have no :id yet (h/ensure-item-fields). A zone reaction's pattern
+   effects have no :id yet (chains/ensure-item-fields). A zone reaction's pattern
    takes zones as its places (lane), its template's without. nil for no
    such kind."
   ([kind vibe-name] (reaction-cell kind vibe-name nil))
@@ -183,7 +183,7 @@
                 (reaction-cell kind (:name vibe) (lane state groups kind)))]
      (if (and made cell)
        (-> state
-           (assoc-in [:chains :effect-chains cell] (update made :items #(mapv h/ensure-item-fields %)))
+           (assoc-in [:chains :effect-chains cell] (update made :items #(mapv chains/ensure-item-fields %)))
            (update-in [:config :vibes :library vibe-id]
                       #(if (= :flash-fx (:into (template kind)))
                          (update-in % [:flash :fx] (fnil conj []) cell)

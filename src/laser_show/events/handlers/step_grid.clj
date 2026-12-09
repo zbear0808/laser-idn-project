@@ -46,6 +46,7 @@
    :modulator/* events: they send the target too, and the pipeline finds
    the pattern for them (wrap-step-grid-control-target)."
   (:require [laser-show.animation.chain-paths :as chain-paths]
+            [laser-show.animation.chains :as chains]
             [laser-show.events.helpers :as h]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.routing.rig :as rig]
@@ -175,7 +176,7 @@
                (not (show-lock/locked? state))
                (some? (get-in state (shows/cue-path entity-key)))
                (empty? (get-in state items-path)))
-      (let [fx (h/ensure-item-fields (zone-patterns/preset-instance :steps :cue))]
+      (let [fx (chains/ensure-item-fields (zone-patterns/preset-instance :steps :cue))]
         {:state (assoc-in state items-path [fx])
          :target {:domain domain :entity-key entity-key :effect-instance-id (:id fx)}}))))
 

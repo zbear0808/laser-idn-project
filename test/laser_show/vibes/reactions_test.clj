@@ -454,6 +454,24 @@
       (is (nil? (hint {} :punch-size)))
       (is (nil? (hint {} :nope))))))
 
+(deftest each-template-says-what-it-is-test
+  (testing "the tap menus' words and the cells' names: a copy change edits this table"
+    (is (= [[:punch-size :hit "Punch: size" "Punch size"]
+            [:pump :hit "Pump: brightness (35 % between hits)" "Pump"]
+            [:step-colour :hit "Step: colour" "Step colour"]
+            [:step-spin :hit "Step: spin" "Step spin"]
+            [:zone-hop :hit "Zone hop: next zone (one zone at a time)" "Zone hop"]
+            [:flip :accent "Flip" "Flip"]
+            [:scatter :accent "Scatter: position" "Scatter"]
+            [:zone-swap :accent "Zone swap" "Zone swap"]
+            [:zone-shift :accent "Zone shift: next zone" "Zone shift"]
+            [:swell :flash "Swell while held" "Swell"]
+            [:strobe :flash "Strobe while held" "Strobe"]
+            [:zone-chase :flash "Zone chase while held" "Zone chase"]
+            [:fade-in :vibe "Fade in" "Fade in"]
+            [:energy-size :any "Energy: size" "Energy size"]]
+           (mapv (juxt :kind :role :menu :name) reactions/templates)))))
+
 (deftest a-text-cue-reacts-under-its-text-test
   (let [s (-> (vibe-starter/state)
               (assoc-in [:chains :cue-chains [1 0] :items 0] {:type :preset :id :words :preset-id :text :params {:text "DROP"}
