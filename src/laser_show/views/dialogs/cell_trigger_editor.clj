@@ -1,8 +1,9 @@
 (ns laser-show.views.dialogs.cell-trigger-editor
-  "Dedicated dialog for configuring MIDI, OSC, and Keyboard triggers for a grid cell.
-   
-   Separates trigger configuration from cue and effect content pickers, since triggers
-   apply to the cell as a whole."
+  "The Controls dialog of a grid cell (Configure Controls… on its menu):
+   the keys, MIDI notes and OSC addresses learned to play it.
+
+   Kept apart from the cue and effect content pickers, since a learned
+   control acts on the cell as a whole."
   (:require [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.subs :as subs]
@@ -79,5 +80,5 @@
         mode-title (if (= cell-mode :effects) "Effect Cell" "Cue Cell")]
     {:fx/type common/dialog-stage
      :dialog-id :trigger-editor
-     :title (str "Triggers — " mode-title " " (u/cell-label col row))
+     :title (str "Controls — " mode-title " " (u/cell-label col row))
      :content {:fx/type cell-trigger-editor-sized}}))

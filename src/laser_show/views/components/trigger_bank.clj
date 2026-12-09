@@ -1,8 +1,7 @@
 (ns laser-show.views.components.trigger-bank
-  "Trigger Configuration Bank
-   
-   Provides UI for assigning MIDI, OSC, or Keyboard inputs to trigger
-   the current cue or effect cell."
+  "Learned controls: the Controls dialog's list of a cue or effect cell's
+   MIDI, OSC and keyboard controls, and the Learn, Cancel Learning and
+   Clear menu items every learn menu shares."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.common.util :as u]
@@ -25,13 +24,13 @@
       :description "A press turns the effect on or off."}
      {:id :momentary
       :name "While held (momentary)"
-      :description "The effect is on while the input is held down."}]
+      :description "The effect is on while the control is held down."}]
     [{:id :follow
       :name "Follow the cue's mode (toggle or retrigger)"
       :description "A press does what the cue's trigger mode says."}
      {:id :momentary
       :name "While held (momentary)"
-      :description "The cue plays while the input is held down."}]))
+      :description "The cue plays while the control is held down."}]))
 
 (defn binding-label
   "A trigger-map key as the user knows the control: \"MIDI Ch 1 Note 36\",
@@ -131,7 +130,8 @@
     :else (str store-key)))
 
 (defn trigger-bank
-  "Configuration UI for resolving generalized triggers.
+  "The Controls dialog's list of the controls learned for a cell, its
+   Behavior picker and its Learn Control… button.
    
    Props:
    - :col, :row - Cell coordinates
@@ -144,8 +144,8 @@
      first binding's, else the editor's choice
    - :document-id - The open show's, sent with Learn and the choice"
   [{:keys [col row cell-mode trigger-map learn behavior document-id]}]
-  (let [target-type (if (= cell-mode :effects) :trigger-effect :trigger-cue)
-        target-label (if (= cell-mode :effects) "effect" "cue")
+  (let [effects? (= cell-mode :effects)
+        target-type (if effects? :trigger-effect :trigger-cue)
         current-target {:type target-type :target [col row]}
         learning? (some? learn)
         cell-triggers (into []
@@ -162,11 +162,13 @@
      :children
      [{:fx/type :label
        :id "trigger-configuration-title"
-       :text "Trigger Configuration"
+       :text "Learned Controls"
        :style-class "header-section"}
 
       {:fx/type :label
-       :text (str "Map inputs to trigger this " target-label " cell")
+       :text (if effects?
+               "Controls learned here switch this effect cell on and off"
+               "Controls learned here play this cue cell")
        :style-class "label-secondary"}
 
       (if (seq cell-triggers)
@@ -178,12 +180,12 @@
           (mapv binding-row cell-triggers)
           [{:fx/type :button
             :id "trigger-clear-all"
-            :text "Clear All Triggers"
+            :text "Clear All Controls"
             :style-class "button-secondary"
             :on-action {:event/type :input/clear-cell-triggers
                         :target-action current-target}}])}
         {:fx/type :label
-         :text "No triggers assigned yet"
+         :text "No controls learned yet"
          :style-class "dialog-placeholder-text"})
 
       {:fx/type :h-box
@@ -213,7 +215,7 @@
          :spacing 5
          :children
          [{:fx/type :label
-           :text "Waiting for input..."
+           :text (if effects? "Press the control for this effect" "Press the control for this cue")
            :style-class "label-primary"}
           {:fx/type :button
            :id "trigger-cancel-learn-button"
@@ -222,7 +224,7 @@
            :on-action (merge {:event/type :input/cancel-learn} learn)}]}
         {:fx/type :button
          :id "trigger-learn-button"
-         :text "Learn Next Input"
+         :text "Learn Control…"
          :style-class "button-primary"
          :on-action {:event/type :input/start-learn
                      :owner :trigger-editor
