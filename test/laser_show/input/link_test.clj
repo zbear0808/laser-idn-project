@@ -499,6 +499,13 @@
             "nothing but queries asked of Carabiner: nothing that changes the session")
         (is (zero? (calls carabiner :beat-at-time)) "nor beat-carabiner's beat-at-time")))))
 
+(deftest the-latency-compensation-runs-the-beats-ahead-test
+  (with-link-beats {:ahead 0.0 :link {:latency-ms 100}}
+    (fn [{:keys [sent]}]
+      (is (eventually? #(seq (corrections sent))))
+      (is (< (Math/abs (- 0.2 (:offset (first (corrections sent))))) 0.01)
+          "output 100 ms late, at 120 BPM: check-beat! asks phase-query's instant, so the beats run 0.2 of a beat ahead of Link's"))))
+
 (deftest no-beat-check-while-the-app-doesnt-align-test
   (testing "Link disabled: aligning-needs-all-three-test has the other gates"
     (with-link-beats {:ahead 0.3 :link {:link-enabled? false}}

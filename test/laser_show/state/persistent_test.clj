@@ -229,7 +229,7 @@
         (is (identical? (:rig on-another-rig) (:rig loaded)))
         (is (false? (get-in loaded [:project :dirty?])))))
     (testing "File > New keeps the rig"
-      (is (identical? (:rig saved) (:rig (persistent/new-project-state saved)))))))
+      (is (identical? (:rig saved) (:rig (persistent/default-show-state saved)))))))
 
 (defn- pre-z2-show-files
   []
@@ -443,14 +443,14 @@
                     :selected #{} :editing nil :manual nil}]
       (is (= {:query "" :scope :all :sort {:column :title :dir :asc} :selected #{} :editing nil :manual nil}
              (get-in (domains/build-initial-state) [:ui :shows])) "the defaults")
-      (doseq [[label s] [["New" (persistent/new-project-state busy)]
+      (doseq [[label s] [["New" (persistent/default-show-state busy)]
                          ["Open" (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip")]]]
         (testing label
           (is (= expected (get-in s [:ui :shows])))
           (is (= {} (get-in s [:ui :timeline-editor])))))
       (testing "nothing set yet: the defaults"
         (is (= (get-in (domains/build-initial-state) [:ui :shows])
-               (get-in (persistent/new-project-state (update busy :ui dissoc :shows)) [:ui :shows])))))))
+               (get-in (persistent/default-show-state (update busy :ui dissoc :shows)) [:ui :shows])))))))
 
 (defn- with-starter-vibes []
   (-> (domains/build-initial-state)
@@ -477,7 +477,7 @@
     (is (false? (get-in loaded [:project :dirty?])))))
 
 (deftest new-project-has-starter-vibes-test
-  (let [fresh (persistent/new-project-state (-> (domains/build-initial-state)
+  (let [fresh (persistent/default-show-state (-> (domains/build-initial-state)
                                                 (assoc-in [:config :vibes :library :mine] {:id :mine})))]
     (is (= (starter/create-starter-vibes) (get-in fresh [:config :vibes])))
     (is (false? (get-in fresh [:project :dirty?])))))
@@ -488,7 +488,7 @@
                  (assoc-in [:vibe-runtime :blackout?] true)
                  (assoc-in [:vibe-runtime :held :hit] {:at 1000 :src :input}))
         initial (:vibe-runtime (domains/build-initial-state))]
-    (is (= initial (:vibe-runtime (persistent/new-project-state busy))) "File > New")
+    (is (= initial (:vibe-runtime (persistent/default-show-state busy))) "File > New")
     (is (= initial (:vibe-runtime (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip")))
         "File > Open")))
 
@@ -515,7 +515,7 @@
                                                                      test-project-file)))))))
 
 (deftest new-project-has-the-master-test
-  (let [fresh (persistent/new-project-state (-> (domains/build-initial-state)
+  (let [fresh (persistent/default-show-state (-> (domains/build-initial-state)
                                                 (assoc-in [:chains :effect-chains [4 1]] {:items [{:effect-id :scale}]})))]
     (is (= [[0 3]] (keys (get-in fresh [:chains :effect-chains]))) "File > New: the old cells go, the Master comes")
     (is (= ["Master" true] ((juxt :name :active?) (get-in fresh [:chains :effect-chains [0 3]]))))
@@ -539,7 +539,7 @@
   (testing "invariant 7: a file from before the faders has no :macro-map, and gets no Master"
     (let [files (-> (persistent/project-files (domains/build-initial-state))
                     (assoc-in ["project-metadata.edn" :config :input] {:trigger-map {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}}}))
-          loaded (persistent/apply-loaded-project (persistent/new-project-state (domains/build-initial-state)) files "old.zip")]
+          loaded (persistent/apply-loaded-project (persistent/default-show-state (domains/build-initial-state)) files "old.zip")]
       (is (= {} (get-in loaded [:config :input :macro-map])) "[:config]'s maps merge over their defaults: the default's empty map")
       (is (= 1 (count (get-in loaded [:config :input :trigger-map]))))
       (is (= {} (get-in loaded [:chains :effect-chains])) "its effects grid as it was: empty")
@@ -551,7 +551,7 @@
                    (assoc-in [:ui :vibes] {:selected :vibe-2 :slot :fx}))
           initial (get-in (domains/build-initial-state) [:ui :vibes])]
       (is (= {:selected nil :slot :hit} initial))
-      (is (= initial (get-in (persistent/new-project-state busy) [:ui :vibes])) "File > New")
+      (is (= initial (get-in (persistent/default-show-state busy) [:ui :vibes])) "File > New")
       (is (= initial (get-in (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip") [:ui :vibes]))
           "File > Open"))))
 
@@ -566,7 +566,7 @@
                                                  :settings {:midi {:status :timeout}}}))
           initial (get-in (domains/build-initial-state) [:ui :input-learn])]
       (is (= {:active nil :settings {}} initial))
-      (is (= initial (get-in (persistent/new-project-state busy) [:ui :input-learn])) "File > New")
+      (is (= initial (get-in (persistent/default-show-state busy) [:ui :input-learn])) "File > New")
       (is (= initial (get-in (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip") [:ui :input-learn]))
           "File > Open")
       (is (not (re-find #"input-learn|learn-id" (pr-str (persistent/project-files busy)))) "and none of it is saved"))))
@@ -575,7 +575,7 @@
   (let [testing-pattern (-> (laser-show.state.domains/build-initial-state)
                             (assoc-in [:projector-ui :calibrating-projector-id] :p)
                             (assoc-in [:projector-ui :identify :p] 12345))]
-    (doseq [[label after] [["New" (persistent/new-project-state testing-pattern)]
+    (doseq [[label after] [["New" (persistent/default-show-state testing-pattern)]
                            ["Open" (persistent/apply-loaded-project testing-pattern
                                                                     {"content.edn" {:chains {:cue-chains {} :effect-chains {}}}}
                                                                     "/tmp/show.zip")]]]
@@ -649,7 +649,7 @@
 
 (deftest new-project-keeps-the-rig-test
   (let [here (assoc-in (on-a-rig) [:chains :cue-chains [3 3]] {:items [{:type :preset :preset-id :star}]})
-        fresh (persistent/new-project-state here)]
+        fresh (persistent/default-show-state here)]
     (doseq [path rig-paths]
       (is (identical? (get-in here path) (get-in fresh path)) (str path ": the same, so no engine restarts (invariant 2)")))
     (is (nil? (get-in fresh [:chains :cue-chains [3 3]])) "the show is new")
@@ -659,23 +659,23 @@
 
 (deftest new-project-brings-the-rigs-groups-test
   (let [here (on-a-rig)
-        fresh (persistent/new-project-state here)]
+        fresh (persistent/default-show-state here)]
     (is (= {:id :group-beams :name "Beams" :color "#123456"} (get-in fresh [:zone-groups :group-beams]))
         "Laser L is in Beams: the group comes into the new show")
     (is (= #{:graphics :crowd :group-beams} (set (keys (:zone-groups fresh)))) "beside the default groups")
     (testing "a group no laser is in stays behind"
-      (is (not (contains? (:zone-groups (persistent/new-project-state (assoc-in here [:zone-groups :group-old] {:id :group-old :name "Old"})))
+      (is (not (contains? (:zone-groups (persistent/default-show-state (assoc-in here [:zone-groups :group-old] {:id :group-old :name "Old"})))
                           :group-old))))
     (testing "one the open show doesn't define comes from the rig's copy"
       (let [elsewhere (-> here
                           (update :zone-groups dissoc :group-beams)
                           (assoc-in [:rig-file :group-copy :group-beams] {:id :group-beams :name "Beams (copy)" :color "#123456"}))]
-        (is (= "Beams (copy)" (get-in (persistent/new-project-state elsewhere) [:zone-groups :group-beams :name])))))
+        (is (= "Beams (copy)" (get-in (persistent/default-show-state elsewhere) [:zone-groups :group-beams :name])))))
     (testing "a rig group named like a default wins over it"
       (let [renamed (-> here
                         (assoc-in [:projectors :projector-10-0-0-57-1 :zone-groups] [:graphics])
                         (assoc-in [:zone-groups :graphics :name] "Gfx"))]
-        (is (= "Gfx" (get-in (persistent/new-project-state renamed) [:zone-groups :graphics :name])))))))
+        (is (= "Gfx" (get-in (persistent/default-show-state renamed) [:zone-groups :graphics :name])))))))
 
 (deftest save-still-writes-the-rig-copy-test
   (let [here (on-a-rig)
@@ -772,7 +772,7 @@
       (is (= :map/left-right (get-in (persistent/apply-loaded-project show (update files "project-metadata.edn" dissoc :zone-map) "o.zip")
                                      [:zone-map :active]))))
     (testing "New Project: Left / Right"
-      (is (= :map/left-right (get-in (persistent/new-project-state show) [:zone-map :active]))))
+      (is (= :map/left-right (get-in (persistent/default-show-state show) [:zone-map :active]))))
     (testing "loading it is no unsaved change, and no undo step"
       (let [loaded (persistent/apply-loaded-project (domains/build-initial-state) files "s.zip")]
         (is (false? (get-in loaded [:project :dirty?])))
@@ -793,7 +793,7 @@
                  (assoc-in [:zone-map :pending] {:id 1 :map :map/unison :at-beat 8.0 :bar? false}))]
     (is (nil? (get-in (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip") [:zone-map :pending]))
         "Open: the pending beat belongs to the old show")
-    (is (nil? (get-in (persistent/new-project-state busy) [:zone-map :pending])) "New")))
+    (is (nil? (get-in (persistent/default-show-state busy) [:zone-map :pending])) "New")))
 
 (deftest cue-patterns-survive-save-and-load-test
   (let [pattern {:id #uuid "00000000-0000-0000-0000-0000000000a1" :effect-id :zone-pattern :enabled? true
@@ -886,7 +886,7 @@
                  (assoc-in [:zone-map :cycle-paused?] true)
                  (assoc-in [:playback :pulses :zone-step] {:id 7}))]
     (doseq [[label s] [["Open" (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip")]
-                       ["New" (persistent/new-project-state busy)]]]
+                       ["New" (persistent/default-show-state busy)]]]
       (testing label
         (is (= {:style nil :pending nil} (:pattern-pads s)) "As set again")
         (is (false? (get-in s [:zone-map :cycle-paused?])))
@@ -1122,6 +1122,6 @@
   (let [rigged (-> (domains/build-initial-state)
                    (assoc-in [:projectors :p1] {:name "Left" :zone-groups [:mine]})
                    (assoc-in [:zone-groups :mine] {:id :mine :name "Mine"}))
-        fresh (persistent/new-project-state rigged)]
+        fresh (persistent/default-show-state rigged)]
     (is (= (:projectors rigged) (:projectors fresh)) "the rig stays")
     (is (= {:id :mine :name "Mine"} (get-in fresh [:zone-groups :mine])) "its lasers' groups come into the new show")))
