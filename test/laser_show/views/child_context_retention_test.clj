@@ -349,4 +349,3 @@
                           (fn [{:keys [root]}]
                             {:selection (some-> ^Label (.lookup ^Node root ".chain-selection-count") .getText)
                              :paste-disabled? (.isDisable ^Button (.lookup ^Node root "#chain-paste-items"))})))))))
-
