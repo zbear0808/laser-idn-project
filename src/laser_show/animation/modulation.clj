@@ -120,23 +120,6 @@
        (reg/per-point? (:type config))
        (reg/active-modulator? config)))
 
-(defn any-param-requires-per-point?
-  "Check if any parameter in a params map requires per-point context.
-   Recursively checks all values, including nested maps and collections."
-  [params]
-  (cond
-    (modulator-config? params)
-    (config-requires-per-point? params)
-
-    (map? params)
-    (some any-param-requires-per-point? (vals params))
-
-    (coll? params)
-    (some any-param-requires-per-point? params)
-
-    :else
-    false))
-
 (defn keyframe-modulator-requires-per-point?
   "Returns true if an effect's keyframe-modulator has a spatial driver
    that requires per-point evaluation.

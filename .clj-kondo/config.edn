@@ -101,7 +101,10 @@
     laser-show.views.harness harness
     laser-show.views.tabs.projectors projectors-tab
     laser-show.views.tabs.zones zones-tab}}
-  :clojure-lsp/unused-public-var {:exclude-when-defined-by #{laser-show.state.core/defstate}}
+  ;; The IDN spec's constants stay, used or not (consolidation 12 § 10b).
+  :clojure-lsp/unused-public-var {:exclude-when-defined-by #{laser-show.state.core/defstate}
+                                  :exclude-regex #{"laser-show\\.idn\\.[a-z-]+/[A-Z][A-Z0-9_]*"}
+                                  :exclude #{laser-show.idn.hello/service-type-name}}
   ;; Only the event pipeline writes app state (docs/CLJFX_STATE_MANAGEMENT.md),
   ;; and nothing waits on the FX thread. Exemptions are in :config-in-ns below.
   :discouraged-var
@@ -156,8 +159,7 @@
              {:pattern "^laser-show\\.events\\.handlers\\.(?!input-mapper$)" :name handlers}]
 
  :config-in-ns
- {;; discover-devices' unread timeout-ms and -main's args: tech-debt/07 § 1 Discovery fixes them,
-  ;; then this goes.
+ {;; discover-devices' unread timeout-ms: tech-debt/07 § 1 Discovery fixes it, then this goes.
   laser-show.idn.hello {:linters {:unused-binding {:level :off}}}
   test-code {:linters {:discouraged-var {:level :off}
                        :discouraged-java-method

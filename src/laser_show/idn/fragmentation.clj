@@ -14,8 +14,8 @@
    Fragments are cut at sample boundaries, which §6 allows (it allows any
    octet). Stream §6.2 prefers transport fragmentation (IP's) to this, so the
    driver fragments only when its config says :fragmentation-enabled?
-   (streaming-engine/create-engine's option); a projector's config never does
-   (output.driver/projector-config)."
+   (an option of test-support.engines/create-engine, which tests use); a
+   projector's config never does (output.driver/projector-config)."
   (:require [laser-show.idn.stream :as stream]
             [laser-show.idn.output-config :as output-config])
   (:import [java.nio ByteBuffer]))
@@ -33,10 +33,6 @@
    always moves on. Stream §6.2's 2-sample minimum is a frame's, not a
    fragment's."
   2)
-
-(def ^:const MAX_FRAGMENTS_PER_FRAME
-  "Maximum fragments per frame (practical limit)"
-  256)
 
 (defn calculate-max-points-per-fragment
   "Most samples one fragment holds, its datagram (with the IDN-Hello header)
@@ -86,28 +82,6 @@
         max-first (calculate-max-points-per-fragment out-config
                                                      :target-mtu target-mtu)]
     (> point-count max-first)))
-
-(defn fragment-count
-  "Calculate number of fragments needed for a frame.
-   
-   Parameters:
-   - point-count: Number of points in frame
-   - output-config: OutputConfig for bit depth settings
-   - opts: Optional map with :target-mtu
-   
-   Returns: Integer fragment count (1 if no fragmentation needed)"
-  [point-count out-config & {:keys [target-mtu]
-                             :or {target-mtu DEFAULT_TARGET_MTU}}]
-  (let [max-first (calculate-max-points-per-fragment out-config
-                                                     :target-mtu target-mtu)
-        max-sequel (calculate-max-points-per-fragment out-config
-                                                      :target-mtu target-mtu
-                                                      :sequel? true)]
-    (if (<= point-count max-first)
-      1
-      (let [remaining (- point-count max-first)
-            sequel-count (int (Math/ceil (/ remaining (double max-sequel))))]
-        (min MAX_FRAGMENTS_PER_FRAME (inc sequel-count))))))
 
 (defn split-frame-into-fragments
   "Split a frame into fragments that fit within MTU.
@@ -304,28 +278,3 @@
                    (write-sequel-fragment-packet! buf frag channel-id timestamp-us idx false
                                                   {:output-config output-config})))
                fragments))))))
-
-(defn fragmentation-stats
-  "Get fragmentation statistics for a frame.
-   
-   Parameters:
-   - frame: Vector of points
-   - output-config: OutputConfig for bit depth settings
-   - opts: Optional map with :target-mtu
-   
-   Returns map with:
-   - :point-count - Total points in frame
-   - :needs-fragmentation? - Whether fragmentation is needed
-   - :fragment-count - Number of fragments
-   - :points-per-fragment - Vector of point counts per fragment"
-  [frame out-config & {:keys [target-mtu]
-                       :or {target-mtu DEFAULT_TARGET_MTU}}]
-  (let [point-count (count frame)
-        needs-frag? (needs-fragmentation? frame out-config :target-mtu target-mtu)
-        frags (if needs-frag?
-                (split-frame-into-fragments frame out-config :target-mtu target-mtu)
-                [frame])]
-    {:point-count point-count
-     :needs-fragmentation? needs-frag?
-     :fragment-count (count frags)
-     :points-per-fragment (mapv count frags)}))

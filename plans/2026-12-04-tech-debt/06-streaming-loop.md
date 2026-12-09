@@ -5,6 +5,8 @@
 
 ## Start here
 
+**Tests it frees (2026-12-08, `plans/2026-12-08-test-pyramid-review/04-impure-runtime-src.md@af27a45b` F4, `02-threads-timing.md` F12, `verify-b.md`):** after P1, four of the five `streaming-engine-test` pacing windows become virtual-time tables of `next-action`, keeping the longest-gap test as the one wall-clock check (≤ ~5.6 s of the unit suite). The engine's timings are no longer `^:const` (test-pyramid/out), so tests rebind them.
+
 **Tier 2**, by the planning guide's path rule 4: every phase touches the engine lifecycle (open, send, close, stop). P1 also moves the sanitize call, which is on AGENTS.md's safety list (decision 2).
 
 Nothing is built. Next is the owner's answers below ("all ★" is a complete answer), then P0 on `tech-debt/06-p0`. Read § 1, then § 7.
@@ -56,7 +58,7 @@ Corrections to the lead: the catches at `:674` and `:712` are in `close-session!
 
 **It is pinned on the wall clock only.** `streaming_engine_test.clj` sleeps through its pacing rules (`:298`, `:310`, `:351`, `:400`, `:413`, `:425`, `:486`, `:543`; the tightest, `:328`, is `^:timing`) and checks call sequences (`:609`, `:669`, `:697`, `:753`, `:766`, `:820`, `:832`, `:865`). `engine_wire_test.clj` checks the wire (`:199`, `:229`, `:291`), and the walk checks C-2, C-3, C-4, C-7 and C-8 under faults (`output_runtime_walk_test.clj:33-57`). The last two pacing fixes were found by 1.5–1.7 s tests: `7e21e7f2` (a frame at least every 200 ms) and `ddb74cc4` (the deadline after the clock stops). Untested: §1.6 E, a `:ready?` that throws a plain error (04 § 2.3), and an `:on-error` that throws. *Read.*
 
-**B2:** `create-driver-engine` (`:143-193`) is 51 lines, and `create-engine` (`:195-244`) is 50, not 73. `create-engine` builds IDN's config from `idn-driver`'s defaults and calls `create-driver-engine`, so no setup is duplicated. Nothing in `src/` calls it; 18 sites in four test files do. `update-stats` (`:460-507`, 48 lines) is pure and pinned (`streaming_engine_test.clj:121`, `:140`, `:168`). No change. *Read.*
+**B2:** `create-driver-engine` (`:143-193`) is 51 lines, and `create-engine` (`:195-244`) is 50, not 73. `create-engine` builds IDN's config from `idn-driver`'s defaults and calls `create-driver-engine`, so no setup is duplicated. Nothing in `src/` calls it; 18 sites in four test files do. `update-stats` (`:460-507`, 48 lines) is pure and pinned (`streaming_engine_test.clj:121`, `:140`, `:168`). *Read.* **Done** (consolidation wave 3, D-2 ★): `create-engine` and `stop!` moved to `test/laser_show/test_support/engines.clj`, and their test call sites renamed.
 
 **B3:** `record-outcome!` (`:314-331`) wraps a `swap!` of a total function in an empty `(catch Throwable _)` (`:330`). The catch in `describe` (`:343`) isn't empty: when a driver's `:describe` throws, it logs the driver's id instead (add-on code runs there, C-7). *Read.*
 
@@ -65,7 +67,7 @@ Corrections to the lead: the catches at `:674` and `:712` are in `close-session!
 **`backend/multi_engine.clj`** (346 lines). The safety-listed fns are untouched by every phase: `guard-safety` (`:139-155`), `projector-frame` (`:187-212`) and `engine-inputs`' clamp (`:80-81`).
 - **B7:** `routing-log-counter` (`:56`, a plain `def`) is bumped by every `show-frame` (`:230`), before the logging check (`:231-232`). That is a CAS on one atom from every projector's thread, every frame, with logging off. *Read.*
 - **04 #17:** while any output error is failing (`:93`), `report-skips!` copies the whole error map once per frame per projector (`output-errors/snapshot`, `:94`, `backend/output_errors.clj:105-108`). Some keys stay failing until a restart (`output_errors.clj:19-23`). While the tick is older than `STALE_MS`, the provider throws `stalled`'s ex-info on every frame (`:128-132`, `:279-282`), only to reach its own catch (`:288-291`). *Read.*
-- **`create-engines`** (`:331-346`) has no caller in `src/`; only `multi_engine_test.clj:124` and `:244` call it. It is the namespace's one read of app state (`:336`), against its docstring (`:23-28`), and the only reason the namespace requires `state.core` and `state.extractors` (`:38-39`). *Read.*
+- **`create-engines`** (`:331-346`) has no caller in `src/`; only `multi_engine_test.clj:124` and `:244` call it. It is the namespace's one read of app state (`:336`), against its docstring (`:23-28`), and the only reason the namespace requires `state.core` and `state.extractors` (`:38-39`). *Read.* **Done** (consolidation wave 3, D-2 ★): deleted with those requires.
 
 **`backend/output_runtime.clj`** (467 lines):
 - **B9:** the four `catch Throwable` are at `:165`, `:180`, `:219` and `:359`. Each must keep catching Errors:
@@ -136,7 +138,7 @@ kondo on the three files: 0 errors, 0 warnings. *Ran.*
   - `show-frame` bumps `routing-log-counter` only while `(dev-config/idn-stream-logging?)` (`:228-237`). `show-frame` is `projector-frame`'s callee; the edit leaves `guard-safety`'s call and its arguments as they are.
   - `report-skips!` asks NEW `output-errors/failing-key?` about each item instead of copying `snapshot` (`:93-96`).
   - For a stale tick, the provider reports the string "Show clock stalled" and returns nil without building an ex-info (`:278-282`); `stalled` (`:128-132`) goes. A stale clock still goes dark (`:442`).
-  - `create-engines` (`:331-346`) goes, and with it the requires of `state.core` and `state.extractors` (`:38-39`).
+  - ~~`create-engines` (`:331-346`) goes, and with it the requires of `state.core` and `state.extractors` (`:38-39`).~~ Done in consolidation wave 3 (D-2 ★), with `create-engine` and `stop!` moved to `test_support/engines.clj`.
 - `laser-show.backend.output-errors` (no sibling owns it): NEW `failing-key? [key]`.
 - `laser-show.backend.streaming-engine`: `record-outcome!`'s transition becomes the NEW private pure fn `observe [slot owner outcome]`, and the empty catch (`:330`) goes.
 
@@ -293,7 +295,7 @@ The streaming thread only moves virtual time, so each scenario's log is fixed. T
 - NEW `laser-show.backend.multi-engine-test/stale-tick-builds-no-exception-test`, counting `ex-info` as `:466` does. It fails today, with one ex-info per call.
 - NEW `…/routing-log-counts-only-while-logging-test`. It fails today.
 - NEW `…/skipped-calibration-copies-no-error-map-test`: `output-errors/snapshot`, redefined to count, is never called on the frame path. It fails today.
-- `…/create-engines-skips-invalid-hosts-test` (`:97`) and `…/multiple-engines-get-unique-channel-ids-test` (`:220`) now build their engines through `create-engine-for-projector`, keeping their assertions.
+- Done (consolidation wave 3): `…/engines-skip-invalid-hosts-test` (was `create-engines-skips-invalid-hosts-test`) and `…/multiple-engines-get-unique-channel-ids-test` build their engines through `output-runtime/wanted` and `create-engine-for-projector`, keeping their assertions.
 - NEW `laser-show.backend.output-errors-test/failing-key-test`, and NEW `laser-show.backend.streaming-engine-test/observe-examples-test`: every slot shape against every outcome; the transition is total.
 - NEW `laser-show.backend.output-lifecycle-test/status-thread-survives-an-error-test`, B9's pin: `output-runtime/status` throws an AssertionError once, and the next status is still published. Green before and after.
 - `laser-show.ui-test.preview-test` (`preview-shows-a-stalled-clock-test`, `:137`), headless; the walk at 200 seeds.
@@ -305,7 +307,7 @@ The streaming thread only moves virtual time, so each scenario's log is fixed. T
 - **A backoff that grows** for `:open`: not here. The docs promise "every second" (§1.2), so it is driver-facing: a tier-2 plan of its own, likely with item 2.1's occupied DAC.
 - **`with-redefs` of `timing/` instead of `:clock`:** rejected. It is global, and three tests already fake `timing/nanotime` for the thumbnail, so the engine's pacing would follow their frozen clocks.
 - **The old loop kept in a test, compared old against new** (as frame-copying phase 3 does): rejected. The loop is about 250 lines over private fns; a recorded log is smaller and outlives the refactor.
-- **B2:** `create-engine` stays: a constructor for the IDN tests with nothing duplicated. `update-stats` and `max-gap-ns` stay in `streaming-engine`: they are pure already, and tests call them by var. `create-engines` goes (P3) because it reads app state.
+- **B2:** `create-engine` moved to `test_support/engines.clj` with `stop!` (consolidation wave 3, D-2 ★): a constructor for the IDN tests, which `src/` never calls. `update-stats` and `max-gap-ns` stay in `streaming-engine`: they are pure already, and tests call them by var. `create-engines` goes (P3) because it reads app state.
 - **B9:** no catch narrows (§ 1).
 - **04 QW4 step 3** (doubles in `sanitize-frame`): `idn/frame_rules.clj`, safety list and active on frame-copying/p4-encode. Not here.
 - **B11 (decision 4):** Future. The trigger would be a walk failure traced to a status read across atoms, or item 2.1's `:reply` needing one snapshot.

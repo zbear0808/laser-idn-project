@@ -37,9 +37,7 @@
             [laser-show.backend.streaming-engine :as se]
             [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
-            [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.state.extractors :as ex]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -244,20 +242,3 @@
                                  :id projector-id
                                  :scan-rate (scan-rate/of-projector output-driver (:scan-rate projector))
                                  :frame-signal show-time/frame-signal)))))
-
-(defn create-engines
-  "Create streaming engines for all enabled projectors.
-   
-   Returns: Map of projector-id -> engine (skips projectors with invalid hosts)"
-  []
-  (let [projectors (ex/projectors-items (state/get-raw-state))]
-    (into {}
-      (keep (fn [[proj-id proj]]
-              (when (:enabled? proj true)
-                (if-let [engine (create-engine-for-projector proj-id proj)]
-                  [proj-id engine]
-                  (do
-                    (log/warn (format "Skipping projector %s - invalid or missing host: %s"
-                                    proj-id (pr-str (:host proj))))
-                    nil))))
-            projectors))))

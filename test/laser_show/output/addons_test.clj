@@ -17,6 +17,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.test-support.engines :as test-engines]
             [laser-show.output.addons :as addons]
             [laser-show.output.driver :as driver]
             [laser-show.output.jar-builder :as jar]
@@ -394,7 +395,7 @@
         (is (wait-for! #(<= 3 (count @frames)) 2000) "frames arrive")
         (is (= {:config {:label "sample"}} @(:session engine)) "opened by the add-on's :open")
         (finally
-          (se/stop! engine)))
+          (test-engines/stop! engine)))
       (is (every? #(= frame %) @frames))
       (is (= #{"output-streaming-addon-test"} (set (map :thread @calls))) "on the engine's streaming thread")
       (is (= #{(::driver/loader d)} (set (map :loader @calls))) "with the add-on's loader as its context classloader")

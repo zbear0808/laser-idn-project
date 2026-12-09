@@ -4,8 +4,9 @@
    Displays available presets organized by category tabs (Geometric, Wave,
    Beam, ILDA). Each preset can be added with a single click. The ILDA tab
    imports an .ild file (:ilda/import, then the bank's own add event with
-   the file as the clip's :params) and has a button for each file the show
-   already plays (subs/show-ilda-files).
+   the file as the clip's :params), adds one of the test patterns the app
+   ships (:ilda/import-built-in, ilda/test-patterns) and has a button for
+   each file in use (subs/ilda-files-in-use).
    
    Uses the data-driven tabbed-bank component for the UI structure."
   (:require [cljfx.api :as fx]
@@ -38,14 +39,22 @@
            :params (ilda/clip-params file)})
         files))
 
-(defn- ilda-import-button
+(defn- ilda-header-buttons
   [event-template import-disabled?]
-  {:fx/type :button
-   :id "ilda-import"
-   :text "Import ILDA file…"
-   :style-class "bank-item-btn"
-   :disable import-disabled?
-   :on-action {:event/type :ilda/import :then event-template}})
+  (into [{:fx/type :button
+          :id "ilda-import"
+          :text "Import ILDA file…"
+          :style-class "bank-item-btn"
+          :disable import-disabled?
+          :on-action {:event/type :ilda/import :then event-template}}]
+        (map (fn [{:keys [id resource label]}]
+               {:fx/type :button
+                :id id
+                :text label
+                :style-class "bank-item-btn"
+                :disable import-disabled?
+                :on-action {:event/type :ilda/import-built-in :resource resource :then event-template}}))
+        ilda/test-patterns))
 
 (defn preset-bank
   "Tabbed preset bank showing available presets by category.
@@ -71,7 +80,7 @@
    :on-tab-change on-tab-change
    :items-by-category (cond-> presets-by-category
                         (= :ilda active-tab) (assoc :ilda (ilda-file-items (fx/sub-ctx context subs/ilda-files-in-use))))
-   :headers {:ilda (ilda-import-button item-event-template import-disabled?)}
+   :headers {:ilda (ilda-header-buttons item-event-template import-disabled?)}
    :item-event-template item-event-template
    :empty-text "No presets in this category"
    :hgap 6

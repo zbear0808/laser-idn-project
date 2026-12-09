@@ -150,3 +150,14 @@
         (is (ui/wait-for! #(= (inc before) (undo-depth))))
         (is (ui/wait-for! #(some #{"“DROP”"} (map (fn [l] (.getText ^Labeled l)) (ui/query-all "#grid-cell-0-0 .grid-cell-label"))))
             "the grid cell says it")))))
+
+(deftest ilda-test-pattern-test
+  (events/write-state! #(assoc-in % [:chains :cue-chains [0 0]] {:items []}))
+  (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+  (ui/wait-for! #(some? (node "#ilda-tab")))
+  (ui/click! (ui/robot) "#ilda-tab")
+  (ui/click! (ui/robot) "#ilda-test-30k")
+  (is (ui/wait-for! #(= ["TEST_30K.ILD"] (mapv (comp :name :file :params) (items))))
+      "the shipped test pattern is a clip of the cue, with no chooser")
+  (ui/assert-text! "#ilda-file-label" "TEST_30K.ILD · 1 frame")
+  (is (ui/wait-for! #(some? (ilda-bank-button "TEST_30K.ILD"))) "and a file in use, like an imported one"))

@@ -117,3 +117,22 @@
     (testing "a show deleted meanwhile: nothing"
       (let [s (update-in s0 [:chains :shows] dissoc show-id)]
         (is (= (:chains s) (:chains (:state (ilda-pipeline s result)))))))))
+
+(deftest test-patterns-import-as-files-test
+  (testing "read-resource reads a shipped test pattern as read-file reads a file"
+    (let [{:keys [file]} (ilda-files/read-resource "ilda/TEST_30K.ILD")]
+      (is (= {:name "TEST_30K.ILD" :frames 1} (select-keys file [:name :frames])))
+      (is (= "TEST_30K.ILD" (:name (store/entry (:sha file)))))
+      (is (= (:sha file) (store/sha-256 (ilda-support/fixture-bytes "TEST_30K.ILD"))))))
+  (testing "only a resource of test-patterns is read"
+    (is (= "ilda/GHOST.ild isn't a test pattern this app ships." (:error (ilda-files/read-resource "ilda/GHOST.ild"))))
+    (is (= "logback.xml isn't a test pattern this app ships." (:error (ilda-files/read-resource "logback.xml")))))
+  (testing ":ilda/import-built-in reads it, and the import adds it where asked"
+    (is (= {:resource "ilda/TEST_12K.ILD" :on-result {:event/type :ilda/imported :then ilda-then}}
+           (:ilda/read (ilda-handle {:event/type :ilda/import-built-in :resource "ilda/TEST_12K.ILD" :then ilda-then}))))
+    (is (not (contains? (ilda-handle {:event/type :ilda/import-built-in :resource "logback.xml" :then ilda-then}) :ilda/read)))
+    (let [p (promise)]
+      (@#'events/effect-ilda-read {:resource "ilda/TEST_12K.ILD" :on-result {:event/type :ilda/imported :then ilda-then}} #(deliver p %))
+      (let [result (deref p 10000 ::timed-out)
+            s (:state (ilda-pipeline (domains/build-initial-state) result))]
+        (is (= ["TEST_12K.ILD"] (mapv #(get-in % [:params :file :name]) (get-in s [:chains :cue-chains [1 2] :items]))))))))

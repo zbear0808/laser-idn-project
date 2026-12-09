@@ -2,7 +2,8 @@
   "The ILDA reader on published files no code here wrote
    (test-resources/ilda-files/SOURCES.md), checked against what their own
    bytes say. Never edit a file to make a test pass."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.types :as t])
   (:import [java.nio ByteBuffer]))
@@ -54,3 +55,12 @@
   (let [e (try (ilda/index (oracle-bytes "EARTH.ILD")) nil
                (catch clojure.lang.ExceptionInfo e (ex-data e)))]
     (is (= {:reason :not-ilda :frame 0} (select-keys e [:reason :frame])))))
+
+(deftest shipped-test-patterns-are-the-oracles-test
+  (doseq [{:keys [resource] file-name :name} ilda/test-patterns]
+    (testing resource
+      (let [url (io/resource resource)]
+        (is (some? url) "on the classpath, so in the app")
+        (is (java.util.Arrays/equals (oracle-bytes file-name)
+                                     ^bytes (with-open [in (io/input-stream url)] (.readAllBytes in)))
+            "byte for byte ILDA's file")))))

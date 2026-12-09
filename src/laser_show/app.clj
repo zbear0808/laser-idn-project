@@ -18,10 +18,9 @@
             [taoensso.timbre :as timbre]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
-            [laser-show.state.rig-file :as rig-file]
+            [laser-show.state.rig-load :as rig-load]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.menu :as menu]
@@ -141,24 +140,18 @@
 (defn- load-rig
   [state path]
   (let [locked? (rig-store/lock! path)
-        {:keys [status doc notice]} (rig-store/read! path {:read-only? (not locked?)})
-        read-only? (or (not locked?) (= :newer status))
+        found (rig-store/read! path {:read-only? (not locked?)})
         modified (let [f (java.io.File. ^String path)] (when (.exists f) (.lastModified f)))
-        rigged (-> (cond-> state doc (rig-file/apply-rig-document doc))
-                   (update :rig-file merge {:path path
-                                            :status (if locked? status :locked)
-                                            :read-only? read-only?
-                                            :written-at (when doc modified)}))
-        join-groups #(update % :zone-groups merge (get-in rigged [:rig-file :group-copy]))]
-    (log/info "Rig file" path (name (get-in rigged [:rig-file :status])) (when read-only? "(read only)"))
-    {:state (-> rigged join-groups (history/backfill-baseline join-groups))
-     :notice notice
-     :recovered? (and (= :recovered status) (not read-only?))}))
+        loaded (rig-load/loaded-rig state {:path path :locked? locked? :found found :modified modified})
+        {:keys [status read-only?]} (get-in loaded [:state :rig-file])]
+    (log/info "Rig file" path (name status) (when read-only? "(read only)"))
+    loaded))
 
 (defn startup-show
   "The show start opens on state (the default show on this machine's rig):
    the first show in recent.edn at recent-path, opened as File > Open opens
    it (menu/prepare-open: this rig stays, its rig report as Open gives it),
+   and the window at the size it saved (persistent/with-saved-window-size),
    else state as it is. [:recent :path] is set either way, so what is
    opened or saved next is remembered. {:state :reopened? :notice}: the
    notice, when the show recent.edn names couldn't be opened, says so; the
@@ -171,7 +164,7 @@
       (let [there? (.exists (io/file file-path))
             opened (when-let [contents (when there? (persistent/open-project file-path))]
                      (try
-                       (menu/prepare-open state contents file-path)
+                       (menu/prepare-open (persistent/with-saved-window-size state contents) contents file-path)
                        (catch Exception e
                          (log/error "Can't reopen" file-path "-" (ex-message e))
                          nil)))
@@ -200,7 +193,8 @@
    startup-show), else the default show,
    loads the add-on jars (~/LaserShowProjects/addons) before the output
    runtime opens, creates renderer, and mounts the UI.
-   Auto-scans for IDN devices on startup, matched against the loaded rig.
+   Auto-scans for IDN devices on startup, matched against the loaded rig,
+   and applies the show's MIDI and OSC setup (:input/sync).
    Returns the app instance. Test mode ends first (test-mode?)."
   []
   (reset! *test-mode false)
@@ -244,6 +238,8 @@
   (events/dispatch! {:event/type :timing/carabiner-auto-connect})
 
   (events/dispatch! {:event/type :djlink/sync})
+
+  (events/dispatch! {:event/type :input/sync})
 
   (log/info "Starting automatic device discovery...")
   (events/dispatch! {:event/type :projectors/scan-network})

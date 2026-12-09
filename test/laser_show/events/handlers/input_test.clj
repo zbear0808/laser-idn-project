@@ -14,7 +14,8 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.test-support.starter :as starter]))
+            [laser-show.test-support.starter :as starter]
+            [laser-show.timeline.shows :as shows]))
 
 (defn- initial-state []
   (domains/build-initial-state))
@@ -54,7 +55,7 @@
         set-port (:state (handle (initial-state) {:event/type :input/osc-set-port :port 9100}))
         start (handle set-port {:event/type :input/osc-start-server :port 9001})]
     (testing "Start asks the worker for the port set when it is handled, not one the button was drawn with"
-      (is (= {:request-id (get-in start [:state :backend :input :osc :requests :server]) :port 9100}
+      (is (= {:request-id (get-in start [:state :backend :input :osc :requests :server]) :port 9100 :save? true}
              (:input/osc-start start)))
       (is (uuid? (get-in start [:input/osc-start :request-id])))
       (is (= {:server-running? false :enabled? false} (select-keys (osc-of (:state start)) [:server-running? :enabled?]))
@@ -136,8 +137,8 @@
             d (pipe (:state c) {:event/type :input/midi-disconnect-device :device-name "Pad"})
             connected (answer c :input/midi-connect :input/midi-connected :connected-devices #{"Pad"})
             disconnected (answer d :input/midi-disconnect :input/midi-disconnected :connected-devices #{})]
-        (is (= {:request-id (:request-id connected) :device-name "Pad"} (:input/midi-connect c)))
-        (is (= {:request-id (:request-id disconnected) :device-name "Pad"} (:input/midi-disconnect d)))
+        (is (= {:request-id (:request-id connected) :device-name "Pad" :save? true} (:input/midi-connect c)))
+        (is (= {:request-id (:request-id disconnected) :device-name "Pad" :save? true} (:input/midi-disconnect d)))
         (testing "in order"
           (is (= {} (pipe (:state d) connected)) "superseded: no commit, no notice")
           (is (= #{} (get-in (:state (pipe (:state d) disconnected)) [:backend :input :midi :connected-devices]))))
@@ -157,7 +158,7 @@
   (let [handle (fn [state event] (input-handlers/handle (assoc event :state state)))
         auto (handle (initial-state) {:event/type :input/midi-auto-connect})
         connected (handle (:state auto) (answer auto :input/midi-connect :input/midi-connected :connected-devices #{"Pad"}))]
-    (is (= {:request-id (get-in auto [:input/midi-connect :request-id]) :auto? true} (:input/midi-connect auto)))
+    (is (= {:request-id (get-in auto [:input/midi-connect :request-id]) :auto? true :save? true} (:input/midi-connect auto)))
     (is (= #{"Pad"} (get-in connected [:state :backend :input :midi :connected-devices])))
     (is (nil? (get-in connected [:state :ui :notice])))
     (testing "the input couldn't be connected: the worker's sentence as a notice"
@@ -169,6 +170,14 @@
     (testing "Disconnect All asks for all of them"
       (is (true? (get-in (handle (:state connected) {:event/type :input/midi-disconnect-all})
                          [:input/midi-disconnect :all?]))))))
+
+(deftest midi-channel-filter-takes-channels-or-all-test
+  (let [handle #(input-handlers/handle {:event/type :input/midi-set-channel-filter :channels % :state (initial-state)})
+        filter-of #(get-in (:state (handle %)) [:backend :input :midi :channel-filter])]
+    (is (= #{1 2} (filter-of [1 2])))
+    (is (nil? (filter-of nil)) "all channels")
+    (is (= {} (handle #{})) "no channel would pass, so all MIDI but timecode would go silent: refused")
+    (is (= {} (handle [])))))
 
 (defn- shown
   ([] (shown (initial-state)))
@@ -227,10 +236,6 @@
 (defn- sent
   [p]
   (deref p 2000 nil))
-
-(defn- nothing-sent?
-  [p]
-  (nil? (deref p 150 nil)))
 
 (defn- note [n] {:type :note-on :source :midi :channel 0 :note n :velocity 1.0})
 (defn- note-key [n] {:source :midi :channel 0 :note n})
@@ -390,6 +395,22 @@
     (finally
       (stop-learning!))))
 
+(deftest learning-over-a-show-or-stop-names-it-in-the-undo-label-test
+  (try
+    (let [hit {:type :vibe :role :hit}
+          id #uuid "00000000-0000-4000-8000-00000000f003"
+          learn (fn [bound]
+                  (let [s (-> (shown)
+                              (assoc-in (shows/show-path id) {:name "Headliner" :editor-type :timeline})
+                              (assoc-in [:config :input :trigger-map] {(note-key 36) bound})
+                              (history/mark-clean)
+                              (learning hit))]
+                    (history/undo-label (:history (captured s (note 36))))))]
+      (is (= "Learn Trigger (replaces show Headliner)" (learn {:type :toggle-show :target (shows/play-key id)})))
+      (is (= "Learn Trigger (replaces Stop)" (learn {:type :stop-all}))))
+    (finally
+      (stop-learning!))))
+
 (defn- learn-all
   [state]
   {:event/type :vibe/learn-all :document-id (h/document-id state)})
@@ -533,10 +554,10 @@
       (testing "the doc's example: CC 7 at 0.50, then 0.52: nothing; CC 1 at 0.10, then 0.31: caught"
         (move! 0 7 0.50 0.52 0.47 0.55)
         (move! 0 1 0.10)
-        (is (nothing-sent? p) "invariant 9: a noisy CC that wiggles by less than 0.08 is never captured; a first value is no movement")
         (move! 0 1 0.31)
-        (is (= [:midi 0 1] (:store-key (taken p))))
-        (is (= 0.31 (:value (taken p))))
+        (is (= [:midi 0 1] (:store-key (taken p)))
+            "invariant 9: the first input taken is CC 1's move, not CC 7's wiggle (less than 0.08)")
+        (is (= 0.31 (:value (taken p))) "nor CC 1's first value: no movement")
         (is (= (select-keys (active s) [:learn-id :document-id]) (select-keys (sent p) [:learn-id :document-id]))
             "sent with the attempt's identity")
         (is (= (:learn-id (active s)) (router/learn-listener-id))
@@ -548,9 +569,10 @@
         (step! 64)
         (step! 74)
         (step! 54)
-        (is (nothing-sent? p))
         (step! 75)
-        (is (= [:midi 0 9] (:store-key (taken p))))))
+        (is (= [:midi 0 9] (:store-key (taken p))))
+        (is (= (:value (midi/midi-msg->event (input-fixtures/control-change 0 9 75))) (:value (taken p)))
+            "at 75, not before")))
     (testing "an OSC fader on an address of its own, and a gamepad trigger"
       (let [[_ p] (start-fader-learn (shown) slider-2)]
         (run! router/dispatch! (osc/osc-msg->events (input-fixtures/osc-msg "/fader/1" (float 0.2)) {}))
@@ -606,7 +628,8 @@
       (router/dispatch! (input-events/trigger :osc "/hit" :pressed))
       (router/dispatch! (input-events/trigger :gamepad [0 :a] :pressed))
       (router/dispatch! (input-events/note-on :midi 0 37 0.2))
-      (is (nothing-sent? p) "invariant 8: notes and buttons never bind a fader")
+      (move! 0 1 0.1 0.5)
+      (is (= :control-change (:type (taken p))) "invariant 8: notes and buttons never bind a fader; the CC after them does")
       (testing "and a note handed to a fader's learn binds nothing, and ends it, saying so"
         (let [s' (captured s (note 36))]
           (is (empty? (macro-map s')))
@@ -624,9 +647,8 @@
     (let [s0 (shown)
           [s p] (armed s0 (start-learn s0 hit-role))]
       (move! 0 1 0.1 0.9 0.0 1.0)
-      (is (nothing-sent? p) "probe v6, now pinned: a CC never captures a role's learn")
       (router/dispatch! (input-events/note-on :midi 0 36 1.0))
-      (is (= :note-on (:type (taken p))) "a note does")
+      (is (= :note-on (:type (taken p))) "probe v6, now pinned: a CC never captures a role's learn; the note after it does")
       (testing "and a CC handed to a role's learn binds nothing, even caught as a fader's learn catches one"
         (let [f0 (shown)
               [fs fp] (armed f0 (start-learn f0 hit-role :capture :continuous))]
@@ -701,9 +723,8 @@
           s0 (shown)
           [_ p] (armed s0 (start-learn s0 odd-even))]
       (move! 0 1 0.1 0.9 0.0 1.0)
-      (is (nothing-sent? p) "moving a control is how a fader learns: a pad never takes it")
       (router/dispatch! (input-events/note-on :midi 0 36 1.0))
-      (is (= :note-on (:type (taken p))) "a note does"))
+      (is (= :note-on (:type (taken p))) "moving a control is how a fader learns: a pad never takes it; the note after it does"))
     (finally
       (stop-learning!))))
 
