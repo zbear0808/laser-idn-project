@@ -85,7 +85,8 @@
          :effect-path [idx]
          :effect effect
          :effect-def effect-def
-         :dialog-data dialog-data}
+         :dialog-data dialog-data
+         :size :compact}
         {:fx/type :label
          :style-class "tl-field-label"
          :wrap-text true
