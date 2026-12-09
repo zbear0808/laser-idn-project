@@ -75,11 +75,6 @@
    :resync-rate {:default cue-timing/default-resync-rate
                  :doc "Beats to reach ~63% of target phase correction (shared across all cues)"}})
 
-(defstate triggers
-  "Trigger definitions, matched by input (laser-show.triggers.bindings)."
-  {:definitions {:default {}
-                 :doc "Map of trigger ID to trigger definition"}})
-
 (defstate trigger-runtime
   "Transient runtime state for active internal triggers."
   {:active-triggers {:default {}
