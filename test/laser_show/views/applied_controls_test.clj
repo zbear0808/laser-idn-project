@@ -105,12 +105,12 @@
   {:fx/type root/main-layout})
 
 (defn- pattern-window
-  [pattern]
-  (-> (desc/starter-state)
-      (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc pattern :id pattern-id)])
-      (desc/run {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}
-                {:event/type :chain/set-ui-mode :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0]
-                 :effect-instance-id pattern-id :mode :numeric})))
+  [pattern mode]
+  (cond-> (-> (desc/starter-state)
+              (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc pattern :id pattern-id)])
+              (desc/run {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}))
+    (= :numeric mode) (desc/run {:event/type :chain/set-ui-mode :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0]
+                                 :effect-instance-id pattern-id :mode :numeric})))
 
 (def ^:private alternate
   (zone-patterns/preset-instance :alternate :cue))
@@ -213,8 +213,15 @@
 (deftest pattern-window-test
   (let [dialog {:fx/type zone-pattern-dialog/zone-pattern-editor-dialog}]
     (check-view!
+     {:view "the pattern window, Visual: Follows the pattern pads, Moves"
+      :state (pattern-window alternate :visual)
+      :desc dialog
+      :rows (row-maps [["zone-pattern-follow-pads" nil true false :chain/update-param]
+                      ["zone-pattern-source-picture" nil false true :chain/update-param]
+                      ["choice-style" nil :alternate :chase :chain/update-param]])})
+    (check-view!
      {:view "the pattern window, Numeric"
-      :state (pattern-window alternate)
+      :state (pattern-window alternate :numeric)
       :desc dialog
       :rows (row-maps [["param-follow-pads-check" nil true false :chain/update-param]
                       ["param-rate-slider" nil 1.0 3.0 :chain/update-param]
@@ -223,7 +230,7 @@
                       ["modulate-rate" nil false true :modulator/toggle]])})
     (check-view!
      {:view "a modulator's fields and its type"
-      :state (pattern-window (assoc-in alternate [:params :offset] wave))
+      :state (pattern-window (assoc-in alternate [:params :offset] wave) :numeric)
       :desc dialog
       :rows (row-maps [["modulate-offset" nil true false :modulator/toggle]
                       ["modulator-offset-period" nil 2.0 3.0 :modulator/update-param]
@@ -231,7 +238,7 @@
                       ["modulator-type-offset" nil #(= :triangle (:id %)) {:id :sine} :modulator/set-type]])})
     (check-view!
      {:view "the keyframe settings, and the selected keyframe's value"
-      :state (pattern-window keyframed)
+      :state (pattern-window keyframed :numeric)
       :desc dialog
       :rows (row-maps [["keyframe-period" nil 4.0 4.25 :keyframe/update-setting]
                       ["keyframe-restart-on" nil :own :hit :keyframe/update-setting]
