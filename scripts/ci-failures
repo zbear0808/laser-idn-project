@@ -4,7 +4,7 @@ set -u -o pipefail
 
 usage() {
   cat <<'EOF'
-usage: scripts/ci-failures [RUN|latest|SHA] [--watch] [--log-file FILE]
+usage: scripts/ci-failures [RUN|latest|SHA] [--watch] [--no-macos] [--log-file FILE]
   RUN       a run id (digits)
   latest    the newest Build and Test run on master (the default)
   SHA       any commit git can resolve (HEAD, a branch, a short sha): its newest
@@ -12,6 +12,8 @@ usage: scripts/ci-failures [RUN|latest|SHA] [--watch] [--log-file FILE]
   --watch   wait for the run to finish first, for at most CI_FAILURES_WATCH_MIN
             minutes (default 60; a queued run can wait for a runner for hours),
             then summarise it as it is
+  --no-macos  leave the macOS jobs out: wait for the others, summarise them and
+            exit on them, with the macOS jobs' state on one line (the merge gate)
   --log-file FILE   summarise a saved `gh run view --log-failed` instead of fetching one
 
 Prints each failed job and step, and each clojure.test FAIL or ERROR block (its
@@ -23,10 +25,11 @@ EOF
 }
 
 WORKFLOW=build-and-test.yml
-arg=latest watch=0 logfile=
+arg=latest watch=0 logfile= nomac=0
 while [ $# -gt 0 ]; do
   case $1 in
     --watch) watch=1 ;;
+    --no-macos) nomac=1 ;;
     --log-file) [ $# -ge 2 ] || { usage >&2; exit 2; }; logfile=$2; shift ;;
     -h|--help) usage; exit 0 ;;
     -*) echo "ci-failures: unknown option $1" >&2; usage >&2; exit 2 ;;
@@ -56,7 +59,15 @@ esac
 
 WATCH_MIN=${CI_FAILURES_WATCH_MIN:-60}
 case $WATCH_MIN in ''|*[!0-9]*) echo "ci-failures: CI_FAILURES_WATCH_MIN must be whole minutes" >&2; exit 2 ;; esac
-if [ $watch = 1 ]; then
+NOMAC='.macJobs = [.jobs[] | select(.name | test("\\(macOS "))] | .jobs |= map(select(.name | test("\\(macOS ") | not))'
+NOMAC_STATE=' | if (.jobs | length) > 0 and all(.jobs[]; .status == "completed") then .status = "completed" | .conclusion = (if all(.jobs[]; .conclusion == "success" or .conclusion == "skipped") then "success" else "failure" end) else .status = "in_progress" | .conclusion = "" end'
+if [ $watch = 1 ] && [ $nomac = 1 ]; then
+  end=$((SECONDS + WATCH_MIN * 60))
+  until [ "$(gh run view "$run" --json status,jobs -q "$NOMAC$NOMAC_STATE | .status" 2>/dev/null)" = completed ]; do
+    [ $SECONDS -lt $end ] || { echo "ci-failures: stopped waiting after $WATCH_MIN min" >&2; break; }
+    sleep 20
+  done
+elif [ $watch = 1 ]; then
   # gh run watch has no time limit of its own, and macOS has no timeout(1).
   gh run watch "$run" --interval 20 >/dev/null 2>&1 &
   wp=$!
@@ -73,11 +84,17 @@ top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 OUT="$top/test-results/ci/$run"
 mkdir -p "$OUT" || exit 2
 gh run view "$run" --json databaseId,status,conclusion,event,headSha,headBranch,displayTitle,createdAt,updatedAt,jobs,url > "$OUT/run.json" || exit 2
+json="$OUT/run.json"
+if [ $nomac = 1 ]; then
+  json="$OUT/run-no-macos.json"
+  jq "$NOMAC$NOMAC_STATE" "$OUT/run.json" > "$json" || exit 2
+fi
 
 summary() {
-jq -r '"run \(.databaseId) \(.event) \(.headBranch) \(.headSha[0:8]) \(.conclusion // "" | if . == "" then "running" else . end): \(.displayTitle[0:70])\n  \(.url)\n  \(((.updatedAt|fromdate)-(.createdAt|fromdate))/60|floor) min; jobs: \([.jobs[]|if (.conclusion // "") == "" then .status else .conclusion end]|group_by(.)|map("\(length) \(.[0])")|join(", "))"' "$OUT/run.json"
-status=$(jq -r .status "$OUT/run.json"); conclusion=$(jq -r '.conclusion // ""' "$OUT/run.json")
-failed=$(jq -r '.jobs[] | select(.conclusion=="failure" or .conclusion=="timed_out" or .conclusion=="cancelled") | .name' "$OUT/run.json")
+jq -r '"run \(.databaseId) \(.event) \(.headBranch) \(.headSha[0:8]) \(.conclusion // "" | if . == "" then "running" else . end): \(.displayTitle[0:70])\n  \(.url)\n  \(((.updatedAt|fromdate)-(.createdAt|fromdate))/60|floor) min; jobs: \([.jobs[]|if (.conclusion // "") == "" then .status else .conclusion end]|group_by(.)|map("\(length) \(.[0])")|join(", "))"' "$json"
+[ $nomac = 0 ] || jq -r '"  macOS jobs, left out: \([.macJobs[]|if (.conclusion // "") == "" then .status else .conclusion end]|group_by(.)|map("\(length) \(.[0])")|join(", ") | if . == "" then "none" else . end)"' "$json"
+status=$(jq -r .status "$json"); conclusion=$(jq -r '.conclusion // ""' "$json")
+failed=$(jq -r '.jobs[] | select(.conclusion=="failure" or .conclusion=="timed_out" or .conclusion=="cancelled") | .name' "$json")
 if [ "$status" != completed ]; then
   if [ $watch = 1 ]; then hint="Still not done after $WATCH_MIN min of --watch."; else hint="Add --watch to wait for it."; fi
   echo "still running; failed so far: ${failed:-none}. $hint"
@@ -86,11 +103,15 @@ fi
 if [ "$conclusion" = success ]; then echo "green"; return 0; fi
 [ -n "$failed" ] || { echo "no failed job (conclusion: $conclusion)"; return 1; }
 
-if [ -n "$logfile" ]; then cp "$logfile" "$OUT/failed.log"; else gh run view "$run" --log-failed > "$OUT/failed.log" 2>/dev/null; fi
+if [ -n "$logfile" ]; then cp "$logfile" "$OUT/failed.log"
+elif [ $nomac = 1 ]; then
+  jq -r '.jobs[] | select(.conclusion=="failure" or .conclusion=="timed_out" or .conclusion=="cancelled") | .databaseId' "$json" \
+    | while read -r id; do gh run view --job "$id" --log-failed 2>/dev/null; done > "$OUT/failed.log"
+else gh run view "$run" --log-failed > "$OUT/failed.log" 2>/dev/null; fi
 while IFS= read -r job; do
   # The steps come from the JSON: the log's step column often says UNKNOWN STEP.
-  steps=$(jq -r --arg j "$job" '.jobs[] | select(.name==$j) | [.steps[] | select(.conclusion=="failure" or .conclusion=="timed_out" or .conclusion=="cancelled") | .name] | join(", ")' "$OUT/run.json")
-  concl=$(jq -r --arg j "$job" '[.jobs[] | select(.name==$j) | .conclusion][0]' "$OUT/run.json")
+  steps=$(jq -r --arg j "$job" '.jobs[] | select(.name==$j) | [.steps[] | select(.conclusion=="failure" or .conclusion=="timed_out" or .conclusion=="cancelled") | .name] | join(", ")' "$json")
+  concl=$(jq -r --arg j "$job" '[.jobs[] | select(.name==$j) | .conclusion][0]' "$json")
   f="$OUT/$(printf %s "$job" | tr -c 'A-Za-z0-9' _).log"
   # --log-failed prefixes each line with job, step and a timestamp; colours come as ESC or a literal ^[.
   awk -F'\t' -v j="$job" '$1==j' "$OUT/failed.log" | cut -f3- \
