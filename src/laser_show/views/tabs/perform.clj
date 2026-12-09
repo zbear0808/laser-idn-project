@@ -80,25 +80,38 @@
                                             (zero? i) (conj "beat-downbeat"))}))
                      (range 4))}))
 
+(defn rec-texts
+  "The ● REC label's two texts for the recording status (subs/recording-
+   status): :text, ● REC or ● FINISHING and the show's name (blank with no
+   recording), and :count-in-text, shown instead while a recording counts
+   in."
+  [{:keys [state name]}]
+  {:text (case state
+           :stopping (str "● FINISHING · " name)
+           :recording (str "● REC · " name)
+           "")
+   :count-in-text (when (= :recording state) (str "● COUNT-IN · " name))})
+
+(defn rec-text
+  "The ● REC label's text at the show clock's tick snapshot: the count-in
+   text while recording/counting-in? says the session counts in, else the
+   label's text."
+  [snapshot {:keys [session-id count-in-at text count-in-text]}]
+  (if (and count-in-text (recording/counting-in? snapshot session-id count-in-at)) count-in-text text))
+
 (defn- redraw-rec!
-  [^Labeled label snapshot {:keys [session-id count-in-at text count-in-text]}]
-  (let [text (if (and count-in-text (recording/counting-in? snapshot session-id count-in-at)) count-in-text text)]
-    (clock-view/set-text! label text)))
+  [^Labeled label snapshot data]
+  (clock-view/set-text! label (rec-text snapshot data)))
 
 (defn- rec-label
   [{:keys [fx/context]}]
-  (let [{:keys [state name] :as status} (fx/sub-ctx context subs/recording-status)]
+  (let [status (fx/sub-ctx context subs/recording-status)]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-rec!
      :desc {:fx/type :label
             :id "vibe-rec"
             :style-class "vibe-rec"
-            :user-data (assoc (select-keys status [:session-id :count-in-at])
-                              :text (case state
-                                      :stopping (str "● FINISHING · " name)
-                                      :recording (str "● REC · " name)
-                                      "")
-                              :count-in-text (when (= :recording state) (str "● COUNT-IN · " name)))
+            :user-data (merge (select-keys status [:session-id :count-in-at]) (rec-texts status))
             :visible (some? status)
             :managed (some? status)}}))
 
