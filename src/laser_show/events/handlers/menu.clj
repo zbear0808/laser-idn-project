@@ -109,6 +109,18 @@
 (defn- wait-for-recording [state]
   (h/show-notice state "Stop recording first: the take isn't written yet." :warning))
 
+(defn new-project
+  "File > New's effects, once nothing waits and nothing needs asking: state
+   on the default show, whose contents (persistent/default-show's) are
+   passed in; nil contents (it couldn't be read) is an empty show, with a
+   notice saying so. The CDJ link syncs after."
+  [state contents]
+  (let [fresh (persistent/default-show-state state contents)]
+    (assoc (if contents
+             {:state fresh}
+             (h/show-notice fresh persistent/default-show-unreadable-text :error))
+           :dispatch {:event/type :djlink/sync})))
+
 (defn- handle-file-new-project
   [{:keys [state] :as event}]
   (cond
@@ -117,11 +129,7 @@
     :else
     (do
       (log/info "File > New Project")
-      (let [fresh (persistent/new-project-state state)]
-        (assoc (if @persistent/default-show
-                 {:state fresh}
-                 (h/show-notice fresh persistent/default-show-unreadable-text :error))
-               :dispatch {:event/type :djlink/sync})))))
+      (new-project state @persistent/default-show))))
 
 (defn- handle-file-open
   [{:keys [state] :as event}]

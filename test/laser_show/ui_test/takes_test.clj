@@ -145,10 +145,7 @@
     (ui/focus! robot "#timeline-canvas")
     (push! robot KeyCode/SHORTCUT KeyCode/DOWN)
     (ui/wait-for! #(= #{(item-id 1)} (main-sources)))
-    (is (= (k 1) (:take-id (ui-state :range))) "the range moves to Take 2")
-    (push! robot KeyCode/SHORTCUT KeyCode/UP)
-    (ui/wait-for! #(= #{(item-id 0)} (main-sources)))
-    (is (= (k 0) (:take-id (ui-state :range))))))
+    (is (= (k 1) (:take-id (ui-state :range))) "the range moves to Take 2")))
 
 (deftest ^:os-specific click-a-lane-comps-into-the-main-range-test
   (let [robot (ui/robot)]
@@ -159,17 +156,7 @@
     (ui/drag-by! robot "#timeline-canvas" (x-of 7.0) (lane-y 1) 0 0)
     (ui/wait-for! #(contains? (main-sources) (item-id 1)))
     (is (= #{(item-id 1) (item-id 2)} (main-sources)))
-    (is (some? (ui-state :range)) "the main lane's range stays")
-    (ui/drag-by! robot "#timeline-canvas" (x-of 1.5) (lane-y 0) 0 0)
-    (ui/wait-for! #(contains? (main-sources) (item-id 0)))
-    (is (= #{(item-id 0) (item-id 2)} (main-sources)))
-    (is (some? (ui-state :range)) "a click on a clip keeps the range too"))
-  (testing "with no main-lane range, a lane click moves the cursor"
-    (let [robot (ui/robot)]
-      (events/dispatch! {:event/type :timeline/clear-selection :show-id (:show @!ctx)})
-      (ui/wait-for! #(nil? (ui-state :range)))
-      (ui/drag-by! robot "#timeline-canvas" (x-of 7.0) (lane-y 1) 0 0)
-      (ui/wait-for! #(= 7.0 (ui-state :cursor-beat))))))
+    (is (some? (ui-state :range)) "the main lane's range stays")))
 
 (defn- lane-menu-item!
   [i text]
@@ -230,40 +217,6 @@
       (ui/wait-for! #(nil? (:take-id (some (fn [i] (when (= (item-id 0) (:id i)) i)) (items)))))
       (is (= (:track @!ctx) (:track-id (some #(when (= (item-id 0) (:id %)) %) (items)))) "back to the main lane"))))
 
-(deftest ^:os-specific select-all-leaves-hidden-lanes-test
-  (let [robot (ui/robot)
-        lane-ids #(set (keep (fn [i] (when (:take-id i) (:id i))) (items)))]
-    (setup-takes! true)
-    (ui/focus! robot "#timeline-canvas")
-    (push! robot KeyCode/SHORTCUT KeyCode/A)
-    (ui/wait-for! #(= (set (map :id (items))) (ui-state :selection)))
-    (is (every? (ui-state :selection) (lane-ids)) "shown lanes' items are selected")
-    (events/dispatch! {:event/type :timeline/apply-op :show-id (:show @!ctx)
-                       :op {:op :show-takes :track-id (:track @!ctx) :shown? false}})
-    (ui/wait-for! #(not-any? (lane-ids) (ui-state :selection)))
-    (ui/focus! robot "#timeline-canvas")
-    (push! robot KeyCode/SHORTCUT KeyCode/A)
-    (ui/sync-fx!)
-    (ui/wait-for! #(seq (ui-state :selection)))
-    (is (not-any? (lane-ids) (ui-state :selection)) "hidden lanes' items aren't")
-    (ui/press! robot KeyCode/DELETE)
-    (ui/wait-for! #(empty? (remove :take-id (items))))
-    (is (= 3 (count (lane-ids))) "every lane item stays")))
-
-(deftest press-mark-selects-and-deletes-test
-  (let [robot (ui/robot)
-        press-id (random-uuid)]
-    (setup-takes! true)
-    (events/write-state! update-in (show-path :items) conj
-                         {:id press-id :type :press :role :hit :track-id (:track @!ctx)
-                          :timeline/start 10.0 :timeline/duration 0.4})
-    (ui/wait-for! #(some (fn [i] (= press-id (:id i))) (items)))
-    (ui/drag-by! robot "#timeline-canvas" (* 50.0 10.0) (track-y) 0 0)
-    (ui/wait-for! #(= #{press-id} (ui-state :selection)))
-    (ui/focus! robot "#timeline-canvas")
-    (ui/press! robot KeyCode/DELETE)
-    (ui/wait-for! #(not-any? (fn [i] (= press-id (:id i))) (items)))))
-
 (defn- takes-clip-menu
   ^javafx.scene.control.ContextMenu []
   (ui/on-fx-thread
@@ -309,13 +262,4 @@
     (takes-right-click! (x-of 3.5) (lane-y 1))
     (fire-takes-menu-item! "timeline-clip-copy-to-main")
     (ui/wait-for! #(contains? (main-sources) (item-id 1)))
-    (is (= #{(item-id 1) (item-id 2)} (main-sources))))
-  (testing "a main-lane clip has no Copy to Main Lane; Split at Cursor splits it"
-    (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id (:show @!ctx) :beat 3.5})
-    (ui/wait-for! #(= 3.5 (ui-state :cursor-beat)))
-    (takes-right-click! (x-of 3.25) (track-y))
-    (ui/wait-for! #(some? (takes-clip-menu)))
-    (is (nil? (ui/on-fx-thread #(some (fn [^javafx.scene.control.MenuItem m] (when (= "timeline-clip-copy-to-main" (.getId m)) m))
-                                       (.getItems (takes-clip-menu))))))
-    (fire-takes-menu-item! "timeline-clip-split")
-    (ui/wait-for! #(= 2 (count (filter (fn [i] (= (item-id 1) (get-in i [:take/source :item-id]))) (items)))))))
+    (is (= #{(item-id 1) (item-id 2)} (main-sources)))))

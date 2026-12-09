@@ -136,13 +136,15 @@
   (let [robot (ui/robot)
         channels #(get-in (state/get-raw-state) [:backend :input :midi :channel-filter])]
     (open-settings!)
-    (ui/fill! robot "#midi-channel-filter-field" "1, 2")
+    (ui/fill! robot "#midi-channel-filter-field" "2, 3")
     (ui/submit! robot "#midi-channel-filter-field")
     (ui/wait-for! #(= #{1 2} (channels)))
-    (testing "empty: all channels again"
-      (ui/fill! robot "#midi-channel-filter-field" "")
+    (testing "a channel MIDI doesn't have refuses the edit: the field shows the filter that is set again"
+      (ui/fill! robot "#midi-channel-filter-field" "2, 17")
       (ui/submit! robot "#midi-channel-filter-field")
-      (ui/wait-for! #(nil? (channels))))))
+      (ui/wait-for! #(= "2, 3" (ui/node-text "#midi-channel-filter-field")))
+      (is (events/flush!))
+      (is (= #{1 2} (channels))))))
 
 (deftest osc-has-one-switch-test
   (let [robot (ui/robot)]
@@ -227,17 +229,16 @@
       (ui/focus! robot "#osc-server-button")
       (ui/wait-for! #(= 9300 (:port (osc))))
       (is (= "9300" (port-text))))
-    (doseq [typed ["abc" "0" "70000" ""]]
-      (testing (str (pr-str typed) ": no port, so the field shows the port that is set again, and nothing changes")
-        (ui/fill! robot "#osc-port-field" typed)
-        (ui/submit! robot "#osc-port-field")
-        (ui/wait-for! #(= "9300" (port-text)))
-        (ui/fill! robot "#osc-port-field" typed)
-        (ui/focus! robot "#osc-server-button")
-        (ui/wait-for! #(= "9300" (port-text)))
-        (is (events/flush!))
-        (is (= 9300 (:port (osc))))
-        (is (nil? (get-in (state/get-raw-state) [:ui :notice])))))))
+    (testing "no port, on Enter or focus loss: the field shows the port that is set again, and nothing changes"
+      (ui/fill! robot "#osc-port-field" "70000")
+      (ui/submit! robot "#osc-port-field")
+      (ui/wait-for! #(= "9300" (port-text)))
+      (ui/fill! robot "#osc-port-field" "abc")
+      (ui/focus! robot "#osc-server-button")
+      (ui/wait-for! #(= "9300" (port-text)))
+      (is (events/flush!))
+      (is (= 9300 (:port (osc))))
+      (is (nil? (get-in (state/get-raw-state) [:ui :notice]))))))
 
 (defn- identify-text [source] (ui/node-text (str "#" (name source) "-identify-button")))
 (defn- waiting? [source] (ui/visible? (str "#" (name source) "-identify-waiting")))

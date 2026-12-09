@@ -42,23 +42,32 @@
 (defn- canonical [path]
   (.getCanonicalPath (io/file path)))
 
+(def analysis-options
+  "The clj-kondo analysis the graph needs: quoted symbols, no keywords."
+  {:keywords false :symbols true})
+
 (defn analyse
-  "clj-kondo's analysis of the config's paths under root, with quoted
-  symbols, reading and writing no cache."
-  [root config]
+  "clj-kondo's analysis of the config's paths under root, with options
+  (analysis-options, or more for a caller that reads more), reading and
+  writing no cache."
+  [root config options]
   (let [dir (canonical root)]
     (:analysis
      (kondo/run! {:lint (mapv #(str dir "/" %) (keys (:paths config)))
                   :parallel true
                   :cache false
                   :config-dir (str dir "/" (:config-dir config))
-                :config {:output {:analysis true}
-                         :analysis {:keywords false :symbols true}}}))))
+                  :config {:output {:analysis true}
+                           :analysis options}}))))
 
-(defn- var-id [ns-sym var-name]
+(defn var-id
+  "The id of the var var-name in ns-sym."
+  [ns-sym var-name]
   (symbol (str ns-sym) (str var-name)))
 
-(defn- load-id [ns-sym]
+(defn load-id
+  "The id of ns-sym's top-level forms."
+  [ns-sym]
   (symbol (str ns-sym) "<load>"))
 
 (defn- relative [root filename]
@@ -96,13 +105,32 @@
                                   (not (:private n)))]
                    id)))))
 
+(defn holder
+  "A fn of a site (a map with :filename and :row) to the id of analysis a's
+  var whose form holds its line, or nil."
+  [a]
+  (let [defs-by-file (group-by :filename (:var-definitions a))]
+    (fn [u] (some #(when (inside? % u) (var-id (:ns %) (:name %))) (defs-by-file (:filename u))))))
+
+(defn user-of
+  "A fn of one of analysis a's uses to the node that holds it: the var
+  kondo says holds it, else the var whose form holds its line, else its
+  namespace's top-level forms."
+  [a]
+  (let [vars (set (map #(var-id (:ns %) (:name %)) (:var-definitions a)))
+        held-by (holder a)]
+    (fn [u]
+      (let [held (some->> (:from-var u) (var-id (:from u)))]
+        (if (contains? vars held)
+          held
+          (or (held-by u) (load-id (:from u))))))))
+
 (defn graph
   "The graph of analysis a, made of the files under root: :nodes by id,
   :edges sorted by from and to, each with its kinds, origin and sites
   (file and line), and :roots: the config's :roots (:main), the app's
-  (:app, :main among them) and each origin's but src.
-  A use's from node is the var kondo says holds it, else the var whose
-  form holds its line, else its namespace's top-level forms."
+  (:app, :main among them) and each origin's but src. A use's from node
+  is user-of's."
   [root config a]
   (let [rel #(relative root %)
         origin #(origin-of (:paths config) (rel %))
@@ -121,13 +149,7 @@
                              :file (rel (:filename n)) :line (:row n)
                              :origin (origin (:filename n))}]))
         nodes (merge load-nodes var-nodes)
-        defs-by-file (group-by :filename (:var-definitions a))
-        holder (fn [u] (some #(when (inside? % u) (var-id (:ns %) (:name %))) (defs-by-file (:filename u))))
-        from (fn [u]
-               (let [held (some->> (:from-var u) (var-id (:from u)))]
-                 (if (contains? var-nodes held)
-                   held
-                   (or (holder u) (load-id (:from u))))))
+        from (user-of a)
         site (fn [u f t kind] {:from f :to t :kind kind :file (rel (:filename u)) :line (:row u)})
         sites (concat
                (for [u (:var-usages a)
@@ -165,7 +187,7 @@
 (defn build
   "The graph of the repo at root, under config."
   [root config]
-  (graph root config (analyse root config)))
+  (graph root config (analyse root config analysis-options)))
 
 (def all-kinds
   "Every kind of edge."

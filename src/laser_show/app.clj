@@ -18,10 +18,9 @@
             [taoensso.timbre :as timbre]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
-            [laser-show.state.rig-file :as rig-file]
+            [laser-show.state.rig-load :as rig-load]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.menu :as menu]
@@ -141,19 +140,12 @@
 (defn- load-rig
   [state path]
   (let [locked? (rig-store/lock! path)
-        {:keys [status doc notice]} (rig-store/read! path {:read-only? (not locked?)})
-        read-only? (or (not locked?) (= :newer status))
+        found (rig-store/read! path {:read-only? (not locked?)})
         modified (let [f (java.io.File. ^String path)] (when (.exists f) (.lastModified f)))
-        rigged (-> (cond-> state doc (rig-file/apply-rig-document doc))
-                   (update :rig-file merge {:path path
-                                            :status (if locked? status :locked)
-                                            :read-only? read-only?
-                                            :written-at (when doc modified)}))
-        join-groups #(update % :zone-groups merge (get-in rigged [:rig-file :group-copy]))]
-    (log/info "Rig file" path (name (get-in rigged [:rig-file :status])) (when read-only? "(read only)"))
-    {:state (-> rigged join-groups (history/backfill-baseline join-groups))
-     :notice notice
-     :recovered? (and (= :recovered status) (not read-only?))}))
+        loaded (rig-load/loaded-rig state {:path path :locked? locked? :found found :modified modified})
+        {:keys [status read-only?]} (get-in loaded [:state :rig-file])]
+    (log/info "Rig file" path (name status) (when read-only? "(read only)"))
+    loaded))
 
 (defn startup-show
   "The show start opens on state (the default show on this machine's rig):

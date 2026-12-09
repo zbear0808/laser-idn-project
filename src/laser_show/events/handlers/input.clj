@@ -154,7 +154,9 @@
 
 (defn- handle-midi-set-channel-filter
   [{:keys [state channels]}]
-  {:state (with-setting state :midi :channel-filter (some-> channels set))})
+  (if (and (some? channels) (empty? channels))
+    {}
+    {:state (with-setting state :midi :channel-filter (some-> channels set))}))
 
 (defn- osc-start
   [effects save?]
