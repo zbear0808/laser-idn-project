@@ -67,7 +67,7 @@
     :else ""))
 
 (defn- pad-menu
-  [node-id pad {:keys [bar? learning? bindings learn document-id]}]
+  [node-id pad {:keys [bar? bindings learn document-id]}]
   {:fx/type :context-menu
    :items (into (if (= :step pad)
                   []
@@ -80,22 +80,14 @@
                            :id (str node-id "-bar")
                            :text "Switch on the bar"}}
                    {:fx/type :separator-menu-item}])
-                [{:fx/type :menu-item
-                  :id (str node-id "-learn")
-                  :text "Learn control…"
-                  :on-action {:event/type :input/start-learn
-                              :target-action (learn-target pad)
-                              :document-id document-id}}
-                 {:fx/type :menu-item
-                  :id (str node-id "-cancel-learn")
-                  :text "Cancel learning"
-                  :disable (not learning?)
-                  :on-action (merge {:event/type :input/cancel-learn} learn)}
-                 {:fx/type :menu-item
-                  :id (str node-id "-clear")
-                  :text "Clear control"
-                  :disable (empty? bindings)
-                  :on-action {:event/type :pattern-pads/clear-control :pad pad}}])})
+                (trigger-bank/learn-menu-items
+                 {:id-prefix node-id
+                  :noun "Control"
+                  :target (learn-target pad)
+                  :learn learn
+                  :bindings bindings
+                  :document-id document-id
+                  :clear {:event/type :pattern-pads/clear-control :pad pad}}))})
 
 (defn- node-id [pad large?]
   (str (if large? "pattern-pad-" "pattern-chip-") (name pad)))
