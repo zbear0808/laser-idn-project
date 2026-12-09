@@ -525,7 +525,10 @@
                            (get-in s [:chains :shows (:show-id (recording/session state))])))
                 (update :tainted (fnil conj #{}) sid)
                 (= :blackout kind) (assoc :lit-in-dark? false)
-                (and (= :play kind) (true? (get-in s [:vibe-runtime :blackout?]))) (assoc :lit-in-dark? true))
+                (and (= :play kind) (true? (get-in s [:vibe-runtime :blackout?]))) (assoc :lit-in-dark? true)
+                (and (= :toggle-play kind) (true? (get-in s [:vibe-runtime :blackout?]))
+                     (not (true? (get-in state [:playback :playing?]))) (true? (get-in s [:playback :playing?])))
+                (assoc :lit-in-dark? true))
             p (or p
                   (when (and (= :record kind) dark-before? (true? (get-in s [:playback :playing?])))
                     {:invariant 7 :why "Record lit the output in the dark"})
