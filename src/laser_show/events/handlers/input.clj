@@ -39,6 +39,7 @@
             [laser-show.input.events :as input-events]
             [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.timeline.shows :as shows]
             [laser-show.vibes.engine :as engine]
             [laser-show.vibes.library :as library]))
 
@@ -370,6 +371,8 @@
                                             "CYCLE"
                                             (or (:name (zone-maps/map-by-id state target)) (some-> target name))))
       (= :pattern-pad type) (str "pattern pad " (zone-patterns/pad-name target))
+      (= :toggle-show type) (str "show " (shows/title (shows/show-at state (shows/key-show-id target))))
+      (= :stop-all type) "Stop"
       :else (str/replace (name (or type :binding)) "-" " "))))
 
 (def ^:private one-key-types
