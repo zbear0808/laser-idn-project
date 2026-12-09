@@ -53,6 +53,7 @@ Each item names the overview § 3 item and the report finding with the detail.
 - `applied-control` TestFX tests once per control kind (check box, radio, check menu item, toggle, radio menu item, combo, choice box, colour picker, slider and `gesture/slider`, spinner, text field), and a desc table that every lockable control is wrapped with its address and value (D-4 a).
 - The 10 show-lock family tests (01 F3 minus `timeline_editor_test.clj:971` and `shows_tab_test.clj:345`, which are handler refusals) each keep one refusal plus the checks verify-a lists as more than the adapter.
 - Render-only tests (01 F9) move to the desc tier, one namespace at a time, one TestFX smoke per tab, except those in `tl`'s files; F10's re-asserted strings go through their pure fns.
+- **Open after ui-b** (as-built-ui-b "Skipped"): F10 is not done (`grid_test :169`, `:532`; `vibes_test` reaction menus and checklist; `zone_patterns_test` chip and tooltip text). These F9 vars stay TestFX, each for its reason there: `shows-cdj-views` (the Shows table's Sync cell is now in the lockable-controls table through its cell factory, but the CDJ views' own checks stay), `cue-load`, `step-grid/rows-say-where-they-go`, the Perform meters. A follow-up, not this branch.
 
 ## 8. Tests
 
