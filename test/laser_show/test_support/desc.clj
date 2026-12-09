@@ -143,6 +143,12 @@
   [tree]
   (into [] (keep :text) (descs tree)))
 
+(defn label-texts
+  "The :text of every label under the description with :id id in tree, in
+   order."
+  [tree id]
+  (into [] (comp (filter #(= :label (:fx/type %))) (keep :text)) (descs (by-id tree id))))
+
 (defn tooltip
   "The tooltip text of the description with :id id in tree."
   [tree id]
