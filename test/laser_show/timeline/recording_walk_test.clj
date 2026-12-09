@@ -3,10 +3,11 @@
    of every role from a pad or an input (latencies 0-20 ms, sometimes 300),
    BLACKOUT and its release, VIBE taps and selects, Record (with count-in,
    Overdub and Punch), the transport's Stop and Play, a {:type :blackout}
-   binding, seeks, pauses and resumes, the loop on and off under the
-   playhead, arm and disarm, tempo taps (TAP, and HIT with :hit-taps-tempo?
-   on), Undo and Redo, the show lock on and off, an armed track deleted and
-   put back, and New and Open (both refused while recording), with the
+   binding, seeks, pauses and resumes, Space (which may start a stopped
+   show), the loop on and off under the playhead, arm and disarm, tempo
+   taps (TAP, and HIT with :hit-taps-tempo? on), Undo and Redo, the show
+   lock on and off, an armed track deleted and put back, and New and Open
+   (both refused while recording), with the
    show clock stepped by hand (show-time/step, the wall clock 10⁶ ms
    ahead, ±1 ms of jitter) and its reports delivered 1-3 ticks late, some
    twice. Every event goes through the real pipeline.
@@ -193,8 +194,9 @@
       (< r 86) [:delete-track (inc (.nextInt rnd 30))]
       (< r 87) [:new]
       (< r 89) [:show (if (zero? (.nextInt rnd 2)) s1 s2)]
-      (< r 92) [:capture]
-      (< r 93) [:pause]
+      (< r 91) [:capture]
+      (< r 92) [:pause]
+      (< r 93) [:toggle-play]
       (< r 94) [:open]
       (< r 96) [:blackout-release]
       :else [:tick (inc (.nextInt rnd 5))])))
@@ -523,7 +525,10 @@
                            (get-in s [:chains :shows (:show-id (recording/session state))])))
                 (update :tainted (fnil conj #{}) sid)
                 (= :blackout kind) (assoc :lit-in-dark? false)
-                (and (= :play kind) (true? (get-in s [:vibe-runtime :blackout?]))) (assoc :lit-in-dark? true))
+                (and (= :play kind) (true? (get-in s [:vibe-runtime :blackout?]))) (assoc :lit-in-dark? true)
+                (and (= :toggle-play kind) (true? (get-in s [:vibe-runtime :blackout?]))
+                     (not (true? (get-in state [:playback :playing?]))) (true? (get-in s [:playback :playing?])))
+                (assoc :lit-in-dark? true))
             p (or p
                   (when (and (= :record kind) dark-before? (true? (get-in s [:playback :playing?])))
                     {:invariant 7 :why "Record lit the output in the dark"})
