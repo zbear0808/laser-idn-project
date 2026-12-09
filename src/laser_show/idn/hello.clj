@@ -125,9 +125,9 @@
    
    Parameters:
    - idn-stream-message: byte array containing the IDN-Stream channel message
-   - opts: Optional map with:
+   - opts: a map with:
      - :client-group - Client group (0-15, default 0)
-     - :sequence - Sequence number (required: each session counts its own)
+     - :sequence - Sequence number, required: each session counts its own
    
    Returns: byte array with IDN-Hello header + IDN-Stream message"
   ^bytes [^bytes idn-stream-message {:keys [client-group sequence]
