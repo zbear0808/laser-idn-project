@@ -30,10 +30,9 @@
 
 (defn- refused?
   [state event]
-  (let [handled ::handled
-        result ((show-lock/wrap-show-lock (fn [_] {:state handled}))
+  (let [result ((show-lock/wrap-show-lock (fn [_] {:state ::handled}))
                 (assoc event :state (assoc-in state [:ui :show-lock?] true)))]
-    (not= handled (:state result))))
+    (not= ::handled (:state result))))
 
 (defn- edit-event
   [{:keys [on-change desc]} v]
@@ -125,7 +124,7 @@
           :keyframes [{:position 0.0 :params (:params alternate) :interpolation :linear}
                       {:position 1.0 :params (assoc (:params alternate) :rate 2.0) :interpolation :linear}]}))
 
-(defn- by-type [rows] (mapv #(zipmap [:id :address :value :edit :event] %) rows))
+(defn- row-maps [vs] (mapv #(zipmap [:id :address :value :edit :event] %) vs))
 
 (deftest projectors-tab-test
   (check-view!
@@ -135,7 +134,7 @@
                (assoc-in [:projector-ui :active-projector] :a)
                (on-tab :projectors))
     :desc main
-    :rows (by-type
+    :rows (row-maps
            [["rig-card-enable-a" [:projector :a :enabled?] true false :projectors/set-enabled]
             ["rig-card-enable-b" [:projector :b :enabled?] true false :projectors/set-enabled]
             ["projector-tag-graphics" [:projector :a :tags :graphics] false true :projectors/set-tag]
@@ -169,7 +168,7 @@
        {:view "an add-on driver's choice and check box"
         :state (assoc-in state [:projector-ui :active-projector] :choice)
         :desc main
-        :rows (by-type [["driver-field-order" nil :be :le :projectors/update-driver-config]
+        :rows (row-maps [["driver-field-order" nil :be :le :projectors/update-driver-config]
                         ["driver-field-fast" nil false true :projectors/update-driver-config]])})
       (check-view!
        {:view "LSPS's port"
@@ -189,12 +188,12 @@
      {:view "All's member boxes"
       :state (desc/run state {:event/type :zone-groups/select :group-id :all})
       :desc main
-      :rows (by-type [[nil [:all :a] true false :projectors/set-exclude-from-all]])})
+      :rows (row-maps [[nil [:all :a] true false :projectors/set-exclude-from-all]])})
     (check-view!
      {:view "your group's: a laser's and a virtual projector's"
       :state (desc/run state {:event/type :zone-groups/select :group-id :group-balcony})
       :desc main
-      :rows (by-type [[nil [:group-balcony :a] false true :projectors/toggle-zone-group]
+      :rows (row-maps [[nil [:group-balcony :a] false true :projectors/toggle-zone-group]
                       [nil [:group-balcony :vp1] false true :projectors/vp-toggle-zone-group]])})))
 
 (deftest vibes-tab-test
@@ -209,7 +208,7 @@
      {:view "a FLASH slot's Solo"
       :state (assoc-in state [:ui :vibes :slot] :flash-cue)
       :desc main
-      :rows (by-type [["vibe-solo" [:vibe-1 :flash :solo?] true false :vibe/set-option]])})))
+      :rows (row-maps [["vibe-solo" [:vibe-1 :flash :solo?] true false :vibe/set-option]])})))
 
 (deftest pattern-window-test
   (let [dialog {:fx/type zone-pattern-dialog/zone-pattern-editor-dialog}]
@@ -217,7 +216,7 @@
      {:view "the pattern window, Numeric"
       :state (pattern-window alternate)
       :desc dialog
-      :rows (by-type [["param-follow-pads-check" nil true false :chain/update-param]
+      :rows (row-maps [["param-follow-pads-check" nil true false :chain/update-param]
                       ["param-rate-slider" nil 1.0 3.0 :chain/update-param]
                       ["param-step-on-choice" nil :clock :hit :chain/update-param]
                       ["choice-path" nil :loop :bounce :chain/update-param]
@@ -226,7 +225,7 @@
      {:view "a modulator's fields and its type"
       :state (pattern-window (assoc-in alternate [:params :offset] wave))
       :desc dialog
-      :rows (by-type [["modulate-offset" nil true false :modulator/toggle]
+      :rows (row-maps [["modulate-offset" nil true false :modulator/toggle]
                       ["modulator-offset-period" nil 2.0 3.0 :modulator/update-param]
                       ["modulator-offset-time-unit" nil :beats :seconds :modulator/update-param]
                       ["modulator-type-offset" nil #(= :triangle (:id %)) {:id :sine} :modulator/set-type]])})
@@ -234,7 +233,7 @@
      {:view "the keyframe settings, and the selected keyframe's value"
       :state (pattern-window keyframed)
       :desc dialog
-      :rows (by-type [["keyframe-period" nil 4.0 4.25 :keyframe/update-setting]
+      :rows (row-maps [["keyframe-period" nil 4.0 4.25 :keyframe/update-setting]
                       ["keyframe-restart-on" nil :own :hit :keyframe/update-setting]
                       ["keyframe-interp" nil :linear :exp-grow :keyframe/set-interpolation]
                       ["param-rate-slider" nil 2.0 3.0 :keyframe/update-param]
@@ -248,12 +247,12 @@
      {:view "the Map cycle's cell: Every"
       :state (desc/run state {:event/type :effect-chain/open-editor :col 1 :row 2})
       :desc {:fx/type effect-editor/effect-chain-editor-dialog}
-      :rows (by-type [["map-cycle-every" nil 0.25 0.5 :chain/update-param]])})
+      :rows (row-maps [["map-cycle-every" nil 0.25 0.5 :chain/update-param]])})
     (check-view!
      {:view "the grid's pad strip: Switch on the bar, on a map pad, a pattern pad and CYCLE"
       :state (on-tab state :grid)
       :desc main
-      :rows (by-type [["zone-map-chip-odd-even-bar" [:zone-map-pad :map/odd-even :bar?] false true :zone-map/set-pad-bar]
+      :rows (row-maps [["zone-map-chip-odd-even-bar" [:zone-map-pad :map/odd-even :bar?] false true :zone-map/set-pad-bar]
                       ["pattern-chip-chase-bar" [:pattern-pad :chase :bar?] false true :pattern-pads/set-pad-bar]
                       ["zone-map-chip-cycle-bar" [:zone-map-pad :cycle :bar?] false true :zone-map/set-pad-bar]])})))
 
@@ -267,7 +266,7 @@
      {:view "an item's target chip, Combine too"
       :state state
       :desc {:fx/type cue-editor/cue-chain-editor-dialog}
-      :rows (by-type [[nil [set-target :zone/a] true false :cue-chain/set-item-target]
+      :rows (row-maps [[nil [set-target :zone/a] true false :cue-chain/set-item-target]
                       [nil [set-target :zone/b] false true :cue-chain/set-item-target]])})
     (check-view!
      {:view "a zone map's override"
@@ -276,4 +275,4 @@
                  (assoc-in [:ui :zone-maps :selected] :map/custom-1)
                  (on-tab :zones))
       :desc main
-      :rows (by-type [["zone-map-override-zone-a" [:map/custom-1 :override :zone/a] :zone/a :zone/b :zone-maps/set-override]])})))
+      :rows (row-maps [["zone-map-override-zone-a" [:map/custom-1 :override :zone/a] :zone/a :zone/b :zone-maps/set-override]])})))
