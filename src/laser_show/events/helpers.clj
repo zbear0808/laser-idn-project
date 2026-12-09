@@ -19,18 +19,6 @@
   [event]
   (or (:time event) (System/currentTimeMillis)))
 
-(defn ensure-item-fields
-  "Ensure item has :id and :enabled? fields.
-   Used when adding effects, presets, or other items to chains.
-   
-   Example:
-   (ensure-item-fields {:effect-id :scale})
-   => {:effect-id :scale :id #uuid \"...\" :enabled? true}"
-  [item]
-  (cond-> item
-    (not (contains? item :id)) (assoc :id (random-uuid))
-    (not (contains? item :enabled?)) (assoc :enabled? true)))
-
 (defn finite-number?
   "Is v a number a numeric parameter can hold: not NaN or an infinity?"
   [v]

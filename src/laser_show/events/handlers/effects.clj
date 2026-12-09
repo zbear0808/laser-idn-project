@@ -80,7 +80,7 @@
     {:state (-> state
                 (assoc-in [:chains :effect-chains [col row]]
                           (-> cell
-                              (update :items #(mapv h/ensure-item-fields %))
+                              (update :items #(mapv chains/ensure-item-fields %))
                               (assoc :active? (not= :flash-fx (:into (reactions/template kind))))))
                 (assoc-in [:effects :selected-cell] [col row]))}
     {:state state}))
@@ -108,7 +108,7 @@
 (defn- handle-effect-chain-add-effect-from-bank
   [{:keys [col row item-id state]}]
   (if-let [params-map (effects/get-default-params item-id)]
-    (let [new-effect (h/ensure-item-fields {:effect-id item-id
+    (let [new-effect (chains/ensure-item-fields {:effect-id item-id
                                             :params params-map})
           new-effect-id (:id new-effect)
           ensure-cell (fn [s]
