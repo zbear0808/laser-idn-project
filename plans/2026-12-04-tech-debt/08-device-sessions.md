@@ -84,7 +84,6 @@ The lead's counts are every `catch` (link 9, djlink 6, midi 6, gamepad 5, osc 3 
 
 **Done:** the deletions below (decision 4), in consolidation wave 3; `link/connected?` and the deslop pass's names went earlier. `enable-link!`/`disable-link!` and `stop-checks!`'s hint are still phase B's.
 
-
 - `link/connected?` (`link.clj:621-627`) is deprecated, with no caller outside `link_test.clj:48-56`.
 - `enable-link!` and `disable-link!` (`:556-581`) take and return the link map, and log (`:568`, `:571`, `:579`). Their one caller is `handle-timing-link-toggle` (`events/handlers/timing.clj:340-342`), named again in a docstring (`:399`).
 - `stop-checks!` hints a `some->` form (`:372`), whose expansion drops the hint, so `.cancel` reflects: `link.clj`'s 1 in `test-resources/reflection-baseline.edn:14`.
