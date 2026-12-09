@@ -205,9 +205,12 @@
 
 (defn project-files
   "Build the {filename data} map written into the project zip from state.
-   Effect cells vibe mode switched on are written off (vibe-switches-off)."
+   Effect cells vibe mode switched on are written off (vibe-switches-off),
+   and [:config :window] has the window's size now ([:ui :window-size])."
   [state]
-  (let [state (vibe-switches-off state)]
+  (let [state (-> state
+                  vibe-switches-off
+                  (update-in [:config :window] merge (get-in state [:ui :window-size])))]
     (into {}
           (keep (fn [[file-key filename]]
                   (when-let [{:keys [paths]} (get persistent-state-mapping file-key)]
@@ -453,15 +456,17 @@
    carries no laser (no set-up question, no pin to rename), and its
    hardware.edn still has a :rig, so it is never read as a show from before
    zones Z2 (migration/old-hardware?). machine-config-keys are at their
-   defaults, so the exporting machine's devices and controls don't ship,
+   defaults, the window's too, so the exporting machine's devices, controls
+   and window size don't ship,
    and it has no MIDI or OSC setup, so New keeps the one in use
    (with-setup-in-use)."
   [state]
   (let [initial (domains/build-initial-state)]
-    (project-files (update (reduce #(assoc-in %1 [:config %2] (get-in initial [:config %2]))
-                                   (replace-document state initial {} #{:rig})
-                                   machine-config-keys)
-                           :config #(apply dissoc % setup-config-keys)))))
+    (project-files (-> (reduce #(assoc-in %1 [:config %2] (get-in initial [:config %2]))
+                               (replace-document state initial {} #{:rig})
+                               machine-config-keys)
+                       (update :config #(apply dissoc % setup-config-keys))
+                       (assoc-in [:ui :window-size] nil)))))
 
 (defn referenced-ilda
   "{sha name} of every ILDA file data names (ilda/files-in)."

@@ -9,9 +9,11 @@
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.app :as app]
+            [laser-show.events.core :as events]
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.input.osc :as osc]
             [laser-show.state.domains :as domains]
+            [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
             [laser-show.test-support.files :as test-files])
@@ -227,3 +229,25 @@
            (size (persistent/with-saved-window-size base (files {:width 1440.0 :height ##NaN})))))
     (doseq [bad [{:width -5 :height 0} {:width "1200" :height ##Inf} nil 7]]
       (is (= (size base) (size (persistent/with-saved-window-size base (files bad)))) (pr-str bad)))))
+
+(deftest save-writes-the-window-size-now-test
+  (let [clean (history/mark-clean (domains/build-initial-state))
+        pipe (fn [state event] (:state (events/handle-event-pipeline (merge {:time 0} event {:state state}))))
+        resized #(hash-map :event/type :ui/window-resized :dimension %1 :fx/event %2)
+        s (-> clean (pipe (resized :width 1300.0)) (pipe (resized :height 850.0)))
+        saved #(select-keys (get-in (persistent/project-files %) ["project-metadata.edn" :config :window]) [:width :height])]
+    (is (= {:width 1300.0 :height 850.0} (get-in s [:ui :window-size])))
+    (is (= {:width 1300.0 :height 850.0} (saved s)))
+    (is (= {:width domains/default-window-width :height domains/default-window-height}
+           (select-keys (get-in s [:config :window]) [:width :height]))
+        "the stage keeps the size it was given: nothing sets it back while it is dragged")
+    (is (false? (get-in s [:project :dirty?])) "a resize isn't an unsaved change")
+    (is (= (saved s) (saved (persistent/new-project-state s))) "New keeps it")
+    (is (= {:width domains/default-window-width :height domains/default-window-height}
+           (select-keys (get-in (persistent/default-show-files s) ["project-metadata.edn" :config :window]) [:width :height]))
+        "the default show doesn't ship it")
+    (testing "in full screen, or a size that isn't one: nothing"
+      (is (nil? (pipe (assoc-in clean [:ui :fullscreen?] true) (resized :width 2560.0))))
+      (doseq [bad [##NaN ##Inf -1.0 0.0 "1300" nil]]
+        (is (nil? (pipe clean (resized :height bad))) (pr-str bad)))
+      (is (nil? (pipe clean (resized :depth 3.0)))))))
