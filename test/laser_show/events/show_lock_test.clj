@@ -114,7 +114,11 @@
    {:event/type :zone-patterns/new-cell :col 5 :row 2 :style :alternate}
    {:event/type :pattern-pads/set-pad-bar :pad :chase :bar? true}
    {:event/type :pattern-pads/clear-control :pad :chase}
-   {:event/type :step-grid/toggle :target b1-grid :row :zone/a :step 1}])
+   {:event/type :step-grid/toggle :target b1-grid :row :zone/a :step 1}
+   {:event/type :projectors/toggle-zone-group :projector-id :p2 :zone-group-id :graphics}
+   {:event/type :projectors/vp-toggle-zone-group :vp-id :vp1 :zone-group-id :graphics}
+   {:event/type :projectors/update-settings :projector-id :p1 :updates {:name "Front"}}
+   {:event/type :vibe/rename :vibe :vibe-1 :name "Warm-up"}])
 
 (def ^:private opened-show
   {:open? false :mode :report :file "friday.zip" :chains {} :pins nil
@@ -129,6 +133,7 @@
                (assoc-in [:ui :dialogs :rig-report] opened-show)
                (assoc-in [:projectors :p1 :zone-groups] [:graphics])
                (assoc-in [:projectors :p1 :tags] #{:graphics})
+               (assoc-in [:virtual-projectors :vp1] {:name "VP 1" :parent-projector-id :p2 :zone-groups []})
                (assoc-in [:chains :cue-chains [7 3]] {:items [] :target :auto.laser/p9})
                (assoc-in [:chains :cue-chains [0 0] :items 0 :id] a1-item)
                (assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note 50}] {:type :zone-map :target :map/odd-even})

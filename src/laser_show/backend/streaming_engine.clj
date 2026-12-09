@@ -51,12 +51,12 @@
   "How often a device-paced driver's :ready? is asked again (01 §1.3)."
   500)
 
-(def ^:const REOPEN_MS
+(def REOPEN_MS
   "How long the streaming thread waits before it tries a driver's :open
    again after it threw (01 §1.1)."
   1000)
 
-(def ^:const CLOSE_MS
+(def CLOSE_MS
   "How long stopping an engine waits for its driver's :close!, which runs on
    its own thread (01 §1.1). One that takes longer is logged and left behind."
   500)
@@ -290,7 +290,11 @@
     [(if (transfers? transfers) (long transfers) 1)
      (if (duration? duration-us) (Math/round (double duration-us)) (default-duration-us engine frame))]))
 
-(defn- busy-message
+(defn busy-message
+  "What the status says of an open a driver refused because another
+   program holds the device (docs/OUTPUT_DRIVERS.md §1.8, ex-data :busy?):
+   \"In use by <holder>\", the driver's :holder trimmed and cut to the
+   status's length, or \"In use by another program\" when it names none."
   [e]
   (let [holder (:holder (ex-data e))]
     (if (and (string? holder) (not (str/blank? holder)))
@@ -541,7 +545,7 @@
         (let [owner (open-observation! engine run)]
           (when (streaming-loop engine session owner)
             (drop-session! engine session owner)
-            (recur REOPEN_MS)))))
+            (recur (long REOPEN_MS))))))
     (finally
       (retire-run! engine run))))
 
@@ -576,7 +580,7 @@
   (log/info (format "Streaming engine started: %s (driver %s)" (:id engine) (:driver-id engine)))
   engine)
 
-(def ^:const STOP_JOIN_MS
+(def STOP_JOIN_MS
   "How long stop-all! waits, in total, for the engines' threads to end."
   1000)
 

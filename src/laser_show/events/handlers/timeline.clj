@@ -77,13 +77,13 @@
 
 (defn- handle-set-snap
   [{:keys [enabled? toggle? value state] :as event}]
-  (let [{current-enabled? :enabled? current-value :value} (snap-opts state)
-        fx-enabled? (let [e (:fx/event event)] (when (boolean? e) e))]
-    {:state (prefs-assoc state [:snap]
-                         {:enabled? (if toggle?
-                                      (not current-enabled?)
-                                      (h/first-some enabled? fx-enabled? current-enabled?))
-                          :value (or value current-value)})}))
+  (let [{current-enabled? :enabled? current-value :value :as current} (snap-opts state)
+        e (:fx/event event)
+        snap {:enabled? (if toggle?
+                          (not current-enabled?)
+                          (h/first-some enabled? (when (boolean? e) e) current-enabled?))
+              :value (h/first-some value (when (number? e) (double e)) current-value)}]
+    {:state (if (= snap current) state (prefs-assoc state [:snap] snap))}))
 
 (defn- handle-toggle-inspector
   [{:keys [state]}]
@@ -149,6 +149,10 @@
     (op-effects state show-id op)
     (do (log/warn "Unknown timeline op:" (:op op))
         {:state state})))
+
+(defn- handle-set-effect-enabled
+  [{:keys [show-id op state] :as event}]
+  (op-effects state show-id (assoc op :op :set-effect-enabled :enabled? (true? (:fx/event event)))))
 
 (defn- quantize-prefs [state]
   (quantize/normalize-settings (prefs-get state [:quantize])))
@@ -687,6 +691,7 @@
    :timeline/toggle-loop handle-toggle-loop
 
    :timeline/apply-op handle-apply-op
+   :timeline/set-effect-enabled handle-set-effect-enabled
    :timeline/quantize-selection handle-quantize-selection
 
    :timeline/select-range handle-select-range

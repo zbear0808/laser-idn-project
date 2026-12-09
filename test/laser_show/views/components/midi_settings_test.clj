@@ -1,0 +1,36 @@
+(ns laser-show.views.components.midi-settings-test
+  "The MIDI card's Channel Filter field, as its description says: a list of
+   channels 1-16 sets the filter, blank listens to all channels, and any
+   bad or out-of-range channel is refused, so the field shows the filter
+   that is set again."
+  (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.state.domains :as domains]
+            [laser-show.test-support.desc :as desc]
+            [laser-show.views.components.commit-field :as commit-field]
+            [laser-show.views.components.midi-settings :as midi-settings]))
+
+(defn- card
+  [midi]
+  (midi-settings/midi-settings-section
+   {:fx/context (desc/context (update-in (domains/build-initial-state) [:backend :input :midi] merge midi))}))
+
+(defn- field
+  [tree]
+  (desc/by-id tree "midi-channel-filter-field"))
+
+(deftest channel-filter-field-commits-a-channel-list-test
+  (let [f (field (card {:channel-filter #{2 1}}))
+        commit (:on-commit f)
+        set-to (fn [channels] {:event/type :input/midi-set-channel-filter :channels channels})]
+    (is (= commit-field/commit-field (:fx/type f)) "a commit field: Enter or focus loss applies it, refused text is put back")
+    (is (= "2, 3" (:text f)) "it shows the filter that is set, numbered 1-16 as Identify and the bindings are")
+    (is (= "" (:text (field (card {:channel-filter nil})))) "all channels")
+    (is (= (set-to #{0 15}) (commit "1, 16")) "0-based, as MIDI sends them")
+    (is (= (set-to #{1 2}) (commit " 2 3 ")))
+    (is (= (set-to #{1 2}) (commit "2,,3")))
+    (testing "blank listens to all channels again"
+      (is (= (set-to nil) (commit "")))
+      (is (= (set-to nil) (commit "   "))))
+    (testing "a bad or out-of-range channel refuses the whole edit"
+      (doseq [typed ["0" "17" "-1" "," "1, x" "1, 17" "x" "1.5" "NaN"]]
+        (is (nil? (commit typed)) (pr-str typed))))))

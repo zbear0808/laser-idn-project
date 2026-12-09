@@ -186,7 +186,7 @@
     (is (false? (get-in saved [:project :dirty?])))
     (is (true? (get-in (run saved {:event/type :edit/undo}) [:project :dirty?]))
         "undo after saving moves away from the saved version"))
-  (is (false? (get-in (persistent/new-project-state (run (clean-state) edit-size)) [:project :dirty?]))))
+  (is (false? (get-in (persistent/default-show-state (run (clean-state) edit-size)) [:project :dirty?]))))
 
 (deftest scan-complete-backfills-clean-project-test
   (let [devices [{:address "10.0.0.5" :host-name "dac" :unit-id "u1" :port 7255 :services []}]

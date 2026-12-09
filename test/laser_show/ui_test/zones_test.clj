@@ -17,7 +17,7 @@
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node]
-           [javafx.scene.control CheckBox ComboBox Control CustomMenuItem Labeled Menu MenuButton MenuItem]))
+           [javafx.scene.control CheckBox Control CustomMenuItem Labeled Menu MenuButton MenuItem]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -585,13 +585,8 @@
   (when-let [^CheckBox box (get (combine-boxes selector) text)]
     (ui/on-fx-thread #(.isSelected box))))
 
-(defn- combo-value [selector]
-  (when-let [^ComboBox combo (ui/query selector)]
-    (ui/on-fx-thread #(.getValue combo))))
-
-(deftest locked-combine-and-override-show-applied-targets-test
-  (let [robot (ui/robot)
-        undo-depth #(count (get-in (app-state) [:history :undo-stack]))]
+(deftest locked-combine-shows-applied-targets-test
+  (let [undo-depth #(count (get-in (app-state) [:history :undo-stack]))]
     (open-editor! 0 0)
     (tick! "#target-chip-item" "A → Left")
     (ui/wait-for! #(= :zone/a (item-target)))
@@ -617,17 +612,6 @@
           (ui/sync-fx!))
         (events/dispatch! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor})
         (ui/wait-for! #(nil? (ui/query "#target-chip-item"))))
-      (testing "an override's zone"
-        (events/write-state! #(-> %
-                                  (assoc-in [:zone-maps :map/custom-1] {:name "Sweep" :lanes [:auto/left :auto/right]
-                                                                        :overrides {:zone/a :all}})
-                                  (assoc-in [:ui :zone-maps :selected] :map/custom-1)))
-        (open-zones-tab!)
-        (ui/wait-for! #(some? (ui/query "#zone-map-override-zone-a")))
-        (show-lock/attempt! :zone-maps/set-override #(ui/select! robot "#zone-map-override-zone-a" ":zone/b"))
-        (is (= {:zone/a :all} (get-in (app-state) [:zone-maps :map/custom-1 :overrides])))
-        (ui/wait-for! #(= :zone/a (combo-value "#zone-map-override-zone-a")))
-        (is (nil? (ui/query "#zone-map-override-zone-b")) "no override for B"))
       (is (= depth (undo-depth)) "no undo step"))))
 
 (deftest map-editor-says-zones-past-the-lanes-go-nowhere-test

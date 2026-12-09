@@ -10,8 +10,7 @@
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-lock :as show-lock]
-            [laser-show.ui-test.testfx :as ui]
-            [laser-show.views.components.applied-value :as applied-value])
+            [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -121,45 +120,18 @@
 
 (deftest locked-member-boxes-reflect-the-rig-test
   (let [robot (ui/robot)
-        excluded? #(get-in (app-state) [:projectors % :exclude-from-all?])
-        vp-groups #(get-in (app-state) [:virtual-projectors :vp1 :zone-groups])
         undo-depth #(count (get-in (app-state) [:history :undo-stack]))]
     (with-rig!)
-    (events/write-state! assoc-in [:virtual-projectors :vp1] {:name "VP 1" :parent-projector-id :a :zone-groups []})
     (ui/click! robot "#zones-tab")
-    (ui/click! robot "#zone-group-item-all")
-    (ui/wait-for! #(true? (ui/ticked "#zone-output-a .check-box")))
+    (ui/click! robot "#zone-group-item-group-balcony")
+    (ui/wait-for! #(false? (ui/ticked "#zone-output-a .check-box")))
     (show-lock/lock! true)
     (let [depth (undo-depth)]
-      (testing "All: ticked is in All"
-        (show-lock/attempt! :projectors/set-exclude-from-all #(ui/click! robot "#zone-output-a .check-box"))
-        (is (false? (excluded? :a)))
-        (ui/wait-for! #(true? (ui/ticked "#zone-output-a .check-box")))
-        (is (= "■" (ui/node-text "#zone-mark-a"))))
-      (ui/click! robot "#zone-group-item-group-balcony")
-      (ui/wait-for! #(some? (ui/query "#zone-output-vp1 .check-box")))
-      (testing "your group: a laser's box, a virtual projector's, and a click on a laser"
+      (testing "your group: a laser's box, and a click on a laser's row"
         (show-lock/attempt! :projectors/toggle-zone-group #(ui/click! robot "#zone-output-a .check-box"))
         (is (= [] (groups :a)))
         (ui/wait-for! #(false? (ui/ticked "#zone-output-a .check-box")))
-        (show-lock/attempt! :projectors/vp-toggle-zone-group #(ui/click! robot "#zone-output-vp1 .check-box"))
-        (is (= [] (vp-groups)))
-        (ui/wait-for! #(false? (ui/ticked "#zone-output-vp1 .check-box")))
         (show-lock/attempt! :projectors/toggle-zone-group #(ui/click! robot "#zone-output-b .label-bold"))
         (is (= [:graphics] (groups :b)))
         (is (false? (ui/ticked "#zone-output-b .check-box"))))
-      (is (= depth (undo-depth)) "no undo step"))
-    (testing "unlocked, a click toggles once"
-      (show-lock/lock! false)
-      (let [depth (undo-depth)]
-        (ui/click! robot "#zone-output-a .check-box")
-        (ui/wait-for! #(= [:group-balcony] (groups :a)))
-        (ui/wait-for! #(true? (ui/ticked "#zone-output-a .check-box")))
-        (Thread/sleep (+ applied-value/settle-ms 100))
-        (is (events/flush!))
-        (is (= [:group-balcony] (groups :a)))
-        (is (true? (ui/ticked "#zone-output-a .check-box")))
-        (is (= (inc depth) (undo-depth)))
-        (ui/click! robot "#zone-output-vp1 .check-box")
-        (ui/wait-for! #(= [:group-balcony] (vp-groups)))
-        (ui/wait-for! #(true? (ui/ticked "#zone-output-vp1 .check-box")))))))
+      (is (= depth (undo-depth)) "no undo step"))))

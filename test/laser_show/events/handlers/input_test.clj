@@ -170,6 +170,14 @@
       (is (true? (get-in (handle (:state connected) {:event/type :input/midi-disconnect-all})
                          [:input/midi-disconnect :all?]))))))
 
+(deftest midi-channel-filter-takes-channels-or-all-test
+  (let [handle #(input-handlers/handle {:event/type :input/midi-set-channel-filter :channels % :state (initial-state)})
+        filter-of #(get-in (:state (handle %)) [:backend :input :midi :channel-filter])]
+    (is (= #{1 2} (filter-of [1 2])))
+    (is (nil? (filter-of nil)) "all channels")
+    (is (= {} (handle #{})) "no channel would pass, so all MIDI but timecode would go silent: refused")
+    (is (= {} (handle [])))))
+
 (defn- shown
   ([] (shown (initial-state)))
   ([state] (-> state persistent/begin-document history/mark-clean)))
@@ -227,10 +235,6 @@
 (defn- sent
   [p]
   (deref p 2000 nil))
-
-(defn- nothing-sent?
-  [p]
-  (nil? (deref p 150 nil)))
 
 (defn- note [n] {:type :note-on :source :midi :channel 0 :note n :velocity 1.0})
 (defn- note-key [n] {:source :midi :channel 0 :note n})
@@ -533,10 +537,10 @@
       (testing "the doc's example: CC 7 at 0.50, then 0.52: nothing; CC 1 at 0.10, then 0.31: caught"
         (move! 0 7 0.50 0.52 0.47 0.55)
         (move! 0 1 0.10)
-        (is (nothing-sent? p) "invariant 9: a noisy CC that wiggles by less than 0.08 is never captured; a first value is no movement")
         (move! 0 1 0.31)
-        (is (= [:midi 0 1] (:store-key (taken p))))
-        (is (= 0.31 (:value (taken p))))
+        (is (= [:midi 0 1] (:store-key (taken p)))
+            "invariant 9: the first input taken is CC 1's move, not CC 7's wiggle (less than 0.08)")
+        (is (= 0.31 (:value (taken p))) "nor CC 1's first value: no movement")
         (is (= (select-keys (active s) [:learn-id :document-id]) (select-keys (sent p) [:learn-id :document-id]))
             "sent with the attempt's identity")
         (is (= (:learn-id (active s)) (router/learn-listener-id))
@@ -548,9 +552,10 @@
         (step! 64)
         (step! 74)
         (step! 54)
-        (is (nothing-sent? p))
         (step! 75)
-        (is (= [:midi 0 9] (:store-key (taken p))))))
+        (is (= [:midi 0 9] (:store-key (taken p))))
+        (is (= (:value (midi/midi-msg->event (input-fixtures/control-change 0 9 75))) (:value (taken p)))
+            "at 75, not before")))
     (testing "an OSC fader on an address of its own, and a gamepad trigger"
       (let [[_ p] (start-fader-learn (shown) slider-2)]
         (run! router/dispatch! (osc/osc-msg->events (input-fixtures/osc-msg "/fader/1" (float 0.2)) {}))
@@ -606,7 +611,8 @@
       (router/dispatch! (input-events/trigger :osc "/hit" :pressed))
       (router/dispatch! (input-events/trigger :gamepad [0 :a] :pressed))
       (router/dispatch! (input-events/note-on :midi 0 37 0.2))
-      (is (nothing-sent? p) "invariant 8: notes and buttons never bind a fader")
+      (move! 0 1 0.1 0.5)
+      (is (= :control-change (:type (taken p))) "invariant 8: notes and buttons never bind a fader; the CC after them does")
       (testing "and a note handed to a fader's learn binds nothing, and ends it, saying so"
         (let [s' (captured s (note 36))]
           (is (empty? (macro-map s')))
@@ -624,9 +630,8 @@
     (let [s0 (shown)
           [s p] (armed s0 (start-learn s0 hit-role))]
       (move! 0 1 0.1 0.9 0.0 1.0)
-      (is (nothing-sent? p) "probe v6, now pinned: a CC never captures a role's learn")
       (router/dispatch! (input-events/note-on :midi 0 36 1.0))
-      (is (= :note-on (:type (taken p))) "a note does")
+      (is (= :note-on (:type (taken p))) "probe v6, now pinned: a CC never captures a role's learn; the note after it does")
       (testing "and a CC handed to a role's learn binds nothing, even caught as a fader's learn catches one"
         (let [f0 (shown)
               [fs fp] (armed f0 (start-learn f0 hit-role :capture :continuous))]
@@ -701,9 +706,8 @@
           s0 (shown)
           [_ p] (armed s0 (start-learn s0 odd-even))]
       (move! 0 1 0.1 0.9 0.0 1.0)
-      (is (nothing-sent? p) "moving a control is how a fader learns: a pad never takes it")
       (router/dispatch! (input-events/note-on :midi 0 36 1.0))
-      (is (= :note-on (:type (taken p))) "a note does"))
+      (is (= :note-on (:type (taken p))) "moving a control is how a fader learns: a pad never takes it; the note after it does"))
     (finally
       (stop-learning!))))
 

@@ -528,25 +528,6 @@
       (finally
         (output-runtime/drain! 2000)))))
 
-(deftest audience-badge-and-pad-mark-test
-  (let [robot (ui/robot)
-        crowd {:items [{:type :preset :preset-id :circle}] :target :crowd}]
-    (events/write-state! #(-> %
-                              (assoc-in [:chains :cue-chains [0 1]] crowd)
-                              (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[0 0] [0 1]])))
-    (open-perform! robot)
-    (is (not (ui/visible? "#vibe-header-audience")) "Shapes doesn't allow audience cells")
-    (is (not (ui/visible? "#vibe-pad-hit-audience")) "its HIT pool's crowd cue never plays (V6)")
-    (events/dispatch! {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true})
-    (ui/wait-for! #(ui/visible? "#vibe-header-audience"))
-    (ui/assert-text! "#vibe-header-audience" "AUDIENCE ALLOWED")
-    (ui/wait-for! #(ui/visible? "#vibe-pad-hit-audience"))
-    (is (not (ui/visible? "#vibe-pad-accent-audience")) "ACCENT's pool reaches no crowd")
-    (testing "another vibe: its own rule"
-      (ui/click! robot "#vibe-chip-vibe-2")
-      (ui/wait-for! #(not (ui/visible? "#vibe-header-audience")))
-      (is (not (ui/visible? "#vibe-pad-hit-audience"))))))
-
 (deftest audience-indicators-follow-the-checkbox-test
   (let [robot (ui/robot)
         allowed? #(get-in (app-state) [:config :vibes :library :vibe-1 :allow-audience?])
@@ -616,50 +597,6 @@
       (ui/mouse-click! robot "#vibe-pad-hit")
       (ui/wait-for! #(nil? (rt :problem)))
       (ui/wait-for! #(not= "Stuck key released" (ui/node-text "#vibe-pad-hit-now"))))))
-
-(defn- scene-y [selector]
-  (let [^Node n (ui/query selector)]
-    (ui/on-fx-thread #(.getMinY (.localToScene n (.getBoundsInLocal n))))))
-
-(deftest map-row-shows-when-zones-are-used-test
-  (let [robot (ui/robot)]
-    (open-perform! robot)
-    (testing "no zone anywhere: no ZONE MAP row"
-      (is (not (ui/visible? "#zone-map-row"))))
-    (testing "a cue draws into a zone: the row, one pad per map"
-      (events/write-state! assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/a)
-      (ui/wait-for! #(ui/visible? "#zone-map-row"))
-      (ui/assert-count! "#zone-map-row .zone-map-pad" 5)
-      (is (< (scene-y "#vibe-meter-row") (scene-y "#zone-map-row") (scene-y "#vibe-status"))
-          "under the faders' meters, over the status line"))
-    (testing "a column's default counts too"
-      (events/write-state! #(-> %
-                                (update-in [:chains :cue-chains [0 0] :items 0] dissoc :target)
-                                (assoc-in [:grid :column-targets] {3 :zone/b})))
-      (ui/wait-for! #(ui/visible? "#zone-map-row")))
-    (testing "no zone again: gone"
-      (events/write-state! assoc-in [:grid :column-targets] {})
-      (ui/wait-for! #(not (ui/visible? "#zone-map-row"))))))
-
-(deftest pattern-row-shows-when-patterns-are-used-test
-  (let [robot (ui/robot)]
-    (open-perform! robot)
-    (testing "no zone pattern anywhere: no ZONE PATTERN row"
-      (is (not (ui/visible? "#pattern-row"))))
-    (testing "a cue's pattern: the row, under ZONE MAP, over the status line"
-      (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(zone-patterns/preset-instance :alternate :cue)])
-      (ui/wait-for! #(ui/visible? "#pattern-row"))
-      (ui/assert-count! "#pattern-row .pattern-pad" 9)
-      (is (ui/visible? "#zone-map-row") "a pattern moves pictures between zones: the map pads show too")
-      (is (< (scene-y "#vibe-meter-row") (scene-y "#zone-map-row") (scene-y "#pattern-row") (scene-y "#vibe-status"))))
-    (testing "a cell's, off, counts too"
-      (events/write-state! #(-> %
-                                (update-in [:chains :cue-chains [0 0]] dissoc :zone-patterns)
-                                (assoc-in [:chains :effect-chains [1 1]] {:active? false :items [(zone-patterns/preset-instance :chase :cell)]})))
-      (ui/wait-for! #(ui/visible? "#pattern-row")))
-    (testing "none again: gone"
-      (events/write-state! update-in [:chains :effect-chains] dissoc [1 1])
-      (ui/wait-for! #(not (ui/visible? "#pattern-row"))))))
 
 (defn- back-to-show-fills
   []

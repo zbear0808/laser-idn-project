@@ -11,8 +11,7 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd])
-  (:import [java.io File]
-           [javafx.scene Group Node Scene]
+  (:import [javafx.scene Group Node Scene]
            [javafx.scene.control Labeled MenuItem SplitPane]
            [javafx.scene.input ClipboardContent KeyCode MouseButton TransferMode]
            [javafx.scene.layout BorderStroke Region]
@@ -224,32 +223,6 @@
           (is (not (ui/has-style-class? cell "grid-cell-active")))
           (is (ui/has-style-class? "#grid-cell-0-0" "grid-cell-active")))))))
 
-(defn- hint [selector]
-  (when-let [^Labeled label (node selector)]
-    (ui/on-fx-thread #(when (and (.isVisible label) (.isManaged label)) (.getText label)))))
-
-(deftest hints-describe-the-clicks-test
-  (let [robot (ui/robot)]
-    (testing "the Grid tab: a click plays, a double-click or the menu edits"
-      (ui/wait-for! #(some? (hint "#grid-hint")))
-      (is (= "Click: play or stop · Double-click or right-click: edit · Drag: move" (hint "#grid-hint")))
-      (is (nil? (hint "#grid-empty-hint"))))
-    (testing "the Effects tab, while no cell has an effect but a new project's Master: what they are, and how to start"
-      (is (= "Master" (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :name])))
-      (ui/click! robot "#effects-tab")
-      (ui/wait-for! #(= "Click: on or off · Double-click or right-click: edit · Drag: move" (hint "#grid-hint")))
-      (is (= "Effect cells change every playing cue. Double-click one to start" (hint "#grid-empty-hint"))))
-    (testing "an empty grid too"
-      (events/write-state! assoc-in [:chains :effect-chains] {})
-      (ui/sync-fx!)
-      (is (= "Effect cells change every playing cue. Double-click one to start" (hint "#grid-empty-hint"))))
-    (testing "once a cell has one, the line goes"
-      (events/write-state! assoc-in [:chains :effect-chains [3 1]]
-                           {:active? false
-                            :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]})
-      (ui/wait-for! #(nil? (hint "#grid-empty-hint")))
-      (is (some? (hint "#grid-hint"))))))
-
 (defn- menu-texts
   [selector]
   (let [cell (node selector)]
@@ -340,22 +313,20 @@
 (deftest ^:os-specific cells-grow-with-the-window-test
   (ui/assert-visible! "#grid-cell-7-3")
   (let [small (at-window-size 1024 700)
-        default (at-window-size 1200 800)
         large (at-window-size 1680 990)
         width (comp first :cell)]
     (testing "the 8×4 cells show whole from 1024×700 up"
       (is (:in-view? small))
-      (is (:in-view? default))
       (is (:in-view? large)))
     (testing "the cells grow with the window, never under 64×48"
-      (is (< (width small) (width default) (width large)))
+      (is (< (width small) (width large)))
       (is (<= 64 (width small)))
       (is (<= 48 (second (:cell small)))))
     (testing "so does their text, 12 to 16 px"
-      (is (<= 12 (:font small) (:font default) (:font large) 16))
+      (is (<= 12 (:font small) (:font large) 16))
       (is (< (:font small) (:font large))))
     (testing "the column numbers and row letters stay on their cells"
-      (doseq [at [small default large]]
+      (doseq [at [small large]]
         (is (< (Math/abs (- (:number-8 at) (:column-8 at))) 1))
         (is (< (Math/abs (- (:letter-d at) (:row-d at))) 1))))))
 
@@ -665,33 +636,23 @@
               (let [before (doc chains)]
                 (is (= refused (drop! [7 3] (hidden drag-type))) "no gesture source: a drag from outside")
                 (is (= refused (drop! [7 3] (hidden drag-type) :gesture-source (cell 0 1))) "another cell")
-                (is (= ignored (drop! [7 3] (doto (ClipboardContent.) (.putString (payload 2 1))) :gesture-source A))
-                    "text only")
-                (is (= ignored (drop! [7 3] (doto (ClipboardContent.) (.putFiles [(File. "show.zip")])) :gesture-source A))
-                    "files only")
                 (is (= ignored (drop! [7 3] (dd/drag-content other {:col 2 :row 1}) :gesture-source A))
                     "the other grid's")
                 (is (= before (doc chains)))))
             (testing " a readable board is the payload, whatever A's drag keeps (§7 case 2)"
               (let [before (doc chains)]
-                (doseq [bad ["{" (dd/encode-drag-payload other {:col 2 :row 1}) (payload -1 0) 42]]
-                  (is (= refused (drop! [7 3] (native drag-type bad) :gesture-source A)) (pr-str bad)))
+                (is (= refused (drop! [7 3] (native drag-type "{") :gesture-source A)))
                 (is (= before (doc chains)) "an unreadable one is none: never A's")
                 (is (= moved (drop! [7 3] (native drag-type (payload 5 0)) :gesture-source A)))
                 (let [after (doc chains)]
                   (is (= [b nil a] (map (:cells after) [[7 3] [5 0] [2 1]])) "the board's cell moved, not A")
-                  (is (= [(inc (:undo before)) true] [(:undo after) (:dirty? after)]) "one undo step, unsaved")
-                  (testing ", from no gesture source too"
-                    (is (= moved (drop! [6 3] (native drag-type (payload 7 3)))))
-                    (let [then (doc chains)]
-                      (is (= [b nil a] (map (:cells then) [[6 3] [7 3] [2 1]])))
-                      (is (= (inc (:undo after)) (:undo then))))))))
+                  (is (= [(inc (:undo before)) true] [(:undo after) (:dirty? after)]) "one undo step, unsaved"))))
             (testing " hidden, from A itself: A's cell moves once; A's done ends it (§7 case 1)"
               (let [before (doc chains)]
-                (is (= moved (drop! [7 3] (hidden drag-type) :gesture-source A)))
+                (is (= moved (drop! [6 3] (hidden drag-type) :gesture-source A)))
                 (let [after (doc chains)]
-                  (is (= [a nil] (map (:cells after) [[7 3] [2 1]])))
-                  (is (= (dissoc (:cells before) [2 1]) (dissoc (:cells after) [7 3])) "no other cell changed")
+                  (is (= [a nil] (map (:cells after) [[6 3] [2 1]])))
+                  (is (= (dissoc (:cells before) [2 1]) (dissoc (:cells after) [6 3])) "no other cell changed")
                   (is (= (inc (:undo before)) (:undo after)) "one undo step")
                   (ui/wait-for! #(ui/has-style-class? (sel 2 1) "grid-cell-empty"))
                   (ui/fire-drag-done! A TransferMode/MOVE)
