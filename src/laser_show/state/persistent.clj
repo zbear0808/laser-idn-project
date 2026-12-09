@@ -245,6 +245,21 @@
           state
           (filter #(contains? owners (:owner %)) all-path-specs)))
 
+(def ^:private setup-markers
+  {:midi :devices
+   :osc :address-mappings})
+
+(defn- with-setup-in-use
+  [state outgoing file-data]
+  (-> (reduce-kv (fn [s k marker]
+                   (let [saved (get-in file-data [:config k])]
+                     (if (and (map? saved) (contains? saved marker))
+                       s
+                       (assoc-in s [:config k] (get-in outgoing [:config k])))))
+                 state
+                 setup-markers)
+      (update-in [:config :window] merge (select-keys (get-in outgoing [:config :window]) [:width :height]))))
+
 (defn- clear-input-holds
   [runtime]
   (assoc runtime :activations {} :held-inputs #{} :active-triggers {}))
@@ -318,14 +333,21 @@
    drops what nothing reads) before the saved baseline is taken, so it
    isn't \"unsaved\" right after loading. A tempo that isn't a finite
    positive number opens as the default (opened-bpm). The show opened has a
-   new identity (reset-session)."
+   new identity (reset-session).
+   The window keeps the size in use, and a show with no MIDI or OSC setup
+   of its own ([:config :midi] without :devices, [:config :osc] without
+   :address-mappings: every show saved before F-2, and the default show)
+   takes the outgoing show's, so opening it changes nothing in the setup
+   in use (with-setup-in-use)."
   [state zip-contents zip-path]
   (let [initial (domains/build-initial-state)
         zip-contents (checked-project-files zip-contents)
+        file-data (zip-contents->file-data zip-contents)
         hardware (get zip-contents (:hardware zip-filenames))
         outgoing-copy (rig-file/group-copy state)]
     (-> state
-        (replace-document initial (zip-contents->file-data zip-contents) #{:show})
+        (replace-document initial file-data #{:show})
+        (with-setup-in-use state file-data)
         (reset-session initial)
         (update-in [:chains :cue-chains] model/normalize-timeline-cues)
         (update-in [:chains :shows] model/normalize-timeline-cues)
@@ -384,7 +406,8 @@
    the same rig: as Open opens a show (apply-loaded-project), with no file,
    so Save asks where, and the groups the rig's lasers are in brought into
    the show (rig-file/group-copy), clean. With no contents, an empty show
-   (every show path at its default). The new show has a new identity
+   (every show path at its default but the setup in use, as Open keeps
+   it). The new show has a new identity
    (reset-session). Runtime/backend state is kept."
   ([state] (default-show-state state @default-show))
   ([state contents]
@@ -394,9 +417,23 @@
            (apply-loaded-project state contents nil)
            (-> state
                (replace-document initial {} #{:show})
+               (with-setup-in-use state {})
                (reset-session initial)))
          (update :zone-groups merge rig-groups)
          history/mark-clean))))
+
+(defn with-saved-window-size
+  "state with [:config :window]'s :width and :height as contents (a project
+   zip's {filename data}) saved them, each one that is a finite positive
+   number: the start opens the window at the reopened show's size, which
+   apply-loaded-project then keeps (app/startup-show)."
+  [state contents]
+  (let [saved (get-in contents [(:project-metadata zip-filenames) :config :window])
+        size (when (map? saved)
+               (into {} (keep (fn [k] (when-let [v (cue-timing/finite (get saved k))]
+                                        (when (pos? v) [k v]))))
+                     [:width :height]))]
+    (update-in state [:config :window] merge size)))
 
 (defn new-project-state
   "File > New: state with the default show on the same rig
@@ -405,7 +442,10 @@
   (default-show-state state))
 
 (def ^:private machine-config-keys
-  [:window :idn :osc :midi :djlink :input])
+  [:window :idn :djlink :input])
+
+(def ^:private setup-config-keys
+  (keys setup-markers))
 
 (defn default-show-files
   "What laser-show.default-show/export! writes as the default show: the
@@ -413,12 +453,15 @@
    carries no laser (no set-up question, no pin to rename), and its
    hardware.edn still has a :rig, so it is never read as a show from before
    zones Z2 (migration/old-hardware?). machine-config-keys are at their
-   defaults, so the exporting machine's devices and controls don't ship."
+   defaults, so the exporting machine's devices and controls don't ship,
+   and it has no MIDI or OSC setup, so New keeps the one in use
+   (with-setup-in-use)."
   [state]
   (let [initial (domains/build-initial-state)]
-    (project-files (reduce #(assoc-in %1 [:config %2] (get-in initial [:config %2]))
-                           (replace-document state initial {} #{:rig})
-                           machine-config-keys))))
+    (project-files (update (reduce #(assoc-in %1 [:config %2] (get-in initial [:config %2]))
+                                   (replace-document state initial {} #{:rig})
+                                   machine-config-keys)
+                           :config #(apply dissoc % setup-config-keys)))))
 
 (defn referenced-ilda
   "{sha name} of every ILDA file data names (ilda/files-in)."
