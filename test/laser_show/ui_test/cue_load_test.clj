@@ -1,17 +1,15 @@
 (ns laser-show.ui-test.cue-load-test
-  "A cue too heavy for a laser (plans/2026-11-19-zones/05 §7, §9): ⚠ on its
-   cell while it plays, its tooltip naming the laser, and a line in its
-   editor, in both editors, naming the laser and the item with the most
-   points. Nothing streams: the warnings are the show clock's estimate from
-   each laser's scan rate, the clock ticked from the test
-   (fixtures/with-clock)."
-  (:require [clojure.string :as str]
-            [clojure.test :refer [deftest is testing use-fixtures]]
+  "A cue too heavy for a laser (plans/2026-11-19-zones/05 §7, §9), from the
+   show clock's estimate to the screen: ⚠ on its cell while it plays, its
+   tooltip naming the laser, and, with a laser's Decimate, the advice in
+   the tooltip and the editor's line. Nothing streams: the warnings are the
+   show clock's estimate from each laser's scan rate, the clock ticked from
+   the test (fixtures/with-clock). What the cell and both editors show for
+   a warning is laser-show.views.cue-load-desc-test's."
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
-            [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
-            [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node]
            [javafx.scene.control Label]))
@@ -39,8 +37,6 @@
   (ui/on-fx-thread #(let [^Label label (some-> ^Node (ui/query (str "#grid-cell-" col "-" row)) .getParent)]
                       (some-> label .getTooltip .getText))))
 
-(def ^:private line-end "on Laser A (25 kpps). Most points: Circle (3,000). Simplify it, or lower Laser A's minimum.")
-
 (deftest heavy-cue-shows-a-warning-on-its-cell-test
   (laser!)
   (play! [7 3] {:destination-zone {:zone-group-id :all}
@@ -56,48 +52,6 @@
         (ui/wait-for! #(some? (get-in (state/get-raw-state) [:backend :streaming :cue-warnings [7 3]])))
         (Thread/sleep 400)
         (is (not (ui/visible? "#grid-cell-warning-6-3")))))))
-
-(deftest warning-goes-when-the-cue-stops-test
-  (laser!)
-  (play! [7 3] {:destination-zone {:zone-group-id :all} :items [ring]})
-  (fixtures/with-clock
-    (fn [_]
-      (ui/wait-for! #(ui/visible? "#grid-cell-warning-7-3"))
-      (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
-      (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:playback :active-cues [7 3]])))
-      (ui/wait-for! #(not (ui/visible? "#grid-cell-warning-7-3")))
-      (is (nil? (get-in (state/get-raw-state) [:backend :streaming :cue-warnings])) "while it plays only (Q-Z3-3 A)"))))
-
-(deftest cue-editor-names-the-laser-and-the-heaviest-item-test
-  (laser!)
-  (play! [7 3] {:destination-zone {:zone-group-id :all} :items [ring]})
-  (fixtures/with-clock
-    (fn [_]
-      (ui/wait-for! #(ui/visible? "#grid-cell-warning-7-3"))
-      (events/dispatch! {:event/type :cue-chain/open-editor :col 7 :row 3})
-      (ui/wait-for! #(ui/visible? "#cue-load-warning"))
-      (ui/wait-for! #(str/ends-with? (str (ui/node-text "#cue-load-warning")) line-end))
-      (is (= (str "⚠ ~3,000 points: about 8 fps " line-end) (ui/node-text "#cue-load-warning"))
-          "open, its render counts each item's points: the circle's")
-      (testing "gone when the cue stops"
-        (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
-        (ui/wait-for! #(not (ui/visible? "#cue-load-warning")))))))
-
-(deftest timeline-editor-shows-the-same-line-test
-  (laser!)
-  (let [id (random-uuid)]
-    (show-editor/open-show! id {:editor-type :timeline
-                                :destination-zone {:zone-group-id :all}
-                                :tracks [{:id :t :type :track}]
-                                :items [(assoc ring :track-id :t :timeline/start 0.0 :timeline/duration 64.0)]})
-    (events/dispatch! {:event/type :shows/play :show-id id})
-    (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues (shows/play-key id)])))
-    (fixtures/with-clock
-      (fn [_]
-        (ui/wait-for! #(some? (get-in (state/get-raw-state) [:backend :streaming :cue-warnings (shows/play-key id)])))
-        (ui/wait-for! #(ui/visible? "#cue-load-warning"))
-        (ui/wait-for! #(str/ends-with? (str (ui/node-text "#cue-load-warning")) line-end))
-        (is (= (str "⚠ ~3,000 points: about 8 fps " line-end) (ui/node-text "#cue-load-warning")))))))
 
 (deftest decimate-that-keeps-the-count-is-named-test
   (testing "Q-D-4 B: Decimate at its 25 kpps in a 12 kpps laser's calibration chain keeps the cue at 833 points, 14 fps"
