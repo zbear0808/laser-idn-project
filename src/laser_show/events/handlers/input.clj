@@ -124,9 +124,9 @@
 
 (defn- handle-midi-set-channel-filter
   [{:keys [state channels]}]
-  (let [midi-state (get-midi-state state)
-        updated-midi (midi/set-channel-filter midi-state channels)]
-    {:state (assoc-in state (status/midi-path) updated-midi)}))
+  (if (and (some? channels) (empty? channels))
+    {}
+    {:state (assoc-in state (status/midi-path) (midi/set-channel-filter (get-midi-state state) channels))}))
 
 (defn- handle-osc-start-server
   [{:keys [state]}]
