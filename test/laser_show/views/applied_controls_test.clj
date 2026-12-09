@@ -9,15 +9,18 @@
    edit the lock refused.
    That check sees only what renders here: the views and states below (a
    table cell only where a test calls its cell factory's :describe, as for
-   the Shows table's Sync), and a change prop whose event is a map. A
-   control whose handler is a function (custom_param_renderers' Target
-   Zone combo box dispatches :chain/update-param from one), and what an
-   :on-created or other listener installs, it can't see.
+   the Shows table's Sync), and what a change prop sends: its event map, or
+   what its function dispatches when called once with a value the control
+   could take (another item, the box unticked, one more character). A
+   function that sends only for some other value, that reads the JavaFX
+   event it is given (commit-field's text fields throw on the probe), and
+   what an :on-created or other listener installs, it can't see.
    What the adapter does on each kind of control is
    laser-show.ui-test.applied-value-test's; each feature's UI test keeps one
    refusal through it."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.events.core :as events]
             [laser-show.events.handlers.step-grid :as step-grid-handlers]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.output.driver :as driver]
@@ -62,13 +65,37 @@
   [tree id]
   (filterv #(= id (:id %)) (desc/components tree commit-field/commit-field)))
 
+(defn- probe
+  [d prop]
+  (case prop
+    :on-selected-changed (not (:selected d))
+    :on-value-changed (let [v (:value d)]
+                        (cond
+                          (seq (:items d)) (if-some [other (first (remove #{v} (:items d)))] other v)
+                          (number? v) (inc v)
+                          :else v))
+    :on-text-changed (str (:text d) "1")
+    nil))
+
+(defn- sent
+  [d prop]
+  (let [handler (get d prop)]
+    (cond
+      (map? handler) [handler]
+      (fn? handler) (let [out (atom [])]
+                      (with-redefs [events/dispatch! (fn [e] (swap! out conj e) nil)]
+                        (try (handler (probe d prop))
+                             (catch Exception _ nil)))
+                      @out)
+      :else [])))
+
 (defn- unwrapped-refused
   [state tree]
   (for [d (desc/descs tree)
         :when (contains? native-controls (:fx/type d))
         :when (not (contains? (:user-data d) :address))
         p change-props
-        :let [event (get d p)]
+        event (sent d p)
         :when (and (map? event) (:event/type event) (refused? state event))]
     [(:fx/type d) (:id d) p (:event/type event)]))
 
@@ -136,6 +163,26 @@
                       {:position 1.0 :params (assoc (:params alternate) :rate 2.0) :interpolation :linear}]}))
 
 (defn- row-maps [vs] (mapv #(zipmap [:id :address :value :edit :event] %) vs))
+
+(def ^:private refused-edit
+  {:event/type :projectors/set-enabled :projector-id :a :enabled? false})
+
+(deftest the-guard-sees-a-function-change-handler-test
+  (let [state (desc/starter-state)
+        tree (desc/render (desc/context state)
+                          {:fx/type :v-box
+                           :children [{:fx/type :combo-box :id "fn-combo" :value :a :items [:a :b]
+                                       :on-value-changed (fn [v] (when (= :b v) (events/dispatch! refused-edit)))}
+                                      {:fx/type :check-box :id "fn-check" :selected true
+                                       :on-selected-changed (fn [_] (events/dispatch! {:event/type :ui/set-active-tab :tab-id :grid}))}
+                                      {:fx/type :text-field :id "fn-field" :text ""
+                                       :on-text-changed (fn [t] (when (seq t) (events/dispatch! refused-edit)))}
+                                      {:fx/type :button :id "fn-button"
+                                       :on-action (fn [_] (events/dispatch! refused-edit))}]})]
+    (is (= [[:combo-box "fn-combo" :on-value-changed :projectors/set-enabled]
+            [:text-field "fn-field" :on-text-changed :projectors/set-enabled]]
+           (vec (unwrapped-refused state tree)))
+        "a native control whose function sends a refused event, given a value it could take; a button shows none")))
 
 (deftest projectors-tab-test
   (check-view!

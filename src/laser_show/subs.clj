@@ -390,8 +390,8 @@
 (defn cue-label-data
   "What the cue at [col row] shows as its label (views/components/
    grid_cell.clj cell-label's keys, and :has-content?): {:name
-   :first-preset-id :first-file-name :preset-count :timeline? :has-content?}
-   (:first-file-name only for an ILDA clip), all but :name
+   :first-preset-id :first-label :preset-count :timeline? :has-content?}
+   (:first-label only for an ILDA clip or a Text item), all but :name
    cue-chains/grid-content's. Only that cell's chain: not whether it plays,
    nor the grid's selection."
   [context col row]
@@ -414,14 +414,14 @@
 
 (defn playing-cues
   "The grid cues that play (not shows), in grid order, each as what its cell's label is made
-   from (cue-label-data): {:col :row :name :first-preset-id :first-file-name
+   from (cue-label-data): {:col :row :name :first-preset-id :first-label
    :preset-count :timeline?}. None while Stop holds them (output-held?): nothing is drawn
    then."
   [context]
   (if (fx/sub-ctx context playing?)
     (mapv (fn [[col row]]
             (-> (fx/sub-ctx context cue-label-data col row)
-                (select-keys [:name :first-preset-id :first-file-name :preset-count :timeline?])
+                (select-keys [:name :first-preset-id :first-label :preset-count :timeline?])
                 (assoc :col col :row row)))
           (fx/sub-ctx context cue-cells-in-grid-order))
     []))

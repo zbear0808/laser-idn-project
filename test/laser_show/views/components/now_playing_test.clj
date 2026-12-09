@@ -1,6 +1,10 @@
 (ns laser-show.views.components.now-playing-test
-  "The now-playing bar's three times, as the show clock's tick draws them."
+  "The now-playing bar: its three times, as the show clock's tick draws
+   them, and what it shows for a state, as descriptions (test-support.desc).
+   The clock and the seek bar are laser-show.ui-test.now-playing-test's."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.test-support.desc :as desc]
+            [laser-show.timeline.shows :as shows]
             [laser-show.views.components.now-playing :as now-playing]))
 
 (def ^:private np {:length 64.0 :bpm 120.0 :approx? false :tc-start 0.0 :fps 25.0 :loop? false})
@@ -22,3 +26,41 @@
     (is (= "00:00:00:12" (peek (now-playing/clock-texts 1.0 np))) "half a second at 25 fps"))
   (testing "at 60 BPM, a beat a second"
     (is (= ["00:04" "-01:00" "00:00:04:00"] (now-playing/clock-texts 4.0 (assoc np :bpm 60.0))))))
+
+(def ^:private u #uuid "00000000-0000-0000-0000-0000000005d1")
+(def ^:private v #uuid "00000000-0000-0000-0000-0000000005d2")
+
+(def ^:private a-show
+  {:name "One More Time" :editor-type :timeline :show/info {:artist "Daft Punk"}
+   :timeline/tempo-bpm 120.0 :timeline/length 64.0 :tracks [] :items []})
+
+(defn- bar [state]
+  (desc/render (desc/context state) {:fx/type now-playing/now-playing-bar}))
+
+(defn- disabled? [tree id] (true? (:disable (desc/by-id tree id))))
+
+(deftest timecode-show-disables-transport-test
+  (let [s0 (assoc-in (desc/starter-state) [:chains :shows]
+                     {u a-show v (assoc a-show :name "Strobe" :timeline/chase :mtc)})
+        idle (bar s0)
+        chased (bar (update s0 :playback assoc
+                            :active-cues {(shows/play-key v) {:chasing? true :timeline? true}}
+                            :playing? true))]
+    (is (desc/visible? idle "now-playing-toggle"))
+    (is (not (desc/visible? idle "now-playing-tc-chip")))
+    (is (= "Strobe" (:text (desc/by-id chased "now-playing-title"))))
+    (is (desc/visible? chased "now-playing-tc-chip"))
+    (is (not (desc/visible? chased "now-playing-toggle")) "the TC chip stands in for ⏯")
+    (doseq [id ["now-playing-seek" "now-playing-prev" "now-playing-next" "now-playing-stop"]]
+      (is (disabled? chased id) (str id " is disabled")))
+    (is (not (disabled? chased "now-playing-edit")))))
+
+(deftest held-chip-while-stopped-test
+  (let [playing (desc/run (assoc-in (desc/starter-state) [:chains :shows] {u a-show})
+                  {:event/type :shows/toggle-play})
+        stopped (desc/run playing {:event/type :transport/stop})]
+    (is (= "One More Time" (:text (desc/by-id (bar playing) "now-playing-title"))))
+    (is (not (desc/visible? (bar playing) "now-playing-held")))
+    (is (desc/visible? (bar stopped) "now-playing-held"))
+    (is (some? (get-in stopped [:playback :active-cues (shows/play-key u)])) "Stop holds the show")
+    (is (not (desc/visible? (bar (desc/run stopped {:event/type :transport/play})) "now-playing-held")))))

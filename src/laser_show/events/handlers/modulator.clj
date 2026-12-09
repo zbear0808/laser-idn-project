@@ -181,7 +181,7 @@
     (h/parse-number-text (:text event) (:min event) (:max event) (:is-int? event))
     (let [value (h/first-some (:value event) (:fx/event event))]
       (cond
-        (h/finite-number? value) (params/param-number (params/param-spec state config effect-path param-key) value)
+        (h/finite-number? value) (params/param-value (params/param-spec state config effect-path param-key) value)
         (keyword? value) (some #{value} (:choices (params/param-spec state config effect-path param-key)))))))
 
 (defn- handle-update-static-value

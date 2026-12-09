@@ -276,9 +276,9 @@
       (is (= {} (edit {:effect-path [1] :keyframe-idx 0 :param-key :x :value :fast}))))))
 
 (def ^:private panel-frames
-  [{:position 0.0 :params {:amount 0.2 :target-zone :auto/right} :interpolation :linear}
-   {:position 0.5 :params {:amount 0.5 :target-zone :all} :interpolation :step}
-   {:position 1.0 :params {:amount 0.9 :target-zone :auto/odd} :interpolation :exp-decay}])
+  [{:position 0.0 :params {:amount 0.2} :interpolation :linear}
+   {:position 0.5 :params {:amount 0.5} :interpolation :step}
+   {:position 1.0 :params {:amount 0.9} :interpolation :exp-decay}])
 
 (def ^:private panel-effect
   {:id #uuid "88888888-8888-8888-8888-888888888888" :effect-id :intensity :enabled? true :params {:amount 1.0}
@@ -305,9 +305,7 @@
     [effects (or (:state effects) state)]))
 
 (deftest keyframe-control-payloads-update-only-the-addressed-leaf-test
-  (let [zone {:event/type :keyframe/set-zone-value :keyframe-idx 1 :param-key :target-zone
-              :fx/event {:id :auto/left :name "Left" :kind :auto}}
-        value {:event/type :keyframe/update-param :keyframe-idx 1 :param-key :amount :value :fx/event :fx/event 0.6}
+  (let [value {:event/type :keyframe/update-param :keyframe-idx 1 :param-key :amount :value :fx/event :fx/event 0.6}
         interp {:event/type :keyframe/set-interpolation :keyframe-idx 1 :interpolation :fx/event :fx/event :exp-grow}]
     (doseq [[address frames-path] panel-targets
             :let [before (panel-state)
@@ -315,10 +313,7 @@
                   edit (fn [state event] (pipeline state (merge event address)))]]
       (testing (str "the effect in " (:domain address))
         (testing "an accepted edit: one leaf, one undo step"
-          (doseq [[event leaf expected] [[zone [:params :target-zone] :auto/left]
-                                         [(-> zone (dissoc :fx/event) (assoc :value :auto/center)) [:params :target-zone] :auto/center]
-                                         [(assoc zone :fx/event :auto/even) [:params :target-zone] :auto/even]
-                                         [value [:params :amount] 0.6]
+          (doseq [[event leaf expected] [[value [:params :amount] 0.6]
                                          [(assoc value :fx/event 0.0) [:params :amount] 0.0]
                                          [interp [:interpolation] :exp-grow]]
                   :let [[effects after] (edit before event)]]
@@ -338,29 +333,25 @@
             (is (= [0 1 2 3 4] (map undo-depth states)))
             (is (= (mapv :params panel-frames) (mapv :params (get-in (last states) frames-path))) "params stay")))
         (testing "nothing changes, and Undo and Redo stay, for"
-          (let [[_ with-redo] (edit before zone)
+          (let [[_ with-redo] (edit before value)
                 [_ with-redo] (pipeline with-redo {:event/type :edit/undo})
                 frame-1 {:keyframe-idx 1}]
             (is (= [0 1] [(undo-depth with-redo) (count (get-in with-redo [:history :redo-stack]))]))
             (doseq [[what event] (concat
-                                  [["no zone" (dissoc zone :fx/event)]
-                                   ["a zone option without an :id" (assoc zone :fx/event {:name "Left"})]
-                                   ["a zone that isn't a keyword" (assoc zone :fx/event "Left")]
-                                   ["the zone it has" (assoc zone :fx/event {:id :all :name "All"})]
-                                   ["an unknown mode" (assoc interp :fx/event :unknown)]
+                                  [["an unknown mode" (assoc interp :fx/event :unknown)]
                                    ["no mode" (assoc interp :fx/event nil)]
                                    ["a mode that isn't a keyword" (assoc interp :fx/event "linear")]
                                    ["the mode it has" (assoc interp :fx/event :step)]
                                    ["the amount it has" (assoc value :fx/event 0.5)]
                                    ["no amount" (assoc value :fx/event nil)]]
-                                  (for [event [zone value interp]
+                                  (for [event [value interp]
                                         [what index] [["index -1" (assoc frame-1 :keyframe-idx -1)]
                                                       ["no index" (dissoc frame-1 :keyframe-idx)]
                                                       ["index 3 of three frames" (assoc frame-1 :keyframe-idx 3)]
                                                       ["index 1.0" (assoc frame-1 :keyframe-idx 1.0)]]]
                                     [(str what ", " (name (:event/type event)))
                                      (merge (dissoc event :keyframe-idx) index)])
-                                  (for [event [zone value interp]
+                                  (for [event [value interp]
                                         [what target] [["no effect there" {:effect-path [5]}]
                                                        ["no such cell" {:entity-key [7 7]}]]]
                                     [(str what ", " (name (:event/type event))) (merge event target)]))

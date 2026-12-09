@@ -43,14 +43,15 @@
 
 (defn cell-label
   "Display text for a cue cell.
-   Shows custom name if set, otherwise first preset name (an ILDA clip's
-   file name), or preset count if multiple.
+   Shows custom name if set, otherwise first preset name (its :first-label
+   when it has one: an ILDA clip's file name, a Text item's text), or
+   preset count if multiple.
    Shows 'Timeline' for a timeline cue without presets: none is made on the
    grid any more (timelines are shows), but a cell an Open couldn't move
    still says what it holds."
-  [{:keys [name first-preset-id first-file-name preset-count timeline?]}]
-  (let [first-text (if (some? first-file-name)
-                     first-file-name
+  [{:keys [name first-preset-id first-label preset-count timeline?]}]
+  (let [first-text (if (some? first-label)
+                     first-label
                      (some-> first-preset-id clojure.core/name (str/replace "-" " ")))]
     (cond
       (seq name) name

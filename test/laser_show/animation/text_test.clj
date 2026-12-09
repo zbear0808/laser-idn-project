@@ -1,0 +1,144 @@
+(ns laser-show.animation.text-test
+  (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.presets :as presets]
+            [laser-show.animation.text :as text]
+            [laser-show.animation.types :as t]
+            [laser-show.test-support.points :as points]))
+
+(defn- text-at [params beats]
+  (presets/generate-frame-with-params :text params {:effective-beats beats :time-ms 0.0}))
+
+(defn- still [params] (text-at params 0.0))
+
+(defn- lit-xs [frame]
+  (map first (remove t/blanked? frame)))
+
+(defn- span [xs]
+  (- (double (apply max xs)) (double (apply min xs))))
+
+(defn- runs [frame]
+  (->> frame
+       (partition-by t/blanked?)
+       (remove #(t/blanked? (first %)))))
+
+(defn- frames-close? [a b]
+  (and (= (count a) (count b))
+       (every? true? (map (fn [p q] (every? #(< (Math/abs (- (double (p %)) (double (q %)))) 1e-9) (range 5))) a b))))
+
+(defn- dist [[x1 y1] [x2 y2]]
+  (Math/hypot (- (double x2) (double x1)) (- (double y2) (double y1))))
+
+(deftest fold-text-test
+  (is (= "cafe" (text/fold-text "café" 64)))
+  (is (= "Uber Muller" (text/fold-text "Über Müller" 64)))
+  (is (= "\"OK\" - 'a'" (text/fold-text "“OK” – ‘a’" 64)))
+  (is (= "strasse... aeo" (text/fold-text "straße… æø" 64)))
+  (is (= "AB" (text/fold-text "A😀B" 64)) "dropped, no gap")
+  (is (= "AB" (text/fold-text "A𠀡B" 64)) "a character past U+FFFF, whose low 16 bits are a printable one")
+  (is (= "" (text/fold-text "🏴󠁧󠁢󠁥󠁮󠁧󠁿" 64)) "a flag's tag characters")
+  (is (= "A B" (text/fold-text "A\tB" 64)))
+  (is (= "ABC" (text/fold-text "ABCDEF" 3)))
+  (is (= "" (text/fold-text "" 64)))
+  (doseq [bad [nil 42 ##NaN :kw ["A"]]]
+    (is (nil? (text/fold-text bad 64)) (pr-str bad))))
+
+(deftest still-draws-strokes-test
+  (let [frame (still {:text "I"})]
+    (is (t/blanked? (first frame)))
+    (is (= 1 (count (runs frame))))
+    (is (<= 16 (count (remove t/blanked? frame))) "0.3 tall at 0.02 apart")
+    (is (every? #(< (Math/abs (double %)) 1e-9) (lit-xs frame)) "centred on x = 0"))
+  (let [frame (still {:text "HI"})
+        xs (lit-xs frame)]
+    (is (= 4 (count (runs frame))) "H's three strokes and I's one")
+    (is (= 4 (count (filter t/blanked? frame))))
+    (is (< (Math/abs (+ (double (apply min xs)) (double (apply max xs)))) 0.05) "about centred")))
+
+(def ^:private banner {:motion :scroll :text "HI" :scroll-speed 0.25 :window 2.0})
+
+(defn- runs-well-made? [frame]
+  (and (every? points/finite-point? frame)
+       (or (empty? frame) (t/blanked? (first frame)))
+       (every? (fn [[a b]]
+                 (cond
+                   (t/blanked? a) (and (not (t/blanked? b)) (< (dist a b) 1e-12))
+                   (t/blanked? b) true
+                   :else (<= (dist a b) (+ 0.02 1e-9))))
+               (partition 2 1 frame))))
+
+(deftest strokes-blank-between-test
+  (testing "each run opens with one blanked point where its first lit one is, then lit points at most :point-spacing apart"
+    (doseq [s ["HI" "Wg@" "HELLO WORLD"]]
+      (is (runs-well-made? (still {:text s})) s))
+    (doseq [b (range 0.0 30.0 0.37)]
+      (is (runs-well-made? (text-at (assoc banner :window 1.0 :text "HELLO WORLD") b)) (str "scrolling, at " b)))))
+
+(deftest still-aligns-test
+  (let [w (span (lit-xs (still {:text "HI"})))]
+    (is (< (double (apply min (lit-xs (still {:text "HI" :align :left})))) -0.85) "at the left, but for H's side bearing")
+    (is (> (double (apply max (lit-xs (still {:text "HI" :align :right})))) 0.85))
+    (is (< (Math/abs (- w (span (lit-xs (still {:text "HI" :align :left}))))) 1e-9))))
+
+(deftest still-fit-test
+  (let [fitted (still {:text "HELLO WORLD" :size 0.5})
+        unfitted (still {:text "HELLO WORLD" :size 0.5 :fit? false})]
+    (is (<= (span (lit-xs fitted)) text/max-width))
+    (is (> (span (map first unfitted)) 1.9) "unfitted it runs off both edges")
+    (is (every? points/finite-point? unfitted))))
+
+(deftest empty-text-draws-nothing-test
+  (doseq [s ["" "   " "😀"]]
+    (is (= [] (still {:text s})) (pr-str s))))
+
+(deftest bad-text-draws-the-default-test
+  (doseq [bad [42 nil ##NaN :x]]
+    (is (= (still {:text text/default-text}) (still {:text bad})) (pr-str bad))
+    (is (= text/default-text (text/shown-text bad)))))
+
+(deftest characters-past-the-font-never-throw-test
+  (doseq [s ["A𠀡B" "🏴󠁧󠁢󠁥󠁮󠁧󠁿" (apply str (repeat 40 "𠀡A"))]]
+    (is (vector? (still {:text s})) s)
+    (is (vector? (text-at (assoc banner :text s) 2.0)) s)))
+
+(deftest bad-numbers-take-their-defaults-test
+  (is (= (still {:text "HI"})
+         (still {:text "HI" :size ##NaN :letter-spacing "x" :point-spacing ##Inf :red nil :green ##-Inf :blue "1"}))))
+
+(deftest black-text-is-dark-test
+  (is (every? t/blanked? (still {:text "HI" :red 0.0 :green 0.0 :blue 0.0}))))
+
+(deftest still-cache-returns-same-frame-test
+  (is (identical? (still {:text "SAME"}) (still {:text "SAME"})))
+  (is (= (still {:text "cafe"}) (still {:text "café"}))))
+
+(deftest scroll-moves-with-beats-test
+  (is (= [] (text-at banner 0.0)) "it starts just past the right edge")
+  (let [at-2 (lit-xs (text-at banner 2.0))
+        at-3 (lit-xs (text-at banner 3.0))]
+    (is (seq at-2))
+    (is (< (Math/abs (- (double (apply min at-2))
+                        (+ 0.95 (double (apply min (lit-xs (still (assoc banner :motion :still :align :left))))))))
+           1e-9)
+        "after 2 beats its left edge is at x = 0, where still text set left has it at -0.95")
+    (is (< (Math/abs (- (- (double (apply min at-2)) (double (apply min at-3))) 0.5)) 1e-9)
+        "half a screen a beat later")))
+
+(deftest scroll-wraps-test
+  (let [w (:width (text/layout "HI" 0.3 0.0))
+        period-beats (/ (+ (double w) 2.0) 0.5)]
+    (doseq [b [1.0 2.5 3.25]]
+      (is (frames-close? (text-at banner b) (text-at banner (+ b period-beats))) (str b)))))
+
+(deftest scroll-cuts-at-window-test
+  (let [narrow (assoc banner :window 1.0 :text "HELLO WORLD")]
+    (doseq [b (range 0.0 30.0 0.37)]
+      (let [frame (text-at narrow b)]
+        (is (every? points/finite-point? frame))
+        (is (every? #(<= (Math/abs (double %)) (+ 0.5 1e-9)) (lit-xs frame)) (str b))))
+    (let [frame (text-at narrow 3.0)]
+      (is (some #(< (Math/abs (- (Math/abs (double %)) 0.5)) 1e-9) (lit-xs frame))
+          "a stroke crossing the edge is lit up to it"))))
+
+(deftest bad-beats-read-as-zero-test
+  (doseq [ctx [{:effective-beats ##NaN} {} {:effective-beats "4"}]]
+    (is (= (text-at banner 0.0) (presets/generate-frame-with-params :text banner ctx)) (pr-str ctx))))

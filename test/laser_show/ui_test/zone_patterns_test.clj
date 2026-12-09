@@ -3,7 +3,9 @@
    editors, the pattern window and how it says the pattern folds onto this
    rig, Zone pattern and Map cycle on the effects grid's Zone tab and an
    empty effects cell's menu; the pattern pads, STEP, and CYCLE on the map
-   pads."
+   pads. Their texts are asserted through the fns that make them
+   (zone-pattern-editor/chip-text and chip-tooltip, pattern-pads/tooltip,
+   zone-map-pads/cycle-tooltip), whose own tests pin the words."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
@@ -13,11 +15,16 @@
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
+            [laser-show.subs :as subs]
+            [laser-show.test-support.desc :as desc]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.show-lock :as show-lock]
-            [laser-show.ui-test.testfx :as ui])
+            [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.components.pattern-pads :as pattern-pads]
+            [laser-show.views.components.zone-map-pads :as zone-map-pads]
+            [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node]
            [javafx.scene.control CheckMenuItem ComboBox Control Labeled Menu MenuButton MenuItem Slider Spinner]))
@@ -69,43 +76,46 @@
 
 (defn- window-open? [] (boolean (some #{window-title} (ui/window-titles))))
 
+(defn- zone-names [] (subs/names-ctx (desc/context (app-state))))
+
+(defn- style-item [style] (str (zone-patterns/style-names style) "   " (zone-pattern-editor/style-lanes style (zone-names))))
+
+(defn- chip-says? [pattern]
+  (and (= (zone-pattern-editor/chip-text pattern (zone-names)) (ui/node-text "#pattern-chip-cue"))
+       (= (zone-pattern-editor/chip-tooltip pattern (zone-names)) (tooltip-of "#pattern-chip-cue"))))
+
 (deftest footer-chip-adds-a-pattern-test
   (open-editor! 0 0)
   (ui/wait-for! #(some? (ui/query "#pattern-chip-cue")))
-  (ui/assert-text! "#pattern-chip-cue" "None")
+  (is (chip-says? nil) "zone-pattern-editor/chip-text and chip-tooltip, of no pattern")
   (is (some #{"Pattern:"} (texts ".dialog-footer .target-field-label")))
-  (is (= "No zone pattern: the cue's pictures stay in the zones they're drawn into. Pick a style to move them on the beat or on a press."
-         (tooltip-of "#pattern-chip-cue")))
-  (is (= ["None" "Alternate   A ⇄ B" "Chase   across every laser" "Ping-pong   across every laser"
-          "Random   across every laser" "Shift   A → B" "Swap   A ⇄ B (what's in them)" "" "Step grid…" "Edit pattern…"]
+  (is (= (concat ["None"] (map style-item zone-patterns/rule-styles) ["" "Step grid…" "Edit pattern…"])
          (item-texts "#pattern-chip-cue")))
   (testing "a style adds its preset, on the cue's clock"
-    (fire-item! "#pattern-chip-cue" "Alternate   A ⇄ B")
+    (fire-item! "#pattern-chip-cue" (style-item :alternate))
     (ui/wait-for! #(= :alternate (get-in (cue-pattern) [:params :style])))
     (is (= [:zone/a :zone/b] (get-in (cue-pattern) [:params :zones])))
     (is (= :cue (get-in (cue-pattern) [:params :clock])) "from the cue's start (Z5-Q6 A)")
-    (ui/assert-text! "#pattern-chip-cue" "Alternate · A ⇄ B")
-    (is (= "Zone pattern: Alternate. Moves the All picture A ⇄ B, 1 step a beat, from the cue's start."
-           (tooltip-of "#pattern-chip-cue")))
+    (ui/wait-for! #(chip-says? (cue-pattern)))
     (is (= "Change Zone Pattern" (history/undo-label (:history (app-state))))))
   (testing "another style keeps the zones"
-    (fire-item! "#pattern-chip-cue" "Chase   across every laser")
+    (fire-item! "#pattern-chip-cue" (style-item :chase))
     (ui/wait-for! #(= :chase (get-in (cue-pattern) [:params :style])))
     (is (= [:zone/a :zone/b] (get-in (cue-pattern) [:params :zones])))
-    (ui/assert-text! "#pattern-chip-cue" "Chase · A → B"))
+    (ui/wait-for! #(chip-says? (cue-pattern))))
   (testing "None takes it away"
     (fire-item! "#pattern-chip-cue" "None")
     (ui/wait-for! #(nil? (cue-pattern)))
-    (ui/assert-text! "#pattern-chip-cue" "None"))
+    (ui/wait-for! #(chip-says? nil)))
   (testing "the timeline editor's footer has it too: a show's own pattern"
     (events/dispatch! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor})
     (ui/wait-for! #(nil? (ui/query "#pattern-chip-cue")))
     (let [id (show-editor/new-show-from-cue! 0 0)
           show-pattern #(first (get-in (app-state) (conj (shows/show-path id) :zone-patterns)))]
       (ui/wait-for! #(some? (ui/query "#pattern-chip-cue")))
-      (fire-item! "#pattern-chip-cue" "Swap   A ⇄ B (what's in them)")
+      (fire-item! "#pattern-chip-cue" (style-item :swap))
       (ui/wait-for! #(= :swap (get-in (show-pattern) [:params :style])))
-      (ui/assert-text! "#pattern-chip-cue" "Swap · A ⇄ B")
+      (ui/wait-for! #(chip-says? (show-pattern)))
       (is (nil? (cue-pattern)) "the cue it was copied from keeps its own"))))
 
 (deftest pattern-window-shows-the-fold-test
@@ -266,8 +276,8 @@
     (ui/wait-for! #(ui/visible? "#pattern-chip-chase"))
     (is (= ["● As set" "Off" "Alternate" "Chase" "Ping-pong" "Random" "Shift" "Swap" "STEP"]
            (texts "#pattern-strip .pattern-pad")))
-    (is (= "Every pattern plays the style it was made with" (tooltip-of "#pattern-chip-as-set")))
-    (is (= "One zone after another" (tooltip-of "#pattern-chip-chase")))
+    (is (= (pattern-pads/tooltip :as-set nil) (tooltip-of "#pattern-chip-as-set")))
+    (is (= (pattern-pads/tooltip :chase nil) (tooltip-of "#pattern-chip-chase")))
     (is (ui/visible? "#zone-map-chip-odd-even") "a pattern moves pictures between zones: the map pads show too")
     (let [undo-depth (count (get-in (app-state) [:history :undo-stack]))]
       (press! robot "#pattern-chip-chase")
@@ -352,7 +362,7 @@
     (uses-a-pattern! {:step-on :zone-step})
     (open-perform!)
     (ui/wait-for! #(ui/visible? "#pattern-pad-step"))
-    (is (= "Steps the patterns that step on the Zone step key" (tooltip-of "#pattern-pad-step")))
+    (is (= (pattern-pads/tooltip :step nil) (tooltip-of "#pattern-pad-step")))
     (ui/assert-text! "#pattern-pad-step-count" "0")
     (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
     (ui/wait-for! #(some? (get-in (app-state) [:playback :active-cues [0 0]])))
@@ -384,12 +394,14 @@
     (testing "no Map cycle cell on: CYCLE is dim and says why"
       (ui/assert-text! "#zone-map-chip-cycle" "↻ CYCLE")
       (is (has-class? "#zone-map-chip-cycle" "zone-map-pad-dim"))
-      (is (= "Switch on a Map cycle cell on the Effects grid" (tooltip-of "#zone-map-chip-cycle"))))
+      (is (= (zone-map-pads/cycle-tooltip {:on? false}) (tooltip-of "#zone-map-chip-cycle"))))
     (cycle-on!)
     (testing "a cycle cell on: CYCLE is lit, and no map pad is the one in use"
       (ui/wait-for! #(has-class? "#zone-map-chip-cycle" "zone-map-pad-active"))
       (is (not (has-class? "#zone-map-chip-left-right" "zone-map-pad-active")))
-      (is (= "Map cycle: Left / Right, Odd / Even, a bar each" (tooltip-of "#zone-map-chip-cycle"))))
+      (is (= (zone-map-pads/cycle-tooltip {:on? true :running? true
+                                           :description (zone-patterns/describe-cycle (:params (zone-patterns/cycle-instance)) (app-state))})
+             (tooltip-of "#zone-map-chip-cycle"))))
     (testing "a map pad's press pauses it (no clock: at once)"
       (press! robot "#zone-map-chip-unison")
       (ui/wait-for! #(= :map/unison (get-in (app-state) [:zone-map :active])))

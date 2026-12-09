@@ -33,12 +33,20 @@
 
 (deftest grid-content-names-an-ilda-file-test
   (let [clip {:type :preset :preset-id :ilda :params {:file {:sha "abc" :name "GHOST.ild" :frames 916}}}]
-    (is (= "GHOST.ild" (:first-file-name (cue-chains/grid-content {:items [clip {:type :preset :preset-id :circle}]}))))
-    (is (not (contains? (cue-chains/grid-content {:items [{:type :preset :preset-id :circle} clip]}) :first-file-name)))
-    (is (not (contains? (cue-chains/grid-content {:items [(assoc-in clip [:params :file] nil)]}) :first-file-name)))))
+    (is (= "GHOST.ild" (:first-label (cue-chains/grid-content {:items [clip {:type :preset :preset-id :circle}]}))))
+    (is (not (contains? (cue-chains/grid-content {:items [{:type :preset :preset-id :circle} clip]}) :first-label)))
+    (is (not (contains? (cue-chains/grid-content {:items [(assoc-in clip [:params :file] nil)]}) :first-label)))))
 
 (deftest item-name-test
   (is (= "GHOST.ild" (presets/item-name {:type :preset :preset-id :ilda :params {:file {:sha "a" :name "GHOST.ild"}}})))
   (is (= "ILDA file" (presets/item-name {:type :preset :preset-id :ilda :params {:file nil}})))
   (is (= "Circle" (presets/item-name {:preset-id :circle :params {:file {:name "x.ild"}}})))
   (is (nil? (presets/item-name {:preset-id :gone}))))
+
+(deftest grid-content-quotes-a-texts-words-test
+  (is (= "“DROP”" (:first-label (cue-chains/grid-content {:items [(cue-chains/create-preset-instance :text {:params {:text "DROP"}})]}))))
+  (is (= "“LASER”" (:first-label (cue-chains/grid-content {:items [(cue-chains/create-preset-instance :text)]}))) "a new one says its default")
+  (is (= "“LASER”" (:first-label (cue-chains/grid-content {:items [{:type :preset :preset-id :text :params {:text 7}}]})))
+      "text it can't read: what it draws, the default")
+  (is (= "“cafe”" (:first-label (cue-chains/grid-content {:items [{:type :preset :preset-id :text :params {:text "café😀"}}]})))
+      "a file's text as it draws it"))
