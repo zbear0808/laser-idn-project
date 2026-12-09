@@ -3,8 +3,10 @@
    (views/components/applied_value.clj) or commit-field, as descriptions on
    a real context (test-support.desc): each row's control is bound to its
    address, shows the stored value, and its edit is an event the show lock
-   refuses. And in each view no native control sends a refused event of its
-   own, unwrapped: it would go on showing an edit the lock refused.
+   refuses; run with the lock off (desc/run), the edit applies: the same
+   control, rendered again, shows it. And in each view no native control
+   sends a refused event of its own, unwrapped: it would go on showing an
+   edit the lock refused.
    What the adapter does on each kind of control is
    laser-show.ui-test.applied-value-test's; each feature's UI test keeps one
    refusal through it."
@@ -63,9 +65,11 @@
 (defn- check-view!
   [{:keys [view state desc rows]}]
   (testing view
-    (let [tree (desc/render (desc/context state) desc)]
+    (let [tree (desc/render (desc/context state) desc)
+          after (fn [e] (desc/render (desc/context (desc/run state e)) desc))]
       (is (empty? (unwrapped-refused state tree)) "no native control sends a refused event unwrapped")
-      (doseq [{:keys [id address value edit event commit] :as row} rows]
+      (doseq [{:keys [id address value edit event commit shows moves-to] :as row} rows
+              :let [shown? #(if (fn? shows) (shows %) (= edit %))]]
         (testing (or id (pr-str address))
           (if commit
             (let [fields (committing tree id)]
@@ -74,14 +78,17 @@
                 (is (= value text) "shows the stored text")
                 (let [e (on-commit edit)]
                   (is (= event (:event/type e)))
-                  (is (refused? state e) "the lock refuses its edit"))))
+                  (is (refused? state e) "the lock refuses its edit")
+                  (is (= [edit] (map :text (committing (after e) id))) "unlocked, the edit applies"))))
             (let [controls (wrapped tree row)]
               (is (seq controls) "wrapped in applied-control")
               (doseq [c controls]
                 (is (if (fn? value) (value (:value c)) (= value (:value c))) "shows the stored value")
-                (let [e (edit-event c edit)]
+                (let [e (edit-event c edit)
+                      now (wrapped (after e) (merge row moves-to))]
                   (is (= event (:event/type e)))
-                  (is (refused? state e) "the lock refuses its edit"))))))))))
+                  (is (refused? state e) "the lock refuses its edit")
+                  (is (and (seq now) (every? #(shown? (:value %)) now)) "unlocked, the edit applies"))))))))))
 
 (def ^:private pattern-id
   #uuid "00000000-0000-0000-0000-0000000000c1")
@@ -232,10 +239,11 @@
      {:view "a modulator's fields and its type"
       :state (pattern-window (assoc-in alternate [:params :offset] wave) :numeric)
       :desc dialog
-      :rows (row-maps [["modulate-offset" nil true false :modulator/toggle]
-                      ["modulator-offset-period" nil 2.0 3.0 :modulator/update-param]
-                      ["modulator-offset-time-unit" nil :beats :seconds :modulator/update-param]
-                      ["modulator-type-offset" nil #(= :triangle (:id %)) {:id :sine} :modulator/set-type]])})
+      :rows (conj (row-maps [["modulate-offset" nil true false :modulator/toggle]
+                             ["modulator-offset-period" nil 2.0 3.0 :modulator/update-param]
+                             ["modulator-offset-time-unit" nil :beats :seconds :modulator/update-param]])
+                  {:id "modulator-type-offset" :value #(= :triangle (:id %)) :edit {:id :sine}
+                   :shows #(= :sine (:id %)) :event :modulator/set-type})})
     (check-view!
      {:view "the keyframe settings, and the selected keyframe's value"
       :state (pattern-window keyframed :numeric)
@@ -282,4 +290,6 @@
                  (assoc-in [:ui :zone-maps :selected] :map/custom-1)
                  (on-tab :zones))
       :desc main
-      :rows (row-maps [["zone-map-override-zone-a" [:map/custom-1 :override :zone/a] :zone/a :zone/b :zone-maps/set-override]])})))
+      :rows [{:id "zone-map-override-zone-a" :address [:map/custom-1 :override :zone/a] :value :zone/a :edit :zone/b
+              :event :zone-maps/set-override
+              :moves-to {:id "zone-map-override-zone-b" :address [:map/custom-1 :override :zone/b]}}]})))
