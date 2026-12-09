@@ -20,8 +20,8 @@
            [laser-show.animation.effects :as effects]
            [laser-show.events.helpers :as h]
            [laser-show.routing.zone-maps :as zone-maps]
+           [laser-show.state.clipboard :as clipboard]
            [laser-show.state.domains :as domains]
-           [laser-show.state.migration :as migration]
            [laser-show.vibes.reactions :as reactions]
            [laser-show.vibes.refs :as refs]))
 
@@ -56,10 +56,11 @@
 
 (defn- handle-effects-paste-cell
   [{:keys [col row] :as event}]
-  (h/handle-paste-from-clipboard event
-                                 [:chains :effect-chains [col row]]
-                                 :effects-cell
-                                 (comp chains/fresh-ids #(update % :items migration/effects-z4))))
+  (h/with-clipboard event
+    (fn [state clip]
+      (when (clipboard/accepts? clip :effects-cell)
+        {:state (assoc-in state [:chains :effect-chains [col row]]
+                          (chains/fresh-ids (clipboard/payload clip :effects-cell)))}))))
 
 (defn- handle-effects-move-cell
   [{:keys [from-col from-row to-col to-row state]}]

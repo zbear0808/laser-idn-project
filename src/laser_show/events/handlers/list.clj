@@ -16,8 +16,7 @@
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.helpers :as h]
             [laser-show.state.extractors :as ex]
-            [laser-show.state.clipboard :as clipboard]
-            [laser-show.state.migration :as migration]))
+            [laser-show.state.clipboard :as clipboard]))
 
 (defn- resolve-items
   [{:keys [items-path on-change-params component-id]} state]
@@ -220,12 +219,10 @@
     (h/with-clipboard
      event
      (fn [state clip]
-       (when-let [clipboard-items (not-empty (cond-> (clipboard/payload clip list-type)
-                                               (= list-type :item-effects) migration/effects-z4))]
+       (when-let [clipboard-items (not-empty (clipboard/payload clip list-type))]
          (let [items (get-in state items-path [])
                last-selected-id (get-in state [:list-ui component-id :last-selected-id])
-               items-to-paste (cond-> (chains/deep-copy-items clipboard-items)
-                                (= list-type :cue-chain-items) migration/items-z4)
+               items-to-paste (chains/deep-copy-items clipboard-items)
                new-items (if last-selected-id
                            (item-tree/insert-after-id items last-selected-id items-to-paste)
                            (into (vec items) items-to-paste))
