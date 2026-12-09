@@ -6,9 +6,10 @@
      Target since zones plan Z4 (routing.targets): loading or pasting an old
      cue turns its first enabled top-level selector's :target-zone into the
      item's :target, and loading or pasting anything takes every selector
-     out (state.migration), so no chain holds one. The id stays registered,
+     out of cue and effect chains (state.migration). The id stays registered,
      hidden and with no parameters, so the bank offers it nowhere and an
-     old effect still reads; nothing reads its :target-zone but migration.
+     old effect still reads, a selector left in another chain passes points
+     through, and nothing reads its :target-zone but migration.
    - Zone pattern and Map cycle (zones plan Z5, 07 §4.3), offered on the
      effects grid (:scope #{:global}): a pattern moves a cue's pictures
      between places on the beat or on a press (routing.zone-remap, its

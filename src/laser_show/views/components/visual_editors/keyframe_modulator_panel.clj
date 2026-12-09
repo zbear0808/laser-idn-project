@@ -27,8 +27,7 @@
    │ Timeline Canvas                                                 │
    ├─────────────────────────────────────────────────────────────────┤
    │ Selected: Keyframe 1 @ 0%   Value: [0.0]   Interp: [Linear ▼]  │
-   └─────────────────────────────────────────────────────────────────┘
-"
+   └─────────────────────────────────────────────────────────────────┘"
   (:require
    [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.modulators :as modulators]
