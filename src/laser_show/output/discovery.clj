@@ -144,13 +144,19 @@
                      {:error (u/error-text t)}))]
       (if (<= (System/nanoTime) (long deadline)) result ::timeout))))
 
+(defn no-answer-text
+  "The warning for a discoverer that missed a scan's timeout-ms deadline: whole
+   seconds as \"3 s\", the rest as \"0.2 s\"."
+  [timeout-ms]
+  (str "no answer within " (if (zero? (mod timeout-ms 1000))
+                              (quot timeout-ms 1000) (/ timeout-ms 1000.0)) " s"))
+
 (defn- collect-result [job deadline timeout-ms label]
   (let [ms (max 0 (Math/ceilDiv (long (- (long deadline) (System/nanoTime))) (long 1000000)))
         result (deref job ms ::timeout)
         result (if (= ::timeout result)
                  (do (future-cancel job)
-                     {:error (str "no answer within " (if (zero? (mod timeout-ms 1000))
-                                                       (quot timeout-ms 1000) (/ timeout-ms 1000.0)) " s")})
+                     {:error (no-answer-text timeout-ms)})
                  result)]
     (if-let [error (:error result)] (assoc result :warnings [(str label ": " error)]) result)))
 
