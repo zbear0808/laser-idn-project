@@ -19,6 +19,7 @@
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.modulator-registry :as reg]
+            [laser-show.animation.presets :as presets]
             [laser-show.animation.modulators]
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
@@ -248,7 +249,7 @@
     (cond
       (and (seq n) vibe-name (str/starts-with? n prefix)) (subs n (count prefix))
       (seq n) n
-      (= :cues grid) (or (some-> (first (:items chain)) :preset-id words) "")
+      (= :cues grid) (or (some-> (first (:items chain)) presets/item-label) (some-> (first (:items chain)) :preset-id words) "")
       :else (or (some-> (first (effects-in chain)) :effect-id words) ""))))
 
 (defn reactions
