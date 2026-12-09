@@ -183,6 +183,16 @@
       (is (nil? (:input/midi-disconnect effects)))
       (is (nil? (:dispatch effects))))))
 
+(deftest open-never-turns-midi-off-test
+  (let [s (with-saved (in-use) {:enabled? false} {})
+        effects (input-handlers/handle {:event/type :input/sync :opened? true :state s})]
+    (is (true? (get-in (:state effects) [:backend :input :midi :enabled?]))
+        "a show saved with MIDI off, opened mid-set, leaves the controller in use playing")
+    (is (nil? (:dispatch effects)) "nothing is retired"))
+  (testing "at start-up, the saved switch applies"
+    (let [effects (input-handlers/handle {:event/type :input/sync :state (with-saved (in-use) {:enabled? false} {})})]
+      (is (false? (get-in (:state effects) [:backend :input :midi :enabled?]))))))
+
 (deftest a-result-after-new-or-open-saves-nothing-into-the-new-show-test
   (let [s0 (persistent/begin-document (domains/build-initial-state))
         later (fn [effects effect-key type & status]
