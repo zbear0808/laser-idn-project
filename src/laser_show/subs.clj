@@ -657,7 +657,8 @@
    status (streaming-status: what each output reports, :streaming,
    :starting or :error) and the rig's projectors. Only a :streaming report
    counts: a drained command queue doesn't mean an output streams. The
-   rig's names only label the errors.
+   rig's names only label the errors. A status with no :wanted (nothing
+   published yet) wants 0 outputs.
    
    Returns map with:
    - :running? - streaming is on

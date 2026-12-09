@@ -81,8 +81,8 @@
                      (range 4))}))
 
 (defn rec-texts
-  "The ● REC label's two texts for the recording status (subs/recording-
-   status): :text, ● REC or ● FINISHING and the show's name (blank with no
+  "The ● REC label's two texts for the recording status
+   (subs/recording-status): :text, ● REC or ● FINISHING and the show's name (blank with no
    recording), and :count-in-text, shown instead while a recording counts
    in."
   [{:keys [state name]}]

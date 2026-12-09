@@ -20,6 +20,7 @@
       (try
         (binding [*stick* stick] (run))
         (finally (test-files/delete-tree! stick))))))
+
 (def ^:private demo-1 "t:/Contents/Loopmasters/UnknownAlbum/Demo Track 1.mp3")
 
 (defn- copy-tree! [^File from ^File to]

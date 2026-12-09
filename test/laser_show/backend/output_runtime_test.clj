@@ -86,7 +86,13 @@
           "an engine error comes first"))
     (testing "then a streaming thread that ended, not one that hasn't started"
       (is (= {:state :error :error "The streaming thread ended"} (status (streamed {:thread :ended}) {})))
-      (is (= {:state :starting} (status (merge (with-stats {:frames-sent 0}) {:thread :new}) {}))))
+      (is (= {:state :starting} (status (merge (with-stats {:frames-sent 0}) {:thread :new}) {})))
+      (is (= {:state :error :error "The streaming thread ended"}
+             (status (merge (with-stats {:frames-sent 0}) {:thread :ended}) {}))
+          "an ended thread before no frame sent yet")
+      (is (= {:state :error :error "E-stop active"}
+             (status (streamed {:thread :ended :driver-status {:level :error :message "E-stop active"}}) {}))
+          "the driver's :error level before an ended thread"))
     (testing "then no frame sent yet: starting, with the driver's :info"
       (is (= {:state :starting} (status (with-stats {:frames-sent 0}) {})))
       (is (= {:state :starting :driver-info {:n 1}}
@@ -123,3 +129,22 @@
         "rounded: tens of points, whole fps and percent")
     (is (false? (:low? (status {:fit (dissoc fit :low?)}))))
     (is (not (contains? (status {}) :load)) "a frame with no record: no load")))
+
+(deftest thread-state-reads-the-thread-once-test
+  (let [thread-state #'output-runtime/thread-state
+        started (promise)
+        finish (promise)
+        alive (Thread. ^Runnable (fn [] (deliver started true) @finish))
+        ended (Thread. ^Runnable (fn []))]
+    (.start alive)
+    @started
+    (.start ended)
+    (.join ended)
+    (try
+      (is (= :none (thread-state nil)))
+      (is (= :new (thread-state (Thread. ^Runnable (fn [])))))
+      (is (= :alive (thread-state alive)))
+      (is (= :ended (thread-state ended)))
+      (finally
+        (deliver finish true)
+        (.join alive)))))

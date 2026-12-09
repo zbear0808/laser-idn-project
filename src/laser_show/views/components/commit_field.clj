@@ -80,7 +80,7 @@
    back too (settled-text). ⌘Z / ⇧⌘Z while it shows text are the
    app's Undo and Redo (undo-filter).
    
-   Props: :id, :text, :on-commit, :pref-width, :disable, :style-class
+   Props: :id, :text (a string), :on-commit, :pref-width, :disable, :style-class
    (default [\"text-field-dark\"]), :style, :prompt-text"
   [{:keys [id text on-commit pref-width disable style-class style prompt-text]
     :or {style-class ["text-field-dark"]}}]

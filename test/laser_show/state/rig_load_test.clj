@@ -18,8 +18,8 @@
 (def ^:private path "/rigs/rig.edn")
 
 (defn- loaded
-  [locked? read modified]
-  (rig-load/loaded-rig show {:path path :locked? locked? :read read :modified modified}))
+  [locked? found modified]
+  (rig-load/loaded-rig show {:path path :locked? locked? :found found :modified modified}))
 
 (defn- rig-file [result]
   (select-keys (get-in result [:state :rig-file]) [:path :status :read-only? :written-at]))

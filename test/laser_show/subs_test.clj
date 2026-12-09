@@ -976,6 +976,15 @@
         (is (= {:running? false :state :stopping :status-text "Stopping…"} (status-at false stopping))
             "an engine is still there, with an old error")
         (is (= [] (:errors (said-at false stopping))) "and its tooltip doesn't list that error"))
+      (is (= ["Laser L: open failed"]
+             (:errors (fx/sub-ctx (context (-> base-state
+                                               (assoc-in [:projectors :a] {:name "Laser L"})
+                                               (assoc-in [:backend :streaming :running?] true)
+                                               (assoc-in [:backend :streaming :status]
+                                                         {:engines 1 :wanted 1 :pending? false
+                                                          :projectors {:a {:state :error :error "open failed"}}})))
+                                  subs/connection-status)))
+          "on, an error is named for the rig's projector")
       (is (= {:running? false :state :stopped :status-text "Not streaming"}
              (status-at false {:engines 0 :wanted 0 :pending? true :projectors {}}))
           "a queued command alone is no engine"))))

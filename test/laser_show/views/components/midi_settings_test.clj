@@ -1,6 +1,6 @@
 (ns laser-show.views.components.midi-settings-test
   "The MIDI card's Channel Filter field, as its description says: a list of
-   channels 0-15 sets the filter, blank listens to all channels, and any
+   channels 1-16 sets the filter, blank listens to all channels, and any
    bad or out-of-range channel is refused, so the field shows the filter
    that is set again."
   (:require [cljfx.api :as fx]
@@ -24,14 +24,14 @@
         commit (:on-commit f)
         set-to (fn [channels] {:event/type :input/midi-set-channel-filter :channels channels})]
     (is (some? f) "a commit field: Enter or focus loss applies it, refused text is put back")
-    (is (= "1, 2" (:text f)) "it shows the filter that is set, numbered 0-15 as MIDI sends them")
+    (is (= "2, 3" (:text f)) "it shows the filter that is set, numbered 1-16 as Identify and the bindings are")
     (is (= "" (:text (field (card {:channel-filter nil})))) "all channels")
-    (is (= (set-to #{0 15}) (commit "0, 15")))
-    (is (= (set-to #{1 2}) (commit " 1 2 ")))
-    (is (= (set-to #{1 2}) (commit "1,,2")))
+    (is (= (set-to #{0 15}) (commit "1, 16")) "0-based, as MIDI sends them")
+    (is (= (set-to #{1 2}) (commit " 2 3 ")))
+    (is (= (set-to #{1 2}) (commit "2,,3")))
     (testing "blank listens to all channels again"
       (is (= (set-to nil) (commit "")))
       (is (= (set-to nil) (commit "   "))))
     (testing "a bad or out-of-range channel refuses the whole edit"
-      (doseq [typed ["16" "-1" "," "1, x" "1, 16" "x" "1.5" "NaN"]]
+      (doseq [typed ["0" "17" "-1" "," "1, x" "1, 17" "x" "1.5" "NaN"]]
         (is (nil? (commit typed)) (pr-str typed))))))

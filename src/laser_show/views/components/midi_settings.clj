@@ -39,19 +39,20 @@
 
 (defn channel-filter-event
   "The event the Channel Filter field commits for typed: blank listens to
-   all channels (:channels nil), a list of channels 0-15 sets those, and
-   nil for anything else (a bad or out-of-range channel, or none), which
-   puts the filter that is set back in the field."
+   all channels (:channels nil), a list of channels 1-16 (as Identify and
+   the bindings show them) sets those, 0-based as MIDI sends them, and nil
+   for anything else (a bad or out-of-range channel, or none), which puts
+   the filter that is set back in the field."
   [typed]
   (if (str/blank? typed)
     {:event/type :input/midi-set-channel-filter :channels nil}
     (let [channels (map commit-field/parse-whole (remove str/blank? (str/split typed #"[,\s]+")))]
-      (when (and (seq channels) (every? #(and % (<= 0 % 15)) channels))
-        {:event/type :input/midi-set-channel-filter :channels (set channels)}))))
+      (when (and (seq channels) (every? #(and % (<= 1 % 16)) channels))
+        {:event/type :input/midi-set-channel-filter :channels (set (map dec channels))}))))
 
 (defn- format-channel-filter
   [channels]
-  (str/join ", " (sort channels)))
+  (str/join ", " (map inc (sort channels))))
 
 (defn midi-settings-section
   [{:keys [fx/context]}]
@@ -129,7 +130,7 @@
                                :pref-width 200
                                :on-commit channel-filter-event}
                               {:fx/type :label
-                               :text "(comma-separated, 0-15)"
+                               :text "(comma-separated, 1-16)"
                                :style (str "-fx-text-fill: " (css/text-muted) "; "
                                            "-fx-font-size: 10;")}]}]}
       
