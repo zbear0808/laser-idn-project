@@ -274,7 +274,7 @@
   (let [handle keyframe/handle
         edits (atom [])]
     (with-redefs [keyframe/handle (fn [event]
-                                    (when (#{:keyframe/update-param :keyframe/set-zone-value :keyframe/set-interpolation}
+                                    (when (#{:keyframe/update-param :keyframe/set-interpolation}
                                            (:event/type event))
                                       (swap! edits conj (dissoc event :state :time)))
                                     (handle event))]

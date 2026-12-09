@@ -48,7 +48,6 @@
    :ref-list "a zone pattern's zones: the zone stage reads them"
    :step-list "a step grid's steps: the zone stage reads them"
    :ref "a zone pattern's From: the zone stage reads it"
-   :zone-group-id "an old show's Zone Selector target: nothing reads it"
    :text "an OSC path: it names an input"
    :ilda-file "an ILDA preset's file: the draws test gives it GHOST.ild"})
 
