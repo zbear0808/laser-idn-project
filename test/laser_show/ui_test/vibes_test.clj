@@ -1,9 +1,9 @@
 (ns laser-show.ui-test.vibes-test
   "The Vibes tab: the vibes, the editor and its picker, Make from rows,
    Learn all, learning a fader and the faders' buttons, deleting the vibe
-   that plays and undoing a delete, and the tap reaction menus. And the
-   Grid and Effects tabs stay as they were (V8 B: the vibe stuff has its own
-   tabs), with cells that are in vibes.
+   that plays and undoing a delete, and the tap reaction menus. That the
+   Grid and Effects tabs stay as they were with cells that are in vibes (V8
+   B) is laser-show.views.vibes-desc-test's.
 
    The picker's cells are grid cells (views/components/grid_cell.clj
    generic-grid-cell), whose plain click handler takes the robot's clicks."
@@ -21,7 +21,7 @@
             [laser-show.ui-test.testfx :as ui]
             [laser-show.vibes.faders :as faders]
             [laser-show.views.components.applied-value :as applied-value])
-  (:import [javafx.scene Node Parent]
+  (:import [javafx.scene Node]
            [javafx.scene.control Labeled MenuButton MenuItem]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -456,42 +456,6 @@
         (ui/wait-for! #(= [[2 3]] (vibes :library :vibe-1 :flash :fx)))
         (is (not (fx-on? [2 3])))
         (ui/assert-text! "#vibe-reactions-flash" "Zone chase")))))
-
-(defn- style-classes-under
-  [^Node node]
-  (ui/on-fx-thread
-   #(letfn [(walk [^Node n]
-              (concat (.getStyleClass n)
-                      (when (instance? Parent n)
-                        (mapcat walk (.getChildrenUnmodifiable ^Parent n)))))]
-      (vec (walk node)))))
-
-(defn- menu-texts
-  [selector]
-  (let [cell (first (ui/query-all selector))]
-    (ui/on-fx-thread #(->> (.getItems (.getContextMenu ^Labeled (.getParent cell)))
-                           (keep (fn [^MenuItem item] (.getText item)))
-                           vec))))
-
-(deftest grid-and-effects-tabs-show-no-vibe-marks-test
-  (let [robot (ui/robot)
-        vibe-text? #(re-find #"(?i)vibe|\bHIT\b|ACCENT|FLASH|\bBED\b|Shapes|Lines" %)]
-    (with-effect-cell [1 0])
-    (events/write-state! assoc-in [:config :vibes :library :vibe-1 :fx] [[1 0]])
-    (events/write-state! assoc-in [:config :vibes :library :vibe-1 :bed] [0 1])
-    (testing "the Grid tab: cells in vibes (A1 in Shapes' HIT, A7 its FLASH cue, A5 in both vibes) look and read as any cell"
-      (ui/assert-visible! "#grid-cell-0-0")
-      (is (not-any? #(str/starts-with? % "vibe") (style-classes-under (first (ui/query-all "#main-layout"))))
-          "no vibe class anywhere in the window")
-      (doseq [cell ["#grid-cell-0-0" "#grid-cell-6-0" "#grid-cell-4-0" "#grid-cell-0-1"]]
-        (is (not-any? vibe-text? (menu-texts cell)) (str cell "'s menu"))
-        (is (not-any? vibe-text? (texts (str cell " .label"))) (str cell "'s labels"))))
-    (testing "the Effects tab: an effect cell in Shapes' FX set too"
-      (ui/click! robot "#effects-tab")
-      (ui/assert-visible! "#effects-cell-1-0")
-      (is (not-any? #(str/starts-with? % "vibe") (style-classes-under (first (ui/query-all "#main-layout")))))
-      (is (not-any? vibe-text? (menu-texts "#effects-cell-1-0")))
-      (is (not-any? vibe-text? (texts "#effects-cell-1-0 .label"))))))
 
 (deftest locked-vibe-options-and-name-show-applied-values-test
   (let [robot (ui/robot)
