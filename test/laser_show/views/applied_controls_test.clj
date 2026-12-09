@@ -7,19 +7,30 @@
    control, rendered again, shows it. And in each view no native control
    sends a refused event of its own, unwrapped: it would go on showing an
    edit the lock refused.
+   That check sees only what renders here: the views and states below (a
+   table cell only where a test calls its cell factory's :describe, as for
+   the Shows table's Sync), and a change prop whose event is a map. A
+   control whose handler is a function (custom_param_renderers' Target
+   Zone combo box dispatches :chain/update-param from one), and what an
+   :on-created or other listener installs, it can't see.
    What the adapter does on each kind of control is
    laser-show.ui-test.applied-value-test's; each feature's UI test keeps one
    refusal through it."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.events.handlers.step-grid :as step-grid-handlers]
             [laser-show.events.show-lock :as show-lock]
             [laser-show.output.driver :as driver]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.test-support.desc :as desc]
+            [laser-show.timeline.model :as model]
+            [laser-show.timeline.shows :as shows]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
             [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
+            [laser-show.views.dialogs.step-grid-editor :as step-grid-dialog]
+            [laser-show.views.dialogs.timeline-cue-editor :as timeline-dialog]
             [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]
             [laser-show.views.root :as root]))
 
@@ -63,10 +74,10 @@
     [(:fx/type d) (:id d) p (:event/type event)]))
 
 (defn- check-view!
-  [{:keys [view state desc rows]}]
+  [{:keys [view state desc rows place]}]
   (testing view
     (let [tree (desc/render (desc/context state) desc)
-          after (fn [e] (desc/render (desc/context (desc/run state e)) desc))]
+          after (fn [e] (desc/render (desc/context (desc/run state (cond->> e place (place state)))) desc))]
       (is (empty? (unwrapped-refused state tree)) "no native control sends a refused event unwrapped")
       (doseq [{:keys [id address value edit event commit shows moves-to] :as row} rows
               :let [shown? #(if (fn? shows) (shows %) (= edit %))]]
@@ -293,3 +304,73 @@
       :rows [{:id "zone-map-override-zone-a" :address [:map/custom-1 :override :zone/a] :value :zone/a :edit :zone/b
               :event :zone-maps/set-override
               :moves-to {:id "zone-map-override-zone-b" :address [:map/custom-1 :override :zone/b]}}]})))
+
+(def ^:private show-id
+  #uuid "00000000-0000-0000-0000-0000000000e1")
+
+(defn- timeline-window
+  [& events]
+  (apply desc/run
+         (-> (desc/starter-state)
+             (assoc-in (shows/show-path show-id)
+                       (model/normalize-timeline-cue
+                        {:editor-type :timeline :name "Show" :timeline/tempo-bpm 120.0
+                         :tracks [{:id :t1 :type :track}]
+                         :items [{:id :clip-a :type :preset :preset-id :circle
+                                  :timeline/start 0.0 :timeline/duration 4.0 :track-id :t1}]}))
+             (desc/run {:event/type :shows/open-editor :show-id show-id}))
+         events))
+
+(deftest timeline-window-test
+  (let [dialog {:fx/type timeline-dialog/timeline-cue-editor-dialog}
+        cue-target {:event/type :timeline/set-cue-target :show-id show-id}
+        track-target {:event/type :timeline/set-track-target :show-id show-id :track-id :t1}
+        clip-target {:event/type :timeline/set-clip-target :show-id show-id :item-id :clip-a}]
+    (check-view!
+     {:view "the timeline window: the show's Target, a track's, the inspector's Follow"
+      :state (timeline-window)
+      :desc dialog
+      :rows (row-maps [[nil [cue-target :zone/a] false true :timeline/set-cue-target]
+                      [nil [track-target :zone/a] false true :timeline/set-track-target]
+                      ["timeline-chase-mtc" [:show show-id :sync :mtc] false true :shows/set-sync]])})
+    (check-view!
+     {:view "a clip selected: its Target in the inspector"
+      :state (timeline-window {:event/type :timeline/select-items :show-id show-id :ids [:clip-a]})
+      :desc dialog
+      :rows (row-maps [[nil [clip-target :zone/b] false true :timeline/set-clip-target]])})
+    (check-view!
+     {:view "a track selected: its Target in the inspector"
+      :state (timeline-window {:event/type :timeline/select-track :show-id show-id :track-id :t1})
+      :desc dialog
+      :rows (row-maps [[nil [track-target :zone/b] false true :timeline/set-track-target]])})))
+
+(defn- cell
+  [state column row-id]
+  (let [tree (desc/render (desc/context state) main)
+        describe (some #(get-in % [:refs column :cell-factory :describe]) (desc/descs tree))
+        row (some #(some (fn [r] (when (= row-id (:id r)) r)) (get-in % [:props :rows])) (desc/descs tree))]
+    (:graphic (describe row))))
+
+(deftest shows-table-sync-test
+  (let [state (on-tab (timeline-window) :shows)]
+    (check-view!
+     {:view "the Shows table's Sync cell, as its cell factory describes it"
+      :state state
+      :desc (cell state :sync show-id)
+      :rows (row-maps [[(str "shows-sync-tc-" show-id) [:show show-id :sync :mtc] false true :shows/set-sync]])})))
+
+(defn- shown-grid
+  [state event]
+  (dissoc ((step-grid-handlers/wrap-step-grid-control-target identity) (assoc event :state state)) :state))
+
+(deftest step-grid-window-test
+  (check-view!
+   {:view "the step grid window: its length, Rate, Moves, Follows the pattern pads"
+    :state (desc/run (desc/starter-state)
+                     {:event/type :step-grid/open :target {:domain :cue-zone-patterns :entity-key [0 0]} :create-first? true})
+    :desc {:fx/type step-grid-dialog/step-grid-editor-dialog}
+    :place shown-grid
+    :rows (conj (row-maps [["param-rate-slider" nil 2.0 3.0 :chain/update-param]
+                           ["zone-pattern-source-picture" nil false true :chain/update-param]
+                           ["step-grid-follow-pads" nil false true :chain/update-param]])
+                {:commit true :id "step-grid-length" :value "8" :edit "16" :event :step-grid/set-length})}))

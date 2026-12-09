@@ -17,6 +17,7 @@
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.subs :as subs]
+            [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.gesture :as gesture]
@@ -440,7 +441,8 @@
 
 (defn moves-and-pads
   "Moves (Z5's three radio buttons) and Follows the pattern pads (Z6-Q2 A:
-   a grid doesn't, until it is ticked). Props: :target :grid."
+   a grid doesn't, until it is ticked), each showing what applies
+   (applied-value). Props: :target :grid."
   [{:keys [target grid]}]
   (let [keys (control-keys target)
         on-change (assoc keys :event/type :chain/update-param)
@@ -451,12 +453,15 @@
                  :current-params params
                  :params-map (param-controls/params-vector->map zone-patterns/pattern-parameters)
                  :on-change-event on-change}
-                {:fx/type :check-box
-                 :id "step-grid-follow-pads"
-                 :text "Follows the pattern pads"
-                 :focus-traversable false
-                 :selected (true? (:follow-pads? params))
-                 :on-selected-changed (assoc on-change :param-key :follow-pads?)}]}))
+                {:fx/type applied-value/applied-control
+                 :property :selected
+                 :address [on-change :follow-pads?]
+                 :value (true? (:follow-pads? params))
+                 :on-change (fn [on?] (assoc on-change :param-key :follow-pads? :value on?))
+                 :desc {:fx/type :check-box
+                        :id "step-grid-follow-pads"
+                        :text "Follows the pattern pads"
+                        :focus-traversable false}}]}))
 
 (defn grid-view
   "The row labels and the grid (its numbers over its cells, the playhead
