@@ -31,8 +31,7 @@
             [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
             [laser-show.views.dialogs.step-grid-editor :as step-grid-dialog]
             [laser-show.views.dialogs.timeline-cue-editor :as timeline-dialog]
-            [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]
-            [laser-show.views.root :as root]))
+            [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]))
 
 (def ^:private native-controls
   #{:check-box :radio-button :toggle-button :combo-box :choice-box :slider :spinner :color-picker
@@ -74,10 +73,11 @@
     [(:fx/type d) (:id d) p (:event/type event)]))
 
 (defn- check-view!
-  [{:keys [view state desc rows place]}]
+  [{:keys [view state tab desc rows place]}]
   (testing view
-    (let [tree (desc/render (desc/context state) desc)
-          after (fn [e] (desc/render (desc/context (desc/run state (cond->> e place (place state)))) desc))]
+    (let [render (fn [s] (if tab (desc/main-window s tab) (desc/render (desc/context s) desc)))
+          tree (render state)
+          after (fn [e] (render (desc/run state (cond->> e place (place state)))))]
       (is (empty? (unwrapped-refused state tree)) "no native control sends a refused event unwrapped")
       (doseq [{:keys [id address value edit event commit shows moves-to] :as row} rows
               :let [shown? #(if (fn? shows) (shows %) (= edit %))]]
@@ -115,13 +115,6 @@
                          :service-id 1 :enabled? true :zone-groups [] :exclude-from-all? false
                          :output-config {:color-bit-depth 8 :xy-bit-depth 16}}]))))
 
-(defn- on-tab
-  [state tab]
-  (assoc-in state [:ui :active-tab] tab))
-
-(def ^:private main
-  {:fx/type root/main-layout})
-
 (defn- pattern-window
   [pattern mode]
   (cond-> (-> (desc/starter-state)
@@ -149,9 +142,8 @@
    {:view "the Projectors tab: the strip's On box, the inspector, the rig settings"
     :state (-> (desc/starter-state) lasers
                (assoc-in [:projectors :a :tags] #{:crowd-scanning})
-               (assoc-in [:projector-ui :active-projector] :a)
-               (on-tab :projectors))
-    :desc main
+               (assoc-in [:projector-ui :active-projector] :a))
+    :tab :projectors
     :rows (row-maps
            [["rig-card-enable-a" [:projector :a :enabled?] true false :projectors/set-enabled]
             ["rig-card-enable-b" [:projector :b :enabled?] true false :projectors/set-enabled]
@@ -180,18 +172,17 @@
                                         :bridge {:name "Bridge" :driver :lsps
                                                  :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}
                                                  :stable-id [:manual :lsps :bridge] :zone-groups [] :exclude-from-all? false
-                                                 :tags #{} :enabled? true :scan-rate 25000}})
-                    (on-tab :projectors))]
+                                                 :tags #{} :enabled? true :scan-rate 25000}}))]
       (check-view!
        {:view "an add-on driver's choice and check box"
         :state (assoc-in state [:projector-ui :active-projector] :choice)
-        :desc main
+        :tab :projectors
         :rows (row-maps [["driver-field-order" nil :be :le :projectors/update-driver-config]
                         ["driver-field-fast" nil false true :projectors/update-driver-config]])})
       (check-view!
        {:view "LSPS's port"
         :state (assoc-in state [:projector-ui :active-projector] :bridge)
-        :desc main
+        :tab :projectors
         :rows [{:commit true :id "driver-field-port" :value "7266" :edit "7300" :event :projectors/update-driver-config}]}))
     (finally
       (driver/unregister! :test/ui-b-choice))))
@@ -200,32 +191,31 @@
   (let [state (-> (desc/starter-state) lasers
                   (assoc-in [:projectors :b :zone-groups] [:graphics])
                   (assoc-in [:zone-groups :group-balcony] {:id :group-balcony :name "Balcony" :description "" :color "#123456"})
-                  (assoc-in [:virtual-projectors :vp1] {:name "VP 1" :parent-projector-id :a :zone-groups []})
-                  (on-tab :zones))]
+                  (assoc-in [:virtual-projectors :vp1] {:name "VP 1" :parent-projector-id :a :zone-groups []}))]
     (check-view!
      {:view "All's member boxes"
       :state (desc/run state {:event/type :zone-groups/select :group-id :all})
-      :desc main
+      :tab :zones
       :rows (row-maps [[nil [:all :a] true false :projectors/set-exclude-from-all]])})
     (check-view!
      {:view "your group's: a laser's and a virtual projector's"
       :state (desc/run state {:event/type :zone-groups/select :group-id :group-balcony})
-      :desc main
+      :tab :zones
       :rows (row-maps [[nil [:group-balcony :a] false true :projectors/toggle-zone-group]
                       [nil [:group-balcony :vp1] false true :projectors/vp-toggle-zone-group]])})))
 
 (deftest vibes-tab-test
-  (let [state (on-tab (desc/starter-state) :vibes)]
+  (let [state (desc/starter-state)]
     (check-view!
      {:view "a vibe's options and its name"
       :state state
-      :desc main
+      :tab :vibes
       :rows [{:id "vibe-allow-audience" :address [:vibe-1 :allow-audience?] :value false :edit true :event :vibe/set-option}
              {:commit true :id "vibe-name-field" :value "Shapes" :edit "Warm-up" :event :vibe/rename}]})
     (check-view!
      {:view "a FLASH slot's Solo"
       :state (assoc-in state [:ui :vibes :slot] :flash-cue)
-      :desc main
+      :tab :vibes
       :rows (row-maps [["vibe-solo" [:vibe-1 :flash :solo?] true false :vibe/set-option]])})))
 
 (deftest pattern-window-test
@@ -276,8 +266,8 @@
       :rows (row-maps [["map-cycle-every" nil 0.25 0.5 :chain/update-param]])})
     (check-view!
      {:view "the grid's pad strip: Switch on the bar, on a map pad, a pattern pad and CYCLE"
-      :state (on-tab state :grid)
-      :desc main
+      :state state
+      :tab :grid
       :rows (row-maps [["zone-map-chip-odd-even-bar" [:zone-map-pad :map/odd-even :bar?] false true :zone-map/set-pad-bar]
                       ["pattern-chip-chase-bar" [:pattern-pad :chase :bar?] false true :pattern-pads/set-pad-bar]
                       ["zone-map-chip-cycle-bar" [:zone-map-pad :cycle :bar?] false true :zone-map/set-pad-bar]])})))
@@ -298,9 +288,8 @@
      {:view "a zone map's override"
       :state (-> (desc/starter-state)
                  (assoc-in [:zone-maps :map/custom-1] {:name "Sweep" :lanes [:auto/left :auto/right] :overrides {:zone/a :all}})
-                 (assoc-in [:ui :zone-maps :selected] :map/custom-1)
-                 (on-tab :zones))
-      :desc main
+                 (assoc-in [:ui :zone-maps :selected] :map/custom-1))
+      :tab :zones
       :rows [{:id "zone-map-override-zone-a" :address [:map/custom-1 :override :zone/a] :value :zone/a :edit :zone/b
               :event :zone-maps/set-override
               :moves-to {:id "zone-map-override-zone-b" :address [:map/custom-1 :override :zone/b]}}]})))
@@ -346,13 +335,13 @@
 
 (defn- cell
   [state column row-id]
-  (let [tree (desc/render (desc/context state) main)
+  (let [tree (desc/main-window state :shows)
         describe (some #(get-in % [:refs column :cell-factory :describe]) (desc/descs tree))
         row (some #(some (fn [r] (when (= row-id (:id r)) r)) (get-in % [:props :rows])) (desc/descs tree))]
     (:graphic (describe row))))
 
 (deftest shows-table-sync-test
-  (let [state (on-tab (timeline-window) :shows)]
+  (let [state (timeline-window)]
     (check-view!
      {:view "the Shows table's Sync cell, as its cell factory describes it"
       :state state
