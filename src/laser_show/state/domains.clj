@@ -212,8 +212,8 @@
                       :doc "whether the View menu shows the preview on tabs that support it"}
    :fullscreen? {:default false
                  :doc "whether the main window is in full screen"}
-   :window-resizes {:default 0
-                    :doc "How many times the main window's size has changed (views/root.clj, :ui/window-resized): a size is written into [:config :window] only once no change follows it for a moment (:ui/window-settled), so the stage is never set to a size the user is still dragging past. Session only"}
+   :window-size {:default nil
+                 :doc "The main window's size now, {:width :height}, as it last changed outside full screen (views/root.clj, :ui/window-resized); nil until it does. Save writes it as the show's [:config :window] size (persistent/project-files), and a resize doesn't make the show unsaved. Session only"}
    :preview {:default {:frame nil
                        :last-render-time 0}
              :doc "preview panel state"}
@@ -236,9 +236,6 @@
                 :doc "the Perform tab's show lock (events/show_lock.clj): while true, the edits that would move or remove what the show is built from are refused; for the session, never saved"}
    :show-lock-notice {:default nil
                       :doc "the last event the show lock refused, {:text :event}, shown under the switch until it is unlocked"}
-   :window {:default {:width default-window-width
-                      :height default-window-height}
-            :doc "window dimensions"}
    :components {:default {:main-frame nil
                           :preview-panel nil
                           :grid-panel nil
@@ -280,7 +277,7 @@
   {:grid {:default {:cols default-grid-cols :rows default-grid-rows}
           :doc "grid dimensions config"}
    :window {:default {:width default-window-width :height default-window-height}
-            :doc "The main window: :width and :height, its size when it last settled after a resize outside full screen (:ui/window-settled), which the next start opens at (app/startup-show); Open and New keep the size in use (persistent/apply-loaded-project). :grid-split (0-1), where the user left the divider between a tab and the preview (absent until it is moved: subs/grid-split gives 0.65). Prefs: saved, not undoable"}
+            :doc "The main window: :width and :height, the size it opened at, which the stage takes (views/root.clj). Save writes the size it has now ([:ui :window-size]), which the next start opens at (app/startup-show); Open and New keep the size in use (persistent/apply-loaded-project). :grid-split (0-1), where the user left the divider between a tab and the preview (absent until it is moved: subs/grid-split gives 0.65). Prefs: saved, not undoable"}
    :preview {:default {:grid-layout [2 2]
                        :grid-cells [{:target nil}
                                     {:target :auto/left}
