@@ -2,8 +2,8 @@
   "A Perform pad says what its role plays by the cue's label, and renders
    again only when that label changes (follow-up R3): not when the cue is
    selected on the grid or one of its presets' parameters changes, which
-   the grid cell's display data it read also held. Mounted with
-   views.harness."
+   the grid cell's display data it read also held. Its menu's learn items.
+   Mounted with views.harness."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.starter :as starter]
@@ -46,3 +46,12 @@
       (is (= "circle" (vibe-pads/now-text {:role :hit :playing [0 0]} circle)))
       (is (= "Opener" (vibe-pads/now-text {:role :flash :playing [0 0]} (assoc circle :name "Opener"))))
       (is (= "–" (vibe-pads/now-text {:role :hit} nil)) "playing nothing"))))
+
+(deftest a-pads-menu-learns-with-the-shared-items-test
+  (let [state (-> (domains/build-initial-state)
+                  (starter/apply-starter-vibes)
+                  (assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note 36}] {:type :vibe :role :hit}))]
+    (is (= [["vibe-pad-hit-learn" "Learn Control…" false]
+            ["vibe-pad-hit-cancel-learn" "Cancel Learning" true]
+            ["vibe-pad-hit-clear" "Clear Control (MIDI Ch 1 Note 36)" false]]
+           (harness/context-menu-items state {:fx/type vibe-pads/pad :role :hit})))))
