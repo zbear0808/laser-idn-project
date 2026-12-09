@@ -146,7 +146,7 @@
     :title "New Zone Group"}
    {:id :trigger-editor
     :open {:event/type :ui/open-dialog :dialog-id :trigger-editor :data {:col 0 :row 0 :cell-mode :cue}}
-    :title "Triggers — Cue Cell A1"}
+    :title "Controls — Cue Cell A1"}
    {:id :unsaved-confirm
     :before make-dirty!
     :open {:event/type :file/new-project}
@@ -211,7 +211,7 @@
     :edit #(hash-map :event/type :timeline/set-name :show-id (show-editor/dialog-show))
     :value show-name}
    {:open {:event/type :ui/open-dialog :dialog-id :trigger-editor :data {:col 0 :row 0 :cell-mode :cue}}
-    :title "Triggers — Cue Cell A1"
+    :title "Controls — Cue Cell A1"
     :focus "#trigger-editor-done"
     :edit {:event/type :cue-chain/set-name :col 0 :row 0}
     :value #(cue-name 0 0)}
