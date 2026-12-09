@@ -479,13 +479,6 @@
     (ui/wait-for! #(= "00:00:02:00" (ui/node-text "#timeline-readout-tc")))
     (is (= "00:00:02:00" (ui/node-text "#timeline-readout-tc")))))
 
-(deftest timeline-tempo-readout-agrees-with-the-ruler-on-a-bad-lock
-  (open-timeline!)
-  (events/write-state! assoc-in (show-path :timeline/tempo-bpm) ##Inf)
-  (ui/wait-for! #(= "120.0 BPM" (ui/node-text "#timeline-tempo")))
-  (is (ui/has-style-class? "#timeline-tempo" "tl-readout-approx") "an ##Inf lock is no lock: it follows the global BPM")
-  (is (re-matches #"≈.*" (ui/node-text "#timeline-readout-tc")) "and the timecode is an estimate"))
-
 (deftest timeline-follows-midi-timecode
   (let [robot (ui/robot)
         timing-path #(play-path)

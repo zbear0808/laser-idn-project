@@ -1,6 +1,11 @@
 (ns laser-show.views.components.visual-editors.timeline-editor-test
-  "The timeline editor's readout while Record counts in."
-  (:require [clojure.test :refer [deftest is testing]]
+  "The timeline editor's readout while Record counts in, and its tempo
+   for a state, as descriptions (test-support.desc)."
+  (:require [cljfx.api :as fx]
+            [clojure.test :refer [deftest is testing]]
+            [laser-show.subs :as subs]
+            [laser-show.test-support.desc :as desc]
+            [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.visual-editors.timeline-editor :as timeline-editor]))
 
@@ -27,3 +32,24 @@
   (testing "a tick without its beats"
     (is (nil? (timeline-editor/count-in-text (assoc-in (tick :s1 68.0 64.5) [:recording :global-beats] nil)
                                              show-id :s1 68.0)))))
+
+(defn- editor [state cue]
+  (let [ctx (desc/context (assoc-in state (shows/show-path show-id) cue))]
+    (desc/render ctx {:fx/type timeline-editor/timeline-editor :show-id show-id :cue cue
+                      :timeline-ui (fx/sub-ctx ctx subs/timeline-ui show-id)
+                      :timeline-prefs (fx/sub-ctx ctx subs/timeline-prefs)})))
+
+(deftest tempo-readout-agrees-with-the-ruler-on-a-bad-lock-test
+  (let [s0 (assoc-in (desc/starter-state) [:timing :bpm] 120.0)
+        cue (model/normalize-timeline-cue {:editor-type :timeline :items [] :timeline/tempo-bpm 128.0})]
+    (testing "a locked tempo: its own, exact"
+      (let [tree (editor s0 cue)]
+        (is (= "128.0 BPM" (:text (desc/by-id tree "timeline-tempo"))))
+        (is (not (contains? (desc/style-classes tree "timeline-tempo") "tl-readout-approx")))
+        (is (= "00:00:00:00" (:text (desc/by-id tree "timeline-readout-tc"))))))
+    (testing "an ##Inf lock is no lock: it follows the global BPM, and the timecode is an estimate"
+      (let [bad (assoc cue :timeline/tempo-bpm ##Inf)
+            tree (editor s0 bad)]
+        (is (= "120.0 BPM" (:text (desc/by-id tree "timeline-tempo"))))
+        (is (contains? (desc/style-classes tree "timeline-tempo") "tl-readout-approx"))
+        (is (= "≈00:00:00:00" (:text (desc/by-id tree "timeline-readout-tc"))))))))
