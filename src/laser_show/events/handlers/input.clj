@@ -28,7 +28,8 @@
    the live one: the switch, the channel filter, the OSC port and
    mappings, the saved inputs that aren't connected yet connected, the
    server started when the show has it on. It never disconnects an input
-   or stops a running server: what the operator has running stays. A saved
+   or stops a running server, and after Open (:opened?) it never turns the
+   MIDI switch off: what the operator has running stays. A saved
    value Settings couldn't have made is left out. It asks the worker for
    nothing when there is nothing to connect or start, and its results
    save nothing, so an input missing at start-up stays saved."
@@ -258,10 +259,11 @@
     (assoc effects :state state :input/midi-connect {:request-id id :device-names (vec (sort devices))})))
 
 (defn- handle-sync
-  [{:keys [state]}]
+  [{:keys [state opened?]}]
   (let [midi (saved-midi (get-in state [:config :midi]))
         osc (saved-osc (get-in state [:config :osc]))
         was-on? (status/midi-enabled? (get-in state (status/midi-path)))
+        midi (cond-> midi (and opened? (false? (:enabled? midi))) (dissoc :enabled?))
         state (-> state
                   (update-in (status/midi-path) merge (select-keys midi [:enabled? :channel-filter]))
                   (update-in (status/osc-path) merge (select-keys osc [:port :address-mappings])))
