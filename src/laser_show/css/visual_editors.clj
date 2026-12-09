@@ -30,6 +30,10 @@
         :-fx-background-radius 4
         :-fx-padding 8}
 
+       ".visual-editor-compact"
+       {:-fx-background-color bg-primary
+        :-fx-background-radius 4}
+
        ".visual-editor-hint"
        {:-fx-text-fill text-muted
         :-fx-font-size 10

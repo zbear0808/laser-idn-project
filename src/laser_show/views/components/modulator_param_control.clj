@@ -41,7 +41,8 @@
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.gesture :as gesture]
             [laser-show.views.components.parameter-controls :as param-controls]
-            [laser-show.views.components.text :as text]))
+            [laser-show.views.components.text :as text]
+            [laser-show.views.components.visual-editors.sizing :as sizing]))
 
 (defn- field-event
   [base event-type param-key]
@@ -306,15 +307,18 @@
   - :current-value - Current param value (number or modulator config map)
   - :modulator-event-base - Base event template for modulator operations
                             (must have :domain, :entity-key and the
-                            effect's :effect-instance-id: field-event)"
-  [{:keys [param-key param-spec current-value modulator-event-base]}]
-  (let [is-modulated? (reg/active-modulator? current-value)
+                            effect's :effect-instance-id: field-event)
+  - :size - :full or :compact (sizing/dims): compact stacks the toggle
+    over the type selector, for the column beside a compact editor's canvas"
+  [{:keys [param-key param-spec current-value modulator-event-base size]}]
+  (let [dims (sizing/dims size)
+        is-modulated? (reg/active-modulator? current-value)
         toggle-event (assoc (field-event modulator-event-base :modulator/toggle param-key)
                             :param-spec param-spec)
         set-type-event (assoc (field-event modulator-event-base :modulator/set-type param-key)
                               :param-spec param-spec)]
-    {:fx/type :h-box
-     :spacing 8
+    {:fx/type (if (:side-by-side? dims) :v-box :h-box)
+     :spacing (:spacing dims)
      :alignment :center-left
      :style-class ["visual-editor-modulator-header"]
      :children (filterv some?

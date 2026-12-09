@@ -41,7 +41,8 @@
    [laser-show.views.components.applied-value :as applied-value]
    [laser-show.views.components.zone-chips :as zone-chips]
    [laser-show.common.util :as u]
-   [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]))
+   [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]
+   [laser-show.views.components.visual-editors.sizing :as sizing]))
 
 (defn- format-position
   [position]
@@ -169,25 +170,49 @@
           :disable (not enabled?)}})
 
 (defn- header-row
-  [{:keys [enabled? on-toggle-event spatial?]}]
-  {:fx/type :h-box
-   :alignment :center-left
-   :spacing 10
-   :style-class "keyframe-panel-header"
-   :children (filterv some?
-              [{:fx/type :label
-                :text (if spatial? "SPATIAL KEYFRAME" "KEYFRAME ANIMATION")
-                :style-class "header-section"}
-               {:fx/type :region :h-box/hgrow :always}
-               (when-not spatial?
-                 {:fx/type applied-value/applied-control
-                  :property :selected
-                  :address [on-toggle-event :enabled?]
-                  :value enabled?
-                  :on-change (fn [on?] (assoc on-toggle-event :enabled? on?))
-                  :desc {:fx/type :check-box
-                         :id "keyframe-enabled"
-                         :text "Enable"}})])})
+  [{:keys [enabled? on-toggle-event spatial? dims title]}]
+  (let [full? (:section-headers? dims)]
+    {:fx/type :h-box
+     :alignment :center-left
+     :spacing 10
+     :style-class "keyframe-panel-header"
+     :children (filterv some?
+                        [(cond
+                           full? {:fx/type :label
+                                  :text (if spatial? "SPATIAL KEYFRAME" "KEYFRAME ANIMATION")
+                                  :style-class "header-section"}
+                           title {:fx/type :label
+                                  :text title
+                                  :style-class "header-section"})
+                         {:fx/type :region :h-box/hgrow :always}
+                         (if spatial?
+                           (when-not full?
+                             {:fx/type :label
+                              :text "Spatial keyframes"
+                              :style-class "label-secondary"})
+                           {:fx/type applied-value/applied-control
+                            :property :selected
+                            :address [on-toggle-event :enabled?]
+                            :value enabled?
+                            :on-change (fn [on?] (assoc on-toggle-event :enabled? on?))
+                            :desc {:fx/type :check-box
+                                   :id "keyframe-enabled"
+                                   :text (if full? "Enable" "Keyframes")}})])}))
+
+(defn- settings-row
+  [dims style-class full-spacing children]
+  (if (:side-by-side? dims)
+    {:fx/type :flow-pane
+     :alignment :center-left
+     :hgap (:spacing dims)
+     :vgap (:spacing dims)
+     :style-class style-class
+     :children children}
+    {:fx/type :h-box
+     :alignment :center-left
+     :spacing full-spacing
+     :style-class style-class
+     :children children}))
 
 (defn- driver-row
   [{:keys [driver on-driver-change enabled?]}]
@@ -201,15 +226,13 @@
                :on-driver-change on-driver-change}]})
 
 (defn- time-settings-row
-  [{:keys [period time-unit loop-mode restart-on on-settings-event enabled?]}]
+  [{:keys [period time-unit loop-mode restart-on on-settings-event enabled? dims]}]
   (let [{:keys [choices labels]} modulators/restart-on-param
         setting (fn [k] (fn [v] (when (some? v) (assoc on-settings-event :setting-key k :fx/event v))))]
-    {:fx/type :h-box
-     :alignment :center-left
-     :spacing 15
-     :style-class "keyframe-panel-settings"
-     :disable (not enabled?)
-     :children [{:fx/type :h-box
+    (assoc
+     (settings-row
+      dims "keyframe-panel-settings" 15
+      [{:fx/type :h-box
                  :alignment :center-left
                  :spacing 5
                  :children [{:fx/type :label
@@ -281,38 +304,38 @@
                                     :items choices
                                     :button-cell (fn [item] {:text (get labels item)})
                                     :cell-factory {:fx/cell-type :list-cell
-                                                   :describe (fn [item] {:text (get labels item)})}}}]}]}))
+                                                   :describe (fn [item] {:text (get labels item)})}}}]}])
+     :disable (not enabled?))))
 
 (defn- spatial-driver-settings-row
-  [{:keys [driver edge-behavior normalize? on-edge-behavior-change on-normalize-change enabled?]}]
-  {:fx/type :h-box
-   :alignment :center-left
-   :spacing 15
-   :style-class "keyframe-panel-settings"
-   :disable (not enabled?)
-   :children (filterv some?
-              [{:fx/type edge-behavior-dropdown
-                :edge-behavior edge-behavior
-                :enabled? enabled?
-                :on-edge-behavior-change on-edge-behavior-change}
-               (when (= driver :radial)
-                 {:fx/type normalize-checkbox
-                  :normalize? normalize?
-                  :enabled? enabled?
-                  :on-normalize-change on-normalize-change})])})
+  [{:keys [driver edge-behavior normalize? on-edge-behavior-change on-normalize-change enabled? dims]}]
+  (assoc
+   (settings-row
+    dims "keyframe-panel-settings" 15
+    (filterv some?
+             [{:fx/type edge-behavior-dropdown
+               :edge-behavior edge-behavior
+               :enabled? enabled?
+               :on-edge-behavior-change on-edge-behavior-change}
+              (when (= driver :radial)
+                {:fx/type normalize-checkbox
+                 :normalize? normalize?
+                 :enabled? enabled?
+                 :on-normalize-change on-normalize-change})]))
+   :disable (not enabled?)))
 
 (defn- timeline-row
   [{:keys [keyframes selected-idx current-phase
            on-select on-add on-move on-delete enabled?
-           param-type param-key zone-groups]}]
+           param-type param-key zone-groups dims]}]
   {:fx/type :v-box
    :style-class "keyframe-panel-timeline"
    :children [{:fx/type :label
                :text "Timeline:"
                :style-class "label-secondary"}
               {:fx/type keyframe-timeline/keyframe-timeline
-               :width 450
-               :height 60
+               :width (first (:keyframe-timeline dims))
+               :height (second (:keyframe-timeline dims))
                :keyframes keyframes
                :selected-idx selected-idx
                :current-phase current-phase
@@ -326,7 +349,7 @@
 
 (defn- actions-row
   [{:keys [fx/context keyframes selected-idx enabled? param-type param-spec param-key
-           on-update-param on-set-interpolation]}]
+           on-update-param on-set-interpolation dims]}]
   (let [selected-kf (when (and selected-idx
                                (>= selected-idx 0)
                                (< selected-idx (count keyframes)))
@@ -335,12 +358,10 @@
                       (fx/sub-ctx context subs/target-groups))
         value-factory (when (and selected-kf param-key (not= param-type :zone-group-id))
                         (numeric-value-factory param-spec (get-in selected-kf [:params param-key])))]
-    {:fx/type :h-box
-     :alignment :center-left
-     :spacing 10
-     :style-class "keyframe-panel-actions"
-     :disable (not enabled?)
-     :children (filterv some?
+    (assoc
+     (settings-row
+      dims "keyframe-panel-actions" 10
+      (filterv some?
                 [{:fx/type :label
                   :text (if selected-kf
                           (str "Selected: Keyframe " (inc selected-idx)
@@ -400,7 +421,8 @@
                                        :items interpolation-modes
                                        :button-cell (fn [item] {:text (interpolation-display-name item)})
                                        :cell-factory {:fx/cell-type :list-cell
-                                                      :describe (fn [item] {:text (interpolation-display-name item)})}}}]})])}))
+                                                      :describe (fn [item] {:text (interpolation-display-name item)})}}}]})]))
+     :disable (not enabled?))))
 
 (defn keyframe-modulator-panel
   "Panel containing timeline and keyframe controls.
@@ -430,9 +452,14 @@
      they find it by its instance, where it is when they're handled
      (follow-up N14)
    - :param-key - Parameter key (e.g. :hue)
-   - :current-phase - Current playback position for preview (optional, time-based only)"
-  [{:keys [fx/context effect-def keyframe-modulator effect-keys param-key current-phase]}]
-  (let [driver (:driver keyframe-modulator)
+   - :current-phase - Current playback position for preview (optional, time-based only)
+   - :size - :full or :compact (sizing/dims): compact shows :title in the
+     header row instead of its label, wraps the settings rows and narrows
+     the timeline
+   - :title - (optional, compact) the editor's header, on the header row"
+  [{:keys [fx/context effect-def keyframe-modulator effect-keys param-key current-phase size title]}]
+  (let [dims (sizing/dims size)
+        driver (:driver keyframe-modulator)
         spatial? (spatial-driver? driver)
         enabled? (:enabled? keyframe-modulator false)
         selected-idx (:selected-keyframe keyframe-modulator 0)
@@ -457,6 +484,8 @@
      :style-class "keyframe-panel"
      :children (filterv some?
                 [{:fx/type header-row
+                  :dims dims
+                  :title title
                   :enabled? enabled?
                   :spatial? spatial?
                   :on-toggle-event (assoc base-event
@@ -475,6 +504,7 @@
                                 (cond
                                   spatial?
                                   {:fx/type spatial-driver-settings-row
+                                   :dims dims
                                    :driver driver
                                    :edge-behavior edge-behavior
                                    :normalize? normalize?
@@ -486,6 +516,7 @@
                                   
                                   :else
                                   {:fx/type time-settings-row
+                                   :dims dims
                                    :period period
                                    :time-unit time-unit
                                    :loop-mode loop-mode
@@ -495,6 +526,7 @@
                                                              :event/type :keyframe/update-setting)})
                                 
                                 {:fx/type timeline-row
+                                 :dims dims
                                  :keyframes keyframes
                                  :selected-idx selected-idx
                                  :current-phase (when-not spatial? current-phase)
@@ -513,6 +545,7 @@
                                                    :event/type :keyframe/delete)}
                                 
                                 {:fx/type actions-row
+                                 :dims dims
                                  :keyframes keyframes
                                  :selected-idx selected-idx
                                  :enabled? enabled?
