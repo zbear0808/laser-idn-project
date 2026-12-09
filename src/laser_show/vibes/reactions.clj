@@ -6,7 +6,7 @@
    vibe's FX set (add-to-vibe, :vibe/add-reaction) or straight onto the
    effects grid (:effects/new-reaction).
 
-   The zone reactions (vibe Phase 8b, plans/2026-11-19-zones/11 §12) are
+   The zone reactions (vibe Phase 8b, plans/2026-11-19-zones/11@e842569c §12) are
    zone patterns (routing.zone-patterns) that step on the press itself: Zone
    hop and Zone chase move the All picture across every laser, Zone swap
    and Zone shift trade what is drawn into zones A and B. A new

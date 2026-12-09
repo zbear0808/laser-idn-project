@@ -6,7 +6,7 @@
 
    - chain-1fx: effects/apply-effect-chain on 1,000 points, one Intensity;
    - chain-4fx: the same with Intensity, Scale, Rotation and Hue Shift,
-     probe v17's chain (plans/2026-11-19-zones/probes/vibe_probes_test.clj);
+     probe v17's chain (plans/2026-11-19-zones/probes/vibe_probes_test.clj@e842569c);
    - calibration: the same with the calibration chain a new projector
      starts with (projector handlers' DEFAULT_PROJECTOR_EFFECTS: identity
      RGB Curves and an identity Corner Pin), which each projector's engine
