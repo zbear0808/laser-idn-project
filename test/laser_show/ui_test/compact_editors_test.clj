@@ -1,0 +1,218 @@
+(ns laser-show.ui-test.compact-editors-test
+  "Each effect with a visual editor, put on a timeline track, fits its card
+   in the detail panel (the compact editors, plans/2026-12-09-timeline-ui/
+   compact-editors-as-built.md). With LASER_SHOW_VISUAL=1 it also writes a
+   PNG of each card to test-output/compact-editors/."
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.chains :as chains]
+            [laser-show.animation.effects :as effects]
+            [laser-show.events.core :as events]
+            [laser-show.state.core :as state]
+            [laser-show.timeline.model :as model]
+            [laser-show.timeline.shows :as shows]
+            [laser-show.ui-test.fixtures :as fixtures]
+            [laser-show.ui-test.show-editor :as show-editor]
+            [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.components.visual-editors.sizing :as sizing])
+  (:import [javafx.scene Node Parent]
+           [javafx.scene.control ScrollPane]
+           [javafx.scene.input MouseEvent]
+           [javafx.stage Stage Window]))
+
+(use-fixtures :once fixtures/with-toolkit)
+(use-fixtures :each fixtures/with-app)
+
+(def ^:private out-dir "test-output/compact-editors/")
+
+(defn- visual? [] (= "1" (System/getenv "LASER_SHOW_VISUAL")))
+
+(defn- timeline-visual-effects
+  []
+  (->> (effects/list-effects)
+       (filter #(get-in % [:ui-hints :renderer]))
+       (remove :hidden?)
+       (remove #(= :calibration (:category %)))
+       (filter #(or (nil? (:scope %)) (contains? (:scope %) :item)))
+       (sort-by :id)))
+
+(defn- size-editor!
+  [w h]
+  (ui/on-fx-thread
+   #(doseq [^Window win (Window/getWindows)]
+      (when (and (instance? Stage win) (some-> (.getTitle ^Stage win) (.startsWith "Timeline")))
+        (doto win (.setX 0.0) (.setY 0.0) (.setWidth (double w)) (.setHeight (double h))))))
+  (ui/sync-fx!))
+
+(defn- open-show-with-track!
+  []
+  (let [id (show-editor/new-show-from-cue! 0 0)
+        track-id (:id (model/first-leaf-track (get-in (state/get-raw-state) (conj (shows/show-path id) :tracks))))]
+    (size-editor! 1200 900)
+    (when-not (get-in (state/get-raw-state) [:ui :timeline-prefs :inspector-open?])
+      (events/dispatch! {:event/type :timeline/toggle-inspector}))
+    (events/dispatch! {:event/type :timeline/select-track :show-id id :track-id track-id})
+    [id track-id]))
+
+(defn- set-track-effects!
+  [show-id track-id fx]
+  (events/write-state! update-in (conj (shows/show-path show-id) :tracks)
+                       (fn [tracks] (assoc-in (vec tracks) (conj (chains/find-path-by-id tracks track-id) :effects) fx))))
+
+(defn- card ^Parent [] (ui/query ".tl-device"))
+
+(defn- bounds-in-scene
+  [^Node n]
+  (let [b (.localToScene n (.getBoundsInLocal n))]
+    {:x0 (.getMinX b) :y0 (.getMinY b) :x1 (.getMaxX b) :y1 (.getMaxY b)}))
+
+(defn- within?
+  [inner outer]
+  (and (>= (+ (:x0 inner) 0.5) (:x0 outer)) (<= (- (:x1 inner) 0.5) (:x1 outer))
+       (>= (+ (:y0 inner) 0.5) (:y0 outer)) (<= (- (:y1 inner) 0.5) (:y1 outer))))
+
+(defn- fit-report
+  []
+  (ui/on-fx-thread
+   (fn []
+     (let [c (card)
+           ^ScrollPane sp (.lookup c ".scroll-pane-base")
+           viewport (bounds-in-scene (.lookup sp ".viewport"))
+           editor (some-> (.lookup c ".visual-editor-compact") bounds-in-scene)
+           canvases (mapv bounds-in-scene (.lookupAll c "Canvas"))]
+       {:card (bounds-in-scene c)
+        :viewport viewport
+        :editor editor
+        :canvases canvases
+        :editor-shown? (boolean (and editor (within? editor viewport)))
+        :canvases-shown? (every? #(within? % viewport) canvases)}))))
+
+(defn- shot! [n] (when (visual?) (ui/screenshot! ".tl-device" (str out-dir n ".png"))))
+
+(deftest every-visual-editor-fits-its-timeline-card-test
+  (let [[show-id track-id] (open-show-with-track!)]
+    (doseq [{:keys [id name] :as e} (timeline-visual-effects)]
+      (testing (str name " on a track")
+        (set-track-effects! show-id track-id [])
+        (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id show-id
+                           :item-id id :item e :target-track-id track-id})
+        (ui/wait-for! #(= name (ui/node-text "#timeline-device-name-0")))
+        (ui/wait-for! #(some? (some-> (card) (.lookup ".scroll-pane-base"))))
+        (ui/sync-fx!)
+        (shot! (clojure.core/name id))
+        (let [r (fit-report)]
+          (is (:editor-shown? r) (str name ": its compact editor isn't all in view in its card " r))
+          (is (:canvases-shown? r) (str name ": a canvas isn't all in view in its card " r)))))))
+
+(defn- track-params
+  [show-id track-id]
+  (-> (get-in (state/get-raw-state) (conj (shows/show-path show-id) :tracks))
+      (model/find-track track-id)
+      :effects first :params))
+
+(defn- gesture!
+  [[x0 y0] [x1 y1]]
+  (let [canvas (ui/on-fx-thread #(.lookup (card) "Canvas"))
+        size (ui/on-fx-thread #(let [b (.getLayoutBounds ^Node canvas)] [(.getWidth b) (.getHeight b)]))
+        at (fn [[fx fy]] [(* fx (first size)) (* fy (second size))])
+        [px py] (at [x0 y0])
+        [qx qy] (at [x1 y1])]
+    (ui/fire-mouse-at! canvas MouseEvent/MOUSE_PRESSED px py)
+    (ui/fire-mouse-at! canvas MouseEvent/MOUSE_DRAGGED qx qy)
+    (ui/fire-mouse-at! canvas MouseEvent/MOUSE_RELEASED qx qy)
+    (ui/sync-fx!)))
+
+(defn- near? [a b] (< (Math/abs (- (double a) (double b))) 1.0e-6))
+
+(deftest compact-editors-keep-their-main-gesture-test
+  (let [[show-id track-id] (open-show-with-track!)
+        cases [[:set-hue [0.5 0.2] [0.75 0.2] #(near? 270.0 (:hue %))]
+               [:hue-shift [0.5 0.5] [0.25 0.5] #(near? 90.0 (:degrees %))]
+               [:rotation [0.5 0.5] [0.5 0.25] #(near? 90.0 (:angle %))]
+               [:translate [0.5 0.5] [0.75 0.5] #(and (near? 1.0 (:x %)) (near? 0.0 (:y %)))]]]
+    (doseq [[id from to ok?] cases
+            :let [e (effects/get-effect id)]]
+      (testing (:name e)
+        (set-track-effects! show-id track-id [])
+        (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id show-id
+                           :item-id id :item e :target-track-id track-id})
+        (ui/wait-for! #(some? (some-> (card) (.lookup ".visual-editor-compact"))))
+        (gesture! from to)
+        (is (ui/wait-for! #(ok? (track-params show-id track-id)))
+            (str (:name e) " params after the gesture: " (track-params show-id track-id)))))))
+
+(defn- editor-node
+  ^Node [^Parent root]
+  (let [boxes #{"visual-editor-padded" "visual-editor-compact" "card"}
+        start (or (.lookup root "Canvas") (.lookup root "#set-color-swatch"))]
+    (loop [^Node n start]
+      (cond (nil? n) nil
+            (some boxes (.getStyleClass n)) n
+            :else (recur (.getParent n))))))
+
+(defn- cue-chain-window-root
+  ^Parent []
+  (some (fn [^Window w]
+          (when (and (instance? Stage w) (some-> (.getTitle ^Stage w) (.contains "Cue Chain")))
+            (.getRoot (.getScene w))))
+        (Window/getWindows)))
+
+(defn- open-cue-chain-on!
+  [effect]
+  (let [[item-id fx-id] (repeatedly 2 random-uuid)]
+    (events/write-state! #(-> %
+                              (assoc-in [:chains :cue-chains [0 0]]
+                                        {:items [{:type :preset :id item-id :preset-id :circle :enabled? true
+                                                  :params {:radius 0.5 :num-points 64}
+                                                  :effects [{:id fx-id :effect-id (:id effect) :enabled? true
+                                                             :params (effects/get-default-params (:id effect))}]}]})
+                              (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{item-id} :last-selected-id item-id})))
+    (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+    (events/dispatch! {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id fx-id :mode :single})
+    (ui/wait-for! #(some-> (cue-chain-window-root) editor-node))))
+
+(defn- full-width
+  [renderer]
+  (let [{:keys [square hue-strip hue-shift-strip]} (sizing/dims :full)]
+    (case renderer
+      :hue-slider (first hue-strip)
+      (:hue-shift-strip :oklab-hue-shift-strip) (first hue-shift-strip)
+      square)))
+
+(deftest full-hosts-keep-the-full-editors-test
+  (doseq [{:keys [id name] :as e} (timeline-visual-effects)
+          :let [renderer (get-in e [:ui-hints :renderer])]]
+    (testing (str name " in the cue chain editor")
+      (open-cue-chain-on! e)
+      (let [root (cue-chain-window-root)
+            canvas-w (ui/on-fx-thread #(some-> (.lookup root "Canvas") .getLayoutBounds .getWidth))]
+        (when (visual?)
+          (ui/screenshot! nil (str out-dir "full/" (clojure.core/name id) "-dialog.png")))
+        (is (nil? (.lookup root ".visual-editor-compact")))
+        (when canvas-w
+          (is (= (full-width renderer) canvas-w)))
+        (when (visual?)
+          (let [shot (str out-dir "full/" (clojure.core/name id) ".png")
+                n (editor-node root)]
+            (ui/on-fx-thread #(.setId n "compact-editors-shot"))
+            (ui/screenshot! "#compact-editors-shot" shot)
+            (ui/on-fx-thread #(.setId n nil))))))))
+
+(deftest compact-keyframes-fit-the-card-width-test
+  (let [[show-id track-id] (open-show-with-track!)
+        e (effects/get-effect :rotation)]
+    (set-track-effects! show-id track-id [])
+    (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id show-id
+                       :item-id :rotation :item e :target-track-id track-id})
+    (ui/wait-for! #(some? (some-> (card) (.lookup "#keyframe-enabled"))))
+    (ui/click! (ui/robot) "#keyframe-enabled")
+    (ui/wait-for! #(some? (some-> (card) (.lookup "#keyframe-period"))))
+    (ui/sync-fx!)
+    (shot! "rotation-keyframes")
+    (let [r (fit-report)
+          {vx0 :x0 vx1 :x1} (:viewport r)]
+      (is (every? (fn [{:keys [x0 x1]}] (and (>= (+ x0 0.5) vx0) (<= (- x1 0.5) vx1))) (:canvases r))
+          (str "a canvas is wider than its card " r))
+      (is (ui/on-fx-thread #(let [^ScrollPane sp (.lookup (card) ".scroll-pane-base")]
+                              (<= (.getWidth (.getLayoutBounds (.getContent sp)))
+                                  (+ 0.5 (.getWidth (.getViewportBounds sp))))))
+          "the card scrolls sideways"))))
