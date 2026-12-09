@@ -3,8 +3,8 @@
    records (performance recording PR-R, 02-record.md §4 Views):
    record-controls, the ● button (timeline-record), Capture
    (timeline-record-capture, R2) and Record ▸ (timeline-record-menu:
-   count-in, Overdub, Punch, Add performance tracks, Learn and Clear the
-   Record and Capture controls); recording-overlay, a canvas over the
+   count-in, Overdub, Punch, Add performance tracks, and the Record and
+   Capture controls' learn items); recording-overlay, a canvas over the
    lanes that draws the session's passes from the show clock's newest tick
    (show-time's snapshot :recording), each until app state has written it:
    in replace mode the quieted rows shaded, a red band over the open
@@ -25,6 +25,7 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.takes :as takes]
             [laser-show.views.components.clock-view :as clock-view]
+            [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.components.visual-editors.timeline.draw :as draw])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node]
@@ -73,9 +74,14 @@
   (let [status (fx/sub-ctx context subs/recording-status)
         armed (fx/sub-ctx context subs/armed-tracks show-id)
         {:keys [count-in overdub? punch?]} (fx/sub-ctx context subs/recording-settings)
-        bound? (fx/sub-ctx context subs/record-bound?)
-        capture-bound? (fx/sub-ctx context subs/capture-bound?)
         document-id (fx/sub-val context get-in [:project :document-id])
+        learn-items (fn [id-prefix noun target clear]
+                      (trigger-bank/learn-menu-items
+                       {:id-prefix id-prefix :noun noun :target target
+                        :learn (fx/sub-ctx context subs/learn-for-target target)
+                        :bindings (fx/sub-ctx context trigger-bank/target-bindings target)
+                        :document-id document-id
+                        :clear clear}))
         recording-here? (= show-id (:show-id status))
         record-tip (record-tooltip status armed show-id)
         capture-tip (capture-tooltip status armed)]
@@ -111,13 +117,14 @@
        :focus-traversable false
        :graphic {:fx/type fa/icon :name :sliders :size 11}
        :tooltip {:fx/type :tooltip :text "Record options"}
-       :items (into (mapv (fn [n]
-                            {:fx/type :check-menu-item
-                             :id (str "timeline-record-count-in-" n)
-                             :text (case (long n) 0 "No count-in" 1 "Count in 1 bar" (str "Count in " n " bars"))
-                             :selected (= n count-in)
-                             :on-action {:event/type :recording/set-option :key :count-in :value n}})
-                          recording/count-in-choices)
+       :items (-> (mapv (fn [n]
+                          {:fx/type :check-menu-item
+                           :id (str "timeline-record-count-in-" n)
+                           :text (case (long n) 0 "No count-in" 1 "Count in 1 bar" (str "Count in " n " bars"))
+                           :selected (= n count-in)
+                           :on-action {:event/type :recording/set-option :key :count-in :value n}})
+                        recording/count-in-choices)
+                  (into
                     [{:fx/type :separator-menu-item}
                      {:fx/type :check-menu-item
                       :id "timeline-record-overdub"
@@ -135,25 +142,11 @@
                       :text "Add performance tracks"
                       :disable recording-here?
                       :on-action {:event/type :recording/add-performance-tracks :show-id show-id}}
-                     {:fx/type :separator-menu-item}
-                     {:fx/type :menu-item
-                      :id "timeline-record-learn"
-                      :text "Learn Record control…"
-                      :on-action {:event/type :input/start-learn :target-action {:type :record} :document-id document-id}}
-                     {:fx/type :menu-item
-                      :id "timeline-record-clear"
-                      :text "Clear Record control"
-                      :disable (not bound?)
-                      :on-action {:event/type :recording/clear-control}}
-                     {:fx/type :menu-item
-                      :id "timeline-record-capture-learn"
-                      :text "Learn Capture control…"
-                      :on-action {:event/type :input/start-learn :target-action {:type :capture} :document-id document-id}}
-                     {:fx/type :menu-item
-                      :id "timeline-record-capture-clear"
-                      :text "Clear Capture control"
-                      :disable (not capture-bound?)
-                      :on-action {:event/type :recording/clear-control :action :capture}}])}]}))
+                     {:fx/type :separator-menu-item}])
+                  (into (learn-items "timeline-record" "Record Control" {:type :record}
+                                     {:event/type :recording/clear-control}))
+                  (into (learn-items "timeline-record-capture" "Capture Control" {:type :capture}
+                                     {:event/type :recording/clear-control :action :capture})))}]}))
 
 (defn- row-targets
   [rows routes tracks audition]
