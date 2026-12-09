@@ -673,9 +673,7 @@
        :on-mouse-released (fn [e]
                             (when-let [h (drag-height e)]
                               (swap-state assoc :detail-h h)
-                              (when (not= h (second @drag))
-                                (events/dispatch! {:event/type :timeline/set-detail-height
-                                                   :height h})))
+                              (events/dispatch! {:event/type :timeline/set-detail-height :height h}))
                             (reset! drag nil))}
       {:fx/type :h-box
        :v-box/vgrow :always
