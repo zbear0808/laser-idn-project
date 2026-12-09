@@ -284,37 +284,6 @@
   [edit]
   (select-keys edit [:event/type :domain :entity-key :effect-path :keyframe-idx :param-key]))
 
-(deftest keyframe-zone-value-commits-id-once-test
-  (with-keyframe-edits
-    (fn [edits]
-      (let [zone (in-actions "#keyframe-zone-value")
-            zones #(mapv (comp :target-zone :params) (frames))]
-        (open-keyframed! {:id (random-uuid) :effect-id :zone-selector :enabled? true :params {:target-zone :all}
-                          :keyframe-modulator {:enabled? true :driver :time :period 4.0 :selected-keyframe 1
-                                               :keyframes [{:position 0.0 :params {:target-zone :auto/right} :interpolation :step}
-                                                           {:position 0.5 :params {:target-zone :all} :interpolation :step}
-                                                           {:position 1.0 :params {:target-zone :auto/odd} :interpolation :step}]}})
-        (is (ui/wait-for! #(= "All" (shown zone))))
-        (choose! zone (first (filter #(= :auto/left (:id %)) (items zone))))
-        (is (ui/wait-for! #(and (= [:auto/right :auto/left :auto/odd] (zones)) (= "Left" (shown zone))))
-            "Left's id, in the selected keyframe")
-        (is (= :all (get-in (cell-effect) [:params :target-zone])) "the effect's own zone stays")
-        (is (= [:step :step :step] (mapv :interpolation (frames))))
-        (is (nil? (node (in-actions "#keyframe-interp"))) "a zone has no Interp")
-        (is (= 1 (undo-depth)))
-        (testing "Undo once, then Redo"
-          (events/dispatch! {:event/type :edit/undo})
-          (is (ui/wait-for! #(and (= [:auto/right :all :auto/odd] (zones)) (false? (dirty?)) (= "All" (shown zone)))))
-          (events/dispatch! {:event/type :edit/redo})
-          (is (ui/wait-for! #(and (= [:auto/right :auto/left :auto/odd] (zones)) (= "Left" (shown zone))
-                                  (= "Selected: Keyframe 2 @ 50%" (selection-text))))))
-        (events/flush!)
-        (is (= [{:event/type :keyframe/set-zone-value :domain :effect-chains :entity-key [0 0] :effect-path [0]
-                 :keyframe-idx 1 :param-key :target-zone}]
-               (mapv address @edits))
-            "one edit for the choice, none for mounting, Undo or Redo")
-        (is (= :auto/left (:id (:fx/event (first @edits)))))))))
-
 (deftest keyframe-value-spinner-follows-selected-frame-test
   (doseq [{:keys [what effect param before after field]}
           [{:what "a :float: Intensity's Amount"

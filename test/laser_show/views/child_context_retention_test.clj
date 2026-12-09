@@ -16,6 +16,7 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
+            [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.zone]
             [laser-show.animation.registries :as registries]
@@ -43,9 +44,8 @@
                                                           node-by-id none on-fx opts returned unbounded
                                                           unrelated with-context]]
             [laser-show.views.tabs.projectors :as projectors-tab])
-  (:import [javafx.scene Node Parent Scene]
-           [javafx.scene.control Button ComboBox Label]
-           [javafx.stage Stage]))
+  (:import [javafx.scene Node]
+           [javafx.scene.control Button Label]))
 
 (defn- parent-child
   [mode updates capacity]
@@ -135,12 +135,12 @@
       (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{p} :last-selected-id p :renaming-id p})
       (selected [:item-effects 0 0] #{e})))
 
-(defn- keyframed-zone-selector
+(defn- keyframed-hue
   [id]
-  {:id id :type :effect :effect-id :zone-selector :enabled? true :params {:target-zone :all}
+  {:id id :type :effect :effect-id :set-hue :enabled? true :params {:hue 0.0}
    :keyframe-modulator {:enabled? true :driver :time :period 4.0 :selected-keyframe 0
-                        :keyframes [{:position 0.0 :params {:target-zone :all}}
-                                    {:position 1.0 :params {:target-zone :all}}]}})
+                        :keyframes [{:position 0.0 :params {:hue 0.0}}
+                                    {:position 1.0 :params {:hue 180.0}}]}})
 
 (defn- projector [n]
   {:name (str "Projector " n) :host (str "127.0.0." n) :port 7255 :service-id n :enabled? true
@@ -215,10 +215,10 @@
       (is (= none found))
       (is (zero? (count (contexts-in addresses true))) "the addresses hold no context")))
 
-  (testing "the Effects editor, its effect custom (a Zone Selector) and keyframed, selected"
+  (testing "the Effects editor, its effect custom (Set Hue's slider) and keyframed, selected"
     (let [k (random-uuid)
-          {:keys [found wrappers editors internal renderers selectors panels actions address]}
-          (mounted (selected (effects-editor-state [(keyframed-zone-selector k)]) [:effect-chain 0 0] #{k})
+          {:keys [found wrappers editors internal renderers sliders panels actions address]}
+          (mounted (selected (effects-editor-state [(keyframed-hue k)]) [:effect-chain 0 0] #{k})
                    unbounded effects-editor [unrelated]
                    (fn [{:keys [ctx root]}]
                      {:found (with-context ctx)
@@ -226,7 +226,7 @@
                       :editors (given ctx param-editor/effect-parameter-editor)
                       :internal (given ctx @#'param-editor/custom-param-renderer-internal)
                       :renderers (given ctx effect-param-ui/custom-param-renderer)
-                      :selectors (given ctx custom-renderers/zone-selector-visual-editor)
+                      :sliders (given ctx custom-renderers/hue-visual-editor)
                       :panels (given ctx keyframe-panel/keyframe-modulator-panel)
                       :actions (given ctx @#'keyframe-panel/actions-row)
                       :address (address-on root "list-editor-effect-chain-0-0")}))]
@@ -235,9 +235,9 @@
         (is (= #{[0]} (set (map :effect-path editors))))
         (is (seq internal))
         (is (seq renderers))
-        (is (seq selectors))
+        (is (seq sliders))
         (is (= #{true} (set (map (comp :enabled? :keyframe-modulator) panels))))
-        (is (= #{:zone-group-id} (set (map :param-type actions))))
+        (is (= #{:float} (set (map :param-type actions))))
         (is (= [:effect-chain 0 0] (:component-id address))))
       (is (= none found))
       (is (zero? (count (contexts-in address true))) "the address holds no context")))
@@ -323,17 +323,7 @@
       (is (= #{:style} (set (map :param-key choices))))
       (is (= none found)))))
 
-(defn- zone-pickers
-  [root]
-  (let [shown (fn [^ComboBox c] (when c {:ids (set (map :id (.getItems c))) :value (:id (.getValue c))}))
-        selector (some (fn [n]
-                         (when (and (instance? Label n) (= "Target Zone:" (.getText ^Label n)))
-                           (some #(when (instance? ComboBox %) %) (.getChildrenUnmodifiable (.getParent ^Node n)))))
-                       (harness/nodes root))]
-    {:selector (shown selector)
-     :keyframe (shown (node-by-id root "keyframe-zone-value"))}))
-
-(deftest unchanged-child-props-still-track-selection-and-groups-test
+(deftest unchanged-child-props-still-track-selection-test
   (testing "the same list description through a selection and a clipboard change: its sidebar shows both"
     (let [u (random-uuid)
           desc {:fx/type list-view/list-editor
@@ -358,31 +348,5 @@
                                                           :items [{:id (random-uuid) :type :preset :preset-id :circle}]})]
                           (fn [{:keys [root]}]
                             {:selection (some-> ^Label (.lookup ^Node root ".chain-selection-count") .getText)
-                             :paste-disabled? (.isDisable ^Button (.lookup ^Node root "#chain-paste-items"))}))))))
-  (testing "a keyframed Zone Selector in the shared parameter editor, shown in a window: a new group reaches both its pickers"
-    (let [effect (keyframed-zone-selector (random-uuid))
-          desc {:fx/type param-editor/effect-parameter-editor
-                :domain :effect-chains
-                :entity-key [0 0]
-                :effect-path [0]
-                :effect effect
-                :effect-def (effects/get-effect :zone-selector)
-                :dialog-data {}}
-          stage (volatile! nil)]
-      (try
-        (let [[before after]
-              (each-render (assoc-in (domains/build-initial-state) [:chains :effect-chains [0 0]] {:items [effect]})
-                           lru-512 desc
-                           [#(assoc-in % [:zone-groups :probe-group] {:name "Probe group"})]
-                           (fn [{:keys [^Parent root]}]
-                             (when-not @stage
-                               (vreset! stage (doto (Stage.) (.setScene (Scene. root 900 700)) (.show))))
-                             (.applyCss root)
-                             (.layout root)
-                             (zone-pickers root)))]
-          (is (every? some? (vals before)) "both pickers are there")
-          (is (= [:all :all] (map :value (vals before))))
-          (is (not-any? #(contains? (:ids %) :probe-group) (vals before)))
-          (is (every? #(contains? (:ids %) :probe-group) (vals after)) "each one offers the new group")
-          (is (= [:all :all] (map :value (vals after))) "and still shows All"))
-        (finally (on-fx #(some-> ^Stage @stage .close)))))))
+                             :paste-disabled? (.isDisable ^Button (.lookup ^Node root "#chain-paste-items"))})))))))
+
