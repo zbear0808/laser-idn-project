@@ -46,5 +46,7 @@
 (deftest grid-content-quotes-a-texts-words-test
   (is (= "“DROP”" (:first-label (cue-chains/grid-content {:items [(cue-chains/create-preset-instance :text {:params {:text "DROP"}})]}))))
   (is (= "“LASER”" (:first-label (cue-chains/grid-content {:items [(cue-chains/create-preset-instance :text)]}))) "a new one says its default")
-  (is (not (contains? (cue-chains/grid-content {:items [{:type :preset :preset-id :text :params {:text 7}}]}) :first-label))
-      "text it can't read: the preset's name"))
+  (is (= "“LASER”" (:first-label (cue-chains/grid-content {:items [{:type :preset :preset-id :text :params {:text 7}}]})))
+      "text it can't read: what it draws, the default")
+  (is (= "“cafe”" (:first-label (cue-chains/grid-content {:items [{:type :preset :preset-id :text :params {:text "café😀"}}]})))
+      "a file's text as it draws it"))

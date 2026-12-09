@@ -194,13 +194,12 @@
 (defn item-label
   "What a preset item (a cue's, or a timeline clip) shows in place of its
    preset's name: an ILDA clip's file name (ilda/clip-file), a Text item's
-   text in quotes (“DROP”); else nil."
+   text as it draws it (text/shown-text) in quotes (“DROP”); else nil."
   [item]
-  (let [file (ilda/clip-file item)
-        words (get-in item [:params :text])]
+  (let [file (ilda/clip-file item)]
     (cond
       (some? file) (str (:name file))
-      (and (= :preset (:type item)) (= :text (:preset-id item)) (string? words)) (str "“" words "”"))))
+      (and (= :preset (:type item)) (= :text (:preset-id item))) (str "“" (text/shown-text (get-in item [:params :text])) "”"))))
 
 (defn item-name
   "The name a preset item shows: its item-label, else its preset's name;

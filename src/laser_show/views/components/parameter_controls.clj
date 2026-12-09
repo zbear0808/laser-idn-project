@@ -39,6 +39,7 @@
             [laser-show.routing.targets :as targets]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
+            [laser-show.animation.text :as text]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.gesture :as gesture]
             [laser-show.views.components.target-control :as target-control])
@@ -549,12 +550,12 @@
                :text (ilda/file-text current-value)}]})
 
 (defn param-text
-  "A :text param's row: its label and a text field (#param-<key>-text)
-   that applies what was typed on Enter or when it loses focus
-   (commit-field), as on-change-event's :value, so one edit is one undo
-   step."
+  "A Text item's :text row: its label and a text field (#param-<key>-text)
+   showing what it draws (text/shown-text), that applies what was typed on
+   Enter or when it loses focus (commit-field), as on-change-event's
+   :value, so one edit is one undo step."
   [{:keys [param-key param-spec current-value on-change-event label-width]}]
-  (let [text (if (string? current-value) current-value (str (:default param-spec)))]
+  (let [text (text/shown-text current-value)]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left

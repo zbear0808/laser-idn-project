@@ -6,7 +6,6 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging :as log]
-            [laser-show.animation.presets :as presets]
             [laser-show.animation.show-time :as show-time]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
@@ -1379,6 +1378,7 @@
       (.push robot ^"[Ljavafx.scene.input.KeyCode;" (into-array javafx.scene.input.KeyCode [javafx.scene.input.KeyCode/ENTER]))
       (is (ui/wait-for! #(= "DROP" (get-in (text-clip) [:params :text]))))
       (is (= "Edit Clip" (undo-label)))
-      (is (= "“DROP”" (presets/item-name (text-clip))))
+      (is (ui/wait-for! #(some #{"“DROP”"} (map (fn [l] (.getText ^javafx.scene.control.Labeled l)) (ui/query-all ".tl-inspector-name"))))
+          "the inspector names the clip by it")
       (events/dispatch! {:event/type :edit/undo})
       (is (ui/wait-for! #(= "LASER" (get-in (text-clip) [:params :text])))))))
