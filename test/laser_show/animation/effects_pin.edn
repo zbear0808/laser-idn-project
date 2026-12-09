@@ -41,6 +41,7 @@
  [:preset :spiral] [4 -687865670],
  [:preset :square] [4 359843088],
  [:preset :star] [4 -1283220270],
+ [:preset :text] [9 -71006565],
  [:preset :triangle] [4 -1485192232],
  [:preset :wave] [4 -642428549],
  [:rgb-curves nil] [6 1382153896],

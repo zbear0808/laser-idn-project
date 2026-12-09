@@ -7,6 +7,7 @@
    (:clip-beats, clip-beats)."
   (:require [laser-show.animation.generators :as gen]
             [laser-show.animation.ilda :as ilda]
+            [laser-show.animation.text :as text]
             [laser-show.common.util :as u]))
 
 (defn float-param
@@ -119,6 +120,28 @@
    :timed-generator ilda/ilda-frame
    :clip-beats ilda/clip-beats})
 
+(defn- text-number [k label]
+  (let [[lo hi default] (text/ranges k)]
+    (float-param k label default lo hi)))
+
+(def preset-text
+  {:id :text
+   :name "Text"
+   :category :text
+   :parameters (into [{:key :text :label "Text" :type :text :default text/default-text :max-length text/max-length}]
+                     (concat (color-params "Color" [1.0 1.0 1.0])
+                             [(text-number :size "Size")
+                              (text-number :letter-spacing "Spacing")
+                              {:key :motion :label "Motion" :type :choice :choices [:still :scroll]
+                               :labels {:still "Still" :scroll "Scroll"} :default :still}
+                              {:key :align :label "Align" :type :choice :choices [:left :center :right]
+                               :labels {:left "Left" :center "Centre" :right "Right"} :default :center}
+                              {:key :fit? :label "Fit to width" :type :bool :default true}
+                              (text-number :scroll-speed "Scroll speed")
+                              (text-number :window "Window")
+                              (text-number :point-spacing "Detail")]))
+   :timed-generator text/text-frame})
+
 (def all-presets
   "Vector of all available presets."
   [preset-circle
@@ -129,7 +152,8 @@
    preset-wave
    preset-beam-fan
    preset-horizontal-line
-   preset-ilda])
+   preset-ilda
+   preset-text])
 
 (def presets-by-id
   "Map of preset ID to preset definition."
