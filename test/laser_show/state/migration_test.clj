@@ -14,6 +14,7 @@
             [laser-show.events.handlers.grid :as grid]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
+            [laser-show.state.clipboard :as clipboard]
             [laser-show.state.domains :as domains]
             [laser-show.state.migration :as migration]))
 
@@ -340,10 +341,11 @@
     (is (identical? cue (migration/cue-z4 cue)))))
 
 (deftest pasted-old-cue-is-migrated-test
-  (let [state (assoc-in (domains/build-initial-state) [:ui :clipboard] {:type :cue-chain :data section-8-3-before})
+  (let [clip (clipboard/<-system-text (clipboard/->system-text {:type :cue-chain :data section-8-3-before}))
+        state (assoc-in (domains/build-initial-state) [:ui :clipboard] clip)
         pasted (grid/handle {:event/type :grid/paste-cell :col 3 :row 1 :state state})]
     (is (= section-8-3-after (get-in pasted [:state :chains :cue-chains [3 1]]))
-        "a cue copied from an older build routes the same here")))
+        "a cue copied from an older build, read from the OS clipboard, routes the same here")))
 
 (deftest retired-keys-test
   (testing "the preview's zone-group filter goes: nothing reads it"
