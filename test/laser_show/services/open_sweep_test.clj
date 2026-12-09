@@ -191,7 +191,7 @@
                           :when r]
                       [b r]))
             "an ILDA clip's file made bad costs only its own cue")
-        (is (empty? (for [b [nil 7 ##NaN {:text "x"} ["A"] (apply str (repeat 5000 "W"))]
+        (is (empty? (for [b [nil 7 ##NaN {:text "x"} ["A"] (apply str (repeat 5000 "W")) "A𠀡B🏴󠁧󠁢󠁥󠁮󠁧󠁿"]
                           :let [r (trouble (play (persistent/apply-loaded-project
                                                   base (assoc-in files ["content.edn" :chains :cue-chains [6 5] :items 0 :params :text] b)
                                                   "/tmp/x.zip")))]

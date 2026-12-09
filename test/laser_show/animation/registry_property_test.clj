@@ -84,7 +84,7 @@
   (case (.nextInt rng 6)
     0 ""
     1 "café “OK” – ß…"
-    2 "A😀B\tC"
+    2 "A😀B\tC𠀡🏴󠁧󠁢󠁥󠁮󠁧󠁿"
     3 (apply str (repeat 100 "W"))
     (apply str (repeatedly (.nextInt rng 20) #(char (+ 32 (.nextInt rng 95)))))))
 

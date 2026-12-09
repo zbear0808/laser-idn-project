@@ -48,7 +48,7 @@
    0x00A0 " " 0x0009 " " 0x000A " " 0x000D " "})
 
 (defn- in-font? [^long cp]
-  (contains? font/glyphs (char cp)))
+  (and (< cp 0x10000) (contains? font/glyphs (char cp))))
 
 (defn fold-text
   "s as the font can draw it, at most n characters: accents stripped
@@ -99,7 +99,7 @@
 
 (def ^:private ^ConcurrentHashMap cache (ConcurrentHashMap.))
 
-(def ^:private cache-limit 64)
+(def ^:private cache-limit 256)
 
 (defn- cached [k f]
   (or (.get cache k)
@@ -167,9 +167,15 @@
 (defn- rgb [params]
   (mapv #(cue-timing/finite-in (params %) 0.0 1.0 1.0) [:red :green :blue]))
 
+(defn shown-text
+  "What a Text item with :text raw draws, its label says and its text box
+   shows: raw as the font draws it (fold-text), or default-text when raw
+   isn't a string. The one reader of a Text item's :text."
+  [raw]
+  (cached [:text raw] #(or (fold-text raw max-length) default-text)))
+
 (defn- text-of [params]
-  (let [raw (:text params)]
-    (cached [:text raw] #(or (fold-text raw max-length) default-text))))
+  (shown-text (:text params)))
 
 (defn- still-frame
   [text params]
@@ -196,8 +202,8 @@
     (draw lay 1.0 dx (- half) half (number-param params :point-spacing) (rgb params))))
 
 (defn text-frame
-  "The Text preset's timed generator: params' :text (fold-text, or
-   default-text when it isn't a string) as a frame at timing-ctx.
+  "The Text preset's timed generator: params' :text (shown-text) as a frame
+   at timing-ctx.
    - :motion :still (and anything but :scroll): placed by :align (:left,
      :right, else centred) in a max-width span, shrunk to fit it when :fit?
      is true; the same params give the same frame, from the cache.

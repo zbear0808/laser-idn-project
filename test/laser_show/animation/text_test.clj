@@ -34,6 +34,8 @@
   (is (= "\"OK\" - 'a'" (text/fold-text "“OK” – ‘a’" 64)))
   (is (= "strasse... aeo" (text/fold-text "straße… æø" 64)))
   (is (= "AB" (text/fold-text "A😀B" 64)) "dropped, no gap")
+  (is (= "AB" (text/fold-text "A𠀡B" 64)) "a character past U+FFFF, whose low 16 bits are a printable one")
+  (is (= "" (text/fold-text "🏴󠁧󠁢󠁥󠁮󠁧󠁿" 64)) "a flag's tag characters")
   (is (= "A B" (text/fold-text "A\tB" 64)))
   (is (= "ABC" (text/fold-text "ABCDEF" 3)))
   (is (= "" (text/fold-text "" 64)))
@@ -52,16 +54,24 @@
     (is (= 4 (count (filter t/blanked? frame))))
     (is (< (Math/abs (+ (double (apply min xs)) (double (apply max xs)))) 0.05) "about centred")))
 
+(def ^:private banner {:motion :scroll :text "HI" :scroll-speed 0.25 :window 2.0})
+
+(defn- runs-well-made? [frame]
+  (and (every? points/finite-point? frame)
+       (or (empty? frame) (t/blanked? (first frame)))
+       (every? (fn [[a b]]
+                 (cond
+                   (t/blanked? a) (and (not (t/blanked? b)) (< (dist a b) 1e-12))
+                   (t/blanked? b) true
+                   :else (<= (dist a b) (+ 0.02 1e-9))))
+               (partition 2 1 frame))))
+
 (deftest strokes-blank-between-test
-  (doseq [s ["HI" "Wg@" "HELLO WORLD"]]
-    (testing s
-      (let [frame (still {:text s})]
-        (is (every? points/finite-point? frame))
-        (is (every? (fn [[a b]] (or (not (t/blanked? a)) (not (t/blanked? b)))) (partition 2 1 frame))
-            "one blanked point opens each run")
-        (doseq [[a b] (partition 2 1 frame)
-                :when (and (not (t/blanked? a)) (not (t/blanked? b)))]
-          (is (<= (dist a b) (+ 0.02 1e-9)) "lit points at most :point-spacing apart"))))))
+  (testing "each run opens with one blanked point where its first lit one is, then lit points at most :point-spacing apart"
+    (doseq [s ["HI" "Wg@" "HELLO WORLD"]]
+      (is (runs-well-made? (still {:text s})) s))
+    (doseq [b (range 0.0 30.0 0.37)]
+      (is (runs-well-made? (text-at (assoc banner :window 1.0 :text "HELLO WORLD") b)) (str "scrolling, at " b)))))
 
 (deftest still-aligns-test
   (let [w (span (lit-xs (still {:text "HI"})))]
@@ -82,7 +92,13 @@
 
 (deftest bad-text-draws-the-default-test
   (doseq [bad [42 nil ##NaN :x]]
-    (is (= (still {:text text/default-text}) (still {:text bad})) (pr-str bad))))
+    (is (= (still {:text text/default-text}) (still {:text bad})) (pr-str bad))
+    (is (= text/default-text (text/shown-text bad)))))
+
+(deftest characters-past-the-font-never-throw-test
+  (doseq [s ["A𠀡B" "🏴󠁧󠁢󠁥󠁮󠁧󠁿" (apply str (repeat 40 "𠀡A"))]]
+    (is (vector? (still {:text s})) s)
+    (is (vector? (text-at (assoc banner :text s) 2.0)) s)))
 
 (deftest bad-numbers-take-their-defaults-test
   (is (= (still {:text "HI"})
@@ -94,8 +110,6 @@
 (deftest still-cache-returns-same-frame-test
   (is (identical? (still {:text "SAME"}) (still {:text "SAME"})))
   (is (= (still {:text "cafe"}) (still {:text "café"}))))
-
-(def ^:private banner {:motion :scroll :text "HI" :scroll-speed 0.25 :window 2.0})
 
 (deftest scroll-moves-with-beats-test
   (is (= [] (text-at banner 0.0)) "it starts just past the right edge")

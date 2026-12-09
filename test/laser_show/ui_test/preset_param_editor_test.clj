@@ -7,12 +7,10 @@
    colour land on their own preset where it is now, and on nothing once it
    is gone."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
-            [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
-            [laser-show.views.components.grid-cell :as grid-cell]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.io File]
            [javafx.event ActionEvent]
@@ -150,4 +148,5 @@
         (.push robot ^"[Ljavafx.scene.input.KeyCode;" (into-array KeyCode [KeyCode/ENTER]))
         (is (ui/wait-for! #(= "DROP" (:text (params-of id)))))
         (is (ui/wait-for! #(= (inc before) (undo-depth))))
-        (is (= "“DROP”" (grid-cell/cell-label (cue-chains/grid-content (get-in (state/get-raw-state) [:chains :cue-chains [0 0]])))))))))
+        (is (ui/wait-for! #(some #{"“DROP”"} (map (fn [l] (.getText ^Labeled l)) (ui/query-all "#grid-cell-0-0 .grid-cell-label"))))
+            "the grid cell says it")))))
