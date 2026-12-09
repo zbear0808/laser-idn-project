@@ -31,7 +31,8 @@
             [laser-show.animation.modulators]
             [laser-show.animation.registries :as registries]
             [laser-show.events.handlers :as handlers]
-            [laser-show.test-support.starter :as starter]))
+            [laser-show.test-support.starter :as starter]
+            [laser-show.views.root :as root]))
 
 (def ^:private desc-props
   [:children :content :graphic :tooltip :context-menu :items :menus :tabs :buttons
@@ -95,6 +96,12 @@
                                                                        :swap-state (fn [& _]))))
       (some? t) (render-refs ctx (render-keys ctx desc [:desc]))
       :else desc)))
+
+(defn main-window
+  "The main window (views.root/main-layout) for state on tab, rendered
+   (render) on its context."
+  [state tab]
+  (render (context (assoc-in state [:ui :active-tab] tab)) {:fx/type root/main-layout}))
 
 (defn descs
   "Every map in tree, in order."

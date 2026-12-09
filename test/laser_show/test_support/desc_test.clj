@@ -93,3 +93,9 @@
     (is (not (desc/visible? tree "hidden")))
     (is (not (desc/visible? tree "inside")) "a description around it doesn't show")
     (is (not (desc/visible? tree "absent")))))
+
+(deftest main-window-test
+  (let [s (desc/starter-state)]
+    (is (desc/visible? (desc/main-window s :vibes) "vibes-tab") "the tab bar")
+    (is (some? (desc/by-id (desc/main-window s :projectors) "rig-middle-choice")) "the tab asked for")
+    (is (nil? (desc/by-id (desc/main-window s :grid) "rig-middle-choice")) "and not another")))

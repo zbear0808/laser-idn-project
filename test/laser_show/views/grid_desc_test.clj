@@ -4,12 +4,11 @@
    cell has an effect but a new project's Master, what effect cells are.
    Clicks, drags and menus are laser-show.ui-test.grid-test's."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.test-support.desc :as desc]
-            [laser-show.views.root :as root]))
+            [laser-show.test-support.desc :as desc]))
 
 (defn- hint
   [state tab id]
-  (let [tree (desc/render (desc/context (assoc-in state [:ui :active-tab] tab)) {:fx/type root/main-layout})]
+  (let [tree (desc/main-window state tab)]
     (when (desc/visible? tree id)
       (:text (desc/by-id tree id)))))
 

@@ -6,12 +6,11 @@
    laser-show.ui-test.perform-test's."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.zone-patterns :as zone-patterns]
-            [laser-show.test-support.desc :as desc]
-            [laser-show.views.root :as root]))
+            [laser-show.test-support.desc :as desc]))
 
 (defn- perform
   [state]
-  (desc/render (desc/context (assoc-in state [:ui :active-tab] :perform)) {:fx/type root/main-layout}))
+  (desc/main-window state :perform))
 
 (defn- rows-in-order
   [tree]

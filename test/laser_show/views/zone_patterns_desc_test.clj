@@ -8,12 +8,7 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.test-support.desc :as desc]
-            [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
-            [laser-show.views.root :as root]))
-
-(defn- main
-  [state tab]
-  (desc/render (desc/context (assoc-in state [:ui :active-tab] tab)) {:fx/type root/main-layout}))
+            [laser-show.views.dialogs.cue-chain-editor :as cue-editor]))
 
 (deftest footer-chip-menu-names-the-zones-test
   (testing "zones revisions ZV3: the styles' lanes say A and B by their names"
@@ -37,11 +32,11 @@
         cycle {:active? true
                :items [(assoc (zone-patterns/cycle-instance) :id #uuid "00000000-0000-0000-0000-0000000000e5" :enabled? false)]}
         dim? (fn [tree id] (contains? (desc/style-classes tree id) "zone-map-pad-dim"))]
-    (is (not (desc/visible? (main s0 :grid) "zone-map-strip")) "a new show: no pads")
+    (is (not (desc/visible? (desc/main-window s0 :grid) "zone-map-strip")) "a new show: no pads")
     (testing "a pattern in a disabled group: the pattern and map pads, CYCLE dim"
       (let [s (assoc-in s0 [:chains :effect-chains [2 1]] nested)
-            grid (main s :grid)
-            perform (main s :perform)]
+            grid (desc/main-window s :grid)
+            perform (desc/main-window s :perform)]
         (is (desc/visible? grid "pattern-strip"))
         (is (desc/visible? grid "zone-map-strip"))
         (is (dim? grid "zone-map-chip-cycle"))
@@ -50,8 +45,8 @@
         (is (dim? perform "zone-map-pad-cycle"))))
     (testing "a disabled Map cycle instead: the map pads only, CYCLE still dim"
       (let [s (assoc-in s0 [:chains :effect-chains [2 1]] cycle)
-            grid (main s :grid)
-            perform (main s :perform)]
+            grid (desc/main-window s :grid)
+            perform (desc/main-window s :perform)]
         (is (not (desc/visible? perform "pattern-row")))
         (is (desc/visible? perform "zone-map-row"))
         (is (dim? perform "zone-map-pad-cycle"))
@@ -60,6 +55,6 @@
         (is (desc/visible? grid "zone-map-strip"))
         (is (dim? grid "zone-map-chip-cycle"))))
     (testing "removed: neither"
-      (is (not (desc/visible? (main s0 :grid) "pattern-strip")))
-      (is (not (desc/visible? (main s0 :perform) "zone-map-row")))
-      (is (not (desc/visible? (main s0 :perform) "pattern-row"))))))
+      (is (not (desc/visible? (desc/main-window s0 :grid) "pattern-strip")))
+      (is (not (desc/visible? (desc/main-window s0 :perform) "zone-map-row")))
+      (is (not (desc/visible? (desc/main-window s0 :perform) "pattern-row"))))))

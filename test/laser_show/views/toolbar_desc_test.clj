@@ -6,8 +6,7 @@
    laser-show.ui-test.toolbar-test's."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.backend.output-runtime :as output-runtime]
-            [laser-show.test-support.desc :as desc]
-            [laser-show.views.root :as root]))
+            [laser-show.test-support.desc :as desc]))
 
 (def ^:private indicators
   #{"status-indicator-connected" "status-indicator-connecting" "status-indicator-disconnected"})
@@ -30,7 +29,7 @@
              [{:engines 2 :wanted 2 :pending? false :projectors {:a streams :b streams}}
               "Streaming to 2 of 2" "status-indicator-connected" nil]]]
       (testing text
-        (let [tree (desc/render (desc/context (assoc-in s0 output-runtime/status-path status)) {:fx/type root/main-layout})]
+        (let [tree (desc/main-window (assoc-in s0 output-runtime/status-path status) :grid)]
           (is (= text (:text (desc/by-id tree "streaming-status-label"))))
           (is (= [indicator] (filterv indicators (desc/style-classes tree "streaming-indicator"))))
           (is (= "Stop" (:text (desc/by-id tree "stream-btn"))))
