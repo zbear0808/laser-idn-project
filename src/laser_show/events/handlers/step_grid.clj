@@ -1,5 +1,5 @@
 (ns laser-show.events.handlers.step-grid
-  "The step grid's events (zones plan Z6, plans/2026-11-19-zones/08 §6),
+  "The step grid's events (zones plan Z6, plans/2026-11-19-zones/08@e842569c §6),
    routed for \"step-grid\" (events/handlers.clj). A grid is a zone pattern
    (routing.step-grid). The window names the one it shows by its id, its
    target {:domain :entity-key :effect-instance-id}: the zone pattern with

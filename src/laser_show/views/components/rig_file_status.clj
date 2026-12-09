@@ -1,5 +1,5 @@
 (ns laser-show.views.components.rig-file-status
-  "The Projectors tab's line about the rig file (plans/2026-11-19-zones/09
+  "The Projectors tab's line about the rig file (plans/2026-11-19-zones/09@e842569c
    §7): when it was saved, that it is saving, or why it couldn't be, with
    Retry. For a rig another window has, or a file from a newer build, an
    amber banner says why changes aren't saved. The tooltip says where the

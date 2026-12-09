@@ -1,6 +1,6 @@
 (ns laser-show.services.show-clock-replay-test
-  "A recorded show's replay on the show clock (plans/2026-12-02-performance-
-   recording/04-replay-and-automation.md §8): its presses reach only its own
+  "A recorded show's replay on the show clock
+   (plans/2026-12-02-performance-recording/04-replay-and-automation.md@e842569c §8): its presses reach only its own
    frames, its look keeps the live FX set off them, a recorded BLACKOUT
    darkens only it, and an operator's input hands its look and bed back
    until Back to show. Fixture F is test-resources/recorded-shows/

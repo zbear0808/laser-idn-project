@@ -1,6 +1,6 @@
 (ns laser-show.events.handlers.recording
   "Recording the vibe pads into a show (performance recording PR-R,
-   plans/2026-12-02-performance-recording/02-record.md §6): the
+   plans/2026-12-02-performance-recording/02-record.md@e842569c §6): the
    :recording/* events and wrap-capture, the pipeline wrapper that logs
    what each event did while a session records (02a §2). The pure work is
    laser-show.timeline.recording's.

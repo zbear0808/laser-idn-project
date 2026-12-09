@@ -1,6 +1,6 @@
 (ns laser-show.routing.rig
   "The rig as data: the projectors from left to right, and the groups that
-   come from that order (plans/2026-11-19-zones/01 §3, 04 §4). Pure.
+   come from that order (plans/2026-11-19-zones/01@e842569c §3, 04 §4). Pure.
 
    Refs (spec 01 §1):
    - :all, every enabled projector that isn't set to :exclude-from-all?;

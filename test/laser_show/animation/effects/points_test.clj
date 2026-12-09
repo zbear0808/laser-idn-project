@@ -1,5 +1,5 @@
 (ns laser-show.animation.effects.points-test
-  "Decimate (plans/2026-11-19-zones/12): a frame thinned to a target fps at
+  "Decimate (plans/2026-11-19-zones/12@e842569c): a frame thinned to a target fps at
    a given scan rate, ⌊kpps · 1000 / fps⌋ points, never losing an anchor (a
    blanked point, a lit run's ends, a dwell point or a corner:
    fit-guard/keep-mask); in a chain, through the chain's one-by-one fallback,

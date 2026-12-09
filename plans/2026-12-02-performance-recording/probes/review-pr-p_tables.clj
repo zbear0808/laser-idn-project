@@ -1,4 +1,4 @@
-;; EVIDENCE for plans/2026-12-02-performance-recording/04-replay-and-automation.md
+;; EVIDENCE for plans/2026-12-02-performance-recording/04-replay-and-automation.md@e842569c
 ;; (PR-P), the review of 2026-12-03. Not part of the test suite and not on any
 ;; classpath.
 ;;

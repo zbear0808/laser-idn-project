@@ -154,7 +154,7 @@ The output path offers two smaller wins, each of which needs evidence first: one
 - **The point loop:** `(run! #(write-point! buf % output-config) points)` is written at `stream.clj:356` and `:392`, while `fragmentation.clj:157` has its own `write-points!`.
 - **The shared body:** `frame->packet` (`:363-397`) and `frame->packet-with-config` (`:317-361`) share their clear, message-header, chunk-header, points and copy-out steps. The config header is the only difference, and the driver already branches on it (`idn/driver.clj:106-111`).
 - **One home:** `stream/packet-bytes [buf total-size]` and a public `stream/write-points!` (fragmentation's moves there). Both public names stay: the reference test calls `frame->packet-with-config` (`reference_test.clj`), so its signature can't move.
-- **Ownership:** `stream.clj` is no longer frame-copying p4's; that plan is Done (`plans/2026-12-02-encode-garbage.md`, merged `6cc63379`). `fragmentation.clj` is tech-debt/07 P1's: land this after it, or fold it into 07 P1.
+- **Ownership:** `stream.clj` is no longer frame-copying p4's; that plan is Done (`plans/2026-12-02-encode-garbage.md@e842569c`, merged `6cc63379`). `fragmentation.clj` is tech-debt/07 P1's: land this after it, or fold it into 07 P1.
 - **Pins:** the four IDN tests above, the scorecard's `encode` line, and `laser-show.backend.idn-stream-test`.
 - *Read.*
 

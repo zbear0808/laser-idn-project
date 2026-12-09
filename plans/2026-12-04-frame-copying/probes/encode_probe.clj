@@ -1,4 +1,4 @@
-;; The encoder's steps alone (phase 4, plans/2026-12-02-encode-garbage.md):
+;; The encoder's steps alone (phase 4, plans/2026-12-02-encode-garbage.md@e842569c):
 ;; bytes per call of what an engine does to a frame before it sends it, on
 ;; the scorecard's 1,000-point circle in standard-config (16-bit XY, 8-bit
 ;; colour), in the modes of the encode-garbage plan's probe

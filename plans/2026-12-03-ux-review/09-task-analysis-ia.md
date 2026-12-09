@@ -76,7 +76,7 @@ Code paths are under `src/laser_show/`; screenshot paths are under `plans/2026-1
 **Sources.**
 - Screenshots: all 62 in the tour, at both sizes: first-run, populated, small-1280x800, dialogs, menus and extra.
 - Code: `views/root.clj`, `title_bar.clj`, `toolbar.clj`, every tab in `views/tabs/`, every dialog and the events that open them (`:ui/open-dialog`, `*/open-editor`), `events/handlers.clj`, `target_control.clj`, `grid_tab.clj`, `grid_cell.clj`, `routing/targets.clj`, and the handlers each finding names.
-- Prior work: P1–P8 (`plans/2026-11-21-live-performance-ux/designs/00-pain-points.md`), design C, r04, `plans/2026-11-07-improvement-review/01-views-ui.md`, `plans/2026-11-19-zones-needs/08-rig-setup-ux-future.md`.
+- Prior work: P1–P8 (`plans/2026-11-21-live-performance-ux/designs/00-pain-points.md`), design C, r04, `plans/2026-11-07-improvement-review/01-views-ui.md@e842569c`, `plans/2026-11-19-zones-needs/08-rig-setup-ux-future.md`.
 
 ## 3. Findings
 

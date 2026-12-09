@@ -1,6 +1,6 @@
 (ns laser-show.animation.safety
   "Safety zones: where a projector's light may go. Pure frame-to-frame
-   functions, no state (plans/2026-11-19-zones/03-phase-z1-safety.md §4).
+   functions, no state (plans/2026-11-19-zones/03-phase-z1-safety.md@e842569c §4).
 
    A zone is {:limit [x0 y0 x1 y1] :blocked [[x0 y0 x1 y1] …]} in the
    projector's output coordinates (-1..1, after its calibration effects):

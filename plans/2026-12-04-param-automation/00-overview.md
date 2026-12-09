@@ -3,7 +3,7 @@
 **Status:** Proposed (2026-12-04)   **Last verified against:** `6cc63379`
 **Depends on:** performance-recording/P2 (the `:automation` item, its index and its drawing)   **Supersedes:** none   **Related findings:** none (`plans/2026-12-03-improvement-review/` has no automation item; its 1.23 and the 00 note at `:379` are about keyframes, which this plan leaves alone)
 
-Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist yet. Short names (`e1`, `c1`, `a2`) stand for uuids. "PR-P" is `plans/2026-12-02-performance-recording/04-replay-and-automation.md`.
+Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist yet. Short names (`e1`, `c1`, `a2`) stand for uuids. "PR-P" is `plans/2026-12-02-performance-recording/04-replay-and-automation.md@e842569c`.
 
 ## Start here
 
