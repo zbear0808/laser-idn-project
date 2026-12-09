@@ -45,7 +45,8 @@
   (:import [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.input DragEvent MouseEvent ScrollEvent]
            [javafx.scene.layout HBox Region]
-           [javafx.scene.text TextAlignment]))
+           [javafx.scene.text TextAlignment]
+           [javafx.util StringConverter]))
 
 (def ^:private m layout/metrics)
 
@@ -382,12 +383,16 @@
           [["1 frame" (/ 1.0 (double fps))] ["1/4 s" 0.25] ["1 s" 1.0] ["5 s" 5.0]])
     bar-snap-options))
 
-(defn- snap-name [options value]
-  (or (some (fn [[label v]] (when (< (Math/abs (- (double v) (double value))) 1e-9) label)) options)
-      (format "%.3g" (double value))))
+(def ^:private snap-item-name
+  (proxy [StringConverter] []
+    (toString [[label]] (str label))
+    (fromString [_] nil)))
 
-(defn- snap-text [options v]
-  (if (number? v) (snap-name options v) ""))
+(defn- snap-item
+  [options value]
+  (when (number? value)
+    (or (some (fn [[_ v :as item]] (when (< (Math/abs (- (double v) (double value))) 1e-9) item)) options)
+        [(format "%.3g" (double value)) (double value)])))
 
 (defn- readout-texts
   [cue pos global-bpm]
@@ -605,11 +610,9 @@
                 :id "timeline-snap-value"
                 :style-class ["combo-box" "tl-snap-combo"]
                 :focus-traversable false
-                :items (mapv second options)
-                :value (:value snap)
-                :button-cell (fn [v] {:text (snap-text options v)})
-                :cell-factory {:fx/cell-type :list-cell
-                               :describe (fn [v] {:text (snap-text options v)})}
+                :items options
+                :value (snap-item options (:value snap))
+                :converter snap-item-name
                 :on-value-changed {:event/type :timeline/set-snap}}
                (quantize-menu show-id selection-count record-quantize)
                (toggle {:id "timeline-loop-toggle" :icon :repeat :tooltip "Loop"

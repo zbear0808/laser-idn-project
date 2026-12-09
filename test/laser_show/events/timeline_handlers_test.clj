@@ -213,13 +213,16 @@
 
 (deftest set-snap-from-the-combo-test
   (let [s0 (assoc-in base-state [:ui :timeline-prefs :snap] {:enabled? false :value 0.25})]
-    (testing "the combo's value (:fx/event a number) sets the value, leaving the magnet alone"
+    (testing "the combo's item (:fx/event [label beats]) sets the value, leaving the magnet alone"
       (is (= {:enabled? false :value 0.5}
-             (get-in (run s0 {:event/type :timeline/set-snap :fx/event 0.5}) [:state :ui :timeline-prefs :snap]))))
+             (get-in (run s0 {:event/type :timeline/set-snap :fx/event ["1/8" 0.5]}) [:state :ui :timeline-prefs :snap]))))
     (testing "the value it has already: nothing changes"
-      (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :fx/event 0.25}))))
+      (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :fx/event ["1/16" 0.25]}))))
       (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :value 0.25}))))
-      (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :fx/event false})))))))
+      (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :fx/event false})))))
+    (testing "what isn't an item, such as the nil a combo sends while its items change: nothing changes"
+      (doseq [e [nil 0.5 ["1/8"] ["1/8" "0.5"] ["1/8" ##NaN]]]
+        (is (identical? s0 (:state (run s0 {:event/type :timeline/set-snap :fx/event e}))) (pr-str e))))))
 
 (deftest set-effect-enabled-to-its-value-changes-nothing-test
   (let [s0 (show-state {:editor-type :timeline

@@ -75,6 +75,12 @@
   [state]
   (prefs-get state [:snap]))
 
+(defn- snap-item-beats
+  [e]
+  (let [[_ beats] (when (vector? e) e)]
+    (when (and (number? beats) (Double/isFinite (double beats)))
+      (double beats))))
+
 (defn- handle-set-snap
   [{:keys [enabled? toggle? value state] :as event}]
   (let [{current-enabled? :enabled? current-value :value :as current} (snap-opts state)
@@ -82,7 +88,7 @@
         snap {:enabled? (if toggle?
                           (not current-enabled?)
                           (h/first-some enabled? (when (boolean? e) e) current-enabled?))
-              :value (h/first-some value (when (number? e) (double e)) current-value)}]
+              :value (h/first-some value (snap-item-beats e) current-value)}]
     {:state (if (= snap current) state (prefs-assoc state [:snap] snap))}))
 
 (defn- handle-toggle-inspector

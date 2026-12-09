@@ -156,6 +156,13 @@
 (defn- undo-count []
   (count (get-in (state/get-raw-state) [:history :undo-stack])))
 
+(defn- snap-combo-shows []
+  (ui/on-fx-thread
+   (fn [] (let [^javafx.scene.control.ComboBox combo (ui/query "#timeline-snap-value")]
+            [(.getText ^javafx.scene.control.Labeled
+                       (.getDisplayNode ^javafx.scene.control.skin.ComboBoxListViewSkin (.getSkin combo)))
+             (.getSelectedIndex (.getSelectionModel combo))]))))
+
 (deftest timeline-snap-toggle-flips-both-ways
   (let [robot (ui/robot)
         snap-path [:ui :timeline-prefs :snap :enabled?]
@@ -169,13 +176,33 @@
     (is (snap-on?))
     (testing "the grid's combo sets the value, and shows it by name"
       (let [steps (undo-count)]
-        (ui/select! robot "#timeline-snap-value" "0.5")
+        (ui/select! robot "#timeline-snap-value" (str ["1/8" 0.5]))
         (ui/wait-for! #(= 0.5 (get-in (state/get-raw-state) [:ui :timeline-prefs :snap :value])))
-        (ui/wait-for! #(= "1/8" (ui/on-fx-thread
-                                 (fn [] (.getText (.getButtonCell ^javafx.scene.control.ComboBox
-                                                                  (ui/query "#timeline-snap-value")))))))
+        (ui/wait-for! #(= ["1/8" 3] (snap-combo-shows)))
         (is (snap-on?) "the magnet stays on")
         (is (= steps (undo-count)) "a preference: no undo step")))))
+
+(deftest snap-combo-highlights-what-it-shows-after-a-tempo-change-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (events/dispatch! {:event/type :timing/set-bpm :bpm 120.0})
+    (ui/click! robot "#timeline-ruler-time")
+    (ui/wait-for! #(= :time (get-in (state/get-raw-state) [:ui :timeline-prefs :ruler-mode])))
+    (events/dispatch! {:event/type :timeline/set-snap :value 2.0})
+    (ui/wait-for! #(= ["1 s" 2] (snap-combo-shows)))
+    (testing "at 60 BPM two beats are no option: none is highlighted, the box still shows it"
+      (events/dispatch! {:event/type :timing/set-bpm :bpm 60.0})
+      (ui/wait-for! #(= "2.00" (first (snap-combo-shows))))
+      (is (= ["2.00" -1] (snap-combo-shows)))
+      (events/dispatch! {:event/type :timing/set-bpm :bpm 90.0})
+      (ui/wait-for! #(= 90.0 (get-in (state/get-raw-state) [:timing :bpm])))
+      (ui/sync-fx!)
+      (is (= ["2.00" -1] (snap-combo-shows)) "and at 90 BPM"))
+    (testing "back at 120 BPM, 1 s again"
+      (events/dispatch! {:event/type :timing/set-bpm :bpm 120.0})
+      (ui/wait-for! #(= "1 s" (first (snap-combo-shows))))
+      (is (= ["1 s" 2] (snap-combo-shows))))
+    (is (= 2.0 (get-in (state/get-raw-state) [:ui :timeline-prefs :snap :value])) "the value stays")))
 
 (deftest timeline-open-does-not-convert-twice
   (open-timeline!)
