@@ -7,9 +7,9 @@
    - Channel filter configuration
    - Identify MIDI input: what a control sends (views/components/identify_input.clj)"
   (:require [cljfx.api :as fx]
-            [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.css.core :as css]
+            [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.identify-input :as identify-input]
             [laser-show.views.components.status-dot :as status-dot]
             [clojure.string :as str]))
@@ -37,18 +37,17 @@
                                          :input/midi-connect-device)
                            :device-name device-name}}]})
 
-(defn- parse-channel-filter
-  [text]
-  (when (and text (not (str/blank? text)))
-    (try
-      (->> (str/split text #"[,\s]+")
-           (map str/trim)
-           (filter (complement str/blank?))
-           (map #(Integer/parseInt %))
-           (filter #(and (>= % 0) (<= % 15)))
-           set)
-      (catch Exception _
-        nil))))
+(defn channel-filter-event
+  "The event the Channel Filter field commits for typed: blank listens to
+   all channels (:channels nil), a list of channels 0-15 sets those, and
+   nil for anything else (a bad or out-of-range channel, or none), which
+   puts the filter that is set back in the field."
+  [typed]
+  (if (str/blank? typed)
+    {:event/type :input/midi-set-channel-filter :channels nil}
+    (let [channels (map commit-field/parse-whole (remove str/blank? (str/split typed #"[,\s]+")))]
+      (when (and (seq channels) (every? #(and % (<= 0 % 15)) channels))
+        {:event/type :input/midi-set-channel-filter :channels (set channels)}))))
 
 (defn- format-channel-filter
   [channels]
@@ -123,17 +122,12 @@
                   {:fx/type :h-box
                    :spacing 8
                    :alignment :center-left
-                   :children [{:fx/type :text-field
+                   :children [{:fx/type commit-field/commit-field
                                :id "midi-channel-filter-field"
                                :prompt-text "All channels (leave empty)"
                                :text (format-channel-filter channel-filter)
                                :pref-width 200
-                               :style-class ["text-field-dark"]
-                               :on-action (fn [evt]
-                                            (let [text (.getText (.getSource evt))
-                                                  channels (parse-channel-filter text)]
-                                              (events/dispatch! {:event/type :input/midi-set-channel-filter
-                                                                 :channels channels})))}
+                               :on-commit channel-filter-event}
                               {:fx/type :label
                                :text "(comma-separated, 0-15)"
                                :style (str "-fx-text-fill: " (css/text-muted) "; "

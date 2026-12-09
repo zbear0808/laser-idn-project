@@ -34,16 +34,19 @@
   (let [beats (get-in snapshot [:pulses source :beats])]
     (.setOpacity node (if beats (max 0.0 (- 1.0 (/ (double beats) pulse-beats))) 0.0))))
 
-(defn- now-text
-  [context {:keys [role playing problem next on? effects-only?]}]
+(defn now-text
+  "What a pad (subs/vibe-pad) says it plays now: the watchdog's or the
+   role's problem first, then VIBE's next vibe or BLACKOUT's ON, then the
+   label of the cue it plays (cue-label, subs/cue-label-data of its
+   :playing cell, nil while it plays none)."
+  [{:keys [role playing problem next on? effects-only?]} cue-label]
   (cond
     (= :stuck-key problem) "Stuck key released"
     effects-only? "Effects only"
     problem "Nothing to play"
     (= :vibe role) (if next (str "→ " next) "–")
     (= :blackout role) (if on? "ON" "")
-    playing (let [[col row] playing]
-              (grid-cell/cell-label (fx/sub-ctx context subs/cue-label-data col row)))
+    playing (grid-cell/cell-label cue-label)
     :else "–"))
 
 (defn- badge-text [{:keys [role learning? locked?]}]
@@ -119,7 +122,8 @@
                            :style-class "vibe-pad-role"}
                           {:fx/type :label
                            :id (str id "-now")
-                           :text (now-text context data)
+                           :text (now-text data (when-let [[col row] (:playing data)]
+                                                  (fx/sub-ctx context subs/cue-label-data col row)))
                            :style-class "vibe-pad-now"}
                           {:fx/type :label
                            :id (str id "-reactions")

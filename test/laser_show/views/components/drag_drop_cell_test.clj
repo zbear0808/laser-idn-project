@@ -44,3 +44,21 @@
     (is (= {:col 2 :row 3} (dissoc (parse {:col 2 :row 3}) :laser-show/drag)))
     (doseq [bad [{:col -1 :row 0} {:col "0" :row 0} {:col 0} {:col 1.5 :row 0}]]
       (is (nil? (parse bad)) (pr-str bad)))))
+
+(deftest payload-of-reads-the-board-or-its-own-sources-drag-test
+  (let [cell-coords? @#'dd/cell-coords?
+        payload-of #(dd/payload-of %1 %2 :grid-cell cell-coords?)
+        board (dd/encode-drag-payload :grid-cell {:col 5 :row 0})
+        origin {:encoded (dd/encode-drag-payload :grid-cell {:col 2 :row 1})}
+        coords #(some-> % (dissoc :laser-show/drag))]
+    (testing "a readable board is the payload, whatever the origin's drag keeps"
+      (is (= {:col 5 :row 0} (coords (payload-of board origin))))
+      (is (= {:col 5 :row 0} (coords (payload-of board nil))) "from no gesture source too"))
+    (testing "an unreadable board is none: never the origin's"
+      (doseq [bad ["{" (dd/encode-drag-payload :effects-cell {:col 2 :row 1})
+                   (dd/encode-drag-payload :grid-cell {:col -1 :row 0}) 42 :x]]
+        (is (nil? (payload-of bad origin)) (pr-str bad))))
+    (testing "hidden content reads the drag its own source started"
+      (is (= {:col 2 :row 1} (coords (payload-of nil origin))))
+      (is (nil? (payload-of nil nil)) "a drag from outside, or another node's, or one that ended")
+      (is (nil? (payload-of nil {:encoded "{"}))))))

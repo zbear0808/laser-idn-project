@@ -13,7 +13,6 @@
    (reactivity plan 16): a press, each other cell the drag reaches, and its
    end, nothing for motion inside a cell."
   (:require [cljfx.api :as fx]
-            [clojure.string :as str]
             [laser-show.events.core :as events]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -142,16 +141,23 @@
           (events/dispatch! (assoc address :event/type :step-grid/paint-start
                                    :history/gesture-id gesture-id :row row :step step)))))))
 
+(defn paint-event
+  "The event a drag of a press (its gesture/capture: :gesture-id :address
+   :last-cell) to the cell at [row step] makes: a :step-grid/paint with the
+   press's id, or nil while it stays in the cell it last painted."
+  [{:keys [gesture-id address last-cell]} [row step :as at]]
+  (when (not= at last-cell)
+    (assoc address :event/type :step-grid/paint :history/gesture-id gesture-id :row row :step step)))
+
 (defn- body-dragged!
   [^MouseEvent e]
   (let [^Node node (.getSource e)]
-    (when-let [{:keys [gesture-id address last-cell]} (gesture/capture node)]
+    (when-let [{:keys [gesture-id] :as capture} (gesture/capture node)]
       (when (.isPrimaryButtonDown e)
-        (when-let [[row step :as at] (body-cell node e)]
-          (when (not= at last-cell)
+        (when-let [at (body-cell node e)]
+          (when-let [event (paint-event capture at)]
             (gesture/update-capture! node gesture-id assoc :last-cell at)
-            (events/dispatch! (assoc address :event/type :step-grid/paint
-                                     :history/gesture-id gesture-id :row row :step step))))))))
+            (events/dispatch! event)))))))
 
 (defn- body-released!
   [^MouseEvent e]
@@ -403,7 +409,7 @@
                      :text (str length)
                      :pref-width 48
                      :on-commit (fn [typed]
-                                  (when-let [n (parse-long (str/trim (str typed)))]
+                                  (when-let [n (commit-field/parse-whole typed)]
                                     (ev :step-grid/set-length :n n)))}]}
         {:fx/type :h-box
          :spacing 16
