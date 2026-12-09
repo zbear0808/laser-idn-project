@@ -241,13 +241,12 @@
                                :style-class ["label" "grid-cell-target-badge-text" "grid-cell-pattern-glyph"]}))})
 
 (defn- cell-learn-items
-  [context cell-type action-type document-id col row]
+  [context cell-type action-type col row]
   (let [target {:type action-type :target [col row]}]
     (trigger-bank/learn-menu-items
+     context
      {:id-prefix (format "%s-cell-%d-%d" (name cell-type) col row) :noun "Control" :target target
-      :learn (fx/sub-ctx context subs/learn-for-target target)
       :bindings (fx/sub-ctx context trigger-bank/target-bindings target)
-      :document-id document-id
       :clear {:event/type :input/clear-cell-triggers :target-action target}})))
 
 (defn grid-cell
@@ -266,7 +265,6 @@
    - Drop on cell: Move cell content"
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/cell-display-data col row)
-        document-id (fx/sub-ctx context subs/document-id)
         has-content? (:has-content? display-data)
         has-trigger? (fx/sub-ctx context subs/cell-has-trigger? :trigger-cue col row)
         learning? (fx/sub-ctx context subs/cell-learning? :trigger-cue col row)
@@ -310,7 +308,7 @@
                             :disable paste-off?
                             :on-action {:event/type :grid/paste-cell :col col :row row}}])
         trigger-menu-items (-> [{:fx/type :separator-menu-item}]
-                               (into (cell-learn-items context :grid :trigger-cue document-id col row))
+                               (into (cell-learn-items context :grid :trigger-cue col row))
                                (conj {:fx/type :menu-item
                                       :id "configure-triggers-menu-item"
                                       :text "Configure Triggers..."
@@ -403,7 +401,6 @@
    - Drop on cell: Move effects"
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/effect-cell-display-data col row)
-        document-id (fx/sub-ctx context subs/document-id)
         has-effects? (:has-effects? display-data)
         has-content? (:has-content? display-data)
         has-trigger? (fx/sub-ctx context subs/cell-has-trigger? :trigger-effect col row)
@@ -435,7 +432,7 @@
                                            (when-not has-content?
                                              (new-zone-pattern-menu col row))
                                            {:fx/type :separator-menu-item}])
-                                 (concat (cell-learn-items context :effects :trigger-effect document-id col row)
+                                 (concat (cell-learn-items context :effects :trigger-effect col row)
                                          [{:fx/type :menu-item
                                            :text "Configure Triggers..."
                                            :on-action {:event/type :ui/open-dialog

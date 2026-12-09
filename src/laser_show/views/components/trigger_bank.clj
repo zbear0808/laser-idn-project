@@ -8,7 +8,8 @@
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.input.keyboard :as keyboard]
-            [laser-show.input.learn-attempt :as learn-attempt])
+            [laser-show.input.learn-attempt :as learn-attempt]
+            [laser-show.subs :as subs])
   (:import [javafx.util StringConverter]))
 
 (def ^:private option-name
@@ -63,13 +64,16 @@
 
 (defn learn-menu-items
   "A control's Learn, Cancel Learning and Clear menu items for target,
-   ids id-prefix-learn, -cancel-learn and -clear: Learn starts a learn
-   into document-id, Cancel ends learn (subs/learn-for-target, nil while
-   none waits), and Clear, named with its bindings (the noun plural for
-   two or more), sends clear. noun is what the items call it: \"Control\",
+   ids id-prefix-learn, -cancel-learn and -clear, read through context:
+   Learn starts a learn into the open show (subs/document-id), Cancel ends
+   the one waiting for target (subs/learn-for-target; disabled while none
+   waits), and Clear, named with its bindings (the noun plural for two or
+   more), sends clear. noun is what the items call it: \"Control\",
    \"Stop Control\". Every learn menu builds its items here, so they read
    the same everywhere."
-  [{:keys [id-prefix noun target learn bindings document-id clear]}]
+  [context {:keys [id-prefix noun target bindings clear]}]
+  (let [learn (fx/sub-ctx context subs/learn-for-target target)
+        document-id (fx/sub-ctx context subs/document-id)]
   [{:fx/type :menu-item
     :id (str id-prefix "-learn")
     :text (str "Learn " noun "…")
@@ -85,7 +89,7 @@
             (str "Clear " noun (when (< 1 (count bindings)) "s") " (" (str/join ", " (map binding-label bindings)) ")")
             (str "Clear " noun))
     :disable (empty? bindings)
-    :on-action clear}])
+    :on-action clear}]))
 
 (defn learn-prompt-style
   "The inline style of a learn's waiting prompt in a toolbar or a table row."
