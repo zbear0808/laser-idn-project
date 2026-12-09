@@ -52,6 +52,14 @@
 - **Open doesn't send `:input/sync` yet.** `events/handlers/menu.clj` is the file-menu lane's (see Requests). Until it does, Open applies the saved switch, filter, port and mappings only at the next start. New needs nothing: it keeps the setup.
 - **M4 step 4 isn't built:** an OSC binding learned through a default mapping doesn't also match by address. The saved mappings make this rarer.
 
+## Requests done for other lanes (relayed by the integrator)
+
+| Commit | For | What |
+|---|---|---|
+| `07f38d74` | file-menu | `[:recent :shows]` (runtime, never saved), and the `recent` domain's docstring names File > Open Recent |
+| `90967491` | learn-controls | `action-name` names `:toggle-show` "show <title>" and `:stop-all` "Stop"; red first: `learning-over-a-show-or-stop-names-it-in-the-undo-label-test`, 2 failures |
+| `21d10229` | misc | the `triggers` defstate goes. No saved file maps `:triggers`. `consolidation2/misc` and `/integration` have no `:triggers` reference; this branch still has misc's readers (`subs/trigger-definitions`, `bindings/definition-action`, two UI tests), which read a missing map as `{}`: `triggers-test`, `trigger-walk-test`, the persistent, history, core, open-sweep and controller-setup tests, and the headless `keyboard-trigger-test` and `settings-test` pass |
+
 ## Requests for other lanes
 
 **file-menu** (`events/handlers/menu.clj`, `handle-file-project-loaded`): replace `:dispatch {:event/type :djlink/sync}` with `:dispatch-n [{:event/type :djlink/sync} {:event/type :input/sync}]`. In `test/laser_show/events/menu_file_handlers_test.clj:1005`, `open-remembers-the-file-test`, the check becomes `(is (= [{:event/type :djlink/sync} {:event/type :input/sync}] (:dispatch-n result)) "Open's own effects stay")`. New (`:462`) stays as it is.
