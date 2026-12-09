@@ -333,7 +333,7 @@
                              (is (contains? (rig-store/write! (rig-path) (:doc request)) :at))
                              (let [{:keys [status] read-doc :doc} (rig-store/read! (rig-path))]
                                (is (= :ok status))
-                               (persistent/new-project-state (rig-file/apply-rig-document (domains/build-initial-state) read-doc))))]
+                               (persistent/default-show-state (rig-file/apply-rig-document (domains/build-initial-state) read-doc))))]
     (is (= balcony (get-in (new-show-from-disk (:rig/write undone)) [:zone-groups :group-balcony]))
         "Undo's request, written and read: New brings A exactly")
     (is (not (contains? (:zone-groups (new-show-from-disk (:rig/write redone))) :group-balcony))

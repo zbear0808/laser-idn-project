@@ -1015,7 +1015,7 @@
 
 (deftest new-and-open-give-a-full-master-test
   (let [file "test-output/faders-open.zip"
-        saved (fn [macro-map] (persistent/project-files (-> (persistent/new-project-state (domains/build-initial-state))
+        saved (fn [macro-map] (persistent/project-files (-> (persistent/default-show-state (domains/build-initial-state))
                                                               (assoc-in [:config :input :macro-map] macro-map))))]
     (.mkdirs (io/file "test-output"))
     (try

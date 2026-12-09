@@ -393,12 +393,6 @@
          (update :zone-groups merge rig-groups)
          history/mark-clean))))
 
-(defn new-project-state
-  "File > New: state with the default show on the same rig
-   (default-show-state)."
-  [state]
-  (default-show-state state))
-
 (def ^:private machine-config-keys
   [:window :idn :osc :midi :djlink :input])
 
