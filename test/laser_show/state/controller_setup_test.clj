@@ -256,7 +256,7 @@
             "the window doesn't jump")
         (is (false? (get-in state [:project :dirty?])))))
     (testing "New: no setup of its own, so the one in use"
-      (let [fresh (persistent/new-project-state before)]
+      (let [fresh (persistent/default-show-state before)]
         (doseq [k [:midi :osc]]
           (is (= (get-in before [:config k]) (get-in fresh [:config k])) (str k)))
         (is (empty? (second (synced fresh))))))))
@@ -293,7 +293,7 @@
            (select-keys (get-in s [:config :window]) [:width :height]))
         "the stage keeps the size it was given: nothing sets it back while it is dragged")
     (is (false? (get-in s [:project :dirty?])) "a resize isn't an unsaved change")
-    (is (= (saved s) (saved (persistent/new-project-state s))) "New keeps it")
+    (is (= (saved s) (saved (persistent/default-show-state s))) "New keeps it")
     (is (= {:width domains/default-window-width :height domains/default-window-height}
            (select-keys (get-in (persistent/default-show-files s) ["project-metadata.edn" :config :window]) [:width :height]))
         "the default show doesn't ship it")
