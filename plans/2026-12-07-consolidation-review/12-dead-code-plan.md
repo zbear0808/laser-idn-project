@@ -285,7 +285,7 @@ Reply all ★, or name the ids you'd change.
   - 200-seed sweeps green: OUTPUT_WALK, TRIGGER, UNDO, RECORD, TRANSPORT, VIBE, EFFECT.
   - CI on the branch, run 48204954953 (see the land's message).
 - **Left:**
-  - The Punch overrun (§ 11).
+  - ~~The Punch overrun (§ 11)~~: fixed (`16c11ab2`). A Stop past the loop's end closes the pass at the loop's end.
   - F-3's toolbar BLACKOUT learn, which waits for dark-means-dark's BLACKOUT button.
   - The copied learn menu items on the pads and cells, with labels that disagree (review-w3-ui S-3; consolidation 01 F3).
   - tech-debt/07 P1's refactors, P2 and P3.
