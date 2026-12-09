@@ -138,7 +138,11 @@
   "The style classes of desc, as a set."
   [desc]
   (let [c (:style-class desc)]
-    (if (string? c) #{c} (set c))))
+    (cond
+      (string? c) #{c}
+      (vector? c) (set c)
+      (seq? c) (set c)
+      :else #{})))
 
 (defn style-classes
   "The style classes of the description with :id id in tree, as a set."

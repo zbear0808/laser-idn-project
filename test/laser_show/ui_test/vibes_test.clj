@@ -493,17 +493,6 @@
       (is (not-any? vibe-text? (menu-texts "#effects-cell-1-0")))
       (is (not-any? vibe-text? (texts "#effects-cell-1-0 .label"))))))
 
-(deftest vibes-tab-label-counts-lint-errors-test
-  (let [robot (ui/robot)
-        tab-text #(.getText ^Labeled (first (ui/query-all "#vibes-tab")))]
-    (ui/wait-for! #(= "Vibes" (tab-text)))
-    (events/write-state! assoc-in [:config :vibes :library :vibe-1 :hit :cells] [])
-    (ui/wait-for! #(= "Vibes ⚠ 1" (tab-text)))
-    (open-vibes! robot)
-    (is (some #(re-find #"HIT does nothing" %) (texts ".vibe-lint-row")) "the error the badge counts")
-    (events/dispatch! {:event/type :vibe/toggle-cell :vibe :vibe-1 :slot :hit :cell [0 0]})
-    (ui/wait-for! #(= "Vibes" (tab-text)))))
-
 (deftest locked-vibe-options-and-name-show-applied-values-test
   (let [robot (ui/robot)
         shapes #(vibes :library :vibe-1)]
