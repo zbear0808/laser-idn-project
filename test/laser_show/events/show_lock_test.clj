@@ -173,6 +173,9 @@
       (doseq [type [:file/new-project :file/open :file/save :file/save-as]]
         (let [effects (handle (lock (assoc-in s0 [:project :current-file] "/tmp/show.zip")) {:event/type type})]
           (is (= #{:state :dispatch-later} (set (keys effects))) (str type))))
+      (let [effects (handle (lock (assoc-in s0 [:project :current-file] "/tmp/show.zip"))
+                            {:event/type :file/open-recent :file-path "/tmp/other.zip"})]
+        (is (= #{:state :dispatch-later} (set (keys effects))) "Open Recent: no read, no prompt"))
       (is (= (lock s0) (without-notices (run (lock s0) {:event/type :file/project-loaded :file-path "/tmp/other.zip"
                                                          :contents (persistent/project-files (starter))})))
           "a read that finishes while locked replaces nothing"))))

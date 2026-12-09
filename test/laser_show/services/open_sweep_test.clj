@@ -1,9 +1,10 @@
 (ns laser-show.services.open-sweep-test
   "Every number a saved show holds, one per path shape, made ##NaN, ##Inf,
    text or nil, then opened as Open opens it (persistent/apply-loaded-project)
-   and played on the show clock. A hand-edited or foreign file can hold any
+   and played on the show clock, its MIDI and OSC setup applied
+   (:input/sync). A hand-edited or foreign file can hold any
    of them, and the clock's contract is that a bad value costs at most its
-   own cue: no tick may throw, and nothing that darkens every laser
+   own cue: no tick nor :input/sync may throw, and nothing that darkens every laser
    ([:show-clock], [:routing]) or stops the status and the stuck-key
    watchdog may fail. The fixture is the starter show, the replay fixture's
    show (press, FX, BLACKOUT and automation items), the recorded-show
@@ -24,8 +25,10 @@
             [laser-show.app]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
+            [laser-show.events.handlers.input :as input-handlers]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.mtc :as mtc]
+            [laser-show.input.osc :as osc]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
@@ -103,6 +106,8 @@
                                                                     :timeline/start 0.0 :timeline/duration 8.0)]})}
                                 (update-vals (edn/read-string (slurp "test-resources/recorded-shows/recorded-show.edn"))
                                              model/normalize-timeline-cue)))
+               (assoc-in [:config :osc :address-mappings] (select-keys osc/default-mappings ["/fader1" "/xy/1" "/grid/1/1"]))
+               (assoc-in [:config :midi :channel-filter] #{0 9})
                (assoc-in [:backend :djlink :session] session))
         decks {:event/type :djlink/decks :session session :mixer? false :state st :time 0
                :decks {1 {:player 1 :loaded? true :track strobe :playing? true :on-air? true :master? true
@@ -140,7 +145,9 @@
   (state/init-state! st)
   (show-time/reset-runtime!)
   (output-errors/clear!)
-  (or (some (fn [t]
+  (or (try (input-handlers/handle {:event/type :input/sync :state st}) nil
+           (catch Throwable e (str ":input/sync: " (.getSimpleName (class e)))))
+      (some (fn [t]
               (try (show-clock/tick! t) nil
                    (catch Throwable e
                      (str (.getSimpleName (class e)) " at "
@@ -171,7 +178,8 @@
                      ":effect-chains :cell :items :i :params :rate" ":effect-chains :cell :items :i :params :offset"
                      ":keyframe-modulator :period"
                      ":cue-chains :cell :items [:preset false] :params :fps"
-                     "[:preset false] :params :beats" "[:preset false] :params :file :frames"])
+                     "[:preset false] :params :beats" "[:preset false] :params :file :frames"
+                     ":osc :address-mappings" ":osc :port" ":window :width"])
             "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a zone pattern's and a Map cycle's numbers, a keyframe animation's period")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
@@ -187,7 +195,15 @@
                                                   "/tmp/x.zip")))]
                           :when r]
                       [b r]))
-            "an ILDA clip's file made bad costs only its own cue"))
+            "an ILDA clip's file made bad costs only its own cue")
+        (is (empty? (for [b ["abc" 5 [1200 800] nil]
+                          :let [r (try (trouble (play (persistent/apply-loaded-project
+                                                       base (assoc-in files ["project-metadata.edn" :config :window] b)
+                                                       "/tmp/x.zip")))
+                                       (catch Exception e (str "Open: " (.getSimpleName (class e)))))]
+                          :when r]
+                      [b r]))
+            "a window that isn't a map opens"))
       (finally
         (output-errors/clear!)
         (show-time/reset-runtime!)))))

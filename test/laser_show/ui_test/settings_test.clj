@@ -94,12 +94,9 @@
   (open-settings!)
   (ui/assert-text! "#keyboard-overrides" "No built-in shortcuts overridden.")
   (let [cue {:type :trigger-cue :target [0 0]}]
-    (events/write-state!
-     #(-> %
-          (assoc-in [:config :input :trigger-map] {{:source :keyboard :id :space} cue
-                                                   {:source :keyboard :id :digit1} cue})
-          (assoc-in [:triggers :definitions] {:retrigger {:match {:source :keyboard :id :r} :action cue}
-                                              :fullscreen {:match {:source :keyboard :id :f11} :action cue :enabled? false}})))
+    (events/write-state! assoc-in [:config :input :trigger-map] {{:source :keyboard :id :space} cue
+                                                                 {:source :keyboard :id :digit1} cue
+                                                                 {:source :keyboard :id :r} cue})
     (ui/assert-text! "#keyboard-overrides" "Overridden shortcuts: R (Retrigger), Space (Play/Stop)")
     (ui/scroll-into-view! "#keyboard-enabled")
     (ui/click! (ui/robot) "#keyboard-enabled")

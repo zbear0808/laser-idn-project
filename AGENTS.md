@@ -29,7 +29,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `input/` | Keyboard, MIDI, OSC, gamepad, Link, MIDI timecode and Pro DJ Link; the input router, learn, the store for continuous values |
 | `djlink/` | CDJ decks as plain data. Pure |
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
-| `triggers/` | Trigger helpers: matching, expiry, shuffle bag, tap tempo. Pure |
+| `triggers/` | Trigger helpers: bindings, expiry, shuffle bag, tap tempo. Pure |
 | `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread) |
 | `profiling/` | Frame profiler and JFR (`docs/PROFILING.md`) |
 | `dev/`, `dev_config.clj` | Code reload; dev-mode flags |
@@ -83,7 +83,6 @@ clj -M:<platform>:reflection          # reflection check
 clj -M:<platform>:test                # unit tests (no TestFX, no ^:timing tests)
 clj -M:<platform>:test -n laser-show.events.grid-handlers-test   # one namespace
 clj -M:<platform>:test history        # tests whose ns/name contains "history"
-clj -M:<platform>:test-integration    # integration tests (test/integration)
 clj -M:<platform>:test-timing         # ^:timing and ^:performance tests only (see Parallel agents)
 
 # TestFX UI tests, headless: no windows, no mouse movement, no display needed
@@ -105,7 +104,7 @@ Linting some files reads the rest from `.clj-kondo/.cache`, which can be older t
 - **UI changes** (views, UI event handlers, subscriptions, state the UI uses, CSS, the app's lifecycle) keep the headless TestFX suite green. While you work, run the smallest UI test namespace or var and the related unit tests (`targeted-ui-testing` skill), not the whole suite after each edit. CI runs the full matrix after each push to master (see Merging); `.github/workflows/build-and-test.yml` says which suites run on which OS, and when. A test whose outcome can differ by OS (shortcuts, the clipboard, drag and drop, menus, files, window sizes) gets `^:os-specific`, so every OS runs it on each push (`targeted-ui-testing` skill). A red run gets looked at, not re-run.
 - Every new workflow, dialog, navigation path or interaction that could regress gets a TestFX test, and every new control a stable `:id`. Wrap each state assertion after an interaction in `ui/wait-for!`. Keep hardware, discovery, MIDI, OSC, Link and gamepad services off or mocked. A failing UI test saves `test-results/<ns>/<test>.png`.
 - **Seeded walks and properties:** a fixed default seed; `<AREA>_FUZZ_SEED=<n>` runs one seed and `<AREA>_FUZZ_SEEDS=<n>` seeds 1 to n; a failure prints the seed and its input, shrunk with `laser-show.test-support.walk/shrink`. A hand sweep of 200 seeds by the integrator, before merging, catches what the default seeds miss. Examples: `test/laser_show/vibes/engine_fuzz_test.clj`, `test/laser_show/animation/registry_property_test.clj`.
-- **Output lifecycle:** a change to `backend/output_runtime.clj`, the streaming engine or the driver contract (C-1…C-11 in `docs/OUTPUT_DRIVERS.md`) adds its step or fault to `laser-show.backend.output-runtime-walk-test` and the integrator, before merging, runs `OUTPUT_WALK_SEEDS=200 clj -M:<platform>:test -n laser-show.backend.output-runtime-walk-test` (it takes many minutes: run it in the background).
+- **Output lifecycle:** a change to `backend/output_runtime.clj`, the streaming engine or the driver contract (C-1…C-12 in `docs/OUTPUT_DRIVERS.md`) adds its step or fault to `laser-show.backend.output-runtime-walk-test` and the integrator, before merging, runs `OUTPUT_WALK_SEEDS=200 clj -M:<platform>:test -n laser-show.backend.output-runtime-walk-test` (it takes many minutes: run it in the background).
 - **Bad values:** a number from a show, a file or a device can be `##NaN`, `##Inf` or text; `number?` and `pos?` let the first two through. Read it with `cue-timing/finite`. `laser-show.services.open-sweep-test` opens every saved number made bad and fails if a tick throws: a new saved field goes into its fixture (or `replay-show.edn`).
 - **Speed claims:** a claim of faster code, less garbage or no allocation quotes the allocation scorecard before and after (`clj -M:<platform>:test scorecard`: bytes per call with escape analysis off), or a probe naming the machine and its load, or says *unverified*. Lower a baseline in the commit that claims the gain; raising one needs a reason in the commit.
 - **Test output:** a run prints only clojure.test's report: its failures, what a failing test logged at WARN or ERROR, the five slowest tests, and `Log: test-results/logs/<run>.log`, which has every log line, with a `>>> ns/test` line where each test starts (a hung run's last one names the test). Read the output whole; to see more, grep that file instead of running the tests again. Every test's time is in `test-results/test-times.tsv`, and CI's are its `test-times-*` artifacts.
@@ -172,6 +171,6 @@ The skills live in `.agents/skills/`; Claude Code reads them through the `.claud
 ## Key Documentation
 - `docs/CLJFX_STATE_MANAGEMENT.md`: context vs atoms, subscriptions, where state lives
 - `docs/STALE_CLOSURES.md`: the cljfx stale-closure pitfall and its fixes
-- `docs/OUTPUT_DRIVERS.md`: the output driver contract (C-1…C-11), LSPS, add-on jars
+- `docs/OUTPUT_DRIVERS.md`: the output driver contract (C-1…C-12), LSPS, add-on jars
 - `docs/CSS_COLOR_SYSTEM.md`: the theme's colours and their accessors
 - `docs/PROFILING.md`: the frame profiler, clj-async-profiler and JFR

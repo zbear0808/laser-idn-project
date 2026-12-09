@@ -207,7 +207,9 @@
         (is (= 11 (count packets)))
         (is (every? #(= 65535 (:total %)) packets))
         (is (= [] (rx/violations packets 65507)))
-        (is (= (mapv wire-point (subvec frame 0 65535)) (:points (first (rx/frames packets)))))))))
+        (let [[x y] (nth frame 65533)]
+          (is (= (mapv wire-point (conj (subvec frame 0 65534) [x y 0.0 0.0 0.0])) (:points (first (rx/frames packets))))
+              "F-5 (C-12): the frame's first 65,534 points, then a dark copy of the last, so the cut ends on a hold"))))))
 
 (deftest packets-never-exceed-max-size-test
   (testing "L-1 to L-3 over 64 random frame sizes and packet sizes"

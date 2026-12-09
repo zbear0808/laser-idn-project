@@ -7,6 +7,7 @@
             [laser-show.animation.types :as t]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.test-support.engines :as test-engines]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
@@ -35,13 +36,12 @@
 (deftest close-uses-engine-sequence-test
   (testing "Close packets continue the engine's own sequence and end with IDN-RT close"
     (with-open [receiver (DatagramSocket. 0 (InetAddress/getLoopbackAddress))]
-      (dotimes [_ 500] (hello/wrap-channel-message (byte-array 0)))
-      (let [engine (se/create-engine "127.0.0.1" (fn [] (t/empty-frame))
+      (let [engine (test-engines/create-engine "127.0.0.1" (fn [] (t/empty-frame))
                                      :port (.getLocalPort receiver)
                                      :channel-id 3)]
         (se/start! engine)
         (Thread/sleep 100)
-        (se/stop! engine)
+        (test-engines/stop! engine)
         (let [received (receive-all receiver 300)
               packets (mapv header received)
               [data-msgs tail] (split-at (- (count packets) 2) packets)
@@ -60,7 +60,7 @@
 (deftest target-address-resolved-once-test
   (testing "Engine resolves its host once and reuses the address for every packet"
     (with-open [receiver (DatagramSocket. 0 (InetAddress/getLoopbackAddress))]
-      (let [engine (se/create-engine "127.0.0.1" (fn [] (t/empty-frame))
+      (let [engine (test-engines/create-engine "127.0.0.1" (fn [] (t/empty-frame))
                                      :port (.getLocalPort receiver))
             lookups (atom 0)
             addresses (atom #{})
@@ -71,7 +71,7 @@
                                              (orig-send socket data address port))]
           (se/start! engine)
           (Thread/sleep 100)
-          (se/stop! engine))
+          (test-engines/stop! engine))
         (is (zero? @lookups) "No per-packet host-name send path")
         (is (= 1 (count @addresses)) "Same InetAddress instance for every packet")
         (is (>= (count (receive-all receiver 300)) 3))))))
@@ -79,28 +79,28 @@
 (deftest engine-creation-test
   (testing "Can create engine with frame provider"
     (let [frame-provider (fn [] (t/empty-frame))
-          engine (se/create-engine "192.168.1.100" frame-provider)]
+          engine (test-engines/create-engine "192.168.1.100" frame-provider)]
       (is (some? engine) "Engine should be created")
       (is (false? (se/running? engine)) "Engine should not be running initially"))))
 
 (deftest engine-creation-with-null-host-test
   (testing "Can create engine with nil host (validation should happen at multi-engine level)"
     (let [frame-provider (fn [] (t/empty-frame))
-          engine (se/create-engine nil frame-provider)]
+          engine (test-engines/create-engine nil frame-provider)]
       (is (some? engine) "Engine should be created even with nil host")
       (is (nil? (get-in engine [:driver-config :host])) "Engine should have nil host"))))
 
 (deftest engine-creation-with-blank-host-test
   (testing "Can create engine with blank host (validation should happen at multi-engine level)"
     (let [frame-provider (fn [] (t/empty-frame))
-          engine (se/create-engine "" frame-provider)]
+          engine (test-engines/create-engine "" frame-provider)]
       (is (some? engine) "Engine should be created even with blank host")
       (is (= "" (get-in engine [:driver-config :host])) "Engine should have blank host"))))
 
 (deftest engine-stats-test
   (testing "Engine provides stats after creation"
     (let [frame-provider (fn [] (t/empty-frame))
-          engine (se/create-engine "192.168.1.100" frame-provider)
+          engine (test-engines/create-engine "192.168.1.100" frame-provider)
           stats (se/get-stats engine)]
       (is (map? stats) "Stats should be a map")
       (is (contains? stats :frames-sent) "Stats should include frames-sent")
@@ -114,7 +114,7 @@
                  (reduce (fn [[stats t] dt]
                            (let [t (+ t (* 1000 dt))]
                              [(update-stats stats t 400 1 target-us) t]))
-                         [(se/get-stats (se/create-engine "127.0.0.1" (constantly []))) 0]
+                         [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
                          intervals-us))
         [first-frame] (frames [0])
         [at-60] (frames (repeat 30 16667))
@@ -132,7 +132,7 @@
               (first (reduce (fn [[stats t] _]
                                (let [t (+ t (* 1000 interval-us))]
                                  [(update-stats stats t duration-us 1 16666) t]))
-                             [(se/get-stats (se/create-engine "127.0.0.1" (constantly []))) 0]
+                             [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
                              (range 60))))
         near? (fn [expected actual] (< (Math/abs (- expected (double actual))) 0.2))]
     (testing "frames that take 40 ms to draw: 25 fps, set by the scan rate"
@@ -163,7 +163,7 @@
                 (first (reduce (fn [[stats t] dt]
                                  (let [t (+ t (* 1000 dt))]
                                    [(update-stats stats t duration-us 1 16666) t]))
-                               [(se/get-stats (se/create-engine "127.0.0.1" (constantly []))) 0]
+                               [(se/get-stats (test-engines/create-engine "127.0.0.1" (constantly []))) 0]
                                intervals-us)))
           near? (fn [expected actual] (< (Math/abs (- (double expected) (double actual))) 0.3))]
       (testing "an idle projector: empty frames of one interval, 16 666 µs, sent 15.0 and 18.4 ms
@@ -191,7 +191,7 @@
     (with-open [receiver (DatagramSocket. 0 (InetAddress/getLoopbackAddress))]
       (let [record {:points-in 3000 :points 1800 :guard-fps 13.9 :low? true}
             frame (atom (with-meta [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]] {:fit record}))
-            engine (se/create-engine "127.0.0.1" (fn [] @frame) :port (.getLocalPort receiver))]
+            engine (test-engines/create-engine "127.0.0.1" (fn [] @frame) :port (.getLocalPort receiver))]
         (is (contains? (se/get-stats engine) :fit))
         (is (nil? (:fit (se/get-stats engine))) "none before a frame")
         (se/start! engine)
@@ -203,14 +203,14 @@
           (reset! frame (with-meta [[0.0 0.0 1.0 1.0 1.0]] {:fit record}))
           (is (eventually #(= record (:fit (se/get-stats engine)))))
           (finally
-            (se/stop! engine)))
+            (test-engines/stop! engine)))
         (testing "start! resets it with the other stats"
           (is (= record (:fit (se/get-stats engine))) "kept after a stop")
           (with-redefs-fn {#'se/streaming-loop (fn [_ _ _])}
             (fn []
               (se/start! engine)
               (is (nil? (:fit (se/get-stats engine))))
-              (se/stop! engine))))))))
+              (test-engines/stop! engine))))))))
 
 (defn- tick-frame
   [tick]
@@ -252,14 +252,14 @@
    (let [fake (dac/start!)]
      (show-time/reset-runtime!)
      (show-time/set-clock-running! running?)
-     (let [engine (se/create-engine "127.0.0.1" tick-provider :port (:port fake)
+     (let [engine (test-engines/create-engine "127.0.0.1" tick-provider :port (:port fake)
                                     :output-config output-config/standard-config
                                     :frame-signal show-time/frame-signal)]
        (try
          (se/start! engine)
          (f fake engine (local-port engine))
          (finally
-           (se/stop! engine)
+           (test-engines/stop! engine)
            (show-time/set-clock-running! false)
            (show-time/reset-runtime!)
            (let [found (dac/violations fake :commands #{0x40 0x44} :skip skip)]
@@ -374,14 +374,14 @@
 
 (deftest engine-without-a-signal-paces-itself-test
   (let [fake (dac/start!)
-        engine (se/create-engine "127.0.0.1" (constantly [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
+        engine (test-engines/create-engine "127.0.0.1" (constantly [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
                                  :port (:port fake) :output-config output-config/standard-config)]
     (try
       (se/start! engine)
       (let [fs (frames-in-500-ms fake (local-port engine))]
         (is (<= 15 (count fs) 32) (str (count fs) " frames in 500 ms at its own 60 fps")))
       (finally
-        (se/stop! engine)
+        (test-engines/stop! engine)
         (is (empty? (dac/violations fake :commands #{0x40 0x44})))
         (dac/stop! fake)))))
 
@@ -458,7 +458,7 @@
       (show-time/reset-runtime!)
       (show-time/set-clock-running! true)
       (let [engines (mapv (fn [[fps clock?]]
-                            (se/create-engine "127.0.0.1" (constantly frame) :port (:port fake) :fps fps
+                            (test-engines/create-engine "127.0.0.1" (constantly frame) :port (:port fake) :fps fps
                                               :output-config output-config/standard-config
                                               :frame-signal (when clock? show-time/frame-signal)))
                           cases)
@@ -504,7 +504,7 @@
             stops: a frame every 100 ms from then, not first the 5 s of deadlines the ticks ran up"
     (let [fake (dac/start!)
           frame [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]
-          engine (se/create-engine "127.0.0.1" (constantly frame) :port (:port fake) :fps 10
+          engine (test-engines/create-engine "127.0.0.1" (constantly frame) :port (:port fake) :fps 10
                                    :output-config output-config/standard-config :frame-signal show-time/frame-signal)
           stopped (atom nil)]
       (show-time/reset-runtime!)
@@ -529,7 +529,7 @@
                 (str "gaps of " (vec (distinct (map #(Math/round (double %)) gaps))) " ms from the last tick's frame, then "
                      (Math/round (double tail)) " ms without one"))))
         (finally
-          (se/stop! engine)
+          (test-engines/stop! engine)
           (show-time/set-clock-running! false)
           (show-time/reset-runtime!)
           (let [found (dac/violations fake :commands #{0x40 0x44})]
@@ -551,7 +551,7 @@
       (try
         (is (dac/wait-for! #(<= 3 (count @(:frames rec))) 2000))
         (finally
-          (se/stop! engine)))
+          (test-engines/stop! engine)))
       (is (every? #(= [[0 0 0.0 0.0 0.0] [0 0 1 1 1] [0.5 0.5 1 0 0]] %) @(:frames rec)))
       (let [[kind config ctx] (first @(:calls rec))]
         (is (= [:open {:k 1} {:id :rec :scan-rate 25000 :fps 60}] [kind config (dissoc ctx :cancelled?)])
@@ -566,7 +566,7 @@
     (try
       (is (dac/wait-for! #(<= 4 (count @(:calls rec))) 2000))
       (finally
-        (se/stop! engine)
+        (test-engines/stop! engine)
         (output-errors/clear!)))
     (is (= [[:send 2] [:on-error] [:send 0]] (subvec (vec (rest @(:calls rec))) 0 3))
         "the failed send, :on-error, then an empty frame")
@@ -589,7 +589,7 @@
      (try
        (f engine)
        (finally
-         (se/stop! engine)
+         (test-engines/stop! engine)
          (show-time/set-clock-running! false)
          (show-time/reset-runtime!))))))
 
@@ -685,15 +685,15 @@
             (is (= (* 5 frames-sent) packets-sent))
             (is (= 23960 frame-duration-us)))
           (finally
-            (se/stop! engine)))))))
+            (test-engines/stop! engine)))))))
 
 (deftest close-runs-once-test
   (testing "C-4: a session is closed once, on its own output-close-<id> thread"
     (let [rec (rd/recording-driver)
           engine (start-driver-engine! rec (constantly []))]
       (is (dac/wait-for! #(seq (calls-of :send @(:calls rec))) 2000))
-      (se/stop! engine)
-      (se/stop! engine)
+      (test-engines/stop! engine)
+      (test-engines/stop! engine)
       (#'se/close! engine)
       (is (= [[:close]] (calls-of :close @(:calls rec))))
       (is (= [[:close "output-close-rec"]] (calls-of :close @(:threads rec))))
@@ -713,7 +713,7 @@
         (is (= {:config {:k 1}} @(:session engine)))
         (is (= [[:open "output-streaming-rec"]] (calls-of :open @(:threads rec))))
         (finally
-          (se/stop! engine))))))
+          (test-engines/stop! engine))))))
 
 (def ^:private lit-frame [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]])
 
@@ -738,7 +738,7 @@
       (is (dac/wait-for! #(nil? (engine-error)) 2000) "the error clears once a frame goes out again")
       (is (some? @(:session engine)))
       (finally
-        (se/stop! engine)
+        (test-engines/stop! engine)
         (output-errors/clear!)))
     (let [calls @(:calls rec)]
       (is (not-any? #{[:on-error] [:send 0]} calls) "no :on-error and no blanking frame")
@@ -771,7 +771,7 @@
           (is (dac/wait-for! #(<= 8 (count (calls-of :send @(:calls rec)))) 2000))
           (is (identical? session @(:session engine)) "the session is kept"))
         (finally
-          (se/stop! engine)
+          (test-engines/stop! engine)
           (output-errors/clear!)))
       (let [calls @(:calls rec)]
         (is (= [[:send 2] [:send 2] [:send 2] [:on-error] [:send 0] [:send 2]] (subvec (vec (rest calls)) 0 6)))
@@ -802,7 +802,7 @@
       (Thread/sleep 50)
       (is (= [[:first false]] @seen) "not cancelled while it runs")
       (let [t0 (System/nanoTime)]
-        (se/stop! engine)
+        (test-engines/stop! engine)
         (let [ms (/ (- (System/nanoTime) t0) 1e6)
               [_ at] (second @seen)]
           (is (< ms 300) (str "Stop took " ms " ms"))
@@ -818,10 +818,34 @@
           rec (rd/recording-driver {:on-open (until-cancelled seen (constantly nil))})
           engine (start-driver-engine! rec (constantly lit-frame))]
       (is (dac/wait-for! #(seq @seen) 1000))
-      (se/stop! engine)
+      (test-engines/stop! engine)
       (is (dac/wait-for! #(= [:open :close] (kinds @(:calls rec))) 1000) (pr-str @(:calls rec)))
       (is (nil? @(:session engine)))
       (is (nil? (engine-error))))))
+
+(deftest driver-max-points-is-honoured-test
+  (testing "F-5 (C-12): a driver's :max-points-per-frame cuts the frame before :send-frame!, ending on a dark hold"
+    (let [rec (rd/recording-driver {:id :test/small-dac})
+          lit (fn [i] [(/ i 10.0) 0.0 1.0 1.0 1.0])
+          frame (into [[0.0 0.0 0.0 0.0 0.0]] (map lit (range 1 10)))
+          engine (se/start! (se/create-driver-engine (assoc-in (:driver rec) [:capabilities :max-points-per-frame] 4)
+                                                     {} (constantly frame) :id :rec))]
+      (try
+        (is (dac/wait-for! #(<= 3 (count @(:frames rec))) 2000))
+        (finally
+          (test-engines/stop! engine)))
+      (is (every? #(= [[0.0 0.0 0.0 0.0 0.0] (lit 1) (lit 2) [0.2 0.0 0.0 0.0 0.0]] %) @(:frames rec)))))
+  (testing "no limit, or one that isn't a count, sends the frame whole"
+    (doseq [limit [nil 0 -3 ##NaN "4" 1e30]]
+      (let [rec (rd/recording-driver {:id :test/any-dac})
+            frame (into [[0.0 0.0 0.0 0.0 0.0]] (for [i (range 1 12)] [(/ i 12.0) 0.0 1.0 1.0 1.0]))
+            engine (se/start! (se/create-driver-engine (assoc-in (:driver rec) [:capabilities :max-points-per-frame] limit)
+                                                       {} (constantly frame) :id :rec))]
+        (try
+          (is (dac/wait-for! #(seq @(:frames rec)) 2000))
+          (finally
+            (test-engines/stop! engine)))
+        (is (every? #(= frame %) @(:frames rec)) (pr-str limit))))))
 
 (deftest busy-message-test
   (doseq [[data message] [[{:busy? true :holder "ShowCtl on 10.0.0.3"} "In use by ShowCtl on 10.0.0.3"]

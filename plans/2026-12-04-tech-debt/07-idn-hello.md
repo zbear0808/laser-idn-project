@@ -1,6 +1,6 @@
 # IDN Hello: the dead half out, the codec apart from the sockets
 
-**Status:** Proposed (2026-12-04)   **Last verified against:** `70b87435`
+**Status:** P1's deletions built (consolidation wave 3, `consolidation2/idn`, 2026-12-08); the rest of P1, P2 and P3 proposed   **Last verified against:** `70b87435`
 **Depends on:** none   **Supersedes:** none   **Related findings:** B5; B6; B7, B8 (their IDN parts); 04 #8, #16, #17 (its IDN parts); 04 MR4 (item 2.2, built here as P3); 04 QW5's dead code and IDN leftovers (item 3.9); 06 #14, 06 Q7's Hello and integration-suite part (item 3.10); theme T10
 
 Tier 2 by the planning guide's path rule 2: IDN is a wire format. P1 and P2 are refactors that change no byte. P3 is item 2.2 (tier 1 in the review), under the same contract. Paths are under `src/laser_show/` unless they start with `test/`, `docs/`, `plans/` or `.github/`. Findings are *Read* at `70b87435` unless marked *Ran*.
@@ -18,7 +18,8 @@ Tier 2 by the planning guide's path rule 2: IDN is a wire format. P1 and P2 are 
 
 ## Start here
 
-- Nothing is built. Next come your answers above, then P1 (§ 10), whose first commit is the golden, recorded on today's code.
+- **Built:** P1's deletions, by consolidation wave 3 (`consolidation2/idn`; see As built). Every IDN spec constant stays, used or not (the owner, consolidation 12 § 10b), so § 1 and § 4's deletion of `LINK_TIMEOUT_MS`, the service-type constants and `service-type-names`/`service-type-name` no longer applies.
+- **Next:** the rest of P1 (As built, *Left*), whose first commit is the golden, recorded on today's code; then P2.
 - Read first: § 1, § 7.1, AGENTS.md § "Outside Oracles", and `test/laser_show/idn/reference_test.clj:1-23`.
 - This plan builds 04 MR4 (item 2.2) as P3. It also builds the dead-code part and IDN leftovers of 04 QW5 (item 3.9; not its profiling part), and the Hello and integration-suite part of 06 Q7 (item 3.10).
 - Item 2.1 (IDN acknowledgements) comes after P3.
@@ -32,7 +33,7 @@ Tier 2 by the planning guide's path rule 2: IDN is a wire format. P1 and P2 are 
 
 **Dead code, with no caller in `src/` or `dev/`.**
 - **04 #16's ranges, confirmed:** `send-ping` and the `send-rt-*` helpers (`:110-126`, `:154-221`); the global counter, the DAC registry and its per-DAC counters (`:227-310`); `reset-sequence-counter!` (`:338-341`); ping and the DAC sends (`:520-624`); `discover-and-register!` and `get-available-dacs` (`:668-710`); `discover-and-register-with-services!` and a `-main` that only prints (`:808-897`).
-- **Also dead, and not in 04 #16:** ~~`LINK_TIMEOUT_MS` (`:13`); five service-type constants~~ (deleted by consolidation D1, `ccb66525`); `service-type-names` and `service-type-name` (`:493-496`, `:498`, `:501-514`); and three arities: `create-udp-socket [port]` (`:69-70`), `send-packet`'s `log-fn` (`:83-86`) and `receive-packet`'s 5 s default (`:90-91`).
+- **Also dead, and not in 04 #16:** ~~`LINK_TIMEOUT_MS` (`:13`); five service-type constants~~ (deleted by consolidation D1, `ccb66525`, then restored: the owner keeps every spec constant, consolidation 12 § 10b); ~~`service-type-names` and `service-type-name` (`:493-496`, `:498`, `:501-514`)~~ (kept as the spec's service-type table); and three arities: `create-udp-socket [port]` (`:69-70`), `send-packet`'s `log-fn` (`:83-86`) and `receive-packet`'s 5 s default (`:90-91`).
 - **Who uses it:** only tests (`hello_test.clj:196`, `:206-210`, `:233-323`; `test/integration/idn_hello_test.clj:12-34`).
 - **Why nobody noticed:** clojure-lsp's `:clojure-lsp/unused-public-var` skips `laser-show.idn.hello` entirely (`.clj-kondo/config.edn:15-16`).
 
@@ -336,4 +337,16 @@ One lane: each phase branches from master after the previous one merges.
 
 ## As built
 
-Nothing yet.
+**P1's deletions (consolidation wave 3, branch `consolidation2/idn`, 2026-12-08).** As-built note: `plans/2026-12-07-consolidation-review/as-built-w3-idn.md`.
+
+- **Deleted from `idn/hello.clj`:** `send-ping`, `send-rt-close`, `send-rt-abort`, the DAC registry and its per-DAC sequence counters, `ping-device`, `send-to-dac!`, `send-to-all-dacs!`, `ping-dac!`, `close-dac-connection!`, `abort-dac-connection!` (consolidation D-3 ★), `discover-and-register!`, `get-available-dacs`, `discover-and-register-with-services!` and `-main`. Their tests in `hello_test.clj` went with them.
+- **Deleted from `idn/fragmentation.clj`:** `MAX_FRAGMENTS_PER_FRAME` (a practical limit, not a spec value), `fragment-count` and `fragmentation-stats` (★ D4). `edge-cases-test`'s MTU check counts `split-frame-into-fragments`' fragments instead.
+- **The integration suite (★ D3):** `test/integration/`, the `:test-integration` alias, its CI step and the doc lines are gone; `:test-all` runs what `:test` runs.
+- **NEW** `driver-test/sequence-wraps-at-16-bits-test`, the pin that replaces `dac-sequence-wrap-test`.
+- **Kept, by the owner (consolidation 12 § 10b):** every constant (the 14 command words, the service types, `LINK_TIMEOUT_MS`), `service-type-names` and `service-type-name`. clojure-lsp's `:unused-public-var` (an `:exclude-regex` in `.clj-kondo/config.edn`) and `scripts/callgraph.edn` (a `:keep-regex`) leave public upper-case `laser-show.idn.*` vars alone.
+- **No byte changed:** `idn.reference-test`, `encoder-wire-test` and `wire-property-test` are green and unedited.
+
+**Left of P1:**
+- Hello's global counter, `wrap-channel-message`'s one-argument arity and `reset-sequence-counter!`: `streaming_engine_test.clj:37` calls that arity, and the backend lane owned the file in wave 3. Drop that line, then the arity, the counter, `reset-sequence-counter!` and `wrap-channel-message-test`'s auto-increment half.
+- The driver's `stream-log-counter` and its always-true guard, the section headers, and the three dead arities (`create-udp-socket [port]`, `send-packet`'s `log-fn`, `receive-packet`'s 5 s default): refactors, not deletions, so wave 3 left them.
+- The golden (§ 7.1, `hello-golden-test`): not recorded. The deletions touched no builder, and the three wire tests above stayed green unedited.

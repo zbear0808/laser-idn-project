@@ -117,10 +117,11 @@ Every projector sends through an output driver. Two are built in: IDN, and **LSP
 
 ## Input System
 
-Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_show/input/). Cues, effect cells and the vibe keys can be learned from any of them; a fader learns a MIDI fader or knob, a gamepad trigger or an OSC value.
+Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_show/input/). Cues, effect cells, the vibe keys, a show (**Learn Control…** on its Shows row: a press starts or stops it) and Stop (**Learn Stop Control…** on the toolbar's ▶/■) can be learned from any of them; a fader learns a MIDI fader or knob, a gamepad trigger or an OSC value.
 
 - **MIDI** (**Settings → MIDI Configuration**): notes and CCs from every enabled device, with a channel filter. MIDI timecode (24, 25, 29.97 and 30 fps) comes in the same way, for [timeline shows](#timeline-shows).
 - **OSC** (**Settings → OSC Configuration**): a server (port 9000 by default) with address mappings; **Load Defaults** gives TouchOSC-style ones. A message without arguments (QLab's default, and Companion's action without arguments) is a tap: a press and its release. A press with an argument that no release follows, such as Companion's `/x 1`, still holds a vibe key or a While-held cue until a release comes. After 60 s the watchdog lets go of HIT, ACCENT, FLASH or VIBE, but not of BLACKOUT's key (see **BLACKOUT** in [Vibe Mode](#vibe-mode)) nor of the cue.
+- The MIDI and OSC setup (the switch, the inputs connected, the channel filter, the OSC server, its port and mappings) is saved with the show: when the app starts or a show is opened, its inputs reconnect and its server starts. Opening a show never turns MIDI off, disconnects an input or stops the server. A show saved before this keeps the setup in use, and so does **File → New**. The window opens at the size the show was last saved at.
 - **Gamepad** (**Settings → Gamepad**): Xbox-style controllers (through Jamepad). Learn a button like any other control; **Enable gamepad input** turns them off for the session.
 - **Ableton Link** (**Settings → Ableton Link**, or the toolbar button): follows a Link session's tempo and beats, through Carabiner.
 - **Pro DJ Link**: see [Rekordbox and CDJs](#rekordbox-and-cdjs).
@@ -258,8 +259,7 @@ clj -M:win:test -n laser-show.events.grid-handlers-test
 Other test aliases:
 
 ```bash
-clj -M:win:test-integration   # test/integration only
-clj -M:win:test-all           # unit + integration
+clj -M:win:test-all           # the unit tests, as :test
 clj -M:win:test-timing        # timing-precision tests (OS/load sensitive)
 ```
 

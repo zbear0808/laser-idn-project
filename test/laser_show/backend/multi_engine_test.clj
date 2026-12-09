@@ -8,6 +8,7 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
+            [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.animation.safety :as safety]
             [laser-show.animation.test-pattern :as test-pattern]
@@ -16,6 +17,7 @@
             [laser-show.output.recording-driver :as rd]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
+            [laser-show.test-support.engines :as test-engines]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.animation.frames :as frames]
             [laser-show.services.show-clock :as show-clock]
@@ -85,38 +87,44 @@
           engine (me/create-engine-for-projector :test-proj projector)]
       (is (nil? engine) "Engine should not be created with whitespace-only host"))))
 
-(deftest create-engines-skips-invalid-hosts-test
-  (testing "create-engines skips projectors with invalid hosts"
-    (state/swap-state!
-      (constantly {:projectors {:proj-1 {:name "Valid Projector"
-                                         :host "192.168.1.100"
-                                         :port 7255
-                                         :enabled? true
-                                         :zone-groups [:all]
-                                         :output-config {:color-bit-depth 8
-                                                       :xy-bit-depth 16}}
-                                :proj-2 {:name "Invalid Projector (nil host)"
-                                         :host nil
-                                         :port 7255
-                                         :enabled? true
-                                         :zone-groups [:all]}
-                                :proj-3 {:name "Invalid Projector (blank host)"
-                                         :host ""
-                                         :port 7255
-                                         :enabled? true
-                                         :zone-groups [:all]}
-                                :proj-4 {:name "Disabled Projector"
-                                         :host "192.168.1.101"
-                                         :port 7255
-                                         :enabled? false
-                                         :zone-groups [:all]}}}))
-    
-    (let [engines (me/create-engines)]
+(defn- me-engines-for
+  [projectors]
+  (into {}
+        (keep (fn [[id p]] (when-let [e (me/create-engine-for-projector id p)] [id e])))
+        (select-keys projectors (keys (output-runtime/wanted projectors)))))
+
+(deftest engines-skip-invalid-hosts-test
+  (testing "the runtime builds engines only for enabled projectors with valid hosts"
+    (let [projectors {:proj-1 {:name "Valid Projector"
+                               :host "192.168.1.100"
+                               :port 7255
+                               :enabled? true
+                               :zone-groups [:all]
+                               :output-config {:color-bit-depth 8
+                                               :xy-bit-depth 16}}
+                      :proj-2 {:name "Invalid Projector (nil host)"
+                               :host nil
+                               :port 7255
+                               :enabled? true
+                               :zone-groups [:all]}
+                      :proj-3 {:name "Invalid Projector (blank host)"
+                               :host ""
+                               :port 7255
+                               :enabled? true
+                               :zone-groups [:all]}
+                      :proj-4 {:name "Disabled Projector"
+                               :host "192.168.1.101"
+                               :port 7255
+                               :enabled? false
+                               :zone-groups [:all]}}
+          engines (me-engines-for projectors)]
       (is (= 1 (count engines)) "Should only create engine for valid enabled projector")
       (is (contains? engines :proj-1) "Should include valid projector")
       (is (not (contains? engines :proj-2)) "Should skip projector with nil host")
       (is (not (contains? engines :proj-3)) "Should skip projector with blank host")
-      (is (not (contains? engines :proj-4)) "Should skip disabled projector"))))
+      (is (not (contains? engines :proj-4)) "Should skip disabled projector")
+      (is (nil? (me/create-engine-for-projector :proj-2 (:proj-2 projectors))))
+      (is (nil? (me/create-engine-for-projector :proj-3 (:proj-3 projectors)))))))
 
 (deftest engine-uses-service-id-as-channel-id-test
   (testing "Engine uses service-id as channel-id to prevent channel collision"
@@ -164,7 +172,7 @@
           (try
             (is (= 30000 (:scan-rate (deref opened 3000 nil))) "and its :open is told so")
             (finally
-              (se/stop! e))))
+              (test-engines/stop! e))))
         (is (= [30000 25000 1000]
                (mapv #(:scan-rate (me/create-engine-for-projector :p (assoc p :scan-rate %))) [30000 nil 10]))
             "a rate in range as it is; none is the default, 25,000; one under the core's 1,000 at 1,000")
@@ -202,27 +210,24 @@
 
 (deftest multiple-engines-get-unique-channel-ids-test
   (testing "Multiple engines for same host get unique channel IDs based on service-id"
-    (state/swap-state!
-      (constantly {:projectors {:proj-1 {:name "Projector 1"
-                                         :host "192.168.1.100"
-                                         :port 7255
-                                         :enabled? true
-                                         :service-id 1
-                                         :zone-groups [:all]}
-                                :proj-2 {:name "Projector 2"
-                                         :host "192.168.1.100"
-                                         :port 7255
-                                         :enabled? true
-                                         :service-id 2
-                                         :zone-groups [:all]}
-                                :proj-3 {:name "Projector 3"
-                                         :host "192.168.1.100"
-                                         :port 7255
-                                         :enabled? true
-                                         :service-id 10
-                                         :zone-groups [:left]}}}))
-    
-    (let [engines (me/create-engines)
+    (let [engines (me-engines-for {:proj-1 {:name "Projector 1"
+                                            :host "192.168.1.100"
+                                            :port 7255
+                                            :enabled? true
+                                            :service-id 1
+                                            :zone-groups [:all]}
+                                   :proj-2 {:name "Projector 2"
+                                            :host "192.168.1.100"
+                                            :port 7255
+                                            :enabled? true
+                                            :service-id 2
+                                            :zone-groups [:all]}
+                                   :proj-3 {:name "Projector 3"
+                                            :host "192.168.1.100"
+                                            :port 7255
+                                            :enabled? true
+                                            :service-id 10
+                                            :zone-groups [:left]}})
           channel-ids (set (map (comp :channel-id :driver-config) (vals engines)))]
       (is (= 3 (count engines)) "Should create 3 engines")
       (is (= #{1 2 10} channel-ids) "Each engine should have unique channel-id from service-id"))))

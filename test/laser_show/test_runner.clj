@@ -1,6 +1,5 @@
 (ns laser-show.test-runner
-  "Entry point for the :test, :test-all, :test-timing, :test-integration and
-   :test-ui aliases.
+  "Entry point for the :test, :test-all, :test-timing and :test-ui aliases.
 
    Wraps cognitect.test-runner, so -d/-n/-r/-v/-i/-e work as usual, and adds:
 
