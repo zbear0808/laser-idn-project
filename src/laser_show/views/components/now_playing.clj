@@ -32,13 +32,15 @@
 (defn clock-texts
   "The bar's three times at the show's position pos (beats): elapsed and
    remaining (\"loop\" for a show that loops) at its tempo bpm, and its
-   timecode from tc-start at fps (≈ while the tempo isn't locked)."
+   timecode from tc-start at fps (≈ while the tempo isn't locked). A
+   tc-start of nil, a start that is no number (tc/tc-start: the show has no
+   timecode range), counts from 0."
   [pos {:keys [length bpm approx? tc-start fps loop?]}]
   (let [elapsed-s (tc/beats->seconds pos bpm)]
     [(tc/format-clock elapsed-s)
      (if loop?
        "loop"
-       (str "-" (tc/format-clock (tc/beats->seconds (max 0.0 (- (double (or length 0.0)) pos)) bpm))))
+       (str "-" (tc/format-clock (tc/beats->seconds (max 0.0 (- (double length) pos)) bpm))))
      (str (when approx? "≈")
           (tc/format-tc (tc/seconds->tc (+ (double (or tc-start 0.0)) elapsed-s) fps)))]))
 
