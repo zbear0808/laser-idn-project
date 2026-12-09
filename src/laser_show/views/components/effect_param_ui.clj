@@ -59,8 +59,8 @@
    - :spatial-event-template - Base event for spatial param updates (translate, corner-pin)
    - :spatial-event-keys - Additional keys to pass through: the effect,
      :domain, :entity-key, :effect-path and :effect-instance-id (and
-     :owner-id), which the other visual editors' events (RGB curves, the
-     zone selector, scale, the resets) name it by too (effect-address)
+     :owner-id), which the other visual editors' events (RGB curves,
+     scale, the resets) name it by too (effect-address)
    
    Event template props (for param controls):
    - :on-change-event - Event template for param value changes
@@ -97,12 +97,6 @@
        :current-params current-params
        :event-template (assoc address :event/type :chain/update-curve-point)
        :dialog-data dialog-data}
-
-      (= renderer-type :zone-selector)
-      {:fx/type custom-renderers/zone-selector-visual-editor
-       :fx/key canvas-fx-key
-       :current-params current-params
-       :event-template address}
 
       :else
       {:fx/type :v-box

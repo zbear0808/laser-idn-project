@@ -21,6 +21,7 @@
            [laser-show.events.helpers :as h]
            [laser-show.routing.zone-maps :as zone-maps]
            [laser-show.state.domains :as domains]
+           [laser-show.state.migration :as migration]
            [laser-show.vibes.reactions :as reactions]
            [laser-show.vibes.refs :as refs]))
 
@@ -58,7 +59,7 @@
   (h/handle-paste-from-clipboard event
                                  [:chains :effect-chains [col row]]
                                  :effects-cell
-                                 chains/fresh-ids))
+                                 (comp chains/fresh-ids #(update % :items migration/effects-z4))))
 
 (defn- handle-effects-move-cell
   [{:keys [from-col from-row to-col to-row state]}]

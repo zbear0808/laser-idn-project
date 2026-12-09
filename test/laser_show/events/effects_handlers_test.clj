@@ -219,3 +219,20 @@
         (effects/register-effect! scale)))
     (is (= {:state base-state} (add {:item-id :no-such-effect})) "an id no effect has: nothing")
     (is (= {:state base-state} (add {:item scale})) "no id: nothing, whatever definition the event carries")))
+
+(deftest an-old-builds-effects-cell-pastes-without-its-zone-selectors-test
+  (let [selector {:id (random-uuid) :effect-id :zone-selector :enabled? true :params {:target-zone :auto/left}}
+        cell {:active? true
+              :items [selector (make-effect "4" :scale)
+                      {:id (random-uuid) :type :group :name "G" :items [selector (make-effect "5" :hue-shift)]}]}
+        result (effects-handlers/handle {:event/type :effects/paste-cell :col 2 :row 3
+                                         :state (assoc-in sample-state [:ui :clipboard] {:type :effects-cell :data cell :copied-at 1})})
+        pasted (get-in result [:state :chains :effect-chains [2 3] :items])]
+    (is (= [:scale nil] (mapv :effect-id pasted)) "a Zone Selector routes nothing since zones Z4, so it goes")
+    (is (= [:hue-shift] (mapv :effect-id (:items (second pasted)))) "inside a group too")
+    (is (= sample-effects
+           (get-in (effects-handlers/handle {:event/type :effects/paste-cell :col 0 :row 0
+                                             :state (assoc-in sample-state [:ui :clipboard]
+                                                              {:type :effects-cell :data {:items [selector]} :copied-at 1})})
+                   [:state :chains :effect-chains [0 0] :items]))
+        "a cell of selectors alone pastes nothing, so the cell under it stays")))
