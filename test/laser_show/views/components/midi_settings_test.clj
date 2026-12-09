@@ -14,10 +14,6 @@
   (midi-settings/midi-settings-section
    {:fx/context (fx/create-context (update-in (domains/build-initial-state) [:backend :input :midi] merge midi))}))
 
-(defn- node
-  [desc id]
-  (first (filter #(and (map? %) (= id (:id %))) (tree-seq coll? seq desc))))
-
 (defn- field
   [desc]
   (first (filter #(and (map? %) (= commit-field/commit-field (:fx/type %)) (= "midi-channel-filter-field" (:id %)))
@@ -38,5 +34,4 @@
       (is (= (set-to nil) (commit "   "))))
     (testing "a bad or out-of-range channel refuses the whole edit"
       (doseq [typed ["16" "-1" "," "1, x" "1, 16" "x" "1.5" "NaN"]]
-        (is (nil? (commit typed)) (pr-str typed))))
-    (is (some? (node (card {}) "midi-channel-filter-field")))))
+        (is (nil? (commit typed)) (pr-str typed))))))
