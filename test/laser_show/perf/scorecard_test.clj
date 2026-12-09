@@ -67,6 +67,7 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
+            [laser-show.animation.presets :as presets]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
@@ -437,6 +438,23 @@
         (output-errors/clear!)
         (state/init-state! (domains/build-initial-state))))))
 
+(defn- text-still-hit []
+  (let [params {:text "HELLO WORLD" :motion :still}
+        ctx {:time-ms 0.0 :effective-beats 0.0}
+        frame (presets/generate-frame-with-params :text params ctx)]
+    {:bytes (bytes-per-call (fn [_] (presets/generate-frame-with-params :text params ctx)))
+     :floor (assoc (points-floor (count frame)) :what (format "the frame's %,d points, which a hit doesn't make" (count frame)))
+     :points (count frame)
+     :kept? (identical? frame (presets/generate-frame-with-params :text params ctx))}))
+
+(defn- text-scroll []
+  (let [params {:text "HELLO WORLD" :motion :scroll}
+        at (fn [i] {:time-ms 0.0 :effective-beats (+ 2.0 (* 0.01 (double (mod (long i) 100))))})
+        frame (presets/generate-frame-with-params :text params (at 0))]
+    {:bytes (bytes-per-call (fn [i] (presets/generate-frame-with-params :text params (at i))))
+     :floor (points-floor (count frame))
+     :points (count frame)}))
+
 (defn- count-metrics []
   [[:chain-1fx (chain (subvec four-effects 0 1))]
    [:chain-4fx (chain four-effects)]
@@ -454,7 +472,9 @@
    [:projector-frame-limit (b-projector-frame b-limit-zone nil)]
    [:ilda-decode (ilda-decode)]
    [:ilda-frame-hit (ilda-frame-hit)]
-   [:tick-ilda (tick-ilda)]])
+   [:tick-ilda (tick-ilda)]
+   [:text-still-hit (text-still-hit)]
+   [:text-scroll (text-scroll)]])
 
 (defn write-counts!
   "Count every metric and write them to file as EDN: what the counting JVM
@@ -569,6 +589,8 @@
               (is (pos? (:dark (frame-of :projector-frame-limit))) "the limit clips the circle: dark points"))
             (is (= 1545 (get-in by-metric [:ilda-decode :points])) "ilda-decode: GHOST.ild's largest frame")
             (is (true? (get-in by-metric [:ilda-frame-hit :kept?])) "ilda-frame-hit: a kept frame, the same each call")
+            (is (true? (get-in by-metric [:text-still-hit :kept?])) "text-still-hit: a kept frame, the same each call")
+            (is (< 100 (get-in by-metric [:text-scroll :points])) "text-scroll: part of the banner is in the window")
             (is (= 1 (count (get-in by-metric [:tick-ilda :points]))) "tick-ilda: the one ILDA cue drew")
             (is (= {} (into {} (mapcat :errors) (vals by-metric))) "nothing failed while counting"))
           (is (= (set (keys by-metric)) (set (keys baselines))) (str "one baseline for each metric in " baseline-file))

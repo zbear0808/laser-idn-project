@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape]
+            [laser-show.animation.presets :as presets]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]
@@ -1135,3 +1136,16 @@
       (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :ilda :params {:file ghost-file}}))
             id (:id (ilda-clip-of s))]
         (is (identical? s (:state (run s {:event/type :timeline/update-clip-color :clip-id id :color [1.0 0.0 0.0]}))))))))
+
+(deftest update-clip-text-test
+  (let [s (:state (run (show-state (empty-show)) {:event/type :timeline/add-preset-to-track :item-id :text}))
+        clip (ilda-clip-of s)
+        edit (fn [v] (run s {:event/type :timeline/update-clip-param :clip-id (:id clip) :param-key :text :value v}))
+        r (edit "DROP")]
+    (is (= "LASER" (get-in clip [:params :text])) "a new Text clip starts with the default")
+    (is (= "DROP" (get-in (ilda-clip-of (:state r)) [:params :text])))
+    (is (= "Edit Clip" (:history/description r)))
+    (is (= "\"OK\"" (get-in (ilda-clip-of (:state (edit "“OK”"))) [:params :text])) "stored as the font draws it")
+    (is (= "“DROP”" (presets/item-name (ilda-clip-of (:state r)))) "its label is its text")
+    (doseq [bad [42 nil]]
+      (is (identical? s (:state (edit bad))) (pr-str bad)))))

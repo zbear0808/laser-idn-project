@@ -93,6 +93,8 @@
                                                                                         {:position 1.0 :params {:x 0.5}}]}}]})]
                           :zone-patterns [(assoc (zone-patterns/preset-instance :random :cue) :id zone-pattern-id)]})
                (assoc-in [:chains :cue-chains [2 2]] {:items [(sweep-ilda-item :fps)]})
+               (assoc-in [:chains :cue-chains [6 5]] {:items [(cue-chains/create-preset-instance
+                                                               :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]})
                (assoc-in [:chains :effect-chains [1 3]]
                          {:active? true :items [(assoc (zone-patterns/cycle-instance) :id map-cycle-id)]})
                (assoc-in [:chains :shows]
@@ -179,6 +181,7 @@
                      ":keyframe-modulator :period"
                      ":cue-chains :cell :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
+                     "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
                      ":osc :address-mappings" ":osc :port" ":window :width"])
             "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a zone pattern's and a Map cycle's numbers, a keyframe animation's period")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
@@ -196,6 +199,13 @@
                           :when r]
                       [b r]))
             "an ILDA clip's file made bad costs only its own cue")
+        (is (empty? (for [b [nil 7 ##NaN {:text "x"} ["A"] (apply str (repeat 5000 "W")) "A𠀡B🏴󠁧󠁢󠁥󠁮󠁧󠁿"]
+                          :let [r (trouble (play (persistent/apply-loaded-project
+                                                  base (assoc-in files ["content.edn" :chains :cue-chains [6 5] :items 0 :params :text] b)
+                                                  "/tmp/x.zip")))]
+                          :when r]
+                      [b r]))
+            "a Text item's text made bad costs nothing: it draws the default, or its first 64 characters")
         (is (empty? (for [b ["abc" 5 [1200 800] nil]
                           :let [r (try (trouble (play (persistent/apply-loaded-project
                                                        base (assoc-in files ["project-metadata.edn" :config :window] b)

@@ -294,7 +294,7 @@
       (when-not (or (instance? javafx.event.Event value)
                     (and (numeric-param? state config effect-path keyframe-idx param-key)
                          (not (h/finite-number? value))))
-        [(params/param-number (params/param-spec state config effect-path param-key) value)]))))
+        [(params/param-value (params/param-spec state config effect-path param-key) value)]))))
 
 (defn- zone-value
   [event]
