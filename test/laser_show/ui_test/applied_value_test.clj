@@ -90,9 +90,6 @@
                                   (fx/delete-component @component)))))
         (is (= attached (applied-value/attached-count)) "its listener and timer went with it")))))
 
-(def ^:private red Color/RED)
-(def ^:private blue Color/BLUE)
-
 (def ^:private kinds
   [{:kind :check-box :property :selected :before false :after true
     :desc {:fx/type :check-box :text "Box"}}
@@ -112,7 +109,7 @@
     :desc {:fx/type :slider :min 0.0 :max 10.0}}
    {:kind :text-field :property :text :before "Shapes" :after "Shapes!"
     :desc {:fx/type :text-field}}
-   {:kind :color-picker :property :value :before red :after blue :sends-its-own? true
+   {:kind :color-picker :property :value :before Color/RED :after Color/BLUE :sends-its-own? true
     :desc {:fx/type :color-picker}}])
 
 (defn- ui-b-kind-id [kind] (str "applied-" (name kind)))
