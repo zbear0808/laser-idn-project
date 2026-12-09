@@ -231,8 +231,10 @@
                      :fx/key :main-window
                      :title title
                      :style :extended
-                     :width (:width window-config 1200)
-                     :height (:height window-config 800)
+                     :width (:width window-config)
+                     :height (:height window-config)
+                     :on-width-changed {:event/type :ui/window-resized :dimension :width}
+                     :on-height-changed {:event/type :ui/window-resized :dimension :height}
                      :showing true
                      :full-screen-exit-key-combination KeyCombination/NO_MATCH
                      :full-screen-exit-hint "Press F11 to leave fullscreen"

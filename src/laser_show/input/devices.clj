@@ -8,7 +8,8 @@
      at a time, so listing the MIDI inputs or opening a port never holds up
      the event thread: list the MIDI inputs, connect one (by name, or the
      first for Auto-Connect), disconnect one or all, start or stop the OSC
-     server. The input handlers (events/handlers/input.clj) make them with
+     server, or make the connected inputs the ones a show saved (:only?).
+     The input handlers (events/handlers/input.clj) make them with
      registered effects (:input/midi-list, …), each with a :request-id.
    - The worker sends each result as an event, plain data, through the
      dispatch fn of the effect that asked, so a stopped app's is dropped:
@@ -30,7 +31,8 @@
      open! (app/start!, start-test!); a port the running request opens after
      it is closed at once. Before the first release! the worker starts with
      the first request, so tests without an app can use it."
-  (:require [clojure.tools.logging :as log]
+  (:require [clojure.string :as str]
+            [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
             [laser-show.common.worker :as worker]
             [laser-show.input.midi :as midi]
@@ -87,19 +89,11 @@
     [(midi/create-midi-handler input-name #(router/dispatch! %) midi-state)
      (midi/create-sysex-handler input-name midi-state)]))
 
-(defn- connect!
-  [{:keys [device-name auto?]} generation]
-  (let [sources (midi/list-devices)
-        source (if auto? (first sources) (midi/find-device sources device-name))
-        input-name (:name source)]
-    (cond
-      (nil? source)
-      (if auto? "No MIDI input to connect to" (str "MIDI input " device-name " not found"))
-
-      (u/seek #(identical? (:device source) (:device %)) (vals (:midi @!registry)))
+(defn- connect-source!
+  [source generation]
+  (let [input-name (:name source)]
+    (if (u/seek #(identical? (:device source) (:device %)) (vals (:midi @!registry)))
       nil
-
-      :else
       (let [token (Object.)
             [on-short on-sysex] (input-handlers input-name token)]
         (run! midi/close-input! (take-inputs! [input-name]))
@@ -112,6 +106,31 @@
           (catch Exception e
             (log/warn "Could not connect to MIDI input" input-name ":" (ex-message e))
             (str "Could not connect to MIDI input " input-name)))))))
+
+(defn- connect-named!
+  [sources device-name generation]
+  (if-let [source (midi/find-device sources device-name)]
+    (connect-source! source generation)
+    (str "MIDI input " device-name " not found")))
+
+(defn- disconnect-others!
+  [device-names]
+  (let [wanted (set device-names)]
+    (doseq [midi-in (take-inputs! (remove wanted (keys (:midi @!registry))))]
+      (midi/close-input! midi-in)
+      (log/info "Disconnected from MIDI input" (:name midi-in)))))
+
+(defn- connect!
+  [{:keys [device-name device-names only? auto?]} generation]
+  (cond
+    only? (do (disconnect-others! device-names)
+              (when (seq device-names)
+                (let [sources (midi/list-devices)]
+                  (some->> (keep #(connect-named! sources % generation) device-names) seq (str/join ". ")))))
+    auto? (if-let [source (first (midi/list-devices))]
+            (connect-source! source generation)
+            "No MIDI input to connect to")
+    :else (connect-named! (midi/list-devices) device-name generation)))
 
 (defn- disconnect!
   [{:keys [device-name all?]}]
@@ -140,6 +159,7 @@
 (defn- result
   [type request status error]
   (cond-> (merge {:event/type type :request-id (:request-id request)} status)
+    (:save? request) (assoc :save? true)
     error (assoc :error error)))
 
 (defn- perform
@@ -168,10 +188,11 @@
 
 (defn submit!
   "Queue request for the worker thread: {:op … :request-id …}, :op one of
-   :midi/list, :midi/connect (:device-name, or :auto?), :midi/disconnect
-   (:device-name, or :all?), :osc/start (:port) and :osc/stop. dispatch
-   gets its result (see the ns doc). False (logged) after release!, until
-   open!."
+   :midi/list, :midi/connect (:device-name; or :auto?; or :device-names
+   with :only?, which connects each input named and disconnects every
+   other), :midi/disconnect (:device-name, or :all?), :osc/start (:port)
+   and :osc/stop. dispatch gets its result (see the ns doc), with :save?
+   when the request had it. False (logged) after release!, until open!."
   [request dispatch]
   (locking lock
     (if (worker/closed? !runtime)
