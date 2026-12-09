@@ -1,21 +1,14 @@
 (ns laser-show.events.menu-handlers-test
   "Tests for menu event handlers, focusing on Edit menu clipboard operations."
   (:require
-   [clojure.test :refer [deftest is testing use-fixtures]]
+   [clojure.test :refer [deftest is testing]]
    [laser-show.state.history :as history]
-   [laser-show.state.core :as state]
    [laser-show.events.handlers.menu :as menu]
    [laser-show.timeline.shows :as shows]
    [laser-show.state.domains :refer [build-initial-state]]))
 
 (def base-state
   (build-initial-state))
-
-(defn init-state-fixture [f]
-  (state/init-state! base-state)
-  (f))
-
-(use-fixtures :each init-state-fixture)
 
 (def sample-state-with-cues
   (-> base-state

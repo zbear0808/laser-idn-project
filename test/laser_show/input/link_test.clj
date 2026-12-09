@@ -389,6 +389,49 @@
   (testing "gliding elsewhere: the correction from where the phase is now, as :shift moves the target from there"
     (is (close? 0.2 (link/beat-correction 0.3 {:current 10.1 :settled 10.6})))))
 
+(defn- aligning-state
+  [link]
+  (update-in (domains/build-initial-state) [:backend :link] merge
+             {:carabiner-connected? true :link-enabled? true :sync-enabled? true :beat-sync? true :latency-ms 0}
+             link))
+
+(deftest aligning-needs-all-three-test
+  (doseq [[why link expected] [["connected, Link on, its tempo followed, Align beats on" {} true]
+                               ["Align beats unset is on" {:beat-sync? nil} true]
+                               ["Carabiner not connected" {:carabiner-connected? false} false]
+                               ["Link disabled" {:link-enabled? false} false]
+                               ["its tempo not followed" {:sync-enabled? false} false]
+                               ["Align beats with Link off" {:beat-sync? false} false]]]
+    (is (= expected (link/aligning? (aligning-state link))) why)))
+
+(deftest phase-query-runs-the-latency-ahead-test
+  (is (= 5000 (link/phase-query (aligning-state {}) 5000000)) "the instant, in Link's microseconds")
+  (is (= 105000 (link/phase-query (aligning-state {:latency-ms 100}) 5000000))
+      "output 100 ms late: Link is asked about 100 ms on")
+  (is (nil? (link/phase-query (aligning-state {:beat-sync? false}) 5000000)) "not aligning: no query"))
+
+(deftest beat-offset-is-link-s-phase-against-the-app-s-beats-test
+  (let [state (assoc-in (aligning-state {}) [:timing :bpm] 120.0)
+        runtime {:t0-ns 0 :global {:accumulated-beats 10.0 :phase-offset 0.0 :phase-offset-target 0.0
+                                   :last-frame-time 0.0}}]
+    (is (close? 0.3 (link/beat-offset state runtime 0 0.3)))
+    (is (close? -0.2 (link/beat-offset state runtime 0 0.8)) "the shorter way round")
+    (is (close? 0.3 (link/beat-offset state runtime 100000000 0.5))
+        "100 ms on at 120 BPM, the app is at 10.2 beats")
+    (is (nil? (link/beat-offset state runtime 0 0.01)) "within the deadband")
+    (is (nil? (link/beat-offset state runtime 0 nil)) "no phase from Carabiner (a NaN read as nil)")
+    (is (nil? (link/beat-offset state {} 0 0.3)) "the show clock hasn't ticked")))
+
+(deftest read-phase-answer-test
+  (is (= {:phase 0.25} (link/read-phase-answer "phase-at-time { :when 5000 :quantum 1.0 :phase 0.25 }" 5000)))
+  (is (= {:phase nil} (link/read-phase-answer "phase-at-time { :when 5000 :quantum 1.0 :phase ##NaN }" 5000))
+      "a NaN phase is no phase, so no correction")
+  (is (= :skip (link/read-phase-answer "phase-at-time { :when 4000 :quantum 1.0 :phase 0.25 }" 5000))
+      "an answer to another query")
+  (is (= :skip (link/read-phase-answer "status { :peers 1 :bpm 120.0 }" 5000)) "a status line between")
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Carabiner refused the query: bad-phase-at-time"
+                        (link/read-phase-answer "bad-phase-at-time 5000 1" 5000))))
+
 (defn- with-ticking-clock
   [f]
   (let [t0 (System/nanoTime)
@@ -442,54 +485,27 @@
 (defn- shift-asked [] (get-in (state/get-raw-state) [:playback :requests :shift :offset]))
 
 (deftest a-beat-error-beyond-the-deadband-is-corrected-once-the-short-way-test
-  (doseq [[ahead expected] [[0.3 0.3] [0.8 -0.2]]]
-    (testing (str "Link's beats " ahead " of a beat ahead of the app's")
-      (with-link-beats {:ahead ahead}
-        (fn [{:keys [server carabiner sent]}]
-          (is (eventually? #(seq (corrections sent))) "corrected")
-          (Thread/sleep 500)
-          (let [[{:keys [offset]} :as all] (corrections sent)]
-            (is (= 1 (count all)) "once: the show clock is gliding onto Link's beat, so the checks after it find it settled")
-            (is (< (Math/abs (- expected offset)) 0.01) (str "the shorter way round: " offset)))
-          (is (< (Math/abs (- expected (or (shift-asked) 0.0))) 0.01) "the show clock moves its phase targets by it (:shift)")
-          (is (< 5 (count (:received @server))) "checked all along")
-          (is (every? #(str/starts-with? % "phase-at-time ") (:received @server))
-              "nothing but queries asked of Carabiner: nothing that changes the session")
-          (is (zero? (calls carabiner :beat-at-time)) "nor beat-carabiner's beat-at-time"))))))
-
-(deftest a-beat-error-within-the-deadband-is-left-alone-test
-  (with-link-beats {:ahead 0.01}
-    (fn [{:keys [server sent]}]
-      (is (eventually? #(< 5 (count (:received @server)))) "checked")
-      (is (empty? (corrections sent)))
-      (is (nil? (shift-asked))))))
-
-(deftest a-nan-phase-from-carabiner-is-no-correction-test
-  (with-link-beats {:ahead 0.3 :hold? true}
-    (fn [{:keys [server sent]}]
-      (swap! server assoc :phase-at (constantly ##NaN))
-      (deliver (:hold @server) true)
-      (is (eventually? #(< 5 (count (:received @server)))) "checked all along")
-      (is (empty? (corrections sent)))
-      (is (nil? (shift-asked))))))
-
-(deftest the-latency-compensation-runs-the-beats-ahead-test
-  (with-link-beats {:ahead 0.0 :link {:latency-ms 100}}
-    (fn [{:keys [sent]}]
-      (is (eventually? #(seq (corrections sent))))
-      (is (< (Math/abs (- 0.2 (:offset (first (corrections sent))))) 0.01)
-          "output 100 ms late, at 120 BPM: the beats run 0.2 of a beat ahead of Link's"))))
+  (testing "Link's beats 0.8 of a beat ahead of the app's"
+    (with-link-beats {:ahead 0.8}
+      (fn [{:keys [server carabiner sent]}]
+        (is (eventually? #(seq (corrections sent))) "corrected")
+        (Thread/sleep 500)
+        (let [[{:keys [offset]} :as all] (corrections sent)]
+          (is (= 1 (count all)) "once: the show clock is gliding onto Link's beat, so the checks after it find it settled")
+          (is (< (Math/abs (- -0.2 offset)) 0.01) (str "the shorter way round: " offset)))
+        (is (< (Math/abs (- -0.2 (or (shift-asked) 0.0))) 0.01) "the show clock moves its phase targets by it (:shift)")
+        (is (< 5 (count (:received @server))) "checked all along")
+        (is (every? #(str/starts-with? % "phase-at-time ") (:received @server))
+            "nothing but queries asked of Carabiner: nothing that changes the session")
+        (is (zero? (calls carabiner :beat-at-time)) "nor beat-carabiner's beat-at-time")))))
 
 (deftest no-beat-check-while-the-app-doesnt-align-test
-  (doseq [[why link] [["Link disabled" {:link-enabled? false}]
-                      ["its tempo not followed" {:sync-enabled? false}]
-                      ["Align beats with Link off" {:beat-sync? false}]]]
-    (testing why
-      (with-link-beats {:ahead 0.3 :link link}
-        (fn [{:keys [server sent]}]
-          (Thread/sleep 300)
-          (is (empty? (:received @server)) "nothing asked of Carabiner")
-          (is (empty? (corrections sent))))))))
+  (testing "Link disabled: aligning-needs-all-three-test has the other gates"
+    (with-link-beats {:ahead 0.3 :link {:link-enabled? false}}
+      (fn [{:keys [server sent]}]
+        (Thread/sleep 300)
+        (is (empty? (:received @server)) "nothing asked of Carabiner")
+        (is (empty? (corrections sent)))))))
 
 (deftest a-dropped-connection-stops-the-beat-checks-test
   (with-link-beats {:ahead 0.0}
