@@ -77,6 +77,12 @@ Each lane names, in its as-built note, each test var it adds, converts, shrinks 
 
 Two lanes may edit different vars of one test file (`toolbar_test`, `grid_test`, `step_grid_test`, `projector_drivers_test`): no reformatting, no renamed shared helpers, new helpers named for the lane (`ui-b-…`), so git merges the hunks.
 
+## Found, not built here
+
+- **`output-lifecycle-test/slow-projector-rate-test` (`^:timing`) fails on master too** (77eba258, two runs; and on `test-pyramid/integration`): with a frame provider that takes 250 ms a frame, the IDN driver's configuration arrives about 270-278 ms apart, and the fake DAC's Stream §2.2 rule wants it every 200 or 250 ms. `config-due?` (`idn/driver.clj`) is the same rule as `should-resend-config?` was (review-out): the cadence follows frames, so a source slower than 250 ms a frame can't meet the rule. Tier 2 (wire format): needs its own brief.
+- **The Target Zone combo** (`views/components/visual_editors/custom_param_renderers.clj:417`) dispatches `:chain/update-param` from a fn handler with no `applied-control`, which the lockable-controls guard can't see (as-built-fixes). ui-a found nothing reads `:target-zone`: check that first; then wrap it or delete it.
+- ui-b's F10, and the F9 tests it skipped, are open (§ 4, as-built-ui-b).
+
 ## As built
 
 (Each lane's note: `plans/2026-12-08-test-pyramid-review/as-built-<lane>.md`.)
