@@ -243,6 +243,12 @@
       (ui/wait-for! #(not (disabled? chain-paste)))
       (ui/click! robot chain-paste)
       (ui/wait-for! #(= [:axis-transform] (chain-of b))))
+    (testing "⌘V in B's chain list pastes once: the list takes the key, the Edit menu's ⌘V doesn't paste again"
+      (ui/click-node! robot (node (str "#list-editor-projector-effects-" (name b) " .chain-item")))
+      (flush!)
+      (shortcut! robot KeyCode/V)
+      (flush!)
+      (is (ui/wait-for! #(= [:axis-transform :axis-transform] (chain-of b)))))
     (is (= [:rgb-curves :axis-transform] (chain-of a)))))
 
 (defn- items-change-on-paste?
