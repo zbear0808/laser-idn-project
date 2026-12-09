@@ -58,9 +58,19 @@
         (is (zero? @made))
         (is (zero? @described))
         (is (= [1 2] (:items (desc/by-id tree "list"))))))
-    (testing "an ext-get-env stays as it is: the environment is the mounted tree's"
-      (let [d {:fx/type fx/ext-get-env :env [:k] :desc {:fx/type :label :text "x"}}]
-        (is (identical? fx/ext-get-env (:fx/type (desc/render ctx d))))))))
+    (testing "an ext-get-env stays as it is, its :desc unrendered: the environment is the mounted tree's"
+      (let [called (atom 0)
+            d {:fx/type fx/ext-get-env :env [:k] :desc {:fx/type (fn [_] (swap! called inc) {:fx/type :label})}}]
+        (is (= d (desc/render ctx d)))
+        (is (zero? @called) "a function component under it isn't called without the env")))
+    (testing "an ext-state's :desc renders as it first does: its :state the :initial-state"
+      (let [tree (desc/render ctx {:fx/type fx/ext-state
+                                   :initial-state {:n 2}
+                                   :desc {:fx/type (fn [{:keys [state swap-state]}]
+                                                     {:fx/type :label :id "s" :text (str (:n state))
+                                                      :user-data (fn? swap-state)})}})]
+        (is (identical? fx/ext-state (:fx/type tree)))
+        (is (= {:text "2" :user-data true} (select-keys (desc/by-id tree "s") [:text :user-data])))))))
 
 (deftest readers-test
   (let [tree (desc/render (desc/context {:who "Ada"})
