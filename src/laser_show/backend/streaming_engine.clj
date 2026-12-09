@@ -290,7 +290,11 @@
     [(if (transfers? transfers) (long transfers) 1)
      (if (duration? duration-us) (Math/round (double duration-us)) (default-duration-us engine frame))]))
 
-(defn- busy-message
+(defn busy-message
+  "What the status says of an open a driver refused because another
+   program holds the device (docs/OUTPUT_DRIVERS.md §1.8, ex-data :busy?):
+   \"In use by <holder>\", the driver's :holder trimmed and cut to the
+   status's length, or \"In use by another program\" when it names none."
   [e]
   (let [holder (:holder (ex-data e))]
     (if (and (string? holder) (not (str/blank? holder)))
