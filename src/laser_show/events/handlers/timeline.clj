@@ -78,9 +78,8 @@
 
 (defn- snap-item-beats
   [e]
-  (let [[_ beats] (when (vector? e) e)]
-    (when (and (number? beats) (Double/isFinite (double beats)))
-      (double beats))))
+  (when (vector? e)
+    (cue-timing/finite (second e))))
 
 (defn- handle-set-snap
   [{:keys [enabled? toggle? value state] :as event}]
