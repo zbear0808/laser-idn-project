@@ -222,13 +222,14 @@
 (defn read-phase-answer
   "One line Carabiner sent after a phase-at-time query for time-us:
    {:phase p} when it answers that query (p nil unless a finite number),
-   :skip for any other line (an answer to another query, a status), and a
-   throw when it refused the query (a bad- line)."
+   :skip for any other line (an answer to another query, one whose :when
+   is no finite number, a status), and a throw when it refused the query
+   (a bad- line)."
   [line time-us]
   (cond
     (str/starts-with? line phase-answer)
     (let [{at :when phase :phase} (edn/read-string (subs line (count phase-answer)))]
-      (if (and (number? at) (== (long at) (long time-us)))
+      (if (some-> (cue-timing/finite at) (== (double time-us)))
         {:phase (cue-timing/finite phase)}
         :skip))
 

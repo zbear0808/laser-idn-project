@@ -421,6 +421,9 @@
   (is (= :skip (link/read-phase-answer "phase-at-time { :when 4000 :quantum 1.0 :phase 0.25 }" 5000))
       "an answer to another query")
   (is (= :skip (link/read-phase-answer "status { :peers 1 :bpm 120.0 }" 5000)) "a status line between")
+  (doseq [at ["##Inf" "##-Inf" "##NaN" "1e300" "\"5000\""]]
+    (is (= :skip (link/read-phase-answer (str "phase-at-time { :when " at " :quantum 1.0 :phase 0.25 }") 5000))
+        (str "a :when of " at " answers no query of ours")))
   (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Carabiner refused the query: bad-phase-at-time"
                         (link/read-phase-answer "bad-phase-at-time 5000 1" 5000))))
 
