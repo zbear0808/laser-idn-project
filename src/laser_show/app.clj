@@ -61,8 +61,8 @@
 
 (defn- get-renderer-middleware
   []
-  (if-not (dev-config/dev-mode?)
-    identity
+  (cond
+    (dev-config/validate-renders?)
     (let [middleware (try
                        (requiring-resolve 'laser-show.dev-renderer/middleware)
                        (catch Throwable t
@@ -80,7 +80,14 @@
                       "rendering without cljfx.dev validation or the F12 inspector")
             identity)
 
-        :else identity))))
+        :else identity))
+
+    (dev-config/dev-mode?)
+    (do (log/info "Dev mode without render validation: the :dev-validate alias"
+                  "(-Dlaser-show.dev.validate=true) adds cljfx.dev's checks, component stacks and F12")
+        identity)
+
+    :else identity))
 
 (defn- agent-error-handler
   [_agent-ref exception]
