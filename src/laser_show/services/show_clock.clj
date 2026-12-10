@@ -33,7 +33,7 @@
       the presses (the Perform pads' pulse bars), where the faders are (the
       Perform tab's meters), the beat in the bar (:beat-index, the beat
       squares), the frame stats (:frame-stats, computed at most every
-      250 ms: the dev-mode frame times), and the preview as a delay
+      show-time/frame-stats-interval-ms: the dev-mode frame times), and the preview as a delay
       that the screen forces (views/components/clock_view.clj draws them on
       each screen refresh);
    5. sends what it learned back as events: a timeline's end and a timecode
@@ -77,9 +77,6 @@
             [laser-show.vibes.watchdog :as watchdog]))
 
 (def ^:const TICK_HZ 60)
-
-(def ^:private stats-interval-ms
-  250.0)
 
 (defn- render-cue
   [{:keys [cell run cue-chain] :as entry} bpm render-ctx]
@@ -165,7 +162,7 @@
   [runtime now-ms]
   (try
     (let [stats-at-ms (get-in runtime [:status :stats-at-ms])
-          due? (or (nil? stats-at-ms) (>= (- (double now-ms) (double stats-at-ms)) stats-interval-ms))]
+          due? (or (nil? stats-at-ms) (>= (- (double now-ms) (double stats-at-ms)) (double show-time/frame-stats-interval-ms)))]
       [(cond-> runtime
          due? (update :status assoc :stats-at-ms now-ms :frame-stats (frame-stats)))
        due?])

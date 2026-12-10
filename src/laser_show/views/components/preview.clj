@@ -483,9 +483,6 @@
     (format "%dµs/frame" (long avg-latency-us))
     ""))
 
-(def ^:private frame-stats-every-ms
-  250)
-
 (defn- redraw-frame-stats-label!
   [^Labeled label snapshot _]
   (clock-view/set-text! label (frame-stats-label (:frame-stats snapshot))))
@@ -493,7 +490,7 @@
 (defn preview-grid-header
   "Header for the preview grid panel with layout selector, and in dev mode
    the frame time, drawn from the show clock's newest tick (its
-   :frame-stats) at most every 250 ms."
+   :frame-stats) at most every show-time/frame-stats-interval-ms."
   [{:keys [fx/context]}]
   (let [dev-mode? (fx/sub-ctx context subs/dev-mode?)
         [cols rows] (fx/sub-ctx context subs/preview-grid-layout)]
@@ -514,7 +511,7 @@
                          :style "-fx-font-size: 10;"}]
                  dev-mode? (conj {:fx/type clock-view/ext-clock-redraw
                                   :redraw! #'redraw-frame-stats-label!
-                                  :every-ms frame-stats-every-ms
+                                  :every-ms show-time/frame-stats-interval-ms
                                   :desc {:fx/type :label
                                          :id "preview-frame-stats"
                                          :text ""

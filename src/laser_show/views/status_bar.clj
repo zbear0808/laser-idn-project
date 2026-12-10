@@ -2,6 +2,7 @@
   "Status bar component showing current state information."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.animation.show-time :as show-time]
             [laser-show.common.util :as u]
             [laser-show.subs :as subs]
             [laser-show.css.core :as css]
@@ -154,12 +155,12 @@
 (defn frame-stats-status
   "Frame generation latency and the output's send times (every output
    driver's), drawn from the show clock's newest tick (its :frame-stats) at
-   most every 250 ms, so they never go through app state. Hidden while
+   most every show-time/frame-stats-interval-ms, so they never go through app state. Hidden while
    there are none, and the send times while the stats have none."
   [_]
   {:fx/type clock-view/ext-clock-redraw
    :redraw! #'redraw-frame-stats!
-   :every-ms 250
+   :every-ms show-time/frame-stats-interval-ms
    :desc {:fx/type :h-box
           :id "status-frame-stats"
           :spacing 16

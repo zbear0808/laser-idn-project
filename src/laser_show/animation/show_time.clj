@@ -114,6 +114,12 @@
   [state]
   (update-vals status-paths #(get-in state %)))
 
+(def frame-stats-interval-ms
+  "The show clock recomputes the frame stats (its snapshot's :frame-stats)
+   at most this often, and the views that show them redraw at most this
+   often."
+  250)
+
 (def report-interval-ms
   "The same report, or status, goes back to app state at most this often
    while app state still differs."

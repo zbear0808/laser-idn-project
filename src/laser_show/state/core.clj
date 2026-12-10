@@ -65,8 +65,10 @@
    1036. Each is under half a generation, so a change no view reads runs
    no view body, and a cell's rename only that cell's two. The rest holds
    descriptions no view uses any more (a grid cell's: about 16 KB), never
-   an earlier context's cache. ui-test cache-working-set-test keeps the
-   Grid and both editors under half of it."
+   an earlier context's cache; how much the second generation retains is
+   unverified (the editor-fps plan's measurement M6). ui-test
+   cache-working-set-test keeps the Grid and both editors within half a
+   generation."
   subscription-cache/factory)
 
 (defn get-context-atom

@@ -4,7 +4,8 @@
    generations of entries, young and old. An entry goes into young; once
    young holds generation-size entries it becomes old, and the old old
    generation is dropped, so the cache holds between generation-size and
-   twice that. An entry found only in old is copied into young when it is
+   twice that (how much memory the second generation retains is
+   unverified: the editor-fps plan's measurement M6). An entry found only in old is copied into young when it is
    hit, so what renders keep using outlives every rotation.
 
    A render looks up, and after any write misses, every entry on screen
@@ -49,7 +50,11 @@
 
   clojure.lang.Seqable
   (seq [_]
-    (seq (concat young (remove #(contains? young (key %)) old)))))
+    (seq (concat young (remove #(contains? young (key %)) old))))
+
+  clojure.lang.Counted
+  (count [_]
+    (+ (count young) (count (remove #(contains? young %) (keys old))))))
 
 (defn two-generation-cache
   "A cache seeded with base, its generations generation-size entries each."
