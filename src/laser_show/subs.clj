@@ -2391,7 +2391,7 @@
 
 (defn vibe-tap-hints
   "Why the Vibes tab's Tap reactions menus grey a zone reaction (vibe Phase
-   8b, plans/2026-11-19-zones/11 §12.4): {kind hint} of each one whose
+   8b, plans/2026-11-19-zones/11@e842569c §12.4): {kind hint} of each one whose
    places on this rig are fewer than two (vibes.reactions/zone-hint), {}
    while none is. Follows the projectors, the rig, the groups and the
    audience groups only."

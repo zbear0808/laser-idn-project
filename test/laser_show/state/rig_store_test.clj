@@ -1,5 +1,5 @@
 (ns laser-show.state.rig-store-test
-  "The rig file on disk (plans/2026-11-19-zones/09 §4, §7): read at startup
+  "The rig file on disk (plans/2026-11-19-zones/09@e842569c §4, §7): read at startup
    whatever it holds, written atomically with a backup, one window at a
    time, and by a writer that keeps only the newest rig. Every test works in
    a temp folder of its own: none reaches the user's ~/LaserShowProjects."

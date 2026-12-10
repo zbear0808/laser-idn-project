@@ -1,6 +1,6 @@
 (ns laser-show.timeline.recording
   "Recording the vibe pads into a show (performance recording PR-R,
-   plans/2026-12-02-performance-recording/02-record.md and
+   plans/2026-12-02-performance-recording/02-record.md@e842569c and
    02a-capture-path.md): the capture path, pure, for both threads.
 
    The event side writes what happened and when. capture compares an
@@ -684,9 +684,12 @@
       (and open stop)
       (let [m (entry-ms (:t stop) (wall-offset wall-ms now) now)
             beat (max (double (:start open)) (anchor-beat open m))
-            be (when (nil? (model/loop-of show)) (second (:punch sess)))]
+            lp (model/loop-of show)
+            be (if lp
+                 (when (< (double (:pos last (:start open))) (double (second lp))) (second lp))
+                 (second (:punch sess)))]
         (assoc (if (and be (> beat (double be)) (< (double (:start open)) (double be)))
-                 (close-pass rec be (- m (/ (- beat (double be)) r)) :punch-out now-ms)
+                 (close-pass rec be (- m (/ (- beat (double be)) r)) (if lp :stop :punch-out) now-ms)
                  (close-pass rec beat m :stop now-ms))
                :stopped? true))
 

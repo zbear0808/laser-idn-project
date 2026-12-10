@@ -1,5 +1,5 @@
 (ns laser-show.views.dialogs.step-grid-editor
-  "The step grid window (zones plan Z6, plans/2026-11-19-zones/08 §7):
+  "The step grid window (zones plan Z6, plans/2026-11-19-zones/08@e842569c §7):
    \"Step Grid — Cue A1 \\\"Beams\\\" · Zone pattern\", or \"Step Grid —
    Effects B3 \\\"Run\\\" · Zone pattern\". Its own non-modal window
    (Z6-Q5 A), opened from a cue's Pattern chip (Step grid…), its pattern

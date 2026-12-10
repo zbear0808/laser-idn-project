@@ -1,5 +1,5 @@
 (ns laser-show.state.migration-test
-  "Old shows load converted (spec 01 §11, plans/2026-11-19-zones/04 §4): All
+  "Old shows load converted (spec 01 §11, plans/2026-11-19-zones/04@e842569c §4): All
    ticks become Exclude from All, empty built-in Left, Right and Center
    become the automatic groups, filled ones stay as \"Left (manual)\", All's
    definition goes, every projector gets a stable id, and no order is

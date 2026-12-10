@@ -1,5 +1,5 @@
 (ns laser-show.routing.targets
-  "Targets (zones plan Z4, plans/2026-11-19-zones/06 §4.1, spec 01 §1, §2):
+  "Targets (zones plan Z4, plans/2026-11-19-zones/06@e842569c §4.1, spec 01 §1, §2):
    where content goes, and where that came from. Pure, and it requires
    only timeline.takes, which requires nothing, so the rig, the zone maps,
    the timeline and the vibes can all read a target.

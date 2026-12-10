@@ -1,6 +1,6 @@
 (ns laser-show.views.components.load-warning-test
   "What the cards, the toolbar chip and the cue warnings say of a laser's
-   load (plans/2026-11-19-zones/05 §7)."
+   load (plans/2026-11-19-zones/05@e842569c §7)."
   (:refer-clojure :exclude [load])
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.views.components.load-warning :as load-warning]))

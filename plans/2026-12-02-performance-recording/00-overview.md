@@ -1,6 +1,6 @@
 # Performance recording: record the vibe pads into a show, with takes, comping and quantize
 
-**Status:** Future (Q1–Q4, T1–T2, R1–R2 and P1–P2 are done: merged as `31ba1f0d`, 2026-12-04, with R1's growing clips, count-in blink and Records ▸ Fader 1 and Fader 2 on `performance-recording/r1-ui`, 2026-12-05); T3, R3 and P3 wait for the owner's yes   **Last verified against:** `8f45affe`
+**Status:** Future (Q1–Q4, T1–T2, R1–R2 and P1–P2 are done: merged as `31ba1f0d`, 2026-12-04, with R1's growing clips, count-in blink and Records ▸ Fader 1 and Fader 2 on `performance-recording/r1-ui`, 2026-12-05); T3, R3 and P3 wait for the owner's yes; the phase plans 01–04 were deleted once done (2026-12-09) and read at `e842569c`, as this folder's table pins them   **Last verified against:** `8f45affe`
 **Depends on:** none   **Supersedes:** none   **Related findings:** research r08 #15 "record and re-time loops", r07 #9 gesture record and #10 layered looping (`plans/2026-11-21-live-performance-ux/research/`), design G's KEEP (`plans/2026-11-21-live-performance-ux/designs/G-light-drum.md`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist yet. Ids in the EDN examples are uuids in the app; here they are written as short names (`t-hit`, `k1`).
@@ -19,10 +19,10 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 | Doc | Plan | What it plans | Lines |
 |---|---|---|---|
 | `00-overview.md` | (this) | the shared words (§3), the reconciled contract (§4), the rules every plan keeps (§5), the phase map (§6), every decision waiting for you (§7), side findings (§8) | |
-| `01-quantize.md` | PR-Q | Quantize selected items (⌘U) and its settings (⌘⇧U), Record Quantization's function, a clip right-click menu | 371 |
-| `02-record.md`, `02a-capture-path.md` | PR-R | arming tracks, Record, count-in, passes and loop recording, the capture path, voice clips and press items, one undo step per pass, BLACKOUT kept in a pass; Capture as R2 | 630 + 211 |
-| `03-takes-and-comping.md`, `03a-items-audit.md` | PR-T | takes on tracks, "Kept" takes, take lanes, audition, comping, split, a clip's start offset, the one rule for which items play; the audit of the 59 places that read a show's items | 536 + 90 |
-| `04-replay-and-automation.md` | PR-P | presses replaying as pulses on their show, the vibe's look replaying as FX items, recorded BLACKOUTs, fader automation under the live Master, Back to show (Re-Enable Automation) | 672 |
+| `plans/2026-12-02-performance-recording/01-quantize.md@e842569c` | PR-Q | Quantize selected items (⌘U) and its settings (⌘⇧U), Record Quantization's function, a clip right-click menu | 371 |
+| `plans/2026-12-02-performance-recording/02-record.md@e842569c`, `plans/2026-12-02-performance-recording/02a-capture-path.md@e842569c` | PR-R | arming tracks, Record, count-in, passes and loop recording, the capture path, voice clips and press items, one undo step per pass, BLACKOUT kept in a pass; Capture as R2 | 630 + 211 |
+| `plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c`, `plans/2026-12-02-performance-recording/03a-items-audit.md@e842569c` | PR-T | takes on tracks, "Kept" takes, take lanes, audition, comping, split, a clip's start offset, the one rule for which items play; the audit of the 59 places that read a show's items | 536 + 90 |
+| `plans/2026-12-02-performance-recording/04-replay-and-automation.md@e842569c` | PR-P | presses replaying as pulses on their show, the vibe's look replaying as FX items, recorded BLACKOUTs, fader automation under the live Master, Back to show (Re-Enable Automation) | 672 |
 | `probes/` | | the four planners' probes, run once at `426648c2` | |
 
 **Next:** T3, R3 and P3 (§6), each after the owner's yes: T3 is comping polish, R3 needs its own S-1 decision (02 Q-R8), and P3 a replay-time audience check (04 Q-P3). The as-built notes are in each plan: 01 (Q1–Q4), 02 §16–§17 (R1 and its views, R2), 03 §16–§17 (T1, T2), 04 §14–§15 (P1, P2). Owed on hardware: H13 in `plans/2026-11-25-manual-checks.md`.
@@ -174,7 +174,7 @@ PR-T §8.2 has the 20 examples, the edge cases included. The pass's map also car
 | 12.125 | 0.25 | 1.0 | 12.25 (a half goes up, as `snap`) |
 | 0.4 | 1/3 (1/8T) | 1.0 | 0.333… |
 
-### C-5. The capture path (PR-R owns; `02a-capture-path.md`)
+### C-5. The capture path (PR-R owns; `plans/2026-12-02-performance-recording/02a-capture-path.md@e842569c`)
 
 - **The event side writes what happened and when:** a pipeline wrapper, `wrap-capture`, between `wrap-normalize-timelines` and `wrap-history` (normalizing can drop a chase marker it must see), compares each event's state before and after on nine paths, the session's show among them. It appends log entries to `[:recording :log]` (session state, once per event, never per tick). The entries are presses, releases, voice starts and ends, vibe changes, BLACKOUT on and off, and look cells on and off. Each entry is stamped with wall-clock time: the input's, else the event's.
 - **The clock turns times into beats:** each tick, the show clock first finds where passes close and open (loop wraps, seeks, a deck's jumps; BLACKOUT's restart while recording resets nothing, and a take written into a CDJ show isn't a jump), then stamps the new entries with the show's beat, so every stamp lies in its pass. It joins its `System/nanoTime` base to wall-clock time with one read per tick, dates an input at most 250 ms back and never ahead of now, and samples the recorded faders. It reports each finished pass as `:recording/pass-ended`, built once and resent as the same object until it is written (0.6 µs a tick for 10 000 stamps; rebuilding it costs 1.4 ms, PR-R review probe 1).
@@ -262,7 +262,7 @@ PR-T §8.2 has the 20 examples, the edge cases included. The pass's map also car
 
 ## 7. Decisions (answered 2026-12-03)
 
-**How they were answered.** You answered the six I raised (#1, #3, #11, #12, #13, #21) and asked to go on planning. #2–#28 take their recommended answer, by the rule the zones plan uses ("You only need to answer the ones where you disagree", `plans/2026-11-19-zones/10-questions.md:5`). Two of yours change a plan: **#11** (BLACKOUT stays in the pass) and **#21** (any input from you hands the look back). The plan review (2026-12-03) added **#29**, an integrator's call you can overrule, and **#30**, answered 2026-12-04: HIT and ACCENT don't hand the look back. Say if any other row should change.
+**How they were answered.** You answered the six I raised (#1, #3, #11, #12, #13, #21) and asked to go on planning. #2–#28 take their recommended answer, by the rule the zones plan uses ("You only need to answer the ones where you disagree", `plans/2026-11-19-zones/10-questions.md@e842569c:5`). Two of yours change a plan: **#11** (BLACKOUT stays in the pass) and **#21** (any input from you hands the look back). The plan review (2026-12-03) added **#29**, an integrator's call you can overrule, and **#30**, answered 2026-12-04: HIT and ACCENT don't hand the look back. Say if any other row should change.
 
 | # | Question | Answer | How | Phase | Where |
 |---|---|---|---|---|---|
@@ -300,6 +300,6 @@ PR-T §8.2 has the 20 examples, the edge cases included. The pass's map also car
 
 ## 8. Side findings (outside this work)
 
-- **F-1. The live Master isn't always the last dimmer.** The effects grid joins its active cells in map order, not grid order (`services/frame_service.clj:94-101`, zones probe v24, `plans/2026-11-19-zones/probes/vibe_probes_test.clj:764-781`). Another cell's Intensity can go up to 3.0 (`animation/effects/intensity.clj:25-30`), so one that lands after the Master can bring the light back up. This is today's behaviour, not something recording adds. Should the Master be forced last, in a plan of its own? **Yes (2026-12-04)**: a plan of its own, not part of this work.
+- **F-1. The live Master isn't always the last dimmer.** The effects grid joins its active cells in map order, not grid order (`services/frame_service.clj:94-101`, zones probe v24, `plans/2026-11-19-zones/probes/vibe_probes_test.clj@e842569c:764-781`). Another cell's Intensity can go up to 3.0 (`animation/effects/intensity.clj:25-30`), so one that lands after the Master can bring the light back up. This is today's behaviour, not something recording adds. Should the Master be forced last, in a plan of its own? **Yes (2026-12-04)**: a plan of its own, not part of this work.
 - **F-2.** `handle-apply-op`'s docstring says an event's own undo label wins; the op's label does (`events/handlers/timeline.clj:163-165`, `events/handlers/history.clj:434`). Q1 fixes the docstring.
 - **F-3. BLACKOUT can draw one more frame.** Its press changes app state (the voices stop, the cells go off) and then dispatches `:transport/stop` as a second write in the same turn (`vibes/engine.clj:471-490`, `events/core.clj:262-265`). A clock tick that reads state between the two writes still draws whatever else is playing (a show, a grid cue), for about one tick (16.7 ms). This is today's behaviour, found by the PR-R review; recording neither adds nor removes it. A fix would set `[:playback :playing?]` false in BLACKOUT's own state change. **Fixed on master (2026-12-04)**: BLACKOUT's press sets it false in its own write, pinned in `vibes/engine_test.clj` `blackout-is-sticky-test`.

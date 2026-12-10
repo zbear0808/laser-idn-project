@@ -1,6 +1,6 @@
 (ns laser-show.timeline.takes-walk-test
   "A seeded walk over a show with takes (performance recording PR-T §9,
-   plans/2026-12-02-performance-recording/03-takes-and-comping.md): 300
+   plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c): 300
    steps a seed of passes (both modes, sometimes onto a take that's there,
    sometimes with a pass's quiet layers), comps, splits, moves between
    lanes, nudges, trims, an effect on a copy, deletes, duplicates, take

@@ -1,5 +1,5 @@
 (ns laser-show.animation.fit-guard
-  "The fit guard (plans/2026-11-19-zones/01 §8, 05 §4): below its minimum
+  "The fit guard (plans/2026-11-19-zones/01@e842569c §8, 05 §4): below its minimum
    fps a laser draws fewer points, then dims if it may. Pure.
 
    A laser's settings are [:projectors id :fit], read through settings: the
