@@ -1,10 +1,10 @@
 (ns laser-show.views.components.visual-editors.sizing
-  "How big a visual editor draws, by the :size its host gives: :full where
-   the host has room (the chain editor dialogs, the projectors tab), :compact
-   where it is tight (an effect's card in the timeline's detail panel). A
-   host that gives no :size gets :full. Every size's canvases, spacing and
-   the chrome it shows are here and nowhere else; their CSS classes are in
-   css.visual-editors.")
+  "How big a visual editor draws, by the :size its host gives. :compact, the
+   size for no :size, fits the tight hosts: a timeline card, the chain
+   editors' parameter panes, the projectors tab. :full is only for a host
+   whose full editor shows without scrolling at its default size (the
+   pattern window). Every size's canvases, spacing and the chrome it shows
+   are here and nowhere else; their CSS classes are in css.visual-editors.")
 
 (def ^:private by-size
   {:full {:square 280.0
@@ -19,7 +19,7 @@
           :side-by-side? false
           :strip-readouts? true
           :section-headers? true}
-   :compact {:square 120.0
+   :compact {:square 124.0
              :hue-strip [264.0 54.0]
              :hue-shift-strip [264.0 76.0]
              :keyframe-timeline [264.0 48.0]
@@ -33,7 +33,7 @@
              :section-headers? false}})
 
 (defn dims
-  "The drawing sizes and chrome of size, :full for nil:
+  "The drawing sizes and chrome of size, :compact for nil:
    - :square, the side of a 2D canvas (translate, corner pin, rotation,
      scale, RGB curves)
    - :hue-strip, :hue-shift-strip, :keyframe-timeline, [width height] of
@@ -43,9 +43,9 @@
    - :hints?, the hint line over a canvas; :side-by-side?, readouts and
      buttons beside a 2D canvas instead of under it; :strip-readouts?, the
      value under a hue strip, which the strip also draws; :section-headers?,
-     the editor's PARAMETERS and KEYFRAME ANIMATION headers
+     the editor's PARAMETERS title and KEYFRAME ANIMATION header
    Throws for any other size."
   [size]
   (case size
-    (nil :full) (:full by-size)
-    :compact (:compact by-size)))
+    (nil :compact) (:compact by-size)
+    :full (:full by-size)))

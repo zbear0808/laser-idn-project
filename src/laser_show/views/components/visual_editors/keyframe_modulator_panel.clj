@@ -170,20 +170,17 @@
           :disable (not enabled?)}})
 
 (defn- header-row
-  [{:keys [enabled? on-toggle-event spatial? dims title]}]
+  [{:keys [enabled? on-toggle-event spatial? dims]}]
   (let [full? (:section-headers? dims)]
     {:fx/type :h-box
      :alignment :center-left
      :spacing 10
      :style-class "keyframe-panel-header"
      :children (filterv some?
-                        [(cond
-                           full? {:fx/type :label
-                                  :text (if spatial? "SPATIAL KEYFRAME" "KEYFRAME ANIMATION")
-                                  :style-class "header-section"}
-                           title {:fx/type :label
-                                  :text title
-                                  :style-class "header-section"})
+                        [(when full?
+                           {:fx/type :label
+                            :text (if spatial? "SPATIAL KEYFRAME" "KEYFRAME ANIMATION")
+                            :style-class "header-section"})
                          {:fx/type :region :h-box/hgrow :always}
                          (if spatial?
                            (when-not full?
@@ -453,11 +450,9 @@
      (follow-up N14)
    - :param-key - Parameter key (e.g. :hue)
    - :current-phase - Current playback position for preview (optional, time-based only)
-   - :size - :full or :compact (sizing/dims): compact shows :title in the
-     header row instead of its label, wraps the settings rows and narrows
-     the timeline
-   - :title - (optional, compact) the editor's header, on the header row"
-  [{:keys [fx/context effect-def keyframe-modulator effect-keys param-key current-phase size title]}]
+   - :size - :compact (no :size) or :full (sizing/dims): compact has no
+     header label, wraps the settings rows and narrows the timeline"
+  [{:keys [fx/context effect-def keyframe-modulator effect-keys param-key current-phase size]}]
   (let [dims (sizing/dims size)
         driver (:driver keyframe-modulator)
         spatial? (spatial-driver? driver)
@@ -485,7 +480,6 @@
      :children (filterv some?
                 [{:fx/type header-row
                   :dims dims
-                  :title title
                   :enabled? enabled?
                   :spatial? spatial?
                   :on-toggle-event (assoc base-event

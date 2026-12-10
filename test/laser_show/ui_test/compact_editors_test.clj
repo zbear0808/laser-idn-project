@@ -1,21 +1,24 @@
 (ns laser-show.ui-test.compact-editors-test
-  "Each effect with a visual editor, put on a timeline track, fits its card
-   in the detail panel (the compact editors, plans/2026-12-09-timeline-ui/
-   compact-editors-as-built.md). With LASER_SHOW_VISUAL=1 it also writes a
-   PNG of each card to test-output/compact-editors/."
+  "The visual editors are compact unless their host gives :size :full, which
+   only a host whose full editor fits its default size does (the pattern
+   window). Each effect with a visual editor shows its whole editor in each
+   host that offers it: a timeline track's card, the cue chain and effect
+   chain editors, the pattern window and the projectors tab
+   (plans/2026-12-09-timeline-ui/compact-editors-as-built.md). With
+   LASER_SHOW_VISUAL=1 it also writes PNGs to test-output/compact-editors/."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
             [laser-show.events.core :as events]
+            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
-            [laser-show.ui-test.testfx :as ui]
-            [laser-show.views.components.visual-editors.sizing :as sizing])
+            [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent]
-           [javafx.scene.control ScrollPane]
+           [javafx.scene.control Labeled ScrollPane]
            [javafx.scene.input MouseEvent]
            [javafx.stage Stage Window]))
 
@@ -140,21 +143,25 @@
         (is (ui/wait-for! #(ok? (track-params show-id track-id)))
             (str (:name e) " params after the gesture: " (track-params show-id track-id)))))))
 
-(defn- editor-node
+(defn- window-root
+  ^Parent [title-part]
+  (some (fn [^Window w]
+          (when (and (instance? Stage w) (some-> (.getTitle ^Stage w) (.contains ^String title-part)))
+            (.getRoot (.getScene w))))
+        (Window/getWindows)))
+
+(defn- host-editor
   ^Node [^Parent root]
-  (let [boxes #{"visual-editor-padded" "visual-editor-compact" "card"}
-        start (or (.lookup root "Canvas") (.lookup root "#set-color-swatch"))]
+  (let [boxes #{"visual-editor-padded" "visual-editor-compact" "card" "visual-editor"}
+        start (or (some #(when (not= "safety-canvas" (.getId ^Node %)) %) (.lookupAll root "Canvas"))
+                  (.lookup root "#set-color-swatch")
+                  (.lookup root "#zone-pattern-visual")
+                  (.lookup root "#map-cycle-visual"))]
     (loop [^Node n start]
       (cond (nil? n) nil
             (some boxes (.getStyleClass n)) n
+            (#{"zone-pattern-visual" "map-cycle-visual"} (.getId n)) n
             :else (recur (.getParent n))))))
-
-(defn- cue-chain-window-root
-  ^Parent []
-  (some (fn [^Window w]
-          (when (and (instance? Stage w) (some-> (.getTitle ^Stage w) (.contains "Cue Chain")))
-            (.getRoot (.getScene w))))
-        (Window/getWindows)))
 
 (defn- open-cue-chain-on!
   [effect]
@@ -168,34 +175,7 @@
                               (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{item-id} :last-selected-id item-id})))
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
     (events/dispatch! {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id fx-id :mode :single})
-    (ui/wait-for! #(some-> (cue-chain-window-root) editor-node))))
-
-(defn- full-width
-  [renderer]
-  (let [{:keys [square hue-strip hue-shift-strip]} (sizing/dims :full)]
-    (case renderer
-      :hue-slider (first hue-strip)
-      (:hue-shift-strip :oklab-hue-shift-strip) (first hue-shift-strip)
-      square)))
-
-(deftest full-hosts-keep-the-full-editors-test
-  (doseq [{:keys [id name] :as e} (timeline-visual-effects)
-          :let [renderer (get-in e [:ui-hints :renderer])]]
-    (testing (str name " in the cue chain editor")
-      (open-cue-chain-on! e)
-      (let [root (cue-chain-window-root)
-            canvas-w (ui/on-fx-thread #(some-> (.lookup root "Canvas") .getLayoutBounds .getWidth))]
-        (when (visual?)
-          (ui/screenshot! nil (str out-dir "full/" (clojure.core/name id) "-dialog.png")))
-        (is (nil? (.lookup root ".visual-editor-compact")))
-        (when canvas-w
-          (is (= (full-width renderer) canvas-w)))
-        (when (visual?)
-          (let [shot (str out-dir "full/" (clojure.core/name id) ".png")
-                n (editor-node root)]
-            (ui/on-fx-thread #(.setId n "compact-editors-shot"))
-            (ui/screenshot! "#compact-editors-shot" shot)
-            (ui/on-fx-thread #(.setId n nil))))))))
+    (ui/wait-for! #(some-> (window-root "Cue Chain") host-editor))))
 
 (deftest compact-keyframes-fit-the-card-width-test
   (let [[show-id track-id] (open-show-with-track!)
@@ -216,3 +196,113 @@
                               (<= (.getWidth (.getLayoutBounds (.getContent sp)))
                                   (+ 0.5 (.getWidth (.getViewportBounds sp))))))
           "the card scrolls sideways"))))
+
+(defn- enclosing-scroll-pane
+  ^ScrollPane [^Node n]
+  (loop [^Node p (.getParent n)]
+    (cond (nil? p) nil
+          (instance? ScrollPane p) p
+          :else (recur (.getParent p)))))
+
+(defn- host-report
+  [^Parent root]
+  (ui/on-fx-thread
+   (fn []
+     (let [editor (host-editor root)
+           sp (some-> editor enclosing-scroll-pane)
+           viewport (some-> sp (.lookup ".viewport") bounds-in-scene)
+           b (some-> editor bounds-in-scene)
+           texts (into #{} (keep #(when (instance? Labeled %) (.getText ^Labeled %))) (.lookupAll root "Label"))]
+       {:editor b
+        :viewport viewport
+        :compact? (some? (.lookup root ".visual-editor-compact"))
+        :title? (boolean (some #(and % (.startsWith ^String % "PARAMETERS:")) texts))
+        :keyframe-header? (contains? texts "KEYFRAME ANIMATION")
+        :in-view? (boolean (and b viewport (within? b viewport)))}))))
+
+(defn- effect-instance
+  [id]
+  {:id (random-uuid) :effect-id id :enabled? true :params (effects/get-default-params id)})
+
+(defn- open-effect-chain-on!
+  [e]
+  (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:active? false :items [(effect-instance (:id e))]})
+  (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
+  (ui/wait-for! #(some-> (window-root "Effects Chain") host-editor))
+  (ui/sync-fx!)
+  (window-root "Effects Chain"))
+
+(defn- open-pattern-window-on!
+  [e]
+  (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns]
+                       [(assoc (effect-instance (:id e)) :params
+                               (if (= :zone-pattern (:id e))
+                                 (:params (zone-patterns/preset-instance :chase :cue))
+                                 (effects/get-default-params (:id e))))])
+  (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
+  (ui/wait-for! #(some-> (window-root "Zone Pattern") host-editor))
+  (window-root "Zone Pattern"))
+
+(defn- open-projector-on!
+  [e]
+  (let [fx (effect-instance (:id e))]
+    (events/write-state! #(-> %
+                              (assoc :projectors {:a {:name "Laser A" :host "10.0.0.1" :port 7255 :service-id 1
+                                                      :enabled? true :zone-groups [] :exclude-from-all? false
+                                                      :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
+                              (assoc-in [:projector-ui :active-projector] :a)
+                              (assoc-in [:chains :projector-effects :a :items] [fx])
+                              (assoc-in [:list-ui [:projector-effects :a]] {:selected-ids #{(:id fx)} :last-selected-id (:id fx)})))
+    (events/dispatch! {:event/type :ui/set-active-tab :tab-id :projectors})
+    (let [column #(some-> (ui/main-window) .getScene .getRoot (.lookup "#projector-column-right"))]
+      (ui/wait-for! #(some-> (column) host-editor))
+      (column))))
+
+(defn- close-dialogs! []
+  (doseq [d [:cue-chain-editor :effect-chain-editor :zone-pattern-editor :timeline-cue-editor]]
+    (events/dispatch! {:event/type :ui/close-dialog :dialog-id d}))
+  (events/flush!))
+
+(defn- host-editor-sized?
+  [e]
+  (not (#{:zone-pattern :map-cycle} (get-in e [:ui-hints :renderer]))))
+
+(def ^:private hosts
+  [{:host "timeline-card" :size :compact
+    :effects timeline-visual-effects
+    :open (fn [e] (let [[show-id track-id] (open-show-with-track!)]
+                    (set-track-effects! show-id track-id [])
+                    (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id show-id
+                                       :item-id (:id e) :item e :target-track-id track-id})
+                    (ui/wait-for! #(some-> (card) host-editor))
+                    (card)))}
+   {:host "cue-chain-editor" :size :compact
+    :effects timeline-visual-effects
+    :open (fn [e] (open-cue-chain-on! e) (window-root "Cue Chain"))}
+   {:host "effect-chain-editor" :size :compact
+    :effects #(concat (timeline-visual-effects) (map effects/get-effect [:zone-pattern :zone-map-cycle]))
+    :open open-effect-chain-on!}
+   {:host "pattern-window" :size :full
+    :effects #(map effects/get-effect [:zone-pattern :zone-map-cycle])
+    :open open-pattern-window-on!}
+   {:host "projectors-tab" :size :compact
+    :effects #(map effects/get-effect [:corner-pin :rgb-curves])
+    :open open-projector-on!}])
+
+(deftest every-host-shows-its-whole-editor-at-its-default-size-test
+  (doseq [{:keys [host size effects open]} hosts
+          {:keys [id name] :as e} (effects)]
+    (testing (str name " in " host)
+      (let [root (open e)]
+        (ui/sync-fx!)
+        (when (visual?)
+          (ui/screenshot! nil (str out-dir "hosts/" host "/" (clojure.core/name id) ".png")))
+        (let [r (host-report root)]
+          (when (or (host-editor-sized? e) (= :full size))
+            (is (:in-view? r) (str name " scrolls in " host ": " r)))
+          (when (host-editor-sized? e)
+            (is (= (= :compact size) (:compact? r)) (str name " in " host " is " (if (:compact? r) "compact" "full"))))
+          (when-not (= "projectors-tab" host)
+            (is (= (= :full size) (:title? r) (:keyframe-header? r))
+                (str name " in " host ": the PARAMETERS title and KEYFRAME ANIMATION header only at full size " r))))
+        (close-dialogs!)))))

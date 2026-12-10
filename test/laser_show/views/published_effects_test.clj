@@ -79,7 +79,7 @@
   (mapv #(into #{} (filter (:texts %)) names) results))
 
 (deftest open-editors-show-a-re-registered-effect-once-published-test
-  (testing "the Effects editor: the list's row and the parameter editor of the selected effect"
+  (testing "the Effects editor: the list's row, which names the selected effect (its compact parameter editor has no title)"
     (let [u (random-uuid)
           steps (before-and-after
                  (-> (domains/build-initial-state)
@@ -88,10 +88,9 @@
                      (selected [:effect-chain 0 0] #{u}))
                  {:fx/type @#'effect-editor/effect-chain-editor-content}
                  :scale "Size")]
-      (is (= [#{"Scale"} #{"Size"}] (map :rows steps)))
-      (is (= [#{"PARAMETERS: Scale"} #{"PARAMETERS: Size"}] (headers steps ["PARAMETERS: Scale" "PARAMETERS: Size"])))))
+      (is (= [#{"Scale"} #{"Size"}] (map :rows steps)))))
 
-  (testing "the Cue Chain Editor: the item effects list's row and the selected effect's parameter editor"
+  (testing "the Cue Chain Editor: the item effects list's row, which names the selected effect (its compact parameter editor has no title)"
     (let [[p e] (repeatedly 2 random-uuid)
           steps (before-and-after
                  (-> (domains/build-initial-state)
@@ -104,10 +103,9 @@
                      (selected [:item-effects 0 0] #{e}))
                  {:fx/type @#'cue-editor/cue-chain-editor-content}
                  :scale "Size")]
-      (is (= [#{"Circle [All]" "Scale"} #{"Circle [All]" "Size"}] (map :rows steps)) "the cue's row, then its effect's")
-      (is (= [#{"PARAMETERS: Scale"} #{"PARAMETERS: Size"}] (headers steps ["PARAMETERS: Scale" "PARAMETERS: Size"])))))
+      (is (= [#{"Circle [All]" "Scale"} #{"Circle [All]" "Size"}] (map :rows steps)) "the cue's row, then its effect's")))
 
-  (testing "the pattern window: its parameter editor"
+  (testing "the pattern window: its full parameter editor's title"
     (let [steps (before-and-after
                  (-> (domains/build-initial-state)
                      (assoc-in [:ui :dialogs :zone-pattern-editor] {:open? true :cue-key [0 0]})
@@ -119,7 +117,7 @@
       (is (= [#{"PARAMETERS: Zone pattern"} #{"PARAMETERS: Moves"}]
              (headers steps ["PARAMETERS: Zone pattern" "PARAMETERS: Moves"])))))
 
-  (testing "the Timeline Editor: the selected clip's effect card"
+  (testing "the Timeline Editor: the selected clip's effect card, whose header names it (its compact parameter editor has no title)"
     (let [clip (random-uuid)
           show-id (random-uuid)
           steps (before-and-after
@@ -132,9 +130,7 @@
                      (assoc-in [:ui :timeline-editor show-id :selection] #{clip}))
                  {:fx/type @#'timeline-cue-editor/timeline-cue-editor-content}
                  :scale "Size")]
-      (is (= ["Scale" "Size"] (map #(get-in % [:by-id "timeline-device-name-0"]) steps)) "the card's name")
-      (is (= [#{"PARAMETERS: Scale"} #{"PARAMETERS: Size"}] (headers steps ["PARAMETERS: Scale" "PARAMETERS: Size"]))
-          "and its parameter editor")))
+      (is (= ["Scale" "Size"] (map #(get-in % [:by-id "timeline-device-name-0"]) steps)) "the card's name")))
 
   (testing "the projector inspector: its calibration chain's row, the + Add Effect menu and the selected effect's editor"
     (let [c (random-uuid)

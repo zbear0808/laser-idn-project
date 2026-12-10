@@ -308,8 +308,9 @@
   - :modulator-event-base - Base event template for modulator operations
                             (must have :domain, :entity-key and the
                             effect's :effect-instance-id: field-event)
-  - :size - :full or :compact (sizing/dims): compact stacks the toggle
-    over the type selector, for the column beside a compact editor's canvas"
+  - :size - :compact (no :size) or :full (sizing/dims): compact stacks
+    the toggle over the type selector, for the column beside a compact
+    editor's canvas"
   [{:keys [param-key param-spec current-value modulator-event-base size]}]
   (let [dims (sizing/dims size)
         is-modulated? (reg/active-modulator? current-value)

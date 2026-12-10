@@ -18,9 +18,9 @@
    Single-parameter visual editors (rotation, hue, hue-shift) support optional
    modulator toggle to enable animation without switching to numeric mode.
 
-   Each editor takes :size, :full or :compact (sizing/dims): compact draws a
-   smaller canvas, drops the hint line, and puts a 2D canvas's readouts and
-   buttons beside it."
+   Each editor takes :size, :compact (no :size) or :full (sizing/dims):
+   compact draws a smaller canvas, drops the hint line, and puts a 2D
+   canvas's readouts and buttons beside it."
   (:require [cljfx.api :as fx]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.effects.shape :as shape]
@@ -75,7 +75,7 @@
    - :event-template - Base event map for on-point-drag (will add :param-map)
    - :param-specs - Parameter specifications: the canvas spans :x's and :y's ranges
    - :fx-key - Unique key for spatial canvas
-   - :size - :full or :compact (sizing/dims)"
+   - :size - :compact (no :size) or :full (sizing/dims)"
   [{:keys [current-params param-specs event-template fx-key size]}]
   {:pre [(some? event-template)]}
   (let [dims (sizing/dims size)
@@ -127,7 +127,7 @@
      :tl-x's and :tl-y's ranges, else -1 to 1
    - :fx-key - Unique key for spatial canvas
    - :hint-text - (optional) Hint text shown above canvas
-   - :size - :full or :compact (sizing/dims)"
+   - :size - :compact (no :size) or :full (sizing/dims)"
   [{:keys [current-params param-specs event-template reset-event fx-key hint-text size]}]
   {:pre [(some? event-template)]}
   (let [dims (sizing/dims size)
@@ -215,7 +215,7 @@
   - :reset-event - Event to dispatch on right-click reset
   - :fx-key - Unique key for canvas
   - :param-spec - Parameter spec for :angle (used by modulator)
-  - :size - :full or :compact (sizing/dims)
+  - :size - :compact (no :size) or :full (sizing/dims)
   
   Modulator support (optional):
   - :enable-modulator? - Show modulator toggle button
@@ -276,7 +276,7 @@
   - :event-template - Base event map for on-scale-change
   - :reset-event - Event to dispatch on right-click reset
   - :fx-key - Unique key for canvas
-  - :size - :full or :compact (sizing/dims)"
+  - :size - :compact (no :size) or :full (sizing/dims)"
   [{:keys [current-params param-specs event-template reset-event fx-key size]}]
   {:pre [(some? event-template) (some? reset-event)]}
   (let [dims (sizing/dims size)
@@ -350,6 +350,7 @@
     {:fx/type :v-box
      :spacing (:spacing dims)
      :padding (:padding dims)
+     :style-class [(:box-class dims)]
      :children (filterv some?
                         [{:fx/type curve-canvas/curve-canvas
                           :fx/key canvas-key
@@ -371,7 +372,7 @@
       :effect-path and the effect's :effect-instance-id
     - :dialog-data - Dialog state containing UI modes and active channel:
       the effect's, under its id (events.handlers.chain.params/ui-mode-key)
-    - :size - :full or :compact (sizing/dims)"
+    - :size - :compact (no :size) or :full (sizing/dims)"
   [{:keys [current-params event-template dialog-data size]}]
   (let [{:keys [effect-path effect-instance-id]} event-template
 
@@ -464,7 +465,7 @@
    - :event-template - Base event for on-drag (will add :param-key :value)
    - :fx-key - Unique key for canvas (should NOT include current value)
    - :param-spec - Parameter spec for :hue (used by modulator)
-   - :size - :full or :compact (sizing/dims)
+   - :size - :compact (no :size) or :full (sizing/dims)
    
    Modulator support (optional):
    - :enable-modulator? - Show modulator toggle button
@@ -527,7 +528,7 @@
    - :gradient-key - Which cached gradient to use (:hsv or :oklab)
    - :fx-key - Unique key for canvas (should NOT include current value)
    - :param-spec - Parameter spec for :degrees (used by modulator)
-   - :size - :full or :compact (sizing/dims)
+   - :size - :compact (no :size) or :full (sizing/dims)
    
    Modulator support (optional):
    - :enable-modulator? - Show modulator toggle button
@@ -594,7 +595,7 @@
   - :current-params - Current parameter values {:red :green :blue ...}
   - :event-template - Base event for the color change (gets :color)
   - :fx-key - Unique key for color picker
-  - :size - :full or :compact (sizing/dims): compact puts the picker
+  - :size - :compact (no :size) or :full (sizing/dims): compact puts the picker
     beside the swatch"
   [{:keys [current-params event-template fx-key size]}]
   (let [dims (sizing/dims size)

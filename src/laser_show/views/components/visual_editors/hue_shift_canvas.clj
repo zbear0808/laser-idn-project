@@ -89,7 +89,7 @@
    Props:
    - :degrees - Current shift in degrees (supports infinite looping)
    - :gradient-key - :hsv or :oklab, determines which cached gradient to use
-   - :size - :full or :compact, its width and height (sizing/dims)
+   - :size - :compact (no :size) or :full, its width and height (sizing/dims)
    - :on-degrees-change - Event map to dispatch when degrees changes (nil = disabled/read-only)"
   [{:keys [degrees gradient-key size on-degrees-change]}]
   (let [[width height] (:hue-shift-strip (sizing/dims size))]
