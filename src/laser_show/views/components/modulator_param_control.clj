@@ -318,7 +318,7 @@
                             :param-spec param-spec)
         set-type-event (assoc (field-event modulator-event-base :modulator/set-type param-key)
                               :param-spec param-spec)]
-    {:fx/type (if (:side-by-side? dims) :v-box :h-box)
+    {:fx/type (if (:readouts-beside? dims) :v-box :h-box)
      :spacing (:spacing dims)
      :alignment :center-left
      :style-class ["visual-editor-modulator-header"]

@@ -7,9 +7,11 @@
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.shape]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
+            [laser-show.views.components.visual-editors.curve-canvas :as curve-canvas]
             [laser-show.views.components.visual-editors.custom-param-renderers :as renderers]
             [laser-show.views.components.visual-editors.hue-canvas :as hue-canvas]
             [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
+            [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
             [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas]
             [laser-show.views.components.visual-editors.sizing :as sizing]
@@ -40,6 +42,9 @@
 (defn- texts [description]
   (set (keep #(when (= :label (:fx/type %)) (:text %)) (descs description))))
 
+(defn- tooltips [description]
+  (set (keep #(when (= :tooltip (:fx/type %)) (:text %)) (descs description))))
+
 (defn- square-editors
   [size]
   (let [specs #(:parameters (effects/get-effect %))]
@@ -48,6 +53,7 @@
                   spatial-canvas/spatial-canvas
                   "Drag the point to adjust translation"]
      "Corner Pin" [(renderers/corner-pin-visual-editor {:current-params {} :event-template {:event/type :x}
+                                                        :hint-text "Drag corners to adjust perspective mapping"
                                                         :reset-event {:event/type :r} :fx-key :k :size size})
                    spatial-canvas/spatial-canvas
                    "Drag corners to adjust perspective mapping"]
@@ -60,7 +66,11 @@
                                               :event-template {:event/type :x} :reset-event {:event/type :r}
                                               :fx-key :k :size size})
               scale-canvas/scale-canvas
-              "Drag handles to scale • Right-click to reset"]}))
+              "Drag handles to scale • Right-click to reset"]
+     "RGB Curves" [(#'renderers/curve-editor-for-channel {:event-template {:event/type :x} :channel :r
+                                                          :current-points [[0.0 0.0] [1.0 1.0]] :size size})
+                   curve-canvas/curve-canvas
+                   "Click to add point • Drag to move • Right-click to delete"]}))
 
 (deftest square-editors-draw-at-their-size-test
   (doseq [[size side hint?] [[nil 124.0 false] [:full 280.0 true] [:compact 124.0 false]]
@@ -69,7 +79,48 @@
       (let [[canvas & more] (of-type description canvas-type)]
         (is (nil? more))
         (is (= [side side] [(:width canvas) (:height canvas)]))
-        (is (= hint? (contains? (texts description) hint)))))))
+        (is (= hint? (contains? (texts description) hint)) "the hint line, at full")
+        (is (= (not hint?) (contains? (tooltips description) hint)) "else the hint as a tooltip")))))
+
+(deftest a-hosts-hint-text-shows-at-each-size-test
+  (doseq [[size shown] [[:full texts] [:compact tooltips]]]
+    (let [d (renderers/corner-pin-visual-editor {:current-params {} :event-template {:event/type :x}
+                                                 :fx-key :k :size size
+                                                 :hint-text "Drag corners to adjust output geometry"})]
+      (is (contains? (shown d) "Drag corners to adjust output geometry") (str size)))))
+
+(defn- canvas-of [size editor]
+  (let [[description canvas-type] (get (square-editors size) editor)]
+    (first (of-type description canvas-type))))
+
+(deftest margins-scale-with-the-canvas-test
+  (let [per-side (fn [size editor k] (let [c (canvas-of size editor)] (/ (double (k c)) (:width c))))]
+    (is (== (per-side :full "Scale" :margin) (per-side :compact "Scale" :margin))
+        "Scale's reach is the same fraction of its side, so a drag maps the same")
+    (is (== (per-side :full "RGB Curves" :padding) (per-side :compact "RGB Curves" :padding)))
+    (is (<= 8.0 (:pick-radius (canvas-of :compact "Scale"))) "a compact handle is still as easy to pick as it is drawn")))
+
+(deftest compact-canvases-leave-out-their-margin-labels-test
+  (doseq [editor ["Rotation" "RGB Curves"]]
+    (is (true? (:labels? (canvas-of :full editor))) editor)
+    (is (false? (:labels? (canvas-of :compact editor))) editor)))
+
+(deftest the-keyframe-timeline-holds-its-markers-test
+  (doseq [size [:full :compact]]
+    (is (<= keyframe-timeline/drawn-height (second (:keyframe-timeline (sizing/dims size)))) (str size))))
+
+(deftest a-modulated-hue-says-so-at-each-size-test
+  (let [sine {:type :sine :min 0.0 :max 360.0 :enabled? true}]
+    (doseq [size [:full :compact]]
+      (is (contains? (texts (renderers/hue-visual-editor {:current-params {:hue sine} :param-spec {:default 0.0}
+                                                          :event-template {:event/type :x} :fx-key :k :size size}))
+                     "Hue: (modulated)")
+          (str size))
+      (is (contains? (texts (renderers/hue-shift-strip-visual-editor {:current-params {:degrees sine} :param-spec {:default 0.0}
+                                                                      :event-template {:event/type :x} :fx-key :k
+                                                                      :gradient-key :hsv :size size}))
+                     "Shift: (modulated)")
+          (str size)))))
 
 (deftest hue-strips-take-their-size-test
   (doseq [size [:full nil :compact]]

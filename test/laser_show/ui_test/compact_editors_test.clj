@@ -18,7 +18,7 @@
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent]
-           [javafx.scene.control Labeled ScrollPane]
+           [javafx.scene.control Control Labeled ScrollPane]
            [javafx.scene.input MouseEvent]
            [javafx.scene.layout VBox]
            [javafx.stage Stage Window]))
@@ -90,6 +90,12 @@
         :editor-shown? (boolean (and editor (within? editor viewport)))
         :canvases-shown? (every? #(within? % viewport) canvases)}))))
 
+(defn- settled
+  [report ok?]
+  (try (ui/wait-for! #(ok? (report)))
+       (catch clojure.lang.ExceptionInfo _ nil))
+  (report))
+
 (defn- shot! [n] (when (visual?) (ui/screenshot! ".tl-device" (str out-dir n ".png"))))
 
 (deftest every-visual-editor-fits-its-timeline-card-test
@@ -101,9 +107,8 @@
                            :item-id id :item e :target-track-id track-id})
         (ui/wait-for! #(= name (ui/node-text "#timeline-device-name-0")))
         (ui/wait-for! #(some? (some-> (card) (.lookup ".scroll-pane-base"))))
-        (ui/sync-fx!)
-        (shot! (clojure.core/name id))
-        (let [r (fit-report)]
+        (let [r (settled fit-report (every-pred :editor-shown? :canvases-shown?))]
+          (shot! (clojure.core/name id))
           (is (:editor-shown? r) (str name ": its compact editor isn't all in view in its card " r))
           (is (:canvases-shown? r) (str name ": a canvas isn't all in view in its card " r)))))))
 
@@ -127,12 +132,25 @@
 
 (defn- near? [a b] (< (Math/abs (- (double a) (double b))) 1.0e-6))
 
+(def ^:private full-scale-reach
+  (- 0.5 (/ 30.0 280.0)))
+
+(def ^:private full-scale-r-handle
+  (+ 0.5 (* 0.4 full-scale-reach)))
+
+(defn- full-scale-at-three-quarters?
+  [params]
+  (and (near? (/ 0.25 (* 0.4 full-scale-reach)) (:x-scale params))
+       (near? 1.0 (:y-scale params))))
+
 (deftest compact-editors-keep-their-main-gesture-test
   (let [[show-id track-id] (open-show-with-track!)
         cases [[:set-hue [0.5 0.2] [0.75 0.2] #(near? 270.0 (:hue %))]
                [:hue-shift [0.5 0.5] [0.25 0.5] #(near? 90.0 (:degrees %))]
                [:rotation [0.5 0.5] [0.5 0.25] #(near? 90.0 (:angle %))]
-               [:translate [0.5 0.5] [0.75 0.5] #(and (near? 1.0 (:x %)) (near? 0.0 (:y %)))]]]
+               [:translate [0.5 0.5] [0.75 0.5] #(and (near? 1.0 (:x %)) (near? 0.0 (:y %)))]
+               [:scale [full-scale-r-handle 0.5] [0.75 0.5] full-scale-at-three-quarters?]
+               [:smart-size [full-scale-r-handle 0.5] [0.75 0.5] full-scale-at-three-quarters?]]]
     (doseq [[id from to ok?] cases
             :let [e (effects/get-effect id)]]
       (testing (:name e)
@@ -153,7 +171,7 @@
 
 (defn- host-editor
   ^Node [^Parent root]
-  (let [boxes #{"visual-editor-padded" "visual-editor-compact" "card" "visual-editor"}
+  (let [boxes #{"visual-editor" "card"}
         start (or (some #(when (not= "safety-canvas" (.getId ^Node %)) %) (.lookupAll root "Canvas"))
                   (.lookup root "#set-color-swatch")
                   (.lookup root "#zone-pattern-visual")
@@ -187,16 +205,16 @@
     (ui/wait-for! #(some? (some-> (card) (.lookup "#keyframe-enabled"))))
     (ui/click! (ui/robot) "#keyframe-enabled")
     (ui/wait-for! #(some? (some-> (card) (.lookup "#keyframe-period"))))
-    (ui/sync-fx!)
-    (shot! "rotation-keyframes")
-    (let [r (fit-report)
-          {vx0 :x0 vx1 :x1} (:viewport r)]
-      (is (every? (fn [{:keys [x0 x1]}] (and (>= (+ x0 0.5) vx0) (<= (- x1 0.5) vx1))) (:canvases r))
-          (str "a canvas is wider than its card " r))
-      (is (ui/on-fx-thread #(let [^ScrollPane sp (.lookup (card) ".scroll-pane-base")]
-                              (<= (.getWidth (.getLayoutBounds (.getContent sp)))
-                                  (+ 0.5 (.getWidth (.getViewportBounds sp))))))
-          "the card scrolls sideways"))))
+    (let [within-width? (fn [{:keys [viewport canvases]}]
+                          (every? (fn [{:keys [x0 x1]}] (and (>= (+ x0 0.5) (:x0 viewport)) (<= (- x1 0.5) (:x1 viewport))))
+                                  canvases))
+          no-sideways? #(ui/on-fx-thread (fn [] (let [^ScrollPane sp (.lookup (card) ".scroll-pane-base")]
+                                                   (<= (.getWidth (.getLayoutBounds (.getContent sp)))
+                                                       (+ 0.5 (.getWidth (.getViewportBounds sp)))))))
+          r (settled fit-report #(and (within-width? %) (no-sideways?)))]
+      (shot! "rotation-keyframes")
+      (is (within-width? r) (str "a canvas is wider than its card " r))
+      (is (no-sideways?) "the card scrolls sideways"))))
 
 (defn- enclosing-scroll-pane
   ^ScrollPane [^Node n]
@@ -204,6 +222,15 @@
     (cond (nil? p) nil
           (instance? ScrollPane p) p
           :else (recur (.getParent p)))))
+
+(defn- canvas-tooltip-owner
+  ^Control [^Parent root]
+  (if-let [picker (.lookup root "#set-color-picker")]
+    picker
+    (loop [^Node n (some #(when (not= "safety-canvas" (.getId ^Node %)) %) (.lookupAll root "Canvas"))]
+      (cond (nil? n) nil
+            (and (instance? Control n) (.getTooltip ^Control n)) n
+            :else (recur (.getParent n))))))
 
 (defn- host-report
   [^Parent root]
@@ -220,6 +247,7 @@
         :title? (boolean (some #(and % (.startsWith ^String % "PARAMETERS:")) texts))
         :keyframe-header? (contains? texts "KEYFRAME ANIMATION")
         :rows-spacing (when (instance? VBox editor) (.getSpacing ^VBox editor))
+        :tooltip (some-> (canvas-tooltip-owner root) .getTooltip .getText)
         :in-view? (boolean (and b viewport (within? b viewport)))}))))
 
 (defn- effect-instance
@@ -295,16 +323,21 @@
   (doseq [{:keys [host size effects open]} hosts
           {:keys [id name] :as e} (effects)]
     (testing (str name " in " host)
-      (let [root (open e)]
-        (ui/sync-fx!)
+      (let [root (open e)
+            r (settled #(host-report root)
+                       (fn [r] (and (:in-view? r)
+                                    (= (= :full size) (:title? r) (:keyframe-header? r)))))]
         (when (visual?)
           (ui/screenshot! nil (str out-dir "hosts/" host "/" (clojure.core/name id) ".png")))
-        (let [r (host-report root)]
-          (is (:in-view? r) (str name " scrolls in " host ": " r))
-          (if (host-editor-sized? e)
-            (is (= (= :compact size) (:compact? r)) (str name " in " host " is " (if (:compact? r) "compact" "full")))
-            (is (= (if (= :compact size) 4.0 8.0) (:rows-spacing r)) (str name " in " host ": its rows' spacing")))
-          (when-not (= "projectors-tab" host)
-            (is (= (= :full size) (:title? r) (:keyframe-header? r))
-                (str name " in " host ": the PARAMETERS title and KEYFRAME ANIMATION header only at full size " r))))
+        (is (:in-view? r) (str name " scrolls in " host ": " r))
+        (if (host-editor-sized? e)
+          (is (= (= :compact size) (:compact? r)) (str name " in " host " is " (if (:compact? r) "compact" "full")))
+          (is (= (if (= :compact size) 4.0 8.0) (:rows-spacing r)) (str name " in " host ": its rows' spacing")))
+        (when (and (host-editor-sized? e) (= :compact size))
+          (is (seq (:tooltip r)) (str name " in " host ": its hint, as a tooltip")))
+        (when (and (= "projectors-tab" host) (= :corner-pin id))
+          (is (= "Drag corners to adjust output geometry" (:tooltip r)) "the tab's own hint"))
+        (when-not (= "projectors-tab" host)
+          (is (= (= :full size) (:title? r) (:keyframe-header? r))
+              (str name " in " host ": the PARAMETERS title and KEYFRAME ANIMATION header only at full size " r)))
         (close-dialogs!)))))
