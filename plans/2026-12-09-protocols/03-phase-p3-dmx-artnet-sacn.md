@@ -1,29 +1,29 @@
 # Phase P3: DMX512 over Art-Net 4 and sACN (ANSI E1.31)
 
-**Status:** Proposed (2026-12-09)   **Last verified against:** e8e8c886
-**Depends on:** 2026-12-04-tech-debt/03-input-mapper/P2, 2026-12-04-tech-debt/08-device-sessions/A, 2026-12-09-protocols/02-phase-p2-smpte-timecode (step P3a-9 only)   **Supersedes:** none   **Related findings:** 2026-12-07-consolidation-review/10-dead-output (`SERVICE_TYPE_DMX512`), 2026-12-03-improvement-review 05 #14 (unbound presses)
+**Status:** Proposed (2026-12-09; audited 2026-12-09; reconciled 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** e8e8c886
+**Depends on:** 2026-12-04-tech-debt/03-input-mapper/P2, 2026-12-04-tech-debt/08-device-sessions/A, 2026-12-03-dark-means-dark, 2026-12-09-protocols/02-phase-p2-smpte-timecode (step P3a-9 only)   **Supersedes:** none   **Related findings:** 2026-12-07-consolidation-review/10-dead-output (`SERVICE_TYPE_DMX512`), 2026-12-03-improvement-review 05 #14 (unbound presses)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/`, `plans/` or `.clj-kondo/`.
 
 ## Start here
 
-- **Three sub-phases, one branch each** (`protocols/p3a-dmx-in`, `protocols/p3b-personality`, `protocols/p3c-dmx-out`):
+- **Three sub-phases.** P3a is three lanes (`protocols/p3a-codecs`, `protocols/p3a-node`, `protocols/p3a-ui`, §10); P3b and P3c are one each (`protocols/p3b-personality`, `protocols/p3c-dmx-out`):
   - **P3a, Console → App (receive):** the app listens to Art-Net 4 and sACN universes. Each DMX channel is a control, like a MIDI CC: learnable for the two faders (`[:config :input :macro-map]`), as a press for any trigger (`[:config :input :trigger-map]`), and as a NEW `:dmx` modulator on any effect parameter. Faders never pass through the event agent.
   - **P3b, a DMX personality:** a fixed, versioned channel layout (`basic-v1`, `extended-v1`) that a lighting desk patches as one fixture. One click makes the effect cell and bindings it drives.
-  - **P3c, App → DMX fixtures (send):** the app sends universes as an Art-Net 4 controller and an sACN source. **Ask-first** (AGENTS § Safety Stage): see Q-PR-3-d. Blocked until the owner answers it.
+  - **P3c, App → DMX fixtures (send):** the app sends universes as an Art-Net 4 controller and an sACN source. **Ask-first** (AGENTS § Safety Stage): see the overview's `Q-PR-0-b` (P3's `Q-PR-3-d` and P4's `Q-PR-4-b` merged into it). Blocked until the owner answers it.
 - **Tier 2:**
   - saved files: `[:config]`, `[:rig]`, and new trigger-map and macro-map keys;
   - wire formats: Art-Net 4, E1.31;
   - an outside contract: the personality a console's show file is built on;
   - the BLACKOUT and safety rules.
-- **Nothing is built.** Next is the owner's answers below, then P3a-0 (the pin).
+- **Nothing is built.** Next is the owner's answers to the overview's decision list (`00-overview.md` § Decisions), then P3a-0 (the pin).
 - **Read first:** §1, §7, then the steps in §8.
 
 ## Tier-2 question and decisions for the owner
 
 > **"Must files, add-ons or bridges made before this change still work?"** ★ Shows and settings: no break is needed. Everything here is additive: new `[:config]` keys come in through `:merge-defaults?` (`state/persistent.clj:75`), and `[:rig]` the same way (`:84`). So no migration, and old shows open unchanged. Add-ons and bridges: untouched (Q-PR-1 ★, `output.api` stays at `api-version` 1).
 
-Shared decisions that gate this phase: **Q-PR-1** (DMX outside `output.api`), **Q-PR-3** (receive first, then send) and **Q-PR-7** (safety precedence) in `00-overview.md`. This phase's own:
+Shared decisions that gate this phase, written out only in `00-overview.md`: **Q-PR-0-a** (device choices with the show; the sACN CID derived, not saved), **Q-PR-0-b** (what P3c may send, and each fixture's confirmed dark state), **Q-PR-1** (DMX outside `output.api`, no USB-DMX add-on kind), **Q-PR-3** (P3a, P3b, then P3c), **Q-PR-7** (BLACKOUT: DMX turns it on, never off; DMX cue selects follow every source's rule) and **Q-PR-3-g** (data loss: presses released, values to 0). This phase's own:
 
 - **Q-PR-3-a · Where the code lives.** A new `dmx/` folder is in none of kondo's groups today (`.clj-kondo/config.edn:139-151`).
   - **A ★** `dmx/` is pure: the codecs, merge, edges, personality and fixture frames, with no sockets and no `state.core`. It joins the `core-code`, `pure-code` and `handler-free` groups, AGENTS' directory table and its type-hint list. The sockets live in one owner, `laser-show.input.dmx-node` (NEW), added to `device-io`. It sits beside `input.djlink`, which also both listens and sends (`input/djlink.clj`). *Cost:* one kondo edit, two AGENTS lines.
@@ -33,37 +33,21 @@ Shared decisions that gate this phase: **Q-PR-1** (DMX outside `output.api`), **
   - **A ★** Every channel of a universe the app listens to. A press is a hysteresis edge (on at ≥ 128, off at ≤ 64), sent only on the edge. Unbound presses stop at the mapper once tech-debt/03 P2's `press-matters?` lands (a dependency). *Cost:* a desk crossfade across many channels sends one burst of releases, which reach the handler and do nothing.
   - **B** Only a range the operator sets in DMX Settings (universe, first channel, count). *Cost:* one more setting to explain, and a press can't be learned outside the range.
   - *Blocks:* P3a-5.
-- **Q-PR-3-c · A DMX cue select during BLACKOUT.** Today a cue trigger from any source during vibe BLACKOUT lights the lasers again: `:grid/trigger-cell` (`events/handlers/grid.clj:52-69`) never reads `[:vibe-runtime :blackout?]`, and `activate-cue` sets `:playing? true` (`animation/cue_timing.clj:337`).
-  - **A ★** DMX follows the same rule as MIDI, keys and clicks, and this phase tests that it does. Whether BLACKOUT should hold off every cue trigger is one cross-source change: the owner decides it in the overview, not here.
-  - **B** DMX-originated cue selects and presses are dropped while BLACKOUT is on. *Cost:* the one source that behaves differently. The desk operator sees nothing happen and doesn't know why.
-  - *Blocks:* P3b-3.
-- **Q-PR-3-d · What P3c may send (safety).** A DMX laser head draws its own patterns, which never pass `guard-safety` (`backend/multi_engine.clj:119-128`) or `sanitize-frame` (`backend/streaming_engine.clj:371`). Sending it DMX lets light go where no safety zone of ours looks.
-  - **A ★** P3c drives non-laser fixtures (dimmers, LEDs, hazers, shutters on our own IDN projectors). It has one channel class, `:dark-when-off`, which is 0 whenever this app isn't streaming, BLACKOUT is on, the show clock has stalled, or the app is stopping. A fixture marked as a laser head is refused, until a separate safety design is approved. *Cost:* DMX-only laser projectors stay unsupported. The commit carries `Safety-reviewed:`.
-  - **B** Laser heads too, each with an operator acknowledgement. *Cost:* light outside the safety zone, by design. Needs the owner's explicit yes, and a hardware check per head.
-  - **C** Drop P3c from this roadmap. *Cost:* P4's import has nothing to drive.
-  - *Blocks:* all of P3c, and P4's fixture output.
+- **Q-PR-3-c:** merged into the overview's `Q-PR-7`.
+- **Q-PR-3-d:** merged into the overview's `Q-PR-0-b`.
 - **Q-PR-3-e · Art-Net OEM code.** Artistic Licence "require that any manufacturer who implements this protocol apply for an OemCode" (Art-Net 4 rev 1.4dp, p. iii). The code is free, and it appears in every ArtPollReply.
   - **A ★** The owner applies at art-net.org.uk before P3a ships. Until then a placeholder is marked in one def. The About text carries the required credit: "Art-Net™ Designed by and Copyright Artistic Licence".
   - **B** Ship without one. *Cost:* against the spec's requirement, and consoles show an unknown product.
   - *Blocks:* P3a-6's release, not its code.
-- **Q-PR-3-f · The sACN CID (E1.31 §5.6: "maintain the same CID for its entire lifetime").**
-  - **A ★** Derived: `java.util.UUID/nameUUIDFromBytes` of the bound interface's MAC and `"laser-show"`. That's stable per machine, with no saved field and no undo question. *Cost:* a new network card gives a new CID.
-  - **B** Generated once and saved in the rig file. *Cost:* a new rig field, which undo could restore across its creation.
-  - *Blocks:* P3c-3 (only a source needs a CID).
-- **Q-PR-3-g · When a desk's data stops.** That's sACN data loss, 2.5 s or Stream_Terminated (E1.31 §6.7.1), or no Art-Net for 2.5 s.
-  - **A ★** The faders hold their last value (what DMX gear does), every held press is released (`:trigger/retire`), and Settings shows "No data from <source> since hh:mm:ss".
-  - **B** Every value of that universe goes to 0. *Cost:* the show dims when a cable is pulled, which surprises a desk operator.
-  - *Blocks:* P3a-4.
+- **Q-PR-3-f:** merged into the overview's `Q-PR-0-a` (★ the CID derived from the interface's MAC, never saved).
+- **Q-PR-3-g:** moved to the overview (safety group), where its ★ is now **dark**: presses released and the universe's store values set to 0.0, against hold-last, because AGENTS.md's safety invariant is "a failure goes dark".
 - **Q-PR-3-h · What one personality controls.** Effect cells are global today (`services/frame_service.clj:60-78`).
   - **A ★** v1 is one personality for the whole show, like the Master fader (`vibes/faders.clj:67-73`). One per zone group waits for zone-targeted effect cells.
   - **B** One per zone group in v1. *Cost:* builds zone-targeted effect cells first, which is a plan of its own.
   - *Blocks:* P3b.
-- **Q-PR-3-i · USB-DMX interfaces (Enttec and the like).**
-  - **A ★** Not in P3: an Art-Net or sACN node does the job. An add-on kind for them would be a new outside API (`output/api.clj` is frames of points).
-  - **B** A DMX add-on kind. *Cost:* `api-version` 2 and a contract doc, against Q-PR-1 ★.
-  - *Blocks:* nothing.
+- **Q-PR-3-i:** merged into the overview's `Q-PR-1` (★ no DMX add-on kind: an Art-Net or sACN node does the job).
 
-Reply all ★, or name the ids you'd change.
+The owner answers these in the overview's one list (`00-overview.md` § Decisions); this file keeps their context and costs.
 
 ## 1. Current behaviour (file:line)
 
@@ -118,7 +102,7 @@ There is no transport for DMX universes and no source for their channels. The in
 Why NEW: there's no DMX code at all. Each new namespace owns one wire format or one pure step, and the socket owner is the only one with I/O (Q-PR-3-a ★).
 
 - `laser-show.dmx.artnet` (NEW, pure):
-  - Fns: `decode [^bytes b len]` → `{:op :dmx :port-address :seq :physical :data}`, `{:op :poll …}`, `{:op :timecode …}`, `{:op :sync}`, `{:op :trigger …}`, or `{:op :ignored :opcode n}` (OpNzs and the rest); `encode-dmx`, `encode-poll`, `encode-poll-reply`.
+  - Fns: `decode [^bytes b len]` → `{:op :dmx :port-address :seq :physical :data}`, `{:op :poll …}`, `{:op :timecode :stream-id :frames :seconds :minutes :hours :type}` (the raw fields; P2's hub range-checks them), `{:op :sync}`, `{:op :trigger …}`, or `{:op :ignored :opcode n}` (OpNzs and the rest); `encode-dmx`, `encode-poll`, `encode-poll-reply`.
   - It is the only reader of Art-Net bytes, and each opcode constant cites the spec table.
 - `laser-show.dmx.sacn` (NEW, pure):
   - Fns: `decode`, `encode-data`, `encode-discovery`, `multicast-group [universe]`, `in-sequence? [last next]`.
@@ -132,14 +116,16 @@ Why NEW: there's no DMX code at all. Each new namespace owns one wire format or 
   - Data: the layouts `basic-v1` and `extended-v1`.
   - Fns: `template-cell [layout addr]`, `bindings [layout addr]`, `cue-select [layout bytes prev]` → `{:page :slot}` or nil.
 - `laser-show.dmx.fixtures` (NEW, pure, P3c):
-  - Fns: `universe-bytes [fixtures inputs dark?]` → `{universe ^bytes}`. A `:dark-when-off` channel is 0 when `dark?`.
+  - Fns: `universe-bytes [fixtures inputs dark?]` → `{universe ^bytes}`. When `dark?`, or while a fixture's `:dark-confirmed?` is false, each fixture sends its `:dark` map (`{offset value}`, Q-PR-0-b ★), not 0: on many fixtures 0 on the shutter is open. A fixture with `:laser? true` sends only its `:blanking` channels (Q-PR-0-b ★).
 - `laser-show.input.dmx-node` (NEW, device-io):
   - Built on `input.owner`. One `DatagramChannel` on 6454 (Art-Net) and one on 5568 (sACN), with the multicast joins for listened sACN universes.
-  - A receive loop: decode, merge, edges, then `router/dispatch!`.
+  - A receive loop: decode, merge, edges, then `router/dispatch!` for the changed channels only. `{:op :timecode …}` goes to `laser-show.input.timecode-hub/on-artnet-tc! [fields now-ns]` (P2, `fields` the decoded map without `:op`), no event (P3a-9).
+  - On data loss (Q-PR-3-g ★): `:trigger/retire` for the source, and every store key of that universe set to 0.0 in one call of `store/set-continuous-values!`.
   - Replies to ArtPoll, unicast to the poller.
   - Status events a few times a second, only on change.
   - P3c adds the send loop.
   - `submit!` and `open!`/`release!` have the same shape as `input.djlink`. All interop type-hinted.
+- `laser-show.input.store` (existing, `input/store.clj:15-20`): NEW `set-continuous-values! [kvs]`, one `swap!` for many keys (data loss; and the per-packet path if P3a-4's measurement asks for it, overview §7.4).
 - `laser-show.animation.modulator-evaluators` and `.modulators` (existing, `:149-166`, `:292`; `:285-305`):
   - NEW `:dmx` evaluator and registration, `:category :external`.
   - Params: `:protocol :universe :channel :fine-channel :min :max`. The value is `(coarse*256+fine)/65535` when there's a fine channel, else `coarse/255`.
@@ -155,6 +141,8 @@ Why NEW: there's no DMX code at all. Each new namespace owns one wire format or 
   - `rig` (`:475-486`) gets `:dmx-fixtures` (P3c).
   - `trigger-runtime`'s doc (`:85`) names the new sources.
 - `laser-show.state.history` (existing, `:63-65`): `:dmx` joins `prefs-config-keys`.
+- `laser-show.state.persistent` (existing, `machine-config-keys`, `:445-446`): `:dmx` joins it, so the default show ships none of this machine's interface or universes (Q-PR-0-a ★).
+- `laser-show.events.handlers.triggers` (existing, `vibe-event`, `events/handlers/triggers.clj:55-66`) passes the input event's `:source` on the `:vibe/press` and `:vibe/release` it makes (today it passes only `:role` and `:input-time`), and `laser-show.vibes.engine` (existing, `release`, `vibes/engine.clj:452`; the `:blackout` branch dark-means-dark adds) never counts a hold from `:sacn` or `:artnet` as the restore (Q-PR-7 ★). Both pure.
 - `laser-show.input.status` (existing): NEW `dmx-path`.
 - `laser-show.views.components.trigger-bank` (existing, `:35-44`, `:120-130`): labels `"sACN 1/37"` and `"Art-Net 0:0:1/37"`.
 - `laser-show.views.components.dmx-settings` (NEW) and `views/tabs/settings.clj` (existing, `:54-66`, after OSC):
@@ -168,10 +156,10 @@ Why NEW: there's no DMX code at all. Each new namespace owns one wire format or 
 
 | Key / path | Lives in | Written by | Undo/dirty? |
 |---|---|---|---|
-| `[:config :dmx]` `{:enabled? false :interface nil :listen []}`; `:listen` `[{:protocol :sacn :universe 1} {:protocol :artnet :port-address 1}]` | Show prefs (`persistent.clj:75`); `:dmx` in `prefs-config-keys` | `events/handlers/dmx.clj` (`:dmx/set-enabled`, `:dmx/set-listen`) | Saved, dirty, not undoable (like `[:config :osc]`) |
+| `[:config :dmx]` `{:enabled? false :interface nil :listen []}`; `:listen` `[{:protocol :sacn :universe 1} {:protocol :artnet :port-address 1}]` | Show prefs (`persistent.clj:75`); `:dmx` in `prefs-config-keys` and `machine-config-keys` (Q-PR-0-a ★) | `events/handlers/dmx.clj` (`:dmx/set-enabled`, `:dmx/set-listen`) | Saved, dirty, not undoable (like `[:config :osc]`) |
 | `[:config :dmx-personality]` `nil` or `{:layout :basic-v1 :protocol :sacn :universe 1 :address 1 :cell [col row]}` | Show content | `:dmx/add-personality`, `:dmx/remove-personality` | Saved, undoable |
 | `[:config :input :trigger-map {:source :sacn :id [1 37]}]`, `[:config :input :macro-map [:sacn 1 37]]` | Existing show content (`domains.clj:291`) | Existing learn handlers (`events/handlers/input.clj:402-449`) | Saved, undoable (unchanged) |
-| `[:rig :dmx-fixtures]` `{fixture-id {:name :protocol :universe :address :channels [{:offset 0 :class :dark-when-off :value 255}]}}` (P3c) | Rig (`rig_file.clj:24-28` via `[:rig]`) | P3c's fixture handlers | Saved in rig file, undoable |
+| `[:rig :dmx-fixtures]` `{fixture-id {:name :protocol :universe :address :laser? false :channels [{:offset 0 :class :blanking :value 255} {:offset 1 :class :level :value 200}] :dark {0 0} :dark-confirmed? true}}` (P3c; P4 adds `:profile-id` and `:mode`) | Rig: already saved in `rig.edn` and the show zip's copy, undone and rig-owned through `[:rig]` (`rig_file.clj:24-28`, `persistent.clj:84`, `history.clj:181-188`); only the `rig` defstate (`domains.clj:475-486`) gains `:dmx-fixtures {}` | P3c's fixture handlers in `events/handlers/dmx.clj` | Saved (rig autosave), undoable, never marks the show unsaved |
 | `[:backend :dmx]` `{:state :offline :session nil :error nil :requests {} :sources {} :universes {}}` | Session (`domains.clj:521`) | `:dmx/started`, `:dmx/stopped`, `:dmx/status` (from the node, a few times a second, on change) | Never saved or undone |
 | Input store `[:sacn u ch]`, `[:artnet pa ch]` (0..1) | Runtime atom (`input/store.clj:12`) | The mapper, on the node's thread | Never |
 | Node registry: channels, merge state, last bytes, pressed set, subscribers (P3c) | Runtime atom in `input.dmx-node` | The node's threads | Never |
@@ -191,7 +179,7 @@ A bad saved value is dropped on read: a universe outside its range, an address o
 | `:trigger/retire` | exists (`triggers.clj:247`) | the handlers above | unchanged |
 | `:dmx/cue-select` (P3b) | NEW | the node, when `personality/cue-select` changes | Handler → `{:dispatch {:event/type :grid/trigger-cell :col :row}}` (`grid.clj:148`) |
 | `:dmx/add-personality`, `:dmx/remove-personality` (P3b) | NEW | `#dmx-personality-make` | Handler (undoable): template cell and bindings |
-| Art-Net `OpTimeCode` (P3a-9) | — | the node | Calls P2's hub writer fn (no event) |
+| Art-Net `OpTimeCode` (P3a-9) | — | the node | Calls `laser-show.input.timecode-hub/on-artnet-tc! [fields now-ns]` (P2) directly, no event |
 
 A desk's channel values never enter app state. Only edges, cue selects and status reach the event agent.
 
@@ -254,7 +242,8 @@ A desk's channel values never enter app state. Only edges, cue selects and statu
 | sACN sources A (prio 100, ch1 = 200) and B (prio 150, ch1 = 10) | ch1 = 10: B is definitive (§6.2.3) |
 | A and B both at prio 100, ch1 = 200 and 10 | ch1 = 200 (HTP at equal priority, our choice; §6.2.3.2 leaves it open) |
 | Art-Net from three IPs | merges the first two (HTP); the third is ignored; a source gone ≥ 10 s leaves the merge (Art-Net 4 Data Merging) |
-| Last packet from the only source of a universe 2.5 s ago | `:dmx/status` with the universe `:lost`, then `:trigger/retire {:source :sacn}`; store values kept (Q-PR-3-g ★) |
+| Last packet from the only source of a universe 2.5 s ago | `:dmx/status` with the universe `:lost`, then `:trigger/retire {:source :sacn}`; every `[:sacn 1 ch]` store value set to 0.0 in one swap (Q-PR-3-g ★) |
+| OpTimeCode, StreamId 0, 01:02:03:10, Type 1 | `(timecode-hub/on-artnet-tc! {:stream-id 0 :frames 10 :seconds 3 :minutes 2 :hours 1 :type 1} now-ns)` |
 | `:dmx` modulator `{:channel 5 :fine-channel 6}`, bytes 5 = 0x80, 6 = 0x00 | `32768/65535` of the way from `:min` to `:max` |
 | `basic-v1` at address 1, 8 × 4 grid, ch 4 goes 0 → 11 → 11 → 0 → 40 | `:dmx/cue-select` for `[2 1]` once; nothing at the repeat; nothing at 0; nothing at 40 (past the 32 cells) |
 
@@ -265,13 +254,14 @@ A desk's channel values never enter app state. Only edges, cue selects and statu
 3. **Presses pair up.** Per channel: no release without a press, and no second press before a release. Every press is released by an edge, by data loss or by stop (seeded walk, §8).
 4. **Validated reads.** Every read number is a byte (0–255), a universe in range or a sequence number. Decode rejects short packets, a wrong ID, a ProtVer below 14 and a non-zero start code.
 5. **The node never writes app state** except through its result and status events.
-6. **BLACKOUT and the safety stage are untouched.** Every DMX input acts through the paths MIDI uses: effect params, which scale an Intensity at most to 1.0 (`animation/effects/intensity.clj:19`), and cue triggers (Q-PR-3-c). The frame still ends in `guard-safety` (`multi_engine.clj:119-128`) and `sanitize-frame` (`streaming_engine.clj:371`). No file on the AGENTS safety list changes in P3a or P3b.
-7. **P3c fails dark.** The send loop sends 0 on every `:dark-when-off` channel when:
+6. **BLACKOUT and the safety stage are untouched.** Every DMX input acts through the paths MIDI uses: effect params, which scale an Intensity at most to 1.0 (`animation/effects/intensity.clj:19`), and cue triggers, under the rule every source follows (Q-PR-7 ★). DMX can turn BLACKOUT on, never off. The frame still ends in `guard-safety` (`multi_engine.clj:119-128`) and `sanitize-frame` (`streaming_engine.clj:371`). No file on the AGENTS safety list changes in P3a or P3b.
+7. **P3c fails dark.** The send loop sends each fixture's confirmed `:dark` values (Q-PR-0-b ★) when:
    - the snapshot is `stale?`;
    - `[:vibe-runtime :blackout?]` is on;
    - `[:backend :streaming :running?]` is false;
    - the loop throws;
    - or at stop, before E1.31's three Stream_Terminated packets (§6.2.6).
+   A fixture whose `:dark-confirmed?` is false is sent its `:dark` values only.
    Art-Net nodes hold the last frame if we vanish (Art-Net 4 Data Merging), so a dark frame is sent before close.
 
 ### 7.4 Send side (P3c)
@@ -310,7 +300,7 @@ A desk's channel values never enter app state. Only edges, cue selects and statu
 
 Each step is one commit; its check is the named tests, run with `clj -M:<platform>:test -n <ns>`, plus kondo on the touched files. A lane never runs the full suites, sweeps or `^:timing` tests (AGENTS § Parallel agents).
 
-### P3a · Receive (branch `protocols/p3a-dmx-in`)
+### P3a · Receive (lanes `protocols/p3a-codecs`, `protocols/p3a-node`, `protocols/p3a-ui`, §10)
 
 | Step | What | Check |
 |---|---|---|
@@ -318,17 +308,18 @@ Each step is one commit; its check is the named tests, run with `clj -M:<platfor
 | P3a-1 | kondo groups and AGENTS rows (Q-PR-3-a); `dmx.artnet` and `dmx.sacn` decode and encode with goldens. First check E1.31-2025 against §7.1 | NEW `laser-show.dmx.artnet-test/art-dmx-golden-test`, `art-poll-decode-test`, `art-timecode-decode-test`, `rejects-short-and-foreign-test`; `laser-show.dmx.sacn-test/data-packet-golden-test`, `multicast-group-test`, `sequence-window-test`, `options-bits-test` |
 | P3a-2 | `dmx.merge` | NEW `laser-show.dmx.merge-test/sacn-highest-priority-wins-test`, `equal-priority-htp-test`, `artnet-two-sources-third-ignored-test`, `artnet-failed-source-held-10s-test`, `data-loss-after-2500ms-test`, `stream-terminated-is-loss-test` |
 | P3a-3 | `dmx.edges`, and the seeded walk | NEW `laser-show.dmx.edges-test/hysteresis-test`, `changed-channels-only-test`; `laser-show.dmx.edges-fuzz-test/presses-pair-up-test` (`DMX_FUZZ_SEED`, `DMX_FUZZ_SEEDS`, shrunk with `test-support.walk/shrink`) |
-| P3a-4 | `input.dmx-node` receive: worker on `input.owner`, sockets, multicast joins, merge → edges → `router/dispatch!`, status ≤ 4 Hz, data loss → retire (Q-PR-3-g) | NEW `laser-show.input.dmx-node-test/unicast-sacn-reaches-store-test` (127.0.0.1 unicast: CI loopback multicast is unreliable), `artnet-reaches-store-test`, `release-closes-each-socket-once-test`, `port-in-use-reports-error-test`, `loss-retires-presses-test` |
-| P3a-5 | `events/handlers/dmx.clj`, effects, `app.clj` and `menu.clj` hooks, state defaults, `prefs-config-keys`, open-sweep fixture | NEW `laser-show.events.dmx-handlers-test/only-latest-start-result-applies-test`, `sync-starts-when-enabled-test`, `set-listen-retires-dropped-universe-test`, `bad-saved-values-dropped-test`; `laser-show.state.history-test` (`:dmx` is prefs); `laser-show.services.open-sweep-test`; `laser-show.events.trigger-walk-test/trigger-layer-invariants-hold-test` with a `:sacn` source added |
+| P3a-4 | `input.dmx-node` receive: worker on `input.owner`, sockets, multicast joins, merge → edges → `router/dispatch!`, status ≤ 4 Hz, data loss → retire and zero (Q-PR-3-g); `store/set-continuous-values!`. Measure the per-channel store write at a full-universe crossfade (512 channels, 44 Hz) with the allocation scorecard; batch the packet path only if it shows (overview §7.4) | NEW `laser-show.input.dmx-node-test/unicast-sacn-reaches-store-test` (127.0.0.1 unicast: CI loopback multicast is unreliable), `artnet-reaches-store-test`, `release-closes-each-socket-once-test`, `port-in-use-reports-error-test`, `loss-retires-presses-test`, `loss-zeroes-the-universe-test`; NEW seeded walk `laser-show.input.dmx-node-walk-test/start-stop-fault-walk-test` (open, start, stop, port in use, socket closed under the loop, release; `DMX_NODE_FUZZ_SEED`, `DMX_NODE_FUZZ_SEEDS`; every socket closed once, no thread left); `laser-show.input.store-test/set-continuous-values-is-one-swap-test` |
+| P3a-5 | `events/handlers/dmx.clj`, effects, `app.clj` and `menu.clj` hooks, state defaults, `prefs-config-keys`, open-sweep fixture | NEW `laser-show.events.dmx-handlers-test/only-latest-start-result-applies-test`, `sync-starts-when-enabled-test`, `set-listen-retires-dropped-universe-test`, `bad-saved-values-dropped-test`; `laser-show.state.history-test` (`:dmx` is prefs); `laser-show.services.open-sweep-test`; `laser-show.events.trigger-walk-test/trigger-layer-invariants-hold-test` with a `:sacn` source added; NEW `laser-show.vibes.engine-test/dmx-blackout-press-never-restores-test` (Q-PR-7 ★: an `:sacn` press held 2 s turns BLACKOUT on and its release doesn't bring the light back; a key's 1 s hold still does) |
 | P3a-6 | ArtPoll → ArtPollReply, unicast, SwOut listing the listened Port-Addresses; OEM placeholder (Q-PR-3-e) | NEW `laser-show.dmx.artnet-test/poll-reply-golden-test` (≥ 207 bytes), `laser-show.input.dmx-node-test/artpoll-gets-a-unicast-reply-test` |
 | P3a-7 | `:dmx` modulator; labels | NEW `laser-show.animation.modulation-test/dmx-modulator-8-and-16-bit-test`; `laser-show.animation.registry-property-test` (`:159` gains `:dmx`); `laser-show.views.components.trigger-bank-test/binding-label-test`, `fader-label-test` (new cases); contact sheet before and after, of one cell with a `:dmx` Translate (`targeted-ui-testing` skill) |
 | P3a-8 | DMX Settings section | NEW `laser-show.ui-test.dmx-settings-test/enable-and-add-universe-test`, `status-shows-source-test`, `learn-a-dmx-fader-test` (headless, the node fed by a loopback sender); `laser-show.ui-test.app-lifecycle-test/stop-writes-nothing-and-closes-each-device-once-test` extended to the node |
-| P3a-9 | `OpTimeCode` → P2's hub writer fn (only after P2 merges) | NEW `laser-show.input.dmx-node-test/art-timecode-reaches-hub-test` |
+| P3a-9 | `OpTimeCode` → `timecode-hub/on-artnet-tc!` (only after `p2-smpte` merges; turns on Settings' Art-Net timecode choice, P2 S7) | NEW `laser-show.input.dmx-node-test/art-timecode-reaches-hub-test` |
 
 **P3a exit:**
 - Every test above is green, along with kondo (`--fail-level warning`) and `clj -M:<platform>:reflection`, with the baseline not raised.
 - The integrator runs `DMX_FUZZ_SEEDS=200` on the merged tree.
 - H-DMX-1 and H-DMX-2 are added to `plans/2026-11-25-manual-checks.md`.
+- Build-time steps for the integrator (files no lane edits): AGENTS.md's directory table gains a `dmx/` row, and its type-hint list gains `dmx/`.
 
 ### P3b · Personality (branch `protocols/p3b-personality`, after P3a)
 
@@ -336,26 +327,26 @@ Each step is one commit; its check is the named tests, run with `clj -M:<platfor
 |---|---|---|
 | P3b-1 | `docs/DMX_PERSONALITY.md` and the layout pin, committed alone | NEW `laser-show.dmx.personality-test/basic-v1-layout-pin-test`, `extended-v1-layout-pin-test`; `laser-show.docs-test` |
 | P3b-2 | `template-cell` and `bindings`; `:dmx/add-personality` and `:dmx/remove-personality` (undoable) | NEW `laser-show.dmx.personality-test/template-cell-intensity-at-most-one-test`, `laser-show.events.dmx-handlers-test/add-personality-is-undoable-test` |
-| P3b-3 | `cue-select` and `:dmx/cue-select`; the BLACKOUT rule of Q-PR-3-c | NEW `laser-show.dmx.personality-test/cue-select-on-change-only-test`, `laser-show.events.dmx-handlers-test/cue-select-during-blackout-test` (asserts Q-PR-3-c's answer), `cue-select-under-show-lock-goes-through-test` |
+| P3b-3 | `cue-select` and `:dmx/cue-select`; the BLACKOUT rule of Q-PR-7 | NEW `laser-show.dmx.personality-test/cue-select-on-change-only-test`, `laser-show.events.dmx-handlers-test/cue-select-during-blackout-test` (asserts Q-PR-7's answer: a DMX cue select during BLACKOUT does what a grid click does), `cue-select-under-show-lock-goes-through-test` |
 | P3b-4 | "Make personality cell" button | NEW `laser-show.ui-test.dmx-settings-test/make-personality-cell-test`; contact sheet of the cell at ch 2 = 0, 128, 255 |
 
 **P3b exit:**
 - The tests above are green.
 - H-DMX-3 (a grandMA3 or onPC desk patches `basic-v1` and runs a cue list) is added to the manual checks.
 
-### P3c · Send (branch `protocols/p3c-dmx-out`; Blocked on Q-PR-3-d; ask-first)
+### P3c · Send (branch `protocols/p3c-dmx-out`; Blocked on Q-PR-0-b; ask-first)
 
 | Step | What | Check |
 |---|---|---|
-| P3c-0 | The fail-dark tests first, red until P3c-3 makes them pass | NEW `laser-show.input.dmx-node-test/stale-snapshot-sends-dark-test`, `blackout-sends-dark-test`, `streaming-off-sends-dark-test`, `send-loop-throw-sends-dark-test`, `stop-sends-dark-then-terminated-test` |
-| P3c-1 | `dmx.fixtures`; `[:rig :dmx-fixtures]`; a laser-head fixture refused (Q-PR-3-d ★) | NEW `laser-show.dmx.fixtures-test/dark-when-off-test`, `laser-head-refused-test`; `laser-show.state.rig-file-test`; `laser-show.state.persistent-test` |
+| P3c-0 | The fail-dark tests first, red until P3c-3 makes them pass ("dark" is each fixture's `:dark` map) | NEW `laser-show.input.dmx-node-test/stale-snapshot-sends-dark-test`, `blackout-sends-dark-test`, `streaming-off-sends-dark-test`, `send-loop-throw-sends-dark-test`, `stop-sends-dark-then-terminated-test` |
+| P3c-1 | `dmx.fixtures`; `[:rig :dmx-fixtures]` with `:dark` and `:dark-confirmed?`; a laser fixture limited to its blanking channels (Q-PR-0-b ★) | NEW `laser-show.dmx.fixtures-test/dark-state-not-zero-test` (a shutter whose closed value is 32 sends 32), `unconfirmed-sends-only-dark-test`, `laser-fixture-blanking-only-test`; `laser-show.state.rig-file-test`; `laser-show.state.persistent-test`; `laser-show.events.show-lock-test/blocked-events-name-real-events-test` (the fixture edits join `blocked-events`, `events/show_lock.clj:34-69`) |
 | P3c-2 | ArtPoll loop and subscriber table; unicast-only ArtDmx | NEW `laser-show.input.dmx-node-test/no-subscriber-no-artdmx-test`, `artdmx-unicast-to-subscriber-test`, `poll-every-2500-to-3000ms-test` |
-| P3c-3 | Send loop on `frame-signal` and `park-until`: ≤ 44 Hz, keep-alive, sACN discovery every 10 s, CID (Q-PR-3-f) | NEW `laser-show.dmx.sacn-test/discovery-golden-test`, `laser-show.input.dmx-node-test/keep-alive-800-to-1000ms-test` (`^:timing`, run by the integrator alone) |
+| P3c-3 | Send loop on `frame-signal` and `park-until`: ≤ 44 Hz, keep-alive, sACN discovery every 10 s, CID (Q-PR-0-a ★) | NEW `laser-show.dmx.sacn-test/discovery-golden-test`, `laser-show.input.dmx-node-test/keep-alive-800-to-1000ms-test` (`^:timing`, run by the integrator alone) |
 | P3c-4 | Fixture table UI with raw channels (P4 adds GDTF on top) | NEW `laser-show.ui-test.dmx-settings-test/patch-raw-fixture-test` |
 
 **P3c exit:**
 - The tests above are green.
-- The commit carries a `Safety-reviewed:` trailer with the owner's answer to Q-PR-3-d.
+- The commit carries a `Safety-reviewed:` trailer with the owner's answer to Q-PR-0-b.
 - H-DMX-4 (a real node: dark on BLACKOUT, on quit, and on a killed process within its hold time) is in the manual checks.
 
 ### Hardware checks (for `plans/2026-11-25-manual-checks.md`, ids given when added)
@@ -369,7 +360,7 @@ Each step is one commit; its check is the named tests, run with `clj -M:<platfor
 
 - **Replace or refactor:** refactor in place. The input path is extended by data only: new sources, one modulator, two labels. Everything DMX is new code behind a new owner. Nothing is replaced.
 - **Not in P3:**
-  - USB-DMX (Q-PR-3-i).
+  - USB-DMX (Q-PR-1 ★).
   - RDM, and every Art-Net op beyond Poll, PollReply, Dmx, Sync, TimeCode and Trigger (ArtAddress, ArtIpProg, ArtTod*, firmware).
   - sACN universe synchronization (E1.31 §11), received or sent.
   - Per-address priority (start code 0xDD, not in E1.31).
@@ -385,7 +376,7 @@ Each step is one commit; its check is the named tests, run with `clj -M:<platfor
 | Lane | Branch | Owns (files, interfaces) | Focused tests | Merges after |
 |---|---|---|---|---|
 | p3a-codecs | `protocols/p3a-codecs` | `dmx/artnet.clj`, `dmx/sacn.clj`, `dmx/merge.clj`, `dmx/edges.clj`, their tests, kondo groups | `dmx.*-test` | — |
-| p3a-node | `protocols/p3a-node` | `input/dmx_node.clj`, `events/handlers/dmx.clj`, effects, `app.clj`, `menu.clj`, domains, history, status | `dmx-node-test`, `dmx-handlers-test` | p3a-codecs, tech-debt/08 A, tech-debt/03 P2 |
+| p3a-node | `protocols/p3a-node` | `input/dmx_node.clj`, `input/store.clj` (batch writer), `events/handlers/dmx.clj`, effects, `app.clj`, `menu.clj`, domains, history, persistent (`machine-config-keys`), `input/status.clj`, `events/handlers/triggers.clj` (`vibe-event`'s source) and `vibes/engine.clj` (the BLACKOUT source rule) | `dmx-node-test`, `store-test`, `dmx-handlers-test`, `vibes.engine-test` | p3a-codecs, tech-debt/08 A, tech-debt/03 P2, dark-means-dark; step P3a-9 after `p2-smpte` |
 | p3a-ui | `protocols/p3a-ui` | `:dmx` modulator, labels, `dmx_settings.clj`, subs | `modulation-test`, `trigger-bank-test`, `dmx-settings-test` | p3a-node |
 | p3b | `protocols/p3b-personality` | `dmx/personality.clj`, `docs/DMX_PERSONALITY.md` | `personality-test` | p3a-ui |
-| p3c | `protocols/p3c-dmx-out` | `dmx/fixtures.clj`, the node's send loop, `[:rig :dmx-fixtures]` | `fixtures-test`, `dmx-node-test` | p3a-node and Q-PR-3-d |
+| p3c | `protocols/p3c-dmx-out` | `dmx/fixtures.clj`, the node's send loop, `[:rig :dmx-fixtures]`, `events/show_lock.clj` (fixture edits) | `fixtures-test`, `dmx-node-test`, `show-lock-test` | p3a-node and Q-PR-0-b |
