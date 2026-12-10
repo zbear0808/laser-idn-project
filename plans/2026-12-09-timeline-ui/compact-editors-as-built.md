@@ -16,7 +16,9 @@ Branch `timeline-ui/compact-editors`, base master `2cbe02a1`. Not merged.
 - `560d78c2` feat(visual-editors): compact is the default; :full only where it fits
 - `fe7e009b` docs(plans): compact editors as built, round 2: every host and its size
 - `ac109ea5` fix(zone-pattern): its rows fit the effect chain editor at compact spacing
-- round 3: this note's update
+- `7cb6c21c` test(published-effects): the compact parameter editor itself shows the new definition
+- `d373325a` fix(visual-editors): review findings on the compact editors
+- round 4: this note's update
 
 ## What it does
 
@@ -26,9 +28,12 @@ Branch `timeline-ui/compact-editors`, base master `2cbe02a1`. Not merged.
   - The 2D canvases are 124 px, with their readouts and buttons beside them.
   - The hue strips are 264 px wide and drop the readout under the strip, since the strip draws its value itself.
   - There are no hint lines, and Set Color's picker sits beside a 32 px swatch.
-  - The keyframe rows wrap, and the keyframe timeline is 264 × 48.
+  - The keyframe rows wrap, and the keyframe timeline is 264 × 52, as tall as its selected marker.
+  - A hidden hint line becomes the canvas's tooltip (Set Color's goes on its picker).
+  - The dial's degree labels and the curves' axis labels aren't drawn.
+  - Scale's margin and the curves' padding scale with the side.
   - There's no "PARAMETERS" title and no "KEYFRAME ANIMATION" label: the keyframe row is just a "Keyframes" checkbox. The keyframe panel shares the parameters' scroll pane.
-- **Full** draws as on master. Only the pattern window passes it (`views/dialogs/zone_pattern_editor.clj`, one line).
+- **Full** draws as on master, except for the small differences listed under Deviations. Only the pattern window passes it (`views/dialogs/zone_pattern_editor.clj`, one line).
 - **Fix found in round 1:** the hue strip turned a press into a hue through a fixed 420 px, whatever width it drew. It now uses its own width.
 - **Not touched:** `canvas_interaction.clj` (the editor-fps lane will change its drag path). `device_chain.clj` is back to master: the cards get the default.
 
@@ -79,7 +84,15 @@ To regenerate them: `LASER_SHOW_VISUAL=1 clj -M:test-ui:mac-arm:test-ui-headless
 
 `published-effects-test` checks these: the card's name, the list's row, and the pattern window's PARAMETERS title.
 
-## Tests
+## Tests (round 4)
+
+- `sizing-test` has 11 tests.
+- `compact-editors-test` has 4 tests and 127 assertions in the host test.
+- `published-effects-test`, `custom-param-renderers-test` (its canvas finder walks `:graphic` too) and `colour-literals-test` are green.
+- The focused UI namespaces are `compact-editors`, `keys`, `color-picker`, `modulator-editor`, `canvas-interaction`, `item-effects`, `calibration-editor`, `zone-patterns`, `timeline-editor`, `main-window`, `dialogs` and `step-grid`: 143 tests, 0 failures.
+- kondo on `src test scripts` is clean.
+
+## Tests (rounds 1–3)
 
 - `laser-show.ui-test.compact-editors-test` (4 tests):
   - Every host × every effect it offers shows its whole editor at its default size, at the host's size: compact everywhere, full in the pattern window. Only the full host has the PARAMETERS title and the KEYFRAME ANIMATION header, which keeps a full host full.
@@ -109,11 +122,50 @@ To regenerate them: `LASER_SHOW_VISUAL=1 clj -M:test-ui:mac-arm:test-ui-headless
 
 `git stash` is shared across worktrees. My round-2 stash, f5ff5025, was popped in the toolbar lane's tree. Every file in it matches commit `560d78c2`, so nothing was lost. This lane no longer uses `git stash`.
 
+## Round 4: the review findings
+
+The reports are `reviews/timeline-ui-compact-review.md` and F2, F3, F4 and F8 of `reviews/timeline-ui-quality-review.md`.
+
+1. **Scale.**
+   - The table holds the canvas's margin and pick radius: `:scale-margin` and `:scale-pick-radius`.
+   - Compact's margin is full's scaled by 124/280, so the base rectangle and the reach scale with the side, and a drag maps a fraction of the canvas to the same value as at full. The pick radius is 9 px: 15 × 124/280 would be 6.6 px, under the 8 px a hovered handle is drawn.
+   - At scale 1 the handles are now 19.5 px apart (they were 12.8).
+   - The gesture test gained Scale and Smart Size (they share the `:scale-2d` editor): drag the right handle to ¾ of the canvas and expect x-scale 1.591, as at full. It was red with 2.42 and is green now.
+2. **published-effects-test.**
+   - For the Effects editor and the Cue Chain Editor, the re-registered Scale also loses its `:ui-hints` and relabels `:x-scale` "Width". The compact editor goes from the canvas to numeric rows that show "Width".
+   - **The source change that fails it:** reading the effect with `effects/get-effect` instead of `(fx/sub-ctx context subs/effect-descriptor …)`, in `effect_chain_editor.clj:39` (`parameter-editor`) or `cue_chain_editor.clj:52` (`item-effect-parameter-editor`). Either change gives `[false false]` for `[false true]`. I made each change, saw it fail, and reverted it.
+3. **Hints.**
+   - In compact a hidden hint is the canvas's tooltip: the canvas sits in a graphic-only Label with `:tooltip`, because cljfx has no tooltip prop for a Node. Set Color's hint is the picker's tooltip.
+   - Corner Pin's `:hint-text` is now required, with no `or` default. `effect_param_ui` passes "Drag corners to adjust perspective mapping", and the projectors tab's "Drag corners to adjust output geometry" shows again.
+   - RGB Curves' padding comes from the table (`:curve-padding`, 25 px at full, 11.1 px compact).
+   - `compact-editors-test` checks that every compact canvas has a tooltip, and that the projectors' Corner Pin has the tab's own text.
+4. **Clipping.**
+   - Compact draws no dial degree labels, so the handle can't cover "0°". The readout beside the dial still gives the angle. The curves' axis labels go too.
+   - `keyframe-timeline/drawn-height` is 51 px, and compact's timeline is 52 px tall.
+   - A modulated Set Hue or Hue Shift shows "Hue: (modulated)" or "Shift: (modulated)" at either size.
+5. **`sizing.clj`.**
+   - The docstring now says what the table holds, and that handle radii, fonts and colours stay in each canvas.
+   - The full-size literals moved into the table: `:readout-gap` 12, `:settings-gap` 15, `:actions-gap` 10 and `:translate-box-class ["card"]`.
+   - `:side-by-side?` and `:section-headers?` are replaced by `:readouts-beside?`, `:short-labels?`, `:wrap-rows?`, `:titles?` and `:one-scroll?`, plus `:canvas-labels?`.
+   - `curve_canvas`'s docstring no longer says 280.
+6. **CSS.**
+   - The box classes are a vector: full `["visual-editor"]`, compact `["visual-editor" "visual-editor-compact"]`. The compact class is a marker with no rule.
+   - `.visual-editor-padded` is gone, so the box's padding comes from the table only.
+7. **Scroll pane and test waits.**
+   - The compact scroll pane carries the `:fx/key` of the effect's path (and keyframe), as master's did.
+   - `compact-editors-test`'s layout checks wait for their condition (`settled`, a `ui/wait-for!` on the report) instead of a bare `is` after `ui/sync-fx!`.
+
+**Red runs:** `sizing-test` had 18 failures and 3 errors before the fixes (tooltips, margins, canvas labels, the keyframe height, a modulated hue), and the gesture test failed on Scale and Smart Size. All green after.
+
+**Not done:** deleting the full layouts, which waits on your answer. `canvas_interaction.clj` and `timeline_editor.clj` are untouched.
+
 ## Deviations
 
 - Dropping the title in compact also drops it in the cue chain and effect chain editors, since they are compact now. Their list's selected row names the effect, and `published-effects-test` checks that row there instead.
 - The freed space went to the 2D canvases, 120 → 124 px. That leaves 6 px of slack in a timeline card at the default detail height; more would risk fonts on other OSes.
 - In compact, the "(Keyframe N)" suffix of the title is gone. The keyframe row's "Selected: Keyframe N @ x%" still says it.
+- At full, Corner Pin's two coordinate rows are 8 px apart (the table's `:spacing`); on master they were 4 px apart.
+- RGB Curves' inner box now has the `visual-editor` class at full. It has the same background as its parent, so nothing looks different.
 - Files outside the round-1 list: `dialogs/zone_pattern_editor.clj` (`:size :full`, as round 2 asked), and the three tests above.
 
 ## What's left
