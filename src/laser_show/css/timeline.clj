@@ -5,15 +5,11 @@
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 
-(def ^:private toolbar-row-height 40)
-
 (def ^:private toolbar-control-height 26)
 
 (def ^:private toolbar-gap 6)
 
 (def ^:private toolbar-title-max-width 240)
-
-(def ^:private computed-size -1)
 
 (def timeline
   (css/register ::timeline
@@ -30,30 +26,28 @@
         :-fx-pref-height 40
         :-fx-min-height 40
         :-fx-padding [0 8 0 8]
-        :-fx-spacing 6
+        :-fx-spacing toolbar-gap
         :-fx-alignment "center-left"
         :-fx-border-color ["transparent" "transparent" "#262626" "transparent"]}
-       ".tl-toolbar.tl-toolbar-wrap"
-       {:-fx-pref-height computed-size
-        :-fx-min-height computed-size
-        :-fx-alignment "top-left"}
-       ".tl-toolbar-row"
-       {:-fx-hgap toolbar-gap}
        ".tl-toolbar-group"
        {:-fx-spacing toolbar-gap
-        :-fx-alignment "center-left"
-        :-fx-min-height toolbar-row-height
-        :-fx-pref-height toolbar-row-height}
+        :-fx-alignment "center-left"}
        ".tl-toolbar-title"
        {:-fx-max-width toolbar-title-max-width}
-       ".tl-toolbar-wrap .button" control-height
-       ".tl-toolbar-wrap .toggle-button" control-height
-       ".tl-toolbar-wrap .menu-button" control-height
-       ".tl-toolbar-wrap .combo-box" control-height
-       ".tl-toolbar-wrap .menu-button.tl-icon-button > .label"
+       ".tl-toolbar-tucking .button" control-height
+       ".tl-toolbar-tucking .toggle-button" control-height
+       ".tl-toolbar-tucking .menu-button" control-height
+       ".tl-toolbar-tucking .combo-box" control-height
+       ".tl-toolbar-tucking .menu-button.tl-icon-button > .label"
        {:-fx-padding 0}
-       ".tl-toolbar-wrap .menu-button.tl-icon-button > .arrow-button"
+       ".tl-toolbar-tucking .menu-button.tl-icon-button > .arrow-button"
        {:-fx-padding [0 0 0 4]}
+       ".tl-toolbar-tucking .menu-button.tl-overflow-button > .arrow-button"
+       {:-fx-padding 0}
+       ".tl-toolbar-tucking .menu-button.tl-overflow-button > .arrow-button > .arrow"
+       {:-fx-padding 0}
+       ".tl-overflow-button"
+       {:-fx-font-size 14}
        ".tl-toolbar-sep"
        {:-fx-background-color "#2E2E2E"
         :-fx-min-width 1 :-fx-pref-width 1 :-fx-max-width 1
@@ -115,7 +109,7 @@
        {:-fx-pref-width 78
         :-fx-font-size 11}
        ".tl-zoom-slider"
-       {:-fx-pref-width 120}
+       {:-fx-pref-width 80}
 
        ".tl-header-column"
        {:-fx-background-color "#141414"
