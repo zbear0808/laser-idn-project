@@ -235,7 +235,8 @@
                                                   :on-change-event on-change-event
                                                   :on-text-event on-text-event
                                                   :modulator-event-base (when enable-modulators? modulator-event-base)
-                                                  :effect-keys spatial-event-keys}
+                                                  :effect-keys spatial-event-keys
+                                                  :size size}
 
                       {:fx/type param-list-type
                        :params-map params-map
