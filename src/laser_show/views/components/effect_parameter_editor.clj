@@ -152,7 +152,7 @@
                            :current-phase current-phase
                            :effect-def effect-def
                            :size size})
-        header (when (:section-headers? dims)
+        header (when (:titles? dims)
                  {:fx/type :label
                   :text (if effect-def
                           (str "PARAMETERS: " (:name effect-def)
@@ -205,10 +205,9 @@
      :children (filterv some?
                         (cond
                           (not effect-def) [keyframes-panel header placeholder advanced]
-                          (:section-headers? dims) [keyframes-panel header (scroll params params-key) advanced]
-                          :else [(scroll {:fx/type :v-box
-                                          :spacing (:spacing dims)
-                                          :children (filterv some? [keyframes-panel
-                                                                    (cond-> params params-key (assoc :fx/key params-key))
-                                                                    advanced])}
-                                         nil)]))}))
+                          (:one-scroll? dims) [header
+                                               (scroll {:fx/type :v-box
+                                                        :spacing (:spacing dims)
+                                                        :children (filterv some? [keyframes-panel params advanced])}
+                                                       params-key)]
+                          :else [keyframes-panel header (scroll params params-key) advanced]))}))

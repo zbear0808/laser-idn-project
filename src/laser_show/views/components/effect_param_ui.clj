@@ -117,7 +117,7 @@
                    :alignment :center-left
                    :padding {:bottom (:spacing dims)}
                    :children (filterv some?
-                                      [(when (:section-headers? dims)
+                                      [(when (:titles? dims)
                                          {:fx/type :label
                                           :text "Edit Mode:"
                                           :style-class ["label-hint"]
@@ -160,6 +160,7 @@
 
                       :corner-pin-2d {:fx/type custom-renderers/corner-pin-visual-editor
                                       :fx/key canvas-fx-key
+                                      :hint-text "Drag corners to adjust perspective mapping"
                                       :size size
                                       :current-params current-params
                                       :param-specs (:parameters effect-def)

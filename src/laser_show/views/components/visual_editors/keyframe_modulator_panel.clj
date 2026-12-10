@@ -171,19 +171,19 @@
 
 (defn- header-row
   [{:keys [enabled? on-toggle-event spatial? dims]}]
-  (let [full? (:section-headers? dims)]
+  (let [titles? (:titles? dims)]
     {:fx/type :h-box
      :alignment :center-left
      :spacing 10
      :style-class "keyframe-panel-header"
      :children (filterv some?
-                        [(when full?
+                        [(when titles?
                            {:fx/type :label
                             :text (if spatial? "SPATIAL KEYFRAME" "KEYFRAME ANIMATION")
                             :style-class "header-section"})
                          {:fx/type :region :h-box/hgrow :always}
                          (if spatial?
-                           (when-not full?
+                           (when-not titles?
                              {:fx/type :label
                               :text "Spatial keyframes"
                               :style-class "label-secondary"})
@@ -194,20 +194,20 @@
                             :on-change (fn [on?] (assoc on-toggle-event :enabled? on?))
                             :desc {:fx/type :check-box
                                    :id "keyframe-enabled"
-                                   :text (if full? "Enable" "Keyframes")}})])}))
+                                   :text (if (:short-labels? dims) "Keyframes" "Enable")}})])}))
 
 (defn- settings-row
-  [dims style-class full-spacing children]
-  (if (:side-by-side? dims)
+  [dims style-class gap children]
+  (if (:wrap-rows? dims)
     {:fx/type :flow-pane
      :alignment :center-left
-     :hgap (:spacing dims)
-     :vgap (:spacing dims)
+     :hgap gap
+     :vgap gap
      :style-class style-class
      :children children}
     {:fx/type :h-box
      :alignment :center-left
-     :spacing full-spacing
+     :spacing gap
      :style-class style-class
      :children children}))
 
@@ -228,7 +228,7 @@
         setting (fn [k] (fn [v] (when (some? v) (assoc on-settings-event :setting-key k :fx/event v))))]
     (assoc
      (settings-row
-      dims "keyframe-panel-settings" 15
+      dims "keyframe-panel-settings" (:settings-gap dims)
       [{:fx/type :h-box
                  :alignment :center-left
                  :spacing 5
@@ -308,7 +308,7 @@
   [{:keys [driver edge-behavior normalize? on-edge-behavior-change on-normalize-change enabled? dims]}]
   (assoc
    (settings-row
-    dims "keyframe-panel-settings" 15
+    dims "keyframe-panel-settings" (:settings-gap dims)
     (filterv some?
              [{:fx/type edge-behavior-dropdown
                :edge-behavior edge-behavior
@@ -357,7 +357,7 @@
                         (numeric-value-factory param-spec (get-in selected-kf [:params param-key])))]
     (assoc
      (settings-row
-      dims "keyframe-panel-actions" 10
+      dims "keyframe-panel-actions" (:actions-gap dims)
       (filterv some?
                 [{:fx/type :label
                   :text (if selected-kf

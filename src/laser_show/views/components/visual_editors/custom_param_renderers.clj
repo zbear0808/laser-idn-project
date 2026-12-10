@@ -41,23 +41,33 @@
             [laser-show.common.util :as u]))
 
 (defn- editor-box
-  [dims style-class children]
+  [dims style-classes children]
   {:fx/type :v-box
    :spacing (:spacing dims)
    :padding (:padding dims)
-   :style-class [style-class]
+   :style-class style-classes
    :children (filterv some? children)})
 
-(defn- hint
+(defn- hint-line
   [dims text style-class]
   (when (:hints? dims)
     {:fx/type :label
      :text text
      :style-class [style-class]}))
 
+(defn- with-hint
+  [dims text canvas]
+  (if (:hints? dims)
+    canvas
+    {:fx/type :label
+     :graphic canvas
+     :content-display :graphic-only
+     :tooltip {:fx/type :tooltip :text text}
+     :style-class ["visual-editor-hinted"]}))
+
 (defn- canvas-and-readouts
   [dims canvas readouts]
-  (if (:side-by-side? dims)
+  (if (:readouts-beside? dims)
     [{:fx/type :h-box
       :spacing (:spacing dims)
       :alignment :center-left
@@ -66,6 +76,13 @@
                   :spacing (:spacing dims)
                   :children (filterv some? readouts)}]}]
     (into [canvas] (filter some?) readouts)))
+
+(defn- readout-row
+  [dims children]
+  {:fx/type :h-box
+   :spacing (:readout-gap dims)
+   :alignment :center
+   :children children})
 
 (defn translate-visual-editor
   "Visual editor for translate effect - single draggable center point.
@@ -84,37 +101,35 @@
         y-spec (u/seek #(= :y (:key %)) param-specs)
         x (param-controls/static-value x-spec (:x current-params))
         y (param-controls/static-value y-spec (:y current-params))
-        on-point-drag-event (assoc event-template :param-map {:center {:x :x :y :y}})]
-
+        on-point-drag-event (assoc event-template :param-map {:center {:x :x :y :y}})
+        hint "Drag the point to adjust translation"
+        readouts [{:fx/type :label
+                   :text (format "X: %.3f" x)
+                   :style-class ["text-monospace"]}
+                  {:fx/type :label
+                   :text (format "Y: %.3f" y)
+                   :style-class ["text-monospace"]}]]
     (editor-box
-     dims (if (:side-by-side? dims) (:box-class dims) "card")
-     (into [(hint dims "Drag the point to adjust translation" "label-hint")]
+     dims (:translate-box-class dims)
+     (into [(hint-line dims hint "label-hint")]
            (canvas-and-readouts
             dims
-            {:fx/type spatial-canvas/spatial-canvas
-             :fx/key fx-key
-             :width side
-             :height side
-             :bounds {:x-min (:min x-spec) :x-max (:max x-spec)
-                      :y-min (:min y-spec) :y-max (:max y-spec)}
-             :points [{:id :center
-                       :x x
-                       :y y
-                       :color "#4CAF50"
-                       :label ""}]
-             :on-point-drag on-point-drag-event}
-            (let [readouts [{:fx/type :label
-                             :text (format "X: %.3f" x)
-                             :style-class ["text-monospace"]}
-                            {:fx/type :label
-                             :text (format "Y: %.3f" y)
-                             :style-class ["text-monospace"]}]]
-              (if (:side-by-side? dims)
-                readouts
-                [{:fx/type :h-box
-                  :spacing 12
-                  :alignment :center
-                  :children readouts}])))))))
+            (with-hint dims hint
+              {:fx/type spatial-canvas/spatial-canvas
+               :fx/key fx-key
+               :width side
+               :height side
+               :bounds {:x-min (:min x-spec) :x-max (:max x-spec)
+                        :y-min (:min y-spec) :y-max (:max y-spec)}
+               :points [{:id :center
+                         :x x
+                         :y y
+                         :color "#4CAF50"
+                         :label ""}]
+               :on-point-drag on-point-drag-event})
+            (if (:readouts-beside? dims)
+              readouts
+              [(readout-row dims readouts)]))))))
 
 (defn corner-pin-visual-editor
   "Visual editor for corner pin effect - 4 draggable corners.
@@ -126,10 +141,11 @@
    - :param-specs - (optional) Parameter specifications: the canvas spans
      :tl-x's and :tl-y's ranges, else -1 to 1
    - :fx-key - Unique key for spatial canvas
-   - :hint-text - (optional) Hint text shown above canvas
+   - :hint-text - How to use it, in the host's words: the hint line above
+     the canvas, or its tooltip where the size has no hint line
    - :size - :compact (no :size) or :full (sizing/dims)"
   [{:keys [current-params param-specs event-template reset-event fx-key hint-text size]}]
-  {:pre [(some? event-template)]}
+  {:pre [(some? event-template) (string? hint-text)]}
   (let [dims (sizing/dims size)
         side (:square dims)
         corner #(param-controls/static-value {:default (shape/corner-pin-identity %)} (get current-params %))
@@ -156,7 +172,6 @@
                           :br {:x :br-x :y :br-y}}
         on-point-drag-event (assoc event-template :param-map corner-param-map)
 
-        actual-hint (or hint-text "Drag corners to adjust perspective mapping")
         coord (fn [label x y style-class]
                 {:fx/type :label
                  :text (format "%s: (%.2f, %.2f)" label x y)
@@ -167,43 +182,38 @@
                 (coord "BR" br-x br-y "visual-editor-coord-br")]
         reset-button (when reset-event
                        {:fx/type :button
-                        :text (if (:side-by-side? dims) "Reset" "Reset to Defaults")
+                        :text (if (:short-labels? dims) "Reset" "Reset to Defaults")
                         :style-class ["visual-editor-reset-btn"]
                         :on-action reset-event})]
 
     (editor-box
      dims (:box-class dims)
-     (into [(hint dims actual-hint "visual-editor-hint")]
+     (into [(hint-line dims hint-text "visual-editor-hint")]
            (canvas-and-readouts
             dims
-            {:fx/type spatial-canvas/spatial-canvas
-             :fx/key fx-key
-             :width side
-             :height side
-             :bounds {:x-min x-min :x-max x-max
-                      :y-min y-min :y-max y-max}
-             :points [{:id :tl :x tl-x :y tl-y :color "#FF5722" :label "TL"}
-                      {:id :tr :x tr-x :y tr-y :color "#4CAF50" :label "TR"}
-                      {:id :bl :x bl-x :y bl-y :color "#2196F3" :label "BL"}
-                      {:id :br :x br-x :y br-y :color "#FFC107" :label "BR"}]
-             :lines [{:from :tl :to :tr :color "#7AB8FF" :line-width 2}
-                     {:from :tr :to :br :color "#7AB8FF" :line-width 2}
-                     {:from :br :to :bl :color "#7AB8FF" :line-width 2}
-                     {:from :bl :to :tl :color "#7AB8FF" :line-width 2}]
-             :polygon {:points [:tl :tr :br :bl] :color "#4A6FA520"}
-             :on-point-drag on-point-drag-event}
-            (if (:side-by-side? dims)
+            (with-hint dims hint-text
+              {:fx/type spatial-canvas/spatial-canvas
+               :fx/key fx-key
+               :width side
+               :height side
+               :bounds {:x-min x-min :x-max x-max
+                        :y-min y-min :y-max y-max}
+               :points [{:id :tl :x tl-x :y tl-y :color "#FF5722" :label "TL"}
+                        {:id :tr :x tr-x :y tr-y :color "#4CAF50" :label "TR"}
+                        {:id :bl :x bl-x :y bl-y :color "#2196F3" :label "BL"}
+                        {:id :br :x br-x :y br-y :color "#FFC107" :label "BR"}]
+               :lines [{:from :tl :to :tr :color "#7AB8FF" :line-width 2}
+                       {:from :tr :to :br :color "#7AB8FF" :line-width 2}
+                       {:from :br :to :bl :color "#7AB8FF" :line-width 2}
+                       {:from :bl :to :tl :color "#7AB8FF" :line-width 2}]
+               :polygon {:points [:tl :tr :br :bl] :color "#4A6FA520"}
+               :on-point-drag on-point-drag-event})
+            (if (:readouts-beside? dims)
               (conj coords reset-button)
               [{:fx/type :v-box
-                :spacing 4
-                :children [{:fx/type :h-box
-                            :spacing 12
-                            :alignment :center
-                            :children (subvec coords 0 2)}
-                           {:fx/type :h-box
-                            :spacing 12
-                            :alignment :center
-                            :children (subvec coords 2 4)}]}
+                :spacing (:spacing dims)
+                :children [(readout-row dims (subvec coords 0 2))
+                           (readout-row dims (subvec coords 2 4))]}
                reset-button]))))))
 
 (defn rotate-visual-editor
@@ -227,6 +237,7 @@
         angle-value (get current-params :angle 0.0)
         is-modulated? (reg/active-modulator? angle-value)
         static-angle (param-controls/static-value param-spec angle-value)
+        hint "Drag dial to adjust rotation • Right-click to reset"
         header (when (and enable-modulator? modulator-event-base)
                  {:fx/type mod-param/visual-editor-modulator-header
                   :param-key :angle
@@ -249,22 +260,20 @@
                 :fx/key fx-key
                 :width (:square dims)
                 :height (:square dims)
+                :labels? (:canvas-labels? dims)
                 :angle static-angle
                 :on-angle-change (when-not is-modulated? event-template)
                 :on-reset (when-not is-modulated? reset-event)}]
     (editor-box
      dims (:box-class dims)
-     (if (:side-by-side? dims)
-       (conj (canvas-and-readouts dims canvas [header readout]) params)
+     (if (:readouts-beside? dims)
+       (conj (canvas-and-readouts dims (with-hint dims hint canvas) [header readout]) params)
        [header
         params
         (when-not is-modulated?
-          (hint dims "Drag dial to adjust rotation • Right-click to reset" "visual-editor-hint"))
+          (hint-line dims hint "visual-editor-hint"))
         canvas
-        {:fx/type :h-box
-         :spacing 12
-         :alignment :center
-         :children [readout]}]))))
+        (readout-row dims [readout])]))))
 
 (defn scale-visual-editor
   "Visual editor for scale effect - centered rectangle with handles.
@@ -285,6 +294,7 @@
         y-scale (param-controls/static-value (spec :y-scale) (:y-scale current-params))
         uniform? (get current-params :uniform? false)
         on-uniform-change-event (assoc event-template :param-key :uniform?)
+        hint "Drag handles to scale • Right-click to reset"
         x-label {:fx/type :label
                  :text (format "X: %.2f" x-scale)
                  :style-class ["visual-editor-coord-tl"]}
@@ -292,31 +302,31 @@
                  :text (format "Y: %.2f" y-scale)
                  :style-class ["visual-editor-coord-tr"]}
         uniform {:fx/type :check-box
-                 :text (if (:side-by-side? dims) "Uniform" "Uniform Scale")
+                 :text (if (:short-labels? dims) "Uniform" "Uniform Scale")
                  :selected uniform?
                  :style-class ["scale-uniform-checkbox"]
                  :on-selected-changed (assoc on-uniform-change-event :value (not uniform?))}]
 
     (editor-box
      dims (:box-class dims)
-     (into [(hint dims "Drag handles to scale • Right-click to reset" "visual-editor-hint")]
+     (into [(hint-line dims hint "visual-editor-hint")]
            (canvas-and-readouts
             dims
-            {:fx/type scale-canvas/scale-canvas
-             :fx/key fx-key
-             :width (:square dims)
-             :height (:square dims)
-             :x-scale x-scale
-             :y-scale y-scale
-             :uniform? uniform?
-             :on-scale-change event-template
-             :on-reset reset-event}
-            (if (:side-by-side? dims)
+            (with-hint dims hint
+              {:fx/type scale-canvas/scale-canvas
+               :fx/key fx-key
+               :width (:square dims)
+               :height (:square dims)
+               :margin (:scale-margin dims)
+               :pick-radius (:scale-pick-radius dims)
+               :x-scale x-scale
+               :y-scale y-scale
+               :uniform? uniform?
+               :on-scale-change event-template
+               :on-reset reset-event})
+            (if (:readouts-beside? dims)
               [x-label y-label uniform]
-              [{:fx/type :h-box
-                :spacing 12
-                :alignment :center
-                :children [x-label y-label]}
+              [(readout-row dims [x-label y-label])
                uniform]))))))
 
 (def ^:private curve-tab-definitions
@@ -346,22 +356,23 @@
         remove-event (assoc event-template
                             :event/type :chain/remove-curve-point
                             :channel channel)
-        canvas-key [domain entity-key effect-path channel]]
-    {:fx/type :v-box
-     :spacing (:spacing dims)
-     :padding (:padding dims)
-     :style-class [(:box-class dims)]
-     :children (filterv some?
-                        [{:fx/type curve-canvas/curve-canvas
-                          :fx/key canvas-key
-                          :width (:square dims)
-                          :height (:square dims)
-                          :color color
-                          :control-points current-points
-                          :on-add-point add-event
-                          :on-update-point update-event
-                          :on-remove-point remove-event}
-                         (hint dims "Click to add point • Drag to move • Right-click to delete" "visual-editor-hint")])}))
+        canvas-key [domain entity-key effect-path channel]
+        hint "Click to add point • Drag to move • Right-click to delete"]
+    (editor-box
+     dims (:box-class dims)
+     [(with-hint dims hint
+        {:fx/type curve-canvas/curve-canvas
+         :fx/key canvas-key
+         :width (:square dims)
+         :height (:square dims)
+         :padding (:curve-padding dims)
+         :labels? (:canvas-labels? dims)
+         :color color
+         :control-points current-points
+         :on-add-point add-event
+         :on-update-point update-event
+         :on-remove-point remove-event})
+      (hint-line dims hint "visual-editor-hint")])))
 
 (defn rgb-curves-visual-editor
   "Visual editor for RGB curves effect with tabbed R/G/B interface.
@@ -475,7 +486,8 @@
   (let [dims (sizing/dims size)
         hue-value (get current-params :hue 0.0)
         is-modulated? (reg/active-modulator? hue-value)
-        static-hue (param-controls/static-value param-spec hue-value)]
+        static-hue (param-controls/static-value param-spec hue-value)
+        hint "Drag to select hue"]
     (editor-box
      dims (:box-class dims)
      [(when (and enable-modulator? modulator-event-base)
@@ -494,23 +506,21 @@
          :modulator-event-base modulator-event-base})
 
       (when-not is-modulated?
-        (hint dims "Drag to select hue" "visual-editor-hint"))
+        (hint-line dims hint "visual-editor-hint"))
 
-      {:fx/type hue-canvas/hue-canvas
-       :fx/key fx-key
-       :hue static-hue
-       :size size
-       :on-hue-change (when-not is-modulated? event-template)}
+      (with-hint dims hint
+        {:fx/type hue-canvas/hue-canvas
+         :fx/key fx-key
+         :hue static-hue
+         :size size
+         :on-hue-change (when-not is-modulated? event-template)})
 
-      (when (:strip-readouts? dims)
-        {:fx/type :h-box
-         :spacing 12
-         :alignment :center
-         :children [{:fx/type :label
-                     :text (if is-modulated?
-                             "Hue: (modulated)"
-                             (format "Hue: %.1f°" (double static-hue)))
-                     :style-class ["text-monospace"]}]})])))
+      (when (or (:strip-readouts? dims) is-modulated?)
+        (readout-row dims [{:fx/type :label
+                            :text (if is-modulated?
+                                    "Hue: (modulated)"
+                                    (format "Hue: %.1f°" (double static-hue)))
+                            :style-class ["text-monospace"]}]))])))
 
 (defn hue-shift-strip-visual-editor
   "Visual editor for hue shift effect - shows input/output hue transformation.
@@ -538,7 +548,8 @@
   (let [dims (sizing/dims size)
         degrees-value (get current-params :degrees 0.0)
         is-modulated? (reg/active-modulator? degrees-value)
-        static-degrees (param-controls/static-value param-spec degrees-value)]
+        static-degrees (param-controls/static-value param-spec degrees-value)
+        hint "Drag left/right to shift hue"]
     (editor-box
      dims (:box-class dims)
      [(when (and enable-modulator? modulator-event-base)
@@ -550,15 +561,16 @@
          :size size})
 
       (when-not is-modulated?
-        (hint dims "Drag left/right to shift hue" "visual-editor-hint"))
+        (hint-line dims hint "visual-editor-hint"))
 
-      {:fx/type hue-shift-canvas/hue-shift-canvas
-       :fx/key fx-key
-       :degrees static-degrees
-       :color-fn color-fn
-       :gradient-key gradient-key
-       :size size
-       :on-degrees-change (when-not is-modulated? event-template)}
+      (with-hint dims hint
+        {:fx/type hue-shift-canvas/hue-shift-canvas
+         :fx/key fx-key
+         :degrees static-degrees
+         :color-fn color-fn
+         :gradient-key gradient-key
+         :size size
+         :on-degrees-change (when-not is-modulated? event-template)})
 
       (when is-modulated?
         {:fx/type mod-param/visual-editor-modulator-params
@@ -567,15 +579,12 @@
          :current-value degrees-value
          :modulator-event-base modulator-event-base})
 
-      (when (:strip-readouts? dims)
-        {:fx/type :h-box
-         :spacing 12
-         :alignment :center
-         :children [{:fx/type :label
-                     :text (if is-modulated?
-                             "Shift: (modulated)"
-                             (format "Shift: %.1f°" (double static-degrees)))
-                     :style-class ["text-monospace"]}]})])))
+      (when (or (:strip-readouts? dims) is-modulated?)
+        (readout-row dims [{:fx/type :label
+                            :text (if is-modulated?
+                                    "Shift: (modulated)"
+                                    (format "Shift: %.1f°" (double static-degrees)))
+                            :style-class ["text-monospace"]}]))])))
 
 (defn- channel-text
   [letter value v]
@@ -601,17 +610,19 @@
   (let [dims (sizing/dims size)
         [swatch-w swatch-h] (:swatch dims)
         [red green blue] (map #(param-controls/color-channel (get current-params %)) [:red :green :blue])
-        picker {:fx/type param-controls/color-picker
-                :fx/key fx-key
-                :id "set-color-picker"
-                :current-params current-params
-                :event event-template
-                :style "-fx-color-label-visible: false;"}
+        hint "Click to select color"
+        picker (cond-> {:fx/type param-controls/color-picker
+                        :fx/key fx-key
+                        :id "set-color-picker"
+                        :current-params current-params
+                        :event event-template
+                        :style "-fx-color-label-visible: false;"}
+                 (not (:hints? dims)) (assoc :tooltip {:fx/type :tooltip :text hint}))
         swatch-row {:fx/type :h-box
-                    :spacing (if (:side-by-side? dims) (:spacing dims) 12)
+                    :spacing (:readout-gap dims)
                     :alignment :center-left
                     :children (filterv some?
-                                       [(when (:side-by-side? dims) picker)
+                                       [(when (:readouts-beside? dims) picker)
                                         {:fx/type :region
                                          :id "set-color-swatch"
                                          :style (str "-fx-background-color: rgb("
@@ -637,6 +648,6 @@
                                                      :style-class ["text-monospace" "text-small"]}]}])}]
     (editor-box
      dims (:box-class dims)
-     [(hint dims "Click to select color" "visual-editor-hint")
+     [(hint-line dims hint "visual-editor-hint")
       swatch-row
-      (when-not (:side-by-side? dims) picker)])))
+      (when-not (:readouts-beside? dims) picker)])))
