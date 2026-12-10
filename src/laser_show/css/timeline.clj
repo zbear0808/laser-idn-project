@@ -11,6 +11,10 @@
 
 (def ^:private toolbar-title-max-width 240)
 
+(def ^:private zoom-slider-width 120)
+
+(def ^:private zoom-slider-min-width 48)
+
 (def timeline
   (css/register ::timeline
     (let [{:keys [bg-base interactive text-muted blue orange red]} theme/base-colors
@@ -109,7 +113,8 @@
        {:-fx-pref-width 78
         :-fx-font-size 11}
        ".tl-zoom-slider"
-       {:-fx-pref-width 80}
+       {:-fx-pref-width zoom-slider-width
+        :-fx-min-width zoom-slider-min-width}
 
        ".tl-header-column"
        {:-fx-background-color "#141414"
