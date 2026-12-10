@@ -33,6 +33,7 @@
 (deftest bounded-by-two-generations-test
   (let [c (filled (sc/two-generation-cache {} 4096) (range 65536))]
     (is (<= 4096 (entry-count c) 8192))
+    (is (= (entry-count c) (count c)))
     (is (cache/has? c 65535))
     (is (not (cache/has? c 0)))))
 
@@ -64,6 +65,7 @@
         c (cache/hit c :a)]
     (is (= #{:a :b :c} (set (map key (seq c)))))
     (is (= 3 (entry-count c)) ":a is in both generations, and seq gives it once")
+    (is (= 3 (count c)) "and count agrees")
     (is (= [:v :a] (val (first (filter #(= :a (key %)) (seq c))))))
     (is (nil? (seq (sc/two-generation-cache {} 2))))))
 
