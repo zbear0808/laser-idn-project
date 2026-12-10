@@ -1,6 +1,6 @@
 # Visual editors at the pulse rate
 
-**Status:** In progress (Phase A on `timeline-ui/editor-fps`)   **Last verified against:** 2cbe02a1, plus `timeline-ui/compact-editors` at 2a6b6b26 and `timeline-ui/toolbar` at 3fa55f84
+**Status:** In progress (Phase A done on `timeline-ui/editor-fps`: 7467495f, 3d3554b7, e0e0421a; Phase B waits for the compact lane's merge)   **Last verified against:** 2cbe02a1, plus `timeline-ui/compact-editors` at 2a6b6b26 and `timeline-ui/toolbar` at 3fa55f84
 **Depends on:** timeline-ui/compact-editors (Phase B only), timeline-ui/toolbar (Phase B only)   **Supersedes:** none   **Related findings:** [editor-fps-findings.md](editor-fps-findings.md) causes 1–5
 
 ## Start here
@@ -9,7 +9,7 @@ The owner approved every fix in the findings (2026-12-09). In the findings' prob
 
 - **Phase A** (this branch; touches no file of the compact lane): dev validation opt-in, the beat and frame stats out of app state, a cheaper subscription cache. Its as-built notes are in §11.
 - **Phase B** (starts after the compact lane is merged into `timeline-ui/integration`, on a branch from there): the canvas's pulse pump (one dispatch per pulse), local previews, no second draw, live values for drags, and the playhead drawn at the pulse.
-- Next is Phase A, step A1. Read the findings first, then §1.
+- Phase A is built (§11). Next is Phase B, step B3, on a branch from `timeline-ui/integration` once the compact and toolbar lanes are in it; before that, the clean measurements M1–M5 (§8) on master and on Phase A, alone on the machine. Read the findings first, then §1.
 
 Tier: Phase A is tier 1 per step (no saved file, wire format, driver or safety path). Phase B's B4 (live values) is tier 2 under rule 5, because a drag's value reaches the laser before the event pipeline sees it, and the show lock must still refuse what it refuses. Its contract is §7.4. It changes no saved file, add-on or bridge, so the tier-2 opening question doesn't apply.
 
@@ -86,8 +86,7 @@ Tier: Phase A is tier 1 per step (no saved file, wire format, driver or safety p
 - `laser-show.subs` (existing, :66-71, :856-862): `beat-index` and `frame-stats` go.
 - `laser-show.views.components.clock-view` (existing):
   - **NEW** `beat-in-bar [snapshot]`: the beat in the bar, 0 without a snapshot.
-  - **NEW** `redraw-beat-squares! [box snapshot _]`: puts `beat-active` on the child at that index and takes it off the others.
-  - **NEW** `beat-squares [{:keys [id-prefix desc-fn]}]`, built on `ext-clock-redraw`.
+  - **NEW** `redraw-beat-squares! [box snapshot _]`: puts `beat-active` on the child at that index and takes it off the others. Each view wraps its own squares in `ext-clock-redraw` with it.
 - `laser-show.views.toolbar` (existing, :141-166): `beat-indicator` reads no subscription; its squares are drawn from the clock.
 - `laser-show.views.tabs.perform` (existing, :60-82): `tempo`'s squares likewise. The BPM label stays a subscription.
 - `laser-show.views.status-bar` (existing, :104-160): **NEW** `frame-stats-texts [stats]` (pure: `{:base :effects :total :p95 :max :send}`, `:send` nil without a driver's times, the whole map nil without stats). `frame-stats-status` becomes a fixed box of status items, painted from the snapshot every 250 ms (`:every-ms 250`); the box and the Send item hide while there's nothing to show.
@@ -289,8 +288,8 @@ Invariants:
     - `untouched-for-two-generations-is-dropped-test`
     - `evict-removes-from-both-test`
     - `seq-has-each-key-once-test`
-    - `a-working-set-under-half-a-generation-survives-rotation-test`: a set of W = 2047 keys re-missed each "render", with garbage misses between, is never recomputed.
-  - `laser-show.ui-test.cache-working-set-test/the-grid-and-both-editors-fit-in-half-the-cache-test`: unchanged; its capacity reads 4096, one generation.
+    - `a-working-set-under-half-a-generation-survives-rotation-test`: 1500 keys re-missed each "render" with 548 new keys a render, 60 renders, are never recomputed; 5000 keys are (so the test can fail).
+  - `laser-show.ui-test.cache-working-set-test/the-grid-and-both-editors-fit-in-half-the-cache-test`: unchanged; its capacity (65,536 distinct misses, counted) reads 8192, two full generations. The working set's real bound is the unit test's.
   - `laser-show.views.child-context-retention-test`, `laser-show.state.core-test/snapshot-reads-leave-the-subscription-cache-alone-test`, `laser-show.ui-test.cue-chain-list-test`: green unchanged.
 
 ### Phase B
@@ -348,7 +347,41 @@ Order inside B: B3, B1, B2, B4 (pin first), then B5.
 
 ### Phase A
 
-Filled in step by step below.
+Branch `timeline-ui/editor-fps` from master 2cbe02a1. Not merged, not pushed.
+
+**Commits**
+- `645aa174` this plan.
+- `7467495f` A1: render validation opt-in.
+  - What it does: `dev-config/validate-renders?` (NEW) gates `laser-show.dev-renderer/middleware` in `app/get-renderer-middleware`. Plain `:dev` logs one INFO line naming `:dev-validate` and `laser-show.dev.validate`, and renders with cljfx's own lifecycles.
+  - Wired: the `:dev-validate` alias is in `deps.edn`, and all three CI dev-mode steps use it.
+  - Docs: `docs/CLJFX_DEV_TOOLS.md`, `docs/CLJFX_STATE_MANAGEMENT.md` and the `dev_renderer.clj` docstring.
+- `3d3554b7` A2: the beat in the bar and the frame stats are in the snapshot.
+  - `tick!` runs NEW `stats-step` before `publish!`. It recomputes the frame stats at most every 250 ms and keeps them in the runtime's `:status`, so the snapshot carries them on the tick they were computed. It's caught per tick like `status-step`, reporting `[:show-clock-status]`.
+  - `status-step` takes the step's `stats-due?` and sends only `:mtc`, `:cue-warnings` and `:automation`.
+  - The state keys, `ex/beat-index`, `subs/beat-index` and `subs/frame-stats` are gone.
+  - The toolbar's and Perform's beat squares paint with `clock-view/redraw-beat-squares!`. The status bar's frame times are a fixed box of six items (`#status-frame-<k>`, hidden until stats come), painted every 250 ms from `status-bar/frame-stats-texts` (NEW). The preview header's label is painted every 250 ms.
+- `e0e0421a` A3: `laser-show.state.subscription-cache` (NEW, two generations of 4096) is `state/cache-factory`. It implements core.cache's `CacheProtocol`, so cljfx and the tests that build caches with `cache/miss` are unchanged.
+
+**Tests, all run focused (red first where new)**
+- **A1:** `laser-show.renderer-wiring-test`, 4 tests, green in all three JVMs (`:mac-arm:test`, `:mac-arm:dev:test`, `:mac-arm:dev:dev-validate:test`). `validation-is-opt-in-in-dev-test` was red first (no such var). `laser-show.ui-test.menu-bar-test/renderer-inspector-is-dev-only-test` is green with and without `:dev:dev-validate`.
+- **A2, red first:**
+  - `show-clock-test`'s new and changed tests: 10 failures before the change. 57 tests are green after.
+  - `laser-show.ui-test.perform-test/perform-beat-squares-follow-the-clock-test` (NEW, beyond §8). It checks the Perform squares follow ticks and that `[:timing :beat-index]` stays nil; that last check fails on the old code.
+- **A2, green after:**
+  - `show-clock-replay-test`, `subs-test`, `events.core-test`, `history-handlers-test`, `step-grid-handlers-test`, `status-bar-test`, `preview-test`, `clock-view-test` (NEW), `state.history-test`: 352 tests.
+  - UI: `toolbar-test/beat-indicator-moves-on-each-beat-test`, `streaming-status-test/status-bar-labels-are-never-cut-off-test` (now feeds the stats through a `show-clock/tick!` with the profiler stubbed), `app-lifecycle-test/link-connection-survives-an-event-in-flight-test`, `perform-test`, `ui-test.preview-test`.
+- **A3:**
+  - `laser-show.state.subscription-cache-test` (NEW, 11 tests) was red first (no namespace).
+  - Green with it: `state.core-test`, `child-context-retention-test`, `subs-test`, `whole-map-reads-test`, `show-table-test`, `rekordbox-import-subs-test`, `grid-handlers-test`, `ui-handlers-test`, `step-grid-handlers-test`, `dialogs.registry-test`, `grid-tab-test`.
+  - UI: `cache-working-set-test`, `cue-chain-list-test`, `modulator-editor-test`.
+- **Every commit:** kondo on `src test scripts` at warning: 0. `comments-test` and `docs-test` green. The reflection check passes at the baseline.
+- **Not run (lane rules):** the full suites, the timing tests and M1–M5.
+
+**Deviations**
+- A2 also touched `state/domains.clj`, `state/extractors.clj`, `subs.clj`, `animation/show_time.clj` (`status-paths` and its docstring) and the `defstate` example in `state/core.clj`: removing the two keys needs them.
+- The unrelated-write fixtures in tests (subs, core, history, step grid, app lifecycle) now use the MTC status.
+- §4's `clock-view/beat-squares` wasn't made: each view wraps its own squares with the shared painter, which kept their ids and sizes.
+- The cache's working set survives rotation up to about one generation in a probe (`clj -M -e`, 60 renders: 3000 + 548 a render, none recomputed; 4000 + 548, recomputed). The docstrings claim only the half-generation bound the unit test pins.
 
 ## 12. Questions for the owner
 
