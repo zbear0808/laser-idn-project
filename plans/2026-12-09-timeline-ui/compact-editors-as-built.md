@@ -2,70 +2,116 @@
 
 Branch `timeline-ui/compact-editors`, base master `2cbe02a1`. Not merged.
 
-Owner's ask: an effect's visual editor is too big for its card in the timeline's detail panel; make smaller versions that look good in other tight UIs.
+**The owner's ask.** Round 1: an effect's visual editor is too big for its card in the timeline's detail panel, so make smaller versions that look good in other tight UIs. Round 2 answers:
+
+1. Compact is the default. A host gets `:size :full` only if the full editor fits it at its default size, without scrolling.
+2. Drop the "PARAMETERS: name" title in compact, and use the space it frees.
 
 ## Commits
 
 - `b1bc8d4a` feat(visual-editors): a :size, :full or :compact, from one table (sizing/dims)
 - `99ae3ec4` feat(timeline): effect cards use the compact visual editors
 - `830aecbd` refactor: deslop timeline-ui/compact-editors
-- this note
+- `2a6b6b26` docs(plans): compact visual editors, as built (timeline-ui lane)
+- `560d78c2` feat(visual-editors): compact is the default; :full only where it fits
+- round 2: this note's update
 
 ## What it does
 
-- `views/components/visual_editors/sizing.clj`: one table of sizes. `(sizing/dims size)` gives the canvas sizes, spacing and the chrome each size shows. `nil` means `:full`, which draws exactly as before; any other size but `:compact` throws.
-- Every editor in `custom_param_renderers.clj`, the hue canvases, the modulator header (`modulator_param_control.clj`), the keyframe panel, `effect_param_ui/custom-param-renderer` and `effect_parameter_editor` take `:size` and pass it on. There's one editor per effect, not a compact copy of each.
-- Compact means: 2D canvases are 120 px with their readouts and buttons beside them (corner pin's Reset, scale's Uniform, rotation's ∿ Modulate stacked over its type picker). Hue strips are 264 px wide, without the readout under the strip (the strip draws its value itself). There are no hint lines. Set Color's picker sits beside a 32 px swatch. The keyframe settings and actions rows wrap (a flow pane), and the keyframe timeline is 264 × 48. The "PARAMETERS: name" title moves onto the keyframe header row, next to a "Keyframes" checkbox. That panel shares the parameters' scroll pane, so an enabled keyframe panel scrolls instead of being clipped.
-- `timeline/device_chain.clj` passes `:size :compact`. Every other host passes nothing and stays full.
-- Fix found on the way: the hue strip turned a press into a hue through a fixed 420 px, whatever width it drew. It now uses its own width. On master no strip was narrower than that, so it was latent there.
-- The CSS class `.visual-editor-compact` is in `css/visual_editors.clj`. Its padding comes from the table, because a stylesheet padding would override the prop. No new colour literals: the swatch border and the canvas point colours were already there.
+- **The size table.** `views/components/visual_editors/sizing.clj` is one table of sizes. `(sizing/dims size)` gives the canvas sizes, the spacing and which chrome each size shows. `nil` (no size) means `:compact`, and any size other than `:compact` or `:full` throws.
+- **Who takes `:size`.** Every editor in `custom_param_renderers.clj` and both hue canvases do. So do the modulator header (`modulator_param_control.clj`), the keyframe panel, `effect_param_ui/custom-param-renderer` and `effect_parameter_editor`, which all pass it on. There's one editor per effect, not a compact copy of each.
+- **What compact changes:**
+  - The 2D canvases are 124 px, with their readouts and buttons beside them.
+  - The hue strips are 264 px wide and drop the readout under the strip, since the strip draws its value itself.
+  - There are no hint lines, and Set Color's picker sits beside a 32 px swatch.
+  - The keyframe rows wrap, and the keyframe timeline is 264 × 48.
+  - There's no "PARAMETERS" title and no "KEYFRAME ANIMATION" label: the keyframe row is just a "Keyframes" checkbox. The keyframe panel shares the parameters' scroll pane.
+- **Full** draws as on master. Only the pattern window passes it (`views/dialogs/zone_pattern_editor.clj`, one line).
+- **Fix found in round 1:** the hue strip turned a press into a hue through a fixed 420 px, whatever width it drew. It now uses its own width.
+- **Not touched:** `canvas_interaction.clj` (the editor-fps lane will change its drag path). `device_chain.clj` is back to master: the cards get the default.
 
-## Inventory
+## Hosts (round 2)
 
-The card (`.tl-device`, `css/timeline.clj`) is 320 px wide, and about 253 px tall at the default 300 px detail height. The visible parameter viewport was about 98–137 × 282 px before (it now holds the keyframe row too: 185 × 282).
+"Default size" means each dialog's preferred size, and the main window at the test fixture's 1000 × 800. The app's own default is 1200 × 800, but the headless screen is 1000 px wide. "Scrolls at full" is measured by `compact-editors-test`: the editor's box against its scroll pane's viewport, with the round-1 code (where no size meant full).
 
-| Editor (renderer) | Effects (timeline?) | Hosts | Full size | Compact size | Before (card) | After (card) | Full (cue chain editor) |
+| Host | Default size | Editors it offers | Full at its default size | Choice | Why | Before | After |
 |---|---|---|---|---|---|---|---|
-| spatial-canvas (`:spatial-2d`) | Translate (yes) | timeline card, cue chain, effect chain | 280² + hint + X/Y row | 120² + X/Y beside | `before/translate.png`: canvas below the fold | `translate.png` | `full/translate.png` |
-| spatial-canvas (`:corner-pin-2d`) | Corner Pin (yes); calibration in the projectors tab | same, plus projectors tab (full, untouched) | 280² + 2 coord rows + Reset to Defaults | 120² + 4 coords + Reset beside | `before/corner-pin.png` | `corner-pin.png` | `full/corner-pin.png` |
-| rotate-canvas (`:rotation-dial`) | Rotation (yes) | same | ∿ header + hint + 280² + readout | 120², ∿ and readout beside | `before/rotation.png` | `rotation.png`, `rotation-keyframes.png` | `full/rotation.png` |
-| scale-canvas (`:scale-2d`) | Scale, Smart Size (yes) | same | hint + 280² + X/Y + Uniform Scale | 120², X/Y and Uniform beside | `before/scale.png`, `before/smart-size.png` | `scale.png`, `smart-size.png` | `full/scale.png`, `full/smart-size.png` |
-| hue-canvas (`:hue-slider`) | Set Hue (yes) | same | 420 × 60 + hint + readout | 264 × 54 | `before/set-hue.png`: 420 px in a 282 px viewport | `set-hue.png` | `full/set-hue.png` |
-| hue-shift-canvas (`:hue-shift-strip`, `:oklab-hue-shift-strip`) | Hue Shift, Oklab Hue Shift (yes) | same | 420 × 100 + hint + readout | 264 × 76 | `before/hue-shift.png`, `before/oklab-hue-shift.png` | `hue-shift.png`, `oklab-hue-shift.png` | `full/hue-shift.png`, `full/oklab-hue-shift.png` |
-| colour picker (`:set-color-picker`) | Set Color (yes) | same | hint + 60 × 40 swatch + picker under it | picker + 32 × 32 swatch in one row | `before/set-color.png`: 5 px over | `set-color.png` | `full/set-color.png` |
-| curve-canvas (`:rgb-curves`) | RGB Curves (no: calibration only) | projectors tab | tabs + 280² + hint | tabs + 120² | n/a | n/a (no compact host yet) | n/a |
-| keyframe-timeline (keyframe panel) | every effect, once keyframes are on | every effect parameter editor | 450 × 60, settings in one 550 px row | 264 × 48, settings wrap | 450 px past the 320 px card | `rotation-keyframes.png` | `full/*-dialog.png` |
-| zone-pattern / map-cycle | Zone pattern, Map cycle (no: `:global` scope) | effect chain editor, pattern window | rows | not done (`zone_pattern_editor.clj` isn't this lane's) | n/a | n/a | n/a |
-| zone-selector | Zone Selector (hidden) | old shows only | combo | unchanged | n/a | n/a | n/a |
+| Timeline card (`timeline/device_chain.clj`) | card 320 × ~253, viewport 282 × 185 | the 9 item effects | 280 canvas in a 98 px viewport (master) | compact (default) | full scrolls, and the strips are wider than the card | `before/<id>.png` (master), `hosts-before/timeline-card/` (round 1) | `hosts/timeline-card/<id>.png` |
+| Cue chain editor, item effects (`dialogs/cue_chain_editor.clj`) | 1120 × 760, params viewport 816 × 241 | the 9 item effects | scrolls: Rotation's editor is 375 tall, Translate's 341 | compact (default) | full scrolls | `hosts-before/cue-chain-editor/` | `hosts/cue-chain-editor/` |
+| Effect chain editor, grid effects (`dialogs/effect_chain_editor.clj`) | 800 × 550, viewport 475 × 274 | the 9, plus Zone pattern and Map cycle | scrolls: 2D editors are 325 to 375 tall | compact (default) | full scrolls | `hosts-before/effect-chain-editor/` | `hosts/effect-chain-editor/` |
+| Pattern window (`dialogs/zone_pattern_editor.clj`) | 760 × 620, viewport 742 × 500 | Zone pattern, Map cycle (their own rows; only the title, mode row and keyframe panel are sized) | fits: Zone pattern is 415 tall, Map cycle 171 | **full** | it fits, and the window keeps the PARAMETERS title, the only place it names its effect | `hosts-before/pattern-window/` | `hosts/pattern-window/` |
+| Projectors tab, calibration editor (`tabs/projectors.clj`, its own wrapper over the renderers) | main window, right column 296 px wide | Corner Pin, RGB Curves | scrolls: Corner Pin's editor is 384 tall from 39 px down a 404 px viewport, and wider than the column | compact (default) | full scrolls (vertically at 1200 wide too) | `hosts-before/projectors-tab/` | `hosts/projectors-tab/` |
+| Safety editor (`components/safety_editor.clj`) | n/a | none: its own 260 px canvas, not a visual editor | n/a | unchanged | doesn't use the visual editors or the size table; it's next to the safety stage | n/a | n/a |
+| Preset parameter editor, vibes, grid cells, modulator dialogs | n/a | none: sliders and fields only (`parameter-controls`) | n/a | unchanged | no visual editor | n/a | n/a |
 
-The screenshot paths are under `test-output/compact-editors/`, which is gitignored. `before/` was taken on master's src (this lane's test, with master's views stashed). The card shots and `full/` come from `LASER_SHOW_VISUAL=1 clj -M:test-ui:mac-arm:test-ui-headless -n laser-show.ui-test.compact-editors-test`. Each `full/<id>-dialog.png` is the whole cue chain editor.
+The screenshots are whole windows, under `test-output/compact-editors/` (gitignored):
+
+- `hosts-before/<host>/<id>.png` is the round-1 code, with full in every dialog.
+- `hosts/<host>/<id>.png` is now.
+- `before/<id>.png` is master's timeline card.
+
+To regenerate them: `LASER_SHOW_VISUAL=1 clj -M:test-ui:mac-arm:test-ui-headless -n laser-show.ui-test.compact-editors-test`.
+
+**One overflow left:** Zone pattern's own rows (`components/zone_pattern_editor.clj`, not this lane's) are 335 px tall. In the effect chain editor they overflow its 307 px viewport by 27 px, because no sized canvas is involved. The fit test skips the in-view check there and checks it everywhere else.
+
+## Editors and sizes
+
+| Editor (renderer) | Effects | Full | Compact |
+|---|---|---|---|
+| spatial-canvas (`:spatial-2d`) | Translate | 280² + hint + X/Y row | 124² + X/Y beside |
+| spatial-canvas (`:corner-pin-2d`) | Corner Pin | 280² + coordinates + Reset to Defaults | 124² + coordinates and Reset beside |
+| rotate-canvas (`:rotation-dial`) | Rotation | ∿ header + hint + 280² + readout | 124², with ∿ and the readout beside |
+| scale-canvas (`:scale-2d`) | Scale, Smart Size | hint + 280² + X/Y + Uniform Scale | 124², with X/Y and Uniform beside |
+| hue-canvas (`:hue-slider`) | Set Hue | 420 × 60 + hint + readout | 264 × 54 |
+| hue-shift-canvas (`:hue-shift-strip`, `:oklab-hue-shift-strip`) | Hue Shift, Oklab Hue Shift | 420 × 100 + hint + readout | 264 × 76 |
+| colour picker (`:set-color-picker`) | Set Color | hint + 60 × 40 swatch + picker | picker + 32 × 32 swatch in one row |
+| curve-canvas (`:rgb-curves`) | RGB Curves (projectors only) | tabs + 280² + hint | tabs + 124² |
+| keyframe panel / timeline | any effect with keyframes | KEYFRAME ANIMATION header, 450 × 60, settings in one row | "Keyframes" checkbox, 264 × 48, settings wrap |
+| effect parameter editor | all | PARAMETERS: name title | no title |
+
+**Who names the effect without the title:**
+
+- **Timeline card:** its header, `#timeline-device-name-0`.
+- **Cue and effect chain editors:** the selected row of their list.
+- **Projectors tab:** its own "Edit: name" label.
+
+`published-effects-test` checks these: the card's name, the list's row, and the pattern window's PARAMETERS title.
 
 ## Tests
 
-- `laser-show.ui-test.compact-editors-test` (new, 4 tests):
-  - Every effect with a visual editor that the timeline's browser offers, put on a track, shows its compact editor and its canvas inside the card's visible viewport.
-  - Set Hue, Hue Shift, Rotation and Translate keep their drag in compact (a press at ¾ of the hue strip gives 270°, and so on).
-  - Rotation with keyframes on: no canvas is wider than the card, and nothing scrolls sideways.
-  - In the cue chain editor, each editor draws at its full size, with no compact class.
-  - Red on master's src: 18 failures, 1 error. Green after.
-  - Separately, the hue fix went red with the old fixed 420 px mapping (Set Hue gave 169.7°).
-- `laser-show.views.components.visual-editors.sizing-test` (new, pure): `nil` is `:full`, an unknown size throws, compact is no bigger than full, and each square editor, hue strip and swatch takes its size, with the hint and readout shown or hidden.
-- Green, run focused:
-  - Unit: `custom-param-renderers-test`, `hit-test-test`, `keyframe-modulator-panel-test`, `set-color-picker-test`, `canvas-interaction-desc-test`, `modulator-param-control-test`, `child-context-retention-test`, `colour-literals-test`, `published-effects-test`, `comments-test`.
-  - UI: `compact-editors-test`, `keys-test`, `color-picker-test`, `modulator-editor-test`, `canvas-interaction-test`, `item-effects-test`, `calibration-editor-test`, `zone-patterns-test` and `timeline-editor-test` (106 tests, 0 failures).
-- kondo on `src test scripts` at `--fail-level warning`: 0 errors, 0 warnings. No type-hinted directory was touched, so the reflection check didn't run.
-- The full unit and UI suites didn't run (the lane rules): the integrator runs them.
+- `laser-show.ui-test.compact-editors-test` (4 tests):
+  - Every host × every effect it offers shows its whole editor at its default size, at the host's size: compact everywhere, full in the pattern window. Only the full host has the PARAMETERS title and the KEYFRAME ANIMATION header, which keeps a full host full.
+  - Set Hue, Hue Shift, Rotation and Translate keep their drag in compact.
+  - With keyframes on, the timeline card doesn't scroll sideways.
+- `laser-show.views.components.visual-editors.sizing-test` (6 tests):
+  - No size is `:compact`; an unknown size throws; compact is no bigger than full.
+  - Each square editor, hue strip and swatch draws at its size, with its hint and readout per size.
+  - The effect parameter editor has its title only at `:full`.
+- **Red runs:**
+  - Round 1: compact-editors-test on master's src had 18 failures and 1 error; the hue-width fix went red with the old 420 px mapping.
+  - Round 2, before the change: compact-editors-test had 35 failures and sizing-test 15.
+  - After the change, before its update: published-effects-test had 3 failures, the three compact hosts' PARAMETERS headers.
+  - All green after.
+- **Other lanes' tests, changed only as the new default needs:**
+  - `published-effects-test` (above).
+  - `main-window-test`'s cue-chain-in-view test now waits for the Scale editor, not its title. It passes on both the old and the new src.
+  - `custom-param-renderers-test` now finds the canvas at any depth, since compact nests it beside its readouts.
+- **Green, run focused:**
+  - Unit: `sizing-test`, `custom-param-renderers-test`, `hit-test-test`, `keyframe-modulator-panel-test`, `set-color-picker-test`, `canvas-interaction-desc-test`, `modulator-param-control-test`, `child-context-retention-test`, `colour-literals-test`, `published-effects-test`, `comments-test`, `docs-test`.
+  - UI: `compact-editors-test`, `keys-test`, `color-picker-test`, `modulator-editor-test`, `canvas-interaction-test`, `item-effects-test`, `calibration-editor-test`, `zone-patterns-test`, `timeline-editor-test`, `main-window-test`, `dialogs-test`, `clipboard-test` and `cache-working-set-test` (142 tests, 0 failures).
+- **Lint:** kondo on `src test scripts` at `--fail-level warning` has 0 errors and 0 warnings. No type-hinted directory was touched, so no reflection check.
+- **Not run:** the full unit and UI suites (lane rules).
 
 ## Deviations
 
-- The hue canvases take `:size`, not `:width`/`:height`. They own their strip's look as before, and `keys-test` (not this lane's) builds one with no size.
-- Compact keeps the "PARAMETERS: name" title, on the keyframe row, although the card already shows the name. `published-effects-test` (not this lane's) checks that the timeline card's parameter editor shows "PARAMETERS: Scale" after a re-register. Dropping the title would save about 20 px.
-- In compact, the "Advanced" (clamp-after) disclosure sits below the fold in the card's scroll pane. The fit test checks the editor and its canvas, not that the card never scrolls.
-- Not touched (not this lane's files): `views/dialogs/*`, `tabs/projectors.clj` and `zone_pattern_editor.clj`. They stay full.
+- Dropping the title in compact also drops it in the cue chain and effect chain editors, since they are compact now. Their list's selected row names the effect, and `published-effects-test` checks that row there instead.
+- The freed space went to the 2D canvases, 120 → 124 px. That leaves 6 px of slack in a timeline card at the default detail height; more would risk fonts on other OSes.
+- In compact, the "(Keyframe N)" suffix of the title is gone. The keyframe row's "Selected: Keyframe N @ x%" still says it.
+- Files outside the round-1 list: `dialogs/zone_pattern_editor.clj` (`:size :full`, as round 2 asked), and the three tests above.
 
 ## What's left
 
-- At its headless default size (1120 × 760) the cue chain editor shows only about 240 px of parameters, so a 280 px canvas scrolls there too (`full/rotation-dialog.png`). Owner question: should the cue chain editor use `:size :compact`, or keep full and scroll?
-- The effect chain editor (800 × 550) wasn't screenshotted.
+- Zone pattern's rows overflow the effect chain editor by 27 px (`components/zone_pattern_editor.clj` isn't this lane's).
 - At the panel's 160 px minimum, compact editors scroll in their card.
-- The hue strips' gradient shows dark vertical streaks in headless snapshots, in both sizes and on master too. That's `gradient_cache` drawing a 1 px tall image stretched. It's for the editor-fps lane to look at, and it may be headless only. It needs a real display to check.
+- The hue strips show dark streaks in headless snapshots, on master too. That's for the editor-fps lane and needs a real display.
+- The projectors tab was measured at 1000 px wide, the headless limit, not the app's 1200.
