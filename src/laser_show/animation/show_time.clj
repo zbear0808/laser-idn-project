@@ -40,10 +40,11 @@
    auto-advance's arm and advance and a stuck key's release
    (laser-show.vibes.rotation and .watchdog, with their own memory,
    :vibe-sent),
-   and what views show a few times a second, the beat square, the stats, the
-   MTC text and the cue warnings (:show-clock/status, on status-paths). Positions never reach
-   app state: views that move every frame draw the newest snapshot
-   (views/components/clock_view.clj)."
+   and what views show a few times a second, the MTC text, the cue warnings
+   and the overridden automation (:show-clock/status, on status-paths).
+   Positions, the beat in the bar and the frame stats never reach app
+   state: views that move every frame or every beat draw the newest
+   snapshot (views/components/clock_view.clj)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.pulses :as pulses]
             [laser-show.backend.output-errors :as output-errors]
@@ -104,9 +105,7 @@
   "Where app state holds the show clock's status, which :show-clock/status
    writes: what views show a few times a second. :cue-warnings are the
    playing cues too heavy for a laser (routing.compose/cue-warnings)."
-  {:beat-index [:timing :beat-index]
-   :frame-stats [:backend :streaming :frame-stats]
-   :mtc [:backend :input :mtc]
+  {:mtc [:backend :input :mtc]
    :cue-warnings [:backend :streaming :cue-warnings]
    :automation [:playback :automation]})
 

@@ -63,13 +63,6 @@
 (defn playing? [context]
   (fx/sub-val context ex/playing?))
 
-(defn beat-index
-  "The beat in the bar, 0-3 (0 is the downbeat), from the show clock's
-   global clock, which runs whether or not cues play. It changes on each
-   beat only (:show-clock/status)."
-  [context]
-  (fx/sub-val context ex/beat-index))
-
 (defn grid-size [context]
   (fx/sub-val context ex/grid-size))
 
@@ -852,14 +845,6 @@
     {:text (when (seq rows) (str matched " matched · " created " new · " skipped " skipped"))
      :can-apply? (and (seq rows) (not reading?))
      :offsets? (boolean (seq (:assignments tcr)))}))
-
-(defn frame-stats
-  "Get frame rendering statistics, from the show clock's status (at most 4
-   updates a second).
-   
-   Depends on: streaming-data from backend domain"
-  [context]
-  (:frame-stats (fx/sub-val context ex/streaming-data)))
 
 (defn preview-grid-layout
   "[cols rows]."
