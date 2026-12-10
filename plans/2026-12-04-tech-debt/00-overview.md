@@ -25,7 +25,7 @@ Seven read-only reviewers checked every phase against `origin/master` `e842569c`
 | 12 view components | **open** | P7's reflection hints; P5's keyframe half is obsolete (`4f228f76`) | P1–P7; T2 added three more toggles with the two-press bug (`header.clj:231`, `:300`, `:62`) | P2 (the toggles) with P1's kondo half | a |
 | 13 lint gates | mostly | phase 1 obsolete (comment strip `7ac93ff7`); phase 3 done (`3e04bcbf`, `a10883f1`); 13.1, 13.2 and 13.5 moot | phase 2 (11 infos now, `dev/` lint) with phase 5 folded in; phase 4's leftovers (narration, `app.clj`'s six message-only logs) | one branch for phases 2+5, then delete the plan | d |
 
-**Decisions still open:** the owner has answered none of § 5's rows here except 03.2, 07.3, 07.4, 10.6, 11.4 and 01's D2 (through consolidation's all-★ and its D-9). Everything else is still open, including the three tier-2 yeses (06.1, 07.1, 10.1) and the safety yeses 05.5 and 06.2.
+**Decisions:** answered so far: 03.2, 07.3, 07.4, 10.6, 11.4 and 01's D2 (through consolidation's all-★ and its D-9), and the four tier-2 questions 06.1, 07.1, 08.1 and 10.1, all **No** (the owner, 2026-12-09: the app has no users, so nothing made before needs to keep working; AGENTS.md § No Users Yet). Each plan's golden stays as a refactor's pin for the behaviour it keeps, not a compatibility promise. Still open: the safety yeses 05.5 and 06.2, the visible changes 01.1–01.3, 10.7, and the rest of § 5.
 
 **Smallest next steps that need no new answer:** 13 phases 2+5 plus phase 4's leftovers (then delete 13); 09 P1 (tier 0, unblocks four plans); 11 P1; 10 P1 once 10.1 is answered; 04 phases 1–2, which fix two live bugs, once 04.1 and 04.3 are answered.
 
@@ -336,7 +336,7 @@ Each of these had two homes, or none, across the drafts. Each now has one.
 
 "All ★" is a complete answer for the rows marked ★ only. Four kinds of row need a real answer.
 
-**Tier-2 questions** ("must what was made before still work?"). All ★ yes, with nothing outside-facing changing:
+**Tier-2 questions** ("must what was made before still work?"). **Answered No, all four** (the owner, 2026-12-09; AGENTS.md § No Users Yet). The ★ column below is the original recommendation, kept for the record; a golden now pins only what a phase means to keep:
 
 | # | Question | ★ |
 |---|---|---|
