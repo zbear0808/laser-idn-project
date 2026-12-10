@@ -104,6 +104,13 @@
                 ;; sha the test aliases pin)
                 io.github.zbear0808/idn-mock-receiver {:git/sha "eb3a1aa195e819320822de7bc1b0937343a82013"}}}
 
+  ;; Render validation in dev mode (laser-show.dev-config/validate-renders?):
+  ;; cljfx.dev checks every render, with component stacks and the F12
+  ;; inspector. It makes each render pass several times slower, so plain
+  ;; :dev leaves it off. Use: clj -M:mac-arm:dev:dev-validate:laser-show:repl
+  :dev-validate
+  {:jvm-opts ["-Dlaser-show.dev.validate=true"]}
+
   ;; JFR continuous recording add-on - combine with :dev:laser-show
   ;; Use: clj -M:dev:laser-show:jfr
   :jfr

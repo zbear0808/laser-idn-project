@@ -41,9 +41,9 @@ The `laser-show.dev-config/dev-mode?` function checks this property.
 
 ### 3. Which tools are actually active?
 
-The REPL help and `explain-desc` below are usable with `:dev`. With `:dev`, [`app/create-app`](../src/laser_show/app.clj) also installs `laser-show.dev-renderer/middleware` ([`dev/laser_show/dev_renderer.clj`](../dev/laser_show/dev_renderer.clj)) as the renderer's `:renderer-middleware`. That adds automatic validation, cljfx component stacks in render errors and the F12 inspector around the app's own type->lifecycle. Without `:dev` the middleware is `identity`. In every mode the app's error handler is passed as `:renderer-error-handler`, the option [cljfx 1.10.6](https://github.com/cljfx/cljfx/blob/1.10.6/src/cljfx/api.clj#L584-L613) `create-app` reads. If the middleware can't be loaded, one warning is logged and rendering continues without it.
+The REPL help and `explain-desc` below are usable with `:dev`. With `:dev` and `:dev-validate` (`-Dlaser-show.dev.validate=true`, `laser-show.dev-config/validate-renders?`), [`app/create-app`](../src/laser_show/app.clj) also installs `laser-show.dev-renderer/middleware` ([`dev/laser_show/dev_renderer.clj`](../dev/laser_show/dev_renderer.clj)) as the renderer's `:renderer-middleware`. That adds automatic validation, cljfx component stacks in render errors and the F12 inspector around the app's own type->lifecycle: `clj -M:<platform>:dev:dev-validate:laser-show:repl`. It makes each render pass several times slower (about 4.5× in plans/2026-12-09-timeline-ui/editor-fps-findings.md), so `:dev` alone leaves it off, says so once in the log, and the middleware is `identity`, as without `:dev`. CI's dev-mode steps run with `:dev-validate`. In every mode the app's error handler is passed as `:renderer-error-handler`, the option [cljfx 1.10.6](https://github.com/cljfx/cljfx/blob/1.10.6/src/cljfx/api.clj#L584-L613) `create-app` reads. If the middleware can't be loaded, one warning is logged and rendering continues without it.
 
-`dev_renderer.clj` re-registers three cljfx.dev specs that reject descriptions cljfx 1.10.6 renders: `ext-many` children with `:fx/key`, and string collections as `:style-class` on menu items and split menu buttons. `laser-show.renderer-wiring-test` pins both sides; after a cljfx/dev upgrade, drop a correction and rerun that test. Validation runs on every render, so dev mode renders more slowly; take performance or cache measurements without `:dev`.
+`dev_renderer.clj` re-registers three cljfx.dev specs that reject descriptions cljfx 1.10.6 renders: `ext-many` children with `:fx/key`, and string collections as `:style-class` on menu items and split menu buttons. `laser-show.renderer-wiring-test` pins both sides; after a cljfx/dev upgrade, drop a correction and rerun that test. Validation runs on every render, so `:dev-validate` renders more slowly; take performance or cache measurements without it.
 
 If changing that wiring, preserve the [context-aware rendering and event pipeline](CLJFX_STATE_MANAGEMENT.md#reactive-state-in-this-app). Keep the single app-instance dispatcher. Verify what reaches the renderer: the startup message alone is not evidence that the inspector is active.
 
@@ -147,7 +147,7 @@ You can also validate individual descriptions while developing using `explain-de
 
 ### Cljfx component inspector
 
-With `:dev`, **F12** opens the component tree inspector while the application is focused. The [plorer skill](../.agents/skills/plorer/SKILL.md) inspects the live JavaFX scene graph independently of it.
+With `:dev` and `:dev-validate`, **F12** opens the component tree inspector while the application is focused. The [plorer skill](../.agents/skills/plorer/SKILL.md) inspects the live JavaFX scene graph independently of it.
 
 Inspector shows a live tree of components and their props.
 
