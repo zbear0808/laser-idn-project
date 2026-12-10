@@ -238,9 +238,15 @@ the wide test shows 1400 px holds with the MTC chip.
 
 ## Left
 
-- `record-quantization-menu`'s radios have no toggle group (finding 4
-  says this predates the lane); the same fix applies.
 - inline-edit's `:on-created` closure (finding 8) as before.
 - The two red runs for finding 2 and the radios were timeouts in
   `wait-for!` (the log doesn't name the line); their assertion counts
   place them at the slider and mark waits.
+
+# Follow-up: record quantization radios
+
+The Record Quantization radios (the bar's Quantize menu and the »
+Quantize submenu) share a toggle group each, as Ruler and Snap's do.
+`record-quantization-radios-keep-their-mark-test` clicks Off, already
+chosen, through both menus: red without the groups (the mark wait timed
+out), green after; with timeline-editor-test, 52 tests, 0 failures.
