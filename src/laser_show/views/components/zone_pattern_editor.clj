@@ -27,7 +27,8 @@
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.parameter-controls :as param-controls]
-            [laser-show.views.components.text :as text])
+            [laser-show.views.components.text :as text]
+            [laser-show.views.components.visual-editors.sizing :as sizing])
   (:import [javafx.scene.control Labeled]))
 
 (defn- enabled
@@ -349,9 +350,10 @@
    (∿); Now, from the newest tick; how it folds onto this rig; what it
    should know (zone-patterns/warnings). Props: the custom renderer's
    :current-params :params-map :on-change-event :on-text-event
-   :modulator-event-base, and :effect-keys {:domain :entity-key
-   :effect-path :effect-instance-id}."
-  [{:keys [fx/context current-params effect-keys on-change-event] :as props}]
+   :modulator-event-base, :effect-keys {:domain :entity-key
+   :effect-path :effect-instance-id}, and :size, :compact (no :size) or
+   :full, whose :spacing its rows take (sizing/dims)."
+  [{:keys [fx/context current-params effect-keys on-change-event size] :as props}]
   (let [params current-params
         style (style-of params)
         shown (set (rows style (step-source params)))
@@ -366,7 +368,7 @@
         show? #(contains? shown %)]
     {:fx/type :v-box
      :id "zone-pattern-visual"
-     :spacing 8
+     :spacing (:spacing (sizing/dims size))
      :children
      (filterv
       some?
@@ -440,15 +442,16 @@
 (defn map-cycle-visual
   "A Map cycle's visual editor (the :map-cycle renderer): Maps, Every (a
    map for each beat, bar or press), Path, Step on, Offset, and what it
-   does in a line (zone-patterns/describe-cycle)."
-  [{:keys [fx/context current-params params-map on-change-event] :as props}]
+   does in a line (zone-patterns/describe-cycle). Its rows take :size's
+   :spacing, as pattern-visual's do."
+  [{:keys [fx/context current-params params-map on-change-event size] :as props}]
   (let [params current-params
         rate (:rate params)
         source (step-source params)
         zone-maps (fx/sub-val context :zone-maps)]
     {:fx/type :v-box
      :id "map-cycle-visual"
-     :spacing 8
+     :spacing (:spacing (sizing/dims size))
      :children
      [(row :maps (control props :maps))
       (if (and (number? rate) (pos? (double rate)))

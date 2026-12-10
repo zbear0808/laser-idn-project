@@ -20,6 +20,7 @@
   (:import [javafx.scene Node Parent]
            [javafx.scene.control Labeled ScrollPane]
            [javafx.scene.input MouseEvent]
+           [javafx.scene.layout VBox]
            [javafx.stage Stage Window]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -218,6 +219,7 @@
         :compact? (some? (.lookup root ".visual-editor-compact"))
         :title? (boolean (some #(and % (.startsWith ^String % "PARAMETERS:")) texts))
         :keyframe-header? (contains? texts "KEYFRAME ANIMATION")
+        :rows-spacing (when (instance? VBox editor) (.getSpacing ^VBox editor))
         :in-view? (boolean (and b viewport (within? b viewport)))}))))
 
 (defn- effect-instance
@@ -298,10 +300,10 @@
         (when (visual?)
           (ui/screenshot! nil (str out-dir "hosts/" host "/" (clojure.core/name id) ".png")))
         (let [r (host-report root)]
-          (when (or (host-editor-sized? e) (= :full size))
-            (is (:in-view? r) (str name " scrolls in " host ": " r)))
-          (when (host-editor-sized? e)
-            (is (= (= :compact size) (:compact? r)) (str name " in " host " is " (if (:compact? r) "compact" "full"))))
+          (is (:in-view? r) (str name " scrolls in " host ": " r))
+          (if (host-editor-sized? e)
+            (is (= (= :compact size) (:compact? r)) (str name " in " host " is " (if (:compact? r) "compact" "full")))
+            (is (= (if (= :compact size) 4.0 8.0) (:rows-spacing r)) (str name " in " host ": its rows' spacing")))
           (when-not (= "projectors-tab" host)
             (is (= (= :full size) (:title? r) (:keyframe-header? r))
                 (str name " in " host ": the PARAMETERS title and KEYFRAME ANIMATION header only at full size " r))))
