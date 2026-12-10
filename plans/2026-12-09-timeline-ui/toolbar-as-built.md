@@ -187,3 +187,60 @@ rename that is always reachable.
 - `inline-edit-text`'s mouse handler, installed once in `:on-created`,
   closes over the first render's `:on-start-edit`. Harmless for its three
   callers (constant maps), but a stale closure by docs/STALE_CLOSURES.md.
+
+# Round 3: the review's findings
+
+Reviews: `reviews/timeline-ui-toolbar-review.md` (1-6) and
+`reviews/timeline-ui-quality-review.md` (F1, F5, F6, F7).
+
+## Commits
+
+- `e023475a` refactor: the toolbar moves to
+  `views/components/visual_editors/timeline/toolbar.clj` (a move; F1).
+  `timeline_editor.clj` is 792 lines (was 1201); `bar-beat-sub` is public
+  there, as the editor uses it too.
+- `065254bc` refactor: `quantize/same-beats?`, the one beats-within-1e-9
+  match (F5): the snap combo's name, the record quantization radios, the »
+  Snap radios and `grid-label`.
+- `6c401a35` refactor(tuck-bar): `row-plan` decides from plain data (ids,
+  roles, widths, gap, width) with a table test (F7); `:give-first`;
+  `tucked-min-width` (was `untucked-min-width`); one measuring helper.
+- `e3420b31` fix: one table of units (`toolbar-units`: children, `:tuck`,
+  » items; findings 5, F6); `timeline-overflow-quantize-menu` (finding 1);
+  the zoom group gives way first (finding 2); toggle groups for Ruler and
+  Snap radios (finding 4); the wide test waits for its layout (finding 3).
+
+## Finding 2: what holds
+
+The zoom slider is 120 px again and shrinks toward 48 px
+(`zoom-slider-min-width`) before anything tucks. That fits the editor's
+default 1280 px with about 38 px to spare (macOS), tested by
+`timeline-toolbar-fits-the-default-editor-test`. A 60-character name (the
+title grows to 240 px) or the MTC chip doesn't fit at 1280 even so, so
+that test isn't there; instead `timeline-editor-test` opens its editor at
+1400 px (`roomy-editor!` in `open-timeline!` and `reopen-timeline!`), and
+the wide test shows 1400 px holds with the MTC chip.
+
+## Tests
+
+- New `laser-show.views.components.tuck-bar-test` (unit): row-plan at six
+  widths. Red: failed to load on the old tuck_bar.clj.
+- `quantize-test`'s new `same-beats-test`. Red: no such var.
+- `timeline-toolbar-test`: 5 tests. New: the default-width test (red on the
+  previous tree: the slider never gives), the radios test (real clicks on
+  Ruler ▸ Bars and Snap ▸ 1/16, already chosen; red without the toggle
+  groups: the mark goes), the wide test with the MTC chip.
+- With `timeline-editor-test`, `timeline-record-test`, `dialogs-test`: 79
+  tests, 778 assertions, 0 failures. `tuck-bar-test`, `quantize-test`,
+  `child-context-retention-test`, `comments-test`, `docs-test`: 26 tests, 0
+  failures. kondo on src, test and scripts at warning: 0 errors, 0 warnings.
+  Reflection check passed, baseline unchanged.
+
+## Left
+
+- `record-quantization-menu`'s radios have no toggle group (finding 4
+  says this predates the lane); the same fix applies.
+- inline-edit's `:on-created` closure (finding 8) as before.
+- The two red runs for finding 2 and the radios were timeouts in
+  `wait-for!` (the log doesn't name the line); their assertion counts
+  place them at the slider and mark waits.
