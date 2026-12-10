@@ -14,7 +14,9 @@ Branch `timeline-ui/compact-editors`, base master `2cbe02a1`. Not merged.
 - `830aecbd` refactor: deslop timeline-ui/compact-editors
 - `2a6b6b26` docs(plans): compact visual editors, as built (timeline-ui lane)
 - `560d78c2` feat(visual-editors): compact is the default; :full only where it fits
-- round 2: this note's update
+- `fe7e009b` docs(plans): compact editors as built, round 2: every host and its size
+- `ac109ea5` fix(zone-pattern): its rows fit the effect chain editor at compact spacing
+- round 3: this note's update
 
 ## What it does
 
@@ -52,7 +54,7 @@ The screenshots are whole windows, under `test-output/compact-editors/` (gitigno
 
 To regenerate them: `LASER_SHOW_VISUAL=1 clj -M:test-ui:mac-arm:test-ui-headless -n laser-show.ui-test.compact-editors-test`.
 
-**One overflow left:** Zone pattern's own rows (`components/zone_pattern_editor.clj`, not this lane's) are 335 px tall. In the effect chain editor they overflow its 307 px viewport by 27 px, because no sized canvas is involved. The fit test skips the in-view check there and checks it everywhere else.
+**Round 3:** Zone pattern's own rows (`components/zone_pattern_editor.clj`, which this lane owns now) used to overflow the effect chain editor's 307 px viewport by 27 px. `pattern-visual` and `map-cycle-visual` now take `:size`, and space their rows by its `:spacing`: 4 px in compact, the default, and 8 px in full, which the pattern window uses. They fit now (`hosts/effect-chain-editor/zone-pattern.png`). The fit test checks every host × effect, these two included, and their rows' spacing at each size. It was red before the fix, with 3 failures, and green after.
 
 ## Editors and sizes
 
@@ -98,9 +100,14 @@ To regenerate them: `LASER_SHOW_VISUAL=1 clj -M:test-ui:mac-arm:test-ui-headless
   - `custom-param-renderers-test` now finds the canvas at any depth, since compact nests it beside its readouts.
 - **Green, run focused:**
   - Unit: `sizing-test`, `custom-param-renderers-test`, `hit-test-test`, `keyframe-modulator-panel-test`, `set-color-picker-test`, `canvas-interaction-desc-test`, `modulator-param-control-test`, `child-context-retention-test`, `colour-literals-test`, `published-effects-test`, `comments-test`, `docs-test`.
+  - Round 3: `zone-patterns-test`, `step-grid-test`, `modulator-editor-test`, `compact-editors-test`, and the unit tests `zone-pattern-editor-test` (component and dialog), `published-effects-test`, `comments-test` and `child-context-retention-test`. All green.
   - UI: `compact-editors-test`, `keys-test`, `color-picker-test`, `modulator-editor-test`, `canvas-interaction-test`, `item-effects-test`, `calibration-editor-test`, `zone-patterns-test`, `timeline-editor-test`, `main-window-test`, `dialogs-test`, `clipboard-test` and `cache-working-set-test` (142 tests, 0 failures).
 - **Lint:** kondo on `src test scripts` at `--fail-level warning` has 0 errors and 0 warnings. No type-hinted directory was touched, so no reflection check.
 - **Not run:** the full unit and UI suites (lane rules).
+
+## Shared stash (round 3)
+
+`git stash` is shared across worktrees. My round-2 stash, f5ff5025, was popped in the toolbar lane's tree. Every file in it matches commit `560d78c2`, so nothing was lost. This lane no longer uses `git stash`.
 
 ## Deviations
 
@@ -111,7 +118,6 @@ To regenerate them: `LASER_SHOW_VISUAL=1 clj -M:test-ui:mac-arm:test-ui-headless
 
 ## What's left
 
-- Zone pattern's rows overflow the effect chain editor by 27 px (`components/zone_pattern_editor.clj` isn't this lane's).
 - At the panel's 160 px minimum, compact editors scroll in their card.
 - The hue strips show dark streaks in headless snapshots, on master too. That's for the editor-fps lane and needs a real display.
 - The projectors tab was measured at 1000 px wide, the headless limit, not the app's 1200.
