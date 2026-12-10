@@ -7,6 +7,7 @@
    Rename show…."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -34,7 +35,7 @@
    "timeline-toolbar-add-track" ["timeline-overflow-add-track"]
    "timeline-toolbar-add-folder" ["timeline-overflow-add-folder"]
    "timeline-toolbar-snap" ["timeline-overflow-snap"]
-   "timeline-toolbar-quantize" ["timeline-overflow-quantize"]
+   "timeline-toolbar-quantize" ["timeline-overflow-quantize-menu"]
    "timeline-toolbar-loop" ["timeline-overflow-loop"]
    "timeline-toolbar-follow" ["timeline-overflow-follow"]
    "timeline-toolbar-zoom" ["timeline-overflow-zoom-out" "timeline-overflow-zoom-in" "timeline-overflow-zoom-fit"]})
@@ -176,19 +177,74 @@
                                   (fn [] (.getValue ^javafx.scene.control.ComboBox (in-editor "#timeline-snap-value"))))))))
     (ui/on-fx-thread #(.hide (overflow-button)))))
 
+(defn- inspector-toggle-right []
+  (nth (ui/scene-bounds (in-editor "#timeline-inspector-toggle")) 2))
+
 (deftest timeline-toolbar-keeps-one-row-when-wide-test
   (open-toolbar-editor-at! 1400)
-  (testing "wide, nothing tucks and » hides"
+  (events/write-state! assoc-in (conj (shows/show-path (show-editor/dialog-show)) :timeline/chase) :mtc)
+  (testing "at 1400 px, the MTC chip showing, the panel toggles end the bar at the right"
+    (ui/wait-for! #(some? (in-editor "#timeline-mtc-chip")))
+    (ui/wait-for! #(< (- 1400 40) (inspector-toggle-right) 1400)))
+  (testing "nothing tucks and » hides"
     (ui/wait-for! #(empty? (tucked-units)))
     (ui/wait-for! #(not (ui/on-fx-thread (fn [] (shown-in-tree? (overflow-button)))))))
   (testing "every button is centred on one line"
-    (toolbar-settled? #(all-fit? (mapv button-fit (toolbar-buttons))))
-    (is (= 1 (count (set (ui/on-fx-thread
-                          (fn [] (mapv (fn [^Node b] (Math/round (.getCenterY (.localToScene b (.getBoundsInLocal b)))))
-                                       (toolbar-buttons)))))))))
-  (testing "and the panel toggles end it at the right"
-    (let [[_ _ x1 _] (ui/scene-bounds (ui/query "#timeline-inspector-toggle"))]
-      (is (< (- 1400 40) x1 1400)))))
+    (ui/wait-for! #(= 1 (count (set (ui/on-fx-thread
+                                     (fn [] (mapv (fn [^Node b] (Math/round (.getCenterY (.localToScene b (.getBoundsInLocal b)))))
+                                                  (toolbar-buttons))))))))))
+
+(defn- zoom-slider-width []
+  (ui/on-fx-thread #(.getWidth ^javafx.scene.layout.Region (in-editor "#timeline-zoom-slider"))))
+
+(defn- zoom-slider-pref []
+  (ui/on-fx-thread #(.prefWidth ^javafx.scene.layout.Region (in-editor "#timeline-zoom-slider") -1)))
+
+(deftest timeline-toolbar-fits-the-default-editor-test
+  (show-editor/new-show-from-cue! 0 0)
+  (ui/wait-for! show-editor/editor-shown?)
+  (testing "at the editor's default width the zoom slider gives way, and nothing tucks"
+    (ui/wait-for! #(= 1280.0 (ui/on-fx-thread (fn [] (.getWidth (toolbar-editor-stage))))))
+    (ui/wait-for! #(< (zoom-slider-width) (zoom-slider-pref)))
+    (ui/wait-for! #(empty? (tucked-units)))
+    (is (not (ui/on-fx-thread #(shown-in-tree? (overflow-button)))))
+    (assert-bar-fits! 1280)))
+
+(defn- popup-item-node
+  [text]
+  (ui/on-fx-thread
+   #(some (fn [^Window w]
+            (when (and (instance? javafx.stage.PopupWindow w) (.isShowing w))
+              (some (fn [^Node n]
+                      (when (some (fn [^Node l] (and (instance? Labeled l) (= text (.getText ^Labeled l))))
+                                  (.getChildrenUnmodifiable ^Parent n))
+                        n))
+                    (.lookupAll (.getRoot (.getScene w)) ".menu-item"))))
+          (Window/getWindows))))
+
+(defn- click-popup-item! [robot text]
+  (ui/wait-for! #(some? (popup-item-node text)))
+  (ui/click-node! robot (popup-item-node text)))
+
+(deftest timeline-overflow-radios-keep-their-mark-test
+  (open-toolbar-editor-at! 640)
+  (ui/wait-for! #(contains? (tucked-units) "timeline-toolbar-ruler"))
+  (ui/wait-for! #(contains? (tucked-units) "timeline-toolbar-snap"))
+  (let [robot (ui/robot)
+        radio (fn [menu-id id]
+                (let [^Menu menu (item-by-id (overflow-items) menu-id)]
+                  (item-by-id (ui/on-fx-thread #(vec (.getItems menu))) id)))
+        selected? #(ui/on-fx-thread (fn [] (.isSelected ^javafx.scene.control.RadioMenuItem %)))]
+    (doseq [[menu-text menu-id choice id] [["Ruler" "timeline-overflow-ruler" "Bars" "timeline-overflow-ruler-Bars"]
+                                           ["Snap" "timeline-overflow-snap" "1/16" "timeline-overflow-snap-1-16"]]]
+      (testing (str "clicking " menu-text " ▸ " choice ", already chosen, leaves it marked")
+        (is (selected? (radio menu-id id)))
+        (ui/on-fx-thread #(.show (overflow-button)))
+        (click-popup-item! robot menu-text)
+        (click-popup-item! robot choice)
+        (ui/wait-for! #(not (ui/on-fx-thread (fn [] (.isShowing (overflow-button))))))
+        (ui/wait-for! #(selected? (radio menu-id id)))
+        (is (selected? (radio menu-id id)))))))
 
 (defn- show-name [] (get-in (state/get-raw-state) (conj (shows/show-path (show-editor/dialog-show)) :name)))
 

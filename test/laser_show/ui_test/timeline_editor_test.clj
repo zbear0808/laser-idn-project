@@ -23,7 +23,8 @@
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as list-dnd]
-            [laser-show.views.keys :as keys]))
+            [laser-show.views.keys :as keys])
+  (:import [javafx.stage Stage Window]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -59,16 +60,31 @@
 
 (def ^:private new-show-from-cue! show-editor/new-show-from-cue!)
 
+(def ^:private roomy-editor-width 1400.0)
+
+(defn- roomy-editor!
+  []
+  (let [^Stage stage (ui/on-fx-thread
+                      #(some (fn [^Window w]
+                               (when (and (instance? Stage w) (.isShowing w)
+                                          (str/starts-with? (str (.getTitle ^Stage w)) "Timeline Editor"))
+                                 w))
+                             (Window/getWindows)))]
+    (ui/set-size! stage roomy-editor-width (ui/on-fx-thread #(.getHeight stage)))
+    (ui/wait-for! #(= roomy-editor-width (ui/on-fx-thread (fn [] (.getWidth stage)))))))
+
 (defn- open-timeline!
   []
   (reset! !show (new-show-from-cue! 0 0))
   (ui/wait-for! editor-shown?)
+  (roomy-editor!)
   (ui/assert-visible! "#timeline-lanes"))
 
 (defn- reopen-timeline!
   []
   (events/dispatch! {:event/type :shows/open-editor :show-id (sid)})
   (ui/wait-for! editor-shown?)
+  (roomy-editor!)
   (ui/assert-visible! "#timeline-lanes"))
 
 (defn- close-timeline! []
