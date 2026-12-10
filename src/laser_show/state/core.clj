@@ -233,7 +233,7 @@
    (defstate timing
      \"Timing and BPM management.\"
      {:bpm {:default 120.0 :doc \"Beats per minute\"}
-      :beat-index {:default 0 :doc \"The beat in the bar\"}})
+      :tap {:default nil :doc \"The tap tempo series\"}})
    
    Generates:
    - timing-initial (var with initial state map)

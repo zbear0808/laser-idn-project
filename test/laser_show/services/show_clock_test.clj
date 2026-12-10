@@ -42,6 +42,7 @@
             [laser-show.test-support.starter :as starter]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.timecode :as tc]
             [laser-show.vibes.faders :as faders]
             [laser-show.views.components.slider-meters :as slider-meters])
   (:import [java.util.concurrent CountDownLatch]))
@@ -659,7 +660,7 @@
           (is (seq (:points @(:preview second-tick))) "forcing it gives the tick's preview"))))))
 
 (def ^:private status-paths
-  [[:timing :beat-index] [:backend :streaming :frame-stats] [:backend :input :mtc] [:backend :streaming :cue-warnings]])
+  [[:backend :input :mtc] [:backend :streaming :cue-warnings] [:playback :automation]])
 
 (defn- watch-writes
   [f]
@@ -676,47 +677,69 @@
     @writes))
 
 (deftest app-state-is-quiet-while-a-cue-plays-test
-  (testing "2 s of ticks with one cue at 120 BPM write app state at most 14 times, all
-            on the status paths (c4; 61 a second before Phase 1, 30 before Phase 3)"
+  (testing "2 s of ticks with one cue at 120 BPM, no timecode and no cue too heavy, write app
+            state not once: the beat and the frame stats are in the snapshot (editor-fps A2;
+            61 writes a second before show clock Phase 1, 30 before Phase 3, about 6 before A2)"
     (init! {[0 0] (cue :circle)})
     (trigger! 0 0)
     (with-redefs [mtc/current (constantly {:state :stopped})]
       (let [writes (watch-writes #(ticks! 121))]
-        (is (<= (count writes) 14) (str (count writes) " writes: " (frequencies (mapcat seq writes))))
-        (is (not-any? :other writes) "nothing but the status")
-        (is (<= 3 (count (filter #(contains? % [:timing :beat-index]) writes)) 4)
-            "the beat square moves 4 times in 2 s")))
-    (is (= (int (mod (show-time/global-beats) 4.0)) (get-in (state/get-raw-state) [:timing :beat-index])))
-    (is (seq (get-in (state/get-raw-state) [:backend :streaming :frame-stats])) "the stats arrived")))
+        (is (= [] writes) (str (count writes) " writes: " (frequencies (mapcat seq writes))))))
+    (is (nil? (get-in (state/get-raw-state) [:timing :beat-index])))
+    (is (nil? (get-in (state/get-raw-state) [:backend :streaming :frame-stats])))))
+
+(def ^:private stats-in
+  {:avg-total-us 100 :p95-total-us 120 :max-total-us 150 :avg-base-us 90 :avg-effects-us 10})
+
+(def ^:private stats-out
+  {:avg-latency-us 100 :p95-latency-us 120 :max-latency-us 150 :avg-base-us 90 :avg-effects-us 10})
+
+(deftest snapshot-carries-the-beat-and-the-stats-test
+  (let [stats (atom nil)
+        tick-at (fn [ms] (show-clock/tick! (* ms 1000000)))]
+    (with-redefs [events/dispatch! (fn [_])
+                  profiler/get-recent-stats (fn [_] @stats)
+                  mtc/current (constantly {:state :stopped})]
+      (testing "the beat in the bar, from the tick's global beats (120 BPM)"
+        (is (= [0 1 3 0] (mapv (comp :beat-index tick-at) [0 600 1600 2100]))))
+      (testing "the frame stats, at most every 250 ms, as the tick last computed them"
+        (reset! stats stats-in)
+        (is (nil? (:frame-stats (tick-at 2200))) "computed at 2100 ms, so not due")
+        (is (= stats-out (:frame-stats (tick-at 2400))))
+        (reset! stats nil)
+        (is (= stats-out (:frame-stats (tick-at 2500))) "kept between computations"))
+      (testing "neither goes to app state"
+        (is (nil? (get-in (state/get-raw-state) [:timing :beat-index])))
+        (is (nil? (get-in (state/get-raw-state) [:backend :streaming :frame-stats])))))))
 
 (deftest status-is-sent-only-when-it-changes-test
   (let [sent (atom [])
-        stats (atom nil)
+        pos (atom {:state :stopped})
+        running (fn [seconds] {:state :running :seconds seconds :fps 25 :tc (tc/seconds->tc seconds 25)})
         status-at (fn [ms]
                     (reset! sent [])
                     (show-clock/tick! (* ms 1000000))
-                    (mapv :status @sent))]
+                    (mapv :status @sent))
+        texts #(map (comp :text :mtc) %)]
     (with-redefs [events/dispatch! #(swap! sent conj %)
-                  profiler/get-recent-stats (fn [_] @stats)
-                  mtc/current (constantly {:state :stopped})]
+                  profiler/get-recent-stats (constantly stats-in)
+                  mtc/current #(deref pos)]
       (testing "app state already holds the status: nothing goes"
         (is (= [] (status-at 0))))
-      (testing "the beat changed: it goes once"
-        (is (= [1] (map :beat-index (status-at 600))) "1.2 beats at 120 BPM")
-        (is (= :show-clock/status (:event/type (first @sent)))))
+      (testing "the timecode runs: it goes once"
+        (reset! pos (running 10.0))
+        (is (= ["00:00:10:00"] (texts (status-at 600))))
+        (is (= :show-clock/status (:event/type (first @sent))))
+        (is (= #{:mtc :cue-warnings :automation} (set (keys (:status (first @sent)))))
+            "the beat and the frame stats aren't in it"))
       (testing "app state hasn't caught up 16 ms later: not again yet"
         (is (= [] (status-at 616))))
       (testing "250 ms after it went, app state still differs (the write was lost): again"
-        (is (= [1] (map :beat-index (status-at 850)))))
+        (is (= ["00:00:10:00"] (texts (status-at 850)))))
       (testing "once app state has it, nothing"
         (run! events/event-handler @sent)
-        (is (= 1 (get-in (state/get-raw-state) [:timing :beat-index])))
-        (is (= [] (status-at 900))))
-      (testing "the stats are recomputed at most every 250 ms"
-        (reset! stats {:avg-total-us 100 :p95-total-us 120 :max-total-us 150 :avg-base-us 90 :avg-effects-us 10})
-        (is (= [] (status-at 950)) "computed at 850, so not due; and still beat 1 (1.9 beats)")
-        (is (= [{:avg-latency-us 100 :p95-latency-us 120 :max-latency-us 150 :avg-base-us 90 :avg-effects-us 10}]
-               (map :frame-stats (status-at 1100))))))))
+        (is (= "00:00:10:00" (get-in (state/get-raw-state) [:backend :input :mtc :text])))
+        (is (= [] (status-at 900)))))))
 
 (defn- heavy-cue
   []

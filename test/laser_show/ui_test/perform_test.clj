@@ -53,6 +53,18 @@
   (ui/wait-for! #(= :perform (get-in (app-state) [:ui :active-tab])))
   (ui/assert-visible! "#vibe-pad-row"))
 
+(deftest perform-beat-squares-follow-the-clock-test
+  (open-perform! (ui/robot))
+  (let [t0 (System/nanoTime)
+        active #(set (keep (fn [i] (when (ui/has-style-class? (str "#vibe-beat-" i) "beat-active") i)) (range 4)))]
+    (show-clock/tick! t0)
+    (ui/wait-for! #(= #{0} (active)))
+    (doseq [[ms beat] [[600 1] [1600 3] [2100 0]]]
+      (show-clock/tick! (+ t0 (* ms 1000000)))
+      (ui/wait-for! #(= #{beat} (active)))
+      (is (= #{beat} (active)) (str (/ ms 500.0) " beats at 120 BPM")))
+    (is (nil? (get-in (app-state) [:timing :beat-index])) "the beat never goes through app state")))
+
 (defn- open-vibes! [robot]
   (ui/click! robot "#vibes-tab")
   (ui/wait-for! #(= :vibes (get-in (app-state) [:ui :active-tab])))

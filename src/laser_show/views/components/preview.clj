@@ -483,9 +483,17 @@
     (format "%dµs/frame" (long avg-latency-us))
     ""))
 
+(def ^:private frame-stats-every-ms
+  250)
+
+(defn- redraw-frame-stats-label!
+  [^Labeled label snapshot _]
+  (clock-view/set-text! label (frame-stats-label (:frame-stats snapshot))))
+
 (defn preview-grid-header
   "Header for the preview grid panel with layout selector, and in dev mode
-   the frame time."
+   the frame time, drawn from the show clock's newest tick (its
+   :frame-stats) at most every 250 ms."
   [{:keys [fx/context]}]
   (let [dev-mode? (fx/sub-ctx context subs/dev-mode?)
         [cols rows] (fx/sub-ctx context subs/preview-grid-layout)]
@@ -504,10 +512,13 @@
                          :on-value-changed {:event/type :preview/set-grid-layout}
                          :pref-width 80
                          :style "-fx-font-size: 10;"}]
-                 dev-mode? (conj {:fx/type :label
-                                  :id "preview-frame-stats"
-                                  :text (frame-stats-label (fx/sub-ctx context subs/frame-stats))
-                                  :style "-fx-text-fill: #808080; -fx-font-size: 10;"}))}))
+                 dev-mode? (conj {:fx/type clock-view/ext-clock-redraw
+                                  :redraw! #'redraw-frame-stats-label!
+                                  :every-ms frame-stats-every-ms
+                                  :desc {:fx/type :label
+                                         :id "preview-frame-stats"
+                                         :text ""
+                                         :style "-fx-text-fill: #808080; -fx-font-size: 10;"}}))}))
 
 (defn preview-grid-panel
   "Complete preview panel with grid header and cells, which fill the space

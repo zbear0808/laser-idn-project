@@ -100,7 +100,7 @@
       (let [threads (atom {})]
         (slowed :show-clock/status 200 threads
                 (fn []
-                  (events/dispatch! {:event/type :show-clock/status :status {:beat-index 1}})
+                  (events/dispatch! {:event/type :show-clock/status :status {:mtc {:state :running :fps 25 :text "00:00:01:00"}}})
                   (Thread/sleep 50)
                   (events/dispatch! {:event/type :timing/carabiner-auto-connect})
                   (ui/wait-for! #(true? (get-in (state/get-raw-state) [:backend :link :carabiner-connected?])))
