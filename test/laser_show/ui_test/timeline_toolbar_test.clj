@@ -1,19 +1,38 @@
 (ns ^:os-specific laser-show.ui-test.timeline-toolbar-test
-  "The timeline editor's top bar. At the editor's narrowest width it wraps:
-   every button, toggle and menu button keeps the room its icon or text
-   needs, none falls outside the window, and they share one height. Wide,
-   it stays one row, its panel toggles at the right end."
+  "The timeline editor's top bar. Too narrow for one row, it tucks its
+   secondary controls into the » menu, whose items do what the tucked
+   controls do; what shows keeps the room its icon or text needs, inside
+   the window, at one height. Wide, nothing tucks and » hides."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.state.core :as state]
+            [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent]
-           [javafx.scene.control ButtonBase Labeled]
+           [javafx.scene.control ButtonBase Labeled Menu MenuButton MenuItem SeparatorMenuItem]
            [javafx.scene.text Text]
            [javafx.stage Stage Window]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
+
+(def ^:private tuckable-units
+  ["timeline-toolbar-position" "timeline-toolbar-tempo" "timeline-toolbar-ruler" "timeline-toolbar-add-track"
+   "timeline-toolbar-add-folder" "timeline-toolbar-snap" "timeline-toolbar-quantize" "timeline-toolbar-loop"
+   "timeline-toolbar-follow" "timeline-toolbar-zoom"])
+
+(def ^:private unit-items
+  {"timeline-toolbar-position" []
+   "timeline-toolbar-tempo" ["timeline-overflow-tempo-lock"]
+   "timeline-toolbar-ruler" ["timeline-overflow-ruler"]
+   "timeline-toolbar-add-track" ["timeline-overflow-add-track"]
+   "timeline-toolbar-add-folder" ["timeline-overflow-add-folder"]
+   "timeline-toolbar-snap" ["timeline-overflow-snap"]
+   "timeline-toolbar-quantize" ["timeline-overflow-quantize"]
+   "timeline-toolbar-loop" ["timeline-overflow-loop"]
+   "timeline-toolbar-follow" ["timeline-overflow-follow"]
+   "timeline-toolbar-zoom" ["timeline-overflow-zoom-out" "timeline-overflow-zoom-in" "timeline-overflow-zoom-fit"]})
 
 (defn- toolbar-editor-stage ^Stage []
   (ui/on-fx-thread
@@ -23,15 +42,18 @@
               w))
           (Window/getWindows))))
 
-(defn- toolbar-node ^Parent []
-  (ui/on-fx-thread #(.lookup (.getRoot (.getScene (toolbar-editor-stage))) "#timeline-toolbar")))
+(defn- in-editor ^Node [selector]
+  (ui/on-fx-thread #(.lookup (.getRoot (.getScene (toolbar-editor-stage))) selector)))
+
+(defn- shown-in-tree? [^Node n]
+  (every? #(.isVisible ^Node %) (take-while some? (iterate #(.getParent ^Node %) n))))
 
 (defn- toolbar-buttons []
   (ui/on-fx-thread
    #(->> (tree-seq (fn [n] (instance? Parent n))
                    (fn [^Parent p] (seq (.getChildrenUnmodifiable p)))
-                   (toolbar-node))
-         (filter (fn [n] (and (instance? ButtonBase n) (.isVisible ^Node n))))
+                   (.lookup (.getRoot (.getScene (toolbar-editor-stage))) "#timeline-toolbar"))
+         (filter (fn [n] (and (instance? ButtonBase n) (shown-in-tree? n))))
          vec)))
 
 (defn- toolbar-shown-text [^Labeled l]
@@ -55,11 +77,14 @@
         :in-window? (and (<= 0.0 (.getMinX bounds)) (<= (.getMaxX bounds) (+ 0.5 (.getWidth (.getScene b)))))
         :height (Math/round (.getHeight b))}))))
 
+(defn- toolbar-size! [width]
+  (ui/set-size! (toolbar-editor-stage) width 700)
+  (ui/wait-for! #(= (double width) (ui/on-fx-thread (fn [] (.getWidth (toolbar-editor-stage)))))))
+
 (defn- open-toolbar-editor-at! [width]
   (show-editor/new-show-from-cue! 0 0)
   (ui/wait-for! show-editor/editor-shown?)
-  (ui/set-size! (toolbar-editor-stage) width 700)
-  (ui/wait-for! #(= (double width) (ui/on-fx-thread (fn [] (.getWidth (toolbar-editor-stage)))))))
+  (toolbar-size! width))
 
 (defn- toolbar-settled? [pred]
   (try (ui/wait-for! pred)
@@ -70,23 +95,88 @@
             (and wide-enough? graphic-whole? text-whole? in-window?))
           fits))
 
-(deftest timeline-toolbar-buttons-keep-their-icons-when-narrow-test
-  (open-toolbar-editor-at! 960)
-  (testing "at 960 px every button in the bar is as wide as its icon and text need, inside the window"
-    (is (<= 20 (count (toolbar-buttons))))
+(defn- tucked-units []
+  (ui/on-fx-thread #(set (remove (fn [id] (shown-in-tree? (in-editor (str "#" id)))) tuckable-units))))
+
+(defn- overflow-button ^MenuButton [] (in-editor "#timeline-overflow"))
+
+(defn- overflow-items []
+  (ui/on-fx-thread #(vec (.getItems (overflow-button)))))
+
+(defn- shown-item-ids []
+  (ui/on-fx-thread #(set (keep (fn [^MenuItem it]
+                                 (when (and (.isVisible it) (not (instance? SeparatorMenuItem it))) (.getId it)))
+                               (.getItems (overflow-button))))))
+
+(defn- expected-item-ids [tucked]
+  (set (mapcat unit-items tucked)))
+
+(defn- assert-bar-fits! [width]
+  (testing (str "at " width " px every shown button is as wide as its icon and text need, inside the window")
     (toolbar-settled? #(all-fit? (mapv button-fit (toolbar-buttons))))
     (doseq [fit (mapv button-fit (toolbar-buttons))]
       (is (:wide-enough? fit) (str (:id fit) " is narrower than it wants"))
       (is (:graphic-whole? fit) (str (:id fit) "'s icon is cut"))
       (is (:text-whole? fit) (str (:id fit) "'s text is cut"))
-      (is (:in-window? fit) (str (:id fit) " is outside the window"))))
-  (testing "and the bar's buttons share one height"
+      (is (:in-window? fit) (str (:id fit) " is outside the window")))
     (is (= 1 (count (set (map :height (mapv button-fit (toolbar-buttons))))))
-        (pr-str (group-by :height (mapv button-fit (toolbar-buttons)))))))
+        "the bar's buttons share one height"))
+  (testing "transport, record, the name and the panel toggles never tuck"
+    (doseq [id ["#timeline-toolbar-title" "#timeline-toolbar-transport" "#timeline-record"
+                "#timeline-toolbar-panels"]]
+      (is (ui/on-fx-thread #(shown-in-tree? (in-editor id))) id))))
+
+(defn- assert-overflow-holds-the-tucked! []
+  (testing "» shows, and its menu holds exactly the tucked controls"
+    (ui/wait-for! #(ui/on-fx-thread (fn [] (shown-in-tree? (overflow-button)))))
+    (is (seq (tucked-units)))
+    (ui/wait-for! #(= (expected-item-ids (tucked-units)) (shown-item-ids)))
+    (is (= (expected-item-ids (tucked-units)) (shown-item-ids)))))
+
+(defn- fire-item! [^MenuItem item]
+  (ui/on-fx-thread #(.fire item)))
+
+(defn- item-by-id [items id]
+  (some #(when (= id (.getId ^MenuItem %)) %) items))
+
+(defn- loop-on? []
+  (boolean (get-in (state/get-raw-state) (conj (shows/show-path (show-editor/dialog-show)) :loop :enabled?))))
+
+(deftest timeline-toolbar-tucks-what-doesnt-fit-test
+  (open-toolbar-editor-at! 960)
+  (assert-bar-fits! 960)
+  (assert-overflow-holds-the-tucked!)
+  (toolbar-size! 640)
+  (assert-bar-fits! 640)
+  (assert-overflow-holds-the-tucked!)
+  (testing "at 640 px the loop toggle and the snap dropdown are tucked"
+    (is (contains? (tucked-units) "timeline-toolbar-loop"))
+    (is (contains? (tucked-units) "timeline-toolbar-snap")))
+  (let [robot (ui/robot)]
+    (ui/click! robot "#timeline-overflow")
+    (ui/wait-for! #(ui/on-fx-thread (fn [] (.isShowing (overflow-button)))))
+    (testing "Loop in the menu shows the toggle's state and flips the loop as the toggle does"
+      (let [was (loop-on?)
+            item (item-by-id (overflow-items) "timeline-overflow-loop")]
+        (is (= was (ui/on-fx-thread #(.isSelected ^javafx.scene.control.CheckMenuItem item))))
+        (fire-item! item)
+        (ui/wait-for! #(= (not was) (loop-on?)))
+        (ui/wait-for! #(= (not was) (ui/on-fx-thread (fn [] (.isSelected ^javafx.scene.control.CheckMenuItem item)))))))
+    (testing "the Snap submenu sets the snap value, as the dropdown does"
+      (let [^Menu snap (item-by-id (overflow-items) "timeline-overflow-snap")
+            quarter (item-by-id (ui/on-fx-thread #(vec (.getItems snap))) "timeline-overflow-snap-1-4")]
+        (fire-item! quarter)
+        (ui/wait-for! #(= 1.0 (get-in (state/get-raw-state) [:ui :timeline-prefs :snap :value])))
+        (ui/wait-for! #(= "1/4" (ui/on-fx-thread
+                                  (fn [] (.getValue ^javafx.scene.control.ComboBox (in-editor "#timeline-snap-value"))))))))
+    (ui/on-fx-thread #(.hide (overflow-button)))))
 
 (deftest timeline-toolbar-keeps-one-row-when-wide-test
   (open-toolbar-editor-at! 1400)
-  (testing "wide, the bar is one row: every button is centred on the same line"
+  (testing "wide, nothing tucks and » hides"
+    (ui/wait-for! #(empty? (tucked-units)))
+    (ui/wait-for! #(not (ui/on-fx-thread (fn [] (shown-in-tree? (overflow-button)))))))
+  (testing "every button is centred on one line"
     (toolbar-settled? #(all-fit? (mapv button-fit (toolbar-buttons))))
     (is (= 1 (count (set (ui/on-fx-thread
                           (fn [] (mapv (fn [^Node b] (Math/round (.getCenterY (.localToScene b (.getBoundsInLocal b)))))
