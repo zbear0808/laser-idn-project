@@ -1,5 +1,5 @@
 (ns laser-show.routing.zone-remap
-  "The zone stage (zones plan Z5, plans/2026-11-19-zones/07 §4.1, built
+  "The zone stage (zones plan Z5, plans/2026-11-19-zones/07@e842569c §4.1, built
    with vibe Phase 8's names, 11 §4, §7): a cue's frames by key move
    between places on the beat or on a press, before the point effects run.
    Pure: it requires no frame service, so the render and the tests reach
@@ -24,7 +24,7 @@
    pattern's clock (the cue's or the show's, since a press of :restart-on),
    or a pulse source's press count (pattern-t).
 
-   A step grid (zones plan Z6, plans/2026-11-19-zones/08 §4) is one more
+   A step grid (zones plan Z6, plans/2026-11-19-zones/08@e842569c §4) is one more
    lit style, :steps, whose lit places are data: step k lights steps[k mod
    L] of its :steps (L of them, each the refs lit on it; [] a rest), those
    in the lane. With no steps it is the identity."

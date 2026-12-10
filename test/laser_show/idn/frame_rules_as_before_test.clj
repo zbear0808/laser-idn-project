@@ -1,6 +1,6 @@
 (ns laser-show.idn.frame-rules-as-before-test
   "frame-rules/sanitize-frame as it was at 309ba9f1, kept here with the
-   t/blanked? it read, against today's (plans/2026-12-02-encode-garbage.md
+   t/blanked? it read, against today's (plans/2026-12-02-encode-garbage.md@e842569c
    change 2, frame-copying phase 4) on seeded frames: the same result by =,
    of the same class and metadata, holding the input's own points where the
    old kept them, the input itself where the old gave it back, or the same

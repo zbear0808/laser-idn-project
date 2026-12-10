@@ -1,5 +1,5 @@
 (ns laser-show.routing.step-grid
-  "The step grid (zones plan Z6, plans/2026-11-19-zones/08 §4, §8): a zone
+  "The step grid (zones plan Z6, plans/2026-11-19-zones/08@e842569c §4, §8): a zone
    pattern whose style is Steps. Its rows are its :zones, top to bottom, and
    its :steps a vector with the refs lit on each step, in row order ([] is a
    rest). Step k lights steps[k mod L] (routing.zone-remap/lit-set).

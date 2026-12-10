@@ -9,7 +9,7 @@
      its test pattern, its effect chain (color calibration, corner pin), its
      safety zone, in three columns that each scroll on their own
    - A divider between the strip and the inspector, kept where it is left
-     for the session (plans/2026-11-19-zones/13)"
+     for the session (plans/2026-11-19-zones/13@e842569c)"
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.events.core :as events]

@@ -1,5 +1,5 @@
 (ns laser-show.events.rig-handlers-test
-  "The rig strip's events (plans/2026-11-19-zones/04 §6): moving a card,
+  "The rig strip's events (plans/2026-11-19-zones/04@e842569c §6): moving a card,
    the middle laser and the split width. Undoable, never an unsaved change
    (the rig file saves itself, 09), and never an engine restart. And where
    the divider below the strip is left (13): UI state, for the session."

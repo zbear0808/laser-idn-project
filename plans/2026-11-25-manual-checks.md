@@ -144,7 +144,7 @@ It passes with 0 failures.
 
 **Why:** keyboard triggers are tested with the headless robot only. It can't hold a key long enough for the OS to repeat it, or give the focus to another app. A lost release would leave a momentary cue playing after you let go. These are the two manual checks in `plans/2026-11-13-keyboard-focus-window-lifecycle/05-phase5-keyboard-triggers.md@17e72eab` §8, and its §10 says they weren't done.
 
-On a macOS desktop, bind a key first: right-click a cue cell, choose **Configure Triggers...**, choose **While held (momentary)**, click **Learn Next Input** and press **1**. Close the editor, and make sure no text field (such as BPM) has the focus.
+On a macOS desktop, bind a key first: right-click a cue cell, choose **Configure Controls…**, choose **While held (momentary)**, click **Learn Control…** and press **1**. Close the editor, and make sure no text field (such as BPM) has the focus.
 
 1. **A held key:** hold 1 for a few seconds, long enough for the key to repeat. The cue starts once, plays while you hold, and stops when you let go. It doesn't restart while held.
 2. **Focus to another app:** hold 1, and while holding it, click another app's window. Then let go. The cue stops as soon as the app loses the focus. Click back into the app: the cue stays stopped, and 1 plays it again as before.

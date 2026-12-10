@@ -2495,7 +2495,7 @@
                          subs/vibe-refused-text))))))
 
 (deftest vibe-tap-hints-sub-test
-  (testing "vibe Phase 8b (plans/2026-11-19-zones/11 §12.4): why the Tap reactions menus grey a zone reaction"
+  (testing "vibe Phase 8b (plans/2026-11-19-zones/11@e842569c §12.4): why the Tap reactions menus grey a zone reaction"
     (let [s (-> (domains/build-initial-state)
                 (starter/apply-starter-cue-chains)
                 (starter/apply-starter-vibes))
