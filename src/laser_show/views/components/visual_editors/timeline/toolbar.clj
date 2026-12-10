@@ -151,6 +151,7 @@
                   {:fx/type :radio-menu-item
                    :id (str prefix "record-quantization-" (if beats (str/replace label "/" "-") "off"))
                    :text label
+                   :toggle-group {:fx/type fx/ext-get-ref :ref ::record-group}
                    :selected (if beats
                                (quantize/same-beats? record beats)
                                (nil? record))
@@ -173,13 +174,15 @@
 
 (defn- quantize-menu
   [show-id selection-count record]
-  {:fx/type :menu-button
-   :id "timeline-quantize-menu"
-   :style-class ["menu-button" "tl-icon-button"]
-   :focus-traversable false
-   :graphic (toolbar-icon :grip-lines-vertical)
-   :tooltip {:fx/type :tooltip :text "Quantize"}
-   :items (quantize-items "timeline-" show-id selection-count record)})
+  {:fx/type fx/ext-let-refs
+   :refs {::record-group {:fx/type :toggle-group}}
+   :desc {:fx/type :menu-button
+          :id "timeline-quantize-menu"
+          :style-class ["menu-button" "tl-icon-button"]
+          :focus-traversable false
+          :graphic (toolbar-icon :grip-lines-vertical)
+          :tooltip {:fx/type :tooltip :text "Quantize"}
+          :items (quantize-items "timeline-" show-id selection-count record)}})
 
 (defn- check-item
   [id text selected on-action]
@@ -232,7 +235,8 @@
   [units]
   {:fx/type fx/ext-let-refs
    :refs {::ruler-group {:fx/type :toggle-group}
-          ::snap-group {:fx/type :toggle-group}}
+          ::snap-group {:fx/type :toggle-group}
+          ::record-group {:fx/type :toggle-group}}
    :desc {:fx/type :menu-button
           :id "timeline-overflow"
           :text "»"

@@ -246,6 +246,33 @@
         (ui/wait-for! #(selected? (radio menu-id id)))
         (is (selected? (radio menu-id id)))))))
 
+(defn- sub-item [^Menu menu id]
+  (item-by-id (ui/on-fx-thread #(vec (.getItems menu))) id))
+
+(deftest record-quantization-radios-keep-their-mark-test
+  (let [robot (ui/robot)
+        selected? #(ui/on-fx-thread (fn [] (.isSelected ^javafx.scene.control.RadioMenuItem %)))
+        check! (fn [^MenuButton button path off]
+                 (testing (str "clicking " (last path) ", already chosen, leaves it marked")
+                   (is (selected? (off)))
+                   (ui/on-fx-thread #(.show button))
+                   (doseq [text path] (click-popup-item! robot text))
+                   (ui/wait-for! #(not (ui/on-fx-thread (fn [] (.isShowing button)))))
+                   (ui/wait-for! #(selected? (off)))
+                   (is (nil? (get-in (state/get-raw-state) [:ui :timeline-prefs :quantize :record])))))]
+    (open-toolbar-editor-at! 1400)
+    (ui/wait-for! #(< (- 1400 40) (inspector-toggle-right) 1400))
+    (check! (in-editor "#timeline-quantize-menu") ["Record Quantization" "Off"]
+            #(-> (item-by-id (ui/on-fx-thread (fn [] (vec (.getItems ^MenuButton (in-editor "#timeline-quantize-menu")))))
+                             "timeline-record-quantization")
+                 (sub-item "timeline-record-quantization-off")))
+    (toolbar-size! 640)
+    (ui/wait-for! #(contains? (tucked-units) "timeline-toolbar-quantize"))
+    (check! (overflow-button) ["Quantize" "Record Quantization" "Off"]
+            #(-> (item-by-id (overflow-items) "timeline-overflow-quantize-menu")
+                 (sub-item "timeline-overflow-record-quantization")
+                 (sub-item "timeline-overflow-record-quantization-off")))))
+
 (defn- show-name [] (get-in (state/get-raw-state) (conj (shows/show-path (show-editor/dialog-show)) :name)))
 
 (defn- rename-in-field! [robot text]
