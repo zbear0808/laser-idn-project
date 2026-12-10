@@ -91,7 +91,7 @@
    
    Props:
    - :hue - Current hue in degrees (0 to 360)
-   - :size - :full or :compact, its width and height (sizing/dims)
+   - :size - :compact (no :size) or :full, its width and height (sizing/dims)
    - :on-hue-change - Event map to dispatch when hue changes (nil = disabled/read-only)"
   [{:keys [hue size on-hue-change]}]
   (let [[width height] (:hue-strip (sizing/dims size))]

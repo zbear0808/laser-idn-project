@@ -55,8 +55,8 @@
    - :ui-mode - Current UI mode (:visual or :numeric)
    - :dialog-data - Dialog state data (for curve editor channel tracking, ui-modes)
    - :enable-modulators? - Enable modulator toggle buttons on numeric params (default false)
-   - :size - :full or :compact, each visual editor's (sizing/dims); compact
-     also drops the mode row's label
+   - :size - :compact (no :size) or :full, each visual editor's
+     (sizing/dims); compact also drops the mode row's label
    
    Event template props (for visual editors):
    - :spatial-event-template - Base event for spatial param updates (translate, corner-pin)

@@ -86,10 +86,10 @@
    - :effect-def - Effect definition from registry (required)
    - :dialog-data - Dialog state data for UI modes, etc. (required)
    - :current-phase - Current playback phase for timeline preview (optional)
-   - :size - :full or :compact (sizing/dims). Compact, for a tight host
-     such as the timeline's effect cards, puts the PARAMETERS header in the
-     keyframe panel's header row, and that panel in the same scroll pane as
-     the parameters"
+   - :size - :compact (no :size) or :full (sizing/dims). Compact has no
+     PARAMETERS title (its hosts name the effect: a card's header, the
+     chain's selected row) and puts the keyframe panel in the same scroll
+     pane as the parameters"
   [{:keys [domain entity-key effect-path item-path owner-id
            effect effect-def dialog-data current-phase size]}]
   (let [dims (sizing/dims size)
@@ -145,22 +145,20 @@
                                  (assoc base-event-params :event/type :chain/update-spatial-params))
 
         modulator-event-base (when-not keyframe-enabled? base-event-params)
-        title (if effect-def
-                (str "PARAMETERS: " (:name effect-def)
-                     (when keyframe-enabled?
-                       (str " (Keyframe " (inc selected-kf-idx) ")")))
-                "PARAMETERS")
         keyframes-panel (when effect-def
-                          (cond-> {:fx/type keyframe-panel/keyframe-modulator-panel
-                                   :keyframe-modulator keyframe-mod
-                                   :effect-keys base-event-params
-                                   :current-phase current-phase
-                                   :effect-def effect-def
-                                   :size size}
-                            (not (:section-headers? dims)) (assoc :title title)))
+                          {:fx/type keyframe-panel/keyframe-modulator-panel
+                           :keyframe-modulator keyframe-mod
+                           :effect-keys base-event-params
+                           :current-phase current-phase
+                           :effect-def effect-def
+                           :size size})
         header (when (:section-headers? dims)
                  {:fx/type :label
-                  :text title
+                  :text (if effect-def
+                          (str "PARAMETERS: " (:name effect-def)
+                               (when keyframe-enabled?
+                                 (str " (Keyframe " (inc selected-kf-idx) ")")))
+                          "PARAMETERS")
                   :style-class "header-section"})
         params (when effect-def
                  (if (:ui-hints effect-def)
