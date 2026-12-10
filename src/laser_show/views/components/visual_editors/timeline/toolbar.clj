@@ -40,7 +40,7 @@
     bar-snap-options))
 
 (defn- snap-name [options value]
-  (or (some (fn [[label v]] (when (< (Math/abs (- (double v) (double value))) 1e-9) label)) options)
+  (or (some (fn [[label v]] (when (quantize/same-beats? v value) label)) options)
       (format "%.3g" (double value))))
 
 (defn- readout-texts
@@ -151,7 +151,7 @@
                    :id (str prefix "record-quantization-" (if beats (str/replace label "/" "-") "off"))
                    :text label
                    :selected (if beats
-                               (and (number? record) (< (Math/abs (- (double record) (double beats))) 1e-9))
+                               (quantize/same-beats? record beats)
                                (nil? record))
                    :on-action {:event/type :timeline/set-quantize :record beats}})
                 record-quantization-choices)})
@@ -409,7 +409,7 @@
                                               :on-action snap-toggle}
                                              {:fx/type :separator-menu-item}]
                                             (tucked-radios "timeline-overflow-snap-" options
-                                                           #(< (Math/abs (- (double %) (double (:value snap)))) 1e-9)
+                                                           #(quantize/same-beats? % (:value snap))
                                                            (fn [v] {:event/type :timeline/set-snap :value v})))})
                  (tucked-item "timeline-toolbar-quantize"
                               {:fx/type :menu
