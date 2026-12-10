@@ -55,8 +55,10 @@
    - :editing? - Whether edit mode is active
    - :on-start-edit - Event map dispatched on double-click
    - :on-commit - Event map dispatched when editing completes, receives :name key
-   - :on-cancel - Event map dispatched when editing is cancelled"
-  [{:keys [value placeholder editing? on-start-edit on-commit on-cancel]}]
+   - :on-cancel - Event map dispatched when editing is cancelled
+   - :id - optional, the label's id
+   - :context-menu - optional, the label's context menu"
+  [{:keys [id value placeholder editing? on-start-edit on-commit on-cancel context-menu]}]
   (if editing?
     {:fx/type rename-text-field
      :value value
@@ -76,9 +78,11 @@
                                                       (>= click-count 2))
                                              (when on-start-edit
                                                (events/dispatch! on-start-edit))))))))
-                     :desc {:fx/type :label
-                            :text (if (seq value) value placeholder)
-                            :style-class (cond-> ["dialog-name-label"]
-                                           (empty? value) (conj "inline-edit-placeholder"))}}}
+                     :desc (cond-> {:fx/type :label
+                                    :text (if (seq value) value placeholder)
+                                    :style-class (cond-> ["dialog-name-label"]
+                                                   (empty? value) (conj "inline-edit-placeholder"))}
+                             id (assoc :id id)
+                             context-menu (assoc :context-menu context-menu))}}
      :desc {:fx/type fx/ext-get-ref
             :ref ::label}}))
