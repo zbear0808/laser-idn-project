@@ -1,5 +1,10 @@
 # Timeline UI: the toolbar lane, as built
 
+Round 2 (the owner's answers) replaced round 1's wrapping: see Round 2
+below. Round 1 is kept as history.
+
+## Round 1
+
 Branch `timeline-ui/toolbar`, off master `2cbe02a1`. Owner's ask: the timeline
 editor's top bar buttons look wrong, and their icons are hidden when the
 window is too small.
@@ -101,3 +106,84 @@ They came from a throwaway probe test, deleted before the commit.
   children ever outgrew the bar; it didn't at 700 px with nothing playing.
   Its fix is the same: `:min-width :use-pref-size` on its `icon-button`'s
   `fa/icon` graphic.
+
+# Round 2
+
+Owner's answers: no wrapping; tuck what doesn't fit into a » menu, with
+transport, record, the name and the panel toggles kept longest; and a show
+rename that is always reachable.
+
+## What changed
+
+- `views/components/tuck_bar.clj` (new; `wrap_row.clj` deleted): an HBox
+  whose `layoutChildren` lays the row out itself. Its `:user-data` names the
+  tuck order, the overflow button's id and the separator class. It tucks
+  children in that order until the row fits, hides a separator whose section
+  is empty, shows the overflow button only while something is tucked, then
+  shrinks a child whose min is under its pref (the title, to an ellipsis).
+  The overflow button's items carry the id of the child they stand for as
+  `:user-data` and show only while it is tucked, set at layout and again as
+  the menu opens, so a rebuilt item can't show stale. Its min width is the
+  untucked row, so the bar never pushes the window wider.
+- Tuck order: zoom, ruler, tempo, quantize, snap, add folder, follow, loop,
+  + Track, position readout. Never: title, transport + record, panels.
+  Measured: 1400 and 1280 px nothing tucks; 1100 ruler, zoom; 960 + tempo;
+  800 + snap, quantize; 640 + add folder, loop, follow.
+- Menu items send the buttons' own events (the same maps or fns, built
+  once in `toolbar`'s let): Lock tempo (n BPM) check item; Ruler submenu
+  (radio Bars/Time); Add track; Add folder; Snap submenu (check Snap to grid
+  plus a radio per value, `:timeline/set-snap :value`); Quantize submenu (the
+  button's own items, `quantize-items` shared, ids prefixed
+  `timeline-overflow-`); Loop and Follow playhead check items; Zoom out, Zoom
+  in, Fit. The readout has no item (not a control). Ids:
+  `timeline-overflow`, `timeline-overflow-*`, units `timeline-toolbar-*`.
+- The zoom slider is 80 px (was 120), so the full bar (1274 px) fits the
+  editor's default 1280 px and no existing test clicks a tucked button.
+- Rename: the name in the bar already renamed in place on a double-click
+  (`inline-edit-text`, Enter commits, Esc or focus loss cancels,
+  `:timeline/set-name`; the Shows table's Title column also edits it). It now
+  has the id `timeline-show-name` and a context menu with Rename show…
+  (`timeline-rename-show`), which sends the double-click's event.
+  `inline-edit-text` takes optional `:id` and `:context-menu`. A single click
+  doesn't start an edit: the shared component (cue-chain and effect-chain
+  editors too) starts on a double-click.
+
+## Screenshots (`test-results/timeline-toolbar/`, not committed)
+
+- Before (round 1's wrapping): `round2-before-{1400,1280,1100,960,800,640}.png`.
+- After: `round2-after-<w>.png` (the bar), `round2-after-editor-<w>.png`
+  (the editor), `round2-after-menu-960.png` and `round2-after-menu-640.png`
+  (the » menu open).
+
+## Commits
+
+- `6da320c0` feat(timeline-ui): the editor's top bar tucks what doesn't fit
+  into a » menu
+- `d08abd96` feat(timeline-ui): rename the show from its name in the bar,
+  or its Rename show… item
+
+## Tests
+
+- `laser-show.ui-test.timeline-toolbar-test`: at 960 and 640 px every shown
+  button whole, inside the window, one height; transport, record, name and
+  panels shown; » shown and its visible items exactly the tucked units'; at
+  640 Loop (state shown, flips the show's loop) and Snap ▸ 1/4 (sets the
+  snap, the dropdown follows); at 1400 nothing tucked, no », one row.
+  Rename: double-click then Enter; Rename show… then Enter; a long name at
+  640 px shown with "..." inside the window.
+- Red: on round 1's code, the tuck tests fail (» never shows); without the
+  rename change the rename test errors waiting for `#timeline-show-name`.
+  Green: 3 tests, 120 assertions.
+- `timeline-editor-test`, `timeline-record-test`, `dialogs-test` together
+  with it: 77 tests, 690 assertions, 0 failures. `comments-test`,
+  `docs-test` green; kondo src test at warning: 0/0; reflection check
+  passed, baseline unchanged.
+
+## Deviations and notes
+
+- Touched `views/components/inline_edit.clj` and
+  `views/dialogs/timeline_cue_editor.clj` (not in the brief's list): the name
+  in the bar is built there.
+- `inline-edit-text`'s mouse handler, installed once in `:on-created`,
+  closes over the first render's `:on-start-edit`. Harmless for its three
+  callers (constant maps), but a stale closure by docs/STALE_CLOSURES.md.
