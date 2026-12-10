@@ -2,8 +2,11 @@
   "The timeline editor's top bar. Too narrow for one row, it tucks its
    secondary controls into the » menu, whose items do what the tucked
    controls do; what shows keeps the room its icon or text needs, inside
-   the window, at one height. Wide, nothing tucks and » hides."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+   the window, at one height. Wide, nothing tucks and » hides. The show's
+   name always shows, and renames in place: by a double-click or its menu's
+   Rename show…."
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.state.core :as state]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -11,8 +14,10 @@
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node Parent]
            [javafx.scene.control ButtonBase Labeled Menu MenuButton MenuItem SeparatorMenuItem]
+           [javafx.scene.input MouseButton]
            [javafx.scene.text Text]
-           [javafx.stage Stage Window]))
+           [javafx.stage Stage Window]
+           [org.testfx.api FxRobotInterface]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -184,3 +189,45 @@
   (testing "and the panel toggles end it at the right"
     (let [[_ _ x1 _] (ui/scene-bounds (ui/query "#timeline-inspector-toggle"))]
       (is (< (- 1400 40) x1 1400)))))
+
+(defn- show-name [] (get-in (state/get-raw-state) (conj (shows/show-path (show-editor/dialog-show)) :name)))
+
+(defn- rename-in-field! [robot text]
+  (ui/wait-for! #(some? (in-editor ".dialog-name-field")))
+  (ui/fill! robot ".dialog-name-field" text)
+  (ui/submit! robot ".dialog-name-field"))
+
+(defn- rename-item ^MenuItem []
+  (item-by-id (ui/on-fx-thread #(vec (.getItems (.getContextMenu ^javafx.scene.control.Control
+                                                                  (in-editor "#timeline-show-name")))))
+              "timeline-rename-show"))
+
+(deftest timeline-show-name-renames-in-the-bar-test
+  (open-toolbar-editor-at! 1280)
+  (let [robot (ui/robot)]
+    (testing "a double-click on the name in the bar edits it in place; Enter renames the show"
+      (ui/wait-for! #(some? (in-editor "#timeline-show-name")))
+      (.doubleClickOn ^FxRobotInterface robot (in-editor "#timeline-show-name")
+                      (into-array MouseButton [MouseButton/PRIMARY]))
+      (rename-in-field! robot "Opening")
+      (ui/wait-for! #(= "Opening" (show-name)))
+      (ui/wait-for! #(= "Opening" (some-> ^Labeled (in-editor "#timeline-show-name") .getText))))
+    (testing "the name's menu has Rename show…, which edits it in place too"
+      (let [rename (rename-item)]
+        (is (= "Rename show…" (ui/on-fx-thread #(.getText ^MenuItem rename))))
+        (fire-item! rename)
+        (rename-in-field! robot "Encore")
+        (ui/wait-for! #(= "Encore" (show-name)))))
+    (testing "at 640 px a long name still shows, shortened with an ellipsis, inside the window"
+      (let [long-name "The very long name of a show that takes the whole bar"]
+        (fire-item! (rename-item))
+        (rename-in-field! robot long-name)
+        (ui/wait-for! #(= long-name (show-name)))
+        (toolbar-size! 640)
+        (ui/wait-for! #(let [^Labeled l (in-editor "#timeline-show-name")
+                             shown (ui/on-fx-thread (fn [] (some-> l toolbar-shown-text)))
+                             [x0 _ x1 _] (ui/scene-bounds l)]
+                         (and (ui/on-fx-thread (fn [] (shown-in-tree? l)))
+                              (str/ends-with? (str shown) "...")
+                              (< 3 (count shown))
+                              (<= 0 x0) (<= x1 640))))))))
