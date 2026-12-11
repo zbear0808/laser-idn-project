@@ -182,19 +182,21 @@
 
     :on-drag
     (fn [mx my points drag-info]
-      (let [point-idx (:drag-id drag-info)
+      (let [points (or (:preview-value drag-info) points)
+            point-idx (:drag-id drag-info)
             n (count points)
             is-corner? (or (= point-idx 0) (= point-idx (dec n)))
             [x y] (canvas-to-point mx my width height padding)
-            final-x (if is-corner?
-                      (first (nth points point-idx))
-                      x)]
+            moved [(double (if is-corner? (first (nth points point-idx)) x)) (double y)]
+            preview (vec (sort-by first (assoc points point-idx moved)))]
         (when on-update-point
           {:dispatch (assoc on-update-point
                             :point (:held drag-info)
-                            :x (double final-x)
-                            :y (double y))
-           :held-after [(double final-x) (double y)]})))
+                            :x (first moved)
+                            :y (second moved))
+           :held-after moved
+           :preview-value preview
+           :drag-id (.indexOf ^java.util.List preview moved)})))
 
     :on-hover
     (fn [mx my points _drag-info]

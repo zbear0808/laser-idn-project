@@ -117,7 +117,7 @@
           (let [last-x (or (:last-x drag-info) mx)
                 dx (- mx last-x)
                 degree-delta (- (* (/ dx (double width)) 360.0))
-                new-degrees (+ value degree-delta)]
+                new-degrees (+ (or (:preview-value drag-info) value) degree-delta)]
             {:preview-value new-degrees
              :dispatch (assoc on-degrees-change
                               :param-key :degrees

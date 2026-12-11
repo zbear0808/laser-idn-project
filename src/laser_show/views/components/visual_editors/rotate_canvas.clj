@@ -185,6 +185,7 @@
           (= button MouseButton/PRIMARY)
           (let [new-angle (clamp-angle (mouse-to-angle mx my cx cy))]
             {:drag-start true
+             :preview-value new-angle
              :dispatch (when on-angle-change
                          (assoc on-angle-change
                                 :param-key :angle
@@ -193,7 +194,8 @@
       :on-drag
       (fn [mx my _angle _drag-info]
         (let [new-angle (clamp-angle (mouse-to-angle mx my cx cy))]
-          {:dispatch (when on-angle-change
+          {:preview-value new-angle
+           :dispatch (when on-angle-change
                        (assoc on-angle-change
                               :param-key :angle
                               :value new-angle))}))

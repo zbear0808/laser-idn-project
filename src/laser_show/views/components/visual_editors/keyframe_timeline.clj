@@ -12,7 +12,6 @@
    
    Refactored to Stateless Interactive Canvas."
   (:require
-   [laser-show.common.util :as u]
    [laser-show.css.canvas :as cc]
    [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
@@ -210,21 +209,18 @@
 
     :on-drag
     (fn [mx _my keyframes drag-info]
-      (let [keyframe-idx (:drag-id drag-info)
-            position (x-to-position mx width)
-            clamped-pos (Math/clamp position 0.0 1.0)
-            new-idx (when (and (int? keyframe-idx) (< -1 keyframe-idx (count keyframes)))
-                      (->> (map-indexed vector keyframes)
-                           (map (fn [[i kf]] [i (if (= i keyframe-idx) clamped-pos (:position kf))]))
-                           (sort-by second)
-                           (map first)
-                           (u/index-where #(= % keyframe-idx))))]
-        (when on-move
-          (cond-> {:dispatch (assoc on-move
-                                    :keyframe (:held drag-info)
-                                    :new-position clamped-pos)
-                   :held-after (assoc (:held drag-info) :position clamped-pos)}
-            new-idx (assoc :drag-id new-idx)))))
+      (let [keyframes (or (:preview-value drag-info) keyframes)
+            keyframe-idx (:drag-id drag-info)
+            clamped-pos (Math/clamp (x-to-position mx width) 0.0 1.0)]
+        (when (and on-move (int? keyframe-idx) (< -1 keyframe-idx (count keyframes)))
+          (let [moved (assoc (nth keyframes keyframe-idx) :position clamped-pos)
+                preview (vec (sort-by :position (assoc keyframes keyframe-idx moved)))]
+            {:dispatch (assoc on-move
+                              :keyframe (:held drag-info)
+                              :new-position clamped-pos)
+             :held-after (assoc (:held drag-info) :position clamped-pos)
+             :preview-value preview
+             :drag-id (.indexOf ^java.util.List preview moved)}))))
 
     :on-hover
     (fn [mx my keyframes _drag-info]
