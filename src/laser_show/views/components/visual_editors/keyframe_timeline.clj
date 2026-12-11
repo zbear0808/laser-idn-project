@@ -170,6 +170,7 @@
    {:width width
     :height height
     :value keyframes
+    :draw-key [width height selected-idx current-phase]
     :cursor "crosshair"
 
     :render!

@@ -190,6 +190,7 @@
      {:width  width
       :height height
       :value {:x x-scale :y y-scale}
+      :draw-key [width height margin]
       :cursor "crosshair"
 
       :render!

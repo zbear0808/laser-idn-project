@@ -14,9 +14,9 @@
   (:import [javafx.event Event EventHandler]
            [javafx.scene Node Scene]
            [javafx.scene.canvas Canvas]
-           [javafx.scene.input KeyCode KeyEvent ScrollEvent ScrollEvent$HorizontalTextScrollUnits
+           [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent ScrollEvent ScrollEvent$HorizontalTextScrollUnits
             ScrollEvent$VerticalTextScrollUnits]
-           [javafx.scene.layout StackPane]
+           [javafx.scene.layout Pane StackPane]
            [javafx.stage Stage]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -78,3 +78,65 @@
             (ui/on-fx-thread #(Event/fireEvent canvas (wheel 150.0 100.0 -40.0)))
             (is (= 1 @passed-up))
             (is (= [] @sent))))))))
+
+(defn- mouse
+  ^MouseEvent [type x y]
+  (MouseEvent. type x y x y MouseButton/PRIMARY 1 false false false false true false false true false false nil))
+
+(defn- fire! [^Canvas canvas ^Event e]
+  (ui/on-fx-thread #(Event/fireEvent canvas e)))
+
+(defn- counting-desc
+  [draws draw-key value]
+  (cond-> {:fx/type ci/interactive-canvas
+           :id "draw-canvas" :width 200 :height 100 :value value
+           :render! (fn [_canvas v drag] (swap! draws conj [v (:dragging? drag)]))
+           :on-press (fn [_x _y _button _value _drag] {:drag-start true})
+           :on-drag (fn [x _y _value _drag] {:preview-value (long x)})}
+    draw-key (assoc :draw-key draw-key)))
+
+(defn- with-component
+  [desc f]
+  (let [component (atom (ui/on-fx-thread #(fx/create-component desc)))
+        ^Canvas canvas (fx/instance @component)
+        stage (ui/on-fx-thread #(doto (Stage.) (.setScene (Scene. (Pane. (into-array Node [canvas])) 300 200)) (.show)))
+        advance! (fn [desc] (ui/on-fx-thread #(swap! component fx/advance-component desc)))]
+    (try
+      (f canvas advance!)
+      (finally
+        (ui/on-fx-thread #(do (.close ^Stage stage)
+                              (fx/delete-component @component)))))))
+
+(deftest one-draw-per-change-test
+  (let [draws (atom [])]
+    (with-redefs [events/dispatch! (fn [_])]
+      (with-component (counting-desc draws [:a] 1)
+        (fn [canvas advance!]
+          (is (= [[1 false]] @draws) "drawn once when made")
+          (testing "a render with nothing new for the canvas draws nothing"
+            (advance! (counting-desc draws [:a] 1))
+            (is (= 1 (count @draws))))
+          (testing "a drag draws its preview once; the render that brings the same value draws nothing more"
+            (fire! canvas (mouse MouseEvent/MOUSE_PRESSED 10.0 10.0))
+            (fire! canvas (mouse MouseEvent/MOUSE_DRAGGED 40.0 10.0))
+            (is (= [[1 true] [40 true]] (subvec @draws 1)))
+            (advance! (counting-desc draws [:a] 40))
+            (is (= 3 (count @draws)))))))))
+
+(deftest a-prop-change-redraws-test
+  (let [draws (atom [])]
+    (with-component (counting-desc draws [:a] 1)
+      (fn [_canvas advance!]
+        (testing "a prop the draw reads changes, its value doesn't: it redraws"
+          (advance! (counting-desc draws [:b] 1))
+          (is (= 2 (count @draws))))
+        (testing "the value changes: it redraws"
+          (advance! (counting-desc draws [:b] 2))
+          (is (= [2 false] (last @draws))))))))
+
+(deftest a-canvas-without-a-draw-key-draws-on-every-render-test
+  (let [draws (atom [])]
+    (with-component (counting-desc draws nil 1)
+      (fn [_canvas advance!]
+        (advance! (counting-desc draws nil 1))
+        (is (= 2 (count @draws)) "it can't know what its draw reads, so it never skips")))))

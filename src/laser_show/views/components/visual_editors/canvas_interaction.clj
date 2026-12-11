@@ -121,12 +121,27 @@
   (when-let [a (interaction-atom canvas)]
     (swap! a merge updates)))
 
+(def ^:private unpainted-keys
+  "Interaction state no draw reads: kept out of the key that decides
+   whether a canvas draws again."
+  [:mouse-over? :modifiers])
+
+(defn- paint!
+  [^Canvas canvas {:keys [render! value draw-key] :as paint-props} drag-state]
+  (when render!
+    (let [render-value (or (:preview-value drag-state) value)
+          props (.getProperties canvas)
+          k [render-value (apply dissoc drag-state unpainted-keys) draw-key]]
+      (when-not (and (contains? paint-props :draw-key) (= k (.get props ::drawn)))
+        (.put props ::drawn k)
+        (render! canvas render-value drag-state)))))
+
 (defn- merge-and-render!
-  [^Canvas canvas render! value drag-state updates]
+  [^Canvas canvas paint-props drag-state updates]
   (let [new-drag (merge drag-state updates)]
     (when (not= new-drag drag-state)
       (update-drag-state! canvas new-drag)
-      (render! canvas (or (:preview-value new-drag) value) new-drag))))
+      (paint! canvas paint-props new-drag))))
 
 (def ^:private edit-key-codes
   {:left KeyCode/LEFT :right KeyCode/RIGHT :up KeyCode/UP :down KeyCode/DOWN
@@ -144,11 +159,8 @@
 (defn- draw-interactive-canvas!
   [^Canvas canvas props]
   (.put (.getProperties canvas) ::props props)
-  (let [{:keys [render! value]} props
-        drag-state (get-drag-state canvas)]
-    (when render!
-      (let [render-value (or (:preview-value drag-state) value)]
-        (render! canvas render-value drag-state)))))
+  (when-let [drag-state (get-drag-state canvas)]
+    (paint! canvas props drag-state)))
 
 (def ^:private no-drag
   {:dragging? false :drag-id nil :preview-value nil :gesture-id nil})
@@ -266,6 +278,12 @@
                          drop completes when :dispatch is non-nil
 
    Optional:
+     :draw-key               - data: everything render! reads but :value and
+                               the interaction state (sizes, flags, colours
+                               given as props). With it the canvas draws only
+                               when [shown value, interaction state, draw-key]
+                               changed since its last draw; without it, on
+                               every render as well as on each input.
      :on-scroll              - (fn [{:keys [delta-x delta-y x y alt? control? shift? value drag-state]}])
                                Returns map with :dispatch, optional :consumed? boolean
      :initial-drag-state     - extra keys for initial drag state map
@@ -279,189 +297,192 @@
                                :history/gesture-id, commit on release).
                                Default true. Pass false when the canvas
                                commits one edit on release itself."
-  [{:keys [width height value render!
+  [{:keys [width height value render! draw-key
            on-press on-drag on-release on-hover on-key on-exit on-scroll on-context-menu
            on-drag-over on-drag-exited on-drag-dropped
            initial-drag-state history-transaction? claimed-keys
            cursor focus-traversable? id style-class managed]
     :or {cursor "crosshair"
-         history-transaction? true}}]
-  {:fx/type fx/ext-on-instance-lifecycle
-   :on-created (fn [^Canvas canvas]
-                 (let [canvas-id (keyword (gensym "canvas-"))]
-                   (.setUserData canvas {:canvas-id canvas-id
-                                         :interaction (atom (merge {:dragging?     false
-                                                                    :hover-id      nil
-                                                                    :mouse-over?   false
-                                                                    :drag-id       nil
-                                                                    :preview-value nil
-                                                                    :gesture-id    nil}
-                                                                   initial-drag-state))})
-                   (draw-interactive-canvas! canvas {:render! render! :value value})))
-   :on-deleted (fn [canvas] (gesture/finish! canvas nil :dispose))
-   :desc (cond->
-          {:fx/type :canvas
-          :managed (if (some? managed) managed true)
-          :width width
-          :height height
-          :style (str "-fx-cursor: " cursor ";")
-          :focus-traversable (let [has-keyboard? (some? on-key)]
-                               (if (some? focus-traversable?)
-                                 focus-traversable?
-                                 has-keyboard?))
-          :draw (fn [^Canvas canvas]
-                  (set-key-claims! canvas {:on-key on-key :claimed-keys claimed-keys :value value})
-                  (draw-interactive-canvas! canvas {:render! render! :value value}))
+         history-transaction? true}
+    :as opts}]
+  (let [paint-props (cond-> {:render! render! :value value}
+                      (contains? opts :draw-key) (assoc :draw-key draw-key))]
+    {:fx/type fx/ext-on-instance-lifecycle
+     :on-created (fn [^Canvas canvas]
+                   (let [canvas-id (keyword (gensym "canvas-"))]
+                     (.setUserData canvas {:canvas-id canvas-id
+                                           :interaction (atom (merge {:dragging?     false
+                                                                      :hover-id      nil
+                                                                      :mouse-over?   false
+                                                                      :drag-id       nil
+                                                                      :preview-value nil
+                                                                      :gesture-id    nil}
+                                                                     initial-drag-state))})
+                     (draw-interactive-canvas! canvas paint-props)))
+     :on-deleted (fn [canvas] (gesture/finish! canvas nil :dispose))
+     :desc (cond->
+            {:fx/type :canvas
+            :managed (if (some? managed) managed true)
+            :width width
+            :height height
+            :style (str "-fx-cursor: " cursor ";")
+            :focus-traversable (let [has-keyboard? (some? on-key)]
+                                 (if (some? focus-traversable?)
+                                   focus-traversable?
+                                   has-keyboard?))
+            :draw (fn [^Canvas canvas]
+                    (set-key-claims! canvas {:on-key on-key :claimed-keys claimed-keys :value value})
+                    (draw-interactive-canvas! canvas paint-props))
 
-          :on-mouse-pressed
-          (fn [e]
-            (let [{:keys [canvas canvas-id drag-state x y button modifiers]} (extract-event-info e)]
-              (when (.isFocusTraversable canvas)
-                (.requestFocus canvas)
-                (.consume ^MouseEvent e))
-              (when-let [result (and on-press (on-press x y button value (assoc drag-state :modifiers modifiers)))]
-                (let [press-id (when (and (:drag-start result) history-transaction?)
-                                 (:gesture-id (gesture/capture! canvas {:source-id [:canvas canvas-id]}
-                                                                #(press-ended! canvas %1 %2))))
-                      drag-state (or (get-drag-state canvas) drag-state)
-                      new-drag (cond-> drag-state
-                                 (:drag-start result) (assoc :dragging? true :drag-id (:drag-id result))
-                                 (contains? result :preview-value) (assoc :preview-value (:preview-value result))
-                                 (:drag-updates result) (merge (:drag-updates result))
-                                 press-id (assoc :gesture-id press-id))]
-                  (when press-id
-                    (events/dispatch! {:event/type :history/begin-transaction
-                                       :label (or (:transaction-label result) "Canvas Edit")
-                                       :source-id [:canvas canvas-id]
-                                       :history/gesture-id press-id}))
-                  (update-drag-state! canvas new-drag)
-                  (dispatch-result! (:dispatch result) :start (:gesture-id new-drag))
-                  (render! canvas (or (:preview-value new-drag) value) new-drag)))))
+            :on-mouse-pressed
+            (fn [e]
+              (let [{:keys [canvas canvas-id drag-state x y button modifiers]} (extract-event-info e)]
+                (when (.isFocusTraversable canvas)
+                  (.requestFocus canvas)
+                  (.consume ^MouseEvent e))
+                (when-let [result (and on-press (on-press x y button value (assoc drag-state :modifiers modifiers)))]
+                  (let [press-id (when (and (:drag-start result) history-transaction?)
+                                   (:gesture-id (gesture/capture! canvas {:source-id [:canvas canvas-id]}
+                                                                  #(press-ended! canvas %1 %2))))
+                        drag-state (or (get-drag-state canvas) drag-state)
+                        new-drag (cond-> drag-state
+                                   (:drag-start result) (assoc :dragging? true :drag-id (:drag-id result))
+                                   (contains? result :preview-value) (assoc :preview-value (:preview-value result))
+                                   (:drag-updates result) (merge (:drag-updates result))
+                                   press-id (assoc :gesture-id press-id))]
+                    (when press-id
+                      (events/dispatch! {:event/type :history/begin-transaction
+                                         :label (or (:transaction-label result) "Canvas Edit")
+                                         :source-id [:canvas canvas-id]
+                                         :history/gesture-id press-id}))
+                    (update-drag-state! canvas new-drag)
+                    (dispatch-result! (:dispatch result) :start (:gesture-id new-drag))
+                    (paint! canvas paint-props new-drag)))))
 
-          :on-mouse-dragged
-          (fn [e]
-            (let [{:keys [canvas drag-state x y modifiers]} (extract-event-info e)]
-              (when-let [result (and on-drag
-                                     (:dragging? drag-state)
-                                     (on-drag x y value (assoc drag-state :modifiers modifiers)))]
-                (let [new-drag (cond-> drag-state
-                                 (contains? result :drag-id) (assoc :drag-id (:drag-id result))
-                                 (:preview-value result) (assoc :preview-value (:preview-value result))
-                                 (:drag-updates result) (merge (:drag-updates result)))]
-                  (update-drag-state! canvas new-drag)
-                  (dispatch-result! (:dispatch result) :drag (:gesture-id drag-state))
-                  (render! canvas (or (:preview-value new-drag) value) new-drag)))))
+            :on-mouse-dragged
+            (fn [e]
+              (let [{:keys [canvas drag-state x y modifiers]} (extract-event-info e)]
+                (when-let [result (and on-drag
+                                       (:dragging? drag-state)
+                                       (on-drag x y value (assoc drag-state :modifiers modifiers)))]
+                  (let [new-drag (cond-> drag-state
+                                   (contains? result :drag-id) (assoc :drag-id (:drag-id result))
+                                   (:preview-value result) (assoc :preview-value (:preview-value result))
+                                   (:drag-updates result) (merge (:drag-updates result)))]
+                    (update-drag-state! canvas new-drag)
+                    (dispatch-result! (:dispatch result) :drag (:gesture-id drag-state))
+                    (paint! canvas paint-props new-drag)))))
 
-          :on-mouse-released
-          (fn [e]
-            (let [{:keys [canvas drag-state modifiers]} (extract-event-info e)
-                  result (when (and on-release (:dragging? drag-state))
-                           (on-release value (assoc drag-state :modifiers modifiers)))
-                  new-drag (merge drag-state no-drag)]
-              (update-drag-state! canvas new-drag)
-              (dispatch-result! (:dispatch result) :stop (:gesture-id drag-state))
-              (when-let [press-id (:gesture-id drag-state)]
-                (gesture/finish! canvas press-id :release))
-              (render! canvas value new-drag)))
+            :on-mouse-released
+            (fn [e]
+              (let [{:keys [canvas drag-state modifiers]} (extract-event-info e)
+                    result (when (and on-release (:dragging? drag-state))
+                             (on-release value (assoc drag-state :modifiers modifiers)))
+                    new-drag (merge drag-state no-drag)]
+                (update-drag-state! canvas new-drag)
+                (dispatch-result! (:dispatch result) :stop (:gesture-id drag-state))
+                (when-let [press-id (:gesture-id drag-state)]
+                  (gesture/finish! canvas press-id :release))
+                (paint! canvas paint-props new-drag)))
 
-          :on-mouse-moved
-          (fn [e]
-            (let [{:keys [canvas drag-state x y]} (extract-event-info e)]
-              (when-let [result (and on-hover (on-hover x y value drag-state))]
-                (let [new-hover (:hover-id result)
-                      old-hover (:hover-id drag-state)]
-                  (when (not= new-hover old-hover)
-                    (let [new-drag (assoc drag-state :hover-id new-hover)]
-                      (update-drag-state! canvas new-drag)
-                      (render! canvas (or (:preview-value new-drag) value) new-drag)))
-                  (when-let [c (:cursor result)]
-                    (.setStyle canvas (str "-fx-cursor: " c ";")))))))
+            :on-mouse-moved
+            (fn [e]
+              (let [{:keys [canvas drag-state x y]} (extract-event-info e)]
+                (when-let [result (and on-hover (on-hover x y value drag-state))]
+                  (let [new-hover (:hover-id result)
+                        old-hover (:hover-id drag-state)]
+                    (when (not= new-hover old-hover)
+                      (let [new-drag (assoc drag-state :hover-id new-hover)]
+                        (update-drag-state! canvas new-drag)
+                        (paint! canvas paint-props new-drag)))
+                    (when-let [c (:cursor result)]
+                      (.setStyle canvas (str "-fx-cursor: " c ";")))))))
 
-          :on-mouse-entered
-          (fn [e]
-            (let [{:keys [canvas drag-state]} (extract-event-info e)
-                  new-drag (assoc drag-state :mouse-over? true)]
-              (update-drag-state! canvas new-drag)))
+            :on-mouse-entered
+            (fn [e]
+              (let [{:keys [canvas drag-state]} (extract-event-info e)
+                    new-drag (assoc drag-state :mouse-over? true)]
+                (update-drag-state! canvas new-drag)))
 
-          :on-mouse-exited
-          (fn [e]
-            (let [{:keys [canvas drag-state]} (extract-event-info e)
-                  new-drag (cond-> (assoc drag-state :hover-id nil :mouse-over? false)
-                             (not (:dragging? drag-state)) (assoc :preview-value nil))]
-              (update-drag-state! canvas new-drag)
-              (when on-exit (on-exit value new-drag))
-              (render! canvas value new-drag)))
+            :on-mouse-exited
+            (fn [e]
+              (let [{:keys [canvas drag-state]} (extract-event-info e)
+                    new-drag (cond-> (assoc drag-state :hover-id nil :mouse-over? false)
+                               (not (:dragging? drag-state)) (assoc :preview-value nil))]
+                (update-drag-state! canvas new-drag)
+                (when on-exit (on-exit value new-drag))
+                (paint! canvas paint-props new-drag)))
 
-          :on-key-pressed
-          (fn [e]
-            (let [{:keys [canvas drag-state key-code shift? modifiers]} (extract-event-info e)]
-              (when-let [result (and on-key (on-key key-code shift? value (assoc drag-state :modifiers modifiers)))]
-                (let [cancel? (:cancel-drag? result)
-                      new-drag (cond-> drag-state
-                                 (:drag-updates result) (merge (:drag-updates result))
-                                 cancel? (merge no-drag))]
-                  (when (or (:drag-updates result) cancel?)
-                    (update-drag-state! canvas new-drag))
-                  (when-let [press-id (and cancel? (:gesture-id drag-state))]
-                    (gesture/finish! canvas press-id :abort))
+            :on-key-pressed
+            (fn [e]
+              (let [{:keys [canvas drag-state key-code shift? modifiers]} (extract-event-info e)]
+                (when-let [result (and on-key (on-key key-code shift? value (assoc drag-state :modifiers modifiers)))]
+                  (let [cancel? (:cancel-drag? result)
+                        new-drag (cond-> drag-state
+                                   (:drag-updates result) (merge (:drag-updates result))
+                                   cancel? (merge no-drag))]
+                    (when (or (:drag-updates result) cancel?)
+                      (update-drag-state! canvas new-drag))
+                    (when-let [press-id (and cancel? (:gesture-id drag-state))]
+                      (gesture/finish! canvas press-id :abort))
+                    (dispatch-result! (:dispatch result))
+                    (paint! canvas paint-props new-drag)
+                    (when (:consumed? result)
+                      (.consume e))))))
+
+            :on-scroll
+            (fn [e]
+              (let [info (extract-event-info e)
+                    scroll-params (assoc info :value value)]
+                (when-let [result (and on-scroll
+                                       (try
+                                         (on-scroll scroll-params)
+                                         (catch clojure.lang.ArityException _
+                                           (let [{:keys [delta-x delta-y drag-state]} info]
+                                             (on-scroll delta-x delta-y value drag-state)))))]
                   (dispatch-result! (:dispatch result))
-                  (render! canvas (or (:preview-value new-drag) value) new-drag)
                   (when (:consumed? result)
-                    (.consume e))))))
+                    (.consume e)))))}
+            id (assoc :id id)
+            style-class (assoc :style-class style-class)
 
-          :on-scroll
-          (fn [e]
-            (let [info (extract-event-info e)
-                  scroll-params (assoc info :value value)]
-              (when-let [result (and on-scroll
-                                     (try
-                                       (on-scroll scroll-params)
-                                       (catch clojure.lang.ArityException _
-                                         (let [{:keys [delta-x delta-y drag-state]} info]
-                                           (on-scroll delta-x delta-y value drag-state)))))]
-                (dispatch-result! (:dispatch result))
-                (when (:consumed? result)
-                  (.consume e)))))}
-          id (assoc :id id)
-          style-class (assoc :style-class style-class)
+            on-context-menu
+            (assoc :on-context-menu-requested
+                   (fn [^ContextMenuEvent e]
+                     (let [canvas ^Canvas (.getSource e)
+                           drag-state (or (get-drag-state canvas) {})
+                           result (on-context-menu (.getX e) (.getY e) value drag-state)]
+                       (end-press-for-menu! canvas)
+                       (when result
+                         (dispatch-result! (:dispatch result))
+                         (when (seq (:menu result))
+                           (show-menu! canvas e (:menu-id result) (:menu result))))
+                       (.consume e))))
 
-          on-context-menu
-          (assoc :on-context-menu-requested
-                 (fn [^ContextMenuEvent e]
-                   (let [canvas ^Canvas (.getSource e)
-                         drag-state (or (get-drag-state canvas) {})
-                         result (on-context-menu (.getX e) (.getY e) value drag-state)]
-                     (end-press-for-menu! canvas)
-                     (when result
-                       (dispatch-result! (:dispatch result))
-                       (when (seq (:menu result))
-                         (show-menu! canvas e (:menu-id result) (:menu result))))
-                     (.consume e))))
+            on-drag-over
+            (assoc :on-drag-over
+                   (fn [^DragEvent e]
+                     (let [{:keys [canvas drag-state x y]} (extract-event-info e)
+                           {:keys [accept? drag-updates]} (on-drag-over x y e value drag-state)]
+                       (when accept?
+                         (.acceptTransferModes e (into-array TransferMode [TransferMode/COPY])))
+                       (merge-and-render! canvas paint-props drag-state drag-updates)
+                       (.consume e))))
 
-          on-drag-over
-          (assoc :on-drag-over
-                 (fn [^DragEvent e]
-                   (let [{:keys [canvas drag-state x y]} (extract-event-info e)
-                         {:keys [accept? drag-updates]} (on-drag-over x y e value drag-state)]
-                     (when accept?
-                       (.acceptTransferModes e (into-array TransferMode [TransferMode/COPY])))
-                     (merge-and-render! canvas render! value drag-state drag-updates)
-                     (.consume e))))
+            on-drag-exited
+            (assoc :on-drag-exited
+                   (fn [^DragEvent e]
+                     (let [{:keys [canvas drag-state]} (extract-event-info e)
+                           {:keys [drag-updates]} (on-drag-exited value drag-state)]
+                       (merge-and-render! canvas paint-props drag-state drag-updates)
+                       (.consume e))))
 
-          on-drag-exited
-          (assoc :on-drag-exited
-                 (fn [^DragEvent e]
-                   (let [{:keys [canvas drag-state]} (extract-event-info e)
-                         {:keys [drag-updates]} (on-drag-exited value drag-state)]
-                     (merge-and-render! canvas render! value drag-state drag-updates)
-                     (.consume e))))
-
-          on-drag-dropped
-          (assoc :on-drag-dropped
-                 (fn [^DragEvent e]
-                   (let [{:keys [canvas drag-state x y]} (extract-event-info e)
-                         {:keys [dispatch drag-updates]} (on-drag-dropped x y e value drag-state)]
-                     (dispatch-result! dispatch)
-                     (.setDropCompleted e (some? dispatch))
-                     (merge-and-render! canvas render! value drag-state drag-updates)
-                     (.consume e)))))})
+            on-drag-dropped
+            (assoc :on-drag-dropped
+                   (fn [^DragEvent e]
+                     (let [{:keys [canvas drag-state x y]} (extract-event-info e)
+                           {:keys [dispatch drag-updates]} (on-drag-dropped x y e value drag-state)]
+                       (dispatch-result! dispatch)
+                       (.setDropCompleted e (some? dispatch))
+                       (merge-and-render! canvas paint-props drag-state drag-updates)
+                       (.consume e)))))}))

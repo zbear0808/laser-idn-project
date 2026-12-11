@@ -97,6 +97,7 @@
      {:width  width
       :height height
       :value degrees
+      :draw-key [width height gradient-key]
       :cursor (if on-degrees-change "ew-resize" "default")
 
       :render!
