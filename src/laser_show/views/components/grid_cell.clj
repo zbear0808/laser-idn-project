@@ -75,10 +75,7 @@
     (= effect-count 1) (effect-text first-effect-id)
     :else (str (effect-text first-effect-id) " +" (dec effect-count))))
 
-(defn effects-tooltip
-  "Tooltip for an effects cell: its effects, one per line (:effect-lines,
-   when a zone pattern or Map cycle says what it does, zones plan Z5), or
-   nil for none."
+(defn- effects-tooltip
   [{:keys [effect-ids effect-lines]}]
   (cond
     (seq effect-lines) (str/join "\n" effect-lines)

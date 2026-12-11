@@ -465,16 +465,13 @@
       (and (cue-timing/finite s) (pos? n)) (nth (vec choices) (long (Math/clamp (Math/floor (+ (double s) 1e-9)) 0.0 (double (dec n)))))
       :else default)))
 
-(defn index-spec
-  "A modulatable choice as a number spec: its indices 0 to n − 1, so a new
-   modulator spans every choice, and Min and Max stay in range."
+(defn- index-spec
   [{:keys [choices] :as param-spec} v]
   (let [choices (vec choices)
         i (max 0 (.indexOf ^java.util.List choices (choice-value param-spec v)))]
     (assoc param-spec :type :float :min 0.0 :max (double (max 0 (dec (count choices)))) :default (double i))))
 
-(defn index-labels
-  "\"0 Alternate · 1 Chase · …\": the choice each index picks."
+(defn- index-labels
   [param-spec]
   (str/join " · " (map-indexed (fn [i c] (str i " " (param-controls/choice-text param-spec c))) (:choices param-spec))))
 

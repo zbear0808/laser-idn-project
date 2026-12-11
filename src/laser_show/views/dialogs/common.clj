@@ -104,9 +104,7 @@
     (events/dispatch! {:event/type event-type})
     true))
 
-(defn scene-key-handler
-  "Undo/redo first, then the dialog's own keys. A focused control gets its
-   keys before the scene. extra-fn consumes only the keys it handles."
+(defn- scene-key-handler
   [extra-fn]
   (if extra-fn
     (fn [e] (when-not (handle-undo-redo-key e) (extra-fn e)))

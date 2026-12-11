@@ -44,11 +44,7 @@
      (str (when approx? "≈")
           (tc/format-tc (tc/seconds->tc (+ (double (or tc-start 0.0)) elapsed-s) fps)))]))
 
-(defn redraw-now-playing!
-  "The clock box's labels and the seek bar's thumb from the show clock's
-   tick (clock-view): the show's position, 0 while it has none, as
-   clock-texts says. The thumb stays where the user holds it while the seek
-   bar is pressed. A label is written only when its text changed."
+(defn- redraw-now-playing!
   [^HBox box snapshot np]
   (let [pos (double (or (show-time/cue-beats snapshot (shows/play-key (:show-id np))) 0.0))
         [elapsed remaining timecode] (clock-texts pos np)

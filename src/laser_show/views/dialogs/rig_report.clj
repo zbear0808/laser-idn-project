@@ -24,9 +24,7 @@
 
 (defn- possessive [n] (str n "'s"))
 
-(defn unreadable-text
-  "\"Audience's safety zone in friday.zip can't be read: it stays dark until
-   you set one.\", for one laser or more."
+(defn- unreadable-text
   [names file]
   (if (= 1 (count names))
     (str (possessive (first names)) " safety zone in " file " can't be read: it stays dark until you set one.")

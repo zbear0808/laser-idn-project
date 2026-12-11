@@ -21,8 +21,7 @@
           (or (nil? c) (keyword? c) (and (set? c) (every? keyword? c))))
         (or (not (contains? m :params)) (map? (:params m))))))
 
-(defn zone-effect?
-  "Zone effects reroute a clip's content, so they only go on clips."
+(defn- zone-effect?
   [{:keys [category]}]
   (or (= :zone category)
       (and (set? category) (contains? category :zone))))

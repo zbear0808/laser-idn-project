@@ -48,8 +48,7 @@
    {:id :pos-y :label "Position Y"}
    {:id :radial :label "Radial"}])
 
-(defn driver-display-name
-  "Convert driver keyword to user-friendly display name."
+(defn- driver-display-name
   [driver]
   (case driver
     :time "Time"

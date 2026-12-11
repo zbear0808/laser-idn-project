@@ -56,10 +56,7 @@
       (and within-x? (< (Math/abs (- py b)) grab-px)) (conj :y0)
       (and within-x? (< (Math/abs (- py t)) grab-px)) (conj :y1))))
 
-(defn hit
-  "What a press at canvas point (px, py) grabs in zone: [:blocked i edges],
-   [:blocked i :move], [:limit edges], or nil. The last blocked area drawn is
-   on top."
+(defn- hit
   [{:keys [limit blocked]} px py]
   (let [x (<-px px) y (<-py py)]
     (or (some (fn [i]
@@ -86,9 +83,7 @@
         dy (max (- -1.0 y0) (min (- 1.0 y1) dy))]
     [(+ x0 dx) (+ y0 dy) (+ x1 dx) (+ y1 dy)]))
 
-(defn dragged
-  "zone as a drag of grabbed from (sx, sy) to (x, y) leaves it (model
-   coordinates)."
+(defn- dragged
   [zone grabbed [sx sy] [x y]]
   (case (first grabbed)
     :limit (update zone :limit move-edges (second grabbed) x y min-limit)
