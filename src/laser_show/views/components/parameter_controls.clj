@@ -199,18 +199,7 @@
   [param-spec item]
   (if (some? item) (get (:labels param-spec) item (name item)) ""))
 
-(defn param-choice
-  "Combo-box for choice parameters; after a choice the app refused (the
-   show lock), it shows the one that applies (applied-value).
-   
-   Props:
-   - :param-key - Parameter key
-   - :param-spec - Parameter specification with :choices vector, optional
-     :label, and optional :labels {choice text} (else the choice's name)
-   - :current-value - Current parameter value
-   - :on-change-event - Event template with :param-key added
-   - :label-width - Label width
-   - :id - Optional id of the combo box (default param-<key>-choice)"
+(defn- param-choice
   [{:keys [param-key param-spec current-value on-change-event label-width id]}]
   (let [{:keys [choices labels]} param-spec
         value (if (keyword? current-value) current-value (:default param-spec))
@@ -230,16 +219,7 @@
                       :cell-factory {:fx/cell-type :list-cell
                                      :describe (fn [item] {:text (text item)})}}})))
 
-(defn param-checkbox
-  "Checkbox for boolean parameters (#param-<key>-check, without a ?);
-   after a change the app refused (the show lock), it shows the value that
-   applies (applied-value).
-   
-   Props:
-   - :param-key - Parameter key
-   - :param-spec - Parameter specification with :default boolean and optional :label
-   - :current-value - Current parameter value
-   - :on-change-event - Event template with :param-key added"
+(defn- param-checkbox
   [{:keys [param-key param-spec current-value on-change-event]}]
   (let [value (if (some? current-value) current-value (:default param-spec false))
         display-label (param-label param-key param-spec)]
@@ -307,17 +287,7 @@
                (assoc :fx/type :color-picker
                       :on-action #(send-picked-color! event %)))}))
 
-(defn param-color-picker
-  "Color picker for RGB color parameters (color-picker), with its label.
-   
-   Reads color from separate :red, :green, :blue values in current-params map
-   with NORMALIZED 0.0-1.0 components.
-   
-   Props:
-   - :current-params - Map containing :red, :green, :blue values (0.0-1.0)
-   - :on-change-event - Event template for color changes (no :param-key
-     needed): sent with the picked :color [red green blue]
-   - :label-width - Label width"
+(defn- param-color-picker
   [{:keys [current-params on-change-event label-width]}]
   (param-row "Color" label-width
              {:fx/type color-picker
@@ -343,9 +313,7 @@
                   nil)))
         rows))
 
-(defn place-text
-  "A place of a lane, as its chip says it: \"Every laser\", a zone and
-   where it goes under zone-map (\"A → Left\"), a group by name."
+(defn- place-text
   [names zone-map ref]
   (cond
     (= :lane/lasers ref) "Every laser"
@@ -412,9 +380,7 @@
                                                   #(send! (if (some #{%} refs) (filterv (fn [r] (not= r %)) refs) (conj refs %))))})}]))
      :id "zone-pattern-lane")))
 
-(defn param-ref
-  "Where a pattern takes its picture from (:ref): everything the cue draws
-   (:any), All, a zone or a group, from a menu shaped like the Target chip."
+(defn- param-ref
   [{:keys [fx/context param-key param-spec current-value on-change-event label-width]}]
   (let [ref (if (keyword? current-value) current-value (:default param-spec))
         {:keys [names zone-map] :as ctx} (target-control/menu-context context)
@@ -430,10 +396,7 @@
                :style-class ["menu-button" "target-chip"]
                :items (ref-menu-items rows #(send-value! on-change-event param-key %))})))
 
-(defn param-map-list
-  "A Map cycle's maps, in order (:map-list): a chip per map, its × taking it
-   out, then + ▾, every map of the show, a click putting one in or taking
-   it out."
+(defn- param-map-list
   [{:keys [fx/context param-key param-spec current-value on-change-event label-width]}]
   (let [ids (refs-of current-value (:default param-spec))
         maps (fx/sub-ctx context subs/zone-maps-list)
@@ -474,9 +437,7 @@
                                                maps)})})
      :id "map-cycle-maps")))
 
-(defn step-count-text
-  "How many steps a step grid has, as the numeric list says it: \"8
-   steps\", \"1 step\", \"No steps yet\"."
+(defn- step-count-text
   [steps]
   (let [n (if (sequential? steps) (count steps) 0)]
     (case n
@@ -484,10 +445,7 @@
       1 "1 step"
       (str n " steps"))))
 
-(defn param-step-list
-  "A step grid's steps (:step-list), in the numeric list: how many there
-   are, and Edit grid… to draw them in the step grid window (its target is
-   on-change-event's :domain, :entity-key and :effect-instance-id)."
+(defn- param-step-list
   [{:keys [param-key param-spec current-value on-change-event label-width]}]
   (param-row (param-label param-key param-spec) label-width
              {:fx/type :label
@@ -502,20 +460,14 @@
               :on-action {:event/type :step-grid/open
                           :target (select-keys on-change-event [:domain :entity-key :effect-instance-id])}}))
 
-(defn param-ilda-file
-  "An :ilda-file param's row: its label and the file the clip plays
-   (ilda/file-text, #ilda-file-label)."
+(defn- param-ilda-file
   [{:keys [param-key param-spec current-value label-width]}]
   (param-row (param-label param-key param-spec) label-width
              {:fx/type :label
               :id "ilda-file-label"
               :text (ilda/file-text current-value)}))
 
-(defn param-text
-  "A Text item's :text row: its label and a text field (#param-<key>-text)
-   showing what it draws (text/shown-text), that applies what was typed on
-   Enter or when it loses focus (commit-field), as on-change-event's
-   :value, so one edit is one undo step."
+(defn- param-text
   [{:keys [param-key param-spec current-value on-change-event label-width]}]
   (let [text (text/shown-text current-value)]
     (param-row (param-label param-key param-spec) label-width

@@ -220,7 +220,7 @@
        :tooltip (str/join "\n" (cons text errors))}
       {:fx/type :label :text "" :pref-width 0})))
 
-(defn project-status
+(defn- project-status
   [{:keys [fx/context]}]
   (let [{:keys [dirty? has-project?]} (fx/sub-ctx context subs/project-status)]
     (if has-project?

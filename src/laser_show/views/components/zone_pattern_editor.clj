@@ -208,18 +208,13 @@
           :else (str (say (first l)) " → " (say (get perm (first l))))))
       :else "–")))
 
-(defn now-text
-  "What the pattern shows at step (the snapshot's :zone-steps), style the
-   one it plays (the pads' live style or its own), l its lane on this rig:
-   \"B (step 5)\", \"A ⇄ B (step 1)\"; \"– (not playing)\" without a step."
+(defn- now-text
   [style params l step names]
   (if (number? step)
     (str (now-places style params l (long step) names) " (step " step ")")
     "– (not playing)"))
 
-(defn redraw-now!
-  "The Now line from the show clock's newest tick: the pattern's step there,
-   while the tick is fresh."
+(defn- redraw-now!
   [^Labeled node snapshot {:keys [id style params lane names]}]
   (let [step (get-in (clock-view/fresh-tick snapshot) [:zone-steps id])]
     (clock-view/set-text! node (now-text style params lane step names))))
@@ -258,10 +253,7 @@
 
 (def ^:private mini-cell 9.0)
 
-(defn mini-grid
-  "A step grid, small and read-only (zones plan Z6): a cell a row and a
-   step, #zone-pattern-mini-cell-<row>-<step>, lit where the step lights
-   the row."
+(defn- mini-grid
   [{:keys [params]}]
   (let [{:keys [zones steps]} (step-grid/normalize params)
         w (* (count steps) mini-cell)
