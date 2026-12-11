@@ -287,6 +287,7 @@
 (deftest reload-keeps-addon-drivers-test
   (testing "a dev reload of the registry's namespace keeps an add-on's driver, and the built-ins"
     (let [mine (driver/lookup :test/stream)]
+      (is (some? mine))
       (require 'laser-show.output.driver :reload)
       (is (identical? mine (driver/lookup :test/stream)))
       (is (identical? idn-driver/driver (driver/lookup :idn)))

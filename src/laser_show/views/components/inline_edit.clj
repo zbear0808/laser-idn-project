@@ -33,6 +33,11 @@
                             (when (= (.getCode e) KeyCode/ESCAPE)
                               (events/dispatch! on-cancel)))}})
 
+(defn start-edit
+  "The event that puts dialog-id's name into edit mode."
+  [dialog-id]
+  {:event/type :ui/update-dialog-data :dialog-id dialog-id :editing-name? true})
+
 (defn inline-edit-text
   "Inline editable text component for dialog headers.
    
@@ -48,7 +53,7 @@
    - :id - optional, the label's id
    - :context-menu - optional, the label's context menu"
   [{:keys [id dialog-id value placeholder editing? on-commit context-menu]}]
-  (let [on-start-edit {:event/type :ui/update-dialog-data :dialog-id dialog-id :editing-name? true}
+  (let [on-start-edit (start-edit dialog-id)
         on-cancel {:event/type :ui/update-dialog-data :dialog-id dialog-id :editing-name? false}]
     (if editing?
       {:fx/type rename-text-field
