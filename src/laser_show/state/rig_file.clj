@@ -403,10 +403,12 @@
   (or (nil? v) (map? v)))
 
 (defn valid-rig-document?
-  "Is doc shaped like a rig file: a map, with maps (or nothing) at the rig's
-   paths and :zone-groups, and a map for each projector?"
+  "Is doc shaped like a rig file: a map whose :projectors is a map
+   (rig-document always writes it) of a map for each projector, with maps
+   (or nothing) at the rig's other paths and :zone-groups?"
   [doc]
   (and (map? doc)
+       (map? (:projectors doc))
        (every? #(map-or-nil? (get-in doc %)) (into [[:chains] [:zone-groups]] rig-paths))
        (every? map? (vals (:projectors doc)))))
 
