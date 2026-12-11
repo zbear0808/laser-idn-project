@@ -1325,6 +1325,11 @@
   (when-not (fx/sub-ctx context map-cycle-running?)
     (:id (fx/sub-ctx context active-zone-map))))
 
+(defn- pad-switch
+  [context config-key id pending match?]
+  {:pending (when match? (if (:bar? pending) :bar :beat))
+   :bar? (true? (fx/sub-val context get-in [:config config-key id :bar?]))})
+
 (defn map-pad
   "One zone map pad, its booleans and keys only (06 §4.5): {:id :name
    :active? (the Manual mark is on it, manual-map-marker-id: on none while
@@ -1334,13 +1339,12 @@
   [context id]
   (let [pending (fx/sub-val context get-in [:zone-map :pending])
         marker (fx/sub-ctx context manual-map-marker-id)]
-    {:id id
-     :name (:name (fx/sub-ctx context zone-map id))
-     :active? (and (some? marker) (= id marker))
-     :pending (when (= id (:map pending)) (if (:bar? pending) :bar :beat))
-     :bar? (true? (fx/sub-val context get-in [:config :zone-map-pads id :bar?]))
-     :learning? (learning? context {:type :zone-map :target id})
-     :bindings (fx/sub-ctx context map-pad-bindings id)}))
+    (into {:id id
+           :name (:name (fx/sub-ctx context zone-map id))
+           :active? (and (some? marker) (= id marker))
+           :learning? (learning? context {:type :zone-map :target id})
+           :bindings (fx/sub-ctx context map-pad-bindings id)}
+          (pad-switch context :zone-map-pads id pending (= id (:map pending))))))
 
 (defn- cue-draw-refs
   [context col row]
@@ -1546,14 +1550,13 @@
    the bar) :learning? :bindings}."
   [context pad]
   (let [{:keys [style pending]} (fx/sub-val context :pattern-pads)]
-    {:id pad
-     :name (zone-patterns/pad-name pad)
-     :active? (= pad (zone-patterns/style-pad style))
-     :pending (when (and pending (= pad (zone-patterns/style-pad (:style pending))))
-                (if (:bar? pending) :bar :beat))
-     :bar? (true? (fx/sub-val context get-in [:config :pattern-pads pad :bar?]))
-     :learning? (learning? context {:type :pattern-pad :target pad})
-     :bindings (fx/sub-ctx context pattern-pad-bindings pad)}))
+    (into {:id pad
+           :name (zone-patterns/pad-name pad)
+           :active? (= pad (zone-patterns/style-pad style))
+           :learning? (learning? context {:type :pattern-pad :target pad})
+           :bindings (fx/sub-ctx context pattern-pad-bindings pad)}
+          (pad-switch context :pattern-pads pad pending
+                      (and pending (= pad (zone-patterns/style-pad (:style pending))))))))
 
 (defn step-pad
   "STEP (07 §7.3): {:bindings (the Zone step key's) :learning?}; the count
@@ -1576,17 +1579,16 @@
         paused? (true? (fx/sub-val context get-in [:zone-map :cycle-paused?]))
         pending (fx/sub-val context get-in [:zone-map :pending])
         running-cycle (peek cycles)]
-    {:on? on?
-     :running? (and on? (not paused?))
-     :paused? (and on? paused?)
-     :pending (when (= :cycle (:map pending)) (if (:bar? pending) :bar :beat))
-     :bar? (true? (fx/sub-val context get-in [:config :zone-map-pads :cycle :bar?]))
-     :learning? (learning? context {:type :zone-map :target :cycle})
-     :bindings (fx/sub-ctx context map-pad-bindings :cycle)
-     :maps (if running-cycle
-             (into [] (keep #(:name (zone-maps/map-by-id state %))) (:maps (:params running-cycle)))
-             [])
-     :description (when running-cycle (zone-patterns/describe-cycle (:params running-cycle) state))}))
+    (into {:on? on?
+           :running? (and on? (not paused?))
+           :paused? (and on? paused?)
+           :learning? (learning? context {:type :zone-map :target :cycle})
+           :bindings (fx/sub-ctx context map-pad-bindings :cycle)
+           :maps (if running-cycle
+                   (into [] (keep #(:name (zone-maps/map-by-id state %))) (:maps (:params running-cycle)))
+                   [])
+           :description (when running-cycle (zone-patterns/describe-cycle (:params running-cycle) state))}
+          (pad-switch context :zone-map-pads :cycle pending (= :cycle (:map pending))))))
 
 (defn- grid-row-text
   [names zone-map ref]
