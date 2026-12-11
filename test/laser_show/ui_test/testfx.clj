@@ -6,7 +6,8 @@
   (:require [clojure.test :refer [is]])
   (:import [javafx.application Platform]
            [javafx.scene Node]
-           [javafx.scene.control CheckBox ComboBox Control Labeled ScrollPane Slider TextInputControl ToggleButton]
+           [javafx.scene.control CheckBox ComboBox ContextMenu Control Labeled Menu MenuButton MenuItem ScrollPane Slider
+            TextInputControl ToggleButton]
            [javafx.scene SnapshotParameters]
            [javafx.scene.image PixelFormat]
            [javafx.event ActionEvent Event]
@@ -776,6 +777,79 @@
 
 (defn assert-no-node! [selector]
   (is (empty? (query-all selector))))
+
+(defn showing-context-menu
+  "The ContextMenu showing now, or the showing one whose id is id; nil when
+   none is."
+  (^ContextMenu [] (showing-context-menu nil))
+  (^ContextMenu [id]
+   (run-on-fx-thread!
+    #(some (fn [^Window w]
+             (when (and (instance? ContextMenu w) (.isShowing w)
+                        (or (nil? id) (= id (.getId ^ContextMenu w))))
+               w))
+           (vec (Window/getWindows))))))
+
+(defn hide-context-menus!
+  "Hide every ContextMenu window, the MenuButtons' popups among them."
+  []
+  (run-on-fx-thread! #(doseq [w (vec (Window/getWindows))]
+                        (when (instance? ContextMenu w) (.hide ^ContextMenu w))))
+  (sync-fx!))
+
+(defn menu-items
+  "The items of a ContextMenu, Menu or MenuButton, or of a Control's context
+   menu, as a vector: the items' own order, separators and hidden ones too. A
+   selector names the first node that matches it (query-all)."
+  [menu]
+  (let [menu (if (string? menu) (first (query-all menu)) menu)]
+    (run-on-fx-thread!
+     #(vec (condp instance? menu
+             ContextMenu (.getItems ^ContextMenu menu)
+             Menu (.getItems ^Menu menu)
+             MenuButton (.getItems ^MenuButton menu)
+             Control (some-> (.getContextMenu ^Control menu) .getItems))))))
+
+(defn menu-texts
+  "The text of each of menu's items (menu-items) that has one."
+  [menu]
+  (let [items (menu-items menu)]
+    (run-on-fx-thread! #(into [] (keep (fn [^MenuItem item] (.getText item))) items))))
+
+(defn menu-item
+  "The first of menu's items (menu-items, or a vector of items) that match
+   picks: {:text t} or {:id id} by the item's text or id, or a fn called
+   with the item on the FX thread. nil when none is picked."
+  ^MenuItem [menu match]
+  (let [items (if (sequential? menu) menu (menu-items menu))
+        match? (if (fn? match)
+                 match
+                 (let [[k v] (first match)]
+                   (case k
+                     :text #(= v (.getText ^MenuItem %))
+                     :id #(= v (.getId ^MenuItem %)))))]
+    (run-on-fx-thread! #(some (fn [item] (when (match? item) item)) items))))
+
+(defn fire-menu-item!
+  "Fire the item of menu that matches (menu-item), as a click on it does,
+   and flush the render; a ContextMenu given as menu is hidden first. The
+   item fired, or nil when none matches."
+  ^MenuItem [menu match]
+  (when-let [^MenuItem item (menu-item menu match)]
+    (run-on-fx-thread! #(do (when (instance? ContextMenu menu) (.hide ^ContextMenu menu))
+                            (.fire item)))
+    (sync-fx!)
+    item))
+
+(defn fire-context-menu-item!
+  "Wait for a ContextMenu to show, then fire its item that matches
+   (fire-menu-item!). Throws when none does."
+  [match]
+  (wait-for! #(some? (showing-context-menu)))
+  (let [menu (showing-context-menu)]
+    (or (fire-menu-item! menu match)
+        (throw (ex-info (str "No item " (pr-str match) " in the context menu")
+                        {:match match :texts (menu-texts menu)})))))
 
 (defn screenshot!
   "Capture a node matching selector, or the first active scene root, to PNG."

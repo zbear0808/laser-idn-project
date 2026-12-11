@@ -36,6 +36,8 @@
   ^Node [selector]
   (first (ui/query-all selector)))
 
+(defn- holder ^Labeled [selector] (.getParent (node selector)))
+
 (defn- fill-hex [selector] (ui/fill-hex (node selector)))
 
 (defn- outline
@@ -110,9 +112,8 @@
 
 (defn- cell-tooltip
   [selector]
-  (let [cell (node selector)]
-    (ui/on-fx-thread #(let [^Labeled holder (.getParent cell)]
-                        (some-> holder .getTooltip .getText)))))
+  (let [cell (holder selector)]
+    (ui/on-fx-thread #(some-> cell .getTooltip .getText))))
 
 (defn- label-text [selector]
   (let [^Labeled label (node selector)]
@@ -208,12 +209,7 @@
         (is (not (ui/has-style-class? cell "grid-cell-active")))
         (is (ui/has-style-class? "#grid-cell-0-0" "grid-cell-active"))))))
 
-(defn- menu-texts
-  [selector]
-  (let [cell (node selector)]
-    (ui/on-fx-thread #(let [^Labeled holder (.getParent cell)]
-                        (into [] (keep (fn [^MenuItem item] (.getText item)))
-                              (.getItems (.getContextMenu holder)))))))
+(defn- menu-texts [selector] (ui/menu-texts (holder selector)))
 
 (deftest ^:os-specific cell-menus-name-the-platform-shortcut-test
   (let [robot (ui/robot)
@@ -234,12 +230,11 @@
 
 (defn- paste-cue-disabled?
   [selector]
-  (let [cell (node selector)]
-    (ui/on-fx-thread #(let [^Labeled holder (.getParent cell)]
-                        (some (fn [^MenuItem item]
-                                (when (str/starts-with? (str (.getText item)) "Paste Cue")
-                                  (.isDisable item)))
-                              (.getItems (.getContextMenu holder)))))))
+  (let [items (ui/menu-items (holder selector))]
+    (ui/on-fx-thread #(some (fn [^MenuItem item]
+                              (when (str/starts-with? (str (.getText item)) "Paste Cue")
+                                (.isDisable item)))
+                            items))))
 
 (deftest ^:os-specific empty-cell-menu-has-no-timeline-item-test
   (ui/assert-visible! "#grid-cell-0-1")
@@ -382,20 +377,13 @@
         (is (empty? (ui/query-all "#new-reaction-menu")))
         (ui/press! robot KeyCode/ESCAPE)))))
 
-(defn- menu-items
-  [selector]
-  (let [cell (node selector)]
-    (ui/on-fx-thread #(vec (.getItems (.getContextMenu ^Labeled (.getParent cell)))))))
-
 (defn- menu-ids [selector]
-  (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item] (.getId item))) (menu-items selector))))
+  (let [items (ui/menu-items (holder selector))]
+    (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item] (.getId item))) items))))
 
 (defn- fire-menu-item!
   [selector text]
-  (let [item (some #(when (= text (ui/on-fx-thread (fn [] (.getText ^MenuItem %)))) %) (menu-items selector))]
-    (is (some? item) (str "a menu item " (pr-str text)))
-    (ui/on-fx-thread #(.fire ^MenuItem item))
-    (ui/sync-fx!)))
+  (is (some? (ui/fire-menu-item! (holder selector) {:text text})) (str "a menu item " (pr-str text))))
 
 (defn- drags-started
   [selector]
@@ -483,11 +471,12 @@
   [selector]
   {:learn? (boolean (seq (ui/query-all (str selector " .grid-cell-learning-badge"))))
    :trigger? (boolean (seq (ui/query-all (str selector " .grid-cell-trigger-indicator"))))
-   :menu (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item]
-                                            (when (and (re-find #"-(learn|cancel-learn|clear)$" (str (.getId item)))
-                                                       (not (.isDisable item)))
-                                              (.getText item))))
-                                 (menu-items selector)))})
+   :menu (let [items (ui/menu-items (holder selector))]
+           (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item]
+                                              (when (and (re-find #"-(learn|cancel-learn|clear)$" (str (.getId item)))
+                                                         (not (.isDisable item)))
+                                                (.getText item))))
+                                   items)))})
 
 (deftest cell-learn-and-trigger-badges-follow-the-target-test
   (let [robot (ui/robot)

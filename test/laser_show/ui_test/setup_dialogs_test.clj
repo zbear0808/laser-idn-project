@@ -370,11 +370,6 @@
     (ui/click! robot "#projectors-tab")
     (ui/assert-text! "#projectors-subtitle" "Put your lasers in order, left to right. The groups follow the order.")))
 
-(defn- menu-texts
-  [selector]
-  (let [^javafx.scene.control.MenuButton menu (ui/query selector)]
-    (ui/on-fx-thread #(mapv (fn [^javafx.scene.control.MenuItem item] (.getText item)) (.getItems menu)))))
-
 (defn- window-titled
   ^javafx.stage.Stage [title]
   (ui/on-fx-thread #(some (fn [w] (when (and (instance? javafx.stage.Stage w) (.isShowing ^javafx.stage.Stage w)
@@ -398,7 +393,7 @@
     (with-projector!)
     (ui/click! robot "#projectors-tab")
     (testing "in a laser's Add Effect menu"
-      (is (some #{"Decimate"} (menu-texts "#projector-add-effect-menu")))
+      (is (some #{"Decimate"} (ui/menu-texts (ui/query "#projector-add-effect-menu"))))
       (ui/click! robot "#projector-add-effect-menu")
       (ui/click! robot "#projector-add-effect-decimate")
       (ui/wait-for! #(= [:decimate] (mapv :effect-id (chain))))

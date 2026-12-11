@@ -25,7 +25,7 @@
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.tabs.vibes :as vibes-tab])
   (:import [javafx.scene Node]
-           [javafx.scene.control Labeled MenuButton MenuItem]))
+           [javafx.scene.control Labeled]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app fixtures/with-input-mapper)
@@ -373,11 +373,6 @@
     (ui/assert-visible! "#vibe-card-vibe-2")
     (is (false? (get-in (app-state) [:project :dirty?])) "deleted and put back: as saved")))
 
-(defn- menu-button-texts
-  [selector]
-  (let [^MenuButton menu (first (ui/query-all selector))]
-    (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item] (.getText item))) (.getItems menu)))))
-
 (defn- tap-menu-texts
   [roles hints]
   (into []
@@ -402,7 +397,7 @@
     (open-vibes! robot)
     (ui/assert-text! "#vibe-reactions-hit" "none yet")
     (is (some? (no-laser-hint)) "the starter show has no laser")
-    (is (= (tap-menu-texts [:hit :any] {:zone-hop (no-laser-hint)}) (menu-button-texts "#vibe-tap-menu-hit"))
+    (is (= (tap-menu-texts [:hit :any] {:zone-hop (no-laser-hint)}) (ui/menu-texts "#vibe-tap-menu-hit"))
         "HIT's templates, and the one that follows any of the three (the hop with its hint)")
     (ui/click! robot "#vibe-tap-menu-hit")
     (ui/click! robot "#vibe-tap-punch-size")
@@ -424,7 +419,7 @@
       (is (not (fx-on? [2 3])))
       (ui/assert-text! "#vibe-reactions-flash" "Strobe"))
     (testing "VIBE's, beside the name"
-      (is (= (tap-menu-texts [:vibe] {}) (menu-button-texts "#vibe-tap-menu-vibe")))
+      (is (= (tap-menu-texts [:vibe] {}) (ui/menu-texts "#vibe-tap-menu-vibe")))
       (ui/click! robot "#vibe-tap-menu-vibe")
       (ui/click! robot "#vibe-tap-fade-in")
       (ui/wait-for! #(= [[1 3] [3 3]] (fx)))
@@ -435,8 +430,8 @@
 
 (defn- greyed?
   [selector id]
-  (let [^MenuButton menu (first (ui/query-all selector))]
-    (ui/on-fx-thread #(.isDisable ^MenuItem (some (fn [^MenuItem item] (when (= id (.getId item)) item)) (.getItems menu))))))
+  (let [item (ui/menu-item selector {:id id})]
+    (ui/on-fx-thread #(.isDisable item))))
 
 (deftest zone-reactions-in-the-tap-menus-test
   (testing "vibe Phase 8b (plans/2026-11-19-zones/11@e842569c §12): the four zone reactions, under their roles"
@@ -450,12 +445,12 @@
       (events/write-state! assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :enabled? true :zone-groups []}
                                               :p2 {:name "Laser 2" :host "10.0.0.2" :enabled? true :zone-groups []}})
       (ui/wait-for! #(not (greyed? "#vibe-tap-menu-hit" "vibe-tap-zone-hop")))
-      (is (some #{(:menu (reactions/template :zone-hop))} (menu-button-texts "#vibe-tap-menu-hit"))
+      (is (some #{(:menu (reactions/template :zone-hop))} (ui/menu-texts "#vibe-tap-menu-hit"))
           "two lasers: the hop, with no hint")
       (testing "ACCENT's: Zone swap makes \"Shapes · Zone swap\", in the FX set, on at once"
         (ui/click! robot "#vibe-slot-accent")
         (ui/wait-for! #(ui/has-style-class? "#vibe-slot-accent" "vibe-slot-active"))
-        (is (= (tap-menu-texts [:accent :any] {}) (menu-button-texts "#vibe-tap-menu-accent")))
+        (is (= (tap-menu-texts [:accent :any] {}) (ui/menu-texts "#vibe-tap-menu-accent")))
         (ui/click! robot "#vibe-tap-menu-accent")
         (ui/click! robot "#vibe-tap-zone-swap")
         (ui/wait-for! #(= [[1 3]] (vibes :library :vibe-1 :fx)))
@@ -467,7 +462,7 @@
       (testing "FLASH's: the chase goes into the flash effects, off until FLASH is held"
         (ui/click! robot "#vibe-slot-flash-cue")
         (ui/wait-for! #(ui/has-style-class? "#vibe-slot-flash-cue" "vibe-slot-active"))
-        (is (= (tap-menu-texts [:flash :any] {}) (menu-button-texts "#vibe-tap-menu-flash")))
+        (is (= (tap-menu-texts [:flash :any] {}) (ui/menu-texts "#vibe-tap-menu-flash")))
         (ui/click! robot "#vibe-tap-menu-flash")
         (ui/click! robot "#vibe-tap-zone-chase")
         (ui/wait-for! #(= [[2 3]] (vibes :library :vibe-1 :flash :fx)))
