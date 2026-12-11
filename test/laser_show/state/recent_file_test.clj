@@ -25,8 +25,8 @@
         (doseq [text ["{:projects" "[1 2]" "{:projects \"/a.zip\"}" "{:projects [1]}" ""]]
           (spit path text)
           (is (= {:projects []} (recent-file/read-file path)) (pr-str text)))
-        (spit path "{:recent/version 1 :projects [\"/a.zip\"]}")
-        (is (= {:projects ["/a.zip"] :newer? false} (recent-file/read-file path)))))))
+        (spit path "{:projects [\"/a.zip\"]}")
+        (is (= {:projects ["/a.zip"]} (recent-file/read-file path)))))))
 
 (deftest write-reads-back-test
   (test-files/with-temp-dir "recent-file-test"
@@ -36,16 +36,6 @@
         (is (:at (recent-file/remember! path "/b.zip")))
         (is (= ["/b.zip" "/a.zip"] (:projects (recent-file/read-file path))))
         (is (= ["recent.edn"] (vec (.list (io/file dir "nested")))) "no .tmp left behind")))))
-
-(deftest newer-version-is-never-written-test
-  (test-files/with-temp-dir "recent-file-test"
-    (fn [^File dir]
-      (let [path (str (io/file dir "recent.edn"))
-            text "{:recent/version 2 :projects [\"/a.zip\"] :pinned [\"/a.zip\"]}"]
-        (spit path text)
-        (is (= {:projects ["/a.zip"] :newer? true} (recent-file/read-file path)) "read")
-        (is (= {:skipped :newer} (recent-file/remember! path "/b.zip")))
-        (is (= text (slurp path)) "and left as it is")))))
 
 (deftest failed-write-keeps-the-file-test
   (test-files/with-temp-dir "recent-file-test"

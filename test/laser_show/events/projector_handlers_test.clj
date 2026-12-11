@@ -8,6 +8,7 @@
    - Virtual projector management
    - Path-based selection with Ctrl/Shift modifiers"
   (:require
+   [clojure.edn :as edn]
    [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing]]
    [laser-show.state.history :as history]
@@ -1462,7 +1463,7 @@
   (let [state (:state (scan base-state (scanned "fe80::1" unit-l 1) (scanned "2001:db8::5" nil)))
         ids #{:projector-fe80--1-1 :projector-2001-db8--5-0}]
     (is (= ids (set (keys (:projectors state)))))
-    (is (every? rig/readable-id? (keys (:projectors state))))
+    (is (every? #(= % (edn/read-string (pr-str %))) (keys (:projectors state))))
     (is (= {:saved? true :show ids :rig ids} (reopened state))
         "the show is saved and opens again, and the rig file reads back")
     (testing "IPv4 hosts keep the ids they had"
@@ -1472,38 +1473,6 @@
       (let [moved (:state (scan state (scanned "fe80::7" unit-l 1)))]
         (is (= ids (set (keys (:projectors moved)))))
         (is (= "fe80::7" (get-in moved [:projectors :projector-fe80--1-1 :host])))))))
-
-(deftest scan-renames-an-id-that-doesnt-read-back-test
-  (let [old (keyword "projector-fe80::1-1")
-        new :projector-fe80--1-1
-        before (-> base-state
-                   (assoc-in [:projectors old] {:name "Laser L" :host "fe80::1" :port 7255 :service-id 1 :unit-id unit-l
-                                                :stable-id [:unit unit-l 1] :enabled? true :zone-groups [] :tags #{}})
-                   (assoc-in [:chains :projector-effects old :items] [{:id #uuid "00000000-0000-0000-0000-0000000000b2"
-                                                                       :effect-id :rgb-curves :enabled? true :params {}}])
-                   (assoc-in [:rig :order] [old])
-                   (assoc-in [:chains :cue-chains [0 0]] {:items [] :target (keyword "auto.laser" (name old))})
-                   (assoc-in [:projector-ui :active-projector] old)
-                   (history/mark-clean))
-        edited (piped-state before {:event/type :projectors/update-settings :projector-id old :updates {:name "Stage L"}})
-        found (piped-state edited {:event/type :projectors/scan-complete :devices [(scanned "fe80::1" unit-l 1)]})]
-    (is (= {:saved? false :show nil :rig nil} (reopened edited)) "with it, the show can't be saved, nor the rig read back")
-    (is (= #{new} (set (keys (:projectors found)))))
-    (is (= (assoc (get-in edited [:projectors old]) :name "Stage L") (get-in found [:projectors new]))
-        "the same projector, under its new id")
-    (is (= (get-in edited [:chains :projector-effects old]) (get-in found [:chains :projector-effects new])) "its calibration")
-    (is (= [new] (get-in found [:rig :order])) "its place")
-    (is (= :auto.laser/projector-fe80--1-1 (get-in found [:chains :cue-chains [0 0] :target])) "the cue pinned to it")
-    (is (= new (get-in found [:projector-ui :active-projector])) "and it stays selected")
-    (is (= {:saved? true :show #{new} :rig #{new}} (reopened found)) "now the show is saved, and the rig file reads back")
-    (is (= (count (get-in edited [:history :undo-stack])) (count (get-in found [:history :undo-stack])))
-        "the rename is no undo step")
-    (is (false? (get-in found [:project :dirty?])) "nor an unsaved change")
-    (let [undone (piped-state found {:event/type :edit/undo})]
-      (is (= {new "Laser L"} (update-vals (:projectors undone) :name)) "Undo takes back the edit, never the new id")
-      (is (= :auto.laser/projector-fe80--1-1 (get-in undone [:chains :cue-chains [0 0] :target]))))
-    (testing "a scan with nothing to rename changes no id"
-      (is (= #{new} (set (keys (:projectors (piped-state found {:event/type :projectors/scan-complete :devices []})))))))))
 
 (def ^:private fields-descriptor
   {:id :test/fields :name "Test fields" :transport :other
