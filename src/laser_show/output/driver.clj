@@ -1,11 +1,11 @@
 (ns laser-show.output.driver
   "The output driver registry (plans/2026-11-19-output-drivers/01@639000ae §1): a
    driver is a plain map of data and functions that sends a frame to one
-   kind of device. Each projector names its driver (:driver, absent = :idn).
+   kind of device. Each projector names its driver (:driver, absent or nil = :idn: rig/driver-id).
 
    - The registry is a runtime atom {driver-id driver}. The built-ins
      register when their namespace loads, add-ons at startup. A reload of
-     this namespace starts it empty.
+     this namespace keeps it, the built-ins put back by id.
    - descriptors is the pure-data copy app state holds
      ([:backend :output :drivers], :addons/loaded), so handlers, subs and
      views never see a function.
