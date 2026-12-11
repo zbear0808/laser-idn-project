@@ -64,10 +64,7 @@
         cell-data (fx/sub-ctx context subs/effect-cell-chain col row)
         effect-chain (:items cell-data [])
         active? (:active? cell-data false)
-        first-selected-id (when (= 1 (count selected-ids))
-                            (first selected-ids))
-        first-selected-path (when first-selected-id
-                              (chains/find-path-by-id effect-chain first-selected-id))
+        [first-selected-path selected-effect] (chains/sole-selected effect-chain selected-ids)
         effect-descriptors (fx/sub-ctx context subs/effect-descriptors)
         chain-name (:name cell-data)
         default-name (common/default-name col row)
@@ -81,18 +78,13 @@
                 :alignment :center-left
                 :style-class "dialog-header"
                 :children [{:fx/type inline-edit/inline-edit-text
+                            :dialog-id :effect-chain-editor
                             :value chain-name
                             :placeholder default-name
                             :editing? editing-name?
-                            :on-start-edit {:event/type :ui/update-dialog-data
-                                            :dialog-id :effect-chain-editor
-                                            :editing-name? true}
                             :on-commit {:event/type :effect-chain/set-name
                                         :col col
-                                        :row row}
-                            :on-cancel {:event/type :ui/update-dialog-data
-                                        :dialog-id :effect-chain-editor
-                                        :editing-name? false}}]}
+                                        :row row}}]}
                {:fx/type :h-box
                 :spacing 0
                 :v-box/vgrow :always
@@ -121,8 +113,7 @@
                                         {:fx/type parameter-editor
                                          :col col :row row
                                          :selected-effect-path first-selected-path
-                                         :selected-effect (when first-selected-path
-                                                            (get-in effect-chain first-selected-path))
+                                         :selected-effect selected-effect
                                          :dialog-data dialog-data}])}]}
                
                {:fx/type :h-box
@@ -134,20 +125,9 @@
                             :selected active?
                             :on-selected-changed {:event/type :effects/toggle-cell
                                                   :col col :row row}}
-                           {:fx/type :button
-                            :text "⚡ Triggers..."
-                            :style-class "button-secondary"
-                            :on-action {:event/type :ui/open-dialog
-                                        :dialog-id :trigger-editor
-                                        :data {:col col
-                                               :row row
-                                               :cell-mode :effects}}}
+                           (common/triggers-button col row :effects)
                            {:fx/type :region :h-box/hgrow :always}
-                           {:fx/type :button
-                            :text "Close"
-                            :style-class "button-primary"
-                            :on-action {:event/type :ui/close-dialog
-                                        :dialog-id :effect-chain-editor}}]}]}))
+                           (common/close-button :effect-chain-editor)]}]}))
 
 (defn effect-chain-editor-dialog
   [{:keys [fx/context]}]

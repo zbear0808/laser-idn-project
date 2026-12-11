@@ -202,13 +202,8 @@
 
         cue-chain (fx/sub-ctx context subs/cue-cell-chain col row)
 
-        first-selected-id (when (= 1 (count selected-ids))
-                            (first selected-ids))
-        first-selected-path (when first-selected-id
-                              (chains/find-path-by-id (:items cue-chain) first-selected-id))
-
-        selected-item (when first-selected-path
-                        (chains/get-item-at-path (:items cue-chain) first-selected-path))
+        [first-selected-path selected-item] (chains/sole-selected (:items cue-chain) selected-ids)
+        first-selected-id (:id selected-item)
         has-item? (boolean selected-item)
         item-effects (:effects selected-item [])
 
@@ -231,18 +226,13 @@
                  :alignment :center-left
                  :style-class "dialog-header"
                  :children [{:fx/type inline-edit/inline-edit-text
+                             :dialog-id :cue-chain-editor
                              :value chain-name
                              :placeholder default-name
                              :editing? editing-name?
-                             :on-start-edit {:event/type :ui/update-dialog-data
-                                             :dialog-id :cue-chain-editor
-                                             :editing-name? true}
                              :on-commit {:event/type :cue-chain/set-name
                                          :col col
-                                         :row row}
-                             :on-cancel {:event/type :ui/update-dialog-data
-                                         :dialog-id :cue-chain-editor
-                                         :editing-name? false}}]}
+                                         :row row}}]}
                 {:fx/type :h-box
                  :spacing 0
                  :v-box/vgrow :always
@@ -338,17 +328,9 @@
                              :col col
                              :row row
                              :trigger-mode (:trigger-mode cue-chain)}
-                            {:fx/type :button
-                             :text "⚡ Triggers..."
-                             :min-width :use-pref-size
-                             :style-class "button-secondary"
-                             :tooltip {:fx/type :tooltip
-                                       :text "The keys, MIDI and OSC messages that play this cue"}
-                             :on-action {:event/type :ui/open-dialog
-                                         :dialog-id :trigger-editor
-                                         :data {:col col
-                                                :row row
-                                                :cell-mode :cue}}}
+                            (assoc (common/triggers-button col row :cue)
+                                   :tooltip {:fx/type :tooltip
+                                             :text "The keys, MIDI and OSC messages that play this cue"})
                             {:fx/type :region
                              :h-box/hgrow :always}
                             {:fx/type :button
@@ -363,12 +345,7 @@
                                           (events/dispatch! {:event/type :shows/new-from-cue
                                                              :col col
                                                              :row row}))}
-                            {:fx/type :button
-                             :text "Close"
-                             :min-width :use-pref-size
-                             :style-class "button-primary"
-                             :on-action {:event/type :ui/close-dialog
-                                         :dialog-id :cue-chain-editor}}]}]}))
+                            (common/close-button :cue-chain-editor)]}]}))
 
 (defn cue-chain-editor-dialog
   [{:keys [fx/context]}]

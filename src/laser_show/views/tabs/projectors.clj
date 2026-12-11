@@ -562,12 +562,7 @@
                           (fx/sub-ctx context subs/projector-effect-ui-state projector-id))
         effects (when projector-id
                   (fx/sub-ctx context subs/projector-effect-chain projector-id))
-        first-selected-id (when (= 1 (count selected-ids))
-                            (first selected-ids))
-        selected-effect-path (when first-selected-id
-                               (chains/find-path-by-id effects first-selected-id))
-        selected-effect (when selected-effect-path
-                          (chains/get-item-at-path effects selected-effect-path))]
+        [selected-effect-path selected-effect] (chains/sole-selected effects selected-ids)]
     (if projector
       {:fx/type :h-box
        :min-height 80
