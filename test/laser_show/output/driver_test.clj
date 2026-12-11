@@ -284,6 +284,14 @@
                         (driver/register! (assoc idn-driver/driver :name "Another IDN")))
       "nothing can replace it"))
 
+(deftest reload-keeps-addon-drivers-test
+  (testing "a dev reload of the registry's namespace keeps an add-on's driver, and the built-ins"
+    (let [mine (driver/lookup :test/stream)]
+      (require 'laser-show.output.driver :reload)
+      (is (identical? mine (driver/lookup :test/stream)))
+      (is (identical? idn-driver/driver (driver/lookup :idn)))
+      (is (some? (driver/lookup :lsps))))))
+
 (def ^:private port-spec {:key :port :label "Port" :type :int :min 1 :max 65535 :default 7266 :summary? true})
 (def ^:private host-spec {:key :host :label "Host" :type :host :required? true :summary? true})
 
