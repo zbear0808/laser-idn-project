@@ -236,7 +236,7 @@
                                 {:fx/type :button
                                  :style-class (cond-> ["tl-swatch"] (= hex (:color track)) (conj "tl-swatch-selected"))
                                  :style (str "-fx-background-color: " hex ";")
-                                 :on-action (fn [_] (apply-op! show-id {:op :set-track-color :track-id (:id track) :color hex}))})
+                                 :on-action (op-event show-id {:op :set-track-color :track-id (:id track) :color hex})})
                               model/track-palette)}]))))
 
 (defn- fps-name [f] (if (tc/drop-frame? f) "29.97 DF" (str f)))
@@ -366,7 +366,7 @@
                             :disable (nil? explicit)
                             :style-class ["button" "tl-icon-button"]
                             :tooltip {:fx/type :tooltip :text "End at the last clip"}
-                            :on-action (fn [_] (apply-op! show-id {:op :set-length :beats nil}))})
+                            :on-action (op-event show-id {:op :set-length :beats nil})})
                  (cell 1 0 (field-label "Tempo"))
                  (cell 1 1 (if locked
                              (beats-field {:id "timeline-tempo-bpm" :value locked
@@ -376,7 +376,7 @@
                  (cell 1 2 {:fx/type :button
                             :text (if locked "Follow" "Lock")
                             :style-class ["button" "tl-icon-button"]
-                            :on-action (fn [_] (apply-op! show-id {:op :set-tempo :bpm (when-not locked global-bpm)}))})
+                            :on-action (op-event show-id {:op :set-tempo :bpm (when-not locked global-bpm)})})
                  (cell 2 0 (field-label "Starts at"))
                  (cell 2 1 {:fx/type commit-field/commit-field
                             :id "timeline-tc-start"
