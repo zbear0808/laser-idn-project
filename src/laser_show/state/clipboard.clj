@@ -24,6 +24,7 @@
   (:require [clojure.string :as str]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.keyframes :as kf]
+            [laser-show.common.util :as u]
             [laser-show.state.serialization :as ser]
             [laser-show.animation.modulation :as mod]))
 
@@ -107,17 +108,13 @@
   [clip]
   (ser/serialize clip))
 
-(defn- maps-or-nil?
-  [xs]
-  (or (nil? xs) (and (sequential? xs) (every? map? xs))))
-
 (defn- parts-hold?
   [{:keys [type data] :as clip}]
   (case type
-    :cue-chain (and (map? data) (maps-or-nil? (:items data)) (maps-or-nil? (:tracks data)))
-    :effects-cell (and (map? data) (maps-or-nil? (:items data)))
-    :cue-chain-items (maps-or-nil? (:items clip))
-    :item-effects (maps-or-nil? (:effects clip))
+    :cue-chain (and (map? data) (u/maps-or-nil? (:items data)) (u/maps-or-nil? (:tracks data)))
+    :effects-cell (and (map? data) (u/maps-or-nil? (:items data)))
+    :cue-chain-items (u/maps-or-nil? (:items clip))
+    :item-effects (u/maps-or-nil? (:effects clip))
     true))
 
 (defn <-system-text

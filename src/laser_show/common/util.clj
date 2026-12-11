@@ -135,6 +135,12 @@
         (recur (if (some? v) (assoc m (first kvs) v) m) (nnext kvs)))
       m)))
 
+(defn maps-or-nil?
+  "Is xs nil, or a sequential collection of maps? What a saved list of
+   items, tracks or effects must be."
+  [xs]
+  (or (nil? xs) (and (sequential? xs) (every? map? xs))))
+
 (defn seek
   "Equivalent to `(first (filter pred coll))` but eager and faster: a reduce,
    so a vector, a map or a range is walked without a seq."
