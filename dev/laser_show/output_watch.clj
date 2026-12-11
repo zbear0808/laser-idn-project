@@ -25,6 +25,7 @@
             [laser-show.events.core :as events]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]
+            [laser-show.routing.rig :as rig]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]))
 
@@ -58,7 +59,7 @@
       (and projector-id (nil? projector))
       (str "No projector " projector-id ". Leave out :projector-id to watch a temporary one.")
 
-      (and projector (not= :idn (:driver projector :idn)))
+      (and projector (not (rig/idn? projector)))
       (str "watch! watches IDN output, and " projector-id " uses the " (:driver projector)
            " driver. Leave out :projector-id to watch a temporary IDN projector."))))
 

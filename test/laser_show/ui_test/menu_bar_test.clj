@@ -15,18 +15,14 @@
   (:import [java.io File]
            [javafx.event Event]
            [javafx.scene Node]
-           [javafx.scene.control CheckMenuItem ContextMenu Menu MenuButton MenuItem]
+           [javafx.scene.control CheckMenuItem Menu MenuButton MenuItem]
            [javafx.scene.input KeyCode KeyEvent]
            [javafx.stage Popup Stage Window]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(defn- file-item
-  ^MenuItem [text]
-  (let [^MenuButton menu (first (ui/query-all "#file-menu"))]
-    (ui/on-fx-thread #(some (fn [^MenuItem item] (when (= text (.getText item)) item))
-                            (.getItems menu)))))
+(defn- file-item ^MenuItem [text] (ui/menu-item "#file-menu" {:text text}))
 
 (deftest save-as-is-always-enabled-test
   (is (nil? (get-in (state/get-raw-state) [:project :current-file])) "a new project, never saved")
@@ -62,14 +58,8 @@
 
 (defn- recent-items
   []
-  (let [^Menu recent (file-item "Open Recent")]
-    (ui/on-fx-thread #(mapv (fn [^MenuItem item] [(.getText item) (.isDisable item)]) (.getItems recent)))))
-
-(defn- hide-menus!
-  []
-  (ui/on-fx-thread #(doseq [window (vec (Window/getWindows))]
-                      (when (instance? ContextMenu window)
-                        (.hide ^ContextMenu window)))))
+  (let [items (ui/menu-items (file-item "Open Recent"))]
+    (ui/on-fx-thread #(mapv (fn [^MenuItem item] [(.getText item) (.isDisable item)]) items))))
 
 (deftest open-recent-opens-through-open-test
   (test-files/with-temp-dir "menu-bar-recent"
@@ -90,7 +80,7 @@
           (ui/wait-for! #(= [["friday.zip" false] ["gone.zip" true]] (recent-items)))
           (is (= [["friday.zip" false] ["gone.zip" true]] (recent-items)))
           (is (false? (ui/on-fx-thread #(.isDisable (file-item "Open Recent")))))
-          (hide-menus!))
+          (ui/hide-context-menus!))
         (testing "a show with unsaved changes: Open's question first"
           (let [^Menu menu (file-item "Open Recent")]
             (ui/on-fx-thread #(.fire ^MenuItem (first (.getItems menu)))))
@@ -123,9 +113,7 @@
       (ui/click! robot "#transport-menu")
       (ui/wait-for! #(some? (ui/query ".menu-item")))
       (is (= 2 (count (filter #(.isVisible ^Node %) (ui/query-all ".menu-item")))))
-      (ui/on-fx-thread #(doseq [window (vec (Window/getWindows))]
-                          (when (instance? ContextMenu window)
-                            (.hide ^ContextMenu window))))
+      (ui/hide-context-menus!)
       (ui/wait-for! #(nil? (ui/query ".menu-item"))))
     (ui/click! robot "#grid-cell-0-0")
     (ui/wait-for! #(true? (playing?)))
@@ -137,22 +125,9 @@
       (is (some? (get-in (state/get-raw-state) [:playback :active-cues [0 0]])) "the blackout: the cue is held")
       (ui/wait-for! #(= ["Play" "Retrigger"] (transport-items))))))
 
-(defn- menu-items
-  [menu-id]
-  (let [^MenuButton menu (first (ui/query-all menu-id))]
-    (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item] (.getText item))) (.getItems menu)))))
+(defn- view-item ^CheckMenuItem [text] (ui/menu-item "#view-menu" {:text text}))
 
-(defn- view-item
-  ^CheckMenuItem [text]
-  (let [^MenuButton menu (first (ui/query-all "#view-menu"))]
-    (ui/on-fx-thread #(some (fn [^MenuItem item] (when (= text (.getText item)) item))
-                            (.getItems menu)))))
-
-(defn- pick-view-item!
-  [text]
-  (let [item (view-item text)]
-    (ui/on-fx-thread #(.fire item))
-    (ui/sync-fx!)))
+(defn- pick-view-item! [text] (ui/fire-menu-item! "#view-menu" {:text text}))
 
 (defn- press-shortcut-in-main-window!
   [^KeyCode code]
@@ -162,11 +137,11 @@
     (ui/sync-fx!)))
 
 (deftest unimplemented-menu-items-are-gone-test
-  (is (not-any? #{"Export..."} (menu-items "#file-menu")) "no exporter yet")
-  (is (= ["New Project" "Open..." "Open Recent" "Save" "Save As..." "Import from rekordbox…" "Exit"] (menu-items "#file-menu")))
-  (is (not-any? #{"Check for Updates"} (menu-items "#help-menu")) "releases carry no binaries yet")
-  (is (some #{"About"} (menu-items "#help-menu")) "About stays")
-  (is (= ["Show Preview" "Fullscreen"] (menu-items "#view-menu"))))
+  (is (not-any? #{"Export..."} (ui/menu-texts "#file-menu")) "no exporter yet")
+  (is (= ["New Project" "Open..." "Open Recent" "Save" "Save As..." "Import from rekordbox…" "Exit"] (ui/menu-texts "#file-menu")))
+  (is (not-any? #{"Check for Updates"} (ui/menu-texts "#help-menu")) "releases carry no binaries yet")
+  (is (some #{"About"} (ui/menu-texts "#help-menu")) "About stays")
+  (is (= ["Show Preview" "Fullscreen"] (ui/menu-texts "#view-menu"))))
 
 (deftest show-preview-hides-and-restores-the-preview-test
   (let [visible? #(get-in (state/get-raw-state) [:ui :preview-visible?] true)]

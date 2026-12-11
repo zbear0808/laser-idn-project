@@ -65,9 +65,6 @@
 
 (def ^:private cue-editor {:fx/type @#'cue-editor/cue-chain-editor-content})
 
-(defn- selected [state component-id ids]
-  (assoc-in state [:list-ui component-id :selected-ids] ids))
-
 (defn- cell-list
   [{:keys [fx/context]}]
   {:fx/type list-view/list-editor
@@ -141,7 +138,7 @@
             description stays the same, and the sidebar runs that row"
     (let [[p1 p2] [(preset :circle "P1") (preset :square "P2")]
           [_ sel] (harness/each-render (cue-editor-state [p1 p2]) harness/lru-512 cue-editor
-                                       [#(selected % [:cue-chain 0 0] #{(:id p2)})]
+                                       [#(harness/selected % [:cue-chain 0 0] #{(:id p2)})]
                                        ran)]
       (is (= {:lists {[:item-effects 0 0] 1}
               :sidebars {[:cue-chain 0 0] 1 [:item-effects 0 0] 1}
@@ -154,7 +151,7 @@
         ran-for (fn [step]
                   {:menus (set (map :item-id (harness/ran-of step @#'cue-editor/item-target-menu)))
                    :fields (set (map :id (harness/ran-of step target-control/target-field)))})
-        [first-render reorder] (harness/each-render (selected (cue-editor-state [p1 p2 p3]) [:cue-chain 0 0] #{(:id p1)})
+        [first-render reorder] (harness/each-render (harness/selected (cue-editor-state [p1 p2 p3]) [:cue-chain 0 0] #{(:id p1)})
                                                     harness/lru-512 cue-editor
                                                     [#(assoc-in % [:chains :cue-chains [0 0] :items] [p3 p1 p2])]
                                                     ran-for)]
@@ -168,8 +165,8 @@
         at [:chains :effect-chains [0 0] :items]
         ui #(update-in %1 [:list-ui [:effect-chain 0 0]] merge %2)
         steps (harness/each-render (effects-editor-state items) harness/lru-512 {:fx/type cell-list}
-                                   [#(selected % [:effect-chain 0 0] #{a})
-                                    #(selected % [:effect-chain 0 0] #{c})
+                                   [#(harness/selected % [:effect-chain 0 0] #{a})
+                                    #(harness/selected % [:effect-chain 0 0] #{c})
                                     #(update-in % at (fn [[i & more]] (into [i (fx-item x :translate "X")] more)))
                                     #(update-in % at (fn [[i j k l]] [k i j l]))
                                     #(update-in % at (fn [v] (assoc-in v [0 :name] "B2")))

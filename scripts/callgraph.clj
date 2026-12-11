@@ -24,7 +24,11 @@
   whose ns/name a :keep-regex matches, the top-level forms of its
   :root-namespaces, the defs a :root-macros call makes, and the
   public vars of its :api-namespaces. Every node from dev or test is a root
-  of its origin."
+  of its origin.
+
+  dead lists the src vars no app root reaches, then the internal ones: the
+  public fns and macros only their own namespace uses, which could be
+  private."
   (:require [clj-kondo.core :as kondo]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -34,8 +38,10 @@
 (defn read-config
   "The config at path: :paths maps each linted path to its origin, then
   :config-dir, :roots, :root-namespaces, :root-macros, :api-namespaces,
-  :keep, each kept var with the reason it stays, and :keep-regex, each
-  pattern over ns/name with the reason its public vars stay."
+  :keep, each kept var with the reason it stays, :keep-regex, each
+  pattern over ns/name with the reason its public vars stay, and
+  :keep-public, each pattern over ns/name with the reason its vars stay
+  public though only their own namespace uses them."
   [path]
   (edn/read-string (slurp path)))
 
@@ -283,6 +289,30 @@
        :how (if (some #(= :src (origin-of-node %)) callers) "transitive" "direct")
        :test-callers (count (filter #(= :test (origin-of-node %)) callers))})))
 
+(defn internal
+  "The src fns and macros the app reaches that are public but used only in
+  their own namespace, in file order, as maps of :var, :file, :line, :class
+  internal, :how own-ns and :test-callers 0. The app's roots are left out,
+  and so is a var a pattern in the config's :keep-public matches: one a
+  macro or an :inline expansion calls, which the graph doesn't see."
+  [config g]
+  (let [nodes (:nodes g)
+        app (reach (adjacency g all-kinds) (get-in g [:roots :app]))
+        roots (get-in g [:roots :app])
+        rev (reverse-adjacency g use-kinds)
+        kept (map re-pattern (keys (:keep-public config)))]
+    (for [[id n] (sort-by (juxt (comp :file val) (comp :line val)) nodes)
+          :let [users (disj (rev id) id)]
+          :when (and (= :src (:origin n))
+                     (#{'clojure.core/defn 'clojure.core/defmacro} (:defined-by n))
+                     (not (:private n))
+                     (app id)
+                     (not (roots id))
+                     (not-any? #(re-matches % (str id)) kept)
+                     (seq users)
+                     (every? #(= (:ns n) (get-in nodes [% :ns])) users))]
+      {:var id :file (:file n) :line (:line n) :class "internal" :how "own-ns" :test-callers 0})))
+
 (defn neighbours
   "The callers (:callers) or callees (:callees) of target through uses
   (:call, :ref, :quoted), within depth steps or with no limit when depth
@@ -378,7 +408,8 @@
                 (with-open [w (io/writer (io/file dir "callgraph.edn"))] (write-edn w g))
                 (when (:dot opts) (spit (io/file dir "callgraph.dot") (->dot g nil)))
                 (println (str "Wrote " (count (:nodes g)) " nodes and " (count (:edges g)) " edges to " (.getPath ^File dir))))
-      "dead" (print-rows (map (juxt :class :how file-line :var :test-callers) (dead g)))
+      "dead" (print-rows (map (juxt :class :how file-line :var :test-callers)
+                              (concat (dead g) (internal (read-config (:config opts)) g))))
       "why" (do (known! g target)
                 (if-let [[c p] (why g target)]
                   (println (str (name c) " root " (str/join "\n  -> " p)))

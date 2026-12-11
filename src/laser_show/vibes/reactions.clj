@@ -215,10 +215,10 @@
         source))))
 
 (defn- stage-sources
-  [effect-id {:keys [step-on restart-on]}]
+  [effect-id {:keys [restart-on] :as params}]
   (when (contains? zone-patterns/zone-stage-ids effect-id)
     (cond
-      (and (keyword? step-on) (not= :clock step-on)) [step-on]
+      (not= :clock (zone-remap/step-on params)) [(zone-remap/step-on params)]
       (and (keyword? restart-on) (not= :own restart-on)) [restart-on])))
 
 (defn- effect-sources [{:keys [effect-id params keyframe-modulator]}]

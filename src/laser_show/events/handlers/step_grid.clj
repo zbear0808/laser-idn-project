@@ -79,9 +79,7 @@
   [state target]
   (:instance (locate state target)))
 
-(defn shown?
-  "Is target the one the open window shows? Input naming another does
-   nothing."
+(defn- shown?
   [state target]
   (let [{:keys [open?] shown :target} (get-in state dialog-path)]
     (and (true? open?) (map? target) (= shown (address target)))))
@@ -111,21 +109,15 @@
       (assoc state :history (history/commit-transaction (:history state) state))
       state)))
 
-(defn keyframes-on?
-  "Are the pattern's keyframes on? Its grid isn't edited then (08
-   invariant 9)."
+(defn- keyframes-on?
   [fx]
   (true? (get-in fx [:keyframe-modulator :enabled?])))
 
-(defn laser-count
-  "How many lasers the rig has on now: Every laser becomes that many zones
-   in a grid."
+(defn- laser-count
   [state]
   (count (rig/e-order (rig/rig-inputs state))))
 
-(defn grid-params
-  "target's params as its grid shows them (routing.step-grid/as-grid), or
-   nil when its pattern isn't there."
+(defn- grid-params
   [state target]
   (when-let [fx (pattern-at state target)]
     (step-grid/as-grid (:params fx) (laser-count state))))

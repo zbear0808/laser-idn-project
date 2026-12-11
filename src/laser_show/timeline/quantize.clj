@@ -82,10 +82,7 @@
   (let [g (double grid)]
     (* (inc (Math/floor (/ (+ (double beat) eps) g))) g)))
 
-(defn pass-start
-  "Record Quantization's start for a start played in pass (01 §7): its line
-   when that is inside the pass; one loop length back from a line on or
-   past the end of a pass that covered the whole loop; else as played."
+(defn- pass-start
   ^double [start grid {[s e] :span loop? :loop?}]
   (let [b (double start)
         s (double s)

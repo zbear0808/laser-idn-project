@@ -23,9 +23,7 @@
             :sawtooth (- 1.0 (u/fmod p 1.0)))]
     (+ min-val (* t (- max-val min-val)))))
 
-(defn period->frequency
-  "Convert period (beats per cycle) to frequency (cycles per beat).
-   Period of 0 is treated as infinite frequency (returns a large number)."
+(defn- period->frequency
   ^double [^double period]
   (if (zero? period)
     1000000.0

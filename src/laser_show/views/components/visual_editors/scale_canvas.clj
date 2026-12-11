@@ -55,7 +55,7 @@
         y-sign (if (neg? y-scale) -1 1)]
     (u/map-into
      :id
-     (fn [{:keys [id pos-fn]}]
+     (fn [{:keys [pos-fn]}]
        (let [[wx wy] (pos-fn (* x-sign x-half) (* y-sign y-half))
              [px py] (world-to-canvas wx wy cx cy)]
          {:x px :y py}))

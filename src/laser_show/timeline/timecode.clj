@@ -19,9 +19,7 @@
   [fps]
   (boolean (and (number? fps) (some #(== % (double fps)) frame-rates))))
 
-(defn frame-rate
-  "fps when it is one of frame-rates (frame-rate?), else default-fps: what a
-   frame rate read from a file or a dialog is."
+(defn- frame-rate
   [fps]
   (if (frame-rate? fps) fps default-fps))
 

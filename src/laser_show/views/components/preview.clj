@@ -116,9 +116,7 @@
   (.setFont gc @message-font)
   (.fillText gc text (- (/ width 2) (* 4.0 (count text))) (/ height 2)))
 
-(defn draw-preview
-  "Draw points (a LaserFrame) on canvas, or message (default \"No Preview\")
-   when there are none: lines first, then a dot on each point."
+(defn- draw-preview
   ([canvas points] (draw-preview canvas points "No Preview"))
   ([^Canvas canvas points message]
    (let [gc (.getGraphicsContext2D canvas)
@@ -287,9 +285,7 @@
   [zone-id]
   (if zone-id (text/ref-text zone-id) "master"))
 
-(defn zone-selector-popup-item
-  "Single item in the zone selector popup menu; a built-in group (locked?)
-   shows a lock."
+(defn- zone-selector-popup-item
   [{:keys [cell-index zone-id zone-name zone-color selected? locked?]}]
   {:fx/type :h-box
    :id (str "preview-zone-option-" cell-index "-" (zone-id-text zone-id))
@@ -323,13 +319,7 @@
    :text text
    :style "-fx-text-fill: #808080; -fx-font-size: 9; -fx-font-weight: bold; -fx-padding: 4 8 2 8;"})
 
-(defn zone-selector-popup
-  "Popup menu for what a preview cell shows, the Target menu's rows in the
-   :preview scope (views/components/target_control.clj): the master view,
-   All, the zones the show uses (zones plan Z4: what is drawn into each),
-   then everything else a cue can be sent to (subs/target-groups: the
-   automatic groups, each laser, your groups); a laser's cell shows what
-   that laser draws. Positioned below the label in a stack-pane."
+(defn- zone-selector-popup
   [{:keys [fx/context cell-index]}]
   (let [groups (fx/sub-ctx context subs/target-groups-by-id)
         {:keys [names] :as ctx} (target-control/menu-context context)
@@ -361,8 +351,7 @@
                                  nil)))
                        rows))}))
 
-(defn zone-selector-label
-  "Clickable zone label that opens the zone selector popup."
+(defn- zone-selector-label
   [{:keys [fx/context cell-index zone-name zone-color]}]
   {:fx/type :h-box
    :id (str "preview-zone-label-" cell-index)
@@ -404,10 +393,7 @@
     (max 0 (long (Math/floor (double (min (- cell-w (* 2 cell-border))
                                           (- cell-h label-height (* 2 cell-border)))))))))
 
-(defn preview-cell
-  "Single preview cell in the grid: the show clock's tick for the cell's
-   target (cell-points: what is sent to a group, what a laser draws, or
-   everything), and a clickable label that opens the picker."
+(defn- preview-cell
   [{:keys [fx/context cell-index width height]}]
   (let [cell-config (fx/sub-ctx context subs/preview-cell-config cell-index)
         zone-id (:target cell-config)
@@ -448,9 +434,7 @@
                                  :height canvas-height
                                  :user-data {:target zone-id :width canvas-width :height canvas-height}}}])}))
 
-(defn preview-grid
-  "Grid of preview cells, as big as the pane under the header lets them be
-   (:width and :height, from measured/measured)."
+(defn- preview-grid
   [{:keys [fx/context width height]}]
   (let [[cols rows] (fx/sub-ctx context subs/preview-grid-layout)
         label-height (if (fx/sub-ctx context subs/preview-show-labels?) zone-label-height 0)

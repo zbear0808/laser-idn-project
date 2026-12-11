@@ -1,11 +1,11 @@
 (ns laser-show.output.driver
   "The output driver registry (plans/2026-11-19-output-drivers/01@639000ae §1): a
    driver is a plain map of data and functions that sends a frame to one
-   kind of device. Each projector names its driver (:driver, absent = :idn).
+   kind of device. Each projector names its driver (:driver, absent = :idn: rig/driver-id).
 
    - The registry is a runtime atom {driver-id driver}. The built-ins
      register when their namespace loads, add-ons at startup. A reload of
-     this namespace starts it empty.
+     this namespace keeps it, the built-ins put back by id.
    - descriptors is the pure-data copy app state holds
      ([:backend :output :drivers], :addons/loaded), so handlers, subs and
      views never see a function.
@@ -165,11 +165,6 @@
                    (when (contains? spec :default) [key (:default spec)])))
         fields))
 
-(defn projector-driver-id
-  "The id of the driver projector uses: its :driver, :idn without one."
-  [projector]
-  (:driver projector :idn))
-
 (defn stored-config
   "projector's :driver-config when it is a map, else {}: none, or one that
    isn't a map, as a hand-edited rig file can give, which projector-config
@@ -207,7 +202,7 @@
    map, not 5\" for a :driver-config that isn't one, \"IDN colour bit depth
    must be 8 or 16, not 12\" (or XY) for an IDN depth it can't send."
   [projector]
-  (let [id (projector-driver-id projector)
+  (let [id (rig/driver-id projector)
         driver (when-not (= :idn id) (lookup id))
         driver-config (:driver-config projector)]
     (cond
@@ -305,10 +300,7 @@
           {:config {} :errors {}}
           fields))
 
-(defn display-name
-  "What a projector card calls driver id: the descriptor's :short-name, else
-   its :name; for a driver that isn't installed, its id without the colon
-   (\"acme/nova\")."
+(defn- display-name
   [descriptor id]
   (or (:short-name descriptor) (:name descriptor) (subs (str id) 1)))
 
@@ -341,7 +333,7 @@
    without any], for one that isn't installed [\"acme/nova\" \"not
    installed\"]. A card shows them on two lines."
   [projector descriptors]
-  (let [id (projector-driver-id projector)]
+  (let [id (rig/driver-id projector)]
     (if (= :idn id)
       (let [{:keys [host service-id]} projector
             n (rig/output-number service-id)]

@@ -187,9 +187,7 @@
   (let [error (try (driver/projector-config {:driver :acme/nova :driver-config {:serial "NV-00123"}}) nil
                    (catch clojure.lang.ExceptionInfo e e))]
     (is (= "Output driver :acme/nova is not installed" (ex-message error)))
-    (is (= {:driver :acme/nova} (ex-data error))))
-  (is (= :acme/nova (driver/projector-driver-id {:driver :acme/nova})))
-  (is (= :idn (driver/projector-driver-id {:host "10.0.0.5"}))))
+    (is (= {:driver :acme/nova} (ex-data error)))))
 
 (deftest config-that-cant-be-built-says-why-test
   (let [error-of #(try (driver/projector-config %) nil (catch clojure.lang.ExceptionInfo e e))]

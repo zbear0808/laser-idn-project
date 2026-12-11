@@ -28,6 +28,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.ilda :as ilda]
             [laser-show.test-support.ilda :as ilda-support]
+            [laser-show.test-support.points :as points]
             [laser-show.animation.modulation :as mod]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.presets :as presets]
@@ -208,16 +209,9 @@
         :thinned-chain (when (< (dark-count out) (dark-count in))
                          (str (dark-count out) " dark points out of " (dark-count in) " that came in")))))
 
-(defn- run-effect
-  [effect-id params frame ctx]
-  (let [{:keys [apply-transducer]} (effects/get-effect effect-id)]
-    (into [] (apply-transducer (:time-ms ctx) (:bpm ctx) (effects/merge-with-defaults effect-id params)
-                               {:point-count (count frame) :timing-ctx ctx})
-          frame)))
-
 (defn- effect-problem [{:keys [effect-id params frame ctx]}]
   (try
-    (when-let [p (frame-problem frame (run-effect effect-id params frame ctx)
+    (when-let [p (frame-problem frame (points/run-effect effect-id params frame ctx)
                                 (if (contains? point-count-exemptions effect-id) :thinned :kept))]
       {:problem (str effect-id ": " p)})
     (catch Throwable e {:problem (str effect-id " threw " (.getName (class e)) ": " (.getMessage e))})))

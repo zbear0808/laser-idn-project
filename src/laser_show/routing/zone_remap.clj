@@ -51,6 +51,14 @@
   {:style :alternate :zones [:zone/a :zone/b] :steps [] :source :auto :from :all :rate 1.0 :offset 0.0
    :step-on :clock :clock :global :path :loop :width 1 :seed 0 :follow-pads? true :restart-on :own})
 
+(defn step-on
+  "What a pattern steps on: its :step-on when that is a keyword (a pulse
+   source or :clock), else pattern-defaults' :clock. A hand-edited file can
+   hold text or a number there."
+  [params]
+  (let [s (:step-on params)]
+    (if (keyword? s) s (:step-on pattern-defaults))))
+
 (def cycle-default-rate
   "A Map cycle's :rate when it doesn't say: a bar each."
   0.25)
@@ -97,14 +105,14 @@
    (pulses/rebase), its own clock before the first; with a pulse source,
    that source's press count in the view, 0 before its first press."
   ^double [params {:keys [beats pulses]}]
-  (let [step-on (or (:step-on params) :clock)]
-    (if (= :clock step-on)
+  (let [source (step-on params)]
+    (if (= :clock source)
       (let [base (double (or (get beats (if (= :cue (:clock params)) :cue :global)) 0.0))
             restart (:restart-on params)]
         (if (and restart (not= :own restart))
           (double (:effective-beats (pulses/rebase {:effective-beats base :pulses pulses} restart true)))
           base))
-      (double (or (get-in pulses [step-on :count]) 0)))))
+      (double (or (get-in pulses [source :count]) 0)))))
 
 (defn effective-style
   "The style a pattern plays: the pattern pads' live style (live: nil As
@@ -149,9 +157,7 @@
   (let [steps (:steps params)]
     (if (sequential? steps) steps [])))
 
-(defn grid-step
-  "The refs step k of a step grid lights, before the lane: steps[k mod L]
-   (backwards too); nil with no steps."
+(defn- grid-step
   [params k]
   (let [steps (grid-steps params)
         n (count steps)]
@@ -211,11 +217,7 @@
       (first once)
       (frames/concatenate-frames once))))
 
-(defn rekey
-  "frames ({key frame}) with each key k put under (f k), a key in normal
-   form, or left out for nil (hidden). Frames that land on one key are
-   joined in compose/key-order of their old keys, an object already in the
-   join not added again. The same map object when f leaves every key alone."
+(defn- rekey
   [frames f]
   (let [moves (mapv (fn [[k frame]] [k (f k) frame]) frames)]
     (if (every? (fn [[k k']] (= k k')) moves)
