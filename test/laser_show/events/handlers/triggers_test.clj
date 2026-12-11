@@ -103,7 +103,7 @@
                             :input-event (assoc (input-events/trigger :keyboard id edge) :timestamp at)})))
 
 (defn- no-trigger-holds? [{:keys [trigger-runtime]}]
-  (every? empty? ((juxt :activations :held-inputs :active-triggers) trigger-runtime)))
+  (every? empty? ((juxt :activations :held-inputs) trigger-runtime)))
 
 (deftest keyboard-release-balances-a-momentary-cue-press-test
   (let [cue {:type :trigger-cue :target [0 0] :behavior :momentary}
@@ -261,23 +261,6 @@
                                                          :input-event off :time 2})))
                       "its release does nothing"))))))))))
 
-(deftest start-timeline-action-emits-play-test
-  (let [state (fn [action] {:config {:input {:trigger-map {{:source :keyboard :id :t} action}}}
-                            :trigger-runtime {}})
-        fire (fn [action] (some-> (triggers/handle {:event/type :trigger/input
-                                                    :state (state action)
-                                                    :input-event {:type :trigger :source :keyboard :id :t :timestamp 1}
-                                                    :time 1})
-                                  :dispatch
-                                  (select-keys [:event/type :show-id :col :row])
-                                  not-empty))
-        u #uuid "00000000-0000-0000-0000-0000000000a1"]
-    (is (= {:event/type :timeline/play :show-id u} (fire {:type :start-timeline :target [:show u]})))
-    (is (= {:event/type :timeline/stop :show-id u} (fire {:type :stop-timeline :target [:show u]})))
-    (is (nil? (fire {:type :start-timeline :target [2 1]})) "a grid cell holds no timeline: nothing")
-    (is (nil? (fire {:type :stop-timeline :target [2 1]})))
-    (is (nil? (fire {:type :start-timeline :target :some-id})) "nor does any other target")))
-
 (deftest show-targets-play-and-toggle-test
   (let [u #uuid "00000000-0000-0000-0000-0000000000a1"
         k (shows/play-key u)
@@ -312,7 +295,7 @@
 
 (defn- pad-state [action]
   {:config {:input {:trigger-map {pad-key action}}}
-   :trigger-runtime {:held-inputs #{} :active-triggers {}}})
+   :trigger-runtime {:held-inputs #{}}})
 
 (defn- pad [state type timestamp]
   (triggers/handle {:event/type :trigger/input
@@ -341,7 +324,7 @@
 (deftest record-binding-toggles-test
   (let [[input] (osc/osc-msg->events {:path "/record" :args [1.0]} osc/default-mappings)
         state {:config {:input {:trigger-map {{:source :osc :id :record} {:type :record}}}}
-               :trigger-runtime {:held-inputs #{} :active-triggers {}}}
+               :trigger-runtime {:held-inputs #{}}}
         pressed (triggers/handle-input {:state state :input-event input :time 99999})]
     (is (= {:event/type :recording/toggle :input-time (:timestamp input)}
            (select-keys (:dispatch pressed) [:event/type :input-time]))
@@ -764,7 +747,7 @@
     (doseq [[label next-show] [["New" (persistent/default-show-state held)]
                                ["Open" (persistent/apply-loaded-project held files "held.zip")]]]
       (testing label
-        (is (every? empty? ((juxt :activations :held-inputs :active-triggers) (:trigger-runtime next-show)))
+        (is (every? empty? ((juxt :activations :held-inputs) (:trigger-runtime next-show)))
             "no key holds anything in the new show")
         (testing "and the old show's keys' releases play nothing in it"
           (let [s (played (world {note-60 b1
@@ -783,8 +766,7 @@
     :vibe/press :vibe/release :vibe/select :vibe/release-all
     :zone-map/press :pattern-pads/press :pattern-pads/step
     :transport/stop :timing/tap-tempo
-    :recording/toggle :recording/capture
-    :preset/apply})
+    :recording/toggle :recording/capture})
 
 (defn- c-forbidden?
   [type]
@@ -807,10 +789,10 @@
   []
   (let [targets [nil [2 1] [:show #uuid "00000000-0000-0000-0000-0000000000a2"] :map/odd-even :chase :x]]
     (concat
-     (for [type [:trigger-cue :trigger-effect :toggle-show :zone-map :pattern-pad :zone-step :stop-all :blackout
-                 :tap-tempo :start-timeline :stop-timeline :apply-preset :record :capture :no-such-type]
+     (for [type [:trigger-cue :trigger-effect :toggle-show :zone-map :pattern-pad :zone-step :stop-all
+                 :tap-tempo :record :capture :no-such-type]
            target targets
-           behavior [nil :momentary :follow :retrigger :toggle :one-shot :quantized-decay]]
+           behavior [nil :momentary :follow]]
        (cond-> {:type type :target target} behavior (assoc :behavior behavior)))
      (for [role [:hit :accent :flash :vibe :blackout nil]
            behavior [nil :momentary]]

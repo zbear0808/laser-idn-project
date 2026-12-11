@@ -75,9 +75,7 @@
 
 (defstate trigger-runtime
   "Transient runtime state for active internal triggers."
-  {:active-triggers {:default {}
-                     :doc "Map of trigger ID to runtime timing state"}
-   :held-inputs {:default #{}
+  {:held-inputs {:default #{}
                  :doc "Input identities currently held"}
    :activations {:default {}
                  :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :channel :note} (channels 0-15), {:source :osc|:gamepad|:keyboard :id}. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected, MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off), and with every other on New and Open"}})
