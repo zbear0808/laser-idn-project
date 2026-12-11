@@ -1007,13 +1007,7 @@
         (normalize-timeline-cue
          (lay-down with-take track-id k [[s e]] lane-items (if overdub? (complement heard?) (constantly true)) before))))))
 
-(defn comp-take
-  "Comp take take-id of leaf track-id onto its main lane over range [a b]
-   (nil: the whole take), where the take's spans meet it: what the main
-   lane held there and no take backs is kept first in a new Kept take just
-   above it; then the main lane there is cut out and given a copy of the
-   take's items. Normalized; cue itself when the take isn't on the track
-   or covers nothing of the range."
+(defn- comp-take
   [cue track-id take-id range]
   (let [take (when (leaf? cue track-id)
                (u/seek #(= take-id (:id %)) (:takes (find-track (:tracks cue []) track-id))))
