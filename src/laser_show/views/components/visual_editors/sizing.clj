@@ -9,7 +9,7 @@
    editors' own drawing (handle radii, fonts, the colours) is in each
    canvas's namespace, the same at both sizes.")
 
-(def ^:private compact-side 124.0)
+(def ^:private compact-side 116.0)
 
 (def ^:private full-side 280.0)
 
@@ -28,6 +28,7 @@
           :curve-padding 25.0
           :spacing 8.0
           :padding 8.0
+          :row-height 26.0
           :readout-gap 12.0
           :settings-gap 15.0
           :actions-gap 10.0
@@ -51,6 +52,7 @@
              :curve-padding (scaled 25.0)
              :spacing 4.0
              :padding 4.0
+             :row-height 20.0
              :readout-gap 4.0
              :settings-gap 4.0
              :actions-gap 4.0
@@ -77,6 +79,7 @@
      :scale-pick-radius, how near a press picks a Scale handle: compact's
      isn't scaled under the 8 px a hovered handle is drawn
    Layout, px: :spacing between an editor's rows and :padding around them;
+   :row-height, the least height of a row of the zone pattern's rows;
    :readout-gap between readouts in a row and before Set Color's swatch;
    :settings-gap and :actions-gap between the keyframe panel's settings
    and actions; :box-class and :translate-box-class, the editor box's CSS
