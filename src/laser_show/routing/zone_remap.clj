@@ -149,9 +149,7 @@
   (let [steps (:steps params)]
     (if (sequential? steps) steps [])))
 
-(defn grid-step
-  "The refs step k of a step grid lights, before the lane: steps[k mod L]
-   (backwards too); nil with no steps."
+(defn- grid-step
   [params k]
   (let [steps (grid-steps params)
         n (count steps)]
@@ -211,11 +209,7 @@
       (first once)
       (frames/concatenate-frames once))))
 
-(defn rekey
-  "frames ({key frame}) with each key k put under (f k), a key in normal
-   form, or left out for nil (hidden). Frames that land on one key are
-   joined in compose/key-order of their old keys, an object already in the
-   join not added again. The same map object when f leaves every key alone."
+(defn- rekey
   [frames f]
   (let [moves (mapv (fn [[k frame]] [k (f k) frame]) frames)]
     (if (every? (fn [[k k']] (= k k')) moves)

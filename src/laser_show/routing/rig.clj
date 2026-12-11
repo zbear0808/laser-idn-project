@@ -210,9 +210,7 @@
   [ip]
   [(if ip 0 1) (or ip [0 0 0 0])])
 
-(defn placement-key
-  "Where a projector goes when it has no place yet: IPv4 hosts first, as
-   four numbers, then other hosts by text; then name, service id and id."
+(defn- placement-key
   [id p]
   (let [ip (ipv4 (:host p))
         n (:name p)]
@@ -239,15 +237,12 @@
 
 (def default-split-width 0.75)
 
-(defn middle-policy
-  "[:rig :middle], or :split for anything that isn't a policy."
+(defn- middle-policy
   [rig]
   (let [m (:middle rig)]
     (if (contains? middle-policies m) m :split)))
 
-(defn split-width
-  "[:rig :split-width] clamped to 0.5-1.0, or default-split-width when it
-   isn't a finite number."
+(defn- split-width
   [rig]
   (cue-timing/finite-in (:split-width rig) 0.5 1.0 default-split-width))
 
