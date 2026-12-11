@@ -1,6 +1,5 @@
-;; A show saved before zones Z4, on this rig: every cue routed by its own
-;; :target, or by none. Opened and saved again by persistent/project-files on
-;; 2026-12-11 (legacy removal P0). rig-shows-test adds the rig's projectors.
+;; A show on this rig: every cue routed by its own :target, or by none.
+;; rig-shows-test adds the rig's projectors.
 {"project-metadata.edn"
  {:config
   {:default-target nil,

@@ -1,10 +1,7 @@
-;; A show saved before zones Z4, on this rig: timeline cues whose tracks,
-;; folders and clips carry a :target (a folder's reaching its tracks, a clip's
-;; beating its track's), a muted track, a group clip, a folder's effects, a loop,
-;; and a plain cue with tracks. Opened and saved again by
-;; persistent/project-files on 2026-12-11 (legacy removal P0), cue [1 0]'s
-;; tracks then nested in their folder by hand. rig-shows-test adds the rig's
-;; projectors.
+;; A show on this rig: timeline cues whose tracks, folders and clips carry a
+;; :target (a folder's reaching its tracks, a clip's beating its track's), a
+;; muted track, a group clip, a folder's effects, a loop, and a plain cue with
+;; tracks. rig-shows-test adds the rig's projectors.
 {"project-metadata.edn"
  {:config
   {:default-target nil,

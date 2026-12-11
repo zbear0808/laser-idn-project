@@ -1,7 +1,5 @@
-;; A show saved before zones Z4, on this rig, whose items were routed by Zone
-;; Selector effects: each item now carries the :target its selector gave it.
-;; Opened and saved again by persistent/project-files on 2026-12-11 (legacy
-;; removal P0). rig-shows-test adds the rig's projectors.
+;; A show on this rig whose items each carry a :target of their own, beside
+;; their effects. rig-shows-test adds the rig's projectors.
 {"project-metadata.edn"
  {:config
   {:default-target nil,

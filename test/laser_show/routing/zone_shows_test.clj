@@ -1,15 +1,12 @@
 (ns laser-show.routing.zone-shows-test
-  "Shows saved since zones Z4 open as saved and route as they did
+  "A show that uses zones opens as saved and routes as recorded
    (plans/2026-12-03-zones-revisions.md ZV0, §5.1, §7.0). One show that uses
-   zones, two of its own zone maps and a zone label, as
-   persistent/project-files saved it at 426648c2 (zone_shows/zones.edn), and
-   what every laser drew of each of its cues then
-   (zone_shows/golden-426648c2.edn): each cue played alone, as
-   test-support.rig-shows plays its shows, and looked at at beats 0, 1.5
-   and 7.25, on rig-shows' rig and on that rig with Lasers 2 and 3 off
-   (one laser), under five zone maps. record-fixtures! wrote both once, at
-   426648c2; zones.edn was opened and saved again on 2026-12-11, so its
-   MIDI and OSC setup is in today's form, and routes as recorded.
+   zones, two of its own zone maps and a zone label (zone_shows/zones.edn),
+   and what every laser drew of each of its cues
+   (zone_shows/golden-426648c2.edn, recorded at 426648c2): each cue played
+   alone, as test-support.rig-shows plays its shows, and looked at at beats
+   0, 1.5 and 7.25, on rig-shows' rig and on that rig with Lasers 2 and 3
+   off (one laser), under five zone maps. record-fixtures! wrote both once.
 
    A change that means such a show to route otherwise adds the entries it
    changes to expected-changes, each with why and what that laser draws
@@ -46,7 +43,7 @@
   "The rigs the show is opened on: test-support.rig-shows' (Lasers 1-3 in E,
    Laser 2 the split middle, Crowd excluded from All), and that rig with
    Lasers 2 and 3 off, so E is Laser 1 alone."
-  {:legacy rig-shows/rig-state
+  {:five-lasers rig-shows/rig-state
    :one-laser #(-> (rig-shows/rig-state)
                    (assoc-in [:projectors :p2 :enabled?] false)
                    (assoc-in [:projectors :p3 :enabled?] false))})
@@ -148,7 +145,7 @@
   (into {}
         (for [[rig-id pid map-ids now] [[:one-laser :p1 [:map/left-right :map/odd-even :map/custom-1]
                                          {:points 132 :hash -1103803028 :regions 2}]
-                                        [:legacy :p2 [:map/left-right :map/custom-1]
+                                        [:five-lasers :p2 [:map/left-right :map/custom-1]
                                          {:points 132 :hash -1776470405 :regions 2}]]
               map-id map-ids
               [cell beats] [[[1 0] [0.0 1.5 7.25]] [[3 0] [1.5]]]
@@ -160,17 +157,17 @@
         square {:points 65 :hash -1313776259 :regions 0}]
     (merge
      (into {}
-           (for [[rig-id map-id pid now] [[:legacy :map/left-right :p1 circle]
-                                          [:legacy :map/left-right :p2 {:points 132 :hash -1077078677 :regions 2}]
-                                          [:legacy :map/left-right :p3 square]
-                                          [:legacy :map/odd-even :p1 circle]
-                                          [:legacy :map/odd-even :p2 square]
-                                          [:legacy :map/odd-even :p3 circle]
-                                          [:legacy :map/custom-1 :p2 {:points 198 :hash -1278437242 :regions 2}]
-                                          [:legacy :map/custom-1 :p3 square]
-                                          [:legacy :map/custom-2 :p1 circle]
-                                          [:legacy :map/custom-2 :p2 circle]
-                                          [:legacy :map/custom-2 :p3 circle]
+           (for [[rig-id map-id pid now] [[:five-lasers :map/left-right :p1 circle]
+                                          [:five-lasers :map/left-right :p2 {:points 132 :hash -1077078677 :regions 2}]
+                                          [:five-lasers :map/left-right :p3 square]
+                                          [:five-lasers :map/odd-even :p1 circle]
+                                          [:five-lasers :map/odd-even :p2 square]
+                                          [:five-lasers :map/odd-even :p3 circle]
+                                          [:five-lasers :map/custom-1 :p2 {:points 198 :hash -1278437242 :regions 2}]
+                                          [:five-lasers :map/custom-1 :p3 square]
+                                          [:five-lasers :map/custom-2 :p1 circle]
+                                          [:five-lasers :map/custom-2 :p2 circle]
+                                          [:five-lasers :map/custom-2 :p3 circle]
                                           [:one-laser :map/left-right :p1 {:points 132 :hash 201639229 :regions 2}]
                                           [:one-laser :map/odd-even :p1 {:points 132 :hash 201639229 :regions 2}]
                                           [:one-laser :map/custom-1 :p1 {:points 198 :hash 111498948 :regions 2}]
@@ -178,12 +175,12 @@
                  beat [0.0 1.5 7.25]]
              [[rig-id map-id [0 0] beat pid] {:why :past-the-lanes :now now}]))
      (into {}
-           (for [[rig-id map-id cell beat pids] [[:legacy :map/left-right [2 0] 7.25 [:p2 :p3]]
-                                                 [:legacy :map/odd-even [2 0] 7.25 [:p2]]
-                                                 [:legacy :map/custom-1 [2 0] 7.25 [:p2 :p3]]
-                                                 [:legacy :map/custom-2 [2 0] 1.5 [:p1 :p2 :p3]]
-                                                 [:legacy :map/custom-2 [2 0] 7.25 [:p1 :p2 :p3]]
-                                                 [:legacy :map/custom-2 [3 0] 7.25 [:p1 :p2 :p3]]
+           (for [[rig-id map-id cell beat pids] [[:five-lasers :map/left-right [2 0] 7.25 [:p2 :p3]]
+                                                 [:five-lasers :map/odd-even [2 0] 7.25 [:p2]]
+                                                 [:five-lasers :map/custom-1 [2 0] 7.25 [:p2 :p3]]
+                                                 [:five-lasers :map/custom-2 [2 0] 1.5 [:p1 :p2 :p3]]
+                                                 [:five-lasers :map/custom-2 [2 0] 7.25 [:p1 :p2 :p3]]
+                                                 [:five-lasers :map/custom-2 [3 0] 7.25 [:p1 :p2 :p3]]
                                                  [:one-laser :map/left-right [2 0] 7.25 [:p1]]
                                                  [:one-laser :map/odd-even [2 0] 7.25 [:p1]]
                                                  [:one-laser :map/custom-1 [2 0] 7.25 [:p1]]
@@ -203,7 +200,7 @@
 (deftest zone-shows-open-as-saved-test
   (let [files (fixture-files)
         content (get files "content.edn")
-        opened (open-on :legacy files)]
+        opened (open-on :five-lasers files)]
     (testing "the fixture is the show of §7.0"
       (is (= [:zone/a :zone/b :zone/c :zone/d] (mapv :target (get-in content [:chains :cue-chains [0 0] :items]))))
       (is (= [:zone/a :zone/b :zone/c :zone/d] (get-in content [:chains :cue-chains [2 0] :zone-patterns 0 :params :zones]))

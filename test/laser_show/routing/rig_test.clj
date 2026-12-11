@@ -241,6 +241,8 @@
   (is (nil? (rig/laser-of :auto/left)))
   (is (every? rig/derived-ref? [:all :auto/left :auto/even :auto.laser/p1]))
   (is (not-any? rig/derived-ref? [:left :graphics :group-balcony nil "all"]))
+  (is (= [:left :graphics] (rig/custom-refs {:zone-groups [:all :left :auto/left :auto.laser/p1 "x" :graphics :left]}))
+      "an output lists only its custom groups, each once: All and the automatic groups aren't stored")
   (let [state (assoc old-show :zone-groups {:right {:name "Right (manual)"} :crowd {:name "Crowd Scanning"}})]
     (is (= ["All" "Left" "Even" "Laser R" "Right (manual)" "Crowd Scanning" "balcony"]
            (mapv #(rig/ref-name state %) [:all :auto/left :auto/even :auto.laser/projector-10-0-0-7-1
@@ -326,7 +328,7 @@
       (is (= {} moves))
       (is (= {} upgrades) ":a is found by its address")
       (is (= [[:host "10.0.0.6" 1]] (mapv :stable-id new)))))
-  (testing "two saved projectors with one unit id (an old show made one per IP)"
+  (testing "two saved projectors with one unit id (two lasers added by hand at one address)"
     (let [projectors {:projector-10-0-0-5-1 {:name "Old" :host "10.0.0.5" :service-id 1 :unit-id unit-l :enabled? false}
                       :projector-10-0-0-6-1 {:name "New" :host "10.0.0.6" :service-id 1 :unit-id unit-l :enabled? true}}]
       (is (= {:projector-10-0-0-6-1 [:unit unit-l 1] :projector-10-0-0-5-1 [:host "10.0.0.5" 1]}

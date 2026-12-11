@@ -201,6 +201,6 @@ UUIDs are shortened (`#uuid "…a"`). `s1` is a show, and `tc` a show that follo
 ## 4. Saved files, wire and events
 
 - **Saved files:** no saved-shape change. `{:type :blackout}` in `[:config :input :trigger-map]` tightens its meaning (R17). `persistent-test` and the add-on tests stay green; `persistent-test/session-reset-clears-vibe-runtime-test` is the one that changes (R16).
-- **Wire and add-ons:** nothing changes. No `api-version`, no LSPS byte, no IDN change. Frames still reach every driver through the sanitizer.
+- **Wire and add-ons:** nothing changes. The add-on API has no version (legacy-removal P4); no LSPS byte or IDN change. Frames still reach every driver through the sanitizer.
 - **Events:** `:vibe/press` and `:vibe/release` with `:role :blackout` keep their names. While dark a press now begins a hold. **NEW** `:vibe/blackout-on` is idempotent and only ever turns BLACKOUT on. `:transport/play`, `:transport/stop` and `:transport/retrigger` keep their names and payloads.
 - **State:** `[:vibe-runtime :blackout?]` keeps its path, so the readers in `00-plan.md` §1.3, the plugins plan's hooks and honest-status's band need no change. It outlives New and Open (R16).

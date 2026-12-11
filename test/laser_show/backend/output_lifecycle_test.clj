@@ -72,8 +72,7 @@
   ([service-id enabled?] (projector service-id enabled? (:port *dac*)))
   ([service-id enabled? port]
    {:name (str "Fake " service-id) :host "127.0.0.1" :port port
-    :service-id service-id :enabled? enabled? :zone-groups [:all]
-    :output-config {:color-bit-depth 8 :xy-bit-depth 16}}))
+    :service-id service-id :enabled? enabled? :output-config {:color-bit-depth 8 :xy-bit-depth 16}}))
 
 (defn- init-with-projectors! [projectors]
   (state/init-state! (assoc (domains/build-initial-state) :projectors projectors)))
@@ -292,7 +291,7 @@
       (dispatch! {:event/type :projectors/set-fit :projector-id :a :key :min-fps :value 30})
       (dispatch! {:event/type :projectors/set-safety-coordinate :projector-id :a :path [:limit 0] :value -0.5})
       (dispatch! {:event/type :rig/move-projector :projector-id :a :target :b :side :before}))
-    (is (= [:all :left] (get-in (state/get-raw-state) [:projectors :a :zone-groups])))
+    (is (= [:left] (get-in (state/get-raw-state) [:projectors :a :zone-groups])))
     (is (= 30 (get-in (state/get-raw-state) [:projectors :a :fit :min-fps])))
     (is (= [:a :b] (get-in (state/get-raw-state) [:rig :order])) "Renamed came after Fake 2 by name; moved back first")
     (is (wait-settled!))
@@ -571,8 +570,7 @@
   (testing "with the show clock running, three projectors send each tick once, in the same order (c1)"
     (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 true)})
     (state/swap-state! assoc-in [:chains :cue-chains [0 0]]
-                       {:destination-zone {:zone-group-id :all}
-                        :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
+                       {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
                                  :effects [{:id (random-uuid) :effect-id :rotation :enabled? true
                                             :params {:angle {:type :sawtooth :min 0.0 :max 360.0 :period 16.0}}}]}]})
     (dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
@@ -723,7 +721,7 @@
 
 (defn- driver-projector [driver-id driver-config]
   {:name (str "Driver " driver-id) :driver driver-id :driver-config driver-config
-   :enabled? true :zone-groups [:all]})
+   :enabled? true})
 
 (defn- sends-of [rec]
   (count (filter #(= :send (first %)) @(:calls rec))))
@@ -1038,7 +1036,7 @@
         projectors {:bridge {:name "Bridge" :driver :lsps
                              :driver-config {:host "127.0.0.1" :port (:port receiver)}
                              :stable-id [:manual :lsps :bridge]
-                             :enabled? true :zone-groups [:all] :scan-rate 25000}}
+                             :enabled? true :scan-rate 25000}}
         lit-frames #(filterv (comp seq :points) (rx/frames (rx/packets receiver)))]
     (try
       (with-redefs-fn {#'me/projector-frame (constantly lit)}

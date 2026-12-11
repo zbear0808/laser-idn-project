@@ -39,8 +39,7 @@
 
 (deftest heavy-cue-shows-a-warning-on-its-cell-test
   (laser!)
-  (play! [7 3] {:destination-zone {:zone-group-id :all}
-                :items [ring {:id (random-uuid) :type :preset :preset-id :square :enabled? true :effects []}]})
+  (play! [7 3] {:items [ring {:id (random-uuid) :type :preset :preset-id :square :enabled? true :effects []}]})
   (is (not (ui/visible? "#grid-cell-warning-7-3")))
   (fixtures/with-clock
     (fn [_]
@@ -48,7 +47,7 @@
       (is (= "⚠" (ui/node-text "#grid-cell-warning-7-3")))
       (is (= "Too heavy for Laser A: about 8 fps (minimum 20)" (cell-tooltip 7 3)))
       (testing "a light cue gets none"
-        (play! [6 3] {:destination-zone {:zone-group-id :all} :items [(assoc ring :id (random-uuid) :params {:num-points 99})]})
+        (play! [6 3] {:items [(assoc ring :id (random-uuid) :params {:num-points 99})]})
         (ui/wait-for! #(some? (get-in (state/get-raw-state) [:backend :streaming :cue-warnings [7 3]])))
         (Thread/sleep 400)
         (is (not (ui/visible? "#grid-cell-warning-6-3")))))))
@@ -60,7 +59,7 @@
                               (assoc-in [:projectors :a :scan-rate] 12000)
                               (assoc-in [:chains :projector-effects :a :items]
                                         [{:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps 25 :fps 30}}])))
-    (play! [7 3] {:destination-zone {:zone-group-id :all} :items [ring]})
+    (play! [7 3] {:items [ring]})
     (fixtures/with-clock
       (fn [_]
         (let [advice "Laser A's Decimate keeps ~830 points: set its scan rate to Laser A's 12 kpps, or lower Laser A's minimum."]

@@ -114,12 +114,8 @@
         (throw (format-error member at "is not a [col row] cell")))
       (when-not (map? cell)
         (throw (format-error member at "is not a map")))
-      (let [items (:items cell)]
-        (when-not (or (nil? items) (and (sequential? items) (every? map? items)))
-          (throw (format-error member (conj at :items) "is not a sequence of maps")))))))
-
-(defn- maps-or-nil? [v]
-  (or (nil? v) (and (sequential? v) (every? map? v))))
+      (when-not (u/maps-or-nil? (:items cell))
+        (throw (format-error member (conj at :items) "is not a sequence of maps"))))))
 
 (defn- check-shows!
   [member data]
@@ -133,7 +129,7 @@
       (when-not (= :timeline (:editor-type show))
         (throw (format-error member (conj at :editor-type) "is not :timeline")))
       (doseq [field [:items :tracks]]
-        (when-not (maps-or-nil? (get show field))
+        (when-not (u/maps-or-nil? (get show field))
           (throw (format-error member (conj at field) "is not a sequence of maps"))))
       (let [info (:show/info show)]
         (when-not (or (nil? info) (and (map? info) (every? string? (vals info))))
@@ -149,8 +145,7 @@
      :zone-maps, :zones) may be missing. Shows, when there are any, are
      {uuid show} (check-shows!).
    - project-metadata.edn and hardware.edn may be missing (their paths then
-     take their defaults, as a missing path does), but one that is there is a
-     map. A damaged one isn't a missing one: it fails.
+     take their defaults), but one that is there is a map. A damaged one isn't a missing one: it fails.
    - Every path persistent-state-mapping reads from a member is a map, or
      isn't there.
    Other members are not looked at. Nothing about the content beyond that

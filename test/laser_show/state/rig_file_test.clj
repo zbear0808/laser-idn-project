@@ -74,16 +74,19 @@
         (is (= {:order [:p] :middle :split :split-width 0.75} (:rig applied)))))))
 
 (deftest valid-rig-document-checks-shape-only-test
-  (testing "a map, with maps or nothing at the rig's paths and its group copy, and a map for each projector"
-    (doseq [doc [{}
+  (testing "a map with :projectors, a map for each projector, and maps or nothing at the rig's other paths and its group copy"
+    (doseq [doc [{:projectors {}}
                  {:projectors {} :virtual-projectors nil :rig {:order []} :chains {:projector-effects {}} :zone-groups {}}
                  {:projectors {:p {:name "Laser L"}} :lasers/new-thing #{1}}
                  (rig-file/rig-document (rigged))]]
       (is (rig-file/valid-rig-document? doc) (pr-str doc))))
   (testing "anything else is no rig file"
-    (doseq [doc [nil [:not :a :rig] "rig" {:projectors [1 2]} {:projectors {:p 5}} {:rig [:order]}
-                 {:chains [:projector-effects]} {:chains {:projector-effects [1]}} {:zone-groups #{:graphics}}
-                 {:virtual-projectors "vp"}]]
+    (doseq [doc [nil [:not :a :rig] "rig" {:projectors [1 2]} {:projectors {:p 5}} {:projectors {} :rig [:order]}
+                 {:projectors {} :chains [:projector-effects]} {:projectors {} :chains {:projector-effects [1]}}
+                 {:projectors {} :zone-groups #{:graphics}} {:projectors {} :virtual-projectors "vp"}]]
+      (is (not (rig-file/valid-rig-document? doc)) (pr-str doc))))
+  (testing "a map without :projectors, which every rig file this build writes has, is no rig file"
+    (doseq [doc [{} {:projectors nil} {:rig {:order []}} {:config {:grid {:cols 8 :rows 4}} :timing {:bpm 120.0}}]]
       (is (not (rig-file/valid-rig-document? doc)) (pr-str doc)))))
 
 (deftest rig-document-fills-keyframe-settings-test
@@ -188,8 +191,7 @@
         (is (= :auto.laser/projector-10-0-0-7-1 (target renamed [0 0])) "L's pin goes to where unit L is here")
         (is (= :auto.laser/projector-10-0-0-57-1 (target renamed [1 0])) "and R's to where unit R is")))
     (testing "a laser with no :stable-id is known by its :unit-id (rig/settled-ids)"
-      (let [old {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :unit-id unit-l
-                                                     :zone-groups [:all]}}}]
+      (let [old {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :unit-id unit-l}}}]
         (is (= :auto.laser/projector-10-0-0-57-1 (target (rig-file/rename-pins here old) [0 0])))))
     (testing "nothing to rename: the same state"
       (is (identical? here (rig-file/rename-pins here {:projectors {}})))

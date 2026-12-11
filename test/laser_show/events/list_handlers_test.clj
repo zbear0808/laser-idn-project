@@ -571,8 +571,7 @@
 (deftest paste-a-copied-cell-into-a-cue-list-test
   (let [cell {:items [{:id #uuid "00000000-0000-0000-0000-0000000000c1" :type :preset :preset-id :triangle :effects []}
                       {:id #uuid "00000000-0000-0000-0000-0000000000c2" :type :group :name "G"
-                       :items [{:id #uuid "00000000-0000-0000-0000-0000000000c3" :type :preset :preset-id :star :effects []}]}]
-              :destination-zone {:zone-group-id :all}}
+                       :items [{:id #uuid "00000000-0000-0000-0000-0000000000c3" :type :preset :preset-id :star :effects []}]}]}
         result (list-handlers/handle (paste-event (cue-state {:type :cue-chain :data cell :copied-at 3})))
         pasted (get-in result [:dispatch :items])]
     (is (= [:circle :triangle nil :square] (mapv :preset-id pasted)) "the cell's items, after the selection")

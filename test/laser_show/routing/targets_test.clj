@@ -266,7 +266,7 @@
     (is (= "Beams" (targets/zone-name (targets/names groups {:zone/a "  Beams "}) :zone/a)) "trimmed")
     (is (= "B" (targets/zone-name (targets/names groups {:zone/b "  "}) :zone/b)) "a blank name is none")
     (is (nil? (targets/zone-name names :graphics)) "a ref that isn't a zone")
-    (testing "a name two zones share (a show saved before names were unique) gets the letters, any case"
+    (testing "a name two zones share (a hand-edited file) gets the letters, any case"
       (let [shared (targets/names groups {:zone/a "Beams" :zone/b "beams" :zone/c "Fans"})]
         (is (= ["Beams (A)" "beams (B)" "Fans"] (mapv #(targets/zone-name shared %) [:zone/a :zone/b :zone/c])))
         (is (= ["Beams (A)" "beams (B)"] (mapv #(targets/ref-name shared %) [:zone/a :zone/b])) "§7.3")))
