@@ -90,12 +90,9 @@
          nil)))))
 
 (defn send-scan-request
-  "Sends a network scan request to discover IDN-Hello devices.
-   Can be sent as broadcast/multicast to discover multiple devices.
-   - socket: UDP socket to use
-   - host: Target host address (use broadcast address for network scan)
-   - sequence: Sequence number for tracking
-   - client-group: Client group (0-15, default 0)"
+  "Sends a Scan Request through socket to host, a broadcast address to
+   find every IDN-Hello device on the network. client-group is 0-15
+   (default 0)."
   ([socket host sequence]
    (send-scan-request socket host sequence 0))
   ([socket host sequence client-group]
@@ -103,12 +100,8 @@
      (send-packet socket header host stream/IDN_PORT))))
 
 (defn send-service-map-request
-  "Requests the service map from an IDN-Hello server.
-   Returns information about services offered by the server.
-   - socket: UDP socket to use
-   - host: Target host address
-   - sequence: Sequence number for tracking
-   - client-group: Client group (0-15, default 0)"
+  "Sends a Service Map Request, which asks host for the services it
+   offers, through socket. client-group is 0-15 (default 0)."
   ([socket host sequence]
    (send-service-map-request socket host sequence 0))
   ([socket host sequence client-group]
@@ -122,14 +115,9 @@
    Per IDN-Hello spec, the packet structure is:
    - IDN-Hello header (4 bytes): command, flags, sequence
    - IDN-Stream channel message (variable length)
-   
-   Parameters:
-   - idn-stream-message: byte array containing the IDN-Stream channel message
-   - opts: a map with:
-     - :client-group - Client group (0-15, default 0)
-     - :sequence - Sequence number, required: each session counts its own
-   
-   Returns: byte array with IDN-Hello header + IDN-Stream message"
+
+   :client-group is 0-15 (default 0); :sequence is required: each session
+   counts its own."
   ^bytes [^bytes idn-stream-message {:keys [client-group sequence]
                                      :or {client-group 0}}]
   (let [header (create-packet-header CMD_RT_CHANNEL_MESSAGE client-group sequence)
@@ -377,11 +365,7 @@
    units made before then report 0x01, the number of the Laser Projector
    Graphic service mode (Stream §2.2), and Wireshark's dissector reads the
    field with the service mode names too. Other types (void, DMX512, audio …)
-   are left out.
-   
-   - services: Vector of service maps from enumerate-device-services
-   
-   Returns filtered vector of laser output services."
+   are left out. services are enumerate-device-services' maps."
   [services]
   (filterv #(contains? #{SERVICE_TYPE_LASER_OUTPUT SERVICE_TYPE_LASER_OUTPUT_PRE_REV002} (:service-type %))
            services))
