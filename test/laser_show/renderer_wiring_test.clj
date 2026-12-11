@@ -23,27 +23,15 @@
             [laser-show.dev-config :as dev-config]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.test-support.isolation :as isolation]
             [laser-show.views.root :as root])
   (:import [javafx.scene.control Label]))
 
 (use-fixtures :each (fn [f] (try (f) (finally (events/retire!)))))
 
-(defn- set-property!
-  [k value]
-  (if value
-    (System/setProperty k value)
-    (System/clearProperty k)))
-
-(defn- with-properties
-  [props f]
-  (let [old (into {} (map (fn [k] [k (System/getProperty k)])) (keys props))]
-    (run! (fn [[k v]] (set-property! k v)) props)
-    (try (f)
-         (finally (run! (fn [[k v]] (set-property! k v)) old)))))
-
 (defn- with-dev-property
   [value f]
-  (with-properties {"laser-show.dev" value "laser-show.dev.validate" value} f))
+  (isolation/with-system-properties {"laser-show.dev" value "laser-show.dev.validate" value} f))
 
 (defn- dev-classpath?
   []
@@ -230,7 +218,7 @@
 
 (deftest validation-is-opt-in-in-dev-test
   (testing "dev mode without laser-show.dev.validate: no cljfx.dev, cljfx's own lifecycle, and the log says how to turn it on"
-    (with-properties {"laser-show.dev" "true" "laser-show.dev.validate" nil}
+    (isolation/with-system-properties {"laser-show.dev" "true" "laser-show.dev.validate" nil}
       (fn []
         (is (true? (dev-config/dev-mode?)))
         (is (false? (dev-config/validate-renders?)))
@@ -248,7 +236,7 @@
             (is (str/includes? (:message (first infos)) "laser-show.dev.validate"))
             (is (str/includes? (:message (first infos)) ":dev-validate")))))))
   (testing "the property alone, out of dev mode, turns nothing on"
-    (with-properties {"laser-show.dev" nil "laser-show.dev.validate" "true"}
+    (isolation/with-system-properties {"laser-show.dev" nil "laser-show.dev.validate" "true"}
       (fn []
         (is (false? (dev-config/validate-renders?)))))))
 

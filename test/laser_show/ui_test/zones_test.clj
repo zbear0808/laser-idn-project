@@ -17,8 +17,7 @@
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.show-lock :as show-lock]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.css PseudoClass]
-           [javafx.scene Node]
+  (:import [javafx.scene Node]
            [javafx.scene.control CheckBox Control CustomMenuItem Labeled Menu MenuButton MenuItem]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -28,32 +27,10 @@
 
 (defn- cue [col row] (get-in (app-state) [:chains :cue-chains [col row]]))
 
-(defn- open-editor!
-  [col row]
-  (events/dispatch! {:event/type :cue-chain/open-editor :col col :row row})
-  (ui/wait-for! #(some? (ui/query "#target-chip-cue"))))
-
-(defn- chip-items
-  [selector]
-  (let [^MenuButton chip (ui/query selector)]
-    (ui/on-fx-thread #(vec (.getItems chip)))))
-
-(defn- item-texts [selector]
-  (ui/on-fx-thread #(mapv (fn [^MenuItem i] (.getText i)) (chip-items selector))))
-
-(defn- fire-item!
-  [selector text]
-  (let [item (some #(when (= text (str/trim (str/replace (str (ui/on-fx-thread (fn [] (.getText ^MenuItem %)))) #"^✓ " ""))) %)
-                   (chip-items selector))]
-    (is (some? item) (str "an item " (pr-str text) " in " (item-texts selector)))
-    (when item
-      (ui/on-fx-thread #(.fire ^MenuItem item))
-      (ui/sync-fx!))))
-
 (defn- combine-boxes
   [selector]
   (let [^Menu combine (some #(when (and (instance? Menu %) (= "Combine" (ui/on-fx-thread (fn [] (.getText ^Menu %))))) %)
-                            (chip-items selector))]
+                            (ui/menu-items (ui/query selector)))]
     (ui/on-fx-thread #(into {} (map (fn [^CustomMenuItem i] (let [^CheckBox b (.getContent i)] [(.getText b) b])))
                             (.getItems combine)))))
 
@@ -64,10 +41,6 @@
       (ui/on-fx-thread #(.fire ^CheckBox box))
       (ui/sync-fx!))))
 
-(defn- texts
-  [selector]
-  (ui/on-fx-thread #(into [] (keep (fn [n] (when (instance? Labeled n) (.getText ^Labeled n)))) (ui/query-all selector))))
-
 (defn- tooltip-of [selector]
   (ui/on-fx-thread #(some-> ^Control (ui/query selector) .getTooltip .getText)))
 
@@ -75,7 +48,7 @@
 
 (deftest item-chip-sets-a-zone-test
   (let [robot (ui/robot)]
-    (open-editor! 0 0)
+    (fixtures/open-cue-editor! 0 0)
     (ui/wait-for! #(some? (ui/query "#target-chip-item")))
     (ui/assert-text! "#target-chip-item" "(All)")
     (testing "the chip opens the Target menu"
@@ -83,23 +56,23 @@
       (ui/wait-for! #(some? (ui/query ".menu-item")))
       (ui/press! robot javafx.scene.input.KeyCode/ESCAPE))
     (is (= ["✓ Inherit (All)" "   All" "ZONES · map: Left / Right" "   A → Left" "   B → Right" "   New zone (C → nothing ⚠)" "GROUPS"]
-           (take 7 (item-texts "#target-chip-item"))))
-    (fire-item! "#target-chip-item" "A → Left")
+           (take 7 (ui/menu-texts (ui/query "#target-chip-item")))))
+    (ui/pick-menu-item! (ui/query "#target-chip-item") "A → Left")
     (ui/wait-for! #(= :zone/a (item-target)))
     (ui/assert-text! "#target-chip-item" "A → Left")
-    (ui/wait-for! #(some #{"Circle [A → Left]"} (texts ".chain-item-name")))
-    (is (some #{"Circle [A → Left]"} (texts ".chain-item-name")) "the list says where the item goes")
+    (ui/wait-for! #(some #{"Circle [A → Left]"} (ui/texts ".chain-item-name")))
+    (is (some #{"Circle [A → Left]"} (ui/texts ".chain-item-name")) "the list says where the item goes")
     (testing "a group, pinned"
-      (fire-item! "#target-chip-item" "Graphics")
+      (ui/pick-menu-item! (ui/query "#target-chip-item") "Graphics")
       (ui/wait-for! #(= :graphics (item-target)))
       (ui/assert-text! "#target-chip-item" "Graphics"))
     (testing "Inherit takes it away"
-      (fire-item! "#target-chip-item" "Inherit (All)")
+      (ui/pick-menu-item! (ui/query "#target-chip-item") "Inherit (All)")
       (ui/wait-for! #(not (contains? (get-in (cue 0 0) [:items 0]) :target)))
       (ui/assert-text! "#target-chip-item" "(All)"))))
 
 (deftest combine-makes-a-union-test
-  (open-editor! 0 0)
+  (fixtures/open-cue-editor! 0 0)
   (tick! "#target-chip-item" "A → Left")
   (ui/wait-for! #(= :zone/a (item-target)))
   (tick! "#target-chip-item" "B → Right")
@@ -113,18 +86,18 @@
     (ui/wait-for! #(= :zone/b (item-target)))))
 
 (deftest new-zone-takes-the-next-letter-test
-  (open-editor! 0 0)
-  (fire-item! "#target-chip-item" "New zone (C → nothing ⚠)")
+  (fixtures/open-cue-editor! 0 0)
+  (ui/pick-menu-item! (ui/query "#target-chip-item") "New zone (C → nothing ⚠)")
   (ui/wait-for! #(= :zone/c (item-target)))
-  (ui/wait-for! #(some #{"   New zone (D → nothing ⚠)"} (item-texts "#target-chip-item")))
+  (ui/wait-for! #(some #{"   New zone (D → nothing ⚠)"} (ui/menu-texts (ui/query "#target-chip-item"))))
   (is (= ["   A → Left" "   B → Right" "✓ C → nothing ⚠" "   New zone (D → nothing ⚠)"]
-         (filterv #(and % (re-find #"→" %) (not (str/starts-with? % "Pin"))) (item-texts "#target-chip-item")))
+         (filterv #(and % (re-find #"→" %) (not (str/starts-with? % "Pin"))) (ui/menu-texts (ui/query "#target-chip-item"))))
       "A and B, the zone the show uses now, then the next letter (Z4-Q3 A)"))
 
 (deftest pin-freezes-the-lane-test
   (events/write-state! assoc-in [:grid :column-targets] {0 :zone/a})
-  (open-editor! 0 0)
-  (fire-item! "#target-chip-item" "Pin: A → Left")
+  (fixtures/open-cue-editor! 0 0)
+  (ui/pick-menu-item! (ui/query "#target-chip-item") "Pin: A → Left")
   (ui/wait-for! #(= :auto/left (item-target)))
   (ui/assert-text! "#target-chip-item" "Left")
   (testing "the map switches; the pinned item stays on Left"
@@ -144,7 +117,7 @@
             (some-> ^Control (.getParent card) .getContextMenu .getItems)))))
 
 (deftest a-rows-own-target-menu-sets-its-item-test
-  (open-editor! 0 0)
+  (fixtures/open-cue-editor! 0 0)
   (events/dispatch! {:event/type :cue-chain/add-preset :col 0 :row 0 :item-id :square})
   (ui/wait-for! #(= 2 (count (:items (cue 0 0)))))
   (let [[circle square] (:items (cue 0 0))]
@@ -160,10 +133,10 @@
       (ui/on-fx-thread #(.fire ^MenuItem item)))
     (ui/wait-for! #(= :zone/b (:target (second (:items (cue 0 0))))))
     (is (nil? (:target (first (:items (cue 0 0))))) "the square, moved before it, as it was")
-    (ui/wait-for! #(some #{"Circle [B → Right]"} (texts ".chain-item-name")))))
+    (ui/wait-for! #(some #{"Circle [B → Right]"} (ui/texts ".chain-item-name")))))
 
 (deftest a-target-choice-behind-a-reorder-sets-its-own-item-test
-  (open-editor! 0 0)
+  (fixtures/open-cue-editor! 0 0)
   (events/dispatch! {:event/type :cue-chain/add-preset :col 0 :row 0 :item-id :square})
   (ui/wait-for! #(= 2 (count (:items (cue 0 0)))))
   (let [[circle square] (:items (cue 0 0))
@@ -219,7 +192,7 @@
     (ui/assert-text! "#timeline-track-target-1" "(C ⚠)")
     (ui/assert-text! "#timeline-track-target-2" "(All)"))
   (testing "a header chip sets the track's target"
-    (fire-item! "#timeline-track-target-2" "B → Right")
+    (ui/pick-menu-item! (ui/query "#timeline-track-target-2") "B → Right")
     (ui/wait-for! #(= :zone/b (track-target :lead)))
     (ui/assert-text! "#timeline-track-target-2" "B"))
   (testing "the row's menu: Target ▸, the same menu"
@@ -237,7 +210,7 @@
     (ui/wait-for! #(some? (ui/query "#target-chip-track")))
     (ui/assert-text! "#target-chip-track" "(C → nothing ⚠)")
     (ui/assert-text! "#target-from-track" "from folder Beat")
-    (fire-item! "#target-chip-track" "A → Left")
+    (ui/pick-menu-item! (ui/query "#target-chip-track") "A → Left")
     (ui/wait-for! #(= :zone/a (track-target :kick)))
     (ui/assert-text! "#target-chip-track" "A → Left")
     (ui/assert-text! "#timeline-track-target-1" "A")
@@ -248,7 +221,7 @@
     (ui/wait-for! #(some? (ui/query "#target-chip-clip")))
     (ui/assert-text! "#target-chip-clip" "(A → Left)")
     (ui/assert-text! "#target-from-clip" "from track Kick")
-    (fire-item! "#target-chip-clip" "Graphics")
+    (ui/pick-menu-item! (ui/query "#target-chip-clip") "Graphics")
     (ui/wait-for! #(= :graphics (clip-target :c1)))
     (ui/assert-text! "#target-chip-clip" "Graphics")
     (is (= "Change Clip Target" (history/undo-label (:history (app-state)))))))
@@ -270,7 +243,7 @@
     (is (has-class? "#timeline-track-target-1" "target-chip-missing") "C ⚠, inherited")
     (is (not (has-class? "#timeline-track-target-2" "target-chip-missing")) "(All)")
     (testing "a zone with a lane"
-      (fire-item! "#timeline-track-target-0" "B → Right")
+      (ui/pick-menu-item! (ui/query "#timeline-track-target-0") "B → Right")
       (ui/wait-for! #(not-any? (fn [i] (has-class? (str "#timeline-track-target-" i) "target-chip-missing")) [0 1]))
       (is (not (has-class? "#timeline-track-target-1" "target-chip-missing"))))))
 
@@ -281,31 +254,31 @@
                                                                             :params {} :effects []}]})))
   (testing "a cue's badge, top right, and its line in the cell's tooltip"
     (ui/wait-for! #(some? (ui/query "#grid-cell-badge-0-0")))
-    (is (= ["A"] (texts "#grid-cell-badge-0-0 .label")))
+    (is (= ["A"] (ui/texts "#grid-cell-badge-0-0 .label")))
     (is (not (has-class? "#grid-cell-badge-0-0" "grid-cell-target-badge-inherited")))
     (is (= "A → Left (map: Left / Right)" (cell-tooltip 0 0)))
     (is (nil? (ui/query "#grid-cell-badge-1-0")) "All: no badge"))
   (testing "a column's number sets its default"
     (ui/assert-text! "#grid-column-number-1" "2")
     (is (= "Column 2: no default (cues use the show default: All)" (tooltip-of "#grid-column-number-1")))
-    (fire-item! "#grid-column-number-1" "B → Right")
+    (ui/pick-menu-item! (ui/query "#grid-column-number-1") "B → Right")
     (ui/wait-for! #(= :zone/b (get-in (app-state) [:grid :column-targets 1])))
     (ui/assert-text! "#grid-column-number-1" "2 · B")
     (is (= "Column 2: cues here without a target of their own use B → Right" (tooltip-of "#grid-column-number-1")))
     (is (= "Change Column Target" (history/undo-label (:history (app-state))))))
   (testing "the cue there inherits it: its badge is dim, and its tooltip says from where"
     (ui/wait-for! #(some? (ui/query "#grid-cell-badge-1-0")))
-    (is (= ["B"] (texts "#grid-cell-badge-1-0 .label")))
+    (is (= ["B"] (ui/texts "#grid-cell-badge-1-0 .label")))
     (is (has-class? "#grid-cell-badge-1-0" "grid-cell-target-badge-inherited"))
     (is (= "B → Right (map: Left / Right) · from column 2" (cell-tooltip 1 0))))
   (testing "a group: pinned"
-    (fire-item! "#grid-column-number-1" "Left")
+    (ui/pick-menu-item! (ui/query "#grid-column-number-1") "Left")
     (ui/wait-for! #(= :auto/left (get-in (app-state) [:grid :column-targets 1])))
     (ui/assert-text! "#grid-column-number-1" "2 · pinned L")
-    (ui/wait-for! #(= ["L"] (texts "#grid-cell-badge-1-0 .label")))
+    (ui/wait-for! #(= ["L"] (ui/texts "#grid-cell-badge-1-0 .label")))
     (is (= "Pinned: ignores the zone map · from column 2" (cell-tooltip 1 0))))
   (testing "Inherit takes it away"
-    (fire-item! "#grid-column-number-1" "Inherit (All)")
+    (ui/pick-menu-item! (ui/query "#grid-column-number-1") "Inherit (All)")
     (ui/wait-for! #(not (contains? (get-in (app-state) [:grid :column-targets]) 1)))
     (ui/assert-text! "#grid-column-number-1" "2")
     (ui/wait-for! #(nil? (ui/query "#grid-cell-badge-1-0")))))
@@ -314,18 +287,6 @@
   (events/write-state! assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/a))
 
 (defn- active-map [] (get-in (app-state) [:zone-map :active]))
-
-(defn- blink? [selector]
-  (ui/on-fx-thread #(boolean (some-> ^Node (ui/query selector) .getPseudoClassStates
-                                     (.contains (PseudoClass/getPseudoClass "blink"))))))
-
-(defn- open-perform! []
-  (events/dispatch! {:event/type :ui/set-active-tab :tab-id :perform})
-  (ui/wait-for! #(ui/visible? "#vibe-pad-row")))
-
-(defn- note [type n]
-  {:type type :source :midi :channel 0 :note n :velocity (if (= :note-on type) 1.0 0.0)
-   :timestamp (System/currentTimeMillis)})
 
 (deftest map-pad-switches-the-map-test
   (let [robot (ui/robot)]
@@ -349,7 +310,7 @@
     (testing "the cells name the new lanes"
       (ui/wait-for! #(= "A → Odd (map: Odd / Even)" (cell-tooltip 0 0))))
     (testing "on Perform, the pads say so"
-      (open-perform!)
+      (fixtures/open-perform!)
       (ui/wait-for! #(ui/visible? "#zone-map-pad-odd-even"))
       (ui/assert-text! "#zone-map-pad-odd-even-state" "now")
       (is (has-class? "#zone-map-pad-odd-even" "zone-map-pad-active"))
@@ -367,9 +328,9 @@
     (is (has-class? "#zone-map-chip-odd-even" "zone-map-pad-pending"))
     (ui/assert-text! "#zone-map-chip-odd-even" "Odd / Even ◌"))
   (testing "no clock: it stays lit"
-    (is (not (blink? "#zone-map-chip-odd-even"))))
+    (is (not (ui/pseudo-class? "#zone-map-chip-odd-even" "blink"))))
   (testing "on Perform: next beat, or next bar"
-    (open-perform!)
+    (fixtures/open-perform!)
     (ui/wait-for! #(ui/visible? "#zone-map-pad-odd-even"))
     (ui/assert-text! "#zone-map-pad-odd-even-state" "next beat")
     (is (has-class? "#zone-map-pad-odd-even" "zone-map-pad-pending"))
@@ -382,7 +343,7 @@
       (let [robot (ui/robot)
             k36 {:source :midi :channel 0 :note 36}]
         (uses-zone-a!)
-        (open-perform!)
+        (fixtures/open-perform!)
         (ui/wait-for! #(ui/visible? "#zone-map-pad-odd-even"))
         (ui/assert-text! "#zone-map-pad-odd-even-keys" "Right-click to learn a control")
         (ui/right-click-node! robot (ui/query "#zone-map-pad-odd-even"))
@@ -390,15 +351,15 @@
         (ui/wait-for! #(= {:type :zone-map :target :map/odd-even} (:target (learn-attempt/binding-attempt (app-state)))))
         (is (has-class? "#zone-map-pad-odd-even" "zone-map-pad-learning"))
         (is (= :map/left-right (active-map)) "the menu pressed nothing")
-        (router/dispatch! (note :note-on 36))
+        (router/dispatch! (fixtures/note :note-on 36))
         (ui/wait-for! #(= {:type :zone-map :target :map/odd-even} (get-in (app-state) [:config :input :trigger-map k36])))
         (ui/assert-text! "#zone-map-pad-odd-even-keys" "MIDI Ch 1 Note 36")
         (ui/wait-for! #(not (has-class? "#zone-map-pad-odd-even" "zone-map-pad-learning")))
-        (router/dispatch! (note :note-off 36))
+        (router/dispatch! (fixtures/note :note-off 36))
         (testing "the key presses the pad"
-          (router/dispatch! (note :note-on 36))
+          (router/dispatch! (fixtures/note :note-on 36))
           (ui/wait-for! #(= :map/odd-even (active-map)))
-          (router/dispatch! (note :note-off 36)))
+          (router/dispatch! (fixtures/note :note-off 36)))
         (testing "Clear control"
           (ui/right-click-node! robot (ui/query "#zone-map-pad-odd-even"))
           (ui/click! robot "#zone-map-pad-odd-even-clear")
@@ -415,7 +376,7 @@
     (open-zones-tab!)
     (testing "the show's default target"
       (ui/assert-text! "#target-chip-show" "All")
-      (fire-item! "#target-chip-show" "Graphics")
+      (ui/pick-menu-item! (ui/query "#target-chip-show") "Graphics")
       (ui/wait-for! #(= :graphics (get-in (app-state) [:config :default-target])))
       (ui/assert-text! "#target-chip-show" "Graphics"))
     (testing "a zone's name"
@@ -439,10 +400,10 @@
       (ui/wait-for! #(= "Crowd sweep" (get-in (app-state) [:zone-maps :map/custom-1 :name])))
       (ui/assert-text! "#zone-map-item-custom-1 .zone-map-item-name" "Crowd sweep"))
     (testing "lane 2 to Graphics, which has no projector: a warning"
-      (is (not (some #(= "Combine" %) (item-texts "#zone-map-lane-1"))) "a lane is All or a group")
-      (fire-item! "#zone-map-lane-1" "Graphics")
+      (is (not (some #(= "Combine" %) (ui/menu-texts (ui/query "#zone-map-lane-1")))) "a lane is All or a group")
+      (ui/pick-menu-item! (ui/query "#zone-map-lane-1") "Graphics")
       (ui/wait-for! #(= [:auto/left :graphics] (get-in (app-state) [:zone-maps :map/custom-1 :lanes])))
-      (ui/wait-for! #(some #{"Lane 2 (Graphics) has no projector: zone B goes nowhere."} (texts "#zone-map-warnings .label"))))
+      (ui/wait-for! #(some #{"Lane 2 (Graphics) has no projector: zone B goes nowhere."} (ui/texts "#zone-map-warnings .label"))))
     (testing "where each zone goes"
       (ui/assert-text! "#zone-map-zones" "Beams → Left · B → Graphics"))
     (testing "a lane added, then taken out"
@@ -465,7 +426,7 @@
 (deftest deleting-a-map-asks-first-test
   (let [robot (ui/robot)
         title "Delete \"Crowd sweep\"?"
-        asking? #(boolean (some #{title} (ui/window-titles)))]
+        asking? #(ui/window-showing? title)]
     (events/write-state! #(-> %
                               (assoc-in [:zone-maps :map/custom-1] {:name "Crowd sweep" :lanes [:auto/left :graphics] :overrides {}})
                               (assoc-in [:zone-maps :map/custom-2] {:name "Balcony" :lanes [:all] :overrides {}})
@@ -495,7 +456,7 @@
       (ui/wait-for! #(nil? (ui/query "#zone-map-item-custom-1"))))
     (testing "a map the Map cycle lists, with no key or pad setting: the prompt never calls it unused"
       (let [title "Delete \"Balcony\"?"
-            asking? #(boolean (some #{title} (ui/window-titles)))]
+            asking? #(ui/window-showing? title)]
         (ui/click! robot "#zone-map-item-custom-2")
         (ui/wait-for! #(= :map/custom-2 (get-in (app-state) [:ui :zone-maps :selected])))
         (ui/click! robot "#zone-map-delete")
@@ -551,7 +512,7 @@
 
 (deftest locked-combine-shows-applied-targets-test
   (let [undo-depth #(count (get-in (app-state) [:history :undo-stack]))]
-    (open-editor! 0 0)
+    (fixtures/open-cue-editor! 0 0)
     (tick! "#target-chip-item" "A → Left")
     (ui/wait-for! #(= :zone/a (item-target)))
     (ui/wait-for! #(true? (box-ticked "#target-chip-item" "A → Left")))
@@ -580,14 +541,14 @@
 
 (deftest map-editor-says-zones-past-the-lanes-go-nowhere-test
   (let [robot (ui/robot)
-        nowhere? (fn [] (some #(str/starts-with? % "Zone D goes nowhere:") (texts "#zone-map-warnings .label")))]
+        nowhere? (fn [] (some #(str/starts-with? % "Zone D goes nowhere:") (ui/texts "#zone-map-warnings .label")))]
     (events/write-state! assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/d)
     (open-zones-tab!)
     (testing "Left / Right, built in: D, which the show uses, goes nowhere; duplicate it to send D somewhere"
       (ui/click! robot "#zone-map-item-left-right")
       (ui/wait-for! #(= :map/left-right (get-in (app-state) [:ui :zone-maps :selected])))
       (ui/wait-for! #(some #{"Zone D goes nowhere: Left / Right has 2 lanes. Duplicate it to send D somewhere."}
-                           (texts "#zone-map-warnings .label")))
+                           (ui/texts "#zone-map-warnings .label")))
       (ui/assert-text! "#zone-map-past-lanes-text" "Nowhere")
       (ui/assert-text! "#zone-map-zones" "A → Left · B → Right · D → nothing ⚠"))
     (testing "Unison sends it to All, and says so"
@@ -617,7 +578,7 @@
     (uses-zone-a!)
     (open-zones-tab!)
     (testing "the map editor's row: the names, each field beside its letters"
-      (is (some #{"Zone names:"} (texts "#zone-maps-panel .label-secondary")))
+      (is (some #{"Zone names:"} (ui/texts "#zone-maps-panel .label-secondary")))
       (ui/fill! robot "#zone-label-a" "Beams")
       (ui/submit! robot "#zone-label-a")
       (ui/wait-for! #(= "Beams" (get-in (app-state) [:zones :labels :zone/a]))))
@@ -634,8 +595,8 @@
       (ui/wait-for! #(= "A is already a zone" (get-in (app-state) [:ui :notice :text])))
       (ui/wait-for! #(= "" (ui/node-text "#zone-label-b"))))
     (testing "the Target chip and its menu"
-      (open-editor! 0 0)
+      (fixtures/open-cue-editor! 0 0)
       (ui/assert-text! "#target-chip-item" "Beams → Left")
-      (is (some #{"✓ Beams → Left"} (item-texts "#target-chip-item")))
-      (is (some #{"Pin: Beams → Left"} (item-texts "#target-chip-item")) "Pin says it by its name too")
-      (is (not-any? #(and % (re-find #"\bA\b" %)) (item-texts "#target-chip-item")) "no letters"))))
+      (is (some #{"✓ Beams → Left"} (ui/menu-texts (ui/query "#target-chip-item"))))
+      (is (some #{"Pin: Beams → Left"} (ui/menu-texts (ui/query "#target-chip-item"))) "Pin says it by its name too")
+      (is (not-any? #(and % (re-find #"\bA\b" %)) (ui/menu-texts (ui/query "#target-chip-item"))) "no letters"))))

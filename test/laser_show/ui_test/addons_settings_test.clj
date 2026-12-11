@@ -30,6 +30,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.isolation :as isolation]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.io File]
@@ -193,18 +194,13 @@
       (finally
         (events/set-folder-opener! nil)))))
 
-(defn- with-system-property [k v f]
-  (let [old (System/getProperty k)]
-    (System/setProperty k v)
-    (try (f) (finally (if old (System/setProperty k old) (System/clearProperty k))))))
-
 (deftest start-loads-addons-before-the-scan-test
   (app/stop!)
   (jar/build! (addons-dir) "sample")
   (let [order (atom [])
         load-all! addons/load-all!
         open! output-runtime/open!]
-    (with-system-property "laser-show.addons-dir" (.getAbsolutePath (addons-dir))
+    (isolation/with-system-properties {"laser-show.addons-dir" (.getAbsolutePath (addons-dir))}
       (fn []
         (try
           (with-redefs [addons/load-all! (fn [opts]

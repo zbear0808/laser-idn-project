@@ -438,13 +438,8 @@
 (defn- has-row? [state level text]
   (some #{[level text]} (lint-texts state)))
 
-(defn- learned-all [state]
-  (assoc-in state [:config :input :trigger-map]
-            (into {} (map-indexed (fn [i role] [{:source :midi :channel 0 :note (+ 36 i)} {:type :vibe :role role}])
-                                  library/roles))))
-
 (deftest lint-test
-  (let [s0 (learned-all (vibe-starter/state))
+  (let [s0 (vibe-starter/learned-all (vibe-starter/state))
         with-vibe (fn [state id m] (update-in state [:config :vibes :library id] merge m))]
     (is (= [] (library/lint s0)) "the starter show with its five controls: nothing to fix")
     (testing "error: HIT has no playable cell, and no tap reaction"
@@ -485,7 +480,7 @@
         (is (= [:vibe-2 :vibe-1 nil] (mapv :vibe rows)))))))
 
 (deftest lint-names-the-automatic-group-and-its-scanner-test
-  (let [state (-> (learned-all (vibe-starter/state))
+  (let [state (-> (vibe-starter/learned-all (vibe-starter/state))
                   (assoc-in [:projectors :aud] {:name "Aud" :host "10.0.0.1" :zone-groups [] :tags #{:crowd-scanning}})
                   (assoc-in [:projectors :main] {:name "Main" :host "10.0.0.2" :zone-groups []})
                   (assoc-in [:chains :cue-chains [1 0] :target] :auto/left))]
@@ -510,7 +505,7 @@
              #(into {} (remove (fn [[_ action]] (some (partial library/binds-role? action) roles))) %)))
 
 (deftest lint-effects-only-role-is-info-test
-  (let [s0 (learned-all (vibe-starter/state))
+  (let [s0 (vibe-starter/learned-all (vibe-starter/state))
         with-vibe (fn [state id m] (update-in state [:config :vibes :library id] merge m))
         no-hits (with-vibe s0 :vibe-1 {:hit {:cells []}})
         does-nothing [:error "Shapes: HIT does nothing (no cues, no tap reactions)"]]
@@ -541,7 +536,7 @@
     (is (= [] (rows-about (react s0 :vibe-1 :punch-size :flip :swell) :vibe-1)) "roles that play cues: no row")))
 
 (deftest lint-reaction-on-an-unbound-role-test
-  (let [s0 (learned-all (vibe-starter/state))
+  (let [s0 (vibe-starter/learned-all (vibe-starter/state))
         warns (fn [state] (into [] (comp (filter #(= :warn (:level %))) (map (juxt :vibe :text))) (library/lint state)))]
     (is (= [[:vibe-1 "Shapes · Scatter listens to ACCENT, which has no key yet"]]
            (warns (-> s0 (unbind :accent) (react :vibe-1 :scatter)))))
@@ -568,7 +563,7 @@
 
 (defn- four-lasers
   []
-  (learned-all (reduce (fn [s [id n]] (with-projector s id {:host (str "10.0.0." n) :zone-groups []}))
+  (vibe-starter/learned-all (reduce (fn [s [id n]] (with-projector s id {:host (str "10.0.0." n) :zone-groups []}))
                        (vibe-starter/state)
                        [[:p1 1] [:p2 2] [:p3 3] [:p4 4]])))
 
@@ -580,7 +575,7 @@
                  #(if flash? (assoc-in % [:flash :fx] [cell]) (update % :fx (fnil conj []) cell)))))
 
 (deftest lint-zone-pattern-rows-test
-  (let [crowd (learned-all (sweep-rig))
+  (let [crowd (vibe-starter/learned-all (sweep-rig))
         s0 (four-lasers)
         rows #(set (rows-about % :vibe-1))]
     (testing "warn: an audience-capable pattern, in a vibe that doesn't allow the audience"

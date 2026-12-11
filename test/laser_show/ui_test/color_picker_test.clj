@@ -30,11 +30,6 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(defn- pick!
-  [^ColorPicker picker ^Color color]
-  (.setValue picker color)
-  (.fireEvent picker (ActionEvent.)))
-
 (defn- shown
   ^Color [^ColorPicker picker]
   (ui/on-fx-thread #(.getValue picker)))
@@ -62,7 +57,7 @@
           (is (= Color/WHITE (shown picker)) "the colour that applies")
           (is (= (inc attached) (applied-value/attached-count)))
           (testing "a pick: its colour, once, as plain data; then, as nothing applied it, the colour that applies"
-            (ui/on-fx-thread #(pick! picker Color/RED))
+            (ui/on-fx-thread #(ui/pick-color! picker Color/RED))
             (is (= [(assoc template :color [1.0 0.0 0.0])] @sent))
             (is (empty? (java-objects @sent)))
             (is (ui/wait-for! #(= Color/WHITE (shown picker)))))
@@ -101,7 +96,7 @@
         dispatch events/dispatch!
         before (undo-depth)]
     (with-redefs [events/dispatch! (fn [e] (swap! sent conj e) (dispatch e))]
-      (ui/on-fx-thread #(pick! (picker) Color/RED))
+      (ui/on-fx-thread #(ui/pick-color! (picker) Color/RED))
       (is (ui/wait-for! #(and (= {:red 1.0 :green 0.0 :blue 0.0} (stored)) (= Color/RED (shown (picker)))))
           "the colour, stored and shown"))
     (let [edits (filter :color @sent)]
@@ -126,7 +121,7 @@
                       :keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
                                            :selected-keyframe 1
                                            :keyframes [{:position 0.0 :params white} {:position 1.0 :params white}]}})
-    (ui/on-fx-thread #(pick! (picker) Color/LIME))
+    (ui/on-fx-thread #(ui/pick-color! (picker) Color/LIME))
     (is (ui/wait-for! #(and (= [white {:red 0.0 :green 1.0 :blue 0.0}] (frames)) (= Color/LIME (shown (picker)))))
         "the selected keyframe's colour")
     (is (= white (stored)) "the effect's own colour stays")))
@@ -134,7 +129,7 @@
 (deftest unapplied-pick-shows-the-colour-that-applies-test
   (open-set-color! {:id (random-uuid) :effect-id :set-color :enabled? true :params white})
   (with-redefs [params/handle-update-color-param (fn [state _config _event] state)]
-    (ui/on-fx-thread #(pick! (picker) Color/BLUE))
+    (ui/on-fx-thread #(ui/pick-color! (picker) Color/BLUE))
     (events/flush!)
     (is (ui/wait-for! #(= Color/WHITE (shown (picker)))) "the colour that applies again")
     (is (= white (stored)))))
@@ -160,7 +155,7 @@
         (ui/wait-for! #(some? (picker)))
         (ui/on-fx-thread #(do (events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key [0 0]
                                                  :items [(set-color b) (set-color a)]})
-                              (pick! (picker) Color/RED)))
+                              (ui/pick-color! (picker) Color/RED)))
         (is (ui/wait-for! #(= {:red 1.0 :green 0.0 :blue 0.0} (colour-of a))) "A's colour, A now second")
         (is (= [b a] (mapv :id (items))))
         (is (= white (colour-of b)) "B's, in A's old place, stays")

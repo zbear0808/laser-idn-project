@@ -14,8 +14,7 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.scene.control ContextMenu Control MenuItem TableView]
-           [javafx.stage Window]))
+  (:import [javafx.scene.control Control TableView]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -75,18 +74,6 @@
                                         :caps {:precise? true :metadata? true :beats? true}}}
                         :driving player}))
 
-(defn- menu-item!
-  [text]
-  (ui/wait-for! #(ui/on-fx-thread (fn [] (some (fn [w] (and (instance? ContextMenu w) (.isShowing ^Window w)))
-                                               (Window/getWindows)))))
-  (ui/on-fx-thread
-   (fn []
-     (let [menu (some #(when (and (instance? ContextMenu %) (.isShowing ^Window %)) %) (Window/getWindows))
-           item (some #(when (= text (.getText ^MenuItem %)) %) (.getItems ^ContextMenu menu))]
-       (.hide ^ContextMenu menu)
-       (.fire ^MenuItem item))))
-  (ui/sync-fx!))
-
 (defn- recording
   [pipeline sent]
   (fn [event]
@@ -117,11 +104,11 @@
         (is (nil? (chase-of tc-id))))
       (testing "the row menu's Sync: CDJ sends :from-row"
         (ui/right-click-node! robot (ui/query (str "#shows-cell-title-" cdj-id)))
-        (menu-item! "Sync: Off")
+        (ui/fire-context-menu-item! {:text "Sync: Off"})
         (ui/wait-for! #(some #{{:event/type :shows/set-sync :from-row cdj-id :sync nil}} @sent))
         (ui/wait-for! #(nil? (chase-of cdj-id)))
         (ui/right-click-node! robot (ui/query (str "#shows-cell-title-" cdj-id)))
-        (menu-item! "Sync: CDJ")
+        (ui/fire-context-menu-item! {:text "Sync: CDJ"})
         (ui/wait-for! #(some #{{:event/type :shows/set-sync :from-row cdj-id :sync :djlink}} @sent))
         (ui/wait-for! #(= :djlink (chase-of cdj-id)))
         (ui/wait-for! #(ui/selected? (seg "cdj" cdj-id)))))))

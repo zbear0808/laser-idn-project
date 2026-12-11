@@ -196,19 +196,11 @@
     (is (true? (rig-store/flush! 2000)))
     (is (wait/holds-for 200 #(= 1 (count @results))) "only once")))
 
-(defn- gated-write
-  [entered gate]
-  (let [write! rig-store/write!]
-    (fn [path doc]
-      (deliver entered true)
-      @gate
-      (write! path doc))))
-
 (deftest flush-waits-for-an-in-flight-write-test
   (let [entered (promise)
         gate (promise)
         results (atom [])]
-    (with-redefs [rig-store/write! (gated-write entered gate)]
+    (with-redefs [rig-store/write! (wait/gated rig-store/write! entered gate)]
       (try
         (rig-store/submit! (rig-path) (doc "A") #(swap! results conj %) 0)
         (is (true? (deref entered 2000 false)) "the writer has taken A and is writing it")
@@ -231,7 +223,7 @@
 (deftest flush-on-an-interrupted-thread-returns-false-and-keeps-the-flag-test
   (let [entered (promise)
         gate (promise)]
-    (with-redefs [rig-store/write! (gated-write entered gate)]
+    (with-redefs [rig-store/write! (wait/gated rig-store/write! entered gate)]
       (try
         (rig-store/submit! (rig-path) (doc "A") (fn [_]) 0)
         (is (true? (deref entered 2000 false)))
@@ -251,7 +243,7 @@
                      (let [entered (promise)
                            gate (promise)]
                        (reset! results [])
-                       (with-redefs [rig-store/write! (gated-write entered gate)]
+                       (with-redefs [rig-store/write! (wait/gated rig-store/write! entered gate)]
                          (try
                            (rig-store/submit! (rig-path) (doc "A") (report :a) 0)
                            (is (true? (deref entered 2000 false)) "the writer is writing A")
@@ -275,7 +267,7 @@
       (let [entered (promise)
             gate (promise)]
         (reset! results [])
-        (with-redefs [rig-store/write! (gated-write entered gate)]
+        (with-redefs [rig-store/write! (wait/gated rig-store/write! entered gate)]
           (try
             (rig-store/submit! (rig-path) (doc "B") (report :b) 0 :exit)
             (is (true? (deref entered 2000 false)) "the writer is writing B")

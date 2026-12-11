@@ -30,7 +30,7 @@
             [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.parameter-controls :as param-controls])
   (:import [javafx.event Event]
-           [javafx.scene Node Scene]
+           [javafx.scene Scene]
            [javafx.scene.control CheckBox ComboBox Label Slider Spinner TextField ToggleButton]
            [javafx.scene.input KeyCode KeyEvent MouseEvent]
            [javafx.stage Stage]))
@@ -50,22 +50,18 @@
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(= (:type modulator) (:id (some-> ^ComboBox (first (ui/query-all "#modulator-type-amount")) .getValue)))))
 
-(defn- node
-  ^Node [selector]
-  (first (ui/query-all selector)))
-
 (defn- items [selector]
-  (let [^ComboBox combo (node selector)]
+  (let [^ComboBox combo (ui/first-node selector)]
     (ui/on-fx-thread #(vec (.getItems combo)))))
 
 (defn- shown
   [selector]
-  (let [^ComboBox combo (node selector)]
+  (let [^ComboBox combo (ui/first-node selector)]
     (ui/on-fx-thread #(some-> combo .getButtonCell .getText))))
 
 (defn- choose!
   [selector value]
-  (let [^ComboBox combo (node selector)]
+  (let [^ComboBox combo (ui/first-node selector)]
     (ui/on-fx-thread #(.select (.getSelectionModel combo) value)))
   (ui/sync-fx!))
 
@@ -76,14 +72,14 @@
         enable-keyframes ".keyframe-panel-header .check-box"]
     (open-amount-editor! config)
     (ui/click! (ui/robot) ".modulator-toggle-active")
-    (ui/wait-for! #(and (= (assoc config :active? false) (amount)) (some? (node ".modulator-toggle"))))
+    (ui/wait-for! #(and (= (assoc config :active? false) (amount)) (some? (ui/first-node ".modulator-toggle"))))
     (ui/on-fx-thread
-     #(let [keyframes (node enable-keyframes)
-            modulate (node ".modulator-toggle")]
+     #(let [keyframes (ui/first-node enable-keyframes)
+            modulate (ui/first-node ".modulator-toggle")]
         (.fire ^CheckBox keyframes)
         (.fire ^ToggleButton modulate)
         (events/dispatch! {:event/type :edit/undo})))
-    (is (ui/wait-for! #(and (ui/selected? enable-keyframes) (nil? (node "#modulator-type-amount"))
+    (is (ui/wait-for! #(and (ui/selected? enable-keyframes) (nil? (ui/first-node "#modulator-type-amount"))
                             (= (assoc config :active? false) (amount))))
         "Undo returns the editor to keyframes")
     (events/dispatch! {:event/type :edit/redo})
@@ -96,11 +92,11 @@
                        {:active? false
                         :items [{:id (random-uuid) :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}}]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
-  (ui/wait-for! #(some? (node ".keyframe-panel-header .check-box")))
-  (ui/on-fx-thread #(.fire ^CheckBox (node ".keyframe-panel-header .check-box")))
-  (ui/wait-for! #(some? (node "#keyframe-driver")))
+  (ui/wait-for! #(some? (ui/first-node ".keyframe-panel-header .check-box")))
+  (ui/on-fx-thread #(.fire ^CheckBox (ui/first-node ".keyframe-panel-header .check-box")))
+  (ui/wait-for! #(some? (ui/first-node "#keyframe-driver")))
   (choose! "#keyframe-driver" :radial)
-  (is (ui/wait-for! #(and (some? (node "#keyframe-normalize")) (ui/selected? "#keyframe-normalize")))
+  (is (ui/wait-for! #(and (some? (ui/first-node "#keyframe-normalize")) (ui/selected? "#keyframe-normalize")))
       "a new animation on the Radial driver shows Normalize ticked, as it plays")
   (is (true? (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :normalize?]))))
 
@@ -114,10 +110,10 @@
                               (assoc-in [:chains :effect-chains [0 0]] {:active? false :items [(intensity a) (intensity b)]})
                               (assoc-in [:list-ui [:effect-chain 0 0]] {:selected-ids #{a} :last-selected-id a})))
     (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
-    (ui/wait-for! #(some? (node "#modulate-amount")))
+    (ui/wait-for! #(some? (ui/first-node "#modulate-amount")))
     (ui/on-fx-thread #(do (events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key [0 0]
                                              :items [(intensity b) (intensity a)]})
-                          (.fire ^ToggleButton (node "#modulate-amount"))))
+                          (.fire ^ToggleButton (ui/first-node "#modulate-amount"))))
     (is (ui/wait-for! #(reg/active-modulator? (amount-of a))) "A's Amount is modulated, A now second")
     (is (= [b a] (mapv :id (cell-items))))
     (is (= 1.0 (amount-of b)) "B's, in A's old place, stays")
@@ -155,11 +151,11 @@
 (deftest step-palette-field-test
   (let [robot (ui/robot)]
     (open-amount-editor! {:type :step :active? true :source :hit :min 0.0 :max 1.0 :steps 4 :values []})
-    (ui/wait-for! #(some? (node "#modulator-amount-values")))
+    (ui/wait-for! #(some? (ui/first-node "#modulator-amount-values")))
     (ui/fill! robot "#modulator-amount-values" "0.2, 0.5 1 x")
     (ui/submit! robot "#modulator-amount-values")
     (ui/wait-for! #(= [0.2 0.5 1.0] (:values (amount))))
-    (ui/wait-for! #(= "0.2 0.5 1" (ui/on-fx-thread (fn [] (.getText ^javafx.scene.control.TextField (node "#modulator-amount-values"))))))
+    (ui/wait-for! #(= "0.2 0.5 1" (ui/on-fx-thread (fn [] (.getText ^javafx.scene.control.TextField (ui/first-node "#modulator-amount-values"))))))
     (ui/fill! robot "#modulator-amount-values" "")
     (ui/submit! robot "#modulator-amount-values")
     (ui/wait-for! #(= [] (:values (amount))))))
@@ -171,11 +167,11 @@
   [effect]
   (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:active? false :items [effect]})
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
-  (ui/wait-for! #(some? (node amount-field))))
+  (ui/wait-for! #(some? (ui/first-node amount-field))))
 
 (defn- field-text
   []
-  (let [^TextField field (node amount-field)]
+  (let [^TextField field (ui/first-node amount-field)]
     (ui/on-fx-thread #(.getText field))))
 
 (defn- enter!
@@ -245,7 +241,7 @@
                             (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
                             history/mark-clean))
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
-  (ui/wait-for! #(some? (node kf-actions))))
+  (ui/wait-for! #(some? (ui/first-node kf-actions))))
 
 (defn- cell-effect [] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0]))
 (defn- frames [] (get-in (cell-effect) [:keyframe-modulator :keyframes]))
@@ -254,19 +250,19 @@
 
 (defn- selection-text
   []
-  (let [^Label label (node (in-actions ".label-secondary"))]
+  (let [^Label label (ui/first-node (in-actions ".label-secondary"))]
     (ui/on-fx-thread #(.getText label))))
 
 (defn- spinner-value [selector]
-  (let [^Spinner spinner (node selector)]
+  (let [^Spinner spinner (ui/first-node selector)]
     (ui/on-fx-thread #(.getValue spinner))))
 
 (defn- text-of [selector]
-  (let [^TextField field (node selector)]
+  (let [^TextField field (ui/first-node selector)]
     (ui/on-fx-thread #(.getText field))))
 
 (defn- slider-value [selector]
-  (let [^Slider slider (node selector)]
+  (let [^Slider slider (ui/first-node selector)]
     (ui/on-fx-thread #(.getValue slider))))
 
 (defn- with-keyframe-edits
@@ -315,7 +311,7 @@
               (is (ui/wait-for! #(and (= "Selected: Keyframe 2 @ 50%" (selection-text)) (= before (spinner-value spinner)))))
               (events/flush!)
               (is (zero? (undo-depth)) "selecting adds no history"))
-            (let [^Spinner s (node spinner)]
+            (let [^Spinner s (ui/first-node spinner)]
               (ui/on-fx-thread #(.increment s)))
             (is (ui/wait-for! #(and (= [first-value after last-value] (values)) (= after (spinner-value spinner))
                                     (= field (text-of (str "#param-" (name param) "-field")))))
@@ -373,10 +369,10 @@
                                                          :keyframes [{:position 0.0 :params (:params pattern)}
                                                                      {:position 0.5 :params (assoc (:params pattern) :style :alternate)}
                                                                      {:position 1.0 :params (assoc (:params pattern) :style :chase)}]}))
-            (is (ui/wait-for! #(and (some? (node "#zone-pattern-visual"))
-                                    (= "Selected: Keyframe 2 @ 50%" (selection-text)) (some? (node interp)))))
-            (is (nil? (node (in-actions "#keyframe-value"))))
-            (is (nil? (node (in-actions ".spinner"))))))))))
+            (is (ui/wait-for! #(and (some? (ui/first-node "#zone-pattern-visual"))
+                                    (= "Selected: Keyframe 2 @ 50%" (selection-text)) (some? (ui/first-node interp)))))
+            (is (nil? (ui/first-node (in-actions "#keyframe-value"))))
+            (is (nil? (ui/first-node (in-actions ".spinner"))))))))))
 
 (defn- context-opts
   []
@@ -400,7 +396,7 @@
                   (doto (Stage.)
                     (.setScene (Scene. (fx/instance component) 500 400))
                     (.show))))]
-    (ui/wait-for! #(some? (node "#modulator-type-amount")))
+    (ui/wait-for! #(some? (ui/first-node "#modulator-type-amount")))
     stage))
 
 (deftest calibration-editor-hides-pulse-types-test
@@ -412,14 +408,14 @@
           (is (seq types))
           (is (not-any? pulse-types types) "no Envelope, Step or Energy")
           (is (contains? types :sine))
-          (is (nil? (node "#modulator-amount-restart-on")) "and no Restart on: calibration never sees a press")
-          (is (some? (node "#modulator-amount-period"))))
+          (is (nil? (ui/first-node "#modulator-amount-restart-on")) "and no Restart on: calibration never sees a press")
+          (is (some? (ui/first-node "#modulator-amount-period"))))
         (finally (ui/on-fx-thread #(.close stage)))))
     (testing "the same control in an effect chain's editor offers them"
       (let [stage (mount! :effect-chains)]
         (try
           (is (every? (set (map :id (items "#modulator-type-amount"))) pulse-types))
-          (is (some? (node "#modulator-amount-restart-on")))
+          (is (some? (ui/first-node "#modulator-amount-restart-on")))
           (finally (ui/on-fx-thread #(.close stage))))))))
 
 (deftest keyframe-restart-on-combo-test
@@ -452,7 +448,7 @@
 
 (deftest modulator-controls-follow-the-published-types-test
   (let [triangle (reg/get-modulator :triangle)
-        period-max #(let [^Slider s (node "#modulator-amount-period")] (ui/on-fx-thread (fn [] (.getMax s))))]
+        period-max #(let [^Slider s (ui/first-node "#modulator-amount-period")] (ui/on-fx-thread (fn [] (.getMax s))))]
     (open-amount-editor! {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8})
     (is (= "△ Triangle" (shown "#modulator-type-amount")))
     (is (== 16.0 (period-max)))
@@ -479,12 +475,6 @@
                   (.setScene (Scene. (fx/instance @component) 500 300))
                   (.show))]
       [stage (fn [desc] (ui/on-fx-thread (fn [] (swap! component fx/advance-component desc opts))))])))
-
-(defn- record-dispatches!
-  [sent f]
-  (let [dispatch events/dispatch!]
-    (with-redefs [events/dispatch! (fn [e] (swap! sent conj e) (dispatch e))]
-      (f))))
 
 (defn- sliders-in [^Stage stage]
   (ui/on-fx-thread #(vec (.lookupAll (.getRoot (.getScene stage)) ".slider"))))
@@ -550,7 +540,7 @@
               (is (< 2.2 (amount-of [0 0]))))
             (testing "the model's value coming back mid-press is no edit; the press's own last value stays"
               (let [sent (atom [])]
-                (record-dispatches!
+                (fixtures/record-dispatches!
                  sent
                  #(do
                     (drag-track! a [0.5])
@@ -565,7 +555,7 @@
                 (is (< 0.8 (amount-of [0 0]) 1.5) "0.4 of 0 to 3, not the 2.9 that came back")))
             (testing "rendered for another control mid-press: the press ends, the rest of its drag sends nothing"
               (let [sent (atom [])]
-                (record-dispatches!
+                (fixtures/record-dispatches!
                  sent
                  #(do
                     (drag-track! a [0.1])
@@ -624,7 +614,7 @@
                             sent (atom [])]
                         (try
                           (let [s (ui/on-fx-thread #(.lookup (.getRoot (.getScene ^Stage stage)) selector))]
-                            (record-dispatches!
+                            (fixtures/record-dispatches!
                              sent
                              #(do
                                 (drag-track! s [0.1])
@@ -656,9 +646,9 @@
         lo "#modulator-amount-min"
         hi "#modulator-amount-max"]
     (open-amount-editor! config)
-    (ui/wait-for! #(and (some? (node lo)) (some? (node hi))))
-    (let [min-slider (node lo)
-          max-slider (node hi)]
+    (ui/wait-for! #(and (some? (ui/first-node lo)) (some? (ui/first-node hi))))
+    (let [min-slider (ui/first-node lo)
+          max-slider (ui/first-node hi)]
       (ui/on-fx-thread #(doseq [[slider at] [[min-slider 0.2] [max-slider 0.5]]]
                           (ui/click-slider-track! slider at))))
     (is (ui/wait-for! #(let [{lo-value :min hi-value :max} (amount)]
@@ -675,7 +665,7 @@
         config {:type :triangle :active? true :period 7.0 :min 0.2 :max 0.8}
         field "#modulator-amount-min-field"]
     (open-amount-editor! config)
-    (ui/wait-for! #(some? (node field)))
+    (ui/wait-for! #(some? (ui/first-node field)))
     (is (= "0.20" (text-of field)))
     (ui/fill! robot field "0.35")
     (ui/submit! robot field)
@@ -699,10 +689,10 @@
         slider "#modulator-amount-steps"
         field "#modulator-amount-steps-field"]
     (open-amount-editor! config)
-    (ui/wait-for! #(and (some? (node slider)) (some? (node field))))
+    (ui/wait-for! #(and (some? (ui/first-node slider)) (some? (ui/first-node field))))
     (is (= "4" (text-of field)))
     (testing "a click on the slider's track, 0.37 of the way along 2 to 16 (7.18)"
-      (let [s (node slider)]
+      (let [s (ui/first-node slider)]
         (ui/on-fx-thread #(ui/click-slider-track! s 0.37)))
       (is (ui/wait-for! #(let [steps (:steps (amount))]
                            (and (integer? steps) (not= 4 steps)
@@ -726,10 +716,10 @@
                          {:active? false :items [{:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps 25 :fps 30}}]})
     (testing "the effect chain editor's Scan rate slider"
       (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
-      (ui/wait-for! #(some? (node "#param-kpps-slider")))
-      (let [s (node "#param-kpps-slider")
+      (ui/wait-for! #(some? (ui/first-node "#param-kpps-slider")))
+      (let [s (ui/first-node "#param-kpps-slider")
             sent (atom [])]
-        (record-dispatches! sent #(drag-track! s [0.37 0.52]))
+        (fixtures/record-dispatches! sent #(drag-track! s [0.37 0.52]))
         (is (some (complement whole?) (sent-values sent :kpps)) "mid-drag the slider sends a fraction")
         (is (ui/wait-for! #(let [v (param-of :kpps)] (and (whole? v) (== v (Math/round (double (last (sent-values sent :kpps))))))))
             "stored as the whole number nearest it")
@@ -753,11 +743,11 @@
             sent (atom [])]
         (try
           (let [s (ui/on-fx-thread #(.lookup (.getRoot (.getScene ^Stage stage)) "#param-fps-slider"))]
-            (record-dispatches! sent #(drag-track! s [0.2 0.61]))
+            (fixtures/record-dispatches! sent #(drag-track! s [0.2 0.61]))
             (is (some (complement whole?) (sent-values sent :fps)) "mid-drag the slider sends a fraction")
             (is (ui/wait-for! #(let [v (param-of :fps)] (and (whole? v) (== v (Math/round (double (last (sent-values sent :fps))))))))
                 "stored as the whole number nearest it")
-            (record-dispatches! sent #(fire-track! s MouseEvent/MOUSE_RELEASED 0.61))
+            (fixtures/record-dispatches! sent #(fire-track! s MouseEvent/MOUSE_RELEASED 0.61))
             (is (ui/wait-for! #(let [v (double (last (sent-values sent :fps)))]
                                  (and (nil? (open-press)) (== v (Math/rint v)) (== v (param-of :fps)))))
                 "released: one press ended, and the whole number the slider stopped on is stored")

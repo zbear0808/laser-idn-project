@@ -4,7 +4,6 @@
    (its footer, a preset's parameters) and its footer's controls have
    tooltips, and the zone group editor looks like the other setup dialogs."
   (:require [clojure.java.io :as io]
-            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.menu :as menu]
@@ -16,7 +15,7 @@
            [javafx.scene Node Parent]
            [javafx.scene.control ComboBox Control Labeled]
            [javafx.scene.layout Region]
-           [javafx.stage Stage Window WindowEvent]))
+           [javafx.stage Stage WindowEvent]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -50,15 +49,12 @@
 
 (def ^:private saved-project "test-output/main-window-test.zip")
 
-(defn- main-stage ^Stage []
-  (some-> (first (ui/query-all "#main-layout")) .getScene .getWindow))
-
 (defn- close-main-window!
   []
   (.interact (ui/robot)
              (reify Runnable
                (run [_]
-                 (let [stage (main-stage)]
+                 (let [stage (ui/main-window)]
                    (Event/fireEvent stage (WindowEvent. stage WindowEvent/WINDOW_CLOSE_REQUEST))))))
   (ui/sync-fx!))
 
@@ -93,7 +89,7 @@
       (ui/assert-visible! "#unsaved-save")
       (ui/assert-visible! "#unsaved-discard")
       (is (zero? @exits))
-      (is (.isShowing (main-stage)) "the window itself was not closed"))))
+      (is (.isShowing (ui/main-window)) "the window itself was not closed"))))
 
 (deftest cancel-keeps-the-window-and-the-project-test
   (with-exit-counter
@@ -105,7 +101,7 @@
       (ui/wait-for! #(not (confirm-open?)))
       (ui/assert-no-node! "#unsaved-confirm-dialog")
       (is (zero? @exits))
-      (is (.isShowing (main-stage)))
+      (is (.isShowing (ui/main-window)))
       (is (true? (get-in (state/get-raw-state) [:project :dirty?]))))))
 
 (deftest discard-exits-test
@@ -158,15 +154,6 @@
       (finally
         (when (.exists file) (.delete file))))))
 
-(defn- stage-titled
-  ^Stage [prefix]
-  (ui/on-fx-thread
-   #(some (fn [^Window w]
-            (when (and (instance? Stage w) (.isShowing w)
-                       (some-> ^Stage w .getTitle (str/starts-with? prefix)))
-              w))
-          (vec (Window/getWindows)))))
-
 (defn- scene-root ^Parent [^Stage stage]
   (ui/on-fx-thread #(.getRoot (.getScene stage))))
 
@@ -182,8 +169,8 @@
 
 (deftest ^:os-specific cue-chain-editor-footer-fits-test
   (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-  (ui/wait-for! #(some? (stage-titled "Cue Chain Editor")))
-  (let [editor (stage-titled "Cue Chain Editor")
+  (ui/wait-for! #(some? (ui/stage-titled "Cue Chain Editor")))
+  (let [editor (ui/stage-titled "Cue Chain Editor")
         size #(ui/on-fx-thread (fn [] [(.getWidth editor) (.getHeight editor)]))]
     (testing "it opens larger than the smallest size it can be made"
       (is (= [960.0 640.0] (ui/on-fx-thread #(vector (.getMinWidth editor) (.getMinHeight editor)))))
@@ -204,8 +191,8 @@
 
 (deftest cue-chain-editor-footer-says-what-it-does-test
   (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-  (ui/wait-for! #(some? (stage-titled "Cue Chain Editor")))
-  (let [footer (ui/on-fx-thread #(.lookup (scene-root (stage-titled "Cue Chain Editor")) ".dialog-footer"))
+  (ui/wait-for! #(some? (ui/stage-titled "Cue Chain Editor")))
+  (let [footer (ui/on-fx-thread #(.lookup (scene-root (ui/stage-titled "Cue Chain Editor")) ".dialog-footer"))
         controls (filterv #(instance? Control %) (all-nodes footer))
         tip (fn [^Control c] (ui/on-fx-thread #(some-> c .getTooltip .getText)))
         by-text (into {} (keep (fn [c] (when (instance? Labeled c) [(text-of c) (tip c)]))) controls)
@@ -236,8 +223,8 @@
 (deftest ^:os-specific cue-chain-editor-keeps-preset-params-in-view-test
   (let [robot (ui/robot)]
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-    (ui/wait-for! #(some? (stage-titled "Cue Chain Editor")))
-    (let [editor (stage-titled "Cue Chain Editor")
+    (ui/wait-for! #(some? (ui/stage-titled "Cue Chain Editor")))
+    (let [editor (ui/stage-titled "Cue Chain Editor")
           root (scene-root editor)]
       (ui/set-size! editor 960 640)
       (testing "with an effect of the circle selected, its parameters below take their room"
@@ -272,20 +259,20 @@
   (let [robot (ui/robot)]
     (ui/click! robot "#zones-tab")
     (ui/click! robot "#zone-groups-add-button")
-    (ui/wait-for! #(some? (stage-titled "New Zone Group")))
-    (let [editor (stage-titled "New Zone Group")
+    (ui/wait-for! #(some? (ui/stage-titled "New Zone Group")))
+    (let [editor (ui/stage-titled "New Zone Group")
           zone-group-look (dialog-look editor "#zone-group-name-field")]
       (testing "its text and fields take the theme's classes, not colours of their own"
         (is (empty? (inline-colours (scene-root editor))))
         (doseq [field ["#zone-group-name-field" "#zone-group-description-field"]]
           (is (ui/has-style-class? field "text-field") field)))
       (events/dispatch! {:event/type :ui/close-dialog :dialog-id :zone-group-editor})
-      (ui/wait-for! #(nil? (stage-titled "New Zone Group")))
+      (ui/wait-for! #(nil? (ui/stage-titled "New Zone Group")))
       (testing "so it looks like the Add Projector dialog"
         (ui/click! robot "#projectors-tab")
         (ui/click! robot "#projectors-add-manual-button")
-        (ui/wait-for! #(some? (stage-titled "Add Projector")))
-        (is (= (dialog-look (stage-titled "Add Projector") "#add-projector-name-field")
+        (ui/wait-for! #(some? (ui/stage-titled "Add Projector")))
+        (is (= (dialog-look (ui/stage-titled "Add Projector") "#add-projector-name-field")
                zone-group-look))))))
 
 (deftest confirm-dialog-uses-theme-classes-test
@@ -300,8 +287,8 @@
                         :confirm-label "Delete group"
                         :danger? true
                         :confirm-event {:event/type :ui/close-dialog :dialog-id :confirm}})
-  (ui/wait-for! #(some? (stage-titled "Delete \"Balcony\"?")))
-  (let [dialog (stage-titled "Delete \"Balcony\"?")
+  (ui/wait-for! #(some? (ui/stage-titled "Delete \"Balcony\"?")))
+  (let [dialog (ui/stage-titled "Delete \"Balcony\"?")
         root (scene-root dialog)]
     (testing "its text takes the theme's classes, not colours of its own"
       (is (empty? (inline-colours root))))
@@ -314,7 +301,7 @@
     (testing "it has the setup dialogs' background"
       (let [background (ui/fill-hex root)]
         (events/dispatch! {:event/type :ui/close-dialog :dialog-id :confirm})
-        (ui/wait-for! #(nil? (stage-titled "Delete \"Balcony\"?")))
+        (ui/wait-for! #(nil? (ui/stage-titled "Delete \"Balcony\"?")))
         (events/dispatch! {:event/type :ui/open-dialog :dialog-id :add-projector-manual})
-        (ui/wait-for! #(some? (stage-titled "Add Projector")))
-        (is (= (ui/fill-hex (scene-root (stage-titled "Add Projector"))) background))))))
+        (ui/wait-for! #(some? (ui/stage-titled "Add Projector")))
+        (is (= (ui/fill-hex (scene-root (ui/stage-titled "Add Projector"))) background))))))

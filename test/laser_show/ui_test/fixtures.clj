@@ -18,12 +18,16 @@
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input-mapper :as input-mapper]
+            [laser-show.output.driver :as driver]
             [laser-show.services.show-clock :as show-clock]
+            [laser-show.state.core :as state]
             [laser-show.state.history :as history]
             [laser-show.test-support.isolation :as isolation]
             [laser-show.test-support.starter :as starter]
-            [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.scene.input Clipboard ClipboardContent DataFormat]
+            [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.components.drag-drop-cell :as dd])
+  (:import [javafx.scene Scene]
+           [javafx.scene.input Clipboard ClipboardContent DataFormat]
            [org.testfx.util WaitForAsyncUtils]))
 
 (defn- take-uncaught!
@@ -223,6 +227,75 @@
           (finally
             (app/stop!)
             (report-unmount-errors! report @tested)))))))
+
+(defn set-cue-items!
+  "Dispatch the edit that gives cue [0 0]'s chain these items."
+  [items]
+  (events/dispatch! {:event/type :chain/set-items :domain :cue-chains :entity-key [0 0] :items items}))
+
+(defn drivers-loaded!
+  "Dispatch the add-on load's end with every registered driver and no
+   add-on, and wait until the state lists those drivers."
+  []
+  (events/dispatch! {:event/type :addons/loaded :addons [] :drivers (driver/descriptors)})
+  (ui/wait-for! #(= (set (keys (driver/descriptors)))
+                    (set (keys (get-in (state/get-raw-state) [:backend :output :drivers]))))))
+
+(defn circle-cue
+  "A cue for every zone that draws one circle of n points; item-keys go on
+   its item."
+  [n & {:as item-keys}]
+  {:destination-zone {:zone-group-id :all}
+   :items [(merge {:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
+                   :params {:num-points (dec n)}}
+                  item-keys)]})
+
+(defn play!
+  "Put cue in the grid cell [col row], trigger it, and wait until it plays."
+  [[col row :as cell] cue]
+  (events/write-state! assoc-in [:chains :cue-chains cell] cue)
+  (events/dispatch! {:event/type :grid/trigger-cell :col col :row row})
+  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues cell]))))
+
+(defn record-dispatches!
+  "(f) with each event it dispatches through events/dispatch! also conj'd
+   onto the atom sent."
+  [sent f]
+  (let [dispatch events/dispatch!]
+    (with-redefs [events/dispatch! (fn [e] (swap! sent conj e) (dispatch e))]
+      (f))))
+
+(defn note
+  "A MIDI note event on channel 1, as the input router gets one now: type
+   is :note-on (velocity 1.0) or :note-off."
+  [type n]
+  {:type type :source :midi :channel 0 :note n :velocity (if (= :note-on type) 1.0 0.0)
+   :timestamp (System/currentTimeMillis)})
+
+(defn open-perform!
+  "Switch to the Perform tab through its event, and wait for its pads."
+  []
+  (events/dispatch! {:event/type :ui/set-active-tab :tab-id :perform})
+  (ui/wait-for! #(ui/visible? "#vibe-pad-row")))
+
+(defn open-vibes!
+  "Click the Vibes tab, and wait for its editor."
+  [robot]
+  (ui/click! robot "#vibes-tab")
+  (ui/wait-for! #(= :vibes (get-in (state/get-raw-state) [:ui :active-tab])))
+  (ui/assert-visible! "#vibe-editor"))
+
+(defn open-cue-editor!
+  "Open the cue chain editor on cell [col row], and wait for its Target chip."
+  [col row]
+  (events/dispatch! {:event/type :cue-chain/open-editor :col col :row row})
+  (ui/wait-for! #(some? (ui/query "#target-chip-cue"))))
+
+(defn drag-kept?
+  "Whether scene still keeps a drag that began on it (drag-drop-cell's
+   ::dd/active-drag)."
+  [^Scene scene]
+  (ui/on-fx-thread #(.containsKey (.getProperties scene) ::dd/active-drag)))
 
 (defn with-input-mapper
   "Each fixture (after with-app), or a wrapper: runs tests with the input

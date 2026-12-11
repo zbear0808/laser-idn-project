@@ -14,6 +14,7 @@
             [cljfx.lifecycle :as lifecycle]
             [clojure.core.cache :as cache]
             [clojure.repl :as repl]
+            [laser-show.animation.safety :as safety]
             [laser-show.events.core :as events])
   (:import [java.lang.reflect Field Modifier]
            [java.util IdentityHashMap]
@@ -211,6 +212,18 @@
   "node and every node under it (a control's skin's too)."
   [^Node node]
   (cons node (when (instance? Parent node) (mapcat nodes (.getChildrenUnmodifiable ^Parent node)))))
+
+(defn selected
+  "state with the list component-id's selection set to ids."
+  [state component-id ids]
+  (assoc-in state [:list-ui component-id :selected-ids] ids))
+
+(defn projector
+  "Projector n, on, in :all, with the default safety zone, as the rig holds
+   one."
+  [n]
+  {:name (str "Projector " n) :host (str "127.0.0." n) :port 7255 :service-id n :enabled? true
+   :zone-groups [:all] :safety safety/default-safety :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
 
 (defn context-menu-items
   "desc's control, mounted on state, its context menu's items as [id text

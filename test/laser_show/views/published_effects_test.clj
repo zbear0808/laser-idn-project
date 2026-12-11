@@ -13,7 +13,6 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
             [laser-show.animation.registries :as registries]
-            [laser-show.animation.safety :as safety]
             [laser-show.events.handlers :as handlers]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
@@ -79,13 +78,6 @@
 (defn- scale [id]
   {:id id :type :effect :effect-id :scale :enabled? true :params (effects/get-default-params :scale)})
 
-(defn- selected [state component-id ids]
-  (assoc-in state [:list-ui component-id :selected-ids] ids))
-
-(defn- projector [n]
-  {:name (str "Projector " n) :host (str "127.0.0." n) :port 7255 :service-id n :enabled? true
-   :zone-groups [:all] :safety safety/default-safety :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
-
 (defn- headers
   [results names]
   (mapv #(into #{} (filter (:texts %)) names) results))
@@ -97,7 +89,7 @@
                  (-> (domains/build-initial-state)
                      (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :col 0 :row 0 :active-bank-tab :shape :editing-name? false})
                      (assoc-in [:chains :effect-chains [0 0]] {:items [(scale u)]})
-                     (selected [:effect-chain 0 0] #{u}))
+                     (harness/selected [:effect-chain 0 0] #{u}))
                  {:fx/type @#'effect-editor/effect-chain-editor-content}
                  :scale "Size" numeric-with-width)]
       (is (= [#{"Scale"} #{"Size"}] (map :rows steps)))
@@ -113,8 +105,8 @@
                      (assoc-in [:chains :cue-chains [0 0]]
                                {:items [{:id p :type :preset :preset-id :circle :enabled? true :params {}
                                          :effects [(scale e)]}]})
-                     (selected [:cue-chain 0 0] #{p})
-                     (selected [:item-effects 0 0] #{e}))
+                     (harness/selected [:cue-chain 0 0] #{p})
+                     (harness/selected [:item-effects 0 0] #{e}))
                  {:fx/type @#'cue-editor/cue-chain-editor-content}
                  :scale "Size" numeric-with-width)]
       (is (= [#{"Circle [All]" "Scale"} #{"Circle [All]" "Size"}] (map :rows steps)) "the cue's row, then its effect's")
@@ -152,12 +144,12 @@
     (let [c (random-uuid)
           steps (before-and-after
                  (-> (domains/build-initial-state)
-                     (assoc :projectors {:p1 (projector 1)})
+                     (assoc :projectors {:p1 (harness/projector 1)})
                      (assoc-in [:projector-ui :active-projector] :p1)
                      (assoc-in [:chains :projector-effects :p1 :items]
                                [{:id c :type :effect :effect-id :axis-transform :enabled? true
                                  :params {:mirror-x? false :mirror-y? false :swap-axes? false}}])
-                     (selected [:projector-effects :p1] #{c}))
+                     (harness/selected [:projector-effects :p1] #{c}))
                  {:fx/type @#'projectors-tab/projector-config-panel}
                  :axis-transform "Mirror")
           offered (fn [step name] (boolean (some #{name} (get-in step [:by-id "projector-add-effect-menu"]))))]

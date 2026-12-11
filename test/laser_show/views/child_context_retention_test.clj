@@ -21,7 +21,6 @@
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.zone]
             [laser-show.animation.registries :as registries]
-            [laser-show.animation.safety :as safety]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
             [laser-show.timeline.model :as model]
@@ -108,9 +107,6 @@
       (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :col 0 :row 0 :active-bank-tab :shape :editing-name? false})
       (assoc-in [:chains :effect-chains [0 0]] {:items items})))
 
-(defn- selected [state component-id ids]
-  (assoc-in state [:list-ui component-id :selected-ids] ids))
-
 (deftest effect-editor-does-not-link-old-caches-test
   (let [u (random-uuid)
         state (effects-editor-state [(intensity u)])]
@@ -121,7 +117,7 @@
     (testing "its effect selected and not, by turns, so the list renders its rows each time"
       (is (= {:reachable 1 :shows "1 selected"}
              (mounted state lru-512 effects-editor
-                      (for [i (range 201)] #(selected % [:effect-chain 0 0] (if (even? i) #{u} #{})))
+                      (for [i (range 201)] #(harness/selected % [:effect-chain 0 0] (if (even? i) #{u} #{})))
                       (fn [{:keys [ctx root]}]
                         {:reachable (harness/reachable-cache-atoms ctx)
                          :shows (some-> ^Label (.lookup ^Node root ".chain-selection-count") .getText)})))))))
@@ -135,7 +131,7 @@
                           :items [{:id p :type :preset :preset-id :circle :enabled? true
                                    :effects [(intensity e)]}]}]})
       (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{p} :last-selected-id p :renaming-id p})
-      (selected [:item-effects 0 0] #{e})))
+      (harness/selected [:item-effects 0 0] #{e})))
 
 (defn- keyframed-hue
   [id]
@@ -144,19 +140,15 @@
                         :keyframes [{:position 0.0 :params {:hue 0.0}}
                                     {:position 1.0 :params {:hue 180.0}}]}})
 
-(defn- projector [n]
-  {:name (str "Projector " n) :host (str "127.0.0." n) :port 7255 :service-id n :enabled? true
-   :zone-groups [:all] :safety safety/default-safety :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
-
 (defn- projectors-state
   [c]
   (-> (initial-state)
-      (assoc :projectors {:p1 (projector 1) :p2 (projector 2)})
+      (assoc :projectors {:p1 (harness/projector 1) :p2 (harness/projector 2)})
       (assoc-in [:projector-ui :active-projector] :p1)
       (assoc-in [:chains :projector-effects :p1 :items]
                 [{:id c :type :effect :effect-id :axis-transform :enabled? true
                   :params {:mirror-x? false :mirror-y? false :swap-axes? false}}])
-      (selected [:projector-effects :p1] #{c})))
+      (harness/selected [:projector-effects :p1] #{c})))
 
 (def ^:private show-id #uuid "6f1c0000-0000-4000-8000-000000000001")
 
@@ -220,7 +212,7 @@
   (testing "the Effects editor, its effect custom (Set Hue's slider) and keyframed, selected"
     (let [k (random-uuid)
           {:keys [found wrappers editors internal renderers sliders panels actions address]}
-          (mounted (selected (effects-editor-state [(keyframed-hue k)]) [:effect-chain 0 0] #{k})
+          (mounted (harness/selected (effects-editor-state [(keyframed-hue k)]) [:effect-chain 0 0] #{k})
                    unbounded effects-editor [unrelated]
                    (fn [{:keys [ctx root]}]
                      {:found (with-context ctx)
@@ -247,7 +239,7 @@
   (testing "the Effects editor, a zone pattern selected (its visual editor)"
     (let [zp (random-uuid)
           {:keys [found visuals]}
-          (mounted (selected (effects-editor-state [(assoc (zone-patterns/preset-instance :alternate :cell) :id zp)])
+          (mounted (harness/selected (effects-editor-state [(assoc (zone-patterns/preset-instance :alternate :cell) :id zp)])
                              [:effect-chain 0 0] #{zp})
                    unbounded effects-editor [unrelated]
                    (fn [{:keys [ctx]}]
@@ -345,7 +337,7 @@
               {:selection "1 selected" :paste-disabled? false}
               {:selection "1 selected" :paste-disabled? true}]
              (each-render state lru-512 desc
-                          [#(selected % [:effect-chain 0 0] #{u})
+                          [#(harness/selected % [:effect-chain 0 0] #{u})
                            #(assoc-in % [:ui :clipboard] {:type :cue-chain-items :copied-at 1
                                                           :items [{:id (random-uuid) :type :preset :preset-id :circle}]})]
                           (fn [{:keys [root]}]

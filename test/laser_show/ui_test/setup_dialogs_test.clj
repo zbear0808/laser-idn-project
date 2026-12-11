@@ -19,9 +19,6 @@
 (defn- app-state []
   (state/get-raw-state))
 
-(defn- window-showing? [title]
-  (boolean (some #{title} (ui/window-titles))))
-
 (defn- with-projector!
   []
   (events/write-state! #(-> %
@@ -35,7 +32,7 @@
         added #(some (fn [p] (when (= "10.0.0.5" (:host p)) p)) (vals (:projectors (app-state))))]
     (ui/click! robot "#projectors-tab")
     (ui/click! robot "#projectors-add-manual-button")
-    (ui/wait-for! #(window-showing? "Add Projector"))
+    (ui/wait-for! #(ui/window-showing? "Add Projector"))
     (ui/assert-visible! "#add-projector-confirm-button")
     (ui/assert-disabled! "#add-projector-confirm-button")
     (ui/fill! robot "#add-projector-host-field" "10.0.0.5")
@@ -60,7 +57,7 @@
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! no-selection-shown?)
     (ui/click! robot "#projectors-add-manual-button")
-    (ui/wait-for! #(window-showing? "Add Projector"))
+    (ui/wait-for! #(ui/window-showing? "Add Projector"))
     (ui/fill! robot "#add-projector-host-field" "10.0.0.5")
     (ui/fill! robot "#add-projector-name-field" "Stage left")
     (ui/wait-for! #(= "Stage left" (get-in (app-state) [:ui :dialogs :add-projector-manual :name])))
@@ -84,16 +81,16 @@
         with-host #(filterv (fn [p] (= "10.0.0.8" (:host p))) (vals (:projectors (app-state))))]
     (ui/click! robot "#projectors-tab")
     (ui/click! robot "#projectors-add-manual-button")
-    (ui/wait-for! #(window-showing? "Add Projector"))
+    (ui/wait-for! #(ui/window-showing? "Add Projector"))
     (ui/fill! robot "#add-projector-host-field" "10.0.0.8")
     (ui/assert-enabled! "#add-projector-confirm-button")
     (ui/click! robot "#add-projector-confirm-button")
     (ui/wait-for! #(= 1 (count (with-host))))
-    (ui/wait-for! #(not (window-showing? "Add Projector")))
+    (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
     (is (= 1 (count (with-host))) "one click, one projector: no second click to make")
     (testing "Add Manual... starts blank again"
       (ui/click! robot "#projectors-add-manual-button")
-      (ui/wait-for! #(window-showing? "Add Projector"))
+      (ui/wait-for! #(ui/window-showing? "Add Projector"))
       (ui/assert-text! "#add-projector-host-field" "")
       (ui/assert-disabled! "#add-projector-confirm-button"))))
 
@@ -102,7 +99,7 @@
         hosts #(map :host (vals (:projectors (app-state))))]
     (ui/click! robot "#projectors-tab")
     (ui/click! robot "#projectors-add-manual-button")
-    (ui/wait-for! #(window-showing? "Add Projector"))
+    (ui/wait-for! #(ui/window-showing? "Add Projector"))
     (ui/fill! robot "#add-projector-host-field" "10.0.0.5")
     (ui/assert-enabled! "#add-projector-confirm-button")
     (let [before (count (hosts))
@@ -113,7 +110,7 @@
                           (.setText ^TextField (.lookup root "#add-projector-host-field") "10.0.0.6")
                           (.fire add)
                           (.fire add)))
-      (ui/wait-for! #(not (window-showing? "Add Projector")))
+      (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
       (ui/wait-for! #(some #{"10.0.0.6"} (hosts)))
       (is (events/flush!))
       (is (= 1 (count (filter #{"10.0.0.6"} (hosts)))) "one projector, with the host typed last")
@@ -125,7 +122,7 @@
         form #(get-in (app-state) [:ui :dialogs :add-projector-manual])
         open-blank! (fn []
                       (ui/click! robot "#projectors-add-manual-button")
-                      (ui/wait-for! #(window-showing? "Add Projector"))
+                      (ui/wait-for! #(ui/window-showing? "Add Projector"))
                       (ui/assert-text! "#add-projector-name-field" "")
                       (ui/assert-text! "#add-projector-host-field" "")
                       (ui/assert-text! "#add-projector-port-field" "7255")
@@ -139,7 +136,7 @@
       (ui/wait-for! #(= {:name "Stage left" :host "10.0.0.9" :port "7300"}
                         (select-keys (form) [:name :host :port])))
       (ui/click! robot "#add-projector-cancel-button")
-      (ui/wait-for! #(not (window-showing? "Add Projector")))
+      (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
       (open-blank!))
     (testing "the window's close button also discards the driver and its fields"
       (ui/select! robot "#add-projector-driver-combo" ":lsps")
@@ -148,7 +145,7 @@
       (let [button (ui/query "#add-projector-cancel-button")]
         (ui/on-fx-thread #(let [window (.getWindow (.getScene button))]
                             (.fireEvent window (WindowEvent. window WindowEvent/WINDOW_CLOSE_REQUEST)))))
-      (ui/wait-for! #(not (window-showing? "Add Projector")))
+      (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
       (open-blank!)
       (ui/wait-for! #(nil? (:driver-config (form)))))))
 
@@ -159,7 +156,7 @@
                             (:zone-groups (app-state))))]
     (ui/click! robot "#zones-tab")
     (ui/click! robot "#zone-groups-add-button")
-    (ui/wait-for! #(window-showing? "New Zone Group"))
+    (ui/wait-for! #(ui/window-showing? "New Zone Group"))
     (ui/assert-visible! "#zone-group-save-button")
     (ui/assert-disabled! "#zone-group-save-button")
     (ui/fill! robot "#zone-group-name-field" "Balcony")
@@ -172,10 +169,10 @@
     (ui/wait-for! #(some? (group-named "Balcony")))
     (is (= {:name "Balcony" :description "Upstairs" :color "#1ABC9C"}
            (select-keys (group-named "Balcony") [:name :description :color])))
-    (ui/wait-for! #(not (window-showing? "New Zone Group")))
+    (ui/wait-for! #(not (ui/window-showing? "New Zone Group")))
     (testing "editing it renames it"
       (events/dispatch! {:event/type :zone-groups/edit :group-id (:id (group-named "Balcony"))})
-      (ui/wait-for! #(window-showing? "Edit Zone Group"))
+      (ui/wait-for! #(ui/window-showing? "Edit Zone Group"))
       (ui/fill! robot "#zone-group-name-field" "Gallery")
       (ui/wait-for! #(= "Gallery" (get-in (app-state) [:ui :dialogs :zone-group-editor :name])))
       (ui/click! robot "#zone-group-save-button")
@@ -253,14 +250,14 @@
     (events/dispatch! {:event/type :zone-groups/select :group-id :group-balcony})
     (ui/wait-for! #(= "Used by 1 cue" (ui/node-text "#zone-group-cue-usage")))
     (ui/click! robot "#zone-group-delete-button")
-    (ui/wait-for! #(window-showing? "Delete \"Balcony\"?"))
+    (ui/wait-for! #(ui/window-showing? "Delete \"Balcony\"?"))
     (ui/assert-text! "#confirm-details" "A1 Intro")
     (ui/select! robot "#confirm-choice" ":auto/left")
     (ui/wait-for! #(= :auto/left (get-in (app-state) [:ui :dialogs :confirm :choice-value])))
     (ui/click! robot "#confirm-ok")
     (ui/wait-for! #(nil? (get-in (app-state) [:zone-groups :group-balcony])))
     (is (= :auto/left (cue-zone)) "the cue now goes to Left, the automatic group")
-    (ui/wait-for! #(not (window-showing? "Delete \"Balcony\"?")))))
+    (ui/wait-for! #(not (ui/window-showing? "Delete \"Balcony\"?")))))
 
 (deftest all-has-no-delete-test
   (let [robot (ui/robot)]
@@ -353,34 +350,22 @@
     (with-projector!)
     (ui/click! robot "#projectors-tab")
     (ui/click! robot "#projector-remove-button")
-    (ui/wait-for! #(window-showing? "Remove Fake 1?"))
+    (ui/wait-for! #(ui/window-showing? "Remove Fake 1?"))
     (testing "Cancel keeps it"
       (ui/click! robot "#confirm-cancel")
-      (ui/wait-for! #(not (window-showing? "Remove Fake 1?")))
+      (ui/wait-for! #(not (ui/window-showing? "Remove Fake 1?")))
       (is (some? (get-in (app-state) [:projectors :a]))))
     (testing "Remove removes it"
       (ui/click! robot "#projector-remove-button")
-      (ui/wait-for! #(window-showing? "Remove Fake 1?"))
+      (ui/wait-for! #(ui/window-showing? "Remove Fake 1?"))
       (ui/click! robot "#confirm-ok")
       (ui/wait-for! #(nil? (get-in (app-state) [:projectors :a])))
-      (ui/wait-for! #(not (window-showing? "Remove Fake 1?"))))))
+      (ui/wait-for! #(not (ui/window-showing? "Remove Fake 1?"))))))
 
 (deftest subtitle-says-to-put-the-lasers-in-order-test
   (let [robot (ui/robot)]
     (ui/click! robot "#projectors-tab")
     (ui/assert-text! "#projectors-subtitle" "Put your lasers in order, left to right. The groups follow the order.")))
-
-(defn- menu-texts
-  [selector]
-  (let [^javafx.scene.control.MenuButton menu (ui/query selector)]
-    (ui/on-fx-thread #(mapv (fn [^javafx.scene.control.MenuItem item] (.getText item)) (.getItems menu)))))
-
-(defn- window-titled
-  ^javafx.stage.Stage [title]
-  (ui/on-fx-thread #(some (fn [w] (when (and (instance? javafx.stage.Stage w) (.isShowing ^javafx.stage.Stage w)
-                                              (some-> (.getTitle ^javafx.stage.Stage w) (.startsWith ^String title)))
-                                     w))
-                          (vec (javafx.stage.Window/getWindows)))))
 
 (defn- labeled-in
   [^javafx.stage.Window window text]
@@ -398,7 +383,7 @@
     (with-projector!)
     (ui/click! robot "#projectors-tab")
     (testing "in a laser's Add Effect menu"
-      (is (some #{"Decimate"} (menu-texts "#projector-add-effect-menu")))
+      (is (some #{"Decimate"} (ui/menu-texts (ui/query "#projector-add-effect-menu"))))
       (ui/click! robot "#projector-add-effect-menu")
       (ui/click! robot "#projector-add-effect-decimate")
       (ui/wait-for! #(= [:decimate] (mapv :effect-id (chain))))
@@ -411,6 +396,6 @@
         (is (some? (labeled-in (ui/main-window) "Target fps")))))
     (testing "and in the effect bank's Shape tab"
       (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-      (ui/wait-for! #(some? (window-titled "Cue Chain Editor")))
-      (ui/wait-for! #(some? (labeled-in (window-titled "Cue Chain Editor") "Decimate")))
+      (ui/wait-for! #(some? (ui/stage-titled "Cue Chain Editor")))
+      (ui/wait-for! #(some? (labeled-in (ui/stage-titled "Cue Chain Editor") "Decimate")))
       (is (ui/has-style-class? "#shape-tab" "tab-btn-active") "the tab it shows"))))
