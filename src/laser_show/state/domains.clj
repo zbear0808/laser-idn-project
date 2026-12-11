@@ -586,9 +586,9 @@
   {:path {:default nil
           :doc "The rig file (persistent/default-rig-file, set at startup); nil: no rig file (unit and UI tests unless they name one, the REPL), so nothing is read or written"}
    :status {:default :none
-            :doc "How it went: the startup read's (rig-store/read!: :missing :ok :recovered :reset :newer), :locked (another window has it), then :saved or :write-failed after each write"}
+            :doc "How it went: the startup read's (rig-store/read!: :missing :ok :recovered :reset), :locked (another window has it), then :saved or :write-failed after each write"}
    :read-only? {:default false
-                :doc "Another window has the rig file, or it comes from a newer build: the rig is used, but never written"}
+                :doc "Another window has the rig file: the rig is used, but never written"}
    :written-at {:default nil
                 :doc "When the file was last written (ms): by this window, or before it started"}
    :error {:default nil
