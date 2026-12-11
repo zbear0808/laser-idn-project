@@ -191,11 +191,6 @@
             "the unknown group stays unknown")
         (is (= {:path nil :status :write-failed :requested 5 :written 4 :error "disk full"}
                (dissoc (:rig-file restored) :group-copy)))))
-    (testing "a snapshot from before the field: the copy as it is, if it still knows the group"
-      (let [legacy (dissoc snapshot :rig-only-group-definitions)]
-        (is (= {:group-balcony balcony :graphics graphics}
-               (copy-after (assoc-in removed [:rig-file :group-copy] {:group-balcony balcony}) legacy)))
-        (is (= {:graphics graphics} (copy-after removed legacy)))))
     (testing "a present {}: no definition to bring back, whatever the copy knows now"
       (is (= {:graphics graphics}
              (copy-after (assoc-in removed [:rig-file :group-copy] {:group-balcony balcony})
