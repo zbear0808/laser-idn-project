@@ -13,8 +13,7 @@
             [laser-show.animation.safety :as safety]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
-            [laser-show.state.domains :as domains]
-            [laser-show.state.migration :as migration]))
+            [laser-show.state.domains :as domains]))
 
 (def version
   "The rig file's format. A file with a higher :rig-file/version comes from
@@ -93,9 +92,8 @@
 
 (defn pin-map
   "{show-id rig-id} for each projector in a show's hardware (its
-   hardware.edn): the id of the projector here with the same stable id (a
-   show from before Z2 is known by its :unit-id, as a scan knows it,
-   rig/settled-ids). One whose unit isn't here keeps its id while no
+   hardware.edn): the id of the projector here with the same stable id
+   (rig/settled-ids). One whose unit isn't here keeps its id while no
    projector here has it, else gets a free one (free-id), so its pins reach
    nothing here rather than another laser."
   [state hardware]
@@ -117,8 +115,7 @@
    (routing.refs/replace-refs: the targets of cues, items, tracks and clips,
    the preview's cells, the defaults, the zone maps, and the places,
    sources and steps of the zone patterns in cues and effect cells, their
-   keyframes' too; an old show's Zone Selectors were converted on load), so
-   a show's pins follow the units, not the addresses (S-ZR-5). hardware is
+   keyframes' too), so a show's pins follow the units, not the addresses (S-ZR-5). hardware is
    the show's hardware.edn. state comes back identical? when nothing is
    renamed."
   [state hardware]
@@ -245,14 +242,13 @@
 
 (defn set-up-from-show
   "state with a show's rig as this rig (the set-up question's Set up rig,
-   09 §7): the lasers the show was made with (its hardware converted first
-   when it is from before Z2) brought on (bring-lasers), at the ids pin-map
+   09 §7): the lasers the show was made with brought on (bring-lasers), at
+   the ids pin-map
    gives now, and the show's order, middle laser and split width. A pin
    still naming the id a laser had here when the show was opened (pins-then)
    follows it to its id now. chains is the show's [:chains :projector-effects]."
   [state hardware chains pins-then]
-  (let [hardware (migration/zones-z2-rig hardware)
-        pins (pin-map state hardware)
+  (let [pins (pin-map state hardware)
         ids (show-lasers hardware)
         rig-of-show (:rig hardware)]
     (-> state
@@ -379,8 +375,7 @@
    for the set-up), at the ids their pins have. Never changes a laser
    already here, nor the order: the new ones follow, by IP."
   [state hardware chains pins-then]
-  (let [hardware (migration/zones-z2-rig hardware)
-        pins (pin-map state hardware)
+  (let [pins (pin-map state hardware)
         ids (filterv #(not (contains? (:projectors state) (get pins %))) (show-lasers hardware))]
     (-> state
         (bring-lasers hardware chains ids pins)
@@ -471,7 +466,7 @@
    doesn't have gets its initial value, and [:rig]'s keys the file doesn't
    have get their defaults. The file's group copy goes to
    [:rig-file :group-copy]. Its projector effects' keyframe animations get
-   the settings an older build didn't save (keyframes/filled). The
+   each setting they miss or hold as a value no edit makes (keyframes/filled). The
    show's paths are left as they are."
   [state doc]
   (let [initial (domains/build-initial-state)]

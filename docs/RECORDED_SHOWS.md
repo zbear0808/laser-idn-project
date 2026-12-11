@@ -2,7 +2,7 @@
 
 What a show saves once performance recording has written into it: takes on a track, the items a pass records, and the keys that tie a copy to its take. This is the frozen contract of `plans/2026-12-02-performance-recording/` (00 §4 C-1 and C-2, and `plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c` §4); the record, replay and automation phases check their shapes against it. A show is a timeline cue map in `[:chains :shows id]`, saved in the project's content.edn under `:chains :shows`. Every example here but Capture's take is in `test-resources/recorded-shows/recorded-show.edn`, which `laser-show.state.persistent-test/recorded-show-round-trips-test` saves and opens; Capture's take is the one `laser-show.timeline.recording-test/capture-stopped-lands-at-the-cursors-bar-test` checks.
 
-There is no file version. A show with takes need not open in a build from before takes; a show saved before takes opens and plays exactly as before (`test/laser_show/timeline/takes_pin_test.clj`, with its golden in `test/laser_show/timeline/pre_takes/`).
+There is no file version. A show with no takes plays and normalizes as its golden records (`test/laser_show/timeline/takes_pin_test.clj`, with its golden in `test/laser_show/timeline/pre_takes/`).
 
 Ids in the examples are short names; in a show they are uuids. `[s e)` is a window from beat `s` up to `e`.
 
@@ -101,4 +101,4 @@ Lane items are top-level `:items` of the show like any clip, so every reader of 
 
 ## The Record binding
 
-A show's input bindings (`[:config :input :trigger-map]`, saved with the show) can hold Record's learned control as the action `{:type :record}`, for example `{{:source :osc :id :record} {:type :record}}`: its press toggles Record (`laser-show.events.handlers.recording`), timed by the input; its release does nothing. A build from before recording plays nothing for it, as for any action it doesn't know. Capture's learned control is the action `{:type :capture}` in the same map: its press keeps what was just played as a take (performance recording R2); its release does nothing. A build without Capture plays nothing for it. Record's arm, its session, its log and Capture's always-on log are session state under `[:recording]`, never saved.
+A show's input bindings (`[:config :input :trigger-map]`, saved with the show) can hold Record's learned control as the action `{:type :record}`, for example `{{:source :osc :id :record} {:type :record}}`: its press toggles Record (`laser-show.events.handlers.recording`), timed by the input; its release does nothing. A binding whose `:type` the build doesn't know plays nothing. Capture's learned control is the action `{:type :capture}` in the same map: its press keeps what was just played as a take (performance recording R2); its release does nothing. Record's arm, its session, its log and Capture's always-on log are session state under `[:recording]`, never saved.
