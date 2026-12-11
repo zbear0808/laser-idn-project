@@ -1,6 +1,6 @@
 # Visual editors at the pulse rate
 
-**Status:** In progress (Phase A landed in master 2ac2f5d8; Phase B built on `timeline-ui/editor-fps`, 081102bc..509926e1; after-B measurements in §8)   **Last verified against:** origin/master ff6ac6d7 (merged into this branch at 21172a0e), plus `timeline-ui/compact-editors` at 2a6b6b26 and `timeline-ui/toolbar` at 3fa55f84
+**Status:** Review (Phase A landed in master 2ac2f5d8; Phase B built on `timeline-ui/editor-fps` after it, 081102bc..509926e1, with three reviews' fixes after; waiting for the integrator)   **Last verified against:** origin/master 2ac2f5d8, the branch at its last commit
 **Depends on:** timeline-ui/compact-editors (Phase B only), timeline-ui/toolbar (Phase B only)   **Supersedes:** none   **Related findings:** [editor-fps-findings.md](editor-fps-findings.md) causes 1–5
 
 ## Start here
@@ -9,7 +9,7 @@ The owner approved every fix in the findings (2026-12-09). In the findings' prob
 
 - **Phase A** (this branch; touches no file of the compact lane): dev validation opt-in, the beat and frame stats out of app state, a cheaper subscription cache. Its as-built notes are in §11.
 - **Phase B** (starts after the compact lane is merged into `timeline-ui/integration`, on a branch from there): the canvas's pulse pump (one dispatch per pulse), local previews, no second draw, live values for drags, and the playhead drawn at the pulse.
-- Phase A is built (§11), with review round 3's fixes. Next is Phase B, step B3, on a branch from `timeline-ui/integration` once the compact and toolbar lanes are in it; before that, the clean measurements M1–M5 (§8) on master and on Phase A, alone on the machine. Read the findings first, then §1.
+- Phases A and B are built (§11). Phase A is in master (2ac2f5d8). Phase B is on `timeline-ui/editor-fps`, from 2ac2f5d8, with the three Phase B reviews' fixes; next is the integrator's gate, then the clean measurement on the owner's GPU box (§8). Read the findings first, then §1.
 
 Tier: Phase A is tier 1 per step (no saved file, wire format, driver or safety path). Phase B's B4 (live values) is tier 2 under rule 5, because a drag's value reaches the laser before the event pipeline sees it, and the show lock must still refuse what it refuses. Its contract is §7.4. It changes no saved file, add-on or bridge, so the tier-2 opening question doesn't apply.
 
@@ -297,7 +297,7 @@ An entry that fails it renders nothing. The canvas's pump sees the same on its n
 | another undoable edit mid-drag (a mapped MIDI/OSC control, another window, a key) | the app-state value from the next tick: the press is sealed, so the entry isn't `live?`; the pump ends the press | the drag's own events are skipped by `wrap-history` (not the open press); the edit is its own step |
 | a drag held still for more than `stale-transaction-ms` | the app-state value once the deadline passes (the pump renews only while the mouse moves) | sealed at its deadline; the release is skipped |
 | an edit from the step grid window (`:dialog-id :step-grid-editor`) | rewritten to the pattern's current `:effect-path` by `wrap-step-grid-control-target`, part of `inner-pipeline`, as the commit is | as release |
-| the handler throws on a live event | the app-state value; other entries and the tick go on | the release, through the full pipeline, fails as it would today (`with-handler-errors`) |
+| the handler throws on a live event | the app-state value from the next tick; other entries and the tick go on | the store drops the entry and `output-errors/report! [:live-edit source-id]` says so (rate-limited there, cleared when the source applies again); the canvas, its entry gone while its press is still open, aborts the press: no step, not dirty |
 
 Invariants:
 - The laser never shows a live value that its release event wouldn't write, and never one from a press history has sealed.
@@ -420,6 +420,7 @@ Run on the owner's box with a real window and the GPU pipeline. A headless rerun
 | M6 retained by the cache after the scripted session (entries) | 6 MB (4015) | 8 MB (4525) | 10 MB (4801) |
 | M7 `render-state` per change, live dial drag (1 event) | — | — | median 109 µs, 112 calls, max 2.3 ms (the first, cold) |
 | M7, 4 events a put (a corner pin's polygon) | — | — | median 216 µs, 110 calls, max 0.85 ms |
+| M7, a show clip's effect (the show's normalize runs too), 1 event / 4 events | — | — | median 108 µs (p90 253) / 380 µs (p90 1.06 ms), a one-clip show; contaminated (Blender rendering, load average 10–28), and a large show is unmeasured |
 
 What the numbers back:
 - **Plain `:dev` (A1):** about 6× cheaper per pass than dev mode was (≈ 6–7 ms against 38–39 ms). A dev-mode drag's frames go from 65 ms apart to 16 ms. Backed.
@@ -450,7 +451,7 @@ What the numbers back:
 | Lane | Branch | Owns (files, interfaces) | Focused tests | Merges after |
 |---|---|---|---|---|
 | A | `timeline-ui/editor-fps` | `app.clj` middleware, `dev_config.clj`, `dev/laser_show/dev_renderer.clj`, `deps.edn` `:dev-validate`, the CI dev-mode steps, `show_clock.clj` status and snapshot, `show_time.clj` `status-paths`, `state/domains.clj` and `state/extractors.clj` (the two keys), `subs.clj` (two subs), `clock_view.clj`, `toolbar.clj`, `perform.clj`, `status_bar.clj`, `preview.clj`, `state/core.clj` cache, **NEW** `state/subscription_cache.clj`, their tests, the two docs | §8 Phase A | — |
-| B | `timeline-ui/editor-fps-b`, from `timeline-ui/integration` once compact and toolbar are in | `canvas_interaction.clj`, the seven pumped canvases (`spatial_canvas.clj`, `rotate_canvas.clj`, `scale_canvas.clj`, `curve_canvas.clj`, `hue_canvas.clj`, `hue_shift_canvas.clj`, `keyframe_timeline.clj`: `:pump? true`, previews, held values), `events/core.clj` (`inner-pipeline`), **NEW** `events/live_edits.clj`, `events/handlers/history.clj` (`:history/keep-gesture-open`), `events/handlers/keyframe.clj` and `events/handlers/effect_params.clj` (address by value), `app.clj` (`live-edits/clear!` in `stop!` and `start-test!`), `show_clock.clj` live state and `:now-ns`, `clock_view.clj` `:every-pulse?`, `timeline_editor.clj` overlay and readout, `views/components/visual_editors/timeline/recording.clj` `redraw-pass!`, `step_grid.clj` `redraw-playhead!`, `custom_param_renderers.clj` readouts, their tests. Not `safety_editor.clj` or any safety-stage file | §8 Phase B | A, compact, toolbar |
+| B | `timeline-ui/editor-fps` again, from master 2ac2f5d8 (compact, toolbar and Phase A in it) | `canvas_interaction.clj`, the seven pumped canvases (`spatial_canvas.clj`, `rotate_canvas.clj`, `scale_canvas.clj`, `curve_canvas.clj`, `hue_canvas.clj`, `hue_shift_canvas.clj`, `keyframe_timeline.clj`: `:pump? true`, previews, held values), `events/core.clj` (`inner-pipeline`), **NEW** `events/live_edits.clj`, `events/handlers/history.clj` (`:history/keep-gesture-open`), `events/handlers/keyframe.clj` and `events/handlers/effect_params.clj` (address by value), `app.clj` (`live-edits/clear!` in `stop!` and `start-test!`), `show_clock.clj` live state and `:now-ns`, `clock_view.clj` `:every-pulse?`, `timeline_editor.clj` overlay and readout, `views/components/visual_editors/timeline/recording.clj` `redraw-pass!`, `step_grid.clj` `redraw-playhead!`, `custom_param_renderers.clj` readouts, their tests. Not `safety_editor.clj` or any safety-stage file | §8 Phase B | A, compact, toolbar |
 
 Order inside B: B3, B1 (with the value addressing), B2, B4 (pin first), then B5.
 
@@ -527,8 +528,28 @@ On `timeline-ui/editor-fps`, after master 2ac2f5d8 (the integrated lanes). Not m
 - **`cd5a3b32` B5, the playhead at the pulse.** `clock-view/position-at`, `:every-pulse?` (the painter gets `pulse-ns` and the previous snapshot), and the snapshot's `:now-ns`. The timeline playhead overlay uses them.
 - **`509926e1` deslop.**
 
+**Round 4: the three Phase B reviews' fixes** (`timeline-ui-fps-b-{live,ui,quality}-review.md`)
+- **Shown value:** `on-press`, `on-drag`, `on-hover`, `on-key` and `on-release` get the shown value (the preview, else `:value`). The canvases' copies of that fallback are gone. An arrow key mid-drag steps from the dragged value. The key path no longer releases the live entry early: the key's edit seals the press, and the pump ends it then.
+- **One end of a press:** `press-end`'s table (send the last value, commit, settle / abort / nothing) and `finish-press!` are the only end. Release, blur, menu, dispose, Esc, `:sealed` and a dropped entry all go through it (`end-press!`).
+- **Settling:** after a committing end, the canvas and its readout keep the last value until new props bring it (or differ from what they were at release), or `settle-ns` (2 s). Esc and `:sealed` clear at once. The pump keeps running while it settles. Settling also releases the entry: that replaces the old drain, and `stop-pump!` can no longer cancel a drain without releasing its entry.
+- **Pump bookkeeping:** nested under one `:pump` key in the interaction state.
+- **Readouts:** keyed by `[domain entity-key fx-key]`. They format only when what they show changed.
+- **Keyframe timeline:** it highlights `:drag-id` while dragging.
+- **The live store's failures and memo:**
+  - `live-edits/render-state` applies only `live-event?` events and returns `:failed` `{source throwable}` and `:applied`.
+  - **NEW** `live-edits/tick-state` holds the memo (dropped once the store is empty) and releases the failures.
+  - The show clock reports them as `[:live-edit source]` and clears them.
+  - A canvas whose entry is gone while its press is still open aborts. **NEW** `live-edits/live-entry?` is the pump's check.
+- **`send-final!`** puts newer pending live events in the store before dispatching them.
+- **A press before the last commit:** a pumped press with no live edit of its own releases a dead entry left in the store.
+- **The pump's catch:** a pulse that throws stops the pump and releases its entry.
+- **Nits:** `clock-view`'s `draw!` has two fixed arities; `effect_params/curve-points-path`; the source id is built once.
+- **Tests** (new; all ten UI ones were red on the pre-fix tree, run with the new test file there):
+  - UI: `a-live-arrow-key-steps-from-the-dragged-value-test`, `release-keeps-showing-the-dragged-value-test`, `settling-ends-when-props-bring-the-value-test`, `a-readout-formats-only-when-it-changes-test`, `a-dropped-entry-aborts-its-press-test`, `a-press-before-the-commit-leaves-no-entry-test`, `release-puts-the-newest-live-value-in-the-store-test`, `the-keyframe-dragged-past-another-stays-highlighted-test`.
+  - Changed: `an-arrow-key-sends-the-pending-first-test` (checks the key's value), `readouts-follow-a-live-drag-test` (flush, then `wait-for!`), `closing-mid-drag-leaves-no-live-edit-test` (the drained pump stops), `the-pump-stops-with-the-press-test` (waits for the settle).
+  - Unit: `live-edits-test/render-state-applies-only-live-events-test`, `…/tick-state-test`, `…/tick-state-releases-and-returns-a-failure-test`; `show-clock-test/the-engines-read-app-state-not-the-live-state-test` (the engines get the very raw state, with a calibration event in the store), `…/a-failing-live-edit-is-reported-once-and-dropped-test`; `custom-param-renderers-test/readouts-are-keyed-by-the-effect-s-address-test`.
+
 **Deviations from §4**
-- **Live failures** are logged as WARN (`live-edits/render-state` returns `:failed`, and the clock `release!`s them), not reported through `output-errors`.
 - **`:now-ns`** is the tick's `now-ns` argument.
 - **B5 covers the playhead overlay only.** The rest stay on ticks:
   - the timeline readout: its text changes at most once per timecode frame, and formatting it every pulse would allocate each pulse;
