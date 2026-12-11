@@ -560,6 +560,16 @@
       (is (= #{"output-streaming-rec"} (set (map second (calls-of :send @(:threads rec)))))
           "sent on the engine's own thread, named for a driver other than IDN"))))
 
+(deftest stop-all-warns-of-a-thread-still-running-after-its-join-test
+  (with-redefs [se/STOP_JOIN_MS 100]
+    (let [rec (rd/recording-driver {:block-send-ms {0 1500}})
+          engine (start-driver-engine! rec (constantly [[0 0 1 1 1]]) :id :stuck-send)
+          warnings (atom [])]
+      (is (dac/wait-for! #(seq (calls-of :send @(:calls rec))) 1000) "the first send is under way")
+      (with-redefs [log/log* (fn [_ level _ message] (when (= :warn level) (swap! warnings conj (str message))))]
+        (se/stop-all! [engine]))
+      (is (some #(re-find #"stuck-send" %) @warnings) (pr-str @warnings)))))
+
 (deftest driver-error-calls-on-error-then-blanks-test
   (let [rec (rd/recording-driver {:fail-send? #{0}})
         engine (start-driver-engine! rec (constantly [[-0.5 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]]))]
