@@ -1,8 +1,8 @@
 (ns laser-show.output-watch-test
   "dev/laser_show/output_watch.clj, the app-repl skill's output watcher:
    watch! runs only on an app start-test! mounted, and its frame stats
-   count each frame once, with all its points. dev/ is on the classpath only with the
-   :dev alias, so CI runs this namespace in a :dev step too
+   count each frame once, with all its points. dev/ is on the classpath
+   only with the :dev alias, so CI runs this namespace in a :dev step too
    (build-and-test.yml); without it, each test checks only that this JVM
    isn't in dev mode, which would have put dev/ there."
   (:require [clojure.java.io :as io]
