@@ -49,15 +49,12 @@
 
 (def ^:private saved-project "test-output/main-window-test.zip")
 
-(defn- main-stage ^Stage []
-  (some-> (first (ui/query-all "#main-layout")) .getScene .getWindow))
-
 (defn- close-main-window!
   []
   (.interact (ui/robot)
              (reify Runnable
                (run [_]
-                 (let [stage (main-stage)]
+                 (let [stage (ui/main-window)]
                    (Event/fireEvent stage (WindowEvent. stage WindowEvent/WINDOW_CLOSE_REQUEST))))))
   (ui/sync-fx!))
 
@@ -92,7 +89,7 @@
       (ui/assert-visible! "#unsaved-save")
       (ui/assert-visible! "#unsaved-discard")
       (is (zero? @exits))
-      (is (.isShowing (main-stage)) "the window itself was not closed"))))
+      (is (.isShowing (ui/main-window)) "the window itself was not closed"))))
 
 (deftest cancel-keeps-the-window-and-the-project-test
   (with-exit-counter
@@ -104,7 +101,7 @@
       (ui/wait-for! #(not (confirm-open?)))
       (ui/assert-no-node! "#unsaved-confirm-dialog")
       (is (zero? @exits))
-      (is (.isShowing (main-stage)))
+      (is (.isShowing (ui/main-window)))
       (is (true? (get-in (state/get-raw-state) [:project :dirty?]))))))
 
 (deftest discard-exits-test

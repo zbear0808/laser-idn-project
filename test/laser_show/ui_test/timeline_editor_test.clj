@@ -766,10 +766,6 @@
   (with-redefs-fn {#'dd/open-dragboard! (fn [_ modes] (ui/test-dragboard {} modes))}
     #(ui/fire-drag-detected! button)))
 
-(defn- drag-kept?
-  [^javafx.scene.Scene scene]
-  (ui/on-fx-thread #(.containsKey (.getProperties scene) ::dd/active-drag)))
-
 (deftest ^:os-specific hidden-bank-preview-follows-the-gesture-source-test
   (let [robot (ui/robot)
         hidden (hidden-bank)]
@@ -793,13 +789,13 @@
             doc #(vector (items) (tracks) (undo-count))
             before (doc)]
         (start-bank-drag! scale)
-        (is (drag-kept? scene) "the button's drag, kept on its window's scene")
+        (is (fixtures/drag-kept? scene) "the button's drag, kept on its window's scene")
         (testing "over the lanes, the clip under the pointer is marked; leaving clears the mark, not the drag"
           (is (:accepted? (over! canvas 100 first-track-y)))
           (is (= {:highlight-clip clip-id} (canvas-drop-preview)))
           (leave! canvas 100 first-track-y)
           (is (nil? (canvas-drop-preview)))
-          (is (drag-kept? scene)))
+          (is (fixtures/drag-kept? scene)))
         (testing "over a track header: that header, until the drag leaves it"
           (is (:accepted? (over! header 100 10)))
           (is (pseudo-class? (header) "drop-target"))
@@ -815,7 +811,7 @@
           (is (not (marked?)) "and no mark left"))
         (testing "the button's done ends its drag, the button unarmed; the next click adds once"
           (ui/fire-drag-done! scale javafx.scene.input.TransferMode/COPY)
-          (is (not (drag-kept? scene)))
+          (is (not (fixtures/drag-kept? scene)))
           (is (not (.isArmed ^javafx.scene.control.ButtonBase scale)))
           (click-bank-button! robot "Scale")
           (ui/wait-for! #(= [:scale :scale] (effect-ids (clip-by-id clip-id))))
@@ -837,10 +833,10 @@
               scene (ui/on-fx-thread #(.getScene ^javafx.scene.Node old))
               then (vector (items) (tracks) (undo-count))]
           (start-bank-drag! old)
-          (is (drag-kept? scene))
+          (is (fixtures/drag-kept? scene))
           (ui/click! robot "#timeline-add-content")
           (ui/wait-for! #(nil? (ui/on-fx-thread (fn [] (.getScene ^javafx.scene.Node old)))))
-          (is (not (drag-kept? scene)))
+          (is (not (fixtures/drag-kept? scene)))
           (is (not (:accepted? (ui/fire-drop! (ui/query "#timeline-canvas") hidden 100 first-track-y
                                               :gesture-source old))))
           (is (= then (vector (items) (tracks) (undo-count))))))
@@ -850,10 +846,10 @@
         (let [button (ui/bank-button "Scale")
               scene (ui/on-fx-thread #(.getScene ^javafx.scene.Node button))]
           (start-bank-drag! button)
-          (is (drag-kept? scene))
+          (is (fixtures/drag-kept? scene))
           (events/dispatch! {:event/type :ui/close-dialog :dialog-id :timeline-cue-editor})
           (ui/wait-for! #(not-any? (fn [t] (and t (.startsWith ^String t "Timeline Editor"))) (ui/window-titles)))
-          (is (not (drag-kept? scene))))))))
+          (is (not (fixtures/drag-kept? scene))))))))
 
 (deftest ^:os-specific timeline-track-reorder-survives-bank-drop-targets
   (open-timeline!)

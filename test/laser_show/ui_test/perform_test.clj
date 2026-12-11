@@ -35,8 +35,7 @@
            [javafx.scene.input MouseButton MouseEvent TouchEvent TouchPoint TouchPoint$State]
            [javafx.scene.control Labeled]
            [javafx.scene.layout BackgroundFill Region]
-           [javafx.scene.paint Color]
-           [javafx.stage Stage]))
+           [javafx.scene.paint Color]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app fixtures/with-input-mapper)
@@ -85,13 +84,10 @@
   (let [point (TouchPoint. (int id) point-state 60.0 60.0 60.0 60.0 nil nil)]
     (TouchEvent. type point [point] 1 false false false false)))
 
-(defn- main-stage ^Stage []
-  (some-> (first (ui/query-all "#main-layout")) .getScene .getWindow))
-
 (defn- notify-focus!
   [gained?]
   (ui/on-fx-thread
-   #(let [glass (.getPlatformWindow ^WindowStage (WindowHelper/getPeer (main-stage)))
+   #(let [glass (.getPlatformWindow ^WindowStage (WindowHelper/getPeer (ui/main-window)))
           notify (doto (.getDeclaredMethod com.sun.glass.ui.Window "notifyFocus" (into-array Class [Integer/TYPE]))
                    (.setAccessible true))]
       (.invoke notify glass (object-array [(int (if gained?
@@ -269,7 +265,7 @@
     (router/dispatch! (fixtures/note :note-on 37))
     (ui/wait-for! #(and (= :pad (rt :held :hit :src)) (= :input (rt :held :accent :src))))
     (notify-focus! false)
-    (is (false? (.isFocused (main-stage))))
+    (is (false? (.isFocused (ui/main-window))))
     (ui/wait-for! #(nil? (rt :held :hit)))
     (is (= :input (rt :held :accent :src)) "invariant 2: a MIDI hold doesn't end on focus loss")
     (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held")))

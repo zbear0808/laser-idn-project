@@ -549,10 +549,6 @@
 
 (defn- main-scene ^Scene [] (.getScene (ui/main-window)))
 
-(defn- kept?
-  [^Scene scene]
-  (ui/on-fx-thread #(.containsKey (.getProperties scene) ::dd/active-drag)))
-
 (defn- kept
   [^Scene scene]
   (ui/on-fx-thread #(some-> (.get (.getProperties scene) ::dd/active-drag)
@@ -623,7 +619,7 @@
                   (is (= (inc (:undo before)) (:undo after)) "one undo step")
                   (ui/wait-for! #(ui/has-style-class? (sel 2 1) "grid-cell-empty"))
                   (ui/fire-drag-done! A TransferMode/MOVE)
-                  (is (not (kept? (main-scene))) "A's emptied cell still ends its drag")
+                  (is (not (fixtures/drag-kept? (main-scene))) "A's emptied cell still ends its drag")
                   (is (= refused (drop! [6 2] (hidden drag-type) :gesture-source A))
                       "the same hidden drop again: offered, never completed")
                   (is (= after (doc chains))))))))))))
@@ -647,9 +643,9 @@
             before (doc :cue-chains)]
         (doseq [mode [TransferMode/MOVE nil]]
           (start! A)
-          (is (kept? scene))
+          (is (fixtures/drag-kept? scene))
           (ui/fire-drag-done! A mode)
-          (is (not (kept? scene)) (str "nothing kept after " (or mode "a cancel")))
+          (is (not (fixtures/drag-kept? scene)) (str "nothing kept after " (or mode "a cancel")))
           (is (= refused (hidden-drop A [7 3]))))
         (is (= before (doc :cue-chains)) "and nothing edited")))
     (testing "rendered again in between, the source still ends its drag"
@@ -660,7 +656,7 @@
         (is (identical? A (cell 2 1)) "the same node")
         (is (= {:source A :drag-type :grid-cell} (kept scene)))
         (ui/fire-drag-done! A nil)
-        (is (not (kept? scene)))))
+        (is (not (fixtures/drag-kept? scene)))))
     (testing "§7 case 4: B's drag after A's of the same type; A's cleanup again leaves B's alone"
       (let [A (cell 2 1) B (cell 4 2)]
         (start! A)
@@ -673,14 +669,14 @@
         (is (events/flush!))
         (is (= [b nil] (map #(get-in (state/get-raw-state) [:chains :cue-chains %]) [[7 3] [4 2]])) "B's cell moved")
         (ui/fire-drag-done! B TransferMode/MOVE)
-        (is (not (kept? scene)))))
+        (is (not (fixtures/drag-kept? scene)))))
     (testing "a start that fails keeps nothing, and the drag before it ended"
       (let [A (cell 2 1) C (cell 0 0)]
         (doseq [how [:throw :refuse]]
           (start! A)
-          (is (kept? scene))
+          (is (fixtures/drag-kept? scene))
           (start! C how)
-          (is (not (kept? scene)) (name how))
+          (is (not (fixtures/drag-kept? scene)) (name how))
           (is (= refused (hidden-drop A [6 3])))
           (is (= refused (hidden-drop C [6 3]))))))
     (testing "the source leaves its scene, without a done: another tab"
@@ -689,33 +685,33 @@
         (start! A)
         (ui/click! robot "#projectors-tab")
         (ui/wait-for! #(nil? (ui/on-fx-thread (fn [] (.getScene ^Node A)))))
-        (is (not (kept? scene)))
+        (is (not (fixtures/drag-kept? scene)))
         (ui/click! robot "#grid-tab")
         (ui/wait-for! #(some? (cell 2 1)))
         (is (not (identical? A (cell 2 1))) "the tab's cells are new ones")
         (is (= refused (hidden-drop A [6 3])) "the old node supplies nothing")
-        (is (not (kept? scene)))
+        (is (not (fixtures/drag-kept? scene)))
         (is (= before (doc :cue-chains)))))
     (testing "the scene leaves its window, and is back"
       (let [A (cell 2 1)]
         (start! A)
         (ui/on-fx-thread #(do (.setScene stage (Scene. (Group.))) (.setScene stage scene)))
-        (is (not (kept? scene)))
+        (is (not (fixtures/drag-kept? scene)))
         (is (= refused (hidden-drop A [6 3])))))
     (testing "the window hides, and shows again"
       (let [A (cell 2 1)]
         (start! A)
         (ui/on-fx-thread #(.hide stage))
-        (is (not (kept? scene)))
+        (is (not (fixtures/drag-kept? scene)))
         (ui/on-fx-thread #(.show stage))
         (ui/wait-for! #(some? (ui/main-window)))
-        (is (not (kept? scene)) "and nothing comes back")
+        (is (not (fixtures/drag-kept? scene)) "and nothing comes back")
         (is (= refused (hidden-drop A [6 3])))))
     (testing "an empty cell starts no drag"
       (reset! !native-starts 0)
       (start! (cell 1 1))
       (is (zero? @!native-starts))
-      (is (not (kept? scene))))
+      (is (not (fixtures/drag-kept? scene))))
     (testing "the Vibes picker's cells have no drag handlers at all, and still take clicks"
       (let [library #(get-in (state/get-raw-state) [:config :vibes :library])]
         (ui/click! robot "#vibes-tab")
@@ -758,14 +754,14 @@
               (ui/drag-node-to! robot (cell 2 1) (cell 7 3) 20 20)
               (ui/wait-for! 5000 #(= a (at 7 3)))
               (is (nil? (at 2 1)))
-              (ui/wait-for! #(not (kept? scene))))
+              (ui/wait-for! #(not (fixtures/drag-kept? scene))))
             (testing " Escape cancels it: nothing moves, nothing is kept"
               (let [before (doc chains)]
                 (escape-drag! robot (cell 7 3) (cell 2 1))
-                (ui/wait-for! #(not (kept? scene)))
+                (ui/wait-for! #(not (fixtures/drag-kept? scene)))
                 (is (= before (doc chains)))))
             (testing " released where nothing takes it: the same"
               (let [before (doc chains)]
                 (ui/drag-node-to! robot (cell 7 3) (ui/first-node "#grid-hint") 5 5)
-                (ui/wait-for! #(not (kept? scene)))
+                (ui/wait-for! #(not (fixtures/drag-kept? scene)))
                 (is (= before (doc chains)))))))))))
