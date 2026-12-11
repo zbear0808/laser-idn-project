@@ -17,11 +17,11 @@
             [laser-show.events.core :as events]
             [laser-show.input.mtc :as mtc]
             [laser-show.input.store :as store]
-            [laser-show.routing.legacy-shows-test :as legacy]
             [laser-show.routing.targets :as targets]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.test-support.starter :as starter]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.replay :as replay]
@@ -198,7 +198,7 @@
 
 (deftest a-live-zone-hop-still-narrows-a-replayed-show-test
   (testing "S-1: a show playing its own look keeps the live FX set's Zone hop, so it never reaches more zones than live"
-    (let [rig (select-keys (legacy/rig-state) [:projectors :virtual-projectors :rig])
+    (let [rig (select-keys (rig-shows/rig-state) [:projectors :virtual-projectors :rig])
           keys-of (fn [hop?]
                     (init! {s1 (fixture)} {})
                     (state/swap-state! #(cond-> (merge % rig)
@@ -275,7 +275,7 @@
 
 (deftest an-fx-items-zone-pattern-never-plays-at-replay-test
   (testing "T1's review: cue-refs counts no :fx item, and nothing checks an FX item against the audience at replay (P3 must add that check before a look may hold a zone pattern); so its zone pattern, which the live rule would refuse in its cell, never plays"
-    (let [rig (legacy/rig-state)
+    (let [rig (rig-shows/rig-state)
           hop (reactions/reaction-cell :zone-hop nil [:crowd])
           show (update (fixture) :items conj {:id :f8 :type :fx :fx/cell [5 5] :track-id :t-look
                                                :effects (:items hop) :timeline/start 0.0 :timeline/duration 16.0})

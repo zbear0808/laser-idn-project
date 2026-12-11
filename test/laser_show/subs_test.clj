@@ -24,9 +24,9 @@
    [laser-show.routing.rig :as rig]
    [laser-show.routing.targets :as targets]
    [laser-show.routing.zone-maps :as zone-maps]
-   [laser-show.routing.legacy-shows-test :as legacy]
    [laser-show.routing.zone-patterns :as zone-patterns]
    [laser-show.state.persistent :as persistent]
+   [laser-show.test-support.rig-shows :as rig-shows]
    [laser-show.test-support.starter :as starter]
    [laser-show.timeline.shows :as shows]
    [laser-show.vibes.engine :as engine]
@@ -2740,7 +2740,6 @@
     (testing "what each bank offers"
       (is (= #{:shape :color :intensity} (set (keys offered))) "a cue's: no Zone tab, nothing for calibration alone")
       (is (= #{:zone-pattern :zone-map-cycle} (set (map :id (:zone (bank ctx :global))))) "the effects grid's Zone tab")
-      (is (nil? (in-bank ctx :global :zone-selector)) "hidden: in none")
       (is (some? (in-bank ctx :item :decimate)) "a shape effect that calibrates too")
       (is (nil? (in-bank ctx :item :axis-transform)) "a calibration effect")
       (is (= (dissoc scale :apply-transducer) (in-bank ctx :item :scale)) "an effect as data: its definition without its function"))
@@ -3153,8 +3152,8 @@
     (is (= #{:overlap} (set (map (comp :reason problem) [a b]))) "two followers a file left overlapping: one is named")))
 
 (deftest preview-grid-layout-without-key-is-domain-default-test
-  (let [files (assoc-in (legacy/show-file "starter") ["project-metadata.edn" :config :preview] {:show-labels? false})
-        opened (persistent/apply-loaded-project (legacy/rig-state) files "no-layout.zip")]
+  (let [files (assoc-in (rig-shows/show-file "starter") ["project-metadata.edn" :config :preview] {:show-labels? false})
+        opened (persistent/apply-loaded-project (rig-shows/rig-state) files "no-layout.zip")]
     (is (= (get-in (domains/build-initial-state) [:config :preview :grid-layout])
            (subs/preview-grid-layout (context opened)))
         "a saved preview without a layout opens with the domain's")

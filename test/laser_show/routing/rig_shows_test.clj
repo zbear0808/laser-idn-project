@@ -1,0 +1,187 @@
+(ns laser-show.routing.rig-shows-test
+  "Six shows on one rig route as recorded (zones plan Z4, 06 §9, 00 R-2,
+   spec 01 invariant 3). Each show (test-support.rig-shows) opened on the
+   rig through apply-loaded-project, the way File > Open does; each cue
+   played alone and looked at at beats 0, 1.5 and 7.25. What every laser
+   draws of it (routing.compose/projector-frame, the frame its engine
+   composes before its calibration) and what every preview cell shows must
+   be what golden.edn holds: record-golden! wrote it at c067030, before
+   zones Z4, and again at 64fab99 when digest moved to steps of 1/65536.
+   The shows were saved before Z4 and saved again in today's form on
+   2026-12-11, with the golden unchanged. When a cue's frames differ, a
+   contact sheet of what it draws now, and what each laser is sent, goes to
+   test-results/rig-shows/<show>-<col>-<row>.png, named in the failure.
+
+   The contact sheet (test-support.contact-sheet/cue-ticks) plays every
+   cue the same way without the show clock, and must see the same frames,
+   and send each laser the same frame through its calibration and safety
+   zone."
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.pprint :as pprint]
+            [clojure.test :refer [deftest is testing]]
+            [laser-show.backend.multi-engine :as me]
+            [laser-show.routing.rig :as rig]
+            [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.contact-sheet :as contact-sheet]
+            [laser-show.test-support.rig-shows :as rig-shows]
+            [laser-show.timeline.shows :as shows]))
+
+(defn- sent-frames
+  [snapshot]
+  (into (sorted-map)
+        (map (fn [pid] [pid (#'me/projector-frame pid snapshot)]))
+        (sort (keys (get-in snapshot [:routing :outputs])))))
+
+(defn- golden-and-sent
+  [state snapshot]
+  (assoc (rig-shows/golden-frames state snapshot) :sent (sent-frames snapshot)))
+
+(defn- cue-cells [state]
+  (sort (keys (get-in state [:chains :cue-chains]))))
+
+(defn routes
+  "{show {cell (digests (play …))}} for every fixture show and every one of
+   its cues."
+  []
+  (into (sorted-map)
+        (for [show rig-shows/show-names
+              :let [opened (rig-shows/open-show show)]]
+          [show (into (sorted-map) (for [cell (cue-cells opened)] [cell (rig-shows/digests (rig-shows/play opened cell))]))])))
+
+(def ^:private golden-file "test/laser_show/routing/rig_shows/golden.edn")
+
+(defn record-golden!
+  "Write golden.edn from today's routing, when a change means the shows to
+   route otherwise."
+  []
+  (with-open [w (io/writer golden-file)]
+    (binding [*out* w
+              *print-namespace-maps* false]
+      (println ";; What every laser drew and every preview cell showed of each fixture show's")
+      (println ";; cues (laser-show.routing.rig-shows-test/record-golden!),")
+      (println ";; each frame's numbers hashed in steps of 1/65536 (digest).")
+      (pprint/pprint (routes)))))
+
+(defn- golden []
+  (edn/read-string (slurp (io/resource "laser_show/routing/rig_shows/golden.edn"))))
+
+(defn- sheet-file
+  [show [col row]]
+  (str "test-results/rig-shows/" show "-" col "-" row ".png"))
+
+(defn- changed-sheet!
+  [opened show cell played]
+  (try
+    (let [bs (vec (keys played))]
+      (str " (what the cue draws now: "
+           (contact-sheet/sheet!
+            (sheet-file show cell)
+            (concat (for [pid (into (sorted-set) (mapcat (comp keys :lasers)) (vals played))
+                          [stage frame-at] [["composed" #(get-in played [% :lasers pid :frame])]
+                                            ["sent" #(get-in played [% :sent pid])]]]
+                      {:label (str (rig/projector-name opened pid) "\n" stage)
+                       :frames (mapv frame-at bs)})
+                    (map-indexed (fn [i c]
+                                   {:label (str "Preview " (inc i) ": " (if-some [t (:target c)] (rig/ref-name opened t) "Master"))
+                                    :frames (mapv #(get-in played [% :preview i]) bs)})
+                                 (get-in opened [:config :preview :grid-cells])))
+            {:columns bs :corner "beat" :label-width 150})
+           ")"))
+    (catch Exception e
+      (str " (no contact sheet: " (.getMessage e) ")"))))
+(deftest rig-shows-route-as-recorded-test
+  (let [expected (golden)]
+    (is (= (set rig-shows/show-names) (set (keys expected))) "every show was recorded")
+    (doseq [show rig-shows/show-names
+            :let [opened (rig-shows/open-show show)]]
+      (is (= (sort (keys (get expected show))) (cue-cells opened)) (str show ": the same cues"))
+      (doseq [cell (cue-cells opened)]
+        (testing (str show " " cell " " (get-in opened [:chains :cue-chains cell :name]))
+          (let [played (rig-shows/play opened cell golden-and-sent)
+                got (rig-shows/digests played)
+                sheet (when (some #(not= (get-in expected [show cell %]) (get got %)) rig-shows/beats)
+                        (changed-sheet! opened show cell played))]
+            (doseq [b rig-shows/beats]
+              (is (= (get-in expected [show cell b :lasers]) (get-in got [b :lasers]))
+                  (str "every laser at beat " b sheet))
+              (is (= (get-in expected [show cell b :preview]) (get-in got [b :preview]))
+                  (str "every preview cell at beat " b sheet)))))))))
+
+(deftest a-changed-cue-is-sheeted-as-each-laser-composes-it-and-is-sent-it-test
+  (let [opened (assoc-in (rig-shows/open-show "starter") [:projectors :p3 :safety] {:limit [-1.0 -1.0 0.25 1.0] :blocked []})
+        played (rig-shows/play opened [0 0] golden-and-sent)
+        drawn (atom nil)]
+    (with-redefs [contact-sheet/sheet! (fn [path rows _] (reset! drawn rows) path)]
+      (changed-sheet! opened "starter" [0 0] played))
+    (let [frames (into {} (map (juxt :label :frames)) @drawn)]
+      (is (= ["Laser 1\ncomposed" "Laser 1\nsent" "Laser 2\ncomposed" "Laser 2\nsent"
+              "Laser 3\ncomposed" "Laser 3\nsent" "Crowd\ncomposed" "Crowd\nsent"]
+             (take 8 (map :label @drawn)))
+          "two rows a laser, then the preview cells")
+      (is (= (mapv #(get-in played [% :lasers :p3 :frame]) rig-shows/beats) (get frames "Laser 3\ncomposed"))
+          "the composed row is what the golden compares, before the fit guard")
+      (is (= (mapv #(get-in played [% :sent :p3]) rig-shows/beats) (get frames "Laser 3\nsent"))
+          "the sent row what the engine sends")
+      (is (not= (get frames "Laser 3\ncomposed") (get frames "Laser 3\nsent")) "which Laser 3's zone cuts"))))
+
+(def ^:private show-id #uuid "00000000-0000-4000-8000-0000000005ee")
+
+(defn- beyond-the-fixtures
+  []
+  (let [timeline (rig-shows/open-show "timeline")]
+    [["starter, zone A in column 1, scaled, on a Map cycle"
+      (-> (rig-shows/open-show "starter")
+          (assoc-in [:grid :column-targets] {1 :zone/a})
+          (update-in [:chains :effect-chains] assoc
+                     [1 3] {:active? true
+                            :items [{:id "scale" :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 0.5}}]}
+                     [2 3] {:active? true
+                            :items [{:id "cycle" :effect-id :zone-map-cycle :enabled? true
+                                     :params {:maps [:map/left-right :map/odd-even] :rate 0.25 :offset 0.0
+                                              :path :loop :step-on :clock}}]}))
+      [1 0]]
+     ["timeline's Beat as a show"
+      (assoc-in timeline [:chains :shows show-id] (get-in timeline [:chains :cue-chains [0 0]]))
+      (shows/play-key show-id)]
+     ["starter, Laser 1 calibrated on a sine, Laser 3 clipped"
+      (-> (rig-shows/open-show "starter")
+          (assoc-in [:chains :projector-effects :p1 :items]
+                    [{:id #uuid "00000000-0000-4000-8000-0000000000c1" :effect-id :scale :enabled? true
+                      :params {:x-scale {:type :sine :min 0.5 :max 1.5 :period 2.0} :y-scale 1.0}}])
+          (assoc-in [:projectors :p3 :safety] {:limit [-1.0 -1.0 0.25 1.0] :blocked [[-0.1 -1.0 0.1 -0.2]]}))
+      [0 0]]]))
+
+(deftest the-contact-sheet-plays-a-cue-as-the-show-clock-does-test
+  (doseq [[what opened k] (concat (for [show rig-shows/show-names
+                                        :let [opened (rig-shows/open-show show)]
+                                        cell (cue-cells opened)]
+                                    [show opened cell])
+                                  (beyond-the-fixtures))]
+    (testing (str what " " k)
+      (is (= (rig-shows/play opened k golden-and-sent)
+             (update-vals (contact-sheet/cue-ticks opened k rig-shows/beats) #(golden-and-sent opened %)))
+          "what every laser draws, every preview cell shows and every laser is sent at each of beats"))))
+
+(deftest digest-is-the-same-on-every-platform-test
+  (let [digest rig-shows/digest
+        mac [[0.1 0.2 1.0 1.0 1.0] [-0.49899692895349707 -0.0316554086212551 1.0 1.0 1.0]]
+        linux [[0.1 0.2 1.0 1.0 1.0] [-0.498996928953497 -0.03165540862125513 1.0 1.0 1.0]]]
+    (is (= (digest mac) (digest linux)) "a last-bit difference isn't a different frame")
+    (is (= (digest [[0.0 0.0 0.5 0.5 0.5]]) (digest [[-0.0 -1e-17 0.5 0.5 0.5]])) "nor is -0.0")
+    (testing "a different frame is"
+      (is (not= (digest mac) (digest (assoc-in mac [1 0] (+ -0.49899692895349707 (/ 1.0 32767))))) "one 16-bit step of x")
+      (is (not= (digest mac) (digest (assoc-in mac [1 1] (- -0.0316554086212551 (/ 1.0 32767))))) "of y")
+      (is (not= (digest mac) (digest (assoc-in mac [0 3] (- 1.0 (/ 1.0 255))))) "one 8-bit step of a colour")
+      (is (not= (digest mac) (digest (rseq mac))) "the same points in another order")
+      (is (not= (digest mac) (digest (pop mac))) "a point fewer"))))
+
+(deftest rig-shows-open-clean-and-save-as-they-opened-test
+  (doseq [show rig-shows/show-names]
+    (testing show
+      (let [opened (rig-shows/open-show show)]
+        (is (false? (get-in opened [:project :dirty?])) "not unsaved")
+        (is (empty? (get-in opened [:history :undo-stack])) "no undo step")
+        (is (nil? (get-in opened [:ui :notice])) "and no notice")
+        (is (= (rig-shows/show-file show) (persistent/project-files opened))
+            "and saving it gives the files it opened")))))

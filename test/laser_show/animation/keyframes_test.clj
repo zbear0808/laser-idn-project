@@ -12,8 +12,8 @@
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulation :as mod]
    [laser-show.events.handlers.keyframe :as keyframe]
-   [laser-show.routing.legacy-shows-test :as legacy]
-   [laser-show.state.persistent :as persistent]))
+   [laser-show.state.persistent :as persistent]
+   [laser-show.test-support.rig-shows :as rig-shows]))
 
 (deftest new-config-normalizes-as-shown-test
   (let [path [:chains :effect-chains [0 0] :items]
@@ -33,8 +33,8 @@
             :keyframe-modulator {:enabled? true :driver :time
                                  :keyframes [{:position 0.2 :params {:x-scale 20.0}}
                                              {:position 0.8 :params {:x-scale 80.0}}]}}
-        files (assoc-in (legacy/show-file "starter") ["content.edn" :chains :cue-chains [0 0] :items 0 :effects] [fx])
-        opened (persistent/apply-loaded-project (legacy/rig-state) files "kf.zip")
+        files (assoc-in (rig-shows/show-file "starter") ["content.edn" :chains :cue-chains [0 0] :items 0 :effects] [fx])
+        opened (persistent/apply-loaded-project (rig-shows/rig-state) files "kf.zip")
         km (get-in opened [:chains :cue-chains [0 0] :items 0 :effects 0 :keyframe-modulator])]
     (is (= kf/default-config (select-keys km (keys kf/default-config)))
         "opened with every setting the panel shows")
@@ -51,6 +51,27 @@
       (is (= (assoc km k (get kf/default-config k))
              (:keyframe-modulator (kf/filled {:keyframe-modulator (assoc km k bad)})))
           (pr-str k bad)))))
+
+(deftest filled-fills-every-animation-in-the-chains-test
+  (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
+        fx {:effect-id :translate :id 1 :params {:x 0.0} :keyframe-modulator km}
+        chains {:cue-chains {[0 0] {:items [{:type :group :items [{:type :preset :effects [fx]}]}]}}
+                :effect-chains {[1 0] {:items [fx]}}
+                :shows {:s {:tracks [{:effects [fx]}]}}}
+        filled (kf/filled chains)
+        filled-km (merge kf/default-config km)]
+    (is (= filled-km (get-in filled [:cue-chains [0 0] :items 0 :items 0 :effects 0 :keyframe-modulator]))
+        "in a group's preset, every missing setting, and what it has kept")
+    (is (= filled-km (get-in filled [:effect-chains [1 0] :items 0 :keyframe-modulator])))
+    (is (= filled-km (get-in filled [:shows :s :tracks 0 :effects 0 :keyframe-modulator])))
+    (is (= :radial (get-in filled [:effect-chains [1 0] :items 0 :keyframe-modulator :driver])))
+    (is (identical? filled (kf/filled filled)) "safe to run twice")
+    (let [plain (assoc-in chains [:effect-chains [1 0] :items] [(dissoc fx :keyframe-modulator)])]
+      (is (identical? (:effect-chains plain) (:effect-chains (kf/filled plain)))
+          "a chain with no animation comes back identical"))
+    (testing "chains that aren't a map of chains: left as they are"
+      (doseq [x [nil "x" {:cue-chains 5}]]
+        (is (= x (kf/filled x)) (pr-str x))))))
 
 (deftest spatial-driver?-test
   (testing "time is not spatial"

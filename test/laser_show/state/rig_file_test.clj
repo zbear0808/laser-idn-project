@@ -187,7 +187,7 @@
             renamed (rig-file/rename-pins swapped hardware)]
         (is (= :auto.laser/projector-10-0-0-7-1 (target renamed [0 0])) "L's pin goes to where unit L is here")
         (is (= :auto.laser/projector-10-0-0-57-1 (target renamed [1 0])) "and R's to where unit R is")))
-    (testing "a show from before Z2: its projectors are known by their :unit-id"
+    (testing "a laser with no :stable-id is known by its :unit-id (rig/settled-ids)"
       (let [old {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :unit-id unit-l
                                                      :zone-groups [:all]}}}]
         (is (= :auto.laser/projector-10-0-0-57-1 (target (rig-file/rename-pins here old) [0 0])))))
@@ -262,22 +262,6 @@
             set-up (rig-file/set-up-from-show later friday-hardware friday-chains pins-then)]
         (is (= :auto.laser/projector-10-0-0-90-1 (get-in set-up [:chains :cue-chains [1 0] :target])))
         (is (not (contains? (:projectors set-up) :projector-10-0-0-9-1)) "no second laser for the same unit")))))
-
-(deftest set-up-converts-old-hardware-first-test
-  (let [old {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :unit-id unit-l
-                                                 :enabled? true :zone-groups [:all :graphics]}
-                          :projector-10-0-0-12-1 {:name "Aud" :host "10.0.0.12" :service-id 1 :enabled? true
-                                                  :zone-groups [:crowd]}}}
-        s (empty-rig)
-        set-up (rig-file/set-up-from-show s old {} (rig-file/pin-map s old))]
-    (is (= {:zone-groups [:graphics] :exclude-from-all? false :stable-id [:unit unit-l 1] :host "10.0.0.57"}
-           (select-keys (get-in set-up [:projectors :projector-10-0-0-57-1]) [:zone-groups :exclude-from-all? :stable-id :host]))
-        "All's tick became All, and the unit is the one found here")
-    (is (= {:zone-groups [:crowd] :exclude-from-all? true :stable-id [:host "10.0.0.12" 1]}
-           (select-keys (get-in set-up [:projectors :projector-10-0-0-12-1]) [:zone-groups :exclude-from-all? :stable-id]))
-        "a laser that didn't tick All is excluded from it, as Z2 converts it")
-    (is (= [:projector-10-0-0-57-1 :projector-10-0-0-12-1] (get-in set-up [:rig :order]))
-        "no order in an old show: by its IPs, then names")))
 
 (deftest show-safety-is-normalized-on-the-way-in-test
   (let [s (empty-rig)

@@ -66,46 +66,18 @@
         clip (clipboard/list-clip :item-effects [(assoc effect :keyframe-modulator km)] 2)]
     (is (= (merge kf/default-config km)
            (get-in (clipboard/<-system-text (clipboard/->system-text clip)) [:effects 0 :keyframe-modulator]))
-        "a clip an older build copied gets the keyframe settings it didn't save, as an opened show does")))
+        "a clip missing keyframe settings gets them, as an opened show does")))
 
 (deftest system-text-ignores-foreign-text-test
   (doseq [text ["hello" "" "   " "{:a 1}" "{:type :no-such-type :items []}" "[1 2]" "{:type"
                 "{:type :timeline-tracks :items []}" "{:type :effect-chain :effects []}" "{:type :effect :effect-id :scale}"
-                "{:type :cue-chain-items #no/such-tag 1}" "{:type :cue-chain :data {:items 5}}" nil]]
+                "{:type :cue-chain-items #no/such-tag 1}" "{:type :cue-chain :data {:items 5}}"
+                "{:type :cue-chain :data {:tracks 5}}" "{:type :cue-chain :data 5}" "{:type :cue-chain-items :items 5}"
+                "{:type :cue-chain-items :items [1]}" "{:type :item-effects :effects 5}" "{:type :item-effects :effects [:a]}"
+                "{:type :effects-cell :data {:items 5}}" "{:type :effects-cell :data [1]}" nil]]
     (is (nil? (clipboard/<-system-text text)) (pr-str (some-> text (subs 0 (min 40 (count text)))))))
   (testing "a text of 5,000,001 characters isn't read at all"
     (is (nil? (clipboard/<-system-text (str "{" (apply str (repeat 5000000 " "))))))))
-
-(deftest an-older-builds-clip-reads-in-z4s-form-test
-  (let [selector {:id #uuid "00000000-0000-0000-0000-0000000000e1" :effect-id :zone-selector :enabled? true
-                  :params {:target-zone :crowd}}
-        hue {:id #uuid "00000000-0000-0000-0000-0000000000e2" :effect-id :hue-shift :enabled? true :params {}}
-        group {:id #uuid "00000000-0000-0000-0000-0000000000e3" :type :group :name "G" :items [selector hue]}
-        read #(clipboard/<-system-text (pr-str (assoc % :copied-at 1)))
-        ids #(mapv :id %)]
-    (testing "a cue cell: its destination zone and its items' selectors become targets (migration/cue-z4)"
-      (let [cell (:data (read {:type :cue-chain
-                               :data {:destination-zone {:zone-group-id :graphics}
-                                      :items [(assoc item :effects [selector hue])]}}))]
-        (is (= :graphics (:target cell)))
-        (is (not (contains? cell :destination-zone)))
-        (is (= :crowd (get-in cell [:items 0 :target])))
-        (is (= [(:id hue)] (ids (get-in cell [:items 0 :effects]))))))
-    (testing "cue items: a :zone-group-id becomes a :target (migration/items-z4)"
-      (let [items (:items (read {:type :cue-chain-items :items [(assoc item :zone-group-id :left)]}))]
-        (is (= :left (get-in items [0 :target])))
-        (is (not (contains? (first items) :zone-group-id)))))
-    (testing "effects, and an effects cell's: no selector, inside groups too (migration/effects-z4)"
-      (doseq [effects [(:effects (read {:type :item-effects :effects [selector hue group]}))
-                       (get-in (read {:type :effects-cell :data {:items [selector hue group] :active? true}}) [:data :items])]]
-        (is (= [(:id hue) (:id group)] (ids effects)))
-        (is (= [(:id hue)] (ids (:items (second effects)))))))
-    (testing "a clip of selectors alone offers no Paste"
-      (let [cell-clip (read {:type :effects-cell :data {:items [selector]}})
-            list-clip (read {:type :item-effects :effects [selector]})]
-        (is (false? (clipboard/accepts? cell-clip :effects-cell)))
-        (is (false? (clipboard/accepts? cell-clip :item-effects)))
-        (is (false? (clipboard/accepts? list-clip :item-effects)))))))
 
 (deftest list-type-test
   (testing "04 §7: each list's type comes from its component id"

@@ -1,107 +1,92 @@
 (ns laser-show.routing.zone-routing-integration-test
-  "Integration tests for zone-selector effect routing.
-   
-   Tests the simplified zone routing system where:
-   - A single zone-selector effect determines routing destination (static)
-   - Groups with zone-selector route all children to the group's destination
-   
-   Key Functions Under Test:
-   - laser-show.services.frame-service/generate-frames-by-zone, on the cues
-     as zones plan Z4 converts them (state.migration/cue-z4); the old
-     readers (routing.zone-effects) went with Z4"
+  "Frames routed by target: each item, group and track of a cue sends its
+   frame to its own :target, else to the one it inherits (its group's, its
+   folder's, then the cue's). Under test:
+   laser-show.services.frame-service/generate-frames-by-zone, and a laser
+   in two groups receiving both their frames (routing.compose)."
   (:require
    [clojure.test :refer [deftest is testing use-fixtures]]
-   [laser-show.animation.effects.zone]
    [laser-show.animation.types :as t]
    [laser-show.routing.compose :as compose]
    [laser-show.routing.rig :as rig]
    [laser-show.services.frame-service :as frame-service]
    [laser-show.state.core :as state]
-   [laser-show.state.migration :as migration]
    [laser-show.state.domains :as domains]))
 
-(def test-cue-chain-static-zone-selector
-  "Cue chain with static zone-selector (no keyframes)."
+(def test-cue-chain-item-target
+  "A cue whose one item targets :left."
   {:id "cue-chain-static"
-   :name "Static Zone Selector Test"
-   :destination-zone {:zone-group-id :all}
+   :name "Item target"
    :items [{:id "preset-1"
             :type :preset
             :name "Circle routed to left"
             :enabled? true
             :preset-id :circle
+            :target :left
             :params {:radius 0.5 :num-points 32 :red 1.0 :green 0.0 :blue 0.0}
-            :effects [{:effect-id :zone-selector
-                       :enabled? true
-                       :params {:target-zone :left}}]}]})
+            :effects []}]})
 
-(def test-cue-chain-no-zone-effect
-  "Cue chain with no zone-selector effect (uses default destination)."
+(def test-cue-chain-cue-target
+  "A cue targeting :center, its item with no target of its own."
   {:id "cue-chain-no-effect"
-   :name "No Zone Effect Test"
-   :destination-zone {:zone-group-id :center}
+   :name "Cue target"
+   :target :center
    :items [{:id "preset-default"
             :type :preset
-            :name "Circle using default zone"
+            :name "Circle using the cue's target"
             :enabled? true
             :preset-id :circle
             :params {:radius 0.4 :num-points 24 :red 0.0 :green 0.0 :blue 1.0}
             :effects []}]})
 
 (def test-cue-chain-multiple-items
-  "Cue chain with multiple items routing to different zones."
+  "A cue whose three items each target a group."
   {:id "cue-chain-multi"
    :name "Multiple Items Test"
-   :destination-zone {:zone-group-id :all}
    :items [{:id "preset-left"
             :type :preset
             :name "Circle for left"
             :enabled? true
             :preset-id :circle
+            :target :left
             :params {:radius 0.3 :num-points 20 :red 1.0 :green 0.0 :blue 0.0}
-            :effects [{:effect-id :zone-selector
-                       :enabled? true
-                       :params {:target-zone :left}}]}
+            :effects []}
            {:id "preset-right"
             :type :preset
             :name "Square for right"
             :enabled? true
             :preset-id :square
+            :target :right
             :params {:size 0.3 :num-points 12 :red 0.0 :green 1.0 :blue 0.0}
-            :effects [{:effect-id :zone-selector
-                       :enabled? true
-                       :params {:target-zone :right}}]}
+            :effects []}
            {:id "preset-center"
             :type :preset
             :name "Triangle for center"
             :enabled? true
             :preset-id :triangle
+            :target :center
             :params {:size 0.3 :num-points 3 :red 0.0 :green 0.0 :blue 1.0}
-            :effects [{:effect-id :zone-selector
-                       :enabled? true
-                       :params {:target-zone :center}}]}]})
+            :effects []}]})
 
-(def test-cue-chain-group-with-zone-selector
-  "Cue chain with a group that has zone-selector - child 1 overrides with :right, child 2 inherits :center."
+(def test-cue-chain-group-target
+  "A group targeting :center: child 1 overrides it with :right, child 2
+   inherits it."
   {:id "cue-chain-group"
-   :name "Group Zone Selector Test"
-   :destination-zone {:zone-group-id :all}
+   :name "Group target"
    :items [{:id "group-1"
             :type :group
             :name "Combined Shapes"
             :enabled? true
-            :effects [{:effect-id :zone-selector
-                       :enabled? true
-                       :params {:target-zone :center}}]
+            :target :center
+            :effects []
             :items [{:id "child-1"
                      :type :preset
                      :name "Circle going to :right"
                      :enabled? true
                      :preset-id :circle
+                     :target :right
                      :params {:radius 0.3 :num-points 24 :red 1.0 :green 1.0 :blue 0.0}
-                     :effects [{:effect-id :zone-selector
-                                :enabled? true
-                                :params {:target-zone :right}}]}
+                     :effects []}
                     {:id "child-2"
                      :type :preset
                      :name "Square"
@@ -115,16 +100,15 @@
   [f]
   (state/init-state! (domains/build-initial-state))
   (state/swap-state! assoc-in [:zone-groups] {:left {:id :left :name "Left"}
-                                         :center {:id :center :name "Center"}
-                                         :right {:id :right :name "Right"}
-                                         :all {:id :all :name "All"}})
+                                              :center {:id :center :name "Center"}
+                                              :right {:id :right :name "Right"}})
   (f))
 
 (use-fixtures :each setup-test-state)
 
 (defn- render
   [cue-chain timing-ctx]
-  (frame-service/generate-frames-by-zone (migration/cue-z4 cue-chain) timing-ctx))
+  (frame-service/generate-frames-by-zone cue-chain timing-ctx))
 
 (defn make-timing-ctx
   "Create a timing context for a given beat position."
@@ -137,95 +121,42 @@
    :bpm 120.0
    :trigger-time 0})
 
-(deftest zone-selector-static-frame-routing-test
-  (testing "Static zone-selector routes frames to specified zone"
-    (let [frames-by-zone (render
-                          test-cue-chain-static-zone-selector
-                          (make-timing-ctx 0.0))]
+(deftest an-items-target-routes-its-frame-test
+  (let [frames-by-zone (render test-cue-chain-item-target (make-timing-ctx 0.0))]
+    (is (pos? (count (:left frames-by-zone))) ":left has the item's points")
+    (is (nil? (:right frames-by-zone)))
+    (is (nil? (:center frames-by-zone)))))
 
-      (is (contains? frames-by-zone :left)
-          "Should have frame for :left zone")
-      (is (pos? (count (:left frames-by-zone)))
-          ":left frame should contain points")
-
-      (is (or (not (contains? frames-by-zone :right))
-              (nil? (:right frames-by-zone)))
-          ":right should be empty")
-      (is (or (not (contains? frames-by-zone :center))
-              (nil? (:center frames-by-zone)))
-          ":center should be empty"))))
-
-(deftest no-zone-effect-uses-default-test
-  (testing "Cue chain without zone-selector uses default destination"
-    (let [frames-by-zone (render
-                          test-cue-chain-no-zone-effect
-                          (make-timing-ctx 0.0))]
-
-      (is (contains? frames-by-zone :center)
-          "Should have frame for :center (default destination)")
-      (is (pos? (count (:center frames-by-zone)))
-          ":center should have points")
-
-      (is (or (not (contains? frames-by-zone :left))
-              (nil? (:left frames-by-zone)))
-          ":left should be empty"))))
+(deftest an-item-without-a-target-takes-the-cues-test
+  (let [frames-by-zone (render test-cue-chain-cue-target (make-timing-ctx 0.0))]
+    (is (pos? (count (:center frames-by-zone))) ":center, the cue's target")
+    (is (nil? (:left frames-by-zone)))))
 
 (deftest multiple-items-different-zones-test
-  (testing "Multiple items with different zone-selectors route correctly"
-    (let [frames-by-zone (render
-                          test-cue-chain-multiple-items
-                          (make-timing-ctx 0.0))]
-
-      (is (contains? frames-by-zone :left))
-      (is (contains? frames-by-zone :right))
-      (is (contains? frames-by-zone :center))
-
-      (is (pos? (count (:left frames-by-zone))))
-      (is (pos? (count (:right frames-by-zone))))
-      (is (pos? (count (:center frames-by-zone))))
-
-      (is (not= (count (:left frames-by-zone))
-                (count (:right frames-by-zone)))
-          "Different shapes should have different point counts"))))
+  (let [frames-by-zone (render test-cue-chain-multiple-items (make-timing-ctx 0.0))]
+    (is (pos? (count (:left frames-by-zone))))
+    (is (pos? (count (:right frames-by-zone))))
+    (is (pos? (count (:center frames-by-zone))))
+    (is (not= (count (:left frames-by-zone)) (count (:right frames-by-zone)))
+        "Different shapes should have different point counts")))
 
 (deftest group-children-zone-override-and-inheritance-test
-  (testing "Child can override zone while non-overridden child inherits group zone"
-    (let [frames-by-zone (render
-                          test-cue-chain-group-with-zone-selector
-                          (make-timing-ctx 0.0))]
-
-      (is (contains? frames-by-zone :center)
-          "Should have frame for :center (child-2 inherited group's destination)")
-      (is (pos? (count (:center frames-by-zone)))
-          ":center should have content from child-2")
-
-      (is (contains? frames-by-zone :right)
-          ":right should have frame from child-1 override")
-      (is (pos? (count (:right frames-by-zone)))
-          ":right should have content from child-1")
-
-      (is (pos? (count (:right frames-by-zone)))
-          ":right should have content from circle")
-      (is (pos? (count (:center frames-by-zone)))
-          ":center should have content from square")
-      (is (not= (count (:right frames-by-zone))
-                (count (:center frames-by-zone)))
+  (testing "Child can override the group's target while the other inherits it"
+    (let [frames-by-zone (render test-cue-chain-group-target (make-timing-ctx 0.0))]
+      (is (pos? (count (:center frames-by-zone))) ":center has child 2, inheriting the group's target")
+      (is (pos? (count (:right frames-by-zone))) ":right has child 1's override")
+      (is (not= (count (:right frames-by-zone)) (count (:center frames-by-zone)))
           "Different shapes should have different point counts")
-
-      (is (or (not (contains? frames-by-zone :all))
-              (nil? (:all frames-by-zone)))
-          ":all should be empty - default was overridden"))))
+      (is (nil? (:all frames-by-zone)) ":all is empty"))))
 
 (deftest group-all-children-inherit-group-zone-test
-  (testing "When no children specify zones, all inherit the group destination"
+  (testing "When no children specify a target, all inherit the group's"
     (let [cue-chain {:id "cue-chain-group-inherit"
-                     :destination-zone {:zone-group-id :all}
                      :items [{:id "group-1"
                               :type :group
                               :enabled? true
-                              :effects [{:effect-id :zone-selector
-                                         :enabled? true
-                                         :params {:target-zone :left}}]
+                              :target :left
+                              :effects []
                               :items [{:id "child-1"
                                        :type :preset
                                        :enabled? true
@@ -236,9 +167,7 @@
                                        :enabled? true
                                        :preset-id :square
                                        :params {:size 0.3 :num-points 12}}]}]}
-          frames-by-zone (render
-                          cue-chain (make-timing-ctx 0.0))]
-      (is (contains? frames-by-zone :left) "All children routed to :left")
+          frames-by-zone (render cue-chain (make-timing-ctx 0.0))]
       (is (> (count (:left frames-by-zone)) 24) "Combined frame has both children plus blanking")
       (is (nil? (:all frames-by-zone)) ":all is empty")
       (is (nil? (:right frames-by-zone)) ":right is empty"))))
@@ -246,7 +175,6 @@
 (deftest group-effects-applied-across-multiple-zones-test
   (testing "Group effects are applied to child frames even when partitioned across different zones"
     (let [cue-chain {:id "cue-chain-group-fx"
-                     :destination-zone {:zone-group-id :all}
                      :items [{:id "group-1"
                               :type :group
                               :enabled? true
@@ -257,135 +185,77 @@
                                        :type :preset
                                        :enabled? true
                                        :preset-id :circle
-                                       :zone-group-id :left
+                                       :target :left
                                        :params {:radius 0.3 :num-points 4 :red 0.0 :green 1.0 :blue 0.0}}
                                       {:id "child-2"
                                        :type :preset
                                        :enabled? true
                                        :preset-id :square
-                                       :zone-group-id :right
+                                       :target :right
                                        :params {:size 0.3 :num-points 4 :red 0.0 :green 1.0 :blue 0.0}}]}]}
-          frames-by-zone (render
-                          cue-chain (make-timing-ctx 0.0))]
-      (is (contains? frames-by-zone :left) "Child 1 routed to :left")
-      (is (contains? frames-by-zone :right) "Child 2 routed to :right")
-      (let [left-pts (filterv #(not (t/blanked? %)) (:left frames-by-zone))
-            right-pts (filterv #(not (t/blanked? %)) (:right frames-by-zone))]
-        (is (pos? (count left-pts)) "Left has visible points")
-        (is (pos? (count right-pts)) "Right has visible points")
-        (is (every? (fn [pt] (and (== 1.0 (nth pt 2)) (== 0.0 (nth pt 3)))) left-pts)
-            "Group color effect applied to left partition")
-        (is (every? (fn [pt] (and (== 1.0 (nth pt 2)) (== 0.0 (nth pt 3)))) right-pts)
-            "Group color effect applied to right partition")))))
+          frames-by-zone (render cue-chain (make-timing-ctx 0.0))
+          left-pts (filterv #(not (t/blanked? %)) (:left frames-by-zone))
+          right-pts (filterv #(not (t/blanked? %)) (:right frames-by-zone))]
+      (is (pos? (count left-pts)) "Left has visible points")
+      (is (pos? (count right-pts)) "Right has visible points")
+      (is (every? (fn [pt] (and (== 1.0 (nth pt 2)) (== 0.0 (nth pt 3)))) left-pts)
+          "Group color effect applied to left partition")
+      (is (every? (fn [pt] (and (== 1.0 (nth pt 2)) (== 0.0 (nth pt 3)))) right-pts)
+          "Group color effect applied to right partition"))))
 
 (deftest track-folder-zone-inheritance-test
-  (testing "Track in a folder inherits the folder's zone assignment"
+  (testing "A track in a folder inherits the folder's target"
     (let [cue-chain {:id "cue-chain-tracks"
-                     :destination-zone {:zone-group-id :all}
                      :tracks [{:id "folder-1"
                                :name "Folder 1"
-                               :type :folder
-                               :zone-group-id :left
-                               :path []}
-                              {:id "track-1"
-                               :name "Track in Folder"
-                               :type :track
-                               :path ["folder-1"]}]
+                               :type :group
+                               :target :left
+                               :items [{:id "track-1"
+                                        :name "Track in Folder"
+                                        :type :track}]}]
                      :items [{:id "item-1"
                               :type :preset
                               :enabled? true
                               :track-id "track-1"
                               :preset-id :circle
                               :params {:radius 0.3 :num-points 10}}]}
-          frames-by-zone (render
-                          cue-chain (make-timing-ctx 0.0))]
-      (is (contains? frames-by-zone :left) "Item on track inside folder-1 inherits :left")
-      (is (pos? (count (:left frames-by-zone))))
+          frames-by-zone (render cue-chain (make-timing-ctx 0.0))]
+      (is (pos? (count (:left frames-by-zone))) "Item on track inside folder-1 inherits :left")
       (is (nil? (:all frames-by-zone))))))
 
 (deftest item-zone-overrides-track-zone-test
-  (testing "Item zone override takes precedence over track zone"
+  (testing "An item's target beats its track's"
     (let [cue-chain {:id "cue-chain-override"
-                     :destination-zone {:zone-group-id :all}
                      :tracks [{:id "track-1"
                                :name "Track 1"
-                               :zone-group-id :left}]
+                               :type :track
+                               :target :left}]
                      :items [{:id "item-1"
                               :type :preset
                               :enabled? true
                               :track-id "track-1"
-                              :zone-group-id :right
+                              :target :right
                               :preset-id :circle
                               :params {:radius 0.3 :num-points 10}}]}
-          frames-by-zone (render
-                          cue-chain (make-timing-ctx 0.0))]
-      (is (contains? frames-by-zone :right) "Item zone override :right beats track's :left")
+          frames-by-zone (render cue-chain (make-timing-ctx 0.0))]
+      (is (contains? frames-by-zone :right) "Item's :right beats the track's :left")
       (is (nil? (:left frames-by-zone))))))
-
-(deftest projector-receives-zone-frames-test
-  (testing "Projector frame extraction works with zone-based frames"
-    (let [frames-by-zone (render
-                          test-cue-chain-multiple-items
-                          (make-timing-ctx 0.0))
-          left-frame (:left frames-by-zone)
-          right-frame (:right frames-by-zone)]
-
-      (is (some? left-frame))
-      (is (pos? (count left-frame)))
-      (is (some? right-frame))
-      (is (pos? (count right-frame))))))
 
 (deftest projector-multi-zone-concatenation-test
   (testing "Projector in multiple zones receives concatenated frames"
-    (let [frames-by-zone (render
-                          test-cue-chain-multiple-items
-                          (make-timing-ctx 0.0))
+    (let [frames-by-zone (render test-cue-chain-multiple-items (make-timing-ctx 0.0))
           left-frame (:left frames-by-zone)
           center-frame (:center frames-by-zone)
-
           routing (rig/routing (rig/routing-inputs {:projectors {:proj {:zone-groups [:left :center]}}} nil))
           combined-frame (:frame (compose/projector-frame [{:cell [0 0] :zone-frames frames-by-zone}] routing :proj))]
-
-      (is (some? left-frame))
       (is (pos? (count left-frame)))
-      (is (some? center-frame))
       (is (pos? (count center-frame)))
-
-      (is (some? combined-frame))
-      (is (> (count combined-frame) (count left-frame)))
-      (is (> (count combined-frame) (count center-frame)))
-
-      (is (>= (count combined-frame)
-              (+ (count left-frame) (count center-frame)))))))
-
-(deftest disabled-zone-selector-uses-default-test
-  (testing "Disabled zone-selector effect causes item to use default destination"
-    (let [cue-chain {:id "cue-chain-disabled-effect"
-                     :destination-zone {:zone-group-id :left}
-                     :items [{:id "preset-1"
-                              :type :preset
-                              :enabled? true
-                              :preset-id :circle
-                              :params {:radius 0.5 :num-points 20 :red 1.0 :green 0.0 :blue 0.0}
-                              :effects [{:effect-id :zone-selector
-                                         :enabled? false
-                                         :params {:target-zone :right}}]}]}
-          frames-by-zone (render
-                          cue-chain
-                          (make-timing-ctx 0.0))]
-
-      (is (contains? frames-by-zone :left)
-          "Should have frame for :left (default)")
-      (is (pos? (count (:left frames-by-zone))))
-
-      (is (or (not (contains? frames-by-zone :right))
-              (nil? (:right frames-by-zone)))
-          ":right should be empty"))))
+      (is (>= (count combined-frame) (+ (count left-frame) (count center-frame)))))))
 
 (deftest disabled-preset-excluded-test
   (testing "Disabled presets are excluded from frame generation"
     (let [cue-chain {:id "cue-chain-disabled-preset"
-                     :destination-zone {:zone-group-id :left}
+                     :target :left
                      :items [{:id "preset-enabled"
                               :type :preset
                               :enabled? true
@@ -396,30 +266,13 @@
                               :type :preset
                               :enabled? false
                               :preset-id :square
+                              :target :right
                               :params {:size 0.5 :num-points 16}
-                              :effects [{:effect-id :zone-selector
-                                         :enabled? true
-                                         :params {:target-zone :right}}]}]}
-          frames-by-zone (render
-                          cue-chain
-                          (make-timing-ctx 0.0))]
-
-      (is (contains? frames-by-zone :left))
+                              :effects []}]}
+          frames-by-zone (render cue-chain (make-timing-ctx 0.0))]
       (is (pos? (count (:left frames-by-zone))))
-
-      (is (or (not (contains? frames-by-zone :right))
-              (nil? (:right frames-by-zone)))
-          ":right should be empty - disabled preset excluded"))))
+      (is (nil? (:right frames-by-zone)) ":right should be empty - disabled preset excluded"))))
 
 (deftest empty-items-produces-no-frames-test
-  (testing "Cue chain with empty items produces no frames"
-    (let [cue-chain {:id "empty-cue-chain"
-                     :destination-zone {:zone-group-id :all}
-                     :items []}
-          frames-by-zone (render
-                          cue-chain
-                          (make-timing-ctx 0.0))]
-
-      (is (or (empty? frames-by-zone)
-              (every? #(or (nil? %) (empty? %)) (vals frames-by-zone)))
-          "Empty cue chain should produce no frames"))))
+  (let [frames-by-zone (render {:id "empty-cue-chain" :items []} (make-timing-ctx 0.0))]
+    (is (every? empty? (vals frames-by-zone)) "Empty cue chain should produce no frames")))
