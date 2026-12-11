@@ -1,7 +1,6 @@
-;; A show saved before zones Z4, on this rig, whose preview cells show the
-;; master view, groups, a laser's own group and the manual Left. Opened and
-;; saved again by persistent/project-files on 2026-12-11 (legacy removal P0).
-;; rig-shows-test adds the rig's projectors.
+;; A show on this rig whose preview cells show the master view, groups, a
+;; laser's own group and the manual Left. rig-shows-test adds the rig's
+;; projectors.
 {"project-metadata.edn"
  {:config
   {:default-target nil,

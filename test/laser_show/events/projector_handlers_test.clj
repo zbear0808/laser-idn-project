@@ -102,10 +102,10 @@
   (let [tag (fn [state t on?] (:state (projector-handlers/handle {:event/type :projectors/set-tag :projector-id test-projector-id
                                                                   :tag t :on? on? :state state})))
         tags #(get-in % [:projectors test-projector-id :tags])
-        old (assoc-in state-with-projector [:projectors test-projector-id :tags] [:graphics])
-        both (tag old :crowd-scanning true)]
+        listed (assoc-in state-with-projector [:projectors test-projector-id :tags] [:graphics])
+        both (tag listed :crowd-scanning true)]
     (is (= #{:graphics :crowd-scanning} (tags both)))
-    (is (set? (tags both)) "an old file's vector is kept as a set")
+    (is (set? (tags both)) "a hand-edited file's vector is kept as a set")
     (is (= #{:crowd-scanning} (tags (tag both :graphics false))))
     (is (identical? both (tag both :graphics true)) "it sets, never toggles")
     (is (identical? both (tag both :graphics "yes")))
@@ -1425,7 +1425,7 @@
           (is (not (contains? (get-in after [:chains :projector-effects]) test-projector-id)) "no orphan chain")
           (is (= [(get-in removed [:project :dirty?]) (:history removed)] [(get-in after [:project :dirty?]) (:history after)])
               "no unsaved change, no undo step"))))
-    (testing "nor into a chain an earlier build left for it"
+    (testing "nor into a chain left for it in the state"
       (let [orphaned (assoc-in removed [:chains :projector-effects test-projector-id]
                                (get-in s0 [:chains :projector-effects test-projector-id]))]
         (doseq [event late]

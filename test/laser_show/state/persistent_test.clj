@@ -308,9 +308,9 @@
       (is (false? (get-in loaded [:project :dirty?])))
       (is (empty? (get-in loaded [:history :undo-stack]))))
     (testing "a file without the library: none, and clean"
-      (let [old (update-in files ["content.edn" :chains] dissoc :shows)
-            loaded (persistent/apply-loaded-project saved old "old.zip")]
-        (is (not (contains? (get-in old ["content.edn" :chains]) :shows)))
+      (let [without (update-in files ["content.edn" :chains] dissoc :shows)
+            loaded (persistent/apply-loaded-project saved without "without.zip")]
+        (is (not (contains? (get-in without ["content.edn" :chains]) :shows)))
         (is (= {} (get-in loaded [:chains :shows])) "the outgoing show's library goes")
         (is (false? (get-in loaded [:project :dirty?])))))))
 
@@ -424,11 +424,11 @@
       (is (= (get-in saved [:config :vibes]) (get-in loaded [:config :vibes])))
       (is (false? (get-in loaded [:project :dirty?]))))))
 
-(deftest old-project-gets-the-default-vibes-test
+(deftest a-file-without-vibes-gets-the-default-vibes-test
   (let [files (update-in (persistent/project-files (domains/build-initial-state))
                          ["project-metadata.edn" :config] dissoc :vibes)
-        loaded (persistent/apply-loaded-project (with-starter-vibes) files "old.zip")]
-    (is (not (contains? (get-in files ["project-metadata.edn" :config]) :vibes)) "a file from before vibes")
+        loaded (persistent/apply-loaded-project (with-starter-vibes) files "without.zip")]
+    (is (not (contains? (get-in files ["project-metadata.edn" :config]) :vibes)) "a file without :vibes")
     (is (= (:vibes domains/config-initial) (get-in loaded [:config :vibes])) "no vibes, the default settings")
     (is (false? (get-in loaded [:project :dirty?])))))
 
@@ -678,11 +678,11 @@
       (is (= maps (get-in files ["content.edn" :zone-maps])) "with the show's content")
       (is (false? (get-in loaded [:project :dirty?])))
       (testing "a file without them: none"
-        (let [old (-> files
-                      (update-in ["project-metadata.edn" :grid] dissoc :column-targets)
-                      (update-in ["project-metadata.edn" :config] dissoc :default-target)
-                      (update "content.edn" dissoc :zone-maps :zones))
-              loaded (persistent/apply-loaded-project show old "old.zip")]
+        (let [without (-> files
+                          (update-in ["project-metadata.edn" :grid] dissoc :column-targets)
+                          (update-in ["project-metadata.edn" :config] dissoc :default-target)
+                          (update "content.edn" dissoc :zone-maps :zones))
+              loaded (persistent/apply-loaded-project show without "without.zip")]
           (is (= {} (get-in loaded [:grid :column-targets])))
           (is (nil? (get-in loaded [:config :default-target])))
           (is (= {} (:zone-maps loaded)))
@@ -695,7 +695,7 @@
         files (persistent/project-files show)]
     (is (= {:active :map/custom-1} (get-in files ["project-metadata.edn" :zone-map])) "saved, the map last used (D-14)")
     (is (= :map/custom-1 (get-in (persistent/apply-loaded-project (domains/build-initial-state) files "s.zip") [:zone-map :active])))
-    (testing "a file from before: Left / Right"
+    (testing "a file without :zone-map: Left / Right"
       (is (= :map/left-right (get-in (persistent/apply-loaded-project show (update files "project-metadata.edn" dissoc :zone-map) "o.zip")
                                      [:zone-map :active]))))
     (testing "New Project: Left / Right"
@@ -865,7 +865,7 @@
                ["a show's info that isn't a map" (assoc-in good ["content.edn" :chains :shows] {u1 {:editor-type :timeline :show/info "Daft Punk"}}) [:chains :shows u1 :show/info]]]]
         (is (= {:member "content.edn" :path path} (refused files)) label)))
     (testing "shows (timeline shows plan 04 §7.2): absent, empty, or {uuid timeline}; what normalizing fixes is accepted"
-      (is (= ::accepted (refused (update-in good ["content.edn" :chains] dissoc :shows))) "absent: a file from before the library")
+      (is (= ::accepted (refused (update-in good ["content.edn" :chains] dissoc :shows))) "absent")
       (is (= ::accepted (refused (assoc-in good ["content.edn" :chains :shows] {}))))
       (is (= ::accepted (refused (assoc-in good ["content.edn" :chains :shows]
                                            {u1 {:editor-type :timeline :items [{:id "c" :timeline/start -4}]}})))
@@ -875,7 +875,7 @@
                                                 :tracks [{:id track-1 :type :track}] :items []}})))))
     (testing "the others may be missing; one that is there is a map, with a map (or nothing) at its paths"
       (is (= ::accepted (refused (dissoc good "hardware.edn" "project-metadata.edn"))))
-      (is (= ::accepted (refused (update good "hardware.edn" dissoc :rig :zone-groups))) "an old one's paths default")
+      (is (= ::accepted (refused (update good "hardware.edn" dissoc :rig :zone-groups))) "a missing member's paths default")
       (doseq [[label files member path]
               [["hardware.edn nil" (assoc good "hardware.edn" nil) "hardware.edn" []]
                ["hardware.edn a string" (assoc good "hardware.edn" "{:projectors {}}") "hardware.edn" []]
