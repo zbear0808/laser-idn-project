@@ -108,15 +108,7 @@
    
    When enabling keyframes:
    - Normalizes params (extracts static values from any modulator configs)
-   - Deactivates all per-param modulators (keyframes and modulators are mutually exclusive)
-   
-   Parameters:
-   - state: Application state
-   - config: Chain config
-   - effect-path: Path to effect
-   - enabled?: New enabled state
-   
-   Returns: Updated state"
+   - Deactivates all per-param modulators (keyframes and modulators are mutually exclusive)"
   [state config effect-path enabled?]
   (let [current-mod (get-keyframe-modulator state config effect-path)]
     (if (and enabled? (nil? current-mod))
@@ -138,29 +130,13 @@
 
 (defn handle-update-setting
   "Update a single keyframe modulator setting.
-   
-   Parameters:
-   - state: Application state
-   - config: Chain config
-   - effect-path: Path to effect
-   - setting-key: One of :period, :time-unit, :loop-mode
-   - value: New value for the setting
-   
-   Returns: Updated state"
+   setting-key is one of :period, :time-unit, :loop-mode."
   [state config effect-path setting-key value]
   (-> state
       (update-keyframe-modulator config effect-path assoc setting-key value)))
 
 (defn handle-select-keyframe
-  "Select a keyframe for editing.
-   
-   Parameters:
-   - state: Application state
-   - config: Chain config
-   - effect-path: Path to effect
-   - keyframe-idx: Index of keyframe to select
-   
-   Returns: Updated state"
+  "Select a keyframe for editing."
   [state config effect-path keyframe-idx]
   (let [keyframe-mod (get-keyframe-modulator state config effect-path)
         keyframes (:keyframes keyframe-mod [])
@@ -176,15 +152,7 @@
   "Add a new keyframe at the specified position.
    Interpolates params from surrounding keyframes, or uses provided params.
    New keyframes are created with :interpolation :linear by default.
-   
-   Parameters:
-   - state: Application state
-   - config: Chain config
-   - effect-path: Path to effect
-   - position: Position (0.0-1.0) for the new keyframe
-   - params: Optional params map (if nil, interpolates from neighbors)
-   
-   Returns: Updated state"
+   position is 0.0-1.0; params nil interpolates from the neighbours."
   [state config effect-path position params]
   (let [keyframe-mod (get-keyframe-modulator state config effect-path)
         keyframes (:keyframes keyframe-mod [])
@@ -205,15 +173,7 @@
 
 (defn handle-move-keyframe
   "Move a keyframe to a new position.
-   
-   Parameters:
-   - state: Application state
-   - config: Chain config
-   - effect-path: Path to effect
-   - keyframe-idx: Index of keyframe to move
-   - new-position: New position (0.0-1.0)
-   
-   Returns: Updated state (unchanged if index invalid)"
+   new-position is 0.0-1.0; an invalid index changes nothing."
   [state config effect-path keyframe-idx new-position]
   (let [keyframe-mod (get-keyframe-modulator state config effect-path)
         keyframes (:keyframes keyframe-mod [])
@@ -231,15 +191,7 @@
       state)))
 
 (defn handle-delete-keyframe
-  "Delete a keyframe. Cannot delete if only one keyframe remains.
-   
-   Parameters:
-   - state: Application state
-   - config: Chain config
-   - effect-path: Path to effect
-   - keyframe-idx: Index of keyframe to delete
-   
-   Returns: Updated state"
+  "Delete a keyframe. Cannot delete if only one keyframe remains."
   [state config effect-path keyframe-idx]
   (let [keyframe-mod (get-keyframe-modulator state config effect-path)
         keyframes (:keyframes keyframe-mod [])]
@@ -261,16 +213,7 @@
 
 (defn handle-update-keyframe-param
   "Update a specific parameter in the selected keyframe.
-   
-   Parameters:
-   - state: Application state
-   - config: Chain config
-   - effect-path: Path to effect
-   - keyframe-idx: Index of keyframe to update
-   - param-key: Parameter key to update
-   - value: New value
-   
-   Returns: Updated state (unchanged when keyframe-idx is no keyframe's)"
+   Unchanged when keyframe-idx is no keyframe's."
   [state config effect-path keyframe-idx param-key value]
   (if (keyframe-index? (get-keyframe-modulator state config effect-path) keyframe-idx)
     (-> state
@@ -310,19 +253,10 @@
 (defn handle-update-spatial-params
   "Update keyframe params from spatial drag operation (translate, corner-pin).
    Converts point-id/x/y coordinates to params using param-map.
-   
-   Parameters:
-   - state: Application state
-   - config: Chain config
-   - effect-path: Path to effect
-   - keyframe-idx: Index of keyframe to update
-   - point-id: ID of dragged point (e.g., :center, :tl, :tr, :br, :bl)
-   - x, y: New coordinates in world space
-   - param-map: Map from point IDs to param key pairs
-                Example: {:center {:x :x :y :y}
-                         :tl {:x :tl-x :y :tl-y}}
-   
-   Returns: Updated state with both x and y params set, or unchanged if point-id not found"
+   point-id is the dragged point (:center, :tl, :tr, :br, :bl), x and y
+   in world space, and param-map {point-id {:x param-key :y param-key}},
+   e.g. {:center {:x :x :y :y} :tl {:x :tl-x :y :tl-y}}. Unchanged when
+   point-id isn't in param-map."
   [state config effect-path keyframe-idx point-id x y param-map]
   (let [point-params (get param-map point-id)]
     (if point-params
@@ -343,15 +277,8 @@
    
    The interpolation mode determines the curve used when interpolating
    FROM this keyframe TO the next keyframe.
-   
-   Parameters:
-   - state: Application state
-   - config: Chain config
-   - effect-path: Path to effect
-   - keyframe-idx: Index of keyframe to update
-   - interpolation: Interpolation mode keyword (:linear, :exp-decay, :exp-grow, :step)
-   
-   Returns: Updated state, or unchanged state if index is invalid"
+   interpolation is :linear, :exp-decay, :exp-grow or :step. Unchanged when
+   the index is invalid."
   [state config effect-path keyframe-idx interpolation]
   (if (keyframe-index? (get-keyframe-modulator state config effect-path) keyframe-idx)
     (-> state
@@ -367,15 +294,7 @@
    - :point-index - uses point index within shape
    - :pos-x - uses point X position
    - :pos-y - uses point Y position
-   - :radial - uses distance from center
-   
-   Parameters:
-   - state: Application state
-   - config: Chain config
-   - effect-path: Path to effect
-   - driver: Driver type keyword
-   
-   Returns: Updated state"
+   - :radial - uses distance from center"
   [state config effect-path driver]
   (-> state
       (update-keyframe-modulator config effect-path assoc :driver driver)))
@@ -385,15 +304,7 @@
    
    Edge behavior determines what happens when driver value is outside [0, 1]:
    - :clamp - clamps to 0 or 1
-   - :wrap - wraps around (useful for cyclic patterns)
-   
-   Parameters:
-   - state: Application state
-   - config: Chain config
-   - effect-path: Path to effect
-   - edge-behavior: Edge behavior keyword (:clamp or :wrap)
-   
-   Returns: Updated state"
+   - :wrap - wraps around (useful for cyclic patterns)"
   [state config effect-path edge-behavior]
   (-> state
       (update-keyframe-modulator config effect-path assoc :edge-behavior edge-behavior)))
@@ -403,31 +314,16 @@
    
    When normalize? is true, the radial distance is normalized by the
    maximum distance found in the shape, giving values in [0, 1].
-   When false, raw distance values are used.
-   
-   Parameters:
-   - state: Application state
-   - config: Chain config
-   - effect-path: Path to effect
-   - normalize?: Boolean flag
-   
-   Returns: Updated state"
+   When false, raw distance values are used."
   [state config effect-path normalize?]
   (-> state
       (update-keyframe-modulator config effect-path assoc :normalize? normalize?)))
 
 (defn handle-update-keyframe-color-param
   "Update color parameters (red, green, blue) in the selected keyframe.
-   
-   Parameters:
-   - state: Application state
-   - config: Chain config
-   - effect-path: Path to effect
-   - keyframe-idx: Index of keyframe to update
-   - rgb: [red green blue], normalized (0.0-1.0): the picked colour as
-     plain data (params/color-value)
-   
-   Returns: Updated state (unchanged when keyframe-idx is no keyframe's)"
+   rgb is [red green blue], normalized (0.0-1.0): the picked colour as
+   plain data (params/color-value). Unchanged when keyframe-idx is no
+   keyframe's."
   [state config effect-path keyframe-idx [red green blue]]
   (if (keyframe-index? (get-keyframe-modulator state config effect-path) keyframe-idx)
     (update-keyframe-modulator state config effect-path
