@@ -61,13 +61,7 @@
   (quot nanos 1000))
 
 (defn fps->interval-nanos
-  "Convert FPS to frame interval in nanoseconds.
-   
-   Example:
-   ```clojure
-   (fps->interval-nanos 30)
-   ;; => 33333333  ; 33.33ms in nanoseconds
-   ```"
+  "The frame interval of fps, in nanoseconds: 33333333 at 30."
   ^long [^long fps]
   (quot 1000000000 fps))
 
