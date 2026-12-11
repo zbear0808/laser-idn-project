@@ -2,9 +2,9 @@
   "A seeded walk of recording (02-record.md §8 R1.6): presses and releases
    of every role from a pad or an input (latencies 0-20 ms, sometimes 300),
    BLACKOUT and its release, VIBE taps and selects, Record (with count-in,
-   Overdub and Punch), the transport's Stop and Play, a {:type :blackout}
-   binding, seeks, pauses and resumes, Space (which may start a stopped
-   show), the loop on and off under the playhead, arm and disarm, tempo
+   Overdub and Punch), the transport's Stop and Play, a Stop
+   binding ({:type :stop-all}), seeks, pauses and resumes, Space (which
+   may start a stopped show), the loop on and off under the playhead, arm and disarm, tempo
    taps (TAP, and HIT with :hit-taps-tempo? on), Undo and Redo, the show
    lock on and off, an armed track deleted and put back, and New and Open
    (both refused while recording), with the
@@ -80,7 +80,7 @@
       (assoc-in [:chains :cue-chains [1 1]] shape)
       (assoc-in [:config :vibes :library :vibe-1 :bed] [0 1])
       (assoc-in [:config :vibes :library :vibe-2 :bed] [1 1])
-      (assoc-in [:config :input :trigger-map {:source :osc :id :b}] {:type :blackout})
+      (assoc-in [:config :input :trigger-map {:source :osc :id :b}] {:type :stop-all})
       (assoc-in [:chains :shows s1] (w-show "S1" [{:id t-hit :type :track :record {:input #{:hit :accent :flash}}}
                                                   {:id t-vibe :type :track :record {:input #{:vibe}}}
                                                   {:id t-dark :type :track :record {:input #{:blackout}}}]
@@ -179,7 +179,7 @@
       (< r 63) [:tick (inc (.nextInt rnd 30))]
       (< r 65) [:stop]
       (< r 67) [:play]
-      (< r 68) [:binding-blackout]
+      (< r 68) [:binding-stop]
       (< r 70) [:select (if (zero? (.nextInt rnd 2)) :vibe-1 :vibe-2)]
       (< r 72) [:seek (* 2.0 (.nextInt rnd 12))]
       (< r 74) [:loop]
@@ -209,7 +209,7 @@
     :record {:event/type :recording/toggle}
     :stop {:event/type :transport/stop}
     :play {:event/type :transport/play}
-    :binding-blackout {:event/type :trigger/input :input-event {:type :trigger :source :osc :id :b :timestamp t}}
+    :binding-stop {:event/type :trigger/input :input-event {:type :trigger :source :osc :id :b :timestamp t}}
     :select {:event/type :vibe/select :vibe a}
     :seek {:event/type :timeline/seek :beat a}
     :loop {:event/type :timeline/toggle-loop}

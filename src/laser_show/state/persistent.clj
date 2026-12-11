@@ -263,7 +263,7 @@
 
 (defn- clear-input-holds
   [runtime]
-  (assoc runtime :activations {} :held-inputs #{} :active-triggers {}))
+  (assoc runtime :activations {} :held-inputs #{}))
 
 (defn begin-document
   "state with a new document identity: a fresh random UUID at
