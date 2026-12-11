@@ -5,7 +5,7 @@ Clojure 1.12 desktop app that drives laser projectors over ILDA Digital Network 
 ## No Users Yet: No Backward Compatibility
 
 The app is still in development and has no users (the owner, 2026-12-09). Nothing made by an earlier build of this app has to keep working: saved shows, settings, rig files and bindings, add-ons and LSPS bridges, the bytes a DAC was sent, or what the CDJ network saw.
-- Change a format, API or wire layout outright, and delete the old reader. Add no migrations, legacy-file fixtures, compatibility shims, deprecated aliases, or `api-version` or LSPS version bumps. Delete an old migration or legacy test when it gets in the way.
+- Change a format, API or wire layout outright, and delete the old reader. Add no migrations, legacy-file fixtures, compatibility shims, deprecated aliases, an add-on API version number, or LSPS version bumps. Delete an old migration or legacy test when it gets in the way.
 - Don't ask the owner whether old files, add-ons, DACs or bridges must still work: the answer is no.
 - What still binds: the outside specs and oracles (IDN, Pro DJ Link, beat-link's API, the rekordbox files we only read; § Outside Oracles), and the safety stage (§ Safety Stage). A golden recorded before a refactor is still a good pin for behaviour you mean to keep, but it isn't a promise to the past: when a change means to alter the output, change the golden with it.
 

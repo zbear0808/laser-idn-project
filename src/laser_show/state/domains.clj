@@ -406,9 +406,7 @@
    
    These are your groups. All (:all) and the automatic groups (Left, Right,
    Center, Odd, Even and one per laser) are built in and derived from the
-   rig (laser-show.routing.rig), never stored here; shows from before keep
-   their built-in Left, Right or Center only while a projector is in it, as
-   \"Left (manual)\" (state.migration).
+   rig (laser-show.routing.rig), never stored here.
    
    Default zone groups are provided:
    - :graphics - Graphics-specific projectors (for smaller scan areas)
