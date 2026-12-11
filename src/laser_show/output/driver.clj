@@ -169,11 +169,6 @@
                    (when (contains? spec :default) [key (:default spec)])))
         fields))
 
-(defn projector-driver-id
-  "The id of the driver projector uses: its :driver, :idn without one."
-  [projector]
-  (:driver projector :idn))
-
 (defn stored-config
   "projector's :driver-config when it is a map, else {}: none, or one that
    isn't a map, as a hand-edited rig file can give, which projector-config
@@ -211,7 +206,7 @@
    map, not 5\" for a :driver-config that isn't one, \"IDN colour bit depth
    must be 8 or 16, not 12\" (or XY) for an IDN depth it can't send."
   [projector]
-  (let [id (projector-driver-id projector)
+  (let [id (rig/driver-id projector)
         driver (when-not (= :idn id) (lookup id))
         driver-config (:driver-config projector)]
     (cond
@@ -342,7 +337,7 @@
    without any], for one that isn't installed [\"acme/nova\" \"not
    installed\"]. A card shows them on two lines."
   [projector descriptors]
-  (let [id (projector-driver-id projector)]
+  (let [id (rig/driver-id projector)]
     (if (= :idn id)
       (let [{:keys [host service-id]} projector
             n (rig/output-number service-id)]

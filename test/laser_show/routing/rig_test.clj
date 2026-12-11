@@ -52,6 +52,13 @@
         (is (= (into {} (for [k (range 1 (inc n))] [(keyword "auto.laser" (str "p" k)) [(w k)]]))
                (apply dissoc (rig/auto-groups (rig/rig-inputs (rig-state n))) five)))))))
 
+(deftest driver-id-is-idn-without-one-test
+  (is (= :acme/nova (rig/driver-id {:driver :acme/nova})))
+  (is (= :idn (rig/driver-id {:host "10.0.0.5"})))
+  (is (= :idn (rig/driver-id {:driver nil})))
+  (is (rig/idn? {:driver nil}))
+  (is (not (rig/idn? {:driver :acme/nova}))))
+
 (deftest middle-policy-test
   (testing "n = 3"
     (doseq [[middle left right] [[:split [(w 1) [:p2 :L nil]] [[:p2 :R nil] (w 3)]]

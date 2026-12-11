@@ -165,8 +165,16 @@
   [driver projector-id]
   [:manual driver projector-id])
 
-(defn- idn? [p]
-  (= :idn (:driver p :idn)))
+(defn driver-id
+  "The id of the driver a projector, a scanned device or the add dialog's
+   data names: its :driver, :idn without one or with a nil one."
+  [m]
+  (or (:driver m) :idn))
+
+(defn idn?
+  "Is m (a projector, a scanned device or the add dialog's data) IDN's?"
+  [m]
+  (= :idn (driver-id m)))
 
 (defn output-key
   "The key of a projector's output in a scan: [host service] for IDN,
@@ -462,7 +470,7 @@
                               (let [p (get projectors id)
                                     decimate (decimate-of projector-effects id)]
                                 [id (cond-> {:index (get index id)
-                                             :scan-rate (scan-rate/of-projector (get drivers (:driver p :idn)) (:scan-rate p))
+                                             :scan-rate (scan-rate/of-projector (get drivers (driver-id p)) (:scan-rate p))
                                              :fit (fit-guard/settings (:fit p))
                                              :regions (halves p w)}
                                       decimate (assoc :decimate-budget (:budget decimate)

@@ -915,8 +915,8 @@
    what the projector is called without a name,
    driver/default-projector-name)}."
   [context]
-  (let [{:keys [driver driver-config host]} (fx/sub-ctx context dialog-data :add-projector-manual)
-        id (or driver :idn)]
+  (let [{:keys [driver-config host] :as data} (fx/sub-ctx context dialog-data :add-projector-manual)
+        id (rig/driver-id data)]
     (if (= :idn id)
       {:driver :idn :can-add? (not (str/blank? (str host)))}
       (let [descriptor (fx/sub-ctx context driver-descriptor id)
@@ -940,7 +940,7 @@
    (driver/summary)}, or nil for an unknown projector."
   [context projector-id]
   (when-let [p (fx/sub-val context get-in [:projectors projector-id])]
-    (let [id (driver/projector-driver-id p)
+    (let [id (rig/driver-id p)
           descriptors (fx/sub-ctx context driver-descriptors)
           d (get descriptors id)]
       {:driver id
@@ -1602,9 +1602,9 @@
 
 (defn- found-outputs
   [devices]
-  (into #{} (mapcat (fn [{:keys [driver address services device-key outputs]}]
+  (into #{} (mapcat (fn [{:keys [driver address services device-key outputs] :as device}]
                       (cond
-                        (not= :idn (or driver :idn)) (map (fn [o] [driver device-key (:output-id o)]) outputs)
+                        (not (rig/idn? device)) (map (fn [o] [driver device-key (:output-id o)]) outputs)
                         (seq services) (map (fn [s] [address (rig/output-number (:service-id s))]) services)
                         :else [[address 0]])))
         devices))
@@ -1638,7 +1638,7 @@
         devices (frequencies (keep #(some-> (rig/output-key %) pop) (vals projectors)))]
     (mapv (fn [id]
             (let [{:keys [host service-id tags] :as p} (get projectors id)
-                  driver-id (driver/projector-driver-id p)
+                  driver-id (rig/driver-id p)
                   idn (= :idn driver-id)
                   output (rig/output-key p)
                   looked-for? (or idn (and output (get-in descriptors [driver-id :discover?])))]
