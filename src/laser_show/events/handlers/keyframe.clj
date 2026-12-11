@@ -277,8 +277,8 @@
    
    The interpolation mode determines the curve used when interpolating
    FROM this keyframe TO the next keyframe.
-   interpolation is :linear, :exp-decay, :exp-grow or :step. Unchanged when
-   the index is invalid."
+   interpolation is :linear, :exp-decay, :exp-grow, :ease-in-out or :step.
+   Unchanged when the index is invalid."
   [state config effect-path keyframe-idx interpolation]
   (if (keyframe-index? (get-keyframe-modulator state config effect-path) keyframe-idx)
     (-> state

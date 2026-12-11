@@ -9,6 +9,7 @@
    - :linear (default) - Linear interpolation
    - :exp-decay - Ease out (fast start, slow end)
    - :exp-grow - Ease in (slow start, fast end)
+   - :ease-in-out - Ease in and out (slow start, slow end)
    - :step - Hold value until next keyframe
    
    Usage:

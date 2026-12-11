@@ -111,13 +111,15 @@
    Decay modulator's curve and the Envelope's release.
    - :linear - constant rate
    - :exp    - fast start, long tail (normalised to reach 0 at p = 1)
-   - :log    - slow start, fast finish (mirror of :exp)"
+   - :log    - slow start, fast finish (mirror of :exp)
+   - :ease-in-out - slow start and slow finish, fastest at p = 0.5"
   ^double [curve ^double p]
   (let [k decay-curve-k
         e-k (Math/exp (- k))]
     (case curve
       :exp (/ (- (Math/exp (- (* k p))) e-k) (- 1.0 e-k))
       :log (- 1.0 (/ (- (Math/exp (* k p)) 1.0) (- (Math/exp k) 1.0)))
+      :ease-in-out (- 1.0 (* p p (- 3.0 (* 2.0 p))))
       (- 1.0 p))))
 
 (set! *warn-on-reflection* false)

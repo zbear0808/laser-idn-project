@@ -161,9 +161,14 @@
       (let [mid #(at (assoc base :decay-curve %) {:accumulated-beats 1.0})]
         (is (< (mid :exp) 0.5))
         (is (> (mid :log) 0.5))
-        (doseq [c [:exp :log]]
+        (doseq [c [:exp :log :ease-in-out]]
           (is (approx= 1.0 (at (assoc base :decay-curve c) {:accumulated-beats 0.0}) 1e-9))
           (is (approx= 0.0 (at (assoc base :decay-curve c) {:accumulated-beats 2.0}) 1e-9)))))
+    (testing ":ease-in-out leaves and lands slowly, crossing the middle at half time"
+      (let [at-beat #(at (assoc base :decay-curve :ease-in-out) {:accumulated-beats %})]
+        (is (approx= 0.5 (at-beat 1.0) 1e-9))
+        (is (> (at-beat 0.5) 0.75))
+        (is (< (at-beat 1.5) 0.25))))
     (testing ":seconds time-unit uses elapsed ms and ignores BPM"
       (let [config (assoc base :decay-curve :linear :time-unit :seconds)]
         (is (approx= 0.75 (at config {:accumulated-ms 500.0 :accumulated-beats 99.0}) 1e-9))
@@ -319,6 +324,32 @@
       (is (approx= 1.0 (mod/resolve-param config (make-once-mode-context 0 bpm trigger-time)) 0.05))
       (is (approx= 1.0 (mod/resolve-param config (make-once-mode-context ms-per-beat bpm trigger-time)) 0.05))
       (is (approx= 1.0 (mod/resolve-param config (make-once-mode-context (* 5 ms-per-beat) bpm trigger-time)) 0.05)))))
+
+(deftest ease-modulators-test
+  (let [ms-per-beat 500.0
+        at (fn [config beats] (mod/resolve-param config (make-test-context (* beats ms-per-beat) 120)))
+        ease (fn [type] {:type type :min 1.0 :max 3.0 :period 1.0})]
+    (testing "each rises from Min to Max over a period, then starts again"
+      (doseq [type [:ease-in :ease-out :ease-in-out]]
+        (is (approx= 1.0 (at (ease type) 0.0) 1e-9) (str type " at the start"))
+        (is (approx= 3.0 (at (ease type) 0.9999) 1e-2) (str type " at the end"))
+        (is (approx= 1.0 (at (ease type) 2.0) 1e-9) (str type " loops"))))
+    (testing "the curves match the keyframe panel's"
+      (is (< (at (ease :ease-in) 0.5) 2.0) "Ease In: slow start")
+      (is (> (at (ease :ease-out) 0.5) 2.0) "Ease Out: fast start")
+      (is (approx= 2.0 (at (ease :ease-in-out) 0.5) 1e-9) "Ease In-Out: half way at half time")
+      (is (< (at (ease :ease-in-out) 0.25) 1.5) "Ease In-Out: slow start")
+      (is (> (at (ease :ease-in-out) 0.75) 2.5) "Ease In-Out: slow finish"))
+    (testing "once mode rises once and holds at Max"
+      (doseq [type [:ease-in :ease-out :ease-in-out]]
+        (let [config (assoc (ease type) :loop-mode :once)
+              once #(mod/resolve-param config (make-once-mode-context (* % ms-per-beat) 120 0))]
+          (is (approx= 1.0 (once 0.0) 1e-9) (str type " at the start"))
+          (is (approx= 3.0 (once 1.0) 1e-9) (str type " at the end"))
+          (is (approx= 3.0 (once 5.0) 1e-9) (str type " holds")))))
+    (testing "Min above Max eases down"
+      (is (approx= 3.0 (at {:type :ease-in-out :min 3.0 :max 1.0 :period 1.0} 0.0) 1e-9))
+      (is (approx= 2.0 (at {:type :ease-in-out :min 3.0 :max 1.0 :period 1.0} 0.5) 1e-9)))))
 
 (deftest sawtooth-once-mode-test
   (testing "Sawtooth modulator in once mode holds at min after one period"
