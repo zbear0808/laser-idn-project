@@ -102,20 +102,7 @@
    - :tooltip-fn - Optional (fn [display-data] -> string or nil): the cell's
      tooltip, on the label that carries its context menu
    - :badge - Optional node shown top right (a cue's target badge)
-   - :context-menu-items - Optional sequence of menu items for context menu. Displayed only when cell is empty.
-   
-   Example:
-   {:fx/type generic-grid-cell
-    :col 0 :row 0
-    :cell-type :grid
-    :display-data {:active? true :has-content? true}
-    :on-click {:event/type :grid/trigger-cell}
-    :on-right-click {:event/type :cue-chain/open-editor}
-    :drag-config {:drag-type :grid-cell
-                  :on-drop {:event/type :grid/move-cell}}
-    :label-fn cell-label
-    :context-menu-items [{:fx/type :menu-item :text \"Create Cue\" ...}]}
-    "
+   - :context-menu-items - Optional sequence of menu items for context menu. Displayed only when cell is empty."
   [{:keys [col row cell-type display-data on-click on-right-click
            drag-config label-fn tooltip-fn context-menu-items size font-size badge]}]
   (let [{:keys [active? has-content?]} display-data

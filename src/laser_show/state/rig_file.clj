@@ -22,10 +22,9 @@
   1)
 
 (def rig-paths
-  "The rig's paths in state: what the rig file holds. A show's zip still
-   carries a copy of them (Q-ZR-2). state.persistent's mapping marks the same
-   paths :owner :rig (rig-file-test checks they agree)."
-  [[:projectors] [:virtual-projectors] [:rig] [:chains :projector-effects]])
+  "The rig's paths in state, domains/document-paths' :owner :rig: what the
+   rig file holds. A show's zip still carries a copy of them (Q-ZR-2)."
+  (into [] (comp (filter #(= :rig (:owner %))) (map :path)) domains/document-paths))
 
 (def ^:private merged-paths
   #{[:rig]})
@@ -70,9 +69,6 @@
            :zone-groups (group-copy state)}
           rig-paths))
 
-(defn- differs? [a b]
-  (and (not (identical? a b)) (not= a b)))
-
 (defn rig-changed?
   "Did the rig the file holds change from old to new: a rig path (an equal
    value rebuilt doesn't count), or the definition of a group the rig's
@@ -80,7 +76,7 @@
    changed)?"
   [old new]
   (boolean
-   (or (some #(differs? (get-in old %) (get-in new %)) rig-paths)
+   (or (some #(domains/differs? (get-in old %) (get-in new %)) rig-paths)
        (and (or (not (identical? (:zone-groups old) (:zone-groups new)))
                 (not (identical? (get-in old [:rig-file :group-copy]) (get-in new [:rig-file :group-copy]))))
             (not= (group-copy old) (group-copy new))))))

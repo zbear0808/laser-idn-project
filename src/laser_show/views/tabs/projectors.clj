@@ -33,7 +33,8 @@
             [laser-show.views.components.driver-fields :as driver-fields]
             [laser-show.views.components.rig-file-status :as rig-file-status]
             [laser-show.views.components.rig-strip :as rig-strip]
-            [laser-show.views.components.text :as text])
+            [laser-show.views.components.text :as text]
+            [laser-show.views.keys :as keys])
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
            [javafx.collections MapChangeListener]
@@ -51,19 +52,9 @@
       (when (re-matches #"\d[\d ,]*" t)
         (parse-long (str/replace t #"[ ,]" ""))))))
 
-(defn- field-label
-  [row text]
-  {:fx/type :label
-   :fx/key [:label row]
-   :grid-pane/row row
-   :grid-pane/column 0
-   :text text
-   :min-width :use-pref-size
-   :style-class ["label-secondary"]})
-
 (defn- idn-cells
   [row {:keys [id host port]}]
-  [(field-label row "Host:")
+  [(driver-fields/label-cell row "Host:")
    {:fx/type commit-field/commit-field
     :fx/key :idn-host
     :grid-pane/row row
@@ -77,7 +68,7 @@
                      {:event/type :projectors/update-settings
                       :projector-id id
                       :updates {:host new-host}})))}
-   (assoc (field-label (+ 2 row) "Port:") :id "projector-port-label")
+   (assoc (driver-fields/label-cell (+ 2 row) "Port:") :id "projector-port-label")
    {:fx/type commit-field/commit-field
     :fx/key :idn-port
     :grid-pane/row (+ 2 row)
@@ -172,7 +163,7 @@
      :id "projector-settings-grid"
      :hgap 8
      :vgap 4
-     :children (-> [(field-label 0 "Name:")
+     :children (-> [(driver-fields/label-cell 0 "Name:")
                     {:fx/type applied-value/applied-control
                      :fx/key :name
                      :grid-pane/row 0
@@ -187,7 +178,7 @@
                             :id "projector-name-field"
                             :pref-width 200
                             :style-class ["text-field-dark"]}}
-                    (field-label 2 "Type:")
+                    (driver-fields/label-cell 2 "Type:")
                     {:fx/type :label
                      :fx/key :type
                      :grid-pane/row 2
@@ -200,7 +191,7 @@
                                :max-width 320}
                      :style-class ["label-bold"]}]
                    (into (connection-cells 4 projector info))
-                   (conj (field-label rate-row "Scan rate:")
+                   (conj (driver-fields/label-cell rate-row "Scan rate:")
                          {:fx/type :h-box
                           :fx/key :scan-rate
                           :grid-pane/row rate-row
@@ -223,7 +214,7 @@
                                       (and installed? (not (and (number? stored-rate) (== runs-at stored-rate))))
                                       (conj (runs-at-note descriptor runs-at)))})
                    (cond-> (and idn? service-id (pos? service-id))
-                     (conj (field-label output-row "Output:")
+                     (conj (driver-fields/label-cell output-row "Output:")
                            {:fx/type :label
                             :fx/key :service
                             :grid-pane/row output-row
@@ -471,9 +462,7 @@
         streaming? (boolean (fx/sub-val context get-in [:backend :streaming :running?]))
         blackout? (boolean (fx/sub-val context get-in [:vibe-runtime :blackout?]))
         enabled? (:enabled? projector true)
-        projector-name (or (when (and (string? (:name projector)) (not (str/blank? (:name projector))))
-                             (:name projector))
-                           (name projector-id))
+        projector-name (rig/projector-name {:projectors {projector-id projector}} projector-id)
         note (fn [id text] {:fx/type :label :id id :text text :style-class ["label-hint"] :wrap-text true})
         notes (cond
                 (and (not streaming?) calibrating?)
@@ -562,12 +551,7 @@
                           (fx/sub-ctx context subs/projector-effect-ui-state projector-id))
         effects (when projector-id
                   (fx/sub-ctx context subs/projector-effect-chain projector-id))
-        first-selected-id (when (= 1 (count selected-ids))
-                            (first selected-ids))
-        selected-effect-path (when first-selected-id
-                               (chains/find-path-by-id effects first-selected-id))
-        selected-effect (when selected-effect-path
-                          (chains/get-item-at-path effects selected-effect-path))]
+        [selected-effect-path selected-effect] (chains/sole-selected effects selected-ids)]
     (if projector
       {:fx/type :h-box
        :min-height 80
@@ -578,7 +562,7 @@
                    :spacing 8
                    :children [{:fx/type :label
                                :id "projector-config-title"
-                               :text (str "CONFIGURE: " (:name projector))
+                               :text (str "CONFIGURE: " (rig/projector-name {:projectors {projector-id projector}} projector-id))
                                :style "-fx-text-fill: white; -fx-font-size: 14; -fx-font-weight: bold;"}
                               {:fx/type projector-basic-settings
                                :projector projector}
@@ -672,19 +656,11 @@
       (.addListener (.minHeightProperty strip) on-strip)
       (.addListener (.maxHeightProperty strip) on-strip))))
 
-(defn- on-divider?
-  [split node]
-  (loop [n node]
-    (cond
-      (or (not (instance? Node n)) (identical? n split)) false
-      (.contains (.getStyleClass ^Node n) "split-pane-divider") true
-      :else (recur (.getParent ^Node n)))))
-
 (defn- remember-divider
   [^Event e]
   (when (= MouseEvent/MOUSE_RELEASED (.getEventType e))
     (let [^SplitPane split (.getSource e)]
-      (when (on-divider? split (.getTarget e))
+      (when (keys/on-divider? split (.getTarget e))
         (.put (.getProperties split) ::moved true)
         (events/dispatch! {:event/type :rig/set-divider
                            :position (first (.getDividerPositions split))})))))

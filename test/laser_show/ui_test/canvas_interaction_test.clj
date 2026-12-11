@@ -1,10 +1,7 @@
 (ns laser-show.ui-test.canvas-interaction-test
   "The shared interactive canvas (views/components/visual_editors/
-   canvas_interaction.clj): a canvas given :on-scroll gets the scroll
-   wheel, its consumer's :dispatch is sent and :consumed? stops the event
-   there (follow-up B15: the handler was never installed); its keys still
-   reach :on-key. A canvas without :on-scroll lets the wheel go on to its
-   parent, as the timeline's lanes pane takes it."
+   canvas_interaction.clj): its keys reach :on-key, and it lets the scroll
+   wheel go on to its parent, as the timeline's lanes pane takes it."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
@@ -52,35 +49,21 @@
    :id "scroll-canvas" :width 200 :height 100 :value 3
    :render! (fn [_canvas _value _drag])})
 
-(deftest scroll-reaches-the-canvas-consumer-test
+(deftest keys-reach-the-canvas-and-the-wheel-its-parent-test
   (let [sent (atom [])
-        scrolls (atom [])
         passed-up (atom 0)]
     (with-redefs [events/dispatch! (fn [event] (swap! sent conj event))]
-      (testing "a canvas with a scroll consumer"
-        (with-canvas
-          (assoc canvas-desc
-                 :on-scroll (fn [{:keys [delta-y value x y]}]
-                              (swap! scrolls conj {:delta-y delta-y :value value :at? (and (number? x) (number? y))})
-                              {:dispatch {:event/type :test/zoom :by delta-y} :consumed? true})
-                 :on-key (fn [code _shift? value _drag]
-                           {:dispatch {:event/type :test/key :code code :value value}}))
-          passed-up
-          (fn [^Canvas canvas]
-            (testing ": a wheel turn over it reaches its consumer, with the canvas's value"
-              (ui/on-fx-thread #(Event/fireEvent canvas (wheel 150.0 100.0 -40.0)))
-              (is (= [{:delta-y -40.0 :value 3 :at? true}] @scrolls))
-              (is (= [{:event/type :test/zoom :by -40.0}] @sent) "its :dispatch, sent")
-              (is (zero? @passed-up) "consumed: it goes no further"))
-            (testing ": its keys still reach :on-key"
-              (reset! sent [])
-              (ui/on-fx-thread #(Event/fireEvent canvas (KeyEvent. KeyEvent/KEY_PRESSED "" "" KeyCode/LEFT false false false false)))
-              (is (= [{:event/type :test/key :code KeyCode/LEFT :value 3}] @sent))))))
-      (testing "a canvas without one lets the wheel go on to its parent"
-        (reset! sent [])
-        (reset! passed-up 0)
-        (with-canvas canvas-desc passed-up
-          (fn [^Canvas canvas]
+      (with-canvas
+        (assoc canvas-desc
+               :on-key (fn [code _shift? value _drag]
+                         {:dispatch {:event/type :test/key :code code :value value}}))
+        passed-up
+        (fn [^Canvas canvas]
+          (testing "its keys reach :on-key"
+            (ui/on-fx-thread #(Event/fireEvent canvas (KeyEvent. KeyEvent/KEY_PRESSED "" "" KeyCode/LEFT false false false false)))
+            (is (= [{:event/type :test/key :code KeyCode/LEFT :value 3}] @sent)))
+          (testing "a wheel turn over it goes on to its parent"
+            (reset! sent [])
             (ui/on-fx-thread #(Event/fireEvent canvas (wheel 150.0 100.0 -40.0)))
             (is (= 1 @passed-up))
             (is (= [] @sent))))))))

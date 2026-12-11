@@ -13,7 +13,6 @@
    [laser-show.events.handlers.step-grid :as step-grid-handlers]
    [laser-show.events.handlers.timing :as timing]
    [laser-show.events.handlers.ui :as ui-handlers]
-   [laser-show.events.handlers.files :as files]
    [laser-show.events.handlers.connection :as connection]
    [laser-show.events.handlers.menu :as menu]
    [laser-show.events.handlers.chain.core :as chain]
@@ -67,7 +66,7 @@
       "automation" (timing/handle event)
       "ui" (ui-handlers/handle event)
       "preview" (ui-handlers/handle event)
-      "project" (files/handle event)
+      "project" (menu/handle event)
       "idn" (connection/handle event)
       "output" (connection/handle event)
       "config" (connection/handle event)
