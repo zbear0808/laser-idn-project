@@ -4,8 +4,12 @@
    fake MIDI input device shaped like the ones javax.sound.midi gives, and
    Carabiner stood in for behind beat-carabiner's functions (with-carabiner)
    and on a loopback port of the test's own, for the Link owner's query
-   connections (with-phase-server)."
+   connections (with-phase-server). app-dispatcher dispatches through a
+   fresh event instance, as the app's own dispatch does."
   (:require [beat-carabiner.core :as bc]
+            [cljfx.api :as fx]
+            [cljfx.event-handler :as event-handler]
+            [laser-show.events.core :as events]
             [laser-show.input.link :as link]
             [overtone.midi :as m]
             [overtone.osc.decode :as osc-decode]
@@ -272,3 +276,19 @@
         (.join acceptor 1000)
         (doseq [^Socket socket (:sockets @server)]
           (try (.close socket) (catch Exception _ nil)))))))
+
+(defn app-dispatcher
+  "A dispatch fn wired as the app wires its own (co-effects, effects, the
+   event executor), on a fresh events/new-instance!."
+  []
+  (-> (events/instance-handler (events/new-instance!))
+      (fx/wrap-co-effects events/co-effects)
+      (fx/wrap-effects events/effects)
+      (event-handler/wrap-async {:fx/executor events/event-executor})))
+
+(defn handled?
+  "Whether a :dev/flush sent through dispatch is handled within ms."
+  [dispatch ms]
+  (let [p (promise)]
+    (dispatch {:event/type :dev/flush :promise p})
+    (deref p ms false)))

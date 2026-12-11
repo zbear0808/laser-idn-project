@@ -4,6 +4,7 @@
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.points :as points]
             [laser-show.test-support.starter :as starter]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.library :as library]))
@@ -66,31 +67,12 @@
             [pos (frame-service/generate-frames-by-zone cue c {:global-effects (when cell {:effects (:items cell)})
                                                                :global-ctx c})]))))
 
-(defn- max-diff
-  [a b]
-  (apply max 0.0 (for [[pos zones] a
-                       [zone frame] zones
-                       [p q] (map vector frame (get-in b [pos zone]))
-                       i (range 5)]
-                   (Math/abs (- (double (p i)) (double (q i)))))))
-
-(defn- scaled
-  [r k & {:keys [rgb?]}]
-  (let [clamp #(max -1.0 (min 1.0 (double %)))]
-    (update-vals r (fn [zones]
-                     (update-vals zones (fn [frame]
-                                          (mapv (fn [[x y cr cg cb]]
-                                                  (if rgb?
-                                                    [x y (* k cr) (* k cg) (* k cb)]
-                                                    [(clamp (* k x)) (clamp (* k y)) cr cg cb]))
-                                                frame)))))))
-
 (deftest master-cell-is-identity-until-the-fader-moves-test
   (testing "invariant 2: the Master on and its fader never moved: the frames as they were"
     (let [plain (render nil {})
           mastered (render (faders/master-cell) {})]
       (is (seq (mapcat vals (vals plain))) "the starter cues draw something")
-      (is (< (max-diff plain mastered) 1e-9))
+      (is (< (points/max-diff plain mastered) 1e-9))
       (is (= plain mastered) "exactly: an Intensity of 1.0 multiplies by one")
       (is (= plain (render (faders/master-cell) {[:midi 0 1] 0.2 [:macro :slider-2] 0.0}))
           "nor does a control's own key, or the other fader")))
@@ -105,14 +87,14 @@
           [effects mastered] (frames (starter/apply-starter-effects base))]
       (is (nil? none))
       (is (= [:intensity] (mapv :effect-id effects)) "the Master is on")
-      (is (< (max-diff plain mastered) 1e-9)))))
+      (is (< (points/max-diff plain mastered) 1e-9)))))
 
 (deftest master-cell-dims-with-the-fader-test
   (let [plain (render nil {})
         master (faders/master-cell)
         at (fn [v] (render master {[:macro :slider-1] v}))]
-    (is (< (max-diff (scaled plain 0.25 :rgb? true) (at 0.25)) 1e-9) "a quarter of the way up: a quarter as bright")
-    (is (< (max-diff plain (at 1.0)) 1e-9) "all the way up: full")
+    (is (< (points/max-diff (points/scaled plain 0.25 :rgb? true) (at 0.25)) 1e-9) "a quarter of the way up: a quarter as bright")
+    (is (< (points/max-diff plain (at 1.0)) 1e-9) "all the way up: full")
     (testing "invariant 3: at 0 the show is dark"
       (is (every? zero? (for [[_ zones] (at 0.0) [_ frame] zones [_ _ r g b] frame v [r g b]] v))))))
 
@@ -121,14 +103,14 @@
     (is (= [:size :spin :colour] (mapv :kind faders/morph-templates)))
     (testing "within 1e-9 of the frames without them: Colour's Hue Shift goes through HSV (probe v17)"
       (doseq [{:keys [kind]} faders/morph-templates]
-        (is (< (max-diff plain (render (faders/morph-cell kind nil) {})) 1e-9) (name kind))))
+        (is (< (points/max-diff plain (render (faders/morph-cell kind nil) {})) 1e-9) (name kind))))
     (testing "and they move with fader 2, not fader 1"
       (let [at (fn [kind slot v] (render (faders/morph-cell kind nil) {[:macro slot] v}))]
-        (is (< (max-diff (scaled plain 1.5) (at :size :slider-2 1.0)) 1e-9) "Size: 1.5x at the top")
-        (is (< (max-diff (scaled plain 0.5) (at :size :slider-2 0.0)) 1e-9) "half at the bottom")
-        (is (< 0.1 (max-diff plain (at :spin :slider-2 0.25))) "Spin: a quarter turn")
-        (is (< 0.1 (max-diff plain (at :colour :slider-2 1.0))) "Colour: half way round")
-        (is (< (max-diff plain (at :size :slider-1 1.0)) 1e-9) "fader 1 is the Master's")))))
+        (is (< (points/max-diff (points/scaled plain 1.5) (at :size :slider-2 1.0)) 1e-9) "Size: 1.5x at the top")
+        (is (< (points/max-diff (points/scaled plain 0.5) (at :size :slider-2 0.0)) 1e-9) "half at the bottom")
+        (is (< 0.1 (points/max-diff plain (at :spin :slider-2 0.25))) "Spin: a quarter turn")
+        (is (< 0.1 (points/max-diff plain (at :colour :slider-2 1.0))) "Colour: half way round")
+        (is (< (points/max-diff plain (at :size :slider-1 1.0)) 1e-9) "fader 1 is the Master's")))))
 
 (deftest starter-cues-inherit-test
   (testing "zones plan Z4: the starter cues set no target, so each follows its column and the show, then All"

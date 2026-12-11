@@ -35,8 +35,7 @@
            [javafx.scene.input MouseButton MouseEvent TouchEvent TouchPoint TouchPoint$State]
            [javafx.scene.control Labeled]
            [javafx.scene.layout BackgroundFill Region]
-           [javafx.scene.paint Color]
-           [javafx.stage Stage]))
+           [javafx.scene.paint Color]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app fixtures/with-input-mapper)
@@ -65,15 +64,6 @@
       (is (= #{beat} (active)) (str (/ ms 500.0) " beats at 120 BPM")))
     (is (nil? (get-in (app-state) [:timing :beat-index])) "the beat never goes through app state")))
 
-(defn- open-vibes! [robot]
-  (ui/click! robot "#vibes-tab")
-  (ui/wait-for! #(= :vibes (get-in (app-state) [:ui :active-tab])))
-  (ui/assert-visible! "#vibe-editor"))
-
-(defn- note [type n]
-  {:type type :source :midi :channel 0 :note n :velocity (if (= :note-on type) 1.0 0.0)
-   :timestamp (System/currentTimeMillis)})
-
 (defn- bind! [n role]
   (events/write-state! assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note n}] {:type :vibe :role role}))
 
@@ -94,13 +84,10 @@
   (let [point (TouchPoint. (int id) point-state 60.0 60.0 60.0 60.0 nil nil)]
     (TouchEvent. type point [point] 1 false false false false)))
 
-(defn- main-stage ^Stage []
-  (some-> (first (ui/query-all "#main-layout")) .getScene .getWindow))
-
 (defn- notify-focus!
   [gained?]
   (ui/on-fx-thread
-   #(let [glass (.getPlatformWindow ^WindowStage (WindowHelper/getPeer (main-stage)))
+   #(let [glass (.getPlatformWindow ^WindowStage (WindowHelper/getPeer (ui/main-window)))
           notify (doto (.getDeclaredMethod com.sun.glass.ui.Window "notifyFocus" (into-array Class [Integer/TYPE]))
                    (.setAccessible true))]
       (.invoke notify glass (object-array [(int (if gained?
@@ -239,23 +226,23 @@
     (ui/assert-text! "#vibe-learn-prompt" "Press the key for HIT")
     (is (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-learning"))
     (is (empty? (rt :held)) "the menu pressed nothing")
-    (router/dispatch! (note :note-on 36))
+    (router/dispatch! (fixtures/note :note-on 36))
     (ui/wait-for! #(= {:type :vibe :role :hit} (get-in (app-state) [:config :input :trigger-map note-key])))
     (ui/assert-text! "#vibe-pad-hit-keys" "MIDI Ch 1 Note 36")
     (ui/wait-for! #(not (ui/visible? "#vibe-pad-hit-badge")))
     (is (not (ui/visible? "#vibe-learn-prompt")))
-    (router/dispatch! (note :note-off 36))))
+    (router/dispatch! (fixtures/note :note-off 36))))
 
 (deftest a-learned-note-plays-through-the-mapper-test
   (let [robot (ui/robot)]
     (bind! 36 :hit)
     (open-perform! robot)
     (ui/assert-text! "#vibe-pad-hit-keys" "MIDI Ch 1 Note 36")
-    (router/dispatch! (note :note-on 36))
+    (router/dispatch! (fixtures/note :note-on 36))
     (ui/wait-for! #(= :input (rt :held :hit :src)))
     (is (some? (intent (rt :voices :hit :cell))))
     (ui/wait-for! #(ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held"))
-    (router/dispatch! (note :note-off 36))
+    (router/dispatch! (fixtures/note :note-off 36))
     (ui/wait-for! #(nil? (rt :held :hit)))
     (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held")))))
 
@@ -275,22 +262,22 @@
     (open-perform! robot)
     (notify-focus! true)
     (ui/press-node! robot "#vibe-pad-hit")
-    (router/dispatch! (note :note-on 37))
+    (router/dispatch! (fixtures/note :note-on 37))
     (ui/wait-for! #(and (= :pad (rt :held :hit :src)) (= :input (rt :held :accent :src))))
     (notify-focus! false)
-    (is (false? (.isFocused (main-stage))))
+    (is (false? (.isFocused (ui/main-window))))
     (ui/wait-for! #(nil? (rt :held :hit)))
     (is (= :input (rt :held :accent :src)) "invariant 2: a MIDI hold doesn't end on focus loss")
     (ui/wait-for! #(not (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-held")))
     (is (ui/has-style-class? "#vibe-pad-accent" "vibe-pad-held"))
     (testing "the mouse's late release doesn't let go of a key's hold"
-      (router/dispatch! (note :note-on 36))
+      (router/dispatch! (fixtures/note :note-on 36))
       (ui/wait-for! #(= :input (rt :held :hit :src)))
       (ui/release-node! robot "#vibe-pad-hit")
       (is (events/flush!))
       (is (= :input (rt :held :hit :src))))
-    (router/dispatch! (note :note-off 36))
-    (router/dispatch! (note :note-off 37))
+    (router/dispatch! (fixtures/note :note-off 36))
+    (router/dispatch! (fixtures/note :note-off 37))
     (ui/wait-for! #(empty? (rt :held)))))
 
 (defn- vibe-runtime! [m]
@@ -557,7 +544,7 @@
                               (assoc-in [:chains :effect-chains [1 3]] (update (reactions/reaction-cell :energy-size "Shapes") :items with-ids))
                               (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[0 0]])
                               (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 3]])))
-    (open-vibes! robot)
+    (fixtures/open-vibes! robot)
     (ui/assert-text! "#vibe-pick-0-0-roles" "audience")
     (open-perform! robot)
     (ui/assert-text! "#vibe-pad-hit-now" "Effects only")
@@ -565,7 +552,7 @@
     (is (not (ui/visible? "#vibe-pad-hit-audience")) "Shapes never plays its cue: no badge")
     (is (not (ui/visible? "#vibe-header-audience")))
     (testing "Allow audience cells ticked: the picker's block goes; Perform marks HIT, and it plays a cue again"
-      (open-vibes! robot)
+      (fixtures/open-vibes! robot)
       (ui/click! robot "#vibe-allow-audience")
       (ui/wait-for! #(true? (allowed?)))
       (ui/assert-text! "#vibe-pick-0-0-roles" "")
@@ -577,7 +564,7 @@
       (ui/assert-text! "#vibe-header-audience" "AUDIENCE ALLOWED")
       (ui/assert-text! "#vibe-pad-hit-now" "–"))
     (testing "unticked: as it was"
-      (open-vibes! robot)
+      (fixtures/open-vibes! robot)
       (ui/click! robot "#vibe-allow-audience")
       (ui/wait-for! #(false? (allowed?)))
       (ui/assert-text! "#vibe-pick-0-0-roles" "audience")
