@@ -490,7 +490,7 @@
     (not (guard/outputting? state projector-id)) {:state state}
 
     (and (show-playing? state) (not confirmed?))
-    {:state (guard/ask state {:title (str "Identify " (guard/projector-name state projector-id) "?")
+    {:state (guard/ask state {:title (str "Identify " (rig/projector-name state projector-id) "?")
                               :message "It shows the test pattern for 3 seconds instead of the show."
                               :confirm-label "Identify"
                               :event event})}
@@ -510,9 +510,9 @@
 (defn- write-zone
   [state projector-id zone message intent]
   (let [old (get-in state [:projectors projector-id :safety])
-        new (try (safety/normalize zone) (catch clojure.lang.ExceptionInfo _ ::unreadable))]
+        new (safety/readable zone)]
     (cond
-      (= ::unreadable new) {:state state}
+      (nil? new) {:state state}
 
       (and intent (guard/outputting? state projector-id) (safety/widens? old new))
       (if (guard/asking? state)
@@ -522,7 +522,7 @@
       :else {:state (assoc-in state [:projectors projector-id :safety] new)})))
 
 (defn- live-message [state projector-id]
-  (str (guard/projector-name state projector-id) " is on. Light can reach places it couldn't before."))
+  (str (rig/projector-name state projector-id) " is on. Light can reach places it couldn't before."))
 
 (def ^:private reviewed-keys
   [:event/type :projector-id :path :value :coordinates :index :row-version])
@@ -530,7 +530,7 @@
 (defn- question-message
   [state {:keys [event/type projector-id index]}]
   (if (= :projectors/remove-blocked-area type)
-    (str (guard/projector-name state projector-id) " is on. Light can reach Blocked " (inc index) " again.")
+    (str (rig/projector-name state projector-id) " is on. Light can reach Blocked " (inc index) " again.")
     (live-message state projector-id)))
 
 (defn- handle-reviewed-zone-edit
@@ -550,24 +550,11 @@
         (write-zone state projector-id after (question-message state intent) intent)
         {:state state}))))
 
-(defn- handle-projectors-set-safety-coordinate
-  [event]
-  (handle-reviewed-zone-edit event))
-
-(defn- handle-projectors-drag-safety
-  [event]
-  (handle-reviewed-zone-edit event))
-
-(defn- handle-projectors-reset-safety
-  [event]
-  (handle-reviewed-zone-edit event))
-
 (def ^:const max-blocked-areas 8)
 
 (defn- handle-projectors-add-blocked-area
   [{:keys [projector-id state]}]
-  (let [zone (try (safety/normalize (get-in state [:projectors projector-id :safety]))
-                  (catch clojure.lang.ExceptionInfo _ nil))]
+  (let [zone (safety/readable (get-in state [:projectors projector-id :safety]))]
     (if (or (not (contains? (:projectors state) projector-id))
             (nil? zone)
             (>= (count (:blocked zone)) max-blocked-areas))
@@ -576,10 +563,6 @@
             cx (/ (+ x0 x1) 2.0) cy (/ (+ y0 y1) 2.0)
             area [(max x0 (- cx 0.2)) (max y0 (- cy 0.1)) (min x1 (+ cx 0.2)) (min y1 (+ cy 0.1))]]
         {:state (assoc-in state [:projectors projector-id :safety] (update zone :blocked conj area))}))))
-
-(defn- handle-projectors-remove-blocked-area
-  [event]
-  (handle-reviewed-zone-edit event))
 
 (defn- handle-projectors-copy-safety
   [{:keys [review-id state] :as event}]
@@ -598,7 +581,7 @@
         (empty? grown) {:state after}
         (guard/asking? state) {:state state}
         :else {:state (guard/ask-review state {:title (str "Allow light in a larger area on "
-                                                           (guard/names-text (map #(guard/projector-name state %) grown))
+                                                           (guard/names-text (map #(rig/projector-name state %) grown))
                                                            "?")
                                                :message "They are on. Light can reach places it couldn't before."
                                                :intent intent
@@ -647,11 +630,9 @@
     :projectors/remove (handle-projectors-remove event)
     :projectors/identify (handle-projectors-identify event)
     :projectors/identify-ended (handle-projectors-identify-ended event)
-    :projectors/set-safety-coordinate (handle-projectors-set-safety-coordinate event)
-    :projectors/drag-safety (handle-projectors-drag-safety event)
-    :projectors/reset-safety (handle-projectors-reset-safety event)
+    (:projectors/set-safety-coordinate :projectors/drag-safety :projectors/reset-safety
+     :projectors/remove-blocked-area) (handle-reviewed-zone-edit event)
     :projectors/add-blocked-area (handle-projectors-add-blocked-area event)
-    :projectors/remove-blocked-area (handle-projectors-remove-blocked-area event)
     :projectors/copy-safety (handle-projectors-copy-safety event)
     
     :projectors/toggle-calibration (handle-projectors-toggle-calibration event)

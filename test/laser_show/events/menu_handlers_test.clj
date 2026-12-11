@@ -3,6 +3,8 @@
   (:require
    [clojure.test :refer [deftest is testing]]
    [laser-show.state.history :as history]
+   [laser-show.events.handlers.effects :as effects-handlers]
+   [laser-show.events.handlers.grid :as grid]
    [laser-show.events.handlers.menu :as menu]
    [laser-show.timeline.shows :as shows]
    [laser-show.state.domains :refer [build-initial-state]]))
@@ -116,6 +118,40 @@
     (let [state (assoc-in sample-state-with-cues [:ui :clipboard] {:type :cue-chain :data nil :copied-at 1})
           result (menu/handle {:event/type :edit/paste :state state :time 9})]
       (is (= {:items [{:preset-id :circle}]} (get-in result [:state :chains :cue-chains [0 0]]))))))
+
+(deftest edit-cell-commands-test
+  (testing "Edit > Copy, Paste and Clear Cell: the cell event each becomes on each tab, or none"
+    (let [state (fn [tab grid-cell effects-cell playing]
+                  (-> base-state
+                      (assoc-in [:ui :active-tab] tab)
+                      (assoc-in [:grid :selected-cell] grid-cell)
+                      (assoc-in [:effects :selected-cell] effects-cell)
+                      (assoc-in [:playback :active-cues] (zipmap playing (repeat {:run 1})))))
+          sent (fn [op s]
+                 (let [calls (atom [])
+                       record (fn [event] (swap! calls conj (select-keys event [:event/type :col :row])) {:state (:state event)})
+                       result (with-redefs [grid/handle record
+                                            effects-handlers/handle record]
+                                (menu/handle {:event/type op :state s :time 5}))]
+                   (if (seq @calls) @calls result)))]
+      (doseq [[op tab grid-cell effects-cell playing expected]
+              [[:edit/copy :grid [1 2] [3 4] [[5 6]] [{:event/type :grid/copy-cell :col 1 :row 2}]]
+               [:edit/copy :grid nil [3 4] [[5 6]] [{:event/type :grid/copy-cell :col 5 :row 6}]]
+               [:edit/copy :grid nil nil [] :none]
+               [:edit/copy :effects nil [3 4] [[5 6]] [{:event/type :effects/copy-cell :col 3 :row 4}]]
+               [:edit/copy :effects nil nil [[5 6]] :none]
+               [:edit/paste :grid [1 2] nil [] [{:event/type :grid/paste-cell :col 1 :row 2}]]
+               [:edit/paste :grid nil nil [[5 6]] :none]
+               [:edit/paste :effects [1 2] [3 4] [] [{:event/type :effects/paste-cell :col 3 :row 4}]]
+               [:edit/clear-cell :grid [1 2] nil [] [{:event/type :grid/clear-cell :col 1 :row 2}]]
+               [:edit/clear-cell :grid nil nil [[5 6]] :none]
+               [:edit/clear-cell :effects nil [3 4] [] [{:event/type :effects/clear-cell :col 3 :row 4}]]
+               [:edit/copy :projectors [1 2] [3 4] [[5 6]] :none]
+               [:edit/paste :projectors [1 2] [3 4] [] :none]
+               [:edit/clear-cell :projectors [1 2] [3 4] [] :none]]]
+        (let [s (state tab grid-cell effects-cell playing)]
+          (is (= (if (= :none expected) {:state s} expected) (sent op s))
+              (pr-str op tab grid-cell effects-cell playing)))))))
 
 (deftest toggle-preview-hides-and-restores-test
   (let [toggle #(:state (menu/handle {:event/type :view/toggle-preview :state %}))

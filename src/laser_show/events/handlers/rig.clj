@@ -129,7 +129,7 @@
     (cond
       (empty? grown) {:state after}
       (guard/asking? state) {:state state}
-      :else {:state (guard/ask-review state {:message (str (guard/names-text (map #(guard/projector-name state %) grown))
+      :else {:state (guard/ask-review state {:message (str (guard/names-text (map #(rig/projector-name state %) grown))
                                                            (if (= 1 (count grown)) " is" " are")
                                                            " on. The show's safety zone lets light reach places it couldn't before.")
                                              :intent intent
@@ -212,7 +212,7 @@
                       (:setup-differs (rig-file/match-report state hardware chains))))]
     (if (or (nil? row) (:unreadable? row))
       {:state state}
-      (let [n (guard/projector-name state projector-id)]
+      (let [n (rig/projector-name state projector-id)]
         {:state (assoc-in state [:ui :dialogs :confirm]
                           {:open? true
                            :title (str "Replace " n "'s " (what-text (:what row)) " with the show's?")

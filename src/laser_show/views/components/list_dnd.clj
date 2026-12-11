@@ -183,8 +183,7 @@
    (own-dragging).
    
    Parameters:
-   - node: JavaFX node to make a drop target
-   - target-id: ID of the item this node represents
+   - target-id: the item node shows
    - group?: true if this is a group header (enables :into drop position)
    - address: the list's command address when an event comes (ns doc): its
      :component-id has the drag state, and a drop changes its items

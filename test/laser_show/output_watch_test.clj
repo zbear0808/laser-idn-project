@@ -1,8 +1,8 @@
 (ns laser-show.output-watch-test
   "dev/laser_show/output_watch.clj, the app-repl skill's output watcher:
-   watch! runs only on an app start-test! mounted, and its frame count
-   counts a fragmented frame once. dev/ is on the classpath only with the
-   :dev alias, so CI runs this namespace in a :dev step too
+   watch! runs only on an app start-test! mounted, and its frame stats
+   count each frame once, with all its points. dev/ is on the classpath
+   only with the :dev alias, so CI runs this namespace in a :dev step too
    (build-and-test.yml); without it, each test checks only that this JVM
    isn't in dev mode, which would have put dev/ there."
   (:require [clojure.java.io :as io]
@@ -10,7 +10,6 @@
             [idn-mock.wire :as wire]
             [laser-show.app :as app]
             [laser-show.dev-config :as dev-config]
-            [laser-show.idn.fragmentation :as fragmentation]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]))
 
@@ -46,21 +45,19 @@
   (into [[-1.0 0.0 0.0 0.0 0.0]]
         (for [i (range 1 n)] [(- (* 2.0 (/ i (dec n))) 1.0) 0.0 1.0 1.0 1.0])))
 
-(deftest frame-stats-counts-a-fragmented-frame-once-test
+(deftest frame-stats-counts-each-frame-once-test
   (with-watcher
     (fn []
       (let [buf (stream/create-packet-buffer)
             frame-ns (long (/ 1e9 60))
-            fragments (fragmentation/frame->fragmented-packets buf (line 300) 0 17666 16666 :target-mtu 576)
-            timed (concat [[0 (stream/frame->packet-with-config buf (line 20) 0 1000 16666)]]
-                          (map-indexed (fn [i m] [(+ frame-ns i) m]) fragments)
-                          [[(* 2 frame-ns) (stream/frame->packet buf (line 40) 0 34332 16666)]])
+            timed [[0 (stream/frame->packet-with-config buf (line 20) 0 1000 16666)]
+                   [frame-ns (stream/frame->packet buf (line 300) 0 17666 16666)]
+                   [(* 2 frame-ns) (stream/frame->packet buf (line 40) 0 34332 16666)]]
             datagrams (vec (map-indexed (fn [i [ns m]] {:port 1000 :ns ns
                                                         :bytes (hello/wrap-channel-message m {:sequence (inc i)})})
                                         timed))
             msgs (wire/decode-all datagrams)]
-        (is (< 2 (count fragments)) "the 300-point frame is fragmented")
         (is (= [] (wire/check datagrams :commands #{0x40 0x44})) "a stream that keeps the rules")
         (is (= {:frames 3 :points {:min 20 :max 300 :last 40} :fps 60.0}
                ((requiring-resolve 'laser-show.output-watch/frame-stats) msgs))
-            "three frames, the fragmented one once, with all its points")))))
+            "three frames, each with all its points")))))

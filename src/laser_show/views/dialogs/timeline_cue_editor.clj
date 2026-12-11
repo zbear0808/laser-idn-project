@@ -22,13 +22,6 @@
             [laser-show.routing.targets :as targets])
   (:import [javafx.scene.input KeyCode KeyEvent]))
 
-(def ^:private close-button
-  {:fx/type :button
-   :text "Close"
-   :style-class "button-primary"
-   :on-action {:event/type :ui/close-dialog
-               :dialog-id :timeline-cue-editor}})
-
 (defn- show-gone
   [_]
   {:fx/type :v-box
@@ -51,12 +44,7 @@
      :style-class "dialog-footer"
      :children [{:fx/type :region
                  :h-box/hgrow :always}
-                close-button]}]})
-
-(def ^:private start-rename
-  {:event/type :ui/update-dialog-data
-   :dialog-id :timeline-cue-editor
-   :editing-name? true})
+                (common/close-button :timeline-cue-editor)]}]})
 
 (defn- timeline-cue-editor-content
   [{:keys [fx/context]}]
@@ -86,20 +74,17 @@
            :timeline-prefs timeline-prefs
            :title {:fx/type inline-edit/inline-edit-text
                    :id "timeline-show-name"
+                   :dialog-id :timeline-cue-editor
                    :value (:name show)
                    :placeholder "Untitled"
                    :editing? editing-name?
-                   :on-start-edit start-rename
                    :context-menu {:fx/type :context-menu
                                   :items [{:fx/type :menu-item
                                            :id "timeline-rename-show"
                                            :text "Rename show…"
-                                           :on-action start-rename}]}
+                                           :on-action (inline-edit/start-edit :timeline-cue-editor)}]}
                    :on-commit {:event/type :timeline/set-name
-                               :show-id show-id}
-                   :on-cancel {:event/type :ui/update-dialog-data
-                               :dialog-id :timeline-cue-editor
-                               :editing-name? false}}}
+                               :show-id show-id}}}
 
           {:fx/type load-warning/cue-load-warning
            :cue-key play-key}
@@ -121,7 +106,7 @@
                        :cue-key play-key}
                       {:fx/type :region
                        :h-box/hgrow :always}
-                      close-button]}]}))))
+                      (common/close-button :timeline-cue-editor)]}]}))))
 
 (defn- handle-transport-key
   [^KeyEvent e]

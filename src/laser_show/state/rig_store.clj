@@ -288,8 +288,8 @@
    one it may be writing already (it has one thread, so the task flush!
    gives it runs after that one). Their results are reported before it
    returns. True when they are done (at once when nothing was ever
-   submitted), false when that took longer (logged). Not for the rig-writer
-   thread itself."
+   submitted), false when that took longer (logged) or the thread was
+   interrupted (its flag kept set). Not for the rig-writer thread itself."
   [timeout-ms]
   (if-not (realized? !writer)
     true
@@ -302,18 +302,20 @@
         true
         (catch TimeoutException _
           (log/warn "The rig file was not written within" timeout-ms "ms")
+          false)
+        (catch InterruptedException _
+          (.interrupt (Thread/currentThread))
           false)))))
 
-(defonce ^:private !shutdown-hook (atom nil))
+(defonce ^:private shutdown-hook
+  (delay
+    (let [hook (Thread. ^Runnable #(flush! flush-ms) "rig-flush-on-shutdown")]
+      (.addShutdownHook (Runtime/getRuntime) hook)
+      hook)))
 
 (defn install-shutdown-hook!
   "Register (once) a JVM shutdown hook that writes the pending rig, and
    waits for the write running (flush!), so a change made just before the
    app ends still reaches the file."
   []
-  (locking !shutdown-hook
-    (when-not @!shutdown-hook
-      (let [hook (Thread. ^Runnable #(flush! flush-ms) "rig-flush-on-shutdown")]
-        (.addShutdownHook (Runtime/getRuntime) hook)
-        (reset! !shutdown-hook hook))))
-  @!shutdown-hook)
+  @shutdown-hook)
