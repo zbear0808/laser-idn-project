@@ -10,8 +10,10 @@
             [laser-show.events.core :as events]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.components.gesture :as gesture]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
-  (:import [javafx.event Event EventHandler]
+  (:import [javafx.animation AnimationTimer]
+           [javafx.event Event EventHandler]
            [javafx.scene Node Scene]
            [javafx.scene.canvas Canvas]
            [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent ScrollEvent ScrollEvent$HorizontalTextScrollUnits
@@ -140,3 +142,132 @@
       (fn [_canvas advance!]
         (advance! (counting-desc draws nil 1))
         (is (= 2 (count @draws)) "it can't know what its draw reads, so it never skips")))))
+
+(defn- pumped-desc
+  [extra]
+  (merge {:fx/type ci/interactive-canvas :id "pump-canvas" :width 200 :height 100 :value 0 :pump? true
+          :render! (fn [_canvas _value _drag])
+          :on-press (fn [_x _y _button _value _drag] {:drag-start true})
+          :on-drag (fn [x _y _value _drag] {:dispatch {:event/type :test/drag :x (long x)} :preview-value (long x)})
+          :on-key (fn [code _shift? _value _drag]
+                    (cond
+                      (= code KeyCode/ESCAPE) {:cancel-drag? true :consumed? true}
+                      (= code KeyCode/RIGHT) {:dispatch {:event/type :test/key} :consumed? true}))}
+         extra))
+
+(defn- key-press ^KeyEvent [code]
+  (KeyEvent. KeyEvent/KEY_PRESSED "" "" code false false false false))
+
+(defn- with-pumped
+  [extra f]
+  (let [sent (atom [])]
+    (with-redefs [events/dispatch! (fn [event] (swap! sent conj event))]
+      (with-component (pumped-desc extra)
+        (fn [^Canvas canvas _advance!]
+          (f canvas sent (fn [& events] (ui/on-fx-thread #(doseq [^Event e events] (Event/fireEvent canvas e))))))))))
+
+(defn- drags [sent] (filterv #(= :test/drag (:event/type %)) @sent))
+
+(defn- types [sent] (mapv :event/type @sent))
+
+(defn- pulse! []
+  (let [p (promise)
+        timer (proxy [AnimationTimer] [] (handle [_] (deliver p true) (.stop ^AnimationTimer this)))]
+    (ui/on-fx-thread #(.start timer))
+    (deref p 2000 false)
+    (ui/sync-fx!)))
+
+(deftest drag-sends-at-most-once-per-pulse-test
+  (with-pumped {}
+    (fn [_canvas sent fire!]
+      (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
+      (apply fire! (map #(mouse MouseEvent/MOUSE_DRAGGED (double %) 5.0) (range 10 20)))
+      (is (= [] (drags sent)) "ten drags inside one pulse: nothing sent yet")
+      (ui/wait-for! #(seq (drags sent)))
+      (pulse!)
+      (let [[d :as ds] (drags sent)]
+        (is (= 1 (count ds)) "one event for the pulse")
+        (is (= 19 (:x d)) "the newest")
+        (is (= :drag (:interaction/type d)))
+        (is (some? (:history/gesture-id d)) "tagged with the press"))
+      (testing "release sends what is pending, then commits"
+        (reset! sent [])
+        (fire! (mouse MouseEvent/MOUSE_DRAGGED 30.0 5.0) (mouse MouseEvent/MOUSE_DRAGGED 31.0 5.0)
+               (mouse MouseEvent/MOUSE_RELEASED 31.0 5.0))
+        (is (= [:test/drag :history/commit-transaction] (types sent)))
+        (is (= 31 (:x (first @sent))))))))
+
+(deftest escape-drops-the-pending-drag-test
+  (with-pumped {}
+    (fn [_canvas sent fire!]
+      (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
+      (reset! sent [])
+      (fire! (mouse MouseEvent/MOUSE_DRAGGED 40.0 5.0) (key-press KeyCode/ESCAPE))
+      (pulse!)
+      (is (= [:history/abort-transaction] (types sent)) "the drag is never sent"))))
+
+(deftest window-blur-commits-the-last-drag-test
+  (with-pumped {}
+    (fn [canvas sent fire!]
+      (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
+      (reset! sent [])
+      (fire! (mouse MouseEvent/MOUSE_DRAGGED 50.0 5.0))
+      (ui/on-fx-thread #(gesture/finish! canvas nil :window-blur))
+      (is (= [:test/drag :history/commit-transaction] (types sent)) "the value it showed, then the commit")
+      (is (= 50 (:x (first @sent)))))))
+
+(deftest the-pump-stops-with-the-press-test
+  (let [before (ci/running-pumps)]
+    (doseq [[why end!] [["release" (fn [_canvas fire!] (fire! (mouse MouseEvent/MOUSE_RELEASED 9.0 5.0)))]
+                        ["Esc" (fn [_canvas fire!] (fire! (key-press KeyCode/ESCAPE)))]
+                        ["window blur" (fn [canvas _fire!] (ui/on-fx-thread #(gesture/finish! canvas nil :window-blur)))]]]
+      (with-pumped {}
+        (fn [canvas _sent fire!]
+          (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
+          (is (= (inc before) (ci/running-pumps)) (str why ": running while pressed"))
+          (end! canvas fire!)
+          (is (= before (ci/running-pumps)) (str why ": stopped")))))
+    (testing "and when the canvas goes mid-press"
+      (with-pumped {}
+        (fn [_canvas _sent fire!]
+          (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))))
+      (is (= before (ci/running-pumps))))))
+
+(deftest a-drag-without-dispatch-keeps-the-pending-test
+  (with-pumped {:on-drag (fn [x _y _value _drag]
+                           (cond-> {:preview-value (long x)}
+                             (< x 100) (assoc :dispatch {:event/type :test/drag :x (long x)})))}
+    (fn [_canvas sent fire!]
+      (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
+      (fire! (mouse MouseEvent/MOUSE_DRAGGED 20.0 5.0) (mouse MouseEvent/MOUSE_DRAGGED 150.0 5.0))
+      (ui/wait-for! #(seq (drags sent)))
+      (is (= [20] (map :x (drags sent)))))))
+
+(deftest an-arrow-key-sends-the-pending-first-test
+  (with-pumped {}
+    (fn [_canvas sent fire!]
+      (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
+      (reset! sent [])
+      (fire! (mouse MouseEvent/MOUSE_DRAGGED 60.0 5.0) (key-press KeyCode/RIGHT))
+      (is (= [:test/drag :test/key] (types sent))))))
+
+(deftest a-long-drag-keeps-its-gesture-open-test
+  (with-redefs-fn {#'ci/keep-open-ns 30000000}
+    (fn []
+      (with-pumped {}
+        (fn [_canvas sent fire!]
+          (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
+          (dotimes [i 12]
+            (fire! (mouse MouseEvent/MOUSE_DRAGGED (double (+ 10 i)) 5.0))
+            (pulse!))
+          (let [kept (filter #(= :history/keep-gesture-open (:event/type %)) @sent)
+                begun (first (filter #(= :history/begin-transaction (:event/type %)) @sent))]
+            (is (seq kept) "the moving drag renews its press")
+            (is (every? #(= (:history/gesture-id begun) (:history/gesture-id %)) kept))))))))
+
+(deftest without-pump-every-drag-dispatches-test
+  (with-pumped {:pump? false}
+    (fn [_canvas sent fire!]
+      (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
+      (apply fire! (map #(mouse MouseEvent/MOUSE_DRAGGED (double %) 5.0) (range 10 20)))
+      (is (= 10 (count (drags sent))) "as the safety editor's canvas does: one event per drag"))))
