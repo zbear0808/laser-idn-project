@@ -9,7 +9,7 @@ There are two built-in drivers:
 
 Other drivers come from **add-on jars** (§4).
 
-This document is for people writing a driver or a bridge. It describes **output API 1**. You don't need to know the rest of the app's code.
+This document is for people writing a driver or a bridge. You don't need to know the rest of the app's code. The output API has no version number: when it changes, it changes outright, and an add-on built against an older one fails to load with what no longer fits (§4.6).
 
 **Status:** the contract, the point encoder, the LSPS driver, the streaming core that calls every driver this way, add-on jars (loaded at startup, listed in Settings → Add-ons, installed with Install add-on…), and the projector model and UI are in: **Add Manual…** has a Type picker listing every installed driver (the add-ons' among them), a projector's settings show its driver's fields, and its card shows what the driver says (§1.9). **Scan** runs every driver's `:discover` next to IDN's own discovery, and each output it finds becomes a card on the rig strip (§1.12).
 
@@ -43,7 +43,6 @@ A driver is a plain Clojure map. It is not a protocol and not a Java interface. 
 | `:id` | yes | A keyword. The built-ins are unqualified (`:idn`, `:lsps`). An add-on's driver **must** be qualified (`:acme/nova`), so it can't take a built-in's or another add-on's id |
 | `:name` | yes | Shown in the Type picker and the projector's settings, e.g. `"LSPS point stream (UDP)"` |
 | `:short-name` | no | A non-blank string for the projector's card, before its summary (§1.3): `"LSPS"` gives "LSPS · 127.0.0.1:7266". A projector added without a name is called after it and a number ("LSPS 1", "LSPS 2" …). Without it both use `:name`, which a 136 px card cuts off, so give one (`"Nova"`) |
-| `:api` | yes | `1` (`laser-show.output.api/api-version`) |
 | `:transport` | yes | `:network`, `:usb` or `:other`. Only used to group drivers in the UI |
 | `:fields` | yes | A vector of field specs (§1.3). The app builds the driver's settings from them. `[]` is allowed |
 | `:capabilities` | no | `{:scan-rate {:min :max :default} :max-points-per-frame n-or-nil}`. The projector's scan-rate setting is clamped into `:scan-rate`'s `:min`–`:max` when it is edited. It streams, and `:open`'s `ctx` gets, its stored rate lowered to a finite `:max`; a rate stored under `:min` (a rig file's) is used as it is. The app's own 1,000–100,000 pts/s wins over either bound. `:max-points-per-frame` is the most points your device takes in one frame: the app cuts a longer frame to it before `:send-frame!`, ending dark (C-12). `nil`, or anything but a positive number, is no limit; a number is rounded down, and 1 counts as 2 |
@@ -316,7 +315,6 @@ An illustrative driver for a made-up USB DAC (`acme.nova.sdk` stands for your de
 (def driver
   {:id :acme/nova
    :name "Acme Nova (USB)"
-   :api 1
    :transport :usb
    :fields [{:key :serial :label "Serial number" :type :string :required? true :summary? true}]
    :capabilities {:scan-rate {:min 1000 :max 30000 :default 30000}
@@ -581,13 +579,11 @@ acme-nova-0.3.0.jar
 {:id :acme/nova-bridge                      ; required: a qualified keyword, unique across add-ons
  :name "Acme Nova output"                   ; shown in Settings → Add-ons
  :version "0.3.0"                           ; shown there too
- :api 1                                     ; required: the output API it was built for
  :drivers [acme.nova.driver/driver]         ; required: the vars that hold its driver maps
  :platforms [:windows [:macos :aarch64]]}   ; optional (§4.3); absent means every platform
 ```
 
 - It is read as EDN (UTF-8, LF or CRLF), never evaluated: reader tricks such as `#=(…)` make it fail.
-- `:api` must be `1`, this app's `laser-show.output.api/api-version`. An add-on built for another API version isn't loaded at all.
 - `:drivers` is a vector of qualified symbols. For each one the app `require`s its namespace, with your jar's classloader as the thread's context classloader, then reads the var. Each value must be a valid driver map (§1.2) with a **qualified** `:id` (`:acme/nova`) that no built-in and no other add-on has taken.
 - An add-on loads **all or nothing**: if any of its drivers is wrong, none of them is registered.
 - `:id` is the add-on's own id, not a driver's. Two jars with the same `:id` can't both load: the second one fails. Jars for different platforms (§4.3) may share an id, since only one of them loads on each machine.
@@ -609,7 +605,7 @@ A skipped add-on isn't opened beyond its descriptor: none of its code runs. The 
 ### 4.4 Dependencies and namespaces
 
 - **Provided by the app, never bundled:** Clojure and Laser Show itself. A jar that contains `clojure/core__init.class` fails ("acme-nova.jar bundles Clojure; build it with Clojure as a provided dependency"), and so does one with any file under `laser_show/`.
-- **The only Laser Show namespace you may use is `laser-show.output.api`** (the API version, the point indexes, `blanked?`, the point encoder, `scan-duration-us`, `log`). Everything else in the app can change at any time.
+- **The only Laser Show namespace you may use is `laser-show.output.api`** (the point indexes, `blanked?`, the point encoder, `scan-duration-us`, `log`). Everything else in the app can change at any time.
 - **Your namespaces have a root of your own**: `acme.nova.driver`, `com.example.nova.driver`. They must not start with `laser-show.`: the loader refuses any jar with a file under `laser_show/` ("acme-nova.jar has files under laser_show/: add-on namespaces must not start with laser-show., and laser-show must be a provided dependency, not bundled"). A root that only begins with the same letters, such as `laser-show-acme`, is fine.
 - **Anything else your code needs goes into the jar**, under its own package or namespace names: a USB or device library, a small Java helper, native libraries. Clojure namespaces are global to the app, so two add-ons that bundle the same library at different versions would clash; prefer libraries that are already in your own namespace, or none.
 
@@ -641,7 +637,7 @@ It is `LaserShowProjects/addons` in your home folder, made when Laser Show first
 
 **Installing.** Either:
 
-- **Settings → Add-ons → Install add-on…**, and pick the `.jar`. The app checks the jar the way it checks it at startup (it can be read, has a valid descriptor for API 1 with known platforms, and bundles neither Clojure nor Laser Show), then copies it into the folder as `<name>.jar.new`. The notice says "Installed Acme Nova output 0.3.0. Restart Laser Show to load it." ("Replaced …" when a jar of that name is already there), and Settings lists it as "Installed, loads at next start". A jar it refuses is not copied, and the notice says why ("Could not install acme-nova.jar: Built for output API 2; this app has API 1");
+- **Settings → Add-ons → Install add-on…**, and pick the `.jar`. The app checks the jar the way it checks it at startup (it can be read, has a valid descriptor with known platforms, and bundles neither Clojure nor Laser Show), then copies it into the folder as `<name>.jar.new`. The notice says "Installed Acme Nova output 0.3.0. Restart Laser Show to load it." ("Replaced …" when a jar of that name is already there), and Settings lists it as "Installed, loads at next start". A jar it refuses is not copied, and the notice says why ("Could not install acme-nova.jar: Unknown platform :beos");
 - or quit Laser Show and copy the `.jar` into the folder yourself.
 
 Then **restart Laser Show**: add-ons only load at startup. At the start, each `<name>.jar.new` first replaces its `<name>.jar` (a loaded jar can't be replaced while the app runs on Windows, which is why Install writes `.new`), then the jars load in file-name order.
@@ -667,14 +663,14 @@ The reasons a jar fails, in the order they are checked:
 | The jar can't be read | `Can't read acme-nova.jar: zip END header not found` |
 | No descriptor | `No laser-show-addon.edn in acme-nova.jar` |
 | The descriptor isn't EDN, or is empty | `Can't read laser-show-addon.edn in acme-nova.jar: …`, `Bad laser-show-addon.edn in acme-nova.jar: it is empty` |
-| Its shape | `Bad laser-show-addon.edn in acme-nova.jar: :id must be a qualified keyword` (also for `:api` that isn't a number, `:drivers` that isn't a vector of qualified symbols, `:platforms` that isn't a vector) |
-| Another API | `Built for output API 2; this app has API 1` |
+| Its shape | `Bad laser-show-addon.edn in acme-nova.jar: :id must be a qualified keyword` (also for `:drivers` that isn't a vector of qualified symbols, `:platforms` that isn't a vector) |
 | An unknown platform | `Unknown platform :beos` |
 | It bundles Clojure or Laser Show | see §4.4 |
 | Its `:id` already loaded | `Add-on :acme/nova-bridge is already loaded from …/acme-nova-old.jar` |
 | A namespace that throws while it loads | `Could not load acme.nova.driver: <the exception's message>` |
 | A var that isn't there | `Driver var acme.nova.driver/driver is not defined` |
 | A driver that breaks the contract | `Driver :acme/nova: missing :send-frame!` (one driver's problems joined with `, `, several drivers' with `; `) |
+| Built against an older output API | what no longer fits, as one of the two rows above: `Could not load acme.nova.driver: No such var: laser-show.output.api/old-fn`, or `Driver :acme/nova: missing :fields` |
 | A driver id that is taken | `Driver id :acme/nova is already taken by :other/addon`, `Driver id :idn is already taken by a built-in driver`, `Driver id :acme/nova appears twice in this add-on` |
 | A `.jar.new` that can't replace its jar | `Can't install acme-nova.jar.new: …` (the old jar loads) |
 

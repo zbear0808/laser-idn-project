@@ -192,7 +192,6 @@
   {:id :idn
    :name "IDN (ILDA Digital Network)"
    :short-name "IDN"
-   :api 1
    :transport :network
    :fields [{:key :host :label "Host" :type :host :required? true}
             {:key :port :label "Port" :type :int :min 1 :max 65535 :default stream/IDN_PORT}

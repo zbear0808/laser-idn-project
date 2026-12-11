@@ -154,7 +154,7 @@
     (ui/on-fx-thread #(.getMaxX (.localToScene n (.getLayoutBounds n))))))
 
 (def ^:private choice-descriptor
-  {:id :test/choice :name "Choice test" :api 1 :transport :other
+  {:id :test/choice :name "Choice test" :transport :other
    :fields [{:key :host :label "Host" :type :host :required? true}
             {:key :order :label "Session tag byte order" :type :choice :options [[:be "BE"] [:le "LE"]] :default :be}]
    :open (fn [_ _] {}) :send-frame! (fn [_ _]) :close! (fn [_])})
