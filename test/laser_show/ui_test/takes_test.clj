@@ -160,12 +160,7 @@
 
 (defn- lane-menu-item!
   [i text]
-  (let [^javafx.scene.control.Label header (ui/query (lane-header i))]
-    (ui/on-fx-thread
-     #(let [item (some (fn [^javafx.scene.control.MenuItem m] (when (= text (.getText m)) m))
-                       (.getItems (.getContextMenu header)))]
-        (.fire ^javafx.scene.control.MenuItem item)))
-    (ui/sync-fx!)))
+  (ui/fire-menu-item! (ui/query (lane-header i)) {:text text}))
 
 (deftest lane-menu-take-edits-test
   (setup-takes! true)
@@ -217,15 +212,6 @@
       (ui/wait-for! #(nil? (:take-id (some (fn [i] (when (= (item-id 0) (:id i)) i)) (items)))))
       (is (= (:track @!ctx) (:track-id (some #(when (= (item-id 0) (:id %)) %) (items)))) "back to the main lane"))))
 
-(defn- takes-clip-menu
-  ^javafx.scene.control.ContextMenu []
-  (ui/on-fx-thread
-   #(some (fn [^javafx.stage.Window w]
-            (when (and (instance? javafx.scene.control.ContextMenu w) (.isShowing w)
-                       (= "timeline-clip-menu" (.getId ^javafx.scene.control.ContextMenu w)))
-              w))
-          (vec (javafx.stage.Window/getWindows)))))
-
 (defn- takes-right-click!
   [x y]
   (let [^javafx.scene.Node canvas (first (ui/query-all "#timeline-canvas"))]
@@ -249,12 +235,9 @@
       (ui/sync-fx!))))
 
 (defn- fire-takes-menu-item! [id]
-  (ui/wait-for! #(some? (takes-clip-menu)))
-  (let [menu (takes-clip-menu)
-        item (ui/on-fx-thread #(some (fn [^javafx.scene.control.MenuItem m] (when (= id (.getId m)) m)) (.getItems menu)))]
-    (is (some? item) (str id " is in the clip menu"))
-    (ui/on-fx-thread #(do (.fire ^javafx.scene.control.MenuItem item) (.hide menu)))
-    (ui/sync-fx!)))
+  (ui/wait-for! #(some? (ui/showing-context-menu "timeline-clip-menu")))
+  (is (some? (ui/fire-menu-item! (ui/showing-context-menu "timeline-clip-menu") {:id id}))
+      (str id " is in the clip menu")))
 
 (deftest clip-menu-split-and-copy-to-main-lane-test
   (setup-takes! true)

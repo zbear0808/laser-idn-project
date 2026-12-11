@@ -17,7 +17,7 @@
             [laser-show.views.keys :as keys])
   (:import [javafx.event Event]
            [javafx.scene Node]
-           [javafx.scene.control ButtonBase Control Labeled MenuButton MenuItem]
+           [javafx.scene.control ButtonBase Control Labeled MenuItem]
            [javafx.scene.input KeyCode KeyEvent MouseEvent]
            [javafx.stage Stage Window WindowEvent]))
 
@@ -57,24 +57,13 @@
 
 (defn- window-open? [title] (boolean (some #{title} (ui/window-titles))))
 
-(defn- menu-items [selector]
-  (let [^MenuButton button (ui/query selector)]
-    (ui/on-fx-thread #(vec (.getItems button)))))
-
 (defn- item-text [^MenuItem i]
   (ui/on-fx-thread #(str/trim (str/replace (str (.getText i)) #"^✓ " ""))))
 
 (defn- fire-menu-item!
   [items text]
-  (let [item (some #(when (= text (item-text %)) %) items)]
-    (is (some? item) (str "an item " (pr-str text) " in " (mapv item-text items)))
-    (when item
-      (ui/on-fx-thread #(.fire ^MenuItem item))
-      (ui/sync-fx!))))
-
-(defn- context-items
-  [selector]
-  (ui/on-fx-thread #(vec (.getItems (.getContextMenu ^Control (ui/query selector))))))
+  (is (some? (ui/fire-menu-item! items #(= text (item-text %))))
+      (str "an item " (pr-str text) " in " (mapv item-text items))))
 
 (defn- fire! [selector]
   (ui/wait-for! #(some? (ui/query selector)))
@@ -119,7 +108,7 @@
   (testing "the Pattern chip's Step grid… gives a cue with no pattern a new grid, and opens it"
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (ui/query "#pattern-chip-cue")))
-    (fire-menu-item! (menu-items "#pattern-chip-cue") "Step grid…")
+    (fire-menu-item! (ui/menu-items (ui/query "#pattern-chip-cue")) "Step grid…")
     (ui/wait-for! #(window-open? cue-title))
     (ui/wait-for! #(some? (body)))
     (is (= :steps (:style (cue-params))))
@@ -465,20 +454,20 @@
     (ui/wait-for! #(= [A B C] (:zones (cue-params))))
     (ui/assert-text! "#step-row-2" "C → nothing ⚠"))
   (testing "its menu: any zone, group or laser"
-    (let [items (menu-items "#step-grid-add-row")]
+    (let [items (ui/menu-items (ui/query "#step-grid-add-row"))]
       (is (not-any? #{"Every laser, left to right"} (map item-text items)) "Every laser can't be a row")
       (fire-menu-item! items "Right"))
     (ui/wait-for! #(= [A B C :auto/right] (:zones (cue-params))))
     (ui/assert-text! "#step-row-3" "Right"))
   (testing "a row's menu: Remove row"
-    (fire-menu-item! (context-items "#step-row-0") "Remove row")
+    (fire-menu-item! (ui/menu-items (ui/query "#step-row-0")) "Remove row")
     (ui/wait-for! #(= [B C :auto/right] (:zones (cue-params))))
     (is (every? #(not (some #{A} %)) (steps)) "no step names A")
     (ui/assert-text! "#step-row-0" "B → Right"))
   (testing "Move down, and Every 2nd"
-    (fire-menu-item! (context-items "#step-row-0") "Move down")
+    (fire-menu-item! (ui/menu-items (ui/query "#step-row-0")) "Move down")
     (ui/wait-for! #(= [C B :auto/right] (:zones (cue-params))))
-    (fire-menu-item! (context-items "#step-row-0") "Every 2nd")
+    (fire-menu-item! (ui/menu-items (ui/query "#step-row-0")) "Every 2nd")
     (ui/wait-for! #(= [[C] [B] [C] [B] [C] [B] [C] [B]] (steps)))))
 
 (deftest start-from-chase-test

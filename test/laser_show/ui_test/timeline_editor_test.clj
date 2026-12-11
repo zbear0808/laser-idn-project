@@ -1204,19 +1204,10 @@
 
 (defn- clip-menu
   ^javafx.scene.control.ContextMenu []
-  (ui/on-fx-thread
-   #(some (fn [^javafx.stage.Window w]
-            (when (and (instance? javafx.scene.control.ContextMenu w) (.isShowing w)
-                       (= "timeline-clip-menu" (.getId ^javafx.scene.control.ContextMenu w)))
-              w))
-          (vec (javafx.stage.Window/getWindows)))))
+  (ui/showing-context-menu "timeline-clip-menu"))
 
 (defn- fire-clip-menu-item! [id]
-  (let [menu (clip-menu)
-        item (ui/on-fx-thread #(some (fn [^javafx.scene.control.MenuItem item] (when (= id (.getId item)) item))
-                                     (.getItems menu)))]
-    (is (some? item) (str id " is in the clip menu"))
-    (ui/on-fx-thread #(do (.fire ^javafx.scene.control.MenuItem item) (.hide menu)))))
+  (is (some? (ui/fire-menu-item! (clip-menu) {:id id})) (str id " is in the clip menu")))
 
 (defn- close-clip-menu! []
   (when-let [menu (clip-menu)]
