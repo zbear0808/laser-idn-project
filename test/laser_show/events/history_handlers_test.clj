@@ -974,3 +974,18 @@
     (is (= timeline-u (get-in s [:ui :shows :manual])))
     (is (= (undo-count s0) (undo-count s)))
     (is (false? (get-in s [:project :dirty?])))))
+
+(deftest keep-gesture-open-renews-the-deadline-test
+  (let [begun (-> (clean-state) (run (begin press-g 0)) (run (member press-g 2.0 0)))
+        kept (run begun {:event/type :history/keep-gesture-open :history/gesture-id press-g :time 50000})]
+    (testing "the open press's: its deadline moves to stale-transaction-ms from then, with no undo step and no edit"
+      (is (= 50000 (get-in kept [:history :transaction :last-activity])))
+      (is (= (+ 50000 history/stale-transaction-ms) (history/transaction-deadline (:history kept))))
+      (is (= 0 (undo-count kept)))
+      (is (= (size-of begun) (size-of kept)))
+      (is (= (get-in begun [:project :dirty?]) (get-in kept [:project :dirty?]))))
+    (testing "so its wake-up at the old deadline doesn't seal it"
+      (is (= press-g (history/gesture-id (:history (run kept {:event/type :history/gesture-timeout
+                                                                :history/gesture-id press-g :time 60000}))))))
+    (testing "another press's changes nothing"
+      (is (= begun (run begun {:event/type :history/keep-gesture-open :history/gesture-id press-h :time 50000}))))))

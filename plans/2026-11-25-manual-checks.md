@@ -21,6 +21,7 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H13 · Performance recording on a controller and lasers](#h13--performance-recording-on-a-controller-and-lasers-p2) | A MIDI pad controller, a desktop, and an IDN DAC with two or three projectors | ☐ |
 | P2 | [H14 · ILDA test patterns on a projector](#h14--ilda-test-patterns-on-a-projector-p2) | An IDN DAC and a projector whose scan rate can be set to 12 and 30 kpps | ☐ |
 | P2 | [H15 · Laser text on a projector](#h15--laser-text-on-a-projector-p2) | An IDN DAC and a projector at 20 to 30 kpps | ☐ |
+| P2 | [H16 · Smooth visual editors on a real display](#h16--smooth-visual-editors-on-a-real-display-p2) | A desktop with a GPU pipeline (the owner's Windows box first), an IDN DAC and a projector for step 4 | ☐ |
 | P3 | [H6 · GPU memory](#h6--gpu-memory-after-startstop-p3) | A real display (a GPU pipeline) | ☐ |
 
 H2, H5, H10 and H11 all need a desktop session, so they're worth doing at the same sitting.
@@ -199,6 +200,19 @@ On a desktop, with the show clock running, a pad controller learned to HIT, VIBE
 4. Try Detail at 0.005 and at 0.1: one is dense and dim, the other coarse and bright; note a better default if 0.02 isn't it.
 
 **If not:** check the frame in the preview first. If the preview is right and the laser isn't, a dwell at corners or before a jump (in `draw`, `animation/text.clj`) is the likely fix; if the preview is wrong too, the cause is in the layout or the clipping there.
+
+## H16 · Smooth visual editors on a real display (P2)
+
+**Why:** the timeline-ui work (landed after 21f122b7) made the visual editors compact, sends one drag edit per frame, renders a drag live without writing app state, and takes the cljfx.dev checks out of plain `:dev`. Every figure behind it is headless software rendering, partly on a busy machine; on a GPU pipeline with vsync the display sets the frame gaps. The measurements are §8 of the plan, read with `git show 21f122b7:plans/2026-12-09-timeline-ui/editor-fps-plan.md`, and the probe in `git show 21f122b7:plans/2026-12-09-timeline-ui/editor-fps-findings.md`.
+
+1. Run the app with `:dev` (no `:dev-validate`), open a cue's effect chain, add Rotation, Scale, Hue Shift and RGB Curves, and drag each editor in circles for a few seconds. The handle and its readout follow the mouse with no visible steps; letting go doesn't flash the old value.
+2. Do the same with `:dev:dev-validate`: it is slower, but F12 opens the inspector.
+3. With a show playing, watch the timeline playhead: it moves evenly, without a stutter every second or so.
+4. With a projector on, drag the Rotation dial: the laser follows the drag at the same rate; Esc mid-drag puts it back; Ctrl/Cmd+Z after a drag undoes the whole drag in one step.
+5. On Windows, open the timeline editor at its default size and narrower: no icon shows "…", the » menu holds what's tucked, and the compact editors in a timeline card, the cue chain editor and the projectors tab don't scroll. The hue strips have no dark vertical streaks (they show only in headless screenshots).
+6. Optional numbers: M1 and M2 of §8 (render pass time and frame gaps during a dial drag), alone on the machine.
+
+**If not:** note which editor and which step. A stepped drag with dev-validate off points at the pump in `canvas_interaction.clj`; a jumpy playhead at `clock_view.clj`'s position at the pulse; a flash at release at the settle step.
 
 ## H6 · GPU memory after start/stop (P3)
 

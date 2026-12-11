@@ -852,11 +852,11 @@
                                                 {:run :r1 :timeline? true :paused? true})
                                subs/timeline-transport dialog-u1)))))
 
-(deftest show-target-explain-has-no-column-test
+(deftest show-key-target-explain-has-no-column-test
   (let [s0 (-> base-state
                (assoc-in [:grid :column-targets 0] :zone/b)
                (assoc-in [:chains :shows dialog-u1] {:editor-type :timeline :items []}))
-        cue-of #(:cue (fx/sub-ctx (context %) subs/show-target-explain dialog-u1))]
+        cue-of #(:cue (fx/sub-ctx (context %) subs/target-explain (shows/play-key dialog-u1)))]
     (is (= {:target :all :from :default} (cue-of s0)) "no show default: All, never column 0's")
     (is (= {:target :zone/a :from :show} (cue-of (assoc-in s0 [:config :default-target] :zone/a))))
     (is (= {:target :zone/c :from :cue} (cue-of (assoc-in s0 [:chains :shows dialog-u1 :target] :zone/c))))
@@ -1023,6 +1023,14 @@
           (is (= errors (:errors said)) "the tooltip: a line for each error, by id")
           (is (= (boolean retiring?) (:retiring? said)))
           (is (true? running?) "the intent, so the button stays Stop"))))))
+
+(deftest a-blank-projector-name-labels-its-error-by-id-test
+  (is (= ["a: open failed"]
+         (:errors (subs/connection-status-of true
+                                             {:engines 1 :wanted 1 :pending? false
+                                              :projectors {:a {:state :error :error "open failed"}}}
+                                             {:a {:name ""}})))
+      "as the rig names it (rig/projector-name), never \": open failed\""))
 
 (deftest vibe-output-banner-sub-test
   (let [streaming (fn [ctx running? status]

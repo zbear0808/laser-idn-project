@@ -70,13 +70,9 @@
   "Handle generic chain events that work across all chain types.
    
    These events use :domain and :entity-key to create a config and
-   delegate to chain-handlers functions. One for a projector's calibration
-   whose projector is gone (chain-helpers/missing-owner?), a late one, does
-   nothing ({}).
+   delegate to chain-handlers functions, while their owner is there
+   (chain-helpers/for-owner).
    
    This is the main entry point for :chain/* events from the dispatcher."
-  [{:keys [event/type domain entity-key state] :as event}]
-  (if (chain-helpers/missing-owner? state domain entity-key)
-    (do (log/debug "Ignoring" type "for a projector that is gone:" entity-key)
-        {})
-    (handle-chain-event event)))
+  [event]
+  (chain-helpers/for-owner handle-chain-event event))
