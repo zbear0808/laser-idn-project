@@ -46,10 +46,7 @@
                projectors
                projectors)))
 
-(defn rig-rows
-  "hardware (a map with :projectors and :virtual-projectors) with every
-   output's All membership converted and every projector given a stable id.
-   No order is written: rig/effective-order reads IP, then name (04 S-11)."
+(defn- rig-rows
   [hardware]
   (cond-> hardware
     (:projectors hardware) (update :projectors #(with-stable-ids (update-vals % all-membership)))
@@ -110,14 +107,7 @@
 (def ^:private built-ins
   [[:left :auto/left "Left"] [:right :auto/right "Right"] [:center :auto/center "Center"]])
 
-(defn show-rows
-  "state with the built-in :left, :right and :center converted: one no
-   projector or virtual projector of the loaded hardware lists (on or off)
-   goes, and every reference to it (routing.refs, and an old show's own
-   keys, old-keys) names the automatic group instead; one that is listed
-   stays, as \"Left (manual)\" while it is still called \"Left\". A built-in
-   deleted before is left alone, and so is what names it (04 S-12). All's
-   definition goes: All is built in (04 S-9)."
+(defn- show-rows
   [state hardware]
   (let [outputs (concat (vals (:projectors hardware)) (vals (:virtual-projectors hardware)))
         listed? (fn [group] (some #(some #{group} (:zone-groups %)) outputs))]

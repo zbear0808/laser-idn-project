@@ -644,6 +644,17 @@
    {:path [:zone-maps] :file :content :owner :show :document :whole :undo? true}
    {:path [:zones] :file :content :owner :show :merge-defaults? true :document [:labels] :undo? true}])
 
+(defn loaded-value
+  "What a load puts at a document-paths row's path: the file's value
+   loaded, or default when the file has none. With :merge-defaults?, loaded
+   goes over default one level deep, so a key added after the file was
+   saved gets its default."
+  [row default loaded]
+  (cond
+    (nil? loaded) default
+    (:merge-defaults? row) (merge-with #(if (and (map? %1) (map? %2)) (merge %1 %2) %2) default loaded)
+    :else loaded))
+
 (defn differs?
   "Did a document value change from a to b: not identical, and not equal
    (an equal value rebuilt doesn't count)."

@@ -16,14 +16,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]))
 
-(defn discover-css-namespaces
-  "Discover all CSS namespaces from the src directory.
-   
-   Returns a vector of namespace symbols matching laser-show.css.*
-   This function dynamically scans the filesystem, so new CSS namespaces
-   are automatically included without any manual updates.
-   
-   Note: laser-show.css.core is always placed last as it aggregates other CSS."
+(defn- discover-css-namespaces
   []
   (let [src-dir (io/file "src")
         css-ns? #(str/starts-with? (str %) "laser-show.css.")

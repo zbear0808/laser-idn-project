@@ -35,8 +35,7 @@
   ^double [now-ms]
   (+ 0.675 (* 0.325 (Math/cos (/ (* 2.0 Math/PI (double (mod now-ms 500))) 500.0)))))
 
-(defn redraw-countdown!
-  "The countdown, whose user data is the rotation, at the wall clock's now."
+(defn- redraw-countdown!
   [^Label label _snapshot data]
   (let [now (System/currentTimeMillis)
         text (countdown-text data now)]

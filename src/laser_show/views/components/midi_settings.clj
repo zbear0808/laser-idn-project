@@ -38,12 +38,7 @@
                                          :input/midi-connect-device)
                            :device-name device-name}}]})
 
-(defn channel-filter-event
-  "The event the Channel Filter field commits for typed: blank listens to
-   all channels (:channels nil), a list of channels 1-16 (as Identify and
-   the bindings show them) sets those, 0-based as MIDI sends them, and nil
-   for anything else (a bad or out-of-range channel, or none), which puts
-   the filter that is set back in the field."
+(defn- channel-filter-event
   [typed]
   (if (str/blank? typed)
     {:event/type :input/midi-set-channel-filter :channels nil}

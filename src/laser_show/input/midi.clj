@@ -86,15 +86,10 @@
    they ignore the channel filter (system messages have no channel) and never
    become trigger events.
    
-   Args:
-   - device-name: Name of the device for logging
-   - dispatch-fn: Function to call with converted events
-   - get-state-fn: Function that returns current MIDI state: :enabled? and
-     :channel-filter, and :connected-devices, which has device-name only
-     while this handler's connection is the live one (input.devices' fn
-     says so)
-   
-   Returns: handler function that processes raw MIDI messages"
+   It calls dispatch-fn with each converted event. get-state-fn gives the
+   MIDI state: :enabled? and :channel-filter, and :connected-devices, which
+   has device-name only while this handler's connection is the live one
+   (input.devices' fn says so)."
   [device-name dispatch-fn get-state-fn]
   (fn [msg]
     (let [midi-state (get-state-fn)]

@@ -295,10 +295,7 @@
   [state]
   (assoc-in state [:ui :input-learn :active] nil))
 
-(defn begin-learn
-  "state with request ({:owner :capture ...}) the active attempt, fresh-id
-   its :learn-id: the attempt before it, whatever it was (Learn all too),
-   is over. Settings' identify of a source starts with nothing on its card."
+(defn- begin-learn
   [state request fresh-id]
   (cond-> (assoc-in state [:ui :input-learn :active] (assoc request :learn-id fresh-id))
     (= :settings (:owner request)) (update-in [:ui :input-learn :settings] dissoc (:source request))))

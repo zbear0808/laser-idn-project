@@ -28,7 +28,6 @@
             [laser-show.backend.streaming-engine :as se]
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
-            [laser-show.output.driver :as driver]
             [laser-show.routing.rig :as rig]
             [laser-show.state.core :as state])
   (:import [java.lang Thread$State]
@@ -64,7 +63,7 @@
   (into {}
         (keep (fn [[id p]]
                 (when (and (rig/enabled? p)
-                           (or (not= :idn (driver/projector-driver-id p))
+                           (or (not (rig/idn? p))
                                (rig/idn-host? (:host p))))
                   [id (fingerprint p)])))
         projectors))

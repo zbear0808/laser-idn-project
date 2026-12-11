@@ -99,9 +99,7 @@
    (let [header (create-packet-header CMD_SCAN_REQUEST client-group sequence)]
      (send-packet socket header host stream/IDN_PORT))))
 
-(defn send-service-map-request
-  "Sends a Service Map Request, which asks host for the services it
-   offers, through socket. client-group is 0-15 (default 0)."
+(defn- send-service-map-request
   ([socket host sequence]
    (send-service-map-request socket host sequence 0))
   ([socket host sequence client-group]
@@ -306,20 +304,7 @@
        (finally
          (.close socket))))))
 
-(defn enumerate-device-services
-  "Query a discovered device for its available services/outputs.
-   Sends a Service Map Request and parses the response.
-   
-   - host: Device IP address
-   - timeout-ms: Response timeout (default 2000ms)
-   
-   Returns {:relays [...] :services [...]} or nil if no response.
-   Each service entry contains:
-   - :service-id - Unique service identifier (1-255)
-   - :service-type - Type of service: 0x80 for a laser output, 0x01 from a
-     unit made before IDN-Stream rev 002 (filter-laser-services)
-   - :name - Human-readable service name
-   - :flags - {:default-service true/false}"
+(defn- enumerate-device-services
   ([host]
    (enumerate-device-services host 2000))
   ([host timeout-ms]

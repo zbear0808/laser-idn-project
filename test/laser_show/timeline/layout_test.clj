@@ -13,6 +13,10 @@
 
 (defn- shape [rows] (mapv (juxt :id :kind :y :h) rows))
 
+(deftest bar-beat-label-names-the-beat-a-beat-is-in-test
+  (is (= ["1" "1.2" "2" "2.4" "2.4" "3" "3"]
+         (mapv layout/bar-beat-label [0.0 1.0 4.0 7.0 7.5 7.9999999999 8.0]))))
+
 (deftest rows-examples-test
   (testing "expanded (plan §7.1)"
     (is (= [[:f :folder 0 26] [:t1 :track 27 36] [:t2 :track 64 36] [:t3 :track 101 36]]

@@ -199,8 +199,7 @@
   [frame k]
   (thin-with frame k))
 
-(defn dim
-  "frame with r, g and b times factor; dark points stay dark."
+(defn- dim
   [frame factor]
   (let [f (double factor)]
     (mapv (fn [p]

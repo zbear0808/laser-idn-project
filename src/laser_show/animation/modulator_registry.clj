@@ -75,7 +75,7 @@
    
    Returns the registered modulator map."
   [{:keys [id name icon icon-name icon-style category evaluator params
-           per-point? retrigger? description]
+           per-point? retrigger?]
     :or {per-point? false
          retrigger? false
          icon-style :solid}

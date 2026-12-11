@@ -317,6 +317,19 @@
       (is (= 0.0 (zone-remap/pattern-t {:step-on :vibe} ctx)) "0 before its first press")
       (is (= 0.0 (zone-remap/pattern-t {:step-on :cue} {:beats {:cue 1.0}})) "no presses at all"))))
 
+(deftest a-step-on-that-isnt-a-keyword-reads-as-the-beat-test
+  (doseq [bad ["hit" 5 ##NaN {:type :sine}]]
+    (is (= :clock (zone-remap/step-on {:step-on bad})) (pr-str bad))
+    (is (= "Chase · every laser · 1 a beat" (zone-patterns/describe {:style :chase :zones [:lane/lasers] :step-on bad :rate 1.0} names))
+        (pr-str bad))
+    (is (= "Map cycle: Left / Right, Odd / Even, a bar each"
+           (zone-patterns/describe-cycle {:maps [:map/left-right :map/odd-even] :rate 0.25 :step-on bad} {}))
+        (pr-str bad))
+    (is (= 18.25 (zone-remap/pattern-t {:step-on bad} {:beats {:cue 3.5 :global 18.25} :pulses {"hit" (press 4 0.5)}}))
+        (pr-str bad)))
+  (is (= :clock (zone-remap/step-on {})))
+  (is (= :hit (zone-remap/step-on {:step-on :hit}))))
+
 (deftest restart-on-rebases-test
   (let [beats {:cue 3.5 :global 18.25}]
     (is (= 0.75 (zone-remap/pattern-t {:step-on :clock :clock :global :restart-on :flash} {:beats beats :pulses {:flash (press 2 0.75)}}))

@@ -112,9 +112,7 @@
                                 (keys-label id bindings)])
              (switch-pad/small desc (switch-pad/small-text data)))}))
 
-(defn redraw-count!
-  "STEP's count: the Zone step key's presses in the newest tick's pulse
-   view (0 before the first), while the tick is fresh."
+(defn- redraw-count!
   [^Labeled node snapshot _]
   (let [n (get-in (clock-view/fresh-tick snapshot) [:pulses :zone-step :count])]
     (clock-view/set-text! node (str (or n 0)))))
