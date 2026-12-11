@@ -4,8 +4,8 @@
    generations of entries, young and old. An entry goes into young; once
    young holds generation-size entries it becomes old, and the old old
    generation is dropped, so the cache holds between generation-size and
-   twice that (how much memory the second generation retains is
-   unverified: the editor-fps plan's measurement M6). An entry found only in old is copied into young when it is
+   twice that (after a scripted editing session about 4 MB, as core.cache's
+   LRU retained: the editor-fps plan's M6; a longer session is unmeasured). An entry found only in old is copied into young when it is
    hit, so what renders keep using outlives every rotation.
 
    A render looks up, and after any write misses, every entry on screen

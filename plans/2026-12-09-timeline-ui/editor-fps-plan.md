@@ -395,9 +395,37 @@ Run on the owner's box with a real window and the GPU pipeline. A headless rerun
 - **M3, app-state writes per second:** idle playback, 5 s, with a watch on the context atom and depth-2 changed paths (a count, so it can run any time).
 - **M4, ticks per pulse:** idle playback, 300 pulses (B5 before and after).
 - **M5, the cache's share:** clj-async-profiler at a 200 µs interval over 200 unread writes, the share under `perform_render` in `LRUCache`/`priority_map` versus the new cache. Don't use `:threads true`, which crashed JDK 25 in the findings.
-- **M6, retained size (review A-3):** after a 10-minute scripted editing session (both chain editors open, every grid cell renamed, 200 param drags), the cache's retained size (`jcmd <pid> GC.class_histogram` before and after evicting the cache, or clj-memory-meter on `@(:cljfx.context/*cache @(state/get-context-atom))`), against the LRU on master. The cache's memory figure is *unverified* until then (`state/core.clj` and `subscription_cache.clj` say so).
+- **M6, retained size (review A-3):** after a scripted editing session, the heap used after three GCs, minus the same with the cache cleared (`cljfx.context/clear-cache!`), against the LRU on master. The session as run: both chain editors open, every grid cell renamed three times, four tab switches a round, 200 param edits; about a minute, not the ten minutes first planned. Result above: 4 MB either way. A longer session is still unmeasured.
 - **M7, live-state cost (B4):** `render-us` and a timer around `render-state` during a live dial drag with one entry, then four (a corner pin polygon). Report per tick. *Unverified* until then.
 - **Probe:** the findings' Method section; its scripts are rebuilt from that description, as `/tmp` may be gone.
+
+#### Baseline results, 2026-12-11 (before Phase A: ff6ac6d7; after Phase A: 2ac2f5d8)
+
+- **Setup:** one headless JVM per tree (`clj -J-XX:+UseZGC -J-XX:NewRatio=1 -M:mac-arm:dev:test-ui-headless:probe measure.clj`: glass headless, `prism.order=sw`, JDK 25.0.5) on the 8-core Apple-silicon Mac. Dev mode was toggled with the two properties and a fresh `start-test!`.
+- **Contaminated:** there was no other JVM, but a Dolphin emulator (~276 % CPU), an intermittent ffmpeg (~270–360 %) and Blender from another project ran throughout (load average 7–12). Read the numbers as before/after ratios taken minutes apart. The clean run on a quiet machine, or the owner's GPU box, is still owed.
+- **Dial size:** the Rotation dial is 280 px before, and 116 px after, because the merged compact editors now use `:compact` in the effect chain editor.
+
+| | before Phase A | after Phase A |
+|---|---|---|
+| M1 render pass, dev off (median / p90 ms) | 10.1 / 15.5, 11.0 / 15.9 | 6.5 / 8.5, 6.5 / 7.4 |
+| M1, plain `:dev` | (validates) 40.4 / 52.8, 39.6 / 52.8 | 5.7 / 12.7, 5.7 / 9.9 |
+| M1, `:dev :dev-validate` | — | 50.6 / 73.9, 62.0 / 118.8 |
+| M2 dial drag, dev off: pulse gap median / p90 ms, pulses > 20 ms of 123 | 21.1 / 30.9, 69; 15.6 / 23.2, 21 | 17.3 / 27.1, 42; 16.1 / 21.1, 20 |
+| M2, plain `:dev` | (validates) 74.7 / 91.2, 117 | 17.3 / 27.5, 42 |
+| M2 render passes per 120 drags | 126–131 | 119–122 |
+| M3 app-state writes, idle playback | 5.6 a second (frame-stats 18, beat-index 9 in 5 s) | 0 |
+| M4 ticks per pulse, idle playback (300 pulses) | {0 44, 1 220, 2 35, 4 1} | {0 36, 1 237, 2 27} |
+| M5 cache share of a render pass (200 unread writes, dev off) | 37.8 % in core.cache (28.5 % priority map), 4201 samples | 9.4 % in the cache's protocol calls (`subscription_cache` 9.2 %), 2158 samples |
+| M6 retained by the cache after a scripted session (heap used minus heap with the cache cleared, after GC) | 4 MB of 230 MB (3079 entries) | 4 MB of 232 MB (4098 entries) |
+| M7 live-state cost | — (B4) | — (B4) |
+
+What the numbers back:
+- **Plain `:dev` (A1):** about 7× cheaper per pass than dev mode was. A dial drag's frames go from about 75 ms to 17 ms apart. Backed.
+- **Idle playback (A2):** writes app state 0 times a second, down from 5.6. Backed.
+- **The cache (A3):** its share of a pass drops from 37.8 % to 9.4 %. Backed; the "unverified" for the speed claim goes.
+- **Memory:** at the measured working sets the second generation retains nothing measurable: 4 MB either way, inside GC noise. That holds for this session. It doesn't bound a long one, so "unverified for longer sessions" stays.
+- **Ticks per pulse (M4):** the repeats and skips (about 25 % of pulses) are unchanged, as expected before B5.
+- **Still not backed:** a dev-off drag still has 20–42 of 123 pulses over 20 ms after A. Each drag event is still a whole-UI pass; that's what B1 and B4 are for.
 
 ## 9. Out of scope / alternatives considered
 
