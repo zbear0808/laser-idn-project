@@ -73,6 +73,17 @@
                         (when-not (contains? result :error)
                           (with-value typed))))}))))
 
+(defn label-cell
+  "A form row's label, in a grid pane's first column at row."
+  [row text]
+  {:fx/type :label
+   :fx/key [:label row]
+   :grid-pane/row row
+   :grid-pane/column 0
+   :text text
+   :min-width :use-pref-size
+   :style-class ["label-secondary"]})
+
 (defn grid-cells
   "One row per field spec, for a grid pane: its label, its control and, when
    it has one, its problem under the control, the first field on grid row
@@ -94,13 +105,7 @@
   (vec
    (mapcat (fn [row {k :key :keys [label] :as spec}]
              (let [r (+ start-row (* 2 row))]
-               (cond-> [{:fx/type :label
-                         :fx/key [key k :label]
-                         :grid-pane/row r
-                         :grid-pane/column 0
-                         :text (str label ":")
-                         :min-width :use-pref-size
-                         :style-class ["label-secondary"]}
+               (cond-> [(assoc (label-cell r (str label ":")) :fx/key [key k :label])
                         {:fx/type control
                          :fx/key [key k :control]
                          :grid-pane/row r

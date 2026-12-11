@@ -29,6 +29,7 @@
             [laser-show.output.discovery :as discovery]
             [laser-show.state.core :as state]
             [laser-show.state.persistent :as persistent]
+            [laser-show.state.rig-store :as rig-store]
             [laser-show.test-support.files :as test-files]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
@@ -529,3 +530,19 @@
   (is (seq (live-edits/entries)))
   (app/stop!)
   (is (empty? (live-edits/entries)) "a drag in flight when the app stops leaves nothing for the next one"))
+
+(deftest stop-on-an-interrupted-thread-still-lets-go-of-the-rig-test
+  (with-temp-rig
+    (fn [path]
+      (app/start-test! (assoc-in (starter) [:rig-file :path] path))
+      (is (nil? (rig-store/try-lock path)) "the app holds the rig's lock")
+      (is (= :stopped (deref (future
+                               (.interrupt (Thread/currentThread))
+                               (app/stop!)
+                               (Thread/interrupted)
+                               :stopped)
+                             10000 :timeout)))
+      (is (nil? @@#'events/*dispatch-fn) "stop! ran to its end")
+      (let [k (rig-store/try-lock path)]
+        (is (some? k) "and let go of the rig's lock")
+        (some-> k rig-store/release!)))))

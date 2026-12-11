@@ -19,27 +19,20 @@
      - :channel-id - IDN channel ID (0-63, default 0)
      - :service-id - IDN service ID (0-255, default 0): the output of a
        multi-head DAC
-     - :output-config - bit depths (default 16-bit colour, 16-bit XY)
-     - :target-mtu - MTU for fragmentation (default 1400)
-     - :fragmentation-enabled? - application-layer fragmentation (default
-       false: a frame past one message is cut)"
+     - :output-config - bit depths (default 16-bit colour, 16-bit XY)"
   [target-host frame-provider & {:keys [id fps port channel-id service-id output-config
-                                        scan-rate target-mtu fragmentation-enabled? frame-signal]
+                                        scan-rate frame-signal]
                                   :or {fps se/DEFAULT_FPS
                                        port stream/IDN_PORT
                                        channel-id idn-driver/DEFAULT_CHANNEL_ID
                                        service-id 0
-                                       output-config output-config/default-config
-                                       target-mtu idn-driver/DEFAULT_TARGET_MTU
-                                       fragmentation-enabled? false}}]
+                                       output-config output-config/default-config}}]
   (se/create-driver-engine idn-driver/driver
                            {:host target-host
                             :port port
                             :channel-id channel-id
                             :service-id service-id
-                            :output-config output-config
-                            :target-mtu target-mtu
-                            :fragmentation-enabled? fragmentation-enabled?}
+                            :output-config output-config}
                            frame-provider
                            :id (or id (str target-host ":" port "/" channel-id))
                            :fps fps

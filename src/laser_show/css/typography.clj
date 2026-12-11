@@ -56,10 +56,6 @@
        {:-fx-text-fill text-secondary
         :-fx-font-size 10}
        
-       ".text-tiny"
-       {:-fx-text-fill text-secondary
-        :-fx-font-size 9}
-       
        ".text-description"
        {:-fx-text-fill text-muted
         :-fx-font-size 10}

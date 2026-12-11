@@ -69,20 +69,6 @@
         :-fx-max-width 280
         :-fx-spacing 0}
 
-       ".zone-picker"
-       {:-fx-background-color bg-elevated
-        :-fx-padding 8
-        :-fx-background-radius 4
-        :-fx-spacing 6
-        :-fx-border-color border-subtle
-        :-fx-border-width 1
-        :-fx-border-radius 4}
-       
-       ".zone-picker-header"
-       {:-fx-text-fill text-muted
-        :-fx-font-size 10
-        :-fx-font-weight "bold"}
-       
        ".zone-picker-label"
        {:-fx-text-fill text-secondary
         :-fx-font-size 10}

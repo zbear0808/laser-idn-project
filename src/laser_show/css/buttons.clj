@@ -26,19 +26,6 @@
           radius-small 1]
      
      {
-      ".btn"
-      {:-fx-cursor "hand"
-       :-fx-background-color bg-interactive
-       :-fx-text-fill text-primary
-       :-fx-background-radius radius-standard
-       
-       ":hover"
-       {:-fx-background-color bg-hover}
-       
-       ":disabled"
-       {:-fx-opacity 0.5
-        :-fx-cursor "default"}}
-      
        ".btn-sm"
        {:-fx-background-color bg-interactive
         :-fx-text-fill text-primary
@@ -253,17 +240,6 @@
         ":hover"
         {:-fx-text-fill text-primary
          :-fx-background-color bg-hover}}
-       
-       ".button-add"
-       {:-fx-background-color border
-        :-fx-text-fill text-primary
-        :-fx-font-size 12
-        :-fx-padding ["2px" "8px"]
-        :-fx-cursor "hand"
-        :-fx-background-radius radius-small
-        
-        ":hover"
-        {:-fx-background-color bg-hover}}
        
        ".button-close"
        {:-fx-background-color "transparent"

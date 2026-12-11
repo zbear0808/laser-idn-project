@@ -165,10 +165,6 @@
                                :target-action {:type :vibe :role (first library/roles)}
                                :wizard {:queue (vec library/roles) :done []}}))
 
-(defn- handle-wizard-cancel
-  [event]
-  (input-handlers/cancel event))
-
 (def ^:private look-roles
   #{:flash :vibe})
 
@@ -219,7 +215,7 @@
     :vibe/select-for-edit (handle-select-for-edit event)
     :vibe/set-slot (handle-set-slot event)
     :vibe/learn-all (handle-learn-all event)
-    :vibe/wizard-cancel (handle-wizard-cancel event)
+    :vibe/wizard-cancel (input-handlers/cancel event)
 
     :vibe/add-reaction (handle-add-reaction event)
     

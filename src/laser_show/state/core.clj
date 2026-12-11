@@ -144,11 +144,7 @@
     (throw (ex-info "State not initialized. Call init-state! first." {}))))
 
 (defn swap-state!
-  "Update state using a function, preserving context memoization.
-   
-   Parameters:
-   - f: Function that takes current state and returns new state
-   - args: Additional arguments passed to f
+  "Update state to (apply f state args), preserving context memoization.
    
    Example:
    (swap-state! assoc-in [:timing :bpm] 140.0)
@@ -193,9 +189,6 @@
 (defn init-state!
   "Initialize the state atom with the given initial state.
    
-   Parameters:
-   - initial-state: Map containing all application state
-   
    This creates a cljfx context wrapping the state with cache-factory's
    cache.
    Call this once at application startup before mounting the renderer.
@@ -231,10 +224,7 @@
    - extractors directly with get-raw-state for backend/services (thread-safe, no memoization)
    - subs namespace for UI components (memoized, context-based)
    
-   Parameters:
-   - domain-name: Symbol naming the domain (e.g., timing)
-   - docstring: Documentation for this domain
-   - field-specs: Map of field-name -> {:default value :doc \"description\"}
+   field-specs is {field-name {:default value :doc \"description\"}}.
    
    Example:
    (defstate timing
