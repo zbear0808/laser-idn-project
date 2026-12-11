@@ -1,11 +1,14 @@
 (ns laser-show.views.components.trigger-bank
-  "Trigger Configuration Bank
-   
-   Provides UI for assigning MIDI, OSC, or Keyboard inputs to trigger
-   the current cue or effect cell."
-  (:require [clojure.string :as str]
+  "Learned controls: the Controls dialog's list of a cue or effect cell's
+   MIDI, OSC and keyboard controls, and the Learn, Cancel Learning and
+   Clear menu items every learn menu shares."
+  (:require [cljfx.api :as fx]
+            [clojure.string :as str]
             [laser-show.common.util :as u]
-            [laser-show.input.keyboard :as keyboard])
+            [laser-show.css.core :as css]
+            [laser-show.input.keyboard :as keyboard]
+            [laser-show.input.learn-attempt :as learn-attempt]
+            [laser-show.subs :as subs])
   (:import [javafx.util StringConverter]))
 
 (def ^:private option-name
@@ -21,13 +24,13 @@
       :description "A press turns the effect on or off."}
      {:id :momentary
       :name "While held (momentary)"
-      :description "The effect is on while the input is held down."}]
+      :description "The effect is on while the control is held down."}]
     [{:id :follow
       :name "Follow the cue's mode (toggle or retrigger)"
       :description "A press does what the cue's trigger mode says."}
      {:id :momentary
       :name "While held (momentary)"
-      :description "The cue plays while the input is held down."}]))
+      :description "The cue plays while the control is held down."}]))
 
 (defn binding-label
   "A trigger-map key as the user knows the control: \"MIDI Ch 1 Note 36\",
@@ -47,6 +50,50 @@
   (if (seq bindings)
     (str/join " · " (map binding-label bindings))
     empty-hint))
+
+(defn target-bindings
+  "A subscription: the trigger-map keys bound to target (learn-attempt/
+   learn-target: {:type :stop-all}, {:type :toggle-show :target [:show
+   id]}), in a stable order."
+  [context target]
+  (->> (fx/sub-val context get-in [:config :input :trigger-map])
+       (keep (fn [[k action]] (when (= target (learn-attempt/learn-target action)) k)))
+       (sort-by pr-str)
+       vec))
+
+(defn learn-menu-items
+  "A control's Learn, Cancel Learning and Clear menu items for target,
+   ids id-prefix-learn, -cancel-learn and -clear, read through context:
+   Learn starts a learn into the open show (subs/document-id), Cancel ends
+   the one waiting for target (subs/learn-for-target; disabled while none
+   waits), and Clear, named with its bindings (the noun plural for two or
+   more), sends clear. noun is what the items call it: \"Control\",
+   \"Stop Control\". Every learn menu builds its items here, so they read
+   the same everywhere."
+  [context {:keys [id-prefix noun target bindings clear]}]
+  (let [learn (fx/sub-ctx context subs/learn-for-target target)
+        document-id (fx/sub-ctx context subs/document-id)]
+  [{:fx/type :menu-item
+    :id (str id-prefix "-learn")
+    :text (str "Learn " noun "…")
+    :on-action {:event/type :input/start-learn :target-action target :document-id document-id}}
+   {:fx/type :menu-item
+    :id (str id-prefix "-cancel-learn")
+    :text "Cancel Learning"
+    :disable (nil? learn)
+    :on-action (merge {:event/type :input/cancel-learn} learn)}
+   {:fx/type :menu-item
+    :id (str id-prefix "-clear")
+    :text (if (seq bindings)
+            (str "Clear " noun (when (< 1 (count bindings)) "s") " (" (str/join ", " (map binding-label bindings)) ")")
+            (str "Clear " noun))
+    :disable (empty? bindings)
+    :on-action clear}]))
+
+(defn learn-prompt-style
+  "The inline style of a learn's waiting prompt in a toolbar or a table row."
+  []
+  (str "-fx-text-fill: " (css/orange) "; -fx-font-weight: bold;"))
 
 (defn- binding-row [{:keys [source id] :as trigger-key}]
   (let [shortcut (when (= :keyboard source) (keyboard/builtin-shortcut id))]
@@ -83,7 +130,8 @@
     :else (str store-key)))
 
 (defn trigger-bank
-  "Configuration UI for resolving generalized triggers.
+  "The Controls dialog's list of the controls learned for a cell, its
+   Behavior picker and its Learn Control… button.
    
    Props:
    - :col, :row - Cell coordinates
@@ -96,8 +144,8 @@
      first binding's, else the editor's choice
    - :document-id - The open show's, sent with Learn and the choice"
   [{:keys [col row cell-mode trigger-map learn behavior document-id]}]
-  (let [target-type (if (= cell-mode :effects) :trigger-effect :trigger-cue)
-        target-label (if (= cell-mode :effects) "effect" "cue")
+  (let [effects? (= cell-mode :effects)
+        target-type (if effects? :trigger-effect :trigger-cue)
         current-target {:type target-type :target [col row]}
         learning? (some? learn)
         cell-triggers (into []
@@ -114,11 +162,13 @@
      :children
      [{:fx/type :label
        :id "trigger-configuration-title"
-       :text "Trigger Configuration"
+       :text "Learned Controls"
        :style-class "header-section"}
 
       {:fx/type :label
-       :text (str "Map inputs to trigger this " target-label " cell")
+       :text (if effects?
+               "Controls learned here switch this effect cell on and off"
+               "Controls learned here play this cue cell")
        :style-class "label-secondary"}
 
       (if (seq cell-triggers)
@@ -130,12 +180,12 @@
           (mapv binding-row cell-triggers)
           [{:fx/type :button
             :id "trigger-clear-all"
-            :text "Clear All Triggers"
+            :text "Clear All Controls"
             :style-class "button-secondary"
             :on-action {:event/type :input/clear-cell-triggers
                         :target-action current-target}}])}
         {:fx/type :label
-         :text "No triggers assigned yet"
+         :text "No controls learned yet"
          :style-class "dialog-placeholder-text"})
 
       {:fx/type :h-box
@@ -165,7 +215,7 @@
          :spacing 5
          :children
          [{:fx/type :label
-           :text "Waiting for input..."
+           :text (if effects? "Press the control for this effect" "Press the control for this cue")
            :style-class "label-primary"}
           {:fx/type :button
            :id "trigger-cancel-learn-button"
@@ -174,7 +224,7 @@
            :on-action (merge {:event/type :input/cancel-learn} learn)}]}
         {:fx/type :button
          :id "trigger-learn-button"
-         :text "Learn Next Input"
+         :text "Learn Control…"
          :style-class "button-primary"
          :on-action {:event/type :input/start-learn
                      :owner :trigger-editor

@@ -1,6 +1,6 @@
 # Improvement review 2026-12-03 · 01 · Views, UI and CSS
 **Status:** Review (2026-12-03)   **Last verified against:** `426648c2`
-**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-11-07-improvement-review/01-views-ui.md` F1–F26; live-performance UX P1–P8 (`plans/2026-11-21-live-performance-ux/designs/00-pain-points.md`)
+**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-11-07-improvement-review/01-views-ui.md@e842569c` F1–F26; live-performance UX P1–P8 (`plans/2026-11-21-live-performance-ux/designs/00-pain-points.md`)
 
 Reviewer 01 of six. Scope: `src/laser_show/views/**`, `src/laser_show/css/**`, and how views read `src/laser_show/subs.clj`. Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. Nothing in the repo was changed but this file.
 
@@ -12,7 +12,7 @@ The view layer is in much better shape than on 2026-11-07: 20 of the old review'
 
 ## 2. Findings
 
-### Reconciliation with the 2026-11-07 review (`plans/2026-11-07-improvement-review/01-views-ui.md`)
+### Reconciliation with the 2026-11-07 review (`plans/2026-11-07-improvement-review/01-views-ui.md@e842569c`)
 
 | Old | What | Now | Evidence at `426648c2` |
 |---|---|---|---|
@@ -97,7 +97,7 @@ The README's "A, C and E for the least work" still holds; A's step 1 is the only
 
 **6. The rig strip is cut short while no laser is selected**
 **Severity** Low · **Verified** (ran probe 1, `01-p-projectors.png`) · **Headless** yes · **Prior** P4
-- `views/tabs/projectors.clj:779-824`: until the divider moves, the inspector keeps `inspector-room` (the safety canvas + 170 px). That was decided for a selected laser (`plans/2026-11-19-zones/13-projectors-layout.md` §"Where the divider starts").
+- `views/tabs/projectors.clj:779-824`: until the divider moves, the inspector keeps `inspector-room` (the safety canvas + 170 px). That was decided for a selected laser (`plans/2026-11-19-zones/13-projectors-layout.md@e842569c` §"Where the divider starts").
 - With nothing selected, the inspector is one line, "Click a card to set it up", yet the strip keeps its cards only: at 1000 × 860 its rows stop at "Left", and half the window is empty.
 
 **7. A typed name is dropped when its field loses the focus**

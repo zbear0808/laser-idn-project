@@ -17,8 +17,7 @@
     [id (str (keyboard/label id) " (" label ")")]))
 
 (defn- overridden-shortcuts [context]
-  (let [trigger-state {:config {:input {:trigger-map (fx/sub-ctx context subs/input-trigger-map)}}
-                  :triggers {:definitions (fx/sub-ctx context subs/trigger-definitions)}}]
+  (let [trigger-state {:config {:input {:trigger-map (fx/sub-ctx context subs/input-trigger-map)}}}]
     (sort (for [[id description] shortcuts
                 :when (bindings/bound? trigger-state (input-events/trigger :keyboard id :pressed))]
             description))))
@@ -39,7 +38,7 @@
                             {:fx/type :region :h-box/hgrow :always}
                             {:fx/type :check-box
                              :id "keyboard-enabled"
-                             :text "Enable keyboard triggers"
+                             :text "Enable keyboard controls"
                              :style (str "-fx-text-fill: " (css/text-secondary) ";")
                              :selected enabled?
                              :tooltip {:fx/type :tooltip :text "Use Learn on a cue, effect or pad to assign a key."}

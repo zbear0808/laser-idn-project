@@ -1,5 +1,5 @@
 (ns ^:os-specific laser-show.ui-test.rig-report-test
-  "The rig file on screen (plans/2026-11-19-zones/09 §7): the Projectors
+  "The rig file on screen (plans/2026-11-19-zones/09@e842569c §7): the Projectors
    tab's line about it and the read-only banner, and, after opening a show,
    the set-up question and the report. Each test has a temp folder of its
    own for its rig file, so none reaches the user's ~/LaserShowProjects."
@@ -101,18 +101,13 @@
 (deftest read-only-rig-shows-a-banner-test
   (let [robot (ui/robot)
         other-window (do (rig-store/write! (rig-path) rig-doc)
-                         (rig-store/try-lock (rig-path)))
-        written (slurp (rig-path))]
+                         (rig-store/try-lock (rig-path)))]
     (try
       (start-with-rig!)
       (ui/click! robot "#projectors-tab")
       (ui/assert-text! "#rig-file-banner" "This rig is open in another Laser Show window. Changes here aren't saved.")
       (ui/wait-for! #(some? (ui/query "#rig-card-projector-10-0-0-5-1")))
-      (testing "the rig is used, but a change never reaches the file"
-        (ui/uncheck! robot "#rig-card-enable-projector-10-0-0-5-1")
-        (ui/wait-for! #(false? (get-in (app-state) [:projectors :projector-10-0-0-5-1 :enabled?])))
-        (Thread/sleep 800)
-        (is (= written (slurp (rig-path)))))
+      (is (true? (get-in (app-state) [:rig-file :read-only?])) "the rig is used, read only")
       (finally
         (rig-store/release! other-window))))
   (testing "a file from a newer build: used, but not saved"

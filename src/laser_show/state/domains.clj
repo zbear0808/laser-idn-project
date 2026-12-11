@@ -22,7 +22,7 @@
             [laser-show.triggers.tap-tempo :as tap]))
 
 (def default-bpm cue-timing/default-bpm)
-(def default-osc-port 8000)
+(def default-osc-port 9000)
 (def default-window-width 1200)
 (def default-window-height 800)
 (def default-grid-cols 8)
@@ -75,11 +75,6 @@
    :resync-rate {:default cue-timing/default-resync-rate
                  :doc "Beats to reach ~63% of target phase correction (shared across all cues)"}})
 
-(defstate triggers
-  "Trigger definitions, matched by input (laser-show.triggers.bindings)."
-  {:definitions {:default {}
-                 :doc "Map of trigger ID to trigger definition"}})
-
 (defstate trigger-runtime
   "Transient runtime state for active internal triggers."
   {:active-triggers {:default {}
@@ -91,7 +86,7 @@
 
 (defstate recording
   "Recording the vibe pads into a show (performance recording PR-R,
-   plans/2026-12-02-performance-recording/02-record.md §5;
+   plans/2026-12-02-performance-recording/02-record.md@e842569c §5;
    laser-show.timeline.recording, events/handlers/recording.clj). Session
    only: not a document root, never saved or undone. New and Open put it
    back to its defaults but :settings (state.persistent/reset-session)."
@@ -212,6 +207,8 @@
                       :doc "whether the View menu shows the preview on tabs that support it"}
    :fullscreen? {:default false
                  :doc "whether the main window is in full screen"}
+   :window-size {:default nil
+                 :doc "The main window's size now, {:width :height}, as it last changed outside full screen (views/root.clj, :ui/window-resized); nil until it does. Save writes it as the show's [:config :window] size (persistent/project-files), and a resize doesn't make the show unsaved. Session only"}
    :preview {:default {:frame nil
                        :last-render-time 0}
              :doc "preview panel state"}
@@ -234,9 +231,6 @@
                 :doc "the Perform tab's show lock (events/show_lock.clj): while true, the edits that would move or remove what the show is built from are refused; for the session, never saved"}
    :show-lock-notice {:default nil
                       :doc "the last event the show lock refused, {:text :event}, shown under the switch until it is unlocked"}
-   :window {:default {:width default-window-width
-                      :height default-window-height}
-            :doc "window dimensions"}
    :components {:default {:main-frame nil
                           :preview-panel nil
                           :grid-panel nil
@@ -278,7 +272,7 @@
   {:grid {:default {:cols default-grid-cols :rows default-grid-rows}
           :doc "grid dimensions config"}
    :window {:default {:width default-window-width :height default-window-height}
-            :doc "window dimensions, and :grid-split (0-1), where the user left the divider between a tab and the preview (absent until it is moved: subs/grid-split gives 0.65)"}
+            :doc "The main window: :width and :height, the size it opened at, which the stage takes (views/root.clj). Save writes the size it has now ([:ui :window-size]), which the next start opens at (app/startup-show); Open and New keep the size in use (persistent/apply-loaded-project). :grid-split (0-1), where the user left the divider between a tab and the preview (absent until it is moved: subs/grid-split gives 0.65). Prefs: saved, not undoable"}
    :preview {:default {:grid-layout [2 2]
                        :grid-cells [{:target nil}
                                     {:target :auto/left}
@@ -288,10 +282,10 @@
              :doc "Preview grid configuration. grid-layout is [cols rows], grid-cells is a vector of cells {:target ref}: nil is the master view (everything); a group shows what is sent to it; a laser's own ref (:auto.laser/<id>) shows what that laser draws, its halves fitted, before its calibration (zones plan Z3). An old cell {:zone-group-id x} reads as {:target x} (subs/preview-cell-config), and an old show's :zone-group-filter goes when it opens (state.migration/retired-keys). The cells take their size from the preview's pane (views/components/preview.clj canvas-side)"}
    :idn {:default {:host nil :port stream/IDN_PORT}
          :doc "default IDN connection settings"}
-   :osc {:default {:enabled? false :port default-osc-port}
-         :doc "OSC server settings"}
-   :midi {:default {:enabled? false :device nil}
-          :doc "MIDI input settings"}
+   :osc {:default {:enabled? false :port default-osc-port :address-mappings {}}
+         :doc "The OSC setup saved with the show (F-2): :enabled?, start the server; :port; :address-mappings, as Settings' Load defaults and Remove left them (input.osc/default-mappings). Settings writes it with the live status ([:backend :input :osc]), and :input/sync applies it at start-up and after Open (events/handlers/input.clj): the server starts when :enabled?, and a running one is never stopped. A show saved before F-2 has no :address-mappings here, and opens with the setup in use (persistent/apply-loaded-project). Prefs: saved, not undoable"}
+   :midi {:default {:enabled? true :devices #{} :channel-filter nil}
+          :doc "The MIDI setup saved with the show (F-2): :enabled?, the switch; :devices, the names of the inputs connected after the operator's last Connect, Auto-Connect or Disconnect; :channel-filter, nil or #{channel 0-15}. Settings writes it with the live status ([:backend :input :midi]), and :input/sync applies it at start-up and after Open (events/handlers/input.clj): the inputs named that aren't connected connect, and no input is disconnected. A show saved before F-2 has no :devices here ({:enabled? false :device nil}, which nothing wrote), and opens with the setup in use (persistent/apply-loaded-project). Prefs: saved, not undoable"}
    :djlink {:default {:enabled? false :latency-ms 0}
             :doc "The CDJ network (Pro DJ Link, rekordbox plan R4, RK-11): :enabled?, the Settings switch the connection follows (events/handlers/djlink.clj, :djlink/sync at start-up and after New or Open); :latency-ms, added to a deck's position when a show follows it (-500 to 500). Prefs: saved, not undoable"}
    :input {:default {:trigger-map {} :macro-map {}}
@@ -480,7 +474,7 @@
 
 (defstate rig
   "The rig: the projectors from left to right and how the automatic groups
-   fold over them (laser-show.routing.rig, plans/2026-11-19-zones/01 §3).
+   fold over them (laser-show.routing.rig, plans/2026-11-19-zones/01@e842569c §3).
    Saved in hardware.edn, undoable content. All and the automatic groups
    are derived from it, never stored."
   {:order {:default []
@@ -547,14 +541,14 @@
                      :osc {:enabled? false
                            :server-running? false
                            :listening-port nil
-                           :port 9000
+                           :port default-osc-port
                            :requests {}
                            :address-mappings {}}
                      :mtc {:state :stopped :fps nil :text nil}
                      :gamepad {:enabled? true}
                      :keyboard {:enabled? true}
                      :values {}}
-           :doc "Input handling state for MIDI, OSC, and keyboard. Plain data: the MIDI inputs and the OSC server themselves belong to the device worker (laser-show.input.devices), which reports their status back as events (handlers/input.clj applies only the latest request's result)"}
+           :doc "Input handling state for MIDI, OSC, and keyboard. Plain data: the MIDI inputs and the OSC server themselves belong to the device worker (laser-show.input.devices), which reports their status back as events (handlers/input.clj applies only the latest request's result). MIDI's and OSC's settings here are the live copy of the show's [:config :midi] and [:config :osc]; never saved"}
    :link {:default {:carabiner-connected? false
                     :link-enabled? false
                     :sync-enabled? false
@@ -589,7 +583,7 @@
                  :doc "Active continuous interaction transaction ({:baseline-snapshot ... :label ... :source-id ...}) or nil"}})
 
 (defstate rig-file
-  "This machine's rig file (plans/2026-11-19-zones/09, state.rig-store): where
+  "This machine's rig file (plans/2026-11-19-zones/09@e842569c, state.rig-store): where
    it is and how saving it goes. Runtime: not a document root, never saved
    with a show, never reset by New or Open."
   {:path {:default nil
@@ -611,10 +605,12 @@
 
 (defstate recent
   "The shows opened or saved last (state.recent-file), which start reopens:
-   where that file is. Runtime: not a document root, never saved with a
-   show, never reset by New or Open."
+   where that file is, and what File > Open Recent lists. Runtime: not a
+   document root, never saved with a show, never reset by New or Open."
   {:path {:default nil
-          :doc "recent.edn (recent-file/default-path), set by app/start! only; nil (start-test!, unit tests, the REPL): nothing is read or written"}})
+          :doc "recent.edn (recent-file/default-path), set by app/start! only; nil (start-test!, unit tests, the REPL): nothing is read or written"}
+   :shows {:default []
+           :doc "recent.edn's shows as the File menu last read them (recent-file/shows): [{:file-path :there?} …], newest first"}})
 
 (defn build-initial-state
   "Build the complete initial state map from all registered domains.

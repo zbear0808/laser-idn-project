@@ -1,5 +1,5 @@
 (ns laser-show.views.components.group-matrix
-  "The group rows under the rig strip's cards (plans/2026-11-19-zones/04 §7),
+  "The group rows under the rig strip's cards (plans/2026-11-19-zones/04@e842569c §7),
    in the strip's grid, so they scroll with the cards: All, Left, Right,
    Center, Odd, Even, Each laser, then your groups, a mark per card
    (zone-chips/member-mark). The automatic rows are locked. A click in the

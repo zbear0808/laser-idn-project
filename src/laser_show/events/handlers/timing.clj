@@ -109,8 +109,7 @@
   (follow-link-tempo (assoc-in state [:backend :link] link-state) (:link-bpm link-state)))
 
 (defn- set-link-bpm-sync [state enabled?]
-  (let [settings (get-in state [:backend :link])]
-    (with-link-settings state (if enabled? (link/enable-sync settings) (link/disable-sync settings)))))
+  (with-link-settings state (assoc (get-in state [:backend :link]) :sync-enabled? enabled?)))
 
 (defn- handle-timing-toggle-link-sync
   [{:keys [state]}]

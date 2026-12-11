@@ -1,0 +1,8 @@
+{:paths {"src" :src
+         "test" :test}
+ :config-dir ".clj-kondo"
+ :roots []
+ :root-namespaces []
+ :root-macros []
+ :api-namespaces []
+ :keep {}}

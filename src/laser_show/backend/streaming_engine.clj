@@ -3,8 +3,8 @@
    driver (plans/2026-11-19-output-drivers/01@639000ae §1). Each engine runs its own
    streaming thread, which decides when a frame goes out (the show clock's
    ticks or its own deadline, keepalive, a device-paced driver's :ready?),
-   checks it (frame-rules/sanitize-frame), keeps the stats and blanks after
-   an error. The driver only decides how the frame goes out: IDN is the
+   checks it and cuts it to the driver's limit (frame-rules/sanitize-frame,
+   driver/frame-limit; C-12), keeps the stats and blanks after an error. The driver only decides how the frame goes out: IDN is the
    built-in :idn driver (idn/driver.clj).
 
    The core calls into a driver only on the engine's streaming thread (:open
@@ -35,10 +35,8 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
-            [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
-            [laser-show.idn.output-config :as output-config]
             [laser-show.animation.types :as t]
             [laser-show.output.driver :as driver]
             [laser-show.profiling.frame-profiler :as profiler])
@@ -51,12 +49,12 @@
   "How often a device-paced driver's :ready? is asked again (01 §1.3)."
   500)
 
-(def ^:const REOPEN_MS
+(def REOPEN_MS
   "How long the streaming thread waits before it tries a driver's :open
    again after it threw (01 §1.1)."
   1000)
 
-(def ^:const CLOSE_MS
+(def CLOSE_MS
   "How long stopping an engine waits for its driver's :close!, which runs on
    its own thread (01 §1.1). One that takes longer is logged and left behind."
   500)
@@ -131,7 +129,8 @@
        paces itself at :fps
 
    Returns an engine map that can be started with start!. Its :session holds
-   what the driver's :open returned while it runs."
+   what the driver's :open returned while it runs; :max-points is the most
+   points a frame it sends has (driver/frame-limit, nil for no limit)."
   [driver config frame-provider & {:keys [id fps scan-rate frame-signal]
                                    :or {fps DEFAULT_FPS}}]
   (let [fps (max fps MIN_FPS)]
@@ -144,6 +143,7 @@
      :frame-signal frame-signal
      :fps fps
      :frame-interval-us (stream/frame-duration-us fps)
+     :max-points (driver/frame-limit driver config)
      :scan-rate (or (stream/clamp-scan-rate scan-rate) stream/DEFAULT_SCAN_RATE)
      :running? (atom false)
      :thread (atom nil)
@@ -153,57 +153,6 @@
      :driver-status (atom nil)
      :status-warned? (atom false)
      :thumbnail (atom nil)}))
-
-(defn create-engine
-  "Create a streaming engine for an IDN DAC (the :idn driver).
-   
-   Parameters:
-   - target-host: IP address of the laser DAC
-   - frame-provider: Function that returns the current LaserFrame to send (see
-     create-driver-engine)
-   - opts: Optional map with:
-     - :id - Names the engine in output-errors (default \"host:port/channel\")
-     - :fps - Target frames per second (see create-driver-engine)
-     - :port - Target UDP port (default 7255)
-     - :channel-id - IDN channel ID for message header (default 0)
-     - :service-id - IDN service ID for config header (default 0) - targets specific laser output
-     - :output-config - OutputConfig for bit depth (default 16-bit color, 16-bit XY)
-     - :scan-rate - Points per second the projector draws (see create-driver-engine)
-     - :target-mtu - Target MTU for fragmentation (default 1400)
-     - :fragmentation-enabled? - Enable application-layer fragmentation (default false).
-       Off by default: frames up to the 0xFF00 message limit are sent in one message
-       (Stream §6.2 prefers transport fragmentation), larger frames are truncated.
-       Fragments follow Stream §2.1 and §6 (a sequel is its channel message header and
-       the chunk's next samples); laser-show.idn.wire-property-test sends them through
-       the fake DAC, which puts them back together.
-     - :frame-signal - The show clock's ticks to send on (see create-driver-engine)
-   
-   NOTE: channel-id is for logical multiplexing (0-63), service-id targets physical outputs (0-255).
-   For multi-head DACs, each output has a different service-id.
-   
-   Returns an engine map that can be started with start!"
-  [target-host frame-provider & {:keys [id fps port channel-id service-id output-config
-                                        scan-rate target-mtu fragmentation-enabled? frame-signal]
-                                  :or {fps DEFAULT_FPS
-                                       port stream/IDN_PORT
-                                       channel-id idn-driver/DEFAULT_CHANNEL_ID
-                                       service-id 0
-                                       output-config output-config/default-config
-                                       target-mtu idn-driver/DEFAULT_TARGET_MTU
-                                       fragmentation-enabled? false}}]
-  (create-driver-engine idn-driver/driver
-                        {:host target-host
-                         :port port
-                         :channel-id channel-id
-                         :service-id service-id
-                         :output-config output-config
-                         :target-mtu target-mtu
-                         :fragmentation-enabled? fragmentation-enabled?}
-                        frame-provider
-                        :id (or id (str target-host ":" port "/" channel-id))
-                        :fps fps
-                        :scan-rate scan-rate
-                        :frame-signal frame-signal))
 
 (defonce ^:private ^AtomicLong owner-tokens (AtomicLong.))
 
@@ -290,7 +239,11 @@
     [(if (transfers? transfers) (long transfers) 1)
      (if (duration? duration-us) (Math/round (double duration-us)) (default-duration-us engine frame))]))
 
-(defn- busy-message
+(defn busy-message
+  "What the status says of an open a driver refused because another
+   program holds the device (docs/OUTPUT_DRIVERS.md §1.8, ex-data :busy?):
+   \"In use by <holder>\", the driver's :holder trimmed and cut to the
+   status's length, or \"In use by another program\" when it names none."
   [e]
   (let [holder (:holder (ex-data e))]
     (if (and (string? holder) (not (str/blank? holder)))
@@ -375,7 +328,7 @@
 
 (defn- streaming-loop
   [engine session owner]
-  (let [{:keys [frame-provider frame-signal fps running? stats driver]} engine
+  (let [{:keys [frame-provider frame-signal fps running? stats driver max-points]} engine
         [run] owner
         on-error (:on-error driver)
         device-paced? (some? (:ready? driver))
@@ -415,7 +368,7 @@
                       {frame-tick :tick at-ns :at-ns fit :fit} (meta frame)
                       _ (when frame-tick (vreset! tick frame-tick))
                       new-tick? (and frame-tick (> (long frame-tick) (long @seen)))
-                      frame (frame-rules/sanitize-frame (or frame (t/empty-frame)))
+                      frame (frame-rules/sanitize-frame (or frame (t/empty-frame)) max-points)
                       produced (System/nanoTime)
                       _ (when-not paced? (await-gap!))
                       send-start (System/nanoTime)
@@ -541,7 +494,7 @@
         (let [owner (open-observation! engine run)]
           (when (streaming-loop engine session owner)
             (drop-session! engine session owner)
-            (recur REOPEN_MS)))))
+            (recur (long REOPEN_MS))))))
     (finally
       (retire-run! engine run))))
 
@@ -576,7 +529,7 @@
   (log/info (format "Streaming engine started: %s (driver %s)" (:id engine) (:driver-id engine)))
   engine)
 
-(def ^:const STOP_JOIN_MS
+(def STOP_JOIN_MS
   "How long stop-all! waits, in total, for the engines' threads to end."
   1000)
 
@@ -608,12 +561,6 @@
         (join-within thread (max 1 (timing/nanos->ms (- deadline (System/nanoTime))))))
       (close! engine))
     stopping))
-
-(defn stop!
-  "Stop the streaming engine gracefully: (stop-all! [engine])."
-  [engine]
-  (stop-all! [engine])
-  engine)
 
 (defn running?
   "Check if the engine is currently running."

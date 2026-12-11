@@ -9,6 +9,7 @@
    [clojure.tools.logging :as log]
    [laser-show.animation.effects :as effects]
    [laser-show.animation.presets :as presets]
+   [laser-show.animation.text :as text]
    [laser-show.common.util :as u]
    [laser-show.events.helpers :as h]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
@@ -70,13 +71,14 @@
       (assoc-in state (conj path :clamp-after?) value)
       state)))
 
-(declare param-spec param-number)
+(declare param-spec param-value text-spec?)
 
 (defn handle-update-param
   "Update an effect parameter value.
    Extracts value from :value or :fx/event; a number for an :int parameter
-   is stored as a whole one (param-number, by its definition: param-spec),
-   so a slider's mid-drag 25.6 is 26.
+   is stored as a whole one (param-value, by its definition: param-spec),
+   so a slider's mid-drag 25.6 is 26, and a Text item's text as the font
+   draws it; a value param-value refuses (nil) changes nothing.
    
    Parameters:
    - state: Application state
@@ -85,12 +87,13 @@
    
    Returns: Updated state"
   [state config {:keys [effect-path param-key] :as event}]
-  (let [value (param-number (param-spec state config effect-path param-key)
-                            (h/first-some (:fx/event event) (:value event)))
+  (let [spec (param-spec state config effect-path param-key)
+        value (param-value spec (h/first-some (:fx/event event) (:value event)))
         items-path (:items-path config)
-        items-vec (vec (get-in state items-path []))
-        updated-items (assoc-in items-vec (conj (vec effect-path) :params param-key) value)]
-    (assoc-in state items-path updated-items)))
+        items-vec (vec (get-in state items-path []))]
+    (if (and (nil? value) (text-spec? spec))
+      state
+      (assoc-in state items-path (assoc-in items-vec (conj (vec effect-path) :params param-key) value)))))
 
 (defn handle-update-param-from-text
   "Update a parameter from its text field: the typed :text as a number
@@ -131,16 +134,26 @@
   [state config effect-path param-key]
   (item-param-spec (get-in state (into (:items-path config) effect-path)) param-key))
 
-(defn param-number
+(defn text-spec?
+  "Is spec a Text item's text: a :text parameter with a :max-length (an OSC
+   path, the other :text, has none)?"
+  [spec]
+  (and (= :text (:type spec)) (some? (:max-length spec))))
+
+(defn param-value
   "value as a parameter of spec holds it: for an :int parameter a finite
    number rounded to a whole number, a long, as h/parse-number-text reads
-   a typed one; any other value, or another parameter's, as it is.
+   a typed one; for a Text item's text (text-spec?) a string as the font
+   draws it (text/fold-text, at most its :max-length), and nil for
+   anything else; any other value, or another parameter's, as it is.
    
-   Example: (param-number {:key :kpps :type :int} 25.6) => 26"
+   Examples: (param-value {:key :kpps :type :int} 25.6) => 26
+             (param-value {:key :text :type :text :max-length 64} \"café\") => \"cafe\""
   [spec value]
-  (if (and (= :int (:type spec)) (h/finite-number? value))
-    (Math/round (double value))
-    value))
+  (cond
+    (and (= :int (:type spec)) (h/finite-number? value)) (Math/round (double value))
+    (text-spec? spec) (text/fold-text value (:max-length spec))
+    :else value))
 
 (defn numeric-spec?
   "Does a parameter of spec hold a number: :float or :int, or no :type (a

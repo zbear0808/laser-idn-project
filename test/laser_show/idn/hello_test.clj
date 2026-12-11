@@ -3,7 +3,6 @@
   (:require [clojure.test :refer [deftest testing is]]
             [clojure.string :as str]
             [laser-show.idn.hello :as hello]
-            [laser-show.idn.stream :as stream]
             [laser-show.test-support.alloc :as alloc]))
 
 (def valid-scan-response
@@ -171,7 +170,6 @@
 
 (deftest wrap-channel-message-test
   (testing "Wraps message with header"
-    (hello/reset-sequence-counter!)
     (let [input-msg (byte-array [0xAA 0xBB 0xCC])
           wrapped (hello/wrap-channel-message input-msg {:client-group 5 :sequence 1000})
           parsed (hello/parse-packet-header wrapped)]
@@ -179,13 +177,7 @@
       (is (= hello/CMD_RT_CHANNEL_MESSAGE (:command parsed)))
       (is (= 5 (:client-group parsed)))
       (is (= 1000 (:sequence parsed)))
-      (is (= 3 (alength (:payload parsed))))))
-  
-  (testing "Auto-increments sequence"
-    (hello/reset-sequence-counter!)
-    (let [parsed1 (hello/parse-packet-header (hello/wrap-channel-message (byte-array [0x00])))
-          parsed2 (hello/parse-packet-header (hello/wrap-channel-message (byte-array [0x00])))]
-      (is (= 1 (- (:sequence parsed2) (:sequence parsed1)))))))
+      (is (= 3 (alength (:payload parsed)))))))
 
 (deftest wrap-channel-message-allocates-only-the-packet-test
   (testing "Wrapping, done for every packet sent, allocates about the packet itself
@@ -212,69 +204,3 @@
       (try
         (is (pos? (.getLocalPort socket)))
         (finally (.close socket))))))
-
-(deftest dac-registry-test
-  (testing "Register, update, and unregister DACs"
-    (hello/clear-dac-registry!)
-    (is (empty? (hello/list-dacs)))
-    
-    (hello/register-dac! :dac1 {:address "192.168.1.101"})
-    (hello/register-dac! :dac2 {:address "192.168.1.102" :client-group 5})
-    (is (= 2 (count (hello/list-dacs))))
-    
-    (let [dac1 (hello/get-dac :dac1)]
-      (is (= "192.168.1.101" (:address dac1)))
-      (is (= stream/IDN_PORT (:port dac1)))
-      (is (= 0 (:client-group dac1))))
-    
-    (hello/update-dac! :dac1 {:client-group 3})
-    (is (= 3 (:client-group (hello/get-dac :dac1))))
-    
-    (hello/update-dac! :nonexistent {:address "1.2.3.4"})
-    (is (nil? (hello/get-dac :nonexistent)))
-    
-    (hello/unregister-dac! :dac1)
-    (is (= 1 (count (hello/list-dacs))))
-    
-    (hello/clear-dac-registry!)
-    (is (empty? (hello/list-dacs)))))
-
-(deftest dac-sequence-counter-test
-  (testing "Independent sequence counters per DAC"
-    (hello/reset-all-dac-sequences!)
-    (is (= 1 (hello/get-dac-sequence :dac-a)))
-    (is (= 2 (hello/get-dac-sequence :dac-a)))
-    (is (= 1 (hello/get-dac-sequence :dac-b)))
-    (is (= 3 (hello/get-dac-sequence :dac-a)))
-    (is (= 2 (hello/get-dac-sequence :dac-b)))
-    
-    (hello/reset-dac-sequence! :dac-a)
-    (is (= 1 (hello/get-dac-sequence :dac-a)))
-    (is (= 3 (hello/get-dac-sequence :dac-b)))))
-
-(deftest dac-sequence-wrap-test
-  (testing "Sequence wraps at 16-bit boundary"
-    (hello/reset-all-dac-sequences!)
-    (dotimes [_ 65534] (hello/get-dac-sequence :wrap-test))
-    (is (= 65535 (hello/get-dac-sequence :wrap-test)))
-    (is (= 0 (hello/get-dac-sequence :wrap-test)))
-    (is (= 1 (hello/get-dac-sequence :wrap-test)))))
-
-(deftest get-available-dacs-test
-  (testing "Filters DACs by status"
-    (hello/clear-dac-registry!)
-    (hello/register-dac! :good {:address "1.1.1.1" :status {:offline false :malfunction false :excluded false :occupied false}})
-    (hello/register-dac! :offline {:address "1.1.1.2" :status {:offline true :malfunction false :excluded false :occupied false}})
-    (hello/register-dac! :bad {:address "1.1.1.3" :status {:offline false :malfunction true :excluded false :occupied false}})
-    (hello/register-dac! :occupied {:address "1.1.1.4" :status {:offline false :malfunction false :excluded false :occupied true}})
-    (hello/register-dac! :no-status {:address "1.1.1.5"})
-    
-    (let [available (set (hello/get-available-dacs))]
-      (is (contains? available :good))
-      (is (contains? available :occupied))
-      (is (contains? available :no-status))
-      (is (not (contains? available :offline)))
-      (is (not (contains? available :bad))))
-    
-    (let [available (set (hello/get-available-dacs {:exclude-occupied true}))]
-      (is (not (contains? available :occupied))))))

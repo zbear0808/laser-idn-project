@@ -1410,7 +1410,6 @@
               (merge by-place {:event/type :keyframe/update-param :keyframe-idx 0 :param-key :tl-x :value -0.9})
               (merge by-place {:event/type :keyframe/update-spatial-params :keyframe-idx 0 :point-id :tl :x -0.8 :y 0.8
                                :param-map {:tl {:x :tl-x :y :tl-y}}})
-              (merge by-place {:event/type :keyframe/set-zone-value :keyframe-idx 0 :param-key :target-zone :value :zone/a})
               (merge by-place {:event/type :keyframe/set-interpolation :keyframe-idx 0 :interpolation :step})
               (merge by-place {:event/type :keyframe/set-driver :driver :pos-x})
               (merge by-place {:event/type :keyframe/set-edge-behavior :edge-behavior :wrap})
@@ -1439,7 +1438,7 @@
     (testing "a projector that is there still takes them"
       (is (true? (get-in (piped-state s0 (first late))
                          [:chains :projector-effects test-projector-id :items 1 :keyframe-modulator :enabled?])))
-      (is (= :sine (get-in (piped-state s0 (nth late 14))
+      (is (= :sine (get-in (piped-state s0 (nth late 13))
                            [:chains :projector-effects test-projector-id :items 1 :params :tl-x :type]))))))
 
 (defn- reopened

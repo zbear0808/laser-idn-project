@@ -1,4 +1,4 @@
-;; PR-R probe (plans/2026-12-02-performance-recording/02-record.md §1):
+;; PR-R probe (plans/2026-12-02-performance-recording/02-record.md@e842569c §1):
 ;; what loop-inside does to an empty show's loop, what show-time/step does to
 ;; a show's run (positions, a loop wrap, a :restart request, an empty show),
 ;; checked at 426648c2. Run from the worktree root:

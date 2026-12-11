@@ -203,7 +203,7 @@ Not pinned:
 - **Severity** Low · **Read** · **Headless** yes · **Prior** old #3, #22, #26.
 
 **18. The encode-garbage brief's citations drifted.**
-- **Now:** `plans/2026-12-02-encode-garbage.md` cites `backend/streaming_engine.clj:536` (now `:586`) and `idn/driver.clj:189` (now `:201-236`). Its other citations hold at `426648c2`.
+- **Now:** `plans/2026-12-02-encode-garbage.md@e842569c` cites `backend/streaming_engine.clj:536` (now `:586`) and `idn/driver.clj:189` (now `:201-236`). Its other citations hold at `426648c2`.
 - **Its numbers stand:** P8 counts the sanitizer at 45,952 bytes per call; the brief has 45,946.
 - **Fix:** its header needs re-verifying against `426648c2`.
 - **Severity** Low (plan hygiene) · **Read** · **Headless** yes · **Prior** —.

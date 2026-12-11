@@ -199,10 +199,9 @@
       [cache (or (:routing cache) no-routing)])))
 
 (defn- vibe-step
-  [runtime state pulses now-ms]
+  [runtime state pulses now-ms wall-ms]
   (try
-    (let [wall-ms (System/currentTimeMillis)
-          report (rotation/due state wall-ms (ex/bpm state))
+    (let [report (rotation/due state wall-ms (ex/bpm state))
           stuck (watchdog/due state wall-ms pulses)
           [vibe-sent reports] (show-time/due-reports (:vibe-sent runtime) (cond-> (or stuck []) report (conj report)) now-ms)]
       (output-errors/ok! [:vibe-step])
@@ -233,54 +232,56 @@
    publish, then send the step's reports, vibe mode's (auto-advance and
    stuck keys) and the status as events (events/dispatch!). now-ms, the
    step's time base, is fractional milliseconds since the first tick after a
-   reset. Returns the snapshot."
-  [now-ns]
-  (let [state (state/get-raw-state)
-        wall-ms (System/currentTimeMillis)
-        inputs (faders/tick-inputs (store/get-all-continuous-values)
-                                   (get-in state [:config :input :macro-map]))
-        input-values (:input-values inputs)
-        mtc-pos (mtc/current)
-        chase-inputs {:mtc mtc-pos
-                      :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)
-                      :wall-ms wall-ms
-                      :faders (:faders inputs)}
-        before @show-time/!runtime
-        t0 (or (:t0-ns before) now-ns)
-        now-ms (/ (- (long now-ns) (long t0)) 1e6)
-        {:keys [runtime reports]} (show-time/step (assoc before :t0-ns t0) state chase-inputs now-ms)
-        pulses (show-time/pulse-view runtime)
-        beats (show-time/global-beats runtime)
-        cycle (cycle-step state (:global runtime) input-values pulses beats)
-        map-id (zone-maps/effective-map-id state beats (:map cycle))
-        [routing-cache routing] (routing-step (:routing-cache runtime) state map-id)
-        zone-ctx (frame-service/zone-ctx routing (zone-patterns/live-style state beats))
-        runtime (assoc runtime :routing-cache routing-cache)
-        _ (reset! show-time/!runtime runtime)
-        playing? (boolean (get-in state [:playback :playing?]))
-        {:keys [cues] :as rendered} (render state input-values (:global runtime)
-                                            (when playing? (show-time/active-runs state runtime)) pulses zone-ctx
-                                            (:recording runtime))
-        composed (frame-service/laser-frames cues routing)
-        snapshot (show-time/publish! (assoc rendered
-                                            :at-ns (System/nanoTime)
-                                            :playing? playing?
-                                            :positions (show-time/positions runtime)
-                                            :chase-sources (show-time/chase-sources runtime)
-                                            :djlink-player (show-time/djlink-player runtime)
-                                            :pulses pulses
-                                            :faders (:faders inputs)
-                                            :recording (:recording runtime)
-                                            :routing (cond-> routing cycle (assoc :cycle cycle))
-                                            :zone-steps (into {} (keep (comp :zone-steps meta :zone-frames)) cues)
-                                            :engine-inputs (me/engine-inputs state (System/currentTimeMillis))
-                                            :composed composed
-                                            :preview (delay (frame-service/preview-data cues routing composed))))
-        [runtime status] (status-step runtime state snapshot mtc-pos now-ms)
-        [runtime vibe-reports] (vibe-step runtime state pulses now-ms)]
-    (reset! show-time/!runtime runtime)
-    (run! events/dispatch! (cond-> (into reports vibe-reports) status (conj status)))
-    snapshot))
+   reset. wall-ms (System/currentTimeMillis, read once a tick: the 1-arity
+   reads it) is the one wall clock the tick's chase inputs, auto-advance,
+   the stuck-key watchdog and the engines see. Returns the snapshot."
+  ([now-ns] (tick! now-ns (System/currentTimeMillis)))
+  ([now-ns wall-ms]
+   (let [state (state/get-raw-state)
+         inputs (faders/tick-inputs (store/get-all-continuous-values)
+                                    (get-in state [:config :input :macro-map]))
+         input-values (:input-values inputs)
+         mtc-pos (mtc/current)
+         chase-inputs {:mtc mtc-pos
+                       :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)
+                       :wall-ms wall-ms
+                       :faders (:faders inputs)}
+         before @show-time/!runtime
+         t0 (or (:t0-ns before) now-ns)
+         now-ms (/ (- (long now-ns) (long t0)) 1e6)
+         {:keys [runtime reports]} (show-time/step (assoc before :t0-ns t0) state chase-inputs now-ms)
+         pulses (show-time/pulse-view runtime)
+         beats (show-time/global-beats runtime)
+         cycle (cycle-step state (:global runtime) input-values pulses beats)
+         map-id (zone-maps/effective-map-id state beats (:map cycle))
+         [routing-cache routing] (routing-step (:routing-cache runtime) state map-id)
+         zone-ctx (frame-service/zone-ctx routing (zone-patterns/live-style state beats))
+         runtime (assoc runtime :routing-cache routing-cache)
+         _ (reset! show-time/!runtime runtime)
+         playing? (boolean (get-in state [:playback :playing?]))
+         {:keys [cues] :as rendered} (render state input-values (:global runtime)
+                                             (when playing? (show-time/active-runs state runtime)) pulses zone-ctx
+                                             (:recording runtime))
+         composed (frame-service/laser-frames cues routing)
+         snapshot (show-time/publish! (assoc rendered
+                                             :at-ns (System/nanoTime)
+                                             :playing? playing?
+                                             :positions (show-time/positions runtime)
+                                             :chase-sources (show-time/chase-sources runtime)
+                                             :djlink-player (show-time/djlink-player runtime)
+                                             :pulses pulses
+                                             :faders (:faders inputs)
+                                             :recording (:recording runtime)
+                                             :routing (cond-> routing cycle (assoc :cycle cycle))
+                                             :zone-steps (into {} (keep (comp :zone-steps meta :zone-frames)) cues)
+                                             :engine-inputs (me/engine-inputs state wall-ms)
+                                             :composed composed
+                                             :preview (delay (frame-service/preview-data cues routing composed))))
+         [runtime status] (status-step runtime state snapshot mtc-pos now-ms)
+         [runtime vibe-reports] (vibe-step runtime state pulses now-ms wall-ms)]
+     (reset! show-time/!runtime runtime)
+     (run! events/dispatch! (cond-> (into reports vibe-reports) status (conj status)))
+     snapshot)))
 
 (defonce ^:private lock (Object.))
 

@@ -6,7 +6,6 @@
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
-            [laser-show.events.core :as events]
             [laser-show.subs :as subs]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.playback :as playback]
@@ -18,7 +17,8 @@
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.tuck-bar :as tuck-bar]
             [laser-show.views.components.visual-editors.timeline.recording :as rec-view])
-  (:import [javafx.scene.layout HBox]))
+  (:import [javafx.scene.layout HBox]
+           [javafx.util StringConverter]))
 
 (defn bar-beat-sub
   "beats as the readout writes them: bar.beat.sixteenth, each from 1."
@@ -39,9 +39,16 @@
           [["1 frame" (/ 1.0 (double fps))] ["1/4 s" 0.25] ["1 s" 1.0] ["5 s" 5.0]])
     bar-snap-options))
 
-(defn- snap-name [options value]
-  (or (some (fn [[label v]] (when (quantize/same-beats? v value) label)) options)
-      (format "%.3g" (double value))))
+(def ^:private snap-item-name
+  (proxy [StringConverter] []
+    (toString [[label]] (str label))
+    (fromString [_] nil)))
+
+(defn- snap-item
+  [options value]
+  (when (number? value)
+    (or (some (fn [[_ v :as item]] (when (quantize/same-beats? v value) item)) options)
+        [(format "%.3g" (double value)) (double value)])))
 
 (defn- readout-texts
   [cue pos global-bpm]
@@ -49,7 +56,11 @@
     [(bar-beat-sub pos)
      (str (when approx? "≈") (tc/format-tc (tc/seconds->tc seconds (tc/cue-fps cue))))]))
 
-(defn- count-in-text
+(defn count-in-text
+  "The readout's count-in, \"-bar.beat\" (recording/count-in-label), while
+   the show clock's tick snapshot counts in app state's recording session
+   session-id on show-id's play key; else nil, and the readout shows the
+   position. A tick naming another session, or none, never counts in here."
   [snapshot show-id session-id count-in-at]
   (let [{:keys [session key global-beats] :as rec} (:recording snapshot)
         at (:count-in-at rec)]
@@ -221,7 +232,7 @@
         (mapcat (fn [u]
                   (if (= :separator u)
                     [{:fx/type :separator-menu-item}]
-                    (map #(assoc % :user-data (unit-id (:unit u))) (:items u)))))
+                    (map #(assoc % :user-data {:tucks (unit-id (:unit u))}) (:items u)))))
         (remove #(= :spacer %) units)))
 
 (defn- tuck-config
@@ -360,12 +371,10 @@
                            :id "timeline-snap-value"
                            :style-class ["combo-box" "tl-snap-combo"]
                            :focus-traversable false
-                           :items (mapv first options)
-                           :value (snap-name options (:value snap))
-                           :on-value-changed (fn [label]
-                                               (when-let [v (some (fn [[l v]] (when (= l label) v)) options)]
-                                                 (when (not= v (:value snap))
-                                                   (events/dispatch! {:event/type :timeline/set-snap :value v}))))}]
+                           :items options
+                           :value (snap-item options (:value snap))
+                           :converter snap-item-name
+                           :on-value-changed {:event/type :timeline/set-snap}}]
                :items [{:fx/type :menu
                         :id "timeline-overflow-snap"
                         :text "Snap"

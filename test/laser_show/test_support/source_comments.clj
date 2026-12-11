@@ -17,7 +17,7 @@
 (def roots
   "The paths the rule covers, from the repo's root."
   ["src" "test" "dev" "build.clj" "scripts" ".clj-kondo/hooks" ".agents/skills" "test-resources/addons"
-   "test-resources/callgraph-fixture"])
+   "test-resources/callgraph-fixture" "test-resources/test-pyramid-fixture"])
 
 (def exempt
   "Files the rule leaves alone: the IDN reference test's contents come from

@@ -1,5 +1,5 @@
 (ns laser-show.views.components.rig-file-status-test
-  "What the Projectors tab says of the rig file (plans/2026-11-19-zones/09 §7)."
+  "What the Projectors tab says of the rig file (plans/2026-11-19-zones/09@e842569c §7)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.views.components.rig-file-status :as rig-file-status]

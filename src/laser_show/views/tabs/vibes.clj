@@ -144,6 +144,20 @@
 (def ^:private role-names
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :any "HIT, ACCENT or FLASH"})
 
+(defn tap-menu-section
+  "The Tap reactions menu's part for role (a :role of reactions/templates;
+   :any is the templates that follow any of HIT, ACCENT and FLASH):
+   {:header :entries}, header the role's name, entries each template of role
+   in order as {:kind :text :hint}. text is the template's :menu, followed by
+   \" — \" and its hint when hints (kind → why it can't be added now) has one;
+   an entry with a hint is greyed out."
+  [role hints]
+  {:header (role-names role)
+   :entries (for [{:keys [kind menu] :as template} reactions/templates
+                  :when (= role (:role template))
+                  :let [hint (get hints kind)]]
+              {:kind kind :text (if hint (str menu " — " hint) menu) :hint hint})})
+
 (defn- tap-menu
   [vibe menu-id roles hints]
   {:fx/type :menu-button
@@ -153,16 +167,15 @@
    :text "Tap reactions"
    :items (into []
                 (comp (map-indexed (fn [i role]
-                                     (concat (when (pos? i) [{:fx/type :separator-menu-item}])
-                                             [{:fx/type :menu-item :text (role-names role) :disable true}]
-                                             (for [{:keys [kind menu] :as template} reactions/templates
-                                                   :when (= role (:role template))
-                                                   :let [hint (get hints kind)]]
-                                               {:fx/type :menu-item
-                                                :id (str "vibe-tap-" (name kind))
-                                                :text (if hint (str menu " — " hint) menu)
-                                                :disable (some? hint)
-                                                :on-action {:event/type :vibe/add-reaction :vibe vibe :kind kind}}))))
+                                     (let [{:keys [header entries]} (tap-menu-section role hints)]
+                                       (concat (when (pos? i) [{:fx/type :separator-menu-item}])
+                                               [{:fx/type :menu-item :text header :disable true}]
+                                               (for [{:keys [kind text hint]} entries]
+                                                 {:fx/type :menu-item
+                                                  :id (str "vibe-tap-" (name kind))
+                                                  :text text
+                                                  :disable (some? hint)
+                                                  :on-action {:event/type :vibe/add-reaction :vibe vibe :kind kind}})))))
                       cat)
                 roles)})
 

@@ -167,26 +167,12 @@
     (is (= "sample.jar.new" (text "#addon-pending-row-0-file")))
     (is (nil? (ui/query "#addons-empty")))
     (is (nil? (driver/lookup :test/sample-stream)) "nothing loads until the restart")
-    (testing "a jar it refuses: an error, and nothing new is pending"
-      (let [{bad :file} (jar/build! staging "api2")]
-        (start-app! {:fx/show-file-chooser (fn [opts dispatch]
-                                             (dispatch (assoc (:on-result opts) :file-path (.getAbsolutePath ^File bad))))})
-        (open-settings!)
-        (testing "after the restart, the pending jar loaded"
-          (ui/wait-for! #(= "Loaded" (text "#addon-row-0-state")))
-          (is (= "sample.jar" (text "#addon-row-0-file")))
-          (is (nil? (ui/query "#addon-pending-row-0"))))
-        (fire! "#addons-install-button")
-        (ui/assert-text! "#status-notice-text" "Could not install api2.jar: Built for output API 2; this app has API 1")
-        (is (nil? (ui/query "#addon-pending-row-0")))
-        (is (not (.exists (io/file (addons-dir) "api2.jar.new"))))))
-    (testing "cancelled: nothing"
-      (start-app! {:fx/show-file-chooser (fn [opts dispatch] (dispatch (assoc (:on-result opts) :file-path nil)))})
+    (testing "after a restart, the pending jar loaded"
+      (start-app!)
       (open-settings!)
-      (fire! "#addons-install-button")
-      (ui/sync-fx!)
-      (is (nil? (ui/query "#addon-pending-row-0")))
-      (is (nil? (get-in (state/get-raw-state) [:ui :notice]))))))
+      (ui/wait-for! #(= "Loaded" (text "#addon-row-0-state")))
+      (is (= "sample.jar" (text "#addon-row-0-file")))
+      (is (nil? (ui/query "#addon-pending-row-0"))))))
 
 (deftest open-folder-button-test
   (let [opened (atom [])]

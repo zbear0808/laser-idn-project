@@ -174,6 +174,9 @@
         (update-in [:backend :input :midi] assoc :enabled? true :connected-devices #{c-device})
         (update-in [:backend :input :osc] assoc :enabled? true :server-running? true :listening-port c-osc-port
                    :address-mappings {"/1/fader1" {:type :control-change :control 1}})
+        (update-in [:config :midi] assoc :enabled? true :devices #{c-device})
+        (update-in [:config :osc] assoc :enabled? true :port c-osc-port
+                   :address-mappings {"/1/fader1" {:type :control-change :control 1}})
         (history/mark-clean))))
 
 (defn- c-new-world
