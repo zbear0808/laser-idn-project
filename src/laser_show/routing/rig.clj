@@ -27,8 +27,7 @@
    in each tick's snapshot. Everything reads a ref's entries through
    resolve-ref, or one laser's of them through resolve-ref-for; both send a
    zone through the map's lanes (zones plan Z4)."
-  (:require [clojure.edn :as edn]
-            [clojure.string :as str]
+  (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.points :as points]
             [laser-show.animation.fit-guard :as fit-guard]
@@ -645,14 +644,6 @@
   [host service-id]
   (keyword (str "projector-" (id-safe host) "-" (output-number service-id))))
 
-(defn readable-id?
-  "Does projector id read back as itself from EDN, so a show or rig file can
-   hold it? An earlier build made ids from IPv6 hosts that don't
-   (:projector-fe80::1-0)."
-  [id]
-  (try (= id (edn/read-string (pr-str id)))
-       (catch Exception _ false)))
-
 (defn unique-projector-id
   "A base projector id (or one made from an IDN host and service), with
    -2, -3 … added while taken (a map or set of ids)."
@@ -661,21 +652,6 @@
         (remove #(contains? taken %))
         first))
   ([taken host service-id] (unique-projector-id taken (projector-id host service-id))))
-
-(defn readable-renames
-  "{id new-id} for the projectors (a map or set of ids) whose id doesn't
-   read back (readable-id?): the same id with every character outside
-   [A-Za-z0-9-] made -, as projector-id makes one now
-   (:projector-fe80::1-0 → :projector-fe80--1-0), with -2, -3 … added while
-   another projector has it. {} when every id reads back."
-  [projectors]
-  (let [ids (if (map? projectors) (keys projectors) projectors)
-        unreadable (sort-by id-text (filter #(and (keyword? %) (not (readable-id? %))) ids))]
-    (first (reduce (fn [[renames taken] id]
-                     (let [new-id (unique-projector-id taken (keyword (id-safe (name id))))]
-                       [(assoc renames id new-id) (conj taken new-id)]))
-                   [{} (set ids)]
-                   unreadable))))
 
 (defn driver-projector-id
   "A new projector's id for output-id of another driver's device
