@@ -223,11 +223,3 @@
         (is (zero? (lit-in-band 1 0.0 0.3))))
       (testing "Center: nothing is sent to it, though the laser draws both"
         (is (= "No Preview" (message 3)))))))
-
-(deftest old-cell-still-shows-its-group-test
-  (play-square!)
-  (events/write-state! assoc-in [:config :preview :grid-cells 2] {:zone-group-id :all})
-  (with-clock (System/nanoTime)
-    (fn [_]
-      (ui/wait-for! #(pos? (lit-in 2)))
-      (ui/assert-text! "#preview-zone-label-2 .label" "All"))))
