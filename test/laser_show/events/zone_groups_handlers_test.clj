@@ -21,7 +21,7 @@
                  :host "192.168.1.10"
                  :port 7255
                  :enabled? true
-                 :zone-groups [:all :left]
+                 :zone-groups [:left]
                  :tags #{}
                  :corner-pin {:tl-x -1.0 :tl-y 1.0
                               :tr-x 1.0 :tr-y 1.0
@@ -102,7 +102,7 @@
                                 (assoc-in [:virtual-projectors vp-id]
                                           {:name "Test VP"
                                            :parent-projector-id test-projector-id
-                                           :zone-groups [:all custom-group-id]
+                                           :zone-groups [custom-group-id]
                                            :enabled? true})
                                 (assoc-in [:zone-group-ui :selected-group] custom-group-id))
           event {:event/type :zone-groups/remove

@@ -241,6 +241,8 @@
   (is (nil? (rig/laser-of :auto/left)))
   (is (every? rig/derived-ref? [:all :auto/left :auto/even :auto.laser/p1]))
   (is (not-any? rig/derived-ref? [:left :graphics :group-balcony nil "all"]))
+  (is (= [:left :graphics] (rig/custom-refs {:zone-groups [:all :left :auto/left :auto.laser/p1 "x" :graphics :left]}))
+      "an output lists only its custom groups, each once: All and the automatic groups aren't stored")
   (let [state (assoc old-show :zone-groups {:right {:name "Right (manual)"} :crowd {:name "Crowd Scanning"}})]
     (is (= ["All" "Left" "Even" "Laser R" "Right (manual)" "Crowd Scanning" "balcony"]
            (mapv #(rig/ref-name state %) [:all :auto/left :auto/even :auto.laser/projector-10-0-0-7-1

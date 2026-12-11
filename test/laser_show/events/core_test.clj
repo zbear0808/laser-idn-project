@@ -289,7 +289,7 @@
       (testing "a write the output sync and the rig autosave would act on, through :state"
         (events/write-state! assoc-in [:backend :streaming :running?] true)
         (events/write-state! update :projectors assoc :p1 {:name "Out 1" :host "10.0.0.5" :service-id 1
-                                                           :enabled? true :zone-groups [:all]})
+                                                           :enabled? true})
         (is (= "Out 1" (get-in (state/get-raw-state) [:projectors :p1 :name])))))
     (is (= (:history before) (:history (state/get-raw-state))) "no undo step")
     (is (false? (get-in (state/get-raw-state) [:project :dirty?])) "the unsaved flag untouched")
@@ -716,7 +716,7 @@
         (is (identical? state (:state event)))
         (is (= "x" (:name event))))))
   (let [state (assoc-in (domains/build-initial-state) [:projectors :projector-10-0-0-5-1]
-                        {:name "Out 1" :host "10.0.0.5" :service-id 1 :enabled? true :zone-groups [:all]})
+                        {:name "Out 1" :host "10.0.0.5" :service-id 1 :enabled? true})
         after (fn [event] (:state (events/handle-event-pipeline (assoc event :state state))))]
     (testing "through the pipeline, the handlers of the views' placeholders store the value"
       (is (= "Balcony" (get-in (after {:event/type :ui/update-dialog-data :dialog-id :zone-group-editor

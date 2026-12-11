@@ -31,7 +31,7 @@
                                                     :items [(preset "other" :target :right)]})
             :effect-chains {[0 0] {:items [{:effect-id :scale :params {}}]}}}
    :config {:preview {:grid-cells [{:target nil} {:target :balcony} {:target :right}]}}
-   :projectors {:p1 {:zone-groups [:all :balcony]}}
+   :projectors {:p1 {:zone-groups [:balcony]}}
    :virtual-projectors {:vp {:zone-groups [:balcony]}}})
 
 (deftest cues-using-finds-every-place-test

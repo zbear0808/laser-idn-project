@@ -375,7 +375,7 @@
   (output-errors/clear!)
   (let [frame (circle-frame 1000)
         state (cond-> (assoc (domains/build-initial-state)
-                             :projectors {:p (cond-> {:name "P" :host "10.0.0.5" :enabled? true :zone-groups [:all]}
+                             :projectors {:p (cond-> {:name "P" :host "10.0.0.5" :enabled? true}
                                                zone (assoc :safety zone))})
                 chain (assoc-in [:chains :projector-effects :p :items] chain))
         tick {:tick 1 :at-ns 0 :playing? true
