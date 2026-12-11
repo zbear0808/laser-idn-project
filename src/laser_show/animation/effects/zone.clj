@@ -4,10 +4,12 @@
 
    - The Zone Selector, as old shows have it. Where content goes is its
      Target since zones plan Z4 (routing.targets): loading or pasting an old
-     cue turns its first enabled top-level selector into the item's :target
-     and takes every selector out (state.migration). The id stays
-     registered, hidden, so the bank offers it nowhere and an old effect
-     still reads; no routing reads it.
+     cue turns its first enabled top-level selector's :target-zone into the
+     item's :target, and loading or pasting anything takes every selector
+     out of cue and effect chains (state.migration). The id stays registered,
+     hidden and with no parameters, so the bank offers it nowhere and an
+     old effect still reads, a selector left in another chain passes points
+     through, and nothing reads its :target-zone but migration.
    - Zone pattern and Map cycle (zones plan Z5, 07 §4.3), offered on the
      effects grid (:scope #{:global}): a pattern moves a cue's pictures
      between places on the beat or on a press (routing.zone-remap, its
@@ -35,11 +37,7 @@
   :category :zone
   :hidden? true
   :timing :bpm
-  :parameters [{:key :target-zone
-                :label "Target Zone"
-                :type :zone-group-id
-                :default :all}]
-  :ui-hints {:renderer :zone-selector}
+  :parameters []
   :apply-transducer no-point-xf})
 
 (effects/register-effect!

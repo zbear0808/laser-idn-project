@@ -94,3 +94,17 @@
     (is (string? (#'inspector/tc-problem-text {:reason reason} nil)) (str reason)))
   (is (= "Its timecode start can't be read: set it again to follow timecode."
          (#'inspector/tc-problem-text {:reason :bad-start} nil))))
+
+(deftest timecode-start-sends-only-timecode-test
+  (let [timeline (#'inspector/timeline-section {:show-id show-id :cue cue :global-bpm 120.0})]
+    (doseq [typed ["soon" "" "10" "00:00:10" "NaN"]]
+      (is (nil? (sent timeline "timeline-tc-start" typed)) (str "nothing for " (pr-str typed))))
+    (is (= {:event/type :timeline/apply-op :show-id show-id :op {:op :set-tc-start :seconds 10.0}}
+           (sent timeline "timeline-tc-start" "00:00:10:00")))
+    (is (= {:op :set-tc-start :seconds 3600.0} (:op (sent timeline "timeline-tc-start" "01:00:00:00"))))))
+
+(deftest frame-rate-combo-sends-the-show-and-its-pick-test
+  (let [combo (field (#'inspector/timeline-section {:show-id show-id :cue cue :global-bpm 120.0}) "timeline-tc-fps")]
+    (is (= 30 (:value combo)))
+    (is (= {:event/type :timeline/set-tc-fps :show-id show-id} (:on-value-changed combo))
+        "an event map: the handler reads the pick from :fx/event and the show's rate from state")))

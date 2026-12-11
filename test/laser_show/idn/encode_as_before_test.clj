@@ -1,6 +1,6 @@
 (ns laser-show.idn.encode-as-before-test
   "The IDN encoder as it was at 309ba9f1, kept here, against today's
-   (plans/2026-12-02-encode-garbage.md change 1, frame-copying phase 4), on
+   (plans/2026-12-02-encode-garbage.md@e842569c change 1, frame-copying phase 4), on
    seeded values, points and frames in every output config:
    - normalized->output-xy and normalized->output-color give the same
      number (the old gave a Short or an Integer), or throw what the old

@@ -5,6 +5,7 @@
 
 ## Start here
 
+- **Built early (2026-12-08):** P1's `laser-show.test-support.wait` (`until`, `holds-for`) on `test-pyramid/evt`, for the rig writer tests (`plans/2026-12-08-test-pyramid-review/10-build.md@af27a45b`). `run-event`: the test-pyramid review counts 26 private copies (§ 1 counted about 12), differing in `:time` and `:dispatch-n`, and five walks each simulate `:show-clock/read` their own way; give `run-event` a `:clock` option (`plans/2026-12-08-test-pyramid-review/03-event-pipeline.md@af27a45b` F5, F6). `laser-show.test-support.desc/run` (handlers only, following `:dispatch` and `:dispatch-n`; no show lock, history or `:time`) is a public one of them, used by the desc tier and `views.applied-controls-test`: `run-event` replaces it, or `desc/run` becomes a call to it. Two of the private copies are the same one-liner, `through-pipeline`, in `test/laser_show/events/grid_handlers_test.clj` and `test/laser_show/views/zones_desc_test.clj`: `run-event` replaces both (`plans/2026-12-08-test-pyramid-followups/review-quality-followups.md` N5).
 - **What:** the tests' fixed sleeps become waits on what they wait for, or windows that name their cause; helpers that 4 to 20 test files copy privately become shared ones; eight long pure tests split by scenario or into tables; four `ci-macos-timing` commits land; 06 #17's leftovers go.
 - **Tier 1, by the path rules** (planning guide § How much plan): only `test/**`, `README.md` and one step of `.github/workflows/build-and-test.yml` change. No tier-2 path applies, and no phase edits `src/`, a safety-listed test or hunk (`commit-trailers.yml:42-56`) or an outside oracle, so no contact sheet and no `Safety-reviewed:` trailer. Every phase but P7 is tier 0 on its own.
 - **Builds** 06 #17 whole and 06 Q4 steps 1–3 (item 3.9's "flaky tags that say what they mean"). 06 M2 stays item 0.9 (decisions 27, 28).
@@ -65,7 +66,7 @@ Lengths are mine (the audit's include trailing blank lines).
 | `views/child_context_retention_test.clj:221` (141) | 7 editors, independent | P6: one deftest per editor |
 | `events/handlers/list/helpers_test.clj:384` (140) | click sequences → selection and anchor | P6: a table, plus edge cases and arities |
 | `events/projector_handlers_test.clj:1175` (124) | a 31-row refusal table already, then pipeline scenarios; safety | stays (D3) |
-| `events/step_grid_handlers_test.clj:500` (124), `:254` (92) | numbered examples over both domains; 5 scenarios | P6: one deftest each; `:254`'s first keeps its name (`plans/2026-11-19-zones/08-phase-z6-step-grid.md` cites it) |
+| `events/step_grid_handlers_test.clj:500` (124), `:254` (92) | numbered examples over both domains; 5 scenarios | P6: one deftest each; `:254`'s first keeps its name (`plans/2026-11-19-zones/08-phase-z6-step-grid.md@e842569c` cites it) |
 | `events/menu_system_handlers_test.clj:326` (110) | 6 scenarios, each from `asked!` | P6, after tech-debt/04 |
 | `animation/chains_test.clj:190` (110) | item → descendant ids | P6: a table |
 | `events/shows_handlers_test.clj:400` (97), `events/handlers/grid_trigger_test.clj:52` (97) | 8 and 7 scenarios | P6 |

@@ -1,4 +1,4 @@
-;; Review probe for plans/2026-12-02-performance-recording/01-quantize.md (2026-12-03).
+;; Review probe for plans/2026-12-02-performance-recording/01-quantize.md@e842569c (2026-12-03).
 ;; Run: clj -M:mac-arm -i plans/2026-12-02-performance-recording/probes/review-pr-q_numbers.clj
 ;; At 426648c2. Recomputes 01 §7's tables with the plan's rules written out here, and the
 ;; real model/move-clip and model/trim-end, and checks four float facts the plan leans on:

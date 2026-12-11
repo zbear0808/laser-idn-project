@@ -1,12 +1,11 @@
 (ns laser-show.triggers.bindings
-  "Which action an input event plays: for a press, its key's binding now (an
-   enabled trigger definition first, then the trigger map); for a release,
-   what that key's press played, its activation, whatever the key is bound
-   to by then. Pure: views ask bound? whether a key is claimed, and
-   events/handlers/triggers.clj plays the action."
+  "Which action an input event plays: for a press, its key's binding in the
+   trigger map now; for a release, what that key's press played, its
+   activation, whatever the key is bound to by then. Pure: views ask bound?
+   whether a key is claimed, and events/handlers/triggers.clj plays the
+   action."
   (:refer-clojure :exclude [bound?])
-  (:require [laser-show.input.events :as input-events]
-            [laser-show.triggers.matcher :as matcher]))
+  (:require [laser-show.input.events :as input-events]))
 
 (defn lookup-key
   "The key a press's activation is kept under: {:source :channel :note}
@@ -23,26 +22,11 @@
 
     :else nil))
 
-(defn- legacy-action [state event]
-  (when-let [key (lookup-key event)]
-    (get-in state [:config :input :trigger-map key])))
-
-(defn- definition-action [state event]
-  (some (fn [[id definition]]
-          (when (and (not (false? (:enabled? definition)))
-                     (matcher/matches? event (or (:match definition)
-                                                 (:input definition))))
-            (assoc (:action definition)
-                   :trigger-id id
-                   :behavior (:behavior definition))))
-        (get-in state [:triggers :definitions] {})))
-
 (defn configured-action
-  "What input-event's key is bound to now: an enabled trigger definition
-   it matches, else its trigger-map entry."
+  "What input-event's key is bound to now: its trigger-map entry."
   [state input-event]
-  (or (definition-action state input-event)
-      (legacy-action state input-event)))
+  (when-let [key (lookup-key input-event)]
+    (get-in state [:config :input :trigger-map key])))
 
 (defn pressed?
   "Is input-event a press: a note on or a trigger?"

@@ -1,7 +1,7 @@
 # Frame copying: what copies a frame's points, and what to do about it
 
 **Status:** Future (phase 1 merged, `b3a22dc8`; phases 2–4 merged, `6cc63379`; phase 5 merged, `a3c8a8c8`, 2026-12-04; 6–8 Future, waiting on §11's Q7–Q9)   **Last verified against:** `a3c8a8c8` (master)
-**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-02-encode-garbage.md` (the encoder and the sanitizer: phase 4 here), agent practices review 16 §5 (the allocation scorecard), the integrator's profile in `handoff/`
+**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-02-encode-garbage.md@e842569c` (the encoder and the sanitizer: phase 4 here), agent practices review 16 §5 (the allocation scorecard), the integrator's profile in `handoff/`
 
 Tier 1 for phases 1, 2 and 5: no state, event, effect, saved file or wire byte changes; frames stay identical. Phase 3 is on AGENTS.md's safety list: the owner said yes (Q1, 2026-12-04), as a refactor with its pin first and a `Safety-reviewed:` trailer. Phase 4 is the encode-garbage plan, as written. Phase 6 (primitive points, then frames), phase 7 (a GC probe) and phase 8 (the preview's drawing) are Future.
 
@@ -287,7 +287,7 @@ The scorecard, re-run: `:projector-frame-blocked` 2,737,969 → 107,553 (42,481 
 
 #### Phases 4 and 5
 
-- **Phase 4: `plans/2026-12-02-encode-garbage.md` as it stands.** This plan measured its stage at 784 KB a realistic tick (escape analysis off) and 398 MB at stress. Its change 2 is in `idn/frame_rules.clj` (on the safety list, a refactor the list leaves free; `Safety-reviewed:` all the same). `output/sample_format.clj:49`'s `clamp` ends in `cond`'s `:else` and boxes, as `unit` did (follow-up 1): one more item for its list.
+- **Phase 4: `plans/2026-12-02-encode-garbage.md@e842569c` as it stands.** This plan measured its stage at 784 KB a realistic tick (escape analysis off) and 398 MB at stress. Its change 2 is in `idn/frame_rules.clj` (on the safety list, a refactor the list leaves free; `Safety-reviewed:` all the same). `output/sample_format.clj:49`'s `clamp` ends in `cond`'s `:else` and boxes, as `unit` did (follow-up 1): one more item for its list.
 - **Phase 5, `laser-show.services.frame-service`, `laser-show.routing.compose`, `laser-show.services.show-clock`, `laser-show.backend.multi-engine`** (existing): what every laser recomputes once per tick. Re-checked on `6cc63379`: `compose.clj` and `multi_engine.clj`'s compose path are as phase 1 left them; `frame_service.clj` only moved down the file (the replay and recording merges). In commit order:
   1. **Follow-up 2** (above).
   2. **The master view joins each cue, then the cues** (`preview-data`, `frame_service.clj:701`; the join at `:717`, `(concatenate-frames (u/keepv #(concatenate-frames (vec (vals (:zone-frames %)))) cues))`): one join over every cue's zone frames, as P2 does for a laser. A join of joins is the join of their frames (§7), so the points are the same. 1–3 lines; `frame_service_test.clj` covers it.
@@ -555,7 +555,7 @@ The ten worktrees were removed once their scripts and results were in `bench/` a
 
 ### Phases 2–4 (2026-12-04)
 
-Three lanes, each from `309ba9f1`; phase 2 by this plan's author, phase 4 by its own lane (`plans/2026-12-02-encode-garbage.md`, As built), phase 3 finished here from an earlier lane's uncommitted pin. Each lane got a read-only review of its whole diff; none found a blocker, and their findings are fixed on the branches. `frame-copying/integration` merges the three onto master `70b87435`; the two scorecard conflicts keep each lane's lines.
+Three lanes, each from `309ba9f1`; phase 2 by this plan's author, phase 4 by its own lane (`plans/2026-12-02-encode-garbage.md@e842569c`, As built), phase 3 finished here from an earlier lane's uncommitted pin. Each lane got a read-only review of its whole diff; none found a blocker, and their findings are fixed on the branches. `frame-copying/integration` merges the three onto master `70b87435`; the two scorecard conflicts keep each lane's lines.
 
 | Branch | Commits |
 |---|---|

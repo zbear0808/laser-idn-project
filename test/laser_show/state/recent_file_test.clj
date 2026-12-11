@@ -56,3 +56,16 @@
         (is (:error (recent-file/remember! path "/b.zip")))
         (is (= "x" (slurp (io/file path "kept"))) "what was there is as it was")
         (is (= ["recent.edn"] (vec (.list dir))) "no .tmp left behind")))))
+
+(deftest shows-test
+  (test-files/with-temp-dir "recent-file-test"
+    (fn [^File dir]
+      (let [path (str (io/file dir "recent.edn"))
+            here (str (io/file dir "here.zip"))
+            gone (str (io/file dir "gone.zip"))]
+        (is (= [] (recent-file/shows path)) "no recent.edn yet")
+        (spit here "zip")
+        (recent-file/write! path [here gone])
+        (is (= [{:file-path here :there? true} {:file-path gone :there? false}]
+               (recent-file/shows path))
+            "newest first, each with whether its file is there")))))

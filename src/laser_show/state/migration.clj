@@ -1,5 +1,5 @@
 (ns laser-show.state.migration
-  "Converting old shows on load (plans/2026-11-19-zones/01 §11, 04 §4).
+  "Converting old shows on load (plans/2026-11-19-zones/01@e842569c §11, 04 §4).
    Pure, silent and safe to run twice: each row looks at the data, not at a
    flag. apply-loaded-project runs it before the saved baseline is taken, so
    a converted show isn't unsaved.

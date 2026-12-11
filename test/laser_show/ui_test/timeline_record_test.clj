@@ -5,7 +5,9 @@
    overlay drawing the pass's clips as they grow and leaving them as the
    lanes draw them once written, ● REC on the Perform tab, learning
    Record's control, the mark on a recorded clip that now reaches the
-   audience, F9, and Capture (R2): its button and learning its control."
+   audience, F9, and Capture (R2): its button and learning its control.
+   What the disabled Record and Capture say is
+   laser-show.views.components.visual-editors.timeline.recording-test's."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
@@ -228,22 +230,6 @@
   [selector]
   (ui/on-fx-thread #(some-> ^Control (ui/query selector) .getTooltip .getText)))
 
-(deftest disabled-record-and-capture-say-why-test
-  (let [show-id (tr-open!)]
-    (testing "nothing armed: a disabled control shows no tooltip, so their wrappers say why"
-      (ui/wait-for! #(not (ui/enabled? "#timeline-record")))
-      (is (not (ui/enabled? "#timeline-record-capture")))
-      (is (= "Arm a track to record (Record ▸ Add performance tracks)" (tr-tooltip "#timeline-record-hint")))
-      (is (= "Arm a track to capture into (Record ▸ Add performance tracks)" (tr-tooltip "#timeline-record-capture-hint"))))
-    (testing "while the last take is written"
-      (tr-add-tracks! show-id)
-      (tr-session! show-id {:stop {:t 0 :why :stop}})
-      (ui/wait-for! #(= "Finishing the last take" (tr-tooltip "#timeline-record-hint")))
-      (is (not (ui/enabled? "#timeline-record")))
-      (is (not (ui/enabled? "#timeline-record-capture")))
-      (is (= "Capture keeps what you played without Record: stop recording first"
-             (tr-tooltip "#timeline-record-capture-hint"))))))
-
 (deftest record-button-blinks-in-the-count-in-test
   (let [show-id (tr-open!)
         _ (tr-add-tracks! show-id)
@@ -295,13 +281,7 @@
       (events/write-state! assoc-in [:recording :session] nil)
       (counting sid 68.0)
       (ui/wait-for! #(not (counts-in?)))
-      (is (not (tr-pseudo? "#timeline-record" "count-in"))))
-    (testing "or one app state has since replaced"
-      (let [sid2 (tr-session! show-id {:start {:mode :stopped :at-global-beat 72.0}})]
-        (counting sid2 72.0)
-        (ui/wait-for! #(= "-1.4" (ui/node-text "#timeline-readout")))
-        (counting sid 68.0)
-        (ui/wait-for! #(not (counts-in?)))))))
+      (is (not (tr-pseudo? "#timeline-record" "count-in"))))))
 
 (defn- tr-shown
   []
@@ -544,7 +524,11 @@
     (ui/wait-for! #(= {:type :record} (get-in (tr-state) [:ui :input-learn :active :target-action])))
     (let [^MenuButton menu (ui/query "#timeline-record-menu")]
       (is (ui/on-fx-thread #(some (fn [^MenuItem i] (and (= "timeline-record-clear" (.getId i)) (.isDisable i))) (.getItems menu)))
-          "nothing learned yet: nothing to clear"))))
+          "nothing learned yet: nothing to clear"))
+    (ui/wait-for! #(ui/on-fx-thread (fn [] (some (fn [^MenuItem i] (and (= "timeline-record-cancel-learn" (.getId i)) (not (.isDisable i))))
+                                                 (.getItems ^MenuButton (ui/query "#timeline-record-menu"))))))
+    (tr-fire-record-item! "timeline-record-cancel-learn")
+    (ui/wait-for! #(nil? (get-in (tr-state) [:ui :input-learn :active])))))
 
 (deftest audience-mark-test
   (let [show-id (tr-open!)

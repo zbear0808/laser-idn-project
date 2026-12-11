@@ -1,5 +1,5 @@
 (ns laser-show.views.components.load-warning
-  "What a laser's load and a heavy cue say (plans/2026-11-19-zones/05 §7):
+  "What a laser's load and a heavy cue say (plans/2026-11-19-zones/05@e842569c §7):
    pure texts the rig cards, the toolbar's LOW FPS chip, the grid's cue cells
    and the cue editors share, and the line above the editors' footers
    (cue-load-warning). The numbers come rounded from the output status

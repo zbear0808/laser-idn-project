@@ -2,7 +2,8 @@
   "Importing an ILDA file (.ild) as a clip, from the preset bank's ILDA tab:
    :ilda/import opens a file chooser, :ilda/chosen reads the file it gave
    (the :ilda/read effect, off the event thread, which puts it in the ILDA
-   store), and :ilda/imported adds an :ilda preset that plays it, by
+   store), or :ilda/import-built-in one of the test patterns the app ships
+   (ilda/test-patterns, the same effect), and :ilda/imported adds an :ilda preset that plays it, by
    dispatching the bank's own add event (:then: a cue's
    :cue-chain/add-preset or a track's :timeline/add-preset-to-track) with
    :item-id :ilda and the file as its :params. A file that can't be read
@@ -27,6 +28,13 @@
      :ilda/read {:path file-path :on-result {:event/type :ilda/imported :then then}}}
     {:state state}))
 
+(defn- handle-import-built-in
+  [{:keys [state resource then]}]
+  (if (some? (ilda/test-pattern resource))
+    {:state state
+     :ilda/read {:resource resource :on-result {:event/type :ilda/imported :then then}}}
+    {:state state}))
+
 (defn- skipped-text [file projector skipped-projectors]
   (str (:name file) " has frames for more than one projector: the clip plays projector "
        projector "'s, not " (str/join " or " (sort skipped-projectors)) "'s."))
@@ -45,5 +53,6 @@
   (case type
     :ilda/import (handle-import event)
     :ilda/chosen (handle-chosen event)
+    :ilda/import-built-in (handle-import-built-in event)
     :ilda/imported (handle-imported event)
     {}))

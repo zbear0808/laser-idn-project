@@ -56,6 +56,7 @@
      :last-address (atom nil)
      :start-ns (timing/nanotime)
      :last-config-ns (atom nil)
+     :last-send-ns (atom nil)
      :sequence-counter (atom 0)}))
 
 (defn- describe
@@ -69,12 +70,19 @@
   ^long [session ^long now-ns]
   (timing/nanos->micros (- now-ns (long (:start-ns session)))))
 
-(defn- should-resend-config?
-  [session ^long now-ns]
-  (let [last-ns @(:last-config-ns session)]
-    (or (nil? last-ns)
-        (>= (+ (- now-ns (long last-ns)) (* 1000 (long (:frame-interval-us session))))
-            (timing/ms->nanos CONFIG_RESEND_INTERVAL_MS)))))
+(defn config-due?
+  "Whether a frame sent at now-ns carries the configuration (Stream §2.2):
+   the session's first, and then each one by which the time since the last
+   configuration, plus the longer of one frame interval and the gap since
+   the frame before (last-send-ns), reaches CONFIG_RESEND_INTERVAL_MS, so
+   the frame after it can't come too late while frames keep their pace.
+   last-config-ns and last-send-ns are nil before the first."
+  [last-config-ns last-send-ns ^long now-ns ^long frame-interval-us]
+  (or (nil? last-config-ns)
+      (>= (+ (- now-ns (long last-config-ns))
+             (max (* 1000 frame-interval-us)
+                  (if last-send-ns (- now-ns (long last-send-ns)) 0)))
+          (timing/ms->nanos CONFIG_RESEND_INTERVAL_MS))))
 
 (defn- wire-duration-us
   ^long [session frame include-config?]
@@ -128,7 +136,8 @@
   [session frame]
   (let [{:keys [target-host target-port socket service-id channel-id]} session
         now-ns (timing/nanotime)
-        include-config? (should-resend-config? session now-ns)
+        include-config? (config-due? @(:last-config-ns session) @(:last-send-ns session) now-ns
+                                     (:frame-interval-us session))
         duration-us (wire-duration-us session frame include-config?)
         idn-packets (create-idn-stream-packets session frame include-config?
                                                (current-timestamp-us session now-ns) duration-us)
@@ -146,6 +155,7 @@
                              (count frame) packet-count (alength hello-packet) seq-num)))
         
         (hello/send-packet-to socket hello-packet (target-address! session) target-port)))
+    (reset! (:last-send-ns session) now-ns)
     (when include-config?
       (reset! (:last-config-ns session) now-ns))
     {:transfers packet-count :duration-us duration-us}))

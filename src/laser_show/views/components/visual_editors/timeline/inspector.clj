@@ -394,8 +394,7 @@
                             :button-cell (fn [f] {:text (fps-name f)})
                             :cell-factory {:fx/cell-type :list-cell
                                            :describe (fn [f] {:text (fps-name f)})}
-                            :on-value-changed (fn [f] (when (and f (not= f fps))
-                                                        (apply-op! show-id {:op :set-tc-fps :fps f})))})
+                            :on-value-changed {:event/type :timeline/set-tc-fps :show-id show-id}})
                  (cell 4 0 (field-label "Follow"))
                  (cell 4 1 (assoc (chase-toggle show-id chase) :grid-pane/column-span 2))]}
      {:fx/type mtc-rate-warning :fps fps}

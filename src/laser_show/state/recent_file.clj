@@ -1,6 +1,7 @@
 (ns laser-show.state.recent-file
   "The shows opened or saved last, newest first: recent.edn beside the rig
-   file, which start reopens the first of (plans/2026-12-04-default-project.md).
+   file, which start reopens the first of (plans/2026-12-04-default-project.md)
+   and File > Open Recent lists.
    A file of the machine's, like the rig's (state.rig-store), never a show's.
 
    {:recent/version 1 :projects [\"/abs/path.zip\" …]}"
@@ -60,6 +61,13 @@
         (catch Exception e
           (log/warn "Not using" path "-" (ex-message e))
           {:projects []})))))
+
+(defn shows
+  "The shows in recent.edn at path, newest first, for File > Open Recent:
+   [{:file-path :there?} …], :there? whether the file is on disk now."
+  [path]
+  (mapv (fn [file-path] {:file-path file-path :there? (.exists (io/file file-path))})
+        (:projects (read-file path))))
 
 (defn remember
   "projects with file-path first (absolute and normalized), each show once,

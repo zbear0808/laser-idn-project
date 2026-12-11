@@ -688,6 +688,22 @@
         (is (< (Math/abs (- (double e) end)) 1e-9) (pr-str (passes w)))
         (is (= 1 (count (passes w))))
         (is (nil? (get-in w [:state :recording :session])) "and Stop ends the session")))
+    (testing "the loop on, Stop after the show passed the loop's end but before the tick that wraps it (RECORD_FUZZ seed 127): the pass ends at the loop's end, never past the brace"
+      (let [pos #(get-in % [:rt :runs (get-in % [:state :playback :active-cues [:show s1] :run]) :accumulated-beats])
+            end (+ 16.0 7.99)
+            w (-> (punch-world 16.0)
+                  (update :state assoc-in [:chains :shows s1 :loop] {:enabled? true :start 16.0 :duration 7.99})
+                  (c-record 16.0))
+            w (some (fn [[a b]] (when (< (double (or (pos b) 0.0)) (double (or (pos a) 0.0))) a))
+                    (partition 2 1 (take 1000 (iterate c-tick w))))
+            gap (/ (- end (double (pos w))) (/ 120.0 60000.0))
+            w (-> (update w :state recording/stop-session {} (+ (:now w) o-ms (/ (+ gap tick-ms) 2.0))) (c-for 400))
+            [[_ [s e] ended]] (passes w)]
+        (is (< 4.0 gap (- tick-ms 4.0)) "Stop lands well between the loop's end and the next tick")
+        (is (= [16.0 :stop] [s ended]) (pr-str (passes w)))
+        (is (< (Math/abs (- (double e) end)) 1e-9) (pr-str (passes w)))
+        (is (= 1 (count (passes w))))
+        (is (nil? (get-in w [:state :recording :session])) "and Stop ends the session")))
     (testing "a brace behind the cursor, a zero-length one, or none: Record refuses (start-plan, recording-handlers-test)"
       (doseq [[cursor brace] [[30.0 {:enabled? false :start 16.0 :duration 8.0}]
                               [8.0 {:enabled? false :start 16.0 :duration 0.0}]

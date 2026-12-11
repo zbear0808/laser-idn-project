@@ -1,5 +1,5 @@
 (ns laser-show.state.rig-file-test
-  "The rig as a document of its own (plans/2026-11-19-zones/09): what the
+  "The rig as a document of its own (plans/2026-11-19-zones/09@e842569c): what the
    rig file holds, and how a show's lasers and groups are matched onto this
    rig. Pure."
   (:require [clojure.test :refer [deftest is testing]]

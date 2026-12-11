@@ -279,16 +279,6 @@
   [context]
   (merge {:count-in 1 :overdub? false :punch? false} (fx/sub-val context get-in [:recording :settings])))
 
-(defn record-bound?
-  "Has Record a learned control ({:type :record} in the trigger map)?"
-  [context]
-  (boolean (some #(= :record (:type %)) (vals (fx/sub-val context get-in [:config :input :trigger-map])))))
-
-(defn capture-bound?
-  "Has Capture a learned control ({:type :capture} in the trigger map)?"
-  [context]
-  (boolean (some #(= :capture (:type %)) (vals (fx/sub-val context get-in [:config :input :trigger-map])))))
-
 (defn- unguarded-recorded-clips
   [items]
   (filterv #(and (= :group (:type %)) (false? (get-in % [:recorded :allow-audience?]))) items))
@@ -390,8 +380,8 @@
 (defn cue-label-data
   "What the cue at [col row] shows as its label (views/components/
    grid_cell.clj cell-label's keys, and :has-content?): {:name
-   :first-preset-id :first-file-name :preset-count :timeline? :has-content?}
-   (:first-file-name only for an ILDA clip), all but :name
+   :first-preset-id :first-label :preset-count :timeline? :has-content?}
+   (:first-label only for an ILDA clip or a Text item), all but :name
    cue-chains/grid-content's. Only that cell's chain: not whether it plays,
    nor the grid's selection."
   [context col row]
@@ -414,14 +404,14 @@
 
 (defn playing-cues
   "The grid cues that play (not shows), in grid order, each as what its cell's label is made
-   from (cue-label-data): {:col :row :name :first-preset-id :first-file-name
+   from (cue-label-data): {:col :row :name :first-preset-id :first-label
    :preset-count :timeline?}. None while Stop holds them (output-held?): nothing is drawn
    then."
   [context]
   (if (fx/sub-ctx context playing?)
     (mapv (fn [[col row]]
             (-> (fx/sub-ctx context cue-label-data col row)
-                (select-keys [:name :first-preset-id :first-file-name :preset-count :timeline?])
+                (select-keys [:name :first-preset-id :first-label :preset-count :timeline?])
                 (assoc :col col :row row)))
           (fx/sub-ctx context cue-cells-in-grid-order))
     []))
@@ -651,14 +641,14 @@
   [context col row]
   (fx/sub-ctx context key-cue-warning [col row]))
 
-(defn connection-status
-  "Streaming status for the toolbar, from one published status.
-   
-   Depends on: [:backend :streaming :running?] (the operator's intent, which
-   picks the button) and the output runtime's status (what each output
-   reports: :streaming, :starting or :error). Only a :streaming report
+(defn connection-status-of
+  "Streaming status for the toolbar, from one published status: running?
+   (the operator's intent, which picks the button), the output runtime's
+   status (streaming-status: what each output reports, :streaming,
+   :starting or :error) and the rig's projectors. Only a :streaming report
    counts: a drained command queue doesn't mean an output streams. The
-   rig's names only label the errors.
+   rig's names only label the errors. A status with no :wanted (nothing
+   published yet) wants 0 outputs.
    
    Returns map with:
    - :running? - streaming is on
@@ -676,11 +666,8 @@
    - :errors - [\"<projector name>: <error>\" …], by projector id, while
      streaming is on; none once it is off (Stopping…), whatever the last
      report says"
-  [context]
-  (let [running? (boolean (fx/sub-val context get-in [:backend :streaming :running?]))
-        {:keys [engines wanted pending? projectors] :as status} (fx/sub-ctx context streaming-status)
-        names (fx/sub-val context :projectors)
-        wanted (or wanted 0)
+  [running? {:keys [engines wanted pending? projectors] :as status} names]
+  (let [wanted (or wanted 0)
         {streaming :streaming starting :starting :or {streaming 0 starting 0}}
         (frequencies (map :state (vals projectors)))
         errors (if running?
@@ -717,6 +704,15 @@
                     (:mixed :streaming) ratio
                     :error (str (or ratio "Updating outputs…")
                                 " · " (count errors) (if (= 1 (count errors)) " error" " errors")))}))
+
+(defn connection-status
+  "Streaming status for the toolbar (connection-status-of): from
+   [:backend :streaming :running?], streaming-status and the rig's
+   projectors."
+  [context]
+  (connection-status-of (boolean (fx/sub-val context get-in [:backend :streaming :running?]))
+                        (fx/sub-ctx context streaming-status)
+                        (fx/sub-val context :projectors)))
 
 (defn dialog-open?
   "Check if a specific dialog is open.
@@ -1871,10 +1867,6 @@
   [context action-type col row]
   (= {:type action-type :target [col row]} (fx/sub-ctx context input-learning-target)))
 
-(defn trigger-definitions
-  [context]
-  (fx/sub-val context get-in [:triggers :definitions]))
-
 (defn link-sync-enabled?
   "Check if Link BPM sync is enabled.
    Depends on: backend domain"
@@ -2399,7 +2391,7 @@
 
 (defn vibe-tap-hints
   "Why the Vibes tab's Tap reactions menus grey a zone reaction (vibe Phase
-   8b, plans/2026-11-19-zones/11 §12.4): {kind hint} of each one whose
+   8b, plans/2026-11-19-zones/11@e842569c §12.4): {kind hint} of each one whose
    places on this rig are fewer than two (vibes.reactions/zone-hint), {}
    while none is. Follows the projectors, the rig, the groups and the
    audience groups only."
