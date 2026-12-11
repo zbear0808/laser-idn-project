@@ -776,15 +776,17 @@
 (deftest install-effect-dispatches-failed-for-a-bad-jar-test
   (test-files/with-temp-dir "laser-show-core-test"
     (fn [dir]
-      (let [{:keys [file]} (jar/build! (io/file dir "downloads") "api2")
+      (let [{:keys [file]} (jar/build! (io/file dir "downloads") "bundles-clojure")
             addons-dir (io/file dir "addons")
             event (install-through-the-pipeline file addons-dir)]
         (is (= {:event/type :addons/install-failed
                 :file-path (.getAbsolutePath ^File file)
-                :error "Built for output API 2; this app has API 1"}
+                :error "bundles-clojure.jar bundles Clojure; build it with Clojure as a provided dependency"}
                event))
         (is (empty? (.listFiles addons-dir)) "nothing written")
-        (is (= {:text "Could not install api2.jar: Built for output API 2; this app has API 1" :level :error}
+        (is (= {:text (str "Could not install bundles-clojure.jar: bundles-clojure.jar bundles Clojure; "
+                           "build it with Clojure as a provided dependency")
+                 :level :error}
                (select-keys (get-in (state/get-raw-state) [:ui :notice]) [:text :level])))
         (is (= [] (get-in (state/get-raw-state) [:backend :output :pending-installs])))
         (testing "a file that isn't a jar"

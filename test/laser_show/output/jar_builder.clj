@@ -54,7 +54,7 @@
   (or (str/ends-with? entry ".clj") (str/ends-with? entry ".edn")))
 
 (defn build!
-  "Build the fixture (\"sample\", \"api2\" …) into dir as a jar: the sample's
+  "Build the fixture (\"sample\", \"udp\" …) into dir as a jar: the sample's
    files with the fixture's on top, its namespaces renamed to a root of
    their own. Returns {:file File :ns-root \"laser-show-test-addon-7\"}.
 
