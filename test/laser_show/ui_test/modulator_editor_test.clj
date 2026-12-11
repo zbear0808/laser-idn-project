@@ -362,6 +362,9 @@
                (mapv #(dissoc (address %) :param-key) @edits))
             "one edit for the choice, none for mounting, Undo or Redo")
         (is (= :exp-grow (:interpolation (first @edits))))
+        (testing "Ease In-Out is offered"
+          (choose! interp :ease-in-out)
+          (is (ui/wait-for! #(and (= [:linear :ease-in-out :exp-decay] (modes)) (= "Ease In-Out" (shown interp))))))
         (testing "a Zone pattern's Style isn't a number: no Value spinner, but Interp"
           (let [pattern (zone-patterns/preset-instance :alternate :cell)]
             (open-keyframed! (assoc pattern :id (random-uuid)

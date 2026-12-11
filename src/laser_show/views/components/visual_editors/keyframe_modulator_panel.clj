@@ -75,7 +75,7 @@
   (contains? #{:point-index :pos-x :pos-y :radial} driver))
 
 (def ^:private interpolation-modes
-  [:linear :exp-decay :exp-grow :step])
+  [:linear :exp-decay :exp-grow :ease-in-out :step])
 
 (defn- interpolation-display-name
   [mode]
@@ -83,6 +83,7 @@
     :linear "Linear"
     :exp-decay "Ease Out"
     :exp-grow "Ease In"
+    :ease-in-out "Ease In-Out"
     :step "Step"
     nil ""
     (name mode)))

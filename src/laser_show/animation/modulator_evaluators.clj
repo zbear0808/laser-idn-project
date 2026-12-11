@@ -68,6 +68,23 @@
       (if (>= progress 1.0) num-cycles total-phase))
     (time/calculate-loop-phase context period 0.0 time-unit)))
 
+(defn- ease-progress
+  ^double [{:keys [period phase loop-mode time-unit] :as config} context]
+  (if (= loop-mode :once)
+    (let [{:keys [final-phase total-phase done?]} (time/calculate-once-mode-phase-data config context)
+          final-phase' (double final-phase)]
+      (cond
+        (not done?) (u/fmod (double total-phase) 1.0)
+        (< final-phase' 0.001) 1.0
+        :else final-phase'))
+    (u/fmod (calculate-loop-mode-phase period phase time-unit context) 1.0)))
+
+(defn- ease-evaluator
+  [curve]
+  (fn [{:keys [min max] :as config} context]
+    (let [lo (double min)]
+      (+ lo (* (- (double max) lo) (interp/apply-interpolation (ease-progress config context) curve))))))
+
 (defn- eval-sine
   [{:keys [min max] :as config} context]
   (let [phase (calculate-wave-phase config context)]
@@ -275,6 +292,9 @@
   {:sine         eval-sine
    :triangle     eval-triangle
    :sawtooth     eval-sawtooth
+   :ease-in      (ease-evaluator :exp-grow)
+   :ease-out     (ease-evaluator :exp-decay)
+   :ease-in-out  (ease-evaluator :ease-in-out)
    :square       eval-square
    :decay        eval-decay
    :random       eval-random
