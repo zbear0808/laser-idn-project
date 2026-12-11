@@ -42,10 +42,6 @@
 (defn- lane-refs [params]
   (vec (distinct (filter keyword? (:zones params)))))
 
-(defn- step-source
-  [params]
-  (let [s (:step-on params)] (if (keyword? s) s :clock)))
-
 (defn- number-text [x]
   (if-let [n (text/whole-long x)]
     (str n)
@@ -98,7 +94,7 @@
       (let [r (double rate)
             a (Math/abs r)
             back (when (neg? r) ", backwards")
-            source (step-source params)]
+            source (zone-remap/step-on params)]
         (cond
           (zero? a) "standing still"
           (not= :clock source) (str (steps-text a) " on each " (press-word source) back)
@@ -107,7 +103,7 @@
 
 (defn- clock-words
   [params]
-  (when (= :clock (step-source params))
+  (when (= :clock (zone-remap/step-on params))
     (str (if (= :cue (:clock params)) ", from the cue's start" ", on the show's beats")
          (let [r (:restart-on params)]
            (when (and (keyword? r) (not= :own r))
@@ -149,7 +145,7 @@
     (str "Zone pattern: " (style-name style) " "
          (if (= :steps style) (grid-words params names) (lane-words style (lane-refs params) names))
          ", " (rate-words params)
-         (when (= :clock (step-source params))
+         (when (= :clock (zone-remap/step-on params))
            (if (= :cue (:clock params)) " (each cue from its start)" " (show beats)")))))
 
 (defn style-lanes
@@ -345,7 +341,7 @@
   [{:keys [fx/context current-params effect-keys on-change-event size] :as props}]
   (let [params current-params
         style (style-of params)
-        shown (set (rows style (step-source params)))
+        shown (set (rows style (zone-remap/step-on params)))
         names (fx/sub-ctx context subs/names-ctx)
         world (fx/sub-ctx context subs/pattern-world)
         effect (fx/sub-ctx context subs/zone-pattern-at (:domain effect-keys) (:entity-key effect-keys) (:effect-path effect-keys))
@@ -437,7 +433,7 @@
   [{:keys [fx/context current-params params-map on-change-event size] :as props}]
   (let [params current-params
         rate (:rate params)
-        source (step-source params)
+        source (zone-remap/step-on params)
         zone-maps (fx/sub-val context :zone-maps)
         {:keys [spacing] line-height :row-height} (sizing/dims size)]
     {:fx/type :v-box
