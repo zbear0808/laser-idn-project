@@ -24,6 +24,8 @@
   (:require [clojure.string :as str]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.keyframes :as kf]
+            [laser-show.common.util :as u]
+            [laser-show.state.migration :as migration]
             [laser-show.state.serialization :as ser]
             [laser-show.animation.modulation :as mod]))
 
@@ -107,11 +109,25 @@
   [clip]
   (ser/serialize clip))
 
+(defn- z4-form
+  [clip]
+  (case (:type clip)
+    :cue-chain (u/update-same clip :data migration/cue-z4)
+    :cue-chain-items (u/update-same clip :items migration/items-z4)
+    :item-effects (u/update-same clip :effects migration/effects-z4)
+    :effects-cell (u/update-same clip :data #(u/update-same % :items migration/effects-z4))
+    clip))
+
 (defn <-system-text
-  "The clip an OS clipboard text holds, its keyframe animations given the
-   settings an older build didn't save (keyframes/filled), or nil:
-   text from another app, EDN that isn't a map with a known :type, or a text
-   longer than max-system-text-length (not read at all)."
+  "The clip an OS clipboard text holds, or nil: text from another app, EDN
+   that isn't a map with a known :type or whose parts aren't what that type
+   holds, or a text longer than max-system-text-length (not read at all).
+   An older build's clip comes in as an opened show would: its keyframe
+   animations get the settings it didn't save (keyframes/filled), and its
+   cues, cue items and effects are in zones Z4's form (migration/cue-z4,
+   items-z4, effects-z4), so a Zone Selector never reaches a paste target,
+   and a clip of selectors alone offers no Paste (accepts?). A clip this
+   build copies is already in that form."
   [text]
   (when (and (string? text)
              (<= (count text) max-system-text-length)
@@ -120,7 +136,8 @@
                     (catch StackOverflowError _ nil)
                     (catch Exception _ nil))]
       (when (and (map? data) (valid-clipboard-type? (:type data)))
-        (kf/filled data)))))
+        (try (z4-form (kf/filled data))
+             (catch Exception _ nil))))))
 
 (def ^:private list-targets #{:cue-chain-items :item-effects})
 

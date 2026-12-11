@@ -2,10 +2,11 @@
   "Event handlers for menu commands (File/Edit/View/Help).
    
    Handles:
-   - File menu: New, Open, Save, Save As, Exit
+   - File menu: New, Open, Open Recent, Save, Save As, Exit
    - Edit menu: Undo, Redo, Copy, Paste, Clear
    - View menu: Show Preview, Fullscreen
-   - Help menu: Documentation, About, IDN Stream Logging, Zone Routing Debug"
+   - Help menu: Documentation, About, IDN Stream Logging, Zone Routing Debug,
+     Save State Debug"
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.keyframes :as kf]
             [laser-show.common.util :as u]
@@ -108,6 +109,18 @@
 (defn- wait-for-recording [state]
   (h/show-notice state "Stop recording first: the take isn't written yet." :warning))
 
+(defn new-project
+  "File > New's effects, once nothing waits and nothing needs asking: state
+   on the default show, whose contents (persistent/default-show's) are
+   passed in; nil contents (it couldn't be read) is an empty show, with a
+   notice saying so. The CDJ link syncs after."
+  [state contents]
+  (let [fresh (persistent/default-show-state state contents)]
+    (assoc (if contents
+             {:state fresh}
+             (h/show-notice fresh persistent/default-show-unreadable-text :error))
+           :dispatch {:event/type :djlink/sync})))
+
 (defn- handle-file-new-project
   [{:keys [state] :as event}]
   (cond
@@ -116,11 +129,7 @@
     :else
     (do
       (log/info "File > New Project")
-      (let [fresh (persistent/new-project-state state)]
-        (assoc (if @persistent/default-show
-                 {:state fresh}
-                 (h/show-notice fresh persistent/default-show-unreadable-text :error))
-               :dispatch {:event/type :djlink/sync})))))
+      (new-project state @persistent/default-show))))
 
 (defn- handle-file-open
   [{:keys [state] :as event}]
@@ -148,6 +157,24 @@
                                    authorized (assoc :authorized authorized))
                       :on-failed {:event/type :file/project-load-failed}}})
     {}))
+
+(defn- handle-file-open-recent
+  [{:keys [state file-path] :as event}]
+  (cond
+    (recording-waits? state) (wait-for-recording state)
+    (guard-needed? state event) (ask-first state event)
+    :else (do (log/info "File > Open Recent")
+              (handle-file-open-result {:file-path file-path}))))
+
+(defn- handle-file-recent-refresh
+  [{:keys [state]}]
+  (if-let [path (get-in state [:recent :path])]
+    {:recent/read {:path path :on-result {:event/type :file/recent-loaded}}}
+    {}))
+
+(defn- handle-file-recent-loaded
+  [{:keys [state shows]}]
+  {:state (assoc-in state [:recent :shows] shows)})
 
 (defn- file-name
   [file-path]
@@ -198,7 +225,7 @@
                         nil))]
       (do (log/info "Project loaded:" file-path)
           (h/remember-recent {:state opened
-                              :dispatch {:event/type :djlink/sync}}
+                              :dispatch-n [{:event/type :djlink/sync} {:event/type :input/sync :opened? true}]}
                              state file-path))
       {:dispatch {:event/type :file/project-load-failed :file-path file-path}})))
 
@@ -441,12 +468,16 @@
   {:dev/reload :app})
 
 (defn- handle-help-save-state-debug
-  [{:keys [state]}]
+  [_event]
   (log/info "Help > Save State Debug")
-  (require 'laser-show.state.core)
-  (let [path ((resolve 'laser-show.state.core/save-state-debug!))]
-    (log/info "State debug saved to:" path))
-  {:state state})
+  {:debug/save-state {:dir (str persistent/default-projects-dir "/debug-output")
+                      :on-result {:event/type :help/state-debug-saved}}})
+
+(defn- handle-help-state-debug-saved
+  [{:keys [state path error]}]
+  (if path
+    (h/show-notice state (str "State saved to " path) :info)
+    (h/show-notice state (str "Could not save the state: " error) :error)))
 
 (defn handle
   "Dispatch menu events to their handlers.
@@ -457,6 +488,9 @@
     :file/new-project (handle-file-new-project event)
     :file/open (handle-file-open event)
     :file/open-result (handle-file-open-result event)
+    :file/open-recent (handle-file-open-recent event)
+    :file/recent-refresh (handle-file-recent-refresh event)
+    :file/recent-loaded (handle-file-recent-loaded event)
     :file/project-loaded (handle-file-project-loaded event)
     :file/project-load-failed (handle-file-project-load-failed event)
     :file/save (handle-file-save event)
@@ -486,5 +520,6 @@
     :help/reload-styles (handle-help-reload-styles event)
     :help/reload-app (handle-help-reload-app event)
     :help/save-state-debug (handle-help-save-state-debug event)
+    :help/state-debug-saved (handle-help-state-debug-saved event)
     
     {}))

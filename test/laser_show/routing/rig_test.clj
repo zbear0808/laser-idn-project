@@ -1,5 +1,5 @@
 (ns laser-show.routing.rig-test
-  "The rig as data (plans/2026-11-19-zones/04 §4, spec 01 §3): the order of
+  "The rig as data (plans/2026-11-19-zones/04@e842569c §4, spec 01 §3): the order of
    the projectors, the automatic groups folded from it, the refs that reach
    each projector, stable identity and the scan's matching; and the routing
    each tick carries (05 §4, spec 01 §5): every ref's lasers, halves and

@@ -142,34 +142,6 @@
           (.setTextAlign gc TextAlignment/LEFT)
           (.fillText gc text tx ty))))))
 
-(defn- zone-fill
-  [zone-id zone-groups selected?]
-  (if (= zone-id :all)
-    (if selected? cc/kf-zone-all cc/kf-zone-all-dim)
-    (if-let [hex (some #(when (= (:id %) zone-id) (:color %)) zone-groups)]
-      (cc/color hex (if selected? 1.0 0.7))
-      (if selected? cc/kf-zone-other cc/kf-zone-other-dim))))
-
-(defn- draw-step-segments
-  [^GraphicsContext gc {:keys [width keyframes selected-idx param-key zone-groups]}]
-  (let [width (double width)
-        bar-y (+ padding-top 5)
-        bar-height 8
-        usable-width (- width padding-left padding-right)]
-    (doseq [[idx kf] (map-indexed vector keyframes)]
-      (let [x1 (position-to-x (:position kf) width)
-            next-kf (nth keyframes (inc idx) nil)
-            x2 (if next-kf (position-to-x (:position next-kf) width) (+ padding-left usable-width))
-            seg-width (- x2 x1)
-            zone-id (get-in kf [:params param-key] :all)
-            selected? (= idx selected-idx)]
-        (when (> seg-width 0)
-          (.setFill gc (zone-fill zone-id zone-groups selected?))
-          (.fillRect gc x1 bar-y seg-width bar-height)
-          (.setStroke gc (if selected? cc/ve-ink cc/kf-segment-border))
-          (.setLineWidth gc (if selected? 1.5 1.0))
-          (.strokeRect gc x1 bar-y seg-width bar-height))))))
-
 (defn- find-closest-keyframe
   [mx my keyframes width threshold]
   (when (and (seq keyframes)
@@ -177,19 +149,6 @@
     (ci/nearest-within threshold
                        (fn [idx] (Math/abs (- mx (position-to-x (:position (nth keyframes idx)) width))))
                        (range (count keyframes)))))
-
-(defn- find-keyframe-segment
-  [mx my keyframes width threshold]
-  (let [bar-y (+ padding-top 5)
-        bar-height 8]
-    (when (and (seq keyframes)
-               (>= my (- bar-y threshold))
-               (<= my (+ bar-y bar-height threshold)))
-      (let [pos (x-to-position mx width)]
-        (->> (map-indexed vector keyframes)
-             (filter (fn [[_ kf]] (<= (:position kf) pos)))
-             last
-             first)))))
 
 (defn keyframe-timeline
   "Canvas component for keyframe modulator timeline.
@@ -200,15 +159,11 @@
    - :keyframes - Vector of {:position :params} maps
    - :selected-idx - Index of currently selected keyframe
    - :current-phase - Current playback position (0.0-1.0) for preview
-   - :param-type - Type of parameter
-   - :param-key - Key of parameter
-   - :zone-groups - List of zone groups
    - :on-select - Event template for selecting keyframe (receives :keyframe-idx)
    - :on-add - Event template for adding keyframe (receives :position)
    - :on-move - Event template for moving keyframe (receives :keyframe-idx :new-position)
    - :on-delete - Event template for deleting keyframe (receives :keyframe-idx)"
   [{:keys [width height keyframes selected-idx current-phase
-           param-type param-key zone-groups
            on-select on-add on-move on-delete]}]
 
   (ci/interactive-canvas
@@ -223,8 +178,6 @@
             hover-idx (:hover-id drag-info)]
         (ci/draw-background! gc width height cc/kf-bg)
         (draw-timeline-bar gc width)
-        (when (= param-type :zone-group-id)
-          (draw-step-segments gc (u/->map width keyframes selected-idx param-key zone-groups)))
         (draw-tick-marks gc width)
         (draw-keyframe-markers gc width keyframes selected-idx hover-idx)
         (draw-playhead gc width current-phase)
@@ -232,10 +185,7 @@
 
     :on-press
     (fn [mx my button keyframes _drag-info]
-      (let [hit-marker-idx (find-closest-keyframe mx my keyframes width 15)
-            hit-segment-idx (when (= param-type :zone-group-id)
-                              (find-keyframe-segment mx my keyframes width 5))
-            hit-idx (or hit-marker-idx hit-segment-idx)]
+      (let [hit-idx (find-closest-keyframe mx my keyframes width 15)]
         (cond
           (and (= button MouseButton/SECONDARY) hit-idx)
           (when (and (> (count keyframes) 1) on-delete)

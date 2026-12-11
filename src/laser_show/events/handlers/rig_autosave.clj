@@ -1,5 +1,5 @@
 (ns laser-show.events.handlers.rig-autosave
-  "Pipeline middleware: the rig file follows the rig (plans/2026-11-19-zones/09
+  "Pipeline middleware: the rig file follows the rig (plans/2026-11-19-zones/09@e842569c
    §4). After any event, when the rig changed (rig-file/rig-changed?: a rig
    path, or the definition of a group the rig's lasers are in), a rig file is
    set and it isn't read only, the effects get :rig/write {:path :doc :seq},

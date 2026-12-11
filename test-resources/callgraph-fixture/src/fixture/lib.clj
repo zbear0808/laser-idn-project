@@ -38,3 +38,7 @@
     (countdown (dec n))))
 
 (defrecord Point [x y])
+
+(def ^:const SPEC_VALUE 0x10)
+
+(def ^:private ^:const PRIVATE_VALUE 0x11)

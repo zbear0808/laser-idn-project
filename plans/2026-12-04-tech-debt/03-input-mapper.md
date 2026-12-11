@@ -284,7 +284,7 @@ The 11 test files are the moved mapper test and these ten: `test/laser_show/inpu
 - **controls-map** (`ux-review/analysis`, proposed) starts an `input.monitor` router handler beside the mapper in `app/start!` and in UI fixtures. It can follow `start-input-mapper!`'s shape, and P3's log names that handler when it throws. Its edits to `learn.clj` and `input.clj` are on other lines.
 - **dark-means-dark** (proposed) adds NEW `dark-controls-input-mapper`, a copy of the old fixture. If it lands after P1, it calls `app/start-input-mapper!`.
 
-**Old citations left as they are:** the parked plugins plan cites the old path (`plans/2026-11-24-plugins/00-overview.md:49`, `:175`, `:209`; `01-plugin-api.md:170`; `02-phases.md:107`), and `plans/2026-11-19-zones/probes/vibe_probes_test.clj:43`, `:256-269` calls the old API, but no classpath includes `plans/` (`deps.edn:1`, `:77`).
+**Old citations left as they are:** the parked plugins plan cites the old path (`plans/2026-11-24-plugins/00-overview.md:49`, `:175`, `:209`; `01-plugin-api.md:170`; `02-phases.md:107`), and `plans/2026-11-19-zones/probes/vibe_probes_test.clj@e842569c:43`, `:256-269` calls the old API, but no classpath includes `plans/` (`deps.edn:1`, `:77`).
 
 ## As built
 

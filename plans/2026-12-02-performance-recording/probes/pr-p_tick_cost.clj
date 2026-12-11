@@ -1,4 +1,4 @@
-;; EVIDENCE for plans/2026-12-02-performance-recording/04-replay-and-automation.md
+;; EVIDENCE for plans/2026-12-02-performance-recording/04-replay-and-automation.md@e842569c
 ;; (PR-P), §7.6. Not part of the test suite and not on any classpath.
 ;;
 ;; What the replay would add to one show clock tick (60 Hz, the show-clock

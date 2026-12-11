@@ -478,7 +478,7 @@
             (is (wait-until #(= {{:source :midi :channel 0 :note 61} target}
                                 (get-in (state/get-raw-state) [:config :input :trigger-map])))
                 "the new binding")
-            (is (= ["Learn Trigger"] (map :description (get-in (state/get-raw-state) [:history :undo-stack]))))))
+            (is (= ["Learn Control"] (map :description (get-in (state/get-raw-state) [:history :undo-stack]))))))
         (finally
           (deliver resume true)
           (deliver release true)

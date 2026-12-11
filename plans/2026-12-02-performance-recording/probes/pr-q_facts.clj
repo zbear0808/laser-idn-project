@@ -1,4 +1,4 @@
-;; PR-Q probe (plans/2026-12-02-performance-recording/01-quantize.md).
+;; PR-Q probe (plans/2026-12-02-performance-recording/01-quantize.md@e842569c).
 ;; Run: clj -M:mac-arm -i plans/2026-12-02-performance-recording/probes/pr-q_facts.clj
 ;; Checks four facts the plan relies on, at 426648c2:
 ;;  1. :timeline/apply-op's undo label: the op's (op-label), or the event's

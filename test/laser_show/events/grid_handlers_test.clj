@@ -2,7 +2,8 @@
   "Tests for grid event handlers focusing on complex state transitions."
   (:require
    [cljfx.api :as fx]
-   [clojure.test :refer [deftest is testing use-fixtures]]
+   [clojure.test :refer [deftest is testing]]
+   [laser-show.events.core :as events]
    [laser-show.state.clipboard :as clipboard]
    [laser-show.state.history :as history]
    [laser-show.state.core :as state]
@@ -13,12 +14,6 @@
 (def base-state
   "Base state using actual app initial state structure."
   (build-initial-state))
-
-(defn init-state-fixture [f]
-  (state/init-state! base-state)
-  (f))
-
-(use-fixtures :each init-state-fixture)
 
 (def sample-state-empty
   "Empty grid state - clear out default cue chains from initial state."
@@ -177,18 +172,19 @@
                   :copied-at 1}
             before (assoc-in start [:ui :clipboard] clip)]
         (refused? "row 2" before (grid/handle {:event/type :grid/paste-cell :col 1 :row 1 :state before}) clip)))
-    (testing "row 3: a plain cue pastes as today, with fresh ids and cue-z4"
+    (testing "row 3: an older build's plain cue, read from the OS clipboard, pastes with fresh ids in Z4's form"
       (let [i-id #uuid "00000000-0000-0000-0000-0000000000c2"
-            clip {:type :cue-chain
-                  :data {:destination-zone {:zone-group-id :graphics}
-                         :items [{:id i-id :type :preset :preset-id :circle}]}
-                  :copied-at 1}
-            before (assoc-in start [:ui :clipboard] clip)
-            result (grid/handle {:event/type :grid/paste-cell :col 1 :row 1 :state before})
+            clip (clipboard/<-system-text
+                  (pr-str {:type :cue-chain
+                           :data {:destination-zone {:zone-group-id :graphics}
+                                  :items [{:id i-id :type :preset :preset-id :circle}]}
+                           :copied-at 1}))
+            before start
+            result (grid/handle {:event/type :grid/paste-cell :col 1 :row 1 :state before :clipboard/system clip})
             pasted (get-in result [:state :chains :cue-chains cell])]
         (is (= :circle (get-in pasted [:items 0 :preset-id])))
         (is (not= i-id (get-in pasted [:items 0 :id])) "fresh ids")
-        (is (= :graphics (:target pasted)) "an older build's destination zone, converted (cue-z4)")
+        (is (= :graphics (:target pasted)) "an older build's destination zone, converted (clipboard/<-system-text)")
         (is (not (contains? pasted :destination-zone)))
         (is (nil? (get-in result [:state :ui :notice])))
         (is (history/derive-dirty before (:state result)))
@@ -232,6 +228,42 @@
       (is (= [2 2] (get-in result [:state :grid :selected-cell])))
       (is (false? (get-in result [:state :playback :playing?])))
       (is (nil? (get-in result [:state :playback :active-cell]))))))
+
+(defn- through-pipeline
+  [state event]
+  (:state (events/handle-event-pipeline (assoc event :state state :time 0))))
+
+(defn- edit-marks
+  [state]
+  [(count (get-in state [:history :undo-stack])) (get-in state [:project :dirty?])])
+
+(deftest trigger-cell-plays-the-cue-there-now-test
+  (let [A [2 1]
+        circle {:id (random-uuid) :type :preset :preset-id :circle :enabled? true :params {} :effects []}
+        click {:event/type :grid/trigger-cell :col 2 :row 1}
+        playback-of (juxt :active-cues :active-cell :playing? (comp :cue :pulses))
+        s0 (assoc-in sample-state-empty [:chains :cue-chains A]
+                     {:items [{:id (random-uuid) :type :group :name "Group" :enabled? false :items [circle]}]})
+        s1 (through-pipeline s0 click)
+        run (get-in s1 [:playback :active-cues A :run])]
+    (testing "the cell holds a cue when the click is handled: it plays, under a new run, and pulses (§7 case 2)"
+      (is (uuid? run))
+      (is (= [{A {:run run}} A true {:id 1}] (playback-of (:playback s1))))
+      (is (= A (get-in s1 [:grid :selected-cell])))
+      (is (= (edit-marks s0) (edit-marks s1)) "no undo step, and the unsaved flag as it was"))
+    (testing "the same click again stops it"
+      (let [s2 (through-pipeline s1 click)]
+        (is (= [{} nil false {:id 1}] (playback-of (:playback s2))))
+        (is (= (edit-marks s0) (edit-marks s2)))))
+    (testing "the cell is empty when the click is handled: it only selects the cell, and another cue plays on (§7 case 1)"
+      (let [playing (through-pipeline (assoc-in sample-state-empty [:chains :cue-chains [0 0]] {:items [circle]})
+                                      {:event/type :grid/trigger-cell :col 0 :row 0})
+            s3 (through-pipeline playing click)]
+        (is (= A (get-in s3 [:grid :selected-cell])))
+        (is (nil? (get-in s3 [:chains :cue-chains A])) "the cue stays gone")
+        (is (= (:playback playing) (:playback s3)) "no run, no pulse")
+        (is (some? (get-in s3 [:playback :active-cues [0 0]])) "the other cue plays on")
+        (is (= (edit-marks playing) (edit-marks s3)) "no undo step, and the unsaved flag as it was")))))
 
 (deftest handle-grid-copy-cell-test
   (testing "Copying cell saves cue-chain to internal clipboard"

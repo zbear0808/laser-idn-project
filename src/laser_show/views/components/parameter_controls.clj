@@ -39,6 +39,7 @@
             [laser-show.routing.targets :as targets]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
+            [laser-show.animation.text :as text]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.gesture :as gesture]
             [laser-show.views.components.target-control :as target-control])
@@ -97,7 +98,7 @@
    a modulator) adds to its props: it stops at each whole number and
    nowhere between (no minor ticks: JavaFX's default three let it stop at
    quarters), and an arrow key moves it by one. The handlers round what it
-   sends mid-drag as well (params/param-number)."
+   sends mid-drag as well (params/param-value)."
   {:snap-to-ticks true :major-tick-unit 1.0 :minor-tick-count 0 :block-increment 1.0})
 
 (def default-label-width
@@ -548,6 +549,27 @@
                :id "ilda-file-label"
                :text (ilda/file-text current-value)}]})
 
+(defn param-text
+  "A Text item's :text row: its label and a text field (#param-<key>-text)
+   showing what it draws (text/shown-text), that applies what was typed on
+   Enter or when it loses focus (commit-field), as on-change-event's
+   :value, so one edit is one undo step."
+  [{:keys [param-key param-spec current-value on-change-event label-width]}]
+  (let [text (text/shown-text current-value)]
+    {:fx/type :h-box
+     :spacing 8
+     :alignment :center-left
+     :children [{:fx/type :label
+                 :text (param-label param-key param-spec)
+                 :pref-width label-width
+                 :style-class ["label-secondary"]}
+                {:fx/type commit-field/commit-field
+                 :id (str "param-" (name param-key) "-text")
+                 :text text
+                 :pref-width 180
+                 :style-class ["text-field" "param-text-field"]
+                 :on-commit (fn [typed] (assoc on-change-event :param-key param-key :value typed))}]}))
+
 (defn param-control
   "Render appropriate control based on parameter type.
    
@@ -561,7 +583,7 @@
    - :param-key - Parameter key
    - :param-spec - Parameter specification with :type (:float :int :bool
      :choice, zones plan Z5's :ref :ref-list :map-list, Z6's
-     :step-list, and :ilda-file)
+     :step-list, :ilda-file, and the Text preset's :text)
    - :current-value - Current parameter value
    - :on-change-event - Event template for value changes
    - :on-text-event - Event template for text field changes (slider only)
@@ -583,6 +605,12 @@
                                 :current-value (:current-value props)
                                 :on-change-event (:on-change-event props)
                                 :label-width (:label-width props)}
+    :text {:fx/type param-text
+           :param-key (:param-key props)
+           :param-spec param-spec
+           :current-value (:current-value props)
+           :on-change-event (:on-change-event props)
+           :label-width (:label-width props)}
     :ilda-file {:fx/type param-ilda-file
                 :param-key (:param-key props)
                 :param-spec param-spec

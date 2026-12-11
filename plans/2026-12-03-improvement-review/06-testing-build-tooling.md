@@ -78,7 +78,7 @@ Overview rows: **1** (aliases, CI) done and still green. **17** (benchmark harne
 | `324a21d0` | the vibe countdown read at the wall clock | no: still `0:3[12]` (`perform_test.clj:321-322`) | land |
 | `20bf5c56` | clipboard p10: FX busy 1 s, bound 500 ms | no: still 500 and 250 (`ui_test/clipboard_test.clj:133`, `:147-154`) | land |
 
-The branch also edits `plans/2026-11-07-improvement-review/06-testing-build-tooling.md`; drop that part. The plan branch `performance-recording/plan` uses the scorecard, round trips, contact sheets and walks as they are, and adds metrics and walks that M2's nightly sweeps would also run. Nothing here blocks it.
+The branch also edits `plans/2026-11-07-improvement-review/06-testing-build-tooling.md@e842569c`; drop that part. The plan branch `performance-recording/plan` uses the scorecard, round trips, contact sheets and walks as they are, and adds metrics and walks that M2's nightly sweeps would also run. Nothing here blocks it.
 
 ### Findings
 

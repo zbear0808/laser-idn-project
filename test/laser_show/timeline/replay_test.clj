@@ -1,6 +1,6 @@
 (ns laser-show.timeline.replay-test
-  "A recorded show's replay, the pure part (plans/2026-12-02-performance-recording/
-   04-replay-and-automation.md §7, §8): the index, a show's presses at a
+  "A recorded show's replay, the pure part
+   (plans/2026-12-02-performance-recording/04-replay-and-automation.md@e842569c §7, §8): the index, a show's presses at a
    beat, the look, a recorded BLACKOUT, and what a pass's look changes
    become. Fixture F is test-resources/recorded-shows/replay-show.edn.
    REPLAY_FUZZ_SEED=<n> runs one seed of the live-stamps sweep,

@@ -1,12 +1,13 @@
 (ns laser-show.ui-test.shows-cdj-views-test
   "Shows that follow the CDJs, as the views show them
-   (plans/2026-11-25-rekordbox-cdj-sync@639000ae R5): the Shows table's Sync column
-   (Off · TC · CDJ, its ⚠ and the deck that plays a show), the timeline
+   (plans/2026-11-25-rekordbox-cdj-sync@639000ae R5): a click on the Shows
+   table's Sync segments (Off · TC · CDJ), the timeline
    inspector's CDJ follow and Alignment row, and the now-playing bar for a
    CDJ show with its nudges. The decks are written to [:backend :djlink] as
-   the :djlink/decks handler stores them; no clock runs."
-  (:require [clojure.string :as str]
-            [clojure.test :refer [deftest is testing use-fixtures]]
+   the :djlink/decks handler stores them; no clock runs. What the Sync and
+   status cells show for a state is
+   laser-show.views.components.show-table-test's."
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.timeline.shows :as shows]
@@ -92,32 +93,6 @@
     (when (= :shows/set-sync (:event/type event))
       (swap! sent conj (select-keys event [:event/type :show-ids :from-row :sync])))
     (pipeline event)))
-
-(deftest sync-column-shows-each-source
-  (let [robot (ui/robot)]
-    (open-shows! robot library)
-    (testing "each show's own segment is selected, and only it"
-      (doseq [[id kind] [[off-id "off"] [tc-id "tc"] [cdj-id "cdj"] [bare-id "cdj"]]]
-        (ui/wait-for! #(ui/selected? (seg kind id)))
-        (is (= #{kind} (set (filter #(ui/selected? (seg % id)) ["off" "tc" "cdj"])))
-            (str "the " kind " segment of " id))))
-    (testing "a CDJ show without a track: ⚠ Needs a track"
-      (ui/wait-for! #(ui/visible? (str "#shows-cdj-problem-" bare-id)))
-      (is (= "⚠" (ui/node-text (str "#shows-cdj-problem-" bare-id))))
-      (is (str/starts-with? (tooltip-text (str "#shows-cdj-problem-" bare-id)) "Needs a track"))
-      (is (empty? (ui/query-all (str "#shows-tc-problem-" bare-id))) "no timecode reason for a CDJ show"))
-    (testing "a CDJ show with a track and a BPM has no ⚠"
-      (is (empty? (ui/query-all (str "#shows-cdj-problem-" cdj-id))))
-      (is (empty? (ui/query-all (str "#shows-tc-problem-" cdj-id)))))
-    (testing "while deck 2 plays its track: CDJ 2"
-      (is (empty? (ui/query-all (str "#shows-status-" cdj-id))))
-      (drive! 2 cdj-id)
-      (ui/assert-text! (str "#shows-status-" cdj-id) "CDJ 2")
-      (is (ui/has-style-class? (str "#shows-status-" cdj-id) "shows-tc-running")))
-    (testing "another deck drives another show: the chip goes"
-      (drive! 3 off-id)
-      (ui/wait-for! #(empty? (ui/query-all (str "#shows-status-" cdj-id))))
-      (is (empty? (ui/query-all (str "#shows-status-" off-id))) "an Off show isn't the CDJs'"))))
 
 (deftest sync-column-dispatches-set-sync
   (let [robot (ui/robot)
