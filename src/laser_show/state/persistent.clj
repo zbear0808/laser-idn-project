@@ -114,12 +114,8 @@
         (throw (format-error member at "is not a [col row] cell")))
       (when-not (map? cell)
         (throw (format-error member at "is not a map")))
-      (let [items (:items cell)]
-        (when-not (or (nil? items) (and (sequential? items) (every? map? items)))
-          (throw (format-error member (conj at :items) "is not a sequence of maps")))))))
-
-(defn- maps-or-nil? [v]
-  (or (nil? v) (and (sequential? v) (every? map? v))))
+      (when-not (u/maps-or-nil? (:items cell))
+        (throw (format-error member (conj at :items) "is not a sequence of maps"))))))
 
 (defn- check-shows!
   [member data]
@@ -133,7 +129,7 @@
       (when-not (= :timeline (:editor-type show))
         (throw (format-error member (conj at :editor-type) "is not :timeline")))
       (doseq [field [:items :tracks]]
-        (when-not (maps-or-nil? (get show field))
+        (when-not (u/maps-or-nil? (get show field))
           (throw (format-error member (conj at field) "is not a sequence of maps"))))
       (let [info (:show/info show)]
         (when-not (or (nil? info) (and (map? info) (every? string? (vals info))))
