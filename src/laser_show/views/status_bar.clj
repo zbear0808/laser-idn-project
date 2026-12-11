@@ -2,11 +2,15 @@
   "Status bar component showing current state information."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.animation.show-time :as show-time]
             [laser-show.common.util :as u]
             [laser-show.subs :as subs]
             [laser-show.css.core :as css]
+            [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.grid-cell :as grid-cell]
-            [clj-font-awesome.core :as fa]))
+            [clj-font-awesome.core :as fa])
+  (:import [javafx.scene Node]
+           [javafx.scene.layout Pane]))
 
 (def ^:private text-size
   13)
@@ -105,39 +109,72 @@
   [us]
   (format "%5dµs" (long (or us 0))))
 
+(def ^:private frame-stat-items
+  [[:base "Base" 56]
+   [:effects "Effects" 56]
+   [:total "Total (avg)" 56]
+   [:p95 "p95" 56]
+   [:max "max" 56]
+   [:send "Send" 245]])
+
+(defn frame-stats-texts
+  "What the frame times show of stats (the show clock's :frame-stats, its
+   snapshot's): {:base :effects :total :p95 :max :send}, each formatted;
+   :send is the output's send times (every output driver's), nil when the
+   stats have none. nil without stats."
+  [{:keys [avg-base-us avg-effects-us avg-latency-us
+           p95-latency-us max-latency-us
+           avg-idn-us p95-idn-us max-idn-us]}]
+  (when avg-latency-us
+    {:base (format-us avg-base-us)
+     :effects (format-us avg-effects-us)
+     :total (format-us avg-latency-us)
+     :p95 (format-us p95-latency-us)
+     :max (format-us max-latency-us)
+     :send (when avg-idn-us
+             (str (format-us avg-idn-us)
+                  " (p95: " (format-us p95-idn-us)
+                  ", max: " (format-us max-idn-us) ")"))}))
+
+(defn- show! [^Node node show?]
+  (when (not= show? (.isVisible node))
+    (.setVisible node show?)
+    (.setManaged node show?)))
+
+(defn- redraw-frame-stats!
+  [^Pane box snapshot _]
+  (let [texts (frame-stats-texts (:frame-stats snapshot))
+        items (.getChildren box)]
+    (show! box (some? texts))
+    (doseq [[i [k]] (map-indexed vector frame-stat-items)]
+      (let [^Pane item (.get items i)
+            text (get texts k)]
+        (clock-view/set-text! (.get (.getChildren item) 1) (str text))
+        (show! item (some? text))))))
+
 (defn frame-stats-status
-  "Status showing frame generation latency stats and the output's send
-   times (every output driver's)."
-  [{:keys [fx/context]}]
-  (let [{:keys [avg-base-us avg-effects-us avg-latency-us
-                p95-latency-us max-latency-us
-                avg-idn-us p95-idn-us max-idn-us] :as stats}
-        (fx/sub-ctx context subs/frame-stats)]
-    (if (and stats avg-latency-us)
-      {:fx/type :h-box
-       :spacing 16
-       :children (cond-> (mapv (fn [[label us]]
-                                 {:fx/type status-item
-                                  :label label
-                                  :value (format-us us)
-                                  :value-width 56
-                                  :monospace? true
-                                  :size 11})
-                               [["Base" avg-base-us]
-                                ["Effects" avg-effects-us]
-                                ["Total (avg)" avg-latency-us]
-                                ["p95" p95-latency-us]
-                                ["max" max-latency-us]])
-                  avg-idn-us
-                  (conj {:fx/type status-item
-                         :label "Send"
-                         :value (str (format-us avg-idn-us)
-                                     " (p95: " (format-us p95-idn-us)
-                                     ", max: " (format-us max-idn-us) ")")
-                         :value-width 245
-                         :monospace? true
-                         :size 11}))}
-      {:fx/type :label :text "" :pref-width 0})))
+  "Frame generation latency and the output's send times (every output
+   driver's), drawn from the show clock's newest tick (its :frame-stats) at
+   most every show-time/frame-stats-interval-ms, so they never go through app state. Hidden while
+   there are none, and the send times while the stats have none."
+  [_]
+  {:fx/type clock-view/ext-clock-redraw
+   :redraw! #'redraw-frame-stats!
+   :every-ms show-time/frame-stats-interval-ms
+   :desc {:fx/type :h-box
+          :id "status-frame-stats"
+          :spacing 16
+          :visible false
+          :managed false
+          :children (mapv (fn [[k label width]]
+                            {:fx/type status-item
+                             :id (str "status-frame-" (name k))
+                             :label label
+                             :value ""
+                             :value-width width
+                             :monospace? true
+                             :size 11})
+                          frame-stat-items)}})
 
 (defn output-health-text
   "How the output does while streaming is on, from the toolbar's connection

@@ -7,7 +7,8 @@
             [laser-show.test-support.desc :as desc]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
-            [laser-show.views.components.visual-editors.timeline-editor :as timeline-editor]))
+            [laser-show.views.components.visual-editors.timeline-editor :as timeline-editor]
+            [laser-show.views.components.visual-editors.timeline.toolbar :as toolbar]))
 
 (def ^:private show-id #uuid "6f1c0000-0000-4000-8000-000000000003")
 
@@ -18,19 +19,19 @@
 
 (deftest count-in-text-test
   (testing "app state's session, counting in on this show: the beats left"
-    (is (= "-0.4" (timeline-editor/count-in-text (tick :s1 68.0 64.5) show-id :s1 68.0)))
-    (is (= "-1.4" (timeline-editor/count-in-text (tick :s1 72.0 64.5) show-id :s1 72.0)))
-    (is (= "-0.1" (timeline-editor/count-in-text (tick :s1 68.0 67.5) show-id :s1 68.0))))
+    (is (= "-0.4" (toolbar/count-in-text (tick :s1 68.0 64.5) show-id :s1 68.0)))
+    (is (= "-1.4" (toolbar/count-in-text (tick :s1 72.0 64.5) show-id :s1 72.0)))
+    (is (= "-0.1" (toolbar/count-in-text (tick :s1 68.0 67.5) show-id :s1 68.0))))
   (testing "a tick app state's session doesn't name: the position"
-    (is (nil? (timeline-editor/count-in-text (tick :s1 68.0 64.5) show-id nil nil)) "the session dropped")
-    (is (nil? (timeline-editor/count-in-text (tick :s1 68.0 64.5) show-id :s2 72.0)) "or replaced")
-    (is (nil? (timeline-editor/count-in-text {} show-id :s1 68.0)) "or no tick names any"))
+    (is (nil? (toolbar/count-in-text (tick :s1 68.0 64.5) show-id nil nil)) "the session dropped")
+    (is (nil? (toolbar/count-in-text (tick :s1 68.0 64.5) show-id :s2 72.0)) "or replaced")
+    (is (nil? (toolbar/count-in-text {} show-id :s1 68.0)) "or no tick names any"))
   (testing "another show's count-in, or a pass that records"
-    (is (nil? (timeline-editor/count-in-text (tick :s1 68.0 64.5) (random-uuid) :s1 68.0)))
-    (is (nil? (timeline-editor/count-in-text (assoc-in (tick :s1 68.0 64.5) [:recording :state] :recording)
+    (is (nil? (toolbar/count-in-text (tick :s1 68.0 64.5) (random-uuid) :s1 68.0)))
+    (is (nil? (toolbar/count-in-text (assoc-in (tick :s1 68.0 64.5) [:recording :state] :recording)
                                              show-id :s1 68.0))))
   (testing "a tick without its beats"
-    (is (nil? (timeline-editor/count-in-text (assoc-in (tick :s1 68.0 64.5) [:recording :global-beats] nil)
+    (is (nil? (toolbar/count-in-text (assoc-in (tick :s1 68.0 64.5) [:recording :global-beats] nil)
                                              show-id :s1 68.0)))))
 
 (defn- editor [state cue]

@@ -33,7 +33,8 @@
    [laser-show.common.util :as u]
    [laser-show.views.components.visual-editors.keyframe-modulator-panel :as keyframe-panel]
    [laser-show.views.components.effect-param-ui :as effect-param-ui]
-   [laser-show.views.components.transform-advanced :as transform-advanced]))
+   [laser-show.views.components.transform-advanced :as transform-advanced]
+   [laser-show.views.components.visual-editors.sizing :as sizing]))
 
 (defn- compute-full-effect-path
   [domain item-path effect-path]
@@ -45,7 +46,7 @@
   [{:keys [base-event-params effect-def current-params
            ui-mode params-map dialog-data keyframe-enabled? selected-kf-idx
            on-change-event on-text-event spatial-event-template on-color-change-event
-           modulator-event-base]}]
+           modulator-event-base size]}]
   {:fx/type effect-param-ui/custom-param-renderer
    :effect-def effect-def
    :current-params current-params
@@ -62,7 +63,8 @@
    :on-text-event on-text-event
    :on-mode-change-event (assoc base-event-params :event/type :chain/set-ui-mode)
    :modulator-event-base modulator-event-base
-   :on-color-change-event on-color-change-event})
+   :on-color-change-event on-color-change-event
+   :size size})
 
 (defn effect-parameter-editor
   "Unified parameter editor with keyframe support.
@@ -83,10 +85,15 @@
    - :effect - The effect instance map (required)
    - :effect-def - Effect definition from registry (required)
    - :dialog-data - Dialog state data for UI modes, etc. (required)
-   - :current-phase - Current playback phase for timeline preview (optional)"
+   - :current-phase - Current playback phase for timeline preview (optional)
+   - :size - :compact (no :size) or :full (sizing/dims). Compact has no
+     PARAMETERS title (its hosts name the effect: a card's header, the
+     chain's selected row) and puts the keyframe panel in the same scroll
+     pane as the parameters"
   [{:keys [domain entity-key effect-path item-path owner-id
-           effect effect-def dialog-data current-phase]}]
-  (let [full-effect-path (compute-full-effect-path domain item-path effect-path)
+           effect effect-def dialog-data current-phase size]}]
+  (let [dims (sizing/dims size)
+        full-effect-path (compute-full-effect-path domain item-path effect-path)
 
         keyframe-mod (:keyframe-modulator effect)
         keyframe-enabled? (:enabled? keyframe-mod false)
@@ -137,65 +144,70 @@
                                         :keyframe-idx selected-kf-idx)
                                  (assoc base-event-params :event/type :chain/update-spatial-params))
 
-        modulator-event-base (when-not keyframe-enabled? base-event-params)]
-
+        modulator-event-base (when-not keyframe-enabled? base-event-params)
+        keyframes-panel (when effect-def
+                          {:fx/type keyframe-panel/keyframe-modulator-panel
+                           :keyframe-modulator keyframe-mod
+                           :effect-keys base-event-params
+                           :current-phase current-phase
+                           :effect-def effect-def
+                           :size size})
+        header (when (:titles? dims)
+                 {:fx/type :label
+                  :text (if effect-def
+                          (str "PARAMETERS: " (:name effect-def)
+                               (when keyframe-enabled?
+                                 (str " (Keyframe " (inc selected-kf-idx) ")")))
+                          "PARAMETERS")
+                  :style-class "header-section"})
+        params (when effect-def
+                 (if (:ui-hints effect-def)
+                   {:fx/type custom-param-renderer-internal
+                    :base-event-params base-event-params
+                    :effect-def effect-def
+                    :current-params current-params
+                    :ui-mode ui-mode
+                    :params-map params-map
+                    :dialog-data dialog-data
+                    :keyframe-enabled? keyframe-enabled?
+                    :selected-kf-idx selected-kf-idx
+                    :on-change-event on-change-event
+                    :on-text-event on-text-event
+                    :on-color-change-event on-color-change-event
+                    :spatial-event-template spatial-event-template
+                    :modulator-event-base modulator-event-base
+                    :size size}
+                   {:fx/type effect-param-ui/modulatable-param-controls-list
+                    :params-map params-map
+                    :current-params current-params
+                    :on-change-event on-change-event
+                    :on-text-event on-text-event
+                    :enable-modulators? (not keyframe-enabled?)
+                    :modulator-event-base modulator-event-base}))
+        params-key (when (:ui-hints effect-def)
+                     (if keyframe-enabled?
+                       [full-effect-path :kf selected-kf-idx]
+                       full-effect-path))
+        scroll (fn [content key]
+                 (cond-> {:fx/type :scroll-pane
+                          :fit-to-width true
+                          :style-class "scroll-pane-base"
+                          :v-box/vgrow :always
+                          :content content}
+                   key (assoc :fx/key key)))
+        advanced (transform-advanced/control effect-def effect base-event-params)
+        placeholder {:fx/type :label
+                     :text "Select an effect from the chain"
+                     :style-class "dialog-placeholder-text"}]
     {:fx/type :v-box
-     :spacing 8
+     :spacing (:spacing dims)
      :style-class "dialog-section"
      :children (filterv some?
-                        [(when effect-def
-                           {:fx/type keyframe-panel/keyframe-modulator-panel
-                            :keyframe-modulator keyframe-mod
-                            :effect-keys base-event-params
-                            :current-phase current-phase
-                            :effect-def effect-def})
-
-                         {:fx/type :label
-                          :text (if effect-def
-                                  (str "PARAMETERS: " (:name effect-def)
-                                       (when keyframe-enabled?
-                                         (str " (Keyframe " (inc selected-kf-idx) ")")))
-                                  "PARAMETERS")
-                          :style-class "header-section"}
-
-                         (if effect-def
-                           (if (:ui-hints effect-def)
-                             (let [param-editor-key (if keyframe-enabled?
-                                                      [full-effect-path :kf selected-kf-idx]
-                                                      full-effect-path)]
-                               {:fx/type :scroll-pane
-                                :fx/key param-editor-key
-                                :fit-to-width true
-                                :style-class "scroll-pane-base"
-                                :v-box/vgrow :always
-                                :content {:fx/type custom-param-renderer-internal
-                                          :base-event-params base-event-params
-                                          :effect-def effect-def
-                                          :current-params current-params
-                                          :ui-mode ui-mode
-                                          :params-map params-map
-                                          :dialog-data dialog-data
-                                          :keyframe-enabled? keyframe-enabled?
-                                          :selected-kf-idx selected-kf-idx
-                                          :on-change-event on-change-event
-                                          :on-text-event on-text-event
-                                          :on-color-change-event on-color-change-event
-                                          :spatial-event-template spatial-event-template
-                                          :modulator-event-base modulator-event-base}})
-
-                             {:fx/type :scroll-pane
-                              :fit-to-width true
-                              :style-class "scroll-pane-base"
-                              :v-box/vgrow :always
-                              :content {:fx/type effect-param-ui/modulatable-param-controls-list
-                                        :params-map params-map
-                                        :current-params current-params
-                                        :on-change-event on-change-event
-                                        :on-text-event on-text-event
-                                        :enable-modulators? (not keyframe-enabled?)
-                                        :modulator-event-base modulator-event-base}})
-
-                           {:fx/type :label
-                            :text "Select an effect from the chain"
-                            :style-class "dialog-placeholder-text"})
-                         (transform-advanced/control effect-def effect base-event-params)])}))
+                        (cond
+                          (not effect-def) [keyframes-panel header placeholder advanced]
+                          (:one-scroll? dims) [header
+                                               (scroll {:fx/type :v-box
+                                                        :spacing (:spacing dims)
+                                                        :children (filterv some? [keyframes-panel params advanced])}
+                                                       params-key)]
+                          :else [keyframes-panel header (scroll params params-key) advanced]))}))

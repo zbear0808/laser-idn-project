@@ -125,7 +125,7 @@
                             :selected active?
                             :on-selected-changed {:event/type :effects/toggle-cell
                                                   :col col :row row}}
-                           (common/triggers-button col row :effects)
+                           (common/controls-button col row :effects)
                            {:fx/type :region :h-box/hgrow :always}
                            (common/close-button :effect-chain-editor)]}]}))
 

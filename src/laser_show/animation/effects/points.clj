@@ -1,5 +1,5 @@
 (ns laser-show.animation.effects.points
-  "Effects that change how many points a frame has (plans/2026-11-19-zones/12).
+  "Effects that change how many points a frame has (plans/2026-11-19-zones/12@e842569c).
 
    Decimate thins a frame to a target fps at a given scan rate: a frame over
    its budget, ⌊kpps · 1000 / fps⌋ points, loses points from its lit runs,

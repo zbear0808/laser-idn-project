@@ -1,27 +1,25 @@
 (ns laser-show.ui-test.cache-working-set-test
-  "The app's subscription cache (state.core/cache-factory) holds what a
-   render of the Grid tab with both chain editors open looks up, and as
-   much again (reactivity plan 36). Each render looks up every
-   subscription and function component on screen; a cache smaller than
-   that evicts all of it each time, and every view body runs again for any
-   change. Here a change no view reads runs no body, and another cell's
-   rename only that cell's."
+  "The app's subscription cache (state.core/cache-factory) keeps what a
+   render of the Grid tab with both chain editors open looks up (reactivity
+   plan 36). Each render looks up every subscription and function component
+   on screen; a cache that drops part of that each time runs those view
+   bodies again for any change. The two-generation cache keeps a working
+   set while it is at most half a generation
+   (state.subscription-cache-test), which this checks the measured one is.
+   Here a change no view reads runs no body, and another cell's rename
+   only that cell's."
   (:require [cljfx.lifecycle :as lifecycle]
-            [clojure.core.cache :as cache]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
+            [laser-show.state.subscription-cache :as subscription-cache]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
-
-(defn- capacity
-  []
-  (count (seq (reduce #(cache/miss %1 %2 %2) (state/cache-factory {}) (range 65536)))))
 
 (defn- working-set
   []
@@ -56,10 +54,10 @@
               (recur (inc n))))
           (testing "five changes no view reads: no view body runs"
             (is (= [0 0 0 0 0] (mapv unrelated! (range 10 15)))))
-          (testing "a render looks up less than half of what the cache keeps"
+          (testing "a render looks up at most half a generation, which every rotation keeps"
             (let [n (working-set)]
               (is (< 500 n) "the Grid's and both editors' views and subscriptions")
-              (is (< (* 2 n) (capacity)))))
+              (is (<= (* 2 n) subscription-cache/generation-size) (str n " entries"))))
           (testing "another cell's rename: only that cell's views run"
             (let [descs (render! assoc-in [:chains :cue-chains [3 0] :name] "Renamed")]
               (is (= #{[3 0]} (into #{} (map (juxt :col :row)) descs))))))))))

@@ -1,6 +1,6 @@
 (ns laser-show.timeline.quantize-test
-  "laser-show.timeline.quantize: the tables of plans/2026-12-02-performance-
-   recording/01-quantize.md §7, then its invariants on seeded spans."
+  "laser-show.timeline.quantize: the tables of
+   plans/2026-12-02-performance-recording/01-quantize.md@e842569c §7, then its invariants on seeded spans."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.test-support.walk :as walk]
@@ -9,6 +9,18 @@
   (:import [java.util Random]))
 
 (defn- spans-close? [[a b] [c d]] (and (close? a c) (close? b d)))
+
+(deftest same-beats-test
+  (doseq [[a b want] [[0.25 0.25 true]
+                      [(/ 1.0 3) 0.3333333333333333 true]
+                      [1.0 (+ 1.0 1e-10) true]
+                      [1.0 (+ 1.0 1e-8) false]
+                      [4 4.0 true]
+                      [0.25 0.125 false]
+                      [nil 0.25 false]
+                      [0.25 nil false]
+                      [##NaN ##NaN false]]]
+    (is (= want (quantize/same-beats? a b)) (pr-str [a b]))))
 
 (deftest quantize-beat-examples-test
   (doseq [[beat grid amount want] [[12.10 0.25 1.0 12.0]

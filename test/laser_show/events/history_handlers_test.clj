@@ -333,7 +333,12 @@
                      :cue-chain/update-preset-param-from-text (assoc preset :param-key :size :min 0.0 :max 10.0 :is-int? false
                                                                      :text "2.0")
                      :cue-chain/update-preset-color (assoc preset :color [0.5 0.5 0.5])
-                     :cue-chain/add-effect-from-bank {:state (test-state) :col 0 :row 0 :owner-id item-id :item-id :scale})]
+                     :cue-chain/add-effect-from-bank {:state (test-state) :col 0 :row 0 :owner-id item-id :item-id :scale}
+                     :input/update-cell-trigger-action
+                     (let [s (-> (persistent/begin-document (test-state))
+                                 (assoc-in [:ui :dialogs :trigger-editor] {:open? true :col 0 :row 0 :cell-mode :cue}))]
+                       {:state s :target-action {:type :trigger-cue :target [0 0]}
+                        :document-id (get-in s [:project :document-id]) :fx/event :momentary}))]
     (doseq [event-type (keys history-handlers/event-descriptions)]
       (let [event (get valid event-type {:state (test-state)})
             result (try (handlers/handle-event (assoc event :event/type event-type))
@@ -375,21 +380,21 @@
 (defn- beat-report
   [beat t]
   {:event/type :show-clock/status :time t
-   :status {:beat-index beat :frame-stats {} :mtc {:state :stopped :fps nil :text nil} :cue-warnings nil}})
+   :status {:mtc {:state :running :fps 25 :text (str "00:00:0" beat ":00")} :cue-warnings nil}})
 
 (deftest only-owned-undoable-changes-renew-the-deadline-test
   (let [begun (-> (clean-state) (run (begin press-g 0)) (run (member press-g 2.0 0)))
         beats (fn [s from to] (reduce (fn [s t] (run s (beat-report (mod (quot t 500) 4) t))) s (range from to 500)))]
     (testing "beats until 59,999 ms: status updates, the press's activity doesn't"
       (let [s (-> begun (beats 500 60000) (run (beat-report 3 59999)))]
-        (is (= 3 (get-in s [:timing :beat-index])) "the beat still shows")
+        (is (= "00:00:03:00" (get-in s [:backend :input :mtc :text])) "the status still shows")
         (is (= 0 (get-in s [:history :transaction :last-activity])) "the last activity is the press's own")
         (is (= press-g (history/gesture-id (:history s))) "still open")
         (is (= 0 (undo-count s)))
         (let [due (run s (beat-report 0 60000))]
           (is (nil? (get-in due [:history :transaction])) "at 60,000 ms the press's step is sealed")
           (is (= 1 (undo-count due)))
-          (is (= 0 (get-in due [:timing :beat-index])) "and the report applied"))))
+          (is (= "00:00:00:00" (get-in due [:backend :input :mtc :text])) "and the report applied"))))
     (testing "an event that returns no state at the deadline still publishes the seal"
       (let [effects (pipeline {:event/type :ui/clear-notice :id (random-uuid) :state begun :time 60000})]
         (is (nil? (get-in effects [:state :history :transaction])))
@@ -681,6 +686,16 @@
       (let [cleared (run s {:event/type :input/clear-cell-triggers :target-action target})]
         (is (empty? (get-in cleared [:config :input :trigger-map])))
         (is (= "Clear Control" (history/undo-label (:history cleared))))))
+    (testing "Remove Control, as the dialog's row takes one off"
+      (let [removed (run s {:event/type :input/remove-trigger :trigger-key {:source :midi :channel 0 :note 60}})]
+        (is (empty? (get-in removed [:config :input :trigger-map])))
+        (is (= "Remove Control" (history/undo-label (:history removed))))))
+    (testing "Change Control Behavior, as the dialog's Behavior picker changes the binding"
+      (let [editing (assoc-in s [:ui :dialogs :trigger-editor] {:open? true :col 0 :row 0 :cell-mode :cue})
+            changed (run editing {:event/type :input/update-cell-trigger-action :target-action target
+                                  :document-id doc :fx/event :momentary})]
+        (is (= :momentary (get-in changed [:config :input :trigger-map {:source :midi :channel 0 :note 60} :behavior])))
+        (is (= "Change Control Behavior" (history/undo-label (:history changed))))))
     (testing "Undo takes the binding back, and leaves no learn waiting"
       (let [undone (run s {:event/type :edit/undo})]
         (is (empty? (get-in undone [:config :input :trigger-map])))

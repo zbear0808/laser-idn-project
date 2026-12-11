@@ -66,7 +66,7 @@ Lengths are mine (the audit's include trailing blank lines).
 | `views/child_context_retention_test.clj:221` (141) | 7 editors, independent | P6: one deftest per editor |
 | `events/handlers/list/helpers_test.clj:384` (140) | click sequences → selection and anchor | P6: a table, plus edge cases and arities |
 | `events/projector_handlers_test.clj:1175` (124) | a 31-row refusal table already, then pipeline scenarios; safety | stays (D3) |
-| `events/step_grid_handlers_test.clj:500` (124), `:254` (92) | numbered examples over both domains; 5 scenarios | P6: one deftest each; `:254`'s first keeps its name (`plans/2026-11-19-zones/08-phase-z6-step-grid.md` cites it) |
+| `events/step_grid_handlers_test.clj:500` (124), `:254` (92) | numbered examples over both domains; 5 scenarios | P6: one deftest each; `:254`'s first keeps its name (`plans/2026-11-19-zones/08-phase-z6-step-grid.md@e842569c` cites it) |
 | `events/menu_system_handlers_test.clj:326` (110) | 6 scenarios, each from `asked!` | P6, after tech-debt/04 |
 | `animation/chains_test.clj:190` (110) | item → descendant ids | P6: a table |
 | `events/shows_handlers_test.clj:400` (97), `events/handlers/grid_trigger_test.clj:52` (97) | 8 and 7 scenarios | P6 |

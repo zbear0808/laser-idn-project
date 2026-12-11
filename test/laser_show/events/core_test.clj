@@ -683,8 +683,7 @@
             its mirror wrote is a lost update like any other (show clock 03 §7, invariant 3)"
     (with-dev-property "true"
       (fn []
-        (doseq [[path value] [[[:timing :beat-index] 2]
-                              [[:backend :streaming :frame-stats] {:avg-latency-us 10}]
+        (doseq [[path value] [[[:backend :streaming :cue-warnings] {[0 0] {:points 3000}}]
                               [[:backend :input :mtc] {:state :running :fps 25 :text "00:00:01:00"}]
                               [[:timing :global-clock] {:accumulated-beats 4.0}]
                               [[:playback :positions] {[0 0] 2.5}]

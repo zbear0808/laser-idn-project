@@ -13,6 +13,8 @@
             [laser-show.dev-config :as dev-config]
             [laser-show.events.core :as events]
             [laser-show.idn.driver :as idn-driver]
+            [laser-show.profiling.frame-profiler :as profiler]
+            [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
@@ -91,9 +93,6 @@
        #(-> %
             (assoc :projectors {:a (p "Busy one") :b (p "Nova stage left") :c (p "Reopen one") :d (p "Status one") :e (p "Stuck one")})
             (assoc-in [:backend :streaming :running?] true)
-            (assoc-in [:backend :streaming :frame-stats]
-                      {:avg-base-us 346 :avg-effects-us 0 :avg-latency-us 346 :p95-latency-us 1043 :max-latency-us 2221
-                       :avg-idn-us 597 :p95-idn-us 1483 :max-idn-us 10230})
             (assoc-in [:backend :streaming :status]
                       {:engines 5 :wanted 5 :pending? false
                        :projectors {:a {:state :error :error "In use by ShowCtl on 10.0.0.3" :busy? true}
@@ -101,6 +100,11 @@
                                     :c {:state :streaming :fps 60.7}
                                     :d {:state :streaming :fps 60.4}
                                     :e {:state :error :kind :stuck :error "The output driver is not responding"}}}))))
+    (with-redefs [profiler/get-recent-stats (constantly {:avg-base-us 346 :avg-effects-us 0 :avg-total-us 346
+                                                         :p95-total-us 1043 :max-total-us 2221
+                                                         :avg-idn-us 597 :p95-idn-us 1483 :max-idn-us 10230})]
+      (show-clock/tick! (System/nanoTime)))
+    (ui/wait-for! #(= "  346µs" (ui/node-text "#status-frame-total")))
     (ui/wait-for! #(= "60.4–60.7 fps · 3 errors" (ui/node-text "#status-output-health")))
     (let [labels (ui/on-fx-thread
                   #(vec (filter (fn [n] (and (instance? Labeled n) (.isVisible ^Node n) (seq (.getText ^Labeled n))))

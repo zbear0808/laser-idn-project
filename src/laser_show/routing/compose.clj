@@ -1,5 +1,5 @@
 (ns laser-show.routing.compose
-  "What one laser draws from a tick (plans/2026-11-19-zones/01 §6, §7; 05
+  "What one laser draws from a tick (plans/2026-11-19-zones/01@e842569c §6, §7; 05
    §4). Pure: the tick's cues, each its frames by key ({key frame}, one
    render), and the tick's routing (routing.rig/routing) go in; the laser's
    frame comes out, before its projector effects. The engines, the preview's

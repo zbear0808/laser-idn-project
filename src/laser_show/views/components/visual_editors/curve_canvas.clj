@@ -2,7 +2,7 @@
   "Canvas component for editing 1D brightness transfer curves.
    
    Features:
-   - 280x280 pixel canvas with grid display
+   - A square canvas with grid display, inset by :padding
    - NORMALIZED 0.0-1.0 input (X) and output (Y) axes
    - Draggable points with real-time updates"
   (:require
@@ -129,71 +129,71 @@
    Props:
    - :width - Canvas width in pixels
    - :height - Canvas height in pixels
+   - :padding - px from the canvas's edge to the curve's 0 and 1
+   - :labels? - Draw the 0.0 and 1.0 axis labels in the padding
    - :color - Color for curve and points (e.g., \"#FF5555\" for red)
    - :control-points - Vector of [x y] pairs (must be sorted by x)
    - :on-add-point - Event map to dispatch when adding a point
    - :on-update-point - Event map for point updates
    - :on-remove-point - Event map for point removal"
-  [{:keys [width height color control-points on-add-point on-update-point on-remove-point]}]
+  [{:keys [width height padding labels? color control-points on-add-point on-update-point on-remove-point]}]
+  (ci/interactive-canvas
+   {:width width
+    :height height
+    :value control-points
+    :cursor "crosshair"
 
-  (let [padding 25]
+    :render!
+    (fn [^Canvas canvas points drag-info]
+      (let [gc (.getGraphicsContext2D canvas)
+            hover-idx (:hover-id drag-info)]
+        (ci/draw-background! gc width height cc/ve-bg)
+        (draw-grid gc width height padding)
+        (draw-diagonal gc width height padding)
+        (when labels?
+          (draw-axis-labels gc width height padding))
+        (draw-curve gc width height padding points color)
+        (draw-control-points gc width height padding points color hover-idx)
+        (draw-coordinate-tooltip gc width height padding points hover-idx)))
 
-    (ci/interactive-canvas
-     {:width width
-      :height height
-      :value control-points
-      :cursor "crosshair"
+    :on-press
+    (fn [mx my button points _drag-info]
+      (let [hit-idx (find-closest-point mx my points width height padding 12)]
+        (cond
+          (and (= button MouseButton/SECONDARY) hit-idx)
+          (let [n (count points)
+                is-corner? (or (= hit-idx 0) (= hit-idx (dec n)))]
+            (when (and (not is-corner?) on-remove-point)
+              {:dispatch (assoc on-remove-point :point-idx hit-idx)}))
 
-      :render!
-      (fn [^Canvas canvas points drag-info]
-        (let [gc (.getGraphicsContext2D canvas)
-              hover-idx (:hover-id drag-info)]
-          (ci/draw-background! gc width height cc/ve-bg)
-          (draw-grid gc width height padding)
-          (draw-diagonal gc width height padding)
-          (draw-axis-labels gc width height padding)
-          (draw-curve gc width height padding points color)
-          (draw-control-points gc width height padding points color hover-idx)
-          (draw-coordinate-tooltip gc width height padding points hover-idx)))
+          (and (= button MouseButton/PRIMARY) hit-idx)
+          {:drag-start true
+           :drag-id hit-idx}
 
-      :on-press
-      (fn [mx my button points _drag-info]
-        (let [hit-idx (find-closest-point mx my points width height padding 12)]
-          (cond
-            (and (= button MouseButton/SECONDARY) hit-idx)
-            (let [n (count points)
-                  is-corner? (or (= hit-idx 0) (= hit-idx (dec n)))]
-              (when (and (not is-corner?) on-remove-point)
-                {:dispatch (assoc on-remove-point :point-idx hit-idx)}))
+          (and (= button MouseButton/PRIMARY) (nil? hit-idx))
+          (let [[x y] (canvas-to-point mx my width height padding)]
+            (when on-add-point
+              {:dispatch (assoc on-add-point
+                                :x (double x)
+                                :y (double y))})))))
 
-            (and (= button MouseButton/PRIMARY) hit-idx)
-            {:drag-start true
-             :drag-id hit-idx}
+    :on-drag
+    (fn [mx my points drag-info]
+      (let [point-idx (:drag-id drag-info)
+            n (count points)
+            is-corner? (or (= point-idx 0) (= point-idx (dec n)))
+            [x y] (canvas-to-point mx my width height padding)
+            final-x (if is-corner?
+                      (first (nth points point-idx))
+                      x)]
+        (when on-update-point
+          {:dispatch (assoc on-update-point
+                            :point-idx point-idx
+                            :x (double final-x)
+                            :y (double y))})))
 
-            (and (= button MouseButton/PRIMARY) (nil? hit-idx))
-            (let [[x y] (canvas-to-point mx my width height padding)]
-              (when on-add-point
-                {:dispatch (assoc on-add-point
-                                  :x (double x)
-                                  :y (double y))})))))
-
-      :on-drag
-      (fn [mx my points drag-info]
-        (let [point-idx (:drag-id drag-info)
-              n (count points)
-              is-corner? (or (= point-idx 0) (= point-idx (dec n)))
-              [x y] (canvas-to-point mx my width height padding)
-              final-x (if is-corner?
-                        (first (nth points point-idx))
-                        x)]
-          (when on-update-point
-            {:dispatch (assoc on-update-point
-                              :point-idx point-idx
-                              :x (double final-x)
-                              :y (double y))})))
-
-      :on-hover
-      (fn [mx my points _drag-info]
-        (let [hover-idx (find-closest-point mx my points width height padding 12)]
-          {:hover-id hover-idx
-           :cursor (if hover-idx "hand" "crosshair")}))})))
+    :on-hover
+    (fn [mx my points _drag-info]
+      (let [hover-idx (find-closest-point mx my points width height padding 12)]
+        {:hover-id hover-idx
+         :cursor (if hover-idx "hand" "crosshair")}))}))
