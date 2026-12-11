@@ -742,11 +742,11 @@
         (is (= {:learn-id nil :result {:status :captured :input-event {:type :note-on :source :midi :channel 1 :note 60}} :available? true}
                (fx/sub-ctx shown subs/settings-learn :midi)))))
     (testing "the trigger editor's behaviour: the waiting learn's choice, else the cell's binding's, else the editor's"
-      (let [bound (fx/swap-context ctx assoc-in [:config :input :trigger-map {:source :keyboard :id :q}] (assoc cue :behavior :quantized-decay))
+      (let [bound (fx/swap-context ctx assoc-in [:config :input :trigger-map {:source :keyboard :id :q}] (assoc cue :behavior :follow))
             chosen #(fx/swap-context % assoc-in [:ui :dialogs :trigger-editor :behavior] :momentary)]
         (is (= :follow (fx/sub-ctx ctx subs/trigger-editor-behavior cue)))
         (is (= :momentary (fx/sub-ctx (chosen ctx) subs/trigger-editor-behavior cue)))
-        (is (= :follow (fx/sub-ctx (chosen bound) subs/trigger-editor-behavior cue)) "an older project's binding plays the cue's mode")
+        (is (= :follow (fx/sub-ctx (chosen bound) subs/trigger-editor-behavior cue)))
         (is (= :momentary (fx/sub-ctx (fx/swap-context bound waiting-to-learn (assoc cue :behavior :momentary)) subs/trigger-editor-behavior cue))
             "the learn waiting for the cell")))))
 

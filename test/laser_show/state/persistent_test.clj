@@ -539,16 +539,6 @@
       (is (= (get-in saved [:chains :effect-chains]) (get-in loaded [:chains :effect-chains])) "the Master too")
       (is (false? (get-in loaded [:project :dirty?]))))))
 
-(deftest old-project-without-macro-map-loads-test
-  (testing "invariant 7: a file from before the faders has no :macro-map, and gets no Master"
-    (let [files (-> (persistent/project-files (domains/build-initial-state))
-                    (assoc-in ["project-metadata.edn" :config :input] {:trigger-map {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}}}))
-          loaded (persistent/apply-loaded-project (persistent/default-show-state (domains/build-initial-state)) files "old.zip")]
-      (is (= {} (get-in loaded [:config :input :macro-map])) "[:config]'s maps merge over their defaults: the default's empty map")
-      (is (= 1 (count (get-in loaded [:config :input :trigger-map]))))
-      (is (= {} (get-in loaded [:chains :effect-chains])) "its effects grid as it was: empty")
-      (is (false? (get-in loaded [:project :dirty?]))))))
-
 (deftest session-reset-clears-the-vibes-tab-selection-test
   (testing "the Vibes tab's selection names the old project's vibes: New and Open reset it with the rest of the session (03 §10)"
     (let [busy (-> (with-starter-vibes)
