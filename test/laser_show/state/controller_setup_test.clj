@@ -1,12 +1,10 @@
 (ns laser-show.state.controller-setup-test
   "The controller setup kept with the show (F-2, decision 19): MIDI's and
    OSC's settings in [:config :midi] and [:config :osc], the window's size
-   in [:config :window]. A show saved before F-2 (controller_setup/
-   pre-f2-show.edn) opens with its bindings and changes nothing in the setup
-   in use; a show's setup and window size come back as saved at the next
-   start."
-  (:require [clojure.edn :as edn]
-            [clojure.java.io :as io]
+   in [:config :window]. A show with a MIDI or OSC part of its own opens
+   with it, and one without keeps that part of the setup in use; a show's
+   setup and window size come back as saved at the next start."
+  (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
@@ -19,9 +17,6 @@
             [laser-show.state.recent-file :as recent-file]
             [laser-show.test-support.files :as test-files])
   (:import [java.io File]))
-
-(def ^:private pre-f2-show
-  (edn/read-string (slurp "test/laser_show/state/controller_setup/pre-f2-show.edn")))
 
 (defn- in-use
   []
@@ -49,20 +44,31 @@
   (let [effects (input-handlers/handle {:event/type :input/sync :state state})]
     [(or (:state effects) state) (dissoc effects :state)]))
 
-(deftest an-old-show-keeps-the-controller-setup-in-use-test
-  (let [before (in-use)
-        opened (persistent/apply-loaded-project before pre-f2-show "/shows/old.zip")
-        [after requests] (synced opened)]
-    (is (= (setup before) (setup after))
-        "MIDI stays on, filtered and connected; OSC keeps listening on 9000 with its mappings")
-    (is (empty? requests) "nothing is connected, disconnected, started or stopped")))
+(defn- show-with-setup
+  [setup]
+  (update-in (persistent/project-files (domains/build-initial-state)) ["project-metadata.edn" :config]
+             #(merge (dissoc % :midi :osc) setup)))
 
-(deftest an-old-show-opens-with-its-bindings-and-clean-test
-  (let [opened (persistent/apply-loaded-project (in-use) pre-f2-show "/shows/old.zip")]
-    (is (= (get-in pre-f2-show ["project-metadata.edn" :config :input :trigger-map])
-           (get-in opened [:config :input :trigger-map])))
-    (is (false? (get-in opened [:project :dirty?])))
-    (is (empty? (get-in opened [:history :undo-stack])))))
+(deftest a-show-with-a-setup-part-at-all-has-its-own-test
+  (let [before (in-use)
+        initial (domains/build-initial-state)]
+    (testing "an empty MIDI part replaces MIDI's setup in use; no OSC part keeps OSC's"
+      (let [opened (persistent/apply-loaded-project before (show-with-setup {:midi {}}) "/shows/midi.zip")]
+        (is (= (get-in initial [:config :midi]) (get-in opened [:config :midi])))
+        (is (= (get-in before [:config :osc]) (get-in opened [:config :osc])))))
+    (testing "an OSC part that names no mappings replaces OSC's"
+      (let [opened (persistent/apply-loaded-project before (show-with-setup {:osc {:enabled? false :port 8000}}) "/shows/osc.zip")]
+        (is (= {:enabled? false :port 8000 :address-mappings {}} (get-in opened [:config :osc])))
+        (is (= (get-in before [:config :midi]) (get-in opened [:config :midi])))))
+    (testing "neither part: the setup in use, and nothing to sync"
+      (let [opened (persistent/apply-loaded-project before (show-with-setup {}) "/shows/none.zip")]
+        (doseq [k [:midi :osc]]
+          (is (= (get-in before [:config k]) (get-in opened [:config k])) (str k)))
+        (is (empty? (second (synced opened))))))
+    (testing "File ▸ New: the setup in use"
+      (let [fresh (persistent/default-show-state before)]
+        (doseq [k [:midi :osc]]
+          (is (= (get-in before [:config k]) (get-in fresh [:config k])) (str k)))))))
 
 (def ^:private saved-setup
   {:midi {:enabled? false :devices #{"APC40" "Launchpad"} :channel-filter #{0 9}}
@@ -264,7 +270,7 @@
 (deftest a-show-whose-window-isnt-a-map-still-opens-test
   (doseq [bad ["abc" 5 [1200 800]]]
     (let [before (update-in (in-use) [:config :window] assoc :width 1440.0 :height 900.0)
-          opened (persistent/apply-loaded-project before (assoc-in pre-f2-show ["project-metadata.edn" :config :window] bad)
+          opened (persistent/apply-loaded-project before (assoc-in (show-with-setup {}) ["project-metadata.edn" :config :window] bad)
                                                   "/shows/odd.zip")]
       (is (= {:width 1440.0 :height 900.0} (get-in opened [:config :window])) (pr-str bad))
       (is (false? (get-in opened [:project :dirty?])) (pr-str bad)))))

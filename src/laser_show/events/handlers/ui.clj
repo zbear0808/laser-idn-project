@@ -136,7 +136,7 @@
 
 (defn- handle-preview-set-cell-zone
   [{:keys [cell-index state] :as event}]
-  (let [target (if (contains? event :target) (:target event) (:zone-group-id event))]
+  (let [target (:target event)]
     (log/debug "Setting preview cell" cell-index "target to:" target)
     {:state (-> state
                 (assoc-in [:config :preview :grid-cells cell-index] {:target target})

@@ -194,9 +194,9 @@
   (let [s (record (rh-world) {:beats 0.0 :running? false})]
     (is (= :stop (get-in (rh-run s {:event/type :transport/stop}) [:recording :session :stop :why])) "the toolbar's Stop")
     (let [bound (-> s
-                    (assoc-in [:config :input :trigger-map {:source :osc :id :b}] {:type :blackout})
+                    (assoc-in [:config :input :trigger-map {:source :osc :id :b}] {:type :stop-all})
                     (rh-run {:event/type :trigger/input :input-event {:type :trigger :source :osc :id :b :timestamp 100500}}))]
-      (is (= :stop (get-in bound [:recording :session :stop :why])) "a {:type :blackout} binding: a plain Stop"))
+      (is (= :stop (get-in bound [:recording :session :stop :why])) "a Stop binding"))
     (let [dark (rh-run s {:event/type :vibe/press :role :blackout})]
       (is (nil? (get-in dark [:recording :session :stop])) "BLACKOUT's own stop doesn't")
       (is (= :all (get-in dark [:playback :requests :restart :keep])))

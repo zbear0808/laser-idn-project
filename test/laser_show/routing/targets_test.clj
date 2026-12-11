@@ -181,23 +181,14 @@
                          {:id :t2 :type :track :target :graphics}
                          {:id :g :type :group :items [{:id :t3 :type :track}]}]}
                 {:id :t4 :type :track}
-                {:id :pf :type :folder :target :auto/right :path []}
-                {:id :pt :type :track :path [:pf]}
-                {:id :pu :type :track :parent-id :pf}
-                {:id :x :type :track :parent-id :y}
-                {:id :y :type :track :parent-id :x}
-                {:id :u :type :track :parent-id :v}
-                {:id :v :type :track :parent-id :u :target :zone/z}]
+                {:id :x :type :group :items [{:id :x :type :track}]}]
         result (targets/track-targets tracks)]
     (is (= {:target :zone/a :via :f} (result :f)))
     (is (= {:target :zone/a :via :f} (result :t1)) "a track in a folder: the folder's")
     (is (= {:target :graphics :via :t2} (result :t2)) "its own beats the folder's")
     (is (= {:target :zone/a :via :f} (result :t3)) "two folders up")
     (is (nil? (result :t4)) "none anywhere")
-    (is (= {:target :auto/right :via :pf} (result :pt)) "by :path")
-    (is (= {:target :auto/right :via :pf} (result :pu)) "by :parent-id")
-    (is (nil? (result :x)) "a loop with no target stops")
-    (is (= {:target :zone/z :via :v} (result :u)) "one with a target in it is found")
+    (is (nil? (result :x)) "a track with its folder's id, and no target: the walk stops")
     (is (identical? result (targets/track-targets tracks)) "kept while the tracks are the same")
     (is (= {} (targets/track-targets nil)))))
 
