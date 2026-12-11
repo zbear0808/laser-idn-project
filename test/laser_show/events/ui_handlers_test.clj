@@ -241,7 +241,7 @@
 (def ^:private a-streaming
   (-> base-state
       (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1 :enabled? true
-                                   :zone-groups [:all] :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
+                                   :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
       (assoc-in [:backend :streaming :running?] true)))
 
 (def ^:private a-forged-question
@@ -285,8 +285,7 @@
       (is (= {:limit [-1.0 -1.0 1.0 1.0] :blocked []} (a-zone (run-turn asked {:event/type :ui/confirm :review-id id}))))))
   (testing "a forged rig report brings in no laser"
     (let [report {:open? true :mode :report :file "forged.zip" :chains {} :pins {}
-                  :hardware {:projectors {:p9 {:name "Forged" :host "10.0.0.9" :enabled? true :zone-groups [:all]
-                                               :stable-id [:host "10.0.0.9" 0]}}}}]
+                  :hardware {:projectors {:p9 {:name "Forged" :host "10.0.0.9" :enabled? true :stable-id [:host "10.0.0.9" 0]}}}}]
       (doseq [forgery (a-forgeries :rig-report report)]
         (let [imported (run-turn (run-turn a-streaming forgery) {:event/type :rig/import-new-lasers})]
           (is (= (:projectors a-streaming) (:projectors imported)) (str (:event/type forgery))))))))
@@ -381,15 +380,11 @@
 
 (deftest set-cell-zone-writes-a-target-test
   (let [state (-> base-state
-                  (assoc-in [:config :preview :grid-cells] [{:target nil} {:zone-group-id :graphics}])
+                  (assoc-in [:config :preview :grid-cells] [{:target nil} {:target :graphics}])
                   (assoc-in [:ui :preview-zone-selector-open] 1))
         out (:state (ui-handlers/handle {:event/type :preview/set-cell-zone :cell-index 1 :target :auto.laser/p1 :state state}))]
-    (is (= {:target :auto.laser/p1} (get-in out [:config :preview :grid-cells 1])) "the old key goes")
+    (is (= {:target :auto.laser/p1} (get-in out [:config :preview :grid-cells 1])))
     (is (nil? (get-in out [:ui :preview-zone-selector-open])) "and the picker closes")
-    (is (= {:target :all}
-           (get-in (ui-handlers/handle {:event/type :preview/set-cell-zone :cell-index 0 :zone-group-id :all :state state})
-                   [:state :config :preview :grid-cells 0]))
-        ":zone-group-id still works")
     (is (= {:target nil}
            (get-in (ui-handlers/handle {:event/type :preview/set-cell-zone :cell-index 1 :target nil :state state})
                    [:state :config :preview :grid-cells 1]))
@@ -398,23 +393,16 @@
       (let [cells (get-in (ui-handlers/handle {:event/type :preview/set-grid-layout :fx/event "3x2" :state state})
                           [:state :config :preview :grid-cells])]
         (is (= 6 (count cells)))
-        (is (= [{:target nil} {:zone-group-id :graphics}] (subvec cells 0 2)) "the cells it had stay as they were")
+        (is (= [{:target nil} {:target :graphics}] (subvec cells 0 2)) "the cells it had stay as they were")
         (is (every? #(contains? % :target) (subvec cells 2)))))))
 
-(deftest old-preview-cell-reads-as-a-target-test
+(deftest preview-cell-config-reads-the-cells-target-test
   (let [ctx (fx/create-context (assoc-in base-state [:config :preview :grid-cells]
-                                         [{:zone-group-id nil} {:zone-group-id :graphics} {:target :auto/left}
-                                          {:target :auto.laser/p1 :zone-group-id :graphics}])
+                                         [{:target nil} {:target :graphics} {:target :auto.laser/p1}])
                                state/cache-factory)]
-    (is (= [{:target nil} {:target :graphics} {:target :auto/left} {:target :auto.laser/p1}]
-           (mapv #(fx/sub-ctx ctx subs/preview-cell-config %) (range 4)))
-        "{:zone-group-id x} reads as {:target x}; a cell with both is its target")
+    (is (= [{:target nil} {:target :graphics} {:target :auto.laser/p1}]
+           (mapv #(fx/sub-ctx ctx subs/preview-cell-config %) (range 3))))
     (is (= {:target nil} (fx/sub-ctx ctx subs/preview-cell-config 9)) "a cell past the end: the master view")))
-
-(deftest preview-has-no-zone-filter-test
-  (is (= {} (ui-handlers/handle {:event/type :preview/set-zone-filter :fx/event {:id :left} :state base-state}))
-      "the event is gone, like the filter it set: nothing read it")
-  (is (not (contains? (get-in base-state [:config :preview]) :zone-group-filter)) "and a new show has none"))
 
 (deftest preview-grid-layout-keeps-cells-and-fills-new-ones-in-turn-test
   (let [kept [{:target :x} {:target :y}]

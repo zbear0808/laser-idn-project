@@ -16,9 +16,6 @@
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]))
 
-(def ^:private a-known-exceptions
-  #{:preset/apply})
-
 (defn- a-read-forms
   [source]
   (let [eof (Object.)]
@@ -111,29 +108,25 @@
 
 (defn- a-failures
   [literals fails?]
-  (let [failing (filter (comp fails? first) literals)]
-    {:failing (vec (remove (comp a-known-exceptions first) failing))
-     :stale (vec (remove (set (map first failing)) a-known-exceptions))}))
+  (vec (filter (comp fails? first) literals)))
 
 (deftest every-event-type-literal-names-a-routed-domain-test
   (let [routes (a-routes)
         literals (a-event-type-literals)
-        {:keys [failing stale]} (a-failures literals #(not (contains? routes (namespace %))))]
+        failing (a-failures literals #(not (contains? routes (namespace %))))]
     (is (< 30 (count routes)) "handle-event's routes were read")
     (is (every? var? (vals routes)) "each to a fn")
     (is (< 300 (count (distinct (map first literals)))) "and src/'s event types")
-    (is (empty? failing) (str "sent, but handle-event routes no such domain: " (pr-str failing)))
-    (is (empty? stale) (str "known exceptions that now route, or aren't sent: drop them from a-known-exceptions " (pr-str stale)))))
+    (is (empty? failing) (str "sent, but handle-event routes no such domain: " (pr-str failing)))))
 
 (deftest every-event-type-literal-is-a-branch-of-its-domain-test
   (let [routes (a-routes)
         branches #(some-> (routes (namespace %)) a-branches)
         literals (a-event-type-literals)
-        {:keys [failing stale]} (a-failures literals #(not (contains? (branches %) %)))]
+        failing (a-failures literals #(not (contains? (branches %) %)))]
     (is (every? (comp seq a-branches) (vals routes)) "each domain's branches were read")
     (is (contains? (branches :timeline/apply-op) :timeline/apply-op) "the timeline's show-handlers among them")
-    (is (empty? failing) (str "sent, but no branch of their domain: " (pr-str failing)))
-    (is (empty? stale) (str "known exceptions that are branches now, or aren't sent: drop them from a-known-exceptions " (pr-str stale)))))
+    (is (empty? failing) (str "sent, but no branch of their domain: " (pr-str failing)))))
 
 (def ^:private b-known-unsent
   #{:projectors/add-manual})

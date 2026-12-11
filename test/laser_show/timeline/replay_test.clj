@@ -49,11 +49,11 @@
 (defn- show [items & {:as more}]
   (model/normalize-timeline-cue (merge {:editor-type :timeline :tracks [{:id :t :type :track}] :items items} more)))
 
-(deftest old-show-has-no-index-test
+(deftest a-show-with-nothing-recorded-has-no-index-test
   (testing "R-6: a show with no press, :fx, :automation or :blackout item and no recorded clip has no index"
-    (let [old (show [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
+    (let [plain (show [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
                       :timeline/start 0.0 :timeline/duration 4.0}])]
-      (is (nil? (index-of old)))
+      (is (nil? (index-of plain)))
       (is (= {} (replay/pulses-at nil 1.0 {:bpm 120.0})))
       (is (false? (replay/look? nil)))
       (is (false? (replay/dark? nil 1.0)))

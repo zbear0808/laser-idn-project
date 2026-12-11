@@ -198,10 +198,9 @@
                                       (block! world ms nil)))))))
 
 (defn- projectors [dac-port]
-  {:a {:name "Walk A" :driver :test/walk-a :driver-config {:port 1} :enabled? true :zone-groups [:all]}
-   :b {:name "Walk B" :driver :test/walk-b :driver-config {:port 1} :enabled? true :zone-groups [:all]}
-   :i {:name "Walk IDN" :host "127.0.0.1" :port dac-port :service-id 1 :enabled? true :zone-groups [:all]
-       :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
+  {:a {:name "Walk A" :driver :test/walk-a :driver-config {:port 1} :enabled? true}
+   :b {:name "Walk B" :driver :test/walk-b :driver-config {:port 1} :enabled? true}
+   :i {:name "Walk IDN" :host "127.0.0.1" :port dac-port :service-id 1 :enabled? true :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
 
 (defn- tracking-start!
   [world start!]

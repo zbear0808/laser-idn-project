@@ -6,7 +6,6 @@
             [laser-show.animation.keyframes :as kf]
             [laser-show.animation.safety :as safety]
             [laser-show.state.domains :as domains]
-            [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-file :as rig-file]))
 
@@ -38,9 +37,8 @@
 (deftest rig-document-holds-only-rig-paths-test
   (let [state (rigged)
         doc (rig-file/rig-document state)]
-    (testing "§8's shape: the version, the four rig paths and the group copy"
-      (is (= #{:rig-file/version :projectors :virtual-projectors :rig :chains :zone-groups} (set (keys doc))))
-      (is (= rig-file/version (:rig-file/version doc)))
+    (testing "§8's shape: the four rig paths and the group copy"
+      (is (= #{:projectors :virtual-projectors :rig :chains :zone-groups} (set (keys doc))))
       (is (= (:projectors state) (:projectors doc)))
       (is (= (:virtual-projectors state) (:virtual-projectors doc)))
       (is (= (:rig state) (:rig doc)))
@@ -59,8 +57,7 @@
       (is (every? #{:show :rig} (map :owner (mapcat :paths (vals persistent/persistent-state-mapping))))
           "every saved path is the show's or the rig's"))
     (testing "a document this build can read"
-      (is (rig-file/valid-rig-document? doc))
-      (is (not (rig-file/newer? doc))))
+      (is (rig-file/valid-rig-document? doc)))
     (testing "applied to another state, it gives the rig back and leaves the show"
       (let [other (assoc-in (domains/build-initial-state) [:chains :cue-chains [5 5]] {:items []})
             applied (rig-file/apply-rig-document other doc)]
@@ -71,16 +68,31 @@
         (is (= (:zone-groups other) (:zone-groups applied)) "and its groups")
         (is (= (:zone-groups doc) (get-in applied [:rig-file :group-copy])) "the copy is kept beside the rig")))
     (testing "a path the file doesn't have gets its default, and [:rig] its missing keys"
-      (let [applied (rig-file/apply-rig-document (rigged) {:rig-file/version 1 :rig {:order [:p]}})]
+      (let [applied (rig-file/apply-rig-document (rigged) {:rig {:order [:p]}})]
         (is (= {} (:projectors applied)))
         (is (= {} (get-in applied [:chains :projector-effects])))
         (is (= {:order [:p] :middle :split :split-width 0.75} (:rig applied)))))))
 
+(deftest valid-rig-document-checks-shape-only-test
+  (testing "a map with :projectors, a map for each projector, and maps or nothing at the rig's other paths and its group copy"
+    (doseq [doc [{:projectors {}}
+                 {:projectors {} :virtual-projectors nil :rig {:order []} :chains {:projector-effects {}} :zone-groups {}}
+                 {:projectors {:p {:name "Laser L"}} :lasers/new-thing #{1}}
+                 (rig-file/rig-document (rigged))]]
+      (is (rig-file/valid-rig-document? doc) (pr-str doc))))
+  (testing "anything else is no rig file"
+    (doseq [doc [nil [:not :a :rig] "rig" {:projectors [1 2]} {:projectors {:p 5}} {:projectors {} :rig [:order]}
+                 {:projectors {} :chains [:projector-effects]} {:projectors {} :chains {:projector-effects [1]}}
+                 {:projectors {} :zone-groups #{:graphics}} {:projectors {} :virtual-projectors "vp"}]]
+      (is (not (rig-file/valid-rig-document? doc)) (pr-str doc))))
+  (testing "a map without :projectors, which every rig file this build writes has, is no rig file"
+    (doseq [doc [{} {:projectors nil} {:rig {:order []}} {:config {:grid {:cols 8 :rows 4}} :timing {:bpm 120.0}}]]
+      (is (not (rig-file/valid-rig-document? doc)) (pr-str doc)))))
+
 (deftest rig-document-fills-keyframe-settings-test
   (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
-        doc {:rig-file/version 1
-             :chains {:projector-effects {:p {:items [{:effect-id :translate :id 1 :params {:x 0.0}
-                                                       :keyframe-modulator km}]}}}}
+        doc {:chains {:projector-effects {:p {:items [{:effect-id :translate :id 1 :params {:x 0.0}
+                                                        :keyframe-modulator km}]}}}}
         applied (rig-file/apply-rig-document (rigged) doc)]
     (is (= (merge kf/default-config km)
            (get-in applied [:chains :projector-effects :p :items 0 :keyframe-modulator]))
@@ -178,50 +190,12 @@
             renamed (rig-file/rename-pins swapped hardware)]
         (is (= :auto.laser/projector-10-0-0-7-1 (target renamed [0 0])) "L's pin goes to where unit L is here")
         (is (= :auto.laser/projector-10-0-0-57-1 (target renamed [1 0])) "and R's to where unit R is")))
-    (testing "a show from before Z2: its projectors are known by their :unit-id"
-      (let [old {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :unit-id unit-l
-                                                     :zone-groups [:all]}}}]
+    (testing "a laser with no :stable-id is known by its :unit-id (rig/settled-ids)"
+      (let [old {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :unit-id unit-l}}}]
         (is (= :auto.laser/projector-10-0-0-57-1 (target (rig-file/rename-pins here old) [0 0])))))
     (testing "nothing to rename: the same state"
       (is (identical? here (rig-file/rename-pins here {:projectors {}})))
       (is (identical? here (rig-file/rename-pins here nil))))))
-
-(deftest rename-projectors-test
-  (let [old (keyword "projector-fe80::1-1")
-        new :projector-fe80--1-1
-        pin (keyword "auto.laser" (name old))
-        state (-> (domains/build-initial-state)
-                  (assoc :projectors {old (assoc laser-l :host "fe80::1")
-                                      :hand {:name "LSPS 1" :driver :lsps :stable-id [:manual :lsps :hand]}})
-                  (assoc :virtual-projectors {:vp-1 {:name "VP" :parent-projector-id old :zone-groups []}})
-                  (assoc :rig {:order [:hand old] :middle :split :split-width 0.75})
-                  (assoc-in [:chains :projector-effects old] {:items [{:effect-id :rgb-curves}]})
-                  (assoc-in [:chains :cue-chains [0 0]] (pinned pin))
-                  (assoc-in [:chains :cue-chains [1 0]] (pinned :graphics))
-                  (assoc-in [:grid :column-targets 2] pin)
-                  (assoc-in [:config :preview :grid-cells 1 :target] pin))
-        renamed (rig-file/rename-projectors state {old new})]
-    (is (= #{new :hand} (set (keys (:projectors renamed)))))
-    (is (= (get-in state [:projectors old]) (get-in renamed [:projectors new])) "its settings")
-    (is (= {new {:items [{:effect-id :rgb-curves}]}} (get-in renamed [:chains :projector-effects])) "its calibration")
-    (is (= [:hand new] (get-in renamed [:rig :order])) "its place")
-    (is (= new (get-in renamed [:virtual-projectors :vp-1 :parent-projector-id])) "its virtual projector")
-    (is (= [:auto.laser/projector-fe80--1-1 :auto.laser/projector-fe80--1-1 :auto.laser/projector-fe80--1-1 :graphics]
-           [(get-in renamed [:chains :cue-chains [0 0] :target]) (get-in renamed [:grid :column-targets 2])
-            (get-in renamed [:config :preview :grid-cells 1 :target]) (get-in renamed [:chains :cue-chains [1 0] :target])])
-        "every pin to it, and nothing else")
-    (is (= (dissoc renamed :projectors :virtual-projectors :rig :chains :grid :config)
-           (dissoc state :projectors :virtual-projectors :rig :chains :grid :config))
-        "nothing else changes")
-    (is (= (history/extract-document-state renamed)
-           (rig-file/rename-projectors (history/extract-document-state state) {old new}))
-        "a document as undo keeps it is renamed the same way")
-    (testing "another driver's own stable id follows its id"
-      (is (= [:manual :lsps :lsps-1] (get-in (rig-file/rename-projectors state {:hand :lsps-1}) [:projectors :lsps-1 :stable-id]))))
-    (testing "nothing to rename, a projector that isn't there, or an id that is taken: the same state"
-      (is (identical? state (rig-file/rename-projectors state {})))
-      (is (identical? state (rig-file/rename-projectors state {:nope :other})))
-      (is (identical? state (rig-file/rename-projectors state {old :hand}))))))
 
 (def ^:private friday-hardware
   {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1 :unit-id unit-l
@@ -290,22 +264,6 @@
             set-up (rig-file/set-up-from-show later friday-hardware friday-chains pins-then)]
         (is (= :auto.laser/projector-10-0-0-90-1 (get-in set-up [:chains :cue-chains [1 0] :target])))
         (is (not (contains? (:projectors set-up) :projector-10-0-0-9-1)) "no second laser for the same unit")))))
-
-(deftest set-up-converts-old-hardware-first-test
-  (let [old {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :unit-id unit-l
-                                                 :enabled? true :zone-groups [:all :graphics]}
-                          :projector-10-0-0-12-1 {:name "Aud" :host "10.0.0.12" :service-id 1 :enabled? true
-                                                  :zone-groups [:crowd]}}}
-        s (empty-rig)
-        set-up (rig-file/set-up-from-show s old {} (rig-file/pin-map s old))]
-    (is (= {:zone-groups [:graphics] :exclude-from-all? false :stable-id [:unit unit-l 1] :host "10.0.0.57"}
-           (select-keys (get-in set-up [:projectors :projector-10-0-0-57-1]) [:zone-groups :exclude-from-all? :stable-id :host]))
-        "All's tick became All, and the unit is the one found here")
-    (is (= {:zone-groups [:crowd] :exclude-from-all? true :stable-id [:host "10.0.0.12" 1]}
-           (select-keys (get-in set-up [:projectors :projector-10-0-0-12-1]) [:zone-groups :exclude-from-all? :stable-id]))
-        "a laser that didn't tick All is excluded from it, as Z2 converts it")
-    (is (= [:projector-10-0-0-57-1 :projector-10-0-0-12-1] (get-in set-up [:rig :order]))
-        "no order in an old show: by its IPs, then names")))
 
 (deftest show-safety-is-normalized-on-the-way-in-test
   (let [s (empty-rig)

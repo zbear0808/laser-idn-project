@@ -340,20 +340,6 @@
       coll
       out)))
 
-(defn- migrate-track-enabled
-  [tracks]
-  (mapv-identical
-   (fn [t]
-     (let [t' (if (contains? t :enabled?)
-                (cond-> (dissoc t :enabled?)
-                  (false? (:enabled? t)) (assoc :muted? true))
-                t)]
-       (if (and (track-group? t') (seq (:items t')))
-         (let [children (migrate-track-enabled (:items t'))]
-           (if (identical? children (:items t')) t' (assoc t' :items children)))
-         t')))
-   tracks))
-
 (defn- timed-children-span
   [group]
   (let [timed (filter #(and (number? (clip-start %)) (number? (clip-length %))) (:items group []))]
@@ -508,10 +494,9 @@
 
 (defn normalize-timeline-cue
   "Enforce the timeline invariants on a timeline cue chain. Every top-level
-   item gets a finite start >= 0, a finite length >= min-clip-length and a :track-id
-   that is a leaf track; existing valid timing is never changed. Legacy track
-   :enabled? is migrated to :muted?. Takes (C-1 and C-2 of
-   docs/RECORDED_SHOWS.md): only leaf tracks have :takes, each take an :id
+   item gets a finite start >= 0, a finite length >= min-clip-length and a
+   :track-id that is a leaf track; existing valid timing is never changed.
+   Takes (C-1 and C-2 of docs/RECORDED_SHOWS.md): only leaf tracks have :takes, each take an :id
    unique on its track and :spans in normal form, widened last to cover its
    items; an item's :take-id names a take of its own track, :take/source is
    on main-lane items only and names a take of theirs, and
@@ -526,7 +511,7 @@
      cue-chain
      (let [items (:items cue-chain [])
            tracks0 (:tracks cue-chain [])
-           tracks1 (normalize-track-takes (migrate-track-enabled tracks0))
+           tracks1 (normalize-track-takes tracks0)
            tracks2 (if (or (empty? items) (first-leaf-track tracks1))
                      tracks1
                      (conj (vec tracks1)
@@ -1307,8 +1292,8 @@
      the show's end. A drag stops there, its length kept; otherwise its
      start is kept when there is room for the shortest loop, and it slides
      back when there isn't.
-   - A switched-on loop past the end that no edit touched (an old file's)
-     comes inside the same way at the show's next edit.
+   - A switched-on loop past the end that no edit touched (a hand-made or
+     damaged file's) comes inside the same way at the show's next edit.
    - A show shorter than min-clip-length has room for no loop: one
      switched on is switched off.
    A loop that is switched off may wait past the end until it is switched

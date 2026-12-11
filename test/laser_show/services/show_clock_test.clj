@@ -58,12 +58,10 @@
                   effects)})
 
 (defn- cue [preset-id]
-  {:destination-zone {:zone-group-id :all}
-   :items [(preset preset-id [:rotation {:angle (sine 0.0 360.0 1.0)}])]})
+  {:items [(preset preset-id [:rotation {:angle (sine 0.0 360.0 1.0)}])]})
 
 (def ^:private one-clip-timeline
   {:editor-type :timeline
-   :destination-zone {:zone-group-id :all}
    :tracks [{:id :t :type :track}]
    :items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
             :timeline/start 0.0 :timeline/duration 4.0}]})
@@ -268,7 +266,7 @@
                           (for [i (range 1 (inc n))]
                             [(keyword (str "p" i))
                              (merge {:host "127.0.0.1" :port (:port fake) :service-id i
-                                     :zone-groups [:all] :enabled? true}
+                                     :enabled? true}
                                     idn)]))
          _ (state/swap-state! assoc :projectors projectors)
          engines (mapv (fn [[id p]] (me/create-engine-for-projector id p)) projectors)]
@@ -311,7 +309,7 @@
                                (into {} (for [id [:p1 :p2 :p3 :p4]] [id {:items projector-handlers/DEFAULT_PROJECTOR_EFFECTS}])))
         (let [engines (with-engines 3 {:idn {:safety {:limit [-0.8 -0.8 0.8 0.8]}}
                                        :others {:p4 {:driver :test/recording :driver-config {}
-                                                     :zone-groups [:all] :enabled? true
+                                                     :enabled? true
                                                      :safety {:limit [-0.8 -0.8 0.8 0.8]}}}}
                         (fn [_]
                           (with-redefs [state/get-raw-state
@@ -766,8 +764,7 @@
 
 (defn- heavy-cue
   []
-  {:destination-zone {:zone-group-id :all}
-   :items [{:id :big :type :preset :preset-id :circle :enabled? true :effects [] :params {:num-points 1999}}
+  {:items [{:id :big :type :preset :preset-id :circle :enabled? true :effects [] :params {:num-points 1999}}
            {:id :small :type :preset :preset-id :square :enabled? true :effects []}]})
 
 (defn- cue-warnings [] (get-in (state/get-raw-state) [:backend :streaming :cue-warnings]))
@@ -888,8 +885,7 @@
     (- (apply max xs) (apply min xs))))
 
 (deftest render-context-carries-pulses-test
-  (init! {[0 0] {:destination-zone {:zone-group-id :all}
-                 :items [(preset :circle [:scale {:x-scale (punch 1.0 1.5) :y-scale 1.0}])]}})
+  (init! {[0 0] {:items [(preset :circle [:scale {:x-scale (punch 1.0 1.5) :y-scale 1.0}])]}})
   (state/swap-state! assoc-in [:chains :effect-chains [0 0]]
                          {:active? true
                           :items [{:id (random-uuid) :effect-id :scale :enabled? true
@@ -1327,8 +1323,7 @@
 
 (defn- fader-cue
   []
-  {:destination-zone {:zone-group-id :all}
-   :items [(preset :circle [:intensity {:amount {:type :macro :active? true :slot :slider-1
+  {:items [(preset :circle [:intensity {:amount {:type :macro :active? true :slot :slider-1
                                                  :min 0.0 :max 1.0 :default 1.0}}])]})
 
 (defn- still-cycle!
@@ -1492,7 +1487,7 @@
                            (starter/apply-starter-cue-chains)
                            (starter/apply-starter-vibes)
                            (assoc-in [:timing :bpm] 120.0)
-                           (assoc :projectors {:p {:name "P" :host "10.0.0.5" :enabled? true :zone-groups [:all]}})
+                           (assoc :projectors {:p {:name "P" :host "10.0.0.5" :enabled? true}})
                            (assoc-in [:chains :shows show-id]
                                      (model/normalize-timeline-cue
                                       (assoc one-clip-timeline :tracks [{:id :t :type :track} {:id track :type :track :record {:input #{:blackout}}}])))

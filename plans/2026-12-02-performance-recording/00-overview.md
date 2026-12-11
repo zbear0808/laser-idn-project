@@ -197,11 +197,11 @@ PR-T §8.2 has the 20 examples, the edge cases included. The pass's map also car
 ### C-8. The pins (the tier-2 contract's second part)
 
 - **T1 step 1 commits these first, green at `426648c2`:**
-  - The pre-takes golden: `test/laser_show/timeline/pre_takes/show.edn` and its `golden.edn`, `takes-pin-test`. An old show must render exactly as before.
+  - The pre-takes golden: `test/laser_show/timeline/pre_takes/show.edn` and its `golden.edn`, `takes-pin-test`. A show without takes renders exactly as it does today.
   - **One shared round trip:** `test-resources/recorded-shows/recorded-show.edn`, holding every key of C-1 and C-2, with `laser-show.state.persistent-test/recorded-show-round-trips-test`. PR-R and PR-P reuse it.
   - The scorecard's `:tick-show-plain` baseline.
-- **`legacy-shows-test`'s golden** (`test/laser_show/routing/legacy_shows/golden.edn`) stays byte for byte.
-- **Version:** none, if §7's first decision is "No".
+- **`rig-shows-test`'s golden** (`test/laser_show/routing/rig_shows/golden.edn`) stays byte for byte.
+- **Version:** none: nothing saved before has to keep working (AGENTS.md § No Users Yet; §7 #1).
 
 ## 5. Rules every plan keeps (reconciled)
 
@@ -227,7 +227,7 @@ PR-T §8.2 has the 20 examples, the edge cases included. The pass's map also car
   - A take's items leave it only through a delete (clips, a take, takes, the track) or a move off its lane.
   - Main-lane content that a replace or a comp would remove, and that no take holds, goes to a Kept take first.
 - **R-5 What plays is `model/playing-items`** (C-7). A show with no takes plays exactly as today.
-- **R-6 Old shows still work.** Show files saved before this work open and play exactly as before (C-8).
+- **R-6 Today's shows play as they do now.** A show without takes renders exactly as today, pinned by the pre-takes golden and the rig-shows golden (C-8). They pin today's behaviour, not old files: nothing saved before has to keep working.
 - **R-7 The show clock stays cheap.**
   - New scorecard metrics: `:tick-show-plain` and `:tick-show-takes` (T1), `:tick-recording` (R1), `:tick-show` (P1). `:tick` stays inside its band.
   - A render change gets a frame contact sheet before and after.

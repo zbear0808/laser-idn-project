@@ -137,7 +137,7 @@
   (state/init-state! (domains/build-initial-state))
   (state/swap-state! assoc-in [:playback :playing?] false)
   (let [provider (:frame-provider (me/create-engine-for-projector
-                                   :idle {:host "127.0.0.1" :zone-groups [:all]}))
+                                   :idle {:host "127.0.0.1"}))
         engine (start-engine! provider)]
     (is (wait-for-frames! 5))
     (test-engines/stop! engine)

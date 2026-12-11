@@ -24,7 +24,7 @@
   [zone & {:keys [running?]}]
   (events/write-state! #(-> %
                             (assoc :projectors {:a {:name "Fake 1" :host "127.0.0.1" :port 7255 :service-id 1
-                                                    :enabled? true :zone-groups [:all] :safety zone
+                                                    :enabled? true :safety zone
                                                     :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
                             (assoc-in [:projector-ui :active-projector] :a)
                             (assoc-in [:backend :streaming :running?] (boolean running?)))))

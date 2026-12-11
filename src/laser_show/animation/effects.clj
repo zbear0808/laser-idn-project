@@ -95,8 +95,6 @@
    Optional keys, kept and read elsewhere:
    - :transforms-xy? true: the effect supports the instance option :clamp-after?
      (absent or true: bound XY immediately; false: defer until the chain ends)
-   - :hidden? true: registered (an old show's effect still reads) but offered
-     nowhere (zones plan Z4's Zone Selector)
    - :scope: where the effect banks offer it, a set of :item and :global
      (absent means both); a zone-stage effect is :global (vibe Phase 8)
    - :apply-zones (fn [frames params ctx] frames'): a zone-stage effect that

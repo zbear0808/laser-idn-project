@@ -41,8 +41,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.refs :as refs]
-            [laser-show.routing.rig :as rig]
-            [laser-show.state.rig-file :as rig-file]))
+            [laser-show.routing.rig :as rig]))
 
 (def DEFAULT_PROJECTOR_EFFECTS
   "Default effects for all projectors - color calibration and corner pin.
@@ -165,37 +164,25 @@
           (update :projectors #(-> (merge new-projectors %) move upgrade))
           (update-in [:chains :projector-effects] #(merge new-effects %))))))
 
-(defn- follow-renames
-  [state renames]
-  (let [selected (get-in state [:projector-ui :active-projector])]
-    (cond-> state
-      (contains? renames selected) (assoc-in [:projector-ui :active-projector] (get renames selected))
-      (seq renames) (h/prune-projector-ui))))
-
 (defn- handle-projectors-scan-complete
   [{:keys [devices warnings state] :as event}]
   (if-not (current-scan? state event)
     (do (log/info "Ignoring the result of a scan that is over or was replaced")
         {})
-    (let [renames (rig/readable-renames (:projectors state))
-          rename #(rig-file/rename-projectors % renames)
-          {:keys [moves upgrades new notices]} (rig/match-discovered (:projectors (rename state)) devices)
+    (let [{:keys [moves upgrades new notices]} (rig/match-discovered (:projectors state) devices)
           new-projectors (into {} (map (fn [output] [(:id output) (discovered-projector state output)])) new)
           new-effects (into {} (map (fn [id] [id {:items (mapv #(assoc % :id (random-uuid)) DEFAULT_PROJECTOR_EFFECTS)}]))
                             (keys new-projectors))
-          found (comp (found-in-scan new-projectors new-effects moves upgrades) rename)
+          found (found-in-scan new-projectors new-effects moves upgrades)
           new-state (-> (found state)
-                        (follow-renames renames)
                         (scan-over)
                         (assoc-in [:projector-ui :discovered-devices] (vec devices))
                         (assoc-in [:rig-ui :scanned?] true))]
-      (when (seq renames)
-        (log/info "Projector ids that couldn't be saved now read back:" renames))
       (cond-> (cond
                 (seq warnings) (h/show-notice new-state (str/join " " (conj (vec notices) (str/join "; " warnings))) :warning)
                 (seq notices) (h/show-notice new-state (str/join " " notices) :info)
                 :else {:state new-state})
-        (or (seq new-projectors) (seq moves) (seq upgrades) (seq renames))
+        (or (seq new-projectors) (seq moves) (seq upgrades))
         (assoc :history/backfill found)))))
 
 (defn- handle-projectors-scan-failed

@@ -1,5 +1,5 @@
 ;; P1's contact sheets (04-replay-and-automation.md §8 "Frames", P1.6):
-;; legacy_shows/timeline.edn's timeline cue (unchanged by P1) and fixture F
+;; rig_shows/timeline.edn's timeline cue (unchanged by P1) and fixture F
 ;; (test-resources/recorded-shows/replay-show.edn) under a live grid: the
 ;; Master [0 3] on, the vibe's FX set [0 1] (a Spin) and [5 5] (a Zone hop)
 ;; in [:vibe-runtime :fx-on], and a hue Rainbow [6 0] switched on by hand.
@@ -10,7 +10,7 @@
 ;;   clojure -J-Dglass.platform=headless -J-Dprism.order=sw -J-Djava.awt.headless=true \
 ;;     -J-Djavafx.enablePreview=true -M:mac-arm:dev -i plans/2026-12-02-performance-recording/probes/p1_sheets.clj -- before
 (require '[clojure.edn :as edn]
-         '[laser-show.routing.legacy-shows-test :as legacy]
+         '[laser-show.test-support.rig-shows :as legacy]
          '[laser-show.test-support.contact-sheet :as sheet]
          '[laser-show.timeline.model :as model]
          '[laser-show.timeline.shows :as shows]

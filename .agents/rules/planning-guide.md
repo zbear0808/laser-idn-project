@@ -17,7 +17,7 @@ The paths a change touches set the tier, not how small the change feels.
 - **Tier 0, no plan:** CSS, labels, layout, session-only UI state, a one-handler bug with a repro. Write the failing test first, and give the reason in the commit message.
 - **Tier 1, a brief of 40 lines or fewer:** the repro, the files, the rule to keep and the named tests, then "As built".
 - **Tier 2, the full template plus a contract,** when the change touches:
-  1. saved files: `persistent-state-mapping` (`state/persistent.clj`), `state/rig_file.clj`, `state/migration.clj`, `[:config :input :trigger-map]` (its saved actions are `{:type …}` maps, not event keys), and the rekordbox import's keys on a show (`:show/track`, `:show/anchor-ms`; `timeline/model.clj`);
+  1. saved files: `persistent-state-mapping` (`state/persistent.clj`), `state/rig_file.clj`, `[:config :input :trigger-map]` (its saved actions are `{:type …}` maps, not event keys), and the rekordbox import's keys on a show (`:show/track`, `:show/anchor-ms`; `timeline/model.clj`);
   2. wire formats: IDN (`idn/stream.clj`), LSPS v1 (`docs/OUTPUT_DRIVERS.md` §3), and Pro DJ Link, where the app joins the DJ's network as a player (`input/djlink.clj`);
   3. outside APIs and files: `laser-show.output.api`, the driver map, `laser-show-addon.edn`, the plugin API, beat-link, and the rekordbox stick and XML, which `rekordbox/` reads and never writes (pinned by `test-resources/rekordbox/`);
   4. the driver and engine lifecycle: open, send, close, stop, config resend;

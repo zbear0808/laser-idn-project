@@ -9,7 +9,6 @@
    [laser-show.animation.effects.shape]
    [laser-show.events.handlers.effects :as effects-handlers]
    [laser-show.events.handlers.chain.core :as chain]
-   [laser-show.state.clipboard :as clipboard]
    [laser-show.state.domains :refer [build-initial-state]]))
 
 (defn make-effect
@@ -221,18 +220,3 @@
     (is (= {:state base-state} (add {:item-id :no-such-effect})) "an id no effect has: nothing")
     (is (= {:state base-state} (add {:item scale})) "no id: nothing, whatever definition the event carries")))
 
-(deftest an-old-builds-effects-cell-pastes-without-its-zone-selectors-test
-  (let [selector {:id (random-uuid) :effect-id :zone-selector :enabled? true :params {:target-zone :auto/left}}
-        cell {:active? true
-              :items [selector (make-effect "4" :scale)
-                      {:id (random-uuid) :type :group :name "G" :items [selector (make-effect "5" :hue-shift)]}]}
-        paste (fn [col row clip]
-                (effects-handlers/handle {:event/type :effects/paste-cell :col col :row row :state sample-state
-                                          :clipboard/system (clipboard/<-system-text (pr-str clip))}))
-        pasted (get-in (paste 2 3 {:type :effects-cell :data cell :copied-at 1}) [:state :chains :effect-chains [2 3] :items])
-        alone (paste 0 0 {:type :effects-cell :data {:items [selector]} :copied-at 1})]
-    (is (= [:scale nil] (mapv :effect-id pasted)) "a Zone Selector routes nothing since zones Z4, so it goes")
-    (is (= [:hue-shift] (mapv :effect-id (:items (second pasted)))) "inside a group too")
-    (is (= sample-effects (get-in alone [:state :chains :effect-chains [0 0] :items]))
-        "a cell of selectors alone pastes nothing, so the cell under it stays")
-    (is (= "Nothing to paste here" (get-in alone [:state :ui :notice :text])))))

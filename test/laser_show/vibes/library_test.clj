@@ -14,8 +14,7 @@
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]))
 
-(def ^:private shape {:items [{:type :preset :preset-id :circle}]
-                      :destination-zone {:zone-group-id :all}})
+(def ^:private shape {:items [{:type :preset :preset-id :circle}]})
 
 (def ^:private chasing
   {:editor-type :timeline :timeline/chase :mtc
@@ -49,7 +48,7 @@
       (is (= 500 (:lock-hold-ms (library/settings (assoc-in state [:config :vibes :settings] {:lock-hold-ms 500}))))))))
 
 (defn- with-projector [state id projector]
-  (assoc-in state [:projectors id] (merge {:name (name id) :host "10.0.0.3" :zone-groups [:all] :tags #{}}
+  (assoc-in state [:projectors id] (merge {:name (name id) :host "10.0.0.3" :tags #{}}
                                           projector)))
 
 (deftest audience-cell-test
@@ -65,13 +64,13 @@
                                                         :exclude-from-all? true}))))
         (is (false? (cell? (with-projector rerouted :p3 {:zone-groups [:front] :exclude-from-all? true}))) "untagged")))
     (testing "destination :all, and the crowd-scanning projector is in :all: it does reach the crowd"
-      (is (true? (cell? (with-projector state :p3 {:zone-groups [:all] :tags #{:crowd-scanning}})))))
+      (is (true? (cell? (with-projector state :p3 {:tags #{:crowd-scanning}})))))
     (testing "a cue with no target routes to :all, so it reaches it too"
       (let [unset (assoc-in state [:chains :cue-chains [0 1] :target] nil)]
-        (is (true? (cell? (with-projector unset :p3 {:zone-groups [:all] :tags #{:crowd-scanning}}))))
+        (is (true? (cell? (with-projector unset :p3 {:tags #{:crowd-scanning}}))))
         (is (false? (cell? unset)) "no crowd-scanning projector")
         (is (true? (cell? (-> (update-in state [:chains :cue-chains [0 1]] dissoc :target)
-                              (with-projector :p3 {:zone-groups [:all] :tags #{:crowd-scanning}}))))
+                              (with-projector :p3 {:tags #{:crowd-scanning}}))))
             "no target at all")))
     (testing "an item's, a track's or a folder's own target, inside groups and folders: where its content goes (zones plan Z4)"
       (let [on-track (fn [tracks] (-> state
@@ -91,9 +90,9 @@
             "the cue's own target, which every item overrides, sends nothing there")))
     (testing "a virtual projector tagged, or whose projector is"
       (is (true? (cell? (assoc-in state [:virtual-projectors :v1]
-                                  {:parent-projector-id :p9 :zone-groups [:all] :tags #{:crowd-scanning}}))))
+                                  {:parent-projector-id :p9 :tags #{:crowd-scanning}}))))
       (is (true? (cell? (-> (with-projector state :p9 {:zone-groups [:left] :tags #{:crowd-scanning}})
-                            (assoc-in [:virtual-projectors :v1] {:parent-projector-id :p9 :zone-groups [:all]}))))))
+                            (assoc-in [:virtual-projectors :v1] {:parent-projector-id :p9}))))))
     (is (= #{:crowd :front :auto.laser/p3}
            (library/audience-groups (with-projector state :p3 {:zone-groups [:front] :tags [:crowd-scanning]
                                                                :exclude-from-all? true})))
@@ -469,7 +468,7 @@
             text "Shapes: A2 reaches the audience through Crowd Scanning, so this vibe never plays it. Allow audience cells, or take it out"]
         (is (has-row? crowd :warn text))
         (is (not (has-row? (with-vibe crowd :vibe-1 {:allow-audience? true}) :warn text)) "unless it allows them"))
-      (is (has-row? (assoc-in s0 [:projectors :p3] {:name "P3" :zone-groups [:all] :tags #{:crowd-scanning}})
+      (is (has-row? (assoc-in s0 [:projectors :p3] {:name "P3" :tags #{:crowd-scanning}})
                     :warn "Lines: A6 reaches the audience through All (P3), so this vibe never plays it. Allow audience cells, or take it out")))
     (testing "warn: the same cell in HIT and ACCENT"
       (is (has-row? (with-vibe s0 :vibe-1 {:accent {:cells [[1 0]]}}) :warn "Shapes: A2 is in both HIT and ACCENT")))
@@ -709,3 +708,27 @@
           [:hit "Put HIT cues in every vibe"]
           [:controls "Learn the five controls (0 of 5)"]]
          (mapv (juxt :step :text) (library/checklist (vibe-starter/state))))))
+
+(deftest vibe-role-defaults-fill-what-is-missing-test
+  (let [state {:config {:vibes {:library {:v {:id :v :hit {:cells [[0 0]] :mode :sustain}
+                                              :accent {:cells [] :beats 4.0}}
+                                          :w {:id :w :hit {:cells [] :mode :gate :beats 3.0}
+                                              :accent {:cells [] :mode :decay :beats 2.0}}}}}}
+        filled (library/vibe-role-defaults state)]
+    (is (= {:cells [[0 0]] :mode :sustain :beats 1.0} (get-in filled [:config :vibes :library :v :hit])))
+    (is (= {:cells [] :mode :decay :beats 4.0} (get-in filled [:config :vibes :library :v :accent])))
+    (is (identical? (get-in state [:config :vibes :library :w]) (get-in filled [:config :vibes :library :w]))
+        "a vibe that misses nothing is left as it is")
+    (is (identical? filled (library/vibe-role-defaults filled)) "safe to run twice")
+    (testing "a setting saved as a value no edit can make is filled like a missing one"
+      (doseq [[bad want] [[{:cells [] :mode :gate :beats nil} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode :gate :beats ##NaN} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode :gate :beats "2"} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode nil :beats 3.0} {:cells [] :mode :decay :beats 3.0}]
+                          [{:cells [] :mode "gate" :beats 3.0} {:cells [] :mode :decay :beats 3.0}]]]
+        (is (= want (get-in (library/vibe-role-defaults (assoc-in state [:config :vibes :library :v :hit] bad))
+                            [:config :vibes :library :v :hit]))
+            (pr-str bad))))
+    (testing "no vibes, or vibes that aren't a map: left as they are"
+      (doseq [s [{} {:config {}} {:config {:vibes "x"}} {:config {:vibes {:library 5}}} {:config 7}]]
+        (is (= s (library/vibe-role-defaults s)) (pr-str s))))))

@@ -7,7 +7,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 
 ## Start here
 
-**Tier 2 (a saved file's shape: C-2 of `docs/RECORDED_SHOWS.md`). One question first:** *Must files made before this change still work?* This plan assumes **yes**: a show saved before it opens and plays byte for byte as before (§7 R-1), pinned before any code changes (§8 A1.1). A show saved *with* parameter curves needn't play them in an older build. It still opens there and plays without them, because today's index skips an `:automation` item without a fader `:slot` (`timeline/replay.clj:155`). So there is no file version. No add-on, driver or wire change.
+**Tier 2 (a saved file's shape: C-2 of `docs/RECORDED_SHOWS.md`). No file made before it has to keep working (AGENTS.md § No Users Yet), so there is no migration and no file version. What it keeps: a show with no parameter curve renders byte for byte as today (§7 R-1), pinned before any code changes (§8 A1.1). No add-on, driver or wire change.
 
 **What the owner asked for:** Ableton-style automation in timeline shows. You pick an effect's parameter, a curve over the show's beats sets it, and you draw and edit that curve by hand. It's a fixed shape in show time, rather than a modulator such as a sine on a period.
 
@@ -217,8 +217,8 @@ An unselected curve takes a first click as a select, as today, so a stray click 
 ## 8. Tests (named test vars + fixtures)
 
 **A1: engine and shape.**
-1. A1.1, the pin, committed first. `test-resources/recorded-shows/recorded-show.edn` gains §7.1's `a2` and `a3`, with an effect `e1` on a clip, and `laser-show.state.persistent-test/recorded-show-round-trips-test` (`test/laser_show/state/persistent_test.clj:391`) stays green on the old code. `laser-show.timeline.replay-test/replay-golden-test` and the legacy show tests stay green throughout.
-2. `laser-show.timeline.replay-test/param-automation-at-a-beat-test` covers §7.3, its loop row included. `.../index-keeps-fader-and-param-curves-apart-test` covers an item with `:slot` and one with `:param` on one show. `.../old-builds-skip-param-curves-test` checks that `automation-at` ignores a `:param` item.
+1. A1.1, the pin, committed first. `test-resources/recorded-shows/recorded-show.edn` gains §7.1's `a2` and `a3`, with an effect `e1` on a clip, and `laser-show.state.persistent-test/recorded-show-round-trips-test` (`test/laser_show/state/persistent_test.clj:391`) stays green on the old code. `laser-show.timeline.replay-test/replay-golden-test` and the rig-shows golden (`laser-show.routing.rig-shows-test`) stay green throughout.
+2. `laser-show.timeline.replay-test/param-automation-at-a-beat-test` covers §7.3, its loop row included. `.../index-keeps-fader-and-param-curves-apart-test` covers an item with `:slot` and one with `:param` on one show. `.../automation-at-skips-param-curves-test` checks that `automation-at` (the fader curves' reader) ignores a `:param` item.
 3. `laser-show.animation.effects-test/automated-param-table-test` covers §7.2, through both `make-effect-transducer` and `resolve-effect-params`. `.../no-param-automation-is-identical-test` covers R-1's `identical?`.
 4. `laser-show.services.frame-service-test/param-curves-reach-clip-track-and-folder-effects-test` uses one show with an effect on a clip, a track and a folder, each with a curve. `.../param-curves-stay-off-the-grid-test` checks that a grid effect with the same id as a show's effect is not automated. `.../a-blackout-wins-over-param-curves-test`.
 5. Frames: a contact sheet of the §7.1 show at beats 8, 10, 12 and 16, before (static) and after (scaled), as the AGENTS.md frames rule asks. The as-built note names both.

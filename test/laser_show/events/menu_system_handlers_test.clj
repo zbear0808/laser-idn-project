@@ -189,7 +189,7 @@
 (deftest shutdown-lets-go-of-the-rig-lock-after-the-write-test
   (let [dir (test-files/temp-dir! "menu-system-rig")
         path (str (io/file dir "rig.edn"))
-        doc {:rig-file/version 1 :projectors {} :virtual-projectors {} :rig {:order []}
+        doc {:projectors {} :virtual-projectors {} :rig {:order []}
              :chains {:projector-effects {}} :zone-groups {}}
         gated! (fn [entered]
                  (is (true? (rig-store/lock! path)))
@@ -225,7 +225,7 @@
                   rig-store/flush-ms 200]
       (try
         (is (true? (rig-store/lock! path)))
-        (rig-store/submit! path {:rig-file/version 1} (fn [_]) 0)
+        (rig-store/submit! path {} (fn [_]) 0)
         (is (true? (deref entered 2000 false)) "the writer has taken the rig")
         (let [t0 (System/currentTimeMillis)]
           (#'app/stop-rig-file!)

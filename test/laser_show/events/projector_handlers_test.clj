@@ -8,6 +8,7 @@
    - Virtual projector management
    - Path-based selection with Ctrl/Shift modifiers"
   (:require
+   [clojure.edn :as edn]
    [clojure.java.io :as io]
    [clojure.test :refer [deftest is testing]]
    [laser-show.state.history :as history]
@@ -46,7 +47,6 @@
                 {:name "Test Projector"
                  :host "192.168.1.100"
                  :enabled? true
-                 :zone-groups [:all]
                  :tags #{}})
       (assoc-in [:chains :projector-effects test-projector-id :items]
                 [{:id (java.util.UUID/fromString "00000000-0000-0000-0000-000000000001")
@@ -102,10 +102,10 @@
   (let [tag (fn [state t on?] (:state (projector-handlers/handle {:event/type :projectors/set-tag :projector-id test-projector-id
                                                                   :tag t :on? on? :state state})))
         tags #(get-in % [:projectors test-projector-id :tags])
-        old (assoc-in state-with-projector [:projectors test-projector-id :tags] [:graphics])
-        both (tag old :crowd-scanning true)]
+        listed (assoc-in state-with-projector [:projectors test-projector-id :tags] [:graphics])
+        both (tag listed :crowd-scanning true)]
     (is (= #{:graphics :crowd-scanning} (tags both)))
-    (is (set? (tags both)) "an old file's vector is kept as a set")
+    (is (set? (tags both)) "a hand-edited file's vector is kept as a set")
     (is (= #{:crowd-scanning} (tags (tag both :graphics false))))
     (is (identical? both (tag both :graphics true)) "it sets, never toggles")
     (is (identical? both (tag both :graphics "yes")))
@@ -417,13 +417,11 @@
                              (assoc-in [:projectors proj-id-1]
                                        {:name "Output A"
                                         :host host
-                                        :enabled? false
-                                        :zone-groups [:all]})
+                                        :enabled? false})
                              (assoc-in [:projectors proj-id-2]
                                        {:name "Output B"
                                         :host host
-                                        :enabled? false
-                                        :zone-groups [:all]})
+                                        :enabled? false})
                              (assoc-in [:backend :streaming :running?] true))]
     
     (testing "Enable all by IP requests a refresh when streaming is running"
@@ -468,10 +466,10 @@
   (-> base-state
       (assoc-in [:projectors :projector-10-0-0-5-1]
                 {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1 :unit-id unit-l
-                 :stable-id [:unit unit-l 1] :enabled? true :zone-groups [:all :graphics] :tags #{}})
+                 :stable-id [:unit unit-l 1] :enabled? true :zone-groups [:graphics] :tags #{}})
       (assoc-in [:projectors :projector-10-0-0-9-1]
                 {:name "Laser R" :host "10.0.0.9" :port 7255 :service-id 1 :unit-id unit-r
-                 :stable-id [:unit unit-r 1] :enabled? true :zone-groups [:all] :tags #{}})
+                 :stable-id [:unit unit-r 1] :enabled? true :tags #{}})
       (assoc-in [:chains :projector-effects :projector-10-0-0-5-1 :items]
                 [{:id #uuid "00000000-0000-0000-0000-0000000000c1" :effect-id :rgb-curves :enabled? true
                   :params {:r-curve-points [[0.0 0.2] [1.0 1.0]]}}])
@@ -608,15 +606,15 @@
 (def ^:private removable-state
   (-> base-state
       (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1
-                                   :enabled? true :zone-groups [:all]})
+                                   :enabled? true})
       (assoc-in [:projectors :p2] {:name "Laser R" :host "10.0.0.6" :port 7255 :service-id 1
-                                   :enabled? true :zone-groups [:all]})
+                                   :enabled? true})
       (assoc-in [:chains :projector-effects :p1 :items] [{:id (random-uuid) :effect-id :rgb-curves :params {}}])
       (assoc-in [:chains :projector-effects :p2 :items] [])
       (assoc-in [:ui :projector-effect-ui-state :p1] {:active-curve-channel :r})
       (assoc-in [:list-ui [:projector-effects :p1]] {:selected-ids #{}})
-      (assoc-in [:virtual-projectors :vp1] {:name "VP" :parent-projector-id :p1 :zone-groups [:all]})
-      (assoc-in [:virtual-projectors :vp2] {:name "VP2" :parent-projector-id :p2 :zone-groups [:all]})
+      (assoc-in [:virtual-projectors :vp1] {:name "VP" :parent-projector-id :p1})
+      (assoc-in [:virtual-projectors :vp2] {:name "VP2" :parent-projector-id :p2})
       (assoc-in [:projector-ui :active-projector] :p1)
       (assoc-in [:projector-ui :calibrating-projector-id] :p1)
       (assoc-in [:projector-ui :discovered-devices]
@@ -783,10 +781,8 @@
 
 (def ^:private outputting-state
   (-> base-state
-      (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1 :enabled? true
-                                   :zone-groups [:all]})
-      (assoc-in [:projectors :p2] {:name "Laser R" :host "10.0.0.6" :port 7255 :service-id 1 :enabled? false
-                                   :zone-groups [:all]})
+      (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1 :enabled? true})
+      (assoc-in [:projectors :p2] {:name "Laser R" :host "10.0.0.6" :port 7255 :service-id 1 :enabled? false})
       (assoc-in [:backend :streaming :running?] true)))
 
 (deftest outputting-is-streaming-and-wanted-test
@@ -1429,7 +1425,7 @@
           (is (not (contains? (get-in after [:chains :projector-effects]) test-projector-id)) "no orphan chain")
           (is (= [(get-in removed [:project :dirty?]) (:history removed)] [(get-in after [:project :dirty?]) (:history after)])
               "no unsaved change, no undo step"))))
-    (testing "nor into a chain an earlier build left for it"
+    (testing "nor into a chain left for it in the state"
       (let [orphaned (assoc-in removed [:chains :projector-effects test-projector-id]
                                (get-in s0 [:chains :projector-effects test-projector-id]))]
         (doseq [event late]
@@ -1462,7 +1458,7 @@
   (let [state (:state (scan base-state (scanned "fe80::1" unit-l 1) (scanned "2001:db8::5" nil)))
         ids #{:projector-fe80--1-1 :projector-2001-db8--5-0}]
     (is (= ids (set (keys (:projectors state)))))
-    (is (every? rig/readable-id? (keys (:projectors state))))
+    (is (every? #(= % (edn/read-string (pr-str %))) (keys (:projectors state))))
     (is (= {:saved? true :show ids :rig ids} (reopened state))
         "the show is saved and opens again, and the rig file reads back")
     (testing "IPv4 hosts keep the ids they had"
@@ -1472,38 +1468,6 @@
       (let [moved (:state (scan state (scanned "fe80::7" unit-l 1)))]
         (is (= ids (set (keys (:projectors moved)))))
         (is (= "fe80::7" (get-in moved [:projectors :projector-fe80--1-1 :host])))))))
-
-(deftest scan-renames-an-id-that-doesnt-read-back-test
-  (let [old (keyword "projector-fe80::1-1")
-        new :projector-fe80--1-1
-        before (-> base-state
-                   (assoc-in [:projectors old] {:name "Laser L" :host "fe80::1" :port 7255 :service-id 1 :unit-id unit-l
-                                                :stable-id [:unit unit-l 1] :enabled? true :zone-groups [] :tags #{}})
-                   (assoc-in [:chains :projector-effects old :items] [{:id #uuid "00000000-0000-0000-0000-0000000000b2"
-                                                                       :effect-id :rgb-curves :enabled? true :params {}}])
-                   (assoc-in [:rig :order] [old])
-                   (assoc-in [:chains :cue-chains [0 0]] {:items [] :target (keyword "auto.laser" (name old))})
-                   (assoc-in [:projector-ui :active-projector] old)
-                   (history/mark-clean))
-        edited (piped-state before {:event/type :projectors/update-settings :projector-id old :updates {:name "Stage L"}})
-        found (piped-state edited {:event/type :projectors/scan-complete :devices [(scanned "fe80::1" unit-l 1)]})]
-    (is (= {:saved? false :show nil :rig nil} (reopened edited)) "with it, the show can't be saved, nor the rig read back")
-    (is (= #{new} (set (keys (:projectors found)))))
-    (is (= (assoc (get-in edited [:projectors old]) :name "Stage L") (get-in found [:projectors new]))
-        "the same projector, under its new id")
-    (is (= (get-in edited [:chains :projector-effects old]) (get-in found [:chains :projector-effects new])) "its calibration")
-    (is (= [new] (get-in found [:rig :order])) "its place")
-    (is (= :auto.laser/projector-fe80--1-1 (get-in found [:chains :cue-chains [0 0] :target])) "the cue pinned to it")
-    (is (= new (get-in found [:projector-ui :active-projector])) "and it stays selected")
-    (is (= {:saved? true :show #{new} :rig #{new}} (reopened found)) "now the show is saved, and the rig file reads back")
-    (is (= (count (get-in edited [:history :undo-stack])) (count (get-in found [:history :undo-stack])))
-        "the rename is no undo step")
-    (is (false? (get-in found [:project :dirty?])) "nor an unsaved change")
-    (let [undone (piped-state found {:event/type :edit/undo})]
-      (is (= {new "Laser L"} (update-vals (:projectors undone) :name)) "Undo takes back the edit, never the new id")
-      (is (= :auto.laser/projector-fe80--1-1 (get-in undone [:chains :cue-chains [0 0] :target]))))
-    (testing "a scan with nothing to rename changes no id"
-      (is (= #{new} (set (keys (:projectors (piped-state found {:event/type :projectors/scan-complete :devices []})))))))))
 
 (def ^:private fields-descriptor
   {:id :test/fields :name "Test fields" :transport :other

@@ -13,13 +13,7 @@
             [laser-show.animation.safety :as safety]
             [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
-            [laser-show.state.domains :as domains]
-            [laser-show.state.migration :as migration]))
-
-(def version
-  "The rig file's format. A file with a higher :rig-file/version comes from
-   a newer build: it is used, but never written (rig-store/read!)."
-  1)
+            [laser-show.state.domains :as domains]))
 
 (def rig-paths
   "The rig's paths in state, domains/document-paths' :owner :rig: what the
@@ -60,13 +54,11 @@
        (assoc-in state [:rig-file :group-copy] copy)))))
 
 (defn rig-document
-  "The rig file's contents for state (09 §8): {:rig-file/version :projectors
-   :virtual-projectors :rig :chains {:projector-effects} :zone-groups (the
-   group copy)}."
+  "The rig file's contents for state (09 §8): {:projectors :virtual-projectors
+   :rig :chains {:projector-effects} :zone-groups (the group copy)}."
   [state]
   (reduce (fn [doc path] (assoc-in doc path (get-in state path)))
-          {:rig-file/version version
-           :zone-groups (group-copy state)}
+          {:zone-groups (group-copy state)}
           rig-paths))
 
 (defn rig-changed?
@@ -89,9 +81,8 @@
 
 (defn pin-map
   "{show-id rig-id} for each projector in a show's hardware (its
-   hardware.edn): the id of the projector here with the same stable id (a
-   show from before Z2 is known by its :unit-id, as a scan knows it,
-   rig/settled-ids). One whose unit isn't here keeps its id while no
+   hardware.edn): the id of the projector here with the same stable id
+   (rig/settled-ids). One whose unit isn't here keeps its id while no
    projector here has it, else gets a free one (free-id), so its pins reach
    nothing here rather than another laser."
   [state hardware]
@@ -113,51 +104,13 @@
    (routing.refs/replace-refs: the targets of cues, items, tracks and clips,
    the preview's cells, the defaults, the zone maps, and the places,
    sources and steps of the zone patterns in cues and effect cells, their
-   keyframes' too; an old show's Zone Selectors were converted on load), so
-   a show's pins follow the units, not the addresses (S-ZR-5). hardware is
+   keyframes' too), so a show's pins follow the units, not the addresses (S-ZR-5). hardware is
    the show's hardware.edn. state comes back identical? when nothing is
    renamed."
   [state hardware]
   (refs/replace-refs state (into {}
                                  (keep (fn [[s r]] (when (not= s r) [(rig/laser-ref s) (rig/laser-ref r)])))
                                  (pin-map state hardware))))
-
-(defn- rename-keys-in
-  [m renames]
-  (if (map? m)
-    (reduce-kv (fn [m old new] (if (contains? m old) (-> m (dissoc old) (assoc new (get m old))) m)) m renames)
-    m))
-
-(defn- renamed-projector
-  [p renames]
-  (let [[kind driver id :as sid] (:stable-id p)]
-    (if (and (= :manual kind) (contains? renames id))
-      (assoc p :stable-id [kind driver (get renames id)])
-      p)))
-
-(defn rename-projectors
-  "state (the app state, or a document as undo keeps it) with each projector
-   in renames ({old-id new-id}) at its new id: its settings, calibration,
-   place in the order and virtual projectors, and every pin to it
-   (:auto.laser/<id>), wherever routing.refs/replace-refs finds one, as
-   rename-pins re-points a show's. A rename whose old id isn't there, or
-   whose new id is taken, is left out. Nothing else changes: state comes
-   back identical? with nothing to rename."
-  [state renames]
-  (let [projectors (:projectors state)
-        renames (into {} (filter (fn [[old new]] (and (contains? projectors old) (not (contains? projectors new))))) renames)]
-    (if (empty? renames)
-      state
-      (-> state
-          (assoc :projectors (update-vals (rename-keys-in projectors renames) #(renamed-projector % renames)))
-          (cond-> (map? (get-in state [:chains :projector-effects]))
-            (update-in [:chains :projector-effects] rename-keys-in renames))
-          (cond-> (sequential? (get-in state [:rig :order]))
-            (update-in [:rig :order] #(mapv (fn [id] (get renames id id)) %)))
-          (cond-> (map? (:virtual-projectors state))
-            (update :virtual-projectors update-vals
-                    (fn [vp] (cond-> vp (contains? renames (:parent-projector-id vp)) (update :parent-projector-id renames)))))
-          (refs/replace-refs (into {} (map (fn [[old new]] [(rig/laser-ref old) (rig/laser-ref new)])) renames))))))
 
 (defn set-up?
   "Is the rig set up: is some laser turned on (rig/enabled?)?"
@@ -241,14 +194,13 @@
 
 (defn set-up-from-show
   "state with a show's rig as this rig (the set-up question's Set up rig,
-   09 §7): the lasers the show was made with (its hardware converted first
-   when it is from before Z2) brought on (bring-lasers), at the ids pin-map
+   09 §7): the lasers the show was made with brought on (bring-lasers), at
+   the ids pin-map
    gives now, and the show's order, middle laser and split width. A pin
    still naming the id a laser had here when the show was opened (pins-then)
    follows it to its id now. chains is the show's [:chains :projector-effects]."
   [state hardware chains pins-then]
-  (let [hardware (migration/zones-z2-rig hardware)
-        pins (pin-map state hardware)
+  (let [pins (pin-map state hardware)
         ids (show-lasers hardware)
         rig-of-show (:rig hardware)]
     (-> state
@@ -375,8 +327,7 @@
    for the set-up), at the ids their pins have. Never changes a laser
    already here, nor the order: the new ones follow, by IP."
   [state hardware chains pins-then]
-  (let [hardware (migration/zones-z2-rig hardware)
-        pins (pin-map state hardware)
+  (let [pins (pin-map state hardware)
         ids (filterv #(not (contains? (:projectors state) (get pins %))) (show-lasers hardware))]
     (-> state
         (bring-lasers hardware chains ids pins)
@@ -448,26 +399,21 @@
   (or (nil? v) (map? v)))
 
 (defn valid-rig-document?
-  "Is doc shaped like a rig file: a map with a whole :rig-file/version of 1
-   or more, maps (or nothing) at the rig's paths and :zone-groups, and a map
-   for each projector?"
+  "Is doc shaped like a rig file: a map whose :projectors is a map
+   (rig-document always writes it) of a map for each projector, with maps
+   (or nothing) at the rig's other paths and :zone-groups?"
   [doc]
   (and (map? doc)
-       (pos-int? (:rig-file/version doc))
+       (map? (:projectors doc))
        (every? #(map-or-nil? (get-in doc %)) (into [[:chains] [:zone-groups]] rig-paths))
        (every? map? (vals (:projectors doc)))))
-
-(defn newer?
-  "Does doc come from a newer build than this one?"
-  [doc]
-  (and (pos-int? (:rig-file/version doc)) (> (:rig-file/version doc) version)))
 
 (defn apply-rig-document
   "state with its rig paths replaced by doc's (a rig file): a path the file
    doesn't have gets its initial value, and [:rig]'s keys the file doesn't
    have get their defaults. The file's group copy goes to
    [:rig-file :group-copy]. Its projector effects' keyframe animations get
-   the settings an older build didn't save (keyframes/filled). The
+   each setting they miss or hold as a value no edit makes (keyframes/filled). The
    show's paths are left as they are."
   [state doc]
   (let [initial (domains/build-initial-state)]
