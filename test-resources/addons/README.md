@@ -14,16 +14,15 @@ They are test fixtures only: never built or shipped as add-ons (OD-8).
 |---|---|
 | `sample/` | A good add-on, `:test/sample`, with one driver, `:test/sample-stream`, that keeps the frames it is sent in an atom in its own namespace |
 | `broken/` | The driver namespace throws while it loads |
-| `api2/` | Built for output API 2 |
 | `taken-id/` | Two drivers, one of them with the sample's driver id. Its namespace also has drivers with the id `:idn`, without `:send-frame!`, and one that isn't a map, for descriptors the tests write |
 | `bundles-clojure/` | Has a `clojure/core__init.class` entry (a fake one) |
 | `read-eval/` | A descriptor with `#=(…)`, which must never be evaluated |
 | `windows-only/` | `:platforms [:windows]` |
 | `udp/` | A second good add-on, `:test/udp`, whose driver `:test/udp-stream` sends one datagram per frame to its `:host` and `:port`: the sending thread's name, the point count and the lit point count, as text. It needs `laser-show.output.api`, as a real add-on does. The UI test `addon-driver-appears-and-streams-from-the-ui-test` streams to it |
 
-**Every variant is the sample with its own files on top**: a jar from `api2/`
-has the sample's files, with `api2/laser-show-addon.edn` in place of the
-sample's descriptor.
+**Every variant is the sample with its own files on top**: a jar from
+`windows-only/` has the sample's files, with `windows-only/laser-show-addon.edn`
+in place of the sample's descriptor.
 
 **Namespace names are unique per jar.** Clojure's namespaces are global to the
 JVM, and `require` doesn't load a namespace that is already loaded. So the
