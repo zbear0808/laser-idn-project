@@ -349,8 +349,7 @@
       [(+ x 1.0) (+ top (/ (- (:h row) summary-h) 2.0)) w summary-h]
       [(+ x 1.0) (+ top clip-inset-y) w (- (:h row) (* 2 clip-inset-y))])))
 
-(defn mark?
-  "Is item a mark (an instant, drawn as a tick: takes/mark-types)?"
+(defn- mark?
   [item]
   (contains? takes/mark-types (:type item)))
 

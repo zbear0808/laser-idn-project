@@ -107,8 +107,7 @@
   (filterv model/leaf-track?
            (rest (tree-seq #(model/track-group? %) #(:items % []) {:type :group :items tracks}))))
 
-(defn armed
-  "The armed track ids of show-id in state ([:recording :armed])."
+(defn- armed
   [state show-id]
   (get-in state [:recording :armed show-id] #{}))
 
@@ -125,12 +124,7 @@
 (defn- routed-tracks [routes]
   (into #{} cat (vals routes)))
 
-(defn pass-quiet
-  "What a session's pass quiets in its show while it is open (02 §11): in
-   replace mode the main lanes of the tracks it records; in either mode the
-   show's own layers of what it records: bed clips (a route takes :vibe),
-   :blackout items (:blackout), FX items (:fx) and a slot's curve (a
-   fader). nil when it quiets nothing."
+(defn- pass-quiet
   [{:keys [routes mode]}]
   (let [q {:tracks (if (= :overdub mode) #{} (routed-tracks routes))
            :fx? (contains? routes :fx)
@@ -166,9 +160,7 @@
                                                     (get-in state [:config :default-target])))}
       mode (assoc :mode mode))))
 
-(defn live-voices
-  "{run entry} of the voices playing in state (their cue still plays their
-   run), as voice-start entries without a seq."
+(defn- live-voices
   [state]
   (into {}
         (keep (fn [[v {:keys [cell run] :as voice}]]
@@ -176,18 +168,14 @@
                   [run (voice-entry state v voice)])))
         (get-in state [:vibe-runtime :voices])))
 
-(defn look-set
-  "{cell :set|:flash}: the effect cells the vibe engine switched on that
-   are on (P1's look)."
+(defn- look-set
   [state]
   (let [vr (:vibe-runtime state)
         on? #(true? (get-in state [:chains :effect-chains % :active?]))]
     (merge (into {} (comp (filter on?) (map #(vector % :flash))) (get-in vr [:voices :flash :fx-on]))
            (into {} (comp (filter on?) (map #(vector % :set))) (:fx-on vr)))))
 
-(defn look-entries
-  "{cell {:by :chain :vibe :vibe-name}}: the look in state as a pass
-   carries it open (look-set, each cell's chain as it is now)."
+(defn- look-entries
   [state]
   (let [current (get-in state [:vibe-runtime :current])]
     (into {}
@@ -207,11 +195,7 @@
   (let [a (get-in before path) b (get-in after path)]
     (and (some? b) (not= a b))))
 
-(defn capture-entries
-  "The log entries of one event, without :seq and :t, in the order they
-   are numbered: presses, the vibe change, releases, BLACKOUT, voice ends,
-   voice starts, look cells off and on (02a §2). live is the session's
-   {run cell}; look? whether a route takes :fx."
+(defn- capture-entries
   [before after event live look?]
   (let [pb (:playback before) pa (:playback after)
         vb (:vibe-runtime before) va (:vibe-runtime after)
@@ -385,11 +369,7 @@
       (zone-pattern-on? show) "This show moves its pictures with a zone pattern, so it can't be recorded into."
       :else (when-not show-id "Open a show in the timeline editor to record."))))
 
-(defn count-in-beat
-  "G, the global beat a stopped show starts on (02 §7.1): the next bar
-   line of the beat squares after g (the press's beats, backed off to its
-   input's time), or that bar line itself when the press came just after
-   it, then 4 × n bars; nil without a running clock (at once)."
+(defn- count-in-beat
   [g bpm running? n]
   (when (and running? (number? g))
     (let [line (or (when-let [bpm (cue-timing/tempo bpm)]
