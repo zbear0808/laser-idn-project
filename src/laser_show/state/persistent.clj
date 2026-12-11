@@ -149,8 +149,7 @@
      :zone-maps, :zones) may be missing. Shows, when there are any, are
      {uuid show} (check-shows!).
    - project-metadata.edn and hardware.edn may be missing (their paths then
-     take their defaults, as a missing path does), but one that is there is a
-     map. A damaged one isn't a missing one: it fails.
+     take their defaults), but one that is there is a map. A damaged one isn't a missing one: it fails.
    - Every path persistent-state-mapping reads from a member is a map, or
      isn't there.
    Other members are not looked at. Nothing about the content beyond that

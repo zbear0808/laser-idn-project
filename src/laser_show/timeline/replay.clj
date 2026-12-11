@@ -148,7 +148,7 @@
 
 (defn index
   "The replay index of cue (04 §7.2) from playing, the items of it that play
-   (model/playing-items), or nil when it replays nothing (an old show: R-6).
+   (model/playing-items), or nil when it replays nothing (nothing recorded: R-6).
    {:presses {source {:starts :ends :wrap-ends :holds}} :looks [{:start :end
    :cell :offset :effects :order}] :blackouts [[s e] …] :automation {slot
    [{:start :end :offset :xs :vs}]} :slots #{slot} :look? :bed?}: no
