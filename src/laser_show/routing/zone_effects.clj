@@ -1,8 +1,6 @@
 (ns laser-show.routing.zone-effects
   "The zone routing debug logging (Help's toggle): each log point logs once
-   per playback session (frame-service's). Where each item goes is
-   routing.targets' since zones plan Z4: the Zone Selector and
-   :zone-group-id readers that were here went with it."
+   per playback session (frame-service's)."
   (:require [clojure.tools.logging :as log]))
 
 (def ^:private debug-enabled? (atom false))

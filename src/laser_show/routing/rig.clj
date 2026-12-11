@@ -69,8 +69,8 @@
 
 (defn custom-refs
   "The custom groups an output (projector or virtual projector) lists, in its
-   order, each once: never All or an automatic group, which old or
-   hand-edited data may still list."
+   order, each once: never All or an automatic group, which hand-edited
+   data may still list."
   [output]
   (into [] (comp (filter keyword?) (remove derived-ref?) (distinct)) (:zone-groups output)))
 
@@ -223,9 +223,8 @@
 
 (defn effective-order
   "The projectors from left to right: the stored order (ids that still
-   exist, each once), then every other projector by placement-key. So an old
-   show is ordered by IP, then name, and a newly found laser lands after the
-   placed ones."
+   exist, each once), then every other projector by placement-key: by IP,
+   then name. So a newly found laser lands after the placed ones."
   [stored projectors]
   (let [placed (into [] (comp (filter #(contains? projectors %)) (distinct)) stored)
         placed? (set placed)]
@@ -670,10 +669,10 @@
 
 (defn settled-ids
   "{id stable-id} of the saved projectors: each its :stable-id, or own-id.
-   When two share one (an old show made one per IP), the enabled one keeps
-   it (otherwise the smaller id; a [:manual …] one, the projector it names)
-   and the others fall back to [:host address s], or for another driver than
-   IDN to their own manual-stable-id."
+   When two share one (two lasers added by hand at one address), the
+   enabled one keeps it (otherwise the smaller id; a [:manual …] one, the
+   projector it names) and the others fall back to [:host address s], or
+   for another driver than IDN to their own manual-stable-id."
   [projectors]
   (let [own (into {} (map (fn [[id p]] [id (or (:stable-id p) (own-id id p))])) projectors)
         fallback (fn [id p] (if (idn? p) (host-id p) (manual-stable-id (:driver p) id)))]
