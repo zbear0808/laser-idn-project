@@ -612,6 +612,47 @@
    :shows {:default []
            :doc "recent.edn's shows as the File menu last read them (recent-file/shows): [{:file-path :there?} …], newest first"}})
 
+(def document-paths
+  "The show's and the rig's saved paths, in the order they are written: the
+   one place a saved path is named. state.persistent's mapping, state.rig-file's
+   rig-paths and state.history's undo document are read from it.
+   - :path, in state; :file, the project zip member that holds it
+     (persistent/zip-filenames)
+   - :owner, :show or :rig (the machine's rig: the projectors, their order
+     and calibration, D-30, which the rig file also holds)
+   - :keys, only these of it are saved (absent: all of it)
+   - :merge-defaults?, a load merges the file over the domain's defaults, so
+     a key added after the file was saved gets its default
+   - :document, what of its root the undo document holds
+     (history/extract-document-state): :whole or the keys listed; absent, it
+     is live (saved, never an undo step, never unsaved: zones plan Z4)
+   - :undo?, an edit to it is an undo step; it is unsaved too when :owner is
+     :show (the rig file saves the rig itself, zones plan ZR). Within these,
+     history keeps as code what is live or prefs: config's
+     prefs-config-keys (unsaved, not undoable), an effect cell's :active?
+     and the live-item-paths (neither)."
+  [{:path [:config] :file :project-metadata :owner :show :merge-defaults? true :document :whole :undo? true}
+   {:path [:timing] :file :project-metadata :owner :show :keys [:bpm] :document [:bpm] :undo? false}
+   {:path [:grid] :file :project-metadata :owner :show :keys [:size :column-targets]
+    :document [:size :column-targets] :undo? true}
+   {:path [:zone-map] :file :project-metadata :owner :show :keys [:active] :undo? false}
+   {:path [:projectors] :file :hardware :owner :rig :document :whole :undo? true}
+   {:path [:virtual-projectors] :file :hardware :owner :rig :document :whole :undo? true}
+   {:path [:zone-groups] :file :hardware :owner :show :document :whole :undo? true}
+   {:path [:rig] :file :hardware :owner :rig :merge-defaults? true :document :whole :undo? true}
+   {:path [:chains :cue-chains] :file :content :owner :show :document :whole :undo? true}
+   {:path [:chains :shows] :file :content :owner :show :document :whole :undo? true}
+   {:path [:chains :effect-chains] :file :content :owner :show :document :whole :undo? true}
+   {:path [:chains :projector-effects] :file :content :owner :rig :document :whole :undo? true}
+   {:path [:zone-maps] :file :content :owner :show :document :whole :undo? true}
+   {:path [:zones] :file :content :owner :show :merge-defaults? true :document [:labels] :undo? true}])
+
+(defn differs?
+  "Did a document value change from a to b: not identical, and not equal
+   (an equal value rebuilt doesn't count)."
+  [a b]
+  (and (not (identical? a b)) (not= a b)))
+
 (defn build-initial-state
   "Build the complete initial state map from all registered domains.
    Call this after all defstate forms have been evaluated.

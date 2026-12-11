@@ -52,44 +52,17 @@
    :content         "content.edn"})
 
 (def persistent-state-mapping
-  "Defines the mapping between file keys and state paths.
-   
-   Format: {:file-key {:paths [{:path [:domain :field]-or-vector}]}}
-   
-   - :paths - Vector of path specs to save/load for this file
-   - :path - Path into the unified state map
-   - :owner - :show (the show: its cues, effects, groups and settings) or
-              :rig (the machine's rig: the projectors, their order and
-              calibration, D-30; the same paths state.rig-file/rig-paths
-              names)
-   - :keys - nil means save whole domain, vector means select-keys for partial save
-   - :merge-defaults? - when loading, merge the file data over the domain defaults
-                        (for settings maps, so keys added after the file was saved
-                        get their default value), a map in it over its default
-                        map too ([:config :preview] without :grid-layout gets it)
+  "{file-key {:paths [{:path :owner :keys :merge-defaults?}]}}: each
+   project zip member's paths, read from domains/document-paths.
    
    When loading: the value at each :path is REPLACED by the file data. Paths
                  missing from the file are reset to their initial value.
-   When saving: if :keys is nil, save full domain; if :keys is a vector, save (select-keys)"
-  {:project-metadata
-   {:paths [{:path [:config] :owner :show :merge-defaults? true}
-            {:path [:timing] :owner :show :keys [:bpm]}
-            {:path [:grid] :owner :show :keys [:size :column-targets]}
-            {:path [:zone-map] :owner :show :keys [:active]}]}
-   
-   :hardware
-   {:paths [{:path [:projectors] :owner :rig}
-            {:path [:virtual-projectors] :owner :rig}
-            {:path [:zone-groups] :owner :show}
-            {:path [:rig] :owner :rig :merge-defaults? true}]}
-   
-   :content
-   {:paths [{:path [:chains :cue-chains] :owner :show}
-            {:path [:chains :shows] :owner :show}
-            {:path [:chains :effect-chains] :owner :show}
-            {:path [:chains :projector-effects] :owner :rig}
-            {:path [:zone-maps] :owner :show}
-            {:path [:zones] :owner :show :merge-defaults? true}]}})
+   When saving: without :keys the whole value, with :keys (select-keys)."
+  (reduce (fn [mapping {:keys [file] :as row}]
+            (update-in mapping [file :paths] (fnil conj [])
+                       (select-keys row [:path :owner :keys :merge-defaults?])))
+          {}
+          domains/document-paths))
 
 (def ^:private member-names
   (set (vals zip-filenames)))
