@@ -31,8 +31,10 @@
       and safety zone, the test pattern, Identify, BLACKOUT, the tick's wall
       clock), where each cue is,
       the presses (the Perform pads' pulse bars), where the faders are (the
-      Perform tab's meters), and the preview as a delay
-      that the screen forces (views/components/clock_view.clj draws it on
+      Perform tab's meters), the beat in the bar (:beat-index, the beat
+      squares), the frame stats (:frame-stats, computed at most every
+      show-time/frame-stats-interval-ms: the dev-mode frame times), and the preview as a delay
+      that the screen forces (views/components/clock_view.clj draws them on
       each screen refresh);
    5. sends what it learned back as events: a timeline's end and a timecode
       chase (:show-clock/cue-ended, :show-clock/chase), a run it couldn't
@@ -41,8 +43,8 @@
       advance (:vibe/arm, :vibe/advance: laser-show.vibes.rotation/due, on
       the tick's read of app state), a key held too long (:vibe/release
       :reason :watchdog: laser-show.vibes.watchdog/due), and the status views
-      show a few times a second, the beat square, the frame stats, the MTC
-      text and the cues too heavy for a laser (:show-clock/status), when app
+      show a few times a second, the MTC text, the cues too heavy for a
+      laser and the overridden automation (:show-clock/status), when app
       state doesn't have it yet. It writes app state no other way.
 
    Only app requires this namespace; tests call tick! by hand."
@@ -75,9 +77,6 @@
             [laser-show.vibes.watchdog :as watchdog]))
 
 (def ^:const TICK_HZ 60)
-
-(def ^:private stats-interval-ms
-  250.0)
 
 (defn- render-cue
   [{:keys [cell run cue-chain] :as entry} bpm render-ctx]
@@ -159,26 +158,36 @@
                                     (update :min-fps fit-guard/whole))
                           (:item w) (update-in [:item :points] fit-guard/tens))))))
 
+(defn- stats-step
+  [runtime now-ms]
+  (try
+    (let [stats-at-ms (get-in runtime [:status :stats-at-ms])
+          due? (or (nil? stats-at-ms) (>= (- (double now-ms) (double stats-at-ms)) (double show-time/frame-stats-interval-ms)))]
+      [(cond-> runtime
+         due? (update :status assoc :stats-at-ms now-ms :frame-stats (frame-stats)))
+       due?])
+    (catch Throwable e
+      (output-errors/report! [:show-clock-status] e)
+      [runtime false])))
+
 (defn- status-step
-  [runtime state snapshot mtc-pos now-ms]
+  [runtime state snapshot mtc-pos now-ms stats-due?]
   (try
     (let [now-ms (double now-ms)
           held (show-time/app-status state)
-          {:keys [value stats-at-ms sent sent-at-ms]} (or (:status runtime) {:value held})
-          stats-due? (or (nil? stats-at-ms) (>= (- now-ms (double stats-at-ms)) stats-interval-ms))
-          value' {:beat-index (int (mod (show-time/global-beats runtime) 4.0))
-                  :frame-stats (or (when stats-due? (frame-stats)) (:frame-stats value))
-                  :mtc (mtc/mirror-status (:mtc value) mtc-pos now-ms)
+          {:keys [value sent sent-at-ms]} (:status runtime)
+          value (or value held)
+          value' {:mtc (mtc/mirror-status (:mtc value) mtc-pos now-ms)
                   :cue-warnings (if stats-due? (cue-warnings snapshot) (:cue-warnings value))
                   :automation (into {} (filter (comp seq val)) (get-in runtime [:automation :overridden]))}
           send? (and (not= value' held)
                      (or (not= value' sent)
                          (>= (- now-ms (double sent-at-ms)) show-time/report-interval-ms)))]
       (output-errors/ok! [:show-clock-status])
-      [(assoc runtime :status {:value value'
-                               :stats-at-ms (if stats-due? now-ms stats-at-ms)
-                               :sent (if send? value' sent)
-                               :sent-at-ms (if send? now-ms sent-at-ms)})
+      [(update runtime :status assoc
+               :value value'
+               :sent (if send? value' sent)
+               :sent-at-ms (if send? now-ms sent-at-ms))
        (when send?
          {:event/type :show-clock/status :status value'})])
     (catch Throwable e
@@ -263,8 +272,11 @@
                                              (when playing? (show-time/active-runs state runtime)) pulses zone-ctx
                                              (:recording runtime))
          composed (frame-service/laser-frames cues routing)
+         [runtime stats-due?] (stats-step runtime now-ms)
          snapshot (show-time/publish! (assoc rendered
                                              :at-ns (System/nanoTime)
+                                             :beat-index (int (mod beats 4.0))
+                                             :frame-stats (get-in runtime [:status :frame-stats])
                                              :playing? playing?
                                              :positions (show-time/positions runtime)
                                              :chase-sources (show-time/chase-sources runtime)
@@ -277,7 +289,7 @@
                                              :engine-inputs (me/engine-inputs state wall-ms)
                                              :composed composed
                                              :preview (delay (frame-service/preview-data cues routing composed))))
-         [runtime status] (status-step runtime state snapshot mtc-pos now-ms)
+         [runtime status] (status-step runtime state snapshot mtc-pos now-ms stats-due?)
          [runtime vibe-reports] (vibe-step runtime state pulses now-ms wall-ms)]
      (reset! show-time/!runtime runtime)
      (run! events/dispatch! (cond-> (into reports vibe-reports) status (conj status)))

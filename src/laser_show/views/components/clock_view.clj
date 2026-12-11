@@ -16,14 +16,17 @@
 
    A widget that blinks from the tick (a zone map pad waiting for its beat,
    Record counting in) sets the :blink pseudo-class, its blink's dark half,
-   with blink!, and shows steady while fresh-tick gives no tick."
+   with blink!, and shows steady while fresh-tick gives no tick. The beat
+   squares (the toolbar's, the Perform tab's) light the tick's beat in the
+   bar with redraw-beat-squares!."
   (:require [cljfx.api :as fx]
             [clojure.tools.logging :as log]
             [laser-show.animation.show-time :as show-time])
   (:import [javafx.animation AnimationTimer]
            [javafx.css PseudoClass]
            [javafx.scene Node]
-           [javafx.scene.control Labeled]))
+           [javafx.scene.control Labeled]
+           [javafx.scene.layout Pane]))
 
 (def ^:private blink-class (PseudoClass/getPseudoClass "blink"))
 
@@ -49,6 +52,31 @@
   "node's :blink pseudo-class, a blink's dark half: on while dark?."
   [^Node node dark?]
   (.pseudoClassStateChanged node blink-class (boolean dark?)))
+
+(defn beat-in-bar
+  "The beat in the bar, 0-3 (0 is the downbeat), of snapshot: the show
+   clock's :beat-index, from its tick's global beats, which run whether or
+   not cues play. A stale snapshot keeps the beat the clock stopped on; no
+   snapshot yet gives 0."
+  [snapshot]
+  (if snapshot (:beat-index snapshot) 0))
+
+(def ^:private beat-active-class
+  "beat-active")
+
+(defn redraw-beat-squares!
+  "The beat squares' painter (ext-clock-redraw): box's child at the
+   snapshot's beat-in-bar gets the beat-active style class, and the others
+   lose it."
+  [^Pane box snapshot _]
+  (let [beat (beat-in-bar snapshot)]
+    (doseq [[i ^Node square] (map-indexed vector (.getChildren box))]
+      (let [classes (.getStyleClass square)
+            on? (= i beat)]
+        (when (not= on? (.contains classes beat-active-class))
+          (if on?
+            (.add classes beat-active-class)
+            (.remove classes beat-active-class)))))))
 
 (defonce ^:private !running
   (atom 0))

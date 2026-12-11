@@ -4,6 +4,7 @@
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.subs :as subs]
+            [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.trigger-bank :as trigger-bank]
@@ -164,31 +165,31 @@
    :on-action {:event/type :timing/tap-tempo}})
 
 (defn beat-square
-  [{:keys [index current-beat? downbeat?]}]
+  [{:keys [index downbeat?]}]
   {:fx/type :region
    :id (str "beat-square-" index)
    :pref-width 12
    :pref-height 12
    :style-class (cond-> ["beat-square"]
-                  current-beat? (conj "beat-active")
                   downbeat? (conj "beat-downbeat"))})
 
 (defn beat-indicator
-  "4-square beat indicator showing the beat in the bar. It re-renders on each
-   beat only: the show clock reports the beat (:show-clock/status), from
-   effective beats, which glide smoothly during a tap tempo resync."
-  [{:keys [fx/context]}]
-  (let [beat-index (fx/sub-ctx context subs/beat-index)]
-    {:fx/type :h-box
-     :spacing 3
-     :alignment :center
-     :style-class "beat-indicator"
-     :children (mapv (fn [i]
-                       {:fx/type beat-square
-                        :index i
-                        :current-beat? (= i beat-index)
-                        :downbeat? (= i 0)})
-                     (range 4))}))
+  "4-square beat indicator showing the beat in the bar, drawn from the show
+   clock's newest tick (clock-view/redraw-beat-squares!), so the beat never
+   goes through app state. The tick's beat comes from effective beats,
+   which glide smoothly during a tap tempo resync."
+  [_]
+  {:fx/type clock-view/ext-clock-redraw
+   :redraw! #'clock-view/redraw-beat-squares!
+   :desc {:fx/type :h-box
+          :spacing 3
+          :alignment :center
+          :style-class "beat-indicator"
+          :children (mapv (fn [i]
+                            {:fx/type beat-square
+                             :index i
+                             :downbeat? (= i 0)})
+                          (range 4))}})
 
 (defn bpm-controls
   "BPM display, beat indicator, and tap tempo."

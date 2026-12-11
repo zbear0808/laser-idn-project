@@ -748,8 +748,8 @@
         stroke! #(-> % (press a g1 [0 0]) (drag-to a g1 [0 2]))
         beats (fn [s from to]
                 (reduce (fn [s t] (run s {:event/type :show-clock/status :time t
-                                          :status {:beat-index (mod (quot t 500) 4) :frame-stats {}
-                                                   :mtc {:state :stopped :fps nil :text nil} :cue-warnings nil}}))
+                                          :status {:mtc {:state :running :fps 25 :text (str "00:00:0" (mod (quot t 500) 4) ":00")}
+                                                   :cue-warnings nil}}))
                         s (range from to 500)))
         edit-b #(-> % (open b #uuid "00000000-0000-0000-0000-0000000016fb")
                     (run {:event/type :step-grid/toggle :target b :row A :step 1 :time 126000}))]

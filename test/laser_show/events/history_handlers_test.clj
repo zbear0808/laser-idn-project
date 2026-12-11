@@ -380,21 +380,21 @@
 (defn- beat-report
   [beat t]
   {:event/type :show-clock/status :time t
-   :status {:beat-index beat :frame-stats {} :mtc {:state :stopped :fps nil :text nil} :cue-warnings nil}})
+   :status {:mtc {:state :running :fps 25 :text (str "00:00:0" beat ":00")} :cue-warnings nil}})
 
 (deftest only-owned-undoable-changes-renew-the-deadline-test
   (let [begun (-> (clean-state) (run (begin press-g 0)) (run (member press-g 2.0 0)))
         beats (fn [s from to] (reduce (fn [s t] (run s (beat-report (mod (quot t 500) 4) t))) s (range from to 500)))]
     (testing "beats until 59,999 ms: status updates, the press's activity doesn't"
       (let [s (-> begun (beats 500 60000) (run (beat-report 3 59999)))]
-        (is (= 3 (get-in s [:timing :beat-index])) "the beat still shows")
+        (is (= "00:00:03:00" (get-in s [:backend :input :mtc :text])) "the status still shows")
         (is (= 0 (get-in s [:history :transaction :last-activity])) "the last activity is the press's own")
         (is (= press-g (history/gesture-id (:history s))) "still open")
         (is (= 0 (undo-count s)))
         (let [due (run s (beat-report 0 60000))]
           (is (nil? (get-in due [:history :transaction])) "at 60,000 ms the press's step is sealed")
           (is (= 1 (undo-count due)))
-          (is (= 0 (get-in due [:timing :beat-index])) "and the report applied"))))
+          (is (= "00:00:00:00" (get-in due [:backend :input :mtc :text])) "and the report applied"))))
     (testing "an event that returns no state at the deadline still publishes the seal"
       (let [effects (pipeline {:event/type :ui/clear-notice :id (random-uuid) :state begun :time 60000})]
         (is (nil? (get-in effects [:state :history :transaction])))
