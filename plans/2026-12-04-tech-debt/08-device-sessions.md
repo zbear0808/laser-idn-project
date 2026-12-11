@@ -82,9 +82,8 @@ The lead's counts are every `catch` (link 9, djlink 6, midi 6, gamepad 5, osc 3 
 
 ### 1.5 Link's leftovers (05 QW6 steps 3–5: confirmed, Read), and unused fns
 
-**Done:** the deletions below (decision 4), in consolidation wave 3; `link/connected?` and the deslop pass's names went earlier. `enable-link!`/`disable-link!` and `stop-checks!`'s hint are still phase B's.
+**Done:** the deletions below (decision 4), in consolidation wave 3; `link/connected?`, its twins `subs/link-connected?` and `ex/link-connected?` (`3c52f52c`), and the deslop pass's names went earlier. `enable-link!`/`disable-link!` and `stop-checks!`'s hint are still phase B's.
 
-- `link/connected?` (`link.clj:621-627`) is deprecated, with no caller outside `link_test.clj:48-56`.
 - `enable-link!` and `disable-link!` (`:556-581`) take and return the link map, and log (`:568`, `:571`, `:579`). Their one caller is `handle-timing-link-toggle` (`events/handlers/timing.clj:340-342`), named again in a docstring (`:399`).
 - `stop-checks!` hints a `some->` form (`:372`), whose expansion drops the hint, so `.cancel` reflects: `link.clj`'s 1 in `test-resources/reflection-baseline.edn:14`.
 - No caller in `src/`, `dev/` or `test/` (grep): midi's `connected-devices` (`:185-188`), `clear-channel-filter` (`:202-206`), `initial-state` (`:233-243`), `midi-note-name` (`:249-255`) and `midi-cc-name` (`:257-282`); osc's `server-running?` (`:201-204`), `get-port` (`:206-209`), `set-address-mapping` (`:215-221`), `get-mappings` (`:241-244`, used only by `mapping-summary`), `initial-state` (`:271-279`), `format-address-mapping` (`:285-295`) and `mapping-summary` (`:297-304`). Link's `carabiner-connected?`, `link-enabled?` and `sync-enabled?` (`:587-595`, `:615-618`) have tests and no caller.
@@ -284,7 +283,6 @@ They all keep devices off: fake MIDI sources, a stubbed OSC server, Carabiner st
 **Found on the way, not here (Read):**
 - `app.clj`'s message-only logs (`:305`, `:317`, `:321`, `:325`, `:337`): `app.clj` is shared by tech-debt/03 and 04, so they're for tech-debt/13's tier-0 pass after those.
 - 05 QW6 step 3's dead keys (`state/domains.clj:568-569`, `:579-582`): performance-recording is editing that file now; for whoever takes the rest of QW6 once it merges.
-- `subs/link-connected?` (`subs.clj:2173-2177`), which no view reads, over the deprecated `ex/link-connected?` (`state/extractors.clj:170-176`): `link/connected?`'s twins, for tech-debt/11 and 13.
 - A failed beat query stays at DEBUG (`link.clj:307-314`), so a Carabiner that refuses `phase-at-time` aligns nothing and says so only at DEBUG. honest-status's Carabiner row could show it.
 - A lint gate for a log that drops its throwable: tech-debt/13's, once A–D have cleared `input/`.
 - 05 L3, gamepads by controller (tier 2, the trigger map's keys, and it needs real pads): `poll-step` keeps the `[slot button]` ids.
