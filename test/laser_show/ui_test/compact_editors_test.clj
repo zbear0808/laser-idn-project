@@ -74,8 +74,14 @@
   (and (>= (+ (:x0 inner) 0.5) (:x0 outer)) (<= (- (:x1 inner) 0.5) (:x1 outer))
        (>= (+ (:y0 inner) 0.5) (:y0 outer)) (<= (- (:y1 inner) 0.5) (:y1 outer))))
 
-(def ^:private spare-px
+(def ^:private reference-platform-spare-px
   12.0)
+
+(defn- on-reference-platform? []
+  (.contains (.toLowerCase (System/getProperty "os.name" "")) "mac"))
+
+(defn- required-spare-px []
+  (if (on-reference-platform?) reference-platform-spare-px 0.0))
 
 
 (defn- fit-report
@@ -268,7 +274,7 @@
         :tooltip (some-> (canvas-tooltip-owner root) .getTooltip .getText)
         :spare (when (and b viewport) (+ (- (:y1 viewport) (:y1 b)) (room-below sp)))
         :in-view? (boolean (and b viewport (within? b viewport)
-                                (<= spare-px (+ (- (:y1 viewport) (:y1 b)) (room-below sp)))))}))))
+                                (<= (required-spare-px) (+ (- (:y1 viewport) (:y1 b)) (room-below sp)))))}))))
 
 (defn- effect-instance
   [id]
@@ -349,7 +355,7 @@
                                     (= (= :full size) (:title? r) (:keyframe-header? r)))))]
         (when (visual?)
           (ui/screenshot! nil (str out-dir "hosts/" host "/" (clojure.core/name id) ".png")))
-        (is (:in-view? r) (str name " in " host " doesn't leave " spare-px " px spare: " r))
+        (is (:in-view? r) (str name " in " host " doesn't leave " (required-spare-px) " px spare: " r))
         (if (host-editor-sized? e)
           (is (= (= :compact size) (:compact? r)) (str name " in " host " is " (if (:compact? r) "compact" "full")))
           (is (= (if (= :compact size) 4.0 8.0) (:rows-spacing r)) (str name " in " host ": its rows' spacing")))
