@@ -179,7 +179,6 @@
                        :zone-pattern-editor {:open? false}
                        :step-grid-editor {:open? false}
                        :add-projector-manual {:open? false
-                                              :driver nil
                                               :name nil
                                               :host nil
                                               :port nil

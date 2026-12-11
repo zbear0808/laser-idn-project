@@ -858,7 +858,7 @@
    count-in ends: the beat it is in, counted down to the bar line G."
   [left]
   (let [beats (max 1 (long (Math/ceil (double left))))]
-    (str "-" (quot (dec beats) 4) "." (inc (mod (dec beats) 4)))))
+    (str "-" (quot (dec beats) cue-timing/beats-per-bar) "." (inc (mod (dec beats) cue-timing/beats-per-bar)))))
 
 (defn- live-state
   [rec sess obs]
