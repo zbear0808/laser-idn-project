@@ -4,9 +4,7 @@
    the MIDI inputs are fakes shaped like javax.sound.midi's
    (input.fixtures/midi-source), and the OSC server is stood in for at
    osc/open-server!."
-  (:require [cljfx.api :as fx]
-            [cljfx.event-handler :as event-handler]
-            [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging.test :as log-test]
             [clojure.walk :as cwalk]
             [laser-show.events.core :as events]
@@ -32,24 +30,11 @@
            (devices/open!)
            (router/clear-handlers!)))))
 
-(defn- app-dispatcher
-  []
-  (-> (events/instance-handler (events/new-instance!))
-      (fx/wrap-co-effects events/co-effects)
-      (fx/wrap-effects events/effects)
-      (event-handler/wrap-async {:fx/executor events/event-executor})))
-
 (defn- with-app
   [f]
   (try
-    (f (app-dispatcher))
+    (f (input-fixtures/app-dispatcher))
     (finally (events/retire!))))
-
-(defn- handled?
-  [dispatch ms]
-  (let [p (promise)]
-    (dispatch {:event/type :dev/flush :promise p})
-    (deref p ms false)))
 
 (defn- eventually?
   [pred]
@@ -99,7 +84,7 @@
                 (dispatch request)
                 (is (deref entered 2000 false) "the request is in the device layer, held there")
                 (dispatch {:event/type :timing/set-bpm :bpm bpm})
-                (is (handled? dispatch 1000) "the next event is handled while it waits")
+                (is (input-fixtures/handled? dispatch 1000) "the next event is handled while it waits")
                 (is (= bpm (get-in (state/get-raw-state) [:timing :bpm])))
                 (is (not (done?)) "the request's result isn't in yet")
                 (finally (deliver gate true)))
@@ -119,7 +104,7 @@
           (is (eventually? #(= #{"Pad"} (input-state :midi :connected-devices))))
           (is (answered?))
           (dispatch {:event/type :input/midi-auto-connect})
-          (is (handled? dispatch 2000))
+          (is (input-fixtures/handled? dispatch 2000))
           (is (answered?))
           (is (= 1 (transmitters pad)) "one transmitter, one receiver")
           (is (= 1 (calls-of calls :get-transmitter)))
@@ -128,7 +113,7 @@
           (testing "connecting it by its name, or part of it, is the same input"
             (dispatch {:event/type :input/midi-connect-device :device-name "Pad"})
             (dispatch {:event/type :input/midi-connect-device :device-name "pa"})
-            (is (handled? dispatch 2000))
+            (is (input-fixtures/handled? dispatch 2000))
             (is (answered?))
             (input-fixtures/send-midi! pad (note-on 61))
             (is (= [60 61] @notes))
@@ -161,7 +146,7 @@
           (is (= [70] @notes) "the other input still plays")
           (testing "disconnecting it again closes nothing"
             (dispatch {:event/type :input/midi-disconnect-device :device-name "Pad"})
-            (is (handled? dispatch 2000))
+            (is (input-fixtures/handled? dispatch 2000))
             (is (answered?))
             (is (= 1 (calls-of pad-calls :close-device))))
           (testing "Disconnect All"
@@ -225,7 +210,7 @@
         (fn [opened closed]
           (let [handle! (fn [& events]
                           (run! dispatch events)
-                          (is (handled? dispatch 2000))
+                          (is (input-fixtures/handled? dispatch 2000))
                           (is (answered?)))]
             (handle! {:event/type :input/osc-start-server})
             (is (= {:server-running? true :enabled? true :port 9000}
@@ -291,18 +276,18 @@
     (let [entered (promise)
           gate (promise)
           pad (input-fixtures/midi-source "Pad")
-          old (app-dispatcher)]
+          old (input-fixtures/app-dispatcher)]
       (with-redefs [midi/list-devices (fn [] (deliver entered true) (deref gate 5000 nil) [pad])]
         (try
           (old {:event/type :input/midi-connect-device :device-name "Pad"})
           (is (deref entered 2000 false))
-          (let [successor (app-dispatcher)
+          (let [successor (input-fixtures/app-dispatcher)
                 before (get-in (state/get-raw-state) [:backend :input :midi])]
             (deliver gate true)
             (is (eventually? #(log-test/logged? 'laser-show.events.core :info #"dropped :input/midi-connected"))
                 "its result came back to the stopped app")
             (is (= #{"Pad"} (:midi (devices/open-ports))) "the worker connected it (stop! releases it)")
-            (is (handled? successor 2000))
+            (is (input-fixtures/handled? successor 2000))
             (is (= before (get-in (state/get-raw-state) [:backend :input :midi]))
                 "and changed nothing"))
           (finally

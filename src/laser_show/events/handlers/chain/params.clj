@@ -131,9 +131,7 @@
   [state config effect-path param-key]
   (item-param-spec (get-in state (into (:items-path config) effect-path)) param-key))
 
-(defn text-spec?
-  "Is spec a Text item's text: a :text parameter with a :max-length (an OSC
-   path, the other :text, has none)?"
+(defn- text-spec?
   [spec]
   (and (= :text (:type spec)) (some? (:max-length spec))))
 

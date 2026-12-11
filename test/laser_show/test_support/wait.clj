@@ -1,7 +1,8 @@
 (ns laser-show.test-support.wait
   "Bounded waits for tests off the FX thread, on System/nanoTime
    (plans/2026-12-04-tech-debt/09-test-suite.md P1): until polls for a
-   value to come, holds-for checks that one stays.")
+   value to come, holds-for checks that one stays, and gated holds a call
+   until the test lets it go.")
 
 (defn- nap!
   [deadline every-ms]
@@ -42,3 +43,12 @@
            (not (pred)) false
            (<= deadline now) true
            :else (do (nap! deadline every-ms) (recur))))))))
+
+(defn gated
+  "f behind a gate: the fn it returns delivers entered, waits until gate is
+   delivered, then calls f with its arguments."
+  [f entered gate]
+  (fn [& args]
+    (deliver entered true)
+    @gate
+    (apply f args)))

@@ -11,9 +11,8 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.scene Node]
-           [javafx.scene.control ContextMenu MenuItem TableColumn TableView TextField]
-           [javafx.scene.input KeyCode]
-           [javafx.stage Window]))
+           [javafx.scene.control TableColumn TableView TextField]
+           [javafx.scene.input KeyCode]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -69,18 +68,6 @@
       (swap! sent conj (select-keys event [:event/type :show-id :from-row])))
     (pipeline event)))
 
-(defn- menu-item!
-  [text]
-  (ui/wait-for! #(ui/on-fx-thread (fn [] (some (fn [w] (and (instance? ContextMenu w) (.isShowing ^Window w)))
-                                               (Window/getWindows)))))
-  (ui/on-fx-thread
-   (fn []
-     (let [menu (some #(when (and (instance? ContextMenu %) (.isShowing ^Window %)) %) (Window/getWindows))
-           item (some #(when (= text (.getText ^MenuItem %)) %) (.getItems ^ContextMenu menu))]
-       (.hide ^ContextMenu menu)
-       (.fire ^MenuItem item))))
-  (ui/sync-fx!))
-
 (defn- undo-labels [] (mapv :description (get-in (st) [:history :undo-stack])))
 
 (defn- top-undo [] (:description (peek (get-in (st) [:history :undo-stack]))))
@@ -115,7 +102,7 @@
         (ui/press! robot KeyCode/ESCAPE)
         (ui/wait-for! #(nil? (get-in (st) [:ui :shows :editing])))
         (ui/right-click-node! robot (ui/query (cell :title alpha)))
-        (menu-item! "Open in Editor")
+        (ui/fire-context-menu-item! {:text "Open in Editor"})
         (ui/wait-for! #(some #{{:event/type :shows/open-editor :from-row alpha}} @sent))
         (ui/wait-for! #(= alpha (get-in (st) [:ui :dialogs :timeline-cue-editor :show-id])))))))
 
@@ -293,7 +280,7 @@
     (ui/on-fx-thread #(.selectIndices (.getSelectionModel (table)) 0 (int-array [1])))
     (ui/wait-for! #(= #{around genesis} (get-in (st) [:ui :shows :selected])))
     (ui/right-click-node! robot (ui/query (cell :title around)))
-    (menu-item! "Duplicate")
+    (ui/fire-context-menu-item! {:text "Duplicate"})
     (ui/wait-for! #(= 6 (count (get-in (st) [:chains :shows]))))
     (is (= #{"Around the World (copy)" "Genesis (copy)"}
            (set (keep #(get-in (st) [:chains :shows % :name])
@@ -301,14 +288,14 @@
     (is (= "Duplicate 2 Shows" (top-undo)))
     (testing "on a row outside the selection: that row"
       (ui/right-click-node! robot (ui/query (cell :title strobe)))
-      (menu-item! "Duplicate")
+      (ui/fire-context-menu-item! {:text "Duplicate"})
       (ui/wait-for! #(= 7 (count (get-in (st) [:chains :shows])))))))
 
 (deftest delete-asks-then-removes-test
   (let [robot (ui/robot)]
     (with-four-shows! robot)
     (ui/right-click-node! robot (ui/query (cell :title strobe)))
-    (menu-item! "Delete…")
+    (ui/fire-context-menu-item! {:text "Delete…"})
     (ui/assert-visible! "#confirm-dialog")
     (ui/assert-text! "#confirm-title" "Delete \"Strobe\"?")
     (is (= 4 (count (get-in (st) [:chains :shows]))) "nothing gone before yes")
@@ -378,14 +365,14 @@
       (ui/wait-for! #(= #{tc-a tc-c} (get-in (st) [:ui :shows :selected])))
       (let [before (count (undo-labels))]
         (ui/right-click-node! robot (ui/query (cell :title tc-c)))
-        (menu-item! "Sync: Off")
+        (ui/fire-context-menu-item! {:text "Sync: Off"})
         (ui/wait-for! #(and (nil? (chase-of tc-a)) (nil? (chase-of tc-c))))
         (is (= (inc before) (count (undo-labels))) "one step for both"))
       (ui/wait-for! #(not (ui/selected? (tc-seg tc-a))))
       (is (ui/selected? (off-seg tc-a))))
     (testing "and Sync: Timecode, on a row outside the selection: that row"
       (ui/right-click-node! robot (ui/query (cell :title tc-b)))
-      (menu-item! "Sync: Timecode")
+      (ui/fire-context-menu-item! {:text "Sync: Timecode"})
       (ui/wait-for! #(= :mtc (chase-of tc-b)))
       (is (nil? (chase-of tc-a)))
       (ui/wait-for! #(ui/selected? (tc-seg tc-b))))))

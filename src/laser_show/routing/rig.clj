@@ -108,11 +108,17 @@
    and joined."
   [:auto/left :auto/right :auto/center :auto/odd :auto/even])
 
-(defn projector-name
-  "A projector's name, or its id when it has none."
-  [state id]
-  (let [n (get-in state [:projectors id :name])]
+(defn display-name
+  "What projector, of id, is called: its name, or its id when the name is
+   blank or isn't text."
+  [projector id]
+  (let [n (:name projector)]
     (if (and (string? n) (not (str/blank? n))) n (name id))))
+
+(defn projector-name
+  "What projector id in state is called (display-name)."
+  [state id]
+  (display-name (get-in state [:projectors id]) id))
 
 (defn ref-name
   "What the pickers call ref: \"All\", \"Left\" …, a laser's own group by
@@ -164,8 +170,17 @@
   [driver projector-id]
   [:manual driver projector-id])
 
-(defn- idn? [p]
-  (= :idn (:driver p :idn)))
+(defn driver-id
+  "The id of the driver a projector, a scanned device or the add dialog's
+   data names: its :driver, :idn without one. An explicit nil stays nil, so
+   a projector saved with one opens no output (not installed)."
+  [m]
+  (get m :driver :idn))
+
+(defn idn?
+  "Is m (a projector, a scanned device or the add dialog's data) IDN's?"
+  [m]
+  (= :idn (driver-id m)))
 
 (defn output-key
   "The key of a projector's output in a scan: [host service] for IDN,
@@ -209,9 +224,7 @@
   [ip]
   [(if ip 0 1) (or ip [0 0 0 0])])
 
-(defn placement-key
-  "Where a projector goes when it has no place yet: IPv4 hosts first, as
-   four numbers, then other hosts by text; then name, service id and id."
+(defn- placement-key
   [id p]
   (let [ip (ipv4 (:host p))
         n (:name p)]
@@ -237,15 +250,12 @@
 
 (def default-split-width 0.75)
 
-(defn middle-policy
-  "[:rig :middle], or :split for anything that isn't a policy."
+(defn- middle-policy
   [rig]
   (let [m (:middle rig)]
     (if (contains? middle-policies m) m :split)))
 
-(defn split-width
-  "[:rig :split-width] clamped to 0.5-1.0, or default-split-width when it
-   isn't a finite number."
+(defn- split-width
   [rig]
   (cue-timing/finite-in (:split-width rig) 0.5 1.0 default-split-width))
 
@@ -465,7 +475,7 @@
                               (let [p (get projectors id)
                                     decimate (decimate-of projector-effects id)]
                                 [id (cond-> {:index (get index id)
-                                             :scan-rate (scan-rate/of-projector (get drivers (:driver p :idn)) (:scan-rate p))
+                                             :scan-rate (scan-rate/of-projector (get drivers (driver-id p)) (:scan-rate p))
                                              :fit (fit-guard/settings (:fit p))
                                              :regions (halves p w)}
                                       decimate (assoc :decimate-budget (:budget decimate)
@@ -695,16 +705,16 @@
   (case (count moved)
     0 nil
     1 (let [id (first moved)]
-        (str (projector-name {:projectors projectors} id) " moved to " (get-in moves [id :host]) " (same unit)."))
+        (str (display-name (get projectors id) id) " moved to " (get-in moves [id :host]) " (same unit)."))
     (str (count moved) " lasers have new addresses: "
-         (str/join ", " (map #(projector-name {:projectors projectors} %) moved)) ".")))
+         (str/join ", " (map #(display-name (get projectors %) %) moved)) ".")))
 
 (defn- device-move-notice [projectors moved]
   (case (count moved)
     0 nil
-    1 (str (projector-name {:projectors projectors} (first moved)) " moved (same device).")
+    1 (str (display-name (get projectors (first moved)) (first moved)) " moved (same device).")
     (str (count moved) " lasers moved (same devices): "
-         (str/join ", " (map #(projector-name {:projectors projectors} %) moved)) ".")))
+         (str/join ", " (map #(display-name (get projectors %) %) moved)) ".")))
 
 (defn- match-driver-output
   [projectors by-sid acc [{:keys [driver device-key] :as d} {:keys [output-id driver-config] :as o}]]

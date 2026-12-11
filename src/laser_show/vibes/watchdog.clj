@@ -31,10 +31,7 @@
 (def ^:private default-secs
   (get-in library/empty-library [:settings :max-hold-secs]))
 
-(defn limit-ms
-  "How long a role may be held, in ms: [:config :vibes :settings
-   :max-hold-secs], the default when the project has none or one that is no
-   finite positive number."
+(defn- limit-ms
   ^double [state]
   (* 1000.0 (double (or (cue-timing/positive (-> state :config :vibes :settings :max-hold-secs))
                         default-secs))))

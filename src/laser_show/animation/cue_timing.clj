@@ -20,12 +20,7 @@
 (def ^:private ^:const decay-epsilon
   1e-9)
 
-(defn calculate-beat-phase-correction
-  "Calculate the shortest-path phase correction (-0.5 to 0.5) to align
-   current beat count with the nearest integer beat boundary (0.0 phase).
-   
-   Positive correction advances phase forward to reach the next beat.
-   Negative correction pulls phase backward to align with the current beat."
+(defn- calculate-beat-phase-correction
   ^double [^double current-beats]
   (let [beat-phase (u/fmod current-beats 1.0)]
     (if (> beat-phase 0.5)
@@ -36,6 +31,12 @@
   "The tempo when none is set or the set one is bad. It lives here, not in
    state.domains, so the pure dirs can read it without loading state.core."
   120.0)
+
+(def ^:const beats-per-bar
+  "Beats in a bar, counted from beat 0: the timeline's ruler, the beat
+   squares, a zone map's bar step, Record's count-in and the step grid's
+   bar marks."
+  4)
 
 (def default-resync-rate
   "Beats a cue's phase takes to reach ~63% of a correction when none is

@@ -39,20 +39,11 @@
 (defn- app-state []
   (state/get-raw-state))
 
-(defn- window-showing? [title]
-  (boolean (some #{title} (ui/window-titles))))
-
-(defn- loaded!
-  []
-  (events/dispatch! {:event/type :addons/loaded :addons [] :drivers (driver/descriptors)})
-  (ui/wait-for! #(= (set (keys (driver/descriptors)))
-                    (set (keys (get-in (app-state) [:backend :output :drivers]))))))
-
 (defn- with-driver
   [rec f]
   (driver/register! (:driver rec))
   (try
-    (loaded!)
+    (fixtures/drivers-loaded!)
     (f)
     (finally
       (output-runtime/drain! 2000)
@@ -67,7 +58,7 @@
 (defn- open-add-manual! [robot]
   (ui/click! robot "#projectors-tab")
   (ui/click! robot "#projectors-add-manual-button")
-  (ui/wait-for! #(window-showing? "Add Projector")))
+  (ui/wait-for! #(ui/window-showing? "Add Projector")))
 
 (defn- added-lsps []
   (some (fn [[id p]] (when (= :lsps (:driver p)) [id p])) (:projectors (app-state))))
@@ -95,7 +86,7 @@
       (is (= {:name "Bridge" :driver :lsps :driver-config {:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}
               :stable-id [:manual :lsps id] :enabled? true}
              (select-keys p [:name :driver :driver-config :stable-id :enabled?])))
-      (ui/wait-for! #(not (window-showing? "Add Projector")))
+      (ui/wait-for! #(not (ui/window-showing? "Add Projector")))
       (ui/wait-for! #(= "LSPS · 127.0.0.1:7266" (card-address id)))
       (testing "its settings: the driver, read only, and its fields"
         (ui/assert-text! "#projector-driver-label" "LSPS point stream (UDP)")
@@ -178,7 +169,7 @@
     (testing "a choice is as wide as the column, as the text fields and the Type combo are"
       (driver/register! choice-descriptor)
       (try
-        (loaded!)
+        (fixtures/drivers-loaded!)
         (ui/select! robot "#add-projector-driver-combo" ":test/choice")
         (ui/wait-for! #(some? (ui/query "#driver-field-order")))
         (is (= 1 (count (set (map left-x ["#add-projector-driver-combo" "#add-projector-name-field"
@@ -353,7 +344,7 @@
 (deftest ^:os-specific undo-shortcut-in-a-committed-field-undoes-the-edit-test
   (let [robot (ui/robot)
         config #(get-in (app-state) [:projectors :bridge :driver-config])
-        chord! (fn [& keys] (.push robot (into-array javafx.scene.input.KeyCode keys)) (ui/sync-fx!))]
+        chord! (partial ui/press! robot)]
     (events/write-state! #(-> % (assoc :projectors {:bridge bridge}) (assoc-in [:projector-ui :active-projector] :bridge)))
     (ui/click! robot "#projectors-tab")
     (ui/assert-text! "#driver-field-port" "7266")
@@ -425,7 +416,7 @@
         notice-id #(get-in (app-state) [:ui :notice :id])]
     (driver/register! (update choice-descriptor :fields conj {:key :fast :label "Fast" :type :boolean}))
     (try
-      (loaded!)
+      (fixtures/drivers-loaded!)
       (events/write-state! #(-> % (assoc :projectors {:choice {:name "Choice" :driver :test/choice :driver-config {:order :be}
                                                                :stable-id [:manual :test/choice :choice] :zone-groups []
                                                                :enabled? false :scan-rate 25000}})
@@ -581,11 +572,6 @@
                   (str "Stop returned in " (long ms) " ms, not within " (stop-returns-within-ms)))))
           (ui/assert-text! "#stream-btn" "Stream"))))))
 
-(defn- circle-cue
-  [n]
-  {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
-            :params {:num-points (dec n)}}]})
-
 (deftest lsps-projector-streams-from-the-ui-test
   (rx/with-receiver [r (rx/start!)]
     (let [robot (ui/robot)
@@ -601,7 +587,7 @@
       (ui/wait-for! #(some? (added-lsps)))
       (let [[id] (added-lsps)
             status-sel (str "#projector-status-" (id-text id))]
-        (events/write-state! assoc-in [:chains :cue-chains [7 3]] (circle-cue 300))
+        (events/write-state! assoc-in [:chains :cue-chains [7 3]] (fixtures/circle-cue 300 :zone-group-id :all))
         (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
         (ui/wait-for! #(some? (get-in (app-state) [:playback :active-cues [7 3]])))
         (fixtures/with-clock

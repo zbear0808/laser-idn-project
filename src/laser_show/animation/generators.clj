@@ -15,8 +15,7 @@
 
 (def ^:const TWO-PI (* 2 Math/PI))
 
-(defn lerp
-  "Linear interpolation between a and b by factor t (0.0 to 1.0)."
+(defn- lerp
   ^double [^double a ^double b ^double t]
   (+ a (* (- b a) t)))
 
@@ -42,9 +41,7 @@
                                      y (lerp y1' y2' t)]
                                  (.invokePrim ^IFn$DDO make-point-fn x y)))))))))
 
-(defn generate-circle
-  "Generate points for a circle.
-   Options: :num-points (64), :radius (0.5), :center ([0 0]), :red (1.0), :green (1.0), :blue (1.0)"
+(defn- generate-circle
   [& {:keys [num-points radius center red green blue]
       :or {num-points 64
            radius 0.5
@@ -70,9 +67,7 @@
                          y (+ cy' (* radius' (Math/sin angle)))]
                      (t/make-point x y r g b))))))
 
-(defn generate-line
-  "Generate points for a line segment.
-   Options: :num-points (32), :start ([-0.5 0]), :end ([0.5 0]), :red (1.0), :green (1.0), :blue (1.0)"
+(defn- generate-line
   [& {:keys [num-points start end red green blue]
       :or {num-points 32
            start [-0.5 0]
@@ -97,9 +92,7 @@
                          y (lerp y1' y2' t)]
                      (t/make-point x y r g b))))))
 
-(defn generate-square
-  "Generate points for a square.
-   Options: :num-points per side (16), :size (0.5), :center ([0 0]), :red (1.0), :green (1.0), :blue (1.0)"
+(defn- generate-square
   [& {:keys [num-points size center red green blue]
       :or {num-points 16
            size 0.5
@@ -126,9 +119,7 @@
            (points-along-segment-xf num-points (fn [^double x ^double y] (t/make-point x y r g b))))
           corners)))
 
-(defn generate-triangle
-  "Generate points for a triangle.
-   Options: :num-points per side (21), :size (0.5), :center ([0 0]), :red (1.0), :green (1.0), :blue (1.0)"
+(defn- generate-triangle
   [& {:keys [num-points size center red green blue]
       :or {num-points 21
            size 0.5
@@ -154,10 +145,7 @@
            (points-along-segment-xf num-points (fn [^double x ^double y] (t/make-point x y r g b))))
           corners)))
 
-(defn generate-spiral
-  "Generate points for a spiral.
-   Options: :num-points (128), :turns (3), :start-radius (0.1), :end-radius (0.5),
-            :center ([0 0]), :red (1.0), :green (1.0), :blue (1.0)"
+(defn- generate-spiral
   [& {:keys [num-points turns start-radius end-radius center red green blue]
       :or {num-points 128
            turns 3
@@ -189,10 +177,7 @@
                          y (+ cy' (* radius (Math/sin angle)))]
                      (t/make-point x y r g b))))))
 
-(defn generate-star
-  "Generate points for a star.
-   Options: :num-points per segment (8), :spikes (5), :outer-radius (0.5),
-            :inner-radius (0.25), :center ([0 0]), :red (1.0), :green (1.0), :blue (1.0)"
+(defn- generate-star
   [& {:keys [num-points spikes outer-radius inner-radius center red green blue]
       :or {num-points 8
            spikes 5

@@ -112,10 +112,6 @@
   "A press this close after a beat counts from that beat: at once."
   0.05)
 
-(def beats-per-bar
-  "Bars of 4 beats, counted from global beat 0, as the beat squares are."
-  4)
-
 (def ^:private max-input-age-ms
   250.0)
 
@@ -131,7 +127,7 @@
   (let [bpm (cue-timing/tempo bpm)
         beats (cue-timing/finite beats)]
     (when (and clock? bpm beats)
-      (let [unit (double (if bar? beats-per-bar 1))
+      (let [unit (double (if bar? cue-timing/beats-per-bar 1))
             t (/ (double beats) unit)
             window (/ (* window-s (double bpm)) 60.0 unit)
             fraction (- t (Math/floor t))]
@@ -174,9 +170,7 @@
     (assoc-in state [:zone-map :cycle-paused?] false)
     state))
 
-(defn cycling?
-  "Does the Map cycle pick the map now: one runs (cycle-on?) and isn't
-   paused?"
+(defn- cycling?
   [state]
   (and (cycle-on? state) (not (get-in state [:zone-map :cycle-paused?]))))
 

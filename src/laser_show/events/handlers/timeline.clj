@@ -44,10 +44,9 @@
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
 
-(defn view-path [show-id] [:ui :timeline-editor show-id])
+(defn- view-path [show-id] [:ui :timeline-editor show-id])
 
-(defn tracks-list-id
-  "list-editor component id of the track sidebar for show show-id."
+(defn- tracks-list-id
   [show-id]
   [:timeline-tracks show-id])
 
@@ -130,10 +129,7 @@
       (not range-ok?) (update-in (view-path show-id) dissoc :range)
       (and (seq audition) (not= audition audition')) (view-assoc show-id :audition audition'))))
 
-(defn apply-op-to-state
-  "Apply a model op to show show-id. Returns the new state; identical when
-   the op changes nothing or the show isn't there. Shared by
-   :timeline/apply-op and the adapters."
+(defn- apply-op-to-state
   [state show-id op]
   (if-let [cue (shows/show-at state show-id)]
     (let [cue' (model/apply-op cue op {:snap (snap-opts state)})]

@@ -15,6 +15,7 @@
    is routing.zone-patterns/fold-text."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
@@ -41,10 +42,6 @@
 
 (defn- lane-refs [params]
   (vec (distinct (filter keyword? (:zones params)))))
-
-(defn- step-source
-  [params]
-  (let [s (:step-on params)] (if (keyword? s) s :clock)))
 
 (defn- number-text [x]
   (if-let [n (text/whole-long x)]
@@ -98,7 +95,7 @@
       (let [r (double rate)
             a (Math/abs r)
             back (when (neg? r) ", backwards")
-            source (step-source params)]
+            source (zone-remap/step-on params)]
         (cond
           (zero? a) "standing still"
           (not= :clock source) (str (steps-text a) " on each " (press-word source) back)
@@ -107,7 +104,7 @@
 
 (defn- clock-words
   [params]
-  (when (= :clock (step-source params))
+  (when (= :clock (zone-remap/step-on params))
     (str (if (= :cue (:clock params)) ", from the cue's start" ", on the show's beats")
          (let [r (:restart-on params)]
            (when (and (keyword? r) (not= :own r))
@@ -149,7 +146,7 @@
     (str "Zone pattern: " (style-name style) " "
          (if (= :steps style) (grid-words params names) (lane-words style (lane-refs params) names))
          ", " (rate-words params)
-         (when (= :clock (step-source params))
+         (when (= :clock (zone-remap/step-on params))
            (if (= :cue (:clock params)) " (each cue from its start)" " (show beats)")))))
 
 (defn style-lanes
@@ -208,18 +205,13 @@
           :else (str (say (first l)) " → " (say (get perm (first l))))))
       :else "–")))
 
-(defn now-text
-  "What the pattern shows at step (the snapshot's :zone-steps), style the
-   one it plays (the pads' live style or its own), l its lane on this rig:
-   \"B (step 5)\", \"A ⇄ B (step 1)\"; \"– (not playing)\" without a step."
+(defn- now-text
   [style params l step names]
   (if (number? step)
     (str (now-places style params l (long step) names) " (step " step ")")
     "– (not playing)"))
 
-(defn redraw-now!
-  "The Now line from the show clock's newest tick: the pattern's step there,
-   while the tick is fresh."
+(defn- redraw-now!
   [^Labeled node snapshot {:keys [id style params lane names]}]
   (let [step (get-in (clock-view/fresh-tick snapshot) [:zone-steps id])]
     (clock-view/set-text! node (now-text style params lane step names))))
@@ -258,10 +250,7 @@
 
 (def ^:private mini-cell 9.0)
 
-(defn mini-grid
-  "A step grid, small and read-only (zones plan Z6): a cell a row and a
-   step, #zone-pattern-mini-cell-<row>-<step>, lit where the step lights
-   the row."
+(defn- mini-grid
   [{:keys [params]}]
   (let [{:keys [zones steps]} (step-grid/normalize params)
         w (* (count steps) mini-cell)
@@ -353,7 +342,7 @@
   [{:keys [fx/context current-params effect-keys on-change-event size] :as props}]
   (let [params current-params
         style (style-of params)
-        shown (set (rows style (step-source params)))
+        shown (set (rows style (zone-remap/step-on params)))
         names (fx/sub-ctx context subs/names-ctx)
         world (fx/sub-ctx context subs/pattern-world)
         effect (fx/sub-ctx context subs/zone-pattern-at (:domain effect-keys) (:entity-key effect-keys) (:effect-path effect-keys))
@@ -432,9 +421,9 @@
     (if (= :clock step-on)
       (cond
         (== n 1.0) "1 beat"
-        (< n 4.0) (str (number-text n) " beats")
-        (== n 4.0) "1 bar"
-        :else (str (number-text (/ n 4.0)) " bars"))
+        (< n cue-timing/beats-per-bar) (str (number-text n) " beats")
+        (== n cue-timing/beats-per-bar) "1 bar"
+        :else (str (number-text (/ n cue-timing/beats-per-bar)) " bars"))
       (if (== n 1.0) "1 press" (str (number-text n) " presses")))))
 
 (defn map-cycle-visual
@@ -445,7 +434,7 @@
   [{:keys [fx/context current-params params-map on-change-event size] :as props}]
   (let [params current-params
         rate (:rate params)
-        source (step-source params)
+        source (zone-remap/step-on params)
         zone-maps (fx/sub-val context :zone-maps)
         {:keys [spacing] line-height :row-height} (sizing/dims size)]
     {:fx/type :v-box

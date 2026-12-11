@@ -37,11 +37,7 @@
   ^double [v param]
   (cue-timing/finite-in v (double (:min param)) (double (:max param)) (double (:default param))))
 
-(defn decimate
-  "frame with the points over its budget at kpps and fps, ⌊kpps · 1000 /
-   fps⌋, taken out of its lit runs (fit-guard/thin): never a point
-   fit-guard/keep-mask keeps, so a frame of anchors can stay over the
-   budget. Always a subsequence of frame; under the budget, frame itself."
+(defn- decimate
   [frame kpps fps]
   (let [n (count frame)
         budget (long (fit-guard/budget (* 1000.0 (double kpps)) fps))]
