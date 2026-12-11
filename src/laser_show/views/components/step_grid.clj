@@ -16,6 +16,7 @@
             [laser-show.events.core :as events]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
@@ -76,10 +77,10 @@
    otherwise, and none before the first step. A rate whose bar (4 × rate)
    a long can't hold draws none; the offset counts only as its remainder in
    a bar, so no step's distance from it overflows."
-  [{:keys [rate offset step-on]} len]
+  [{:keys [rate offset] :as params} len]
   (let [r (text/whole-long rate)
         o (if (number? offset) (text/whole-long offset) 0)]
-    (if (and r o (pos? r) (< r (quot Long/MAX_VALUE 4)) (= :clock (or step-on :clock)))
+    (if (and r o (pos? r) (< r (quot Long/MAX_VALUE 4)) (= :clock (zone-remap/step-on params)))
       (let [bar (* 4 r)
             o (mod o bar)]
         (into {} (keep (fn [k]
@@ -397,7 +398,7 @@
          :spacing 16
          :alignment :top-left
          :children (cond-> [(zone-pattern-editor/control props :offset)]
-                     (= :clock (or (:step-on params) :clock)) (conj (zone-pattern-editor/control props :restart-on)))}
+                     (= :clock (zone-remap/step-on params)) (conj (zone-pattern-editor/control props :restart-on)))}
         {:fx/type :h-box
          :spacing 6
          :alignment :center-left
