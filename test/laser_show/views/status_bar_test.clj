@@ -64,30 +64,27 @@
                                 state/cache-factory)})]
       (is (= 13 (font-size (:style (second (:children notice))))))))
   (testing "the frame times, for developers, stay small"
-    (let [stats (status-bar/frame-stats-status
-                 {:fx/context (fx/create-context
-                               (assoc-in (domains/build-initial-state) [:backend :streaming :frame-stats]
-                                         {:avg-base-us 10 :avg-effects-us 5 :avg-latency-us 15
-                                          :p95-latency-us 20 :max-latency-us 30})
-                               state/cache-factory)})
-          items (map #((:fx/type %) %) (:children stats))]
-      (is (= 5 (count items)))
+    (let [items (map #((:fx/type %) %) (get-in (status-bar/frame-stats-status {}) [:desc :children]))]
+      (is (= 6 (count items)))
       (doseq [[label value] (map :children items)]
         (is (= 11 (font-size (:style label))))
         (is (= 11 (font-size (:style value))))))))
 
-(deftest send-time-is-every-drivers-test
+(deftest frame-stats-texts-test
+  (testing "the show clock's frame stats, as the status bar shows them"
+    (is (= {:base "   10µs" :effects "    5µs" :total "   15µs" :p95 "   20µs" :max "   30µs" :send nil}
+           (status-bar/frame-stats-texts {:avg-base-us 10 :avg-effects-us 5 :avg-latency-us 15
+                                          :p95-latency-us 20 :max-latency-us 30}))))
   (testing "the time to send a frame is the output loop's, for every output driver (IDN, LSPS, an add-on's): not \"IDN\""
-    (let [stats (status-bar/frame-stats-status
-                 {:fx/context (fx/create-context
-                               (assoc-in (domains/build-initial-state) [:backend :streaming :frame-stats]
-                                         {:avg-base-us 10 :avg-effects-us 5 :avg-latency-us 15
-                                          :p95-latency-us 20 :max-latency-us 30
-                                          :avg-idn-us 1479 :p95-idn-us 2897 :max-idn-us 6959})
-                               state/cache-factory)})
-          send-item (last (:children stats))]
-      (is (= "Send" (:label send-item)))
-      (is (= " 1479µs (p95:  2897µs, max:  6959µs)" (:value send-item))))))
+    (is (= " 1479µs (p95:  2897µs, max:  6959µs)"
+           (:send (status-bar/frame-stats-texts {:avg-base-us 10 :avg-effects-us 5 :avg-latency-us 15
+                                                 :p95-latency-us 20 :max-latency-us 30
+                                                 :avg-idn-us 1479 :p95-idn-us 2897 :max-idn-us 6959}))))
+    (is (= ["Base" "Effects" "Total (avg)" "p95" "max" "Send"]
+           (map :label (get-in (status-bar/frame-stats-status {}) [:desc :children])))))
+  (testing "no stats yet: nothing to show"
+    (is (nil? (status-bar/frame-stats-texts nil)))
+    (is (nil? (status-bar/frame-stats-texts {})))))
 
 (defn- cue
   [col row preset-id preset-count]

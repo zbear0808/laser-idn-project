@@ -63,9 +63,7 @@
 
 (defn- status-write
   [ctx]
-  (fx/swap-context ctx #(-> %
-                            (update-in [:timing :beat-index] (fn [b] (mod (inc (or b 0)) 4)))
-                            (assoc-in [:backend :streaming :frame-stats] {:avg-latency-us 123}))))
+  (fx/swap-context ctx update-in [:backend :input :mtc :at-ms] (fnil inc 0)))
 
 (deftest cell-display-data-output-test
   (let [ctx (context base-state)]
@@ -395,15 +393,6 @@
                 [#{[:trigger-cue [0 0]] [:trigger-cue [1 0]]} 0]]])]
          (is (= (assoc cue-a2 :behavior :momentary) (get (fx/sub-ctx last-ctx subs/input-trigger-map) note-60))
              "the bindings themselves, which the trigger editor lists, keep their behavior"))))))
-
-(deftest beat-index-sub-test
-  (let [ctx (context base-state)]
-    (is (= 0 (fx/sub-ctx ctx subs/beat-index)) "the downbeat before any status")
-    (testing "the status moves it"
-      (is (= 3 (fx/sub-ctx (fx/swap-context ctx assoc-in [:timing :beat-index] 3) subs/beat-index))))
-    (testing "the stats alone don't"
-      (let [ctx' (fx/swap-context ctx assoc-in [:backend :streaming :frame-stats] {:avg-latency-us 10})]
-        (is (= 0 (fx/sub-ctx ctx' subs/beat-index)))))))
 
 (def ^:private roles [:hit :accent :flash :vibe :blackout])
 
@@ -1292,9 +1281,7 @@
               pick (fx/sub-ctx ctx subs/vibe-pick-cell 0 0)]
           (is (true? (get-in shown [:hit :mark?])))
           (doseq [[label f] [["the map in use" #(assoc-in % [:zone-map :active] :map/custom-1)]
-                             ["the show clock's status" #(-> %
-                                                             (assoc-in [:timing :beat-index] 1)
-                                                             (assoc-in [:backend :streaming :frame-stats] {:avg-latency-us 123}))]
+                             ["the show clock's status" #(assoc-in % [:backend :input :mtc] {:state :running :fps 25 :text "00:00:01:00"})]
                              ["a cue no slot names, now on :crowd" #(assoc-in % [:chains :cue-chains [5 0] :target] :crowd)]]
                   :let [ctx' (fx/swap-context ctx f)]]
             (is (= shown (shown-pads ctx')) label)
@@ -1528,7 +1515,7 @@
         opener (assoc a1 :name "Opener")
         steps (concat
                (for [i (range 20)]
-                 [(str "the show clock's stats, " i) #(assoc-in % [:backend :streaming :frame-stats] {:avg-latency-us i}) nil 1])
+                 [(str "the show clock's status, " i) #(assoc-in % [:backend :input :mtc :at-ms] i) nil 1])
                [["the grid's selection" #(assoc-in % [:grid :selected-cell] [1 0]) nil 1]
                 ["A1 started again" #(assoc-in % [:playback :active-cues [0 0]] {:run #uuid "00000000-0000-0000-0000-000000000004"}) nil 1]
                 ["A1 paused" #(assoc-in % [:playback :active-cues [0 0] :paused?] true) nil 1]
@@ -1587,8 +1574,8 @@
                 ["a switch to Unison waiting for beat 4" #(assoc-in % [:zone-map :pending] {:map :map/unison :at-beat 4.0}) 0]
                 ["no switch waiting" #(assoc-in % [:zone-map :pending] nil) 0]
                 ["a Map cycle on" #(assoc-in % [:chains :effect-chains [0 3]] {:active? true :items [(zone-patterns/cycle-instance)]}) 0]
-                ["the show clock's stats and the grid's selection"
-                 #(-> % (assoc-in [:backend :streaming :frame-stats] {:avg-latency-us 9}) (assoc-in [:grid :selected-cell] [0 0])) 0]
+                ["the show clock's status and the grid's selection"
+                 #(-> % (assoc-in [:backend :input :mtc :at-ms] 9) (assoc-in [:grid :selected-cell] [0 0])) 0]
                 ["the lane reversed" #(assoc-in % (conj pattern :zones) [:zone/b :zone/a]) 1]
                 ["the laser renamed" #(assoc-in % [:projectors :p1 :name] "Front") all]
                 ["a second laser" #(assoc-in % [:projectors :p2] {:name "Laser 2" :host "10.0.0.2" :enabled? true :zone-groups []}) all]

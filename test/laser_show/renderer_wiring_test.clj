@@ -2,11 +2,13 @@
   "The app's renderer wiring (reactivity plan 31): app/create-app gives
    fx/create-app options it reads. The renderer error handler gets what a
    render throws, the app's one handler is the renderer's map event
-   handler, and in dev mode (the :dev alias: -Dlaser-show.dev=true, dev/
+   handler, and with render validation (dev mode with
+   -Dlaser-show.dev.validate=true: the :dev and :dev-validate aliases, dev/
    and the cljfx.dev jar) laser-show.dev-renderer/middleware puts cljfx.dev's
-   validation around the app's own lifecycles and changes nothing else; out
-   of dev mode nothing optional is looked up. Each test checks what its
-   JVM's mode asks for: run the namespace with and without :dev. Each one
+   validation around the app's own lifecycles and changes nothing else;
+   without it nothing optional is looked up. Each test checks what its
+   JVM's mode asks for: run the namespace with :dev:dev-validate, with :dev
+   alone and without :dev. Each one
    builds the app on a context atom of its own, so app state and a mounted
    app are left alone."
   (:require [cljfx.api :as fx]
@@ -26,16 +28,26 @@
 
 (use-fixtures :each (fn [f] (try (f) (finally (events/retire!)))))
 
+(defn- set-property!
+  [k value]
+  (if value
+    (System/setProperty k value)
+    (System/clearProperty k)))
+
+(defn- with-properties
+  [props f]
+  (let [old (into {} (map (fn [k] [k (System/getProperty k)])) (keys props))]
+    (run! (fn [[k v]] (set-property! k v)) props)
+    (try (f)
+         (finally (run! (fn [[k v]] (set-property! k v)) old)))))
+
 (defn- with-dev-property
   [value f]
-  (let [old (System/getProperty "laser-show.dev")]
-    (if value
-      (System/setProperty "laser-show.dev" value)
-      (System/clearProperty "laser-show.dev"))
-    (try (f)
-         (finally (if old
-                    (System/setProperty "laser-show.dev" old)
-                    (System/clearProperty "laser-show.dev"))))))
+  (with-properties {"laser-show.dev" value "laser-show.dev.validate" value} f))
+
+(defn- dev-classpath?
+  []
+  (some? (io/resource "laser_show/dev_renderer.clj")))
 
 (defn- built-app
   [ctx-atom]
@@ -72,7 +84,7 @@
 
 (defn- watching-dev-factory
   [made f]
-  (if (dev-config/dev-mode?)
+  (if (dev-config/validate-renders?)
     (let [factory (requiring-resolve 'cljfx.dev/wrap-type->lifecycle)
           original @factory]
       (with-redefs-fn {factory (fn [& kvs]
@@ -142,15 +154,15 @@
             (is (identical? (:handler app) (:fx.opt/map-event-handler given)))
             (is (= (dissoc opts :fx.opt/type->lifecycle)
                    (dissoc given :fx/context :fx.opt/type->lifecycle)))))
-        (if (dev-config/dev-mode?)
-          (testing "dev mode: cljfx.dev's wrapper around cljfx's own type->lifecycle, made once"
+        (if (dev-config/validate-renders?)
+          (testing "render validation: cljfx.dev's wrapper around cljfx's own type->lifecycle, made once"
             (let [[[factory-opts d]] @made]
               (is (= 1 (count @made)))
               (is (identical? b (:type->lifecycle factory-opts)))
               (is (= [:f12] (:inspector-shortcut factory-opts)))
               (is (not (identical? b d)))
               (is (every? #(identical? d %) (lifecycles-given calls)))))
-          (testing "out of dev mode: cljfx's own type->lifecycle"
+          (testing "without it: cljfx's own type->lifecycle"
             (is (every? #(identical? b %) (lifecycles-given calls)))))))))
 
 (deftest optional-tools-load-only-in-dev-test
@@ -161,8 +173,8 @@
                       args (:args (first renderers))]
                   {:b (get-in args [:opts :fx.opt/type->lifecycle])
                    :calls (:calls (through-middleware args c1 c2))}))]
-    (if (dev-config/dev-mode?)
-      (testing "the :dev JVM"
+    (if (dev-config/validate-renders?)
+      (testing "the :dev :dev-validate JVM"
         (testing "the dev middleware loads, and cljfx.dev with the help in dev/"
           (is (var? (requiring-resolve 'laser-show.dev-renderer/middleware)))
           (let [help (io/resource "cljfx/dev/help.clj")]
@@ -179,7 +191,7 @@
               (is (empty? (app-log :warn :error)) "no fallback")
               (is (some #(str/includes? (:message %) "laser-show.dev-renderer/middleware") (app-log :info))
                   "the log names the middleware in use")))))
-      (testing "the ordinary JVM"
+      (testing "a JVM without render validation"
         (testing "dev mode off: nothing optional looked up, cljfx's own lifecycle"
           (with-dev-property nil
             (fn []
@@ -188,10 +200,12 @@
                       {:keys [b calls]} (watching-lookups looked-up built)]
                   (is (= [] @looked-up))
                   (is (every? #(identical? b %) (lifecycles-given calls)))
-                  (is (nil? (find-ns 'laser-show.dev-renderer)))
-                  (is (nil? (find-ns 'cljfx.dev)))
+                  (when-not (dev-classpath?)
+                    (is (nil? (find-ns 'laser-show.dev-renderer)))
+                    (is (nil? (find-ns 'cljfx.dev))))
                   (is (empty? (app-log :info :warn :error))))))))
-        (testing "dev mode asked for without dev/ on the classpath: one warning with the cause, cljfx's own lifecycle"
+        (when-not (dev-classpath?)
+         (testing "dev mode asked for without dev/ on the classpath: one warning with the cause, cljfx's own lifecycle"
           (with-dev-property "true"
             (fn []
               (log-test/with-log
@@ -212,7 +226,31 @@
                   (is (= ['laser-show.dev-renderer/middleware] @looked-up))
                   (is (= 1 (count (app-log :warn))))
                   (is (empty? (app-log :info)))
-                  (is (every? #(identical? b %) (lifecycles-given calls))))))))))))
+                  (is (every? #(identical? b %) (lifecycles-given calls)))))))))))))
+
+(deftest validation-is-opt-in-in-dev-test
+  (testing "dev mode without laser-show.dev.validate: no cljfx.dev, cljfx's own lifecycle, and the log says how to turn it on"
+    (with-properties {"laser-show.dev" "true" "laser-show.dev.validate" nil}
+      (fn []
+        (is (true? (dev-config/dev-mode?)))
+        (is (false? (dev-config/validate-renders?)))
+        (log-test/with-log
+          (let [looked-up (atom [])
+                {:keys [renderers]} (watching-lookups looked-up #(built-app (atom (fx/create-context {}))))
+                args (:args (first renderers))
+                b (get-in args [:opts :fx.opt/type->lifecycle])
+                {:keys [calls]} (through-middleware args (fx/create-context {:n 1}) (fx/create-context {:n 2}))
+                infos (app-log :info)]
+            (is (= [] @looked-up))
+            (is (every? #(identical? b %) (lifecycles-given calls)))
+            (is (empty? (app-log :warn :error)))
+            (is (= 1 (count infos)))
+            (is (str/includes? (:message (first infos)) "laser-show.dev.validate"))
+            (is (str/includes? (:message (first infos)) ":dev-validate")))))))
+  (testing "the property alone, out of dev mode, turns nothing on"
+    (with-properties {"laser-show.dev" nil "laser-show.dev.validate" "true"}
+      (fn []
+        (is (false? (dev-config/validate-renders?)))))))
 
 (def ^:private view-calls (atom {}))
 
@@ -265,8 +303,8 @@
               (render! (fx/swap-context c2 assoc :n 17))
               (is (= 1 (count @renderer-errors)))
               (is (= [] @agent-errors))
-              (when (dev-config/dev-mode?)
-                (testing "dev mode: cljfx.dev says what is wrong, and where"
+              (when (dev-config/validate-renders?)
+                (testing "render validation: cljfx.dev says what is wrong, and where"
                   (let [message (str (some-> (first @renderer-errors) ex-message))]
                     (is (str/includes? message "Invalid cljfx description of :label"))
                     (is (str/includes? message "in [:text]"))
@@ -275,7 +313,7 @@
           (finally
             (is (not= ::timed-out (deref (fx/unmount-renderer ctx-atom renderer) 5000 ::timed-out))
                 "unmounted")))))
-    (when (dev-config/dev-mode?)
+    (when (dev-config/validate-renders?)
       (testing "cljfx.dev's specs as laser-show.dev-renderer corrects them"
         (testing "an ext-many child's :fx/key is no prop; its props are still checked"
           (is (s/valid? :cljfx.ext-many/desc [{:fx/type :label :fx/key :a :text "x"}]))

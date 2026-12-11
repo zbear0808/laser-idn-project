@@ -25,11 +25,6 @@
        {:-fx-background-color bg-primary
         :-fx-background-radius 4}
        
-       ".visual-editor-padded"
-       {:-fx-background-color bg-primary
-        :-fx-background-radius 4
-        :-fx-padding 8}
-
        ".visual-editor-hint"
        {:-fx-text-fill text-muted
         :-fx-font-size 10

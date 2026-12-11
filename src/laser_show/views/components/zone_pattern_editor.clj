@@ -27,7 +27,8 @@
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.modulator-param-control :as mod-param]
             [laser-show.views.components.parameter-controls :as param-controls]
-            [laser-show.views.components.text :as text])
+            [laser-show.views.components.text :as text]
+            [laser-show.views.components.visual-editors.sizing :as sizing])
   (:import [javafx.scene.control Labeled]))
 
 (defn- enabled
@@ -247,10 +248,7 @@
    :alignment :top-left
    :children (filterv some? children)})
 
-(def ^:private line-height
-  26)
-
-(defn- hint [text]
+(defn- hint [line-height text]
   {:fx/type :label :text text :min-width :use-pref-size :min-height line-height
    :style-class ["label" "label-hint" "zone-pattern-hint"]})
 
@@ -283,7 +281,7 @@
                        :style-class (cond-> ["step-cell" "step-cell-mini"] (some #{ref} step) (conj "step-cell-on"))}))}))
 
 (defn- mini-grid-row
-  [params effect-keys names]
+  [line-height params effect-keys names]
   (let [n (count (zone-remap/grid-steps params))]
     (row :steps
          {:fx/type :label :text "Grid" :pref-width label-width :min-height line-height :style-class ["label-secondary"]}
@@ -305,7 +303,7 @@
           :on-action {:event/type :step-grid/open :target (grid-target effect-keys)}})))
 
 (defn- step-grid-row
-  [effect-keys]
+  [line-height effect-keys]
   (row :step-grid
        {:fx/type :label :text "Grid" :pref-width label-width :min-height line-height :style-class ["label-secondary"]}
        {:fx/type :button
@@ -349,9 +347,10 @@
    (∿); Now, from the newest tick; how it folds onto this rig; what it
    should know (zone-patterns/warnings). Props: the custom renderer's
    :current-params :params-map :on-change-event :on-text-event
-   :modulator-event-base, and :effect-keys {:domain :entity-key
-   :effect-path :effect-instance-id}."
-  [{:keys [fx/context current-params effect-keys on-change-event] :as props}]
+   :modulator-event-base, :effect-keys {:domain :entity-key
+   :effect-path :effect-instance-id}, and :size, :compact (no :size) or
+   :full, whose :spacing and :row-height its rows take (sizing/dims)."
+  [{:keys [fx/context current-params effect-keys on-change-event size] :as props}]
   (let [params current-params
         style (style-of params)
         shown (set (rows style (step-source params)))
@@ -363,10 +362,11 @@
         l (zone-remap/lane (:zones params) #(known? world %) e)
         playing (zone-remap/effective-style params live)
         warnings (zone-patterns/warnings world params names)
-        show? #(contains? shown %)]
+        show? #(contains? shown %)
+        {:keys [spacing] line-height :row-height} (sizing/dims size)]
     {:fx/type :v-box
      :id "zone-pattern-visual"
-     :spacing 8
+     :spacing spacing
      :children
      (filterv
       some?
@@ -389,11 +389,11 @@
                       :fx/type param-controls/param-ref-list
                       :pair? (= :pair (lane-mode style)))))
         (if (show? :steps)
-          (mini-grid-row params effect-keys names)
-          (step-grid-row effect-keys))]
+          (mini-grid-row line-height params effect-keys names)
+          (step-grid-row line-height effect-keys))]
        (when (show? :source)
          [(row :source (if (reg/modulated? (:source params)) (control props :source) (moves-radios props)))])
-       [(row :rate (control props :rate) (hint (rate-words params)))
+       [(row :rate (control props :rate) (hint line-height (rate-words params)))
         (row :step-on (control props :step-on))]
        (when (show? :clock)
          [(row :clock (control props :clock))
@@ -440,15 +440,17 @@
 (defn map-cycle-visual
   "A Map cycle's visual editor (the :map-cycle renderer): Maps, Every (a
    map for each beat, bar or press), Path, Step on, Offset, and what it
-   does in a line (zone-patterns/describe-cycle)."
-  [{:keys [fx/context current-params params-map on-change-event] :as props}]
+   does in a line (zone-patterns/describe-cycle). Its rows take :size's
+   :spacing and :row-height, as pattern-visual's do."
+  [{:keys [fx/context current-params params-map on-change-event size] :as props}]
   (let [params current-params
         rate (:rate params)
         source (step-source params)
-        zone-maps (fx/sub-val context :zone-maps)]
+        zone-maps (fx/sub-val context :zone-maps)
+        {:keys [spacing] line-height :row-height} (sizing/dims size)]
     {:fx/type :v-box
      :id "map-cycle-visual"
-     :spacing 8
+     :spacing spacing
      :children
      [(row :maps (control props :maps))
       (if (and (number? rate) (pos? (double rate)))

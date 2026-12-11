@@ -33,9 +33,7 @@
   {:bpm {:default default-bpm
          :doc "Beats per minute"}
    :tap {:default (tap/make)
-         :doc "Tap tempo (laser-show.triggers.tap-tempo): the last 5 taps of the series (ms), the tempo they give and the last tap's time. Session only: not saved, and the BPM it sets is [:timing :bpm]"}
-   :beat-index {:default 0
-                :doc "The beat in the bar, 0-3 (0 = downbeat), from the show clock's global clock (:show-clock/status, on each beat). The clock itself is show time (show-time/global-clock): only reset by Stop and Retrigger."}})
+         :doc "Tap tempo (laser-show.triggers.tap-tempo): the last 5 taps of the series (ms), the tempo they give and the last tap's time. Session only: not saved, and the BPM it sets is [:timing :bpm]"}})
 
 (defstate playback
   "Playback control state for animation triggering.
@@ -522,7 +520,6 @@
   "Backend services state - streaming, output drivers, input, logging."
   {:streaming {:default {:running? false
                          :status nil
-                         :frame-stats {}
                          :cue-warnings nil}
                :doc "IDN output. :running? is the operator's intent (Stream/Stop); :status is what actually streams, pure data from backend/output_runtime.clj (the engines live there), each laser's fit-guard :load and :low? too; :cue-warnings {cell {:projector :points :fps :min-fps :scan-rate :item}}, the playing cues too heavy for a laser (the show clock's status, zones plan Z3), nil when none"}
    :output {:default {:drivers {}

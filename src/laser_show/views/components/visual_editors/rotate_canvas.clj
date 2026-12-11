@@ -56,8 +56,19 @@
     (.strokeOval gc (- cx inner-radius) (- cy inner-radius)
                  (* 2 inner-radius) (* 2 inner-radius))))
 
-(defn- draw-angle-marks
+(defn- draw-angle-labels
   [^GraphicsContext gc cx cy radius]
+  (.setFill gc cc/ve-label)
+  (.setFont gc (Font/font "System" FontWeight/BOLD 10.0))
+  (.setTextAlign gc TextAlignment/CENTER)
+  (let [label-r (* radius 0.68)]
+    (.fillText gc "0°" (+ cx label-r) (+ cy 4))
+    (.fillText gc "90°" cx (- cy label-r -4))
+    (.fillText gc "180°" (- cx label-r) (+ cy 4))
+    (.fillText gc "270°" cx (+ cy label-r 4))))
+
+(defn- draw-angle-marks
+  [^GraphicsContext gc cx cy radius labels?]
   (.setStroke gc cc/ve-grid)
   (.setLineWidth gc 1.0)
   (doseq [deg (range 0 360 15)]
@@ -83,14 +94,8 @@
           y2 (- cy (* outer-r (Math/sin radians)))]
       (.strokeLine gc x1 y1 x2 y2)))
 
-  (.setFill gc cc/ve-label)
-  (.setFont gc (Font/font "System" FontWeight/BOLD 10.0))
-  (.setTextAlign gc TextAlignment/CENTER)
-  (let [label-r (* radius 0.68)]
-    (.fillText gc "0°" (+ cx label-r) (+ cy 4))
-    (.fillText gc "90°" cx (- cy label-r -4))
-    (.fillText gc "180°" (- cx label-r) (+ cy 4))
-    (.fillText gc "270°" cx (+ cy label-r 4))))
+  (when labels?
+    (draw-angle-labels gc cx cy radius)))
 
 (defn- draw-angle-arc
   [^GraphicsContext gc cx cy radius angle]
@@ -140,10 +145,11 @@
    Props:
    - :width - Canvas width in pixels
    - :height - Canvas height in pixels
+   - :labels? - Draw the 0°, 90°, 180° and 270° labels
    - :angle - Current angle in degrees (-360 to 360)
    - :on-angle-change - Event map to dispatch when angle changes
    - :on-reset - Event map to dispatch on right-click reset"
-  [{:keys [width height angle on-angle-change on-reset]}]
+  [{:keys [width height labels? angle on-angle-change on-reset]}]
 
   (let [cx (/ width 2.0)
         cy (/ height 2.0)
@@ -160,7 +166,7 @@
               [hx hy] (angle-to-handle-pos angle cx cy radius)]
           (ci/draw-background! gc width height cc/ve-bg)
           (draw-dial-circle gc cx cy radius)
-          (draw-angle-marks gc cx cy radius)
+          (draw-angle-marks gc cx cy radius labels?)
           (draw-angle-arc gc cx cy radius angle)
           (draw-handle-line gc cx cy hx hy)
           (draw-center-point gc cx cy)
