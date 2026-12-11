@@ -2,7 +2,8 @@
   "Event handlers for menu commands (File/Edit/View/Help).
    
    Handles:
-   - File menu: New, Open, Open Recent, Save, Save As, Exit
+   - File menu: New, Open, Open Recent, Save, Save As, Exit, and Save's
+     last step, :project/mark-clean
    - Edit menu: Undo, Redo, Copy, Paste, Clear
    - View menu: Show Preview, Fullscreen
    - Help menu: Documentation, About, IDN Stream Logging, Zone Routing Debug,
@@ -257,6 +258,12 @@
   (log/error "Failed to save project:" file-path)
   (h/show-notice state (str "Could not save " (file-name file-path) (when (string? reason) (str ": " reason))) :error))
 
+(defn- handle-project-mark-clean
+  [{:keys [state file-path then] :as event}]
+  (cond-> (h/remember-recent {:state (persistent/mark-saved state file-path (h/current-time-ms event))}
+                             state file-path)
+    then (assoc :dispatch then)))
+
 (defn- handle-file-save-as
   [{:keys [state then]}]
   (log/info "File > Save As")
@@ -482,7 +489,7 @@
 (defn handle
   "Dispatch menu events to their handlers.
    
-   Accepts events with :event/type in the :file/*, :edit/*, :view/*, or :help/* namespace."
+   Accepts events with :event/type in the :file/*, :project/*, :edit/*, :view/*, or :help/* namespace."
   [{:keys [event/type] :as event}]
   (case type
     :file/new-project (handle-file-new-project event)
@@ -502,6 +509,8 @@
     :file/confirm-retry (handle-file-confirm-retry event)
     :file/confirm-discard (handle-file-confirm-discard event)
     :file/confirm-cancel (handle-file-confirm-cancel event)
+
+    :project/mark-clean (handle-project-mark-clean event)
     
     :edit/undo (handle-edit-undo event)
     :edit/redo (handle-edit-redo event)
