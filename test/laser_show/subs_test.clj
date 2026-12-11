@@ -870,7 +870,7 @@
   (let [s0 (-> base-state
                (assoc-in [:grid :column-targets 0] :zone/b)
                (assoc-in [:chains :shows dialog-u1] {:editor-type :timeline :items []}))
-        cue-of #(:cue (fx/sub-ctx (context %) subs/show-target-explain dialog-u1))]
+        cue-of #(:cue (fx/sub-ctx (context %) subs/target-explain (shows/play-key dialog-u1)))]
     (is (= {:target :all :from :default} (cue-of s0)) "no show default: All, never column 0's")
     (is (= {:target :zone/a :from :show} (cue-of (assoc-in s0 [:config :default-target] :zone/a))))
     (is (= {:target :zone/c :from :cue} (cue-of (assoc-in s0 [:chains :shows dialog-u1 :target] :zone/c))))

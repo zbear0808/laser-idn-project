@@ -414,7 +414,7 @@
 
 (defn header-column
   "Props: :rows :view :show-id :tracks :selected-track-id :explain (how
-   the show's levels resolve: subs/show-target-explain) :renaming-id
+   the show's levels resolve: subs/target-explain) :renaming-id
    :swap-state :on-scroll :audition (the audible one, takes/audible).
    Track and folder rows' ids end in the row's :index, take rows' in the
    track's :index and the lane's place."

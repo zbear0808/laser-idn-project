@@ -103,7 +103,7 @@
 (defn- item-target-menu
   [{:keys [fx/context col row item-id]}]
   (let [{:keys [own group?] :as target} (fx/sub-ctx context item-menu-target col row item-id)
-        explain (fx/sub-ctx context subs/cue-target-explain col row)]
+        explain (fx/sub-ctx context subs/target-explain [col row])]
     {:fx/type :context-menu
      :items (if target
               (let [rows (target-control/menu-model (assoc (target-control/menu-context context)
@@ -126,7 +126,7 @@
   [{:keys [fx/context col row active-preset-tab selected-item]}]
   (let [is-preset? (and selected-item (= :preset (:type selected-item)))
         is-group? (and selected-item (chains/group? selected-item))
-        explain (fx/sub-ctx context subs/cue-target-explain col row)
+        explain (fx/sub-ctx context subs/target-explain [col row])
         item-target (fn [scope]
                       {:fx/type target-control/target-field
                        :id "target-chip-item"
@@ -211,7 +211,7 @@
 
         label-ctx {:names (fx/sub-ctx context subs/names-ctx)
                    :zone-map (fx/sub-ctx context subs/active-zone-map)
-                   :explain (fx/sub-ctx context subs/cue-target-explain col row)}
+                   :explain (fx/sub-ctx context subs/target-explain [col row])}
         effect-descriptors (fx/sub-ctx context subs/effect-descriptors)
 
         chain-name (:name cue-chain)
