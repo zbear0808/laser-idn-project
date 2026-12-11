@@ -93,13 +93,14 @@
    - :hue - Current hue in degrees (0 to 360)
    - :size - :compact (no :size) or :full, its width and height (sizing/dims)
    - :on-hue-change - Event map to dispatch when hue changes (nil = disabled/read-only)"
-  [{:keys [hue size on-hue-change]}]
+  [{:keys [hue size on-hue-change readout-key]}]
   (let [[width height] (:hue-strip (sizing/dims size))]
     (ci/interactive-canvas
      {:width  width
       :height height
       :value hue
       :pump? true
+      :readout-key readout-key
       :draw-key [width height]
       :cursor (if on-hue-change "crosshair" "default")
 

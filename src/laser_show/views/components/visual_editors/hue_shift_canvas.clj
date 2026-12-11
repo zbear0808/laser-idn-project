@@ -91,13 +91,14 @@
    - :gradient-key - :hsv or :oklab, determines which cached gradient to use
    - :size - :compact (no :size) or :full, its width and height (sizing/dims)
    - :on-degrees-change - Event map to dispatch when degrees changes (nil = disabled/read-only)"
-  [{:keys [degrees gradient-key size on-degrees-change]}]
+  [{:keys [degrees gradient-key size on-degrees-change readout-key]}]
   (let [[width height] (:hue-shift-strip (sizing/dims size))]
     (ci/interactive-canvas
      {:width  width
       :height height
       :value degrees
       :pump? true
+      :readout-key readout-key
       :draw-key [width height gradient-key]
       :cursor (if on-degrees-change "ew-resize" "default")
 

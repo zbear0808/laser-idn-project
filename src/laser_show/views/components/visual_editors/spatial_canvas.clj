@@ -167,13 +167,14 @@
    - :on-point-drag - Event map to dispatch when point is dragged
    - :on-reset - Event map to dispatch when right-click resets values
    Draws a grid, the axes and coordinate labels under the points."
-  [{:keys [width height bounds points lines polygon on-point-drag on-reset]}]
+  [{:keys [width height bounds points lines polygon on-point-drag on-reset readout-key]}]
 
   (ci/interactive-canvas
    {:width width
     :height height
     :value points
     :pump? true
+    :readout-key readout-key
     :draw-key [width height bounds lines polygon]
     :cursor "crosshair"
 

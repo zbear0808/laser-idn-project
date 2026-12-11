@@ -14,6 +14,7 @@
             [clojure.tools.logging.test :as log-test]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
+            [laser-show.events.live-edits :as live-edits]
             [laser-show.events.handlers.dev :as dev]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.events.helpers :as h]
@@ -521,3 +522,10 @@
                  (is (= (:rig-file started) (:rig-file s)) "the new app's rig file status is its own")
                  (is (nil? (get-in s [:ui :notice])) "no notice")
                  (is (zero? @exits) "and the old app's Exit didn't end the new one"))))))))))
+
+(deftest stop-clears-live-edits-test
+  (live-edits/put! [:canvas :gone] [{:event/type :chain/update-param :domain :effect-chains :entity-key [0 0]
+                                     :effect-path [0] :param-key :angle :value 1.0}])
+  (is (seq (live-edits/entries)))
+  (app/stop!)
+  (is (empty? (live-edits/entries)) "a drag in flight when the app stops leaves nothing for the next one"))
