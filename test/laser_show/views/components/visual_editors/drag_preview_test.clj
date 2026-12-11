@@ -1,0 +1,105 @@
+(ns laser-show.views.components.visual-editors.drag-preview-test
+  "A visual editor's drag preview is what its event's handler stores: the
+   canvas draws the drag at once (editor-fps B2), and the value it shows is
+   the value the edit commits. Each canvas's on-drag is called as
+   interactive-canvas would, then its :dispatch runs through the event
+   pipeline."
+  (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.events.core :as events]
+            [laser-show.state.domains :as domains]
+            [laser-show.state.history :as history]
+            [laser-show.views.components.visual-editors.canvas-interaction :as ci]
+            [laser-show.views.components.visual-editors.curve-canvas :as curve-canvas]
+            [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
+            [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]
+            [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
+            [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas])
+  (:import [javafx.scene.input MouseButton]))
+
+(def ^:private fx-id #uuid "00000000-0000-0000-0000-0000000000b2")
+
+(defn- opts-of
+  [component props]
+  (with-redefs [ci/interactive-canvas identity]
+    (component props)))
+
+(defn- state-with
+  [effect]
+  (-> (domains/build-initial-state)
+      (assoc-in [:chains :effect-chains [0 0]] {:active? true :items [(assoc effect :id fx-id :enabled? true)]})
+      (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
+      (history/mark-clean)))
+
+(defn- stored
+  [state event]
+  (let [s (:state (events/handle-event-pipeline (assoc event :state state :time 1000)) state)]
+    (get-in s [:chains :effect-chains [0 0] :items 0])))
+
+(def ^:private address
+  {:domain :effect-chains :entity-key [0 0] :effect-path [0] :effect-instance-id fx-id})
+
+(defn- drag
+  [{:keys [on-press on-drag value]} press-at drag-to]
+  (let [[px py] press-at
+        pressed (on-press px py MouseButton/PRIMARY value {})
+        info (merge {:dragging? true :drag-id (:drag-id pressed)} (:drag-updates pressed))]
+    (on-drag (first drag-to) (second drag-to) value info)))
+
+(deftest preview-equals-the-handler-test
+  (testing "rotate: the angle it shows is the angle stored"
+    (let [opts (opts-of rotate-canvas/rotate-canvas {:width 280 :height 280 :labels? true :angle 0.0
+                                                     :on-angle-change (assoc address :event/type :chain/update-param)})
+          s (state-with {:effect-id :rotation :params {:angle 0.0}})]
+      (doseq [[at angle] [[[240 140] 0.0] [[140 40] 90.0] [[140 240] -90.0]]]
+        (let [{:keys [preview-value dispatch]} (drag opts [240 140] at)]
+          (is (== angle preview-value) (str at))
+          (is (== preview-value (get-in (stored s dispatch) [:params :angle])) (str at))))
+      (testing "the mouse at the dial's centre: a finite angle, the one stored"
+        (let [{:keys [preview-value dispatch]} (drag opts [240 140] [140 140])]
+          (is (Double/isFinite (double preview-value)))
+          (is (== preview-value (get-in (stored s dispatch) [:params :angle])))))))
+  (testing "scale, uniform: both axes, as stored, clamped where the handle passes the centre"
+    (let [opts (opts-of scale-canvas/scale-canvas {:width 280 :height 280 :margin 30 :pick-radius 15
+                                                   :x-scale 1.0 :y-scale 1.0 :uniform? true
+                                                   :on-scale-change (assoc address :event/type :chain/update-scale-params)})
+          s (state-with {:effect-id :scale :params {:x-scale 1.0 :y-scale 1.0 :uniform? true}})
+          handle (first (for [x (range 0 280 2) y (range 0 280 2)
+                              :let [p ((:on-press opts) x y MouseButton/PRIMARY (:value opts) {})]
+                              :when (= :r (:drag-id p))]
+                          [x y]))]
+      (is (some? handle) "the right handle is somewhere on the canvas")
+      (doseq [to [[250 140] [141 140] [10 140]]]
+        (let [{:keys [preview-value dispatch]} (drag opts handle to)
+              {:keys [x-scale y-scale]} (:params (stored s dispatch))]
+          (is (= preview-value {:x x-scale :y y-scale}) (str to))))))
+  (testing "curve: point 1 dragged past point 2 in one event, a corner keeps its x"
+    (let [points [[0.0 0.0] [0.3 0.3] [0.6 0.6] [1.0 1.0]]
+          opts (opts-of curve-canvas/curve-canvas {:width 280 :height 280 :padding 25 :labels? true :color "#FF5555"
+                                                   :control-points points
+                                                   :on-update-point (assoc address :event/type :chain/update-curve-point
+                                                                           :channel :r)})
+          to-px (fn [[x y]] [(+ 25 (* x 230)) (- 280 (+ 25 (* y 230)))])
+          s (state-with {:effect-id :rgb-curves :params {:r-curve-points points}})]
+      (doseq [[from to] [[[0.3 0.3] [0.7 0.4]] [[0.0 0.0] [0.5 0.2]] [[0.6 0.6] [0.1 0.9]]]]
+        (let [{:keys [preview-value dispatch]} (drag opts (to-px from) (to-px to))]
+          (is (= preview-value (get-in (stored s dispatch) [:params :r-curve-points])) (str from " to " to))))))
+  (testing "keyframe timeline: keyframe #1 dragged past #2 inside one event"
+    (let [kfs (mapv (fn [p] {:position p :params {:amount p}}) [0.0 0.4 0.6 1.0])
+          opts (opts-of keyframe-timeline/keyframe-timeline {:width 450 :height 60 :keyframes kfs :selected-idx 1
+                                                             :on-move (assoc address :event/type :keyframe/move)})
+          x-of (fn [p] (+ 30 (* p 390)))
+          s (state-with {:effect-id :intensity :params {:amount 1.0}
+                         :keyframe-modulator {:enabled? true :period 4.0 :time-unit :beats :loop-mode :loop
+                                              :selected-keyframe 1 :keyframes kfs}})
+          {:keys [preview-value dispatch drag-id]} (drag opts [(x-of 0.4) 34] [(x-of 0.7) 34])]
+      (is (= [0.0 0.6 0.7 1.0] (mapv :position preview-value)))
+      (is (= 2 drag-id) "the dragged keyframe's index in the preview")
+      (is (= preview-value (get-in (stored s dispatch) [:keyframe-modulator :keyframes])))))
+  (testing "hue shift: a second drag adds to the shown value interactive-canvas gives it (the preview)"
+    (let [opts (opts-of hue-shift-canvas/hue-shift-canvas {:degrees 0.0 :gradient-key :hsv
+                                                           :on-degrees-change (assoc address :event/type :chain/update-param)})
+          pressed ((:on-press opts) 100 10 MouseButton/PRIMARY 0.0 {})
+          info (merge {:dragging? true} (:drag-updates pressed))
+          first-drag ((:on-drag opts) 110 10 0.0 info)
+          second-drag ((:on-drag opts) 120 10 (:preview-value first-drag) (merge info (:drag-updates first-drag)))]
+      (is (== (* 2 (:preview-value first-drag)) (:preview-value second-drag))))))

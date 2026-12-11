@@ -93,6 +93,17 @@
       (history/stale-transaction? h now) {:state (assoc state :history (history/commit-transaction h state))}
       :else {:history/gesture-alarm {:arm {:gesture-id id :delay-ms (- (history/transaction-deadline h) now)}}})))
 
+(defn handle-keep-gesture-open
+  "The open press's activity while its drag moves and none of its edits
+   reach app state (a canvas's pulse pump, its live values): its deadline
+   moves to stale-transaction-ms from now, with no undo step. Any other
+   press's: {}."
+  [{:keys [state time] id :history/gesture-id}]
+  (let [h (:history state)]
+    (if (and (some? id) (= id (history/gesture-id h)))
+      {:state (assoc state :history (history/touch-transaction h id time))}
+      {})))
+
 (defn- ui-context [state]
   {:active-tab (get-in state [:ui :active-tab])
    :selected-cell (get-in state [:grid :selected-cell])})
@@ -177,6 +188,7 @@
     :history/commit-transaction
     :history/abort-transaction
     :history/gesture-timeout
+    :history/keep-gesture-open
     :file/new-project
     :file/open
     :file/open-result
@@ -492,4 +504,5 @@
     :history/commit-transaction (handle-commit-transaction event)
     :history/abort-transaction (handle-abort-transaction event)
     :history/gesture-timeout (handle-gesture-timeout event)
+    :history/keep-gesture-open (handle-keep-gesture-open event)
     {}))

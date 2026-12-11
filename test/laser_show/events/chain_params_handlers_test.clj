@@ -283,3 +283,21 @@
       (is (nil? (get-in s (conj ui-modes [1]))) "nor under its place now"))
     (is (= :numeric (get-in (set-mode {:effect-path [0] :mode :numeric}) (conj ui-modes [0])))
         "an event that names no effect: its place, as before")))
+
+(deftest curve-point-by-value-test
+  (let [points [[0.0 0.0] [0.3 0.3] [0.6 0.6] [1.0 1.0]]
+        s (calibration [(assoc-in (curves c1) [:params :r-curve-points] points)])
+        move (fn [state & {:as more}]
+               (run state (merge {:event/type :chain/update-curve-point :domain :projector-effects :entity-key :p1
+                                  :effect-path [0] :effect-instance-id c1 :channel :r}
+                                 more)))
+        points-of #(get-in % [:chains :projector-effects :p1 :items 0 :params :r-curve-points])]
+    (testing "the point named by its value moves past its neighbour in one event"
+      (is (= [[0.0 0.0] [0.6 0.6] [0.7 0.4] [1.0 1.0]] (points-of (move s :point [0.3 0.3] :x 0.7 :y 0.4)))))
+    (testing "applied twice: the second finds no point at (0.3 0.3) and changes nothing"
+      (let [once (move s :point [0.3 0.3] :x 0.7 :y 0.4)]
+        (is (= (points-of once) (points-of (move once :point [0.3 0.3] :x 0.7 :y 0.4))))))
+    (testing "a corner, named by its value, keeps its x"
+      (is (= [[0.0 0.2] [0.3 0.3] [0.6 0.6] [1.0 1.0]] (points-of (move s :point [0.0 0.0] :x 0.5 :y 0.2)))))
+    (testing "without :point, the index, as before"
+      (is (= [[0.0 0.0] [0.6 0.6] [0.7 0.4] [1.0 1.0]] (points-of (move s :point-idx 1 :x 0.7 :y 0.4)))))))

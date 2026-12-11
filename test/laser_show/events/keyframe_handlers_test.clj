@@ -569,3 +569,35 @@
     (is (= 26 (kpps (edit 25.6))))
     (is (instance? Long (kpps (edit 25.6))) "a long, not 26.0")
     (is (= {} (edit 40.2)) "40, the 40 it has: nothing")))
+
+(defn- kf-state
+  [positions]
+  (make-test-state [(assoc-in sample-effect-with-keyframes [:keyframe-modulator :keyframes]
+                              (mapv (fn [p] {:position p :params {:x p :y p}}) positions))]))
+
+(defn- moved-positions
+  [state event]
+  (->> (keyframe/handle (merge {:event/type :keyframe/move :domain :effect-chains :entity-key [0 0]
+                                :effect-path [0] :state state}
+                               event))
+       :state :chains :effect-chains (#(get % [0 0])) :items first :keyframe-modulator :keyframes
+       (mapv :position)))
+
+(deftest move-by-value-test
+  (let [s (kf-state [0.0 0.4 0.6 1.0])
+        kf-04 {:position 0.4 :params {:x 0.4 :y 0.4}}]
+    (testing "the keyframe named by its value moves, wherever it sorts to"
+      (is (= [0.0 0.6 0.7 1.0] (moved-positions s {:keyframe kf-04 :new-position 0.7})))
+      (is (= [0.0 0.6 0.7 1.0] (moved-positions s {:keyframe kf-04 :keyframe-idx 1 :new-position 0.7}))
+          "the value wins over an index"))
+    (testing "a drag that crossed #2 inside one pulse moves #1, not the keyframe at 0.6"
+      (let [after (:state (keyframe/handle {:event/type :keyframe/move :domain :effect-chains :entity-key [0 0]
+                                            :effect-path [0] :state s :keyframe kf-04 :new-position 0.7}))]
+        (is (= {:position 0.6 :params {:x 0.6 :y 0.6}}
+               (get-in after [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :keyframes 1])))))
+    (testing "applied twice (the live gap at release): the second finds no keyframe at 0.4 and changes nothing"
+      (let [once (:state (keyframe/handle {:event/type :keyframe/move :domain :effect-chains :entity-key [0 0]
+                                           :effect-path [0] :state s :keyframe kf-04 :new-position 0.7}))]
+        (is (= [0.0 0.6 0.7 1.0] (moved-positions once {:keyframe kf-04 :new-position 0.7})))))
+    (testing "without :keyframe, the index, as before"
+      (is (= [0.0 0.6 0.8 1.0] (moved-positions s {:keyframe-idx 1 :new-position 0.8}))))))
