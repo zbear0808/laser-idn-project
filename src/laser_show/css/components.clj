@@ -17,7 +17,7 @@
 (def components
   "Component styles for the application."
   (css/register ::components
-    (let [{:keys [bg-primary bg-surface bg-elevated bg-interactive bg-hover
+    (let [{:keys [bg-primary bg-surface bg-interactive bg-hover
                   text-primary text-secondary text-muted
                   accent-success accent-info accent-warning accent-danger
                   selection-bg border-default]} theme/semantic-colors
@@ -94,12 +94,6 @@
         ":hover"
         {:-fx-background-color (colors/lighten selection-bg 0.10)}}
        
-       ".list-item-disabled"
-       {:-fx-background-color interactive
-        :-fx-background-radius 4
-        :-fx-padding 8
-        :-fx-opacity 0.5}
-
        ".card"
        {:-fx-background-color bg-primary
         :-fx-background-radius 4
@@ -107,10 +101,6 @@
         :-fx-border-width 1
         :-fx-border-radius 4}
        
-       ".panel-content"
-       {:-fx-background-color bg-elevated
-        :-fx-background-radius 4}
-
        ".scroll-pane-dark"
        {:-fx-background-color bg-surface
         :-fx-background bg-surface
@@ -118,20 +108,6 @@
         " > .viewport"
         {:-fx-background-color bg-surface}}
 
-       ".status-dot"
-       {:-fx-background-radius 100}
-       
-       ".status-dot-online"
-       {:-fx-background-color accent-success}
-       
-       ".status-dot-offline"
-       {:-fx-background-color accent-danger}
-       
-       ".status-dot-connecting"
-       {:-fx-background-color accent-info}
-       
-       ".status-dot-warning"
-       {:-fx-background-color accent-warning}
 
        ".scroll-bar"
        {:-fx-background-color "transparent"
@@ -183,42 +159,13 @@
        ".scroll-bar:horizontal:hover"
        {:-fx-pref-height 8}
 
-       ".inline-edit-container"
-       {:-fx-min-height 28
-        :-fx-alignment "center-left"}
-       
-       ".inline-edit-label"
-       {:-fx-text-fill text-primary
-        :-fx-font-size 14
-        :-fx-font-weight "bold"
-        :-fx-cursor "hand"
-        :-fx-padding ["4px" "8px"]
-        
-        ":hover"
-        {:-fx-background-color bg-hover
-         :-fx-background-radius 4}}
-       
        ".inline-edit-placeholder"
        {:-fx-text-fill text-muted}
-       
-       ".inline-edit-field"
-       {:-fx-background-color bg-interactive
-        :-fx-text-fill text-primary
-        :-fx-font-size 14
-        :-fx-font-weight "bold"
-        :-fx-padding ["4px" "8px"]
-        :-fx-border-color accent-info
-        :-fx-border-width 1
-        :-fx-border-radius 4
-        :-fx-background-radius 4}
 
        ".dialog-header"
        {:-fx-padding ["8px" "12px"]
         :-fx-border-width [0 0 1 0]
         :-fx-border-color border-default}
-       
-       ".dialog-name-edit"
-       {:-fx-min-height 36}
        
        ".dialog-name-label"
        {:-fx-text-fill text-primary

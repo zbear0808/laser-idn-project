@@ -153,7 +153,7 @@
    empty: trigger a cue first.
 
    Returns {:projector-id :ms
-            :frames - frames that arrived, a fragmented one once
+            :frames - frames that arrived
             :points - {:min :max :last} samples per frame, as sent (with the
                       dark first sample the engine adds to a lit frame)
             :fps - frames a second, by arrival time

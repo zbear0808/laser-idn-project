@@ -23,6 +23,7 @@
             [laser-show.state.rig-load :as rig-load]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.events.core :as events]
+            [laser-show.events.live-edits :as live-edits]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.views.root :as root]
             [laser-show.animation.registries :as registries]
@@ -38,8 +39,7 @@
             [laser-show.input.link :as link]
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.router :as router]
-            [laser-show.dev-config :as dev-config]
-            [clojure.pprint :as pprint])
+            [laser-show.dev-config :as dev-config])
   (:import [javafx.application Platform])
   (:gen-class))
 
@@ -48,15 +48,8 @@
 (defonce ^{:private true} *test-mode (atom false))
 
 (defn- default-error-handler
-  [^Throwable ex]
-  (log/error ex "Error in cljfx renderer:")
-  (binding [*out* *err*]
-    (println "Error in cljfx renderer:" (.getMessage ex))
-    (when-let [data (ex-data ex)]
-      (println "Exception Data:")
-      (pprint/pprint data))
-    (println "Stack trace:")
-    (.printStackTrace ex *out*)))
+  [ex]
+  (log/error ex (str "Error in cljfx renderer" (some->> (ex-data ex) pr-str (str ": ")))))
 
 (defn- get-renderer-middleware
   []
@@ -90,8 +83,7 @@
 
 (defn- agent-error-handler
   [_agent-ref exception]
-  (log/error exception "Error in event processing agent:")
-  (.printStackTrace exception *err*))
+  (log/error exception "Error in event processing agent:"))
 
 (defn- create-app
   []
@@ -300,8 +292,9 @@
    the CDJ network (input.djlink/release!),
    a learn attempt's listener and waiter (input.learn/retire!), the rig
    file (its pending change written and the write running finished, then
-   its lock let go: stop-rig-file!) and the open press's deadline
-   wake-up (events/dispose-gesture-alarm!). dispatch!
+   its lock let go: stop-rig-file!), the open press's deadline
+   wake-up (events/dispose-gesture-alarm!) and a drag's live edits
+   (events.live-edits/clear!). dispatch!
    falls back to the synchronous handler afterwards, and the write guard
    start! or start-test! installed is removed. Test mode ends first
    (test-mode?).
@@ -337,6 +330,7 @@
     (learn/retire!)
     (stop-rig-file!)
     (events/dispose-gesture-alarm!)
+    (live-edits/clear!)
     (events/set-exit-fn! nil)
     (events/set-dispatch-fn! nil)
     (state/guard-writes! nil)

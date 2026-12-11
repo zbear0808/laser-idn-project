@@ -8,9 +8,6 @@
    - 8-bit or 16-bit color (RGB)
    - 8-bit or 16-bit position (XY)
 
-   Supports optional application-layer frame fragmentation (Stream §2.1 and
-   §6), off by default: §6.2 prefers fragmentation by the transport (IP).
-
    A session (what :open returns) holds one stream's socket, packet buffer,
    sequence counter, config timer and resolved address. Each engine opens its
    own, so engines streaming to services of one device never interleave
@@ -18,7 +15,6 @@
   (:require [clojure.tools.logging :as log]
             [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
-            [laser-show.idn.fragmentation :as fragmentation]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream])
@@ -29,10 +25,8 @@
 ;; IDN-Stream §2.2: on unreliable links the configuration SHALL be present every 200 or 250 ms
 (def ^:const CONFIG_RESEND_INTERVAL_MS 200)
 
-(def ^:const DEFAULT_TARGET_MTU 1400)
-
 (defn- open
-  [{:keys [host port channel-id service-id output-config target-mtu fragmentation-enabled?]}
+  [{:keys [host port channel-id service-id output-config]}
    {:keys [id scan-rate fps]}]
   (let [max-samples {true (stream/max-points-per-message output-config true)
                      false (stream/max-points-per-message output-config false)}
@@ -48,8 +42,6 @@
      :frame-interval-us (stream/frame-duration-us fps)
      :scan-rate scan-rate
      :max-samples max-samples
-     :target-mtu target-mtu
-     :fragmentation-enabled? (boolean fragmentation-enabled?)
      :packet-buffer packet-buffer
      :socket socket
      :target-address (atom nil)
@@ -60,11 +52,10 @@
      :sequence-counter (atom 0)}))
 
 (defn- describe
-  [{:keys [host port service-id channel-id output-config fragmentation-enabled?]}]
-  (format "%s:%d service %d channel %d (%s, fragmentation=%s)"
+  [{:keys [host port service-id channel-id output-config]}]
+  (format "%s:%d service %d channel %d (%s)"
           host port service-id channel-id
-          (output-config/config-name output-config)
-          (if fragmentation-enabled? "enabled" "disabled")))
+          (output-config/config-name output-config)))
 
 (defn- current-timestamp-us
   ^long [session ^long now-ns]
@@ -88,9 +79,7 @@
   ^long [session frame include-config?]
   (let [n (count frame)]
     (stream/frame-scan-duration-us
-     (if (:fragmentation-enabled? session)
-       n
-       (min n (long (get (:max-samples session) (boolean include-config?)))))
+     (min n (long (get (:max-samples session) (boolean include-config?))))
      (:scan-rate session)
      (:frame-interval-us session))))
 
@@ -99,24 +88,13 @@
   (let [buf (:packet-buffer session)
         channel-id (:channel-id session)
         service-id (:service-id session)
-        output-cfg (:output-config session)
-        target-mtu (:target-mtu session)
-        fragmentation-enabled? (:fragmentation-enabled? session)]
-    
-    (if (and fragmentation-enabled?
-             (fragmentation/needs-fragmentation? frame output-cfg :target-mtu target-mtu))
-      (fragmentation/frame->fragmented-packets
-       buf frame channel-id timestamp-us duration-us
-       :output-config output-cfg
-       :service-id service-id
-       :include-config? include-config?
-       :target-mtu target-mtu)
-      [(if include-config?
-         (stream/frame->packet-with-config buf frame channel-id timestamp-us duration-us
-                                           :service-id service-id
-                                           :output-config output-cfg)
-         (stream/frame->packet buf frame channel-id timestamp-us duration-us
-                               :output-config output-cfg))])))
+        output-cfg (:output-config session)]
+    [(if include-config?
+       (stream/frame->packet-with-config buf frame channel-id timestamp-us duration-us
+                                         :service-id service-id
+                                         :output-config output-cfg)
+       (stream/frame->packet buf frame channel-id timestamp-us duration-us
+                             :output-config output-cfg))]))
 
 (defn- get-next-sequence!
   [session]

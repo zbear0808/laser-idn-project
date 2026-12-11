@@ -1,0 +1,103 @@
+(ns laser-show.state.document-paths-test
+  "What a show and the rig are, path by path: the project zip's mapping, the
+   undo document's roots and what it takes of each, the rig file's paths,
+   and which edits are undoable and which unsaved. Held as literals, so a
+   change to any of them is a change to this file."
+  (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.state.domains :as domains]
+            [laser-show.state.history :as history]
+            [laser-show.state.persistent :as persistent]
+            [laser-show.state.rig-file :as rig-file]))
+
+(deftest project-zip-mapping-test
+  (is (= {:project-metadata
+          {:paths [{:path [:config] :owner :show :merge-defaults? true}
+                   {:path [:timing] :owner :show :keys [:bpm]}
+                   {:path [:grid] :owner :show :keys [:size :column-targets]}
+                   {:path [:zone-map] :owner :show :keys [:active]}]}
+          :hardware
+          {:paths [{:path [:projectors] :owner :rig}
+                   {:path [:virtual-projectors] :owner :rig}
+                   {:path [:zone-groups] :owner :show}
+                   {:path [:rig] :owner :rig :merge-defaults? true}]}
+          :content
+          {:paths [{:path [:chains :cue-chains] :owner :show}
+                   {:path [:chains :shows] :owner :show}
+                   {:path [:chains :effect-chains] :owner :show}
+                   {:path [:chains :projector-effects] :owner :rig}
+                   {:path [:zone-maps] :owner :show}
+                   {:path [:zones] :owner :show :merge-defaults? true}]}}
+         persistent/persistent-state-mapping)))
+
+(deftest rig-file-paths-test
+  (is (= [[:projectors] [:virtual-projectors] [:rig] [:chains :projector-effects]]
+         rig-file/rig-paths)))
+
+(def ^:private every-root
+  {:config {:grid {:cols 8} :preview {:on? true} :extra 1}
+   :timing {:bpm 128.0 :beat-index 3}
+   :grid {:size [8 4] :column-targets {0 :left} :selected-cell [1 1]}
+   :projectors {:p {:name "P"}}
+   :virtual-projectors {:v {:name "V"}}
+   :zone-groups {:g {:name "G"}}
+   :rig {:order [:p]}
+   :chains {:cue-chains {[0 0] {:items []}} :shows {} :effect-chains {} :projector-effects {} :other {:x 1}}
+   :zone-maps {:map/custom-1 {:name "M"}}
+   :zones {:labels {:zone/a "A"} :extra 2}
+   :zone-map {:active :map/odd-even}
+   :playback {:active-cues {}}})
+
+(deftest undo-document-test
+  (testing "what the undo document takes of each root"
+    (is (= {:config {:grid {:cols 8} :preview {:on? true} :extra 1}
+            :timing {:bpm 128.0}
+            :grid {:size [8 4] :column-targets {0 :left}}
+            :projectors {:p {:name "P"}}
+            :virtual-projectors {:v {:name "V"}}
+            :zone-groups {:g {:name "G"}}
+            :rig {:order [:p]}
+            :chains {:cue-chains {[0 0] {:items []}} :shows {} :effect-chains {} :projector-effects {} :other {:x 1}}
+            :zone-maps {:map/custom-1 {:name "M"}}
+            :zones {:labels {:zone/a "A"}}}
+           (history/extract-document-state every-root)))
+    (is (= {:config nil :timing {:bpm nil} :grid {:size nil :column-targets nil}
+            :projectors nil :virtual-projectors nil :zone-groups nil :rig nil
+            :chains nil :zone-maps nil :zones {:labels nil}}
+           (history/extract-document-state {}))
+        "a root that isn't there is nil, a key that isn't there too"))
+  (testing "the document's roots: a change elsewhere takes the fast path"
+    (doseq [[root in?] {:config true :timing true :grid true :projectors true :virtual-projectors true
+                        :zone-groups true :rig true :chains true :zone-maps true :zones true
+                        :zone-map false :playback false :ui false}]
+      (is (= (not in?) (history/document-roots-identical? every-root (assoc every-root root {:new 1})))
+          (str root)))))
+
+(deftest undoable-and-unsaved-test
+  (let [s (-> (domains/build-initial-state)
+              (assoc-in [:projectors :p] {:name "P"})
+              (assoc-in [:chains :effect-chains [0 0]] {:items [{:effect-id :scale :id 1}] :active? false}))
+        doc history/extract-document-state]
+    (doseq [[path v undoable? unsaved?]
+            [[[:config :grid :cols] 9 true true]
+             [[:config :preview :on?] false false true]
+             [[:config :window :width] 10 false true]
+             [[:timing :bpm] 99.0 false false]
+             [[:grid :size] [9 9] true true]
+             [[:grid :column-targets] {0 :left} true true]
+             [[:zone-map :active] :map/unison false false]
+             [[:projectors :p :name] "Q" true false]
+             [[:virtual-projectors :v] {:name "V"} true false]
+             [[:zone-groups :g] {:name "G"} true true]
+             [[:rig :middle] :both true false]
+             [[:chains :cue-chains [0 0]] {:items []} true true]
+             [[:chains :shows :s] {:tracks []} true true]
+             [[:chains :effect-chains [0 0] :active?] true false false]
+             [[:chains :effect-chains [0 1]] {:items []} true true]
+             [[:chains :projector-effects :p] {:items []} true false]
+             [[:zone-maps :map/custom-1] {:name "M"} true true]
+             [[:zones :labels :zone/a] "A" true true]]]
+      (let [edited (assoc-in s path v)]
+        (is (= [undoable? unsaved?]
+               [(boolean (history/undoable-changed? (doc s) (doc edited)))
+                (boolean (history/persisted-changed? (doc s) (doc edited)))])
+            (pr-str path))))))
