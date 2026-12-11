@@ -141,6 +141,7 @@
    {:width width
     :height height
     :value control-points
+    :pump? true
     :draw-key [width height padding labels? color]
     :cursor "crosshair"
 
@@ -169,7 +170,8 @@
 
           (and (= button MouseButton/PRIMARY) hit-idx)
           {:drag-start true
-           :drag-id hit-idx}
+           :drag-id hit-idx
+           :drag-updates {:held (nth points hit-idx)}}
 
           (and (= button MouseButton/PRIMARY) (nil? hit-idx))
           (let [[x y] (canvas-to-point mx my width height padding)]
@@ -189,9 +191,10 @@
                       x)]
         (when on-update-point
           {:dispatch (assoc on-update-point
-                            :point-idx point-idx
+                            :point (:held drag-info)
                             :x (double final-x)
-                            :y (double y))})))
+                            :y (double y))
+           :held-after [(double final-x) (double y)]})))
 
     :on-hover
     (fn [mx my points _drag-info]

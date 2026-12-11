@@ -170,6 +170,7 @@
    {:width width
     :height height
     :value keyframes
+    :pump? true
     :draw-key [width height selected-idx current-phase]
     :cursor "crosshair"
 
@@ -195,6 +196,7 @@
           (and (= button MouseButton/PRIMARY) hit-idx)
           {:drag-start true
            :drag-id hit-idx
+           :drag-updates {:held (nth keyframes hit-idx)}
            :dispatch (when on-select
                        (assoc on-select :keyframe-idx hit-idx))}
 
@@ -219,8 +221,9 @@
                            (u/index-where #(= % keyframe-idx))))]
         (when on-move
           (cond-> {:dispatch (assoc on-move
-                                    :keyframe-idx keyframe-idx
-                                    :new-position clamped-pos)}
+                                    :keyframe (:held drag-info)
+                                    :new-position clamped-pos)
+                   :held-after (assoc (:held drag-info) :position clamped-pos)}
             new-idx (assoc :drag-id new-idx)))))
 
     :on-hover

@@ -173,6 +173,7 @@
    {:width width
     :height height
     :value points
+    :pump? true
     :draw-key [width height bounds lines polygon]
     :cursor "crosshair"
 

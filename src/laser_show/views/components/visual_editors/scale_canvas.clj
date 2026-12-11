@@ -190,6 +190,7 @@
      {:width  width
       :height height
       :value {:x x-scale :y y-scale}
+      :pump? true
       :draw-key [width height margin]
       :cursor "crosshair"
 

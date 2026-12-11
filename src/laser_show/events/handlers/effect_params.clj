@@ -32,6 +32,13 @@
                         vec)]
     (assoc-in state curve-path new-points)))
 
+(defn curve-point-idx
+  "The index of channel's first curve point equal to point ([x y]) under
+   params-path in state, or nil."
+  [state params-path channel point]
+  (let [param-key (keyword (str (name channel) "-curve-points"))]
+    (u/index-where #(= point %) (get-in state (conj params-path param-key) curves/identity-points))))
+
 (defn update-curve-point
   "Update a curve point at the given index.
    Corner points (first/last) can only move in Y direction to maintain curve bounds.
