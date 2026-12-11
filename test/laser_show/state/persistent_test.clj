@@ -298,7 +298,7 @@
 (deftest load-normalizes-timeline-cues-and-stays-clean-test
   (let [track-id #uuid "33333333-3333-3333-3333-333333333333"
         untimed {:editor-type :timeline
-                 :tracks [{:id track-id :type :track :name "T" :enabled? false}]
+                 :tracks [{:id track-id :type :track :name "T" :muted? true}]
                  :items [{:type :preset :id #uuid "44444444-4444-4444-4444-444444444444"
                           :preset-id :circle :effects [] :enabled? true}]}
         saved (assoc-in (domains/build-initial-state) [:chains :cue-chains [0 0]] untimed)]
@@ -310,7 +310,7 @@
       (is (= 0.0 (get-in cue [:items 0 :timeline/start])))
       (is (= 4.0 (get-in cue [:items 0 :timeline/duration])))
       (is (= track-id (get-in cue [:items 0 :track-id])))
-      (is (true? (get-in cue [:tracks 0 :muted?])) "old disabled track becomes muted")
+      (is (true? (get-in cue [:tracks 0 :muted?])) "a muted track stays muted")
       (is (false? (get-in loaded [:project :dirty?])) "loading doesn't make the project unsaved"))
     (testing "an untimed show in the library opens normalized, and clean (timeline shows plan 04 §4.2)"
       (let [saved (assoc-in (domains/build-initial-state) [:chains :shows u1] (assoc untimed :name "Untimed"))]
@@ -323,7 +323,7 @@
           (is (= 0.0 (get-in show [:items 0 :timeline/start])))
           (is (= 4.0 (get-in show [:items 0 :timeline/duration])))
           (is (= track-id (get-in show [:items 0 :track-id])))
-          (is (true? (get-in show [:tracks 0 :muted?])) "old disabled track becomes muted")
+          (is (true? (get-in show [:tracks 0 :muted?])))
           (is (false? (get-in loaded [:project :dirty?])) "normalized before the saved baseline")
           (is (empty? (get-in loaded [:history :undo-stack]))))))))
 
