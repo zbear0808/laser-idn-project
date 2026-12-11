@@ -583,9 +583,8 @@
 
 (defn- circle-cue
   [n]
-  {:destination-zone {:zone-group-id :all}
-   :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
-            :params {:num-points (dec n)} :zone-group-id :all}]})
+  {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
+            :params {:num-points (dec n)}}]})
 
 (deftest lsps-projector-streams-from-the-ui-test
   (rx/with-receiver [r (rx/start!)]

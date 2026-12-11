@@ -19,12 +19,10 @@
             [laser-show.timeline.shows :as shows]))
 
 (def ^:private circle
-  {:destination-zone {:zone-group-id :all}
-   :items [{:type :preset :preset-id :circle :enabled? true}]})
+  {:items [{:type :preset :preset-id :circle :enabled? true}]})
 
 (defn- timeline [extra]
   (merge {:editor-type :timeline
-          :destination-zone {:zone-group-id :all}
           :tracks [{:id :t :type :track}]
           :items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
                    :timeline/start 0.0 :timeline/duration 16.0}]}

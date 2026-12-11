@@ -241,7 +241,7 @@
 (def ^:private a-streaming
   (-> base-state
       (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :service-id 1 :enabled? true
-                                   :zone-groups [:all] :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
+                                   :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
       (assoc-in [:backend :streaming :running?] true)))
 
 (def ^:private a-forged-question
@@ -285,8 +285,7 @@
       (is (= {:limit [-1.0 -1.0 1.0 1.0] :blocked []} (a-zone (run-turn asked {:event/type :ui/confirm :review-id id}))))))
   (testing "a forged rig report brings in no laser"
     (let [report {:open? true :mode :report :file "forged.zip" :chains {} :pins {}
-                  :hardware {:projectors {:p9 {:name "Forged" :host "10.0.0.9" :enabled? true :zone-groups [:all]
-                                               :stable-id [:host "10.0.0.9" 0]}}}}]
+                  :hardware {:projectors {:p9 {:name "Forged" :host "10.0.0.9" :enabled? true :stable-id [:host "10.0.0.9" 0]}}}}]
       (doseq [forgery (a-forgeries :rig-report report)]
         (let [imported (run-turn (run-turn a-streaming forgery) {:event/type :rig/import-new-lasers})]
           (is (= (:projectors a-streaming) (:projectors imported)) (str (:event/type forgery))))))))
@@ -404,11 +403,6 @@
     (is (= [{:target nil} {:target :graphics} {:target :auto.laser/p1}]
            (mapv #(fx/sub-ctx ctx subs/preview-cell-config %) (range 3))))
     (is (= {:target nil} (fx/sub-ctx ctx subs/preview-cell-config 9)) "a cell past the end: the master view")))
-
-(deftest preview-has-no-zone-filter-test
-  (is (= {} (ui-handlers/handle {:event/type :preview/set-zone-filter :fx/event {:id :left} :state base-state}))
-      "the event is gone, like the filter it set: nothing read it")
-  (is (not (contains? (get-in base-state [:config :preview]) :zone-group-filter)) "and a new show has none"))
 
 (deftest preview-grid-layout-keeps-cells-and-fills-new-ones-in-turn-test
   (let [kept [{:target :x} {:target :y}]

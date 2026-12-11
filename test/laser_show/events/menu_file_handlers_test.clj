@@ -40,7 +40,7 @@
       (assoc-in [:timing :bpm] 140.0)
       (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]})
       (assoc-in [:chains :effect-chains [1 1]] {:items [{:type :effect :effect-id :scale}]})
-      (assoc-in [:projectors :proj-a] {:name "A" :host "10.0.0.1" :zone-groups [:all]})
+      (assoc-in [:projectors :proj-a] {:name "A" :host "10.0.0.1"})
       (assoc-in [:project :dirty?] true)))
 
 (def runtime-state

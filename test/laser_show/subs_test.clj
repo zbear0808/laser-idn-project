@@ -2440,7 +2440,7 @@
     (let [s (-> (domains/build-initial-state)
                 (assoc :projectors (into {} (for [k (range 1 4)]
                                               [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
-                                                                      :enabled? true :zone-groups [:all]}])))
+                                                                      :enabled? true}])))
                 (assoc-in [:zone-map :active] :map/each-laser))
           ctx (context s)
           say (fn [ctx zones] (let [names (fx/sub-ctx ctx subs/names-ctx)

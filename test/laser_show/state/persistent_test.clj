@@ -531,8 +531,7 @@
 (deftest safety-round-trips-test
   (let [zone {:limit [-0.9 -0.8 0.9 0.95] :blocked [[-0.2 -1.0 0.2 -0.4] [0.5 0.5 0.6 0.6]]}
         saved (save! (-> (domains/build-initial-state)
-                         (assoc-in [:projectors :p] {:name "Laser L" :host "10.0.0.5" :zone-groups [:all]
-                                                     :safety zone}))
+                         (assoc-in [:projectors :p] {:name "Laser L" :host "10.0.0.5" :safety zone}))
                      test-project-file)]
     (is (= zone (get-in (ser/load-from-zip test-project-file) ["hardware.edn" :projectors :p :safety]))
         "Save writes the zone into the zip's copy of the rig")

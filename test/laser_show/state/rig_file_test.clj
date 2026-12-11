@@ -188,8 +188,7 @@
         (is (= :auto.laser/projector-10-0-0-7-1 (target renamed [0 0])) "L's pin goes to where unit L is here")
         (is (= :auto.laser/projector-10-0-0-57-1 (target renamed [1 0])) "and R's to where unit R is")))
     (testing "a laser with no :stable-id is known by its :unit-id (rig/settled-ids)"
-      (let [old {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :unit-id unit-l
-                                                     :zone-groups [:all]}}}]
+      (let [old {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :unit-id unit-l}}}]
         (is (= :auto.laser/projector-10-0-0-57-1 (target (rig-file/rename-pins here old) [0 0])))))
     (testing "nothing to rename: the same state"
       (is (identical? here (rig-file/rename-pins here {:projectors {}})))

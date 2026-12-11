@@ -50,7 +50,6 @@
                      :host "192.168.1.100"
                      :port 7255
                      :enabled? true
-                     :zone-groups [:all]
                      :output-config {:color-bit-depth 8
                                     :xy-bit-depth 16}}
           engine (me/create-engine-for-projector :test-proj projector)]
@@ -62,8 +61,7 @@
     (let [projector {:name "Test Projector"
                      :host nil
                      :port 7255
-                     :enabled? true
-                     :zone-groups [:all]}
+                     :enabled? true}
           engine (me/create-engine-for-projector :test-proj projector)]
       (is (nil? engine) "Engine should not be created with nil host"))))
 
@@ -72,8 +70,7 @@
     (let [projector {:name "Test Projector"
                      :host ""
                      :port 7255
-                     :enabled? true
-                     :zone-groups [:all]}
+                     :enabled? true}
           engine (me/create-engine-for-projector :test-proj projector)]
       (is (nil? engine) "Engine should not be created with blank host"))))
 
@@ -82,8 +79,7 @@
     (let [projector {:name "Test Projector"
                      :host "   "
                      :port 7255
-                     :enabled? true
-                     :zone-groups [:all]}
+                     :enabled? true}
           engine (me/create-engine-for-projector :test-proj projector)]
       (is (nil? engine) "Engine should not be created with whitespace-only host"))))
 
@@ -99,24 +95,20 @@
                                :host "192.168.1.100"
                                :port 7255
                                :enabled? true
-                               :zone-groups [:all]
                                :output-config {:color-bit-depth 8
                                                :xy-bit-depth 16}}
                       :proj-2 {:name "Invalid Projector (nil host)"
                                :host nil
                                :port 7255
-                               :enabled? true
-                               :zone-groups [:all]}
+                               :enabled? true}
                       :proj-3 {:name "Invalid Projector (blank host)"
                                :host ""
                                :port 7255
-                               :enabled? true
-                               :zone-groups [:all]}
+                               :enabled? true}
                       :proj-4 {:name "Disabled Projector"
                                :host "192.168.1.101"
                                :port 7255
-                               :enabled? false
-                               :zone-groups [:all]}}
+                               :enabled? false}}
           engines (me-engines-for projectors)]
       (is (= 1 (count engines)) "Should only create engine for valid enabled projector")
       (is (contains? engines :proj-1) "Should include valid projector")
@@ -133,7 +125,6 @@
                      :port 7255
                      :enabled? true
                      :service-id 7
-                     :zone-groups [:all]
                      :output-config {:color-bit-depth 8
                                     :xy-bit-depth 16}}
           engine (me/create-engine-for-projector :test-proj projector)]
@@ -146,8 +137,7 @@
     (let [projector {:name "Test Projector"
                      :host "192.168.1.100"
                      :port 7255
-                     :enabled? true
-                     :zone-groups [:all]}
+                     :enabled? true}
           engine (me/create-engine-for-projector :test-proj projector)]
       (is (some? engine) "Engine should be created")
       (is (= 0 (get-in engine [:driver-config :service-id])) "Engine should default to service-id 0")
@@ -163,7 +153,7 @@
   (testing "04 #3: a driver whose scan rate goes up to 30,000, and a projector of it set to 60,000 (P4)"
     (let [opened (promise)
           rec (rd/recording-driver {:id :test/slow-dac :on-open (fn [_ _ ctx] (deliver opened ctx))})
-          p {:name "Slow" :driver :test/slow-dac :driver-config {} :enabled? true :zone-groups [:all] :scan-rate 60000}]
+          p {:name "Slow" :driver :test/slow-dac :driver-config {} :enabled? true :scan-rate 60000}]
       (driver/register! (assoc (:driver rec) :capabilities {:scan-rate {:min 1000 :max 30000 :default 30000}}))
       (try
         (let [e (me/create-engine-for-projector :p p)]
@@ -214,14 +204,12 @@
                                             :host "192.168.1.100"
                                             :port 7255
                                             :enabled? true
-                                            :service-id 1
-                                            :zone-groups [:all]}
+                                            :service-id 1}
                                    :proj-2 {:name "Projector 2"
                                             :host "192.168.1.100"
                                             :port 7255
                                             :enabled? true
-                                            :service-id 2
-                                            :zone-groups [:all]}
+                                            :service-id 2}
                                    :proj-3 {:name "Projector 3"
                                             :host "192.168.1.100"
                                             :port 7255
@@ -353,9 +341,8 @@
 (deftest engine-frame-equals-direct-render-test
   (testing "one cue"
     (state/swap-state! #(-> %
-                            (assoc-in [:chains :cue-chains [0 0]] {:destination-zone {:zone-group-id :all}
-                                                                    :items [(preset :circle spin)]})
-                            (assoc-in [:projectors :p] {:zone-groups [:all]})))
+                            (assoc-in [:chains :cue-chains [0 0]] {:items [(preset :circle spin)]})
+                            (assoc-in [:projectors :p] {})))
     (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})
     (let [[engine direct] (tick-and-compare :p)]
       (is (seq engine))
@@ -364,7 +351,7 @@
     (state/swap-state! #(-> %
                             (assoc-in [:chains :cue-chains [1 0]] {:target :left
                                                                     :items [(preset :square spin)]})
-                            (assoc-in [:projectors :p] {:zone-groups [:left :all]})))
+                            (assoc-in [:projectors :p] {:zone-groups [:left]})))
     (events/event-handler {:event/type :grid/trigger-cell :col 1 :row 0})
     (let [[engine direct] (tick-and-compare :p)]
       (is (= 2 (count (show-time/active-runs (state/get-raw-state)))))
@@ -375,7 +362,6 @@
                             (assoc-in [:playback :active-cues] {})
                             (assoc-in [:chains :shows #uuid "00000000-0000-0000-0000-0000000000a0"]
                                       {:editor-type :timeline
-                                       :destination-zone {:zone-group-id :all}
                                        :tracks [{:id track-id :type :track
                                                  :effects [{:id (random-uuid) :effect-id :scale :enabled? true
                                                             :params {:x-scale {:type :sine :min 0.5 :max 1.5 :period 2.0}}}]}]
@@ -386,7 +372,7 @@
                                         :params {:r-curve-points [[0.0 0.2] [1.0 1.0]]
                                                  :g-curve-points [[0.0 0.0] [1.0 0.5]]
                                                  :b-curve-points [[0.0 0.0] [1.0 1.0]]}}])
-                            (assoc-in [:projectors :p] {:zone-groups [:all]})))
+                            (assoc-in [:projectors :p] {})))
     (events/event-handler {:event/type :timeline/play :show-id #uuid "00000000-0000-0000-0000-0000000000a0" :from 1.5})
     (let [[engine direct] (tick-and-compare :p)]
       (is (seq engine))
@@ -396,8 +382,7 @@
   (testing "spec §6.2 b through the clock: one laser, a circle to Left and a wave to Right, each in its half"
     (state/swap-state! #(-> %
                             (assoc-in [:chains :cue-chains [0 0]]
-                                      {:destination-zone {:zone-group-id :all}
-                                       :items [(assoc (preset :circle) :target :auto/left)
+                                      {:items [(assoc (preset :circle) :target :auto/left)
                                                (assoc (preset :wave) :target :auto/right)]})
                             (assoc :projectors {:p {:host "10.0.0.5" :enabled? true :zone-groups []}})))
     (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})
@@ -415,7 +400,7 @@
 (deftest stale-snapshot-sends-an-empty-frame-test
   (let [provider (#'me/create-projector-frame-provider :p)
         cues [{:cell [0 0] :zone-frames {:all [[0.0 0.0 1.0 1.0 1.0] [0.5 0.0 1.0 1.0 1.0]]}}]]
-    (state/swap-state! assoc-in [:projectors :p] {:zone-groups [:all]})
+    (state/swap-state! assoc-in [:projectors :p] {})
     (show-time/publish! (snapshot cues))
     (is (seq (provider)) "a fresh tick is sent")
     (show-time/publish! (snapshot cues :at-ns (- (System/nanoTime) (* (inc show-time/STALE_MS) 1000000))))
@@ -427,7 +412,7 @@
     (is (nil? (get (output-errors/snapshot) [:provider :p])) "and the error clears")))
 
 (deftest no-snapshot-yet-reports-nothing-test
-  (state/swap-state! assoc-in [:projectors :p] {:zone-groups [:all]})
+  (state/swap-state! assoc-in [:projectors :p] {})
   (is (nil? (show-time/latest)))
   (is (nil? ((#'me/create-projector-frame-provider :p))) "no clock has ticked (start-test!): an empty frame")
   (is (empty? (output-errors/snapshot)) "and no error"))
@@ -436,8 +421,7 @@
   (let [projector {:name "Test Projector"
                    :host "192.168.1.100"
                    :port 7255
-                   :enabled? true
-                   :zone-groups [:all]}
+                   :enabled? true}
         provider (:frame-provider (me/create-engine-for-projector :test-proj projector))
         ex-count (atom 0)
         orig-ex-info ex-info]
@@ -513,7 +497,7 @@
 
 (deftest safety-runs-after-projector-effects-test
   (state/swap-state! #(-> %
-                          (assoc-in [:projectors :p] {:zone-groups [:all] :safety {:limit [-0.5 -0.5 0.5 0.5]}})
+                          (assoc-in [:projectors :p] {:safety {:limit [-0.5 -0.5 0.5 0.5]}})
                           (assoc-in [:chains :projector-effects :p :items] [double-size-pin])))
   (let [out (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))]
     (is (seq out))
@@ -522,15 +506,15 @@
     (is (= {:tick 1} (select-keys (meta out) [:tick])) "the frame still carries its tick")))
 
 (deftest no-safety-zone-sends-the-same-frame-test
-  (state/swap-state! #(assoc-in % [:projectors :p] {:zone-groups [:all]}))
+  (state/swap-state! #(assoc-in % [:projectors :p] {}))
   (let [cues [{:cell [0 0] :zone-frames {:all lit-line}}]]
     (is (= lit-line (#'me/projector-frame :p (snapshot cues))))))
 
 (deftest failing-safety-sends-an-empty-frame-test
   (let [original safety/apply-safety]
     (state/swap-state! #(-> %
-                            (assoc-in [:projectors :p] {:zone-groups [:all] :safety {:limit [-0.5 -0.5 0.5 0.5]}})
-                            (assoc-in [:projectors :q] {:zone-groups [:all]})))
+                            (assoc-in [:projectors :p] {:safety {:limit [-0.5 -0.5 0.5 0.5]}})
+                            (assoc-in [:projectors :q] {})))
     (with-redefs [safety/apply-safety (fn [s frame]
                                         (if (= [-0.5 -0.5 0.5 0.5] (:limit (safety/normalize s)))
                                           (throw (ex-info "test: safety failed" {}))
@@ -543,7 +527,7 @@
         (is (= lit-line (#'me/projector-frame :q snap)) "the other projector still draws")))))
 
 (deftest unreadable-safety-fails-closed-test
-  (state/swap-state! #(assoc-in % [:projectors :p] {:zone-groups [:all] :safety {:limit [0.0 0.0]}}))
+  (state/swap-state! #(assoc-in % [:projectors :p] {:safety {:limit [0.0 0.0]}}))
   (is (= [] (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))))
   (is (some? (get (output-errors/snapshot) [:safety :p])))
   (testing "and it clears once the zone can be read"
@@ -555,7 +539,7 @@
   (run! effects/register-effect! failing-calibration-effects)
   (try
     (state/swap-state! #(-> %
-                            (assoc-in [:projectors :p] {:zone-groups [:all] :safety {:limit [-0.3 -0.3 0.3 0.3]}})
+                            (assoc-in [:projectors :p] {:safety {:limit [-0.3 -0.3 0.3 0.3]}})
                             (assoc-in [:chains :projector-effects :p :items]
                                       [{:id (random-uuid) :effect-id :test-calibration-fails-per-point :enabled? true :params {}}])))
     (let [out (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))]
@@ -568,7 +552,7 @@
 
 (deftest test-pattern-shows-with-nothing-playing-test
   (state/swap-state! #(-> %
-                          (assoc-in [:projectors :p] {:zone-groups [:all] :safety {:limit [-0.8 -0.8 0.8 0.8]}})
+                          (assoc-in [:projectors :p] {:safety {:limit [-0.8 -0.8 0.8 0.8]}})
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)
                           (assoc-in [:projector-ui :calibration-brightness] 0.2)))
   (let [out (#'me/projector-frame :p (snapshot [] :playing? false))]
@@ -577,12 +561,12 @@
     (is (every? #(= [0.2 0.2 0.2] (subvec % 2 5)) (lit-points out)) "at the calibration brightness")
     (is (= {:tick 1} (select-keys (meta out) [:tick]))))
   (testing "only the calibrating projector shows it"
-    (state/swap-state! #(assoc-in % [:projectors :q] {:zone-groups [:all]}))
+    (state/swap-state! #(assoc-in % [:projectors :q] {}))
     (is (nil? (#'me/projector-frame :q (snapshot [] :playing? false))))))
 
 (deftest test-pattern-replaces-the-show-test
   (state/swap-state! #(-> %
-                          (assoc-in [:projectors :p] {:zone-groups [:all]})
+                          (assoc-in [:projectors :p] {})
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)))
   (let [out (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}]))]
     (is (not= lit-line out))
@@ -590,7 +574,7 @@
 
 (deftest master-doesnt-dim-the-test-pattern-test
   (state/swap-state! #(-> %
-                          (assoc-in [:projectors :p] {:zone-groups [:all]})
+                          (assoc-in [:projectors :p] {})
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)
                           (assoc-in [:projector-ui :calibration-brightness] 0.25)
                           (assoc-in [:chains :effect-chains [0 3]]
@@ -604,7 +588,7 @@
 
 (deftest test-pattern-is-never-brighter-than-half-test
   (state/swap-state! #(-> %
-                          (assoc-in [:projectors :p] {:zone-groups [:all]})
+                          (assoc-in [:projectors :p] {})
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)))
   (let [colours (fn [brightness & {:keys [projector wall-ms] :or {projector :p}}]
                   (state/swap-state! assoc-in [:projector-ui :calibration-brightness] brightness)
@@ -617,7 +601,7 @@
         (is (= 0.5 (apply max (colours b))) (str b))))
     (testing "Identify's flash too"
       (state/swap-state! #(-> %
-                              (assoc-in [:projectors :q] {:zone-groups [:all]})
+                              (assoc-in [:projectors :q] {})
                               (assoc-in [:projector-ui :identify :q] 10000)))
       (is (= 0.5 (apply max (colours 1.0 :projector :q :wall-ms 7000)))))
     (testing "like the handler, never under 0.05"
@@ -628,7 +612,7 @@
 
 (deftest blackout-hides-the-test-pattern-test
   (state/swap-state! #(-> %
-                          (assoc-in [:projectors :p] {:zone-groups [:all]})
+                          (assoc-in [:projectors :p] {})
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)
                           (assoc-in [:vibe-runtime :blackout?] true)))
   (let [out (#'me/projector-frame :p (snapshot [] :playing? false))]
@@ -637,13 +621,13 @@
 
 (deftest blackout-leaves-a-grid-cue-alone-test
   (state/swap-state! #(-> %
-                          (assoc-in [:projectors :p] {:zone-groups [:all]})
+                          (assoc-in [:projectors :p] {})
                           (assoc-in [:vibe-runtime :blackout?] true)))
   (is (= lit-line (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all lit-line}}])))
       "BLACKOUT changes only the test pattern; a grid cue started by hand plays as today"))
 
 (deftest identify-flashes-then-stops-test
-  (state/swap-state! #(assoc-in % [:projectors :p] {:zone-groups [:all]}))
+  (state/swap-state! #(assoc-in % [:projectors :p] {}))
   (let [cues [{:cell [0 0] :zone-frames {:all lit-line}}]
         frame-at (fn [wall-ms] (#'me/projector-frame :p (snapshot cues :wall-ms wall-ms)))]
     (state/swap-state! #(assoc-in % [:projector-ui :identify :p] 10000))
@@ -695,7 +679,7 @@
 
 (deftest test-pattern-frame-carries-no-load-test
   (state/swap-state! #(-> %
-                          (assoc-in [:projectors :p] {:zone-groups [:all]})
+                          (assoc-in [:projectors :p] {})
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)))
   (let [out (#'me/projector-frame :p (snapshot [{:cell [0 0] :zone-frames {:all heavy}}]))]
     (is (< 300 (count out)) "the pattern, not the 3,000 points")
@@ -828,7 +812,7 @@
 
 (deftest a-test-pattern-without-a-brightness-is-dark-test
   (state/swap-state! #(-> %
-                          (assoc-in [:projectors :p] {:zone-groups [:all]})
+                          (assoc-in [:projectors :p] {})
                           (assoc-in [:projector-ui :calibrating-projector-id] :p)))
   (let [snap (snapshot [] :playing? false)]
     (is (seq (#'me/projector-frame :p snap)) "lit at the brightness engine-inputs reads")
@@ -855,8 +839,7 @@
 
 (deftest calibration-edit-waits-for-the-next-tick-test
   (state/swap-state! #(-> %
-                          (assoc-in [:chains :cue-chains [0 0]] {:destination-zone {:zone-group-id :all}
-                                                                  :items [(preset :circle)]})
+                          (assoc-in [:chains :cue-chains [0 0]] {:items [(preset :circle)]})
                           (assoc-in [:projectors :p] (laser "10.0.0.5"))
                           (assoc-in [:chains :projector-effects :p :items] [(pin 1.0)])))
   (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})
