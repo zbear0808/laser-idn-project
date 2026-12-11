@@ -15,6 +15,7 @@
    is routing.zone-patterns/fold-text."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
@@ -420,9 +421,9 @@
     (if (= :clock step-on)
       (cond
         (== n 1.0) "1 beat"
-        (< n 4.0) (str (number-text n) " beats")
-        (== n 4.0) "1 bar"
-        :else (str (number-text (/ n 4.0)) " bars"))
+        (< n cue-timing/beats-per-bar) (str (number-text n) " beats")
+        (== n cue-timing/beats-per-bar) "1 bar"
+        :else (str (number-text (/ n cue-timing/beats-per-bar)) " bars"))
       (if (== n 1.0) "1 press" (str (number-text n) " presses")))))
 
 (defn map-cycle-visual

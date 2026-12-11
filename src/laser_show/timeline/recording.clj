@@ -40,6 +40,7 @@
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.editor-defaults :as editor-defaults]
+            [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.replay :as replay]
@@ -346,7 +347,7 @@
                                   (assoc-in [:session :live] (live-after (:live sa) numbered)))))
               why (assoc-in [:recording :session :stop] {:t t :why why}))))))))
 
-(defn- bar-floor ^double [x] (* 4.0 (Math/floor (/ (double x) 4.0))))
+(defn- bar-floor ^double [x] (* cue-timing/beats-per-bar (Math/floor (/ (double x) cue-timing/beats-per-bar))))
 
 (defn- zone-pattern-on? [show]
   (boolean (some chains/item-enabled? (:zone-patterns show))))
@@ -373,12 +374,12 @@
   [g bpm running? n]
   (when (and running? (number? g))
     (let [line (or (when-let [bpm (cue-timing/tempo bpm)]
-                     (let [t (/ (double g) 4.0)
-                           window (/ (* 0.05 (double bpm)) 60.0 4.0)
+                     (let [t (/ (double g) cue-timing/beats-per-bar)
+                           window (/ (* 0.05 (double bpm)) 60.0 cue-timing/beats-per-bar)
                            fraction (- t (Math/floor t))]
-                       (when (> fraction window) (* 4.0 (Math/ceil t)))))
+                       (when (> fraction window) (* cue-timing/beats-per-bar (Math/ceil t)))))
                    (bar-floor g))]
-      (+ (double line) (* 4.0 (double (or n 0)))))))
+      (+ (double line) (* cue-timing/beats-per-bar (double (or n 0)))))))
 
 (defn- zone-maps-press-beats
   [{:keys [beats now-ms]} input-time bpm]
@@ -411,19 +412,13 @@
                   (nil? (model/loop-of show))
                   (#{:playing :paused} (record-mode state show (shows/play-key show-id)))))))
 
-(defn- ruler-label
-  [beat]
-  (let [b (long (Math/floor (+ (double beat) 1e-9)))
-        in-bar (inc (mod b 4))]
-    (if (= 1 in-bar) (str (inc (quot b 4))) (str (inc (quot b 4)) "." in-bar))))
-
 (defn- punch-refusal
   [brace loop-on? position]
   (cond
     (nil? brace) "Punch records only inside the loop brace, and this show has none: set the loop, or turn Punch off."
     (and (not loop-on?) (number? position) (>= (double position) (double (second brace))))
     (str "Punch records only inside the loop brace, and playback is past it: move the cursor before bar "
-         (ruler-label (second brace)) ", or turn Punch off.")))
+         (layout/bar-beat-label (second brace)) ", or turn Punch off.")))
 
 (defn start-plan
   "Record for show-id in state, at clock ({:beats :running? :now-ms}, the
