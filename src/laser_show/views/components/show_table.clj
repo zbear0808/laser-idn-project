@@ -167,10 +167,7 @@
    {:draft-text (prop/make (mutator/setter apply-draft-text!) lifecycle/scalar)}))
 
 (defn- enclosing-table ^TableView [^Node n]
-  (loop [n n]
-    (cond (nil? n) nil
-          (instance? TableView n) n
-          :else (recur (.getParent n)))))
+  (u/seek #(instance? TableView %) (keys/lineage n)))
 
 (defn- focus-field!
   [^TextField f]
@@ -424,18 +421,14 @@
 
 (defn- picked-cell
   ^TableCell [^MouseEvent e]
-  (loop [n (some-> e .getPickResult .getIntersectedNode)]
-    (cond (nil? n) nil
-          (instance? TableCell n) n
-          (instance? TableRow n) nil
-          :else (recur (.getParent ^Node n)))))
+  (let [n (u/seek #(or (instance? TableCell %) (instance? TableRow %))
+                  (keys/lineage (some-> e .getPickResult .getIntersectedNode)))]
+    (when (instance? TableCell n) n)))
 
 (defn- in-text-input? [^MouseEvent e]
-  (loop [n (some-> e .getPickResult .getIntersectedNode)]
-    (cond (nil? n) false
-          (instance? TextInputControl n) true
-          (instance? TableRow n) false
-          :else (recur (.getParent ^Node n)))))
+  (instance? TextInputControl
+             (u/seek #(or (instance? TextInputControl %) (instance? TableRow %))
+                     (keys/lineage (some-> e .getPickResult .getIntersectedNode)))))
 
 (defn- stop-slow-click! [^TableView table]
   (when table
@@ -519,10 +512,8 @@
       :else nil)))
 
 (defn- pressed-row-id [^MouseEvent e]
-  (loop [n (some-> e .getPickResult .getIntersectedNode)]
-    (cond (nil? n) nil
-          (instance? TableRow n) (:id (.getItem ^TableRow n))
-          :else (recur (.getParent ^Node n)))))
+  (when-let [^TableRow r (u/seek #(instance? TableRow %) (keys/lineage (some-> e .getPickResult .getIntersectedNode)))]
+    (:id (.getItem r))))
 
 (defn- commit-on-press!
   [^TableView table ^MouseEvent e]

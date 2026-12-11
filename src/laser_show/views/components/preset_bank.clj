@@ -24,10 +24,7 @@
    {:id :text :label "Text"}])
 
 (def ^:private presets-by-category
-  (reduce (fn [acc preset-def]
-            (update acc (:category preset-def) (fnil conj []) preset-def))
-          {}
-          (remove #(= :ilda (:category %)) presets/all-presets)))
+  (group-by :category (remove #(= :ilda (:category %)) presets/all-presets)))
 
 (defn- ilda-file-items
   [files]

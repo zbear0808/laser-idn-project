@@ -59,18 +59,7 @@
        :padding {:top 8}
        :style-class "dialog-footer"
        :children
-       [{:fx/type :button
-         :id "trigger-editor-done"
-         :text "Close"
-         :style-class ["button-primary"]
-         :on-action {:event/type :ui/close-dialog
-                     :dialog-id :trigger-editor}}]}]}))
-
-(defn- cell-trigger-editor-sized
-  [_]
-  {:fx/type fx/ext-on-instance-lifecycle
-   :on-created common/fit-window-to-content!
-   :desc {:fx/type cell-trigger-editor-content}})
+       [(assoc (common/close-button :trigger-editor) :id "trigger-editor-done")]}]}))
 
 (defn cell-trigger-editor-dialog
   [{:keys [fx/context]}]
@@ -80,4 +69,5 @@
     {:fx/type common/dialog-stage
      :dialog-id :trigger-editor
      :title (str "Triggers — " mode-title " " (u/cell-label col row))
-     :content {:fx/type cell-trigger-editor-sized}}))
+     :fit-to-content? true
+     :content {:fx/type cell-trigger-editor-content}}))

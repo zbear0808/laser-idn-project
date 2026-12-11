@@ -24,6 +24,27 @@
   (let [cell-id (default-name col row)]
     (str prefix " - " (if (seq chain-name) (str chain-name " (" cell-id ")") cell-id))))
 
+(defn close-button
+  "The footer's Close button, which closes dialog-id."
+  [dialog-id]
+  {:fx/type :button
+   :text "Close"
+   :min-width :use-pref-size
+   :style-class "button-primary"
+   :on-action {:event/type :ui/close-dialog :dialog-id dialog-id}})
+
+(defn triggers-button
+  "The footer's ⚡ Triggers... button, opening the trigger editor on the cell
+   at [col row] of cell-mode (:cue or :effects)."
+  [col row cell-mode]
+  {:fx/type :button
+   :text "⚡ Triggers..."
+   :min-width :use-pref-size
+   :style-class "button-secondary"
+   :on-action {:event/type :ui/open-dialog
+               :dialog-id :trigger-editor
+               :data {:col col :row row :cell-mode cell-mode}}})
+
 (def trigger-mode-options
   "Options for per-cue trigger mode dropdown."
   [{:id :toggle :name "Toggle"}
@@ -91,6 +112,19 @@
     (fn [e] (when-not (handle-undo-redo-key e) (extra-fn e)))
     handle-undo-redo-key))
 
+(defn- fit-window-to-content!
+  [^Parent root]
+  (.addListener (.needsLayoutProperty root)
+                (reify ChangeListener
+                  (changed [_ _ _ needs?]
+                    (when needs?
+                      (Platform/runLater
+                       (fn []
+                         (when-let [scene (.getScene root)]
+                           (when-let [window (.getWindow scene)]
+                             (when (> (Math/abs (- (.prefHeight root (.getWidth scene)) (.getHeight scene))) 0.5)
+                               (.sizeToScene window)))))))))))
+
 (defn dialog-stage
   "The window of the dialog dialog-id: shown while the dialog is open, its
    stylesheets the main window's (they follow Reload Styles), closed by the
@@ -106,15 +140,22 @@
      redo (default true for :none, false for a modal question)
    - :on-key-extra - (fn [KeyEvent]) for the dialog's own keys, after undo
      and redo; it consumes what it uses
-   - :claimed-keys - keys this editor uses anywhere in its window"
-  [{:keys [fx/context dialog-id title content modality resizable
+   - :claimed-keys - keys this editor uses anywhere in its window
+   - :fit-to-content? - after a layout change the window is sized to its
+     content again, as big as the platform's fonts and title bar need (set
+     no :width or :height then)"
+  [{:keys [fx/context dialog-id title content modality resizable fit-to-content?
            width height min-width min-height on-close-request undo-keys? on-key-extra claimed-keys]}]
   (let [modality (or modality :none)
         undo? (if (some? undo-keys?) undo-keys? (= :none modality))
         on-key (if undo? (scene-key-handler on-key-extra) on-key-extra)
         scene (cond-> {:fx/type :scene
                        :stylesheets (fx/sub-ctx context subs/stylesheet-urls)
-                       :root content}
+                       :root (if fit-to-content?
+                               {:fx/type fx/ext-on-instance-lifecycle
+                                :on-created fit-window-to-content!
+                                :desc content}
+                               content)}
                 on-key (assoc :on-key-pressed on-key))]
     (u/assoc-some {:fx/type :stage
                    :showing (fx/sub-ctx context subs/dialog-open? dialog-id)
@@ -127,22 +168,3 @@
                   :height height
                   :min-width min-width
                   :min-height min-height)))
-
-(defn fit-window-to-content!
-  "Keep a dialog's window the size of its content (an :on-created of
-   fx/ext-on-instance-lifecycle around the scene's root; the stage sets no
-   :width or :height). After any layout change the window is sized to the
-   scene again when the content's preferred height isn't the window's, so
-   the window is as big as the platform's fonts and title bar need. Reads
-   only the node, never state."
-  [^Parent root]
-  (.addListener (.needsLayoutProperty root)
-                (reify ChangeListener
-                  (changed [_ _ _ needs?]
-                    (when needs?
-                      (Platform/runLater
-                       (fn []
-                         (when-let [scene (.getScene root)]
-                           (when-let [window (.getWindow scene)]
-                             (when (> (Math/abs (- (.prefHeight root (.getWidth scene)) (.getHeight scene))) 0.5)
-                               (.sizeToScene window)))))))))))
