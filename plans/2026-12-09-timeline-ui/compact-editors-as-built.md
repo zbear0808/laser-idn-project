@@ -160,7 +160,20 @@ The reports are `reviews/timeline-ui-compact-review.md` and F2, F3, F4 and F8 of
 
 **Not done:** deleting the full layouts, which waits on your answer. `canvas_interaction.clj` and `timeline_editor.clj` are untouched.
 
-## Deviations
+## Round 5: Windows fonts (CI run 48679807672)
+
+On Windows, Zone pattern scrolled the effect chain editor by 2 px. It fit by only 7 px on macOS.
+
+- **The test now demands a margin.** `compact-editors-test`'s host test is now `^:os-specific`. It wants `spare-px`, 12 px, under every editor: the pane's free height, plus the room its parents leave below it (`room-below`), because a pane that fits shrinks to its content. It went red on the old layout with 6 failures: Zone pattern in the effect chain editor (7 px) and the 2D editors in a timeline card (6 px).
+- **The fix.**
+  - Zone pattern's and Map cycle's rows now take `:row-height` from the table: 26 px at full, 20 px compact.
+  - Compact 2D canvases went from 124 to 116 px. Scale's margin and the curves' padding still scale with the side.
+- **Spare on macOS now:**
+  - Timeline card: 14 px for the 2D editors, 22 px or more for the others.
+  - Effect chain editor: Zone pattern 20 px (default Alternate style), everything else 150 px or more.
+  - Cue chain editor: 131 px or more. Pattern window: 52 px or more. Projectors tab: 223 px or more.
+- **Left over:** a Zone pattern of a style with more rows (Chase adds Path and Width) still scrolls in the effect chain editor at 800 × 550. The test checks the default style only.
+
 
 - Dropping the title in compact also drops it in the cue chain and effect chain editors, since they are compact now. Their list's selected row names the effect, and `published-effects-test` checks that row there instead.
 - The freed space went to the 2D canvases, 120 → 124 px. That leaves 6 px of slack in a timeline card at the default detail height; more would risk fonts on other OSes.

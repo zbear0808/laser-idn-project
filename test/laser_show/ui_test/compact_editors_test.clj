@@ -20,7 +20,7 @@
   (:import [javafx.scene Node Parent]
            [javafx.scene.control Control Labeled ScrollPane]
            [javafx.scene.input MouseEvent]
-           [javafx.scene.layout VBox]
+           [javafx.scene.layout Region VBox]
            [javafx.stage Stage Window]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -73,6 +73,10 @@
   [inner outer]
   (and (>= (+ (:x0 inner) 0.5) (:x0 outer)) (<= (- (:x1 inner) 0.5) (:x1 outer))
        (>= (+ (:y0 inner) 0.5) (:y0 outer)) (<= (- (:y1 inner) 0.5) (:y1 outer))))
+
+(def ^:private spare-px
+  12.0)
+
 
 (defn- fit-report
   []
@@ -232,6 +236,20 @@
             (and (instance? Control n) (.getTooltip ^Control n)) n
             :else (recur (.getParent n))))))
 
+(defn- room-below
+  [^Node pane]
+  (loop [^Node c pane
+         room 0.0]
+    (let [p (.getParent c)]
+      (if (or (nil? p) (instance? ScrollPane p) (not (instance? Region p)))
+        room
+        (let [^Region p p
+              inner-bottom (- (.getHeight p) (.getBottom (.getInsets p)))
+              below (if (instance? VBox p)
+                      (reduce max 0.0 (map (fn [^Node k] (.getMaxY (.getBoundsInParent k))) (.getChildrenUnmodifiable p)))
+                      (.getMaxY (.getBoundsInParent c)))]
+          (recur p (+ room (max 0.0 (- inner-bottom below)))))))))
+
 (defn- host-report
   [^Parent root]
   (ui/on-fx-thread
@@ -248,7 +266,9 @@
         :keyframe-header? (contains? texts "KEYFRAME ANIMATION")
         :rows-spacing (when (instance? VBox editor) (.getSpacing ^VBox editor))
         :tooltip (some-> (canvas-tooltip-owner root) .getTooltip .getText)
-        :in-view? (boolean (and b viewport (within? b viewport)))}))))
+        :spare (when (and b viewport) (+ (- (:y1 viewport) (:y1 b)) (room-below sp)))
+        :in-view? (boolean (and b viewport (within? b viewport)
+                                (<= spare-px (+ (- (:y1 viewport) (:y1 b)) (room-below sp)))))}))))
 
 (defn- effect-instance
   [id]
@@ -319,7 +339,7 @@
     :effects #(map effects/get-effect [:corner-pin :rgb-curves])
     :open open-projector-on!}])
 
-(deftest every-host-shows-its-whole-editor-at-its-default-size-test
+(deftest ^:os-specific every-host-shows-its-whole-editor-at-its-default-size-test
   (doseq [{:keys [host size effects open]} hosts
           {:keys [id name] :as e} (effects)]
     (testing (str name " in " host)
@@ -329,7 +349,7 @@
                                     (= (= :full size) (:title? r) (:keyframe-header? r)))))]
         (when (visual?)
           (ui/screenshot! nil (str out-dir "hosts/" host "/" (clojure.core/name id) ".png")))
-        (is (:in-view? r) (str name " scrolls in " host ": " r))
+        (is (:in-view? r) (str name " in " host " doesn't leave " spare-px " px spare: " r))
         (if (host-editor-sized? e)
           (is (= (= :compact size) (:compact? r)) (str name " in " host " is " (if (:compact? r) "compact" "full")))
           (is (= (if (= :compact size) 4.0 8.0) (:rows-spacing r)) (str name " in " host ": its rows' spacing")))
