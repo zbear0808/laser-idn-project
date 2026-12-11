@@ -49,8 +49,7 @@
    :stable-id [:host host 1] :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
 
 (def ^:private rig-doc
-  {:rig-file/version 1
-   :projectors {:projector-10-0-0-5-1 (assoc (laser "Laser L" "10.0.0.5") :zone-groups [:group-beams])}
+  {:projectors {:projector-10-0-0-5-1 (assoc (laser "Laser L" "10.0.0.5") :zone-groups [:group-beams])}
    :virtual-projectors {}
    :rig {:order [] :middle :split :split-width 0.75}
    :chains {:projector-effects {}}
@@ -109,13 +108,7 @@
       (ui/wait-for! #(some? (ui/query "#rig-card-projector-10-0-0-5-1")))
       (is (true? (get-in (app-state) [:rig-file :read-only?])) "the rig is used, read only")
       (finally
-        (rig-store/release! other-window))))
-  (testing "a file from a newer build: used, but not saved"
-    (spit (rig-path) (pr-str (assoc rig-doc :rig-file/version 2)))
-    (start-with-rig!)
-    (ui/click! (ui/robot) "#projectors-tab")
-    (ui/assert-text! "#rig-file-banner" "This rig file comes from a newer version of Laser Show. It is used, but not saved.")
-    (is (true? (get-in (app-state) [:rig-file :read-only?])))))
+        (rig-store/release! other-window)))))
 
 (deftest open-on-an-empty-rig-asks-to-set-it-up-test
   (let [robot (ui/robot)

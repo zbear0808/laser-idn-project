@@ -1,10 +1,10 @@
 (ns laser-show.views.components.rig-file-status
   "The Projectors tab's line about the rig file (plans/2026-11-19-zones/09@e842569c
    §7): when it was saved, that it is saving, or why it couldn't be, with
-   Retry. For a rig another window has, or a file from a newer build, an
-   amber banner says why changes aren't saved. The tooltip says where the
-   file is. It is saved by itself (handlers/rig_autosave.clj), so there is
-   nothing to press while all is well."
+   Retry. For a rig another window has, an amber banner says why changes
+   aren't saved. The tooltip says where the file is. It is saved by itself
+   (handlers/rig_autosave.clj), so there is nothing to press while all is
+   well."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.css.core :as css]
@@ -13,9 +13,8 @@
            [java.time.format DateTimeFormatter]
            [java.util Locale]))
 
-(def ^:private banners
-  {:locked "This rig is open in another Laser Show window. Changes here aren't saved."
-   :newer "This rig file comes from a newer version of Laser Show. It is used, but not saved."})
+(def ^:private locked-banner
+  "This rig is open in another Laser Show window. Changes here aren't saved.")
 
 (defn- saved-text
   [ms now ^ZoneId zone]
@@ -31,7 +30,7 @@
   [{:keys [path status read-only? written-at error saving?]} now zone]
   (when path
     (cond
-      read-only? {:text (get banners status (:locked banners)) :tone :warning :banner? true}
+      read-only? {:text locked-banner :tone :warning :banner? true}
       (= :write-failed status) {:text (str "Rig not saved: " error) :tone :error :retry? true}
       saving? {:text "Saving rig…" :tone :normal}
       written-at {:text (saved-text written-at now zone) :tone :muted}

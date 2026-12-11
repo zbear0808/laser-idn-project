@@ -45,7 +45,7 @@
 (defn- parse
   [^File file]
   (try
-    (let [doc (edn/read-string {:default tagged-literal} (slurp file))]
+    (let [doc (edn/read-string (slurp file))]
       (when (rig-file/valid-rig-document? doc)
         doc))
     (catch Exception e
@@ -96,9 +96,7 @@
    - :recovered with the backup's doc and a notice: the file couldn't be read
      or isn't shaped like a rig, so it was kept aside (keep-aside!) and
      rig.edn.bak is in use;
-   - :reset with a notice and no doc: the same, with no backup that reads;
-   - :newer with its doc (the file's, or the backup's with the notice): from
-     a newer build, so the app uses it read only.
+   - :reset with a notice and no doc: the same, with no backup that reads.
    opts: :read-only? (another window has the file: one that can't be read
    is left where it is); :now (ms, the time in the kept file's name) and
    :zone (for the times), for tests."
@@ -108,12 +106,12 @@
      (if-not (.exists file)
        {:status :missing}
        (if-let [doc (parse file)]
-         {:status (if (rig-file/newer? doc) :newer :ok) :doc doc}
+         {:status :ok :doc doc}
          (let [kept (when-not read-only? (keep-aside! file now zone))
                backup (sibling path ".bak")
                backup-doc (when (.exists backup) (parse backup))]
            (if backup-doc
-             {:status (if (rig-file/newer? backup-doc) :newer :recovered)
+             {:status :recovered
               :doc backup-doc
               :notice (unreadable-notice kept (.lastModified backup) zone)}
              {:status :reset
