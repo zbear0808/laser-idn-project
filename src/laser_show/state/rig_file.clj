@@ -21,13 +21,13 @@
    a newer build: it is used, but never written (rig-store/read!)."
   1)
 
+(def ^:private rig-rows
+  (filterv #(= :rig (:owner %)) domains/document-paths))
+
 (def rig-paths
   "The rig's paths in state, domains/document-paths' :owner :rig: what the
    rig file holds. A show's zip still carries a copy of them (Q-ZR-2)."
-  (into [] (comp (filter #(= :rig (:owner %))) (map :path)) domains/document-paths))
-
-(def ^:private merged-paths
-  #{[:rig]})
+  (mapv :path rig-rows))
 
 (defn- listed-groups
   [state]
@@ -464,21 +464,17 @@
 
 (defn apply-rig-document
   "state with its rig paths replaced by doc's (a rig file): a path the file
-   doesn't have gets its initial value, and [:rig]'s keys the file doesn't
-   have get their defaults. The file's group copy goes to
+   doesn't have gets its initial value, and a :merge-defaults? path's keys
+   ([:rig]'s) the file doesn't have get their defaults
+   (domains/loaded-value). The file's group copy goes to
    [:rig-file :group-copy]. Its projector effects' keyframe animations get
    the settings an older build didn't save (keyframes/filled). The
    show's paths are left as they are."
   [state doc]
   (let [initial (domains/build-initial-state)]
-    (-> (reduce (fn [s path]
-                  (let [v (get-in doc path)
-                        default (get-in initial path)]
-                    (assoc-in s path (cond
-                                       (nil? v) default
-                                       (contains? merged-paths path) (merge default v)
-                                       :else v))))
+    (-> (reduce (fn [s {:keys [path] :as row}]
+                  (assoc-in s path (domains/loaded-value row (get-in initial path) (get-in doc path))))
                 state
-                rig-paths)
+                rig-rows)
         (assoc-in [:rig-file :group-copy] (or (:zone-groups doc) {}))
         (update-in [:chains :projector-effects] kf/filled))))

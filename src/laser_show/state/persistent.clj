@@ -200,7 +200,7 @@
       (assoc-in [:project :last-saved] now)))
 
 (defn- replace-at-path
-  [state initial file-data {:keys [path keys merge-defaults?]}]
+  [state initial file-data {:keys [path keys] :as row}]
   (let [loaded (get-in file-data path)
         default (get-in initial path)]
     (if keys
@@ -209,11 +209,7 @@
                           (if (contains? loaded k) (get loaded k) (get default k))))
               state
               keys)
-      (assoc-in state path
-                (cond
-                  (nil? loaded) default
-                  merge-defaults? (merge-with #(if (and (map? %1) (map? %2)) (merge %1 %2) %2) default loaded)
-                  :else loaded)))))
+      (assoc-in state path (domains/loaded-value row default loaded)))))
 
 (defn- replace-document
   [state initial file-data owners]
