@@ -1,7 +1,8 @@
 (ns laser-show.views.components.visual-editors.sizing-test
   "The visual editors' sizes (sizing/dims), and that each editor draws its
    canvas at the size its host gives. Pure: the descriptions only."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.views.components.visual-editors.canvas-interaction :as ci]
+            [clojure.test :refer [deftest is testing]]
             [clojure.walk :as cwalk]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.color]
@@ -40,7 +41,10 @@
   (filter #(= fx-type (:fx/type %)) (descs description)))
 
 (defn- texts [description]
-  (set (keep #(when (= :label (:fx/type %)) (:text %)) (descs description))))
+  (set (keep #(cond
+                (= :label (:fx/type %)) (:text %)
+                (= ci/live-readout (:fx/type %)) ((:text-fn %) (:value %)))
+             (descs description))))
 
 (defn- tooltips [description]
   (set (keep #(when (= :tooltip (:fx/type %)) (:text %)) (descs description))))

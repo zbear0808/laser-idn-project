@@ -18,7 +18,10 @@
    Record counting in) sets the :blink pseudo-class, its blink's dark half,
    with blink!, and shows steady while fresh-tick gives no tick. The beat
    squares (the toolbar's, the Perform tab's) light the tick's beat in the
-   bar with redraw-beat-squares!."
+   bar with redraw-beat-squares!. The timeline's playhead draws every pulse
+   (:every-pulse?) where the cue is at the pulse (position-at), not where
+   the newest tick left it: the clock and the screen tick 60 times a second
+   each, unaligned."
   (:require [cljfx.api :as fx]
             [clojure.tools.logging :as log]
             [laser-show.animation.show-time :as show-time])
@@ -78,6 +81,33 @@
             (.add classes beat-active-class)
             (.remove classes beat-active-class)))))))
 
+(def ^:const MAX_RUN_ON_BEATS
+  "A step between two ticks of more than this many beats is a jump (a
+   seek), not playing: position-at doesn't run on across it."
+  1.0)
+
+(defn position-at
+  "Where the cue at playback key k is at pulse-ns (System/nanoTime), from
+   the show clock's two newest snapshots: cur's beats run on at the rate
+   prev and cur give (their :positions over their :now-ns), at most one
+   tick's time past cur. cur's beats as they are when prev has none at k,
+   when k didn't move forward or jumped more than MAX_RUN_ON_BEATS, or when
+   cur is stale; nil when k isn't playing in cur."
+  [prev cur k pulse-ns]
+  (when-let [b1 (get (:positions cur) k)]
+    (let [b0 (get (:positions prev) k)
+          t0 (:now-ns prev)
+          t1 (:now-ns cur)]
+      (if (or (nil? b0) (nil? t0) (nil? t1)
+              (show-time/stale? cur pulse-ns))
+        b1
+        (let [db (- (double b1) (double b0))
+              dt (- (long t1) (long t0))
+              ahead (min (- (long pulse-ns) (long t1)) dt)]
+          (if (or (<= db 0.0) (> db MAX_RUN_ON_BEATS) (<= dt 0) (<= ahead 0))
+            b1
+            (+ (double b1) (* db (/ (double ahead) (double dt))))))))))
+
 (defonce ^:private !running
   (atom 0))
 
@@ -97,27 +127,43 @@
       (handle! pulse-ns))))
 
 (defn- start-timer!
-  [^Node node redraw! every-ms sample?]
+  [^Node node redraw! every-ms sample? every-pulse?]
   (let [last-drawn (volatile! ::never)
+        prev (volatile! nil)
+        cur (volatile! nil)
         last-at (volatile! nil)
         every-ns (when every-ms (* (long every-ms) 1000000))
         failed? (volatile! false)
         due? (fn [pulse-ns]
                (or (nil? every-ns) (nil? @last-at) (>= (- (long pulse-ns) (long @last-at)) every-ns)))
-        draw! (fn [snapshot data]
-                (try
-                  (redraw! node snapshot data)
-                  (catch Throwable t
-                    (when-not @failed?
-                      (vreset! failed? true)
-                      (log/warn t "A clock widget failed to draw:"
-                                (or (.getId node) (.getSimpleName (class node))))))))
+        failed! (fn [t]
+                  (when-not @failed?
+                    (vreset! failed? true)
+                    (log/warn t "A clock widget failed to draw:"
+                              (or (.getId node) (.getSimpleName (class node))))))
+        draw! (fn
+                ([snapshot data]
+                 (try (redraw! node snapshot data) (catch Throwable t (failed! t))))
+                ([snapshot data pulse-ns prev]
+                 (try (redraw! node snapshot data pulse-ns prev) (catch Throwable t (failed! t)))))
         timer (pulse-timer
-               (if sample?
+               (cond
+                 sample?
                  (fn [pulse-ns]
                    (when (and (showing? node) (due? pulse-ns))
                      (vreset! last-at pulse-ns)
                      (draw! nil (.getUserData node))))
+
+                 every-pulse?
+                 (fn [pulse-ns]
+                   (let [snapshot (show-time/latest)]
+                     (when-not (identical? snapshot @cur)
+                       (vreset! prev @cur)
+                       (vreset! cur snapshot))
+                     (when (showing? node)
+                       (draw! snapshot (.getUserData node) pulse-ns @prev))))
+
+                 :else
                  (fn [pulse-ns]
                    (when (and (showing? node) (due? pulse-ns))
                      (let [snapshot (show-time/latest)
@@ -143,15 +189,20 @@
    nil before the first tick, and may be stale (show-time/stale?). With
    :sample-every-interval? (and :every-ms) it is called once every :every-ms
    instead, with snapshot nil and the node's current user data, for a
-   widget that reads its own source (a rig card's thumbnail: 100). Put what
-   the drawing needs from props in desc's :user-data. Pass redraw! as a
-   var, so a code reload takes effect. The timer stops when the node goes."
-  [{:keys [desc redraw! every-ms sample-every-interval?]}]
-  (let [sample? (boolean (and sample-every-interval? every-ms))]
+   widget that reads its own source (a rig card's thumbnail: 100). With
+   :every-pulse? it is called on every pulse as (redraw! node snapshot
+   user-data pulse-ns prev), prev the snapshot before snapshot, for a
+   widget that draws a position at the pulse (position-at); it skips
+   what it already drew itself. Put what the drawing needs from props in
+   desc's :user-data. Pass redraw! as a var, so a code reload takes effect.
+   The timer stops when the node goes."
+  [{:keys [desc redraw! every-ms sample-every-interval? every-pulse?]}]
+  (let [sample? (boolean (and sample-every-interval? every-ms))
+        every-pulse? (boolean every-pulse?)]
     {:fx/type fx/ext-on-instance-lifecycle
-     :on-created #(start-timer! % redraw! every-ms sample?)
+     :on-created #(start-timer! % redraw! every-ms sample? every-pulse?)
      :on-advanced (fn [old new]
                     (stop-timer! old)
-                    (start-timer! new redraw! every-ms sample?))
+                    (start-timer! new redraw! every-ms sample? every-pulse?))
      :on-deleted stop-timer!
      :desc desc}))

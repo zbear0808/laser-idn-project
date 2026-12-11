@@ -26,9 +26,16 @@
 
 (defn handle-update-curve-point
   "effect-params/update-curve-point on the effect at effect-path in config's
-   items."
-  [state config {:keys [effect-path channel point-idx x y]}]
-  (effect-params/update-curve-point state (params-path config effect-path) channel point-idx x y))
+   items, on the point at :point-idx, or with :point on the first point
+   equal to it ([x y], as app state holds it; none: no change)."
+  [state config {:keys [effect-path channel point-idx point x y] :as event}]
+  (let [path (params-path config effect-path)
+        idx (if (contains? event :point)
+              (effect-params/curve-point-idx state path channel point)
+              point-idx)]
+    (if idx
+      (effect-params/update-curve-point state path channel idx x y)
+      state)))
 
 (defn handle-remove-curve-point
   "effect-params/remove-curve-point on the effect at effect-path in config's
