@@ -384,6 +384,36 @@
     (edit-vibe vibes id assoc-in (if role [role k] [k]) (if (= :beats k) (double v) v))
     vibes))
 
+(def ^:private role-settings [:mode :beats])
+
+(defn- role-filled
+  [role-key made role]
+  (if-let [bad (and (map? role)
+                    (seq (remove #(role-option? role-key % (get role %)) role-settings)))]
+    (merge role (select-keys made bad))
+    role))
+
+(defn- vibe-filled
+  [vibe]
+  (if (map? vibe)
+    (let [made (new-vibe (:id vibe) 1 (:name vibe))]
+      (-> vibe
+          (u/update-same :hit #(role-filled :hit (:hit made) %))
+          (u/update-same :accent #(role-filled :accent (:accent made) %))))
+    vibe))
+
+(defn vibe-role-defaults
+  "state with each vibe's HIT and ACCENT given the :mode and :beats it is
+   missing, or has saved as a value no edit makes (role-option?), as
+   new-vibe makes them (HIT 1 beat, ACCENT 2, both decaying): what a saved
+   show opens with. The same state (identical?) when none needs one."
+  [state]
+  (u/update-same state :config
+                 (fn [config]
+                   (u/update-same config :vibes
+                                  (fn [vibes]
+                                    (u/update-same vibes :library #(u/update-vals-same % vibe-filled)))))))
+
 (defn make-from-rows
   "vibes with a vibe per row of the cue grid that has cues, \"Row A\" …,
    after the others in :order, its HIT pool the row's cues left to right. A

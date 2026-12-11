@@ -618,7 +618,6 @@
         (is (= :zone (:category fx)))
         (is (= :bpm (:timing fx)))
         (is (= #{:global} (:scope fx)) "offered on the effects grid only")
-        (is (not (:hidden? fx)))
         (is (effects/zone-stage-effect? fx))
         (is (= frame (into [] ((:apply-transducer fx) 0.0 120.0 {} {:point-count 2}) frame))
             "as a point effect it is identity: nothing reads it there")))
@@ -629,7 +628,6 @@
     (is (= {:renderer :zone-pattern} (:ui-hints pattern)))
     (is (= {:renderer :map-cycle} (:ui-hints cycle)))
     (is (not (effects/zone-stage-effect? (effects/get-effect :scale))))
-    (is (not (effects/zone-stage-effect? (effects/get-effect :zone-selector))) "the hidden selector routes nothing")
     (is (not (effects/zone-stage-effect? nil)))))
 
 (deftest at-reads-every-resolver-as-it-gives-test

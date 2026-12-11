@@ -1,25 +1,17 @@
 (ns laser-show.animation.effects.zone
   "The zone category: effects that decide where content goes, never what a
-   point is.
+   point is. Where an item goes is its Target (routing.targets).
 
-   - The Zone Selector, as old shows have it. Where content goes is its
-     Target since zones plan Z4 (routing.targets): loading or pasting an old
-     cue turns its first enabled top-level selector's :target-zone into the
-     item's :target, and loading or pasting anything takes every selector
-     out of cue and effect chains (state.migration). The id stays registered,
-     hidden and with no parameters, so the bank offers it nowhere and an
-     old effect still reads, a selector left in another chain passes points
-     through, and nothing reads its :target-zone but migration.
-   - Zone pattern and Map cycle (zones plan Z5, 07 §4.3), offered on the
-     effects grid (:scope #{:global}): a pattern moves a cue's pictures
-     between places on the beat or on a press (routing.zone-remap, its
-     :apply-zones; a cue keeps its own in :zone-patterns), and a Map cycle
-     picks the zone map (routing.zone-patterns/cycle-pick, its :select-map,
-     which the show clock asks). As point effects they are identity: the
-     render runs the stage before the point effects, and no transducer reads
-     their parameters (routing.zone-patterns has them). A zone pattern can be
-     a step grid (zones plan Z6): its style Steps, its :steps the refs each
-     step lights."
+   Zone pattern and Map cycle (zones plan Z5, 07 §4.3), offered on the
+   effects grid (:scope #{:global}): a pattern moves a cue's pictures
+   between places on the beat or on a press (routing.zone-remap, its
+   :apply-zones; a cue keeps its own in :zone-patterns), and a Map cycle
+   picks the zone map (routing.zone-patterns/cycle-pick, its :select-map,
+   which the show clock asks). As point effects they are identity: the
+   render runs the stage before the point effects, and no transducer reads
+   their parameters (routing.zone-patterns has them). A zone pattern can be
+   a step grid (zones plan Z6): its style Steps, its :steps the refs each
+   step lights."
   (:require [laser-show.animation.effects :as effects]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]))
@@ -30,15 +22,6 @@
 (defn- no-point-xf
   [_time-ms _bpm _params _ctx]
   identity)
-
-(effects/register-effect!
- {:id :zone-selector
-  :name "Zone Selector"
-  :category :zone
-  :hidden? true
-  :timing :bpm
-  :parameters []
-  :apply-transducer no-point-xf})
 
 (effects/register-effect!
  {:id :zone-pattern

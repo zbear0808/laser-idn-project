@@ -14,8 +14,7 @@
             [laser-show.vibes.library :as library]
             [laser-show.vibes.reactions :as reactions]))
 
-(def ^:private shape {:items [{:type :preset :preset-id :circle}]
-                      :destination-zone {:zone-group-id :all}})
+(def ^:private shape {:items [{:type :preset :preset-id :circle}]})
 
 (def ^:private chasing
   {:editor-type :timeline :timeline/chase :mtc
@@ -709,3 +708,27 @@
           [:hit "Put HIT cues in every vibe"]
           [:controls "Learn the five controls (0 of 5)"]]
          (mapv (juxt :step :text) (library/checklist (vibe-starter/state))))))
+
+(deftest vibe-role-defaults-fill-what-is-missing-test
+  (let [state {:config {:vibes {:library {:v {:id :v :hit {:cells [[0 0]] :mode :sustain}
+                                              :accent {:cells [] :beats 4.0}}
+                                          :w {:id :w :hit {:cells [] :mode :gate :beats 3.0}
+                                              :accent {:cells [] :mode :decay :beats 2.0}}}}}}
+        filled (library/vibe-role-defaults state)]
+    (is (= {:cells [[0 0]] :mode :sustain :beats 1.0} (get-in filled [:config :vibes :library :v :hit])))
+    (is (= {:cells [] :mode :decay :beats 4.0} (get-in filled [:config :vibes :library :v :accent])))
+    (is (identical? (get-in state [:config :vibes :library :w]) (get-in filled [:config :vibes :library :w]))
+        "a vibe that misses nothing is left as it is")
+    (is (identical? filled (library/vibe-role-defaults filled)) "safe to run twice")
+    (testing "a setting saved as a value no edit can make is filled like a missing one"
+      (doseq [[bad want] [[{:cells [] :mode :gate :beats nil} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode :gate :beats ##NaN} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode :gate :beats "2"} {:cells [] :mode :gate :beats 1.0}]
+                          [{:cells [] :mode nil :beats 3.0} {:cells [] :mode :decay :beats 3.0}]
+                          [{:cells [] :mode "gate" :beats 3.0} {:cells [] :mode :decay :beats 3.0}]]]
+        (is (= want (get-in (library/vibe-role-defaults (assoc-in state [:config :vibes :library :v :hit] bad))
+                            [:config :vibes :library :v :hit]))
+            (pr-str bad))))
+    (testing "no vibes, or vibes that aren't a map: left as they are"
+      (doseq [s [{} {:config {}} {:config {:vibes "x"}} {:config {:vibes {:library 5}}} {:config 7}]]
+        (is (= s (library/vibe-role-defaults s)) (pr-str s))))))

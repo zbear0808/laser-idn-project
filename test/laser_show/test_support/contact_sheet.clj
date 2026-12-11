@@ -371,7 +371,7 @@
      (contact-sheet/cue-sheet! \"debug-output/stages.png\" [0 0] {:stages [:render :calibrated :sent]})
 
    Without the app, pass a state, e.g. a fixture show on its rig:
-   {:state (laser-show.routing.legacy-shows-test/open-show \"item-zones\")}.
+   {:state (laser-show.test-support.rig-shows/open-show \"item-zones\")}.
    A script run with clojure.main ends with (System/exit 0): this namespace
    loads cljfx (through state.core), which starts JavaFX, and its thread
    keeps the JVM alive after the PNG is written."

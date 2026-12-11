@@ -19,14 +19,15 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.common.util :as u]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
-            [laser-show.state.migration :as migration]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.serialization :as ser]
-            [laser-show.timeline.model :as model])
+            [laser-show.timeline.model :as model]
+            [laser-show.vibes.library :as library])
   (:import [java.nio.file CopyOption Files Path StandardCopyOption]
            [java.nio.file.attribute FileAttribute]))
 
@@ -148,7 +149,7 @@
      :zone-maps, :zones) may be missing. Shows, when there are any, are
      {uuid show} (check-shows!).
    - project-metadata.edn and hardware.edn may be missing (their paths then
-     take their defaults, as an old show's do), but one that is there is a
+     take their defaults, as a missing path does), but one that is there is a
      map. A damaged one isn't a missing one: it fails.
    - Every path persistent-state-mapping reads from a member is a map, or
      isn't there.
@@ -328,11 +329,10 @@
    zip-contents is the {filename data} map from read-project. It is checked
    first (checked-project-files): contents that aren't a show throw, and
    replace nothing.
-   An old show is converted (state.migration: Z2's rows, its groups judged by
-   its own hardware, then Z4's, its routing as :target, then
-   keyframe-defaults and vibe-role-defaults, then retired-keys, which
-   drops what nothing reads) before the saved baseline is taken, so it
-   isn't \"unsaved\" right after loading. A tempo that isn't a finite
+   A keyframe animation's or a vibe role's setting that is missing, or
+   saved as a value no edit makes, opens as one is made (keyframes/filled,
+   library/vibe-role-defaults) before the saved baseline is taken, so the
+   show isn't \"unsaved\" right after loading. A tempo that isn't a finite
    positive number opens as the default (opened-bpm). The show opened has a
    new identity (reset-session).
    The window keeps the size in use, and a show with no MIDI or OSC setup
@@ -352,11 +352,8 @@
         (update-in [:chains :cue-chains] model/normalize-timeline-cues)
         (update-in [:chains :shows] model/normalize-timeline-cues)
         (update-in [:timing :bpm] opened-bpm)
-        (migration/zones-z2-show hardware)
-        (migration/zones-z4)
-        (migration/keyframe-defaults)
-        (migration/vibe-role-defaults)
-        (migration/retired-keys)
+        (u/update-same :chains kf/filled)
+        (library/vibe-role-defaults)
         (rig-file/rename-pins hardware)
         (rig-file/with-group-copy outgoing-copy)
         history/mark-clean
@@ -445,9 +442,8 @@
 (defn default-show-files
   "What laser-show.default-show/export! writes as the default show: the
    project files of state (project-files) on an empty rig, so the show
-   carries no laser (no set-up question, no pin to rename), and its
-   hardware.edn still has a :rig, so it is never read as a show from before
-   zones Z2 (migration/old-hardware?). machine-config-keys are at their
+   carries no laser (no set-up question, no pin to rename): its hardware.edn
+   has the rig at its defaults, with no projector. machine-config-keys are at their
    defaults, the window's too, so the exporting machine's devices, controls
    and window size don't ship,
    and it has no MIDI or OSC setup, so New keeps the one in use

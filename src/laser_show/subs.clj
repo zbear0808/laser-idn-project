@@ -532,15 +532,14 @@
   "What an effect bank of scope offers (:item, a cue's items and the
    timeline's; :global, the effects grid's), by tab: {category [descriptor
    …]} from effect-descriptors. An effect is in each of its categories but
-   :calibration (projector-only); a :hidden? one (the Zone Selector, zones
-   plan Z4) is in none. A re-registered effect shows as it is now once it is
-   published."
+   :calibration (projector-only). A re-registered effect shows as it is now
+   once it is published."
   [context scope]
   (reduce (fn [acc d]
             (let [cat (:category d)]
               (reduce #(update %1 %2 (fnil conj []) d) acc (disj (if (set? cat) cat #{cat}) :calibration))))
           {}
-          (filter #(offered? scope %) (remove :hidden? (vals (fx/sub-ctx context effect-descriptors))))))
+          (filter #(offered? scope %) (vals (fx/sub-ctx context effect-descriptors)))))
 
 (defn project-status
   "Get current project status.

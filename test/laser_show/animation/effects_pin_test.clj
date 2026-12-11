@@ -7,7 +7,7 @@
      modulator, a sine and four per-point modulators, and its spatial
      keyframes, on a lit circle and two odd frames, at two times, with the
      deferred clamp on and off; and every preset's frame. Each frame's
-     numbers in steps of 1/65536 (legacy-shows-test's rule: the last bits of
+     numbers in steps of 1/65536 (test-support.rig-shows' rule: the last bits of
      Math/sin differ from machine to machine), NaN and infinities kept
      apart, hashed by effect and parameter against effects_pin.edn,
      recorded before the rewrite (p2-record-golden!).

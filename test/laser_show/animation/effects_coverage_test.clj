@@ -49,7 +49,6 @@
     :intensity :blackout :threshold :trace-fade
     :rgb-curves :axis-transform
     :decimate
-    :zone-selector
     :zone-pattern :zone-map-cycle})
 
 (def ^:private test-frame
@@ -89,11 +88,6 @@
 
 (deftest all-expected-effects-registered-test
   (is (every? (set (map :id (effects/list-effects))) expected-effect-ids)))
-
-(deftest zone-selector-stays-registered-but-hidden-test
-  (is (some? (effects/get-effect :zone-selector)) "its id stays registered")
-  (is (true? (:hidden? (effects/get-effect :zone-selector))))
-  (is (= [] (:parameters (effects/get-effect :zone-selector))) "nothing but migration reads its :target-zone"))
 
 (deftest every-effect-runs-with-defaults-test
   (doseq [{:keys [id]} (effects/list-effects)]
