@@ -217,7 +217,7 @@ Reply all ★, or name the ids you'd change.
 | `persistent/default-show-files`, `machine-config-keys` | the dev tool that writes the default show (dev keep list) | 13-files |
 | `[:config :midi]`, `[:config :osc]`, `[:config :window]` | saved slots for F-2 | 13-events-subs |
 | `[:debug …]` keys | live: written by `menu.clj:421,431`, read by `title_bar.clj:170-171` | 13-events-subs |
-| saved keys `[:config :idn]`, `[:config :grid]`, `:preview :show-labels?` | deleting a saved key needs a `migration/retired-keys` entry and an `open-sweep-test` row (tier 2); not in D1 | 13-events-subs |
+| saved keys `[:config :idn]`, `[:config :grid]`, `:preview :show-labels?` | not in D1: a saved key (tier 2) goes with its reader and its `open-sweep-test` row, with no `retired-keys` entry or migration (AGENTS.md § No Users Yet; legacy-removal P1 deletes `state/migration.clj`). Still to delete, in § 12's Left | 13-events-subs |
 | trigger action branches `events/handlers/triggers.clj:107-118`, `:shows/toggle-run` (`shows.clj:617`) and their tests | F-3 | 13-plans |
 | `:input/gamepad-enable`/`-disable`, the gamepad flag | in use since `consolidation/gamepad-switch` | 13-plans |
 | the broadcast-address setting | the scan reads it (only `:expanded-devices` goes) | 13-plans |
@@ -291,3 +291,4 @@ Reply all ★, or name the ids you'd change.
   - tech-debt/07 P1's refactors, P2 and P3.
   - The keyboard and gamepad switches aren't saved yet (IN-4's rest).
   - Whether a show's learn offers "while held".
+  - The saved keys `[:config :idn]`, `[:config :grid]` and `:preview :show-labels?` (§ 10's hold list): each goes with its reader and its `open-sweep-test` row, no migration.
