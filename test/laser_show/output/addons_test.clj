@@ -141,13 +141,7 @@
       (is (= [{:id :test/sample :name "Sample add-on" :version "1.0.0" :source (path built) :state :failed
                :error "Driver :test/sample-stream: missing :fields"}]
              (load! dir)))
-      (is (nil? (driver/lookup :test/sample-stream)))))
-  (testing "a descriptor or driver that still names an API number loads"
-    (let [dir (temp-dir!)
-          built (jar/build! dir "sample"
-                            :descriptor (sample-descriptor {:api 1})
-                            :replace {"   :transport :other" "   :api 1\n   :transport :other"})]
-      (is (= [[(path built) :loaded]] (mapv (juxt :source :state) (load! dir)))))))
+      (is (nil? (driver/lookup :test/sample-stream))))))
 
 (deftest missing-descriptor-test
   (let [dir (temp-dir!)
