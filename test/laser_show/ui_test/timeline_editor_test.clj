@@ -728,7 +728,7 @@
         (ui/wait-for! #(= "TRACK PROPERTIES" (ui/node-text "#timeline-inspector-title")))))
     (testing "zone effects don't go on tracks"
       (is (not (:accepted? (ui/fire-drop! (ui/query "#timeline-track-header-1")
-                                          (bank-content :effect :zone-selector :zone) 100 10)))))
+                                          (bank-content :effect :zone-pattern :zone) 100 10)))))
     (testing "an effect dropped on a clip in the lanes goes on the clip and selects it"
       (let [fx-count (fn [] (into {} (map (juxt :id #(count (:effects %)))) (items)))
             before (fx-count)]

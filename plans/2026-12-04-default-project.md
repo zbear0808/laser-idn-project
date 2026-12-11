@@ -59,7 +59,7 @@ Every NEW name is justified in §4.
 ## 4. Changes per namespace
 
 **Phase 1: the default show as a shipped file**
-- `resources/default-show/{content,project-metadata,hardware}.edn` (NEW): the show's members, pretty-printed so diffs are readable. `hardware.edn` holds an **empty rig** (`persistent/default-show-files`): without one, the show would be read as one from before Z2 and `migration/zones-z2-show` would rebuild its groups (`migration.clj:184-205`). With no lasers it never asks the set-up question (`rig-file/set-up-question` `rig_file.clj:238` returns nil) and renames no pin.
+- `resources/default-show/{content,project-metadata,hardware}.edn` (NEW): the show's members, pretty-printed so diffs are readable. `hardware.edn` holds an **empty rig** (`persistent/default-show-files`): the rig at its defaults, with no projector. With no lasers it never asks the set-up question (`rig-file/set-up-question` `rig_file.clj:238` returns nil) and renames no pin.
 - `laser-show.state.serialization` (existing): `read-one-edn` (`:303`) becomes public as `read-edn-member`. The callers inside this namespace are renamed to match.
 - `laser-show.state.persistent` (existing):
   - NEW `default-show-resource` = `"default-show/"`.

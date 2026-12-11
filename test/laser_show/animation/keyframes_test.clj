@@ -52,6 +52,27 @@
              (:keyframe-modulator (kf/filled {:keyframe-modulator (assoc km k bad)})))
           (pr-str k bad)))))
 
+(deftest filled-fills-every-animation-in-the-chains-test
+  (let [km {:enabled? true :driver :radial :keyframes [{:position 0.0 :params {:x 0.0}}]}
+        fx {:effect-id :translate :id 1 :params {:x 0.0} :keyframe-modulator km}
+        chains {:cue-chains {[0 0] {:items [{:type :group :items [{:type :preset :effects [fx]}]}]}}
+                :effect-chains {[1 0] {:items [fx]}}
+                :shows {:s {:tracks [{:effects [fx]}]}}}
+        filled (kf/filled chains)
+        filled-km (merge kf/default-config km)]
+    (is (= filled-km (get-in filled [:cue-chains [0 0] :items 0 :items 0 :effects 0 :keyframe-modulator]))
+        "in a group's preset, every missing setting, and what it has kept")
+    (is (= filled-km (get-in filled [:effect-chains [1 0] :items 0 :keyframe-modulator])))
+    (is (= filled-km (get-in filled [:shows :s :tracks 0 :effects 0 :keyframe-modulator])))
+    (is (= :radial (get-in filled [:effect-chains [1 0] :items 0 :keyframe-modulator :driver])))
+    (is (identical? filled (kf/filled filled)) "safe to run twice")
+    (let [plain (assoc-in chains [:effect-chains [1 0] :items] [(dissoc fx :keyframe-modulator)])]
+      (is (identical? (:effect-chains plain) (:effect-chains (kf/filled plain)))
+          "a chain with no animation comes back identical"))
+    (testing "chains that aren't a map of chains: left as they are"
+      (doseq [x [nil "x" {:cue-chains 5}]]
+        (is (= x (kf/filled x)) (pr-str x))))))
+
 (deftest spatial-driver?-test
   (testing "time is not spatial"
     (is (false? (kf/spatial-driver? :time)))
