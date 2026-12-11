@@ -23,6 +23,7 @@
   (:require [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.modulator-registry :as reg]
+            [laser-show.views.components.visual-editors.canvas-interaction :as ci]
             [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
             [laser-show.views.components.visual-editors.scale-canvas :as scale-canvas]
@@ -79,6 +80,38 @@
    :alignment :center
    :children children})
 
+(defn- readout-key
+  [event-template fx-key]
+  [(:domain event-template) (:entity-key event-template) fx-key])
+
+(defn- point-text
+  [axis id label points]
+  (format "%s: %.3f" label (double (get (u/seek #(= id (:id %)) points) axis))))
+
+(defn- translate-x-text [points] (point-text :x :center "X" points))
+
+(defn- translate-y-text [points] (point-text :y :center "Y" points))
+
+(defn- corner-text
+  [id label points]
+  (let [{:keys [x y]} (u/seek #(= id (:id %)) points)]
+    (format "%s: (%.2f, %.2f)" label (double x) (double y))))
+
+(defn- tl-text [points] (corner-text :tl "TL" points))
+(defn- tr-text [points] (corner-text :tr "TR" points))
+(defn- bl-text [points] (corner-text :bl "BL" points))
+(defn- br-text [points] (corner-text :br "BR" points))
+
+(defn- angle-text [angle] (format "Angle: %.1f°" (double angle)))
+
+(defn- scale-x-text [{:keys [x]}] (format "X: %.2f" (double x)))
+
+(defn- scale-y-text [{:keys [y]}] (format "Y: %.2f" (double y)))
+
+(defn- hue-text [hue] (format "Hue: %.1f°" (double hue)))
+
+(defn- shift-text [degrees] (format "Shift: %.1f°" (double degrees)))
+
 (defn translate-visual-editor
   "Visual editor for translate effect - single draggable center point.
    
@@ -98,11 +131,20 @@
         y (param-controls/static-value y-spec (:y current-params))
         on-point-drag-event (assoc event-template :param-map {:center {:x :x :y :y}})
         hint "Drag the point to adjust translation"
-        readouts [{:fx/type :label
-                   :text (format "X: %.3f" x)
+        points [{:id :center
+                 :x x
+                 :y y
+                 :color "#4CAF50"
+                 :label ""}]
+        readouts [{:fx/type ci/live-readout
+                   :readout-key (readout-key event-template fx-key)
+                   :value points
+                   :text-fn #'translate-x-text
                    :style-class ["text-monospace"]}
-                  {:fx/type :label
-                   :text (format "Y: %.3f" y)
+                  {:fx/type ci/live-readout
+                   :readout-key (readout-key event-template fx-key)
+                   :value points
+                   :text-fn #'translate-y-text
                    :style-class ["text-monospace"]}]]
     (editor-box
      dims (:translate-box-class dims)
@@ -116,11 +158,8 @@
                :height side
                :bounds {:x-min (:min x-spec) :x-max (:max x-spec)
                         :y-min (:min y-spec) :y-max (:max y-spec)}
-               :points [{:id :center
-                         :x x
-                         :y y
-                         :color "#4CAF50"
-                         :label ""}]
+               :points points
+               :readout-key (readout-key event-template fx-key)
                :on-point-drag on-point-drag-event})
             (if (:readouts-beside? dims)
               readouts
@@ -167,14 +206,20 @@
                           :br {:x :br-x :y :br-y}}
         on-point-drag-event (assoc event-template :param-map corner-param-map)
 
-        coord (fn [label x y style-class]
-                {:fx/type :label
-                 :text (format "%s: (%.2f, %.2f)" label x y)
+        points [{:id :tl :x tl-x :y tl-y :color "#FF5722" :label "TL"}
+                {:id :tr :x tr-x :y tr-y :color "#4CAF50" :label "TR"}
+                {:id :bl :x bl-x :y bl-y :color "#2196F3" :label "BL"}
+                {:id :br :x br-x :y br-y :color "#FFC107" :label "BR"}]
+        coord (fn [text-fn style-class]
+                {:fx/type ci/live-readout
+                 :readout-key (readout-key event-template fx-key)
+                 :value points
+                 :text-fn text-fn
                  :style-class [style-class]})
-        coords [(coord "TL" tl-x tl-y "visual-editor-coord-tl")
-                (coord "TR" tr-x tr-y "visual-editor-coord-tr")
-                (coord "BL" bl-x bl-y "visual-editor-coord-bl")
-                (coord "BR" br-x br-y "visual-editor-coord-br")]
+        coords [(coord #'tl-text "visual-editor-coord-tl")
+                (coord #'tr-text "visual-editor-coord-tr")
+                (coord #'bl-text "visual-editor-coord-bl")
+                (coord #'br-text "visual-editor-coord-br")]
         reset-button (when reset-event
                        {:fx/type :button
                         :text (if (:short-labels? dims) "Reset" "Reset to Defaults")
@@ -193,10 +238,8 @@
                :height side
                :bounds {:x-min x-min :x-max x-max
                         :y-min y-min :y-max y-max}
-               :points [{:id :tl :x tl-x :y tl-y :color "#FF5722" :label "TL"}
-                        {:id :tr :x tr-x :y tr-y :color "#4CAF50" :label "TR"}
-                        {:id :bl :x bl-x :y bl-y :color "#2196F3" :label "BL"}
-                        {:id :br :x br-x :y br-y :color "#FFC107" :label "BR"}]
+               :points points
+               :readout-key (readout-key event-template fx-key)
                :lines [{:from :tl :to :tr :color "#7AB8FF" :line-width 2}
                        {:from :tr :to :br :color "#7AB8FF" :line-width 2}
                        {:from :br :to :bl :color "#7AB8FF" :line-width 2}
@@ -240,11 +283,15 @@
                   :current-value angle-value
                   :modulator-event-base modulator-event-base
                   :size size})
-        readout {:fx/type :label
-                 :text (if is-modulated?
-                         "Angle: (modulated)"
-                         (format "Angle: %.1f°" (double static-angle)))
-                 :style-class ["text-monospace"]}
+        readout (if is-modulated?
+                  {:fx/type :label
+                   :text "Angle: (modulated)"
+                   :style-class ["text-monospace"]}
+                  {:fx/type ci/live-readout
+                   :readout-key (readout-key event-template fx-key)
+                   :value (double static-angle)
+                   :text-fn #'angle-text
+                   :style-class ["text-monospace"]})
         params (when is-modulated?
                  {:fx/type mod-param/visual-editor-modulator-params
                   :param-key :angle
@@ -257,6 +304,7 @@
                 :height (:square dims)
                 :labels? (:canvas-labels? dims)
                 :angle static-angle
+                :readout-key (readout-key event-template fx-key)
                 :on-angle-change (when-not is-modulated? event-template)
                 :on-reset (when-not is-modulated? reset-event)}]
     (editor-box
@@ -290,11 +338,15 @@
         uniform? (get current-params :uniform? false)
         on-uniform-change-event (assoc event-template :param-key :uniform?)
         hint "Drag handles to scale • Right-click to reset"
-        x-label {:fx/type :label
-                 :text (format "X: %.2f" x-scale)
+        x-label {:fx/type ci/live-readout
+                 :readout-key (readout-key event-template fx-key)
+                 :value {:x x-scale :y y-scale}
+                 :text-fn #'scale-x-text
                  :style-class ["visual-editor-coord-tl"]}
-        y-label {:fx/type :label
-                 :text (format "Y: %.2f" y-scale)
+        y-label {:fx/type ci/live-readout
+                 :readout-key (readout-key event-template fx-key)
+                 :value {:x x-scale :y y-scale}
+                 :text-fn #'scale-y-text
                  :style-class ["visual-editor-coord-tr"]}
         uniform {:fx/type :check-box
                  :text (if (:short-labels? dims) "Uniform" "Uniform Scale")
@@ -317,6 +369,7 @@
                :x-scale x-scale
                :y-scale y-scale
                :uniform? uniform?
+               :readout-key (readout-key event-template fx-key)
                :on-scale-change event-template
                :on-reset reset-event})
             (if (:readouts-beside? dims)
@@ -459,14 +512,19 @@
          :fx/key fx-key
          :hue static-hue
          :size size
+         :readout-key (readout-key event-template fx-key)
          :on-hue-change (when-not is-modulated? event-template)})
 
       (when (or (:strip-readouts? dims) is-modulated?)
-        (readout-row dims [{:fx/type :label
-                            :text (if is-modulated?
-                                    "Hue: (modulated)"
-                                    (format "Hue: %.1f°" (double static-hue)))
-                            :style-class ["text-monospace"]}]))])))
+        (readout-row dims [(if is-modulated?
+                             {:fx/type :label
+                              :text "Hue: (modulated)"
+                              :style-class ["text-monospace"]}
+                             {:fx/type ci/live-readout
+                              :readout-key (readout-key event-template fx-key)
+                              :value (double static-hue)
+                              :text-fn #'hue-text
+                              :style-class ["text-monospace"]})]))])))
 
 (defn hue-shift-strip-visual-editor
   "Visual editor for hue shift effect - shows input/output hue transformation.
@@ -516,6 +574,7 @@
          :color-fn color-fn
          :gradient-key gradient-key
          :size size
+         :readout-key (readout-key event-template fx-key)
          :on-degrees-change (when-not is-modulated? event-template)})
 
       (when is-modulated?
@@ -526,11 +585,15 @@
          :modulator-event-base modulator-event-base})
 
       (when (or (:strip-readouts? dims) is-modulated?)
-        (readout-row dims [{:fx/type :label
-                            :text (if is-modulated?
-                                    "Shift: (modulated)"
-                                    (format "Shift: %.1f°" (double static-degrees)))
-                            :style-class ["text-monospace"]}]))])))
+        (readout-row dims [(if is-modulated?
+                             {:fx/type :label
+                              :text "Shift: (modulated)"
+                              :style-class ["text-monospace"]}
+                             {:fx/type ci/live-readout
+                              :readout-key (readout-key event-template fx-key)
+                              :value (double static-degrees)
+                              :text-fn #'shift-text
+                              :style-class ["text-monospace"]})]))])))
 
 (defn- channel-text
   [letter value v]
