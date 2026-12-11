@@ -45,10 +45,7 @@
 
 (defn- list-address
   [^javafx.scene.Node node]
-  (loop [^javafx.scene.Node n node]
-    (when n
-      (or (::address (.getUserData n))
-          (recur (.getParent n))))))
+  (some #(::address (.getUserData ^javafx.scene.Node %)) (keys/lineage node)))
 
 (defn- event-address
   [^javafx.event.Event e]
@@ -193,11 +190,8 @@
 
 (defn- request-list-focus!
   [^javafx.scene.Node node]
-  (loop [current (.getParent node)]
-    (when current
-      (if (.isFocusTraversable current)
-        (.requestFocus current)
-        (recur (.getParent current))))))
+  (when-let [^javafx.scene.Node n (u/seek #(.isFocusTraversable ^javafx.scene.Node %) (rest (keys/lineage node)))]
+    (.requestFocus n)))
 
 (defn- build-style-classes
   [base-classes modifiers]

@@ -33,7 +33,8 @@
             [laser-show.views.components.driver-fields :as driver-fields]
             [laser-show.views.components.rig-file-status :as rig-file-status]
             [laser-show.views.components.rig-strip :as rig-strip]
-            [laser-show.views.components.text :as text])
+            [laser-show.views.components.text :as text]
+            [laser-show.views.keys :as keys])
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
            [javafx.collections MapChangeListener]
@@ -667,19 +668,11 @@
       (.addListener (.minHeightProperty strip) on-strip)
       (.addListener (.maxHeightProperty strip) on-strip))))
 
-(defn- on-divider?
-  [split node]
-  (loop [n node]
-    (cond
-      (or (not (instance? Node n)) (identical? n split)) false
-      (.contains (.getStyleClass ^Node n) "split-pane-divider") true
-      :else (recur (.getParent ^Node n)))))
-
 (defn- remember-divider
   [^Event e]
   (when (= MouseEvent/MOUSE_RELEASED (.getEventType e))
     (let [^SplitPane split (.getSource e)]
-      (when (on-divider? split (.getTarget e))
+      (when (keys/on-divider? split (.getTarget e))
         (.put (.getProperties split) ::moved true)
         (events/dispatch! {:event/type :rig/set-divider
                            :position (first (.getDividerPositions split))})))))

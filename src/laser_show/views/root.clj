@@ -25,6 +25,7 @@
    [laser-show.views.components.preview :as preview]
    [laser-show.views.components.tabs :as tabs]
    [laser-show.views.key-triggers :as key-triggers]
+   [laser-show.views.keys :as keys]
    [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
    [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
    [laser-show.views.dialogs.timeline-cue-editor :as timeline-cue-editor]
@@ -96,19 +97,11 @@
      :active-tab active-tab
      :on-tab-change {:event/type :ui/set-active-tab}}))
 
-(defn- on-divider?
-  [split node]
-  (loop [n node]
-    (cond
-      (or (not (instance? javafx.scene.Node n)) (identical? n split)) false
-      (.contains (.getStyleClass ^javafx.scene.Node n) "split-pane-divider") true
-      :else (recur (.getParent ^javafx.scene.Node n)))))
-
 (defn- remember-split
   [^javafx.event.Event e]
   (when (= javafx.scene.input.MouseEvent/MOUSE_RELEASED (.getEventType e))
     (let [^javafx.scene.control.SplitPane split (.getSource e)]
-      (when (on-divider? split (.getTarget e))
+      (when (keys/on-divider? split (.getTarget e))
         (events/dispatch! {:event/type :ui/set-grid-split
                            :position (first (.getDividerPositions split))})))))
 
@@ -144,11 +137,8 @@
     (let [^javafx.scene.Node layout (.getSource e)
           owner (some-> layout .getScene .getFocusOwner)]
       (when (instance? javafx.scene.control.TextInputControl owner)
-        (when-not (loop [n (.getTarget e)]
-                    (cond
-                      (or (not (instance? javafx.scene.Node n)) (identical? n layout)) false
-                      (.isFocusTraversable ^javafx.scene.Node n) true
-                      :else (recur (.getParent ^javafx.scene.Node n))))
+        (when-not (some #(.isFocusTraversable ^javafx.scene.Node %)
+                        (take-while #(not (identical? % layout)) (keys/lineage (.getTarget e))))
           (.requestFocus layout))))))
 
 (defn- take-focus-from-removed-owners!
