@@ -5,6 +5,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.test-support.rigs :as rigs]
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]))
 
 (def ^:private names
@@ -71,12 +72,8 @@
     (is (= :pair (zone-pattern-editor/lane-mode :swap)) "Swap's zones are two pickers")
     (is (= :list (zone-pattern-editor/lane-mode :chase)))))
 
-(defn- lasers [n]
-  (into {} (for [k (range 1 (inc n))]
-             [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k) :enabled? true :zone-groups []}])))
-
 (deftest fold-text-test
-  (let [state (fn [n & {:as more}] (merge {:projectors (lasers n) :zone-map {:active :map/left-right}} more))
+  (let [state (fn [n & {:as more}] (merge {:projectors (rigs/lasers n) :zone-map {:active :map/left-right}} more))
         ab (:params (preset :alternate :cue))]
     (is (= "This rig (1 laser, Left / Right): A is its left half, B its right half." (zone-patterns/fold-text (state 1) ab names)))
     (is (= "This rig (3 lasers, Left / Right): A is Laser 1 and the left half of Laser 2; B the right half of Laser 2 and Laser 3."
