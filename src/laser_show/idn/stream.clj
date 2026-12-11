@@ -209,7 +209,7 @@
    
    CNL byte structure (Section 2.1):
    - Bit 7 (MSB): Always 1 for channel messages (content ID range 0x8000-0xFFFF)
-   - Bit 6: CCLF (config present for first fragment, last fragment flag for sequel)
+   - Bit 6: CCLF (set when the message carries the configuration)
    - Bits 5-0: Channel ID (0-63)"
   [^ByteBuffer buf total-size channel-id chunk-type timestamp has-config?]
   (let [channel-msg-bit 0x80

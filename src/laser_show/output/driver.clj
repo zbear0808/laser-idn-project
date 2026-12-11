@@ -192,8 +192,6 @@
      :port (or (:port projector) stream/IDN_PORT)
      :service-id service-id
      :channel-id service-id
-     :target-mtu idn-driver/DEFAULT_TARGET_MTU
-     :fragmentation-enabled? false
      :output-config (let [cfg (:output-config projector)
                           depth (fn [k] (or (get cfg k) (get output-config/standard-config k)))]
                       (output-config/make-config (idn-bit-depth "colour" (depth :color-bit-depth))
@@ -228,14 +226,13 @@
 (defn frame-limit
   "The most points a frame sent through driver, opened with config, may
    have (C-12), or nil for no limit. IDN's is what fits one message with its
-   configuration (Stream §2.1), unless it fragments; any other driver's is
+   configuration (Stream §2.1); any other driver's is
    its :capabilities :max-points-per-frame when that is a positive number,
    rounded down and at least 2 (a frame's fewest points, C-1); anything else
    is no limit."
   [driver config]
   (if (= :idn (:id driver))
-    (when-not (:fragmentation-enabled? config)
-      (stream/max-points-per-message (:output-config config) true))
+    (stream/max-points-per-message (:output-config config) true)
     (when-let [n (cue-timing/finite (get-in driver [:capabilities :max-points-per-frame]))]
       (when (pos? (double n))
         (max 2 (long (Math/min (Math/floor (double n)) (double Integer/MAX_VALUE))))))))

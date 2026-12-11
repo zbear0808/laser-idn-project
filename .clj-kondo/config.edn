@@ -54,7 +54,6 @@
     laser-show.events.handlers.zone-patterns zone-patterns-handlers
     laser-show.events.safety-guard guard
     laser-show.idn.driver idn-driver
-    laser-show.idn.fragmentation fragmentation
     laser-show.idn.frame-rules frame-rules
     laser-show.idn.hello hello
     laser-show.idn.output-config output-config
