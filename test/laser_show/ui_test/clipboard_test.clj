@@ -158,11 +158,9 @@
     (ui/wait-for! #(= :cue-chain-items (:type (slot))))
     (is (= [:square] (mapv :preset-id (:items (slot)))) "the slot holds the clip it read")))
 
-(defn- node ^javafx.scene.Node [selector] (first (ui/query-all selector)))
-
 (defn- disabled? [selector]
-  (ui/wait-for! #(some? (node selector)))
-  (ui/on-fx-thread #(.isDisabled (node selector))))
+  (ui/wait-for! #(some? (ui/first-node selector)))
+  (ui/on-fx-thread #(.isDisabled (ui/first-node selector))))
 
 (def ^:private cue-paste "#list-editor-cue-chain-0-0 #chain-paste-items")
 (def ^:private item-fx-paste "#list-editor-item-effects-0-0 #chain-paste-items")
@@ -213,7 +211,7 @@
         reads (count-os-reads
                (fn []
                  (ui/click! robot "#projectors-tab")
-                 (ui/wait-for! #(some? (node chain-paste)))
+                 (ui/wait-for! #(some? (ui/first-node chain-paste)))
                  (events/dispatch! {:event/type :list/select-item :component-id [:projector-effects a]
                                     :item-id (:id (first (get-in (raw) [:chains :projector-effects a :items])))
                                     :mode :single :items-path [:chains :projector-effects a :items]})
@@ -222,7 +220,7 @@
                  (ui/wait-for! #(= :item-effects (:type (slot))))
                  (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 3})
                  (ui/wait-for! #(some (fn [t] (and t (str/starts-with? t "Effects Chain"))) (ui/window-titles)))
-                 (ui/wait-for! #(some? (node "#list-editor-effect-chain-0-3")))
+                 (ui/wait-for! #(some? (ui/first-node "#list-editor-effect-chain-0-3")))
                  (flush!)))]
     (is (zero? reads) "no OS read while rendering: the slot held a clip, so no paste read either")))
 
@@ -243,7 +241,7 @@
       (ui/click! robot chain-paste)
       (ui/wait-for! #(= [:axis-transform] (chain-of b))))
     (testing "⌘V in B's chain list pastes once: the list takes the key, the Edit menu's ⌘V doesn't paste again"
-      (ui/click-node! robot (node (str "#list-editor-projector-effects-" (name b) " .chain-item")))
+      (ui/click-node! robot (ui/first-node (str "#list-editor-projector-effects-" (name b) " .chain-item")))
       (flush!)
       (shortcut! robot KeyCode/V)
       (flush!)
@@ -253,7 +251,7 @@
 (defn- items-change-on-paste?
   [robot row-selector items]
   (let [before (items)]
-    (ui/click-node! robot (node row-selector))
+    (ui/click-node! robot (ui/first-node row-selector))
     (flush!)
     (shortcut! robot KeyCode/V)
     (flush!)
@@ -267,12 +265,12 @@
         fx-paste "#list-editor-effect-chain-0-3 #chain-paste-items"
         open-fx-editor! (fn []
                           (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 3})
-                          (ui/wait-for! #(some? (node fx-paste))))
+                          (ui/wait-for! #(some? (ui/first-node fx-paste))))
         close-fx-editor! (fn []
                            (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
-                           (ui/wait-for! #(nil? (node fx-paste))))]
+                           (ui/wait-for! #(nil? (ui/first-node fx-paste))))]
     (ui/click! robot "#projectors-tab")
-    (ui/wait-for! #(some? (node chain-paste)))
+    (ui/wait-for! #(some? (ui/first-node chain-paste)))
     (testing "effects on the clipboard (a projector chain's Copy)"
       (ui/click! robot "#chain-copy-selection")
       (ui/wait-for! #(= :item-effects (:type (slot))))
@@ -292,7 +290,7 @@
         (is (= enabled? (items-change-on-paste? robot fx-row fx-items)) "the effects grid's chain")))))
 
 (defn- edit-paste-item ^javafx.scene.control.MenuItem []
-  (let [^javafx.scene.control.MenuButton menu (node "#edit-menu")]
+  (let [^javafx.scene.control.MenuButton menu (ui/first-node "#edit-menu")]
     (ui/on-fx-thread #(some (fn [^javafx.scene.control.MenuItem i] (when (= "Paste" (.getText i)) i))
                             (.getItems menu)))))
 
@@ -300,7 +298,7 @@
 
 (defn- cell-paste-disabled?
   [selector]
-  (let [cell (node selector)]
+  (let [cell (ui/first-node selector)]
     (ui/on-fx-thread
      #(let [^javafx.scene.control.Labeled holder (.getParent cell)]
         (first (some (fn [^javafx.scene.control.MenuItem i]
@@ -311,7 +309,7 @@
   [^KeyCode code]
   (let [meta? (= KeyCode/COMMAND (ui/shortcut-key-code))]
     (ui/on-fx-thread #(javafx.event.Event/fireEvent
-                       (node "#main-layout")
+                       (ui/first-node "#main-layout")
                        (javafx.scene.input.KeyEvent. javafx.scene.input.KeyEvent/KEY_PRESSED "" "" code
                                                      false (not meta?) false meta?)))
     (ui/sync-fx!)))
@@ -328,12 +326,12 @@
     (testing "the Cue Chain Editor's two lists, and a paste that finds nothing"
       (open-cue-editor!)
       (select-cue-item! robot 0)
-      (ui/wait-for! #(some? (node item-fx-paste)))
+      (ui/wait-for! #(some? (ui/first-node item-fx-paste)))
       (is (= [false false] [(disabled? cue-paste) (disabled? item-fx-paste)]))
       (ui/click! robot cue-paste)
       (ui/wait-for! #(= "Nothing to paste here" (get-in (raw) [:ui :notice :text])))
       (ui/wait-for! #(= "Nothing to paste here"
-                        (some-> (node "#status-notice-text") (as-> n (ui/on-fx-thread (fn [] (.getText ^javafx.scene.control.Labeled n)))))))
+                        (some-> (ui/first-node "#status-notice-text") (as-> n (ui/on-fx-thread (fn [] (.getText ^javafx.scene.control.Labeled n)))))))
       (is (= [:circle] (mapv :preset-id (cue-items))) "nothing pasted")
       (is (nil? (slot)) "and nothing copied"))))
 
@@ -366,7 +364,7 @@
       (is (some? (cell [5 2]))))
     (testing "on the effects tab, a cue on the clipboard: its cells' Paste is off"
       (ui/click! robot "#effects-tab")
-      (ui/wait-for! #(some? (node "#effects-cell-0-0")))
+      (ui/wait-for! #(some? (ui/first-node "#effects-cell-0-0")))
       (is (true? (cell-paste-disabled? "#effects-cell-0-0")))
       (ui/wait-for! #(true? (edit-paste-disabled?))))))
 
@@ -383,9 +381,9 @@
     (shortcut! robot KeyCode/C)
     (ui/wait-for! #(= :cue-chain-items (:type (slot))))
     (testing "a cue item copied: the item's effects take none"
-      (ui/wait-for! #(some? (node item-fx-row)))
+      (ui/wait-for! #(some? (ui/first-node item-fx-row)))
       (ui/wait-for! #(disabled? item-fx-paste))
-      (ui/click-node! robot (node item-fx-row))
+      (ui/click-node! robot (ui/first-node item-fx-row))
       (flush!)
       (shortcut! robot KeyCode/V)
       (flush!)
@@ -421,7 +419,7 @@
       (events/dispatch! {:event/type :effects/copy-cell :col 0 :row 3})
       (ui/wait-for! #(= :effects-cell (:type (slot))))
       (select-cue-item! robot 0)
-      (ui/wait-for! #(some? (node item-fx-paste)))
+      (ui/wait-for! #(some? (ui/first-node item-fx-paste)))
       (ui/wait-for! #(not (disabled? item-fx-paste)))
       (ui/wait-for! #(disabled? cue-paste))
       (ui/click! robot item-fx-paste)
@@ -474,9 +472,9 @@
     (events/dispatch! (copy-event))
     (ui/wait-for! #(= :cue-chain-items (:type (slot))))
     (events/dispatch! {:event/type :step-grid/open :target target :create-first? true})
-    (ui/wait-for! #(some? (node "#step-grid-paste")))
+    (ui/wait-for! #(some? (ui/first-node "#step-grid-paste")))
     (is (disabled? "#step-grid-paste") "cue items copied: nothing a grid takes")
-    (ui/on-fx-thread #(.fire ^javafx.scene.control.ButtonBase (node "#step-grid-copy")))
+    (ui/on-fx-thread #(.fire ^javafx.scene.control.ButtonBase (ui/first-node "#step-grid-copy")))
     (ui/wait-for! #(= :step-grid (:type (slot))))
     (is (= (get-in (raw) [:ui :clipboard :grid :steps]) (get-in (raw) [:chains :cue-chains [0 0] :zone-patterns 0 :params :steps])))
     (ui/wait-for! #(= (slot) (clipboard/<-system-text (os-text))))

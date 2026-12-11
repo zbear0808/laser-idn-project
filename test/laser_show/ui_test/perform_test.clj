@@ -65,11 +65,6 @@
       (is (= #{beat} (active)) (str (/ ms 500.0) " beats at 120 BPM")))
     (is (nil? (get-in (app-state) [:timing :beat-index])) "the beat never goes through app state")))
 
-(defn- open-vibes! [robot]
-  (ui/click! robot "#vibes-tab")
-  (ui/wait-for! #(= :vibes (get-in (app-state) [:ui :active-tab])))
-  (ui/assert-visible! "#vibe-editor"))
-
 (defn- bind! [n role]
   (events/write-state! assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note n}] {:type :vibe :role role}))
 
@@ -553,7 +548,7 @@
                               (assoc-in [:chains :effect-chains [1 3]] (update (reactions/reaction-cell :energy-size "Shapes") :items with-ids))
                               (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[0 0]])
                               (assoc-in [:config :vibes :library :vibe-1 :fx] [[1 3]])))
-    (open-vibes! robot)
+    (fixtures/open-vibes! robot)
     (ui/assert-text! "#vibe-pick-0-0-roles" "audience")
     (open-perform! robot)
     (ui/assert-text! "#vibe-pad-hit-now" "Effects only")
@@ -561,7 +556,7 @@
     (is (not (ui/visible? "#vibe-pad-hit-audience")) "Shapes never plays its cue: no badge")
     (is (not (ui/visible? "#vibe-header-audience")))
     (testing "Allow audience cells ticked: the picker's block goes; Perform marks HIT, and it plays a cue again"
-      (open-vibes! robot)
+      (fixtures/open-vibes! robot)
       (ui/click! robot "#vibe-allow-audience")
       (ui/wait-for! #(true? (allowed?)))
       (ui/assert-text! "#vibe-pick-0-0-roles" "")
@@ -573,7 +568,7 @@
       (ui/assert-text! "#vibe-header-audience" "AUDIENCE ALLOWED")
       (ui/assert-text! "#vibe-pad-hit-now" "–"))
     (testing "unticked: as it was"
-      (open-vibes! robot)
+      (fixtures/open-vibes! robot)
       (ui/click! robot "#vibe-allow-audience")
       (ui/wait-for! #(false? (allowed?)))
       (ui/assert-text! "#vibe-pick-0-0-roles" "audience")

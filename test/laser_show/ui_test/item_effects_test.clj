@@ -29,10 +29,6 @@
 (defn- amounts [id] (mapv #(get-in % [:params :amount]) (:effects (item id))))
 (defn- undo-depth [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
 
-(defn- node
-  ^Node [selector]
-  (first (ui/query-all selector)))
-
 (defn- intensity [id] {:id id :effect-id :intensity :enabled? true :params {:amount 1.0}})
 
 (defn- open-on-circle!
@@ -47,7 +43,7 @@
                               (assoc-in [:list-ui [:cue-chain 0 0]] {:selected-ids #{circle} :last-selected-id circle})
                               (assoc-in [:list-ui [:item-effects 0 0]] {:selected-ids #{a} :last-selected-id a})))
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-    (ui/wait-for! #(and (some? (node "#param-amount-field")) (= 2 (count (ui/query-all (str item-effects-list " .chain-item"))))))
+    (ui/wait-for! #(and (some? (ui/first-node "#param-amount-field")) (= 2 (count (ui/query-all (str item-effects-list " .chain-item"))))))
     {:circle circle :square square :a a :b b :c c :circle-item circle-item :square-item square-item}))
 
 (defn- start-drag!
@@ -94,9 +90,9 @@
         (is (= (+ before 2) (undo-depth)) "the reorder's undo step, and the add's")))
     (testing "A's Amount, typed, queued behind another reorder"
       (events/dispatch! {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id a :mode :single})
-      (ui/wait-for! #(some? (node "#param-amount-field")))
+      (ui/wait-for! #(some? (ui/first-node "#param-amount-field")))
       (let [before (undo-depth)
-            field (node "#param-amount-field")]
+            field (ui/first-node "#param-amount-field")]
         (ui/on-fx-thread #(do (reorder!)
                               (ui/fill-node! field "0.4")))
         (is (ui/wait-for! #(= [1.0 0.4] (pop (amounts circle)))) "A's (Circle's second effect), Circle now second")
@@ -111,8 +107,8 @@
           square-before (item square)
           b-row (second (effect-rows))
           scale (ui/bank-button "Scale")
-          field (node "#param-amount-field")
-          delete (node (str item-effects-list " #chain-delete-selection"))]
+          field (ui/first-node "#param-amount-field")
+          delete (ui/first-node (str item-effects-list " #chain-delete-selection"))]
       (ui/on-fx-thread #(do (fixtures/set-cue-items! (filterv (fn [i] (not= circle (:id i))) (items)))
                             (drop-after! b-row a)
                             (.fire ^Button scale)

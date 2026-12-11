@@ -276,6 +276,13 @@
   (events/dispatch! {:event/type :ui/set-active-tab :tab-id :perform})
   (ui/wait-for! #(ui/visible? "#vibe-pad-row")))
 
+(defn open-vibes!
+  "Click the Vibes tab, and wait for its editor."
+  [robot]
+  (ui/click! robot "#vibes-tab")
+  (ui/wait-for! #(= :vibes (get-in (state/get-raw-state) [:ui :active-tab])))
+  (ui/assert-visible! "#vibe-editor"))
+
 (defn open-cue-editor!
   "Open the cue chain editor on cell [col row], and wait for its Target chip."
   [col row]
