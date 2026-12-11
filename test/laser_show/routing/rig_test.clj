@@ -328,7 +328,7 @@
       (is (= {} moves))
       (is (= {} upgrades) ":a is found by its address")
       (is (= [[:host "10.0.0.6" 1]] (mapv :stable-id new)))))
-  (testing "two saved projectors with one unit id (an old show made one per IP)"
+  (testing "two saved projectors with one unit id (two lasers added by hand at one address)"
     (let [projectors {:projector-10-0-0-5-1 {:name "Old" :host "10.0.0.5" :service-id 1 :unit-id unit-l :enabled? false}
                       :projector-10-0-0-6-1 {:name "New" :host "10.0.0.6" :service-id 1 :unit-id unit-l :enabled? true}}]
       (is (= {:projector-10-0-0-6-1 [:unit unit-l 1] :projector-10-0-0-5-1 [:host "10.0.0.5" 1]}

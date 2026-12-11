@@ -1,4 +1,4 @@
-;; What pre_takes/show.edn rendered and every laser drew before takes
+;; What pre_takes/show.edn, a show with no takes, rendered and every laser drew
 ;; (laser-show.timeline.takes-pin-test/record-golden!), each frame hashed
 ;; as test-support.rig-shows's digest hashes it.
 {0.0

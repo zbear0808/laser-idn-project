@@ -5,10 +5,9 @@
    played alone and looked at at beats 0, 1.5 and 7.25. What every laser
    draws of it (routing.compose/projector-frame, the frame its engine
    composes before its calibration) and what every preview cell shows must
-   be what golden.edn holds: record-golden! wrote it at c067030, before
-   zones Z4, and again at 64fab99 when digest moved to steps of 1/65536.
-   The shows were saved before Z4 and saved again in today's form on
-   2026-12-11, with the golden unchanged. When a cue's frames differ, a
+   be what golden.edn holds: record-golden! wrote it, each frame's numbers
+   hashed in steps of 1/65536; never write it again to make this test
+   pass. When a cue's frames differ, a
    contact sheet of what it draws now, and what each laser is sent, goes to
    test-results/rig-shows/<show>-<col>-<row>.png, named in the failure.
 

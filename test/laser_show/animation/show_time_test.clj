@@ -1722,8 +1722,8 @@
               (let [rt (b-ticks rt (assoc-in muted [:playback :active-cues] {}) 1116.7 1116.7)]
                 (is (= {} (:replay rt)) "a show that stops is dropped")))))))))
 
-(deftest an-old-show-has-no-replay-on-its-entry-test
-  (testing "R-6: an old show's entry is as it was"
+(deftest a-show-with-nothing-recorded-has-no-replay-on-its-entry-test
+  (testing "R-6: a show with nothing recorded has a plain entry"
     (let [K (shows/play-key b-show)
           state (b-state {} {K {:run :r1 :timeline? true :start-beat 0.0}})
           rt (b-ticks show-time/initial-runtime state 0.0 100.0)]

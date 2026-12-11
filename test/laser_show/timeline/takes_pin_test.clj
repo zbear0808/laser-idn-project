@@ -1,13 +1,13 @@
 (ns laser-show.timeline.takes-pin-test
-  "A show saved before takes plays and normalizes as it did (performance
+  "A show with no takes plays and normalizes as its golden records (performance
    recording PR-T, R-6; plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c
    §9, T1 step 1). pre_takes/show.edn, opened as File > Open opens it on
    rig-shows' rig, played alone from its top as the show clock
    plays it (contact-sheet/cue-ticks): what each cue's render gives by
    target and what each laser draws at beats 0, 1.5, 7.25 and 12.5, hashed
    as test-support.rig-shows hashes them (its digest), must be what
-   pre_takes/golden.edn holds. record-golden! wrote it before T1 changed
-   anything; never write it again to make this test pass."
+   pre_takes/golden.edn holds. record-golden! wrote it once; never write it
+   again to make this test pass."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
@@ -48,13 +48,12 @@
 (def ^:private golden-file "test/laser_show/timeline/pre_takes/golden.edn")
 
 (defn record-golden!
-  "Write golden.edn from today's render. Run once, before T1 changed
-   anything."
+  "Write golden.edn from today's render. Run once, when the pin is made."
   []
   (with-open [w (io/writer golden-file)]
     (binding [*out* w
               *print-namespace-maps* false]
-      (println ";; What pre_takes/show.edn rendered and every laser drew before takes")
+      (println ";; What pre_takes/show.edn, a show with no takes, rendered and every laser drew")
       (println ";; (laser-show.timeline.takes-pin-test/record-golden!), each frame hashed")
       (println ";; as test-support.rig-shows' digest hashes it.")
       (pprint/pprint (frames (opened))))))

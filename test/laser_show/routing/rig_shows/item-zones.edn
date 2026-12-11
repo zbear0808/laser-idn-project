@@ -1,7 +1,6 @@
-;; A show saved before zones Z4, on this rig: items, groups and nested groups
-;; routed by their own :target, the rest inheriting from their group or the cue.
-;; Opened and saved again by persistent/project-files on 2026-12-11 (legacy
-;; removal P0). rig-shows-test adds the rig's projectors.
+;; A show on this rig: items, groups and nested groups routed by their own
+;; :target, the rest inheriting from their group or the cue. rig-shows-test
+;; adds the rig's projectors.
 {"project-metadata.edn"
  {:config
   {:default-target nil,
