@@ -1128,6 +1128,7 @@
   [f & args]
   (dispatch! {:event/type :dev/write-state :f f :args args})
   (when-not (flush!)
-    (throw (ex-info "events/write-state!: the write was queued, but not handled within 2000 ms (or this is the event or FX thread)"
-                    {:thread (.getName (Thread/currentThread))})))
+    (throw (ex-info "events/write-state!: the write was queued, but not handled within 2000 ms (or this thread was interrupted, or is the event or FX thread)"
+                    {:thread (.getName (Thread/currentThread))
+                     :interrupted? (.isInterrupted (Thread/currentThread))})))
   nil)

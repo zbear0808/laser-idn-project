@@ -48,7 +48,7 @@
 
 (defn- default-error-handler
   [ex]
-  (log/error ex "Error in cljfx renderer:" (ex-data ex)))
+  (log/error ex (str "Error in cljfx renderer" (some->> (ex-data ex) pr-str (str ": ")))))
 
 (defn- get-renderer-middleware
   []

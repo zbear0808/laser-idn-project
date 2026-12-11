@@ -77,6 +77,7 @@ See each finding. The one root cause that recurs: helpers copied because the own
 4. 01 F4: one bar.beat label fn that floors (the punch refusal needs floor; verify-b); one `beats-per-bar`.
 5. 05 F7 rest: `safety_editor.clj:244` and `subs.clj:1726` call `safety/readable` (check that `subs.clj`'s `catch Exception` → `ExceptionInfo` can't let a new throw out; if it can, keep it).
 6. 01 F2 in the remaining files; 01 F7 unused keys; 05 L3 (log a streaming thread still alive after its join).
+7. From wave 1's review (`review-w1-quality.md`): `rig_file.clj:29`'s `merged-paths #{[:rig]}` derives from the document-paths table's `:merge-defaults?`, with one merge fn shared with `persistent`; a `rig/display-name [projector id]` for the fake-state-map calls (`projectors.clj:465,:565` and the five in `subs.clj`).
 
 **L5 test-helpers** — owns `test/laser_show/ui_test/**`, `test/laser_show/test_support/**` and the test files whose helpers it moves.
 1. 01 F1 / 06 F8: the copied test helpers into `testfx` (the context-menu firers first), with consolidation 06 F4's `context-menu-texts`/`menu-button-texts`. Assertions unchanged.

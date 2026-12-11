@@ -855,7 +855,7 @@
                                                 {:run :r1 :timeline? true :paused? true})
                                subs/timeline-transport dialog-u1)))))
 
-(deftest show-target-explain-has-no-column-test
+(deftest show-key-target-explain-has-no-column-test
   (let [s0 (-> base-state
                (assoc-in [:grid :column-targets 0] :zone/b)
                (assoc-in [:chains :shows dialog-u1] {:editor-type :timeline :items []}))

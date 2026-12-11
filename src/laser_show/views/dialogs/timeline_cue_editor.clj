@@ -46,11 +46,6 @@
                  :h-box/hgrow :always}
                 (common/close-button :timeline-cue-editor)]}]})
 
-(def ^:private start-rename
-  {:event/type :ui/update-dialog-data
-   :dialog-id :timeline-cue-editor
-   :editing-name? true})
-
 (defn- timeline-cue-editor-content
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :timeline-cue-editor)
@@ -87,7 +82,7 @@
                                   :items [{:fx/type :menu-item
                                            :id "timeline-rename-show"
                                            :text "Rename show…"
-                                           :on-action start-rename}]}
+                                           :on-action (inline-edit/start-edit :timeline-cue-editor)}]}
                    :on-commit {:event/type :timeline/set-name
                                :show-id show-id}}}
 

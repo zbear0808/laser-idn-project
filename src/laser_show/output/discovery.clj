@@ -173,9 +173,9 @@
         idn (assoc (driver/lookup :idn) :id :idn :name "IDN" :discover idn-devices)
         discoverers (into [idn] (comp (remove #(= :idn (:id %))) (filter :discover))
                           (sort-by :id (driver/registered)))
-        deadline (+ (System/nanoTime) (* 1000000 TIMEOUT_MS))
+        deadline (+ (System/nanoTime) (* 1000000 timeout-ms))
         jobs (mapv #(start-discoverer % opts deadline) discoverers)
-        results (mapv #(collect-result %1 deadline TIMEOUT_MS (:name %2)) jobs discoverers)
+        results (mapv #(collect-result %1 deadline timeout-ms (:name %2)) jobs discoverers)
         warnings (into [] (mapcat :warnings) results)]
     (doseq [warning warnings] (log/warn warning))
     (if (every? :error results)

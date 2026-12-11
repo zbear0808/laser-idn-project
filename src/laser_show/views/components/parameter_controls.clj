@@ -167,20 +167,20 @@
         display-label (param-label param-key param-spec)]
     (param-row display-label label-width
               {:fx/type applied-value/applied-control
-                :property :value
-                :address [on-change-event param-key]
-                :value (double value)
-                :desc (cond-> {:fx/type gesture/slider
-                               :id (str "param-" (name param-key) "-slider")
-                               :min min
-                               :max max
-                               :pref-width 150
-                               :snap-to-ticks false
-                               :major-tick-unit (/ (- max min) 10.0)
-                               :gesture {:label (str "Adjust " display-label)
-                                         :source-id (slider-source-id :slider param-key on-change-event)
-                                         :on-value-changed (assoc on-change-event :param-key param-key)}}
-                        is-int? (merge int-slider))}
+               :property :value
+               :address [on-change-event param-key]
+               :value (double value)
+               :desc (cond-> {:fx/type gesture/slider
+                              :id (str "param-" (name param-key) "-slider")
+                              :min min
+                              :max max
+                              :pref-width 150
+                              :snap-to-ticks false
+                              :major-tick-unit (/ (- max min) 10.0)
+                              :gesture {:label (str "Adjust " display-label)
+                                        :source-id (slider-source-id :slider param-key on-change-event)
+                                        :on-value-changed (assoc on-change-event :param-key param-key)}}
+                       is-int? (merge int-slider))}
                {:fx/type number-field
                 :id (str "param-" (name param-key) "-field")
                 :text (if is-int?
@@ -218,17 +218,17 @@
         text #(choice-text param-spec %)]
     (param-row display-label label-width
               {:fx/type applied-value/applied-control
-                :property :value
-                :address [on-change-event param-key]
-                :value value
-                :on-change (fn [v] (when (some? v) (assoc on-change-event :param-key param-key :fx/event v)))
-                :desc {:fx/type :combo-box
-                       :id (or id (str "param-" (name param-key) "-choice"))
-                       :items (vec (or choices []))
-                       :pref-width (if labels 180 150)
-                       :button-cell (fn [item] {:text (text item)})
-                       :cell-factory {:fx/cell-type :list-cell
-                                      :describe (fn [item] {:text (text item)})}}})))
+               :property :value
+               :address [on-change-event param-key]
+               :value value
+               :on-change (fn [v] (when (some? v) (assoc on-change-event :param-key param-key :fx/event v)))
+               :desc {:fx/type :combo-box
+                      :id (or id (str "param-" (name param-key) "-choice"))
+                      :items (vec (or choices []))
+                      :pref-width (if labels 180 150)
+                      :button-cell (fn [item] {:text (text item)})
+                      :cell-factory {:fx/cell-type :list-cell
+                                     :describe (fn [item] {:text (text item)})}}})))
 
 (defn param-checkbox
   "Checkbox for boolean parameters (#param-<key>-check, without a ?);
@@ -375,12 +375,12 @@
         (let [[a b] [(get refs 0 :zone/a) (get refs 1 :zone/b)]
               picker (fn [i ref]
                         {:fx/type :menu-button
-                        :id (str "zone-pattern-pair-" i)
-                        :text (text ref)
-                        :focus-traversable false
-                        :min-width :use-pref-size
-                        :style-class ["menu-button" "target-chip" "zone-pattern-place"]
-                        :items (ref-menu-items (rows [ref]) #(send! (assoc (into refs (drop (count refs)) [:zone/a :zone/b]) i %)))})]
+                         :id (str "zone-pattern-pair-" i)
+                         :text (text ref)
+                         :focus-traversable false
+                         :min-width :use-pref-size
+                         :style-class ["menu-button" "target-chip" "zone-pattern-place"]
+                         :items (ref-menu-items (rows [ref]) #(send! (assoc (into refs (drop (count refs)) [:zone/a :zone/b]) i %)))})]
           [(picker 0 a) {:fx/type :label :text "⇄" :style-class ["label" "zone-pattern-arrow"]} (picker 1 b)])
         [{:fx/type :flow-pane
           :h-box/hgrow :always
@@ -423,12 +423,12 @@
                    (target-control/menu-model (assoc ctx :scope :pattern :lane [ref])))]
     (param-row (param-label param-key param-spec) label-width
               {:fx/type :menu-button
-                :id (str "zone-pattern-" (name param-key))
-                :text (place-text names zone-map ref)
-                :focus-traversable false
-                :min-width :use-pref-size
-                :style-class ["menu-button" "target-chip"]
-                :items (ref-menu-items rows #(send-value! on-change-event param-key %))})))
+               :id (str "zone-pattern-" (name param-key))
+               :text (place-text names zone-map ref)
+               :focus-traversable false
+               :min-width :use-pref-size
+               :style-class ["menu-button" "target-chip"]
+               :items (ref-menu-items rows #(send-value! on-change-event param-key %))})))
 
 (defn param-map-list
   "A Map cycle's maps, in order (:map-list): a chip per map, its × taking it
