@@ -105,7 +105,7 @@
     (is (= {} (faders/fader-values values {[:midi 0 5] :slider-1}))
         "learned on a control that hasn't moved: no value yet, so its Faders sit at their :default")
     (is (= {} (faders/fader-values values {})) "nothing learned")
-    (is (= {} (faders/fader-values values nil)) "a project from before the faders")
+    (is (= {} (faders/fader-values values nil)) "no fader map")
     (testing "with-faders: the render's input values, each fader's at [:macro slot] and no other, whatever the store holds"
       (is (= (assoc values [:macro :slider-1] 0.3) (faders/with-faders values {[:midi 0 7] :slider-1})))
       (let [stale (assoc values [:macro :slider-1] 0.0 [:macro :slider-2] 0.0)]
@@ -126,7 +126,7 @@
            (faders/tick-inputs {[:midi 0 7] 0.0} {[:midi 0 7] :slider-1}))
         "a fader at 0 is a level")
     (let [values {[:midi 0 7] 0.3}]
-      (is (identical? values (:input-values (faders/tick-inputs values nil))) "a project from before the faders: the same map")
+      (is (identical? values (:input-values (faders/tick-inputs values nil))) "no fader map: the same map")
       (is (= (faders/with-faders values {[:midi 0 7] :slider-1})
              (:input-values (faders/tick-inputs values {[:midi 0 7] :slider-1})))
           "with-faders is its :input-values"))))

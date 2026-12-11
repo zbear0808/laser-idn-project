@@ -1,0 +1,306 @@
+;; A show on this rig: timeline cues whose tracks, folders and clips carry a
+;; :target (a folder's reaching its tracks, a clip's beating its track's), a
+;; muted track, a group clip, a folder's effects, a loop, and a plain cue with
+;; tracks. rig-shows-test adds the rig's projectors.
+{"project-metadata.edn"
+ {:config
+  {:default-target nil,
+   :djlink {:enabled? false, :latency-ms 0},
+   :zone-map-pads {},
+   :grid {:cols 8, :rows 4},
+   :osc {:enabled? false, :port 9000, :address-mappings {}},
+   :window {:width 1200, :height 800},
+   :preview
+   {:grid-layout [2 2],
+    :grid-cells
+    [{:target nil}
+     {:target :auto/left}
+     {:target :auto/right}
+     {:target :auto/center}],
+    :show-labels? true},
+   :pattern-pads {},
+   :cue {:trigger-mode :default},
+   :vibes
+   {:order [],
+    :next-id 1,
+    :library {},
+    :settings
+    {:quick-tap-ms 150,
+     :lock-hold-ms 600,
+     :hit-taps-tempo? true,
+     :rotation {:mode :off, :seconds 45, :pause-beats 2.0},
+     :max-hold-secs 60}},
+   :input {:trigger-map {}, :macro-map {}},
+   :midi {:enabled? true, :devices #{}, :channel-filter nil},
+   :idn {:host nil, :port 7255}},
+  :timing {:bpm 120.0},
+  :grid {:size [8 4], :column-targets {}},
+  :zone-map {:active :map/left-right}},
+ "hardware.edn"
+ {:projectors
+  {:p1
+   {:name "Laser 1",
+    :host "10.0.0.1",
+    :service-id 0,
+    :enabled? true,
+    :zone-groups [],
+    :exclude-from-all? false,
+    :stable-id [:host "10.0.0.1" 0]},
+   :p2
+   {:name "Laser 2",
+    :host "10.0.0.2",
+    :service-id 0,
+    :enabled? true,
+    :zone-groups [:graphics],
+    :exclude-from-all? false,
+    :stable-id [:host "10.0.0.2" 0],
+    :safety {:limit [-0.8 -0.6 0.8 0.9], :blocked []}},
+   :p3
+   {:name "Laser 3",
+    :host "10.0.0.3",
+    :service-id 0,
+    :enabled? true,
+    :zone-groups [:left],
+    :exclude-from-all? false,
+    :stable-id [:host "10.0.0.3" 0]},
+   :p4
+   {:name "Laser 4",
+    :host "10.0.0.4",
+    :service-id 0,
+    :enabled? false,
+    :zone-groups [:graphics],
+    :exclude-from-all? false,
+    :stable-id [:host "10.0.0.4" 0]},
+   :p5
+   {:name "Crowd",
+    :host "10.0.0.5",
+    :service-id 0,
+    :enabled? true,
+    :zone-groups [:crowd],
+    :exclude-from-all? true,
+    :tags #{:crowd-scanning},
+    :stable-id [:host "10.0.0.5" 0]}},
+  :virtual-projectors {},
+  :zone-groups
+  {:graphics {:id :graphics, :name "Graphics", :color "#9B59B6"},
+   :crowd {:id :crowd, :name "Crowd Scanning", :color "#E67E22"},
+   :left {:id :left, :name "Left (manual)", :color "#4A90D9"}},
+  :rig
+  {:order [:p1 :p2 :p3 :p4 :p5], :middle :split, :split-width 0.75}},
+ "content.edn"
+ {:chains
+  {:cue-chains
+   {[0 0]
+    {:name "Beat",
+     :editor-type :timeline,
+     :tracks
+     [{:id "f1",
+       :type :group,
+       :name "Left side",
+       :collapsed? false,
+       :effects
+       [{:id "f1-fx",
+         :effect-id :set-color,
+         :enabled? true,
+         :params {:red 0.0, :green 1.0, :blue 0.5}}],
+       :items
+       [{:id "t1", :type :track, :name "Kick"}
+        {:id "t2", :type :track, :name "Snare", :target :graphics}],
+       :target :auto/left}
+      {:id "t3", :type :track, :name "Lead"}
+      {:id "t4",
+       :type :track,
+       :name "Muted",
+       :muted? true,
+       :target :crowd}],
+     :items
+     [{:preset-id :circle,
+       :timeline/duration 4.0,
+       :params {:num-points 8},
+       :type :preset,
+       :timeline/start 0.0,
+       :enabled? true,
+       :id "c1",
+       :effects [],
+       :track-id "t1"}
+      {:preset-id :square,
+       :timeline/duration 8.0,
+       :params {:num-points 6},
+       :type :preset,
+       :timeline/start 0.0,
+       :enabled? true,
+       :id "c2",
+       :effects
+       [{:id "c2-fx",
+         :effect-id :rotation,
+         :enabled? true,
+         :params
+         {:angle {:type :sine, :min 0.0, :max 180.0, :period 2.0}}}],
+       :track-id "t2"}
+      {:preset-id :triangle,
+       :timeline/duration 6.0,
+       :params {:num-points 6},
+       :type :preset,
+       :timeline/start 1.0,
+       :enabled? true,
+       :id "c3",
+       :effects [],
+       :track-id "t3",
+       :target :auto/right}
+      {:preset-id :star,
+       :timeline/duration 16.0,
+       :params {:num-points 5},
+       :type :preset,
+       :timeline/start 0.0,
+       :enabled? true,
+       :id "c4",
+       :effects [],
+       :track-id "t3",
+       :target :crowd}
+      {:preset-id :wave,
+       :timeline/duration 8.0,
+       :params {:num-points 6},
+       :type :preset,
+       :timeline/start 0.0,
+       :enabled? true,
+       :id "c5",
+       :effects [],
+       :track-id "t4"}
+      {:name "Clip group",
+       :timeline/duration 4.0,
+       :type :group,
+       :timeline/start 6.0,
+       :enabled? true,
+       :id "c6",
+       :track-id "t1",
+       :target :auto/odd,
+       :items
+       [{:id "c6a",
+         :type :preset,
+         :preset-id :circle,
+         :enabled? true,
+         :params {:num-points 6},
+         :effects []}
+        {:id "c6b",
+         :type :preset,
+         :preset-id :square,
+         :enabled? true,
+         :params {:num-points 4},
+         :effects [],
+         :target :auto/even}]}],
+     :target :auto/center},
+    [1 0]
+    {:name "Old flat tracks",
+     :editor-type :timeline,
+     :tracks
+     [{:id "pf",
+       :type :group,
+       :name "Folder",
+       :collapsed? false,
+       :target :auto/right,
+       :items
+       [{:id "pt", :type :track, :name "In the folder"}
+        {:id "pu", :type :track, :name "Parented"}]}
+      {:id "pv", :type :track, :name "On its own"}],
+     :items
+     [{:preset-id :circle,
+       :timeline/duration 8.0,
+       :params {:num-points 7},
+       :type :preset,
+       :timeline/start 0.0,
+       :enabled? true,
+       :id "p1",
+       :effects [],
+       :track-id "pt"}
+      {:preset-id :square,
+       :timeline/duration 8.0,
+       :params {:num-points 5},
+       :type :preset,
+       :timeline/start 0.0,
+       :enabled? true,
+       :id "p2",
+       :effects [],
+       :track-id "pu"}
+      {:preset-id :triangle,
+       :timeline/duration 8.0,
+       :params {:num-points 4},
+       :type :preset,
+       :timeline/start 0.0,
+       :enabled? true,
+       :id "p3",
+       :effects [],
+       :track-id "pv"}]},
+    [2 0]
+    {:name "A loop",
+     :editor-type :timeline,
+     :loop {:enabled? true, :start 0.0, :duration 4.0},
+     :tracks
+     [{:id "l1", :type :track, :name "A", :target :auto/left}
+      {:id "l2", :type :track, :name "B"}],
+     :items
+     [{:preset-id :circle,
+       :timeline/duration 2.0,
+       :params {:num-points 6},
+       :type :preset,
+       :timeline/start 0.0,
+       :enabled? true,
+       :id "lc1",
+       :effects [],
+       :track-id "l1"}
+      {:preset-id :star,
+       :timeline/duration 2.0,
+       :params {:num-points 5},
+       :type :preset,
+       :timeline/start 2.0,
+       :enabled? true,
+       :id "lc2",
+       :effects [],
+       :track-id "l2",
+       :target :auto.laser/p2}
+      {:preset-id :wave,
+       :timeline/duration 4.0,
+       :params {:num-points 6},
+       :type :preset,
+       :timeline/start 0.0,
+       :enabled? true,
+       :id "lc3",
+       :effects [],
+       :track-id "l2"}]},
+    [3 0]
+    {:name "A plain cue with tracks",
+     :tracks
+     [{:id "x1", :type :track, :name "Graphics", :target :graphics}],
+     :items
+     [{:preset-id :circle,
+       :timeline/duration 4.0,
+       :params {:num-points 8},
+       :type :preset,
+       :timeline/start 0.0,
+       :enabled? true,
+       :id "x1c",
+       :effects [],
+       :track-id "x1"}
+      {:preset-id :square,
+       :timeline/duration 4.0,
+       :params {:num-points 4},
+       :type :preset,
+       :timeline/start 0.0,
+       :enabled? true,
+       :id "x2c",
+       :effects [],
+       :track-id "x1"}
+      {:preset-id :triangle,
+       :timeline/duration 4.0,
+       :params {:num-points 5},
+       :type :preset,
+       :timeline/start 0.0,
+       :enabled? true,
+       :id "x3c",
+       :effects [],
+       :track-id "x1"}],
+     :target :crowd}},
+   :shows {},
+   :effect-chains {},
+   :projector-effects {}},
+  :zone-maps {},
+  :zones {:labels {}}}}

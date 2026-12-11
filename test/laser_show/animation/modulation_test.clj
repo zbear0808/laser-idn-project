@@ -776,7 +776,7 @@
              [2 {[:midi 1 7] 0.8 [:midi 2 7] 0.3} "Channel 2 follows MIDI channel 2, not 3"]
              [16 {[:midi 15 7] 0.8} "Channel 16 follows MIDI channel 16"]
              [1 {[:midi 0 7] 0.8 [:midi 1 7] 0.3} "Channel 1 follows MIDI channel 1, not 2"]
-             [0 {[:midi 0 7] 0.8} "a hand-made :channel 0 reads MIDI channel 1, so old files still work"]]]
+             [0 {[:midi 0 7] 0.8} "a hand-made :channel 0 reads MIDI channel 1"]]]
       (is (approx= 0.8 (eval-midi (cc channel) {:input-values input}) 1e-9) why))
     (testing "nothing on its own channel: its :min, whatever another channel sends"
       (is (approx= 0.0 (eval-midi (cc 2) {:input-values {[:midi 2 7] 0.8 [:midi 0 7] 0.8}}) 1e-9))

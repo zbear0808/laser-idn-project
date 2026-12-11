@@ -815,7 +815,7 @@
 (deftest undo-that-grows-a-live-zone-asks-test
   (let [live (-> (test-state)
                  (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :enabled? true
-                                              :zone-groups [:all] :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
+                                              :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                  (assoc-in [:backend :streaming :running?] true))
         shrunk (run live {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path [:limit 0] :value -0.3})
         zone #(get-in % [:projectors :p1 :safety :limit])]
@@ -839,7 +839,7 @@
 (deftest undo-allow-gives-only-what-it-asked-test
   (let [live (-> (test-state)
                  (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :enabled? true
-                                              :zone-groups [:all] :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
+                                              :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                  (assoc-in [:backend :streaming :running?] true))
         shrunk (run live {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path [:limit 0] :value -0.3})
         asked (run shrunk {:event/type :edit/undo})
@@ -912,7 +912,7 @@
   (let [rig-path (.getPath (java.io.File. (System/getProperty "java.io.tmpdir") "coordinate-edits-test/rig.edn"))
         s0 (-> (clean-state)
                (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :enabled? true
-                                            :zone-groups [:all] :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
+                                            :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                (assoc-in [:rig-file :path] rig-path)
                history/mark-clean)
         coord (fn [path value] {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path path :value value})

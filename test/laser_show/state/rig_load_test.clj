@@ -5,8 +5,7 @@
             [laser-show.state.rig-load :as rig-load]))
 
 (def ^:private rig-doc
-  {:rig-file/version 1
-   :projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :enabled? true
+  {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :enabled? true
                                        :zone-groups [:group-beams]}}
    :virtual-projectors {}
    :rig {:order [:projector-10-0-0-5-1] :middle :split :split-width 0.75}
@@ -30,8 +29,6 @@
             {:path path :status :ok :read-only? false :written-at 5000}]
            ["another window holds it" false {:status :ok :doc rig-doc}
             {:path path :status :locked :read-only? true :written-at 5000}]
-           ["a newer build's file, locked here" true {:status :newer :doc rig-doc}
-            {:path path :status :newer :read-only? true :written-at 5000}]
            ["no file" true {:status :missing}
             {:path path :status :missing :read-only? false :written-at nil}]
            ["unreadable, no backup: no doc, so no written-at" true {:status :reset :notice "Kept aside"}

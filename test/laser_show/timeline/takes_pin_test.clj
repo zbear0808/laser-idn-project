@@ -1,21 +1,21 @@
 (ns laser-show.timeline.takes-pin-test
-  "A show saved before takes plays and normalizes as it did (performance
+  "A show with no takes plays and normalizes as its golden records (performance
    recording PR-T, R-6; plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c
    §9, T1 step 1). pre_takes/show.edn, opened as File > Open opens it on
-   legacy-shows-test's rig, played alone from its top as the show clock
+   rig-shows' rig, played alone from its top as the show clock
    plays it (contact-sheet/cue-ticks): what each cue's render gives by
    target and what each laser draws at beats 0, 1.5, 7.25 and 12.5, hashed
-   as legacy-shows-test hashes them (its digest), must be what
-   pre_takes/golden.edn holds. record-golden! wrote it before T1 changed
-   anything; never write it again to make this test pass."
+   as test-support.rig-shows hashes them (its digest), must be what
+   pre_takes/golden.edn holds. record-golden! wrote it once; never write it
+   again to make this test pass."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
             [clojure.test :refer [deftest is]]
             [laser-show.routing.compose :as compose]
-            [laser-show.routing.legacy-shows-test :as legacy]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.contact-sheet :as contact-sheet]
+            [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]))
 
@@ -27,36 +27,35 @@
   "The state after File > Open of pre_takes/show.edn on the rig."
   []
   (persistent/apply-loaded-project
-   (legacy/rig-state)
+   (rig-shows/rig-state)
    (-> (io/resource "laser_show/timeline/pre_takes/show.edn")
        slurp
        edn/read-string
-       (update "hardware.edn" #(merge {:projectors @#'legacy/rig-projectors :virtual-projectors {}} %)))
+       (update "hardware.edn" #(merge {:projectors rig-shows/rig-projectors :virtual-projectors {}} %)))
    "pre-takes.zip"))
 
 (defn- frames
   [state]
   (into (sorted-map)
         (map (fn [[b snapshot]]
-               [b {:cues (mapv #(into (sorted-map) (update-vals (:zone-frames %) legacy/digest)) (:cues snapshot))
+               [b {:cues (mapv #(into (sorted-map) (update-vals (:zone-frames %) rig-shows/digest)) (:cues snapshot))
                    :lasers (into (sorted-map)
                                  (map (fn [pid]
-                                        [pid (legacy/digest (:frame (compose/projector-frame (:cues snapshot) (:routing snapshot) pid)))]))
+                                        [pid (rig-shows/digest (:frame (compose/projector-frame (:cues snapshot) (:routing snapshot) pid)))]))
                                  (sort (keys (get-in snapshot [:routing :outputs]))))}]))
         (contact-sheet/cue-ticks state (shows/play-key show-id) beats)))
 
 (def ^:private golden-file "test/laser_show/timeline/pre_takes/golden.edn")
 
 (defn record-golden!
-  "Write golden.edn from today's render. Run once, before T1 changed
-   anything."
+  "Write golden.edn from today's render. Run once, when the pin is made."
   []
   (with-open [w (io/writer golden-file)]
     (binding [*out* w
               *print-namespace-maps* false]
-      (println ";; What pre_takes/show.edn rendered and every laser drew before takes")
+      (println ";; What pre_takes/show.edn, a show with no takes, rendered and every laser drew")
       (println ";; (laser-show.timeline.takes-pin-test/record-golden!), each frame hashed")
-      (println ";; as legacy-shows-test's digest hashes it.")
+      (println ";; as test-support.rig-shows' digest hashes it.")
       (pprint/pprint (frames (opened))))))
 
 (deftest pre-takes-show-plays-as-recorded-test

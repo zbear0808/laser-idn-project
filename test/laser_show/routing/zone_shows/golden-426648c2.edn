@@ -3,246 +3,246 @@
 ;; points, the hash of its numbers in steps of 1/65536 and how many halves it
 ;; draws; nil when nothing reached that laser.
 {
-[:legacy :map/custom-1 [0 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [0 0] 0.0 :p2] {:points 281, :hash -1399496377, :regions 2}
-[:legacy :map/custom-1 [0 0] 0.0 :p3] {:points 148, :hash 760955489, :regions 0}
-[:legacy :map/custom-1 [0 0] 0.0 :p5] nil
-[:legacy :map/custom-1 [0 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [0 0] 1.5 :p2] {:points 281, :hash -1399496377, :regions 2}
-[:legacy :map/custom-1 [0 0] 1.5 :p3] {:points 148, :hash 760955489, :regions 0}
-[:legacy :map/custom-1 [0 0] 1.5 :p5] nil
-[:legacy :map/custom-1 [0 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [0 0] 7.25 :p2] {:points 281, :hash -1399496377, :regions 2}
-[:legacy :map/custom-1 [0 0] 7.25 :p3] {:points 148, :hash 760955489, :regions 0}
-[:legacy :map/custom-1 [0 0] 7.25 :p5] nil
-[:legacy :map/custom-1 [1 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [1 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [1 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [1 0] 0.0 :p5] nil
-[:legacy :map/custom-1 [1 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [1 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [1 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [1 0] 1.5 :p5] nil
-[:legacy :map/custom-1 [1 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [1 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [1 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [1 0] 7.25 :p5] nil
-[:legacy :map/custom-1 [2 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [2 0] 0.0 :p2] {:points 65, :hash -1964146388, :regions 1}
-[:legacy :map/custom-1 [2 0] 0.0 :p3] nil
-[:legacy :map/custom-1 [2 0] 0.0 :p5] nil
-[:legacy :map/custom-1 [2 0] 1.5 :p1] nil
-[:legacy :map/custom-1 [2 0] 1.5 :p2] {:points 65, :hash 1292984921, :regions 1}
-[:legacy :map/custom-1 [2 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [2 0] 1.5 :p5] nil
-[:legacy :map/custom-1 [2 0] 7.25 :p1] nil
-[:legacy :map/custom-1 [2 0] 7.25 :p2] {:points 65, :hash 1292984921, :regions 1}
-[:legacy :map/custom-1 [2 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [2 0] 7.25 :p5] nil
-[:legacy :map/custom-1 [3 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [3 0] 0.0 :p2] {:points 65, :hash -1964146388, :regions 1}
-[:legacy :map/custom-1 [3 0] 0.0 :p3] nil
-[:legacy :map/custom-1 [3 0] 0.0 :p5] nil
-[:legacy :map/custom-1 [3 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [3 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [3 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [3 0] 1.5 :p5] nil
-[:legacy :map/custom-1 [3 0] 7.25 :p1] nil
-[:legacy :map/custom-1 [3 0] 7.25 :p2] {:points 65, :hash 1292984921, :regions 1}
-[:legacy :map/custom-1 [3 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-1 [3 0] 7.25 :p5] nil
-[:legacy :map/custom-2 [0 0] 0.0 :p1] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/custom-2 [0 0] 0.0 :p2] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/custom-2 [0 0] 0.0 :p3] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/custom-2 [0 0] 0.0 :p5] nil
-[:legacy :map/custom-2 [0 0] 1.5 :p1] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/custom-2 [0 0] 1.5 :p2] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/custom-2 [0 0] 1.5 :p3] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/custom-2 [0 0] 1.5 :p5] nil
-[:legacy :map/custom-2 [0 0] 7.25 :p1] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/custom-2 [0 0] 7.25 :p2] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/custom-2 [0 0] 7.25 :p3] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/custom-2 [0 0] 7.25 :p5] nil
-[:legacy :map/custom-2 [1 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [1 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [1 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [1 0] 0.0 :p5] nil
-[:legacy :map/custom-2 [1 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [1 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [1 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [1 0] 1.5 :p5] nil
-[:legacy :map/custom-2 [1 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [1 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [1 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [1 0] 7.25 :p5] nil
-[:legacy :map/custom-2 [2 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [2 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [2 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [2 0] 0.0 :p5] nil
-[:legacy :map/custom-2 [2 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [2 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [2 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [2 0] 1.5 :p5] nil
-[:legacy :map/custom-2 [2 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [2 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [2 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [2 0] 7.25 :p5] nil
-[:legacy :map/custom-2 [3 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [3 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [3 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [3 0] 0.0 :p5] nil
-[:legacy :map/custom-2 [3 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [3 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [3 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [3 0] 1.5 :p5] nil
-[:legacy :map/custom-2 [3 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [3 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [3 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/custom-2 [3 0] 7.25 :p5] nil
-[:legacy :map/left-right [0 0] 0.0 :p1] {:points 131, :hash -1475916767, :regions 0}
-[:legacy :map/left-right [0 0] 0.0 :p2] {:points 281, :hash 881303628, :regions 2}
-[:legacy :map/left-right [0 0] 0.0 :p3] {:points 148, :hash 760955489, :regions 0}
-[:legacy :map/left-right [0 0] 0.0 :p5] nil
-[:legacy :map/left-right [0 0] 1.5 :p1] {:points 131, :hash -1475916767, :regions 0}
-[:legacy :map/left-right [0 0] 1.5 :p2] {:points 281, :hash 881303628, :regions 2}
-[:legacy :map/left-right [0 0] 1.5 :p3] {:points 148, :hash 760955489, :regions 0}
-[:legacy :map/left-right [0 0] 1.5 :p5] nil
-[:legacy :map/left-right [0 0] 7.25 :p1] {:points 131, :hash -1475916767, :regions 0}
-[:legacy :map/left-right [0 0] 7.25 :p2] {:points 281, :hash 881303628, :regions 2}
-[:legacy :map/left-right [0 0] 7.25 :p3] {:points 148, :hash 760955489, :regions 0}
-[:legacy :map/left-right [0 0] 7.25 :p5] nil
-[:legacy :map/left-right [1 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [1 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [1 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [1 0] 0.0 :p5] nil
-[:legacy :map/left-right [1 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [1 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [1 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [1 0] 1.5 :p5] nil
-[:legacy :map/left-right [1 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [1 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [1 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [1 0] 7.25 :p5] nil
-[:legacy :map/left-right [2 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [2 0] 0.0 :p2] {:points 65, :hash -1964146388, :regions 1}
-[:legacy :map/left-right [2 0] 0.0 :p3] nil
-[:legacy :map/left-right [2 0] 0.0 :p5] nil
-[:legacy :map/left-right [2 0] 1.5 :p1] nil
-[:legacy :map/left-right [2 0] 1.5 :p2] {:points 65, :hash 1292984921, :regions 1}
-[:legacy :map/left-right [2 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [2 0] 1.5 :p5] nil
-[:legacy :map/left-right [2 0] 7.25 :p1] nil
-[:legacy :map/left-right [2 0] 7.25 :p2] {:points 65, :hash 1292984921, :regions 1}
-[:legacy :map/left-right [2 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [2 0] 7.25 :p5] nil
-[:legacy :map/left-right [3 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [3 0] 0.0 :p2] {:points 65, :hash -1964146388, :regions 1}
-[:legacy :map/left-right [3 0] 0.0 :p3] nil
-[:legacy :map/left-right [3 0] 0.0 :p5] nil
-[:legacy :map/left-right [3 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [3 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [3 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [3 0] 1.5 :p5] nil
-[:legacy :map/left-right [3 0] 7.25 :p1] nil
-[:legacy :map/left-right [3 0] 7.25 :p2] {:points 65, :hash 1292984921, :regions 1}
-[:legacy :map/left-right [3 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/left-right [3 0] 7.25 :p5] nil
-[:legacy :map/odd-even [0 0] 0.0 :p1] {:points 131, :hash -1475916767, :regions 0}
-[:legacy :map/odd-even [0 0] 0.0 :p2] {:points 148, :hash 760955489, :regions 0}
-[:legacy :map/odd-even [0 0] 0.0 :p3] {:points 131, :hash -1475916767, :regions 0}
-[:legacy :map/odd-even [0 0] 0.0 :p5] nil
-[:legacy :map/odd-even [0 0] 1.5 :p1] {:points 131, :hash -1475916767, :regions 0}
-[:legacy :map/odd-even [0 0] 1.5 :p2] {:points 148, :hash 760955489, :regions 0}
-[:legacy :map/odd-even [0 0] 1.5 :p3] {:points 131, :hash -1475916767, :regions 0}
-[:legacy :map/odd-even [0 0] 1.5 :p5] nil
-[:legacy :map/odd-even [0 0] 7.25 :p1] {:points 131, :hash -1475916767, :regions 0}
-[:legacy :map/odd-even [0 0] 7.25 :p2] {:points 148, :hash 760955489, :regions 0}
-[:legacy :map/odd-even [0 0] 7.25 :p3] {:points 131, :hash -1475916767, :regions 0}
-[:legacy :map/odd-even [0 0] 7.25 :p5] nil
-[:legacy :map/odd-even [1 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [1 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [1 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [1 0] 0.0 :p5] nil
-[:legacy :map/odd-even [1 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [1 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [1 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [1 0] 1.5 :p5] nil
-[:legacy :map/odd-even [1 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [1 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [1 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [1 0] 7.25 :p5] nil
-[:legacy :map/odd-even [2 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [2 0] 0.0 :p2] nil
-[:legacy :map/odd-even [2 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [2 0] 0.0 :p5] nil
-[:legacy :map/odd-even [2 0] 1.5 :p1] nil
-[:legacy :map/odd-even [2 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [2 0] 1.5 :p3] nil
-[:legacy :map/odd-even [2 0] 1.5 :p5] nil
-[:legacy :map/odd-even [2 0] 7.25 :p1] nil
-[:legacy :map/odd-even [2 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [2 0] 7.25 :p3] nil
-[:legacy :map/odd-even [2 0] 7.25 :p5] nil
-[:legacy :map/odd-even [3 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [3 0] 0.0 :p2] nil
-[:legacy :map/odd-even [3 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [3 0] 0.0 :p5] nil
-[:legacy :map/odd-even [3 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [3 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [3 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [3 0] 1.5 :p5] nil
-[:legacy :map/odd-even [3 0] 7.25 :p1] nil
-[:legacy :map/odd-even [3 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/odd-even [3 0] 7.25 :p3] nil
-[:legacy :map/odd-even [3 0] 7.25 :p5] nil
-[:legacy :map/unison [0 0] 0.0 :p1] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/unison [0 0] 0.0 :p2] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/unison [0 0] 0.0 :p3] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/unison [0 0] 0.0 :p5] nil
-[:legacy :map/unison [0 0] 1.5 :p1] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/unison [0 0] 1.5 :p2] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/unison [0 0] 1.5 :p3] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/unison [0 0] 1.5 :p5] nil
-[:legacy :map/unison [0 0] 7.25 :p1] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/unison [0 0] 7.25 :p2] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/unison [0 0] 7.25 :p3] {:points 281, :hash 2095878443, :regions 0}
-[:legacy :map/unison [0 0] 7.25 :p5] nil
-[:legacy :map/unison [1 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [1 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [1 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [1 0] 0.0 :p5] nil
-[:legacy :map/unison [1 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [1 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [1 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [1 0] 1.5 :p5] nil
-[:legacy :map/unison [1 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [1 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [1 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [1 0] 7.25 :p5] nil
-[:legacy :map/unison [2 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [2 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [2 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [2 0] 0.0 :p5] nil
-[:legacy :map/unison [2 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [2 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [2 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [2 0] 1.5 :p5] nil
-[:legacy :map/unison [2 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [2 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [2 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [2 0] 7.25 :p5] nil
-[:legacy :map/unison [3 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [3 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [3 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [3 0] 0.0 :p5] nil
-[:legacy :map/unison [3 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [3 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [3 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [3 0] 1.5 :p5] nil
-[:legacy :map/unison [3 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [3 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [3 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
-[:legacy :map/unison [3 0] 7.25 :p5] nil
+[:five-lasers :map/custom-1 [0 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [0 0] 0.0 :p2] {:points 281, :hash -1399496377, :regions 2}
+[:five-lasers :map/custom-1 [0 0] 0.0 :p3] {:points 148, :hash 760955489, :regions 0}
+[:five-lasers :map/custom-1 [0 0] 0.0 :p5] nil
+[:five-lasers :map/custom-1 [0 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [0 0] 1.5 :p2] {:points 281, :hash -1399496377, :regions 2}
+[:five-lasers :map/custom-1 [0 0] 1.5 :p3] {:points 148, :hash 760955489, :regions 0}
+[:five-lasers :map/custom-1 [0 0] 1.5 :p5] nil
+[:five-lasers :map/custom-1 [0 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [0 0] 7.25 :p2] {:points 281, :hash -1399496377, :regions 2}
+[:five-lasers :map/custom-1 [0 0] 7.25 :p3] {:points 148, :hash 760955489, :regions 0}
+[:five-lasers :map/custom-1 [0 0] 7.25 :p5] nil
+[:five-lasers :map/custom-1 [1 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [1 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [1 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [1 0] 0.0 :p5] nil
+[:five-lasers :map/custom-1 [1 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [1 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [1 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [1 0] 1.5 :p5] nil
+[:five-lasers :map/custom-1 [1 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [1 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [1 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [1 0] 7.25 :p5] nil
+[:five-lasers :map/custom-1 [2 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [2 0] 0.0 :p2] {:points 65, :hash -1964146388, :regions 1}
+[:five-lasers :map/custom-1 [2 0] 0.0 :p3] nil
+[:five-lasers :map/custom-1 [2 0] 0.0 :p5] nil
+[:five-lasers :map/custom-1 [2 0] 1.5 :p1] nil
+[:five-lasers :map/custom-1 [2 0] 1.5 :p2] {:points 65, :hash 1292984921, :regions 1}
+[:five-lasers :map/custom-1 [2 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [2 0] 1.5 :p5] nil
+[:five-lasers :map/custom-1 [2 0] 7.25 :p1] nil
+[:five-lasers :map/custom-1 [2 0] 7.25 :p2] {:points 65, :hash 1292984921, :regions 1}
+[:five-lasers :map/custom-1 [2 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [2 0] 7.25 :p5] nil
+[:five-lasers :map/custom-1 [3 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [3 0] 0.0 :p2] {:points 65, :hash -1964146388, :regions 1}
+[:five-lasers :map/custom-1 [3 0] 0.0 :p3] nil
+[:five-lasers :map/custom-1 [3 0] 0.0 :p5] nil
+[:five-lasers :map/custom-1 [3 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [3 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [3 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [3 0] 1.5 :p5] nil
+[:five-lasers :map/custom-1 [3 0] 7.25 :p1] nil
+[:five-lasers :map/custom-1 [3 0] 7.25 :p2] {:points 65, :hash 1292984921, :regions 1}
+[:five-lasers :map/custom-1 [3 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-1 [3 0] 7.25 :p5] nil
+[:five-lasers :map/custom-2 [0 0] 0.0 :p1] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/custom-2 [0 0] 0.0 :p2] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/custom-2 [0 0] 0.0 :p3] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/custom-2 [0 0] 0.0 :p5] nil
+[:five-lasers :map/custom-2 [0 0] 1.5 :p1] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/custom-2 [0 0] 1.5 :p2] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/custom-2 [0 0] 1.5 :p3] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/custom-2 [0 0] 1.5 :p5] nil
+[:five-lasers :map/custom-2 [0 0] 7.25 :p1] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/custom-2 [0 0] 7.25 :p2] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/custom-2 [0 0] 7.25 :p3] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/custom-2 [0 0] 7.25 :p5] nil
+[:five-lasers :map/custom-2 [1 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [1 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [1 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [1 0] 0.0 :p5] nil
+[:five-lasers :map/custom-2 [1 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [1 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [1 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [1 0] 1.5 :p5] nil
+[:five-lasers :map/custom-2 [1 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [1 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [1 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [1 0] 7.25 :p5] nil
+[:five-lasers :map/custom-2 [2 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [2 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [2 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [2 0] 0.0 :p5] nil
+[:five-lasers :map/custom-2 [2 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [2 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [2 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [2 0] 1.5 :p5] nil
+[:five-lasers :map/custom-2 [2 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [2 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [2 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [2 0] 7.25 :p5] nil
+[:five-lasers :map/custom-2 [3 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [3 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [3 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [3 0] 0.0 :p5] nil
+[:five-lasers :map/custom-2 [3 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [3 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [3 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [3 0] 1.5 :p5] nil
+[:five-lasers :map/custom-2 [3 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [3 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [3 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/custom-2 [3 0] 7.25 :p5] nil
+[:five-lasers :map/left-right [0 0] 0.0 :p1] {:points 131, :hash -1475916767, :regions 0}
+[:five-lasers :map/left-right [0 0] 0.0 :p2] {:points 281, :hash 881303628, :regions 2}
+[:five-lasers :map/left-right [0 0] 0.0 :p3] {:points 148, :hash 760955489, :regions 0}
+[:five-lasers :map/left-right [0 0] 0.0 :p5] nil
+[:five-lasers :map/left-right [0 0] 1.5 :p1] {:points 131, :hash -1475916767, :regions 0}
+[:five-lasers :map/left-right [0 0] 1.5 :p2] {:points 281, :hash 881303628, :regions 2}
+[:five-lasers :map/left-right [0 0] 1.5 :p3] {:points 148, :hash 760955489, :regions 0}
+[:five-lasers :map/left-right [0 0] 1.5 :p5] nil
+[:five-lasers :map/left-right [0 0] 7.25 :p1] {:points 131, :hash -1475916767, :regions 0}
+[:five-lasers :map/left-right [0 0] 7.25 :p2] {:points 281, :hash 881303628, :regions 2}
+[:five-lasers :map/left-right [0 0] 7.25 :p3] {:points 148, :hash 760955489, :regions 0}
+[:five-lasers :map/left-right [0 0] 7.25 :p5] nil
+[:five-lasers :map/left-right [1 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [1 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [1 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [1 0] 0.0 :p5] nil
+[:five-lasers :map/left-right [1 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [1 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [1 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [1 0] 1.5 :p5] nil
+[:five-lasers :map/left-right [1 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [1 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [1 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [1 0] 7.25 :p5] nil
+[:five-lasers :map/left-right [2 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [2 0] 0.0 :p2] {:points 65, :hash -1964146388, :regions 1}
+[:five-lasers :map/left-right [2 0] 0.0 :p3] nil
+[:five-lasers :map/left-right [2 0] 0.0 :p5] nil
+[:five-lasers :map/left-right [2 0] 1.5 :p1] nil
+[:five-lasers :map/left-right [2 0] 1.5 :p2] {:points 65, :hash 1292984921, :regions 1}
+[:five-lasers :map/left-right [2 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [2 0] 1.5 :p5] nil
+[:five-lasers :map/left-right [2 0] 7.25 :p1] nil
+[:five-lasers :map/left-right [2 0] 7.25 :p2] {:points 65, :hash 1292984921, :regions 1}
+[:five-lasers :map/left-right [2 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [2 0] 7.25 :p5] nil
+[:five-lasers :map/left-right [3 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [3 0] 0.0 :p2] {:points 65, :hash -1964146388, :regions 1}
+[:five-lasers :map/left-right [3 0] 0.0 :p3] nil
+[:five-lasers :map/left-right [3 0] 0.0 :p5] nil
+[:five-lasers :map/left-right [3 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [3 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [3 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [3 0] 1.5 :p5] nil
+[:five-lasers :map/left-right [3 0] 7.25 :p1] nil
+[:five-lasers :map/left-right [3 0] 7.25 :p2] {:points 65, :hash 1292984921, :regions 1}
+[:five-lasers :map/left-right [3 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/left-right [3 0] 7.25 :p5] nil
+[:five-lasers :map/odd-even [0 0] 0.0 :p1] {:points 131, :hash -1475916767, :regions 0}
+[:five-lasers :map/odd-even [0 0] 0.0 :p2] {:points 148, :hash 760955489, :regions 0}
+[:five-lasers :map/odd-even [0 0] 0.0 :p3] {:points 131, :hash -1475916767, :regions 0}
+[:five-lasers :map/odd-even [0 0] 0.0 :p5] nil
+[:five-lasers :map/odd-even [0 0] 1.5 :p1] {:points 131, :hash -1475916767, :regions 0}
+[:five-lasers :map/odd-even [0 0] 1.5 :p2] {:points 148, :hash 760955489, :regions 0}
+[:five-lasers :map/odd-even [0 0] 1.5 :p3] {:points 131, :hash -1475916767, :regions 0}
+[:five-lasers :map/odd-even [0 0] 1.5 :p5] nil
+[:five-lasers :map/odd-even [0 0] 7.25 :p1] {:points 131, :hash -1475916767, :regions 0}
+[:five-lasers :map/odd-even [0 0] 7.25 :p2] {:points 148, :hash 760955489, :regions 0}
+[:five-lasers :map/odd-even [0 0] 7.25 :p3] {:points 131, :hash -1475916767, :regions 0}
+[:five-lasers :map/odd-even [0 0] 7.25 :p5] nil
+[:five-lasers :map/odd-even [1 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [1 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [1 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [1 0] 0.0 :p5] nil
+[:five-lasers :map/odd-even [1 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [1 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [1 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [1 0] 1.5 :p5] nil
+[:five-lasers :map/odd-even [1 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [1 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [1 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [1 0] 7.25 :p5] nil
+[:five-lasers :map/odd-even [2 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [2 0] 0.0 :p2] nil
+[:five-lasers :map/odd-even [2 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [2 0] 0.0 :p5] nil
+[:five-lasers :map/odd-even [2 0] 1.5 :p1] nil
+[:five-lasers :map/odd-even [2 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [2 0] 1.5 :p3] nil
+[:five-lasers :map/odd-even [2 0] 1.5 :p5] nil
+[:five-lasers :map/odd-even [2 0] 7.25 :p1] nil
+[:five-lasers :map/odd-even [2 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [2 0] 7.25 :p3] nil
+[:five-lasers :map/odd-even [2 0] 7.25 :p5] nil
+[:five-lasers :map/odd-even [3 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [3 0] 0.0 :p2] nil
+[:five-lasers :map/odd-even [3 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [3 0] 0.0 :p5] nil
+[:five-lasers :map/odd-even [3 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [3 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [3 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [3 0] 1.5 :p5] nil
+[:five-lasers :map/odd-even [3 0] 7.25 :p1] nil
+[:five-lasers :map/odd-even [3 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/odd-even [3 0] 7.25 :p3] nil
+[:five-lasers :map/odd-even [3 0] 7.25 :p5] nil
+[:five-lasers :map/unison [0 0] 0.0 :p1] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/unison [0 0] 0.0 :p2] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/unison [0 0] 0.0 :p3] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/unison [0 0] 0.0 :p5] nil
+[:five-lasers :map/unison [0 0] 1.5 :p1] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/unison [0 0] 1.5 :p2] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/unison [0 0] 1.5 :p3] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/unison [0 0] 1.5 :p5] nil
+[:five-lasers :map/unison [0 0] 7.25 :p1] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/unison [0 0] 7.25 :p2] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/unison [0 0] 7.25 :p3] {:points 281, :hash 2095878443, :regions 0}
+[:five-lasers :map/unison [0 0] 7.25 :p5] nil
+[:five-lasers :map/unison [1 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [1 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [1 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [1 0] 0.0 :p5] nil
+[:five-lasers :map/unison [1 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [1 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [1 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [1 0] 1.5 :p5] nil
+[:five-lasers :map/unison [1 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [1 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [1 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [1 0] 7.25 :p5] nil
+[:five-lasers :map/unison [2 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [2 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [2 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [2 0] 0.0 :p5] nil
+[:five-lasers :map/unison [2 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [2 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [2 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [2 0] 1.5 :p5] nil
+[:five-lasers :map/unison [2 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [2 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [2 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [2 0] 7.25 :p5] nil
+[:five-lasers :map/unison [3 0] 0.0 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [3 0] 0.0 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [3 0] 0.0 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [3 0] 0.0 :p5] nil
+[:five-lasers :map/unison [3 0] 1.5 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [3 0] 1.5 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [3 0] 1.5 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [3 0] 1.5 :p5] nil
+[:five-lasers :map/unison [3 0] 7.25 :p1] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [3 0] 7.25 :p2] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [3 0] 7.25 :p3] {:points 65, :hash -45502775, :regions 0}
+[:five-lasers :map/unison [3 0] 7.25 :p5] nil
 [:one-laser :map/custom-1 [0 0] 0.0 :p1] {:points 281, :hash 1588202001, :regions 2}
 [:one-laser :map/custom-1 [0 0] 0.0 :p5] nil
 [:one-laser :map/custom-1 [0 0] 1.5 :p1] {:points 281, :hash 1588202001, :regions 2}

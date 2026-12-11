@@ -88,7 +88,7 @@
 
 (defn- sample-descriptor
   [extra]
-  (pr-str (merge {:id :test/sample :name "Sample add-on" :version "1.0.0" :api 1
+  (pr-str (merge {:id :test/sample :name "Sample add-on" :version "1.0.0"
                   :drivers ['laser-show-test-addon.sample.driver/driver]}
                  extra)))
 
@@ -117,14 +117,24 @@
         (is (some? (.getResource loader "laser-show-addon.edn")) "the jar's own resources")))
     (is (= {:config {:label "x"}} ((:open d) {:label "x"} {:id :p :scan-rate 30000 :fps 60})))))
 
-(deftest api-mismatch-is-not-loaded-test
-  (let [dir (temp-dir!)
-        built (jar/build! dir "api2")]
-    (is (= [{:id :test/api2 :name "API 2 add-on" :version "1.0.0" :source (path built)
-             :state :failed :error "Built for output API 2; this app has API 1"}]
-           (load! dir)))
-    (is (not (loaded? built "sample.driver")) "nothing is required")
-    (is (nil? (driver/lookup :test/sample-stream)))))
+(deftest stale-jar-fails-with-its-problem-test
+  (testing "a driver namespace that uses what the API no longer has"
+    (let [dir (temp-dir!)
+          built (jar/build! dir "sample"
+                            :replace {"(defonce frames (atom []))"
+                                      "(defonce frames (atom [laser-show.output.api/api-version]))"})]
+      (is (= [{:id :test/sample :name "Sample add-on" :version "1.0.0" :source (path built) :state :failed
+               :error (str "Could not load " (jar/fixture-ns built "sample.driver")
+                           ": No such var: laser-show.output.api/api-version")}]
+             (load! dir)))
+      (is (nil? (driver/lookup :test/sample-stream)))))
+  (testing "a driver map without what the contract needs"
+    (let [dir (temp-dir!)
+          built (jar/build! dir "sample" :replace {"   :fields [{:key :label" "   :old-fields [{:key :label"})]
+      (is (= [{:id :test/sample :name "Sample add-on" :version "1.0.0" :source (path built) :state :failed
+               :error "Driver :test/sample-stream: missing :fields"}]
+             (load! dir)))
+      (is (nil? (driver/lookup :test/sample-stream))))))
 
 (deftest missing-descriptor-test
   (let [dir (temp-dir!)
@@ -137,7 +147,6 @@
             [["[:test/sample]" "Bad laser-show-addon.edn in sample.jar: it must be a map"]
              ["" "Bad laser-show-addon.edn in sample.jar: it is empty"]
              [(sample-descriptor {:id :sample}) "Bad laser-show-addon.edn in sample.jar: :id must be a qualified keyword"]
-             [(sample-descriptor {:api nil}) "Bad laser-show-addon.edn in sample.jar: :api must be the output API it was built for (1)"]
              [(sample-descriptor {:drivers []}) "Bad laser-show-addon.edn in sample.jar: :drivers must be a vector of qualified symbols, the vars holding its drivers"]
              [(sample-descriptor {:drivers '[driver]}) "Bad laser-show-addon.edn in sample.jar: :drivers must be a vector of qualified symbols, the vars holding its drivers"]
              [(sample-descriptor {:platforms :macos}) "Bad laser-show-addon.edn in sample.jar: :platforms must be a vector of platforms"]]]
@@ -183,7 +192,7 @@
   (testing "a built-in's id"
     (let [built-in? (nil? (driver/lookup :idn))
           _ (when built-in?
-              (driver/register! {:id :idn :name "IDN" :api 1 :transport :network :fields []
+              (driver/register! {:id :idn :name "IDN" :transport :network :fields []
                                  :open (fn [_ _]) :send-frame! (fn [_ _]) :close! (fn [_])}))
           idn (driver/lookup :idn)]
       (try
@@ -438,11 +447,11 @@
   (let [dir (temp-dir!)
         built (jar/build! dir "sample")]
     (spit (io/file dir "._sample.jar") "AppleDouble garbage")
-    (jar/build! dir "api2" :file-name ".hidden.jar")
+    (jar/build! dir "sample" :file-name ".hidden.jar")
     (spit (io/file dir ".DS_Store") "x")
     (spit (io/file dir "Thumbs.db") "x")
     (spit (io/file dir "notes.txt") "x")
-    (jar/build! (io/file dir "sub-folder") "api2")
+    (jar/build! (io/file dir "sub-folder") "sample")
     (.mkdirs (io/file dir "folder.jar"))
     (is (= [[(path built) :loaded]] (mapv (juxt :source :state) (load! dir)))
         "a status for the one add-on, none for the rest")
@@ -573,11 +582,12 @@
           dir (temp-dir!)
           notes (io/file staging "notes.txt")
           no-descriptor (jar/build! staging "sample" :file-name "empty.jar" :without ["laser-show-addon.edn"])
-          api2 (jar/build! staging "api2")]
+          bundles-clojure (jar/build! staging "bundles-clojure")]
       (spit notes "x")
       (doseq [[src message] [[notes "notes.txt is not a .jar file"]
                              [(:file no-descriptor) "No laser-show-addon.edn in empty.jar"]
-                             [(:file api2) "Built for output API 2; this app has API 1"]]]
+                             [(:file bundles-clojure)
+                              "bundles-clojure.jar bundles Clojure; build it with Clojure as a provided dependency"]]]
         (is (thrown-with-msg? clojure.lang.ExceptionInfo (re-pattern (java.util.regex.Pattern/quote message))
                               (addons/install! src dir))
             message))
@@ -588,7 +598,6 @@
         descriptor (str "{:id :test/sample\r\n"
                         " :name \"Zoë's output\"\r\n"
                         " :version \"1.0.0\"\r\n"
-                        " :api 1\r\n"
                         " :drivers [laser-show-test-addon.sample.driver/driver]}\r\n")
         built (jar/build! dir "sample" :descriptor descriptor)]
     (is (= [{:id :test/sample :name "Zoë's output" :version "1.0.0" :source (path built)

@@ -16,7 +16,6 @@
   ([overrides]
    (merge {:id :test/stream
            :name "Test point stream"
-           :api 1
            :transport :network
            :fields [{:key :host :label "Host" :type :host :required? true}
                     {:key :port :label "Port" :type :int :min 1 :max 65535 :default 7266}
@@ -37,14 +36,13 @@
 
 (deftest validate-reports-missing-keys-test
   (is (= [] (driver/validate (test-driver))) "the test driver is valid")
-  (is (= ["missing :id" "missing :name" "missing :api" "missing :transport" "missing :fields"
+  (is (= ["missing :id" "missing :name" "missing :transport" "missing :fields"
           "missing :open" "missing :send-frame!" "missing :close!"]
          (driver/validate {}))
       "every required key, in the contract's order")
   (is (= ["missing :send-frame!"] (driver/validate (dissoc (test-driver) :send-frame!))))
   (is (= ["a driver must be a map"] (driver/validate nil)))
   (testing "the values of the keys that are there"
-    (is (= [":api must be 1"] (driver/validate (test-driver {:api 2}))))
     (is (= [":transport must be one of :network :usb :other"] (driver/validate (test-driver {:transport :serial}))))
     (is (= [":id must be a keyword"] (driver/validate (test-driver {:id "nova"}))))
     (is (= [":name must be a string"] (driver/validate (test-driver {:name nil}))))

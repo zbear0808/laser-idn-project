@@ -216,11 +216,10 @@
     (str host ":" port)))
 
 (def driver
-  "The built-in :lsps output driver (API 1)."
+  "The built-in :lsps output driver."
   {:id :lsps
    :name "LSPS point stream (UDP)"
    :short-name "LSPS"
-   :api 1
    :transport :network
    :fields fields
    :capabilities {:scan-rate {:min stream/MIN_SCAN_RATE

@@ -21,8 +21,7 @@
    keyboard's and the gamepad's releases still come when they are switched
    off or lose their window or controller, and New or Open forgets every
    activation (state.persistent/reset-session)."
-  (:require [clojure.tools.logging :as log]
-            [laser-show.common.util :as u]
+  (:require [laser-show.common.util :as u]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]))
@@ -106,44 +105,26 @@
                            :col (first target)
                            :row (second target)})
         :stop-all {:event/type :transport/stop}
-        :blackout {:event/type :transport/stop}
         :tap-tempo {:event/type :timing/tap-tempo :input-time (:timestamp input-event)}
-        :start-timeline (if-let [id (shows/key-show-id target)]
-                          {:event/type :timeline/play :show-id id}
-                          (log/debug "start-timeline needs a [:show id] target, got" (pr-str target)))
-        :stop-timeline (if-let [id (shows/key-show-id target)]
-                         {:event/type :timeline/stop :show-id id}
-                         (log/debug "stop-timeline needs a [:show id] target, got" (pr-str target)))
         :toggle-show (when-let [id (shows/key-show-id target)]
                        {:event/type :shows/toggle-run :show-id id})
-        :apply-preset (when target
-                        {:event/type :preset/apply :preset-id target})
         nil)
 
       :else nil)))
 
-(defn- update-runtime [state input-event action time]
-  (let [key (bindings/lookup-key input-event)
-        press? (bindings/pressed? input-event)
-        state' (if key
-                 (update-in state [:trigger-runtime :held-inputs]
-                            (if press?
-                              (fnil conj #{})
-                              (fnil disj #{}))
-                            key)
-                 state)]
-    (cond
-      (nil? key) state'
-      press? (assoc-in state' [:trigger-runtime :active-triggers key]
-                       {:started-at time
-                        :input key
-                        :behavior (:behavior action :retrigger)})
-      :else (update-in state' [:trigger-runtime :active-triggers] dissoc key))))
+(defn- update-runtime [state input-event]
+  (if-let [key (bindings/lookup-key input-event)]
+    (update-in state [:trigger-runtime :held-inputs]
+               (if (bindings/pressed? input-event)
+                 (fnil conj #{})
+                 (fnil disj #{}))
+               key)
+    state))
 
-(defn- run-action [state input-event action time]
+(defn- run-action [state input-event action]
   (let [next-state (if (quiet-action? (:type action))
                      state
-                     (update-runtime state input-event (or action {}) time))]
+                     (update-runtime state input-event))]
     (if-let [event (and action (action-event action input-event))]
       {:state next-state
        :dispatch (assoc event :source-trigger action :source-input input-event)}
@@ -172,14 +153,14 @@
    without its release (the watchdog let go of the role, a click stopped
    the cell, BLACKOUT went on), whose stale activation the new one
    replaces."
-  [{:keys [state input-event time]}]
+  [{:keys [state input-event]}]
   (let [key (bindings/lookup-key input-event)
         held (some->> key (bindings/activation state))]
     (cond
       (bindings/released? input-event)
       (cond
-        held (run-action (update-in state [:trigger-runtime :activations] dissoc key) input-event held time)
-        (contains? (get-in state [:trigger-runtime :held-inputs]) key) (run-action state input-event nil time)
+        held (run-action (update-in state [:trigger-runtime :activations] dissoc key) input-event held)
+        (contains? (get-in state [:trigger-runtime :held-inputs]) key) (run-action state input-event nil)
         :else {})
 
       (and held (still-holds? state held))
@@ -191,7 +172,7 @@
                       (and key action) (assoc-in state [:trigger-runtime :activations key] action)
                       held (update-in state [:trigger-runtime :activations] dissoc key)
                       :else state)
-                    input-event action time)))))
+                    input-event action)))))
 
 (defn- key-release
   [{:keys [source channel note id] :as key} t]
@@ -204,8 +185,7 @@
   (let [mine? #(= source (:source %))]
     (cond-> runtime
       (:activations runtime) (update :activations u/remove-keys mine?)
-      (:held-inputs runtime) (update :held-inputs #(into #{} (remove mine?) %))
-      (:active-triggers runtime) (update :active-triggers u/remove-vals (comp mine? :input)))))
+      (:held-inputs runtime) (update :held-inputs #(into #{} (remove mine?) %)))))
 
 (defn- handle-retire
   [{:keys [state source time]}]

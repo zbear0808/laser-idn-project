@@ -4,14 +4,14 @@
 ;; code before a change with tag before and after it with tag after:
 ;;   clj -J-Dsheet.tag=before -M:mac-arm:dev -i plans/2026-12-04-frame-copying/probes/sheets.clj
 ;; It also writes <name>-<tag>.edn, every laser's frames at each beat as
-;; digests (legacy-shows-test/digest), so before and after compare by number
+;; digests (test-support.rig-shows/digest), so before and after compare by number
 ;; as well as by eye.
 (ns perf.sheets
   (:require [clojure.java.io :as io]
             [clojure.pprint :as pprint]
             [laser-show.backend.multi-engine :as multi-engine]
             [laser-show.routing.compose :as compose]
-            [laser-show.routing.legacy-shows-test :as legacy]
+            [laser-show.test-support.rig-shows :as legacy]
             [laser-show.routing.zone-shows-test :as zone-shows]
             [laser-show.test-support.contact-sheet :as sheet]))
 

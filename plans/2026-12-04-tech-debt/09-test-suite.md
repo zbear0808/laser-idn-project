@@ -216,6 +216,7 @@ D4. **Split `events/projector_handlers_test.clj` (2,162 lines)?** ★ No: naviga
 Added by the integrator on 2026-12-04, so each item has one home (rule 8).
 
 - **From tech-debt/06 § 10:** `streaming_engine_test.clj:220` redefines `streaming-loop` with one parameter, but the function takes three. Fix it in P4, with the other non-UI test hygiene. If tech-debt/06 P1 lands first, its shell keeps `streaming-loop`'s name and its three parameters (06 § 4), so the fix is the same either way. Whichever lands second resolves the conflict.
+- **From legacy-removal (2026-12-11):** `test/laser_show/services/show_clock_replay_test.clj:425` `a-pass-recording-the-look-leaves-it-on-test` fails under load: 5 of 10 runs at load 62 (lane A), 1 of 26 with one other busy JVM, 0 of 10 on `origin/master` at the same time. It drives `ticks!` and waits for the pass to be written by tick count, not by a signal. The legacy-removal diff left its code paths alone (the file's only change is a require rename and an unread `:destination-zone`). Make it wait on the write (`test-support.wait/until`) in P4, and check it by running it 50 times alone.
 
 ## As built
 Nothing yet.

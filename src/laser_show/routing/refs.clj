@@ -27,12 +27,6 @@
    not places: they say which lasers are in a group, not where content goes.
    Nothing here touches them.
 
-   Z0's keys (a cue's [:destination-zone :zone-group-id], an item's,
-   group's, clip's or track's :zone-group-id, a Zone Selector's
-   :target-zone, a preview cell's :zone-group-id) are no places since zones
-   plan Z5 (Z4-Q7 A): loading and pasting turn them into targets
-   (state.migration), and an old show's Z2 rows re-point them there first.
-
    Rewrites keep the identity of everything they don't change, so a state
    where nothing names the old id comes back identical?."
   (:require [laser-show.animation.chains :as chains]

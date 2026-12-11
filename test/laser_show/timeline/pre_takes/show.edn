@@ -1,5 +1,5 @@
-;; A show saved before takes (performance recording PR-T, T1 step 1), on
-;; legacy-shows-test's rig: two folders, one collapsed, with targets and a
+;; A show with no takes (performance recording PR-T, T1 step 1), on
+;; test-support.rig-shows' rig: two folders, one collapsed, with targets and a
 ;; folder's effects; a muted track; a track with effects; a group clip with
 ;; nested timed children and an effect of its own; clips whose sine
 ;; modulators run on their own clock from a start after 0; and a loop, so

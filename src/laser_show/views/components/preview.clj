@@ -132,13 +132,13 @@
 (defn cell-points
   "The points a cell shows of a tick's preview ({:points :ref-frames
    :projector-frames}, frame-service/preview-data), for its config
-   ({:target ref}; an old {:zone-group-id ref} reads the same):
+   ({:target ref}):
    - no target: every cue and zone (the master view);
    - a laser's own ref (:auto.laser/<id>): what that laser draws, composed
      as its engine composes it, before its calibration;
    - any other ref: what is sent to it ([] when nothing is)."
   [preview cell]
-  (let [target (if (contains? cell :target) (:target cell) (:zone-group-id cell))]
+  (let [target (:target cell)]
     (cond
       (nil? target) (:points preview)
       (rig/laser-of target) (or (some-> (get-in preview [:projector-frames (rig/laser-of target)]) deref :frame) [])

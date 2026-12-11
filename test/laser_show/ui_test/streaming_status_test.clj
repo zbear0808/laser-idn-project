@@ -39,7 +39,7 @@
 
 (defn- projector [service-id host]
   {:name (str "Fake " service-id) :host host :port (:port *dac*) :service-id service-id
-   :enabled? true :zone-groups [:all] :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
+   :enabled? true :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
 
 (defn- with-unresolvable
   [host f]
@@ -88,7 +88,7 @@
                          {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []}]})
     (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
     (ui/wait-for! #(some? (ui/query "#status-playing")))
-    (let [p (fn [n] {:name n :host "10.0.0.9" :enabled? true :zone-groups [:all]})]
+    (let [p (fn [n] {:name n :host "10.0.0.9" :enabled? true})]
       (events/write-state!
        #(-> %
             (assoc :projectors {:a (p "Busy one") :b (p "Nova stage left") :c (p "Reopen one") :d (p "Status one") :e (p "Stuck one")})

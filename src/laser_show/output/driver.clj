@@ -20,7 +20,6 @@
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
-            [laser-show.output.api :as api]
             [laser-show.output.lsps :as lsps]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]))
@@ -32,7 +31,7 @@
   #{:host :string :int :choice :boolean})
 
 (def ^:private required-keys
-  [:id :name :api :transport :fields :open :send-frame! :close!])
+  [:id :name :transport :fields :open :send-frame! :close!])
 
 (def ^:private required-fns
   [:open :send-frame! :close!])
@@ -86,9 +85,6 @@
         (and (has? :short-name) (not (and (string? (:short-name driver))
                                            (not (str/blank? (:short-name driver))))))
         (conj ":short-name must be a non-blank string")
-
-        (and (has? :api) (not= api/api-version (:api driver)))
-        (conj (str ":api must be " api/api-version))
 
         (and (has? :transport) (not (contains? transports (:transport driver))))
         (conj ":transport must be one of :network :usb :other")

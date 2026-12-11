@@ -47,7 +47,7 @@
    ["one that is on: the middle of its range, marked"
     {:red 1.0 :green 1.0 :blue {:type :sine :active? true :min 0.0 :max 0.5 :period 1.0 :value 0.9}}
     [255 255 63] ["R: 100%" "G: 100%" "B: 25% ∿"]]
-   ["one saved before :active? existed, which is on"
+   ["one without :active?, which is on"
     {:red {:type :sine :min 0.0 :max 1.0 :period 1.0} :green 0.0 :blue 0.0}
     [127 0 0] ["R: 50% ∿" "G: 0%" "B: 0%"]]
    ["out of range: clamped" {:red 2.0 :green -1.0 :blue 0.5} [255 0 127] ["R: 100%" "G: 0%" "B: 50%"]]

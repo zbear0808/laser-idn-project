@@ -39,7 +39,7 @@
       (assoc-in [:timing :bpm] 140.0)
       (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]})
       (assoc-in [:chains :effect-chains [1 1]] {:items [{:type :effect :effect-id :scale}]})
-      (assoc-in [:projectors :proj-a] {:name "A" :host "10.0.0.1" :zone-groups [:all]})
+      (assoc-in [:projectors :proj-a] {:name "A" :host "10.0.0.1"})
       (assoc-in [:project :dirty?] true)))
 
 (def runtime-state
@@ -411,7 +411,7 @@
                                      :contents (zip-contents-of show) :state document-state})))
         fits (open two-lasers)
         pinned (open (assoc-in two-lasers [:chains :cue-chains [0 0]]
-                               {:items [] :destination-zone {:zone-group-id :auto.laser/p-r}}))]
+                               {:items [] :target :auto.laser/p-r}))]
     (testing "a show that fits this rig: no report, but what it kept for one"
       (is (= {:open? false :mode :report :file "friday.zip"}
              (select-keys (get-in fits [:ui :dialogs :rig-report]) [:open? :mode :file]))))

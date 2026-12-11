@@ -11,7 +11,7 @@
 ;;   clojure -J-Dglass.platform=headless -J-Dprism.order=sw -J-Djava.awt.headless=true \
 ;;     -J-Djavafx.enablePreview=true -M:mac-arm:dev -i plans/2026-12-02-performance-recording/probes/p2_sheets.clj -- before
 (require '[clojure.edn :as edn]
-         '[laser-show.routing.legacy-shows-test :as legacy]
+         '[laser-show.test-support.rig-shows :as legacy]
          '[laser-show.test-support.contact-sheet :as sheet]
          '[laser-show.timeline.model :as model]
          '[laser-show.timeline.shows :as shows]

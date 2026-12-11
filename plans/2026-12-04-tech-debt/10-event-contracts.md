@@ -7,7 +7,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 
 ## Start here
 
-- **Tier 2,** by the planning guide's path rule 5 (safety: the show lock). **The owner's question:** must files, add-ons or bridges made before this change still work? ★ Yes: nothing a show or binding saved before can do changes. The lock is session state (`state/domains.clj:240-243`; `show-lock-test/lock-is-not-saved-test`), labels are screen text, undo stacks aren't saved, and no trigger action reaches a blocked event (02 #2; `laser-show.events.handlers.triggers-test/trigger-actions-send-only-performer-events-test`).
+- **Tier 2,** by the planning guide's path rule 5 (safety: the show lock). Nothing made before has to keep working (the owner answered No on 2026-12-09; AGENTS.md § No Users Yet), and nothing saved changes here anyway: the lock is session state (`state/domains.clj:240-243`; `show-lock-test/lock-is-not-saved-test`), labels are screen text, undo stacks aren't saved, and no trigger action reaches a blocked event (02 #2; `laser-show.events.handlers.triggers-test/trigger-actions-send-only-performer-events-test`).
 - **The frozen contract:** § 7 is the contract doc; when the plan is done it moves into the ns docstrings of `events/show_lock.clj` and `events/handlers/history.clj`. The pin is P1, committed before anything changes: a golden of every routed event type's lock class and label, and a probe that runs every one of them through `wrap-show-lock`. No version goes up: nothing saved or public changes, and the golden names the commit it was recorded on.
 - **The problem:** the lock refuses by a hand-kept set (E8) and labels come from a hand-kept table (E7). Nothing makes a new event choose. One that edits structure goes through the lock until someone remembers it, and a blocked one without a label is refused as "Request delete refused".
 - **This plan builds** 02 Q4, one precedence for the history meta keys. Performance-recording's Q1 fixed only `handle-apply-op`'s docstring (`0e7fea4a`, on `performance-recording/q2` and `/build`). It extends item 0.3's routing contract test. It leaves 05 QW2 and 02 M4 (item 1.8, review decisions 7 and 5), controls-map p5 and 02 L1 (item 2.12) to their own plans. After P2 each of them is a move between classes plus a golden edit.
@@ -15,7 +15,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 
 ## Decisions for the owner
 
-1. **The tier-2 question above.** ★ Yes.
+1. **Old files.** Answered: No (the owner, 2026-12-09). Nothing to decide.
 2. **Where the classification lives.** ★ One central table in `events/show_lock.clj`: P2 puts the allowed set beside `blocked-events`. The alternative, a table per domain beside its handlers, is in § 9.
 3. **New labels (P3).** ★ The 34 labels in § 7.3: every blocked event gets a table label, so its refusal reads as words, and the history walk's three unlabelled edits get real undo labels. Other options: only the blocked events' labels; or no new labels, so P3 keeps only Q4 and the written rule.
 4. **P4, the lock dispatching on its one table.** ★ Yes, after P2 and P3, with your yes on its diff. Other option: stop after P2.
