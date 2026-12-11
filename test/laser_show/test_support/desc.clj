@@ -7,9 +7,10 @@
    tree, and finds a control by its :id.
 
    A lifecycle that isn't a function (fx/ext-on-instance-lifecycle,
-   fx/ext-let-refs, an ext made with fx/make-ext-with-props …) stays in the
-   tree as it is, and none of its callbacks runs: only the descriptions it
-   wraps, its :desc and its :refs, are rendered. Nothing cljfx calls later
+   fx/ext-let-refs, an ext made with fx/make-ext-with-props, a composite
+   such as views.components.tuck-bar …) stays in the tree as it is, and
+   none of its callbacks runs: only the descriptions it holds, its :desc,
+   its :refs and the props above, are rendered. Nothing cljfx calls later
    with arguments of its own is called either: a cell factory's :describe,
    an ext-instance-factory's :create, an :on-… handler. An ext-get-env
    stays as it is, its :desc unrendered, since the environment is the
@@ -96,7 +97,7 @@
       (identical? fx/ext-state t) (assoc desc :desc (render ctx (assoc (:desc desc)
                                                                        :state (:initial-state desc)
                                                                        :swap-state (fn [& _]))))
-      (some? t) (render-refs ctx (render-keys ctx desc [:desc]))
+      (some? t) (render-refs ctx (render-keys ctx desc (conj desc-props :desc)))
       :else desc)))
 
 (defn main-window
