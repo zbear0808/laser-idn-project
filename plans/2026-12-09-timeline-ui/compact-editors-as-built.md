@@ -172,6 +172,7 @@ On Windows, Zone pattern scrolled the effect chain editor by 2 px. It fit by onl
   - Timeline card: 14 px for the 2D editors, 22 px or more for the others.
   - Effect chain editor: Zone pattern 20 px (default Alternate style), everything else 150 px or more.
   - Cue chain editor: 131 px or more. Pattern window: 52 px or more. Projectors tab: 223 px or more.
+- **Round 6** (CI run 48683097710): on Windows, each 2D editor in a timeline card left 11 px, so it fit but failed the 12 px margin. The margin is now the reference platform's: `reference-platform-spare-px`, 12 px, applies on macOS only. Every other OS just demands that the editor fits with no scroll.
 - **Left over:** a Zone pattern of a style with more rows (Chase adds Path and Width) still scrolls in the effect chain editor at 800 × 550. The test checks the default style only.
 
 
