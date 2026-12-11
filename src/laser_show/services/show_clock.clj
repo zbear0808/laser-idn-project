@@ -296,6 +296,7 @@
          [runtime stats-due?] (stats-step runtime now-ms)
          snapshot (show-time/publish! (assoc rendered
                                              :at-ns (System/nanoTime)
+                                             :now-ns now-ns
                                              :beat-index (int (mod beats 4.0))
                                              :frame-stats (get-in runtime [:status :frame-stats])
                                              :playing? playing?
