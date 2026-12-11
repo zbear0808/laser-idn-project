@@ -19,6 +19,7 @@ Branch `timeline-ui/compact-editors`, base master `2cbe02a1`. Not merged.
 - `7cb6c21c` test(published-effects): the compact parameter editor itself shows the new definition
 - `d373325a` fix(visual-editors): review findings on the compact editors
 - round 4: this note's update
+- `6fb66b68` merge: origin/master into timeline-ui/compact-editors. It keeps master's removal of the Zone Selector editor and of the keyframe panel's `:zone-group-id` path (586efb59, 4f228f76), along with this branch's sizing. Tests after the merge: 20 unit namespaces (138 tests) and 12 UI namespaces (139 tests), 0 failures; kondo is clean.
 
 ## What it does
 
