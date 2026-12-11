@@ -63,3 +63,7 @@
 - `dev/laser_show/output_watch.clj:61` still writes `(not= :idn (:driver projector :idn))`: not in my files (request below).
 - The deslop and quality-review skills could name `callgraph dead`'s `internal` kind (`.agents/skills/deslop/SKILL.md:25` lists none/test-only/dev-only).
 - Seen, not done: `recording/count-in-beat` and `zone-maps`' bar quantize (`zone_maps.clj:128-140`) are the same snap-to-next-bar rule; review should-fix 1 (`timeline_cue_editor` `start-rename`) was not in § 4 L4.
+
+## Contact sheets (integrator)
+
+`cue-sheet!` of the zone-shows fixture (`zone_shows_test`'s `fixture-files`), rig `:legacy`, maps `:map/left-right` and `:map/custom-1`, cells `[0 0]`…`[3 0]`, `legacy/beats`: written on `shrink-review/integration` at `e2cbfb4b` (before) and on `shrink-review/sweep` at `6204e338` (after). All eight PNG pairs are byte-identical (`cmp`); `[2 0]` (the Shift zone pattern stepping a circle across Lasers 1–3) was read. No frame changed.
