@@ -144,7 +144,11 @@
                     (first p2-frames) (first p2-contexts))])
          (for [{:keys [id]} presets/all-presets
                params [{} {:red 1.5 :green -0.2 :blue 0.3} {:red 0.0 :green 0.0 :blue 0.0} {:num-points 7}]]
-           [[[:preset id] params] (p2-frame-digest (presets/generate-frame-with-params id params {:time-ms 0.0 :effective-beats 0.0}))]))))
+           [[[:preset id] params] (p2-frame-digest (presets/generate-frame-with-params id params {:time-ms 0.0 :effective-beats 0.0}))])
+         (for [[params beats] [[{:text "HI"} 0.0] [{:text "café"} 0.0] [{:fit? false :text "HELLO WORLD"} 0.0]
+                               [{:motion :scroll} 2.0] [{:motion :scroll :window 1.0 :text "HELLO"} 5.0]]]
+           [[[:preset :text] [params beats]]
+            (p2-frame-digest (presets/generate-frame-with-params :text params {:time-ms 0.0 :effective-beats beats}))]))))
 
 (defn- p2-group-hashes
   []
@@ -244,6 +248,16 @@
                      (< h' 300.0) [x 0.0 c]
                      :else        [c 0.0 x])]
     [(+ (double r') m) (+ (double g') m) (+ (double b') m)]))
+
+(defn- p2-rgb->hsv [r g b]
+  (let [r (double r) g (double g) b (double b)]
+    [(colors/hsv-hue r g b) (colors/hsv-saturation r g b) (colors/hsv-value r g b)]))
+
+(defn- p2-rgb->oklab [r g b]
+  (colors/let-oklab [[L a b'] [r g b]] [L a b']))
+
+(defn- p2-oklab->oklch [L a b]
+  (colors/let-oklch [[C h] [a b]] [L C h]))
 
 (defn- p2-normalized->hsv-as-before [r g b]
   (let [r' (double r)
@@ -409,10 +423,10 @@
         bad (atom [])]
     (doseq [[a b c] (p2-triples vs)]
       (doseq [[what old new] [[:hsv->normalized #(p2-hsv->normalized-as-before a b c) #(colors/hsv->normalized a b c)]
-                              [:normalized->hsv #(p2-normalized->hsv-as-before a b c) #(colors/normalized->hsv a b c)]
-                              [:rgb->oklab #(p2-rgb->oklab-as-before a b c) #(colors/rgb->oklab a b c)]
+                              [:normalized->hsv #(p2-normalized->hsv-as-before a b c) #(p2-rgb->hsv a b c)]
+                              [:rgb->oklab #(p2-rgb->oklab-as-before a b c) #(p2-rgb->oklab a b c)]
                               [:oklab->rgb #(p2-oklab->rgb-as-before a b c) #(colors/oklab->rgb a b c)]
-                              [:oklab->oklch #(p2-oklab->oklch-as-before a b c) #(colors/oklab->oklch a b c)]
+                              [:oklab->oklch #(p2-oklab->oklch-as-before a b c) #(p2-oklab->oklch a b c)]
                               [:oklch->oklab #(p2-oklch->oklab-as-before a b c) #(colors/oklch->oklab a b c)]
                               [:interpolate-value #(p2-interpolate-value-as-before a b c) #(interp/interpolate-value a b c)]
                               [:mod-double #(double (mod a b)) #(u/mod-double a b)]]

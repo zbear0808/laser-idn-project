@@ -5,6 +5,7 @@
 
 ## Start here
 
+- **Recount (2026-12-08, `plans/2026-12-08-test-pyramid-review/05-impure-app-src.md@af27a45b` F1, F2, `verify-c.md`).** At `8045f8f9`: 21 callers of `h/current-time-ms` (§ 1 counted 14); 28 `random-uuid` lines under `events/` (27); five walks and one property test redefine `random-uuid` (9 `counting-uuids` sites). P4 misses 13 sites in `timeline/` (`recording.clj`, 10; `replay.clj:425`, `:477`; `playback.clj:108`) and `state/recent_file.clj:79`; `persistent.clj`'s are now `:253` and `:435`. No test touches the two debug toggles, so P3 adds their first tests. Re-check § 1's lines at HEAD before P1.
 - **Status.** Nothing is built yet. Next are your answers in § Decisions ("all ★" is a complete answer), then P1.
 - **Tier 1, by the path rules** (the planning guide's "How much plan"). No step touches any of tier 2's five kinds of path: a saved file's mapping or shape, a wire format, an outside API, the driver lifecycle, or a safety-stage file. New ids keep `random-uuid`'s shape, so shows and rigs read and write as before. The plan uses the full template only because it spans seven phases and about 30 files.
 - **What it builds:** 02 Q7 (Help's debug actions become effects) and 06 Q6 step 1 (the `resolve`/`require` ban).

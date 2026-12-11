@@ -1,6 +1,6 @@
 ---
 name: integrate
-description: Merge a plan's lanes or a finished branch into master. The checklist for the merges, the gate (the unit, UI and dev-mode suites in CI on the integration branch; the sweeps, timing tests and contact sheets locally), master moving during the gate, the exact land and push, and the cleanup after. Use whenever you integrate, land or merge work into master.
+description: Merge a plan's lanes or a finished branch into master. The checklist for the merges, the gate (every suite locally, plus CI's Linux and Windows jobs on the integration branch; macOS CI doesn't block), master moving during the gate, the exact land and push, and the cleanup after. Use whenever you integrate, land or merge work into master.
 ---
 
 # Integrate and land
@@ -27,28 +27,35 @@ Then review the whole diff against master and fix what the review finds, yoursel
 
 ## The gate
 
-Merge master into the branch first (below). Then, on the merged tree:
+Merge master into the branch first (below). Then, on the merged tree, both of these must be green before the land:
 
-1. **In CI:** push the branch, then run the whole workflow on it: the unit, integration, add-on, reflection and dev-mode steps, and the UI suite on macOS, Windows and Linux (about 10 min, off this machine):
+1. **In CI, Linux and Windows:** push the branch and run the workflow on it. `gh workflow run` can't pick jobs, so the whole workflow runs, macOS too; the gate waits only for the rest (`lint`, `build-and-test`, and the Linux and Windows UI shards: about 10 min, off this machine):
 
    ```sh
    git push -u origin <branch>
    gh workflow run build-and-test.yml --ref <branch>
-   scripts/ci-failures "$(git rev-parse HEAD)" --watch
+   scripts/ci-failures "$(git rev-parse HEAD)" --watch --no-macos
    ```
 
-   `scripts/ci-failures` waits for the run, prints each failed job's step and test blocks, and keeps the full logs in `test-results/ci/<run>/`. Exit 0 is green, 1 red. A red run gets looked at, not re-run (the `targeted-ui-testing` skill's Red CI).
-2. **Locally, while CI runs,** only what CI doesn't do, one at a time:
-   - `OUTPUT_WALK_SEEDS=200 clj -M:<platform>:test -n laser-show.backend.output-runtime-walk-test` when the diff touches the output lifecycle (AGENTS.md Testing), in the background;
+   `--no-macos` waits for every job but the macOS ones, summarises them, and prints the macOS jobs' state on one line. Exit 0 is green, 1 red. A red run gets looked at, not re-run (the `targeted-ui-testing` skill's Red CI). By hand: `gh run view <id> --json jobs -q '.jobs[] | [.name, .status, .conclusion] | @tsv'`.
+2. **Locally, the complete set,** one suite at a time on this machine, while CI runs:
+   - kondo as CI runs it: `clj -M:kondo --lint src test scripts --parallel --fail-level warning`;
+   - the reflection check: `clj -M:<platform>:reflection`;
+   - the unit suite: `clj -M:<platform>:test`;
+   - the whole headless UI suite: `clj -M:test-ui:<platform>:test-ui-headless`;
+   - the dev-mode suites, as CI's `Run dev-mode` steps in `.github/workflows/build-and-test.yml`, with your platform for `:linux`;
+   - `OUTPUT_WALK_SEEDS=200 clj -M:<platform>:test -n laser-show.backend.output-runtime-walk-test` when the diff touches the output lifecycle (AGENTS.md Testing);
    - `<AREA>_FUZZ_SEEDS=200` for each seeded walk whose area the diff touches;
    - a frame contact sheet before and after, for a change to frames;
    - `clj -M:<platform>:test-timing` only when no lane is running; its `Machine:` line must say you're alone.
 
    Each run prints its short report and a `Log: test-results/logs/<run>.log` line; read that file rather than run again.
 
+**macOS CI doesn't block the land:** don't wait for its jobs. Read the branch run's result after the land (`scripts/ci-failures <run>`); a macOS-only failure gets looked at like any red run, and fixed or tracked (a plan, or a `:flaky-mac` tag with its reason), without holding master.
+
 ## Master moved
 
-Before landing: `git fetch origin`, then `git rev-list --count HEAD..origin/master`. If that isn't 0, merge `origin/master` in. If any new commit touches code (anything outside CI's `paths-ignore` at the top of `.github/workflows/build-and-test.yml`: `plans/`, `docs/`, `prompts/`, `.agents/`, `.opencode/` and Markdown), run the gate again. If they're docs-only, don't.
+Before landing: `git fetch origin`, then `git rev-list --count HEAD..origin/master`. If that isn't 0, merge `origin/master` in. If any new commit touches code (anything outside CI's `paths-ignore` at the top of `.github/workflows/build-and-test.yml`: `plans/`, `docs/`, `prompts/`, `.agents/`, `.opencode/` and Markdown), run the gate again (the local suites and CI's Linux and Windows jobs). If they're docs-only, don't.
 
 ## Land, exactly
 
@@ -67,6 +74,6 @@ In zsh write `${var}:`, never `$var:`: `:r`, `:h` and `:t` are modifiers, even i
 
 ## After
 
-1. `scripts/ci-failures ${land} --watch`. A docs-only land (every file under `paths-ignore`) starts no run, so there is none to check: skip this step. A red run on master gets fixed there before anything else lands.
+1. `scripts/ci-failures ${land} --watch --no-macos`. A docs-only land (every file under `paths-ignore`) starts no run, so there is none to check: skip this step. A red Linux or Windows job on master gets fixed there before anything else lands. Read the macOS jobs later with `scripts/ci-failures ${land}`: a macOS-only red gets looked at, then fixed or tracked (a plan, or a `:flaky-mac` tag with its reason), and other lands go on.
 2. `scripts/lanes --prune <slug>`, read the dry run, then `scripts/lanes --prune --yes <slug>`. It removes merged, clean worktrees and branches (and remote branches merged into `origin/master`) and keeps the rest with a reason. Archive the paseo workspaces it names.
 3. End with AGENTS.md's Where it is line.

@@ -9,7 +9,7 @@
      its test pattern, its effect chain (color calibration, corner pin), its
      safety zone, in three columns that each scroll on their own
    - A divider between the strip and the inspector, kept where it is left
-     for the session (plans/2026-11-19-zones/13)"
+     for the session (plans/2026-11-19-zones/13@e842569c)"
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.events.core :as events]
@@ -293,10 +293,6 @@
                                          :wrap-text true
                                          :max-width 320}}}))}))
 
-(defn- parse-whole
-  [text]
-  (parse-long (str/trim (str text))))
-
 (defn- fit-number-field
   [{:keys [id projector-id fit-key stored lo hi to-value disable]}]
   {:fx/type commit-field/commit-field
@@ -305,7 +301,7 @@
    :pref-width 50
    :disable disable
    :on-commit (fn [typed]
-                (when-let [n (parse-whole typed)]
+                (when-let [n (commit-field/parse-whole typed)]
                   (let [n (max lo (min hi n))]
                     (when (not= n stored)
                       {:event/type :projectors/set-fit :projector-id projector-id

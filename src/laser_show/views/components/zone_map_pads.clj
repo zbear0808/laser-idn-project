@@ -70,7 +70,10 @@
 (defn- keys-text [bindings]
   (trigger-bank/bindings-text bindings "Right-click to learn a control"))
 
-(defn- chip-tooltip [{:keys [name active? pending bar? bindings]}]
+(defn chip-tooltip
+  "A map pad's tooltip: whether its map is the one in use, switches next,
+   or switches on the next beat or bar when pressed, then its controls."
+  [{:keys [name active? pending bar? bindings]}]
   (str (cond
          active? (str name ": the manual map")
          pending (str name ": switching on the next " (if (= :bar pending) "bar" "beat"))
@@ -88,31 +91,27 @@
           :id (str node-id "-bar")
           :text "Switch on the bar"}})
 
+(defn- map-menu-items
+  [context node-id map-id {:keys [bar? bindings]}]
+  (into [(bar-item node-id map-id bar?)
+         {:fx/type :separator-menu-item}]
+        (trigger-bank/learn-menu-items
+         context
+         {:id-prefix node-id
+          :noun "Control"
+          :target {:type :zone-map :target map-id}
+          :bindings bindings
+          :clear {:event/type :zone-map/clear-control :map map-id}})))
+
 (defn- pad-menu
-  [node-id {:keys [id bar? learning? bindings]} learn document-id]
+  [context node-id pad]
   {:fx/type :context-menu
-   :items [(bar-item node-id id bar?)
-           {:fx/type :separator-menu-item}
-           {:fx/type :menu-item
-            :id (str node-id "-learn")
-            :text "Learn control…"
-            :on-action {:event/type :input/start-learn :target-action {:type :zone-map :target id}
-                        :document-id document-id}}
-           {:fx/type :menu-item
-            :id (str node-id "-cancel-learn")
-            :text "Cancel learning"
-            :disable (not learning?)
-            :on-action (merge {:event/type :input/cancel-learn} learn)}
-           {:fx/type :menu-item
-            :id (str node-id "-clear")
-            :text "Clear control"
-            :disable (empty? bindings)
-            :on-action {:event/type :zone-map/clear-control :map id}}
-           {:fx/type :separator-menu-item}
-           {:fx/type :menu-item
-            :id (str node-id "-edit")
-            :text "Edit maps…"
-            :on-action {:event/type :ui/set-active-tab :tab-id :zones}}]})
+   :items (conj (map-menu-items context node-id (:id pad) pad)
+                {:fx/type :separator-menu-item}
+                {:fx/type :menu-item
+                 :id (str node-id "-edit")
+                 :text "Edit maps…"
+                 :on-action {:event/type :ui/set-active-tab :tab-id :zones}})})
 
 (defn map-pad
   "The pad of the map map-id (props :map-id :size): :large on Perform (its
@@ -121,8 +120,6 @@
    children don't take the mouse, so a press reaches the pad itself."
   [{:keys [fx/context map-id size]}]
   (let [{:keys [name active? pending learning? bindings] :as pad} (fx/sub-ctx context subs/map-pad map-id)
-        learn (fx/sub-ctx context subs/learn-for-target {:type :zone-map :target map-id})
-        document-id (fx/sub-ctx context subs/document-id)
         large? (= :large size)
         node-id (str (if large? "zone-map-pad-" "zone-map-chip-") (clojure.core/name map-id))
         pointer {:event/type :zone-map/pointer :map map-id}
@@ -140,7 +137,7 @@
                                learning? (conj "zone-map-pad-learning"))
                 :on-mouse-pressed pointer
                 :on-touch-pressed pointer
-                :context-menu (pad-menu node-id pad learn document-id)}]
+                :context-menu (pad-menu context node-id pad)}]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-blink!
      :every-ms 40
@@ -181,7 +178,10 @@
     on? "paused"
     :else "off"))
 
-(defn- cycle-tooltip [{:keys [on? running? pending bar? bindings description]}]
+(defn cycle-tooltip
+  "The CYCLE pad's tooltip: off (no Map cycle cell on), carrying on next,
+   running (the cycle's description), or paused, then its controls."
+  [{:keys [on? running? pending bar? bindings description]}]
   (str (cond
          (not on?) "Switch on a Map cycle cell on the Effects grid"
          pending (str "Carrying the Map cycle on, on the next " (if (= :bar pending) "bar" "beat"))
@@ -191,25 +191,9 @@
        (when (seq bindings) (str " · " (keys-text bindings)))))
 
 (defn- cycle-menu
-  [node-id {:keys [bar? learning? bindings]} learn document-id]
+  [context node-id state]
   {:fx/type :context-menu
-   :items [(bar-item node-id :cycle bar?)
-           {:fx/type :separator-menu-item}
-           {:fx/type :menu-item
-            :id (str node-id "-learn")
-            :text "Learn control…"
-            :on-action {:event/type :input/start-learn :target-action {:type :zone-map :target :cycle}
-                        :document-id document-id}}
-           {:fx/type :menu-item
-            :id (str node-id "-cancel-learn")
-            :text "Cancel learning"
-            :disable (not learning?)
-            :on-action (merge {:event/type :input/cancel-learn} learn)}
-           {:fx/type :menu-item
-            :id (str node-id "-clear")
-            :text "Clear control"
-            :disable (empty? bindings)
-            :on-action {:event/type :zone-map/clear-control :map :cycle}}]})
+   :items (map-menu-items context node-id :cycle state)})
 
 (defn cycle-pad
   "CYCLE (props :size): ↻ CYCLE, lit while a Map cycle picks the map,
@@ -217,8 +201,6 @@
    a press carries the cycle on (:zone-map/pointer :map :cycle)."
   [{:keys [fx/context size]}]
   (let [{:keys [on? running? paused? pending learning? bindings] :as state} (fx/sub-ctx context subs/map-cycle-state)
-        learn (fx/sub-ctx context subs/learn-for-target {:type :zone-map :target :cycle})
-        document-id (fx/sub-ctx context subs/document-id)
         large? (= :large size)
         node-id (if large? "zone-map-pad-cycle" "zone-map-chip-cycle")
         pointer {:event/type :zone-map/pointer :map :cycle}
@@ -235,7 +217,7 @@
                 :on-mouse-pressed pointer
                 :on-touch-pressed pointer
                 :tooltip {:fx/type :tooltip :text (cycle-tooltip state)}
-                :context-menu (cycle-menu node-id state learn document-id)}]
+                :context-menu (cycle-menu context node-id state)}]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-blink!
      :every-ms 40

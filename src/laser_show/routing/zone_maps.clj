@@ -1,5 +1,5 @@
 (ns laser-show.routing.zone-maps
-  "Zone maps (zones plan Z4, plans/2026-11-19-zones/06 §4.1, spec 01 §4,
+  "Zone maps (zones plan Z4, plans/2026-11-19-zones/06@e842569c §4.1, spec 01 §4,
    §9): which group each zone means right now. Pure; it requires
    routing.targets only (routing.rig requires it, never the reverse).
 

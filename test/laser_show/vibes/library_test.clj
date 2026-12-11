@@ -702,3 +702,10 @@
                 (println (str "ZONES FUZZ FAILURE (audience), seed " seed " (ZONES_FUZZ_SEED=" seed "): " problem
                               "\nInput: " (pr-str failure) "\nShrunk: " (pr-str steps)))
                 (str "seed " seed ": " problem))))))))
+
+(deftest checklist-says-each-step-test
+  (is (= [[:cues "Make cues on the Grid tab"]
+          [:vibes "Add a vibe"]
+          [:hit "Put HIT cues in every vibe"]
+          [:controls "Learn the five controls (0 of 5)"]]
+         (mapv (juxt :step :text) (library/checklist (vibe-starter/state))))))

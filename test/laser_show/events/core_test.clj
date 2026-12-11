@@ -998,8 +998,8 @@
   (let [stuck (promise)]
     (try
       (is (= {:event/type :projectors/scan-complete :devices [idn-found]
-              :warnings ["Acme Nova: no answer within 3 s" "Zeta: no answer within 3 s"]}
-             (scan! {:idn (fn [& _] [idn-raw])
+              :warnings ["Acme Nova: no answer within 0.2 s" "Zeta: no answer within 0.2 s"]}
+             (scan! {:timeout-ms 200 :idn (fn [& _] [idn-raw])
                      :drivers [(discoverer :acme/nova "Acme Nova" (fn [_] @stuck []))
                                (discoverer :zeta/beam "Zeta" (fn [{:keys [timeout-ms]}]
                                                               (Thread/sleep (+ timeout-ms 300)) [zeta-device]))]}))

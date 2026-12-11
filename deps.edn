@@ -166,7 +166,7 @@
                 org.openjfx/javafx-swing$linux {:mvn/version "28-ea+11"}
                 org.openjfx/javafx-web$linux {:mvn/version "28-ea+11"}}}
 
-  ;; Unit/integration test aliases. Always combine with a platform alias,
+  ;; Unit test aliases. Always combine with a platform alias,
   ;; e.g. clj -M:win:test. They skip test/laser_show/ui_test (TestFX, run via
   ;; :test-ui). Wall-clock timing tests tagged ^:timing / ^:performance are
   ;; excluded (run them via :test-timing).
@@ -177,7 +177,7 @@
   ;; Every test alias logs to a file of its own per run,
   ;; test-results/logs/<run>.log, and not to the console
   ;; (test-resources/logback-test.xml): the runner prints its path.
-  ;; :test, :test-integration and :test-all run JavaFX headless, as CI does:
+  ;; :test and :test-all run JavaFX headless, as CI does:
   ;; cljfx starts JavaFX as it loads, and on the native platform a test JVM
   ;; would reach the Mac's real pasteboard and print CVDisplayLink errors.
   ;; :test-timing stays native, since software rendering could move its
@@ -208,21 +208,7 @@
                :patterns ["^(?!laser-show\\.ui-test\\.).*-test$"]
                :excludes [:timing :performance]}}
 
-  :test-integration
-  {:extra-paths ["test"]
-   :jvm-opts ["-Djavafx.enablePreview=true"
-              "-Djavafx.suppressPreviewWarning=true"
-              "--enable-native-access=ALL-UNNAMED"
-              "-Dlogback.configurationFile=test-resources/logback-test.xml"
-              "-Dglass.platform=headless"
-              "-Dprism.order=sw"
-              "-Djava.awt.headless=true"]
-   :extra-deps {io.github.cognitect-labs/test-runner {:git/tag "v0.5.1"
-                                                      :git/sha "dfb30dd"}}
-   :main-opts ["-m" "laser-show.test-runner" "-d" "test/integration"]
-   :exec-fn cognitect.test-runner.api/test}
-
-  ;; Unit + integration tests (no UI tests, no timing tests)
+  ;; The unit tests, as :test (no UI tests, no timing tests)
   :test-all
   {:extra-paths ["test"]
    :jvm-opts ["-Djavafx.enablePreview=true"
@@ -241,12 +227,11 @@
                 io.github.zbear0808/idn-mock-receiver {:git/sha "eb3a1aa195e819320822de7bc1b0937343a82013"}}
    :main-opts ["-m" "laser-show.test-runner"
                "-d" "test/laser_show"
-               "-d" "test/integration"
                "--skip-dir" "test/laser_show/ui_test"
                "-e" ":timing"
                "-e" ":performance"]
    :exec-fn cognitect.test-runner.api/test
-   :exec-args {:dirs ["test/laser_show" "test/integration"]
+   :exec-args {:dirs ["test/laser_show"]
                :patterns ["^(?!laser-show\\.ui-test\\.).*-test$"]
                :excludes [:timing :performance]}}
 
@@ -289,6 +274,16 @@
   {:replace-deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}}
    :replace-paths ["scripts"]
    :main-opts ["-m" "callgraph"]}
+
+  ;; Tests that run machinery for logic a unit test could check, and src
+  ;; fns whose impurity is a small part (scripts/test_pyramid.clj, the
+  ;; test-pyramid skill), on the call graph's kondo.
+  ;; Use: clj -M:test-pyramid tests|impure|leads|why|check
+  ;; Its test: clj -X:test-pyramid test-pyramid-test/run
+  :test-pyramid
+  {:replace-deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}}
+   :replace-paths ["scripts"]
+   :main-opts ["-m" "test-pyramid"]}
 
   ;; Reflection check (test/laser_show/reflection_check.clj): loads every
   ;; src/ namespace, headless, and fails on reflection in the output path,

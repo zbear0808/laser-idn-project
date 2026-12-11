@@ -153,6 +153,20 @@
       (ui/wait-for! #(< (slider-value) before))
       (is (< (slider-value) before)))))
 
+(defn- undo-count []
+  (count (get-in (state/get-raw-state) [:history :undo-stack])))
+
+(defn- snap-combo-shows []
+  (ui/on-fx-thread
+   (fn [] (let [^javafx.scene.control.ComboBox combo (ui/query "#timeline-snap-value")]
+            [(.getText ^javafx.scene.control.Labeled
+                       (.getDisplayNode ^javafx.scene.control.skin.ComboBoxListViewSkin (.getSkin combo)))
+             (.getSelectedIndex (.getSelectionModel combo))]))))
+
+(defn- snap-combo-item [i]
+  (ui/on-fx-thread
+   (fn [] (nth (vec (.getItems ^javafx.scene.control.ComboBox (ui/query "#timeline-snap-value"))) i nil))))
+
 (deftest timeline-snap-toggle-flips-both-ways
   (let [robot (ui/robot)
         snap-path [:ui :timeline-prefs :snap :enabled?]
@@ -163,7 +177,35 @@
     (ui/wait-for! #(not (snap-on?)))
     (ui/click! robot "#timeline-snap-toggle")
     (ui/wait-for! snap-on?)
-    (is (snap-on?))))
+    (is (snap-on?))
+    (testing "the grid's combo sets the value, and shows it by name"
+      (let [steps (undo-count)]
+        (ui/select! robot "#timeline-snap-value" (str ["1/8" 0.5]))
+        (ui/wait-for! #(= 0.5 (get-in (state/get-raw-state) [:ui :timeline-prefs :snap :value])))
+        (ui/wait-for! #(= ["1/8" 3] (snap-combo-shows)))
+        (is (snap-on?) "the magnet stays on")
+        (is (= steps (undo-count)) "a preference: no undo step")))))
+
+(deftest snap-combo-highlights-what-it-shows-after-a-tempo-change-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (events/dispatch! {:event/type :timing/set-bpm :bpm 120.0})
+    (ui/click! robot "#timeline-ruler-time")
+    (ui/wait-for! #(= :time (get-in (state/get-raw-state) [:ui :timeline-prefs :ruler-mode])))
+    (events/dispatch! {:event/type :timeline/set-snap :value 2.0})
+    (ui/wait-for! #(= ["1 s" 2] (snap-combo-shows)))
+    (testing "at 60 BPM two beats are no option: none is highlighted, the box still shows it"
+      (events/dispatch! {:event/type :timing/set-bpm :bpm 60.0})
+      (ui/wait-for! #(= "2.00" (first (snap-combo-shows))))
+      (is (= ["2.00" -1] (snap-combo-shows)))
+      (events/dispatch! {:event/type :timing/set-bpm :bpm 90.0})
+      (ui/wait-for! #(= ["1 s" 1.5] (snap-combo-item 2)))
+      (is (= ["2.00" -1] (snap-combo-shows)) "and at 90 BPM"))
+    (testing "back at 120 BPM, 1 s again"
+      (events/dispatch! {:event/type :timing/set-bpm :bpm 120.0})
+      (ui/wait-for! #(= "1 s" (first (snap-combo-shows))))
+      (is (= ["1 s" 2] (snap-combo-shows))))
+    (is (= 2.0 (get-in (state/get-raw-state) [:ui :timeline-prefs :snap :value])) "the value stays")))
 
 (deftest timeline-open-does-not-convert-twice
   (open-timeline!)
@@ -220,9 +262,6 @@
     (ui/drag-by! robot "#timeline-canvas" 100 (+ 36 27 18) 0 0)
     (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:history :transaction])))
     (is (nil? (get-in (state/get-raw-state) [:history :transaction])))))
-
-(defn- undo-count []
-  (count (get-in (state/get-raw-state) [:history :undo-stack])))
 
 (defn- clip-start [id]
   (some #(when (= id (:id %)) (:timeline/start %))
@@ -443,13 +482,6 @@
     (ui/wait-for! #(= "00:00:02:00" (ui/node-text "#timeline-readout-tc")))
     (is (= "00:00:02:00" (ui/node-text "#timeline-readout-tc")))))
 
-(deftest timeline-tempo-readout-agrees-with-the-ruler-on-a-bad-lock
-  (open-timeline!)
-  (events/write-state! assoc-in (show-path :timeline/tempo-bpm) ##Inf)
-  (ui/wait-for! #(= "120.0 BPM" (ui/node-text "#timeline-tempo")))
-  (is (ui/has-style-class? "#timeline-tempo" "tl-readout-approx") "an ##Inf lock is no lock: it follows the global BPM")
-  (is (re-matches #"≈.*" (ui/node-text "#timeline-readout-tc")) "and the timecode is an estimate"))
-
 (deftest timeline-follows-midi-timecode
   (let [robot (ui/robot)
         timing-path #(play-path)
@@ -503,9 +535,12 @@
         (click-bank-button! robot "Scale")
         (ui/wait-for! #(= [:scale] (mapv :effect-id (clip-fx clip-id))))
         (ui/wait-for! #(= "Scale" (ui/node-text "#timeline-device-name-0"))))
-      (testing "the card's switch turns it off"
-        (ui/click! robot "#timeline-device-enabled-0")
-        (ui/wait-for! #(false? (:enabled? (first (clip-fx clip-id))))))
+      (testing "the card's switch turns it off, in one undo step"
+        (let [steps (undo-count)]
+          (ui/click! robot "#timeline-device-enabled-0")
+          (ui/wait-for! #(false? (:enabled? (first (clip-fx clip-id)))))
+          (is (events/flush!))
+          (is (= (inc steps) (undo-count)))))
       (testing "and its x removes it"
         (ui/click! robot "#timeline-device-remove-0")
         (ui/wait-for! #(empty? (clip-fx clip-id)))))
@@ -533,33 +568,36 @@
 (def ^:private detail-pref-path [:ui :timeline-prefs :detail-height])
 
 (defn- drag-detail-up!
-  ([robot px] (drag-detail-up! robot px nil))
-  ([robot px opts]
-   (ui/drag-by! robot "#timeline-detail-resize" 300 2 0 (- px) (merge {:steps px} opts))))
+  [px & opts]
+  (apply ui/fire-drag! (ui/query "#timeline-detail-resize") 0 (- px) opts))
 
 (deftest ^:os-specific timeline-detail-height-survives-reopen
   (let [robot (ui/robot)]
     (open-timeline!)
     (ui/wait-for! #(near? 300.0 (detail-height)))
-    (drag-detail-up! robot 80 {:hold? true})
-    (testing "the drag previews locally and commits nothing yet"
-      (ui/wait-for! #(near? 380.0 (detail-height)))
-      (is (= 300.0 (get-in (state/get-raw-state) detail-pref-path))))
-    (ui/release! robot)
+    (let [release! (drag-detail-up! 80 :hold? true)]
+      (testing "the drag previews locally and commits nothing yet"
+        (ui/wait-for! #(near? 380.0 (detail-height)))
+        (is (= 300.0 (get-in (state/get-raw-state) detail-pref-path))))
+      (release!))
     (testing "the release commits the height"
       (ui/wait-for! #(near? 380.0 (get-in (state/get-raw-state) detail-pref-path)))
       (is (near? 380.0 (detail-height))))
     (close-timeline!)
     (reopen-timeline!)
     (ui/wait-for! #(near? 380.0 (detail-height)))
-    (is (near? 380.0 (detail-height)) "reopening keeps the height")))
+    (is (near? 380.0 (detail-height)) "reopening keeps the height")
+    (testing "a real mouse finds the 5 px strip: 2 px steps keep it under the pointer"
+      (ui/drag-by! robot "#timeline-detail-resize" 300 2 0 -20 {:steps 10})
+      (ui/wait-for! #(near? 400.0 (get-in (state/get-raw-state) detail-pref-path)))
+      (is (near? 400.0 (detail-height))))))
 
 (deftest ^:os-specific timeline-cell-switch-keeps-detail-height
   (let [robot (ui/robot)]
     (open-timeline!)
     (ui/wait-for! #(pos? (canvas-width)))
     (let [initial (slider-value)]
-      (drag-detail-up! robot 80)
+      (drag-detail-up! 80)
       (ui/wait-for! #(near? 380.0 (get-in (state/get-raw-state) detail-pref-path)))
       (ui/click! robot "#timeline-zoom-in")
       (ui/wait-for! #(> (slider-value) initial))
@@ -1030,44 +1068,12 @@
         (enter! "#timeline-length" "24")
         (ui/wait-for! #(= 24.0 (show :timeline/length)))
         (ui/assert-text! "#timeline-length" "24.00")))
-    (testing "the loop's start: -Infinity is put back"
-      (let [shown (ui/node-text "#timeline-loop-start")
-            loop-before (show :loop)]
-        (enter! "#timeline-loop-start" "-Infinity")
-        (ui/assert-text! "#timeline-loop-start" shown)
+    (testing "the frame rate combo: a pick applies as one undo step"
+      (let [steps (undo-count)]
+        (ui/select! robot "#timeline-tc-fps" "25")
+        (ui/wait-for! #(= 25 (show :timeline/tc-fps)))
         (is (events/flush!))
-        (is (= loop-before (show :loop)))))
-    (testing "where it starts on timecode: text that isn't timecode is put back; timecode applies"
-      (let [shown (ui/node-text "#timeline-tc-start")]
-        (enter! "#timeline-tc-start" "soon")
-        (ui/assert-text! "#timeline-tc-start" shown)
-        (enter! "#timeline-tc-start" "00:00:10:00")
-        (ui/wait-for! #(= 10.0 (show :timeline/tc-start)))))
-    (testing "a locked tempo: Infinity is put back; 128 applies"
-      (ui/click! robot "#timeline-tempo-lock")
-      (ui/wait-for! #(some? (ui/query "#timeline-tempo-bpm")))
-      (let [bpm (show :timeline/tempo-bpm)
-            shown (ui/node-text "#timeline-tempo-bpm")]
-        (enter! "#timeline-tempo-bpm" "Infinity")
-        (ui/assert-text! "#timeline-tempo-bpm" shown)
-        (is (events/flush!))
-        (is (= bpm (show :timeline/tempo-bpm)))
-        (enter! "#timeline-tempo-bpm" "128")
-        (ui/wait-for! #(= 128.0 (show :timeline/tempo-bpm)))
-        (ui/assert-text! "#timeline-tempo-bpm" "128.00")))
-    (testing "a clip's start: NaN is put back; a number moves it"
-      (let [id (add-clip-at-zero!)
-            start #(clip-start id)]
-        (ui/wait-for! #(some? (ui/query "#timeline-clip-start")))
-        (let [shown (ui/node-text "#timeline-clip-start")
-              before (start)]
-          (enter! "#timeline-clip-start" "NaN")
-          (ui/assert-text! "#timeline-clip-start" shown)
-          (is (events/flush!))
-          (is (= before (start)))
-          (enter! "#timeline-clip-start" "2")
-          (ui/wait-for! #(= 2.0 (start)))
-          (ui/assert-text! "#timeline-clip-start" "2.00"))))))
+        (is (= (inc steps) (undo-count)))))))
 
 (defn- add-clip-at-1-1!
   []
@@ -1290,16 +1296,6 @@
     (ui/wait-for! #(nil? (open-transaction)))
     (is (nil? (open-transaction)))))
 
-(deftest no-menu-off-a-clip-test
-  (open-timeline!)
-  (let [id (add-clip-at-1-1!)]
-    (fire-at-canvas! 150 (+ first-track-y 150) (first right-click) false [:press :menu :release])
-    (is (events/flush!))
-    (is (nil? (clip-menu)) "no menu off a clip")
-    (is (= #{id} (set (selection))) "and the selection is left alone")
-    (ui/wait-for! #(nil? (open-transaction)))
-    (is (nil? (open-transaction)))))
-
 (defn- record-quantization-items
   []
   (let [^javafx.scene.control.Menu menu (quantize-item "timeline-record-quantization")]
@@ -1361,3 +1357,24 @@
     (testing "the show's file is a button of the bank now, and a drag source"
       (ui/wait-for! #(some? (bank-button "GHOST.ild")))
       (is (some? (.getOnDragDetected ^javafx.scene.Node (bank-button "GHOST.ild")))))))
+
+(defn- text-clip [] (first (filter #(= :text (:preset-id %)) (items))))
+
+(deftest text-clip-edit-test
+  (let [robot (ui/robot)]
+    (open-timeline!)
+    (open-browser! robot)
+    (ui/click! robot "#text-tab")
+    (click-bank-button! robot "Text")
+    (testing "the Text tab adds a Text clip, and the inspector shows its text"
+      (is (ui/wait-for! #(some? (text-clip))))
+      (ui/assert-text! "#param-text-text" "LASER"))
+    (testing "typed text and Enter set it, as one undo step, and the clip is named by it"
+      (ui/type! robot "#param-text-text" "DROP")
+      (.push robot ^"[Ljavafx.scene.input.KeyCode;" (into-array javafx.scene.input.KeyCode [javafx.scene.input.KeyCode/ENTER]))
+      (is (ui/wait-for! #(= "DROP" (get-in (text-clip) [:params :text]))))
+      (is (= "Edit Clip" (undo-label)))
+      (is (ui/wait-for! #(some #{"“DROP”"} (map (fn [l] (.getText ^javafx.scene.control.Labeled l)) (ui/query-all ".tl-inspector-name"))))
+          "the inspector names the clip by it")
+      (events/dispatch! {:event/type :edit/undo})
+      (is (ui/wait-for! #(= "LASER" (get-in (text-clip) [:params :text])))))))

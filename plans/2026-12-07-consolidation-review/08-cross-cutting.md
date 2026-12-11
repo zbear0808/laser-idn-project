@@ -16,11 +16,11 @@ Most of the weight a new agent pays sits outside `src/`. `plans/` holds 35,216 M
 
 | Plan | md lines | State (file:line) | What a delete needs first |
 |---|---|---|---|
-| `plans/2026-11-19-zones/` (14 docs + `probes/`) | 6,530 | `00-overview.md:3` "Built"; phases 02–09, 11–13 Done. What is owed is hardware checks only, and `plans/2026-11-25-manual-checks.md:42-51` already holds them, pinned `@17e72eab` | 48 src/test files link to it unpinned (e.g. `src/laser_show/routing/rig.clj:3`, `src/laser_show/state/migration.clj:2`). Run `clj -M .agents/skills/next-plan/plan_links.clj 2026-11-19-zones` first. `10-questions.md` is "Open", but every question there was answered in Round 4 (`10-questions.md:8`) |
-| `plans/2026-11-07-improvement-review/` | 2,658 | `plans/2026-12-03-improvement-review/00-overview.md:340` says it "reconciles every one of its findings… rule 11 says delete that" | No code links. 14 links from other plans, all inside reviews that are themselves history |
-| `plans/2026-12-02-performance-recording/01…04, 02a, 03a` | 2,865 | each "Done" (plans_check). `00-overview.md` is Future (R1 and the rest) | 12 code links: run plan_links on the folder. Keep `00-overview.md` and move its still-open items into it |
-| `plans/2026-12-03-improvement-review/lane-a…f.md` | 888 | each "Done" | lane briefs. Nothing links to them |
-| `plans/2026-12-02-encode-garbage.md` | 70 | `:1` "Done" | 3 code links: plan_links |
+| `plans/2026-11-19-zones/@e842569c` (14 docs + `probes/`) | 6,530 | `00-overview.md:3` "Built"; phases 02–09, 11–13 Done. What is owed is hardware checks only, and `plans/2026-11-25-manual-checks.md:42-51` already holds them, pinned `@17e72eab` | 48 src/test files link to it unpinned (e.g. `src/laser_show/routing/rig.clj:3`, `src/laser_show/state/migration.clj:2`). Run `clj -M .agents/skills/next-plan/plan_links.clj 2026-11-19-zones` first. `10-questions.md` is "Open", but every question there was answered in Round 4 (`10-questions.md:8`) |
+| `plans/2026-11-07-improvement-review/@e842569c` | 2,658 | `plans/2026-12-03-improvement-review/00-overview.md:340` says it "reconciles every one of its findings… rule 11 says delete that" | No code links. 14 links from other plans, all inside reviews that are themselves history |
+| `plans/2026-12-02-performance-recording/01@e842569c…04, 02a, 03a` | 2,865 | each "Done" (plans_check). `00-overview.md` is Future (R1 and the rest) | 12 code links: run plan_links on the folder. Keep `00-overview.md` and move its still-open items into it |
+| `plans/2026-12-03-improvement-review/lane-a@e842569c…f.md` | 888 | each "Done" | lane briefs. Nothing links to them |
+| `plans/2026-12-02-encode-garbage.md@e842569c` | 70 | `:1` "Done" | 3 code links: plan_links |
 | `plans/2026-12-07-repo-deslop/` (once it lands on master) | 1,649 | "In progress (all phases built and merged…; the gate is running)" | its as-built notes. Delete in the land commit |
 | **F1b** `plans/2026-11-19-zones-needs/` | 1,065 | "Draft" requirements for a system that is now built. `00-README.md:3` points to `plans/2026-11-18-zones-ux/`, which no longer exists | owner: keep `08-rig-setup-ux-future.md` (288 lines, Future) as a top-level Future plan, or delete it |
 

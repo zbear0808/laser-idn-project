@@ -20,6 +20,7 @@
            [laser-show.animation.effects :as effects]
            [laser-show.events.helpers :as h]
            [laser-show.routing.zone-maps :as zone-maps]
+           [laser-show.state.clipboard :as clipboard]
            [laser-show.state.domains :as domains]
            [laser-show.vibes.reactions :as reactions]
            [laser-show.vibes.refs :as refs]))
@@ -55,10 +56,11 @@
 
 (defn- handle-effects-paste-cell
   [{:keys [col row] :as event}]
-  (h/handle-paste-from-clipboard event
-                                 [:chains :effect-chains [col row]]
-                                 :effects-cell
-                                 chains/fresh-ids))
+  (h/with-clipboard event
+    (fn [state clip]
+      (when (clipboard/accepts? clip :effects-cell)
+        {:state (assoc-in state [:chains :effect-chains [col row]]
+                          (chains/fresh-ids (clipboard/payload clip :effects-cell)))}))))
 
 (defn- handle-effects-move-cell
   [{:keys [from-col from-row to-col to-row state]}]
@@ -79,7 +81,7 @@
     {:state (-> state
                 (assoc-in [:chains :effect-chains [col row]]
                           (-> cell
-                              (update :items #(mapv h/ensure-item-fields %))
+                              (update :items #(mapv chains/ensure-item-fields %))
                               (assoc :active? (not= :flash-fx (:into (reactions/template kind))))))
                 (assoc-in [:effects :selected-cell] [col row]))}
     {:state state}))
@@ -107,7 +109,7 @@
 (defn- handle-effect-chain-add-effect-from-bank
   [{:keys [col row item-id state]}]
   (if-let [params-map (effects/get-default-params item-id)]
-    (let [new-effect (h/ensure-item-fields {:effect-id item-id
+    (let [new-effect (chains/ensure-item-fields {:effect-id item-id
                                             :params params-map})
           new-effect-id (:id new-effect)
           ensure-cell (fn [s]

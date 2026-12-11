@@ -1,5 +1,5 @@
 (ns laser-show.routing.zone-patterns
-  "Zone patterns, the model (zones plan Z5, plans/2026-11-19-zones/07 §4.2,
+  "Zone patterns, the model (zones plan Z5, plans/2026-11-19-zones/07@e842569c §4.2,
    §8.2, §8.6, §8.8). Pure. The stage that runs them on a cue's frames is
    routing.zone-remap; this is what the effects, the editors, the pattern
    pads, the show clock and the vibes know of them.

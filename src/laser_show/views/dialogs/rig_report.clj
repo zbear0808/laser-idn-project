@@ -1,5 +1,5 @@
 (ns laser-show.views.dialogs.rig-report
-  "A show's rig matched onto this one (plans/2026-11-19-zones/09 §7), after
+  "A show's rig matched onto this one (plans/2026-11-19-zones/09@e842569c §7), after
    File > Open. On a rig with no laser on: \"Set up your rig from
    friday.zip?\" (Q-ZR-3). On a rig that is set up: the report of what
    doesn't fit, with a fix for each.

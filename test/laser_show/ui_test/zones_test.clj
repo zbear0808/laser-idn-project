@@ -1,7 +1,9 @@
 (ns laser-show.ui-test.zones-test
   "Zones, zone maps and the one Target control (zones plan Z4, 06 §7): the
    Target chip in the editors, the grid's badges and column targets, the zone
-   map pads, the Zones and maps section."
+   map pads, the Zones and maps section. What a chip says for a state (where
+   an inherited target comes from, the cue editor's footer, a map's Past the
+   lanes) is laser-show.views.zones-desc-test's."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
@@ -17,7 +19,7 @@
             [laser-show.ui-test.testfx :as ui])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node]
-           [javafx.scene.control CheckBox ComboBox Control CustomMenuItem Labeled Menu MenuButton MenuItem]))
+           [javafx.scene.control CheckBox Control CustomMenuItem Labeled Menu MenuButton MenuItem]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -96,31 +98,6 @@
       (ui/wait-for! #(not (contains? (get-in (cue 0 0) [:items 0]) :target)))
       (ui/assert-text! "#target-chip-item" "(All)"))))
 
-(deftest chip-says-where-an-inherited-target-comes-from-test
-  (events/write-state! #(-> %
-                            (assoc-in [:grid :column-targets] {0 :zone/a})
-                            (assoc-in [:zones :labels :zone/a] "Beams")))
-  (open-editor! 0 0)
-  (ui/assert-text! "#target-chip-item" "(Beams → Left)")
-  (ui/assert-text! "#target-from-item" "from column 1")
-  (ui/assert-text! "#target-chip-cue" "(Beams → Left)")
-  (ui/assert-text! "#target-from-cue" "from column 1")
-  (is (= "✓ Inherit (Beams → Left · from column 1)" (first (item-texts "#target-chip-item"))))
-  (testing "the cue's own target: the item says it comes from the cue"
-    (fire-item! "#target-chip-cue" "B → Right")
-    (ui/wait-for! #(= :zone/b (:target (cue 0 0))))
-    (ui/assert-text! "#target-chip-item" "(B → Right)")
-    (ui/assert-text! "#target-from-item" "from the cue")
-    (ui/assert-text! "#target-chip-cue" "B → Right")
-    (is (empty? (ui/query-all "#target-from-cue")) "the cue's own: no from"))
-  (testing "neither: the show default"
-    (events/write-state! #(-> %
-                              (update-in [:chains :cue-chains [0 0]] dissoc :target)
-                              (assoc-in [:grid :column-targets] {})
-                              (assoc-in [:config :default-target] :graphics)))
-    (ui/assert-text! "#target-chip-item" "(Graphics)")
-    (ui/assert-text! "#target-from-item" "from the show default")))
-
 (deftest combine-makes-a-union-test
   (open-editor! 0 0)
   (tick! "#target-chip-item" "A → Left")
@@ -155,19 +132,6 @@
     (ui/wait-for! #(= "(A → Odd)" (ui/node-text "#target-chip-cue")))
     (ui/assert-text! "#target-chip-item" "Left")
     (is (= :auto/left (item-target)))))
-
-(deftest footer-says-target-test
-  (open-editor! 0 0)
-  (is (some #{"Target:"} (texts ".dialog-footer .target-field-label")))
-  (is (= "Where the cue's content goes, unless an item, a group or a track sets its own" (tooltip-of "#target-chip-cue")))
-  (ui/assert-text! "#target-chip-cue" "(All)")
-  (fire-item! "#target-chip-cue" "Graphics")
-  (ui/wait-for! #(= :graphics (:target (cue 0 0))))
-  (ui/assert-text! "#target-chip-cue" "Graphics")
-  (ui/assert-text! "#target-chip-item" "(Graphics)")
-  (ui/assert-text! "#target-from-item" "from the cue")
-  (testing "an undo step: Change Cue Target"
-    (is (= "Change Cue Target" (history/undo-label (:history (app-state)))))))
 
 (defn- row-target-items
   [name]
@@ -585,13 +549,8 @@
   (when-let [^CheckBox box (get (combine-boxes selector) text)]
     (ui/on-fx-thread #(.isSelected box))))
 
-(defn- combo-value [selector]
-  (when-let [^ComboBox combo (ui/query selector)]
-    (ui/on-fx-thread #(.getValue combo))))
-
-(deftest locked-combine-and-override-show-applied-targets-test
-  (let [robot (ui/robot)
-        undo-depth #(count (get-in (app-state) [:history :undo-stack]))]
+(deftest locked-combine-shows-applied-targets-test
+  (let [undo-depth #(count (get-in (app-state) [:history :undo-stack]))]
     (open-editor! 0 0)
     (tick! "#target-chip-item" "A → Left")
     (ui/wait-for! #(= :zone/a (item-target)))
@@ -617,17 +576,6 @@
           (ui/sync-fx!))
         (events/dispatch! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor})
         (ui/wait-for! #(nil? (ui/query "#target-chip-item"))))
-      (testing "an override's zone"
-        (events/write-state! #(-> %
-                                  (assoc-in [:zone-maps :map/custom-1] {:name "Sweep" :lanes [:auto/left :auto/right]
-                                                                        :overrides {:zone/a :all}})
-                                  (assoc-in [:ui :zone-maps :selected] :map/custom-1)))
-        (open-zones-tab!)
-        (ui/wait-for! #(some? (ui/query "#zone-map-override-zone-a")))
-        (show-lock/attempt! :zone-maps/set-override #(ui/select! robot "#zone-map-override-zone-a" ":zone/b"))
-        (is (= {:zone/a :all} (get-in (app-state) [:zone-maps :map/custom-1 :overrides])))
-        (ui/wait-for! #(= :zone/a (combo-value "#zone-map-override-zone-a")))
-        (is (nil? (ui/query "#zone-map-override-zone-b")) "no override for B"))
       (is (= depth (undo-depth)) "no undo step"))))
 
 (deftest map-editor-says-zones-past-the-lanes-go-nowhere-test
@@ -663,30 +611,6 @@
       (events/write-state! assoc-in [:projectors :p2 :enabled?] false)
       (ui/assert-text! "#zone-map-lanes-text" "1 Laser 1 · 2 Laser 3")
       (ui/assert-text! "#zone-map-zones" "A → Laser 1 · B → Laser 3"))))
-
-(deftest past-lanes-chip-sends-the-rest-test
-  (events/write-state! #(-> %
-                            (assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/d)
-                            (assoc-in [:zone-maps :map/custom-1] {:name "Two lanes" :lanes [:auto/left :auto/right] :overrides {}})
-                            (assoc-in [:ui :zone-maps :selected] :map/custom-1)))
-  (open-zones-tab!)
-  (ui/wait-for! #(some? (ui/query "#zone-map-past-lanes")))
-  (testing "your map: nowhere to start, and the warning says what to do"
-    (ui/assert-text! "#zone-map-past-lanes" "Nowhere")
-    (ui/wait-for! #(some #{"Zone D goes nowhere: this map has 2 lanes. Give it a lane or an override, or set Past the lanes."}
-                         (texts "#zone-map-warnings .label")))
-    (is (= ["✓ Nowhere" "   All" "GROUPS"] (take 3 (item-texts "#zone-map-past-lanes"))) "Nowhere, All, then the groups"))
-  (testing "All sends D there, one undo step"
-    (fire-item! "#zone-map-past-lanes" "All")
-    (ui/wait-for! #(= :all (get-in (app-state) [:zone-maps :map/custom-1 :past-lanes])))
-    (ui/assert-text! "#zone-map-past-lanes" "All")
-    (ui/assert-text! "#zone-map-zones" "A → Left · B → Right · D → All")
-    (ui/wait-for! #(not-any? (fn [t] (str/starts-with? t "Zone D goes nowhere:")) (texts "#zone-map-warnings .label")))
-    (is (= "Edit Zone Map" (history/undo-label (:history (app-state))))))
-  (testing "Nowhere takes it back"
-    (fire-item! "#zone-map-past-lanes" "Nowhere")
-    (ui/wait-for! #(not (contains? (get-in (app-state) [:zone-maps :map/custom-1]) :past-lanes)))
-    (ui/assert-text! "#zone-map-past-lanes" "Nowhere")))
 
 (deftest named-zone-reads-its-name-everywhere-test
   (let [robot (ui/robot)]
