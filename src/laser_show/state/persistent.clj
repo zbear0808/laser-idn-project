@@ -278,8 +278,7 @@
                                                 :calibrating-projector-id :identify]))
       (cond-> (contains? state :effects) (assoc-in [:effects :selected-cell] nil))))
 
-(defn zip-contents->file-data
-  "Merge the per-file maps of a loaded zip into one state-shaped map."
+(defn- zip-contents->file-data
   [zip-contents]
   (reduce (fn [acc [_file-key filename]]
             (merge-with merge acc (get zip-contents filename)))
