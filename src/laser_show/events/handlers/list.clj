@@ -15,32 +15,11 @@
             [laser-show.animation.item-tree :as item-tree]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.helpers :as h]
-            [laser-show.state.extractors :as ex]
             [laser-show.state.clipboard :as clipboard]))
 
-(defn- resolve-items
-  [{:keys [items-path on-change-params component-id]} state]
-  (or (when items-path
-        (get-in state items-path))
-      (when-let [{:keys [domain entity-key]} on-change-params]
-        (get-in state [:chains domain entity-key :items]))
-      (when component-id
-        (ex/chain-items state component-id))
-      []))
-
 (defn- resolve-ordered-ids
-  [{:keys [items-path on-change-params component-id] :as event} state]
-  (or (when items-path
-        (let [extracted (ex/chain-ordered-ids state items-path)]
-          (when (seq extracted) extracted)))
-      (when-let [{:keys [domain entity-key]} on-change-params]
-        (let [domain-items (get-in state [:chains domain entity-key :items])]
-          (when (seq domain-items)
-            (chains/collect-all-ids domain-items))))
-      (when component-id
-        (let [extracted (ex/chain-ordered-ids state component-id)]
-          (when (seq extracted) extracted)))
-      (chains/collect-all-ids (resolve-items event state))))
+  [{:keys [items-path]} state]
+  (chains/collect-all-ids (get-in state items-path [])))
 
 (defn- handle-select-item
   [{:keys [component-id item-id mode selected-ids-override last-id-override state] :as event}]
