@@ -53,6 +53,11 @@
                  :h-box/hgrow :always}
                 close-button]}]})
 
+(def ^:private start-rename
+  {:event/type :ui/update-dialog-data
+   :dialog-id :timeline-cue-editor
+   :editing-name? true})
+
 (defn- timeline-cue-editor-content
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :timeline-cue-editor)
@@ -80,12 +85,16 @@
            :timeline-ui timeline-ui
            :timeline-prefs timeline-prefs
            :title {:fx/type inline-edit/inline-edit-text
+                   :id "timeline-show-name"
                    :value (:name show)
                    :placeholder "Untitled"
                    :editing? editing-name?
-                   :on-start-edit {:event/type :ui/update-dialog-data
-                                   :dialog-id :timeline-cue-editor
-                                   :editing-name? true}
+                   :on-start-edit start-rename
+                   :context-menu {:fx/type :context-menu
+                                  :items [{:fx/type :menu-item
+                                           :id "timeline-rename-show"
+                                           :text "Rename show…"
+                                           :on-action start-rename}]}
                    :on-commit {:event/type :timeline/set-name
                                :show-id show-id}
                    :on-cancel {:event/type :ui/update-dialog-data
