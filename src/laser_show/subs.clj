@@ -1625,7 +1625,7 @@
    :device-key (another driver's device's key, for its card menu; nil for
    IDN and one added by hand)
    :identifiable? (it can be reached to Identify: IDN with a host, or any
-   other driver) :limit (its safety limit as safety/normalize reads it, nil
+   other driver) :limit (its safety limit as safety/readable reads it, nil
    when it can't, for the thumbnail's outline)}."
   [context]
   (let [projectors (fx/sub-val context :projectors)
@@ -1660,7 +1660,7 @@
                :multi-output? (< 1 (get devices (some-> output pop) 0))
                :device-key (when-not idn (second output))
                :identifiable? (or (not idn) (not (str/blank? (str host))))
-               :limit (try (:limit (safety/normalize (:safety p))) (catch Exception _ nil))}))
+               :limit (:limit (safety/readable (:safety p)))}))
           (:order inputs))))
 
 (defn rig-matrix

@@ -236,7 +236,7 @@
    read; Reset replaces one that can't."
   [{:keys [fx/context projector-id]}]
   (let [projector (fx/sub-val context get-in [:projectors projector-id])
-        stored (try (safety/normalize (:safety projector)) (catch clojure.lang.ExceptionInfo _ nil))
+        stored (safety/readable (:safety projector))
         zone (or stored safety/default-safety)
         editable? (boolean (and projector stored))
         rows (fx/sub-val context get-in [:projector-ui :safety-versions :by-id projector-id :rows] 0)
