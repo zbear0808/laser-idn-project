@@ -304,8 +304,7 @@
               (assoc-in [:projector-ui :active-projector] projector-id)
               (assoc-in [:projector-ui :active-virtual-projector] nil))})
 
-(defn valid-port?
-  "A UDP port number: an integer from 1 to 65535."
+(defn- valid-port?
   [port]
   (and (int? port) (<= 1 port 65535)))
 

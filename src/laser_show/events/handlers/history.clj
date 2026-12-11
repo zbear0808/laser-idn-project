@@ -48,9 +48,7 @@
                          (:effect-owners snapshot))
         (h/prune-projector-ui))))
 
-(defn handle-begin-transaction
-  "A press's transaction, on mouse down: :history/gesture-id is the press's
-   own fresh UUID (history/begin-transaction). Without one nothing begins."
+(defn- handle-begin-transaction
   [{:keys [label source-id ui-context state time] id :history/gesture-id}]
   (let [current-history (:history state)
         updated-history (history/begin-transaction current-history state
@@ -61,17 +59,13 @@
                                                     :now time})]
     {:state (assoc state :history updated-history)}))
 
-(defn handle-commit-transaction
-  "A press's end, on mouse up: its transaction sealed when
-   :history/gesture-id is the open one's (history/finish-transaction)."
+(defn- handle-commit-transaction
   [{:keys [state] id :history/gesture-id}]
   (let [current-history (:history state)
         updated-history (history/finish-transaction current-history state id)]
     {:state (assoc state :history updated-history)}))
 
-(defn handle-abort-transaction
-  "A press's abort (Escape): its transaction dropped and the document put
-   back to its baseline, when :history/gesture-id is the open one's."
+(defn- handle-abort-transaction
   [{:keys [state] id :history/gesture-id}]
   (let [current-history (:history state)
         {:keys [history baseline]} (history/abort-transaction current-history id)]
@@ -81,10 +75,7 @@
                   (assoc :history history))}
       {:state (assoc state :history history)})))
 
-(defn handle-gesture-timeout
-  "The open press's wake-up (:history/gesture-alarm): its transaction sealed
-   once due; before that (its last change moved the deadline), a wake-up for
-   the rest of its time and no state. Any other press's: {}."
+(defn- handle-gesture-timeout
   [{:keys [state time] id :history/gesture-id}]
   (let [h (:history state)
         now (or time (System/currentTimeMillis))]

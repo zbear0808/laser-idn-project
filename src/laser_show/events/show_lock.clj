@@ -75,15 +75,7 @@
   #{:modulator/toggle :modulator/update-param :modulator/set-type :modulator/update-static-value
     :chain/update-color-param :keyframe/update-color-param})
 
-(defn pattern-edit?
-  "Is event an edit of a zone pattern or a Map cycle (zones plan Z5): a
-   chain, modulator or keyframe event on a cue's patterns (the domain
-   :cue-zone-patterns, the pattern window's), or on a zone pattern or Map
-   cycle in an effects cell (the item at :effect-path, or for an edit that
-   names its effect by its instance, instance-addressed, the effect with
-   that id, wherever it is now)? Where the pictures go is structure, as a
-   target is (Z4-Q4 A); a point effect's edit in a cell goes through, as
-   before."
+(defn- pattern-edit?
   [{:keys [event/type domain entity-key effect-path state] :as event}]
   (boolean
    (and (keyword? type)
@@ -100,9 +92,7 @@
 
 (def ^:private pattern-edit-refused "Zone pattern edit refused")
 
-(defn commit-edit-refused?
-  "Is event the Shows table's commit of a BPM or TC start edit? Those move
-   what lights when; its metadata edits go through."
+(defn- commit-edit-refused?
   [{:keys [event/type column]}]
   (and (= :shows/commit-edit type) (contains? #{:bpm :tc-start} column)))
 
