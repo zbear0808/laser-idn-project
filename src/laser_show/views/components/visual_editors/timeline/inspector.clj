@@ -421,7 +421,7 @@
 
 (defn inspector
   "Props: :show-id :cue (the show) :tracks :explain (how the show's levels
-   resolve: subs/show-target-explain) :target (selection-target) :global-bpm"
+   resolve: subs/target-explain) :target (selection-target) :global-bpm"
   [{:keys [target] :as props}]
   {:fx/type :scroll-pane
    :id "timeline-inspector"

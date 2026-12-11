@@ -1225,17 +1225,18 @@
                   [cell {:items (:items chain)}])))
         (fx/sub-val context get-in [:chains :effect-chains])))
 
+(defn- key-column [k]
+  (when-not (shows/play-key? k) (first k)))
+
+(defn- key-column-target [context k]
+  (when-let [col (key-column k)]
+    (fx/sub-ctx context column-target col)))
+
 (defn- cue-zone-refs
-  [context col row]
-  (let [cue (fx/sub-ctx context cue-cell-chain col row)]
+  [context k]
+  (let [cue (fx/sub-val context get-in (shows/cue-path k))]
     (when (map? cue)
       (into #{} (filter targets/zone-ref?) (refs/cue-refs cue)))))
-
-(defn- show-zone-refs
-  [context id]
-  (let [show (fx/sub-ctx context show-cue id)]
-    (when (map? show)
-      (into #{} (filter targets/zone-ref?) (refs/cue-refs show)))))
 
 (defn- effect-cell-zone-refs
   [context col row]
@@ -1249,12 +1250,12 @@
    or a lit step, a keyframe's too, the pattern on or off), a column's
    default and the show's, sorted. Not a zone a label, a map's override or
    the preview alone names. Each cue's and cell's part is its own
-   (cue-zone-refs, effect-cell-zone-refs: routing.refs/chain-ref-usage's
+   (cue-zone-refs by playback key, effect-cell-zone-refs: routing.refs/chain-ref-usage's
    refs, cell by cell), so an edit that names no new zone runs it not
    again (follow-up N9)."
   [context]
-  (let [refs (concat (mapcat (fn [[col row]] (fx/sub-ctx context cue-zone-refs col row)) (fx/sub-ctx context cue-cells))
-                     (mapcat #(fx/sub-ctx context show-zone-refs %) (fx/sub-ctx context show-ids))
+  (let [refs (concat (mapcat #(fx/sub-ctx context cue-zone-refs %) (fx/sub-ctx context cue-cells))
+                     (mapcat #(fx/sub-ctx context cue-zone-refs (shows/play-key %)) (fx/sub-ctx context show-ids))
                      (mapcat (fn [[col row]] (fx/sub-ctx context effect-cell-zone-refs col row)) (fx/sub-ctx context effect-cells))
                      (mapcat targets/target-refs (vals (fx/sub-val context get-in [:grid :column-targets])))
                      (targets/target-refs (fx/sub-ctx context default-target)))]
@@ -1346,24 +1347,19 @@
            :bindings (fx/sub-ctx context map-pad-bindings id)}
           (pad-switch context :zone-map-pads id pending (= id (:map pending))))))
 
-(defn- cue-draw-refs
-  [context col row]
-  (when-let [cue (fx/sub-ctx context cue-cell-chain col row)]
-    (targets/cue-refs cue (fx/sub-ctx context column-target col) (fx/sub-ctx context default-target))))
-
-(defn- show-draw-refs
-  [context id]
-  (let [show (fx/sub-ctx context show-cue id)]
-    (when (map? show)
-      (targets/cue-refs show nil (fx/sub-ctx context default-target)))))
+(defn- draw-refs
+  [context k]
+  (let [cue (fx/sub-val context get-in (shows/cue-path k))]
+    (when (map? cue)
+      (targets/cue-refs cue (key-column-target context k) (fx/sub-ctx context default-target)))))
 
 (defn- cue-ref-sets
   [context]
-  (into [] (keep (fn [[col row]] (fx/sub-ctx context cue-draw-refs col row))) (fx/sub-ctx context cue-cells)))
+  (into [] (keep #(fx/sub-ctx context draw-refs %)) (fx/sub-ctx context cue-cells)))
 
 (defn- show-ref-sets
   [context]
-  (into [] (keep #(fx/sub-ctx context show-draw-refs %)) (fx/sub-ctx context show-ids)))
+  (into [] (keep #(fx/sub-ctx context draw-refs (shows/play-key %))) (fx/sub-ctx context show-ids)))
 
 (defn ref-usage
   "Who uses ref, through the map in use (06 §8.7): {:direct :through
@@ -1407,23 +1403,16 @@
      :can-use-now? (boolean (and (fx/sub-ctx context zone-map id)
                                  (or cycle? queued? (not= id (fx/sub-val context get-in [:zone-map :active])))))}))
 
-(defn cue-target-explain
-  "How each level of the cue at [col row] resolves, its column's and the
-   show's defaults included (routing.targets/explain-cue)."
-  [context col row]
-  (targets/explain-cue (fx/sub-ctx context cue-cell-chain col row)
-                       (fx/sub-ctx context column-target col)
+(defn target-explain
+  "How each level of the cue under playback key k (a grid cell's [col row]
+   or a show's [:show id]) resolves (routing.targets/explain-cue), the
+   show's default included, and a grid cue's column's: a show has no grid
+   column, so no column level."
+  [context k]
+  (targets/explain-cue (fx/sub-val context get-in (shows/cue-path k))
+                       (key-column-target context k)
                        (fx/sub-ctx context default-target)
-                       col))
-
-(defn show-target-explain
-  "How each level of show show-id resolves (routing.targets/explain-cue),
-   the show default included. A show has no grid column, so no column
-   level."
-  [context show-id]
-  (targets/explain-cue (fx/sub-ctx context show-cue show-id)
-                       nil
-                       (fx/sub-ctx context default-target)))
+                       (key-column k)))
 
 (defn cue-zone-pattern
   "The zone pattern of the cue playing under playback key k (a grid cell's
