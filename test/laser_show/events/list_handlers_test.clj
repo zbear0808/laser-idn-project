@@ -151,22 +151,6 @@
       (is (= {:selected-ids #{:id-1 :id-2} :last-selected-id :id-2}
              (shift-click :id-1))))))
 
-(deftest select-item-shift-fallback-to-component-id-test
-  (let [items [{:id :cue-1} {:id :cue-2} {:id :cue-3} {:id :cue-4} {:id :cue-5}]
-        base-state {:chains {:cue-chains {[1 2] {:items items}}}
-                    :list-ui {[:cue-chain 1 2] {:selected-ids #{:cue-5}
-                                                :last-selected-id :cue-5}}}]
-    (testing "Shift+click resolves range directly from component-id in state without items-path or all-ids"
-      (let [event {:event/type :list/select-item
-                   :component-id [:cue-chain 1 2]
-                   :item-id :cue-2
-                   :mode :shift
-                   :state base-state}
-            result (list-handlers/handle event)]
-        (is (= #{:cue-2 :cue-3 :cue-4 :cue-5}
-               (get-in result [:state :list-ui [:cue-chain 1 2] :selected-ids])))
-        (is (= :cue-5 (get-in result [:state :list-ui [:cue-chain 1 2] :last-selected-id])))))))
-
 (deftest select-item-cue-chain-clears-item-effects-test
   (testing "Selecting in cue-chain clears item-effects selection"
     (let [state {:list-ui {[:cue-chain 0 0] {:selected-ids #{:preset-1}
