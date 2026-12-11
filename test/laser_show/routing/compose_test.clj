@@ -1,5 +1,5 @@
 (ns laser-show.routing.compose-test
-  "What one laser draws from a tick (plans/2026-11-19-zones/01 §6, §7; 05 §4,
+  "What one laser draws from a tick (plans/2026-11-19-zones/01@e842569c §6, §7; 05 §4,
    §8): the spec's worked examples on real refs, the rules behind them, and
    seeded properties."
   (:require [clojure.test :refer [deftest is testing]]

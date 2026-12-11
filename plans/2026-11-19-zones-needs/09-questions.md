@@ -2,7 +2,7 @@
 
 **Written:** 2026-11-19. These are the questions still open on `07-plan.md`. Each one gives the context, the options and a recommendation (marked ★). Answering with an option letter is enough. The questions about future rig setup are in `08-rig-setup-ux-future.md` (Q-R1 to Q-R14).
 
-**Answered 2026-11-19 (round 2)**, recorded as D-14 to D-32 in `plans/2026-11-19-zones/00-overview.md` §2:
+**Answered 2026-11-19 (round 2)**, recorded as D-14 to D-32 in `plans/2026-11-19-zones/00-overview.md@e842569c` §2:
 
 | Question | Answer |
 |---|---|

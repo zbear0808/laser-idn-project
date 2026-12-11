@@ -1,5 +1,5 @@
 (ns laser-show.views.components.step-grid
-  "The step grid window's parts (zones plan Z6, plans/2026-11-19-zones/08
+  "The step grid window's parts (zones plan Z6, plans/2026-11-19-zones/08@e842569c
    §4, §7): the grid body, one pane that takes the mouse itself (so a drag
    paints across cells) with a region per cell, #step-cell-<row>-<step>,
    and the beat and bar lines under them; the row labels (each row's zone
@@ -13,11 +13,11 @@
    (reactivity plan 16): a press, each other cell the drag reaches, and its
    end, nothing for motion inside a cell."
   (:require [cljfx.api :as fx]
-            [clojure.string :as str]
             [laser-show.events.core :as events]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.subs :as subs]
+            [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.gesture :as gesture]
@@ -142,16 +142,23 @@
           (events/dispatch! (assoc address :event/type :step-grid/paint-start
                                    :history/gesture-id gesture-id :row row :step step)))))))
 
+(defn paint-event
+  "The event a drag of a press (its gesture/capture: :gesture-id :address
+   :last-cell) to the cell at [row step] makes: a :step-grid/paint with the
+   press's id, or nil while it stays in the cell it last painted."
+  [{:keys [gesture-id address last-cell]} [row step :as at]]
+  (when (not= at last-cell)
+    (assoc address :event/type :step-grid/paint :history/gesture-id gesture-id :row row :step step)))
+
 (defn- body-dragged!
   [^MouseEvent e]
   (let [^Node node (.getSource e)]
-    (when-let [{:keys [gesture-id address last-cell]} (gesture/capture node)]
+    (when-let [{:keys [gesture-id] :as capture} (gesture/capture node)]
       (when (.isPrimaryButtonDown e)
-        (when-let [[row step :as at] (body-cell node e)]
-          (when (not= at last-cell)
+        (when-let [at (body-cell node e)]
+          (when-let [event (paint-event capture at)]
             (gesture/update-capture! node gesture-id assoc :last-cell at)
-            (events/dispatch! (assoc address :event/type :step-grid/paint
-                                     :history/gesture-id gesture-id :row row :step step))))))))
+            (events/dispatch! event)))))))
 
 (defn- body-released!
   [^MouseEvent e]
@@ -403,7 +410,7 @@
                      :text (str length)
                      :pref-width 48
                      :on-commit (fn [typed]
-                                  (when-let [n (parse-long (str/trim (str typed)))]
+                                  (when-let [n (commit-field/parse-whole typed)]
                                     (ev :step-grid/set-length :n n)))}]}
         {:fx/type :h-box
          :spacing 16
@@ -434,7 +441,8 @@
 
 (defn moves-and-pads
   "Moves (Z5's three radio buttons) and Follows the pattern pads (Z6-Q2 A:
-   a grid doesn't, until it is ticked). Props: :target :grid."
+   a grid doesn't, until it is ticked), each showing what applies
+   (applied-value). Props: :target :grid."
   [{:keys [target grid]}]
   (let [keys (control-keys target)
         on-change (assoc keys :event/type :chain/update-param)
@@ -445,12 +453,15 @@
                  :current-params params
                  :params-map (param-controls/params-vector->map zone-patterns/pattern-parameters)
                  :on-change-event on-change}
-                {:fx/type :check-box
-                 :id "step-grid-follow-pads"
-                 :text "Follows the pattern pads"
-                 :focus-traversable false
-                 :selected (true? (:follow-pads? params))
-                 :on-selected-changed (assoc on-change :param-key :follow-pads?)}]}))
+                {:fx/type applied-value/applied-control
+                 :property :selected
+                 :address [on-change :follow-pads?]
+                 :value (true? (:follow-pads? params))
+                 :on-change (fn [on?] (assoc on-change :param-key :follow-pads? :value on?))
+                 :desc {:fx/type :check-box
+                        :id "step-grid-follow-pads"
+                        :text "Follows the pattern pads"
+                        :focus-traversable false}}]}))
 
 (defn grid-view
   "The row labels and the grid (its numbers over its cells, the playhead

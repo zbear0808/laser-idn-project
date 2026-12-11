@@ -10,10 +10,15 @@
            [javafx.scene.input KeyCode KeyCombination KeyCombination$Modifier KeyCodeCombination KeyEvent]
            [javafx.util Duration]))
 
+(defn parse-whole
+  "The whole number typed into a field, spaces around it allowed, or nil."
+  [text]
+  (parse-long (str/trim (str text))))
+
 (defn parse-port
   "The port typed into a Port field, or nil unless it is 1-65535."
   [text]
-  (let [port (parse-long (str/trim text))]
+  (let [port (parse-whole text)]
     (when (and port (<= 1 port 65535))
       port)))
 
@@ -40,14 +45,31 @@
 (def ^:private settle-ms
   300)
 
+(defn commit
+  "What committing typed does to a field drawn with text: nil when typed is
+   text, {:dispatch event} when (on-commit typed) returns an event, and
+   {:put-back text} when it returns nil."
+  [text typed on-commit]
+  (when (not= typed text)
+    (if-let [event (on-commit typed)]
+      {:dispatch event}
+      {:put-back text})))
+
+(defn settled-text
+  "The text a field shows once a commit of typed has settled, or nil to
+   leave it: the applied text when the field still shows typed and the app
+   applied something else (the show lock refused it)."
+  [typed shown applied]
+  (when (and (= typed shown) (not= typed applied))
+    applied))
+
 (defn- show-applied-later!
   [^TextField field typed]
   (doto (PauseTransition. (Duration/millis settle-ms))
     (.setOnFinished (reify EventHandler
                       (handle [_ _]
-                        (let [{:keys [text]} (.getUserData field)]
-                          (when (and (= typed (.getText field)) (not= typed text))
-                            (.setText field text))))))
+                        (when-let [text (settled-text typed (.getText field) (:text (.getUserData field)))]
+                          (.setText field text)))))
     (.play)))
 
 (defn commit-field
@@ -55,20 +77,21 @@
    loses focus. (on-commit typed) returns the event to dispatch, or nil to
    reject the text, which puts text back. Text left as it was commits
    nothing; an event that applies nothing (refused by the show lock) puts it
-   back too (show-applied-later!). ⌘Z / ⇧⌘Z while it shows text are the
+   back too (settled-text). ⌘Z / ⇧⌘Z while it shows text are the
    app's Undo and Redo (undo-filter).
    
-   Props: :id, :text, :on-commit, :pref-width, :disable, :style-class
+   Props: :id, :text (a string), :on-commit, :pref-width, :disable, :style-class
    (default [\"text-field-dark\"]), :style, :prompt-text"
   [{:keys [id text on-commit pref-width disable style-class style prompt-text]
     :or {style-class ["text-field-dark"]}}]
   (let [commit! (fn [^TextField field]
-                  (let [typed (.getText field)]
-                    (when (not= typed text)
-                      (if-let [event (on-commit typed)]
-                        (do (events/dispatch! event)
-                            (show-applied-later! field typed))
-                        (.setText field text)))))]
+                  (let [typed (.getText field)
+                        step (commit text typed on-commit)]
+                    (if-let [event (:dispatch step)]
+                      (do (events/dispatch! event)
+                          (show-applied-later! field typed))
+                      (when step
+                        (.setText field ^String (:put-back step))))))]
     {:fx/type fx/ext-on-instance-lifecycle
      :on-created (fn [^TextField field]
                    (.addListener (.focusedProperty field)

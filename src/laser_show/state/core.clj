@@ -30,7 +30,7 @@
    4. Read in UI: (fx/sub-ctx context subs/bpm)
    
    Debug:
-   - (save-state-debug!) - Save full state to timestamped EDN file"
+   - (save-state-debug! dir) - Save full state to timestamped EDN file in dir"
   (:require [cljfx.api :as fx]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
@@ -262,30 +262,22 @@
        
        ~domain-kw)))
 
-(def ^:private debug-output-dir
-  "debug-output")
-
 (def ^:private timestamp-formatter
   (DateTimeFormatter/ofPattern "yyyy-MM-dd'T'HHmmss"))
 
 (defn save-state-debug!
-  "Save current application state to an EDN file for debugging.
-   
-   Creates a timestamped file in the debug-output/ directory.
-   The state is pretty-printed for readability.
-   
-   Returns the absolute path of the saved file.
-   
+  "Write the current state, pretty-printed, to
+   state-debug-<timestamp>.edn in dir, made when it isn't there. Returns the
+   file's absolute path; throws when it can't be written.
+
    Example:
-     (save-state-debug!)
-     ;; => \"c:/path/to/project/debug-output/state-debug-2026-02-01T041817.edn\""
-  []
+     (save-state-debug! \"/home/me/LaserShowProjects/debug-output\")
+     ;; => \"/home/me/LaserShowProjects/debug-output/state-debug-2026-02-01T041817.edn\""
+  [dir]
   (let [state (get-raw-state)
         timestamp (.format (LocalDateTime/now) timestamp-formatter)
-        filename (str "state-debug-" timestamp ".edn")
-        dir (io/file debug-output-dir)
-        file (io/file dir filename)]
-    (.mkdirs dir)
+        file (io/file dir (str "state-debug-" timestamp ".edn"))]
+    (.mkdirs (io/file dir))
     (with-open [w (io/writer file)]
       (pprint/pprint state w))
     (let [path (.getAbsolutePath file)]

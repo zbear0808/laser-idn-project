@@ -53,3 +53,9 @@
         (is (= "10.0.0.5" (:host-name device)))
         (is (= [{:service-id 1 :service-type 0x01} {:service-id 2 :service-type 0x01 :name "Center"}]
                (:services device)))))))
+
+(deftest no-answer-text-says-whole-seconds-plainly-test
+  (is (= "no answer within 3 s" (discovery/no-answer-text 3000)))
+  (is (= "no answer within 1 s" (discovery/no-answer-text 1000)))
+  (is (= "no answer within 0.2 s" (discovery/no-answer-text 200)))
+  (is (= "no answer within 1.5 s" (discovery/no-answer-text 1500))))

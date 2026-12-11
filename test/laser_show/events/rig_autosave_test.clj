@@ -1,5 +1,5 @@
 (ns laser-show.events.rig-autosave-test
-  "The rig file follows the rig (plans/2026-11-19-zones/09 §4, §6): after
+  "The rig file follows the rig (plans/2026-11-19-zones/09@e842569c §4, §6): after
    any event that changes the rig, the pipeline asks the rig writer to save
    it; a show edit never does. Every event runs through the real pipeline
    (events/handle-event-pipeline) and only the effect it asks for is looked

@@ -9,11 +9,13 @@
             [laser-show.state.core :as state]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.recent-file :as recent-file]
+            [laser-show.test-support.files :as test-files]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.event Event]
+  (:import [java.io File]
+           [javafx.event Event]
            [javafx.scene Node]
-           [javafx.scene.control CheckMenuItem ContextMenu MenuButton MenuItem]
+           [javafx.scene.control CheckMenuItem ContextMenu Menu MenuButton MenuItem]
            [javafx.scene.input KeyCode KeyEvent]
            [javafx.stage Popup Stage Window]))
 
@@ -57,6 +59,47 @@
       (events/flush!)
       (is (not (.exists recent)) "a save in a test app remembers nothing")
       (finally (io/delete-file show true)))))
+
+(defn- recent-items
+  []
+  (let [^Menu recent (file-item "Open Recent")]
+    (ui/on-fx-thread #(mapv (fn [^MenuItem item] [(.getText item) (.isDisable item)]) (.getItems recent)))))
+
+(defn- hide-menus!
+  []
+  (ui/on-fx-thread #(doseq [window (vec (Window/getWindows))]
+                      (when (instance? ContextMenu window)
+                        (.hide ^ContextMenu window)))))
+
+(deftest open-recent-opens-through-open-test
+  (test-files/with-temp-dir "menu-bar-recent"
+    (fn [^File dir]
+      (let [recent (str (io/file dir "recent.edn"))
+            friday (str (io/file dir "friday.zip"))
+            gone (str (io/file dir "gone.zip"))
+            current-file #(get-in (state/get-raw-state) [:project :current-file])]
+        (persistent/write-project! friday (persistent/project-files
+                                           (assoc-in (state/get-raw-state) [:timing :bpm] 133.0)))
+        (recent-file/write! recent [friday gone])
+        (is (true? (ui/on-fx-thread #(.isDisable (file-item "Open Recent")))) "nothing listed yet")
+        (events/write-state! #(-> %
+                                  (assoc-in [:recent :path] recent)
+                                  (assoc-in [:project :dirty?] true)))
+        (testing "opening the File menu lists recent.edn's shows, a missing one greyed out"
+          (ui/click! (ui/robot) "#file-menu")
+          (ui/wait-for! #(= [["friday.zip" false] ["gone.zip" true]] (recent-items)))
+          (is (= [["friday.zip" false] ["gone.zip" true]] (recent-items)))
+          (is (false? (ui/on-fx-thread #(.isDisable (file-item "Open Recent")))))
+          (hide-menus!))
+        (testing "a show with unsaved changes: Open's question first"
+          (let [^Menu menu (file-item "Open Recent")]
+            (ui/on-fx-thread #(.fire ^MenuItem (first (.getItems menu)))))
+          (ui/assert-visible! "#unsaved-confirm-dialog")
+          (is (nil? (current-file)) "not opened yet"))
+        (testing "Don't Save opens it"
+          (ui/click! (ui/robot) "#unsaved-discard")
+          (ui/wait-for! #(= friday (current-file)))
+          (is (= 133.0 (get-in (state/get-raw-state) [:timing :bpm]))))))))
 
 (defn- transport-items
   []
@@ -120,7 +163,7 @@
 
 (deftest unimplemented-menu-items-are-gone-test
   (is (not-any? #{"Export..."} (menu-items "#file-menu")) "no exporter yet")
-  (is (= ["New Project" "Open..." "Save" "Save As..." "Import from rekordbox…" "Exit"] (menu-items "#file-menu")))
+  (is (= ["New Project" "Open..." "Open Recent" "Save" "Save As..." "Import from rekordbox…" "Exit"] (menu-items "#file-menu")))
   (is (not-any? #{"Check for Updates"} (menu-items "#help-menu")) "releases carry no binaries yet")
   (is (some #{"About"} (menu-items "#help-menu")) "About stays")
   (is (= ["Show Preview" "Fullscreen"] (menu-items "#view-menu"))))

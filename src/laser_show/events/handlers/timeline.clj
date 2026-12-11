@@ -41,7 +41,8 @@
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.shows :as shows]
-            [laser-show.timeline.takes :as takes]))
+            [laser-show.timeline.takes :as takes]
+            [laser-show.timeline.timecode :as tc]))
 
 (defn view-path [show-id] [:ui :timeline-editor show-id])
 
@@ -75,15 +76,20 @@
   [state]
   (prefs-get state [:snap]))
 
+(defn- snap-item-beats
+  [e]
+  (when (vector? e)
+    (cue-timing/finite (second e))))
+
 (defn- handle-set-snap
   [{:keys [enabled? toggle? value state] :as event}]
-  (let [{current-enabled? :enabled? current-value :value} (snap-opts state)
-        fx-enabled? (let [e (:fx/event event)] (when (boolean? e) e))]
-    {:state (prefs-assoc state [:snap]
-                         {:enabled? (if toggle?
-                                      (not current-enabled?)
-                                      (h/first-some enabled? fx-enabled? current-enabled?))
-                          :value (or value current-value)})}))
+  (let [{current-enabled? :enabled? current-value :value :as current} (snap-opts state)
+        e (:fx/event event)
+        snap {:enabled? (if toggle?
+                          (not current-enabled?)
+                          (h/first-some enabled? (when (boolean? e) e) current-enabled?))
+              :value (h/first-some value (snap-item-beats e) current-value)}]
+    {:state (if (= snap current) state (prefs-assoc state [:snap] snap))}))
 
 (defn- handle-toggle-inspector
   [{:keys [state]}]
@@ -91,7 +97,8 @@
 
 (defn- handle-set-detail-height
   [{:keys [height state]}]
-  {:state (prefs-assoc state [:detail-height] (layout/clamp-detail-height height))})
+  (let [h (layout/clamp-detail-height height)]
+    {:state (if (= h (prefs-get state [:detail-height])) state (prefs-assoc state [:detail-height] h))}))
 
 (defn- shown-lane-tracks
   [tracks]
@@ -149,6 +156,17 @@
     (op-effects state show-id op)
     (do (log/warn "Unknown timeline op:" (:op op))
         {:state state})))
+
+(defn- handle-set-effect-enabled
+  [{:keys [show-id op state] :as event}]
+  (op-effects state show-id (assoc op :op :set-effect-enabled :enabled? (true? (:fx/event event)))))
+
+(defn- handle-set-tc-fps
+  [{:keys [show-id state] :as event}]
+  (let [f (:fx/event event)]
+    (if (and (tc/frame-rate? f) (not (== f (tc/cue-fps (shows/show-at state show-id)))))
+      (op-effects state show-id {:op :set-tc-fps :fps f})
+      {:state state})))
 
 (defn- quantize-prefs [state]
   (quantize/normalize-settings (prefs-get state [:quantize])))
@@ -379,13 +397,13 @@
        :history/description "Add Clip"})))
 
 (def ^:private clip-param-types
-  #{:float :int :choice :bool :boolean})
+  #{:float :int :choice :bool :boolean :text})
 
 (defn- clip-param-value
   [spec {:keys [text] :as event}]
   (if (contains? event :text)
     (h/parse-number-text text (:min event) (:max event) (:is-int? event))
-    (params/param-number spec (h/first-some (:fx/event event) (:value event)))))
+    (params/param-value spec (h/first-some (:fx/event event) (:value event)))))
 
 (defn- show-clip [state show-id clip-id]
   (item-tree/find-by-id (:items (shows/show-at state show-id) []) clip-id))
@@ -687,6 +705,8 @@
    :timeline/toggle-loop handle-toggle-loop
 
    :timeline/apply-op handle-apply-op
+   :timeline/set-effect-enabled handle-set-effect-enabled
+   :timeline/set-tc-fps handle-set-tc-fps
    :timeline/quantize-selection handle-quantize-selection
 
    :timeline/select-range handle-select-range

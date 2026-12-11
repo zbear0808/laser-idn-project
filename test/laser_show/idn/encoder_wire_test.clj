@@ -8,6 +8,7 @@
             [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.test-support.engines :as test-engines]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]))
@@ -89,16 +90,16 @@
 
 (deftest a-real-engines-stream-keeps-every-rule-test
   (let [fake (dac/start!)
-        engine (se/create-engine "127.0.0.1" (constantly dark-first) :port (:port fake)
+        engine (test-engines/create-engine "127.0.0.1" (constantly dark-first) :port (:port fake)
                                  :output-config output-config/standard-config)]
     (try
       (se/start! engine)
       (is (dac/wait-for! #(<= 20 (count (dac/frames fake))) 3000))
-      (se/stop! engine)
+      (test-engines/stop! engine)
       (is (dac/wait-for! #(= hello/CMD_RT_CLOSE (:cmd (last (dac/messages fake)))) 1000))
       (is (empty? (dac/violations fake :commands #{0x40 0x44})))
       (finally
-        (se/stop! engine)
+        (test-engines/stop! engine)
         (dac/stop! fake)))))
 
 (deftest one-receiver-in-every-alias-test

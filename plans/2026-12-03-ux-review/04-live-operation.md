@@ -56,7 +56,7 @@ Two caveats about the captures:
 | Tap the tempo | 2 or more clicks on TAP | the BPM changes from the 2nd tap; the beat squares jump |
 | Retrigger everything | 1 click on ↻, or R | every cue and the beat restart at the click |
 
-**Prior work re-checked** (IDs from plans/2026-11-21-live-performance-ux/designs/00-pain-points.md and plans/2026-11-07-improvement-review/01-views-ui.md):
+**Prior work re-checked** (IDs from plans/2026-11-21-live-performance-ux/designs/00-pain-points.md and plans/2026-11-07-improvement-review/01-views-ui.md@e842569c):
 
 | ID | Then | Today | Evidence |
 |---|---|---|---|

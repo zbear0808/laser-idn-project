@@ -212,11 +212,6 @@ Run a specific test namespace:
 clj -M:mac-arm:test -n laser-show.events.grid-handlers-test
 ```
 
-Run integration tests:
-```bash
-clj -M:mac-arm:test-integration
-```
-
 ### 4. Build Standalone Uberjar
 
 To build a standalone distributable JAR for macOS:

@@ -1,5 +1,5 @@
 (ns laser-show.views.tabs.zones
-  "Zone Groups tab, group first (plans/2026-11-19-zones/04 §7).
+  "Zone Groups tab, group first (plans/2026-11-19-zones/04@e842569c §7).
    
    - The list (left): All, the automatic groups (Left, Right, Center, Odd,
      Even), each laser's own group in rig order, then your groups by name,

@@ -1,7 +1,7 @@
 # 03 · Animation / effects: improvement review
 
 **Status:** Review (2026-12-03)   **Last verified against:** `426648c2`
-**Depends on:** none   **Related findings:** 2026-11-07 review 03 #1–#25 and MR5 (its overview's rows 10, 12, 16, 17); performance-recording §8 F-1 (branch `performance-recording/plan`); zones probes v14 and v24 (`plans/2026-11-19-zones/probes/vibe_probes_test.clj`)
+**Depends on:** none   **Related findings:** 2026-11-07 review 03 #1–#25 and MR5 (its overview's rows 10, 12, 16, 17); performance-recording §8 F-1 (branch `performance-recording/plan`); zones probes v14 and v24 (`plans/2026-11-19-zones/probes/vibe_probes_test.clj@e842569c`)
 
 Scope: `src/laser_show/animation/**`, `src/laser_show/timeline/**`, `resources/effect-presets/**`. Paths are under `src/laser_show/` unless they start with `test/`, `resources/`, `plans/` or `docs/`. **NEW** marks what doesn't exist yet. Read-only: no source, test or config was changed.
 
@@ -118,7 +118,7 @@ Leads checked and found sound:
 
 - **Why it matters:**
   - That is about 26 MB/s of garbage per projector at 60 fps, for a transform that does nothing, on each engine's own thread.
-  - It is 4.5× the encoder's 96 KB a frame (EA on), which already has its own brief (`plans/2026-12-02-encode-garbage.md`).
+  - It is 4.5× the encoder's 96 KB a frame (EA on), which already has its own brief (`plans/2026-12-02-encode-garbage.md@e842569c`).
   - The scorecard's `:tick` stops at the show clock (`test/laser_show/perf/scorecard_test.clj:160-191`), so nothing would catch a regression here.
 
 #### 4. One cue with a malformed number stops the show clock for every projector
@@ -499,8 +499,8 @@ Dependencies on the other areas:
   - Its dead keys are confirmed: `items-by-track` (`timeline/model.clj:178`) is called by nothing, and `[:timing :quantization]` and `[:playback :cue-queue]` appear only in `state/domains.clj:50` and `:71`.
 
 Plan hygiene found on the way (reported, not fixed):
-- `plans/2026-11-07-improvement-review/03-animation-effects.md` has no Status line, so `plans_check` doesn't list it. §2.0 records where each of its items stands.
-- `plans/2026-11-19-zones/00-overview.md` and `01-model-and-routing-spec.md` start their Status with "Built" (✗). In next-plan's words they are Hardware-only (H1 step 3).
+- `plans/2026-11-07-improvement-review/03-animation-effects.md@e842569c` has no Status line, so `plans_check` doesn't list it. §2.0 records where each of its items stands.
+- `plans/2026-11-19-zones/00-overview.md@e842569c` and `01-model-and-routing-spec.md` start their Status with "Built" (✗). In next-plan's words they are Hardware-only (H1 step 3).
 - The old overview's row 17 ("Benchmark harness: Open") is now the scorecard (`02109ff4`), less the engines' chain (MR2).
 
 Candidate plans:

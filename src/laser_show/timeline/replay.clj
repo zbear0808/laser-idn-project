@@ -1,6 +1,6 @@
 (ns laser-show.timeline.replay
   "A recorded show's replay (performance recording PR-P,
-   plans/2026-12-02-performance-recording/04-replay-and-automation.md),
+   plans/2026-12-02-performance-recording/04-replay-and-automation.md@e842569c),
    pure: every query a show's replay needs, so that neither show time nor
    the pulses know item types.
 

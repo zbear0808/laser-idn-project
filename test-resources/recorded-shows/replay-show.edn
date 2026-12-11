@@ -1,4 +1,4 @@
-;; Fixture F of plans/2026-12-02-performance-recording/04-replay-and-automation.md
+;; Fixture F of plans/2026-12-02-performance-recording/04-replay-and-automation.md@e842569c
 ;; (PR-P §7.3, §7.5, §7.6, §8): one show holding every replayed item type,
 ;; for the replay tests only. Not one pass's recording: a real BLACKOUT
 ;; would also have cut f1 and bd at 5.0.

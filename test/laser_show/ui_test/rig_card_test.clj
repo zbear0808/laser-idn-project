@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.rig-card-test
-  "A rig card's load section (plans/2026-11-19-zones/05 §7, §9): its
+  "A rig card's load section (plans/2026-11-19-zones/05@e842569c §7, §9): its
    thumbnail of the frame its driver was passed in its last call that
    returned normally, with a caption saying what that is (reactivity plan
    18), its load meter and what the fit guard did, amber below its minimum

@@ -34,16 +34,19 @@
   (let [beats (get-in snapshot [:pulses source :beats])]
     (.setOpacity node (if beats (max 0.0 (- 1.0 (/ (double beats) pulse-beats))) 0.0))))
 
-(defn- now-text
-  [context {:keys [role playing problem next on? effects-only?]}]
+(defn now-text
+  "What a pad (subs/vibe-pad) says it plays now: the watchdog's or the
+   role's problem first, then VIBE's next vibe or BLACKOUT's ON, then the
+   label of the cue it plays (cue-label, subs/cue-label-data of its
+   :playing cell, nil while it plays none)."
+  [{:keys [role playing problem next on? effects-only?]} cue-label]
   (cond
     (= :stuck-key problem) "Stuck key released"
     effects-only? "Effects only"
     problem "Nothing to play"
     (= :vibe role) (if next (str "→ " next) "–")
     (= :blackout role) (if on? "ON" "")
-    playing (let [[col row] playing]
-              (grid-cell/cell-label (fx/sub-ctx context subs/cue-label-data col row)))
+    playing (grid-cell/cell-label cue-label)
     :else "–"))
 
 (defn- badge-text [{:keys [role learning? locked?]}]
@@ -59,8 +62,6 @@
   [{:keys [fx/context role]}]
   (let [{:keys [label bindings held? learning? dim? on? reactions] :as data} (fx/sub-ctx context subs/vibe-pad role)
         audience? (fx/sub-ctx context subs/vibe-pad-audience? role)
-        learn (fx/sub-ctx context subs/learn-for-target {:type :vibe :role role})
-        document-id (fx/sub-ctx context subs/document-id)
         id (str "vibe-pad-" (name role))
         pointer {:event/type :vibe/pointer :role role}
         badge (badge-text data)]
@@ -85,23 +86,13 @@
      :on-touch-pressed pointer
      :on-touch-released pointer
      :context-menu {:fx/type :context-menu
-                    :items [{:fx/type :menu-item
-                             :id (str id "-learn")
-                             :text "Learn control…"
-                             :on-action {:event/type :input/start-learn
-                                         :target-action {:type :vibe :role role}
-                                         :document-id document-id}}
-                            {:fx/type :menu-item
-                             :id (str id "-cancel-learn")
-                             :text "Cancel learning"
-                             :disable (not learning?)
-                             :on-action (merge {:event/type :input/cancel-learn} learn)}
-                            {:fx/type :separator-menu-item}
-                            {:fx/type :menu-item
-                             :id (str id "-clear")
-                             :text "Clear control"
-                             :disable (empty? bindings)
-                             :on-action {:event/type :vibe/clear-control :role role}}]}
+                    :items (trigger-bank/learn-menu-items
+                            context
+                            {:id-prefix id
+                             :noun "Control"
+                             :target {:type :vibe :role role}
+                             :bindings bindings
+                             :clear {:event/type :vibe/clear-control :role role}})}
      :graphic {:fx/type :v-box
                :alignment :center
                :spacing 6
@@ -119,7 +110,8 @@
                            :style-class "vibe-pad-role"}
                           {:fx/type :label
                            :id (str id "-now")
-                           :text (now-text context data)
+                           :text (now-text data (when-let [[col row] (:playing data)]
+                                                  (fx/sub-ctx context subs/cue-label-data col row)))
                            :style-class "vibe-pad-now"}
                           {:fx/type :label
                            :id (str id "-reactions")

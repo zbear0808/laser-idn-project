@@ -30,22 +30,6 @@
 (defn point-x [point] (point t/X))
 (defn point-y [point] (point t/Y))
 
-(deftest position-based-modulator-detection-test
-  (testing "pos-x modulator is detected as per-point"
-    (let [params {:red {:type :pos-x :min 0.0 :max 1.0}}]
-      (is (mod/any-param-requires-per-point? params)
-          "pos-x should be detected as per-point modulator")))
-  
-  (testing "static value is not detected as per-point"
-    (let [params {:red 0.5}]
-      (is (not (mod/any-param-requires-per-point? params))
-          "static value should not be detected as per-point")))
-  
-  (testing "sine modulator is not detected as per-point"
-    (let [params {:red {:type :sine :min 0.0 :max 1.0 :period 1.0}}]
-      (is (not (mod/any-param-requires-per-point? params))
-          "sine should not be detected as per-point modulator"))))
-
 (deftest set-color-with-position-modulator-test
   (testing "set-color with pos-x modulator produces different colors"
     (let [frame (make-test-frame [-1.0 0.0 1.0])

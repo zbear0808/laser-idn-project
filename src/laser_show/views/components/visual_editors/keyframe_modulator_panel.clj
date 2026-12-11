@@ -27,19 +27,11 @@
    │ Timeline Canvas                                                 │
    ├─────────────────────────────────────────────────────────────────┤
    │ Selected: Keyframe 1 @ 0%   Value: [0.0]   Interp: [Linear ▼]  │
-   └─────────────────────────────────────────────────────────────────┘
-   
-   Zone-Group-ID Parameters:
-   - When param-type is :zone-group-id, automatically uses :step interpolation
-   - Shows zone dropdown instead of numeric spinner for value editing
-   - Timeline shows colored segments instead of line curves"
+   └─────────────────────────────────────────────────────────────────┘"
   (:require
-   [cljfx.api :as fx]
    [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.modulators :as modulators]
-   [laser-show.subs :as subs]
    [laser-show.views.components.applied-value :as applied-value]
-   [laser-show.views.components.zone-chips :as zone-chips]
    [laser-show.common.util :as u]
    [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline]))
 
@@ -303,8 +295,7 @@
 
 (defn- timeline-row
   [{:keys [keyframes selected-idx current-phase
-           on-select on-add on-move on-delete enabled?
-           param-type param-key zone-groups]}]
+           on-select on-add on-move on-delete enabled?]}]
   {:fx/type :v-box
    :style-class "keyframe-panel-timeline"
    :children [{:fx/type :label
@@ -316,24 +307,19 @@
                :keyframes keyframes
                :selected-idx selected-idx
                :current-phase current-phase
-               :param-type param-type
-               :param-key param-key
-               :zone-groups zone-groups
                :on-select on-select
                :on-add on-add
                :on-move on-move
                :on-delete on-delete}]})
 
 (defn- actions-row
-  [{:keys [fx/context keyframes selected-idx enabled? param-type param-spec param-key
+  [{:keys [keyframes selected-idx enabled? param-spec param-key
            on-update-param on-set-interpolation]}]
   (let [selected-kf (when (and selected-idx
                                (>= selected-idx 0)
                                (< selected-idx (count keyframes)))
                       (nth keyframes selected-idx))
-        zone-groups (when (= param-type :zone-group-id)
-                      (fx/sub-ctx context subs/target-groups))
-        value-factory (when (and selected-kf param-key (not= param-type :zone-group-id))
+        value-factory (when (and selected-kf param-key)
                         (numeric-value-factory param-spec (get-in selected-kf [:params param-key])))]
     {:fx/type :h-box
      :alignment :center-left
@@ -348,43 +334,22 @@
                           "Click timeline to select")
                   :style-class "label-secondary"}
                  
-                 (when (and selected-kf param-key)
-                   (if (= param-type :zone-group-id)
-                     (let [current-val (get-in selected-kf [:params param-key] :all)
-                           items (zone-chips/zone-options zone-groups)
-                           selected-item (or (u/seek #(= (:id %) current-val) items) (first items))]
-                       {:fx/type :h-box
-                        :alignment :center-left
-                        :spacing 5
-                        :children [{:fx/type :label :text "Value:"}
-                                   {:fx/type applied-value/applied-control
-                                    :property :value
-                                    :address [on-update-param :value]
-                                    :value selected-item
-                                    :on-change (fn [item] (when (some? item) (assoc on-update-param :fx/event item)))
-                                    :desc {:fx/type :combo-box
-                                           :id "keyframe-zone-value"
-                                           :items items
-                                           :button-cell (fn [item] (zone-chips/with-lock {:text (or (:name item) "Select Zone")} item))
-                                           :cell-factory {:fx/cell-type :list-cell
-                                                          :describe (fn [item] (zone-chips/with-lock {:text (or (:name item) "")} item))}}}]})
-                     
-                     (when value-factory
-                       {:fx/type :h-box
-                        :alignment :center-left
-                        :spacing 5
-                        :children [{:fx/type :label :text "Value:"}
-                                   {:fx/type applied-value/applied-control
-                                    :property :value
-                                    :address [on-update-param :value]
-                                    :value (:value value-factory)
-                                    :on-change (fn [v] (when (some? v) (assoc on-update-param :value v)))
-                                    :desc {:fx/type :spinner
-                                           :id "keyframe-value"
-                                           :pref-width 80
-                                           :value-factory (dissoc value-factory :value)}}]})))
+                 (when value-factory
+                   {:fx/type :h-box
+                    :alignment :center-left
+                    :spacing 5
+                    :children [{:fx/type :label :text "Value:"}
+                               {:fx/type applied-value/applied-control
+                                :property :value
+                                :address [on-update-param :value]
+                                :value (:value value-factory)
+                                :on-change (fn [v] (when (some? v) (assoc on-update-param :value v)))
+                                :desc {:fx/type :spinner
+                                       :id "keyframe-value"
+                                       :pref-width 80
+                                       :value-factory (dissoc value-factory :value)}}]})
                  
-                 (when (and selected-kf (not= param-type :zone-group-id))
+                 (when selected-kf
                    {:fx/type :h-box
                     :alignment :center-left
                     :spacing 5
@@ -431,7 +396,7 @@
      (follow-up N14)
    - :param-key - Parameter key (e.g. :hue)
    - :current-phase - Current playback position for preview (optional, time-based only)"
-  [{:keys [fx/context effect-def keyframe-modulator effect-keys param-key current-phase]}]
+  [{:keys [effect-def keyframe-modulator effect-keys param-key current-phase]}]
   (let [driver (:driver keyframe-modulator)
         spatial? (spatial-driver? driver)
         enabled? (:enabled? keyframe-modulator false)
@@ -447,7 +412,6 @@
         
         actual-param-key (or param-key (-> effect-def :parameters first :key))
         param-spec (u/seek #(= (:key %) actual-param-key) (:parameters effect-def))
-        param-type (:type param-spec)
         
         base-event (assoc (select-keys effect-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id])
                           :param-key param-key)]
@@ -499,10 +463,6 @@
                                  :selected-idx selected-idx
                                  :current-phase (when-not spatial? current-phase)
                                  :enabled? enabled?
-                                 :param-type param-type
-                                 :param-key actual-param-key
-                                 :zone-groups (when (= param-type :zone-group-id)
-                                                (fx/sub-ctx context subs/target-groups))
                                  :on-select (assoc base-event
                                                    :event/type :keyframe/select)
                                  :on-add (assoc base-event
@@ -516,13 +476,10 @@
                                  :keyframes keyframes
                                  :selected-idx selected-idx
                                  :enabled? enabled?
-                                 :param-type param-type
                                  :param-spec param-spec
                                  :param-key actual-param-key
                                  :on-update-param (assoc base-event
-                                                         :event/type (if (= param-type :zone-group-id)
-                                                                       :keyframe/set-zone-value
-                                                                       :keyframe/update-param)
+                                                         :event/type :keyframe/update-param
                                                          :keyframe-idx selected-idx
                                                          :param-key actual-param-key)
                                  :on-set-interpolation (assoc base-event
