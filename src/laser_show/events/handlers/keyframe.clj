@@ -250,13 +250,7 @@
     {}
     {:state new-state}))
 
-(defn handle-update-spatial-params
-  "Update keyframe params from spatial drag operation (translate, corner-pin).
-   Converts point-id/x/y coordinates to params using param-map.
-   point-id is the dragged point (:center, :tl, :tr, :br, :bl), x and y
-   in world space, and param-map {point-id {:x param-key :y param-key}},
-   e.g. {:center {:x :x :y :y} :tl {:x :tl-x :y :tl-y}}. Unchanged when
-   point-id isn't in param-map."
+(defn- handle-update-spatial-params
   [state config effect-path keyframe-idx point-id x y param-map]
   (let [point-params (get param-map point-id)]
     (if point-params
@@ -286,44 +280,22 @@
                                    assoc-in [:keyframes keyframe-idx :interpolation] interpolation))
     state))
 
-(defn handle-set-driver
-  "Set the driver type for keyframe modulator.
-   
-   The driver determines what drives the keyframe position:
-   - :time (default) - uses time/beats
-   - :point-index - uses point index within shape
-   - :pos-x - uses point X position
-   - :pos-y - uses point Y position
-   - :radial - uses distance from center"
+(defn- handle-set-driver
   [state config effect-path driver]
   (-> state
       (update-keyframe-modulator config effect-path assoc :driver driver)))
 
-(defn handle-set-edge-behavior
-  "Set edge behavior (clamp/wrap) for keyframe modulator.
-   
-   Edge behavior determines what happens when driver value is outside [0, 1]:
-   - :clamp - clamps to 0 or 1
-   - :wrap - wraps around (useful for cyclic patterns)"
+(defn- handle-set-edge-behavior
   [state config effect-path edge-behavior]
   (-> state
       (update-keyframe-modulator config effect-path assoc :edge-behavior edge-behavior)))
 
-(defn handle-set-normalize
-  "Set normalize flag for radial driver.
-   
-   When normalize? is true, the radial distance is normalized by the
-   maximum distance found in the shape, giving values in [0, 1].
-   When false, raw distance values are used."
+(defn- handle-set-normalize
   [state config effect-path normalize?]
   (-> state
       (update-keyframe-modulator config effect-path assoc :normalize? normalize?)))
 
-(defn handle-update-keyframe-color-param
-  "Update color parameters (red, green, blue) in the selected keyframe.
-   rgb is [red green blue], normalized (0.0-1.0): the picked colour as
-   plain data (params/color-value). Unchanged when keyframe-idx is no
-   keyframe's."
+(defn- handle-update-keyframe-color-param
   [state config effect-path keyframe-idx [red green blue]]
   (if (keyframe-index? (get-keyframe-modulator state config effect-path) keyframe-idx)
     (update-keyframe-modulator state config effect-path

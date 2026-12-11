@@ -77,7 +77,7 @@
         (update :projectors strip)
         (update :virtual-projectors strip))))
 
-(defn plural [n one many]
+(defn- plural [n one many]
   (str n " " (if (= 1 n) one many)))
 
 (defn cue-list-text
@@ -92,12 +92,7 @@
     (str/join " · " (cond-> (mapv label shown)
                       (pos? more) (conj (str "and " more " more"))))))
 
-(defn retarget-options
-  "Where the references to a group or laser that goes (ref) can go: every
-   target the pickers list (routing.rig/target-groups: All first, the
-   automatic groups, each laser, your groups by name), and Clear references
-   (a target inherits, a zone pattern drops it: :inherit). Never ref
-   itself."
+(defn- retarget-options
   [state ref]
   (-> (into []
             (comp (remove #(= ref (:id %)))
@@ -150,27 +145,17 @@
     (str "references in " owners " now name " (rig/ref-name state target))
     (str "references in " owners " cleared: targets inherit, patterns drop it")))
 
-(defn columns-using
-  "The grid columns whose default target names ref (zones plan Z4), in
-   order."
+(defn- columns-using
   [state ref]
   (sort (keep (fn [[col t]] (when (some #{ref} (targets/target-refs t)) col))
               (get-in state [:grid :column-targets]))))
 
-(defn maps-using
-  "The names of your zone maps with a lane, an override or a Past the
-   lanes that names ref (zones plan Z4, zones revisions ZV2), by name."
+(defn- maps-using
   [state ref]
   (sort (keep (fn [[_ m]] (when (some #{ref} (concat (:lanes m) (vals (:overrides m)) [(:past-lanes m)])) (:name m)))
               (:zone-maps state))))
 
-(defn uses-text
-  "What a delete's question says uses a group: \"3 cues, 1 effect cell,
-   1 show, column 3, the show default, the map Crowd sweep and 2 projectors
-   use it.\", \"1 cue uses it.\", \"Nothing uses it.\" (cues, effect cells
-   whose zone patterns name it, shows, the columns using it, whether the
-   show default does, the names of the zone maps using it, how many outputs
-   are in it)."
+(defn- uses-text
   ([cue-count cols default? outputs]
    (uses-text cue-count 0 0 cols default? [] outputs))
   ([cue-count cols default? maps outputs]
