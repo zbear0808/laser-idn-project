@@ -102,7 +102,7 @@ Tier 2 by the planning guide's path rule 2: IDN is a wire format. P1 and P2 are 
 | a session's `:sequence-counter` (`idn/driver.clj:94`, `:183-187`) | the only counter left |
 | `dev-config/idn-stream-logging?` (`dev_config.clj:24-28`); the packet's sequence number (`idn/driver.clj:222`) | the log checks the flag first, then throttles on the sequence number: no counter, and no shared helper from tech-debt/06 |
 | `stream-at!`'s fake clock (`driver_test.clj:19-41`); `receive-all` (`streaming_engine_test.clj:17-27`) | the golden's sessions |
-| `legacy-shows-test/record-golden!` (`legacy_shows_test.clj:202-217`) | how the golden is written, once |
+| `rig-shows-test/record-golden!` (`test/laser_show/routing/rig_shows_test.clj`) | how the golden is written, once |
 | the redefined replies of `hello_test.clj:181-188` | P3's scripted replies |
 | `broadcast-addresses` and the `:broadcast-addresses` opts (`output/discovery.clj:50-57`, `:185-186`) | P3's addresses |
 | `timing/nanotime` (`common/timing.clj:9`) | P3's clock, which tests redefine |
@@ -295,7 +295,7 @@ The fixtures are a loopback `DatagramSocket` on port 0 and a redefined `timing/n
 **Replace or refactor (rule 12).**
 - P1 only deletes.
 - P2 moves bodies unchanged: a refactor in place, with § 1's callers.
-- P3 replaces `discover-devices` and `enumerate-device-services`. The seam is narrow: one caller (`output/discovery.clj:80`) plus the library's interop test. The moved malformed-replies test and the golden's request bytes pass on the old code first. No saved file, add-on API or driver map changes, so the persistent, migration, legacy-show and add-on tests aren't at risk.
+- P3 replaces `discover-devices` and `enumerate-device-services`. The seam is narrow: one caller (`output/discovery.clj:80`) plus the library's interop test. The moved malformed-replies test and the golden's request bytes pass on the old code first. No saved file, add-on API or driver map changes, so the persistent, rig-shows and add-on tests aren't at risk.
 
 **D2's other homes, rejected.**
 - Sockets kept in `hello`: the codec keeps `java.net` and logging.

@@ -232,7 +232,7 @@ Invariants:
 
 **P4:**
 - The determinism test gains these rows, red first: `:grid/paste-cell`, `:cue-chain/add-preset`, `:file/new-project`, and a pending zone map switch.
-- Kept green: `laser-show.animation.chains-test/fresh-ids-renames-every-inner-id-test`, `…/fresh-ids-keeps-inner-references-test`, `…/deep-copy-item-regenerates-nested-effect-ids-test`, `laser-show.animation.cue-chains-test`, `laser-show.routing.zone-maps-test`, `laser-show.state.persistent-test`, `laser-show.state.migration-test` and `laser-show.routing.legacy-shows-test`.
+- Kept green: `laser-show.animation.chains-test/fresh-ids-renames-every-inner-id-test`, `…/fresh-ids-keeps-inner-references-test`, `…/deep-copy-item-regenerates-nested-effect-ids-test`, `laser-show.animation.cue-chains-test`, `laser-show.routing.zone-maps-test`, `laser-show.state.persistent-test` and `laser-show.routing.rig-shows-test`.
 - The contact sheet, before and after.
 
 **P5–P7:**
