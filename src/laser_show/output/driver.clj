@@ -40,7 +40,7 @@
 (def ^:private optional-fns
   [:ready? :on-error :discover :describe :status])
 
-(def ^:private !drivers
+(defonce ^:private !drivers
   (atom {}))
 
 (defn- field-problems
@@ -109,20 +109,24 @@
     (and (map? driver) (keyword? (:id driver)) (not (qualified-keyword? (:id driver))))
     (conj "add-on driver ids must be qualified keywords")))
 
+(defn- valid!
+  [driver]
+  (when-let [problems (seq (validate driver))]
+    (throw (ex-info (str "Invalid output driver " (pr-str (:id driver)))
+                    {:driver (:id driver) :problems problems})))
+  driver)
+
 (defn register!
   "Add driver to the registry. Throws an ex-info with :problems when it is
    invalid or its id is taken. Returns driver."
   [driver]
-  (let [problems (validate driver)]
-    (when (seq problems)
-      (throw (ex-info (str "Invalid output driver " (pr-str (:id driver)))
-                      {:driver (:id driver) :problems problems})))
-    (let [id (:id driver)
-          [old _] (swap-vals! !drivers #(if (contains? % id) % (assoc % id driver)))]
-      (when (contains? old id)
-        (let [problem (str "Driver id " id " is already taken")]
-          (throw (ex-info problem {:driver id :problems [problem]}))))
-      driver)))
+  (valid! driver)
+  (let [id (:id driver)
+        [old _] (swap-vals! !drivers #(if (contains? % id) % (assoc % id driver)))]
+    (when (contains? old id)
+      (let [problem (str "Driver id " id " is already taken")]
+        (throw (ex-info problem {:driver id :problems [problem]}))))
+    driver))
 
 (defn unregister!
   "Take the driver with id out of the registry (for tests)."
@@ -443,6 +447,5 @@
           (.setContextClassLoader thread old))))
     (f)))
 
-(register! idn-driver/driver)
-
-(register! lsps/driver)
+(doseq [built-in [idn-driver/driver lsps/driver]]
+  (swap! !drivers assoc (:id built-in) (valid! built-in)))
