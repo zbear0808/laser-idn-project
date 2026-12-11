@@ -174,9 +174,7 @@
     (assoc-in state [:zone-map :cycle-paused?] false)
     state))
 
-(defn cycling?
-  "Does the Map cycle pick the map now: one runs (cycle-on?) and isn't
-   paused?"
+(defn- cycling?
   [state]
   (and (cycle-on? state) (not (get-in state [:zone-map :cycle-paused?]))))
 
