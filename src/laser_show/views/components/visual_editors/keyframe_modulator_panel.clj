@@ -314,7 +314,7 @@
 
 (defn- timeline-row
   [{:keys [keyframes selected-idx current-phase
-           on-select on-add on-move on-delete enabled? dims]}]
+           on-select on-add on-move on-delete dims]}]
   {:fx/type :v-box
    :style-class "keyframe-panel-timeline"
    :children [{:fx/type :label
