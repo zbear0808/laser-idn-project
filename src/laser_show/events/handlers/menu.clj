@@ -362,59 +362,34 @@
   (log/debug "Edit > Redo")
   (history-handlers/handle-redo event))
 
-(defn- handle-edit-copy
-  [{:keys [state time]}]
-  (let [active-tab (get-in state [:ui :active-tab])
-        selected-cell (case active-tab
-                        :grid (or (get-in state [:grid :selected-cell])
-                                  (u/seek shows/grid-cell? (keys (get-in state [:playback :active-cues]))))
-                        :effects (get-in state [:effects :selected-cell])
-                        nil)]
-    (if selected-cell
-      (let [[col row] selected-cell]
-        (log/debug "Edit > Copy: delegating to" active-tab "handler" {:col col :row row})
-        (case active-tab
-          :grid (grid/handle {:event/type :grid/copy-cell :col col :row row :state state :time time})
-          :effects (effects-handlers/handle {:event/type :effects/copy-cell :col col :row row :state state :time time})
-          {:state state}))
-      (do
-        (log/debug "Edit > Copy: No cell selected")
-        {:state state}))))
+(def ^:private edit-cell-commands
+  {:edit/copy {:label "Copy" :grid :grid/copy-cell :effects :effects/copy-cell :playing-cue? true}
+   :edit/paste {:label "Paste" :grid :grid/paste-cell :effects :effects/paste-cell :playing-cue? false}
+   :edit/clear-cell {:label "Clear Cell" :grid :grid/clear-cell :effects :effects/clear-cell :playing-cue? false}})
 
-(defn- handle-edit-paste
-  [{:keys [state time]}]
-  (let [active-tab (get-in state [:ui :active-tab])
-        selected-cell (case active-tab
-                        :grid (get-in state [:grid :selected-cell])
-                        :effects (get-in state [:effects :selected-cell])
-                        nil)]
-    (if selected-cell
-      (let [[col row] selected-cell]
-        (log/debug "Edit > Paste: delegating to" active-tab "handler" {:col col :row row})
-        (case active-tab
-          :grid (grid/handle {:event/type :grid/paste-cell :col col :row row :state state :time time})
-          :effects (effects-handlers/handle {:event/type :effects/paste-cell :col col :row row :state state :time time})
-          {:state state}))
-      (do
-        (log/debug "Edit > Paste: No cell selected")
-        {:state state}))))
+(defn- edit-target
+  [state {:keys [playing-cue?]}]
+  (let [tab (get-in state [:ui :active-tab])
+        cell (case tab
+               :grid (or (get-in state [:grid :selected-cell])
+                         (when playing-cue?
+                           (u/seek shows/grid-cell? (keys (get-in state [:playback :active-cues])))))
+               :effects (get-in state [:effects :selected-cell])
+               nil)]
+    (when cell
+      (into [tab] cell))))
 
-(defn- handle-edit-clear-cell
-  [{:keys [state]}]
-  (let [active-tab (get-in state [:ui :active-tab])
-        selected-cell (case active-tab
-                        :grid (get-in state [:grid :selected-cell])
-                        :effects (get-in state [:effects :selected-cell])
-                        nil)]
-    (if selected-cell
-      (let [[col row] selected-cell]
-        (log/debug "Edit > Clear Cell: delegating to" active-tab "handler" {:col col :row row})
-        (case active-tab
-          :grid (grid/handle {:event/type :grid/clear-cell :col col :row row :state state})
-          :effects (effects-handlers/handle {:event/type :effects/clear-cell :col col :row row :state state})
-          {:state state}))
+(defn- handle-edit-cell
+  [{:keys [event/type state time]}]
+  (let [{:keys [label] :as command} (edit-cell-commands type)]
+    (if-let [[tab col row] (edit-target state command)]
+      (let [cell-event {:event/type (get command tab) :col col :row row :state state :time time}]
+        (log/debug "Edit >" label ": delegating to" tab "handler" {:col col :row row})
+        (case tab
+          :grid (grid/handle cell-event)
+          :effects (effects-handlers/handle cell-event)))
       (do
-        (log/debug "Edit > Clear Cell: No cell selected")
+        (log/debug "Edit >" label ": No cell selected")
         {:state state}))))
 
 (defn- handle-view-toggle-preview
@@ -514,9 +489,7 @@
     
     :edit/undo (handle-edit-undo event)
     :edit/redo (handle-edit-redo event)
-    :edit/copy (handle-edit-copy event)
-    :edit/paste (handle-edit-paste event)
-    :edit/clear-cell (handle-edit-clear-cell event)
+    (:edit/copy :edit/paste :edit/clear-cell) (handle-edit-cell event)
     
     :view/toggle-preview (handle-view-toggle-preview event)
     :view/fullscreen (handle-view-fullscreen event)
