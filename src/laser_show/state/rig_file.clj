@@ -130,7 +130,7 @@
 
 (defn- renamed-projector
   [p renames]
-  (let [[kind driver id :as sid] (:stable-id p)]
+  (let [[kind driver id] (:stable-id p)]
     (if (and (= :manual kind) (contains? renames id))
       (assoc p :stable-id [kind driver (get renames id)])
       p)))
