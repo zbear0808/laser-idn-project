@@ -261,7 +261,7 @@
 (defn bar-beat-label
   "The bar.beat name of the beat beat is in, from 1: \"3\" on a bar's first
    beat, \"2.4\" on its fourth. A fractional beat names the one it is in
-   (7.5 is \"2.4\"), less 1e-9 so that 7.9999999999 is \"3\"."
+   (7.5 is \"2.4\"), with 1e-9 added so that 7.9999999999 is \"3\"."
   [beat]
   (let [b (long (Math/floor (+ (double beat) 1e-9)))
         bar (inc (quot b cue-timing/beats-per-bar))

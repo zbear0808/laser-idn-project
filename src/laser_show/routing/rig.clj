@@ -173,9 +173,10 @@
 
 (defn driver-id
   "The id of the driver a projector, a scanned device or the add dialog's
-   data names: its :driver, :idn without one or with a nil one."
+   data names: its :driver, :idn without one. An explicit nil stays nil, so
+   a projector saved with one opens no output (not installed)."
   [m]
-  (or (:driver m) :idn))
+  (get m :driver :idn))
 
 (defn idn?
   "Is m (a projector, a scanned device or the add dialog's data) IDN's?"

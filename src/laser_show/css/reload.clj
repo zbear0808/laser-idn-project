@@ -10,8 +10,7 @@
    so you never need to manually update a list when adding/removing CSS files.
    
    Usage:
-     (reload-all-styles!)  ; Reload all CSS and trigger UI update
-     (discover-css-namespaces)  ; See what CSS namespaces will be reloaded"
+     (reload-all-styles!)  ; Reload all CSS and trigger UI update"
   (:require [clojure.tools.namespace.find :as ns-find]
             [clojure.java.io :as io]
             [clojure.string :as str]))
