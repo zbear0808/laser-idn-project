@@ -120,7 +120,7 @@
       (is (false? (compose/split-sides? [(first cues)] r :p2)) "one side alone doesn't"))))
 
 (deftest example-i-unison-draws-every-zone-everywhere-test
-  (testing "zones plan Z4, spec 01 §6.2 i: under Unison A and B are All, so every laser draws both, whole, as an old show on All"
+  (testing "zones plan Z4, spec 01 §6.2 i: under Unison A and B are All, so every laser draws both, whole, as a cue on All does"
     (doseq [n [1 3]]
       (let [r (rigs/routing-on (rig-state n) :map/unison)]
         (doseq [k (range 1 (inc n))]

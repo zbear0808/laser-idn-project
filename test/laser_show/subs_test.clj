@@ -24,9 +24,9 @@
    [laser-show.routing.rig :as rig]
    [laser-show.routing.targets :as targets]
    [laser-show.routing.zone-maps :as zone-maps]
-   [laser-show.routing.legacy-shows-test :as legacy]
    [laser-show.routing.zone-patterns :as zone-patterns]
    [laser-show.state.persistent :as persistent]
+   [laser-show.test-support.rig-shows :as rig-shows]
    [laser-show.test-support.starter :as starter]
    [laser-show.test-support.vibe-starter :as vibe-starter]
    [laser-show.timeline.shows :as shows]
@@ -738,11 +738,11 @@
         (is (= {:learn-id nil :result {:status :captured :input-event {:type :note-on :source :midi :channel 1 :note 60}} :available? true}
                (fx/sub-ctx shown subs/settings-learn :midi)))))
     (testing "the trigger editor's behaviour: the waiting learn's choice, else the cell's binding's, else the editor's"
-      (let [bound (fx/swap-context ctx assoc-in [:config :input :trigger-map {:source :keyboard :id :q}] (assoc cue :behavior :quantized-decay))
+      (let [bound (fx/swap-context ctx assoc-in [:config :input :trigger-map {:source :keyboard :id :q}] (assoc cue :behavior :follow))
             chosen #(fx/swap-context % assoc-in [:ui :dialogs :trigger-editor :behavior] :momentary)]
         (is (= :follow (fx/sub-ctx ctx subs/trigger-editor-behavior cue)))
         (is (= :momentary (fx/sub-ctx (chosen ctx) subs/trigger-editor-behavior cue)))
-        (is (= :follow (fx/sub-ctx (chosen bound) subs/trigger-editor-behavior cue)) "an older project's binding plays the cue's mode")
+        (is (= :follow (fx/sub-ctx (chosen bound) subs/trigger-editor-behavior cue)))
         (is (= :momentary (fx/sub-ctx (fx/swap-context bound waiting-to-learn (assoc cue :behavior :momentary)) subs/trigger-editor-behavior cue))
             "the learn waiting for the cell")))))
 
@@ -775,10 +775,7 @@
         (is (true? (:learning? (fx/sub-ctx learning subs/vibe-fader-control :slider-2))))
         (is (false? (:learning? (fx/sub-ctx learning subs/vibe-fader-control :slider-1))))
         (is (false? (:learning? (fx/sub-ctx learning subs/vibe-control :hit))) "a role's row doesn't wait")
-        (is (nil? (:learning (fx/sub-ctx learning subs/vibe-header))) "nor does Perform ask for a key"))
-      (is (= {:slot :slider-1 :label "INTENSITY" :bindings [] :learning? false}
-             (fx/sub-ctx (fx/swap-context ctx update-in [:config :input] dissoc :macro-map) subs/vibe-fader-control :slider-1))
-          "a project from before the faders"))
+        (is (nil? (:learning (fx/sub-ctx learning subs/vibe-header))) "nor does Perform ask for a key")))
     (testing "the meters: the Master wires Intensity, nothing Morph yet"
       (is (= {:slot :slider-1 :label "Intensity" :wired? true} (fx/sub-ctx ctx subs/vibe-meter :slider-1)))
       (is (= {:slot :slider-2 :label "Morph" :wired? false} (fx/sub-ctx ctx subs/vibe-meter :slider-2)))
@@ -2444,7 +2441,7 @@
     (let [s (-> (domains/build-initial-state)
                 (assoc :projectors (into {} (for [k (range 1 4)]
                                               [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
-                                                                      :enabled? true :zone-groups [:all]}])))
+                                                                      :enabled? true}])))
                 (assoc-in [:zone-map :active] :map/each-laser))
           ctx (context s)
           say (fn [ctx zones] (let [names (fx/sub-ctx ctx subs/names-ctx)
@@ -2744,7 +2741,6 @@
     (testing "what each bank offers"
       (is (= #{:shape :color :intensity} (set (keys offered))) "a cue's: no Zone tab, nothing for calibration alone")
       (is (= #{:zone-pattern :zone-map-cycle} (set (map :id (:zone (bank ctx :global))))) "the effects grid's Zone tab")
-      (is (nil? (in-bank ctx :global :zone-selector)) "hidden: in none")
       (is (some? (in-bank ctx :item :decimate)) "a shape effect that calibrates too")
       (is (nil? (in-bank ctx :item :axis-transform)) "a calibration effect")
       (is (= (dissoc scale :apply-transducer) (in-bank ctx :item :scale)) "an effect as data: its definition without its function"))
@@ -3157,8 +3153,8 @@
     (is (= #{:overlap} (set (map (comp :reason problem) [a b]))) "two followers a file left overlapping: one is named")))
 
 (deftest preview-grid-layout-without-key-is-domain-default-test
-  (let [files (assoc-in (legacy/show-file "starter") ["project-metadata.edn" :config :preview] {:show-labels? false})
-        opened (persistent/apply-loaded-project (legacy/rig-state) files "no-layout.zip")]
+  (let [files (assoc-in (rig-shows/show-file "starter") ["project-metadata.edn" :config :preview] {:show-labels? false})
+        opened (persistent/apply-loaded-project (rig-shows/rig-state) files "no-layout.zip")]
     (is (= (get-in (domains/build-initial-state) [:config :preview :grid-layout])
            (subs/preview-grid-layout (context opened)))
         "a saved preview without a layout opens with the domain's")

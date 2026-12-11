@@ -249,8 +249,7 @@
 (def ^:private timeline-cell
   {:editor-type :timeline
    :tracks [{:id t1 :type :track :name "Track 1"}]
-   :items [{:id c1 :track-id t1 :preset-id :circle :effects [{:id e1 :effect-id :scale}]}]
-   :destination-zone {:zone-group-id :all}})
+   :items [{:id c1 :track-id t1 :preset-id :circle :effects [{:id e1 :effect-id :scale}]}]})
 
 (defn- all-ids
   [x]

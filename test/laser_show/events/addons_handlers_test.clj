@@ -111,8 +111,8 @@
 (deftest install-failed-shows-error-test
   (let [result (handle {:event/type :addons/install-failed
                         :file-path "/Users/zoë/Downloads/acme-nova.jar"
-                        :error "Built for output API 2; this app has API 1"})]
-    (is (= {:text "Could not install acme-nova.jar: Built for output API 2; this app has API 1" :level :error}
+                        :error "Unknown platform :beos"})]
+    (is (= {:text "Could not install acme-nova.jar: Unknown platform :beos" :level :error}
            (select-keys (notice result) [:text :level])))
     (is (= [] (get-in result [:state :backend :output :pending-installs])) "nothing is pending")))
 

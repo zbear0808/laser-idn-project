@@ -652,7 +652,7 @@
    import, an edit, a delete; rekordbox plan R5). Undo and redo restore theirs as they were
    (not normalized again, no turn-off, no loop fitted), and are versioned
    too, as is a new show (New, Open: no turn-off and no loop fitted either,
-   so Open leaves the file saved, an old file's loop past its end too).
+   so Open leaves the file saved, even a loop past its end).
    Every edit to a show passes here, whichever handler made it (the
    timeline's ops, a track list's change that deletes the clips on a track,
    any later one), so none leaves a switched-on loop past its show's end.

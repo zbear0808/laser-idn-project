@@ -1,5 +1,5 @@
 ;; What every laser drew and every preview cell showed of each fixture show's
-;; cues, before zones Z4 (laser-show.routing.legacy-shows-test/record-golden!),
+;; cues (laser-show.routing.rig-shows-test/record-golden!),
 ;; each frame's numbers hashed in steps of 1/65536 (digest).
 {"destination"
  {[0 0]

@@ -113,7 +113,7 @@
       (f))))
 
 (defn- projector [id]
-  {:name (str "Laser " (name id)) :driver :test/thumbnail :driver-config {} :enabled? true :zone-groups [:all]})
+  {:name (str "Laser " (name id)) :driver :test/thumbnail :driver-config {} :enabled? true})
 
 (defn- observation [id] (output-runtime/thumbnail-observation id))
 

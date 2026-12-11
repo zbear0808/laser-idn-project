@@ -286,7 +286,7 @@
       (testing "a write the output sync and the rig autosave would act on, through :state"
         (events/write-state! assoc-in [:backend :streaming :running?] true)
         (events/write-state! update :projectors assoc :p1 {:name "Out 1" :host "10.0.0.5" :service-id 1
-                                                           :enabled? true :zone-groups [:all]})
+                                                           :enabled? true})
         (is (= "Out 1" (get-in (state/get-raw-state) [:projectors :p1 :name])))))
     (is (= (:history before) (:history (state/get-raw-state))) "no undo step")
     (is (false? (get-in (state/get-raw-state) [:project :dirty?])) "the unsaved flag untouched")
@@ -713,7 +713,7 @@
         (is (identical? state (:state event)))
         (is (= "x" (:name event))))))
   (let [state (assoc-in (domains/build-initial-state) [:projectors :projector-10-0-0-5-1]
-                        {:name "Out 1" :host "10.0.0.5" :service-id 1 :enabled? true :zone-groups [:all]})
+                        {:name "Out 1" :host "10.0.0.5" :service-id 1 :enabled? true})
         after (fn [event] (:state (events/handle-event-pipeline (assoc event :state state))))]
     (testing "through the pipeline, the handlers of the views' placeholders store the value"
       (is (= "Balcony" (get-in (after {:event/type :ui/update-dialog-data :dialog-id :zone-group-editor
@@ -773,15 +773,17 @@
 (deftest install-effect-dispatches-failed-for-a-bad-jar-test
   (test-files/with-temp-dir "laser-show-core-test"
     (fn [dir]
-      (let [{:keys [file]} (jar/build! (io/file dir "downloads") "api2")
+      (let [{:keys [file]} (jar/build! (io/file dir "downloads") "bundles-clojure")
             addons-dir (io/file dir "addons")
             event (install-through-the-pipeline file addons-dir)]
         (is (= {:event/type :addons/install-failed
                 :file-path (.getAbsolutePath ^File file)
-                :error "Built for output API 2; this app has API 1"}
+                :error "bundles-clojure.jar bundles Clojure; build it with Clojure as a provided dependency"}
                event))
         (is (empty? (.listFiles addons-dir)) "nothing written")
-        (is (= {:text "Could not install api2.jar: Built for output API 2; this app has API 1" :level :error}
+        (is (= {:text (str "Could not install bundles-clojure.jar: bundles-clojure.jar bundles Clojure; "
+                           "build it with Clojure as a provided dependency")
+                 :level :error}
                (select-keys (get-in (state/get-raw-state) [:ui :notice]) [:text :level])))
         (is (= [] (get-in (state/get-raw-state) [:backend :output :pending-installs])))
         (testing "a file that isn't a jar"

@@ -242,11 +242,9 @@
                     (set (keys (get-in (state/get-raw-state) [:backend :output :drivers]))))))
 
 (defn circle-cue
-  "A cue for every zone that draws one circle of n points; item-keys go on
-   its item."
+  "A cue that draws one circle of n points; item-keys go on its item."
   [n & {:as item-keys}]
-  {:destination-zone {:zone-group-id :all}
-   :items [(merge {:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
+  {:items [(merge {:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
                    :params {:num-points (dec n)}}
                   item-keys)]})
 

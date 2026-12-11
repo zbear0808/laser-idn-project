@@ -745,10 +745,7 @@
     (testing "nothing learned for it: nothing, and no undo step"
       (let [s2 (run s1 {:event/type :vibe/clear-control :slot :slider-1})]
         (is (= (:config s1) (:config s2)))
-        (is (= (undo-count s1) (undo-count s2)))))
-    (testing "a project from before the faders (no :macro-map): nothing"
-      (let [old (update-in s0 [:config :input] dissoc :macro-map)]
-        (is (= (:config old) (:config (run old {:event/type :vibe/clear-control :slot :slider-1}))))))))
+        (is (= (undo-count s1) (undo-count s2)))))))
 
 (deftest starter-project-reactions-find-a-free-cell-test
   (let [fresh (persistent/default-show-state (domains/build-initial-state))

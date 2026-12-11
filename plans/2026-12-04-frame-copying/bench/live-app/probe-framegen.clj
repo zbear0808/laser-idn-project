@@ -6,7 +6,7 @@
 ;;       -M:mac-arm:dev:test-ui-headless:probe scratch/probe-framegen.clj
 ;;
 ;; For each show (zones.edn, then starter.edn), opened as File > Open does on
-;; legacy-shows-test's rig: start the show clock, play its cues, warm up 6 s
+;; test-support.rig-shows's rig: start the show clock, play its cues, warm up 6 s
 ;; (streaming Laser 1, then Laser 2, 3 s each, to watch!'s loopback DAC), then
 ;;   - :render-only, 8 s with nothing streaming (the show's own routing);
 ;;   - watch! of :p1 and of :p2, 10 s each, measured over 8 s inside it.
@@ -25,7 +25,7 @@
          '[laser-show.events.core :as events]
          '[laser-show.output-watch :as watch]
          '[laser-show.profiling.frame-profiler :as profiler]
-         '[laser-show.routing.legacy-shows-test :as legacy]
+         '[laser-show.test-support.rig-shows :as legacy]
          '[laser-show.routing.zone-shows-test :as zone-shows]
          '[laser-show.services.show-clock :as show-clock]
          '[laser-show.animation.show-time :as show-time]
@@ -174,7 +174,7 @@
 (def fg-rig (select-keys (legacy/rig-state) [:projectors :virtual-projectors :rig]))
 
 (defn fg-open-show!
-  "File > Open of files on legacy-shows-test's rig (this machine's rig, which
+  "File > Open of files on test-support.rig-shows's rig (this machine's rig, which
    apply-loaded-project keeps), into the running app's state."
   [files zip-name]
   (events/write-state! (fn [s] (persistent/apply-loaded-project (merge s fg-rig) files zip-name))))

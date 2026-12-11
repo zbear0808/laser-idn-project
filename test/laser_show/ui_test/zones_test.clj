@@ -563,7 +563,7 @@
     (events/write-state! #(-> %
                               (assoc :projectors (into {} (for [k (range 1 4)]
                                                             [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
-                                                                                    :enabled? true :zone-groups [:all]}])))
+                                                                                    :enabled? true}])))
                               (assoc-in [:ui :zone-maps :selected] :map/each-laser)))
     (open-zones-tab!)
     (ui/assert-text! "#zone-map-lanes-text" "1 Laser 1 · 2 Laser 2 · 3 Laser 3")

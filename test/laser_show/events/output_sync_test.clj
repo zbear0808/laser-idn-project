@@ -15,7 +15,7 @@
 
 (def projector-a
   {:name "A" :host "10.0.0.1" :port 7255 :service-id 0 :enabled? true
-   :zone-groups [:all] :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
+   :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
 
 (defn- streaming-state
   ([] (streaming-state true))

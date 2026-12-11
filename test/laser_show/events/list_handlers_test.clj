@@ -555,8 +555,7 @@
 (deftest paste-a-copied-cell-into-a-cue-list-test
   (let [cell {:items [{:id #uuid "00000000-0000-0000-0000-0000000000c1" :type :preset :preset-id :triangle :effects []}
                       {:id #uuid "00000000-0000-0000-0000-0000000000c2" :type :group :name "G"
-                       :items [{:id #uuid "00000000-0000-0000-0000-0000000000c3" :type :preset :preset-id :star :effects []}]}]
-              :destination-zone {:zone-group-id :all}}
+                       :items [{:id #uuid "00000000-0000-0000-0000-0000000000c3" :type :preset :preset-id :star :effects []}]}]}
         result (list-handlers/handle (paste-event (cue-state {:type :cue-chain :data cell :copied-at 3})))
         pasted (get-in result [:dispatch :items])]
     (is (= [:circle :triangle nil :square] (mapv :preset-id pasted)) "the cell's items, after the selection")
@@ -572,26 +571,6 @@
             pasted (get-in result [:dispatch :items])]
         (is (= :hue-shift (:effect-id (last pasted))) (str "the cell's effects into " (:component-id paste)))
         (is (not= (:id (first (:items cell))) (:id (last pasted))) "with an id of its own")))))
-
-(deftest an-old-builds-effects-paste-without-their-zone-selectors-test
-  (let [selector {:id #uuid "00000000-0000-0000-0000-0000000000d2" :effect-id :zone-selector :enabled? true
-                  :params {:target-zone :auto/left}}
-        hue {:id #uuid "00000000-0000-0000-0000-0000000000d3" :effect-id :hue-shift :enabled? true :params {}}
-        group {:id #uuid "00000000-0000-0000-0000-0000000000d4" :type :group :name "G" :items [selector hue]}]
-    (doseq [paste [item-fx-paste fx-chain-paste]
-            clip [{:type :item-effects :effects [selector hue group] :copied-at 4}
-                  {:type :effects-cell :data {:items [selector hue group] :active? true} :copied-at 4}]]
-      (let [pasted (get-in (list-handlers/handle (assoc paste :state (lists-state nil)
-                                                        :clipboard/system (clipboard/<-system-text (pr-str clip))))
-                           [:dispatch :items])]
-        (is (not-any? #{:zone-selector} (map :effect-id pasted))
-            (str (:type clip) " into " (:component-id paste) ": a Zone Selector routes nothing since zones Z4"))
-        (is (= [:hue-shift] (mapv :effect-id (:items (last pasted)))) "inside a group too")))
-    (let [result (list-handlers/handle (assoc item-fx-paste :state (lists-state nil)
-                                              :clipboard/system (clipboard/<-system-text
-                                                                 (pr-str {:type :item-effects :effects [selector] :copied-at 4}))))]
-      (is (not (contains? result :dispatch)) "selectors alone paste nothing")
-      (is (= "Nothing to paste here" (get-in result [:state :ui :notice :text]))))))
 
 (deftest paste-a-timeline-cell-into-a-list-does-nothing-test
   (let [cell {:editor-type :timeline :tracks [{:id #uuid "00000000-0000-0000-0000-0000000000a1" :type :track}]

@@ -280,8 +280,7 @@
   (with-projector!)
   (events/write-state! #(-> %
                             (assoc-in [:projectors :b] {:name "Fake 2" :host "127.0.0.2" :port 7255 :service-id 1
-                                                        :enabled? true :zone-groups [:all]
-                                                        :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
+                                                        :enabled? true :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
                             (assoc-in [:chains :projector-effects :a :items]
                                       [{:id #uuid "00000000-0000-0000-0000-0000000000a1" :effect-id :rgb-curves :enabled? true
                                         :params {:r-curve-points [[0.0 0.0] [1.0 1.0]]

@@ -34,7 +34,6 @@
   []
   (->> (effects/list-effects)
        (filter #(get-in % [:ui-hints :renderer]))
-       (remove :hidden?)
        (remove #(= :calibration (:category %)))
        (filter #(or (nil? (:scope %)) (contains? (:scope %) :item)))
        (sort-by :id)))

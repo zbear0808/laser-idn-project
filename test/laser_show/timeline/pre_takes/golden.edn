@@ -1,6 +1,6 @@
-;; What pre_takes/show.edn rendered and every laser drew before takes
+;; What pre_takes/show.edn, a show with no takes, rendered and every laser drew
 ;; (laser-show.timeline.takes-pin-test/record-golden!), each frame hashed
-;; as legacy-shows-test's digest hashes it.
+;; as test-support.rig-shows's digest hashes it.
 {0.0
  {:cues [{:zone/a {:points 36, :hash -1251213200}}],
   :lasers

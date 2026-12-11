@@ -1,5 +1,5 @@
 ;; fx_probe.clj's cases, each called once, their output as
-;; legacy-shows-test/digest makes it: scratch/fx-digests.edn, which must be
+;; test-support.rig-shows/digest makes it: scratch/fx-digests.edn, which must be
 ;; the same file before and after. From the worktree's root:
 ;;   clj -M:mac-arm:dev -i scratch/fx_digests.clj
 (ns perf.fx-digests
@@ -14,7 +14,7 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
             [laser-show.animation.presets :as presets]
-            [laser-show.routing.legacy-shows-test :as legacy]))
+            [laser-show.test-support.rig-shows :as legacy]))
 
 (def circle
   (mapv (fn [i] (let [a (/ (* 2.0 Math/PI i) 1000)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 1.0 0.6 0.2]))

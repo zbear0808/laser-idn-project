@@ -202,7 +202,7 @@
             ["rig-split-width-slider" [:rig :split-width] 0.75 0.6 :rig/set-split-width]])}))
 
 (def ^:private choice-descriptor
-  {:id :test/ui-b-choice :name "Choice test" :api 1 :transport :other
+  {:id :test/ui-b-choice :name "Choice test" :transport :other
    :fields [{:key :host :label "Host" :type :host :required? true}
             {:key :order :label "Session tag byte order" :type :choice :options [[:be "BE"] [:le "LE"]] :default :be}
             {:key :fast :label "Fast" :type :boolean}]

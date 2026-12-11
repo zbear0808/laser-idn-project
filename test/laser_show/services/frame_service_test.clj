@@ -728,8 +728,7 @@
   (let [clip (fn [id preset track] {:id id :type :preset :preset-id preset :track-id track :enabled? true :effects []
                                      :timeline/start 0.0 :timeline/duration 4.0})
         cue (model/normalize-timeline-cue
-             {:editor-type :timeline :destination-zone {:zone-group-id :all}
-              :tracks [{:id :t :type :track} {:id :armed :type :track}]
+             {:editor-type :timeline :tracks [{:id :t :type :track} {:id :armed :type :track}]
               :items [(clip :a :circle :t)
                       (clip :b :square :armed)
                       (assoc (clip :bed :triangle :t) :recorded {:voice :bed :role :vibe})

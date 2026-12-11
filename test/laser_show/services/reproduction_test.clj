@@ -21,7 +21,7 @@
     (let [track-id #uuid "00000000-0000-0000-0000-000000000001"
           cue-chain
           {:type :cue-chain-items,
-           :tracks [{:id track-id, :name "Track 1", :zone-group-id :all}]
+           :tracks [{:id track-id, :name "Track 1"}]
            :items
            [{:type :group,
              :id #uuid "e99e1510-227b-43b0-b311-83f723561f50",
@@ -57,7 +57,7 @@
           timing-ctx {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0 :effective-beats 2.0
                       :time-ms 1000 :bpm bpm :trigger-time 0}
 
-          full-cue-chain {:items (:items cue-chain) :tracks (:tracks cue-chain) :destination-zone {:zone-group-id :all}}
+          full-cue-chain {:items (:items cue-chain) :tracks (:tracks cue-chain)}
 
           frames-by-zone (frame-service/generate-frames-by-zone full-cue-chain timing-ctx)
           generated-frame (get frames-by-zone :all)]

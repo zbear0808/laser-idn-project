@@ -5,7 +5,7 @@ Clojure 1.12 desktop app that drives laser projectors over ILDA Digital Network 
 ## No Users Yet: No Backward Compatibility
 
 The app is still in development and has no users (the owner, 2026-12-09). Nothing made by an earlier build of this app has to keep working: saved shows, settings, rig files and bindings, add-ons and LSPS bridges, the bytes a DAC was sent, or what the CDJ network saw.
-- Change a format, API or wire layout outright, and delete the old reader. Add no migrations, legacy-file fixtures, compatibility shims, deprecated aliases, or `api-version` or LSPS version bumps. Delete an old migration or legacy test when it gets in the way.
+- Change a format, API or wire layout outright, and delete the old reader. Add no migrations, legacy-file fixtures, compatibility shims, deprecated aliases, an add-on API version number, or LSPS version bumps. Delete an old migration or legacy test when it gets in the way.
 - Don't ask the owner whether old files, add-ons, DACs or bridges must still work: the answer is no.
 - What still binds: the outside specs and oracles (IDN, Pro DJ Link, beat-link's API, the rekordbox files we only read; § Outside Oracles), and the safety stage (§ Safety Stage). A golden recorded before a refactor is still a good pin for behaviour you mean to keep, but it isn't a promise to the past: when a change means to alter the output, change the golden with it.
 
@@ -20,7 +20,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | Path | Purpose |
 |------|---------|
 | `app.clj` | Entry point: `start!` (the full app), `start-test!` (the UI with no devices), `stop!` |
-| `state/` | App state: `core.clj` (context atom), `extractors.clj` (pure queries), `history.clj` (undo), `persistent.clj`, `rig_file.clj` and `migration.clj` (saved files), `ilda_files.clj` (ILDA files read from disk) |
+| `state/` | App state: `core.clj` (context atom), `extractors.clj` (pure queries), `history.clj` (undo), `persistent.clj` and `rig_file.clj` (saved files), `ilda_files.clj` (ILDA files read from disk) |
 | `events/` | `core.clj` (the pipeline, effects, co-effects), `handlers/` (pure handlers, routed by domain in `handlers.clj`), `safety_guard.clj` and `show_lock.clj` (refuse unsafe or locked edits) |
 | `subs.clj` | Memoized subscriptions for the UI (`fx/sub-val`, `fx/sub-ctx`) |
 | `views/` | cljfx components: `root.clj`, `tabs/`, `dialogs/`, `components/` |
@@ -74,7 +74,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 - **Colours:** the `laser-show.css.core` accessors in views, `theme/semantic-colors` in CSS modules; never a hex literal (`docs/CSS_COLOR_SYSTEM.md`).
 - **Points:** a LaserPoint is `[x y r g b]`, x and y in -1..1, colours in 0..1. The output driver converts them for the wire (`docs/OUTPUT_DRIVERS.md` §2).
 - **Comments:** none. Clojure code (`src/`, `test/`, `dev/`, `build.clj`, `.clj-kondo/hooks/`, `test-resources/addons/`, `scripts/`, `test-resources/callgraph-fixture/`, `test-resources/test-pyramid-fixture/`, the skills' scripts) has no `;` comment, except one on a value that comes from a spec, citing it by name and section: `; IDN-Stream §2.1: Total Size SHALL be 0x0008 to 0xFF00`. Only public vars and namespaces get docstrings, and no private var has one, as a string or as `:doc` metadata. `(comment …)` blocks live only in `dev/user.clj`. A header over a block of spec constants may cite their section (`;; IDN-Stream §2.1: chunk types`). No comment or docstring talks about a workaround, a TODO or a temporary fix: it invites the next one. Fix the cause, or track it in a plan that names the `file:line`. `laser-show.comments-test` fails on each of these, and `clj -M:strip-comments <paths>` removes them (it refuses a file whose code would read differently after). When behaviour changes, fix or delete the docstrings about it in the same commit.
-- **Defaults, not `or`:** don't default a function's argument with `:or`, or a binding with `(or x default)`. A value that may be the caller's or may be a fallback acts like hidden state: the reader can't tell where it came from, and two sites drift to different defaults. Make the argument required, or give the default once where the data is made: a constructor, `state/domains.clj`, a migration, or the one reader where a value enters from a file or device (`(or (cue-timing/finite x) default)`). `or` stays for a real fallback chain (the cue's value, then the show's), named in the docstring of the public fn it serves. Clean up old ones in code you touch (`deslop` skill).
+- **Defaults, not `or`:** don't default a function's argument with `:or`, or a binding with `(or x default)`. A value that may be the caller's or may be a fallback acts like hidden state: the reader can't tell where it came from, and two sites drift to different defaults. Make the argument required, or give the default once where the data is made: a constructor, `state/domains.clj`, or the one reader where a value enters from a file or device (`(or (cue-timing/finite x) default)`). `or` stays for a real fallback chain (the cue's value, then the show's), named in the docstring of the public fn it serves. Clean up old ones in code you touch (`deslop` skill).
 - **File names:** the namespace `laser-show.css.grid-cells` is `src/laser_show/css/grid_cells.clj`.
 
 ## Development Commands

@@ -219,11 +219,10 @@
   (assoc-in state [:list-ui component-id :selected-ids] ids))
 
 (defn projector
-  "Projector n, on, in :all, with the default safety zone, as the rig holds
-   one."
+  "Projector n, on, with the default safety zone, as the rig holds one."
   [n]
   {:name (str "Projector " n) :host (str "127.0.0." n) :port 7255 :service-id n :enabled? true
-   :zone-groups [:all] :safety safety/default-safety :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
+   :safety safety/default-safety :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
 
 (defn context-menu-items
   "desc's control, mounted on state, its context menu's items as [id text

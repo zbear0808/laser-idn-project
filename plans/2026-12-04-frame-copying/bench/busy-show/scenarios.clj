@@ -10,7 +10,7 @@
             [laser-show.events.core :as events]
             [laser-show.input.store :as input-store]
             [laser-show.routing.targets :as targets]
-            [laser-show.routing.legacy-shows-test :as legacy]
+            [laser-show.test-support.rig-shows :as legacy]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -38,7 +38,7 @@
 (def ^:private spin {:type :sine :min 0.0 :max 360.0 :period 4.0})
 
 (defn realistic-state
-  "legacy-shows-test's rig (Lasers 1-3 in All, Laser 2 the split middle with
+  "test-support.rig-shows's rig (Lasers 1-3 in All, Laser 2 the split middle with
    a smaller safety zone, Laser 4 off, Crowd out of All) under Left / Right,
    three cues playing of a few hundred points each, an FX cell of two
    effects, and Lasers 1 and 3 calibrated (RGB curves and a corner pin):

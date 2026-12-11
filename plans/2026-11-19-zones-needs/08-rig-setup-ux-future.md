@@ -61,7 +61,7 @@ Each item says what it is, what the user sees and clicks, what it needs from the
 **R-4. Stable identity: match projectors by unit ID, not IP**
 - **What:** a projector keeps its order, groups, geometry and safety when its IP changes.
 - **UX:** after a scan, a note: "SR Beam moved from .41 to .57 (same unit). Updated." If two candidates match, the user picks one. Nothing is merged silently when the match is unclear.
-- **Model:** identity = `[unit-id service-id]`, with the host as a changeable address. Fall back to IP + service ID when the unit ID is blank or all zeros. Changes `make-projector-id` (`events/handlers/projector.clj:66-73`) and the scan merge (`:159-186`), plus a one-time migration of saved IDs.
+- **Model:** identity = `[unit-id service-id]`, with the host as a changeable address. Fall back to IP + service ID when the unit ID is blank or all zeros. Changes `make-projector-id` (`events/handlers/projector.clj:66-73`) and the scan merge (`:159-186`). Saved ids change outright, with no migration (AGENTS.md § No Users Yet).
 - **Size:** M.  **Serves:** N-4, N-21, S-6, S-7, P-6.
 
 **R-5. Group the heads of one device**
