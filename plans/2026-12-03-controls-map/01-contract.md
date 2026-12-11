@@ -5,9 +5,9 @@
 
 Paths are under `src/laser_show/` unless they start with `test/`. This phase is Tier 2 because it changes what the show lock refuses (planning guide, tier 2 item 5). It assumes ★3 of `00-plan.md`.
 
-## The question for the owner
+## Saved files, add-ons and bridges
 
-**Must files, add-ons or bridges made before this change still work?** Expected: yes, and nothing here touches them. The show lock is session state (`[:ui :show-lock?]`, `state/domains.clj:240-241`, never saved); p5 changes no saved key, no add-on API (`laser-show.output.api`), no wire format and no bridge. The trigger map keeps its shape: a learn answered "Move it" writes exactly what an unlocked learn writes today.
+Nothing made before has to keep working (AGENTS.md § No Users Yet), and nothing here touches them anyway. The show lock is session state (`[:ui :show-lock?]`, `state/domains.clj:240-241`, never saved); p5 changes no saved key, no add-on API (`laser-show.output.api`), no wire format and no bridge. The trigger map keeps its shape: a learn answered "Move it" writes exactly what an unlocked learn writes today.
 
 ## 1. Today (the behaviour the pin records)
 

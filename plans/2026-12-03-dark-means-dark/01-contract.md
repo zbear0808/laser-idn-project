@@ -40,7 +40,7 @@ This is what each stop control does, and what may light after it, today and afte
 | R14 | Stream's Stop | every stream closed, so no laser gets a frame; the cues keep their state; Stream lights what plays; it never asks (`connection.clj:22-26`) | the same (only its words change, P4) | pin · 9 | — | `r14-stream-stop-test` |
 | R15 | any row above under SHOW LOCK | none refused (`show_lock.clj:9-11`, `:34-108`) | the same, `:vibe/blackout-on` and the hold included | pin | P3 (adds the new event) | `r15-show-lock-test` |
 | R16 | File → New or Open during BLACKOUT (not under SHOW LOCK, which refuses both, `show_lock.clj:45`) | BLACKOUT off; nothing plays; the next start lights (`persistent.clj:317`) | BLACKOUT stays on; nothing plays; the next start waits held | tightening · 8 | P3 | `r16-new-and-open-test` |
-| R17 | an old file's `{:type :blackout}` binding; a `{:type :stop-all}` one | both as R1 (`triggers.clj:172-173`) | `:blackout` as R4; `:stop-all` as R1 | tightening · 3 | P3 | `r17-saved-blackout-binding-test` |
+| R17 | a saved `{:type :blackout}` binding; a `{:type :stop-all}` one | both as R1 (`triggers.clj:172-173`) | `:blackout` as R4; `:stop-all` as R1 | tightening · 3 | P3 | `r17-saved-blackout-binding-test` |
 | R18 | a hold on BLACKOUT that ends without its release (window focus lost, a device retired, the watchdog after 60 s) | — (a press records no hold) | the hold goes; BLACKOUT stays on | new · 5 | P3 | `r18-hold-without-release-test` |
 | R19 | Undo or Redo while stopped or in BLACKOUT | the transport stays stopped; an emptied cell's intent goes, and none starts (`events/handlers/history.clj:124-144`) | the same | pin | — | `r19-undo-while-dark-test` |
 
@@ -198,9 +198,9 @@ UUIDs are shortened (`#uuid "…a"`). `s1` is a show, and `tc` a show that follo
 
   Both gain 00-plan §7.2's invariants 1, 3 and 4 in P2, and the hold in P3, with a 200-seed sweep before each merge.
 
-## 4. Compatibility and versions
+## 4. Saved files, wire and events
 
-- **Saved files:** no key or shape changes, so there's no migration. `[:config :input :trigger-map]`'s `{:type :blackout}` keeps its shape and tightens its meaning (R17). An old file opens as before. `persistent-test`, `migration-test`, `legacy-shows-test` and the add-on tests stay green. `persistent-test/session-reset-clears-vibe-runtime-test` is the one that changes (R16).
+- **Saved files:** no saved-shape change. `{:type :blackout}` in `[:config :input :trigger-map]` tightens its meaning (R17). `persistent-test` and the add-on tests stay green; `persistent-test/session-reset-clears-vibe-runtime-test` is the one that changes (R16).
 - **Wire and add-ons:** nothing changes. No `api-version`, no LSPS byte, no IDN change. Frames still reach every driver through the sanitizer.
 - **Events:** `:vibe/press` and `:vibe/release` with `:role :blackout` keep their names. While dark a press now begins a hold. **NEW** `:vibe/blackout-on` is idempotent and only ever turns BLACKOUT on. `:transport/play`, `:transport/stop` and `:transport/retrigger` keep their names and payloads.
 - **State:** `[:vibe-runtime :blackout?]` keeps its path, so the readers in `00-plan.md` §1.3, the plugins plan's hooks and honest-status's band need no change. It outlives New and Open (R16).

@@ -13,11 +13,11 @@ Nothing is built. Next is the owner's answers below ("all ★" is a complete ans
 
 This plan builds 04 QW4's steps 1–2 (04 #9, part of item 3.10) as P2, and the backend half of 04 QW5's leftovers (04 #17, part of item 3.9) as P3. The IDN half of 04 #17 (`idn/driver.clj:198`, `:218`, `:228`) is tech-debt/07's. It makes room for item 2.1 (04 LE1) without building it (§ 9).
 
-**The owner's question:** must add-ons and drivers made before this change still work? ★ **Yes: nothing driver-facing changes.** Every driver gets the same calls, in the same order, on the same threads, with the same frames and `ctx`. The golden recorded in P0 proves it.
+**Old add-ons and drivers:** nothing made before has to keep working (the owner answered No on 2026-12-09; AGENTS.md § No Users Yet). This plan still changes nothing driver-facing: every driver gets the same calls, in the same order, on the same threads, with the same frames and `ctx`. The 14-scenario golden recorded in P0 pins that as the behaviour these refactors keep; a phase that means to change a call changes the golden in the same commit.
 
 ### Decisions for the owner
 
-1. **The question above.** ★ Yes, no driver-facing change and no `api-version` bump. *Otherwise:* none proposed.
+1. **Old add-ons and drivers.** Answered: No (the owner, 2026-12-09; AGENTS.md § No Users Yet). Nothing to decide.
 2. **P1 moves the sanitize call** (`backend/streaming_engine.clj:586`, safety list) into the shell's produce action. It stays unchanged: the same input `(or frame (t/empty-frame))` (`streaming_engine.clj:586`; `t/empty-frame` is `[]`, `animation/types.clj:151-154`), after the provider and before `send-frame!`, with nothing new between them. ★ Yes, as a refactor that leaves the safety assertions alone, with a `Safety-reviewed:` trailer on that commit. *Otherwise:* the old produce-gap-send expression stays whole, and the step can't decide the gap between produce and send (§ 9).
 3. **04 #9 here, as P2** (a restarted engine map breaks C-10 and C-3). ★ Yes, right after P1, in the same file. *Otherwise:* left to item 3.10.
 4. **B11** (fold `backend/output_runtime.clj`'s five atoms and its lock into one value). ★ Not now: Future (§ 9). *Otherwise:* a P4 after item 2.1 settles `engine-status`.
@@ -28,7 +28,7 @@ This plan builds 04 QW4's steps 1–2 (04 #9, part of item 3.10) as P2, and the 
 - **Pin, committed before P1:**
   - NEW `test-resources/engine-calls.edn`: every driver call, error report and clear an engine makes in 14 scripted scenarios, each with its virtual time, recorded on P0's code (§ 7.5);
   - the output-runtime walk with P0's new faults at `OUTPUT_WALK_SEEDS=200`.
-- **Version:** none. `laser-show.output.api/api-version` stays 1 (`output/api.clj:24`).
+- **Version:** none. Nothing driver-facing changes, so `laser-show.output.api/api-version` (`output/api.clj:24`) is untouched; a later change to the API would change it outright, with no bump.
 
 ### Phases
 
