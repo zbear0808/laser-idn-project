@@ -37,7 +37,6 @@
     laser-show.events.handlers.chain.helpers chain-helpers
     laser-show.events.handlers.djlink djlink-handlers
     laser-show.events.handlers.effects effects-handlers
-    laser-show.events.handlers.files files
     laser-show.events.handlers.grid grid
     laser-show.events.handlers.history history-handlers
     laser-show.events.handlers.input input-handlers
