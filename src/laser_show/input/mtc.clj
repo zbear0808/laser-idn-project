@@ -165,8 +165,7 @@
      :fps fps
      :tc (when seconds (tc/seconds->tc seconds fps))}))
 
-(defn status
-  "{:state :fps :text}: text is \"HH:MM:SS:FF\" while running or freewheeling."
+(defn- status
   [{:keys [state fps tc]}]
   {:state state
    :fps fps

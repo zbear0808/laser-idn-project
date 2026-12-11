@@ -56,9 +56,7 @@
 (def ^:const TAG_WAVELEN_PREFIX 0x5C00)
 
 ;; IDN-Stream §3.4.8: a colour tag is 0x5www, www the wavelength in nm in 10 bits
-(defn color-tag
-  "Create a color tag for a specific wavelength in nm.
-   Wavelength is encoded in 10 bits (0-1023nm range)."
+(defn- color-tag
   [wavelength-nm]
   (bit-or 0x5000 (bit-and wavelength-nm 0x3FF)))
 
@@ -148,8 +146,7 @@
   "Size of channel configuration header"
   4)
 
-(defn service-config-size
-  "Size of service configuration (tag array) in bytes"
+(defn- service-config-size
   [tags]
   (* 2 (count tags)))
 
@@ -198,19 +195,7 @@
   (doto (ByteBuffer/allocate MAX_PACKET_SIZE)
     (.order ByteOrder/BIG_ENDIAN)))
 
-(defn write-channel-message-header!
-  "Write IDN-Stream channel message header to ByteBuffer.
-   
-   Per Section 2.1:
-   - Total Size (2 bytes): Total message size
-   - CNL (1 byte): Channel message bit (always 1) + CCLF bit + Channel ID (0-63)
-   - Chunk Type (1 byte): Type of data chunk
-   - Timestamp (4 bytes): Timestamp in microseconds
-   
-   CNL byte structure (Section 2.1):
-   - Bit 7 (MSB): Always 1 for channel messages (content ID range 0x8000-0xFFFF)
-   - Bit 6: CCLF (set when the message carries the configuration)
-   - Bits 5-0: Channel ID (0-63)"
+(defn- write-channel-message-header!
   [^ByteBuffer buf total-size channel-id chunk-type timestamp has-config?]
   (let [channel-msg-bit 0x80
         cclf-bit (if has-config? 0x40 0x00)
@@ -221,32 +206,19 @@
     ;; IDN-Stream §2.1: the timestamp is 32-bit unsigned
     (.putInt buf (unchecked-int (bit-and timestamp 0xFFFFFFFF)))))
 
-(defn write-channel-config-header!
-  "Write IDN-Stream channel configuration header to ByteBuffer.
-   
-   Per Section 2.2:
-   - SCWC (1 byte): Service Configuration Word Count
-   - CFL (1 byte): Channel flags (Routing, Close, SDM)
-   - Service ID (1 byte): Target service identifier
-   - Service Mode (1 byte): Service operating mode"
+(defn- write-channel-config-header!
   [^ByteBuffer buf scwc flags service-id service-mode]
   (.put buf (unchecked-byte scwc))
   (.put buf (unchecked-byte flags))
   (.put buf (unchecked-byte service-id))
   (.put buf (unchecked-byte service-mode)))
 
-(defn write-service-config-tags!
-  "Write service configuration tags (16-bit words) to ByteBuffer."
+(defn- write-service-config-tags!
   [^ByteBuffer buf tags]
   (doseq [tag tags]
     (.putShort buf (short tag))))
 
-(defn write-frame-chunk-header!
-  "Write frame samples data chunk header to ByteBuffer.
-   
-   Per Section 6.2:
-   - Flags (1 byte): SCM bits and Once flag
-   - Duration (3 bytes): Frame duration in microseconds"
+(defn- write-frame-chunk-header!
   [^ByteBuffer buf flags duration-us]
   (.put buf (unchecked-byte flags))
   (.put buf (unchecked-byte (bit-and (bit-shift-right duration-us 16) 0xFF)))

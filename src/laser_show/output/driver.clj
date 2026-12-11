@@ -309,10 +309,7 @@
           {:config {} :errors {}}
           fields))
 
-(defn display-name
-  "What a projector card calls driver id: the descriptor's :short-name, else
-   its :name; for a driver that isn't installed, its id without the colon
-   (\"acme/nova\")."
+(defn- display-name
   [descriptor id]
   (or (:short-name descriptor) (:name descriptor) (subs (str id) 1)))
 

@@ -123,11 +123,7 @@
     (catch UnknownHostException e
       (throw (ex-info (str "LSPS can't find host " host) {:host host} e)))))
 
-(defn open
-  "The driver's :open (01 §1): check config (§3's fields, defaults filled
-   in), resolve the host once and open a UDP socket. ctx gives :scan-rate
-   (pts/s) and :fps. Throws when the config is invalid or the host can't be
-   found, with nothing left open."
+(defn- open
   [config ctx]
   (let [{:keys [host port max-packet-bytes]} (check-config config)
         address (resolve-host host)
@@ -154,13 +150,7 @@
         (.close socket)
         (throw t)))))
 
-(defn send-frame!
-  "The driver's :send-frame! (01 §1): send frame as LSPS packets, splitting
-   it by the session's packet size, and return {:transfers packets
-   :duration-us d}. A frame over MAX_POINTS is cut to it, ending on a dark
-   hold (frame-rules/cut-frame, C-12). d is the scan time of the points
-   sent at the session's scan rate (stream/scan-duration-us), or one frame
-   interval for an empty frame. Only the streaming thread calls it (C-3)."
+(defn- send-frame!
   [session frame]
   (let [^ReentrantLock lock (:lock session)
         ^ByteBuffer buf (:buffer session)
@@ -196,12 +186,7 @@
     (put-header! buf FLAG_CLOSE (next-sequence! session) 0 0 0 0 0)
     (.array buf)))
 
-(defn close!
-  "The driver's :close! (01 §1): send one CLOSE packet, then close the
-   socket. If a send is stuck on the streaming thread (C-4), it doesn't wait
-   for it: the socket is closed first, which ends the stuck send, and the
-   CLOSE goes out from a short-lived socket of its own. A second call does
-   nothing."
+(defn- close!
   [session]
   (when (compare-and-set! (:closed? session) false true)
     (let [^ReentrantLock lock (:lock session)
@@ -225,8 +210,7 @@
             (send-close! s)))))
     nil))
 
-(defn describe
-  "The driver's :describe: \"host:port\", for logs and the projector list."
+(defn- describe
   [config]
   (let [{:keys [host port]} (merge defaults config)]
     (str host ":" port)))
