@@ -1,15 +1,13 @@
-;; A show that uses zones, saved by persistent/project-files at 426648c2
-;; (laser-show.routing.zone-shows-test/record-fixtures!): rig-shows' rig, four
-;; cues drawing into zones A-D, a Shift and a step grid, two maps of its own and
-;; zone A labelled Beams. Opened and saved again on 2026-12-11 (legacy removal
-;; P0), so its MIDI and OSC setup is in today's form.
+;; A show that uses zones (laser-show.routing.zone-shows-test/record-fixtures!):
+;; rig-shows' rig, four cues drawing into zones A-D, a Shift and a step grid,
+;; two maps of its own and zone A labelled Beams. Its MIDI and OSC are off.
 {"project-metadata.edn"
  {:config
   {:default-target nil,
    :djlink {:enabled? false, :latency-ms 0},
    :zone-map-pads {},
    :grid {:cols 8, :rows 4},
-   :osc {:enabled? false, :port 9000, :address-mappings {}},
+   :osc {:enabled? false, :port 8000, :address-mappings {}},
    :window {:width 1200, :height 800},
    :preview
    {:grid-layout [2 2],
@@ -32,7 +30,7 @@
      :rotation {:mode :off, :seconds 45, :pause-beats 2.0},
      :max-hold-secs 60}},
    :input {:trigger-map {}, :macro-map {}},
-   :midi {:enabled? true, :devices #{}, :channel-filter nil},
+   :midi {:enabled? false, :devices #{}, :channel-filter nil},
    :idn {:host nil, :port 7255}},
   :timing {:bpm 120.0},
   :grid {:size [8 4], :column-targets {}},
