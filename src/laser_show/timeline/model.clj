@@ -1292,8 +1292,8 @@
      the show's end. A drag stops there, its length kept; otherwise its
      start is kept when there is room for the shortest loop, and it slides
      back when there isn't.
-   - A switched-on loop past the end that no edit touched (an old file's)
-     comes inside the same way at the show's next edit.
+   - A switched-on loop past the end that no edit touched (a hand-made or
+     damaged file's) comes inside the same way at the show's next edit.
    - A show shorter than min-clip-length has room for no loop: one
      switched on is switched off.
    A loop that is switched off may wait past the end until it is switched

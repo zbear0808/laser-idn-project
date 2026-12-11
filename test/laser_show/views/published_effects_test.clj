@@ -84,7 +84,7 @@
 
 (defn- projector [n]
   {:name (str "Projector " n) :host (str "127.0.0." n) :port 7255 :service-id n :enabled? true
-   :zone-groups [:all] :safety safety/default-safety :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
+   :safety safety/default-safety :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
 
 (defn- headers
   [results names]

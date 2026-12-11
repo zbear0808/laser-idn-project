@@ -1,7 +1,6 @@
-;; The starter show, saved before zones Z2: Left (manual), Graphics and Crowd
-;; Scanning, the starter vibes, the Master and the preview's cells. Opened and
-;; saved again by persistent/project-files on 2026-12-11 (legacy removal P0).
-;; rig-shows-test adds the rig's projectors.
+;; A starter show: Left (manual), Graphics and Crowd Scanning, the starter
+;; vibes, the Master and the preview's cells. rig-shows-test adds the rig's
+;; projectors.
 {"project-metadata.edn"
  {:config
   {:default-target nil,

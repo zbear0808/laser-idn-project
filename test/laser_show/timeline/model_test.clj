@@ -200,9 +200,9 @@
         one (fn [item] (first (:items (norm (takes-cue item)))))
         lane {:id :a :type :preset :track-id :t1 :take-id :k1 :timeline/start 1.0 :timeline/duration 1.0}]
     (testing "§8.1"
-      (let [old {:editor-type :timeline :tracks [{:id :t :type :track}]
-                 :items [{:id :a :type :preset :track-id :t :timeline/start 0.0 :timeline/duration 1.0}]}]
-        (is (identical? old (norm old)) "an old show: the same map"))
+      (let [plain {:editor-type :timeline :tracks [{:id :t :type :track}]
+                   :items [{:id :a :type :preset :track-id :t :timeline/start 0.0 :timeline/duration 1.0}]}]
+        (is (identical? plain (norm plain)) "a show with no takes: the same map"))
       (let [c (takes-cue lane)] (is (identical? c (norm c)) "a lane item of t1's k1: unchanged"))
       (is (not (contains? (one (assoc lane :take-id :k9)) :take-id)) "no such take")
       (is (not (contains? (one (assoc lane :track-id :t2)) :take-id)) "k1 isn't t2's")
@@ -1475,11 +1475,11 @@
       (is (nil? (item-by r :v7c)))
       (is (nil? (item-by r :p7c)) "delete")
       (is (some? (item-by r :v7))))
-    (testing "a hand-made clip moves alone, and an old show's ids come back unchanged"
+    (testing "a hand-made clip moves alone, and so does each clip of a show with no partners"
       (is (= #{:m1} (model/with-partners (:items cue) #{:m1})))
-      (let [old (op-cue (clip :a 0.0 4.0 :t1) (clip :b 0.0 4.0 :t1))]
-        (is (= #{:a} (model/with-partners (:items old) #{:a})))
-        (is (= [:b] (mapv :id (:items (model/apply-op old {:op :delete-clips :clip-ids #{:a}} q)))))))))
+      (let [plain (op-cue (clip :a 0.0 4.0 :t1) (clip :b 0.0 4.0 :t1))]
+        (is (= #{:a} (model/with-partners (:items plain) #{:a})))
+        (is (= [:b] (mapv :id (:items (model/apply-op plain {:op :delete-clips :clip-ids #{:a}} q)))))))))
 
 (deftest take-review-fixes-test
   (testing "a rounding step of offset is no offset"

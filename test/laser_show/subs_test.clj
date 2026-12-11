@@ -779,10 +779,7 @@
         (is (true? (:learning? (fx/sub-ctx learning subs/vibe-fader-control :slider-2))))
         (is (false? (:learning? (fx/sub-ctx learning subs/vibe-fader-control :slider-1))))
         (is (false? (:learning? (fx/sub-ctx learning subs/vibe-control :hit))) "a role's row doesn't wait")
-        (is (nil? (:learning (fx/sub-ctx learning subs/vibe-header))) "nor does Perform ask for a key"))
-      (is (= {:slot :slider-1 :label "INTENSITY" :bindings [] :learning? false}
-             (fx/sub-ctx (fx/swap-context ctx update-in [:config :input] dissoc :macro-map) subs/vibe-fader-control :slider-1))
-          "a project from before the faders"))
+        (is (nil? (:learning (fx/sub-ctx learning subs/vibe-header))) "nor does Perform ask for a key")))
     (testing "the meters: the Master wires Intensity, nothing Morph yet"
       (is (= {:slot :slider-1 :label "Intensity" :wired? true} (fx/sub-ctx ctx subs/vibe-meter :slider-1)))
       (is (= {:slot :slider-2 :label "Morph" :wired? false} (fx/sub-ctx ctx subs/vibe-meter :slider-2)))
@@ -2440,7 +2437,7 @@
     (let [s (-> (domains/build-initial-state)
                 (assoc :projectors (into {} (for [k (range 1 4)]
                                               [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
-                                                                      :enabled? true :zone-groups [:all]}])))
+                                                                      :enabled? true}])))
                 (assoc-in [:zone-map :active] :map/each-laser))
           ctx (context s)
           say (fn [ctx zones] (let [names (fx/sub-ctx ctx subs/names-ctx)

@@ -134,7 +134,6 @@
   (testing "zones plan Z4: the starter cues set no target, so each follows its column and the show, then All"
     (let [cues (starter/create-starter-cue-chains)]
       (is (= 8 (count cues)))
-      (is (not-any? #(contains? % :destination-zone) (vals cues)) "no old destination")
       (is (not-any? #(contains? % :target) (vals cues)))
       (is (not-any? #(contains? % :target) (mapcat :items (vals cues))))
       (is (= #{:all} (into #{} (mapcat #(keys (frame-service/generate-frames-by-zone % {:effective-beats 0.0 :accumulated-beats 0.0 :bpm 120.0})))

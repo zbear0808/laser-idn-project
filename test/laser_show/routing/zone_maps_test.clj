@@ -71,7 +71,7 @@
     (is (= [:all :all :all :all] (mapv #(zone-maps/zone-lane (zone-maps/map-by-id state :map/unison) %) [:zone/a :zone/b :zone/z :zone/aa]))
         "§7.2: Unison sends every zone to All, through its Past the lanes (Q-ZV1 A)")
     (is (= [:graphics nil] (mapv #(zone-maps/zone-lane {:lanes [:graphics]} %) [:zone/a :zone/q])) "one lane: Q past it")
-    (is (nil? (zone-maps/zone-lane {:lanes [:all]} :zone/b)) "§7.2: a copy of Unison saved before: B goes nowhere")
+    (is (nil? (zone-maps/zone-lane {:lanes [:all]} :zone/b)) "§7.2: a map whose one lane is All: B goes nowhere")
     (is (nil? (zone-maps/zone-lane lr :graphics)) "a ref that isn't a zone has no lane")))
 
 (deftest overrides-reach-past-the-lanes-test

@@ -54,8 +54,7 @@
 
 (defn- circle-cue
   [n]
-  {:destination-zone {:zone-group-id :all}
-   :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
+  {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
             :params {:num-points (dec n)}}]})
 
 (defn- play!

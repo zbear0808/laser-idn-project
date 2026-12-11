@@ -195,9 +195,8 @@
 
 (defn- circle-cue
   [n]
-  {:destination-zone {:zone-group-id :all}
-   :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
-            :params {:num-points (dec n)} :zone-group-id :all}]})
+  {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
+            :params {:num-points (dec n)}}]})
 
 (deftest discovered-driver-streams-test
   (rx/with-receiver [r (rx/start!)]

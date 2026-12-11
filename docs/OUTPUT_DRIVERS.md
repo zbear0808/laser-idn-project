@@ -9,7 +9,7 @@ There are two built-in drivers:
 
 Other drivers come from **add-on jars** (§4).
 
-This document is for people writing a driver or a bridge. You don't need to know the rest of the app's code. The output API has no version number: when it changes, it changes outright, and an add-on built against an older one fails to load with what no longer fits (§4.6).
+This document is for people writing a driver or a bridge. You don't need to know the rest of the app's code. The output API has no version number: when it changes, it changes outright. An add-on built against an older one usually fails to load with what no longer fits (§4.6); a change in what a call means (what `:send-frame!` returns, the keys of its context) is not caught at load.
 
 **Status:** the contract, the point encoder, the LSPS driver, the streaming core that calls every driver this way, add-on jars (loaded at startup, listed in Settings → Add-ons, installed with Install add-on…), and the projector model and UI are in: **Add Manual…** has a Type picker listing every installed driver (the add-ons' among them), a projector's settings show its driver's fields, and its card shows what the driver says (§1.9). **Scan** runs every driver's `:discover` next to IDN's own discovery, and each output it finds becomes a card on the rig strip (§1.12).
 
@@ -670,9 +670,10 @@ The reasons a jar fails, in the order they are checked:
 | A namespace that throws while it loads | `Could not load acme.nova.driver: <the exception's message>` |
 | A var that isn't there | `Driver var acme.nova.driver/driver is not defined` |
 | A driver that breaks the contract | `Driver :acme/nova: missing :send-frame!` (one driver's problems joined with `, `, several drivers' with `; `) |
-| Built against an older output API | what no longer fits, as one of the two rows above: `Could not load acme.nova.driver: No such var: laser-show.output.api/old-fn`, or `Driver :acme/nova: missing :fields` |
 | A driver id that is taken | `Driver id :acme/nova is already taken by :other/addon`, `Driver id :idn is already taken by a built-in driver`, `Driver id :acme/nova appears twice in this add-on` |
 | A `.jar.new` that can't replace its jar | `Can't install acme-nova.jar.new: …` (the old jar loads) |
+
+An add-on built against an older output API fails with one of these reasons: a var the API no longer has is a namespace that throws while it loads (`Could not load acme.nova.driver: No such var: laser-show.output.api/old-fn`), and a key the contract now needs is a driver that breaks it (`Driver :acme/nova: missing :fields`).
 
 A failed or skipped add-on never stops the app from starting, and never stops the other add-ons from loading. The app's log has the same lines, and each loaded add-on's load time.
 

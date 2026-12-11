@@ -329,7 +329,7 @@
 (defn zone-name
   "What zone is called (Q-Z6 B, zones revisions ZV3): its name ([:zones
    :labels], trimmed), else its letters: \"Beams\", \"C\". A name another
-   zone has too, in any case (a show saved before names were unique), gets
+   zone has too, in any case (a hand-edited file), gets
    the letters: \"Beams (A)\". The zone stays :zone/a underneath, so its
    place, and so its lane, never follows its name. nil for a ref that isn't
    a zone."

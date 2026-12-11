@@ -43,8 +43,7 @@
             :y-scale 1.0 :uniform? false}})
 
 (defn- grid-cue []
-  {:destination-zone {:zone-group-id :all}
-   :items [{:id :g :type :preset :preset-id :square :enabled? true :params {:num-points 8} :effects [(punch-scale :hit)]}]})
+  {:items [{:id :g :type :preset :preset-id :square :enabled? true :params {:num-points 8} :effects [(punch-scale :hit)]}]})
 
 (defn- init!
   [shows cues]
