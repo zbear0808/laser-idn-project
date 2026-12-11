@@ -163,12 +163,13 @@
 (defn scan
   "Run every discoverer at once (01 §5.3): IDN's discovery on
    broadcast-address, and each registered driver's :discover with
-   {:timeout-ms :broadcast-address :broadcast-addresses}. Returns
+   {:timeout-ms TIMEOUT_MS :broadcast-address :broadcast-addresses}. Returns
    {:devices [IDN's … each driver's …] :warnings [\"Acme Nova: libnova not
    found\" …]}, or {:error <IDN's message>} when every one failed (threw or
    didn't answer in time)."
-  [{:keys [broadcast-address timeout-ms] :or {timeout-ms TIMEOUT_MS}}]
-  (let [opts {:timeout-ms timeout-ms :broadcast-address broadcast-address
+  [{:keys [broadcast-address]}]
+  (let [timeout-ms TIMEOUT_MS
+        opts {:timeout-ms timeout-ms :broadcast-address broadcast-address
               :broadcast-addresses (broadcast-addresses (interfaces))}
         idn (assoc (driver/lookup :idn) :id :idn :name "IDN" :discover idn-devices)
         discoverers (into [idn] (comp (remove #(= :idn (:id %))) (filter :discover))
