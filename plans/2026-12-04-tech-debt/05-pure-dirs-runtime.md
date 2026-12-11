@@ -184,7 +184,7 @@ No event or effect key is added or removed.
 **`dev-config` over time:** with the flag off, `(log-once k msg)` logs nothing and evaluates neither k nor msg. With it on, three calls with one k log once. After `reset-zone-routing-log!`, it logs once more.
 
 **Invariants:**
-1. Frames don't change. The legacy golden stays green, and the contact sheets are byte-identical.
+1. Frames don't change. The rig-shows golden stays green, and the contact sheets are byte-identical.
 2. Engines wake on the same ticks: one monitor, one counter, and `await-tick`'s body unchanged.
 3. `step` and every other pure function in `show_time.clj` returns what it does today.
 4. Help's toggle and Play log as they do today, and the app-state key is the same.
@@ -203,7 +203,7 @@ No event or effect key is added or removed.
   - `show-clock-test` `:195`, `:253`, `:286`, `:547`, `:581`, `:619`;
   - `streaming-engine-test` `engine-sends-once-per-tick-test` (`:298`), `:310`, `:351`, `frame-signal-loses-no-wakeup-test` (`:360`), `:385`, `:413`, `:543`;
   - `multi-engine-test` `stale-snapshot-sends-an-empty-frame-test` (`:442`), `:1013`, `same-tick-same-frame-test` (`:1074`);
-  - `legacy-shows-test/old-shows-route-as-before-test` (`:253`, the golden) and `contact-sheet-test/cue-sheet-writes-only-its-png-test` (`:300`);
+  - `laser-show.routing.rig-shows-test`'s golden test (`test/laser_show/routing/rig_shows_test.clj`) and `contact-sheet-test/cue-sheet-writes-only-its-png-test` (`:300`);
   - `link-test`, `cdj-follow-test`, `output-lifecycle-test`, `templates-test`, `reactions-test`, `pulses-test`, `scorecard-test` (run only; this plan makes no speed claim) and the events `core-test` and `timing-handlers-test`;
   - the headless UI namespaces `rig-card-test`, `step-grid-test`, `timeline-editor-test`, `timeline-visual-test`, `zone-patterns-test` and `rekordbox-import-test`.
   - These are the 21 test files the rename touches; `streaming_engine_test.clj` has 32 sites and `multi_engine_test.clj` 22.
