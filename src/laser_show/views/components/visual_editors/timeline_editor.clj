@@ -468,8 +468,7 @@
 
 (defn- mtc-chip
   [{:keys [fx/context]}]
-  (let [{:keys [state text]} (fx/sub-ctx context subs/mtc-status)
-        state (or state :stopped)]
+  (let [{:keys [state text]} (fx/sub-ctx context subs/mtc-status)]
     {:fx/type :label
      :id "timeline-mtc-chip"
      :style-class ["label" "tl-mtc-chip" (str "tl-mtc-" (name state))]
@@ -702,7 +701,7 @@
         {drawer-open? :open? preset-tab :preset-tab effect-tab :effect-tab} (:add-panel timeline-prefs)
         inspector-open? (:inspector-open? timeline-prefs)
         tracks (:tracks cue [])
-        explain (fx/sub-ctx context subs/show-target-explain show-id)
+        explain (fx/sub-ctx context subs/target-explain (shows/play-key show-id))
         global-bpm (fx/sub-ctx context subs/bpm)
         transport (fx/sub-ctx context subs/timeline-transport show-id)
         ruler-opts {:mode (:ruler-mode timeline-prefs)

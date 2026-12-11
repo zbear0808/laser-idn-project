@@ -23,8 +23,8 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.subs :as subs]
-            [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
+            [laser-show.views.components.switch-pad :as switch-pad]
             [laser-show.views.components.trigger-bank :as trigger-bank])
   (:import [javafx.css PseudoClass]
            [javafx.scene Node]
@@ -59,16 +59,17 @@
       (when-let [name-label (when name-text (.lookup node ".zone-map-pad-name"))]
         (set-mark! name-label name-text cycling?)))))
 
-(defn- state-text
-  [{:keys [active? pending bar?]}]
-  (cond
-    pending (if (= :bar pending) "next bar" "next beat")
-    active? "now"
-    bar? "on the bar"
-    :else ""))
-
 (defn- keys-text [bindings]
   (trigger-bank/bindings-text bindings "Right-click to learn a control"))
+
+(defn- keys-label
+  [node-id bindings]
+  {:fx/type :label
+   :id (str node-id "-keys")
+   :text (keys-text bindings)
+   :style-class ["label" "zone-map-pad-keys"]})
+
+(def ^:private large-widths [110 160])
 
 (defn chip-tooltip
   "A map pad's tooltip: whether its map is the one in use, switches next,
@@ -80,20 +81,10 @@
          :else (str "Switch to " name " on the next " (if bar? "bar" "beat (Shift: the bar)")))
        (when (seq bindings) (str " · " (keys-text bindings)))))
 
-(defn- bar-item
-  [node-id map-id bar?]
-  {:fx/type applied-value/applied-control
-   :property :selected
-   :address [:zone-map-pad map-id :bar?]
-   :value bar?
-   :on-change (fn [on?] {:event/type :zone-map/set-pad-bar :map map-id :bar? on?})
-   :desc {:fx/type :check-menu-item
-          :id (str node-id "-bar")
-          :text "Switch on the bar"}})
-
 (defn- map-menu-items
   [context node-id map-id {:keys [bar? bindings]}]
-  (into [(bar-item node-id map-id bar?)
+  (into [(switch-pad/bar-item node-id [:zone-map-pad map-id :bar?] bar?
+                               (fn [on?] {:event/type :zone-map/set-pad-bar :map map-id :bar? on?}))
          {:fx/type :separator-menu-item}]
         (trigger-bank/learn-menu-items
          context
@@ -122,58 +113,39 @@
   (let [{:keys [name active? pending learning? bindings] :as pad} (fx/sub-ctx context subs/map-pad map-id)
         large? (= :large size)
         node-id (str (if large? "zone-map-pad-" "zone-map-chip-") (clojure.core/name map-id))
-        pointer {:event/type :zone-map/pointer :map map-id}
-        small-text (cond active? (str "● " name) pending (str name " ◌") :else name)
-        common {:fx/type :label
-                :id node-id
-                :user-data (if large?
-                             {:pending? (some? pending) :map-id map-id :name-text (str/upper-case (or name ""))}
-                             {:pending? (some? pending) :map-id map-id :text small-text})
-                :focus-traversable false
-                :pick-on-bounds true
-                :style-class (cond-> ["zone-map-pad" (if large? "zone-map-pad-large" "zone-map-pad-small")]
-                               active? (conj "zone-map-pad-active")
-                               pending (conj "zone-map-pad-pending")
-                               learning? (conj "zone-map-pad-learning"))
-                :on-mouse-pressed pointer
-                :on-touch-pressed pointer
-                :context-menu (pad-menu context node-id pad)}]
+        small-text (switch-pad/small-text pad)
+        name-text (str/upper-case (or name ""))
+        common (assoc (switch-pad/shell {:id node-id
+                                         :classes (cond-> ["zone-map-pad" (if large? "zone-map-pad-large" "zone-map-pad-small")]
+                                                    active? (conj "zone-map-pad-active")
+                                                    pending (conj "zone-map-pad-pending")
+                                                    learning? (conj "zone-map-pad-learning"))
+                                         :pointer {:event/type :zone-map/pointer :map map-id}
+                                         :menu (pad-menu context node-id pad)})
+                      :user-data (if large?
+                                   {:pending? (some? pending) :map-id map-id :name-text name-text}
+                                   {:pending? (some? pending) :map-id map-id :text small-text}))]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-blink!
      :every-ms 40
      :desc (if large?
-             (assoc common
-                    :min-width 110
-                    :pref-width 160
-                    :max-width Double/MAX_VALUE
-                    :min-height 64
-                    :alignment :center
-                    :content-display :graphic-only
-                    :graphic {:fx/type :v-box
-                              :alignment :center
-                              :spacing 2
-                              :mouse-transparent true
-                              :children [{:fx/type :label
-                                          :id (str node-id "-name")
-                                          :text (str/upper-case (or name ""))
-                                          :style-class ["label" "zone-map-pad-name"]}
-                                         {:fx/type :label
-                                          :id (str node-id "-state")
-                                          :text (state-text pad)
-                                          :style-class ["label" "zone-map-pad-state"]}
-                                         {:fx/type :label
-                                          :id (str node-id "-keys")
-                                          :text (keys-text bindings)
-                                          :style-class ["label" "zone-map-pad-keys"]}]})
-             (assoc common
-                    :min-width :use-pref-size
-                    :text small-text
+             (switch-pad/large common large-widths
+                               [{:fx/type :label
+                                 :id (str node-id "-name")
+                                 :text name-text
+                                 :style-class ["label" "zone-map-pad-name"]}
+                                {:fx/type :label
+                                 :id (str node-id "-state")
+                                 :text (switch-pad/state-text pad)
+                                 :style-class ["label" "zone-map-pad-state"]}
+                                (keys-label node-id bindings)])
+             (assoc (switch-pad/small common small-text)
                     :tooltip {:fx/type :tooltip :text (chip-tooltip pad)}))}))
 
 (defn- cycle-state-text
   [{:keys [on? running? pending]}]
   (cond
-    pending (if (= :bar pending) "next bar" "next beat")
+    pending (switch-pad/pending-text pending)
     running? "cycling"
     on? "paused"
     :else "off"))
@@ -203,50 +175,36 @@
   (let [{:keys [on? running? paused? pending learning? bindings] :as state} (fx/sub-ctx context subs/map-cycle-state)
         large? (= :large size)
         node-id (if large? "zone-map-pad-cycle" "zone-map-chip-cycle")
-        pointer {:event/type :zone-map/pointer :map :cycle}
-        common {:fx/type :label
-                :id node-id
-                :user-data (some? pending)
-                :focus-traversable false
-                :pick-on-bounds true
-                :style-class (cond-> ["zone-map-pad" "zone-map-cycle-pad" (if large? "zone-map-pad-large" "zone-map-pad-small")]
-                               running? (conj "zone-map-pad-active")
-                               pending (conj "zone-map-pad-pending")
-                               learning? (conj "zone-map-pad-learning")
-                               (not on?) (conj "zone-map-pad-dim"))
-                :on-mouse-pressed pointer
-                :on-touch-pressed pointer
-                :tooltip {:fx/type :tooltip :text (cycle-tooltip state)}
-                :context-menu (cycle-menu context node-id state)}]
+        common (assoc (switch-pad/shell {:id node-id
+                                         :classes (cond-> ["zone-map-pad" "zone-map-cycle-pad" (if large? "zone-map-pad-large" "zone-map-pad-small")]
+                                                    running? (conj "zone-map-pad-active")
+                                                    pending (conj "zone-map-pad-pending")
+                                                    learning? (conj "zone-map-pad-learning")
+                                                    (not on?) (conj "zone-map-pad-dim"))
+                                         :pointer {:event/type :zone-map/pointer :map :cycle}
+                                         :menu (cycle-menu context node-id state)})
+                      :user-data (some? pending)
+                      :tooltip {:fx/type :tooltip :text (cycle-tooltip state)})]
     {:fx/type clock-view/ext-clock-redraw
      :redraw! #'redraw-blink!
      :every-ms 40
      :desc (if large?
-             (assoc common
-                    :min-width 110
-                    :pref-width 160
-                    :max-width Double/MAX_VALUE
-                    :min-height 64
-                    :alignment :center
-                    :content-display :graphic-only
-                    :graphic {:fx/type :v-box
-                              :alignment :center
-                              :spacing 2
-                              :mouse-transparent true
-                              :children [{:fx/type :label
-                                          :text "↻ CYCLE"
-                                          :style-class ["label" "zone-map-pad-name"]}
-                                         {:fx/type :label
-                                          :id (str node-id "-state")
-                                          :text (cycle-state-text state)
-                                          :style-class ["label" "zone-map-pad-state"]}
-                                         {:fx/type :label
-                                          :id (str node-id "-keys")
-                                          :text (keys-text bindings)
-                                          :style-class ["label" "zone-map-pad-keys"]}]})
-             (assoc common
-                    :min-width :use-pref-size
-                    :text (cond pending "↻ CYCLE ◌" paused? "↻ CYCLE · paused" :else "↻ CYCLE")))}))
+             (switch-pad/large common large-widths
+                               [{:fx/type :label
+                                 :text "↻ CYCLE"
+                                 :style-class ["label" "zone-map-pad-name"]}
+                                {:fx/type :label
+                                 :id (str node-id "-state")
+                                 :text (cycle-state-text state)
+                                 :style-class ["label" "zone-map-pad-state"]}
+                                (keys-label node-id bindings)])
+             (switch-pad/small common (cond pending "↻ CYCLE ◌" paused? "↻ CYCLE · paused" :else "↻ CYCLE")))}))
+
+(defn- pads
+  [context size]
+  (conj (mapv (fn [id] {:fx/type map-pad :fx/key id :map-id id :size size})
+              (fx/sub-ctx context subs/map-pad-ids))
+        {:fx/type cycle-pad :fx/key :cycle :size size}))
 
 (defn map-strip
   "The Grid tab's strip, right of its title: \"Zone map:\", a small pad
@@ -254,36 +212,19 @@
    A), or has a zone pattern or a Map cycle (zones plan Z5)."
   [{:keys [fx/context]}]
   (let [shown? (fx/sub-ctx context subs/zone-map-pads-shown?)]
-    {:fx/type :h-box
-     :id "zone-map-strip"
-     :spacing 6
-     :alignment :center-right
-     :visible shown?
-     :managed shown?
-     :children (if shown?
-                 (-> [{:fx/type :label :text "Zone map:" :style-class ["label" "zone-map-strip-label"]}]
-                     (into (map (fn [id] {:fx/type map-pad :fx/key id :map-id id :size :small}))
-                           (fx/sub-ctx context subs/map-pad-ids))
-                     (conj {:fx/type cycle-pad :fx/key :cycle :size :small}))
-                 [])}))
+    (switch-pad/strip {:id "zone-map-strip"
+                       :label "Zone map:"
+                       :shown? shown?
+                       :pads (when shown? (pads context :small))})))
 
 (defn map-pad-row
   "The Perform tab's ZONE MAP row, under the faders' meters: a pad per map
    and CYCLE, sharing the width, while the map pads show (map-strip's
-   rule). Always there, hidden while it has nothing to show, so it never
-   makes new nodes of the rest of the tab."
+   rule)."
   [{:keys [fx/context]}]
   (let [shown? (fx/sub-ctx context subs/zone-map-pads-shown?)]
-    {:fx/type :v-box
-     :id "zone-map-row"
-     :spacing 6
-     :visible shown?
-     :managed shown?
-     :children (if shown?
-                 [{:fx/type :label :text "ZONE MAP" :style-class ["label" "zone-map-row-title"]}
-                  {:fx/type :h-box
-                   :spacing 12
-                   :children (conj (mapv (fn [id] {:fx/type map-pad :fx/key id :map-id id :size :large :h-box/hgrow :always})
-                                         (fx/sub-ctx context subs/map-pad-ids))
-                                   {:fx/type cycle-pad :fx/key :cycle :size :large :h-box/hgrow :always})}]
-                 [])}))
+    (switch-pad/row {:id "zone-map-row"
+                     :title "ZONE MAP"
+                     :shown? shown?
+                     :spacing 12
+                     :pads (when shown? (pads context :large))})))

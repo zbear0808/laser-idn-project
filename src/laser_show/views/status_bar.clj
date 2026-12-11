@@ -116,36 +116,18 @@
     (if (and stats avg-latency-us)
       {:fx/type :h-box
        :spacing 16
-       :children (cond-> [{:fx/type status-item
-                           :label "Base"
-                           :value (format-us avg-base-us)
-                           :value-width 56
-                           :monospace? true
-                           :size 11}
-                          {:fx/type status-item
-                           :label "Effects"
-                           :value (format-us avg-effects-us)
-                           :value-width 56
-                           :monospace? true
-                           :size 11}
-                          {:fx/type status-item
-                           :label "Total (avg)"
-                           :value (format-us avg-latency-us)
-                           :value-width 56
-                           :monospace? true
-                           :size 11}
-                          {:fx/type status-item
-                           :label "p95"
-                           :value (format-us p95-latency-us)
-                           :value-width 56
-                           :monospace? true
-                           :size 11}
-                          {:fx/type status-item
-                           :label "max"
-                           :value (format-us max-latency-us)
-                           :value-width 56
-                           :monospace? true
-                           :size 11}]
+       :children (cond-> (mapv (fn [[label us]]
+                                 {:fx/type status-item
+                                  :label label
+                                  :value (format-us us)
+                                  :value-width 56
+                                  :monospace? true
+                                  :size 11})
+                               [["Base" avg-base-us]
+                                ["Effects" avg-effects-us]
+                                ["Total (avg)" avg-latency-us]
+                                ["p95" p95-latency-us]
+                                ["max" max-latency-us]])
                   avg-idn-us
                   (conj {:fx/type status-item
                          :label "Send"

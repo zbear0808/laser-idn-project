@@ -94,7 +94,7 @@
                       :on-action (fn [_] (swap-state assoc :renaming-id (:id r)))}
                      {:fx/type :menu-item
                       :text (if muted? "Unmute" "Mute")
-                      :on-action (fn [_] (apply-op! show-id {:op :set-track-muted :track-id (:id r) :muted? (not muted?)}))}
+                      :on-action (op-event show-id {:op :set-track-muted :track-id (:id r) :muted? (not muted?)})}
                      {:fx/type :menu
                       :text "Target"
                       :items (target-menu-items props r)}]
@@ -108,7 +108,7 @@
                                      :graphic {:fx/type :region
                                                :min-width 12 :min-height 12
                                                :style (str "-fx-background-color: " hex "; -fx-background-radius: 6;")}
-                                     :on-action (fn [_] (apply-op! show-id {:op :set-track-color :track-id (:id r) :color hex}))})
+                                     :on-action (op-event show-id {:op :set-track-color :track-id (:id r) :color hex})})
                                   model/track-palette)}
                     {:fx/type :separator-menu-item})
               (not folder?)
@@ -116,12 +116,12 @@
               folder?
               (conj {:fx/type :menu-item
                      :text "Add Track Inside"
-                     :on-action (fn [_] (apply-op! show-id {:op :add-track :parent-id (:id r)}))})
+                     :on-action (op-event show-id {:op :add-track :parent-id (:id r)})})
               true
               (conj {:fx/type :separator-menu-item}
                     {:fx/type :menu-item
                      :text (if folder? "Delete Folder" "Delete Track")
-                     :on-action (fn [_] (apply-op! show-id {:op :delete-tracks :track-ids #{(:id r)}}))}))}))
+                     :on-action (op-event show-id {:op :delete-tracks :track-ids #{(:id r)}})}))}))
 
 (defn- name-node [{:keys [show-id renaming-id swap-state]} r]
   (let [track (:track r)
@@ -414,7 +414,7 @@
 
 (defn header-column
   "Props: :rows :view :show-id :tracks :selected-track-id :explain (how
-   the show's levels resolve: subs/show-target-explain) :renaming-id
+   the show's levels resolve: subs/target-explain) :renaming-id
    :swap-state :on-scroll :audition (the audible one, takes/audible).
    Track and folder rows' ids end in the row's :index, take rows' in the
    track's :index and the lane's place."
