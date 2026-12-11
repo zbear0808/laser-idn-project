@@ -24,6 +24,17 @@
       (is (= 1.0 (exp-grow-fn 1.0)))
       (is (< (exp-grow-fn 0.5) 0.5) "Slow start means < 0.5 at midpoint"))))
 
+(deftest interpolation-fns-ease-in-out-test
+  (testing ":ease-in-out starts and ends slow, symmetric about the midpoint"
+    (let [f (:ease-in-out interp/interpolation-fns)]
+      (is (= 0.0 (f 0.0)))
+      (is (= 0.5 (f 0.5)))
+      (is (= 1.0 (f 1.0)))
+      (is (< (f 0.25) 0.25) "slow start")
+      (is (> (f 0.75) 0.75) "slow end")
+      (is (< (Math/abs (- 1.0 (+ (f 0.2) (f 0.8)))) 1e-12) "symmetric")
+      (is (apply < (map f [0.0 0.1 0.3 0.5 0.7 0.9 1.0])) "rises throughout"))))
+
 (deftest interpolation-fns-step-test
   (testing ":step holds at 0 until t=1"
     (let [step-fn (:step interp/interpolation-fns)]
@@ -40,7 +51,7 @@
     (is (= 0.5 (interp/apply-interpolation 0.5 :unknown-mode))))
   
   (testing "boundary values for all modes"
-    (doseq [mode [:linear :exp-decay :exp-grow :step]]
+    (doseq [mode [:linear :exp-decay :exp-grow :ease-in-out :step]]
       (is (= 0.0 (interp/apply-interpolation 0.0 mode)) (str mode " at t=0"))
       (is (= 1.0 (interp/apply-interpolation 1.0 mode)) (str mode " at t=1")))))
 
