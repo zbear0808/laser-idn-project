@@ -28,7 +28,7 @@ This plan builds 04 QW4's steps 1–2 (04 #9, part of item 3.10) as P2, and the 
 - **Pin, committed before P1:**
   - NEW `test-resources/engine-calls.edn`: every driver call, error report and clear an engine makes in 14 scripted scenarios, each with its virtual time, recorded on P0's code (§ 7.5);
   - the output-runtime walk with P0's new faults at `OUTPUT_WALK_SEEDS=200`.
-- **Version:** none. Nothing driver-facing changes, so `laser-show.output.api/api-version` (`output/api.clj:24`) is untouched; a later change to the API would change it outright, with no bump.
+- **Version:** none. Nothing driver-facing changes, and the add-on API has no version (legacy-removal P4): a later change to the API changes it outright.
 
 ### Phases
 

@@ -9,7 +9,7 @@ Nothing made before this change has to keep working (AGENTS.md § No Users Yet; 
 - No load converts anything. A `rig.edn` or a project zip opens as it was saved: no tag is added, no membership, no group definition. There is no `tag-rows` or `crowd-group` migration, and no old-files fixture or test.
 - From P5 every writer sets both keys together (§3), so a laser whose two keys disagree is one a person edited by hand, or one saved before P5 and not touched since. P1's reading (either key makes a laser an audience laser, `00-plan.md` §4) protects it, and the check (P4) lists it.
 - It is written for decision 1 A (`00-plan.md`). With 1 B, §3's two keys become one (membership), and §3's table loses its `:audience-split` rows.
-- No version goes up: `rig-file/version` (`state/rig_file.clj:21-24`), `api-version` (`output/api.clj:24`) and the LSPS version byte are untouched. No add-on or bridge reads `:tags` or `:zone-groups`: the output driver API's driver map carries neither, and IDN and LSPS carry no rig data.
+- There is no version to raise: `rig.edn` and the add-on API carry none (legacy-removal P3, P4), and the LSPS version byte is untouched. No add-on or bridge reads `:tags` or `:zone-groups`: the output driver API's driver map carries neither, and IDN and LSPS carry no rig data.
 
 ## 1. Where the keys are saved
 
@@ -27,8 +27,7 @@ Nothing made before this change has to keep working (AGENTS.md § No Users Yet; 
 
 ```clojure
 {"rig.edn"
- {:rig-file/version 1
-  :projectors
+ {:projectors
   {:a {:name "Truss A" :host "10.0.0.11" :port 7255 :service-id 0 :stable-id [:host "10.0.0.11" 0]
        :enabled? true :exclude-from-all? true :zone-groups [] :tags #{:crowd-scanning}
        :safety {:limit [-0.8 -0.2 0.8 0.6] :blocked []}}                          ; (a) the box only
