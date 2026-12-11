@@ -105,8 +105,11 @@
   (let [{:keys [status] read-doc :doc} (rig-store/read! (rig-path))]
     (is (= :ok status) "a key this build doesn't read is no reason to keep it aside")
     (is (= "Laser L" (get-in read-doc [:projectors :projector-10-0-0-5-1 :name]))))
-  (spit (rig-path) "{}")
-  (is (= {:status :ok :doc {}} (rig-store/read! (rig-path))) "an empty map is an empty rig")
+  (testing "a map without :projectors (an empty one, a show's metadata) isn't a rig: it is kept aside"
+    (doseq [[text stamp] [["{}" 10] ["{:config {:grid {:cols 8 :rows 4}} :timing {:bpm 120.0}}" 11]]]
+      (spit (rig-path) text)
+      (is (= :reset (:status (rig-store/read! (rig-path) {:now (ms 2026 11 19 14 3 stamp) :zone utc}))) text)
+      (is (contains? (names) (str "rig-unreadable-2026-11-19-1403" stamp ".edn")) text)))
   (testing "a tag this build doesn't know makes it unreadable, as in a show"
     (spit (rig-path) "{:projectors {} :future #laser/thing [1 2]}")
     (is (= :reset (:status (rig-store/read! (rig-path) {:now (ms 2026 11 19 14 3 12) :zone utc}))))
