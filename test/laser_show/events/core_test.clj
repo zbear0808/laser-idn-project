@@ -1051,3 +1051,19 @@
     (is (= {:event/type :projectors/scan-failed :error "Network is unreachable" :scan-id id}
            (scan! {:idn (fn [& _] (throw (java.net.SocketException. "Network is unreachable"))) :scan-id id}))
         "and so does a failure")))
+
+(deftest inner-pipeline-is-the-pipelines-core-test
+  (testing "the live edits' pipeline is the full pipeline's core: the same handler result for an edit, before
+            the outer wrappers (history, dirty, output sync, autosave) add theirs"
+    (let [s (-> (domains/build-initial-state)
+                (assoc-in [:chains :effect-chains [0 0]]
+                          {:active? true :items [{:id #uuid "00000000-0000-0000-0000-0000000000c1" :effect-id :rotation
+                                                  :enabled? true :params {:angle 0.0}}]}))
+          event {:event/type :chain/update-param :domain :effect-chains :entity-key [0 0] :effect-path [0]
+                 :effect-instance-id #uuid "00000000-0000-0000-0000-0000000000c1" :param-key :angle :value 30.0
+                 :state s :time 1000}
+          inner (:state (events/inner-pipeline event))
+          full (:state (events/handle-event-pipeline event))]
+      (is (= 30.0 (get-in inner [:chains :effect-chains [0 0] :items 0 :params :angle])))
+      (is (= (:chains inner) (:chains full)))
+      (is (= (:history s) (:history inner)) "no history of its own: the outer wrappers add it"))))
