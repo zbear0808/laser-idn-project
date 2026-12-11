@@ -18,6 +18,7 @@
    └── dialogs (via fx/ext-many)"
   (:require
    [cljfx.api :as fx]
+   [laser-show.common.util :as u]
    [laser-show.events.core :as events]
    [laser-show.subs :as subs]
    [laser-show.css.core :as css]
@@ -25,6 +26,7 @@
    [laser-show.views.components.preview :as preview]
    [laser-show.views.components.tabs :as tabs]
    [laser-show.views.key-triggers :as key-triggers]
+   [laser-show.views.keys :as keys]
    [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
    [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
    [laser-show.views.dialogs.timeline-cue-editor :as timeline-cue-editor]
@@ -59,31 +61,26 @@
    :fonts {:default "System"
            :mono "Consolas"}})
 
+(def main-tabs
+  "The main window's tabs, in order: each one's id, label, view, and
+   whether the preview shows beside it."
+  [{:id :grid :label "Grid" :view grid-tab/grid-tab :preview? true}
+   {:id :vibes :label "Vibes" :view vibes-tab/vibes-tab :preview? false}
+   {:id :perform :label "Perform" :view perform-tab/perform-tab :preview? true}
+   {:id :shows :label "Shows" :view shows-tab/shows-tab :preview? true}
+   {:id :effects :label "Effects" :view effects-tab/effects-tab :preview? true}
+   {:id :projectors :label "Projectors" :view projectors-tab/projectors-tab :preview? false}
+   {:id :zones :label "Zone Groups" :view zones-tab/zones-tab :preview? false}
+   {:id :settings :label "Settings" :view settings-tab/settings-tab :preview? false}])
+
+(def ^:private tabs-by-id (u/map-into :id main-tabs))
+
 (defn tab-content
   "Render the appropriate tab content based on active tab."
   [{:keys [fx/context]}]
-  (let [active-tab (fx/sub-ctx context subs/active-tab)]
-    (case active-tab
-      :grid {:fx/type grid-tab/grid-tab}
-      :vibes {:fx/type vibes-tab/vibes-tab}
-      :perform {:fx/type perform-tab/perform-tab}
-      :shows {:fx/type shows-tab/shows-tab}
-      :effects {:fx/type effects-tab/effects-tab}
-      :projectors {:fx/type projectors-tab/projectors-tab}
-      :zones {:fx/type zones-tab/zones-tab}
-      :settings {:fx/type settings-tab/settings-tab}
-      {:fx/type :label :text "Unknown tab"})))
-
-(def main-tabs
-  "Tab definitions for the main window."
-  [{:id :grid :label "Grid"}
-   {:id :vibes :label "Vibes"}
-   {:id :perform :label "Perform"}
-   {:id :shows :label "Shows"}
-   {:id :effects :label "Effects"}
-   {:id :projectors :label "Projectors"}
-   {:id :zones :label "Zone Groups"}
-   {:id :settings :label "Settings"}])
+  (if-let [view (:view (tabs-by-id (fx/sub-ctx context subs/active-tab)))]
+    {:fx/type view}
+    {:fx/type :label :text "Unknown tab"}))
 
 (defn tab-bar
   "Tab bar component using shared styled-tab-bar. The Vibes tab's label
@@ -92,23 +89,15 @@
   (let [active-tab (fx/sub-ctx context subs/active-tab)
         vibes-label (fx/sub-ctx context subs/vibes-tab-label)]
     {:fx/type tabs/styled-tab-bar
-     :tabs (mapv #(cond-> % (= :vibes (:id %)) (assoc :label vibes-label)) main-tabs)
+     :tabs (mapv #(cond-> (select-keys % [:id :label]) (= :vibes (:id %)) (assoc :label vibes-label)) main-tabs)
      :active-tab active-tab
      :on-tab-change {:event/type :ui/set-active-tab}}))
-
-(defn- on-divider?
-  [split node]
-  (loop [n node]
-    (cond
-      (or (not (instance? javafx.scene.Node n)) (identical? n split)) false
-      (.contains (.getStyleClass ^javafx.scene.Node n) "split-pane-divider") true
-      :else (recur (.getParent ^javafx.scene.Node n)))))
 
 (defn- remember-split
   [^javafx.event.Event e]
   (when (= javafx.scene.input.MouseEvent/MOUSE_RELEASED (.getEventType e))
     (let [^javafx.scene.control.SplitPane split (.getSource e)]
-      (when (on-divider? split (.getTarget e))
+      (when (keys/on-divider? split (.getTarget e))
         (events/dispatch! {:event/type :ui/set-grid-split
                            :position (first (.getDividerPositions split))})))))
 
@@ -119,7 +108,7 @@
   [{:keys [fx/context]}]
   (let [active-tab (fx/sub-ctx context subs/active-tab)
         show-preview? (and (fx/sub-ctx context subs/preview-visible?)
-                           (not (#{:vibes :projectors :zones :settings} active-tab)))
+                           (:preview? (tabs-by-id active-tab)))
         bg-primary (css/bg-primary)
         bg-elevated (css/bg-elevated)]
     (if show-preview?
@@ -144,11 +133,8 @@
     (let [^javafx.scene.Node layout (.getSource e)
           owner (some-> layout .getScene .getFocusOwner)]
       (when (instance? javafx.scene.control.TextInputControl owner)
-        (when-not (loop [n (.getTarget e)]
-                    (cond
-                      (or (not (instance? javafx.scene.Node n)) (identical? n layout)) false
-                      (.isFocusTraversable ^javafx.scene.Node n) true
-                      :else (recur (.getParent ^javafx.scene.Node n))))
+        (when-not (some #(.isFocusTraversable ^javafx.scene.Node %)
+                        (take-while #(not (identical? % layout)) (keys/lineage (.getTarget e))))
           (.requestFocus layout))))))
 
 (defn- take-focus-from-removed-owners!

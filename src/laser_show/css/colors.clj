@@ -98,13 +98,8 @@
        :b (int (* 255 (hue->rgb p q (- h (/ 1 3.0)))))})))
 
 (defn lighten
-  "Make a color lighter by the given amount.
-   
-   Parameters:
-     hex-str - Hex color string (e.g., \"#4CAF50\")
-     amount  - Amount to lighten, 0.0-1.0 (e.g., 0.1 = 10% lighter)
-   
-   Returns: Lightened hex color string"
+  "hex-str made lighter by amount, 0.0-1.0 of the way to white (0.1 = 10%
+   lighter)."
   [hex-str amount]
   (let [rgb (parse-hex hex-str)
         hsl (rgb->hsl rgb)
@@ -113,13 +108,7 @@
     (to-hex (assoc new-rgb :a (:a rgb)))))
 
 (defn darken
-  "Make a color darker by the given amount.
-   
-   Parameters:
-     hex-str - Hex color string (e.g., \"#4CAF50\")
-     amount  - Amount to darken, 0.0-1.0 (e.g., 0.1 = 10% darker)
-   
-   Returns: Darkened hex color string"
+  "hex-str made darker by amount, 0.0-1.0 (0.1 = 10% darker)."
   [hex-str amount]
   (let [rgb (parse-hex hex-str)
         hsl (rgb->hsl rgb)
@@ -128,27 +117,14 @@
     (to-hex (assoc new-rgb :a (:a rgb)))))
 
 (defn with-alpha
-  "Add or modify the alpha channel of a color.
-   
-   Parameters:
-     hex-str - Hex color string (e.g., \"#4CAF50\")
-     alpha   - Alpha value, 0.0-1.0 (0 = transparent, 1 = opaque)
-   
-   Returns: Hex color string with alpha (#RRGGBBAA)"
+  "hex-str with alpha, 0.0-1.0 (0 transparent, 1 opaque), as #RRGGBBAA."
   [hex-str alpha]
   (let [rgb (parse-hex hex-str)
         a (int (* alpha 255))]
     (to-hex (assoc rgb :a a))))
 
 (defn desaturate
-  "Reduce the saturation of a color (make it more gray).
-   Useful for disabled states.
-   
-   Parameters:
-     hex-str - Hex color string (e.g., \"#4CAF50\")
-     amount  - Amount to desaturate, 0.0-1.0 (1.0 = fully grayscale)
-   
-   Returns: Desaturated hex color string"
+  "hex-str made greyer by amount, 0.0-1.0 (1.0 fully grey)."
   [hex-str amount]
   (let [rgb (parse-hex hex-str)
         hsl (rgb->hsl rgb)

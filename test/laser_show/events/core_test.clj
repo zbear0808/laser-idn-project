@@ -277,6 +277,13 @@
       (is (< ms 1000) (str ms " ms"))))
   (is (not (events/on-event-thread?)) "the test thread isn't the event thread"))
 
+(deftest flush-on-an-interrupted-thread-returns-false-and-keeps-the-flag-test
+  (is (= [false true]
+         (deref (future
+                  (.interrupt (Thread/currentThread))
+                  [(events/flush! 1000) (Thread/interrupted)])
+                5000 :timeout))))
+
 (deftest write-state-test
   (let [path [:chains :cue-chains [0 0] :name]
         before (state/get-raw-state)

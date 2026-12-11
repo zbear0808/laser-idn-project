@@ -14,14 +14,8 @@
 
 (defn add-curve-point
   "Add a new point to a curve, maintaining sorted order by X coordinate.
-   
-   Parameters:
-   - state: Application state
-   - params-path: Full path to the effect's :params map
-   - channel: Channel keyword (:r, :g, or :b)
-   - x, y: Point coordinates (normalized 0.0-1.0)
-   
-   Returns: Updated state with new point added and sorted"
+   params-path is the effect's :params map, channel :r, :g or :b, and x
+   and y are normalized (0.0-1.0)."
   [state params-path channel x y]
   (let [param-key (keyword (str (name channel) "-curve-points"))
         curve-path (conj params-path param-key)
@@ -36,15 +30,8 @@
   "Update a curve point at the given index.
    Corner points (first/last) can only move in Y direction to maintain curve bounds.
    Non-corner points can move freely and will be re-sorted by X.
-   
-   Parameters:
-   - state: Application state
-   - params-path: Full path to the effect's :params map
-   - channel: Channel keyword (:r, :g, or :b)
-   - point-idx: Index of point to update
-   - x, y: New coordinates (normalized 0.0-1.0)
-   
-   Returns: Updated state with point modified and re-sorted"
+   params-path is the effect's :params map, channel :r, :g or :b, and x
+   and y are normalized (0.0-1.0)."
   [state params-path channel point-idx x y]
   (let [param-key (keyword (str (name channel) "-curve-points"))
         curve-path (conj params-path param-key)
@@ -64,14 +51,7 @@
 (defn remove-curve-point
   "Remove a curve point at the given index.
    Corner points (first/last) cannot be removed - they define the curve bounds.
-   
-   Parameters:
-   - state: Application state
-   - params-path: Full path to the effect's :params map
-   - channel: Channel keyword (:r, :g, or :b)
-   - point-idx: Index of point to remove
-   
-   Returns: Updated state with point removed, or unchanged if corner point"
+   params-path is the effect's :params map, channel :r, :g or :b."
   [state params-path channel point-idx]
   (let [param-key (keyword (str (name channel) "-curve-points"))
         curve-path (conj params-path param-key)
@@ -85,17 +65,10 @@
 (defn update-spatial-params
   "Update x/y parameters from spatial drag operation.
    Uses param-map to translate point-id to actual parameter keys.
-   
-   Parameters:
-   - state: Application state
-   - params-path: Full path to the effect's :params map
-   - point-id: ID of dragged point (e.g., :center, :tl, :tr, :br, :bl)
-   - x, y: New coordinates in world space
-   - param-map: Map from point IDs to param key pairs
-                Example: {:center {:x :x :y :y}
-                         :tl {:x :tl-x :y :tl-y}}
-   
-   Returns: Updated state with both x and y params set, or unchanged if point-id not found"
+   params-path is the effect's :params map, point-id the dragged point
+   (:center, :tl, :tr, :br, :bl), x and y in world space, and param-map
+   {point-id {:x param-key :y param-key}}, e.g. {:center {:x :x :y :y} :tl
+   {:x :tl-x :y :tl-y}}. Unchanged when point-id isn't in param-map."
   [state params-path point-id x y param-map]
   (let [point-params (get param-map point-id)]
     (if point-params
@@ -108,14 +81,7 @@
 
 (defn update-scale-params
   "Update x-scale and y-scale parameters from scale drag operation.
-   
-   Parameters:
-   - state: Application state
-   - params-path: Full path to the effect's :params map
-   - x-scale: New X scale value
-   - y-scale: New Y scale value
-   
-   Returns: Updated state with scale params set"
+   params-path is the effect's :params map."
   [state params-path x-scale y-scale]
   (-> state
       (assoc-in (conj params-path :x-scale) x-scale)
@@ -124,14 +90,8 @@
 (defn reset-params
   "Reset effect parameters to their default values.
    Uses the defaults-map to determine what values to reset to.
-   
-   Parameters:
-   - state: Application state
-   - params-path: Full path to the effect's :params map
-   - defaults-map: Map of param keys to default values
-                   Example: {:angle 0.0} or {:scale-x 1.0 :scale-y 1.0}
-   
-   Returns: Updated state with params reset to defaults"
+   params-path is the effect's :params map, defaults-map {param-key
+   default}, e.g. {:angle 0.0} or {:scale-x 1.0 :scale-y 1.0}."
   [state params-path defaults-map]
   (reduce (fn [s [k v]]
             (assoc-in s (conj params-path k) v))
@@ -141,12 +101,6 @@
 (defn set-active-curve-channel
   "Set which curve channel (R/G/B) is currently active in the UI.
    This is UI state, not effect state, so it uses a different path.
-   
-   Parameters:
-   - state: Application state
-   - ui-path: Path to UI state for this effect's curve editor
-   - channel: Channel keyword (:r, :g, or :b)
-   
-   Returns: Updated state with active channel set"
+   ui-path is the curve editor's UI state, channel :r, :g or :b."
   [state ui-path channel]
   (assoc-in state (conj ui-path :active-curve-channel) channel))

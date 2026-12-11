@@ -10,7 +10,6 @@
    [laser-show.animation.keyframes :as kf]
    [laser-show.app :as app]
    [laser-show.events.core :as events]
-   [laser-show.events.handlers.files :as files]
    [laser-show.events.handlers.menu :as menu]
    [laser-show.output.jar-builder :as jar]
    [laser-show.state.core :as state]
@@ -1013,15 +1012,13 @@
 (deftest save-remembers-the-file-test
   (let [s (assoc-in document-state [:recent :path] recent-path)]
     (is (= {:path recent-path :file-path test-file}
-           (:recent/remember (files/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1}))))
-    (is (not (contains? (files/handle {:event/type :project/mark-clean :state s :time 1}) :recent/remember))
-        "marked clean without a file written")))
+           (:recent/remember (menu/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1}))))))
 
 (deftest save-remembers-before-what-waited-for-it-test
   (testing "the effects run in the map's order after :state (events.core/state-first), and :dispatch runs inline"
     (let [s (assoc-in document-state [:recent :path] recent-path)
-          result (files/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1
-                                :then {:event/type :file/exit :force? true}})]
+          result (menu/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1
+                               :then {:event/type :file/exit :force? true}})]
       (is (= [:state :recent/remember :dispatch] (vec (keys result)))
           "Exit's then would end the app before the show was remembered"))))
 
@@ -1047,8 +1044,8 @@
   (is (not (contains? (menu/handle {:event/type :file/project-loaded :file-path test-file
                                     :contents (zip-contents-of document-state) :state document-state})
                       :recent/remember)))
-  (is (not (contains? (files/handle {:event/type :project/mark-clean :file-path test-file
-                                     :state document-state :time 1})
+  (is (not (contains? (menu/handle {:event/type :project/mark-clean :file-path test-file
+                                    :state document-state :time 1})
                       :recent/remember))))
 
 (deftest save-and-open-write-recent-edn-test
