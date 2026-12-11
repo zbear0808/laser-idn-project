@@ -24,6 +24,27 @@
   (let [cell-id (default-name col row)]
     (str prefix " - " (if (seq chain-name) (str chain-name " (" cell-id ")") cell-id))))
 
+(defn close-button
+  "The footer's Close button, which closes dialog-id."
+  [dialog-id]
+  {:fx/type :button
+   :text "Close"
+   :min-width :use-pref-size
+   :style-class "button-primary"
+   :on-action {:event/type :ui/close-dialog :dialog-id dialog-id}})
+
+(defn triggers-button
+  "The footer's ⚡ Triggers... button, opening the trigger editor on the cell
+   at [col row] of cell-mode (:cue or :effects)."
+  [col row cell-mode]
+  {:fx/type :button
+   :text "⚡ Triggers..."
+   :min-width :use-pref-size
+   :style-class "button-secondary"
+   :on-action {:event/type :ui/open-dialog
+               :dialog-id :trigger-editor
+               :data {:col col :row row :cell-mode cell-mode}}})
+
 (def trigger-mode-options
   "Options for per-cue trigger mode dropdown."
   [{:id :toggle :name "Toggle"}
