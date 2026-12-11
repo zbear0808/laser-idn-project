@@ -1038,6 +1038,14 @@
           (is (= (boolean retiring?) (:retiring? said)))
           (is (true? running?) "the intent, so the button stays Stop"))))))
 
+(deftest a-blank-projector-name-labels-its-error-by-id-test
+  (is (= ["a: open failed"]
+         (:errors (subs/connection-status-of true
+                                             {:engines 1 :wanted 1 :pending? false
+                                              :projectors {:a {:state :error :error "open failed"}}}
+                                             {:a {:name ""}})))
+      "as the rig names it (rig/projector-name), never \": open failed\""))
+
 (deftest vibe-output-banner-sub-test
   (let [streaming (fn [ctx running? status]
                     (fx/swap-context ctx #(-> % (assoc-in [:backend :streaming :running?] running?)

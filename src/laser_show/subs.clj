@@ -673,7 +673,7 @@
         errors (if running?
                  (vec (for [[id {:keys [state error]}] (sort-by key projectors)
                             :when (= :error state)]
-                        (str (or (get-in names [id :name]) (name id)) ": " error)))
+                        (str (rig/projector-name {:projectors names} id) ": " error)))
                  [])
         retiring? (> (count projectors) wanted)
         settled? (and (some? status) (not pending?) (= wanted (count projectors)))

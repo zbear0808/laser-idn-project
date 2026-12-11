@@ -462,9 +462,7 @@
         streaming? (boolean (fx/sub-val context get-in [:backend :streaming :running?]))
         blackout? (boolean (fx/sub-val context get-in [:vibe-runtime :blackout?]))
         enabled? (:enabled? projector true)
-        projector-name (or (when (and (string? (:name projector)) (not (str/blank? (:name projector))))
-                             (:name projector))
-                           (name projector-id))
+        projector-name (rig/projector-name {:projectors {projector-id projector}} projector-id)
         note (fn [id text] {:fx/type :label :id id :text text :style-class ["label-hint"] :wrap-text true})
         notes (cond
                 (and (not streaming?) calibrating?)
@@ -564,7 +562,7 @@
                    :spacing 8
                    :children [{:fx/type :label
                                :id "projector-config-title"
-                               :text (str "CONFIGURE: " (:name projector))
+                               :text (str "CONFIGURE: " (rig/projector-name {:projectors {projector-id projector}} projector-id))
                                :style "-fx-text-fill: white; -fx-font-size: 14; -fx-font-weight: bold;"}
                               {:fx/type projector-basic-settings
                                :projector projector}
