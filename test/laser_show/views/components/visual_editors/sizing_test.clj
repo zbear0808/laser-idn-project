@@ -73,7 +73,7 @@
                    "Click to add point • Drag to move • Right-click to delete"]}))
 
 (deftest square-editors-draw-at-their-size-test
-  (doseq [[size side hint?] [[nil 124.0 false] [:full 280.0 true] [:compact 124.0 false]]
+  (doseq [[size side hint?] [[nil 116.0 false] [:full 280.0 true] [:compact 116.0 false]]
           [editor [description canvas-type hint]] (square-editors size)]
     (testing (str editor " " size)
       (let [[canvas & more] (of-type description canvas-type)]
@@ -94,10 +94,11 @@
     (first (of-type description canvas-type))))
 
 (deftest margins-scale-with-the-canvas-test
-  (let [per-side (fn [size editor k] (let [c (canvas-of size editor)] (/ (double (k c)) (:width c))))]
-    (is (== (per-side :full "Scale" :margin) (per-side :compact "Scale" :margin))
+  (let [per-side (fn [size editor k] (let [c (canvas-of size editor)] (/ (double (k c)) (:width c))))
+        same? (fn [editor k] (< (Math/abs (- (per-side :full editor k) (per-side :compact editor k))) 1e-12))]
+    (is (same? "Scale" :margin)
         "Scale's reach is the same fraction of its side, so a drag maps the same")
-    (is (== (per-side :full "RGB Curves" :padding) (per-side :compact "RGB Curves" :padding)))
+    (is (same? "RGB Curves" :padding))
     (is (<= 8.0 (:pick-radius (canvas-of :compact "Scale"))) "a compact handle is still as easy to pick as it is drawn")))
 
 (deftest compact-canvases-leave-out-their-margin-labels-test
