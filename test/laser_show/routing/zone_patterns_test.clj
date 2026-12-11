@@ -7,7 +7,8 @@
             [laser-show.animation.pulses :as pulses]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
-            [laser-show.routing.zone-remap :as zone-remap]))
+            [laser-show.routing.zone-remap :as zone-remap]
+            [laser-show.test-support.rigs :as rigs]))
 
 (def ^:private abcd [:zone/a :zone/b :zone/c :zone/d])
 
@@ -17,11 +18,6 @@
                   {:id :auto.laser/p1 :name "Laser 1" :kind :laser} {:id :auto.laser/p2 :name "Laser 2" :kind :laser}
                   {:id :graphics :name "Graphics" :kind :custom}]
                  {:zone/a "Beams"}))
-
-(defn- lasers
-  [n]
-  (into {} (for [k (range 1 (inc n))]
-             [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k) :enabled? true :zone-groups []}])))
 
 (deftest presets-are-valid-test
   (let [params-by-key (into {} (map (juxt :key identity)) zone-patterns/pattern-parameters)]
@@ -174,7 +170,7 @@
     (is (nil? (zone-patterns/active-cycle {})) "none")))
 
 (deftest reach-is-the-whole-lane-test
-  (let [state {:projectors (assoc (lasers 4) :p5 {:name "Crowd" :host "10.0.0.5" :enabled? true :zone-groups [] :tags #{:crowd-scanning}})
+  (let [state {:projectors (assoc (rigs/lasers 4) :p5 {:name "Crowd" :host "10.0.0.5" :enabled? true :zone-groups [] :tags #{:crowd-scanning}})
                :zone-groups {:graphics {:name "Graphics"}}}]
     (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3 :auto.laser/p4 :auto.laser/p5]
            (zone-patterns/reach state {:zones [:lane/lasers]}))
@@ -188,10 +184,10 @@
     (is (= [:zone/a :zone/b] (zone-patterns/reach state {:style :swap :zones [:zone/a :zone/b] :from :crowd}))
         "the whole lane, whatever the style; :from doesn't count")
     (is (= [:auto/left :graphics] (zone-patterns/reach state {:zones [:auto/left :front :graphics :auto/left]})) "unknown and repeated refs go")
-    (is (= [:auto/left :auto/right] (zone-patterns/reach {:projectors (lasers 1)} {:zones [:lane/lasers]})) "one laser: its halves")))
+    (is (= [:auto/left :auto/right] (zone-patterns/reach {:projectors (rigs/lasers 1)} {:zones [:lane/lasers]})) "one laser: its halves")))
 
 (deftest warnings-test
-  (let [state {:projectors (lasers 2)
+  (let [state {:projectors (rigs/lasers 2)
                :zone-groups {:graphics {:name "Graphics"}}
                :zone-map {:active :map/left-right}
                :config {:input {:trigger-map {}}}}
@@ -222,7 +218,7 @@
       (is (= [[:error "This pattern needs a zone (it has none)"]] (texts state {:style :steps :zones [] :steps []}))))))
 
 (deftest warnings-say-a-zone-goes-nowhere-test
-  (let [state {:projectors (lasers 3)
+  (let [state {:projectors (rigs/lasers 3)
                :zone-groups {:graphics {:name "Graphics"}}
                :zone-map {:active :map/left-right}
                :config {:input {:trigger-map {}}}}
@@ -252,7 +248,7 @@
              (zone-patterns/fold-text state {:zones [:zone/c :zone/a]} names))
           "the first place that reaches a laser says is")
       (is (= "This rig (1 laser, Left / Right): Beams is its left half, B its right half, C goes nowhere."
-             (zone-patterns/fold-text (assoc state :projectors (lasers 1)) {:zones [:zone/a :zone/b :zone/c]} names))))))
+             (zone-patterns/fold-text (assoc state :projectors (rigs/lasers 1)) {:zones [:zone/a :zone/b :zone/c]} names))))))
 
 (defn- pads-state [& {:as more}]
   (merge {:pattern-pads {:style nil :pending nil} :timing {:bpm 120.0} :playback {:playing? true}} more))

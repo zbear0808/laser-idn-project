@@ -2,8 +2,10 @@
   "Rigs of any size for the routing's tests (zones revisions ZV4,
    plans/2026-12-03-zones-revisions.md §7.4): rig-state's n lasers in order,
    and shared-rig's 100 lasers in a few groups that a map's lanes name, as a
-   big rig puts many lasers in one zone (Q-ZV7). Plain data, as
-   routing.rig/routing-inputs reads it: no app state.")
+   big rig puts many lasers in one zone (Q-ZV7), and lasers' bare ones.
+   Plain data, as routing.rig/routing-inputs reads it: no app state;
+   routing-on routes one of them."
+  (:require [laser-show.routing.rig :as rig]))
 
 (defn pid
   "Laser k's projector id: :p1 … :pn."
@@ -31,6 +33,19 @@
                                      (get limits k) (assoc :safety {:limit (get limits k) :blocked []}))]))
    :rig (cond-> {:order (mapv pid (range 1 (inc n)))} middle (assoc :middle middle))
    :zone-groups {:graphics {:name "Graphics"} :crowd {:name "Crowd"}}})
+
+(defn lasers
+  "n lasers :p1 … :pn at hosts in that order, on and in no group, as the
+   :projectors map."
+  [n]
+  (into {} (for [k (range 1 (inc n))]
+             [(pid k) {:name (str "Laser " k) :host (host k) :enabled? true :zone-groups []}])))
+
+(defn routing-on
+  "The routing (routing.rig/routing) of state's rig through the zone map
+   map-id."
+  [state map-id]
+  (rig/routing (rig/routing-inputs state map-id)))
 
 (def shared-groups
   "shared-rig's groups of neighbours, each [first last] laser: Front p1-p45,
