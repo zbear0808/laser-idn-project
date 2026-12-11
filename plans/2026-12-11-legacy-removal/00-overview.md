@@ -1,6 +1,6 @@
 # Legacy removal: overview
 
-**Status:** Proposed (2026-12-11)   **Last verified against:** `2ac2f5d8`
+**Status:** Approved, building (2026-12-11: the owner answered all ★)   **Last verified against:** `2ac2f5d8`
 **Depends on:** none   **Supersedes:** none   **Related findings:** tech-debt/00 § Status; consolidation 12 § 12; shrink-review Q2; protocols Q-PR-1, Q-PR-2-a
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `resources/`, `docs/`, `plans/` or `.agents/`.
@@ -29,7 +29,8 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
   - the IDN port and bit-depth defaults in `driver/idn-config`;
   - the LSPS version byte (Q8);
   - the twelve `*_as_before*` tests, which pin refactors against a copy of old code. Q7 asks about two of them.
-- **Next is** the owner's answers in § 3. Then P0, which must land before P1.
+- **Decisions:** the owner answered all ★ on 2026-12-11 (§ 3).
+- **Next is** the four lanes in § 10. The integrator does P5 and the gate.
 
 ## 1. What goes
 
@@ -85,4 +86,16 @@ Each phase is one branch, `legacy-removal/<phase>`, and stays green on its own. 
 | Q7 | Two test files compare today's IDN encoder with a frozen copy of the old one (`encode_as_before_test`, and the sample-format pin). They're refactor pins, not old-file support, and they freeze the old code's throws on bit depths the app can't make. The bytes stay pinned against the outside receiver and the reference packets either way. The two safety-stage copies (`safety_as_before_test`, `frame_rules_as_before_test`) aren't in question | **A** delete the two (−330 test lines) · **B** keep them | A. The outside oracles already pin every byte; the copies only block simplifying the encoder | P4 |
 | Q8 | The LSPS bridge protocol starts each packet with a version byte. No older bridge exists, so it isn't legacy, but it's the same kind of number as Q6's | **A** keep it (deleting saves 4 lines and shifts every header offset in the published receiver rules) · **B** delete it | A | – |
 
-Reply all ★, or name the ids you'd change.
+**Answered 2026-12-11: all ★** (Q1 A, Q2 A, Q3 A, Q4 A, Q5 A, Q6 A, Q7 A, Q8 A).
+
+## 10. Lanes
+
+Shared context: `brief-lanes.md`. Each lane forks from `legacy-removal/plan` and writes `as-built-<lane>.md` in this folder.
+
+| Lane | Branch | Worktree | Phases | Owns |
+|---|---|---|---|---|
+| A | `legacy-removal/p0p1` | `../laser-idn-worktrees/legacy-removal-p0p1` | P0, then P1 | see `brief-lanes.md` § Lane A |
+| B | `legacy-removal/p2` | `../laser-idn-worktrees/legacy-removal-p2` | P2 | § Lane B |
+| C | `legacy-removal/p3` | `../laser-idn-worktrees/legacy-removal-p3` | P3 | § Lane C |
+| D | `legacy-removal/p4` | `../laser-idn-worktrees/legacy-removal-p4` | P4 | § Lane D |
+| integrator | `legacy-removal/integration` | `../laser-idn-worktrees/legacy-removal-integration` | P5, merges, the gate | everything left |
