@@ -550,18 +550,6 @@
         (write-zone state projector-id after (question-message state intent) intent)
         {:state state}))))
 
-(defn- handle-projectors-set-safety-coordinate
-  [event]
-  (handle-reviewed-zone-edit event))
-
-(defn- handle-projectors-drag-safety
-  [event]
-  (handle-reviewed-zone-edit event))
-
-(defn- handle-projectors-reset-safety
-  [event]
-  (handle-reviewed-zone-edit event))
-
 (def ^:const max-blocked-areas 8)
 
 (defn- handle-projectors-add-blocked-area
@@ -576,10 +564,6 @@
             cx (/ (+ x0 x1) 2.0) cy (/ (+ y0 y1) 2.0)
             area [(max x0 (- cx 0.2)) (max y0 (- cy 0.1)) (min x1 (+ cx 0.2)) (min y1 (+ cy 0.1))]]
         {:state (assoc-in state [:projectors projector-id :safety] (update zone :blocked conj area))}))))
-
-(defn- handle-projectors-remove-blocked-area
-  [event]
-  (handle-reviewed-zone-edit event))
 
 (defn- handle-projectors-copy-safety
   [{:keys [review-id state] :as event}]
@@ -647,11 +631,9 @@
     :projectors/remove (handle-projectors-remove event)
     :projectors/identify (handle-projectors-identify event)
     :projectors/identify-ended (handle-projectors-identify-ended event)
-    :projectors/set-safety-coordinate (handle-projectors-set-safety-coordinate event)
-    :projectors/drag-safety (handle-projectors-drag-safety event)
-    :projectors/reset-safety (handle-projectors-reset-safety event)
+    (:projectors/set-safety-coordinate :projectors/drag-safety :projectors/reset-safety
+     :projectors/remove-blocked-area) (handle-reviewed-zone-edit event)
     :projectors/add-blocked-area (handle-projectors-add-blocked-area event)
-    :projectors/remove-blocked-area (handle-projectors-remove-blocked-area event)
     :projectors/copy-safety (handle-projectors-copy-safety event)
     
     :projectors/toggle-calibration (handle-projectors-toggle-calibration event)

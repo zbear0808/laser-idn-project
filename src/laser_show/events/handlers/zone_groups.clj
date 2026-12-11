@@ -80,9 +80,6 @@
 (defn plural [n one many]
   (str n " " (if (= 1 n) one many)))
 
-(defn- group-name [state group-id]
-  (rig/ref-name state group-id))
-
 (defn cue-list-text
   "The cues as their cells and names, \"A1 Intro · C2 Drop\": at most six, then
    \"and n more\"."
@@ -215,7 +212,7 @@
           message (uses-text (count cues) (count cells) (count shows) cols default? maps outputs)]
       {:state (assoc-in state [:ui :dialogs :confirm]
                         (cond-> {:open? true
-                                 :title (str "Delete \"" (group-name state group-id) "\"?")
+                                 :title (str "Delete \"" (rig/ref-name state group-id) "\"?")
                                  :message message
                                  :confirm-label "Delete group"
                                  :danger? true
@@ -246,7 +243,7 @@
           owners (owners-text (count (refs/cues-using (get-in state [:chains :cue-chains]) group-id))
                               (count (refs/effect-cells-using (get-in state [:chains :effect-chains]) group-id))
                               (count (refs/shows-using (get-in state [:chains :shows]) group-id)))
-          deleted-name (group-name state group-id)
+          deleted-name (rig/ref-name state group-id)
           selected (get-in state [:zone-group-ui :selected-group])
           new-state (-> state
                         (strip-membership group-id)
