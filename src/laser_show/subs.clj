@@ -585,7 +585,7 @@
          (keep (fn [[id {:keys [low? load]}]]
                  (when (and low? load)
                    {:id id
-                    :name (rig/projector-name {:projectors projectors} id)
+                    :name (rig/display-name (get projectors id) id)
                     :fps (:guard-fps load)
                     :min-fps (:min-fps load)
                     :reduced-pct (:reduced-pct load)})))
@@ -613,7 +613,7 @@
   (when-let [w (fx/sub-val context get-in [:backend :streaming :cue-warnings k])]
     (let [chain (fx/sub-val context get-in (shows/cue-path k))
           item (when-let [id (get-in w [:item :id])] (item-name chain id))]
-      (cond-> (assoc w :laser (rig/projector-name {:projectors (fx/sub-val context :projectors)} (:projector w)))
+      (cond-> (assoc w :laser (rig/display-name (get (fx/sub-val context :projectors) (:projector w)) (:projector w)))
         item (assoc :item-name item)))))
 
 (defn cue-warning
@@ -653,7 +653,7 @@
         errors (if running?
                  (vec (for [[id {:keys [state error]}] (sort-by key projectors)
                             :when (= :error state)]
-                        (str (rig/projector-name {:projectors names} id) ": " error)))
+                        (str (rig/display-name (get names id) id) ": " error)))
                  [])
         retiring? (> (count projectors) wanted)
         settled? (and (some? status) (not pending?) (= wanted (count projectors)))
@@ -1644,7 +1644,7 @@
                   looked-for? (or idn (and output (get-in descriptors [driver-id :discover?])))]
               {:id id
                :position (position id)
-               :name (rig/projector-name {:projectors projectors} id)
+               :name (rig/display-name (get projectors id) id)
                :host host
                :service-id service-id
                :driver driver-id
@@ -1686,8 +1686,8 @@
      :middle-on? middle-on?
      :split-on? (or (= 1 n) (and middle-on? (contains? #{:split :both} middle)))
      :middle-name (when middle-on?
-                    (rig/projector-name {:projectors (fx/sub-val context :projectors)}
-                                        (nth (rig/e-order inputs) (quot n 2))))}))
+                    (let [id (nth (rig/e-order inputs) (quot n 2))]
+                      (rig/display-name (get (fx/sub-val context :projectors) id) id)))}))
 
 (defn zone-groups-tab-list
   "The tab's list: target-groups (All, the automatic groups, each laser,
@@ -1714,7 +1714,7 @@
         position (zipmap (rig/e-order inputs) (iterate inc 1))]
     {:lasers (mapv (fn [id]
                      {:id id
-                      :name (rig/projector-name {:projectors projectors} id)
+                      :name (rig/display-name (get projectors id) id)
                       :position (position id)
                       :mark (get marks id)
                       :enabled? (contains? (:enabled inputs) id)
