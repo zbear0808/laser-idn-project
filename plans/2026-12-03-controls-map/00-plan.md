@@ -10,7 +10,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`.
 
 Controls are learned from eight places and listed in none, a learn left waiting takes the next press from any controller on any tab and moves that control off what it played, and a pad grid costs three actions a cell. This plan does four things, in phases that ship alone: a **learn bar** on every tab while a learn waits (what it waits for, a countdown, Cancel) that turns into "MIDI Ch 1 Note 48 now plays Cue B3 · was HIT's · Undo" (p1); a **Controls window** that lists every binding of the trigger map and the fader map with conflicts, Go to, Learn and Remove, under a live last-input line (p2); a **Map mode** that maps a pad grid at one press per cell (p3); one set of **words** for bindings (p4). p5 settles the show lock against learning (Tier 2, its contract in `01-contract.md`). Nothing here changes the trigger map's saved shape.
 
-Nothing is built. **Next is p1**, which needs no decision; read §1, §7.4 and §7.6 first. p5 is Tier 2: `01-contract.md` opens with the owner's question "Must files, add-ons or bridges made before this change still work?" (expected yes: p5 touches none of them). A mockup of p1 and p2 together: `mockups/controls-window.png`.
+Nothing is built. **Next is p1**, which needs no decision; read §1, §7.4 and §7.6 first. p5 is Tier 2 (the show lock): `01-contract.md` is its contract, and p5 changes no saved key, add-on API, wire format or bridge. A mockup of p1 and p2 together: `mockups/controls-window.png`.
 
 **Decisions for the owner** (the body assumes the ★ answers):
 
@@ -214,7 +214,7 @@ The trigger map holds one action per key, so a key plays one target and "bound t
 | one control, the app's shortcut | `keyboard/builtin-shortcut` of a key's id is non-nil (the binding wins over the shortcut) | the chip: "Key Space overrides the Play/Stop shortcut" |
 | a control that can't fire now | an OSC note, CC or mapped trigger key that no current address mapping sends; or its source's switch is off (`[:backend :input :keyboard :enabled?]` etc., `domains.clj:561-581`) | the chip: "No OSC address sends Note 0 now (Settings ▸ OSC ▸ Load Defaults)", "Keyboard controls are off (Settings ▸ Keyboard)" |
 | one target, two presses | a cell's controls have different effective behaviours | the row: "2 controls press it differently: choose one in its Controls window" |
-| one target, too many controls | a pad or fader with 2 or more (an older or hand-edited file) | the row: "2 controls: Learn keeps one" |
+| one target, too many controls | a pad or fader with 2 or more (a hand-edited file) | the row: "2 controls: Learn keeps one" |
 | nothing to play | an empty cell, or a vibe, show or map that is gone | the row's Plays: "Cue C4 · empty", "Select vibe (deleted)" |
 | a pad with no control | one of the five pads or two faders has none | the row: "No control" (not a ⚠: the checklist counts them) |
 
