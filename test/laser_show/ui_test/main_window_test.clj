@@ -245,7 +245,7 @@
         (ui/click-node! robot (labeled-with-text root "Scale"))
         (ui/wait-for! #(seq (ui/on-fx-thread (fn [] (.lookupAll root "#list-editor-item-effects-0-0 .chain-item")))))
         (ui/click-node! robot (first (ui/on-fx-thread #(vec (.lookupAll root "#list-editor-item-effects-0-0 .chain-item")))))
-        (ui/wait-for! #(some? (labeled-with-text root "PARAMETERS: Scale"))))
+        (ui/wait-for! #(some? (ui/on-fx-thread (fn [] (.lookup root ".scale-uniform-checkbox"))))))
       (testing "and the circle's three parameters still show, none scrolled away"
         (let [params (ui/on-fx-thread #(.getParent ^Node (labeled-with-text root "PRESET: Circle")))
               viewport (ui/on-fx-thread #(.lookup ^Node params ".viewport"))

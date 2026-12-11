@@ -25,6 +25,15 @@
 (def ^:private padding-right 30)
 (def ^:private padding-top 25)
 
+(def ^:private marker-y (+ padding-top 9))
+
+(def ^:private selected-pointer 10)
+
+(def drawn-height
+  "How far down the timeline draws, px: the selected marker's pointer under
+   its enlarged diamond. A timeline's canvas is at least this tall."
+  (+ marker-y marker-half 2 selected-pointer))
+
 (defn- position-to-x
   ^double [^double position ^double width]
   (let [usable-width (- width padding-left padding-right)]
@@ -104,13 +113,12 @@
       (.setFill gc cc/kf-selected)
       (.fillPolygon gc
                     (double-array [(- x 4) x (+ x 4)])
-                    (double-array [(+ y size 4) (+ y size 10) (+ y size 4)])
+                    (double-array [(+ y size 4) (+ y size selected-pointer) (+ y size 4)])
                     3))))
 
 (defn- draw-keyframe-markers
   [^GraphicsContext gc width keyframes selected-idx hover-idx]
-  (let [width (double width)
-        marker-y (+ padding-top 9)]
+  (let [width (double width)]
     (doseq [[idx kf] (map-indexed vector keyframes)]
       (let [x (position-to-x (:position kf) width)
             selected? (= idx selected-idx)
@@ -123,7 +131,7 @@
     (when hover-idx
       (when-let [kf (nth keyframes hover-idx nil)]
         (let [x (position-to-x (:position kf) width)
-              y (+ padding-top 9)
+              y marker-y
               text (format "%.0f%%" (* 100 (:position kf)))
               tx (+ x 12)
               ty (- y 8)]
@@ -136,12 +144,11 @@
 
 (defn- find-closest-keyframe
   [mx my keyframes width threshold]
-  (let [marker-y (+ padding-top 9)]
-    (when (and (seq keyframes)
-               (< (Math/abs (- my marker-y)) threshold))
-      (ci/nearest-within threshold
-                         (fn [idx] (Math/abs (- mx (position-to-x (:position (nth keyframes idx)) width))))
-                         (range (count keyframes))))))
+  (when (and (seq keyframes)
+             (< (Math/abs (- my marker-y)) threshold))
+    (ci/nearest-within threshold
+                       (fn [idx] (Math/abs (- mx (position-to-x (:position (nth keyframes idx)) width))))
+                       (range (count keyframes)))))
 
 (defn keyframe-timeline
   "Canvas component for keyframe modulator timeline.
