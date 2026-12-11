@@ -1,6 +1,6 @@
 # Visual editors at the pulse rate
 
-**Status:** In progress (Phase A done on `timeline-ui/editor-fps`: 7467495f, 3d3554b7, e0e0421a, 024df674; Phase B's design revised after review round 3, waiting for the compact lane's merge)   **Last verified against:** origin/master ff6ac6d7 (merged into this branch at 21172a0e), plus `timeline-ui/compact-editors` at 2a6b6b26 and `timeline-ui/toolbar` at 3fa55f84
+**Status:** In progress (Phase A landed in master 2ac2f5d8; Phase B built on `timeline-ui/editor-fps`, 081102bc..509926e1; after-B measurements in §8)   **Last verified against:** origin/master ff6ac6d7 (merged into this branch at 21172a0e), plus `timeline-ui/compact-editors` at 2a6b6b26 and `timeline-ui/toolbar` at 3fa55f84
 **Depends on:** timeline-ui/compact-editors (Phase B only), timeline-ui/toolbar (Phase B only)   **Supersedes:** none   **Related findings:** [editor-fps-findings.md](editor-fps-findings.md) causes 1–5
 
 ## Start here
@@ -399,33 +399,38 @@ Run on the owner's box with a real window and the GPU pipeline. A headless rerun
 - **M7, live-state cost (B4):** `render-us` and a timer around `render-state` during a live dial drag with one entry, then four (a corner pin polygon). Report per tick. *Unverified* until then.
 - **Probe:** the findings' Method section; its scripts are rebuilt from that description, as `/tmp` may be gone.
 
-#### Baseline results, 2026-12-11 (before Phase A: ff6ac6d7; after Phase A: 2ac2f5d8)
+#### Results, 2026-12-11: before Phase A (ff6ac6d7), after Phase A (2ac2f5d8), after Phase B (509926e1)
 
-- **Setup:** one headless JVM per tree (`clj -J-XX:+UseZGC -J-XX:NewRatio=1 -M:mac-arm:dev:test-ui-headless:probe measure.clj`: glass headless, `prism.order=sw`, JDK 25.0.5) on the 8-core Apple-silicon Mac. Dev mode was toggled with the two properties and a fresh `start-test!`.
-- **Contaminated:** there was no other JVM, but a Dolphin emulator (~276 % CPU), an intermittent ffmpeg (~270–360 %) and Blender from another project ran throughout (load average 7–12). Read the numbers as before/after ratios taken minutes apart. The clean run on a quiet machine, or the owner's GPU box, is still owed.
-- **Dial size:** the Rotation dial is 280 px before, and 116 px after, because the merged compact editors now use `:compact` in the effect chain editor.
+- **Setup:** one headless JVM per tree, run one after another within five minutes (`clj -J-XX:+UseZGC -J-XX:NewRatio=1 -M:mac-arm:dev:test-ui-headless:probe measure.clj`: glass headless, `prism.order=sw`, JDK 25.0.5), on the 8-core Apple-silicon Mac. Dev mode was toggled with the two properties and a fresh `start-test!`. The script is described in the findings' Method plus M4b and M7 here; it isn't in the repo.
+- **Light contamination:** another session's test JVMs (the `shrink-review-views` worktree) ran on and off during the runs (load average 2–6; ffmpeg and Dolphin had stopped). An earlier run under ffmpeg and Dolphin load (load average 7–12) gave the same ratios, with larger absolutes. The run on the owner's GPU box is still owed.
+- **Dial size:** the Rotation dial is 280 px before Phase A and 116 px after, because the merged compact editors use `:compact` in the effect chain editor. M2's canvas isn't the same size across the columns.
 
-| | before Phase A | after Phase A |
-|---|---|---|
-| M1 render pass, dev off (median / p90 ms) | 10.1 / 15.5, 11.0 / 15.9 | 6.5 / 8.5, 6.5 / 7.4 |
-| M1, plain `:dev` | (validates) 40.4 / 52.8, 39.6 / 52.8 | 5.7 / 12.7, 5.7 / 9.9 |
-| M1, `:dev :dev-validate` | — | 50.6 / 73.9, 62.0 / 118.8 |
-| M2 dial drag, dev off: pulse gap median / p90 ms, pulses > 20 ms of 123 | 21.1 / 30.9, 69; 15.6 / 23.2, 21 | 17.3 / 27.1, 42; 16.1 / 21.1, 20 |
-| M2, plain `:dev` | (validates) 74.7 / 91.2, 117 | 17.3 / 27.5, 42 |
-| M2 render passes per 120 drags | 126–131 | 119–122 |
-| M3 app-state writes, idle playback | 5.6 a second (frame-stats 18, beat-index 9 in 5 s) | 0 |
-| M4 ticks per pulse, idle playback (300 pulses) | {0 44, 1 220, 2 35, 4 1} | {0 36, 1 237, 2 27} |
-| M5 cache share of a render pass (200 unread writes, dev off) | 37.8 % in core.cache (28.5 % priority map), 4201 samples | 9.4 % in the cache's protocol calls (`subscription_cache` 9.2 %), 2158 samples |
-| M6 retained by the cache after a scripted session (heap used minus heap with the cache cleared, after GC) | 4 MB of 230 MB (3079 entries) | 4 MB of 232 MB (4098 entries) |
-| M7 live-state cost | — (B4) | — (B4) |
+| | before A | after A | after B |
+|---|---|---|---|
+| M1 render pass, unread write, dev off (median ms, two runs) | 9.0, 7.4 | 6.8, 6.6 | 7.3, 6.2 |
+| M1, plain `:dev` | (validates) 39.4, 37.7 | 5.5, 7.1 | 6.4, 6.9 |
+| M1, `:dev :dev-validate` | — | 38.3, 38.3 | 37.5, 40.8 |
+| M2 dial drag (120 drags, one per pulse, clock playing A1), dev off: pulses over 20 ms of 123 (two runs) | 13, 3 | 15, 1 | 1, 0 |
+| M2, its app-state writes and render passes | 137 / 130 | 123 / 120 | 4 / 4 |
+| M2, plain `:dev`: pulse gap median, pulses over 20 ms | (validates) 65.5 ms, 123 | 16.0 ms, 0 | 16.0 ms, 2 |
+| M3 app-state writes, idle playback | 6.0 a second | 0 | 0 |
+| M4 ticks per pulse, idle playback (300 pulses) | {0 27, 1 258, 2 14, 3 1} | {0 22, 1 268, 2 10} | {0 23, 1 266, 2 11} |
+| M4b playhead step per pulse, A1 playing: raw tick vs `position-at` | — | — | raw: 18 zero steps, CV 0.29; at the pulse: 1 zero step, CV 0.14 |
+| M5 cache share of a render pass (200 unread writes, dev off) | 36.7 % (26.9 % priority map) | 8.1 % | 11.5 % |
+| M6 retained by the cache after the scripted session (entries) | 6 MB (4015) | 8 MB (4525) | 10 MB (4801) |
+| M7 `render-state` per change, live dial drag (1 event) | — | — | median 109 µs, 112 calls, max 2.3 ms (the first, cold) |
+| M7, 4 events a put (a corner pin's polygon) | — | — | median 216 µs, 110 calls, max 0.85 ms |
 
 What the numbers back:
-- **Plain `:dev` (A1):** about 7× cheaper per pass than dev mode was. A dial drag's frames go from about 75 ms to 17 ms apart. Backed.
-- **Idle playback (A2):** writes app state 0 times a second, down from 5.6. Backed.
-- **The cache (A3):** its share of a pass drops from 37.8 % to 9.4 %. Backed; the "unverified" for the speed claim goes.
-- **Memory:** at the measured working sets the second generation retains nothing measurable: 4 MB either way, inside GC noise. That holds for this session. It doesn't bound a long one, so "unverified for longer sessions" stays.
-- **Ticks per pulse (M4):** the repeats and skips (about 25 % of pulses) are unchanged, as expected before B5.
-- **Still not backed:** a dev-off drag still has 20–42 of 123 pulses over 20 ms after A. Each drag event is still a whole-UI pass; that's what B1 and B4 are for.
+- **Plain `:dev` (A1):** about 6× cheaper per pass than dev mode was (≈ 6–7 ms against 38–39 ms). A dev-mode drag's frames go from 65 ms apart to 16 ms. Backed.
+- **Idle playback (A2):** writes app state 0 times a second, down from 6. Backed.
+- **The cache (A3):** its share of a pass drops from 36.7 % to 8–12 %. Dev-off passes are about 20–25 % cheaper, inside run-to-run noise at these sizes. Backed for the share, not for a precise total.
+- **Memory (A3):** the cache retains a few MB more than the LRU in this session, 8–10 MB against 6 MB, as it holds more entries (up to 8192). Small, but more than run 1 suggested; `state/core.clj` and `subscription_cache.clj` now say so. A longer session is unmeasured.
+- **Drags (B1 + B4):** a 120-event drag writes app state 4 times instead of 123–137 (press, release, commit), and 1 or 0 of its pulses run over 20 ms. The laser follows at the pulse rate through the live store. Backed.
+- **Live-state cost (B4, M7):** 0.1–0.2 ms on the show-clock thread per change, at most once a tick (1–1.3 % of a 16.7 ms tick). Backed.
+- **The playhead (B5, M4b):** the steps between pulses vary half as much (CV 0.29 → 0.14), and repeats fall from 18 to 1 in 300. Backed.
+- **Not changed:** ticks per pulse (M4), which is the clock-to-screen phase; B5 hides it for the playhead only.
+- **Headless only:** the pulse-gap figures are headless software rendering. On a GPU pipeline with vsync the gaps are set by the display, so the clean measurement on the owner's box still decides "smooth".
 
 ## 9. Out of scope / alternatives considered
 
@@ -497,6 +502,59 @@ Branch `timeline-ui/editor-fps` from master 2cbe02a1, with origin/master ff6ac6d
 - The unrelated-write fixtures in tests (subs, core, history, step grid, app lifecycle) now use the MTC status.
 - §4's `clock-view/beat-squares` wasn't made: each view wraps its own squares with the shared painter, which kept their ids and sizes.
 - The cache's working set survives rotation up to about one generation in a probe (`clj -M -e`, 60 renders: 3000 + 548 a render, none recomputed; 4000 + 548, recomputed). The docstrings claim only the half-generation bound the unit test pins.
+
+### Phase B
+
+On `timeline-ui/editor-fps`, after master 2ac2f5d8 (the integrated lanes). Not merged, not pushed. Owner answers used: Q-A1 ★ (one `:dev-validate` switch), Q-B4 ★ (readouts follow the drag).
+
+**Commits**
+- **`081102bc` B3, no second draw.**
+  - `interactive-canvas` takes **NEW** `:draw-key`. A canvas with one draws only when `[shown value, interaction state, draw-key]` changed since its last draw.
+  - The seven visual-editor canvases pass what their `render!` reads. A canvas without a key draws as before.
+  - No canvas draws before its interaction state exists, which was a second draw at creation.
+  - I used an explicit key rather than "the props without their fns" (review B-7's second option): a closure's inputs aren't visible in the props.
+- **`9fbbfd82` B1, the pulse pump.**
+  - `:pump?`, `:held` and `:held-after`, and `:history/keep-gesture-open`, as §4 says.
+  - Value addressing: `:keyframe` (`keyframe.clj`, `moved-keyframe-idx`) and `:point` (`chain/params.clj`, `effect_params/curve-point-idx`).
+- **`12020361` B2, local previews.**
+  - Rotate, scale, curve and keyframe timeline now preview their drag.
+  - Scale, curve, keyframe and hue shift work from the preview, not the last props. That fixes hue shift's accumulation, and the curve's and keyframes' index after a re-sort.
+- **`d354a164` B4 pins (red), then `f8f2b32b` B4, live values.**
+  - The new code: `events.core/inner-pipeline`, **NEW** `laser-show.events.live-edits`, `show-clock`'s `live-state` (one-slot memo), and the pump's live split.
+  - Release order: send the final value, then the commit, then drain, which keeps the entry until the commit lands, at most 2 s.
+  - A sealed press ends the drag (reason `:sealed`). `app/stop!` calls `live-edits/clear!`. `ci/live-readout` serves the readouts.
+  - Escape now cancels a pumped drag that `on-key` doesn't consume (new: before this, the visual editors had no Escape).
+- **`cd5a3b32` B5, the playhead at the pulse.** `clock-view/position-at`, `:every-pulse?` (the painter gets `pulse-ns` and the previous snapshot), and the snapshot's `:now-ns`. The timeline playhead overlay uses them.
+- **`509926e1` deslop.**
+
+**Deviations from §4**
+- **Live failures** are logged as WARN (`live-edits/render-state` returns `:failed`, and the clock `release!`s them), not reported through `output-errors`.
+- **`:now-ns`** is the tick's `now-ns` argument.
+- **B5 covers the playhead overlay only.** The rest stay on ticks:
+  - the timeline readout: its text changes at most once per timecode frame, and formatting it every pulse would allocate each pulse;
+  - the record pass overlay: its pass bars redraw whole, which per pulse is a cost for a one-frame gain;
+  - the step grid's playhead: a whole cell, so one frame of lag doesn't show.
+- **`sizing-test`'s `texts`** also reads `live-readout`s.
+- **A dialog closed mid-drag:** the canvas commits what it showed (as the lost-release row says), and the drain keeps the entry until the commit lands.
+
+**Tests (focused, red first where new)**
+- **B3:** `canvas-interaction-test/one-draw-per-change-test`, `…/a-prop-change-redraws-test`, `…/a-canvas-without-a-draw-key-draws-on-every-render-test`.
+- **B1:**
+  - UI: `drag-sends-at-most-once-per-pulse-test`, `escape-drops-the-pending-drag-test`, `window-blur-commits-the-last-drag-test`, `the-pump-stops-with-the-press-test`, `a-drag-without-dispatch-keeps-the-pending-test`, `an-arrow-key-sends-the-pending-first-test`, `a-long-drag-keeps-its-gesture-open-test`, `without-pump-every-drag-dispatches-test`.
+  - Handlers: `keyframe-handlers-test/move-by-value-test`, `chain-params-handlers-test/curve-point-by-value-test`, `history-handlers-test/keep-gesture-open-renews-the-deadline-test`.
+- **B2:** `drag-preview-test/preview-equals-the-handler-test`.
+- **B4:**
+  - `live-edits-test` (12 tests, the four pins first);
+  - `events.core-test/inner-pipeline-is-the-pipelines-core-test`;
+  - `show-clock-test/the-render-sees-a-live-edit-test` and `…/live-state-is-computed-once-per-change-test`;
+  - `canvas-interaction-test/live-drag-writes-app-state-once-test`, `…/esc-reverts-the-laser-test`, `…/closing-mid-drag-leaves-no-live-edit-test` (§8's `new-mid-drag-…`), `…/readouts-follow-a-live-drag-test`;
+  - `app-lifecycle-test/stop-clears-live-edits-test`.
+- **B5:** `clock-view-test/position-at-test`.
+- **Green with them:**
+  - UI: `compact-editors-test`, `keys-test`, `modulator-editor-test`, `calibration-editor-test`, `item-effects-test`, `safety-editor-test` (unchanged: its canvas has no pump), `timeline-editor-test`, `step-grid-test`, `toolbar-test`, `perform-test`, `preview-test`, `app-lifecycle-test`.
+  - Unit: `custom-param-renderers-test`, `keyframe-modulator-panel-test`, `sizing-test`, `canvas-interaction-desc-test`, `show-clock-replay-test`.
+  - kondo 0; comments, docs and reflection pass.
+- **Not run (lane rules):** the full unit and UI suites, and the 200-seed sweeps.
 
 ## 12. Questions for the owner
 
