@@ -1,15 +1,12 @@
 (ns laser-show.routing.zone-shows-test
-  "Shows saved since zones Z4 open as saved and route as they did
+  "A show that uses zones opens as saved and routes as recorded
    (plans/2026-12-03-zones-revisions.md ZV0, §5.1, §7.0). One show that uses
-   zones, two of its own zone maps and a zone label, as
-   persistent/project-files saved it at 426648c2 (zone_shows/zones.edn), and
-   what every laser drew of each of its cues then
-   (zone_shows/golden-426648c2.edn): each cue played alone, as
-   test-support.rig-shows plays its shows, and looked at at beats 0, 1.5
-   and 7.25, on rig-shows' rig and on that rig with Lasers 2 and 3 off
-   (one laser), under five zone maps. record-fixtures! wrote both once, at
-   426648c2; zones.edn was opened and saved again on 2026-12-11, so its
-   MIDI and OSC setup is in today's form, and routes as recorded.
+   zones, two of its own zone maps and a zone label (zone_shows/zones.edn),
+   and what every laser drew of each of its cues
+   (zone_shows/golden-426648c2.edn, recorded at 426648c2): each cue played
+   alone, as test-support.rig-shows plays its shows, and looked at at beats
+   0, 1.5 and 7.25, on rig-shows' rig and on that rig with Lasers 2 and 3
+   off (one laser), under five zone maps. record-fixtures! wrote both once.
 
    A change that means such a show to route otherwise adds the entries it
    changes to expected-changes, each with why and what that laser draws
