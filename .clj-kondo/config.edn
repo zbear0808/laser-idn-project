@@ -139,7 +139,7 @@
  :ns-groups [{:filename-pattern "(^|[/\\\\])test[/\\\\]" :name test-code}
              {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](views|css)[/\\\\]|(^|[/\\\\])src[/\\\\]laser_show[/\\\\]subs\\.clj$" :name ui-code}
              {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](events|state|animation|timeline|routing|vibes|idn|backend|output|services|input|common|triggers|profiling|djlink|rekordbox)[/\\\\]" :name core-code}
-             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink)[/\\\\]" :name pure-code}
+             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink|triggers)[/\\\\]" :name pure-code}
              ;; Pure code and the UI call the domain namespace a handler calls,
              ;; never the handler (survey-fixes C). events.helpers is left out
              ;; until tech-debt/02 reshapes what they use of it.
