@@ -247,7 +247,7 @@
    Behavior:
    - Left-click: Trigger the cell (if has content) or select (if empty)
    - Double-click: Open the cue chain editor (the grid holds no timelines)
-   - Right-click: Context menu with Copy/Paste/Edit/Clear and Trigger actions
+   - Right-click: Context menu with Copy/Paste/Edit/Clear and the learned controls
    - Drag from cell: Start dragging cell content
    - Drop on cell: Move cell content"
   [{:keys [fx/context col row size font-size]}]
@@ -298,7 +298,7 @@
                                (into (cell-learn-items context :grid :trigger-cue col row))
                                (conj {:fx/type :menu-item
                                       :id "configure-triggers-menu-item"
-                                      :text "Configure Triggers..."
+                                      :text "Configure Controls…"
                                       :on-action {:event/type :ui/open-dialog
                                                   :dialog-id :trigger-editor
                                                   :data {:col col
@@ -383,7 +383,7 @@
    Behavior:
    - Left-click: Toggle the effect cell
    - Double-click: Open effect chain editor dialog
-   - Right-click: Context menu with Copy/Paste/Edit/Clear and Trigger actions
+   - Right-click: Context menu with Copy/Paste/Edit/Clear and the learned controls
    - Drag from cell: Start dragging effects
    - Drop on cell: Move effects"
   [{:keys [fx/context col row size font-size]}]
@@ -421,7 +421,7 @@
                                            {:fx/type :separator-menu-item}])
                                  (concat (cell-learn-items context :effects :trigger-effect col row)
                                          [{:fx/type :menu-item
-                                           :text "Configure Triggers..."
+                                           :text "Configure Controls…"
                                            :on-action {:event/type :ui/open-dialog
                                                        :dialog-id :trigger-editor
                                                        :data {:col col

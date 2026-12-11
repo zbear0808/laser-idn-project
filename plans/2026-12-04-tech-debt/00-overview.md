@@ -1,9 +1,33 @@
 # Tech-debt audit 2026-12-04: overview
 
-**Status:** Review (2026-12-04)   **Last verified against:** `70b87435`
+**Status:** Review (2026-12-04; status re-checked 2026-12-09, see below)   **Last verified against:** `e842569c` (status table); `70b87435` (everything else)
 **Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-12-03-improvement-review/`. § 3 names the review items each plan builds.
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/`, `.clj-kondo/` or `.github/`.
+
+## Status at `e842569c` (2026-12-09)
+
+Seven read-only reviewers checked every phase against `origin/master` `e842569c`, 1,039 commits after these plans were written (brief: `brief-status.md`; reports: `status-a.md`…`status-g.md`, each with current file:lines and the edits a refresh would make). No plan here was built as a plan. Consolidation waves 1–3, repo-deslop, the comment strip and performance-recording built parts of them without updating them. **Every plan's citations have drifted:** refresh a plan from its status report before you build it.
+
+| Plan | Verdict | Done by other work | Left | Next | Report |
+|---|---|---|---|---|---|
+| 01 theme tokens | partly | 298 → 208 literals (views 177 → 87); canvas colours cached (`fbe17893`), so P6 is mostly done and P5's safety half is done, under other names; P7 status dot (`7a2579a3`) | P1 (gate gaps, reload order, timeline and canvas literals), P2, P3, P4, P8; all 121 CSS-module literals | refresh § 7, then P1 | a |
+| 02 pure handlers | partly | Save State Debug is an effect (`92ce773f`); the dead `user.home` branches are gone | P1–P6 open; P4 grew (+13 `timeline/` sites); P7a is unblocked, P7b still waits on cdj-follow-gaps G1 | answers 02.1–02.5, then P1 | b |
+| 03 input mapper | partly | P3 mostly done (consolidation D1: `510af989`, `f1d272be`, `38318c48`); decision 03.2 built | P1 (pure `map-input`, the move, one dispatch), P2, three P3 leftovers | P1's pin | c |
+| 04 effects namespaces | **open** | none; the problem grew to 41 effect keys and 10 bare futures | all six phases. **Two live bugs:** the scan catches only `Exception` (`events/core.clj:431`), and `:recent/read`'s future has no catch | answers 04.1 and 04.3, then phases 1–2 on one branch | d |
+| 05 pure dirs, runtime | **open** | `modulation_diagnostics` deleted; events.handlers ban in pure dirs (`a39b50d3`) | ticks, routing-debug, gate; the gate now finds 17 sites, not 11 (six new) | phase 1 (ticks), pins first | e |
+| 06 streaming loop | **open** | P3's `create-engines` deletion (`11d68932`); review item 1.3 landed first (sanitize now takes 2 args) | P0–P3; 06.2's wording is stale | answers 06.1–06.4, then P0 (no behaviour change) | f |
+| 07 IDN Hello | partly | most of P1 (`92b9d8a0`, `5ba062b0`, `fec237b8`, `af812cbd`, `2cde1f6f`, `6ebb83ce`); 07.3 and 07.4 answered | the rest of P1 (byte golden, `stream-log-counter`, three dead arities), P2, P3 (the scan still ignores `timeout-ms`) | answers 07.1 and 07.2, then finish P1 | f |
+| 08 device sessions | partly | phase A's shape done differently by `common/worker.clj` (`fe22cae7`), so NEW `input.owner` is moot; § 1.5 deletions; 7 of 8 `link_test` sleeps | A's leftovers (consolidation 04 #17's wrappers, logs), B's rest, C (gamepad sleeps), D (blocked on G1) | rewrite A, then phase C | c |
+| 09 test suite | partly | `test-support.wait` (`517d4ba1`); `ci-macos-timing` merged whole (`52bd02ea`); several P4 items | P1's pipeline ns and UI helpers, P2's four small leftovers, P3 (36 sleeps), P4's rest, P5–P7 | finish P1 (tier 0; 02, 03, 04 and 10 wait on it) | g |
+| 10 event contracts | partly | P0 done (12 types; `d9bea624` answers 10.6) | P1 pin, P2–P4; 104 blocked types now, 31 labels to write | P1 (tests only) | b |
+| 11 subs | partly | P2 done (all 23 dead subs, `3c52f52c`…); 11.4 done | P1 chrome pins, P3 library reads, the missing `rig/output-key` pin; split still Future | P1 | e |
+| 12 view components | **open** | P7's reflection hints; P5's keyframe half is obsolete (`4f228f76`) | P1–P7; T2 added three more toggles with the two-press bug (`header.clj:231`, `:300`, `:62`) | P2 (the toggles) with P1's kondo half | a |
+| 13 lint gates | mostly | phase 1 obsolete (comment strip `7ac93ff7`); phase 3 done (`3e04bcbf`, `a10883f1`); 13.1, 13.2 and 13.5 moot | phase 2 (11 infos now, `dev/` lint) with phase 5 folded in; phase 4's leftovers (narration, `app.clj`'s six message-only logs) | one branch for phases 2+5, then delete the plan | d |
+
+**Decisions:** answered so far: 03.2, 07.3, 07.4, 10.6, 11.4 and 01's D2 (through consolidation's all-★ and its D-9), and the four tier-2 questions 06.1, 07.1, 08.1 and 10.1, all **No** (the owner, 2026-12-09: the app has no users, so nothing made before needs to keep working; AGENTS.md § No Users Yet). Each plan's golden stays as a refactor's pin for the behaviour it keeps, not a compatibility promise. Still open: the safety yeses 05.5 and 06.2, the visible changes 01.1–01.3, 10.7, and the rest of § 5.
+
+**Smallest next steps that need no new answer:** 13 phases 2+5 plus phase 4's leftovers (then delete 13); 09 P1 (tier 0, unblocks four plans); 11 P1; 10 P1 once 10.1 is answered; 04 phases 1–2, which fix two live bugs, once 04.1 and 04.3 are answered.
 
 ## Start here
 
@@ -312,7 +336,7 @@ Each of these had two homes, or none, across the drafts. Each now has one.
 
 "All ★" is a complete answer for the rows marked ★ only. Four kinds of row need a real answer.
 
-**Tier-2 questions** ("must what was made before still work?"). All ★ yes, with nothing outside-facing changing:
+**Tier-2 questions** ("must what was made before still work?"). **Answered No, all four** (the owner, 2026-12-09; AGENTS.md § No Users Yet). The ★ column below is the original recommendation, kept for the record; a golden now pins only what a phase means to keep:
 
 | # | Question | ★ |
 |---|---|---|
@@ -414,6 +438,6 @@ Every commit to `show_lock.clj` or to 10's golden classes carries the trailer (p
 ## 7. Plan hygiene
 
 - `clj -M .agents/skills/next-plan/plans_check.clj` reads each of the 14 docs here and resolves every Depends on.
-- `plans/2026-11-07-improvement-review/00-overview.md` still has no Status line (review decision 26).
+- `plans/2026-11-07-improvement-review/00-overview.md@e842569c` still has no Status line (review decision 26).
 - Several plans here cite the five proposed UX plans on the unmerged `ux-review/analysis` branch. Merge or drop that branch before those seams matter.
 - Every citation is at `70b87435`. Line numbers will drift in the files performance-recording is changing: `events/handlers/timeline.clj`, `services/frame_service.clj`, `state/domains.clj`, `subs.clj` and `timeline/*`. Check them again before each phase.

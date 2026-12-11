@@ -222,15 +222,15 @@
       (is (= [true] @handled))))
   (testing "F12 on the main window"
     (press-in-main-window! KeyCode/F12)
-    (if (dev-config/dev-mode?)
-      (testing "dev mode: cljfx.dev's inspector, with the component tree, until the app is unmounted"
+    (if (dev-config/validate-renders?)
+      (testing "render validation: cljfx.dev's inspector, with the component tree, until the app is unmounted"
         (ui/wait-for! #(some? (inspector)))
         (let [root (inspector)]
           (is (ui/on-fx-thread #(some? (.lookup root ".tree-view")))))
         (app/stop!)
         (ui/wait-for! #(nil? (inspector)))
         (is (empty? (showing-popups))))
-      (testing "out of dev mode: no inspector"
+      (testing "without render validation: no inspector"
         (ui/sync-fx!)
         (is (nil? (inspector)))
         (is (empty? (showing-popups)))))))

@@ -33,12 +33,12 @@
    :style-class "button-primary"
    :on-action {:event/type :ui/close-dialog :dialog-id dialog-id}})
 
-(defn triggers-button
-  "The footer's ⚡ Triggers... button, opening the trigger editor on the cell
+(defn controls-button
+  "The footer's ⚡ Controls… button, opening the trigger editor on the cell
    at [col row] of cell-mode (:cue or :effects)."
   [col row cell-mode]
   {:fx/type :button
-   :text "⚡ Triggers..."
+   :text "⚡ Controls…"
    :min-width :use-pref-size
    :style-class "button-secondary"
    :on-action {:event/type :ui/open-dialog

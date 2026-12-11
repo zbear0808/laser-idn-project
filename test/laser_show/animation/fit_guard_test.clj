@@ -1,5 +1,5 @@
 (ns laser-show.animation.fit-guard-test
-  "The fit guard (plans/2026-11-19-zones/01 §8, 05 §4, §8): a laser's fit
+  "The fit guard (plans/2026-11-19-zones/01@e842569c §8, 05 §4, §8): a laser's fit
    settings, clamped; the budget; what thinning keeps and how it spreads the
    cut; dimming; the smoothed record and its low flag; seeded invariants."
   (:require [clojure.test :refer [deftest is testing]]

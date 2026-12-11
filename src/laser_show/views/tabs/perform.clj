@@ -59,26 +59,29 @@
 
 (defn- tempo
   [{:keys [fx/context]}]
-  (let [bpm (fx/sub-ctx context subs/bpm)
-        beat (fx/sub-ctx context subs/beat-index)]
+  (let [bpm (fx/sub-ctx context subs/bpm)]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-right
-     :children (into [{:fx/type :label
-                       :id "vibe-bpm"
-                       :style-class "vibe-header-text"
-                       :text (format "%.1f BPM" (double bpm))}]
-                     (map (fn [i]
-                            {:fx/type :region
-                             :id (str "vibe-beat-" i)
-                             :min-width 20
-                             :min-height 20
-                             :max-width 20
-                             :max-height 20
-                             :style-class (cond-> ["beat-square"]
-                                            (= i beat) (conj "beat-active")
-                                            (zero? i) (conj "beat-downbeat"))}))
-                     (range 4))}))
+     :children [{:fx/type :label
+                 :id "vibe-bpm"
+                 :style-class "vibe-header-text"
+                 :text (format "%.1f BPM" (double bpm))}
+                {:fx/type clock-view/ext-clock-redraw
+                 :redraw! #'clock-view/redraw-beat-squares!
+                 :desc {:fx/type :h-box
+                        :spacing 8
+                        :alignment :center-right
+                        :children (mapv (fn [i]
+                                          {:fx/type :region
+                                           :id (str "vibe-beat-" i)
+                                           :min-width 20
+                                           :min-height 20
+                                           :max-width 20
+                                           :max-height 20
+                                           :style-class (cond-> ["beat-square"]
+                                                          (zero? i) (conj "beat-downbeat"))})
+                                        (range 4))}}]}))
 
 (defn rec-texts
   "The ● REC label's two texts for the recording status

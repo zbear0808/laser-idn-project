@@ -1,6 +1,7 @@
 (ns laser-show.timeline.quantize
-  "Quantize's maths, grids and settings (plans/2026-12-02-performance-
-   recording/01-quantize.md §4, §7). Beats in, beats out: nothing here
+  "Quantize's maths, grids and settings
+   (plans/2026-12-02-performance-recording/01-quantize.md@e842569c §4, §7). Beats
+   in, beats out: nothing here
    touches an item, so model, the handlers and the views can all require it.
    model's :quantize op moves the items."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
@@ -47,12 +48,18 @@
   [grid snap-value]
   (if (= :current grid) (double snap-value) (double grid)))
 
+(defn same-beats?
+  "Whether a and b are numbers of beats within 1e-9 of each other: the
+   snap, grid and record choices' match for a saved value."
+  [a b]
+  (and (number? a) (number? b) (< (Math/abs (- (double a) (double b))) eps)))
+
 (defn grid-label
   "A choice's label for beats, within 1e-9; else beats as the snap combo
    writes a value it has no name for."
   [beats]
   (let [b (double beats)]
-    (or (some #(when (< (Math/abs (- b (double (:beats %)))) eps) (:label %)) grid-choices)
+    (or (some #(when (same-beats? b (:beats %)) (:label %)) grid-choices)
         (format "%.3g" b))))
 
 (defn grid-line

@@ -1,5 +1,5 @@
 (ns laser-show.views.components.rig-strip
-  "The rig strip on the Projectors tab (plans/2026-11-19-zones/04 §7): one
+  "The rig strip on the Projectors tab (plans/2026-11-19-zones/04@e842569c §7): one
    card per projector output, left to right in rig order (routing.rig), each
    with its place in E, its name and address, its output status and its On
    box, and a menu (Identify, turn on every output of its device).

@@ -1,6 +1,6 @@
 (ns laser-show.ui-test.takes-test
-  "Take lanes in the timeline editor (plans/2026-12-02-performance-recording/
-   03-takes-and-comping.md §9 T2): a show copied from the cue at [0 0], its
+  "Take lanes in the timeline editor
+   (plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c §9 T2): a show copied from the cue at [0 0], its
    main lane emptied and given three takes by model/add-take, each a replace
    pass of one clip: Take 1's at beat 1, Take 2's at 3, Take 3's at 5 (its
    copy on the main lane). 50 px a beat, no scroll."

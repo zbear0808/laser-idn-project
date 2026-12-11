@@ -38,7 +38,7 @@
                             {:fx/type :region :h-box/hgrow :always}
                             {:fx/type :check-box
                              :id "keyboard-enabled"
-                             :text "Enable keyboard triggers"
+                             :text "Enable keyboard controls"
                              :style (str "-fx-text-fill: " (css/text-secondary) ";")
                              :selected enabled?
                              :tooltip {:fx/type :tooltip :text "Use Learn on a cue, effect or pad to assign a key."}

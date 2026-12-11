@@ -328,7 +328,7 @@
                              :col col
                              :row row
                              :trigger-mode (:trigger-mode cue-chain)}
-                            (assoc (common/triggers-button col row :cue)
+                            (assoc (common/controls-button col row :cue)
                                    :tooltip {:fx/type :tooltip
                                              :text "The keys, MIDI and OSC messages that play this cue"})
                             {:fx/type :region

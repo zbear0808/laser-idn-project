@@ -118,6 +118,12 @@
              (mapv (juxt :id :text) (learn-items (base C)))))
       (is (= ["effects-cell-1-0-learn" "effects-cell-1-0-cancel-learn" "effects-cell-1-0-clear"]
              (mapv :id (learn-items (base E)))))
+      (is (every? (fn [desc] (= [{:event/type :ui/open-dialog :dialog-id :trigger-editor}]
+                                (keep (fn [{:keys [text on-action]}]
+                                        (when (= "Configure Controls…" text) (dissoc on-action :data)))
+                                      (:context-menu-items desc))))
+                  [(base C) (base E)])
+          "Configure Controls… opens the cell's controls")
       (is (every? #(= {"Learn Control…" {:event/type :input/start-learn
                                          :target-action {:type (first (key %)) :target (second (key %))}
                                          :document-id doc}}

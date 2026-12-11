@@ -63,13 +63,6 @@
 (defn playing? [context]
   (fx/sub-val context ex/playing?))
 
-(defn beat-index
-  "The beat in the bar, 0-3 (0 is the downbeat), from the show clock's
-   global clock, which runs whether or not cues play. It changes on each
-   beat only (:show-clock/status)."
-  [context]
-  (fx/sub-val context ex/beat-index))
-
 (defn grid-size [context]
   (fx/sub-val context ex/grid-size))
 
@@ -848,14 +841,6 @@
     {:text (when (seq rows) (str matched " matched · " created " new · " skipped " skipped"))
      :can-apply? (and (seq rows) (not reading?))
      :offsets? (boolean (seq (:assignments tcr)))}))
-
-(defn frame-stats
-  "Get frame rendering statistics, from the show clock's status (at most 4
-   updates a second).
-   
-   Depends on: streaming-data from backend domain"
-  [context]
-  (:frame-stats (fx/sub-val context ex/streaming-data)))
 
 (defn preview-grid-layout
   "[cols rows]."
@@ -2382,7 +2367,7 @@
 
 (defn vibe-tap-hints
   "Why the Vibes tab's Tap reactions menus grey a zone reaction (vibe Phase
-   8b, plans/2026-11-19-zones/11 §12.4): {kind hint} of each one whose
+   8b, plans/2026-11-19-zones/11@e842569c §12.4): {kind hint} of each one whose
    places on this rig are fewer than two (vibes.reactions/zone-hint), {}
    while none is. Follows the projectors, the rig, the groups and the
    audience groups only."

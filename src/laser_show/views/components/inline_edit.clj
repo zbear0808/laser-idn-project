@@ -44,8 +44,10 @@
    - :value - Current text value (string or nil)
    - :placeholder - Text shown when value is empty/nil
    - :editing? - Whether edit mode is active
-   - :on-commit - Event map dispatched when editing completes, receives :name key"
-  [{:keys [dialog-id value placeholder editing? on-commit]}]
+   - :on-commit - Event map dispatched when editing completes, receives :name key
+   - :id - optional, the label's id
+   - :context-menu - optional, the label's context menu"
+  [{:keys [id dialog-id value placeholder editing? on-commit context-menu]}]
   (let [on-start-edit {:event/type :ui/update-dialog-data :dialog-id dialog-id :editing-name? true}
         on-cancel {:event/type :ui/update-dialog-data :dialog-id dialog-id :editing-name? false}]
     (if editing?
@@ -66,9 +68,11 @@
                                              (when (and (= button MouseButton/PRIMARY)
                                                         (>= click-count 2))
                                                (events/dispatch! on-start-edit)))))))
-                       :desc {:fx/type :label
-                              :text (if (seq value) value placeholder)
-                              :style-class (cond-> ["dialog-name-label"]
-                                             (empty? value) (conj "inline-edit-placeholder"))}}}
+                       :desc (cond-> {:fx/type :label
+                                      :text (if (seq value) value placeholder)
+                                      :style-class (cond-> ["dialog-name-label"]
+                                                     (empty? value) (conj "inline-edit-placeholder"))}
+                               id (assoc :id id)
+                               context-menu (assoc :context-menu context-menu))}}
        :desc {:fx/type fx/ext-get-ref
               :ref ::label}})))

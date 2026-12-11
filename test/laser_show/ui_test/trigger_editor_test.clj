@@ -26,7 +26,7 @@
   (ui/wait-for! #(true? (get-in (state/get-raw-state)
                                 [:ui :dialogs :trigger-editor :open?])))
   (ui/wait-for! #(some (fn [title]
-                         (and title (.startsWith ^String title "Triggers")))
+                         (and title (.startsWith ^String title "Controls")))
                        (ui/window-titles))))
 
 (defn- behavior-shown
@@ -53,19 +53,52 @@
   (ui/wait-for! #(true? (get-in (state/get-raw-state)
                                 [:ui :dialogs :trigger-editor :open?])))
   (ui/wait-for! #(some (fn [title]
-                         (and title (.startsWith ^String title "Triggers")))
+                         (and title (.startsWith ^String title "Controls")))
                        (ui/window-titles)))
   (ui/assert-visible! "#trigger-editor-dialog")
   (ui/assert-visible! "#trigger-editor-done")
   (ui/assert-text! "#trigger-editor-done" "Close")
   (is (some (fn [title]
-              (and title (.startsWith ^String title "Triggers")))
+              (and title (.startsWith ^String title "Controls")))
             (ui/window-titles)))
-  (is (some #{"Triggers — Cue Cell A1"} (ui/window-titles)) "the cell named as everywhere else")
+  (is (some #{"Controls — Cue Cell A1"} (ui/window-titles)) "the cell named as everywhere else")
   (ui/click! (ui/robot) "#trigger-editor-done")
   (ui/wait-for! #(false? (get-in (state/get-raw-state)
                                  [:ui :dialogs :trigger-editor :open?])))
   (ui/assert-no-node! "#trigger-editor-dialog"))
+
+(defn- editor-texts
+  []
+  (let [^Region root (ui/query "#trigger-editor-dialog")]
+    (ui/on-fx-thread #(into [] (keep (fn [node] (when (instance? Labeled node) (.getText ^Labeled node))))
+                            (.lookupAll root "*")))))
+
+(deftest trigger-editor-names-learned-controls-test
+  (let [robot (ui/robot)
+        shows? (fn [text] (some #{text} (editor-texts)))]
+    (open-trigger-editor! 0 0 :cue)
+    (is (some #{"Controls — Cue Cell A1"} (ui/window-titles)))
+    (ui/assert-text! "#trigger-configuration-title" "Learned Controls")
+    (ui/assert-text! "#trigger-learn-button" "Learn Control…")
+    (is (shows? "Controls learned here play this cue cell"))
+    (is (shows? "No controls learned yet"))
+    (ui/click! robot "#trigger-learn-button")
+    (ui/assert-text! "#trigger-cancel-learn-button" "Cancel Learning")
+    (ui/wait-for! #(shows? "Press the control for this cue"))
+    (ui/click! robot "#trigger-cancel-learn-button")
+    (events/write-state! assoc-in [:config :input :trigger-map {:source :keyboard :id :h}]
+                         {:type :trigger-cue :target [0 0] :behavior :follow})
+    (ui/assert-text! "#trigger-clear-all" "Clear All Controls")
+    (ui/assert-text! "#trigger-mapped-list .button-danger" "Remove")
+    (is (not-any? #(re-find #"(?i)\btriggers?\b|\binputs?\b" %) (remove #{"A press does what the cue's trigger mode says."} (editor-texts)))
+        "every text names a control, the cue's trigger mode aside")))
+
+(deftest effect-cell-trigger-editor-names-learned-controls-test
+  (open-trigger-editor! 0 0 :effects)
+  (is (some #{"Controls — Effect Cell A1"} (ui/window-titles)))
+  (ui/wait-for! #(some #{"Controls learned here switch this effect cell on and off"} (editor-texts)))
+  (ui/click! (ui/robot) "#trigger-learn-button")
+  (ui/wait-for! #(some #{"Press the control for this effect"} (editor-texts))))
 
 (defn- height-wanted-and-had
   []
@@ -117,7 +150,7 @@
     (ui/wait-for! #(true? (get-in (state/get-raw-state)
                                   [:ui :dialogs :trigger-editor :open?])))
     (ui/wait-for! #(some (fn [title]
-                           (and title (.startsWith ^String title "Triggers")))
+                           (and title (.startsWith ^String title "Controls")))
                          (ui/window-titles)))
     (ui/assert-visible! "#trigger-learn-button")
     (ui/click! robot "#trigger-learn-button")

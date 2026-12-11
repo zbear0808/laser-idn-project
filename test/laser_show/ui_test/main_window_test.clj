@@ -221,7 +221,7 @@
       (is (= "No zone pattern: the cue's pictures stay in the zones they're drawn into. Pick a style to move them on the beat or on a press."
              (some-> pattern-chip tip))))
     (testing "and the buttons what they do; Close says it"
-      (is (seq (by-text "⚡ Triggers...")))
+      (is (seq (by-text "⚡ Controls…")))
       (is (= "Copy this cue into a new timeline show (the cue stays here)" (by-text "New Show from Cue")))
       (is (contains? by-text "Close")))))
 
@@ -245,7 +245,7 @@
         (ui/click-node! robot (labeled-with-text root "Scale"))
         (ui/wait-for! #(seq (ui/on-fx-thread (fn [] (.lookupAll root "#list-editor-item-effects-0-0 .chain-item")))))
         (ui/click-node! robot (first (ui/on-fx-thread #(vec (.lookupAll root "#list-editor-item-effects-0-0 .chain-item")))))
-        (ui/wait-for! #(some? (labeled-with-text root "PARAMETERS: Scale"))))
+        (ui/wait-for! #(some? (ui/on-fx-thread (fn [] (.lookup root ".scale-uniform-checkbox"))))))
       (testing "and the circle's three parameters still show, none scrolled away"
         (let [params (ui/on-fx-thread #(.getParent ^Node (labeled-with-text root "PRESET: Circle")))
               viewport (ui/on-fx-thread #(.lookup ^Node params ".viewport"))

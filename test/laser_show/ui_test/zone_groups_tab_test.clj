@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.zone-groups-tab-test
-  "The Zone Groups tab, group first (plans/2026-11-19-zones/04 §7): All,
+  "The Zone Groups tab, group first (plans/2026-11-19-zones/04@e842569c §7): All,
    the automatic groups, each laser and yours in its list; the selected
    group's lasers in rig order, ticked for your groups, explained for the
    automatic ones; the same membership as the rows under the cards on the

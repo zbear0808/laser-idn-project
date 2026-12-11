@@ -33,9 +33,7 @@
   {:bpm {:default default-bpm
          :doc "Beats per minute"}
    :tap {:default (tap/make)
-         :doc "Tap tempo (laser-show.triggers.tap-tempo): the last 5 taps of the series (ms), the tempo they give and the last tap's time. Session only: not saved, and the BPM it sets is [:timing :bpm]"}
-   :beat-index {:default 0
-                :doc "The beat in the bar, 0-3 (0 = downbeat), from the show clock's global clock (:show-clock/status, on each beat). The clock itself is show time (show-time/global-clock): only reset by Stop and Retrigger."}})
+         :doc "Tap tempo (laser-show.triggers.tap-tempo): the last 5 taps of the series (ms), the tempo they give and the last tap's time. Session only: not saved, and the BPM it sets is [:timing :bpm]"}})
 
 (defstate playback
   "Playback control state for animation triggering.
@@ -86,7 +84,7 @@
 
 (defstate recording
   "Recording the vibe pads into a show (performance recording PR-R,
-   plans/2026-12-02-performance-recording/02-record.md §5;
+   plans/2026-12-02-performance-recording/02-record.md@e842569c §5;
    laser-show.timeline.recording, events/handlers/recording.clj). Session
    only: not a document root, never saved or undone. New and Open put it
    back to its defaults but :settings (state.persistent/reset-session)."
@@ -474,7 +472,7 @@
 
 (defstate rig
   "The rig: the projectors from left to right and how the automatic groups
-   fold over them (laser-show.routing.rig, plans/2026-11-19-zones/01 §3).
+   fold over them (laser-show.routing.rig, plans/2026-11-19-zones/01@e842569c §3).
    Saved in hardware.edn, undoable content. All and the automatic groups
    are derived from it, never stored."
   {:order {:default []
@@ -522,7 +520,6 @@
   "Backend services state - streaming, output drivers, input, logging."
   {:streaming {:default {:running? false
                          :status nil
-                         :frame-stats {}
                          :cue-warnings nil}
                :doc "IDN output. :running? is the operator's intent (Stream/Stop); :status is what actually streams, pure data from backend/output_runtime.clj (the engines live there), each laser's fit-guard :load and :low? too; :cue-warnings {cell {:projector :points :fps :min-fps :scan-rate :item}}, the playing cues too heavy for a laser (the show clock's status, zones plan Z3), nil when none"}
    :output {:default {:drivers {}
@@ -583,7 +580,7 @@
                  :doc "Active continuous interaction transaction ({:baseline-snapshot ... :label ... :source-id ...}) or nil"}})
 
 (defstate rig-file
-  "This machine's rig file (plans/2026-11-19-zones/09, state.rig-store): where
+  "This machine's rig file (plans/2026-11-19-zones/09@e842569c, state.rig-store): where
    it is and how saving it goes. Runtime: not a document root, never saved
    with a show, never reset by New or Open."
   {:path {:default nil

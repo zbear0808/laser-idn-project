@@ -1,5 +1,5 @@
 (ns laser-show.views.components.step-grid
-  "The step grid window's parts (zones plan Z6, plans/2026-11-19-zones/08
+  "The step grid window's parts (zones plan Z6, plans/2026-11-19-zones/08@e842569c
    §4, §7): the grid body, one pane that takes the mouse itself (so a drag
    paints across cells) with a region per cell, #step-cell-<row>-<step>,
    and the beat and bar lines under them; the row labels (each row's zone
