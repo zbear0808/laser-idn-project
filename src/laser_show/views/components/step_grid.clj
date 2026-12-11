@@ -13,6 +13,7 @@
    (reactivity plan 16): a press, each other cell the drag reaches, and its
    end, nothing for motion inside a cell."
   (:require [cljfx.api :as fx]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.core :as events]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -80,8 +81,8 @@
   [{:keys [rate offset] :as params} len]
   (let [r (text/whole-long rate)
         o (if (number? offset) (text/whole-long offset) 0)]
-    (if (and r o (pos? r) (< r (quot Long/MAX_VALUE 4)) (= :clock (zone-remap/step-on params)))
-      (let [bar (* 4 r)
+    (if (and r o (pos? r) (< r (quot Long/MAX_VALUE cue-timing/beats-per-bar)) (= :clock (zone-remap/step-on params)))
+      (let [bar (* cue-timing/beats-per-bar r)
             o (mod o bar)]
         (into {} (keep (fn [k]
                          (let [d (- k o)]
