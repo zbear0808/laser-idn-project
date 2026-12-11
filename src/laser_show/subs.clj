@@ -852,11 +852,9 @@
   (get-in (fx/sub-val context :config) [:preview :grid-cells]))
 
 (defn preview-cell-config
-  "A grid cell's config by index: {:target ref} (nil: the master view).
-   An old cell, {:zone-group-id x}, reads as {:target x} (zones plan Z3)."
+  "A grid cell's config by index: {:target ref} (nil: the master view)."
   [context cell-index]
-  (let [cell (get (fx/sub-ctx context preview-grid-cells) cell-index)]
-    {:target (if (contains? cell :target) (:target cell) (:zone-group-id cell))}))
+  {:target (:target (get (fx/sub-ctx context preview-grid-cells) cell-index))})
 
 (defn preview-show-labels?
   "Get whether to show zone labels on preview cells."
