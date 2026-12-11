@@ -67,9 +67,8 @@
   "The behaviour the trigger editor shows for the cell target, which a
    learn it starts binds with: the one of the learn waiting for that cell
    (the last choice made while it waits), else the one of the cell's first
-   binding, else the editor's choice. :momentary or :follow: a
-   :retrigger, :toggle, :quantized-decay or :one-shot binding from an older
-   project follows the cue's mode, so it is :follow."
+   binding, else the editor's choice. :momentary or :follow: a binding with
+   no behaviour follows the cue's mode, so it is :follow."
   [state target]
   (let [attempt (active-learn state)
         pending (when (and (binds? attempt) (= target (learn-target (:target-action attempt))))

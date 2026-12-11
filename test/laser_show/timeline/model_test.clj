@@ -245,15 +245,6 @@
       (let [show (val (first (clojure.edn/read-string (slurp "test-resources/recorded-shows/recorded-show.edn"))))]
         (is (identical? show (norm show)))))))
 
-(deftest normalize-migrates-disabled-tracks-to-muted-test
-  (let [cue (model/normalize-timeline-cue
-             {:editor-type :timeline
-              :tracks [{:id :f :type :group :enabled? true
-                        :items [{:id :t1 :type :track :enabled? false}]}]
-              :items []})]
-    (is (= [{:id :f :type :group :items [{:id :t1 :type :track :muted? true}]}]
-           (:tracks cue)))))
-
 (defn- random-cue [^java.util.Random rnd]
   (let [pick (fn [& xs] (nth xs (.nextInt rnd (count xs))))
         leaf-ids [:t1 :t2]

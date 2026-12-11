@@ -186,11 +186,10 @@
             (reduce (fn [index t]
                       (if-not (map? t)
                         index
-                        (let [tid (:id t)
-                              parent (or parent-id (:parent-id t) (last (:path t)))]
+                        (let [tid (:id t)]
                           (cond-> index
                             (some? tid) (assoc-in [:id->track tid] t)
-                            (and (some? tid) (some? parent)) (assoc-in [:id->parent tid] parent)
+                            (and (some? tid) (some? parent-id)) (assoc-in [:id->parent tid] parent-id)
                             (seq (:items t)) (walk tid (:items t))))))
                     index
                     ts))]
@@ -220,9 +219,9 @@
 (defn track-targets
   "{track-id {:target :via}} for every track or folder whose own :target, or
    a folder's above it, is set; :via is the one that set it. A track's
-   folders are the ones it is nested in, or in old data its :parent-id or
-   the last of its :path. Worked out once per cue render (it replaces the
-   walk every item made), and kept while tracks is identical?."
+   folders are the ones it is nested in. Worked out once per cue render
+   (it replaces the walk every item made), and kept while tracks is
+   identical?."
   [tracks]
   (if (empty? tracks)
     {}
@@ -237,7 +236,7 @@
   (into {}
         (keep (fn [t] (when (and (map? t) (some? (:id t)))
                         [(:id t) {:name (:name t)
-                                  :folder? (boolean (or (= :group (:type t)) (= :folder (:type t)) (contains? t :items)))}])))
+                                  :folder? (or (= :group (:type t)) (contains? t :items))}])))
         (tree-seq #(seq (:items %)) :items {:items tracks})))
 
 (defn- named

@@ -248,24 +248,22 @@
           state
           (filter #(contains? owners (:owner %)) all-path-specs)))
 
-(def ^:private setup-markers
-  {:midi :devices
-   :osc :address-mappings})
+(def ^:private setup-keys
+  [:midi :osc])
 
 (defn- with-setup-in-use
   [state outgoing file-data]
-  (-> (reduce-kv (fn [s k marker]
-                   (let [saved (get-in file-data [:config k])]
-                     (if (and (map? saved) (contains? saved marker))
-                       s
-                       (assoc-in s [:config k] (get-in outgoing [:config k])))))
-                 state
-                 setup-markers)
+  (-> (reduce (fn [s k]
+                (if (map? (get-in file-data [:config k]))
+                  s
+                  (assoc-in s [:config k] (get-in outgoing [:config k]))))
+              state
+              setup-keys)
       (update-in [:config :window] #(merge (when (map? %) %) (select-keys (get-in outgoing [:config :window]) [:width :height])))))
 
 (defn- clear-input-holds
   [runtime]
-  (assoc runtime :activations {} :held-inputs #{} :active-triggers {}))
+  (assoc runtime :activations {} :held-inputs #{}))
 
 (defn begin-document
   "state with a new document identity: a fresh random UUID at
@@ -338,10 +336,9 @@
    positive number opens as the default (opened-bpm). The show opened has a
    new identity (reset-session).
    The window keeps the size in use, and a show with no MIDI or OSC setup
-   of its own ([:config :midi] without :devices, [:config :osc] without
-   :address-mappings: every show saved before F-2, and the default show)
-   takes the outgoing show's, so opening it changes nothing in the setup
-   in use (with-setup-in-use)."
+   of its own (no [:config :midi] or [:config :osc] map: the default show,
+   an empty show) takes the outgoing show's for that part, so opening it
+   changes nothing in the setup in use (with-setup-in-use)."
   [state zip-contents zip-path]
   (let [initial (domains/build-initial-state)
         zip-contents (checked-project-files zip-contents)
@@ -460,7 +457,7 @@
     (project-files (-> (reduce #(assoc-in %1 [:config %2] (get-in initial [:config %2]))
                                (replace-document state initial {} #{:rig})
                                machine-config-keys)
-                       (update :config #(apply dissoc % (keys setup-markers)))
+                       (update :config #(apply dissoc % setup-keys))
                        (assoc-in [:ui :window-size] nil)))))
 
 (defn referenced-ilda

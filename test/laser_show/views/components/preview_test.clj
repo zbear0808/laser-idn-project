@@ -19,7 +19,7 @@
         "a laser: what it draws, as its engine composes it")
     (is (= [] (preview/cell-points preview {:target :auto.laser/p2})) "a laser nothing reaches")
     (is (= [] (preview/cell-points preview {:target :auto.laser/p9})) "or that isn't in the routing")
-    (is (= [:graphics] (preview/cell-points preview {:zone-group-id :graphics})) "an old cell reads as its target")
+    (is (= [:graphics] (preview/cell-points preview {:target :graphics})))
     (is (= [] (preview/cell-points nil {:target :auto/left})) "no preview yet")))
 
 (deftest frame-stats-label-test
