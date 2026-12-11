@@ -24,8 +24,10 @@
             [laser-show.state.history :as history]
             [laser-show.test-support.isolation :as isolation]
             [laser-show.test-support.starter :as starter]
-            [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.scene.input Clipboard ClipboardContent DataFormat]
+            [laser-show.ui-test.testfx :as ui]
+            [laser-show.views.components.drag-drop-cell :as dd])
+  (:import [javafx.scene Scene]
+           [javafx.scene.input Clipboard ClipboardContent DataFormat]
            [org.testfx.util WaitForAsyncUtils]))
 
 (defn- take-uncaught!
@@ -288,6 +290,12 @@
   [col row]
   (events/dispatch! {:event/type :cue-chain/open-editor :col col :row row})
   (ui/wait-for! #(some? (ui/query "#target-chip-cue"))))
+
+(defn drag-kept?
+  "Whether scene still keeps a drag that began on it (drag-drop-cell's
+   ::dd/active-drag)."
+  [^Scene scene]
+  (ui/on-fx-thread #(.containsKey (.getProperties scene) ::dd/active-drag)))
 
 (defn with-input-mapper
   "Each fixture (after with-app), or a wrapper: runs tests with the input
