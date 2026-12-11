@@ -135,7 +135,7 @@
                             :on-selected-changed {:event/type :effects/toggle-cell
                                                   :col col :row row}}
                            {:fx/type :button
-                            :text "⚡ Triggers..."
+                            :text "⚡ Controls…"
                             :style-class "button-secondary"
                             :on-action {:event/type :ui/open-dialog
                                         :dialog-id :trigger-editor

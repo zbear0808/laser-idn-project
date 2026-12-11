@@ -43,17 +43,15 @@ Call clj-async-profiler directly. `user` wraps only its web UI: `(profiler-ui 80
 Requires one-time setup: `clj -T:build compile-java`
 
 ```clojure
-(jfr-start)                     ; Start recording
-(jfr-spikes 5000)               ; Alert on frames >5ms
-(jfr-auto-dump 10000)           ; Auto-save on frames >10ms
-(jfr-dump)                      ; Save recording
-(jfr-stop)                      ; Stop recording
-
-(jfr-status)                    ; Recording status
-(jfr-recordings)                ; List saved recordings
+(require '[laser-show.profiling.jfr-profiler :as jfr])
+(jfr/start-recording!)                  ; Record the last 5 minutes
+(jfr/start-spike-detection! 5000)       ; Alert on frames >5ms
+(jfr/spike-auto-dump! 10000)            ; Save the recording the moment a frame takes >10ms
+(jfr/stop-spike-detection!)             ; Stop the alerts or the auto-save
+(jfr/dump-recording! "my-recording.jfr") ; Save the recording now
 ```
 
-`(jfr-dump)` saves the recording `(jfr-start)` began. The `:jfr` alias's JVM-wide recording is a separate one: open it in JDK Mission Control, or save it with `jcmd <pid> JFR.dump name=continuous filename=<file>.jfr`.
+`jfr/dump-recording!` saves the recording `jfr/start-recording!` began, under `./profiling-results/jfr/`. The `:jfr` alias's JVM-wide recording is a separate one: open it in JDK Mission Control, or save it with `jcmd <pid> JFR.dump name=continuous filename=<file>.jfr`.
 
 Open `.jfr` files with [JDK Mission Control](https://jdk.java.net/jmc/).
 

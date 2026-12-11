@@ -13,8 +13,8 @@
      end while anything is tucked
    - :separator-class - the style class of separator children
 
-   That menu button's items whose :user-data is a child's id show while that
-   child is tucked; the rest always show, but for separators at either end
+   That menu button's items whose :user-data is {:tucks id}, id a child's,
+   show while that child is tucked; the rest always show, but for separators at either end
    or next to one another. The child whose :h-box/hgrow is :always takes the
    spare width. The bar's -fx-spacing and padding come from its CSS."
   (:require [cljfx.composite :as composite]
@@ -142,10 +142,11 @@
                                       (.getChildren bar))]
     (let [tucked (.get (.getProperties bar) ::tucked)
           items (vec (.getItems button))]
-      (doseq [^MenuItem it items]
+      (doseq [^MenuItem it items
+              :let [unit (:tucks (.getUserData it))]]
         (.setVisible it (or (instance? SeparatorMenuItem it)
-                            (nil? (.getUserData it))
-                            (contains? tucked (.getUserData it)))))
+                            (nil? unit)
+                            (contains? tucked unit))))
       (tidy-separators! items)
       button)))
 

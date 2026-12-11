@@ -3,7 +3,7 @@
 **Status:** In progress (2026-12-03)   **Last verified against:** `426648c2`
 **Depends on:** none   **Supersedes:** none   **Related findings:** zones `00-overview.md` §9, `10-questions.md`
 
-Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. `00:89`, `01:92`, `05:362` and so on are lines of `plans/2026-11-19-zones/00-overview.md`, `01-model-and-routing-spec.md`, `05-phase-z3-routing-core.md` and that folder's other docs. **NEW** marks what doesn't exist yet.
+Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. `00:89`, `01:92`, `05:362` and so on are lines of `plans/2026-11-19-zones/00-overview.md@e842569c`, `01-model-and-routing-spec.md`, `05-phase-z3-routing-core.md` and that folder's other docs. **NEW** marks what doesn't exist yet.
 
 ## Start here
 
@@ -427,7 +427,7 @@ Each phase's named tests are in §4. The fixtures are ZV0's (`test/laser_show/ro
 
 ## 9. Questions for the owner
 
-**Answered 2026-12-03.** Q-ZV1 to Q-ZV6: the ★ (A), by the rule "you only need to answer the ones where you disagree" (`plans/2026-11-19-zones/10-questions.md:5`). Q-ZV7: none of A–C, in the owner's words "don't worry abt a nice ui for 100 projectors, since most of them would have the same 'zone'". So ZV4 builds the Each laser map (Q-ZV4 A), the scale tests at 1, 2, 3, 8, 24 and 100 lasers (one rig with most of its 100 lasers in a few shared groups and zones) and the timing probe; A's UI is later work (§10). The owner then asked for the work to be built.
+**Answered 2026-12-03.** Q-ZV1 to Q-ZV6: the ★ (A), by the rule "you only need to answer the ones where you disagree" (`plans/2026-11-19-zones/10-questions.md@e842569c:5`). Q-ZV7: none of A–C, in the owner's words "don't worry abt a nice ui for 100 projectors, since most of them would have the same 'zone'". So ZV4 builds the Each laser map (Q-ZV4 A), the scale tests at 1, 2, 3, 8, 24 and 100 lasers (one rig with most of its 100 lasers in a few shared groups and zones) and the timing probe; A's UI is later work (§10). The owner then asked for the work to be built.
 
 **Q-ZV1 · Unison once zones stop wrapping.** **Answered A.** Its one lane is All (`zone_maps.clj:33`), and only wrapping sends B, C… there.
 - **A ★** A map field, `:past-lanes`: where the zones past a map's lanes go. Unison's is All; Left / Right's and Odd / Even's is none; a duplicate copies it; your maps can set it ("Past the lanes" in the map editor). Unison keeps every zone on All (spec invariant 10). One more field in your saved maps.

@@ -18,7 +18,8 @@
   (:import [java.lang.reflect Field Modifier]
            [java.util IdentityHashMap]
            [javafx.application Platform]
-           [javafx.scene Node Parent]))
+           [javafx.scene Node Parent]
+           [javafx.scene.control Control MenuItem]))
 
 (defn on-fx
   "(f) on the FX thread: its value, or what it threw, thrown here."
@@ -210,6 +211,15 @@
   "node and every node under it (a control's skin's too)."
   [^Node node]
   (cons node (when (instance? Parent node) (mapcat nodes (.getChildrenUnmodifiable ^Parent node)))))
+
+(defn context-menu-items
+  "desc's control, mounted on state, its context menu's items as [id text
+   disabled?]; a separator's id and text are nil."
+  [state desc]
+  (mounted state unbounded desc []
+           (fn [{:keys [root]}]
+             (mapv (fn [^MenuItem item] [(.getId item) (.getText item) (.isDisable item)])
+                   (.getItems (.getContextMenu ^Control root))))))
 
 (defn node-by-id [root id]
   (some #(when (= id (.getId ^Node %)) %) (nodes root)))

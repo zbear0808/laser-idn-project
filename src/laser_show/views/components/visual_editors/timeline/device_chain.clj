@@ -57,9 +57,7 @@
                    :focus-traversable false
                    :selected (boolean enabled?)
                    :tooltip {:fx/type :tooltip :text (if enabled? "Turn off" "Turn on")}
-                   :on-selected-changed (fn [on]
-                                          (when (not= on (boolean enabled?))
-                                            (events/dispatch! (ev {:op :set-effect-enabled :enabled? on}))))}
+                   :on-selected-changed (assoc (ev {:op :set-effect-enabled}) :event/type :timeline/set-effect-enabled)}
                   {:fx/type :label
                    :id (str "timeline-device-name-" idx)
                    :style-class "tl-device-name"

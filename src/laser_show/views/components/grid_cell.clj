@@ -26,6 +26,7 @@
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.target-control :as target-control]
+            [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
             [laser-show.views.components.drag-drop-cell :as dd])
   (:import [javafx.scene.input MouseEvent MouseButton]))
@@ -43,14 +44,15 @@
 
 (defn cell-label
   "Display text for a cue cell.
-   Shows custom name if set, otherwise first preset name (an ILDA clip's
-   file name), or preset count if multiple.
+   Shows custom name if set, otherwise first preset name (its :first-label
+   when it has one: an ILDA clip's file name, a Text item's text), or
+   preset count if multiple.
    Shows 'Timeline' for a timeline cue without presets: none is made on the
    grid any more (timelines are shows), but a cell an Open couldn't move
    still says what it holds."
-  [{:keys [name first-preset-id first-file-name preset-count timeline?]}]
-  (let [first-text (if (some? first-file-name)
-                     first-file-name
+  [{:keys [name first-preset-id first-label preset-count timeline?]}]
+  (let [first-text (if (some? first-label)
+                     first-label
                      (some-> first-preset-id clojure.core/name (str/replace "-" " ")))]
     (cond
       (seq name) name
@@ -238,6 +240,15 @@
                pattern? (conj {:fx/type :label :id (format "grid-cell-pattern-%d-%d" col row) :text "⇄"
                                :style-class ["label" "grid-cell-target-badge-text" "grid-cell-pattern-glyph"]}))})
 
+(defn- cell-learn-items
+  [context cell-type action-type col row]
+  (let [target {:type action-type :target [col row]}]
+    (trigger-bank/learn-menu-items
+     context
+     {:id-prefix (format "%s-cell-%d-%d" (name cell-type) col row) :noun "Control" :target target
+      :bindings (fx/sub-ctx context trigger-bank/target-bindings target)
+      :clear {:event/type :input/clear-cell-triggers :target-action target}})))
+
 (defn grid-cell
   "Cue grid cell - wrapper around generic-grid-cell.
    
@@ -249,12 +260,11 @@
    Behavior:
    - Left-click: Trigger the cell (if has content) or select (if empty)
    - Double-click: Open the cue chain editor (the grid holds no timelines)
-   - Right-click: Context menu with Copy/Paste/Edit/Clear and Trigger actions
+   - Right-click: Context menu with Copy/Paste/Edit/Clear and the learned controls
    - Drag from cell: Start dragging cell content
    - Drop on cell: Move cell content"
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/cell-display-data col row)
-        document-id (fx/sub-ctx context subs/document-id)
         has-content? (:has-content? display-data)
         has-trigger? (fx/sub-ctx context subs/cell-has-trigger? :trigger-cue col row)
         learning? (fx/sub-ctx context subs/cell-learning? :trigger-cue col row)
@@ -297,31 +307,16 @@
                             :text (str "Paste Cue (" (shortcuts/shortcut-text :v) ")")
                             :disable paste-off?
                             :on-action {:event/type :grid/paste-cell :col col :row row}}])
-        trigger-menu-items (filterv some?
-                                    [{:fx/type :separator-menu-item}
-                                     (if learning?
-                                       {:fx/type :menu-item
-                                        :text "Cancel Learning Trigger"
-                                        :on-action (merge {:event/type :input/cancel-learn}
-                                                          (fx/sub-ctx context subs/learn-for-target {:type :trigger-cue :target [col row]}))}
-                                       {:fx/type :menu-item
-                                        :text "Learn Trigger..."
-                                        :on-action {:event/type :input/start-learn
-                                                    :target-action {:type :trigger-cue :target [col row]}
-                                                    :document-id document-id}})
-                                     (when has-trigger?
-                                       {:fx/type :menu-item
-                                        :text "Clear Triggers"
-                                        :on-action {:event/type :input/clear-cell-triggers
-                                                    :target-action {:type :trigger-cue :target [col row]}}})
-                                     {:fx/type :menu-item
+        trigger-menu-items (-> [{:fx/type :separator-menu-item}]
+                               (into (cell-learn-items context :grid :trigger-cue col row))
+                               (conj {:fx/type :menu-item
                                       :id "configure-triggers-menu-item"
-                                      :text "Configure Triggers..."
+                                      :text "Configure Controls…"
                                       :on-action {:event/type :ui/open-dialog
                                                   :dialog-id :trigger-editor
                                                   :data {:col col
                                                          :row row
-                                                         :cell-mode :cue}}}])]
+                                                         :cell-mode :cue}}}))]
     {:fx/type generic-grid-cell
      :col col
      :row row
@@ -401,12 +396,11 @@
    Behavior:
    - Left-click: Toggle the effect cell
    - Double-click: Open effect chain editor dialog
-   - Right-click: Context menu with Copy/Paste/Edit/Clear and Trigger actions
+   - Right-click: Context menu with Copy/Paste/Edit/Clear and the learned controls
    - Drag from cell: Start dragging effects
    - Drop on cell: Move effects"
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/effect-cell-display-data col row)
-        document-id (fx/sub-ctx context subs/document-id)
         has-effects? (:has-effects? display-data)
         has-content? (:has-content? display-data)
         has-trigger? (fx/sub-ctx context subs/cell-has-trigger? :trigger-effect col row)
@@ -422,48 +416,34 @@
                       :name (:name display-data)
                       :has-trigger? has-trigger?
                       :learning? learning?}
-        context-menu-items (filterv some?
-                                    [{:fx/type :menu-item
-                                      :text (str "Copy Effects (" (shortcuts/shortcut-text :c) ")")
-                                      :on-action {:event/type :effects/copy-cell :col col :row row}}
-                                     {:fx/type :menu-item
-                                      :text (str "Paste Effects (" (shortcuts/shortcut-text :v) ")")
-                                      :disable (not (fx/sub-ctx context subs/can-paste? :effects-cell))
-                                      :on-action {:event/type :effects/paste-cell :col col :row row}}
-                                     {:fx/type :menu-item
-                                      :text "Edit Effect Chain..."
-                                      :on-action {:event/type :effect-chain/open-editor :col col :row row}}
-                                     (when-not has-content?
-                                       (new-reaction-menu col row))
-                                     (when-not has-content?
-                                       (new-zone-pattern-menu col row))
-                                     {:fx/type :separator-menu-item}
-                                     (if learning?
-                                       {:fx/type :menu-item
-                                        :text "Cancel Learning Trigger"
-                                        :on-action (merge {:event/type :input/cancel-learn}
-                                                          (fx/sub-ctx context subs/learn-for-target {:type :trigger-effect :target [col row]}))}
-                                       {:fx/type :menu-item
-                                        :text "Learn Trigger..."
-                                        :on-action {:event/type :input/start-learn
-                                                    :target-action {:type :trigger-effect :target [col row]}
-                                                    :document-id document-id}})
-                                     (when has-trigger?
-                                       {:fx/type :menu-item
-                                        :text "Clear Triggers"
-                                        :on-action {:event/type :input/clear-cell-triggers
-                                                    :target-action {:type :trigger-effect :target [col row]}}})
-                                     {:fx/type :menu-item
-                                      :text "Configure Triggers..."
-                                      :on-action {:event/type :ui/open-dialog
-                                                  :dialog-id :trigger-editor
-                                                  :data {:col col
-                                                         :row row
-                                                         :cell-mode :effects}}}
-                                     {:fx/type :separator-menu-item}
-                                     {:fx/type :menu-item
-                                      :text "Clear Cell"
-                                      :on-action {:event/type :effects/clear-cell :col col :row row}}])]
+        context-menu-items (into (filterv some?
+                                          [{:fx/type :menu-item
+                                            :text (str "Copy Effects (" (shortcuts/shortcut-text :c) ")")
+                                            :on-action {:event/type :effects/copy-cell :col col :row row}}
+                                           {:fx/type :menu-item
+                                            :text (str "Paste Effects (" (shortcuts/shortcut-text :v) ")")
+                                            :disable (not (fx/sub-ctx context subs/can-paste? :effects-cell))
+                                            :on-action {:event/type :effects/paste-cell :col col :row row}}
+                                           {:fx/type :menu-item
+                                            :text "Edit Effect Chain..."
+                                            :on-action {:event/type :effect-chain/open-editor :col col :row row}}
+                                           (when-not has-content?
+                                             (new-reaction-menu col row))
+                                           (when-not has-content?
+                                             (new-zone-pattern-menu col row))
+                                           {:fx/type :separator-menu-item}])
+                                 (concat (cell-learn-items context :effects :trigger-effect col row)
+                                         [{:fx/type :menu-item
+                                           :text "Configure Controls…"
+                                           :on-action {:event/type :ui/open-dialog
+                                                       :dialog-id :trigger-editor
+                                                       :data {:col col
+                                                              :row row
+                                                              :cell-mode :effects}}}
+                                          {:fx/type :separator-menu-item}
+                                          {:fx/type :menu-item
+                                           :text "Clear Cell"
+                                           :on-action {:event/type :effects/clear-cell :col col :row row}}]))]
     {:fx/type generic-grid-cell
      :col col
      :row row

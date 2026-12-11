@@ -12,7 +12,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `.clj-kondo/` 
   - The show clock's runtime leaves `animation/show_time.clj` for **NEW** `services/ticks.clj`. That is show time between ticks, the newest tick, and the monitor engines wait on.
   - The routing debug's two atoms leave `routing/` for `laser-show.dev-config`, where IDN Stream Logging's flag already lives.
   - kondo then keeps runtime requires, atoms, locks and clock reads out of the pure dirs.
-  - Phase 3 also does one step of review 03 QW8 (item 3.10): it deletes `animation/modulation_diagnostics.clj`.
+  - Phase 3 also did one step of review 03 QW8 (item 3.10), ahead of the rest: `animation/modulation_diagnostics.clj` and `modulation/any-param-requires-per-point?` are deleted (consolidation wave 3, `consolidation2/misc` `725ab8e8`, D2).
 - **Phases:** 05-ticks (M), 05-routing-debug (S), 05-gate (S). They run in that order, by one agent (§ 10).
 - **Safety:** phase 1 changes one call in `create-projector-frame-provider` (`backend/multi_engine.clj:278`). That function calls the safety-listed `projector-frame` and sends dark when the clock stalls. The change is a refactor that leaves the safety assertions alone, but it sits beside the list, so it asks for the owner's yes (decision 5).
 - **Next is** phase 1, step 1: the pins (§ 8). Read these first: `animation/show_time.clj:594-715`, `services/show_clock.clj:272-333`, `backend/streaming_engine.clj:541-575`, and § 7's rename table.
@@ -61,7 +61,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `.clj-kondo/` 
 - `.clj-kondo/config.edn:59` puts animation, timeline, routing, vibes and djlink in `pure-code`. `triggers/` isn't in it, and its four files require nothing.
 - `:81-82` bans `state.core` and `device-io` (`:64`), a list of device namespaces.
 - **Runtime requires in pure dirs:** `show_time.clj:47`; `animation/effects.clj:36` (`report!`, `ok!` and `failing?` at `:333-335`, `:419`, `:468-471`, `:527-530`); `routing/rig.clj:35`, `output.scan-rate`, which is pure over a driver's data on purpose (`output/scan_rate.clj:1-9`).
-- **Atoms, locks and clock reads:** `show_time.clj` (above); `zone_effects.clj:13-14`; `animation/modulation_diagnostics.clj:27-32` and `:57`, a file nothing requires (03 #15); and the registries and caches, `animation/effects.clj:69`, `animation/modulator_registry.clj:18-39`, `rig.clj` and `targets.clj`.
+- **Atoms, locks and clock reads:** `show_time.clj` (above); `zone_effects.clj:13-14`; `animation/modulation_diagnostics.clj:27-32` and `:57`, a file nothing required (03 #15; deleted in consolidation wave 3); and the registries and caches, `animation/effects.clj:69`, `animation/modulator_registry.clj:18-39`, `rig.clj` and `targets.clj`.
 
 ## 2. Root cause
 
@@ -124,11 +124,11 @@ laser-show.animation.modulator-registry, laser-show.routing.rig, laser-show.rout
 ```
 
 - **What it flags** (*Ran* at `70b87435`):
-  - **Today:** `show_time.clj:47` (the output-errors require), `:86`, `:616`, `:620` (atoms), `:627`, `:677`, `:696` (`locking`) and `:698` (`nanoTime`); `zone_effects.clj:13` and `:14`; `modulation_diagnostics.clj:28` and `:57`.
+  - **Today:** `show_time.clj:47` (the output-errors require), `:86`, `:616`, `:620` (atoms), `:627`, `:677`, `:696` (`locking`) and `:698` (`nanoTime`); `zone_effects.clj:13` and `:14`; `modulation_diagnostics.clj:28` and `:57` (that file is deleted now).
   - **After phases 1 and 2 and the deletion below:** nothing.
   - **Never flagged:** `effects.clj:36` (exempt), `rig.clj:35` (`scan-rate`), `state.extractors` and `events.helpers`.
   - **Probes** in a scratch pure dir: every banned require, `atom`, `locking`, `nanoTime` and `currentTimeMillis` is flagged, and the existing `swap-state!` ban still applies.
-- **Deletes** `animation/modulation_diagnostics.clj` (03 QW8: nothing requires it).
+- **Deleted already:** `animation/modulation_diagnostics.clj` (03 QW8: nothing required it), with `modulation/any-param-requires-per-point?`, its only src caller (consolidation wave 3, `725ab8e8`). Its kondo hits above are gone.
 - **Fixes** the comments at `rig.clj:432` and `:565` to say "the event and FX threads".
 - **AGENTS.md's dependency-direction line:** the pure dirs are animation, routing, timeline, vibes, djlink and triggers. They don't require the runtime (backend, services, input, idn, output, profiling, `dev-config`, `events.core`, `common.timing`) or `state.core`. They keep no atom, lock or clock read beyond the registries and caches the kondo config lists. They may read `state.extractors`.
 
@@ -258,7 +258,7 @@ No event or effect key is added or removed.
 |---|---|---|---|---|
 | 1 | `tech-debt/05-ticks` | `services/ticks.clj`; `show_time.clj` outside `step` and `djlink-inputs`; the renamed lines | § 8 phase 1 | `performance-recording/build`; before R1 branches |
 | 2 | `tech-debt/05-routing-debug` | `dev_config.clj`, `zone_effects.clj`, its call sites | § 8 phase 2 | lane 1 (`frame_service.clj:465` and `:467` are adjacent lines); before tech-debt/02's toggle effects |
-| 3 | `tech-debt/05-gate` | the `pure-code`, `runtime-layer` and `output-error-log` entries; `modulation_diagnostics.clj`; the `rig.clj` comments; the AGENTS.md line | § 8 phase 3 | lanes 1 and 2 |
+| 3 | `tech-debt/05-gate` | the `pure-code`, `runtime-layer` and `output-error-log` entries; `modulation_diagnostics.clj` (done in wave 3); the `rig.clj` comments; the AGENTS.md line | § 8 phase 3 | lanes 1 and 2 |
 
 **Seams.** Whoever merges second resolves. Each is a one-symbol or docstring edit unless noted.
 - **performance-recording:** R1 and P1 edit `show_time.clj` (`apply-request`, `reconcile-runs`, `advance` near `:229`, `step`, `initial-runtime`) and the publish form in `tick!` (`show_clock.clj:316`). Their plans cite `show-time/!runtime` and the snapshot's docstring, which now live in `ticks.clj` as the docstrings of `!runtime` and `!snapshot`. `performance-recording/build`, active now, edits `frame_service.clj` beside `:465` and `:467`, and `state/domains.clj` beside `:55` and `:66`.
@@ -276,7 +276,7 @@ No event or effect key is added or removed.
   - tech-debt/09: the test renames and `contact_sheet.clj:206-214`. New test names are unique to this plan.
   - tech-debt/12: `clock_view.clj:18` and `:70`.
   - tech-debt/03 and /04: `app.clj:28` and `:446`.
-  - tech-debt/13: `config.edn` (its own gates), `common/util.clj` (it deletes `exception->map`), `dev_config.clj`, and `modulation_diagnostics.clj` (whichever deletes it first).
+  - tech-debt/13: `config.edn` (its own gates), `common/util.clj` (it deletes `exception->map`), `dev_config.clj`, and `modulation_diagnostics.clj` (deleted in consolidation wave 3).
   - AGENTS.md's table: with 04 and 11.
 - **UX plans** (branch `ux-review/analysis`, proposed):
   - honest-status P1 adds `status` to the same `pure-code` pattern; lane 3 keeps both;

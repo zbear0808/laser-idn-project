@@ -174,7 +174,8 @@
         (fire-item! quarter)
         (ui/wait-for! #(= 1.0 (get-in (state/get-raw-state) [:ui :timeline-prefs :snap :value])))
         (ui/wait-for! #(= "1/4" (ui/on-fx-thread
-                                  (fn [] (.getValue ^javafx.scene.control.ComboBox (in-editor "#timeline-snap-value"))))))))
+                                  (fn [] (first (.getValue ^javafx.scene.control.ComboBox
+                                                           (in-editor "#timeline-snap-value")))))))))
     (ui/on-fx-thread #(.hide (overflow-button)))))
 
 (defn- inspector-toggle-right []

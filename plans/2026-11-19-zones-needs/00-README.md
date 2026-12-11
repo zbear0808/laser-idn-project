@@ -50,4 +50,4 @@ Some of these words are new, and some mean something different from what they me
 2. Answer the open questions. They are tagged **Q** inline and collected at the end of `03-conflicts.md`.
 3. Freeze `04-core-features.md`. That becomes the scope that any option in `plans/2026-11-18-zones-ux/` has to deliver.
 
-**Next step (2026-11-19):** the implementation plan is in **`plans/2026-11-19-zones/`**: an overview, the model and routing spec, and one doc per phase (Z0 to Z6, plus ZR).
+**Next step (2026-11-19):** the implementation plan is in **`plans/2026-11-19-zones/@e842569c`**: an overview, the model and routing spec, and one doc per phase (Z0 to Z6, plus ZR).

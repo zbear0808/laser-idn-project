@@ -1,6 +1,6 @@
 (ns laser-show.timeline.takes-pin-test
   "A show saved before takes plays and normalizes as it did (performance
-   recording PR-T, R-6; plans/2026-12-02-performance-recording/03-takes-and-comping.md
+   recording PR-T, R-6; plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c
    §9, T1 step 1). pre_takes/show.edn, opened as File > Open opens it on
    legacy-shows-test's rig, played alone from its top as the show clock
    plays it (contact-sheet/cue-ticks): what each cue's render gives by

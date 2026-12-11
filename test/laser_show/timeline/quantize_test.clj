@@ -1,6 +1,6 @@
 (ns laser-show.timeline.quantize-test
-  "laser-show.timeline.quantize: the tables of plans/2026-12-02-performance-
-   recording/01-quantize.md §7, then its invariants on seeded spans."
+  "laser-show.timeline.quantize: the tables of
+   plans/2026-12-02-performance-recording/01-quantize.md@e842569c §7, then its invariants on seeded spans."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.test-support.walk :as walk]

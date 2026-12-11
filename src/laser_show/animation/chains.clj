@@ -176,6 +176,18 @@
     :enabled? enabled?
     :collapsed? collapsed?}))
 
+(defn ensure-item-fields
+  "item with an :id (a new uuid) and :enabled? true when it has none: what
+   adding an effect, a preset or another item to a chain gives it.
+
+   Example:
+   (ensure-item-fields {:effect-id :scale})
+   => {:effect-id :scale :id #uuid \"...\" :enabled? true}"
+  [item]
+  (cond-> item
+    (not (contains? item :id)) (assoc :id (random-uuid))
+    (not (contains? item :enabled?)) (assoc :enabled? true)))
+
 (defn fresh-ids
   "x with a new uuid for every uuid that is the :id of a map inside it, at
    any depth, wherever that uuid appears in x: so a clip's :track-id follows

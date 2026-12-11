@@ -145,7 +145,7 @@
   (testing "timeline shows plan 04 §4.11: no starter show, so a new project's library is empty"
     (let [show-id #uuid "00000000-0000-0000-0000-000000000001"
           busy (assoc-in (domains/build-initial-state) [:chains :shows show-id] {:name "Old" :editor-type :timeline})
-          fresh (persistent/new-project-state busy)]
+          fresh (persistent/default-show-state busy)]
       (is (= {} (get-in (domains/build-initial-state) [:chains :shows])) "the domain's default")
       (is (= {} (get-in fresh [:chains :shows])) "File > New: the old show's library goes")
       (is (false? (get-in fresh [:project :dirty?]))))))

@@ -29,24 +29,34 @@
            [javafx.scene.input MouseButton MouseEvent]
            [javafx.scene.layout HBox Region]))
 
+(defn clock-texts
+  "The bar's three times at the show's position pos (beats): elapsed and
+   remaining (\"loop\" for a show that loops) at its tempo bpm, and its
+   timecode from tc-start at fps (≈ while the tempo isn't locked). A
+   tc-start of nil, a start that is no number (tc/tc-start: the show has no
+   timecode range), counts from 0."
+  [pos {:keys [length bpm approx? tc-start fps loop?]}]
+  (let [elapsed-s (tc/beats->seconds pos bpm)]
+    [(tc/format-clock elapsed-s)
+     (if loop?
+       "loop"
+       (str "-" (tc/format-clock (tc/beats->seconds (max 0.0 (- (double length) pos)) bpm))))
+     (str (when approx? "≈")
+          (tc/format-tc (tc/seconds->tc (+ (double (or tc-start 0.0)) elapsed-s) fps)))]))
+
 (defn redraw-now-playing!
   "The clock box's labels and the seek bar's thumb from the show clock's
-   tick (clock-view): the show's position, 0 while it has none. Elapsed and
-   remaining (\"loop\" for a show that loops) at its tempo, its timecode
-   (≈ while the tempo isn't locked). The thumb stays where the user holds
-   it while the seek bar is pressed. A label is written only when its text
-   changed."
-  [^HBox box snapshot {:keys [show-id length bpm approx? tc-start fps loop?]}]
-  (let [pos (double (or (show-time/cue-beats snapshot (shows/play-key show-id)) 0.0))
-        elapsed-s (tc/beats->seconds pos bpm)
+   tick (clock-view): the show's position, 0 while it has none, as
+   clock-texts says. The thumb stays where the user holds it while the seek
+   bar is pressed. A label is written only when its text changed."
+  [^HBox box snapshot np]
+  (let [pos (double (or (show-time/cue-beats snapshot (shows/play-key (:show-id np))) 0.0))
+        [elapsed remaining timecode] (clock-texts pos np)
         children (.getChildren box)
         ^Slider slider (.get children 1)]
-    (clock-view/set-text! (.get children 0) (tc/format-clock elapsed-s))
-    (clock-view/set-text! (.get children 2) (if loop?
-                                   "loop"
-                                   (str "-" (tc/format-clock (tc/beats->seconds (max 0.0 (- (double (or length 0.0)) pos)) bpm)))))
-    (clock-view/set-text! (.get children 3) (str (when approx? "≈")
-                                      (tc/format-tc (tc/seconds->tc (+ (double (or tc-start 0.0)) elapsed-s) fps))))
+    (clock-view/set-text! (.get children 0) elapsed)
+    (clock-view/set-text! (.get children 2) remaining)
+    (clock-view/set-text! (.get children 3) timecode)
     (when (and (nil? (gesture/capture slider)) (not= pos (.getValue slider)))
       (.setValue slider pos))))
 

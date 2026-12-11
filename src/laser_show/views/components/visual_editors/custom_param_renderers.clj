@@ -7,7 +7,6 @@
    - Rotation: Circular dial for angle adjustment
    - Scale: Rectangle with edge/corner handles for X/Y scaling
    - RGB Curves: Photoshop-style curve editor for color channel adjustment
-   - Zone Selector: Simple zone group dropdown for routing effects
    - Hue Slider: Horizontal gradient for hue selection
    
    All visual editors use the event-template pattern:
@@ -17,12 +16,8 @@
    
    Single-parameter visual editors (rotation, hue, hue-shift) support optional
    modulator toggle to enable animation without switching to numeric mode."
-  (:require [cljfx.api :as fx]
-            [laser-show.animation.effects.curves :as curves]
+  (:require [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.effects.shape :as shape]
-            [laser-show.subs :as subs]
-            [laser-show.views.components.zone-chips :as zone-chips]
-            [laser-show.events.core :as events]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.views.components.visual-editors.spatial-canvas :as spatial-canvas]
             [laser-show.views.components.visual-editors.rotate-canvas :as rotate-canvas]
@@ -372,55 +367,6 @@
                  :event-template event-template
                  :channel active-channel
                  :current-points active-points}]}))
-
-(defn- zone-swatch
-  [item]
-  (when item
-    {:fx/type :h-box
-     :spacing 4
-     :alignment :center-left
-     :children (filterv some? [{:fx/type :circle :radius 6 :fill (or (:color item) "#666666")}
-                               (zone-chips/lock-graphic item)])}))
-
-(defn zone-selector-visual-editor
-  "Simple zone group selector dropdown.
-
-   Props:
-   - :fx/context - from cljfx, which gives every component its own; the
-     zone groups are read through it (no caller gives it)
-   - :current-params - {:target-zone :all}
-   - :event-template - Base event with :domain, :entity-key, :effect-path
-     and the effect's instance (:effect-instance-id, and :owner-id), by
-     which its :chain/update-param finds the effect (follow-up N14)"
-  [{:keys [fx/context current-params event-template]}]
-  (let [zone-groups (fx/sub-ctx context subs/target-groups)
-        target-zone (get current-params :target-zone :all)
-        items (zone-chips/zone-options zone-groups)
-        selected-item (or (u/seek #(= (:id %) target-zone) items)
-                          (first items))]
-    {:fx/type :v-box
-     :spacing 8
-     :padding 12
-     :children [{:fx/type :label
-                 :text "Target Zone:"
-                 :style-class ["label-hint"]}
-                {:fx/type :combo-box
-                 :value selected-item
-                 :items items
-                 :button-cell (fn [item]
-                                {:text (or (:name item) "Select Zone")
-                                 :graphic (zone-swatch item)})
-                 :cell-factory {:fx/cell-type :list-cell
-                                :describe (fn [item]
-                                            {:text (or (:name item) "")
-                                             :graphic (zone-swatch item)})}
-                 :on-value-changed (fn [new-item]
-                                     (when new-item
-                                       (events/dispatch!
-                                        (assoc event-template
-                                               :event/type :chain/update-param
-                                               :param-key :target-zone
-                                               :value (:id new-item)))))}]}))
 
 (defn hue-visual-editor
   "Visual editor for set-hue effect - horizontal gradient slider.

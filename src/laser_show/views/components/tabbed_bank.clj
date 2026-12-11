@@ -80,8 +80,8 @@
    - :fill? - Grow with the parent instead of the fixed 80 px height
    - :hint, :hint-id - A line under the items (the effects grid's Zone tab
      says what order its patterns run in), and its node's id
-   - :headers - {tab-id desc}: a node before that tab's items (the preset
-     bank's Import ILDA file… button)"
+   - :headers - {tab-id [desc …]}: nodes before that tab's items (the
+     preset bank's Import ILDA file… and test pattern buttons)"
  [{:keys [tab-definitions active-tab on-tab-change
           items items-by-category
           item-event-template drag-kind empty-text hgap vgap padding fill? hint hint-id headers]}]
@@ -89,7 +89,7 @@
         display-items (or items
                          (get items-by-category active)
                          [])
-        header (get headers active)
+        header (vec (get headers active))
         h 80
         bg-color (::theme/bg-primary theme/theme)]
     {:fx/type :v-box
@@ -113,14 +113,14 @@
                            :style (str "-fx-background-color: " bg-color ";")
                            :children (cond
                                        (seq display-items)
-                                       (into (if header [(assoc header :fx/key ::header)] [])
+                                       (into (vec (map-indexed (fn [i desc] (assoc desc :fx/key [::header i])) header))
                                              (for [item display-items]
                                                {:fx/type item-button
                                                 :fx/key [(:id item) (:key item)]
                                                 :item item
                                                 :event-template item-event-template
                                                 :drag-kind drag-kind}))
-                                       header [header]
+                                       (seq header) header
                                        :else [{:fx/type :label
                                                :text empty-text
                                                :style-class "text-muted"}])}}

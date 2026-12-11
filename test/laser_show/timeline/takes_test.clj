@@ -1,6 +1,6 @@
 (ns laser-show.timeline.takes-test
   "laser-show.timeline.takes against the tables of PR-T §8
-   (plans/2026-12-02-performance-recording/03-takes-and-comping.md)."
+   (plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.timeline.takes :as takes]))
 

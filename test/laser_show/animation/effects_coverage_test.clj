@@ -19,8 +19,7 @@
             [laser-show.test-support.points :as points]))
 
 (def ^:private param-exemptions
-  {[:zone-selector :target-zone] "an old show's routing param, read by nothing"
-   [:scale :uniform?] "UI aspect-lock flag, scale-xf reads :x-scale/:y-scale only"
+  {[:scale :uniform?] "UI aspect-lock flag, scale-xf reads :x-scale/:y-scale only"
    [:smart-size :uniform?] "UI aspect-lock flag, as Scale's"
    [:decimate :kpps] "the test frame is under every budget"
    [:decimate :fps] "the test frame is under every budget"
@@ -93,7 +92,8 @@
 
 (deftest zone-selector-stays-registered-but-hidden-test
   (is (some? (effects/get-effect :zone-selector)) "its id stays registered")
-  (is (true? (:hidden? (effects/get-effect :zone-selector)))))
+  (is (true? (:hidden? (effects/get-effect :zone-selector))))
+  (is (= [] (:parameters (effects/get-effect :zone-selector))) "nothing but migration reads its :target-zone"))
 
 (deftest every-effect-runs-with-defaults-test
   (doseq [{:keys [id]} (effects/list-effects)]

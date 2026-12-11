@@ -1,7 +1,7 @@
 # Improvement review 2026-12-03: overview
 
 **Status:** Review (2026-12-03)   **Last verified against:** `426648c2`
-**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-11-07-improvement-review/` (every finding reconciled in the area files' first tables); the agent practices review (`plans/2026-12-01-agent-practices-review/00-overview.md@40257272`); performance-recording § 8 F-1 and F-2 (`plans/2026-12-02-performance-recording/00-overview.md`)
+**Depends on:** none   **Supersedes:** none   **Related findings:** `plans/2026-11-07-improvement-review/@e842569c` (every finding reconciled in the area files' first tables); the agent practices review (`plans/2026-12-01-agent-practices-review/00-overview.md@40257272`); performance-recording § 8 F-1 and F-2 (`plans/2026-12-02-performance-recording/00-overview.md`)
 
 Six read-only reviews ran in parallel on 2026-12-03, one per area, against `426648c2` (master). Each one read its whole area, ran small probes in one-shot headless JVMs (no display, no DAC, loopback only), and reconciled the 2026-11-07 review's findings. Findings are cited as `NN #n` and proposals by their area's label (`04 MR1`, `05 QW1`). Paths are under `src/laser_show/` unless they start with `test/`, `docs/`, `plans/` or `.github/`.
 
@@ -187,7 +187,7 @@ Every item can be built and proved headless. "Before PR-x" means a performance-r
 | 3.4 | A leaner safety stage on each projector's path, behind a golden pin | 04 MR5 step 2 · 04 #14 | 2 · M | 0.5; after 1.3 |
 | 3.5 | Colour maths without tuples; resolvers without varargs | 03 MR1, MR4 · 03 #11, #12 | 0 · M | – |
 | 3.6 | A preset frame cache per item, never shared between items | 03 MR3 · 03 #13 | 1 · M | – |
-| 3.7 | The encoder's garbage, and one rounding for IDN and the point encoder | `plans/2026-12-02-encode-garbage.md`, 04 LE2 · 04 #12, #18 | 1 and 2 · M | decision 29; the brief's citations re-checked first |
+| 3.7 | The encoder's garbage, and one rounding for IDN and the point encoder | `plans/2026-12-02-encode-garbage.md@e842569c`, 04 LE2 · 04 #12, #18 | 1 and 2 · M | decision 29; the brief's citations re-checked first |
 | 3.8 | Theme tokens file by file; the unused CSS classes deleted | 01 MR1 steps 2–3 · 01 #9, #10, #12 | 1 · M–L | 0.7; `css/timeline.clj` and `css/canvas.clj` before PR-T2 |
 | 3.9 | Profiling that tells the truth; flaky tags that say what they mean; the lint gaps; how to read a red CI run | 04 QW5, 06 Q4, Q6, Q8 · 04 #13, 06 #8, #11, #18 | 0 · S each | – |
 | 3.10 | Cleanup per area: dead code, dead state, docstrings; `start!` stops a running app first | 01 QW5, MR4; 02 Q4, Q6, Q7, Q8, M8; 03 QW7, QW8; 04 QW4; 05 QW5, QW6; 06 Q7 | 0–1 · S each | after 0.3; decisions 24, 31 |
@@ -337,18 +337,18 @@ None of these is in `plans/2026-11-25-manual-checks.md` yet. Each is proved head
 
 ## 9. Plan hygiene
 
-- `plans/2026-11-07-improvement-review/`: its overview and its 02, 03, 05 and 06 files have no Status line. Its row 21 and its open decision on `triggers/` have been stale since `9177b1e3`. This review reconciles every one of its findings, so once you accept this review, rule 11 says delete that folder.
+- `plans/2026-11-07-improvement-review/@e842569c`: its overview and its 02, 03, 05 and 06 files have no Status line. Its row 21 and its open decision on `triggers/` have been stale since `9177b1e3`. This review reconciles every one of its findings, so once you accept this review, rule 11 says delete that folder.
 - 8 plan docs fail `plans_check`'s status words (06 #7, decision 26).
-- `plans/2026-11-19-zones/` is built, and its owed checks are H1 step 3. It can go once its `10-questions.md` Q1 has a home.
+- `plans/2026-11-19-zones/@e842569c` is built, and its owed checks are H1 step 3. It can go once its `10-questions.md` Q1 has a home.
 - `plans/2026-11-19-zones-needs/00-README.md` still lists `07-plan.md`, which was deleted.
-- `plans/2026-12-02-encode-garbage.md`: two citations drifted (04 #18). `plans/2026-12-02-cdj-follow-gaps.md` is current (05 § 2.2).
+- `plans/2026-12-02-encode-garbage.md@e842569c`: two citations drifted (04 #18). `plans/2026-12-02-cdj-follow-gaps.md` is current (05 § 2.2).
 - The branch `ci-macos-timing`: two commits are superseded and four are worth landing (06's table; item 3.9).
 - This review and its lanes merged into master through `improvement-review/integration`. The lane branches and worktrees go once CI is green on master.
 - `src/laser_show/timeline/model.clj`'s docstring pins `plans/2026-12-02-performance-recording@a29a4ec5`, a commit that reached master with the performance-recording plans (`09c9d609`), so the link resolves.
 
 ## 10. As built (2026-12-03)
 
-The items that waited on no decision were built in six lanes, A to F (§ 4). Each lane was read once by a reviewer and fixed, then its fixes were read again and fixed. Every branch merged into `improvement-review/integration`, which went into master with `--no-ff`. Each lane's brief has its commits, its tests and its departures from this review: `lane-a-pipeline.md`, `lane-b-output.md`, `lane-c-input.md`, `lane-d-render.md`, `lane-e-views.md` and `lane-f-ci.md`.
+The items that waited on no decision were built in six lanes, A to F (§ 4). Each lane was read once by a reviewer and fixed, then its fixes were read again and fixed. Every branch merged into `improvement-review/integration`, which went into master with `--no-ff`. Each lane's brief has its commits, its tests and its departures from this review; the briefs were deleted once done and read at `e842569c`: `plans/2026-12-03-improvement-review/lane-a-pipeline.md@e842569c`, and `lane-b-output.md`, `lane-c-input.md`, `lane-d-render.md`, `lane-e-views.md` and `lane-f-ci.md` beside it.
 
 **Built:**
 - **Phase 0:**

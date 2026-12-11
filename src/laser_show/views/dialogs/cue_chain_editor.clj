@@ -339,7 +339,7 @@
                              :row row
                              :trigger-mode (:trigger-mode cue-chain)}
                             {:fx/type :button
-                             :text "⚡ Triggers..."
+                             :text "⚡ Controls…"
                              :min-width :use-pref-size
                              :style-class "button-secondary"
                              :tooltip {:fx/type :tooltip
