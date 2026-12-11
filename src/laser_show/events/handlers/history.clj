@@ -100,7 +100,7 @@
   [{:keys [state time] id :history/gesture-id}]
   (let [h (:history state)]
     (if (and (some? id) (= id (history/gesture-id h)))
-      {:state (assoc state :history (history/touch-transaction h id (or time (System/currentTimeMillis))))}
+      {:state (assoc state :history (history/touch-transaction h id time))}
       {})))
 
 (defn- ui-context [state]
