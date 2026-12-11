@@ -14,7 +14,7 @@ Today the next cue start undoes a Stop or a BLACKOUT: one grid click, key, pad o
 
 Nothing is built. **Next is P1**, the pin (§8). Read 01-contract.md §1 first: each row there is one test.
 
-**The Tier 2 question.** Must files, add-ons or bridges made before this change still work? ★ **Yes, and they do.** No saved shape changes. One saved meaning does: an old file's `{:type :blackout}` binding (`events/handlers/triggers.clj:173`) turns BLACKOUT on instead of stopping (row R17). Add-ons only get frames (`laser-show.output.api`), so none of them sees the transport.
+**Tier 2, saved files and add-ons.** Nothing made before has to keep working (AGENTS.md § No Users Yet), and no saved shape changes here. One saved meaning does: a saved `{:type :blackout}` binding (`events/handlers/triggers.clj:173`) turns BLACKOUT on instead of stopping (row R17). Add-ons only get frames (`laser-show.output.api`), so none of them sees the transport.
 
 ### Decisions for the owner
 
