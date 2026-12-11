@@ -61,12 +61,6 @@
        :children
        [(assoc (common/close-button :trigger-editor) :id "trigger-editor-done")]}]}))
 
-(defn- cell-trigger-editor-sized
-  [_]
-  {:fx/type fx/ext-on-instance-lifecycle
-   :on-created common/fit-window-to-content!
-   :desc {:fx/type cell-trigger-editor-content}})
-
 (defn cell-trigger-editor-dialog
   [{:keys [fx/context]}]
   (let [dialog-data (fx/sub-ctx context subs/dialog-data :trigger-editor)
@@ -75,4 +69,5 @@
     {:fx/type common/dialog-stage
      :dialog-id :trigger-editor
      :title (str "Triggers — " mode-title " " (u/cell-label col row))
-     :content {:fx/type cell-trigger-editor-sized}}))
+     :fit-to-content? true
+     :content {:fx/type cell-trigger-editor-content}}))
