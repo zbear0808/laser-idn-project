@@ -1,7 +1,51 @@
 (ns laser-show.test-support.points
-  "Checks on LaserPoints ([x y r g b]) for tests.")
+  "LaserPoints ([x y r g b]) and frames for tests: checks on them, renders
+   compared and scaled, and an effect run over a frame."
+  (:require [laser-show.animation.effects :as effects]))
 
 (defn finite-point?
   "Whether every value of pt is a finite number."
   [pt]
   (every? #(and (number? %) (Double/isFinite (double %))) pt))
+
+(defn max-diff
+  "The largest difference between a value of a point in a and the same
+   value of the same point in b, over renders shaped {pos {zone frame}}:
+   0.0 when a has no point."
+  [a b]
+  (apply max 0.0 (for [[pos zones] a
+                       [zone frame] zones
+                       [p q] (map vector frame (get-in b [pos zone]))
+                       i (range 5)]
+                   (Math/abs (- (double (p i)) (double (q i)))))))
+
+(defn scaled
+  "A render shaped {pos {zone frame}} with every point's x and y times k,
+   kept in -1..1, or with :rgb? its colours times k instead."
+  [r k & {:keys [rgb?]}]
+  (let [clamp #(max -1.0 (min 1.0 (double %)))]
+    (update-vals r (fn [zones]
+                     (update-vals zones (fn [frame]
+                                          (mapv (fn [[x y cr cg cb]]
+                                                  (if rgb?
+                                                    [x y (* k cr) (* k cg) (* k cb)]
+                                                    [(clamp (* k x)) (clamp (* k y)) cr cg cb]))
+                                                frame)))))))
+
+(defn snapshot-brightness
+  "The sum of every point's r, g and b over the zone frames of a show-clock
+   snapshot's cues."
+  [snapshot]
+  (reduce + 0.0 (for [{:keys [zone-frames]} (:cues snapshot)
+                      [_ frame] zone-frames
+                      [_ _ r g b] frame]
+                  (+ r g b))))
+
+(defn run-effect
+  "The frame effect-id makes of frame with params (its defaults merged in),
+   at ctx's :time-ms and :bpm."
+  [effect-id params frame ctx]
+  (let [{:keys [apply-transducer]} (effects/get-effect effect-id)]
+    (into [] (apply-transducer (:time-ms ctx) (:bpm ctx) (effects/merge-with-defaults effect-id params)
+                               {:point-count (count frame) :timing-ctx ctx})
+          frame)))

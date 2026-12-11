@@ -39,6 +39,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.points :as points]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.wait :as wait]
             [laser-show.timeline.model :as model]
@@ -925,9 +926,6 @@
         (is (some? (:projector-ctx s)))
         (is (not (contains? (:projector-ctx s) :pulses)))))))
 
-(defn- brightness [snapshot]
-  (reduce + 0.0 (for [{:keys [zone-frames]} (:cues snapshot) [_ frame] zone-frames [_ _ r g b] frame] (+ r g b))))
-
 (defn- close? [a b] (< (Math/abs (- (double a) (double b))) (* 1e-9 (max 1.0 (Math/abs (double a))))))
 
 (defn- with-faders
@@ -959,7 +957,7 @@
 
 (defn- tick-faders
   []
-  ((juxt brightness :faders) (show-clock/tick! (* (swap! !ticks inc) 16666667))))
+  ((juxt points/snapshot-brightness :faders) (show-clock/tick! (* (swap! !ticks inc) 16666667))))
 
 (defn- cc! [control v] (router/dispatch! (input-events/control-change :midi 0 control v)))
 
@@ -1378,7 +1376,7 @@
                 events/dispatch! (fn [_])]
     (let [raw {[:gamepad 0 :trigger-left] 0.75}
           [ref ref-calls ref-offset] (counted-tick! 0 {})
-          full (brightness ref)]
+          full (points/snapshot-brightness ref)]
       (testing "the trigger not seen yet: the cue full, the Offset at its default, step 0"
         (is (pos? full))
         (is (= [{} 0.0 [:map/left-right :map/left-right]] [(:faders ref) ref-offset (picked ref)]))
@@ -1386,7 +1384,7 @@
       (testing "§7 case 4: at 0.75, the meter, the cue and the cycle all have it in the same tick"
         (let [[s calls offset] (counted-tick! 16666667 raw)]
           (is (= {:slider-1 0.75} (:faders s)) "the meter")
-          (is (close? (* 0.75 full) (brightness s)) "the cue at 0.75 of full")
+          (is (close? (* 0.75 full) (points/snapshot-brightness s)) "the cue at 0.75 of full")
           (is (close? 1.5 offset) "the Offset 0.75 of 0..2 steps")
           (is (= {:cell [1 1] :map :map/odd-even :paused? false} (get-in s [:routing :cycle])) "step 1: Odd / Even")
           (is (= [:map/odd-even [:auto/odd :auto/even]] ((juxt :map :lanes) (:routing s)))
@@ -1413,11 +1411,11 @@
               stale {[:gamepad 0 :trigger-left] 0.75 [:macro :slider-1] 0.0}
               meter #(slider-meters/meter-text "Intensity" (get-in % [:faders :slider-1]) true)
               [ref] (counted-tick! (next-ns) {})
-              full (brightness ref)]
+              full (points/snapshot-brightness ref)]
           (is (pos? full))
           (testing "§7 case 5: a new show, nothing learned, the store with a stale slot at 0"
             (let [[s calls offset] (counted-tick! (next-ns) stale)]
-              (is (close? full (brightness s)) "the Master at its default: full")
+              (is (close? full (points/snapshot-brightness s)) "the Master at its default: full")
               (is (= [{} "Intensity –"] [(:faders s) (meter s)]) "no fader value: –, not 100 %")
               (is (= [nil nil :map/left-right] [offset (get-in s [:routing :cycle]) (get-in s [:routing :map])])
                   "no Map cycle on the starter: a new show's map")
@@ -1431,7 +1429,7 @@
                 (let [[s _ offset] (counted-tick! (next-ns) stale)]
                   (is (close? 1.5 offset) "its default, not the stale slot's 0")
                   (is (= [:map/odd-even :map/odd-even] (picked s)))
-                  (is (close? full (brightness s)) "the Master full")
+                  (is (close? full (points/snapshot-brightness s)) "the Master full")
                   (is (= {} (:faders s)))))))
           (testing "learned on the trigger, at 0: the Offset 0, Left / Right, the meter at 0, the cue dark"
             (learned! {[:gamepad 0 :trigger-left] :slider-1})
@@ -1439,7 +1437,7 @@
               (is (= 0.0 offset))
               (is (= [:map/left-right :map/left-right] (picked s)))
               (is (= [{:slider-1 0.0} "Intensity 0 %"] [(:faders s) (meter s)]))
-              (is (zero? (brightness s)))
+              (is (zero? (points/snapshot-brightness s)))
               (is (= once calls)))))))))
 
 (deftest audition-reaches-only-the-edited-show-test
