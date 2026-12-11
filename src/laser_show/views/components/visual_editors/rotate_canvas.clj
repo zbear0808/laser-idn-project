@@ -158,6 +158,7 @@
      {:width  width
       :height height
       :value (float angle)
+      :draw-key [width height labels?]
       :cursor "crosshair"
 
       :render!

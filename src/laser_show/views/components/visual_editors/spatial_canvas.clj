@@ -173,6 +173,7 @@
    {:width width
     :height height
     :value points
+    :draw-key [width height bounds lines polygon]
     :cursor "crosshair"
 
     :initial-drag-state {:keyboard-selected-id (some-> points first :id)}

@@ -99,6 +99,7 @@
      {:width  width
       :height height
       :value hue
+      :draw-key [width height]
       :cursor (if on-hue-change "crosshair" "default")
 
       :render!

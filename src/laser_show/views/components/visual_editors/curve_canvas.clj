@@ -141,6 +141,7 @@
    {:width width
     :height height
     :value control-points
+    :draw-key [width height padding labels? color]
     :cursor "crosshair"
 
     :render!
