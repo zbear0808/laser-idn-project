@@ -27,7 +27,7 @@
            [javafx.scene.canvas Canvas GraphicsContext]
            [javafx.scene.paint Paint]
            [javafx.scene.control ContextMenu MenuItem SeparatorMenuItem]
-           [javafx.scene.input ContextMenuEvent DragEvent KeyEvent KeyCode MouseEvent ScrollEvent TransferMode]))
+           [javafx.scene.input ContextMenuEvent DragEvent KeyEvent KeyCode MouseEvent TransferMode]))
 
 (defn draw-background!
   "The whole canvas, width × height, filled with fill."
@@ -101,16 +101,6 @@
              :modifiers {:shift? (.isShiftDown ^KeyEvent e)
                          :shortcut? (.isShortcutDown ^KeyEvent e)
                          :alt? (.isAltDown ^KeyEvent e)})
-
-      (instance? ScrollEvent e)
-      (assoc :x (.getX ^ScrollEvent e)
-             :y (.getY ^ScrollEvent e)
-             :delta-x (.getDeltaX ^ScrollEvent e)
-             :delta-y (.getDeltaY ^ScrollEvent e)
-             :alt? (.isAltDown ^ScrollEvent e)
-             :control? (or (.isControlDown ^ScrollEvent e)
-                           (.isShortcutDown ^ScrollEvent e))
-             :shift? (.isShiftDown ^ScrollEvent e))
 
       (instance? DragEvent e)
       (assoc :x (.getX ^DragEvent e)
@@ -230,7 +220,6 @@
                          Returns map with keys:
                            :hover-id    - id of hovered element
                            :cursor      - cursor CSS string
-     :on-exit          - (fn [value drag-info])
      :on-context-menu  - (fn [mx my value drag-info]) for a menu asked for
                          (right-click, Control-click on macOS)
                          Returns nil for no menu, or a map with keys:
@@ -266,8 +255,6 @@
                          drop completes when :dispatch is non-nil
 
    Optional:
-     :on-scroll              - (fn [{:keys [delta-x delta-y x y alt? control? shift? value drag-state]}])
-                               Returns map with :dispatch, optional :consumed? boolean
      :initial-drag-state     - extra keys for initial drag state map
      :cursor                 - default cursor CSS value (default \"crosshair\")
      :focus-traversable?     - enable focus traversal
@@ -280,7 +267,7 @@
                                Default true. Pass false when the canvas
                                commits one edit on release itself."
   [{:keys [width height value render!
-           on-press on-drag on-release on-hover on-key on-exit on-scroll on-context-menu
+           on-press on-drag on-release on-hover on-key on-context-menu
            on-drag-over on-drag-exited on-drag-dropped
            initial-drag-state history-transaction? claimed-keys
            cursor focus-traversable? id style-class managed]
@@ -389,7 +376,6 @@
                   new-drag (cond-> (assoc drag-state :hover-id nil :mouse-over? false)
                              (not (:dragging? drag-state)) (assoc :preview-value nil))]
               (update-drag-state! canvas new-drag)
-              (when on-exit (on-exit value new-drag))
               (render! canvas value new-drag)))
 
           :on-key-pressed
@@ -407,21 +393,7 @@
                   (dispatch-result! (:dispatch result))
                   (render! canvas (or (:preview-value new-drag) value) new-drag)
                   (when (:consumed? result)
-                    (.consume e))))))
-
-          :on-scroll
-          (fn [e]
-            (let [info (extract-event-info e)
-                  scroll-params (assoc info :value value)]
-              (when-let [result (and on-scroll
-                                     (try
-                                       (on-scroll scroll-params)
-                                       (catch clojure.lang.ArityException _
-                                         (let [{:keys [delta-x delta-y drag-state]} info]
-                                           (on-scroll delta-x delta-y value drag-state)))))]
-                (dispatch-result! (:dispatch result))
-                (when (:consumed? result)
-                  (.consume e)))))}
+                    (.consume e))))))}
           id (assoc :id id)
           style-class (assoc :style-class style-class)
 
