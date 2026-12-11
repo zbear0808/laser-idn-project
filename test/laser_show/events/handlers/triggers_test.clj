@@ -19,7 +19,7 @@
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.watchdog :as watchdog]))
 
-(deftest legacy-cue-trigger-dispatches-grid-event
+(deftest cue-binding-triggers-the-cell-test
   (let [input {:type :trigger :source :keyboard :id :space :timestamp 1000}
         state {:config {:input {:trigger-map
                                 {{:source :keyboard :id :space}
@@ -223,7 +223,7 @@
 
 (deftest non-momentary-release-does-nothing
   (let [state (assoc-in (momentary-state :trigger-cue)
-                        [:config :input :trigger-map note-key :behavior] :retrigger)]
+                        [:config :input :trigger-map note-key :behavior] :follow)]
     (is (= :grid/trigger-cell (:event/type (:dispatch (input state :note-on)))))
     (is (nil? (:dispatch (input state :note-off)))))
   (testing "a bound MIDI note and OSC button press A as a click on A does, by what A holds when handled (plan 10 §7)"
@@ -321,8 +321,8 @@
                     :time 99999}))
 
 (deftest unknown-action-plays-nothing-test
-  (testing "a binding whose :type this build doesn't know plays nothing, press or release: what an older build does with a newer show's bindings (02-record.md §0). Pinned with {:type :record} before R1 gave it a branch, then R2's {:type :capture} until R2 gave it one; now with a type no plan names"
-    (doseq [action [{:type :from-a-newer-build} {:type :from-a-newer-build :behavior :momentary}]]
+  (testing "a hand-edited binding of a :type the app doesn't know plays nothing, press or release"
+    (doseq [action [{:type :no-such-type} {:type :no-such-type :behavior :momentary}]]
       (let [state (pad-state action)
             pressed (pad state :note-on 1000)
             released (pad (:state pressed) :note-off 1090)]
