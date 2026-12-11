@@ -3,8 +3,6 @@
    for at beat-carabiner's functions, and on a loopback port of the test's
    own for the beat queries: nothing here reaches a daemon or starts one."
   (:require [beat-carabiner.core :as bc]
-            [cljfx.api :as fx]
-            [cljfx.event-handler :as event-handler]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clojure.tools.logging.test :as log-test]
@@ -81,19 +79,6 @@
 (def ^:private report! input-fixtures/report-status!)
 
 (def ^:private calls input-fixtures/carabiner-calls)
-
-(defn- app-dispatcher
-  []
-  (-> (events/instance-handler (events/new-instance!))
-      (fx/wrap-co-effects events/co-effects)
-      (fx/wrap-effects events/effects)
-      (event-handler/wrap-async {:fx/executor events/event-executor})))
-
-(defn- handled?
-  [dispatch ms]
-  (let [p (promise)]
-    (dispatch {:event/type :dev/flush :promise p})
-    (deref p ms false)))
 
 (def ^:private connected {:event/type :timing/carabiner-connected :connected? true})
 
@@ -200,7 +185,7 @@
   (with-carabiner {:status {:link-bpm 128.0 :link-peers 1}}
     (fn [carabiner]
       (try
-        (let [dispatch (app-dispatcher)
+        (let [dispatch (input-fixtures/app-dispatcher)
               link-state #(get-in (state/get-raw-state) [:backend :link])]
           (dispatch {:event/type :timing/carabiner-auto-connect})
           (is (wait/until #(= [true 128.0 1] ((juxt :carabiner-connected? :link-bpm :link-peers) (link-state))))
@@ -216,15 +201,15 @@
     (with-carabiner
       (fn [carabiner]
         (try
-          (let [old (app-dispatcher)]
+          (let [old (input-fixtures/app-dispatcher)]
             (old {:event/type :timing/carabiner-auto-connect})
             (is (wait/until #(true? (get-in (state/get-raw-state) [:backend :link :carabiner-connected?]))))
-            (let [successor (app-dispatcher)
+            (let [successor (input-fixtures/app-dispatcher)
                   before (get-in (state/get-raw-state) [:backend :link])]
               (report! carabiner {:link-bpm 133.0 :link-peers 3})
               (is (wait/until #(log-test/logged? 'laser-show.events.core :info #"dropped :timing/link-bpm-changed"))
                   "its report came back to the stopped app")
-              (is (handled? successor 2000))
+              (is (input-fixtures/handled? successor 2000))
               (is (= before (get-in (state/get-raw-state) [:backend :link])) "and changed nothing")))
           (finally (events/retire!)))))))
 
@@ -309,7 +294,7 @@
   (with-carabiner {:status {:link-bpm 128.0 :link-peers 1}}
     (fn [carabiner]
       (try
-        (let [dispatch (app-dispatcher)
+        (let [dispatch (input-fixtures/app-dispatcher)
               link-state #(get-in (state/get-raw-state) [:backend :link])
               bpm #(get-in (state/get-raw-state) [:timing :bpm])]
           (dispatch {:event/type :timing/carabiner-auto-connect})
@@ -431,7 +416,7 @@
                         (with-ticking-clock
                           (fn [t0]
                             (swap! server assoc :phase-at (link-ahead t0 (or ahead 0.0)) :hold (when hold? (promise)))
-                            (let [app (app-dispatcher)
+                            (let [app (input-fixtures/app-dispatcher)
                                   sent (atom [])]
                               (try
                                 (link/connect! {} (fn [event] (swap! sent conj event) (app event)))
@@ -525,11 +510,11 @@
     (with-link-beats {:ahead 0.3 :hold? true}
       (fn [{:keys [server]}]
         (is (wait/until #(seq (:received @server))) "a check's query, its answer held")
-        (let [successor (app-dispatcher)]
+        (let [successor (input-fixtures/app-dispatcher)]
           (deliver (:hold @server) true)
           (is (wait/until #(log-test/logged? 'laser-show.events.core :info #"dropped :timing/align-to-link-beat"))
               "its correction came back to the stopped app")
-          (is (handled? successor 2000))
+          (is (input-fixtures/handled? successor 2000))
           (is (nil? (shift-asked)) "and asked nothing of the show clock"))))))
 
 (deftest a-tempo-change-brings-a-check-soon-test
