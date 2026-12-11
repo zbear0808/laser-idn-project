@@ -1,6 +1,6 @@
 (ns laser-show.test-support.points
   "LaserPoints ([x y r g b]) and frames for tests: checks on them, renders
-   compared and scaled, and an effect run over a frame."
+   compared and scaled, a lit circle, and an effect run over a frame."
   (:require [laser-show.animation.effects :as effects]))
 
 (defn finite-point?
@@ -49,3 +49,9 @@
     (into [] (apply-transducer (:time-ms ctx) (:bpm ctx) (effects/merge-with-defaults effect-id params)
                                {:point-count (count frame) :timing-ctx ctx})
           frame)))
+
+(defn lit-circle
+  "n white points on a circle of radius 0.5 about the middle."
+  [n]
+  (mapv (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 1.0 1.0 1.0]))
+        (range n)))

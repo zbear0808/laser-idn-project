@@ -8,7 +8,7 @@
   (:import [javafx.application Platform]
            [javafx.css PseudoClass]
            [javafx.scene Node]
-           [javafx.scene.control Button CheckBox ComboBox ContextMenu Control Labeled Menu MenuButton MenuItem ScrollPane Slider
+           [javafx.scene.control Button CheckBox ColorPicker ComboBox ContextMenu Control Labeled Menu MenuButton MenuItem ScrollPane Slider
             TextInputControl ToggleButton]
            [javafx.scene SnapshotParameters]
            [javafx.scene.image PixelFormat]
@@ -124,6 +124,12 @@
                    [])
                  []))
              (Window/getWindows)))))
+
+(defn first-node
+  "The first node that matches selector across active windows (query-all),
+   where query looks in the topmost window only."
+  ^Node [selector]
+  (first (query-all selector)))
 
 (defn window-titles
   "Return titles for currently showing JavaFX windows."
@@ -735,6 +741,13 @@
                  (.setSelected ^CheckBox (query selector) false))))
   (sync-fx!)
   robot-instance)
+
+(defn pick-color!
+  "Set picker to color and fire its action, as picking a colour from it
+   does. Call it on the FX thread."
+  [^ColorPicker picker ^Color color]
+  (.setValue picker color)
+  (.fireEvent picker (ActionEvent.)))
 
 (defn slide!
   [^FxRobot robot-instance selector value]
