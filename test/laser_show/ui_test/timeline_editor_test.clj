@@ -938,11 +938,9 @@
       (is (= before (track-name)))
       (is (some? (ui/query "#timeline-track-header-0")) "no track deleted"))))
 
-(defn- title-showing? [title] (some #{title} (ui/window-titles)))
-
 (deftest deleted-show-shows-placeholder-test
   (open-timeline!)
-  (is (title-showing? "Timeline Editor - Untitled") "a cue with no name makes an Untitled show")
+  (is (ui/window-showing? "Timeline Editor - Untitled") "a cue with no name makes an Untitled show")
   (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id (sid) :beat 4.0})
   (ui/wait-for! #(= "2.1.1" (ui/node-text "#timeline-readout")))
   (testing "undoing New Show from Cue takes the show away: the window stays, with a placeholder"
@@ -951,7 +949,7 @@
     (ui/wait-for! #(nil? (get-in (state/get-raw-state) (show-path))))
     (ui/wait-for! #(ui/visible? "#timeline-show-gone"))
     (is (= "This show is no longer in the library." (ui/node-text "#timeline-show-gone")))
-    (ui/wait-for! #(title-showing? "Timeline Editor - (deleted)"))
+    (ui/wait-for! #(ui/window-showing? "Timeline Editor - (deleted)"))
     (is (nil? (ui/query "#timeline-lanes")) "no editor for a show that isn't there")
     (is (= (sid) (dialog-show)) "the dialog still names the show"))
   (testing "redo brings it back in the same window, at the same cursor"
@@ -959,7 +957,7 @@
     (ui/wait-for! #(some? (get-in (state/get-raw-state) (show-path))))
     (ui/wait-for! #(ui/visible? "#timeline-lanes"))
     (is (nil? (ui/query "#timeline-show-gone")))
-    (ui/wait-for! #(title-showing? "Timeline Editor - Untitled"))
+    (ui/wait-for! #(ui/window-showing? "Timeline Editor - Untitled"))
     (is (= 4.0 (get-in (state/get-raw-state) (ui-path :cursor-beat))))
     (ui/wait-for! #(= "2.1.1" (ui/node-text "#timeline-readout")))))
 
@@ -1013,7 +1011,7 @@
   (open-timeline!)
   (events/dispatch! {:event/type :timeline/set-name :show-id (sid) :name "One More Time"})
   (ui/wait-for! #(= "One More Time" (get-in (state/get-raw-state) (show-path :name))))
-  (ui/wait-for! #(title-showing? "Timeline Editor - One More Time"))
+  (ui/wait-for! #(ui/window-showing? "Timeline Editor - One More Time"))
   (ui/assert-text! ".dialog-name-label" "One More Time")
   (is (every? string? (ui/on-fx-thread #(vec (.getStyleClass (ui/query ".dialog-name-label")))))
       "the dev renderer only accepts strings as style classes")

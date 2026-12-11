@@ -3,8 +3,10 @@
 
    The helpers deliberately query the JavaFX scene graph instead of caching
    nodes, so every assertion observes the current cljfx render."
-  (:require [clojure.test :refer [is]])
+  (:require [clojure.string :as str]
+            [clojure.test :refer [is]])
   (:import [javafx.application Platform]
+           [javafx.css PseudoClass]
            [javafx.scene Node]
            [javafx.scene.control Button CheckBox ComboBox ContextMenu Control Labeled Menu MenuButton MenuItem ScrollPane Slider
             TextInputControl ToggleButton]
@@ -133,6 +135,11 @@
                 (.getTitle ^javafx.stage.Stage window))))
           (Window/getWindows))))
 
+(defn window-showing?
+  "Whether a showing window's title is title."
+  [title]
+  (boolean (some #{title} (window-titles))))
+
 (defn stage-titled
   "The first showing Stage whose title starts with prefix, or nil."
   ^Stage [^String prefix]
@@ -159,6 +166,21 @@
   [selector style-class]
   (boolean (some #(contains? (set (.getStyleClass ^Node %)) style-class)
                  (query-all selector))))
+
+(defn pseudo-class?
+  "Whether the node query finds for selector is in the CSS pseudo-class
+   named pseudo-class."
+  [selector pseudo-class]
+  (let [node (query selector)]
+    (run-on-fx-thread! #(boolean (some-> node .getPseudoClassStates
+                                         (.contains (PseudoClass/getPseudoClass pseudo-class)))))))
+
+(defn texts
+  "The text of each Labeled node that matches selector (query-all), in
+   order, leaving out a node without one."
+  [selector]
+  (let [nodes (query-all selector)]
+    (run-on-fx-thread! #(into [] (keep (fn [n] (when (instance? Labeled n) (.getText ^Labeled n)))) nodes))))
 
 (defn selected?
   [selector]
@@ -732,9 +754,10 @@
   robot-instance)
 
 (defn press!
-  "Press a JavaFX key through TestFX."
-  [^FxRobot robot-instance ^KeyCode key]
-  (.push robot-instance (into-array KeyCode [key]))
+  "Press a JavaFX key through TestFX, or a chord: the keys pressed in order,
+   then released in reverse."
+  [^FxRobot robot-instance & keys]
+  (.push robot-instance ^"[Ljavafx.scene.input.KeyCode;" (into-array KeyCode keys))
   (sync-fx!)
   robot-instance)
 
@@ -832,10 +855,17 @@
   (let [items (menu-items menu)]
     (run-on-fx-thread! #(into [] (keep (fn [^MenuItem item] (.getText item))) items))))
 
+(defn menu-label
+  "An item's text as a menu shows its name: trimmed, without the \"✓ \" a
+   ticked item starts with, \"\" for none."
+  [^MenuItem item]
+  (run-on-fx-thread! #(str/trim (str/replace (str (.getText item)) #"^✓ " ""))))
+
 (defn menu-item
   "The first of menu's items (menu-items, or a vector of items) that match
-   picks: {:text t} or {:id id} by the item's text or id, or a fn called
-   with the item on the FX thread. nil when none is picked."
+   picks: {:text t}, {:label t} or {:id id} by the item's text, menu-label
+   or id, or a fn called with the item on the FX thread. nil when none is
+   picked."
   ^MenuItem [menu match]
   (let [items (if (sequential? menu) menu (menu-items menu))
         match? (if (fn? match)
@@ -843,6 +873,7 @@
                  (let [[k v] (first match)]
                    (case k
                      :text #(= v (.getText ^MenuItem %))
+                     :label #(= v (menu-label %))
                      :id #(= v (.getId ^MenuItem %)))))]
     (run-on-fx-thread! #(some (fn [item] (when (match? item) item)) items))))
 
@@ -856,6 +887,14 @@
                             (.fire item)))
     (sync-fx!)
     item))
+
+(defn pick-menu-item!
+  "Fire the item of menu whose menu-label is label (fire-menu-item!), and
+   assert that there was one: the failure lists the labels there are."
+  [menu label]
+  (let [items (if (sequential? menu) menu (menu-items menu))]
+    (is (some? (fire-menu-item! items {:label label}))
+        (str "an item " (pr-str label) " in " (mapv menu-label items)))))
 
 (defn fire-context-menu-item!
   "Wait for a ContextMenu to show, then fire its item that matches

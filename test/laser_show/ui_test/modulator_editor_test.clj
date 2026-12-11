@@ -480,12 +480,6 @@
                   (.show))]
       [stage (fn [desc] (ui/on-fx-thread (fn [] (swap! component fx/advance-component desc opts))))])))
 
-(defn- record-dispatches!
-  [sent f]
-  (let [dispatch events/dispatch!]
-    (with-redefs [events/dispatch! (fn [e] (swap! sent conj e) (dispatch e))]
-      (f))))
-
 (defn- sliders-in [^Stage stage]
   (ui/on-fx-thread #(vec (.lookupAll (.getRoot (.getScene stage)) ".slider"))))
 
@@ -550,7 +544,7 @@
               (is (< 2.2 (amount-of [0 0]))))
             (testing "the model's value coming back mid-press is no edit; the press's own last value stays"
               (let [sent (atom [])]
-                (record-dispatches!
+                (fixtures/record-dispatches!
                  sent
                  #(do
                     (drag-track! a [0.5])
@@ -565,7 +559,7 @@
                 (is (< 0.8 (amount-of [0 0]) 1.5) "0.4 of 0 to 3, not the 2.9 that came back")))
             (testing "rendered for another control mid-press: the press ends, the rest of its drag sends nothing"
               (let [sent (atom [])]
-                (record-dispatches!
+                (fixtures/record-dispatches!
                  sent
                  #(do
                     (drag-track! a [0.1])
@@ -624,7 +618,7 @@
                             sent (atom [])]
                         (try
                           (let [s (ui/on-fx-thread #(.lookup (.getRoot (.getScene ^Stage stage)) selector))]
-                            (record-dispatches!
+                            (fixtures/record-dispatches!
                              sent
                              #(do
                                 (drag-track! s [0.1])
@@ -729,7 +723,7 @@
       (ui/wait-for! #(some? (node "#param-kpps-slider")))
       (let [s (node "#param-kpps-slider")
             sent (atom [])]
-        (record-dispatches! sent #(drag-track! s [0.37 0.52]))
+        (fixtures/record-dispatches! sent #(drag-track! s [0.37 0.52]))
         (is (some (complement whole?) (sent-values sent :kpps)) "mid-drag the slider sends a fraction")
         (is (ui/wait-for! #(let [v (param-of :kpps)] (and (whole? v) (== v (Math/round (double (last (sent-values sent :kpps))))))))
             "stored as the whole number nearest it")
@@ -753,11 +747,11 @@
             sent (atom [])]
         (try
           (let [s (ui/on-fx-thread #(.lookup (.getRoot (.getScene ^Stage stage)) "#param-fps-slider"))]
-            (record-dispatches! sent #(drag-track! s [0.2 0.61]))
+            (fixtures/record-dispatches! sent #(drag-track! s [0.2 0.61]))
             (is (some (complement whole?) (sent-values sent :fps)) "mid-drag the slider sends a fraction")
             (is (ui/wait-for! #(let [v (param-of :fps)] (and (whole? v) (== v (Math/round (double (last (sent-values sent :fps))))))))
                 "stored as the whole number nearest it")
-            (record-dispatches! sent #(fire-track! s MouseEvent/MOUSE_RELEASED 0.61))
+            (fixtures/record-dispatches! sent #(fire-track! s MouseEvent/MOUSE_RELEASED 0.61))
             (is (ui/wait-for! #(let [v (double (last (sent-values sent :fps)))]
                                  (and (nil? (open-press)) (== v (Math/rint v)) (== v (param-of :fps)))))
                 "released: one press ended, and the whole number the slider stopped on is stored")

@@ -25,13 +25,9 @@
 
 (defn- lc-learning [] (:target (learn-attempt/binding-attempt (lc-state))))
 
-(defn- lc-note [type n]
-  {:type type :source :midi :channel 0 :note n :velocity (if (= :note-on type) 1.0 0.0)
-   :timestamp (System/currentTimeMillis)})
-
 (defn- lc-tap! [n]
-  (router/dispatch! (lc-note :note-on n))
-  (router/dispatch! (lc-note :note-off n)))
+  (router/dispatch! (fixtures/note :note-on n))
+  (router/dispatch! (fixtures/note :note-off n)))
 
 (defn- lc-menu-item
   ^MenuItem [id]
@@ -66,10 +62,10 @@
     (ui/wait-for! #(= target (lc-learning)))
     (ui/assert-text! (str "#shows-learn-" headliner) "LEARN")
     (is (not (lc-show-playing?)) "the menu played nothing")
-    (router/dispatch! (lc-note :note-on 36))
+    (router/dispatch! (fixtures/note :note-on 36))
     (ui/wait-for! #(= target (get-in (lc-state) [:config :input :trigger-map k36])))
     (ui/wait-for! #(empty? (ui/query-all (str "#shows-learn-" headliner))))
-    (router/dispatch! (lc-note :note-off 36))
+    (router/dispatch! (fixtures/note :note-off 36))
     (testing "the note starts the show, and again stops it"
       (lc-tap! 36)
       (ui/wait-for! lc-show-playing?)
@@ -100,10 +96,10 @@
     (ui/wait-for! #(= {:type :stop-all} (lc-learning)))
     (ui/assert-text! "#transport-learn-prompt" "Press the control for Stop")
     (is (not (playing?)) "the menu played nothing")
-    (router/dispatch! (lc-note :note-on 36))
+    (router/dispatch! (fixtures/note :note-on 36))
     (ui/wait-for! #(= {:type :stop-all} (get-in (lc-state) [:config :input :trigger-map k36])))
     (ui/wait-for! #(not (ui/visible? "#transport-learn-prompt")))
-    (router/dispatch! (lc-note :note-off 36))
+    (router/dispatch! (fixtures/note :note-off 36))
     (testing "the tooltip names the control"
       (ui/wait-for! #(str/includes? (str (lc-tooltip "#play-btn")) "Stop control: MIDI Ch 1 Note 36")))
     (testing "the note stops the transport"
