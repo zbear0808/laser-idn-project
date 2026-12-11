@@ -224,6 +224,11 @@
             (app/stop!)
             (report-unmount-errors! report @tested)))))))
 
+(defn set-cue-items!
+  "Dispatch the edit that gives cue [0 0]'s chain these items."
+  [items]
+  (events/dispatch! {:event/type :chain/set-items :domain :cue-chains :entity-key [0 0] :items items}))
+
 (defn with-input-mapper
   "Each fixture (after with-app), or a wrapper: runs tests with the input
    mapper started, dispatching to events/dispatch!, and stops it after."

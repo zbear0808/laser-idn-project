@@ -370,13 +370,6 @@
     (ui/click! robot "#projectors-tab")
     (ui/assert-text! "#projectors-subtitle" "Put your lasers in order, left to right. The groups follow the order.")))
 
-(defn- window-titled
-  ^javafx.stage.Stage [title]
-  (ui/on-fx-thread #(some (fn [w] (when (and (instance? javafx.stage.Stage w) (.isShowing ^javafx.stage.Stage w)
-                                              (some-> (.getTitle ^javafx.stage.Stage w) (.startsWith ^String title)))
-                                     w))
-                          (vec (javafx.stage.Window/getWindows)))))
-
 (defn- labeled-in
   [^javafx.stage.Window window text]
   (ui/on-fx-thread
@@ -406,6 +399,6 @@
         (is (some? (labeled-in (ui/main-window) "Target fps")))))
     (testing "and in the effect bank's Shape tab"
       (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-      (ui/wait-for! #(some? (window-titled "Cue Chain Editor")))
-      (ui/wait-for! #(some? (labeled-in (window-titled "Cue Chain Editor") "Decimate")))
+      (ui/wait-for! #(some? (ui/stage-titled "Cue Chain Editor")))
+      (ui/wait-for! #(some? (labeled-in (ui/stage-titled "Cue Chain Editor") "Decimate")))
       (is (ui/has-style-class? "#shape-tab" "tab-btn-active") "the tab it shows"))))

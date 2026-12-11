@@ -532,10 +532,8 @@
     (mtc/reset-decoder!)))
 
 (defn- click-bank-button! [robot text]
-  (ui/wait-for! #(some (fn [n] (= text (.getText ^javafx.scene.control.Labeled n)))
-                       (ui/query-all ".bank-item-btn")))
-  (ui/click-node! robot (first (filter #(= text (.getText ^javafx.scene.control.Labeled %))
-                                       (ui/query-all ".bank-item-btn")))))
+  (ui/wait-for! #(some? (ui/bank-button text)))
+  (ui/click-node! robot (ui/bank-button text)))
 
 (deftest timeline-effects-from-browser-show-in-detail-panel
   (let [robot (ui/robot)
@@ -745,8 +743,7 @@
       (open-browser! robot)
       (ui/wait-for! #(pos? (canvas-width)))
       (let [before (count (items))
-            button (fn [] (first (filter #(= "Square" (.getText ^javafx.scene.control.Labeled %))
-                                         (ui/query-all ".bank-item-btn"))))]
+            button #(ui/bank-button "Square")]
         (ui/wait-for! #(some? (button)))
         (ui/drag-node-to! robot (button) (ui/query "#timeline-canvas") 413 first-track-y)
         (ui/wait-for! 5000 #(= (inc before) (count (items))))
@@ -763,9 +760,6 @@
   []
   (doto (javafx.scene.input.ClipboardContent.)
     (.put (key (first (bank-content :effect :scale :shape))) nil)))
-
-(defn- bank-button [text]
-  (first (filter #(= text (.getText ^javafx.scene.control.Labeled %)) (ui/query-all ".bank-item-btn"))))
 
 (defn- start-bank-drag!
   [button]
@@ -784,8 +778,8 @@
     (ui/wait-for! #(pos? (canvas-width)))
     (let [clip-id (add-clip-at-zero!)]
       (ui/wait-for! #(ui/visible? "#timeline-device-hint"))
-      (ui/wait-for! #(some? (bank-button "Scale")))
-      (let [scale (bank-button "Scale")
+      (ui/wait-for! #(some? (ui/bank-button "Scale")))
+      (let [scale (ui/bank-button "Scale")
             scene (ui/on-fx-thread #(.getScene ^javafx.scene.Node scale))
             canvas #(ui/query "#timeline-canvas")
             header #(ui/query "#timeline-track-header-1")
@@ -839,7 +833,7 @@
           (is (:completed? (ui/fire-drop! (canvas) (bank-content :effect :rotation :shape) 100 first-track-y)))
           (ui/wait-for! #(= [:scale :scale :rotation] (effect-ids (clip-by-id clip-id))))))
       (testing "a button that goes away (the browser closes) ends the drag it started"
-        (let [old (bank-button "Scale")
+        (let [old (ui/bank-button "Scale")
               scene (ui/on-fx-thread #(.getScene ^javafx.scene.Node old))
               then (vector (items) (tracks) (undo-count))]
           (start-bank-drag! old)
@@ -852,8 +846,8 @@
           (is (= then (vector (items) (tracks) (undo-count))))))
       (testing "and so does closing the window it is in"
         (open-browser! robot)
-        (ui/wait-for! #(some? (bank-button "Scale")))
-        (let [button (bank-button "Scale")
+        (ui/wait-for! #(some? (ui/bank-button "Scale")))
+        (let [button (ui/bank-button "Scale")
               scene (ui/on-fx-thread #(.getScene ^javafx.scene.Node button))]
           (start-bank-drag! button)
           (is (drag-kept? scene))
@@ -1362,8 +1356,8 @@
       (events/dispatch! {:event/type :edit/undo})
       (is (ui/wait-for! #(= :fps (get-in (ilda-clip) [:params :timing])))))
     (testing "the show's file is a button of the bank now, and a drag source"
-      (ui/wait-for! #(some? (bank-button "GHOST.ild")))
-      (is (some? (.getOnDragDetected ^javafx.scene.Node (bank-button "GHOST.ild")))))))
+      (ui/wait-for! #(some? (ui/bank-button "GHOST.ild")))
+      (is (some? (.getOnDragDetected ^javafx.scene.Node (ui/bank-button "GHOST.ild")))))))
 
 (defn- text-clip [] (first (filter #(= :text (:preset-id %)) (items))))
 

@@ -40,13 +40,7 @@
    "timeline-toolbar-follow" ["timeline-overflow-follow"]
    "timeline-toolbar-zoom" ["timeline-overflow-zoom-out" "timeline-overflow-zoom-in" "timeline-overflow-zoom-fit"]})
 
-(defn- toolbar-editor-stage ^Stage []
-  (ui/on-fx-thread
-   #(some (fn [^Window w]
-            (when (and (instance? Stage w) (.isShowing w)
-                       (some-> (.getTitle ^Stage w) (.startsWith "Timeline Editor")))
-              w))
-          (Window/getWindows))))
+(defn- toolbar-editor-stage ^Stage [] (ui/stage-titled "Timeline Editor"))
 
 (defn- in-editor ^Node [selector]
   (ui/on-fx-thread #(.lookup (.getRoot (.getScene (toolbar-editor-stage))) selector)))

@@ -15,7 +15,7 @@
             [laser-show.views.components.list-dnd :as list-dnd])
   (:import [javafx.event Event]
            [javafx.scene Node]
-           [javafx.scene.control Button Labeled]
+           [javafx.scene.control Button]
            [javafx.scene.input DragEvent TransferMode]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -50,10 +50,6 @@
     (ui/wait-for! #(and (some? (node "#param-amount-field")) (= 2 (count (ui/query-all (str item-effects-list " .chain-item"))))))
     {:circle circle :square square :a a :b b :c c :circle-item circle-item :square-item square-item}))
 
-(defn- set-items!
-  [new-items]
-  (events/dispatch! {:event/type :chain/set-items :domain :cue-chains :entity-key [0 0] :items new-items}))
-
 (defn- start-drag!
   [effect-id]
   (events/dispatch! {:event/type :list/start-drag :component-id [:item-effects 0 0] :item-id effect-id
@@ -70,15 +66,11 @@
       (Event/fireEvent row (DragEvent. type db (.getX scene) (.getY scene) (.getX screen) (.getY screen)
                                        TransferMode/MOVE nil row nil)))))
 
-(defn- bank-button
-  ^Button [effect-name]
-  (some #(when (= effect-name (.getText ^Labeled %)) %) (ui/query-all ".bank-item-btn")))
-
 (defn- effect-rows [] (ui/query-all (str item-effects-list " .chain-item")))
 
 (deftest item-effect-inputs-behind-a-reorder-land-on-their-item-test
   (let [{:keys [circle square a b c]} (open-on-circle!)
-        reorder! #(set-items! (vec (reverse (items))))]
+        reorder! #(fixtures/set-cue-items! (vec (reverse (items))))]
     (testing "a drop in the item effects list, queued behind the cue list's reorder"
       (start-drag! a)
       (let [before (undo-depth)
@@ -91,7 +83,7 @@
         (is (= (+ before 2) (undo-depth)) "the reorder's undo step, and the drop's")))
     (testing "a click in the effect bank, queued behind the reorder back"
       (let [before (undo-depth)
-            scale (bank-button "Scale")]
+            scale (ui/bank-button "Scale")]
         (ui/on-fx-thread #(do (reorder!)
                               (.fire scale)))
         (is (ui/wait-for! #(= 3 (count (effect-ids circle)))) "a new effect on Circle, first again")
@@ -118,10 +110,10 @@
     (let [before (undo-depth)
           square-before (item square)
           b-row (second (effect-rows))
-          scale (bank-button "Scale")
+          scale (ui/bank-button "Scale")
           field (node "#param-amount-field")
           delete (node (str item-effects-list " #chain-delete-selection"))]
-      (ui/on-fx-thread #(do (set-items! (filterv (fn [i] (not= circle (:id i))) (items)))
+      (ui/on-fx-thread #(do (fixtures/set-cue-items! (filterv (fn [i] (not= circle (:id i))) (items)))
                             (drop-after! b-row a)
                             (.fire ^Button scale)
                             (ui/fill-node! field "0.4")
