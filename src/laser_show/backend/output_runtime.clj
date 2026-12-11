@@ -85,8 +85,6 @@
 
 (defonce ^:private lock (Object.))
 
-(defonce ^:private !shutdown-hook (atom nil))
-
 (defn- closed? []
   (= :closed (:state @!runtime)))
 
@@ -446,13 +444,14 @@
           (when interrupted?
             (.interrupt (Thread/currentThread))))))))
 
+(defonce ^:private shutdown-hook
+  (delay
+    (let [hook (Thread. ^Runnable #(drain! 2000) "output-drain-on-shutdown")]
+      (.addShutdownHook (Runtime/getRuntime) hook)
+      hook)))
+
 (defn install-shutdown-hook!
   "Register (once) a JVM shutdown hook that drains the runtime, so a kill or a
    System/exit from anywhere still closes every engine."
   []
-  (locking lock
-    (when-not @!shutdown-hook
-      (let [hook (Thread. ^Runnable #(drain! 2000) "output-drain-on-shutdown")]
-        (.addShutdownHook (Runtime/getRuntime) hook)
-        (reset! !shutdown-hook hook))))
-  @!shutdown-hook)
+  @shutdown-hook)

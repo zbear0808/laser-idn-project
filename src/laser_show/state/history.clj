@@ -19,25 +19,15 @@
    - Deriving the unsaved-changes flag by comparing against the saved document
    
    Document policy (see plans/2026-11-08-undo-history-boundary.md@779b0cf8):
-   | Data                                              | Undo? | Unsaved? |
-   |---------------------------------------------------|-------|----------|
-   | show content (cue and effect chains, zone groups, | yes   | yes      |
-   |   grid size and column targets, [:config :grid/   |       |          |
-   |   :input/:vibes/:default-target])                 |       |          |
-   | rig (projectors, virtual projectors, the rig,     | yes   | no: the  |
-   |   [:chains :projector-effects])                   |       | rig file |
-   |                                                   |       | saves it |
-   | prefs ([:config <prefs-config-keys>])             | no    | yes      |
-   | live: [:timing :bpm], effect cell :active?,       | no    | no       |
-   |   item fields in live-item-paths                  |       |          |
-   | live, own domain: [:zone-map :active] (saved by   | no    | no       |
-   |   persistent-state-mapping, zones plan Z4)        |       |          |
-   | live, own domain: [:pattern-pads] (not saved,     | no    | no       |
-   |   zones plan Z5), and [:zone-map :cycle-paused?]  |       |          |
-   Everything above is still written when the project is saved; the rig
-   also has a file of its own, saved by itself (zones plan ZR, state.rig-file)."
+   state.domains/document-paths says, path by path, what the document holds,
+   what is undoable and what is unsaved. Kept here as code: config's
+   prefs-config-keys (saved and unsaved, not undoable), and what is live
+   (neither): an effect cell's :active? and the item fields in
+   live-item-paths. A domain document-paths doesn't name, such as
+   [:pattern-pads], is not in the document."
   (:require [clojure.walk :as cwalk]
             [laser-show.common.util :as u]
+            [laser-show.state.domains :as domains]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.vibes.refs :as refs]))
 
@@ -70,35 +60,33 @@
   [[:collapsed?] [:muted?] [:takes-shown?] [:keyframe-modulator :selected-keyframe]])
 
 (def ^:private document-roots
-  [:config :timing :grid :projectors :virtual-projectors :zone-groups :rig :chains :zone-maps :zones])
+  (into [] (comp (filter :document) (map (comp first :path)) (distinct)) domains/document-paths))
+
+(def ^:private document-keys
+  (into {}
+        (keep (fn [{:keys [path document]}]
+                (when (and (= 1 (count path)) (vector? document))
+                  [(first path) document])))
+        domains/document-paths))
 
 (defn extract-document-state
-  "Extract document configuration from state.
-   Only captures persistent project fields (cues, effects, projectors, zone groups, zone maps and
-   zones' labels, the rig, config, bpm, grid size and column targets).
-   Excludes all runtime data (playback, streaming engines, IDN discovery, transient UI, history)
-   and the live zone map in use."
+  "The document of state: each root domains/document-paths gives a
+   :document, whole or the keys it lists (a key or a root that isn't there
+   is nil). Excludes all runtime data (playback, streaming engines, IDN
+   discovery, transient UI, history) and the live zone map in use."
   [state]
-  (let [{:keys [config timing grid projectors virtual-projectors zone-groups rig chains zone-maps zones]} state]
-    {:config config
-     :timing {:bpm (:bpm timing)}
-     :grid {:size (:size grid) :column-targets (:column-targets grid)}
-     :projectors projectors
-     :virtual-projectors virtual-projectors
-     :zone-groups zone-groups
-     :rig rig
-     :chains chains
-     :zone-maps zone-maps
-     :zones {:labels (:labels zones)}}))
+  (into {}
+        (map (fn [root]
+               (let [v (get state root)]
+                 [root (if-let [ks (document-keys root)]
+                         (into {} (map (fn [k] [k (get v k)])) ks)
+                         v)])))
+        document-roots))
 
 (defn document-roots-identical?
   "True when no document root changed between the two states (cheap fast path)."
   [old-state new-state]
   (every? #(identical? (get old-state %) (get new-state %)) document-roots))
-
-(defn- differs?
-  [a b]
-  (and (not (identical? a b)) (not= a b)))
 
 (defn- chain-item? [x]
   (and (map? x) (contains? x :id)))
@@ -162,11 +150,26 @@
    (and (not (identical? old-config new-config))
         (some (fn [k]
                 (and (include-key? k)
-                     (differs? (get old-config k) (get new-config k))))
+                     (domains/differs? (get old-config k) (get new-config k))))
               (into (set (keys old-config)) (keys new-config))))))
 
+(defn- undoable-roots
+  [owner]
+  (into []
+        (comp (filter #(and (:undo? %) (= owner (:owner %)) (= 1 (count (:path %)))
+                            (not= [:config] (:path %))))
+              (map (comp first :path)))
+        domains/document-paths))
+
+(def ^:private show-roots (undoable-roots :show))
+
+(def ^:private rig-roots (undoable-roots :rig))
+
 (def ^:private rig-chain-domains
-  #{:projector-effects})
+  (into #{}
+        (comp (filter #(and (= :rig (:owner %)) (= :chains (first (:path %)))))
+              (map (comp second :path)))
+        domains/document-paths))
 
 (defn show-content-changed?
   "True when the show's undoable content differs between two documents: the
@@ -174,7 +177,7 @@
    config without prefs, the cue and effect chains."
   [old-doc new-doc]
   (boolean
-   (or (some #(differs? (get old-doc %) (get new-doc %)) [:grid :zone-groups :zone-maps :zones])
+   (or (some #(domains/differs? (get old-doc %) (get new-doc %)) show-roots)
        (config-changed? (:config old-doc) (:config new-doc) (complement prefs-config-keys))
        (chains-changed? (:chains old-doc) (:chains new-doc) (complement rig-chain-domains)))))
 
@@ -184,7 +187,7 @@
    but never unsaved: the rig file saves itself (zones plan ZR)."
   [old-doc new-doc]
   (boolean
-   (or (some #(differs? (get old-doc %) (get new-doc %)) [:projectors :virtual-projectors :rig])
+   (or (some #(domains/differs? (get old-doc %) (get new-doc %)) rig-roots)
        (chains-changed? (:chains old-doc) (:chains new-doc) rig-chain-domains))))
 
 (defn undoable-changed?

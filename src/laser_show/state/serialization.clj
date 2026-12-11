@@ -18,8 +18,6 @@
    Options:
    - :pretty? - Pretty print with newlines
    
-   Returns: EDN string
-   
    Example:
    (serialize {:type :cue :data {:name \"test\"}})
    => \"{:type :cue, :data {:name \\\"test\\\"}}\""
@@ -39,14 +37,10 @@
   (edn/read-string {:eof ::eof} edn-str))
 
 (defn save-to-zip!
-  "Save multiple files to a zip archive, in a folder that exists.
-   
-   Parameters:
-   - zip-path: Path to the zip file to create
-   - files: Map of {filename data}, each data written as pretty-printed EDN
-   - binaries: Map of {filename bytes}, each written as it is
-   
-   Returns: true on success, false on failure (logged)
+  "Save multiple files to a zip archive, in a folder that exists: files
+   {filename data}, each data written as pretty-printed EDN, and binaries
+   {filename bytes}, each written as it is. True on success, false on
+   failure (logged).
    
    Example:
    (save-to-zip! \"project.zip\"
@@ -173,8 +167,6 @@
    ex-info: its :zip-path, and its :entry when one member is the reason.
    Never a partial map, and nothing in place of a member that can't be
    read. Other members (folders, a thumbnail) aren't read at all.
-
-   Returns: Map of {filename data}
 
    Example:
    (load-from-zip \"project.zip\")

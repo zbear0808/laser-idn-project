@@ -30,12 +30,6 @@
                 (contains? (output-runtime/wanted {projector-id (get-in state [:projectors projector-id])})
                            projector-id))))
 
-(defn projector-name
-  "A projector's name for a question, or its id."
-  [state projector-id]
-  (let [n (get-in state [:projectors projector-id :name])]
-    (if (and (string? n) (not (str/blank? n))) n (name projector-id))))
-
 (defn names-text
   "\"Laser L\", \"Laser L and Laser R\", \"Laser L, Laser C and Laser R\"."
   [names]
@@ -155,10 +149,6 @@
    says: it wrote nothing."
   "Safety zone changed; review the edit again")
 
-(defn- readable
-  [zone]
-  (try (safety/normalize zone) (catch clojure.lang.ExceptionInfo _ nil)))
-
 (defn- coordinate-value?
   [v]
   (if-let [d (cue-timing/finite v)]
@@ -204,7 +194,7 @@
              (every? corner? (keys coordinates))
              (every? coordinate-value? (vals coordinates)))
     (let [candidate (reduce-kv (fn [z k v] (assoc-in z (conj path k) (double v))) zone coordinates)]
-      (when (= candidate (readable candidate))
+      (when (= candidate (safety/readable candidate))
         candidate))))
 
 (defn zone-edit-proposal
@@ -233,7 +223,7 @@
   [state {:keys [event/type projector-id path value coordinates index row-version]}]
   (when (contains? (:projectors state) projector-id)
     (let [before (get-in state [:projectors projector-id :safety])
-          current (readable before)
+          current (safety/readable before)
           proposal (fn [after]
                      {:projector-id projector-id :before before :after after :same? (= after current)})
           rows? (fn [] (= row-version (rows-version state projector-id)))]
@@ -246,7 +236,7 @@
                    (coordinate-value? value)
                    (or (not (blocked-path? path)) (rows?)))
           (when-let [candidate (with-coordinate current path (double value))]
-            (when (= candidate (readable candidate))
+            (when (= candidate (safety/readable candidate))
               (proposal candidate))))
 
         :projectors/drag-safety
@@ -270,7 +260,7 @@
    from isn't there, its zone can't be read, or there is no target."
   [state {:keys [from to mirror?]}]
   (let [projectors (:projectors state)
-        zone (when (contains? projectors from) (readable (get-in projectors [from :safety])))
+        zone (when (contains? projectors from) (safety/readable (get-in projectors [from :safety])))
         targets (filterv #(and (contains? projectors %) (not= from %)) (when (sequential? to) to))]
     (when (and zone (seq targets))
       (let [zone (if mirror? (safety/mirror-x zone) zone)]

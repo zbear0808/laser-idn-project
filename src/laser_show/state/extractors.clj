@@ -14,60 +14,7 @@
    
    Example UI subscription:
      (fx/sub-val context ex/bpm)"
-  (:require [laser-show.animation.chains :as chains]
-            [laser-show.animation.cue-timing :as cue-timing]))
-
-(defn resolve-items-path
-  "Resolve canonical path in state to the items vector for a component-id."
-  [component-id]
-  (cond
-    (vector? component-id)
-    (case (first component-id)
-      :cue-chain
-      (let [[_ col row] component-id]
-        [:chains :cue-chains [col row] :items])
-
-      :effect-chain
-      (let [[_ col row] component-id]
-        [:chains :effect-chains [col row] :items])
-
-      :projector-effects
-      (let [[_ proj-id] component-id]
-        [:chains :projector-effects proj-id :items])
-
-      nil)
-
-    :else nil))
-
-(defn chain-items
-  "Extract raw chain items vector from state at items-path or component-id."
-  [state path-or-component-id]
-  (cond
-    (nil? path-or-component-id)
-    []
-
-    (and (vector? path-or-component-id)
-         (seq path-or-component-id)
-         (map? (first path-or-component-id)))
-    path-or-component-id
-
-    (and (vector? path-or-component-id)
-         (contains? state (first path-or-component-id)))
-    (get-in state path-or-component-id [])
-
-    :else
-    (if-let [p (resolve-items-path path-or-component-id)]
-      (get-in state p [])
-      (if (sequential? path-or-component-id)
-        (get-in state path-or-component-id [])
-        []))))
-
-(defn chain-ordered-ids
-  "Extract ordered vector of item IDs from state for a given items-path or component-id.
-   Returns an eager vector of UUIDs in visual document order."
-  [state path-or-component-id]
-  (let [items (chain-items state path-or-component-id)]
-    (chains/collect-all-ids items)))
+  (:require [laser-show.animation.cue-timing :as cue-timing]))
 
 (defn config [state]
   (:config state))
