@@ -179,10 +179,12 @@
 
 (deftest drag-sends-at-most-once-per-pulse-test
   (with-pumped {}
-    (fn [_canvas sent fire!]
+    (fn [^Canvas canvas sent fire!]
       (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
-      (apply fire! (map #(mouse MouseEvent/MOUSE_DRAGGED (double %) 5.0) (range 10 20)))
-      (is (= [] (drags sent)) "ten drags inside one pulse: nothing sent yet")
+      (is (= [] (ui/on-fx-thread #(do (doseq [x (range 10 20)]
+                                        (Event/fireEvent canvas (mouse MouseEvent/MOUSE_DRAGGED (double x) 5.0)))
+                                      (drags sent))))
+          "ten drags inside one pulse: nothing sent yet")
       (ui/wait-for! #(seq (drags sent)))
       (pulse!)
       (let [[d :as ds] (drags sent)]

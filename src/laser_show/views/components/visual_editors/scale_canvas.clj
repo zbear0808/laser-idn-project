@@ -225,11 +225,12 @@
 
       :on-drag
       (fn [mx my state drag-info]
-        (let [{:keys [x y]} state
+        (let [{:keys [x y]} (or (:preview-value drag-info) state)
               handle-id (:drag-id drag-info)
               [new-x new-y] (calculate-new-scale handle-id mx my cx cy
                                                  base-size max-size x y uniform?)]
-          {:dispatch (when on-scale-change
+          {:preview-value {:x new-x :y new-y}
+           :dispatch (when on-scale-change
                        (assoc on-scale-change
                               :x-scale new-x
                               :y-scale new-y))}))
