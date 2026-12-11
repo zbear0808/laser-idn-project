@@ -307,16 +307,15 @@
           (.interrupt (Thread/currentThread))
           false)))))
 
-(defonce ^:private !shutdown-hook (atom nil))
+(defonce ^:private shutdown-hook
+  (delay
+    (let [hook (Thread. ^Runnable #(flush! flush-ms) "rig-flush-on-shutdown")]
+      (.addShutdownHook (Runtime/getRuntime) hook)
+      hook)))
 
 (defn install-shutdown-hook!
   "Register (once) a JVM shutdown hook that writes the pending rig, and
    waits for the write running (flush!), so a change made just before the
    app ends still reaches the file."
   []
-  (locking !shutdown-hook
-    (when-not @!shutdown-hook
-      (let [hook (Thread. ^Runnable #(flush! flush-ms) "rig-flush-on-shutdown")]
-        (.addShutdownHook (Runtime/getRuntime) hook)
-        (reset! !shutdown-hook hook))))
-  @!shutdown-hook)
+  @shutdown-hook)
