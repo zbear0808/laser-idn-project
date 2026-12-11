@@ -149,7 +149,7 @@
    - :angle - Current angle in degrees (-360 to 360)
    - :on-angle-change - Event map to dispatch when angle changes
    - :on-reset - Event map to dispatch on right-click reset"
-  [{:keys [width height labels? angle on-angle-change on-reset]}]
+  [{:keys [width height labels? angle on-angle-change on-reset readout-key]}]
 
   (let [cx (/ width 2.0)
         cy (/ height 2.0)
@@ -158,6 +158,9 @@
      {:width  width
       :height height
       :value (float angle)
+      :pump? true
+      :readout-key readout-key
+      :draw-key [width height labels?]
       :cursor "crosshair"
 
       :render!
@@ -183,6 +186,7 @@
           (= button MouseButton/PRIMARY)
           (let [new-angle (clamp-angle (mouse-to-angle mx my cx cy))]
             {:drag-start true
+             :preview-value new-angle
              :dispatch (when on-angle-change
                          (assoc on-angle-change
                                 :param-key :angle
@@ -191,7 +195,8 @@
       :on-drag
       (fn [mx my _angle _drag-info]
         (let [new-angle (clamp-angle (mouse-to-angle mx my cx cy))]
-          {:dispatch (when on-angle-change
+          {:preview-value new-angle
+           :dispatch (when on-angle-change
                        (assoc on-angle-change
                               :param-key :angle
                               :value new-angle))}))
