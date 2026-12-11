@@ -115,7 +115,7 @@
         friday (show-zip! "friday.zip"
                           {:projector-10-0-0-5-1 (assoc (laser "Laser L" "10.0.0.5") :safety {:limit [-0.9 -0.9 0.9 0.9] :blocked []})
                            :projector-10-0-0-7-1 (laser "Laser R" "10.0.0.7")}
-                          {[0 0] {:items [] :destination-zone {:zone-group-id :auto.laser/projector-10-0-0-5-1}}})]
+                          {[0 0] {:items [] :target :auto.laser/projector-10-0-0-5-1}})]
     (start-with-rig!)
     (open! friday)
     (ui/assert-text! "#rig-setup-title" "Set up your rig from friday.zip?")
@@ -159,7 +159,7 @@
 (deftest report-choose-lasers-opens-the-group-test
   (let [robot (ui/robot)
         show (show-zip! "graphics.zip" {:projector-10-0-0-5-1 (laser "Laser L" "10.0.0.5")}
-                        {[0 0] {:items [] :destination-zone {:zone-group-id :graphics}}})]
+                        {[0 0] {:items [] :target :graphics}})]
     (start-on-laser-l!)
     (open! show)
     (ui/assert-text! "#rig-report-title" "graphics.zip on this rig")
@@ -177,8 +177,8 @@
   (let [robot (ui/robot)
         show (show-zip! "beams.zip" {:projector-10-0-0-5-1 (laser "Laser L" "10.0.0.5")
                                      :projector-10-0-0-9-1 (laser "SR Beam" "10.0.0.9")}
-                        {[0 0] {:items [] :destination-zone {:zone-group-id :auto.laser/projector-10-0-0-9-1}}
-                         [1 0] {:items [] :destination-zone {:zone-group-id :auto.laser/projector-10-0-0-9-1}}})]
+                        {[0 0] {:items [] :target :auto.laser/projector-10-0-0-9-1}
+                         [1 0] {:items [] :target :auto.laser/projector-10-0-0-9-1}})]
     (start-on-laser-l!)
     (open! show)
     (ui/assert-text! "#rig-report-pin-projector-10-0-0-9-1" "⚠ 2 cues are pinned to SR Beam, which isn't on this rig.")

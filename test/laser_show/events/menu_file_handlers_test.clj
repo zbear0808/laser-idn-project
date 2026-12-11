@@ -412,7 +412,7 @@
                                      :contents (zip-contents-of show) :state document-state})))
         fits (open two-lasers)
         pinned (open (assoc-in two-lasers [:chains :cue-chains [0 0]]
-                               {:items [] :destination-zone {:zone-group-id :auto.laser/p-r}}))]
+                               {:items [] :target :auto.laser/p-r}))]
     (testing "a show that fits this rig: no report, but what it kept for one"
       (is (= {:open? false :mode :report :file "friday.zip"}
              (select-keys (get-in fits [:ui :dialogs :rig-report]) [:open? :mode :file]))))
