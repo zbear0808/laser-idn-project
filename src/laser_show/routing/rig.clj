@@ -109,11 +109,17 @@
    and joined."
   [:auto/left :auto/right :auto/center :auto/odd :auto/even])
 
-(defn projector-name
-  "A projector's name, or its id when it has none."
-  [state id]
-  (let [n (get-in state [:projectors id :name])]
+(defn display-name
+  "What projector, of id, is called: its name, or its id when the name is
+   blank or isn't text."
+  [projector id]
+  (let [n (:name projector)]
     (if (and (string? n) (not (str/blank? n))) n (name id))))
+
+(defn projector-name
+  "What projector id in state is called (display-name)."
+  [state id]
+  (display-name (get-in state [:projectors id]) id))
 
 (defn ref-name
   "What the pickers call ref: \"All\", \"Left\" …, a laser's own group by
@@ -723,16 +729,16 @@
   (case (count moved)
     0 nil
     1 (let [id (first moved)]
-        (str (projector-name {:projectors projectors} id) " moved to " (get-in moves [id :host]) " (same unit)."))
+        (str (display-name (get projectors id) id) " moved to " (get-in moves [id :host]) " (same unit)."))
     (str (count moved) " lasers have new addresses: "
-         (str/join ", " (map #(projector-name {:projectors projectors} %) moved)) ".")))
+         (str/join ", " (map #(display-name (get projectors %) %) moved)) ".")))
 
 (defn- device-move-notice [projectors moved]
   (case (count moved)
     0 nil
-    1 (str (projector-name {:projectors projectors} (first moved)) " moved (same device).")
+    1 (str (display-name (get projectors (first moved)) (first moved)) " moved (same device).")
     (str (count moved) " lasers moved (same devices): "
-         (str/join ", " (map #(projector-name {:projectors projectors} %) moved)) ".")))
+         (str/join ", " (map #(display-name (get projectors %) %) moved)) ".")))
 
 (defn- match-driver-output
   [projectors by-sid acc [{:keys [driver device-key] :as d} {:keys [output-id driver-config] :as o}]]
