@@ -12,8 +12,8 @@
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulation :as mod]
    [laser-show.events.handlers.keyframe :as keyframe]
-   [laser-show.routing.legacy-shows-test :as legacy]
-   [laser-show.state.persistent :as persistent]))
+   [laser-show.state.persistent :as persistent]
+   [laser-show.test-support.rig-shows :as rig-shows]))
 
 (deftest new-config-normalizes-as-shown-test
   (let [path [:chains :effect-chains [0 0] :items]
@@ -33,8 +33,8 @@
             :keyframe-modulator {:enabled? true :driver :time
                                  :keyframes [{:position 0.2 :params {:x-scale 20.0}}
                                              {:position 0.8 :params {:x-scale 80.0}}]}}
-        files (assoc-in (legacy/show-file "starter") ["content.edn" :chains :cue-chains [0 0] :items 0 :effects] [fx])
-        opened (persistent/apply-loaded-project (legacy/rig-state) files "kf.zip")
+        files (assoc-in (rig-shows/show-file "starter") ["content.edn" :chains :cue-chains [0 0] :items 0 :effects] [fx])
+        opened (persistent/apply-loaded-project (rig-shows/rig-state) files "kf.zip")
         km (get-in opened [:chains :cue-chains [0 0] :items 0 :effects 0 :keyframe-modulator])]
     (is (= kf/default-config (select-keys km (keys kf/default-config)))
         "opened with every setting the panel shows")
