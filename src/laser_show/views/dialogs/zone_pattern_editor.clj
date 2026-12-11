@@ -47,7 +47,8 @@
          :effect-path [0]
          :effect pattern
          :effect-def (fx/sub-ctx context subs/effect-descriptor (:effect-id pattern))
-         :dialog-data dialog-data}
+         :dialog-data dialog-data
+         :size :full}
         {:fx/type :v-box
          :v-box/vgrow :always
          :alignment :center

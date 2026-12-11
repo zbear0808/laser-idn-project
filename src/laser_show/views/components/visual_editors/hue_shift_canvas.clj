@@ -13,12 +13,14 @@
     :fx/key [unique-id]
     :degrees 45.0
     :gradient-key :hsv
+    :size :compact
     :on-degrees-change {:event/type :chain/update-param ...}}"
   (:require [laser-show.animation.colors :as colors]
             [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
-            [laser-show.views.components.visual-editors.gradient-cache :as gradient-cache])
+            [laser-show.views.components.visual-editors.gradient-cache :as gradient-cache]
+            [laser-show.views.components.visual-editors.sizing :as sizing])
   (:import [javafx.scene.canvas Canvas]
            [javafx.scene.input MouseButton KeyCode]
            [javafx.scene.text Font]))
@@ -81,57 +83,54 @@
           text-width (* (count label-text) 7)]
       (.fillText gc label-text (- (/ strip-width 2) (/ text-width 2)) label-y))))
 
-(def ^:const hue-shift-strip-width 420)
-(def ^:const hue-shift-strip-height 100)
-
 (defn hue-shift-canvas
   "Two-strip hue transformation canvas for hue shift visualization.
    
    Props:
    - :degrees - Current shift in degrees (supports infinite looping)
    - :gradient-key - :hsv or :oklab, determines which cached gradient to use
+   - :size - :compact (no :size) or :full, its width and height (sizing/dims)
    - :on-degrees-change - Event map to dispatch when degrees changes (nil = disabled/read-only)"
-  [{:keys [degrees gradient-key on-degrees-change]}]
+  [{:keys [degrees gradient-key size on-degrees-change]}]
+  (let [[width height] (:hue-shift-strip (sizing/dims size))]
+    (ci/interactive-canvas
+     {:width  width
+      :height height
+      :value degrees
+      :cursor (if on-degrees-change "ew-resize" "default")
 
-  (ci/interactive-canvas
-   {:width  hue-shift-strip-width
-    :height hue-shift-strip-height
-    :value degrees
-    :cursor (if on-degrees-change "ew-resize" "default")
+      :render!
+      (fn [^Canvas canvas current-degrees _drag-info]
+        (draw-hue-shift-strips! canvas width height current-degrees gradient-key))
 
-    :render!
-    (fn [^Canvas canvas current-degrees _drag-info]
-      (draw-hue-shift-strips! canvas hue-shift-strip-width hue-shift-strip-height
-                              current-degrees gradient-key))
+      :on-press
+      (fn [mx _my button _value _drag-info]
+        (when (and (= button MouseButton/PRIMARY) on-degrees-change)
+          {:drag-start true
+           :drag-updates {:last-x mx}}))
 
-    :on-press
-    (fn [mx _my button _value _drag-info]
-      (when (and (= button MouseButton/PRIMARY) on-degrees-change)
-        {:drag-start true
-         :drag-updates {:last-x mx}}))
+      :on-drag
+      (fn [mx _my value drag-info]
+        (when on-degrees-change
+          (let [last-x (or (:last-x drag-info) mx)
+                dx (- mx last-x)
+                degree-delta (- (* (/ dx (double width)) 360.0))
+                new-degrees (+ value degree-delta)]
+            {:preview-value new-degrees
+             :dispatch (assoc on-degrees-change
+                              :param-key :degrees
+                              :value new-degrees)
+             :drag-updates {:last-x mx}})))
 
-    :on-drag
-    (fn [mx _my value drag-info]
-      (when on-degrees-change
-        (let [last-x (or (:last-x drag-info) mx)
-              dx (- mx last-x)
-              degree-delta (- (* (/ dx (double hue-shift-strip-width)) 360.0))
-              new-degrees (+ value degree-delta)]
-          {:preview-value new-degrees
-           :dispatch (assoc on-degrees-change
-                            :param-key :degrees
-                            :value new-degrees)
-           :drag-updates {:last-x mx}})))
-
-    :on-key
-    (fn [key-code shift? value _drag-info]
-      (when on-degrees-change
-        (let [step (if shift? 10.0 1.0)]
-          (when (or (= key-code KeyCode/LEFT)
-                    (= key-code KeyCode/RIGHT))
-            (let [delta (if (= key-code KeyCode/RIGHT) step (- step))
-                  new-degrees (+ value delta)]
-              {:dispatch (assoc on-degrees-change
-                                :param-key :degrees
-                                :value new-degrees)
-               :consumed? true})))))}))
+      :on-key
+      (fn [key-code shift? value _drag-info]
+        (when on-degrees-change
+          (let [step (if shift? 10.0 1.0)]
+            (when (or (= key-code KeyCode/LEFT)
+                      (= key-code KeyCode/RIGHT))
+              (let [delta (if (= key-code KeyCode/RIGHT) step (- step))
+                    new-degrees (+ value delta)]
+                {:dispatch (assoc on-degrees-change
+                                  :param-key :degrees
+                                  :value new-degrees)
+                 :consumed? true})))))})))
