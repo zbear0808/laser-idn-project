@@ -743,8 +743,21 @@
     (handler (cond-> event
                (contains? learn-starts (:event/type event)) (assoc :fresh-learn-id (new-learn-id))))))
 
+(def inner-pipeline
+  "The core of handle-event-pipeline: handlers/handle-event inside the show
+   lock, an effect edit's target, the step grid window's control target and
+   the timeline invariants (described there), with no history, dirty flag,
+   output sync, autosave, learn or effect of its own. The live edits
+   (events.live-edits/render-state) run a drag's events through it, so
+   what the laser shows mid-drag is what the release writes."
+  (-> handlers/handle-event
+      show-lock/wrap-show-lock
+      chain-helpers/wrap-effect-instance-target
+      step-grid-handlers/wrap-step-grid-control-target
+      timeline-handlers/wrap-normalize-timelines))
+
 (def handle-event-pipeline
-  "Event handler pipeline: the show lock (innermost: while it is on, the
+  "Event handler pipeline (inner-pipeline, then the rest): the show lock (innermost: while it is on, the
    events it refuses change [:ui] only, events/show_lock.clj), an effect
    edit's target (just outside the lock: an edit that names its effect by
    its instance is found where it is now before the lock classifies it,
@@ -775,11 +788,7 @@
    app/create-app gives it, with :state first (ordered-pipeline) and for
    one app instance (instance-handler), to fx/create-app together with
    co-effects and effects, so it runs on the cljfx agent."
-  (-> handlers/handle-event
-      show-lock/wrap-show-lock
-      chain-helpers/wrap-effect-instance-target
-      step-grid-handlers/wrap-step-grid-control-target
-      timeline-handlers/wrap-normalize-timelines
+  (-> inner-pipeline
       recording-handlers/wrap-capture
       history-handlers/wrap-history
       history-handlers/wrap-dirty

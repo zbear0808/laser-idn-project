@@ -8,6 +8,7 @@
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.events.live-edits :as live-edits]
+            [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]))
 
@@ -169,7 +170,7 @@
     (is (= 0.0 (get-in rendered [:chains :effect-chains [0 0] :items 0 :params :angle])))))
 
 (deftest the-store-test
-  (with-redefs [laser-show.state.core/get-raw-state (constantly (pressed))]
+  (with-redefs [state/get-raw-state (constantly (pressed))]
     (live-edits/put! [:canvas :c1] [(first drag-events)])
     (live-edits/put! [:canvas :c2] [(nth drag-events 1)])
     (let [es (live-edits/entries)]
@@ -179,3 +180,19 @@
     (is (= #{[:canvas :c2]} (set (keys (live-edits/entries)))))
     (live-edits/clear!)
     (is (= {} (live-edits/entries)))))
+
+(deftest release-never-shows-the-old-value-test
+  (let [s (pressed)
+        turn (first drag-events)
+        e {[:canvas :c1] (entry [turn] 1)}
+        released (pipeline-state s turn)
+        committed (pipeline-state released {:event/type :history/commit-transaction :source-id [:canvas :c1]
+                                            :history/gesture-id press})
+        angle #(get-in % [:chains :effect-chains [0 0] :items 0 :params :angle])]
+    (testing "a tick after the release's edit lands, before its commit: the entry still applies, and changes nothing"
+      (is (= 42.0 (angle (:state (live-edits/render-state released e 1000))))))
+    (testing "a tick after the commit: not live any more, and app state holds the value"
+      (is (not (live-edits/live? committed (get e [:canvas :c1]) 1000)))
+      (is (= 42.0 (angle (:state (live-edits/render-state committed e 1000))))))
+    (testing "a tick before the release's edit lands: the live value"
+      (is (= 42.0 (angle (:state (live-edits/render-state s e 1000))))))))

@@ -149,7 +149,7 @@
    - :angle - Current angle in degrees (-360 to 360)
    - :on-angle-change - Event map to dispatch when angle changes
    - :on-reset - Event map to dispatch on right-click reset"
-  [{:keys [width height labels? angle on-angle-change on-reset]}]
+  [{:keys [width height labels? angle on-angle-change on-reset readout-key]}]
 
   (let [cx (/ width 2.0)
         cy (/ height 2.0)
@@ -159,6 +159,7 @@
       :height height
       :value (float angle)
       :pump? true
+      :readout-key readout-key
       :draw-key [width height labels?]
       :cursor "crosshair"
 

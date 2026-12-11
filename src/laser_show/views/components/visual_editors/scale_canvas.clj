@@ -178,7 +178,7 @@
    - :uniform? - When true, all handles scale both axes equally
    - :on-scale-change - Event map to dispatch when scale changes (receives :x-scale, :y-scale)
    - :on-reset - Event map to dispatch on right-click reset"
-  [{:keys [width height margin pick-radius x-scale y-scale uniform? on-scale-change on-reset]}]
+  [{:keys [width height margin pick-radius x-scale y-scale uniform? on-scale-change on-reset readout-key]}]
 
   (let [cx (/ width 2.0)
         cy (/ height 2.0)
@@ -191,6 +191,7 @@
       :height height
       :value {:x x-scale :y y-scale}
       :pump? true
+      :readout-key readout-key
       :draw-key [width height margin]
       :cursor "crosshair"
 

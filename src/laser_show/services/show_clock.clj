@@ -15,6 +15,10 @@
       settings), from the tick's state and before the render (spec 01 §5),
       the cached one while nothing it reads changed;
    3. renders every playing cue once (frame-service/generate-frames-by-zone),
+      from the tick's state with a visual editor's drag applied
+      (events.live-edits/render-state, once per change of either: the
+      cues each run plays and the global effects; everything else, the
+      engines' inputs included, reads the tick's state as it is),
       each in its own try, at its timing context and with one render context
       for the whole tick: the tick's one read of app state and of the input
       store (every tick, playing or not), the faders as their bindings now
@@ -58,6 +62,7 @@
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.events.core :as events]
+            [laser-show.events.live-edits :as live-edits]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.mtc :as mtc]
             [laser-show.input.store :as store]
@@ -234,6 +239,21 @@
         (output-errors/report! [:zone-map-cycle] e)
         nil))))
 
+(defonce ^:private !live-memo
+  (atom nil))
+
+(defn- live-state
+  [state entries wall-ms]
+  (if (empty? entries)
+    state
+    (let [memo @!live-memo]
+      (if (and memo (identical? state (:state memo)) (identical? entries (:entries memo)))
+        (:live memo)
+        (let [{live :state failed :failed} (live-edits/render-state state entries wall-ms)]
+          (run! live-edits/release! failed)
+          (reset! !live-memo {:state state :entries entries :live live})
+          live)))))
+
 (defn tick!
   "One tick at now-ns (System/nanoTime): step show time, work out the
    routing (spec 01 §5: before the render, from the tick's state, and the
@@ -268,8 +288,9 @@
          runtime (assoc runtime :routing-cache routing-cache)
          _ (reset! show-time/!runtime runtime)
          playing? (boolean (get-in state [:playback :playing?]))
-         {:keys [cues] :as rendered} (render state input-values (:global runtime)
-                                             (when playing? (show-time/active-runs state runtime)) pulses zone-ctx
+         live (live-state state (live-edits/entries) wall-ms)
+         {:keys [cues] :as rendered} (render live input-values (:global runtime)
+                                             (when playing? (show-time/active-runs live runtime)) pulses zone-ctx
                                              (:recording runtime))
          composed (frame-service/laser-frames cues routing)
          [runtime stats-due?] (stats-step runtime now-ms)

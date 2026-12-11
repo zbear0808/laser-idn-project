@@ -22,11 +22,15 @@
   (:require [cljfx.api :as fx]
             [clojure.tools.logging :as log]
             [laser-show.events.core :as events]
+            [laser-show.events.live-edits :as live-edits]
+            [laser-show.state.core :as state]
+            [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.gesture :as gesture]
             [laser-show.views.keys :as keys])
   (:import [javafx.animation AnimationTimer]
            [javafx.event EventHandler]
            [javafx.scene.canvas Canvas GraphicsContext]
+           [javafx.scene.control Labeled]
            [javafx.scene.paint Paint]
            [javafx.scene.control ContextMenu MenuItem SeparatorMenuItem]
            [javafx.scene.input ContextMenuEvent DragEvent KeyEvent KeyCode MouseEvent ScrollEvent TransferMode]))
@@ -60,17 +64,21 @@
                      (if (and d (< d threshold) (or (nil? best) (< d best))) [x d] acc)))
                  nil xs)))
 
+(defn- tagged
+  [dispatch-value interaction-type gesture-id]
+  (let [tag-fn (cond-> identity
+                 interaction-type (comp #(assoc % :interaction/type interaction-type))
+                 gesture-id (comp #(assoc % :history/gesture-id gesture-id)))]
+    (cond
+      (nil? dispatch-value) []
+      (sequential? dispatch-value) (mapv tag-fn dispatch-value)
+      :else [(tag-fn dispatch-value)])))
+
 (defn- dispatch-result!
   ([dispatch-value] (dispatch-result! dispatch-value nil nil))
   ([dispatch-value interaction-type] (dispatch-result! dispatch-value interaction-type nil))
   ([dispatch-value interaction-type gesture-id]
-   (when dispatch-value
-     (let [tag-fn (cond-> identity
-                    interaction-type (comp #(assoc % :interaction/type interaction-type))
-                    gesture-id (comp #(assoc % :history/gesture-id gesture-id)))]
-       (if (sequential? dispatch-value)
-         (run! (comp events/dispatch! tag-fn) dispatch-value)
-         (events/dispatch! (tag-fn dispatch-value)))))))
+   (run! events/dispatch! (tagged dispatch-value interaction-type gesture-id))))
 
 (defn- interaction-atom
   [^Canvas canvas]
@@ -124,14 +132,46 @@
     (swap! a merge updates)))
 
 (def ^:private unpainted-keys
-  [:mouse-over? :modifiers :pending :held :moved? :kept-open-at])
+  [:mouse-over? :modifiers :pending :held :moved? :kept-open-at :live :seen-open?])
+
+(defonce ^:private !previews
+  (atom {}))
+
+(defn- publish-preview!
+  [readout-key drag-state render-value]
+  (when readout-key
+    (if (:dragging? drag-state)
+      (when-not (= render-value (get @!previews readout-key))
+        (swap! !previews assoc readout-key render-value))
+      (when (contains? @!previews readout-key)
+        (swap! !previews dissoc readout-key)))))
+
+(defn- redraw-readout!
+  [^Labeled label _snapshot {:keys [readout-key value text-fn]}]
+  (clock-view/set-text! label (text-fn (get @!previews readout-key value))))
+
+(defn live-readout
+  "A label of (text-fn value), which while the canvas given readout-key
+   as its :readout-key is dragged shows (text-fn its preview) instead, on
+   each pulse: the value the drag sets before app state has it. text-fn is
+   a var, so equal props compare equal. Other props go to the label."
+  [{:keys [readout-key value text-fn] :as props}]
+  {:fx/type clock-view/ext-clock-redraw
+   :redraw! #'redraw-readout!
+   :every-ms 16
+   :sample-every-interval? true
+   :desc (merge {:fx/type :label
+                 :text (text-fn value)
+                 :user-data {:readout-key readout-key :value value :text-fn text-fn}}
+                (dissoc props :readout-key :value :text-fn :fx/context))})
 
 (defn- paint!
-  [^Canvas canvas {:keys [render! value draw-key] :as paint-props} drag-state]
+  [^Canvas canvas {:keys [render! value draw-key readout-key] :as paint-props} drag-state]
   (when render!
     (let [render-value (or (:preview-value drag-state) value)
           props (.getProperties canvas)
           k [render-value (apply dissoc drag-state unpainted-keys) draw-key]]
+      (publish-preview! readout-key drag-state render-value)
       (when-not (and (contains? paint-props :draw-key) (= k (.get props ::drawn)))
         (.put props ::drawn k)
         (render! canvas render-value drag-state)))))
@@ -163,7 +203,8 @@
     (paint! canvas props drag-state)))
 
 (def ^:private no-drag
-  {:dragging? false :drag-id nil :preview-value nil :gesture-id nil :pending nil :held nil :moved? false})
+  {:dragging? false :drag-id nil :preview-value nil :gesture-id nil :pending nil :held nil :moved? false
+   :live nil :seen-open? false})
 
 (def ^:private keep-open-ns
   (* 5000 1000000))
@@ -177,27 +218,71 @@
   []
   @!pumps)
 
+(defn- source-id
+  [^Canvas canvas]
+  [:canvas (:canvas-id (.getUserData canvas))])
+
 (defn- send-pending!
   [^Canvas canvas]
   (let [{:keys [pending gesture-id]} (get-drag-state canvas)]
     (when pending
-      (update-drag-state! canvas (cond-> {:pending nil}
-                                   (contains? pending :held-after) (assoc :held (:held-after pending))))
-      (dispatch-result! (:dispatch pending) :drag gesture-id))))
+      (let [evs (tagged (:dispatch pending) :drag gesture-id)
+            live (filterv live-edits/live-event? evs)]
+        (update-drag-state! canvas (cond-> {:pending nil}
+                                     (seq live) (assoc :live live)
+                                     (and (empty? live) (contains? pending :held-after)) (assoc :held (:held-after pending))))
+        (when (seq live)
+          (live-edits/put! (source-id canvas) live))
+        (run! events/dispatch! (remove live-edits/live-event? evs))))))
 
-(defn- pump-pulse!
-  [^Canvas canvas now]
-  (send-pending! canvas)
-  (let [{:keys [moved? kept-open-at gesture-id]} (get-drag-state canvas)]
-    (when (and moved? gesture-id (>= (- (long now) (long kept-open-at)) (long keep-open-ns)))
-      (update-drag-state! canvas {:moved? false :kept-open-at now})
-      (events/dispatch! {:event/type :history/keep-gesture-open :history/gesture-id gesture-id}))))
+(defn- send-final!
+  [^Canvas canvas]
+  (let [{:keys [pending live gesture-id]} (get-drag-state canvas)
+        evs (if pending (tagged (:dispatch pending) :drag gesture-id) live)]
+    (update-drag-state! canvas {:pending nil :live nil})
+    (run! events/dispatch! evs)
+    (some? (seq live))))
 
 (defn- stop-pump!
   [^Canvas canvas]
+  (.remove (.getProperties canvas) ::draining)
   (when-let [^AnimationTimer timer (.remove (.getProperties canvas) ::pump)]
     (.stop timer)
     (swap! !pumps dec)))
+
+(def ^:private drain-ns
+  (* 2000 1000000))
+
+(defn- drain!
+  [^Canvas canvas]
+  (if (.containsKey (.getProperties canvas) ::pump)
+    (.put (.getProperties canvas) ::draining (+ (System/nanoTime) (long drain-ns)))
+    (live-edits/release! (source-id canvas))))
+
+(defn- entry-live?
+  [^Canvas canvas]
+  (when-let [entry (get (live-edits/entries) (source-id canvas))]
+    (live-edits/live? (state/get-raw-state) entry (System/currentTimeMillis))))
+
+(declare end-sealed-press!)
+
+(defn- pump-pulse!
+  [^Canvas canvas now]
+  (if-let [until (.get (.getProperties canvas) ::draining)]
+    (when (or (not (entry-live? canvas)) (> (long now) (long until)))
+      (live-edits/release! (source-id canvas))
+      (stop-pump! canvas))
+    (do
+      (send-pending! canvas)
+      (let [{:keys [moved? kept-open-at gesture-id live seen-open?]} (get-drag-state canvas)]
+        (when (seq live)
+          (let [open? (entry-live? canvas)]
+            (cond
+              open? (when-not seen-open? (update-drag-state! canvas {:seen-open? true}))
+              seen-open? (end-sealed-press! canvas))))
+        (when (and moved? gesture-id (>= (- (long now) (long kept-open-at)) (long keep-open-ns)))
+          (update-drag-state! canvas {:moved? false :kept-open-at now})
+          (events/dispatch! {:event/type :history/keep-gesture-open :history/gesture-id gesture-id}))))))
 
 (defn- start-pump!
   [^Canvas canvas]
@@ -216,27 +301,50 @@
     (swap! !pumps inc)
     (.start timer)))
 
+(defn- redraw-stored!
+  [^Canvas canvas]
+  (when-let [props (.get (.getProperties canvas) ::props)]
+    (draw-interactive-canvas! canvas props)))
+
 (defn- press-ended!
   [^Canvas canvas {:keys [gesture-id address]} reason]
   (let [{:keys [source-id]} address]
-    (stop-pump! canvas)
-    (if (= :abort reason)
-      (events/dispatch! {:event/type :history/abort-transaction :source-id source-id :history/gesture-id gesture-id})
-      (do
-        (send-pending! canvas)
-        (when-not (= :release reason)
+    (case reason
+      (:abort :sealed)
+      (do (stop-pump! canvas)
+          (live-edits/release! (:source-id address))
           (update-drag-state! canvas no-drag)
-          (when-let [props (.get (.getProperties canvas) ::props)]
-            (draw-interactive-canvas! canvas props)))
-        (events/dispatch! {:event/type :history/commit-transaction :source-id source-id :history/gesture-id gesture-id})))))
+          (redraw-stored! canvas)
+          (when (= :abort reason)
+            (events/dispatch! {:event/type :history/abort-transaction :source-id source-id :history/gesture-id gesture-id})))
+      (let [live? (send-final! canvas)
+            released? (= :release reason)]
+        (when-not released?
+          (update-drag-state! canvas no-drag)
+          (redraw-stored! canvas))
+        (events/dispatch! {:event/type :history/commit-transaction :source-id source-id :history/gesture-id gesture-id})
+        (when-not released?
+          (if live?
+            (drain! canvas)
+            (stop-pump! canvas)))))))
+
+(defn- end-sealed-press!
+  [^Canvas canvas]
+  (if-let [id (:gesture-id (gesture/capture canvas))]
+    (gesture/finish! canvas id :sealed)
+    (do (stop-pump! canvas)
+        (live-edits/release! (source-id canvas))
+        (update-drag-state! canvas no-drag)
+        (redraw-stored! canvas))))
 
 (defn- end-press-for-menu!
   [^Canvas canvas]
   (if (gesture/capture canvas)
     (gesture/finish! canvas nil :menu)
     (when (:dragging? (get-drag-state canvas))
-      (stop-pump! canvas)
-      (send-pending! canvas)
+      (if (send-final! canvas)
+        (drain! canvas)
+        (stop-pump! canvas))
       (update-drag-state! canvas no-drag)
       (when-let [props (.get (.getProperties canvas) ::props)]
         (draw-interactive-canvas! canvas props)))))
@@ -333,6 +441,9 @@
                          drop completes when :dispatch is non-nil
 
    Optional:
+     :readout-key            - while dragged, publish the shown value under
+                               this key for a live-readout with the same
+                               :readout-key
      :pump?                  - send a drag's :dispatch at most once per pulse:
                                each drag's result replaces the pending one
                                (a result without :dispatch keeps it), an
@@ -340,7 +451,12 @@
                                arrow key's edit, blur, detach and dispose
                                send it first; Esc drops it. A moving drag
                                renews its press (:history/keep-gesture-open)
-                               every keep-open-ns. Without it every drag
+                               every keep-open-ns, and an Escape on-key
+                               doesn't consume cancels the drag. A live
+                               edit (events.live-edits/live-event?) goes to
+                               the live store instead of the pipeline until
+                               the press ends, and the store keeps it until
+                               the commit lands. Without it every drag
                                event dispatches at once. An on-drag result's
                                :held-after becomes drag-info's :held once
                                the pump has sent that result: the item's
@@ -369,11 +485,11 @@
            on-press on-drag on-release on-hover on-key on-exit on-scroll on-context-menu
            on-drag-over on-drag-exited on-drag-dropped
            initial-drag-state history-transaction? claimed-keys
-           cursor focus-traversable? id style-class managed pump?]
+           cursor focus-traversable? id style-class managed pump? readout-key]
     :or {cursor "crosshair"
          history-transaction? true}
     :as opts}]
-  (let [paint-props (cond-> {:render! render! :value value}
+  (let [paint-props (cond-> {:render! render! :value value :readout-key readout-key}
                       (contains? opts :draw-key) (assoc :draw-key draw-key))]
     {:fx/type fx/ext-on-instance-lifecycle
      :on-created (fn [^Canvas canvas]
@@ -387,9 +503,11 @@
                                                                       :gesture-id    nil}
                                                                      initial-drag-state))})
                      (draw-interactive-canvas! canvas paint-props)))
-     :on-deleted (fn [canvas]
-                  (gesture/finish! canvas nil :dispose)
-                  (stop-pump! canvas))
+     :on-deleted (fn [^Canvas canvas]
+                   (gesture/finish! canvas nil :dispose)
+                   (when-not (.containsKey (.getProperties canvas) ::draining)
+                     (stop-pump! canvas)
+                     (live-edits/release! (source-id canvas))))
      :desc (cond->
             {:fx/type :canvas
             :managed (if (some? managed) managed true)
@@ -450,9 +568,9 @@
 
             :on-mouse-released
             (fn [^MouseEvent e]
-              (send-pending! (.getSource e))
-              (stop-pump! (.getSource e))
-              (let [{:keys [canvas drag-state modifiers]} (extract-event-info e)
+              (let [^Canvas source (.getSource e)
+                    live? (send-final! source)
+                    {:keys [canvas drag-state modifiers]} (extract-event-info e)
                     result (when (and on-release (:dragging? drag-state))
                              (on-release value (assoc drag-state :modifiers modifiers)))
                     new-drag (merge drag-state no-drag)]
@@ -460,6 +578,9 @@
                 (dispatch-result! (:dispatch result) :stop (:gesture-id drag-state))
                 (when-let [press-id (:gesture-id drag-state)]
                   (gesture/finish! canvas press-id :release))
+                (if live?
+                  (drain! canvas)
+                  (stop-pump! canvas))
                 (paint! canvas paint-props new-drag)))
 
             :on-mouse-moved
@@ -493,12 +614,17 @@
             :on-key-pressed
             (fn [e]
               (let [{:keys [canvas drag-state key-code shift? modifiers]} (extract-event-info e)]
-                (when-let [result (and on-key (on-key key-code shift? value (assoc drag-state :modifiers modifiers)))]
+                (when-let [result (let [r (and on-key (on-key key-code shift? value (assoc drag-state :modifiers modifiers)))]
+                                    (if (and pump? (:dragging? drag-state) (= KeyCode/ESCAPE key-code) (not (:consumed? r)))
+                                      (assoc r :cancel-drag? true :consumed? true)
+                                      r))]
                   (let [cancel? (:cancel-drag? result)]
                     (if cancel?
-                      (stop-pump! canvas)
+                      (do (stop-pump! canvas)
+                          (live-edits/release! (source-id canvas)))
                       (when (:dispatch result)
-                        (send-pending! canvas)))
+                        (send-final! canvas)
+                        (live-edits/release! (source-id canvas))))
                     (when (or (:drag-updates result) cancel?)
                       (update-drag-state! canvas (cond-> (:drag-updates result) cancel? (merge no-drag))))
                     (when-let [press-id (and cancel? (:gesture-id drag-state))]

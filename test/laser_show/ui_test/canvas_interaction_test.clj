@@ -8,6 +8,8 @@
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
+            [laser-show.events.live-edits :as live-edits]
+            [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.gesture :as gesture]
@@ -15,11 +17,12 @@
   (:import [javafx.animation AnimationTimer]
            [javafx.event Event EventHandler]
            [javafx.scene Node Scene]
+           [javafx.scene.control Labeled]
            [javafx.scene.canvas Canvas]
            [javafx.scene.input KeyCode KeyEvent MouseButton MouseEvent ScrollEvent ScrollEvent$HorizontalTextScrollUnits
             ScrollEvent$VerticalTextScrollUnits]
            [javafx.scene.layout Pane StackPane]
-           [javafx.stage Stage]))
+           [javafx.stage Stage Window]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -273,3 +276,110 @@
       (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
       (apply fire! (map #(mouse MouseEvent/MOUSE_DRAGGED (double %) 5.0) (range 10 20)))
       (is (= 10 (count (drags sent))) "as the safety editor's canvas does: one event per drag"))))
+
+(def ^:private dial-fx #uuid "00000000-0000-0000-0000-0000000000d1")
+
+(defn- angle [] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :params :angle]))
+
+(defn- undo-steps [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
+
+(defn- the-dial
+  []
+  (ui/on-fx-thread
+   #(first (for [^Window w (Window/getWindows)
+                 :when (and (instance? Stage w) (some-> ^Stage w .getTitle (.startsWith "Effects Chain")))
+                 ^Canvas n (.lookupAll (.getRoot (.getScene w)) "Canvas")
+                 :when (= (.getWidth n) (.getHeight n))]
+             n))))
+
+(defn- open-dial!
+  []
+  (events/write-state! assoc-in [:chains :effect-chains [0 0]]
+                       {:active? true :items [{:type :effect :id dial-fx :effect-id :rotation :enabled? true
+                                               :params {:angle 0.0}}]})
+  (events/write-state! assoc-in [:list-ui [:effect-chain 0 0]] {:selected-ids #{dial-fx} :last-selected-id dial-fx})
+  (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
+  (ui/wait-for! #(some? (the-dial)))
+  (the-dial))
+
+(defn- at-angle
+  ^MouseEvent [^Canvas dial type degrees]
+  (let [c (/ (.getWidth dial) 2.0)
+        r (* 0.36 (.getWidth dial))
+        a (Math/toRadians degrees)
+        lx (+ c (* r (Math/cos a)))
+        ly (- c (* r (Math/sin a)))]
+    (ui/on-fx-thread
+     #(let [p (.localToScene dial lx ly)]
+        (MouseEvent. type (.getX p) (.getY p) (.getX p) (.getY p) MouseButton/PRIMARY 1
+                     false false false false true false false true false false nil)))))
+
+(defn- fire-on! [^Canvas dial ^Event e] (ui/on-fx-thread #(Event/fireEvent dial e)))
+
+(defn- live-entry [] (first (vals (live-edits/entries))))
+
+(deftest live-drag-writes-app-state-once-test
+  (let [dial (open-dial!)
+        steps (undo-steps)
+        writes (atom 0)]
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
+    (is (events/flush!))
+    (add-watch (state/get-context-atom) ::writes (fn [_ _ _ _] (swap! writes inc)))
+    (try
+      (doseq [d (range 2 62 2)]
+        (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED (double d)))
+        (pulse!))
+      (is (events/flush!))
+      (is (= 0 @writes) "30 drags: app state isn't written")
+      (is (== 0.0 (angle)))
+      (is (< (Math/abs (- 60.0 (:value (first (:events (live-entry)))))) 1e-3) "the laser's value is the live one")
+      (fire-on! dial (at-angle dial MouseEvent/MOUSE_RELEASED 60.0))
+      (ui/wait-for! #(< (Math/abs (- 60.0 (angle))) 1e-3))
+      (ui/wait-for! #(empty? (live-edits/entries)))
+      (is (= (inc steps) (undo-steps)) "one undo step")
+      (is (<= @writes 3) "the release's edit and its commit")
+      (finally (remove-watch (state/get-context-atom) ::writes)))))
+
+(deftest esc-reverts-the-laser-test
+  (let [dial (open-dial!)
+        steps (undo-steps)]
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 40.0))
+    (ui/wait-for! #(some? (live-entry)))
+    (fire-on! dial (KeyEvent. KeyEvent/KEY_PRESSED "" "" KeyCode/ESCAPE false false false false))
+    (is (empty? (live-edits/entries)) "the laser goes back at the next tick")
+    (is (events/flush!))
+    (is (== 0.0 (angle)))
+    (is (= steps (undo-steps)))))
+
+(deftest closing-mid-drag-leaves-no-live-edit-test
+  (let [dial (open-dial!)]
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 30.0))
+    (ui/wait-for! #(some? (live-entry)))
+    (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
+    (ui/wait-for! #(nil? (the-dial)))
+    (ui/wait-for! #(empty? (live-edits/entries)))
+    (is (< (Math/abs (- 30.0 (angle))) 1e-3) "the value it showed is committed, as a lost release commits it")))
+
+(defn- angle-readout
+  []
+  (ui/on-fx-thread
+   #(first (for [^Window w (Window/getWindows)
+                 :when (and (instance? Stage w) (some-> ^Stage w .getTitle (.startsWith "Effects Chain")))
+                 n (.lookupAll (.getRoot (.getScene w)) "*")
+                 :when (instance? Labeled n)
+                 :let [t (.getText ^Labeled n)]
+                 :when (and t (.startsWith t "Angle:"))]
+             t))))
+
+(deftest readouts-follow-a-live-drag-test
+  (let [dial (open-dial!)]
+    (ui/wait-for! #(= "Angle: 0.0°" (angle-readout)))
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 60.0))
+    (ui/wait-for! #(= "Angle: 60.0°" (angle-readout)))
+    (is (== 0.0 (angle)) "before app state has the value")
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_RELEASED 60.0))
+    (ui/wait-for! #(empty? (live-edits/entries)))
+    (is (= "Angle: 60.0°" (angle-readout)) "and after, from app state")))
