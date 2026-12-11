@@ -9,7 +9,7 @@
   {:config {:grid {:cols 8 :rows 4}
             :preview {:grid-layout [2 2]}}
    :timing {:bpm 120.0
-            :beat-index 2}
+            :tap {:taps [100 600] :bpm 120.0 :last-tap 600}}
    :playback {:playing? true
               :active-cues {[0 0] {:trigger-time 100}}}
    :grid {:size [8 4]
@@ -51,7 +51,7 @@
       (is (not (contains? d :playback)))
       (is (not (contains? d :backend)))
       (is (not (contains? d :ui)))
-      (is (nil? (get-in d [:timing :beat-index]))))))
+      (is (nil? (get-in d [:timing :tap]))))))
 
 (deftest rig-is-undoable-content-test
   (let [with-rig (assoc sample-state :rig {:order [:proj-1] :middle :split :split-width 0.75})
@@ -157,7 +157,7 @@
     (testing "runtime state is untouched and dirty is not set"
       (is (= true (get-in restored [:playback :playing?])))
       (is (= true (get-in restored [:backend :streaming :running?])))
-      (is (= 2 (get-in restored [:timing :beat-index])))
+      (is (= 600 (get-in restored [:timing :tap :last-tap])))
       (is (nil? (get-in restored [:project :dirty?]))))))
 
 (def ^:private balcony {:id :group-balcony :name "Balcony" :description "House" :color "#2468AC"})

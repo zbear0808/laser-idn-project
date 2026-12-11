@@ -86,12 +86,6 @@
   ^double [state]
   (or (cue-timing/tempo (:bpm (timing state))) cue-timing/default-bpm))
 
-(defn beat-index
-  "The beat in the bar, 0-3, as the show clock last reported it
-   (:show-clock/status)."
-  [state]
-  (get-in state [:timing :beat-index]))
-
 (defn playback [state]
   (:playback state))
 
