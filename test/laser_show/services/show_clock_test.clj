@@ -16,6 +16,7 @@
             [laser-show.backend.streaming-engine :as se]
             [laser-show.dev.reload :as reload]
             [laser-show.events.core :as events]
+            [laser-show.events.live-edits :as live-edits]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.events.handlers.projector :as projector-handlers]
@@ -1514,3 +1515,106 @@
       (is (some? (position [:show show-id])) "the show counts on undrawn")
       (events/event-handler {:event/type :vibe/press :role :blackout})
       (is (seq (:cues (ticks! 2 (* 12 16666667)))) "its release draws again"))))
+
+(def ^:private live-fx #uuid "00000000-0000-0000-0000-0000000000e1")
+(def ^:private live-item #uuid "00000000-0000-0000-0000-0000000000e2")
+(def ^:private live-press #uuid "00000000-0000-0000-0000-0000000000e3")
+
+(defn- live-cue
+  []
+  {:destination-zone {:zone-group-id :all}
+   :items [{:id live-item :type :preset :preset-id :circle :enabled? true
+            :effects [{:id live-fx :effect-id :rotation :enabled? true :params {:angle 0.0}}]}]})
+
+(def ^:private live-turn
+  {:event/type :chain/update-param :domain :cue-chains :entity-key [0 0] :effect-path [0 :effects 0]
+   :owner-id live-item :effect-instance-id live-fx :param-key :angle :value 90.0
+   :history/gesture-id live-press :interaction/type :drag})
+
+(defn- cue-points [snapshot]
+  (mapv vec (mapcat (comp vals :zone-frames) (:cues snapshot))))
+
+(deftest the-render-sees-a-live-edit-test
+  (init! {[0 0] (live-cue)})
+  (trigger! 0 0)
+  (events/event-handler {:event/type :history/begin-transaction :label "Canvas Edit" :source-id [:canvas :c1]
+                         :history/gesture-id live-press})
+  (live-edits/clear!)
+  (try
+    (with-redefs [mtc/current (constantly {:state :stopped})]
+      (let [_ (show-clock/tick! 0 1000)
+            plain (cue-points (show-clock/tick! 16666667 1000))
+            _ (live-edits/put! [:canvas :c1] [live-turn])
+            wall (System/currentTimeMillis)
+            snap (show-clock/tick! 16666667 wall)
+            live (cue-points snap)]
+        (is (seq plain))
+        (is (not= plain live) "the next tick renders the live angle")
+        (is (== 0.0 (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items 0 :effects 0 :params :angle]))
+            "app state still holds the old one")
+        (is (= (me/engine-inputs (state/get-raw-state) wall) (:engine-inputs snap))
+            "the engines' inputs come from app state, not the live state")
+        (testing "released: the tick renders app state's again"
+          (live-edits/release! [:canvas :c1])
+          (is (= plain (cue-points (show-clock/tick! 16666667 1000)))))))
+    (finally (live-edits/clear!))))
+
+(deftest live-state-is-computed-once-per-change-test
+  (init! {[0 0] (live-cue)})
+  (trigger! 0 0)
+  (events/event-handler {:event/type :history/begin-transaction :label "Canvas Edit" :source-id [:canvas :c1]
+                         :history/gesture-id live-press})
+  (live-edits/clear!)
+  (let [calls (atom 0)
+        render-state live-edits/render-state]
+    (try
+      (with-redefs [mtc/current (constantly {:state :stopped})
+                    events/dispatch! (fn [_])
+                    live-edits/render-state (fn [& args] (swap! calls inc) (apply render-state args))]
+        (show-clock/tick! 0 1000)
+        (is (= 0 @calls) "no entry: not called")
+        (live-edits/put! [:canvas :c1] [live-turn])
+        (show-clock/tick! 16666667 1000)
+        (show-clock/tick! 33333334 1000)
+        (is (= 1 @calls) "the same state and entries: computed once")
+        (live-edits/put! [:canvas :c1] [(assoc live-turn :value 45.0)])
+        (show-clock/tick! 50000001 1000)
+        (is (= 2 @calls) "a new put: computed again"))
+      (finally (live-edits/clear!)))))
+
+(deftest the-engines-read-app-state-not-the-live-state-test
+  (init! {[0 0] (live-cue)})
+  (trigger! 0 0)
+  (events/event-handler {:event/type :history/begin-transaction :label "Canvas Edit" :source-id [:canvas :c1]
+                         :history/gesture-id live-press})
+  (live-edits/clear!)
+  (try
+    (let [seen (atom nil)
+          engine-inputs me/engine-inputs]
+      (with-redefs [mtc/current (constantly {:state :stopped})
+                    me/engine-inputs (fn [s wall] (reset! seen s) (engine-inputs s wall))]
+        (live-edits/put! [:canvas :c1] [live-turn
+                                        (assoc live-turn :domain :projector-effects :entity-key :p1 :effect-path [0])])
+        (show-clock/tick! 0 1000)
+        (is (identical? (state/get-raw-state) @seen)
+            "the tick's state as it is, whatever the store holds: calibration and safety zones never go live")))
+    (finally (live-edits/clear!))))
+
+(deftest a-failing-live-edit-is-reported-once-and-dropped-test
+  (init! {[0 0] (live-cue)})
+  (trigger! 0 0)
+  (events/event-handler {:event/type :history/begin-transaction :label "Canvas Edit" :source-id [:canvas :c1]
+                         :history/gesture-id live-press})
+  (live-edits/clear!)
+  (try
+    (with-redefs [mtc/current (constantly {:state :stopped})]
+      (with-redefs [events/inner-pipeline (fn [_] (throw (ex-info "boom" {})))]
+        (live-edits/put! [:canvas :c1] [live-turn])
+        (show-clock/tick! 0 1000))
+      (is (contains? (output-errors/snapshot) [:live-edit [:canvas :c1]]) "reported through output-errors, rate-limited there")
+      (is (empty? (live-edits/entries)) "and dropped")
+      (testing "the source applies again: recovered"
+        (live-edits/put! [:canvas :c1] [live-turn])
+        (show-clock/tick! 16666667 1000)
+        (is (not (contains? (output-errors/snapshot) [:live-edit [:canvas :c1]])))))
+    (finally (live-edits/clear!))))
