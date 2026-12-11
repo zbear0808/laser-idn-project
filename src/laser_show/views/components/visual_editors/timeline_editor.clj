@@ -14,7 +14,6 @@
    (timeline.gesture) preview locally and commit one :timeline/apply-op on
    release."
   (:require [cljfx.api :as fx]
-            [laser-show.animation.show-time :as show-time]
             [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.events.core :as events]
@@ -337,8 +336,8 @@
               (swap-state assoc-in [:view :scroll-beat] scroll))))))))
 
 (defn- redraw-overlay!
-  [^Canvas canvas snapshot {:keys [show-id view cursor-beat] :as data}]
-  (let [playhead (show-time/cue-beats snapshot (shows/play-key show-id))
+  [^Canvas canvas snapshot {:keys [show-id view cursor-beat] :as data} pulse-ns prev]
+  (let [playhead (clock-view/position-at prev snapshot (shows/play-key show-id) pulse-ns)
         drawn [playhead view cursor-beat]
         props (.getProperties canvas)]
     (when (not= drawn (.get props ::drawn))
@@ -350,6 +349,7 @@
   [{:keys [show-id view cursor-beat follow? swap-state]}]
   {:fx/type clock-view/ext-clock-redraw
    :redraw! #'redraw-overlay!
+   :every-pulse? true
    :desc {:fx/type :canvas
           :id "timeline-overlay"
           :managed false

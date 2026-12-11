@@ -190,6 +190,12 @@
                                        :selected-keyframe new-idx)))
       state)))
 
+(defn- moved-keyframe-idx
+  [state config effect-path {:keys [keyframe keyframe-idx] :as event}]
+  (if (contains? event :keyframe)
+    (u/index-where #(= keyframe %) (:keyframes (get-keyframe-modulator state config effect-path)))
+    keyframe-idx))
+
 (defn handle-delete-keyframe
   "Delete a keyframe. Cannot delete if only one keyframe remains."
   [state config effect-path keyframe-idx]
@@ -352,8 +358,9 @@
       {:state (handle-add-keyframe state config effect-path (:position event) (:params event))}
 
       :keyframe/move
-      {:state (handle-move-keyframe state config effect-path
-                                    (:keyframe-idx event) (:new-position event))}
+      {:state (if-let [idx (moved-keyframe-idx state config effect-path event)]
+                (handle-move-keyframe state config effect-path idx (:new-position event))
+                state)}
 
       :keyframe/delete
       {:state (handle-delete-keyframe state config effect-path (:keyframe-idx event))}
