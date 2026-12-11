@@ -40,7 +40,7 @@
 (def ^:private optional-fns
   [:ready? :on-error :discover :describe :status])
 
-(def ^:private !drivers
+(defonce ^:private !drivers
   (atom {}))
 
 (defn- field-problems
@@ -109,20 +109,24 @@
     (and (map? driver) (keyword? (:id driver)) (not (qualified-keyword? (:id driver))))
     (conj "add-on driver ids must be qualified keywords")))
 
+(defn- valid!
+  [driver]
+  (when-let [problems (seq (validate driver))]
+    (throw (ex-info (str "Invalid output driver " (pr-str (:id driver)))
+                    {:driver (:id driver) :problems problems})))
+  driver)
+
 (defn register!
   "Add driver to the registry. Throws an ex-info with :problems when it is
    invalid or its id is taken. Returns driver."
   [driver]
-  (let [problems (validate driver)]
-    (when (seq problems)
-      (throw (ex-info (str "Invalid output driver " (pr-str (:id driver)))
-                      {:driver (:id driver) :problems problems})))
-    (let [id (:id driver)
-          [old _] (swap-vals! !drivers #(if (contains? % id) % (assoc % id driver)))]
-      (when (contains? old id)
-        (let [problem (str "Driver id " id " is already taken")]
-          (throw (ex-info problem {:driver id :problems [problem]}))))
-      driver)))
+  (valid! driver)
+  (let [id (:id driver)
+        [old _] (swap-vals! !drivers #(if (contains? % id) % (assoc % id driver)))]
+    (when (contains? old id)
+      (let [problem (str "Driver id " id " is already taken")]
+        (throw (ex-info problem {:driver id :problems [problem]}))))
+    driver))
 
 (defn unregister!
   "Take the driver with id out of the registry (for tests)."
@@ -192,8 +196,6 @@
      :port (or (:port projector) stream/IDN_PORT)
      :service-id service-id
      :channel-id service-id
-     :target-mtu idn-driver/DEFAULT_TARGET_MTU
-     :fragmentation-enabled? false
      :output-config (let [cfg (:output-config projector)
                           depth (fn [k] (or (get cfg k) (get output-config/standard-config k)))]
                       (output-config/make-config (idn-bit-depth "colour" (depth :color-bit-depth))
@@ -228,14 +230,13 @@
 (defn frame-limit
   "The most points a frame sent through driver, opened with config, may
    have (C-12), or nil for no limit. IDN's is what fits one message with its
-   configuration (Stream §2.1), unless it fragments; any other driver's is
+   configuration (Stream §2.1); any other driver's is
    its :capabilities :max-points-per-frame when that is a positive number,
    rounded down and at least 2 (a frame's fewest points, C-1); anything else
    is no limit."
   [driver config]
   (if (= :idn (:id driver))
-    (when-not (:fragmentation-enabled? config)
-      (stream/max-points-per-message (:output-config config) true))
+    (stream/max-points-per-message (:output-config config) true)
     (when-let [n (cue-timing/finite (get-in driver [:capabilities :max-points-per-frame]))]
       (when (pos? (double n))
         (max 2 (long (Math/min (Math/floor (double n)) (double Integer/MAX_VALUE))))))))
@@ -446,6 +447,5 @@
           (.setContextClassLoader thread old))))
     (f)))
 
-(register! idn-driver/driver)
-
-(register! lsps/driver)
+(doseq [built-in [idn-driver/driver lsps/driver]]
+  (swap! !drivers assoc (:id built-in) (valid! built-in)))
