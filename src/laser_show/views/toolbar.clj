@@ -13,9 +13,7 @@
             [laser-show.common.util :as u]
             [laser-show.views.components.text :as text]))
 
-(defn transport-button
-  "A transport control button (play/stop/etc), with context-menu when
-   given."
+(defn- transport-button
   [{:keys [icon tooltip on-action active? context-menu]}]
   (cond-> {:fx/type :button
            :id (case icon
@@ -39,10 +37,7 @@
 (def ^:private stop-target
   {:type :stop-all})
 
-(defn transport-controls
-  "Play/Stop/Retrigger controls. Stop is the blackout: it holds the cues in
-   play (subs/held-cue-count), and Play resumes them. Play/Stop's menu
-   learns a control for Stop (:stop-all), which its tooltip names."
+(defn- transport-controls
   [{:keys [fx/context]}]
   (let [playing? (fx/sub-ctx context subs/playing?)
         held (fx/sub-ctx context subs/held-cue-count)
@@ -86,13 +81,7 @@
    {:id :toggle :name "Toggle"}
    {:id :retrigger :name "Retrigger"}])
 
-(defn trigger-mode-selector
-  "Global trigger mode selector dropdown.
-   
-   Modes:
-   - Default: Use per-cue trigger mode settings
-   - Toggle: Override all cues to click ON/OFF behavior
-   - Retrigger: Override all cues to always restart behavior"
+(defn- trigger-mode-selector
   [{:keys [fx/context]}]
   (let [current-mode (fx/sub-ctx context subs/global-trigger-mode)
         current-option (or (u/seek #(= (:id %) current-mode) trigger-mode-options)
@@ -122,11 +111,7 @@
   [text]
   (cue-timing/tempo (parse-double (str/trim text))))
 
-(defn bpm-display
-  "BPM display with editable value. It sets the BPM on Enter or when it
-   loses focus; text that is no BPM puts the BPM back. Disabled while the
-   app follows Link's tempo (Link on with Sync BPM): it shows Link's then,
-   and a typed one would change nothing."
+(defn- bpm-display
   [{:keys [fx/context]}]
   (let [bpm (fx/sub-ctx context subs/bpm)
         following-link? (boolean (fx/sub-ctx context subs/link-sync-enabled?))]
@@ -147,9 +132,7 @@
                                 {:event/type :timing/set-bpm
                                  :bpm new-bpm}))}]}))
 
-(defn tap-tempo-button
-  "Tap tempo button. Disabled while the app follows Link's tempo (Link on
-   with Sync BPM): taps do nothing then, from any source."
+(defn- tap-tempo-button
   [{:keys [fx/context]}]
   {:fx/type :button
    :id "tap-tempo-btn"
@@ -164,7 +147,7 @@
    :tooltip {:fx/type :tooltip :text "Tap to set BPM"}
    :on-action {:event/type :timing/tap-tempo}})
 
-(defn beat-square
+(defn- beat-square
   [{:keys [index downbeat?]}]
   {:fx/type :region
    :id (str "beat-square-" index)
@@ -173,11 +156,7 @@
    :style-class (cond-> ["beat-square"]
                   downbeat? (conj "beat-downbeat"))})
 
-(defn beat-indicator
-  "4-square beat indicator showing the beat in the bar, drawn from the show
-   clock's newest tick (clock-view/redraw-beat-squares!), so the beat never
-   goes through app state. The tick's beat comes from effective beats,
-   which glide smoothly during a tap tempo resync."
+(defn- beat-indicator
   [_]
   {:fx/type clock-view/ext-clock-redraw
    :redraw! #'clock-view/redraw-beat-squares!
@@ -191,8 +170,7 @@
                              :downbeat? (= i 0)})
                           (range 4))}})
 
-(defn bpm-controls
-  "BPM display, beat indicator, and tap tempo."
+(defn- bpm-controls
   [{:keys [fx/context]}]
   {:fx/type :h-box
    :spacing 8
@@ -223,8 +201,7 @@
    :disable? (and (not carabiner-connected?) (some? connecting))
    :active? (boolean (and link-enabled? sync-enabled?))})
 
-(defn link-sync-button
-  "The toolbar's Link button (link-button)."
+(defn- link-sync-button
   [{:keys [fx/context]}]
   (let [{:keys [tooltip event disable? active?]} (link-button (fx/sub-ctx context subs/link-status))]
     {:fx/type :button
@@ -237,10 +214,7 @@
      :tooltip {:fx/type :tooltip :text tooltip}
      :on-action event}))
 
-(defn connection-indicator
-  "Visual streaming status indicator (a style class per state): green only
-   while every wanted output streams; amber while they start, some still
-   start (:mixed), they stop, or none is enabled."
+(defn- connection-indicator
   [{:keys [state]}]
   {:fx/type :region
    :id "streaming-indicator"
@@ -252,9 +226,7 @@
                    (:starting :mixed :stopping :idle) "status-indicator-connecting"
                    "status-indicator-disconnected")]})
 
-(defn output-held-chip
-  "\"OUTPUT OFF · 4 cues held\" while Stop holds cues: nothing is drawn, and
-   Play resumes them. Out of the layout otherwise."
+(defn- output-held-chip
   [{:keys [fx/context]}]
   (let [held (fx/sub-ctx context subs/held-cue-count)]
     {:fx/type :label
@@ -266,12 +238,7 @@
      :visible (pos? held)
      :managed (pos? held)}))
 
-(defn low-fps-chip
-  "\"LOW FPS · Laser R 14 fps\" while a laser is still below its minimum fps
-   after the fit guard (subs/low-fps-projectors, the lowest, and \" +1\" for
-   each other one; zones plan Z3); a click opens that laser's card. A laser
-   the guard thinned back up to its minimum gets no chip (Q-Z3-5 A). Out of
-   the layout otherwise."
+(defn- low-fps-chip
   [{:keys [fx/context]}]
   (let [lows (fx/sub-ctx context subs/low-fps-projectors)
         text (load-warning/low-fps-text lows)]
@@ -280,12 +247,7 @@
                                :tooltip {:fx/type :tooltip :text (load-warning/low-fps-tooltip lows)}
                                :on-mouse-clicked {:event/type :ui/reveal-projector :projector-id (:id (first lows))}})))
 
-(defn connection-status
-  "Streaming status and the Stream/Stop button.
-   
-   The button follows the operator's intent ([:backend :streaming :running?]);
-   the label says what the output runtime reports is actually streaming. On
-   with no projector enabled, a link opens the Projectors tab."
+(defn- connection-status
   [{:keys [fx/context]}]
   (let [{:keys [running? state status-text errors]} (fx/sub-ctx context subs/connection-status)]
     {:fx/type :h-box

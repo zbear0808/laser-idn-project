@@ -545,8 +545,8 @@
    so they all go dark within about a frame of each other, and ends each
    one's run (revoke-run!), so no call still in progress can record a
    result or report an error, or its end; then joins each thread (sharing
-   one STOP_JOIN_MS deadline) and closes its driver session (for IDN, the
-   close pair). Engines that aren't running, or that another stop-all!
+   one STOP_JOIN_MS deadline), warns of one still running, and closes its
+   driver session (for IDN, the close pair). Engines that aren't running, or that another stop-all!
    already claimed, are skipped. An interrupt (drain! giving up on the
    command running, output-runtime) ends the waits, never the closes: no
    other stop-all! would take an engine this one claimed, so each is still
@@ -558,7 +558,10 @@
     (run! revoke-run! stopping)
     (doseq [engine stopping]
       (when-let [^Thread thread @(:thread engine)]
-        (join-within thread (max 1 (timing/nanos->ms (- deadline (System/nanoTime))))))
+        (join-within thread (max 1 (timing/nanos->ms (- deadline (System/nanoTime)))))
+        (when (.isAlive thread)
+          (log/warn "Streaming engine" (:id engine) "is still sending after" STOP_JOIN_MS
+                    "ms; closing its session under it (C-4)")))
       (close! engine))
     stopping))
 

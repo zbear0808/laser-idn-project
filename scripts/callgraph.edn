@@ -20,4 +20,9 @@
         laser-show.profiling.jfr-profiler/start-spike-detection! "docs/PROFILING.md: F-6 ★, a REPL tool"
         laser-show.profiling.jfr-profiler/stop-spike-detection! "docs/PROFILING.md: F-6 ★, a REPL tool"
         laser-show.profiling.jfr-profiler/spike-auto-dump! "docs/PROFILING.md: F-6 ★, a REPL tool"}
- :keep-regex {"laser-show\\.idn\\.[a-z-]+/[A-Z][A-Z0-9_]*" "the IDN spec's constants stay, used or not (consolidation 12 § 10b)"}}
+ :keep-regex {"laser-show\\.idn\\.[a-z-]+/[A-Z][A-Z0-9_]*" "the IDN spec's constants stay, used or not (consolidation 12 § 10b)"}
+ :keep-public {"laser-show\\.animation\\.types/unit-box" "make-point's :inline expansion calls it"
+               "laser-show\\.routing\\.zone-effects/log-once\\*" "the log-once macro expands to it"
+               "laser-show\\.state\\.core/register-domain!" "the defstate macro expands to it"
+               "laser-show\\.css\\.colors/parse-hex" "docs/CSS_COLOR_SYSTEM.md shows it as the colour API"
+               "laser-show\\.(animation\\.safety|idn\\.frame-rules|events\\.safety-guard)/.*" "the safety stage: its visibility is the owner's (AGENTS.md § Safety Stage)"}}

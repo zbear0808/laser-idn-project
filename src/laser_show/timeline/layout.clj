@@ -249,8 +249,6 @@
         cap (max h0 (min (double hi) (+ h0 (- (double lanes-h) min-lanes-height))))]
     (clamp (+ h0 (- (double y0) (double y))) lo cap)))
 
-(def beats-per-bar 4)
-
 (defn- tick-levels
   [zoom]
   (let [zoom (double zoom)]
@@ -260,10 +258,14 @@
       (< zoom 96.0) {:bar 4 :beat 1 :label #{:bar :beat}}
       :else         {:bar 4 :beat 1 :sub 0.25 :label #{:bar :beat}})))
 
-(defn- bar-beat-label [beat]
-  (let [b (long (Math/round (double beat)))
-        bar (inc (quot b beats-per-bar))
-        in-bar (inc (mod b beats-per-bar))]
+(defn bar-beat-label
+  "The bar.beat name of the beat beat is in, from 1: \"3\" on a bar's first
+   beat, \"2.4\" on its fourth. A fractional beat names the one it is in
+   (7.5 is \"2.4\"), less 1e-9 so that 7.9999999999 is \"3\"."
+  [beat]
+  (let [b (long (Math/floor (+ (double beat) 1e-9)))
+        bar (inc (quot b cue-timing/beats-per-bar))
+        in-bar (inc (mod b cue-timing/beats-per-bar))]
     (if (= 1 in-bar) (str bar) (str bar "." in-bar))))
 
 (def ^:private time-steps
@@ -334,7 +336,7 @@
                        :kind kind
                        :label (when (contains? label kind)
                                 (if (= kind :bar)
-                                  (str (inc (quot (long b) beats-per-bar)))
+                                  (str (inc (quot (long b) cue-timing/beats-per-bar)))
                                   (bar-beat-label b)))}))))
           (range first-i (inc last-i)))))
 
@@ -349,8 +351,7 @@
       [(+ x 1.0) (+ top (/ (- (:h row) summary-h) 2.0)) w summary-h]
       [(+ x 1.0) (+ top clip-inset-y) w (- (:h row) (* 2 clip-inset-y))])))
 
-(defn mark?
-  "Is item a mark (an instant, drawn as a tick: takes/mark-types)?"
+(defn- mark?
   [item]
   (contains? takes/mark-types (:type item)))
 

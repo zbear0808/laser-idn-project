@@ -369,9 +369,7 @@
                            :children (filterv some? (card-sections card))}
                           (bar :after)]}}))
 
-(defn neighbour
-  "The card next to selected, delta (-1 or 1) away in ids, or nil at an end;
-   with nothing selected, the first card (→) or the last (←)."
+(defn- neighbour
   [ids selected delta]
   (let [i (.indexOf ^java.util.List ids selected)]
     (cond

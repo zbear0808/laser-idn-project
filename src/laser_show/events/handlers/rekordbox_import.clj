@@ -201,10 +201,7 @@
   (let [t (some #(when (= index (:index %)) (:track %)) rows)]
     (str "track " (inc index) (when-let [title (:title t)] (str " '" title "'")))))
 
-(defn notice-text
-  "\"Matched 9, created 3, skipped 1.\", then the rows the sync refused:
-   \" No timecode for track 2 'Strobe' (Overlaps …).\" (\"Not following the
-   CDJs for …\" with :djlink)."
+(defn- notice-text
   [{:keys [matched created skipped]} refused rows scheme]
   (str "Matched " matched ", created " created ", skipped " skipped "."
        (when (seq refused)

@@ -246,15 +246,7 @@
         offset (- position p1)]
     (if (zero? range-val) 0.0 (/ offset range-val))))
 
-(defn eval-unified-keyframe-param
-  "Evaluate a unified keyframe modulator for a specific param key.
-   Uses spatial driver to calculate position based on point coordinates.
-   
-   Config keys:
-   - :keyframe-mod - The full keyframe modulator config
-   - :param-key - The param key to extract from interpolated result
-   
-   Returns: The interpolated value for the specified param key"
+(defn- eval-unified-keyframe-param
   [{:keys [keyframe-mod param-key]} context]
   (let [{:keys [keyframes driver normalize?]} keyframe-mod
         {:keys [x y point-index point-count]} context]
@@ -303,15 +295,7 @@
   [^double v]
   (fn ^double [^double _x ^double _y ^long _idx] v))
 
-(defn compile-pos-x
-  "Compile position X modulator to optimized per-point function.
-   Pre-computes min, max, and range values.
-   
-   Parameters:
-   - config: Modulator config map with :min, :max keys
-   - point-count: Total number of points in frame (unused for pos-x)
-   
-   Returns: (fn [^double x ^double y ^long idx] -> double)"
+(defn- compile-pos-x
   [config _point-count]
   (let [min-v (double (:min config))
         max-v (double (:max config))
@@ -320,15 +304,7 @@
       (let [t (/ (+ x 1.0) 2.0)]
         (+ min-v (* t range-v))))))
 
-(defn compile-pos-y
-  "Compile position Y modulator to optimized per-point function.
-   Pre-computes min, max, and range values.
-   
-   Parameters:
-   - config: Modulator config map with :min, :max keys
-   - point-count: Total number of points in frame (unused for pos-y)
-   
-   Returns: (fn [^double x ^double y ^long idx] -> double)"
+(defn- compile-pos-y
   [config _point-count]
   (let [min-v (double (:min config))
         max-v (double (:max config))
@@ -337,15 +313,7 @@
       (let [t (/ (+ y 1.0) 2.0)]
         (+ min-v (* t range-v))))))
 
-(defn compile-radial
-  "Compile radial distance modulator to optimized per-point function.
-   Pre-computes min, max, range, and max-distance values.
-   
-   Parameters:
-   - config: Modulator config map with :min, :max, :normalize? keys
-   - point-count: Total number of points in frame (unused for radial)
-   
-   Returns: (fn [^double x ^double y ^long idx] -> double)"
+(defn- compile-radial
   [config _point-count]
   (let [min-v (double (:min config))
         max-v (double (:max config))
@@ -379,15 +347,7 @@
           (+ min-v (* t' range-v))))
       (constant-fn min-v))))
 
-(defn compile-angle
-  "Compile angle modulator to optimized per-point function.
-   Pre-computes min, max, range, and 2*PI constant.
-   
-   Parameters:
-   - config: Modulator config map with :min, :max keys
-   - point-count: Total number of points in frame (unused for angle)
-   
-   Returns: (fn [^double x ^double y ^long idx] -> double)"
+(defn- compile-angle
   [config _point-count]
   (let [min-v (double (:min config))
         max-v (double (:max config))
