@@ -228,6 +228,22 @@
         (finally
           (deliver gate true))))))
 
+(deftest flush-on-an-interrupted-thread-returns-false-and-keeps-the-flag-test
+  (let [entered (promise)
+        gate (promise)]
+    (with-redefs [rig-store/write! (gated-write entered gate)]
+      (try
+        (rig-store/submit! (rig-path) (doc "A") (fn [_]) 0)
+        (is (true? (deref entered 2000 false)))
+        (is (= [false true]
+               (deref (future
+                        (.interrupt (Thread/currentThread))
+                        [(rig-store/flush! 2000) (Thread/interrupted)])
+                      5000 :timeout)))
+        (finally
+          (deliver gate true)
+          (rig-store/flush! 5000))))))
+
 (deftest superseding-rig-carries-the-waiting-then-test
   (let [results (atom [])
         report (fn [label] #(swap! results conj [label (:then %) (contains? % :at)]))
