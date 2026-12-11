@@ -1,6 +1,6 @@
 # Visual editors at the pulse rate
 
-**Status:** In progress (Phase A done on `timeline-ui/editor-fps`: 7467495f, 3d3554b7, e0e0421a, 024df674; Phase B's design revised after review round 3, waiting for the compact lane's merge)   **Last verified against:** 2cbe02a1, plus `timeline-ui/compact-editors` at 2a6b6b26 and `timeline-ui/toolbar` at 3fa55f84
+**Status:** In progress (Phase A done on `timeline-ui/editor-fps`: 7467495f, 3d3554b7, e0e0421a, 024df674; Phase B's design revised after review round 3, waiting for the compact lane's merge)   **Last verified against:** origin/master ff6ac6d7 (merged into this branch at 21172a0e), plus `timeline-ui/compact-editors` at 2a6b6b26 and `timeline-ui/toolbar` at 3fa55f84
 **Depends on:** timeline-ui/compact-editors (Phase B only), timeline-ui/toolbar (Phase B only)   **Supersedes:** none   **Related findings:** [editor-fps-findings.md](editor-fps-findings.md) causes 1–5
 
 ## Start here
@@ -13,37 +13,37 @@ The owner approved every fix in the findings (2026-12-09). In the findings' prob
 
 Tier: Phase A is tier 1 per step (no saved file, wire format, driver or safety path). Phase B's B4 (live values) is tier 2 under rule 5, because a drag's value reaches the laser before the event pipeline sees it, and the show lock must still refuse what it refuses. Its contract is §7.4. It changes no saved file, add-on or bridge, so the tier-2 opening question doesn't apply.
 
-## 1. Current behaviour (file:line at 2cbe02a1 unless a branch is named)
+## 1. Current behaviour (file:line at origin/master ff6ac6d7, without this branch, unless a branch is named)
 
-**Renderer middleware.** `app/get-renderer-middleware` (`src/laser_show/app.clj:62-83`) puts `laser-show.dev-renderer/middleware` (`dev/laser_show/dev_renderer.clj:22-43`) under the renderer whenever `dev-config/dev-mode?` (`src/laser_show/dev_config.clj:25-32`) is true, which the `:dev` alias's `-Dlaser-show.dev=true` (`deps.edn:78`) makes it. That wraps every lifecycle in cljfx.dev's `wrap-lifecycle`. On each create and advance, it runs `ensure-valid-desc` (an `s/explain-data`) and a `swap!`/`update-in` on the F12 inspector's own atom, which has its own renderer mounted (cljfx.dev 1.10.6.42, `cljfx/dev/validation.clj:391-433`). CI's dev-mode steps run `-M:dev:linux:…` (`.github/workflows/build-and-test.yml:214-224`). `laser-show.renderer-wiring-test` and `laser-show.ui-test.menu-bar-test/renderer-inspector-is-dev-only-test` (test/laser_show/ui_test/menu_bar_test.clj:165-193) branch on `dev-config/dev-mode?`.
+**Renderer middleware.** `app/get-renderer-middleware` (`src/laser_show/app.clj:61-82`) puts `laser-show.dev-renderer/middleware` (`dev/laser_show/dev_renderer.clj:22-43`) under the renderer whenever `dev-config/dev-mode?` (`src/laser_show/dev_config.clj:25-32`) is true, which the `:dev` alias's `-Dlaser-show.dev=true` (`deps.edn:78`) makes it. That wraps every lifecycle in cljfx.dev's `wrap-lifecycle`. On each create and advance, it runs `ensure-valid-desc` (an `s/explain-data`) and a `swap!`/`update-in` on the F12 inspector's own atom, which has its own renderer mounted (cljfx.dev 1.10.6.42, `cljfx/dev/validation.clj:391-433`). CI's dev-mode steps run `-M:dev:linux:…` (`.github/workflows/build-and-test.yml:214-224`). `laser-show.renderer-wiring-test` and `laser-show.ui-test.menu-bar-test/renderer-inspector-is-dev-only-test` (test/laser_show/ui_test/menu_bar_test.clj:208-236) branch on `dev-config/dev-mode?`.
 
-**The show clock's status.** `tick!` (`src/laser_show/services/show_clock.clj:229-284`) publishes the snapshot (:263-278) and then runs `status-step` (:162-185). That builds `{:beat-index (int (mod global-beats 4)) :frame-stats … :mtc … :cue-warnings … :automation …}` and sends `:show-clock/status` while app state differs, at most every `report-interval-ms` (`animation/show_time.clj:118-121`). The handler (`events/handlers/timing.clj:215-219`) writes each key at its `show-time/status-paths` path (`animation/show_time.clj:103-111`): `[:timing :beat-index]` (default `state/domains.clj:37-38`) and `[:backend :streaming :frame-stats]` (default `state/domains.clj:531`). Readers:
-- `subs/beat-index` (`subs.clj:66-71`, from `ex/beat-index`, `state/extractors.clj:89-93`) is read by `toolbar/beat-indicator` (`views/toolbar.clj:151-166`) and `perform/tempo` (`views/tabs/perform.clj:60-82`).
-- `subs/frame-stats` (`subs.clj:856-862`) is read by `status-bar/frame-stats-status` (`views/status_bar.clj:108-160`, dev mode only, `:238`) and `preview/preview-grid-header` (`views/components/preview.clj:486-510`, dev mode only).
+**The show clock's status.** `tick!` (`src/laser_show/services/show_clock.clj:228-284`) publishes the snapshot (:264-280) and then runs `status-step` (:162-185). That builds `{:beat-index (int (mod global-beats 4)) :frame-stats … :mtc … :cue-warnings … :automation …}` and sends `:show-clock/status` while app state differs, at most every `report-interval-ms` (`animation/show_time.clj:118-121`). The handler (`events/handlers/timing.clj:214-218`) writes each key at its `show-time/status-paths` path (`animation/show_time.clj:103-111`): `[:timing :beat-index]` (default `state/domains.clj:37-38`) and `[:backend :streaming :frame-stats]` (default `state/domains.clj:525`). Readers:
+- `subs/beat-index` (`subs.clj:66-71`, from `ex/beat-index`, `state/extractors.clj:89-93`) is read by `toolbar/beat-indicator` (`views/toolbar.clj:166-191`) and `perform/tempo` (`views/tabs/perform.clj:60-81`).
+- `subs/frame-stats` (`subs.clj:852-858`) is read by `status-bar/frame-stats-status` (`views/status_bar.clj:108-158`, dev mode only, `:238`) and `preview/preview-grid-header` (`views/components/preview.clj:478-510`, dev mode only).
 - Ran (findings §2): idle playback writes app state 29 times in 5 s, 28 of them for these two keys, each a whole-UI pass of about 12.7 ms.
 
 **Subscription cache.** `state/cache-factory` (`state/core.clj:54-67`) is core.cache's LRU at 4096 entries, which `init-state!` (:187-200) gives `fx/create-context`. cljfx's `sub-ctx` calls `hit` or `miss` on it for every subscription and fn component in a pass (cljfx 1.10.6 `context.clj:91-127`). A write leaves nearly every entry dirty, so a pass is about one `miss` per entry. The LRU's `miss` keeps a priority map besides the base map. Ran (findings §2): 22.3 % of a dev-off pass is in the LRU's `miss`, 6.8 % in `hit`, and priority-map `assoc` is 26 % inclusive. `laser-show.ui-test.cache-working-set-test` (test/laser_show/ui_test/cache_working_set_test.clj) keeps the working set under half the capacity.
 
-**Canvas drags** (Phase B). `interactive-canvas` (`views/components/visual_editors/canvas_interaction.clj:200-467`, unchanged on both lanes):
+**Canvas drags** (Phase B). `interactive-canvas` (`views/components/visual_editors/canvas_interaction.clj:200-468`, unchanged on both lanes):
 - **Each mouse drag** calls `on-drag`, then `dispatch-result!` (:352, which calls `events/dispatch!`), then `render!` from `(or (:preview-value new-drag) value)` (:353).
 - **`:draw`** is a fresh fn on every advance (:312-314), so cljfx redraws after each pass.
-- **Press** begins an undo transaction (`gesture/capture!`, `views/components/gesture.clj:59`, plus `:history/begin-transaction`). Release commits it (:357-367). Esc aborts it (:394-411). Blur, window blur, detach and dispose commit what was sent (`press-ended!` :155-166, `gesture.clj:52-56,95-103`).
-- **No preview.** Rotate, scale, curve and keyframe timeline return no `:preview-value` (`rotate_canvas.clj:185-191`, `scale_canvas.clj:221-230`, `curve_canvas.clj:180-193`, `keyframe_timeline.clj:251-266`).
+- **Press** begins an undo transaction (`gesture/capture!`, `views/components/gesture.clj:59`, plus `:history/begin-transaction` at :333). Release commits it (:357-367). Esc aborts it (:394-411). Blur, window blur, detach and dispose commit what was sent (`press-ended!` :156-166, `gesture.clj:52-56,95-103`).
+- **No preview.** Rotate, scale, curve and keyframe timeline return no `:preview-value` (`rotate_canvas.clj:185-191`, `scale_canvas.clj:221-230`, `curve_canvas.clj:180-193`, `keyframe_timeline.clj:201-216`).
 - **The events a drag sends:**
   - `:chain/update-param` (rotate, hue, hue-shift: `chain/core.clj:52`)
   - `:chain/update-scale-params` (:46)
   - `:chain/update-spatial-params` (:43)
   - `:chain/update-curve-point` (:34)
-  - `:keyframe/move` (`events/handlers/keyframe.clj:465`), `:keyframe/update-param` (:472) and `:keyframe/update-spatial-params` (:482)
-- **Other users of `interactive-canvas`:** the safety zone editor (`views/components/safety_editor.clj:266`, `:projectors/drag-safety`, which `events/safety_guard.clj` and the show lock's reviewed edits judge), spatial (including `:projector-effects` calibration), hue and hue-shift, and the timeline editor (`timeline_editor.clj:964` at master, which previews its drag and dispatches on release only).
-- **Addressing by index:** `:keyframe/move` (`events/handlers/keyframe.clj:218-232`) and `:chain/update-curve-point` (`events/handlers/effect_params.clj:35-60`) name the item by its index and re-sort after the move. `keyframe-timeline`'s `on-drag` predicts the new index from its `value` prop; `curve-canvas` keeps the press's index.
-- **History's gate:** `wrap-history` (`events/handlers/history.clj:395-421`) skips an event tagged with a press that isn't the open one. Any other undoable edit seals the open press, and so does its deadline, `stale-transaction-ms` after its last undoable change (`state/history.clj:56`, `stale-transaction?` :552, `touch-transaction` :558).
-- **Other lanes.** The compact lane passes `:size` down to the hue canvases, `custom_param_renderers.clj`, `effect_param_ui.clj`, `effect_parameter_editor.clj` and `keyframe_modulator_panel.clj`, but not to `canvas_interaction.clj` or the rotate, scale, curve and keyframe-timeline canvases (`git diff --stat master...timeline-ui/compact-editors`). The toolbar lane rewrites `timeline_editor.clj`, where the playhead overlay lives (`redraw-overlay!`, master :552-559).
+  - `:keyframe/move` (`events/handlers/keyframe.clj:458`), `:keyframe/update-param` (:465) and `:keyframe/update-spatial-params` (:475)
+- **Other users of `interactive-canvas`:** the safety zone editor (`views/components/safety_editor.clj:266`, `:projectors/drag-safety`, which `events/safety_guard.clj` and the show lock's reviewed edits judge), spatial (including `:projector-effects` calibration), hue and hue-shift, and the timeline editor (`timeline_editor.clj:773` at master, with its drag handlers in `timeline/canvas_input.clj`, `on-drag` :82, which previews its drag and dispatches on release only).
+- **Addressing by index:** `:keyframe/move` (`events/handlers/keyframe.clj:206-231`) and `:chain/update-curve-point` (`events/handlers/effect_params.clj:35-60`) name the item by its index and re-sort after the move. `keyframe-timeline`'s `on-drag` predicts the new index from its `value` prop; `curve-canvas` keeps the press's index.
+- **History's gate:** `wrap-history` (`events/handlers/history.clj:398-426`) skips an event tagged with a press that isn't the open one. Any other undoable edit seals the open press, and so does its deadline, `stale-transaction-ms` after its last undoable change (`state/history.clj:56`, `stale-transaction?` :552, `touch-transaction` :558).
+- **Other lanes.** The compact lane passes `:size` down to the hue canvases, `custom_param_renderers.clj`, `effect_param_ui.clj`, `effect_parameter_editor.clj` and `keyframe_modulator_panel.clj`, but not to `canvas_interaction.clj` or the rotate, scale, curve and keyframe-timeline canvases (`git diff --stat master...timeline-ui/compact-editors`). The toolbar lane rewrites `timeline_editor.clj`, where the playhead overlay lives (`redraw-overlay!`, master :353).
 
-**Time-driven widgets** (Phase B). `clock-view/ext-clock-redraw` (`views/components/clock_view.clj:111-131` at master) calls `(redraw! node snapshot user-data)` on a pulse where the tick, its staleness or the user data changed (:72-99). It draws the tick's data, not the position at the pulse. The show clock ticks on its own deadline (`show_clock.clj:290-302`). Ran (findings §5): ticks per pulse while idle were `{0 43, 1 220, 2 35, 3 1}`. The users that draw a moving position:
-- `redraw-overlay!` and `redraw-readout!` in `timeline_editor.clj` (master :552-559, :603-611);
-- `redraw-pass!` (`src/laser_show/views/components/visual_editors/timeline/recording.clj:243`, not the pure `src/laser_show/timeline/recording.clj`);
-- `step-grid/redraw-playhead!` (`views/components/step_grid.clj:209`).
+**Time-driven widgets** (Phase B). `clock-view/ext-clock-redraw` (`views/components/clock_view.clj:111-131` at master) calls `(redraw! node snapshot user-data)` on a pulse where the tick, its staleness or the user data changed (`start-timer!`, :71-104). It draws the tick's data, not the position at the pulse. The show clock ticks on its own deadline (`show_clock.clj:291-303`). Ran (findings §5): ticks per pulse while idle were `{0 43, 1 220, 2 35, 3 1}`. The users that draw a moving position:
+- `redraw-overlay!` and `redraw-readout!` in `timeline_editor.clj` (master :353, :415);
+- `redraw-pass!` (`src/laser_show/views/components/visual_editors/timeline/recording.clj:234`, not the pure `src/laser_show/timeline/recording.clj`);
+- `step-grid/redraw-playhead!` (`views/components/step_grid.clj:216`).
 
 ## 2. Root cause
 
@@ -57,13 +57,13 @@ Tier: Phase A is tier 1 per step (no saved file, wire format, driver or safety p
 | Existing thing (file:line) | How it's reused |
 |---|---|
 | `dev-config/dev-mode?` (`dev_config.clj:25-32`) | the new switch is checked only in dev mode |
-| `clock-view/ext-clock-redraw`, `set-text!` (`clock_view.clj:35-40,117-137`) | the beat squares and frame-stats labels become painters on the snapshot |
-| `show-time/publish!`, `latest` (`show_time.clj:682-696`) | the snapshot carries `:beat-index` and `:frame-stats` |
-| `status-step` (`show_clock.clj:162-185`) | keeps `:mtc`, `:cue-warnings`, `:automation`; the frame stats' 250 ms cadence stays in it |
-| `show-time/status-paths` (`show_time.clj:103-111`), `handle-show-clock-status` (`timing.clj:215-219`) | the status shrinks to three paths; the handler is unchanged |
+| `clock-view/ext-clock-redraw`, `set-text!` (`clock_view.clj:36-40,111-131` at master) | the beat squares and frame-stats labels become painters on the snapshot |
+| `show-time/publish!`, `latest` (`show_time.clj:682-695`) | the snapshot carries `:beat-index` and `:frame-stats` |
+| `status-step` (`show_clock.clj:162-186`) | keeps `:mtc`, `:cue-warnings`, `:automation`; the frame stats' 250 ms cadence stays in it |
+| `show-time/status-paths` (`show_time.clj:103-111`), `handle-show-clock-status` (`timing.clj:214-218`) | the status shrinks to three paths; the handler is unchanged |
 | clojure.core.cache's `CacheProtocol` (core.cache 1.1.234) | the new cache implements it, so cljfx's wrapper (cljfx `context.clj:35-60`) and the tests that build caches with `cache/miss` keep working |
 | `interactive-canvas` (`canvas_interaction.clj:213`), `gesture/capture!`, `finish!` (`gesture.clj:59,80`) | Phase B's pump and live values hang off the press's gesture |
-| the event pipeline's pure wrappers (`events/core.clj:758-772`): `show-lock/wrap-show-lock` (`events/show_lock.clj:166`), `chain-helpers/wrap-effect-instance-target` (`events/handlers/chain/helpers.clj:87`), `timeline-handlers/wrap-normalize-timelines` | B4 applies a live edit through these, so the laser sees what the commit will write, and the lock refuses it the same way |
+| the event pipeline's pure wrappers (`events/core.clj:778-790`): `show-lock/wrap-show-lock` (`events/show_lock.clj:166`), `chain-helpers/wrap-effect-instance-target` (`events/handlers/chain/helpers.clj:87`), `timeline-handlers/wrap-normalize-timelines` | B4 applies a live edit through these, so the laser sees what the commit will write, and the lock refuses it the same way |
 | `input.store` (`input/store.clj:12-40`), the faders' runtime store | the model for B4 (a runtime atom the render reads every tick), not reused: it holds doubles by input key |
 
 ## 4. Changes per namespace
@@ -72,7 +72,7 @@ Tier: Phase A is tier 1 per step (no saved file, wire format, driver or safety p
 
 **A1. Opt-in validation**
 - `laser-show.dev-config` (existing, `dev_config.clj`): **NEW** `validate-renders?`. True when `dev-mode?` and the system property `laser-show.dev.validate` is `"true"`.
-- `laser-show.app` (existing, `app.clj:62-83`): `get-renderer-middleware` checks `dev-config/validate-renders?` instead of `dev-mode?`. A dev-mode JVM without the property logs one INFO line naming the property (so an owner who wants F12 knows how), and doesn't load `laser-show.dev-renderer` or cljfx.dev.
+- `laser-show.app` (existing, `app.clj:61-82`): `get-renderer-middleware` checks `dev-config/validate-renders?` instead of `dev-mode?`. A dev-mode JVM without the property logs one INFO line naming the property (so an owner who wants F12 knows how), and doesn't load `laser-show.dev-renderer` or cljfx.dev.
 - `deps.edn` (existing, `:dev` at :76-106): **NEW** alias `:dev-validate {:jvm-opts ["-Dlaser-show.dev.validate=true"]}`.
 - `.github/workflows/build-and-test.yml` (existing, :203-224): the three dev-mode steps run `-M:dev:dev-validate:linux:…`, so CI keeps checking every render against the specs.
 - `dev/laser_show/dev_renderer.clj`: docstring only (when it's installed).
@@ -90,9 +90,9 @@ Tier: Phase A is tier 1 per step (no saved file, wire format, driver or safety p
 - `laser-show.views.components.clock-view` (existing):
   - **NEW** `beat-in-bar [snapshot]`: the beat in the bar, 0 without a snapshot.
   - **NEW** `redraw-beat-squares! [box snapshot _]`: puts `beat-active` on the child at that index and takes it off the others. Each view wraps its own squares in `ext-clock-redraw` with it.
-- `laser-show.views.toolbar` (existing, :141-166): `beat-indicator` reads no subscription; its squares are drawn from the clock.
-- `laser-show.views.tabs.perform` (existing, :60-82): `tempo`'s squares likewise. The BPM label stays a subscription.
-- `laser-show.views.status-bar` (existing, :104-160): **NEW** `frame-stats-texts [stats]` (pure: `{:base :effects :total :p95 :max :send}`, `:send` nil without a driver's times, the whole map nil without stats). `frame-stats-status` becomes a fixed box of status items, painted from the snapshot every `show-time/frame-stats-interval-ms` (**NEW**, 250 ms, the one constant the clock and both views use); the box and the Send item hide while there's nothing to show.
+- `laser-show.views.toolbar` (existing, :166-191): `beat-indicator` reads no subscription; its squares are drawn from the clock.
+- `laser-show.views.tabs.perform` (existing, :60-81): `tempo`'s squares likewise. The BPM label stays a subscription.
+- `laser-show.views.status-bar` (existing, :104-158): **NEW** `frame-stats-texts [stats]` (pure: `{:base :effects :total :p95 :max :send}`, `:send` nil without a driver's times, the whole map nil without stats). `frame-stats-status` becomes a fixed box of status items, painted from the snapshot every `show-time/frame-stats-interval-ms` (**NEW**, 250 ms, the one constant the clock and both views use); the box and the Send item hide while there's nothing to show.
 - `laser-show.views.components.preview` (existing, :478-510): `preview-grid-header`'s dev-mode label is painted from the snapshot every 250 ms; `frame-stats-label` stays.
 
 **A3. The cache**
@@ -103,7 +103,7 @@ Tier: Phase A is tier 1 per step (no saved file, wire format, driver or safety p
 
 ### Phase B (after the compact lane is merged)
 
-**B1. The pulse pump.** `canvas-interaction` (existing, :200-467):
+**B1. The pulse pump.** `canvas-interaction` (existing, :200-468):
 - Opt-in: **NEW** `interactive-canvas` option `:pump? true`. The visual editors pass it: spatial, rotate, scale, curve, hue, hue-shift and the keyframe timeline. Without it a canvas dispatches on every mouse event as today. The safety zone editor (`safety_editor.clj:266`) passes nothing and its file isn't edited, so `:projectors/drag-safety` reaches `events/safety_guard.clj` exactly as now. Neither the pump nor the live values touch any safety-stage file or event. The timeline editor passes nothing either; it doesn't dispatch while dragging.
 - A press that starts a drag on a pumped canvas keeps an `AnimationTimer` (`::pump` in the canvas properties). It stops on release, abort, blur, detach and dispose.
 - `:on-mouse-dragged` keeps the drag result's events in the interaction atom as `:pending`. The newest result's `:dispatch` replaces the last one. A result without `:dispatch` keeps the previous pending, so the last value sent is the last one the drag produced.
@@ -127,7 +127,7 @@ Tier: Phase A is tier 1 per step (no saved file, wire format, driver or safety p
 - `curve-canvas`'s, the points with the dragged one moved and re-sorted (a corner keeps its x);
 - `keyframe-timeline`'s, the keyframes with the dragged one's `:position` changed and re-sorted.
 
-  The values match what each handler stores (§7.2). A preview of a degenerate drag (the mouse at the dial's or the scale's centre) only draws; what is sent is what the handler's finite checks accept (`chain/params.clj:141`, `keyframe.clj:296`).
+  The values match what each handler stores (§7.2). A preview of a degenerate drag (the mouse at the dial's or the scale's centre) only draws; what is sent is what the handler's finite checks accept (`chain/params.clj:143`, `param-value`, `keyframe.clj:295`).
 
 **B3. No second draw.** `canvas-interaction`'s `draw-interactive-canvas!` skips the draw when its key equals the canvas's `::drawn` property, which every draw sets.
 - The key is `[render-value drag-state props]`, where `props` is the `interactive-canvas` props without their fns.
@@ -135,7 +135,7 @@ Tier: Phase A is tier 1 per step (no saved file, wire format, driver or safety p
 - Canvas colours are `laser-show.css.canvas` vars read at draw time, not props. A dev code reload of them shows at the next prop change, as it does now, so they aren't in the key.
 
 **B4. Live values.**
-- `laser-show.events.core` (existing, :758-772): **NEW** public `inner-pipeline`, the composition from `handlers/handle-event` up to `wrap-normalize-timelines`:
+- `laser-show.events.core` (existing, :778-790): **NEW** public `inner-pipeline`, the composition from `handlers/handle-event` up to `wrap-normalize-timelines`:
   - `wrap-show-lock`
   - `wrap-effect-instance-target`
   - `wrap-step-grid-control-target`
@@ -150,7 +150,7 @@ Tier: Phase A is tier 1 per step (no saved file, wire format, driver or safety p
   - `live-event? [event]` (pure)
   - `live? [state entry]` (pure)
   - `render-state [state entries now-ms]` (pure)
-- `laser-show.services.show-clock` (existing, `tick!` :229):
+- `laser-show.services.show-clock` (existing, `tick!` :228):
   - computes `live-state` once per tick as `(live-edits/render-state state entries now-wall-ms)`, memoized in one slot on `[(identical? state) (identical? entries)]`: no recomputation between puts, or while app state doesn't change;
   - with no entry it is `state` itself (no copy).
   - Reads that get `live-state`: `show-time/active-runs` (through `shows/cue-at`, the cue chains each run plays) and `render` (`frame-service/render-context-with-inputs`, the global effect chains, and `edited-cells`).
@@ -167,7 +167,7 @@ Tier: Phase A is tier 1 per step (no saved file, wire format, driver or safety p
 - Users:
   - `timeline_editor.clj`'s `redraw-overlay!` and `redraw-readout!` (after the toolbar lane);
   - `views/components/visual_editors/timeline/recording.clj` `redraw-pass!`;
-  - `step-grid/redraw-playhead!` (`views/components/step_grid.clj:209`).
+  - `step-grid/redraw-playhead!` (`views/components/step_grid.clj:216`).
 
 ## 5. State placement
 
@@ -190,10 +190,10 @@ The views' consuming reads: the toolbar and Perform squares paint `(:beat-index 
 
 | Event / effect key | Exists? | Dispatched from (file:line) | Pure? |
 |---|---|---|---|
-| `:show-clock/status` | yes (`timing.clj:301`) | `show_clock.clj:183`, now only for `:mtc`, `:cue-warnings`, `:automation` | yes |
-| `:history/begin-transaction`, `:history/commit-transaction`, `:history/abort-transaction` | yes (`history.clj:487-489`) | `canvas_interaction.clj:330-334,155-166` (unchanged order; B1 moves the pending flush before the commit) | yes |
+| `:show-clock/status` | yes (`timing.clj:300`) | `show_clock.clj:183`, now only for `:mtc`, `:cue-warnings`, `:automation` | yes |
+| `:history/begin-transaction`, `:history/commit-transaction`, `:history/abort-transaction` | yes (`history.clj:490-492`) | `canvas_interaction.clj:333-337,156-166` (unchanged order; B1 moves the pending flush before the commit) | yes |
 | the drag's edit events (listed in §1) | yes | B1: from the pump at most once per pulse, and at release; B4: live-capable ones only at release | yes |
-| `:history/keep-gesture-open` | **NEW** (history handlers, next to `:history/begin-transaction`, `history.clj:487`) | the pump, every ~5 s while the mouse moves | yes: `touch-transaction` only |
+| `:history/keep-gesture-open` | **NEW** (history handlers, next to `:history/begin-transaction`, `history.clj:490`) | the pump, every ~5 s while the mouse moves | yes: `touch-transaction` only |
 | `:keyframe/move`, `:chain/update-curve-point` | yes; **NEW** optional `:keyframe`/`:point` address | `keyframe_timeline.clj` and `curve_canvas.clj` `on-drag` | yes |
 
 No new effect key. B4's store is written by the FX thread's mouse handlers and read by the show clock. Neither path is an event, as with the faders' input store. `render-state` supplies the co-effects the pipeline would: `:state` and `:time` (`now-ms`, the tick's wall clock: handlers read `h/current-time-ms`, and history reads `(:time event)`). A result without `:state` (a target wrapper's `{}`) means no change, `(:state result state)`.
@@ -234,7 +234,7 @@ Invariants:
 | the same, then the release's event applied twice (the live gap) | — | — | the second finds no keyframe at 0.4 and changes nothing |
 | curve, points (0 0) (0.3 0.3) (0.6 0.6) (1 1), point 1 dragged to x 0.7 in one pulse | (0.7, 0.4) | `[(0 0) (0.6 0.6) (0.7 0.4) (1 1)]` | `{:point [0.3 0.3] :x 0.7 :y 0.4}` gives the same |
 | rotate, mouse at the dial's centre | (140, 140) | the last angle (no new value) | nothing sent: `on-drag` returns no `:dispatch`, so pending keeps the last |
-| scale, a handle dragged past the centre | x-scale beyond `:min` | clamped as the handler clamps | the same clamp (`chain/params.clj:141`) |
+| scale, a handle dragged past the centre | x-scale beyond `:min` | clamped as the handler clamps | the same clamp (`chain/params.clj:143`, `param-value`) |
 
 ### 7.3 B1: the pump
 
@@ -304,7 +304,7 @@ Invariants:
 - A live edit never changes a projector's calibration or safety zone: `me/engine-inputs` reads raw state, and `:projector-effects` and `:projectors/drag-safety` are never live.
 - The store is empty when no press is open (dispose, release, Esc, blur, a sealed press, `app/stop!` and `start-test!` each `release!` or `clear!`).
 - `render-state` with no entries returns `state` itself.
-- Recording loses nothing: `wrap-capture` logs playback and vibe changes only (`src/laser_show/timeline/recording.clj:210-235`), never effect edits.
+- Recording loses nothing: `wrap-capture` logs playback and vibe changes only (`events/handlers/recording.clj:23`, entries from `src/laser_show/timeline/recording.clj:210`), never effect edits.
 - Its pin, committed before B4's code: `laser-show.events.live-edits-test/render-state-equals-the-commit-test`, `…/show-lock-refuses-a-live-edit-test`, `…/sealed-press-is-not-live-test` and `…/interrupted-press-is-not-live-test` (§8).
 
 ### 7.5 B5: the position at the pulse
@@ -425,7 +425,7 @@ Order inside B: B3, B1 (with the value addressing), B2, B4 (pin first), then B5.
 
 ### Phase A
 
-Branch `timeline-ui/editor-fps` from master 2cbe02a1. Not merged, not pushed.
+Branch `timeline-ui/editor-fps` from master 2cbe02a1, with origin/master ff6ac6d7 merged in at 21172a0e. Not merged, not pushed.
 
 **Commits**
 - `645aa174` this plan.
