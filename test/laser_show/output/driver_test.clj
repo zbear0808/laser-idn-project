@@ -145,23 +145,19 @@
       (is (= expected (driver/frame-limit (test-driver {:capabilities {:max-points-per-frame limit}}) {}))
           (pr-str limit)))
     (is (nil? (driver/frame-limit (test-driver) {})) "no :capabilities, no limit"))
-  (testing "IDN's: one message with its configuration (Stream §2.1), at the projector's bit depths; none while it fragments"
+  (testing "IDN's: one message with its configuration (Stream §2.1), at the projector's bit depths"
     (doseq [[colour xy expected] [[16 16 6524] [8 16 8156]]]
       (let [[_ config] (driver/projector-config {:host "10.0.0.5" :output-config {:color-bit-depth colour :xy-bit-depth xy}})]
-        (is (= expected (driver/frame-limit idn-driver/driver config)) (str colour "-bit colour, " xy "-bit XY"))))
-    (let [[_ config] (driver/projector-config {:host "10.0.0.5"})]
-      (is (nil? (driver/frame-limit idn-driver/driver (assoc config :fragmentation-enabled? true)))))))
+        (is (= expected (driver/frame-limit idn-driver/driver config)) (str colour "-bit colour, " xy "-bit XY"))))))
 
 (deftest projector-config-test
   (testing "IDN (01 §5.2), even with no :idn driver registered"
     (with-redefs [driver/lookup (constantly nil)]
       (is (= [:idn {:host "10.0.0.5" :port 7255 :service-id 1 :channel-id 1
-                    :target-mtu 1400 :fragmentation-enabled? false
                     :output-config (output-config/make-config 8 16)}]
              (driver/projector-config {:host "10.0.0.5" :port 7255 :service-id 1
                                        :output-config {:color-bit-depth 8 :xy-bit-depth 16}})))
       (is (= [:idn {:host "10.0.0.5" :port 7255 :service-id 0 :channel-id 0
-                    :target-mtu 1400 :fragmentation-enabled? false
                     :output-config output-config/standard-config}]
              (driver/projector-config {:host "10.0.0.5"})))
       (is (= :idn (first (driver/projector-config {:driver :idn :host "10.0.0.5"}))) "a :driver :idn is the same")
