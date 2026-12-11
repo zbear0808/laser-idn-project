@@ -52,19 +52,9 @@
       (when (re-matches #"\d[\d ,]*" t)
         (parse-long (str/replace t #"[ ,]" ""))))))
 
-(defn- field-label
-  [row text]
-  {:fx/type :label
-   :fx/key [:label row]
-   :grid-pane/row row
-   :grid-pane/column 0
-   :text text
-   :min-width :use-pref-size
-   :style-class ["label-secondary"]})
-
 (defn- idn-cells
   [row {:keys [id host port]}]
-  [(field-label row "Host:")
+  [(driver-fields/label-cell row "Host:")
    {:fx/type commit-field/commit-field
     :fx/key :idn-host
     :grid-pane/row row
@@ -78,7 +68,7 @@
                      {:event/type :projectors/update-settings
                       :projector-id id
                       :updates {:host new-host}})))}
-   (assoc (field-label (+ 2 row) "Port:") :id "projector-port-label")
+   (assoc (driver-fields/label-cell (+ 2 row) "Port:") :id "projector-port-label")
    {:fx/type commit-field/commit-field
     :fx/key :idn-port
     :grid-pane/row (+ 2 row)
@@ -173,7 +163,7 @@
      :id "projector-settings-grid"
      :hgap 8
      :vgap 4
-     :children (-> [(field-label 0 "Name:")
+     :children (-> [(driver-fields/label-cell 0 "Name:")
                     {:fx/type applied-value/applied-control
                      :fx/key :name
                      :grid-pane/row 0
@@ -188,7 +178,7 @@
                             :id "projector-name-field"
                             :pref-width 200
                             :style-class ["text-field-dark"]}}
-                    (field-label 2 "Type:")
+                    (driver-fields/label-cell 2 "Type:")
                     {:fx/type :label
                      :fx/key :type
                      :grid-pane/row 2
@@ -201,7 +191,7 @@
                                :max-width 320}
                      :style-class ["label-bold"]}]
                    (into (connection-cells 4 projector info))
-                   (conj (field-label rate-row "Scan rate:")
+                   (conj (driver-fields/label-cell rate-row "Scan rate:")
                          {:fx/type :h-box
                           :fx/key :scan-rate
                           :grid-pane/row rate-row
@@ -224,7 +214,7 @@
                                       (and installed? (not (and (number? stored-rate) (== runs-at stored-rate))))
                                       (conj (runs-at-note descriptor runs-at)))})
                    (cond-> (and idn? service-id (pos? service-id))
-                     (conj (field-label output-row "Output:")
+                     (conj (driver-fields/label-cell output-row "Output:")
                            {:fx/type :label
                             :fx/key :service
                             :grid-pane/row output-row

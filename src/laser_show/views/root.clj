@@ -18,6 +18,7 @@
    └── dialogs (via fx/ext-many)"
   (:require
    [cljfx.api :as fx]
+   [laser-show.common.util :as u]
    [laser-show.events.core :as events]
    [laser-show.subs :as subs]
    [laser-show.css.core :as css]
@@ -60,31 +61,26 @@
    :fonts {:default "System"
            :mono "Consolas"}})
 
+(def main-tabs
+  "The main window's tabs, in order: each one's id, label, view, and
+   whether the preview shows beside it."
+  [{:id :grid :label "Grid" :view grid-tab/grid-tab :preview? true}
+   {:id :vibes :label "Vibes" :view vibes-tab/vibes-tab :preview? false}
+   {:id :perform :label "Perform" :view perform-tab/perform-tab :preview? true}
+   {:id :shows :label "Shows" :view shows-tab/shows-tab :preview? true}
+   {:id :effects :label "Effects" :view effects-tab/effects-tab :preview? true}
+   {:id :projectors :label "Projectors" :view projectors-tab/projectors-tab :preview? false}
+   {:id :zones :label "Zone Groups" :view zones-tab/zones-tab :preview? false}
+   {:id :settings :label "Settings" :view settings-tab/settings-tab :preview? false}])
+
+(def ^:private tabs-by-id (u/map-into :id main-tabs))
+
 (defn tab-content
   "Render the appropriate tab content based on active tab."
   [{:keys [fx/context]}]
-  (let [active-tab (fx/sub-ctx context subs/active-tab)]
-    (case active-tab
-      :grid {:fx/type grid-tab/grid-tab}
-      :vibes {:fx/type vibes-tab/vibes-tab}
-      :perform {:fx/type perform-tab/perform-tab}
-      :shows {:fx/type shows-tab/shows-tab}
-      :effects {:fx/type effects-tab/effects-tab}
-      :projectors {:fx/type projectors-tab/projectors-tab}
-      :zones {:fx/type zones-tab/zones-tab}
-      :settings {:fx/type settings-tab/settings-tab}
-      {:fx/type :label :text "Unknown tab"})))
-
-(def main-tabs
-  "Tab definitions for the main window."
-  [{:id :grid :label "Grid"}
-   {:id :vibes :label "Vibes"}
-   {:id :perform :label "Perform"}
-   {:id :shows :label "Shows"}
-   {:id :effects :label "Effects"}
-   {:id :projectors :label "Projectors"}
-   {:id :zones :label "Zone Groups"}
-   {:id :settings :label "Settings"}])
+  (if-let [view (:view (tabs-by-id (fx/sub-ctx context subs/active-tab)))]
+    {:fx/type view}
+    {:fx/type :label :text "Unknown tab"}))
 
 (defn tab-bar
   "Tab bar component using shared styled-tab-bar. The Vibes tab's label
@@ -93,7 +89,7 @@
   (let [active-tab (fx/sub-ctx context subs/active-tab)
         vibes-label (fx/sub-ctx context subs/vibes-tab-label)]
     {:fx/type tabs/styled-tab-bar
-     :tabs (mapv #(cond-> % (= :vibes (:id %)) (assoc :label vibes-label)) main-tabs)
+     :tabs (mapv #(cond-> (select-keys % [:id :label]) (= :vibes (:id %)) (assoc :label vibes-label)) main-tabs)
      :active-tab active-tab
      :on-tab-change {:event/type :ui/set-active-tab}}))
 
@@ -112,7 +108,7 @@
   [{:keys [fx/context]}]
   (let [active-tab (fx/sub-ctx context subs/active-tab)
         show-preview? (and (fx/sub-ctx context subs/preview-visible?)
-                           (not (#{:vibes :projectors :zones :settings} active-tab)))
+                           (:preview? (tabs-by-id active-tab)))
         bg-primary (css/bg-primary)
         bg-elevated (css/bg-elevated)]
     (if show-preview?
