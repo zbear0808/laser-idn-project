@@ -20,12 +20,7 @@
 (def ^:private ^:const decay-epsilon
   1e-9)
 
-(defn calculate-beat-phase-correction
-  "Calculate the shortest-path phase correction (-0.5 to 0.5) to align
-   current beat count with the nearest integer beat boundary (0.0 phase).
-   
-   Positive correction advances phase forward to reach the next beat.
-   Negative correction pulls phase backward to align with the current beat."
+(defn- calculate-beat-phase-correction
   ^double [^double current-beats]
   (let [beat-phase (u/fmod current-beats 1.0)]
     (if (> beat-phase 0.5)
