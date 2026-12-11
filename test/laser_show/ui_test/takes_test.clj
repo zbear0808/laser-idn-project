@@ -76,10 +76,6 @@
 
 (defn- x-of [beat] (+ 1.0 (* 50.0 (double beat))))
 
-(defn- push! [robot & codes]
-  (.push ^org.testfx.api.FxRobot robot ^"[Ljavafx.scene.input.KeyCode;" (into-array KeyCode codes))
-  (ui/sync-fx!))
-
 (defn- lane-header [i] (str "#timeline-take-header-" (track-index) "-" i))
 
 (deftest show-take-lanes-test
@@ -143,7 +139,7 @@
                        :track-id (:track @!ctx) :take-id (k 0) :start 0.0 :end 8.0})
     (ui/wait-for! #(= (k 0) (:take-id (ui-state :range))))
     (ui/focus! robot "#timeline-canvas")
-    (push! robot KeyCode/SHORTCUT KeyCode/DOWN)
+    (ui/press! robot KeyCode/SHORTCUT KeyCode/DOWN)
     (ui/wait-for! #(= #{(item-id 1)} (main-sources)))
     (is (= (k 1) (:take-id (ui-state :range))) "the range moves to Take 2")))
 
@@ -192,7 +188,7 @@
       (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id (:show @!ctx) :beat 5.5})
       (ui/wait-for! #(and (= 5.5 (ui-state :cursor-beat)) (= #{copy-id} (ui-state :selection))))
       (ui/focus! robot "#timeline-canvas")
-      (push! robot KeyCode/SHORTCUT KeyCode/E)
+      (ui/press! robot KeyCode/SHORTCUT KeyCode/E)
       (ui/wait-for! #(= 2 (count (filter (fn [i] (= (item-id 2) (get-in i [:take/source :item-id]))) (items)))))
       (is (= [[5.0 0.5] [5.5 0.5]]
              (sort (keep #(when (= (item-id 2) (get-in % [:take/source :item-id]))

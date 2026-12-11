@@ -41,8 +41,6 @@
   []
   (get-in (app-state) (conj (shows/show-path (show-editor/dialog-show)) :name)))
 
-(defn- title-showing? [title] (boolean (some #{title} (ui/window-titles))))
-
 (defn- waited?
   [pred]
   (try (ui/wait-for! pred) true
@@ -80,11 +78,6 @@
                  (.toFront stage)
                  (.requestFocus stage))))
   (ui/wait-for! #(ui/on-fx-thread (fn [] (.isFocused stage)))))
-
-(defn- push!
-  [^FxRobot robot & codes]
-  (.push robot ^"[Ljavafx.scene.input.KeyCode;" (into-array KeyCode codes))
-  (ui/sync-fx!))
 
 (defn- request-close!
   [^Stage stage]
@@ -164,11 +157,11 @@
     (testing (str id)
       (when before (before))
       (when open (events/dispatch! open))
-      (is (waited? #(title-showing? title)) (str title " opens; showing: " (pr-str (ui/window-titles))))
+      (is (waited? #(ui/window-showing? title)) (str title " opens; showing: " (pr-str (ui/window-titles))))
       (is (dialog-open? id))
       (when-let [stage (ui/stage-titled title)]
         (request-close! stage)
-        (is (waited? #(not (title-showing? title))) (str title " closes through its window's close"))
+        (is (waited? #(not (ui/window-showing? title))) (str title " closes through its window's close"))
         (is (not (dialog-open? id))))))
   (testing "the confirm closed by its window's close continued with nothing"
     (is (= "Intro" (cue-name 0 0))))
@@ -232,10 +225,10 @@
                 node (if (str/starts-with? focus "#") (in-stage stage focus) (button-in stage focus))]
             (is (some? node) (str "a " focus " button to leave the focus on"))
             (focus-node! robot node)
-            (push! robot KeyCode/SHORTCUT KeyCode/Z)
+            (ui/press! robot KeyCode/SHORTCUT KeyCode/Z)
             (is (waited? #(= before (value))) "⌘Z (Ctrl+Z) undid the edit")
             (testing "and ⇧⌘Z redoes it"
-              (push! robot KeyCode/SHORTCUT KeyCode/SHIFT KeyCode/Z)
+              (ui/press! robot KeyCode/SHORTCUT KeyCode/SHIFT KeyCode/Z)
               (is (waited? #(= after (value)))))
             (is (ui/on-fx-thread #(.isShowing stage)) "the window stays open")
             (request-close! stage)
@@ -248,9 +241,9 @@
     (ui/wait-for! #(some? (ui/stage-titled "Timeline Editor")))
     (ui/assert-visible! "#timeline-lanes")
     (ui/focus! robot "#timeline-readout")
-    (push! robot KeyCode/SPACE)
+    (ui/press! robot KeyCode/SPACE)
     (ui/wait-for! #(and (some? (timing)) (not (:paused? (timing)))))
-    (push! robot KeyCode/SPACE)
+    (ui/press! robot KeyCode/SPACE)
     (ui/wait-for! #(true? (:paused? (timing))))
     (testing "but Space typed into the show's name is a space, and doesn't play"
       (let [stage (ui/stage-titled "Timeline Editor")
@@ -260,39 +253,39 @@
         (ui/wait-for! #(some? (in-stage stage ".dialog-name-field")))
         (let [^TextField field (in-stage stage ".dialog-name-field")]
           (ui/wait-for! #(ui/on-fx-thread (fn [] (identical? field (.getFocusOwner (.getScene field))))))
-          (push! robot KeyCode/SPACE)
+          (ui/press! robot KeyCode/SPACE)
           (ui/wait-for! #(str/includes? (ui/on-fx-thread (fn [] (.getText field))) " "))
           (events/flush!)
           (is (true? (:paused? (timing))) "still paused")
-          (push! robot KeyCode/ESCAPE)
+          (ui/press! robot KeyCode/ESCAPE)
           (ui/wait-for! #(nil? (in-stage stage ".dialog-name-field"))))))))
 
 (deftest ^:flaky-windows ^:flaky-linux question-dialogs-keep-enter-and-escape-test
   (let [robot (ui/robot)
         ask! (fn [id open title]
                (if (fn? open) (open) (events/dispatch! open))
-               (ui/wait-for! #(title-showing? title))
+               (ui/wait-for! #(ui/window-showing? title))
                (focus-window! robot (ui/stage-titled title))
                (is (dialog-open? id)))
-        closed? (fn [id title] (waited? #(and (not (dialog-open? id)) (not (title-showing? title)))))
+        closed? (fn [id title] (waited? #(and (not (dialog-open? id)) (not (ui/window-showing? title)))))
         confirm #(events/write-state! assoc-in [:ui :dialogs :confirm]
                                       {:open? true :title "Rename A1?"
                                        :confirm-event {:event/type :cue-chain/set-name :col 0 :row 0 :name "Confirmed"}})]
     (testing "the confirm: Escape cancels, Enter confirms"
       (ask! :confirm confirm "Rename A1?")
-      (push! robot KeyCode/ESCAPE)
+      (ui/press! robot KeyCode/ESCAPE)
       (is (closed? :confirm "Rename A1?"))
       (events/flush!)
       (is (nil? (cue-name 0 0)) "cancelled: nothing done")
       (ask! :confirm confirm "Rename A1?")
-      (push! robot KeyCode/ENTER)
+      (ui/press! robot KeyCode/ENTER)
       (is (closed? :confirm "Rename A1?"))
       (is (waited? #(= "Confirmed" (cue-name 0 0))) "confirmed: its event ran"))
     (testing "the rig report: Enter and Escape both close it"
       (events/write-state! assoc-in [:ui :dialogs :rig-report] opened-show)
       (doseq [k [KeyCode/ENTER KeyCode/ESCAPE]]
         (ask! :rig-report {:event/type :rig/open-report} "friday.zip on this rig")
-        (push! robot k)
+        (ui/press! robot k)
         (is (closed? :rig-report "friday.zip on this rig") (str k))))
     (testing "unsaved changes: Escape cancels, Enter saves"
       (let [file (File/createTempFile "dialogs-test" ".zip")
@@ -302,12 +295,12 @@
           (events/write-state! assoc-in [:project :current-file] path)
           (make-dirty!)
           (ask! :unsaved-confirm {:event/type :file/new-project} "Unsaved changes")
-          (push! robot KeyCode/ESCAPE)
+          (ui/press! robot KeyCode/ESCAPE)
           (is (closed? :unsaved-confirm "Unsaved changes"))
           (is (true? (get-in (app-state) [:project :dirty?])) "cancelled: still unsaved")
           (is (not (.exists file)))
           (ask! :unsaved-confirm {:event/type :file/new-project} "Unsaved changes")
-          (push! robot KeyCode/ENTER)
+          (ui/press! robot KeyCode/ENTER)
           (is (closed? :unsaved-confirm "Unsaved changes"))
           (is (waited? #(.exists file)) "saved before the new project")
           (finally (io/delete-file file true)))))))
@@ -316,11 +309,11 @@
   (let [robot (ui/robot)]
     (ui/click! robot "#help-menu")
     (ui/click! robot "#help-about")
-    (when (is (waited? #(title-showing? "About Laser Show")) "Help > About opens the About window")
+    (when (is (waited? #(ui/window-showing? "About Laser Show")) "Help > About opens the About window")
       (is (dialog-open? :about))
       (ui/assert-visible! "#about-close")
       (ui/click! robot "#about-close")
-      (ui/wait-for! #(not (title-showing? "About Laser Show")))
+      (ui/wait-for! #(not (ui/window-showing? "About Laser Show")))
       (is (not (dialog-open? :about))))
     (is (some? (ui/main-window)) "the main window stays")))
 

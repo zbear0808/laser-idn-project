@@ -40,8 +40,7 @@
     (ui/wait-for! #(= marker (get-in (raw) [:timing :bpm])))))
 
 (defn- shortcut! [robot ^KeyCode code]
-  (.push ^org.testfx.api.FxRobot robot (into-array KeyCode [KeyCode/SHORTCUT code]))
-  (ui/sync-fx!))
+  (ui/press! robot KeyCode/SHORTCUT code))
 
 (def ^:private cue-items-path [:chains :cue-chains [0 0] :items])
 (defn- cue-items [] (get-in (raw) cue-items-path))

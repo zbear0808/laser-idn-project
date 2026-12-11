@@ -228,22 +228,11 @@
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(nil? (ui/query "#projector-status-a")))))))
 
-(defn- circle-cue
-  [n target]
-  {:destination-zone {:zone-group-id :all}
-   :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
-            :params {:num-points (dec n)} :target target}]})
-
-(defn- play! [cue]
-  (events/write-state! assoc-in [:chains :cue-chains [7 3]] cue)
-  (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
-  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [7 3]]))))
-
 (deftest low-fps-chip-names-the-laser-and-opens-its-card-test
   (let [robot (ui/robot)]
     (events/write-state! assoc :projectors {:a (assoc (projector 1 "127.0.0.1") :name "Laser L" :scan-rate 25000)
                                             :b (assoc (projector 2 "127.0.0.1") :name "Laser R" :scan-rate 25000)})
-    (play! (circle-cue 3000 :auto.laser/b))
+    (fixtures/play! [7 3] (fixtures/circle-cue 3000 :target :auto.laser/b))
     (is (not (ui/visible? "#low-fps-chip")))
     (fixtures/with-clock
       (fn [_]
@@ -265,7 +254,7 @@
 (deftest light-laser-shows-no-chip-test
   (let [robot (ui/robot)]
     (events/write-state! assoc :projectors {:a (assoc (projector 1 "127.0.0.1") :scan-rate 25000)})
-    (play! (circle-cue 400 :all))
+    (fixtures/play! [7 3] (fixtures/circle-cue 400 :target :all))
     (fixtures/with-clock
       (fn [_]
         (ui/click! robot "#stream-btn")

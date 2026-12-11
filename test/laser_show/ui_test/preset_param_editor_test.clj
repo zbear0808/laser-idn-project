@@ -137,7 +137,7 @@
       (let [id (:id (first (items)))
             before (undo-depth)]
         (ui/type! robot "#param-text-text" "DROP")
-        (.push robot ^"[Ljavafx.scene.input.KeyCode;" (into-array KeyCode [KeyCode/ENTER]))
+        (ui/press! robot KeyCode/ENTER)
         (is (ui/wait-for! #(= "DROP" (:text (params-of id)))))
         (is (ui/wait-for! #(= (inc before) (undo-depth))))
         (is (ui/wait-for! #(some #{"“DROP”"} (map (fn [l] (.getText ^Labeled l)) (ui/query-all "#grid-cell-0-0 .grid-cell-label"))))

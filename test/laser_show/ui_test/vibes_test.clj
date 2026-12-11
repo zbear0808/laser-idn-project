@@ -53,10 +53,6 @@
   (events/write-state! assoc-in [:chains :effect-chains cell]
                        {:active? false :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]}))
 
-(defn- note [type n]
-  {:type type :source :midi :channel 0 :note n :velocity (if (= :note-on type) 1.0 0.0)
-   :timestamp (System/currentTimeMillis)})
-
 (defn- note-key [n] {:source :midi :channel 0 :note n})
 
 (deftest vibes-tab-shows-the-vibes-and-edits-the-first-test
@@ -186,10 +182,10 @@
                        (ui/wait-for! #(= {:type :vibe :role role} (learning-target)))
                        (ui/assert-text! "#vibe-wizard-status"
                                         (str "Press the key for " (str/upper-case (name role)) " (" (inc i) " of 5)"))
-                       (router/dispatch! (note :note-on (+ 36 i)))
+                       (router/dispatch! (fixtures/note :note-on (+ 36 i)))
                        (ui/wait-for! #(= {:type :vibe :role role}
                                          (get-in (app-state) [:config :input :trigger-map (note-key (+ 36 i))])))
-                       (router/dispatch! (note :note-off (+ 36 i))))
+                       (router/dispatch! (fixtures/note :note-off (+ 36 i))))
                      (ui/wait-for! #(nil? (learning-target)))
                      (is (events/flush!)))]
     (open-vibes! robot)
@@ -216,8 +212,8 @@
         attempt #(learn-attempt/active-learn (app-state))
         status #(ui/node-text "#vibe-wizard-status")
         press! (fn [n]
-                 (router/dispatch! (note :note-on n))
-                 (router/dispatch! (note :note-off n)))]
+                 (router/dispatch! (fixtures/note :note-on n))
+                 (router/dispatch! (fixtures/note :note-off n)))]
     (with-redefs [learn/deliver-capture! (fn [gate event]
                                            (deliver-capture gate event)
                                            (when (= 1 (swap! deliveries inc))
@@ -229,7 +225,7 @@
         (ui/wait-for! #(and (= {:type :vibe :role :hit} (learning-target))
                             (= (:learn-id (attempt)) (router/learn-listener-id))))
         (let [hit-attempt (:learn-id (attempt))
-              input-thread (future (router/dispatch! (note :note-on 36)))]
+              input-thread (future (router/dispatch! (fixtures/note :note-on 36)))]
           (is (deref entered 2000 false) "HIT's callback delivered, and is held before it returns")
           (ui/wait-for! #(and (= {:type :vibe :role :accent} (learning-target))
                               (= (:learn-id (attempt)) (router/learn-listener-id))))
@@ -237,7 +233,7 @@
             (is (not= hit-attempt accent-attempt))
             (deliver resume true)
             (is (deref input-thread 2000 false) "HIT's callback returned")
-            (router/dispatch! (note :note-off 36))
+            (router/dispatch! (fixtures/note :note-off 36))
             (is (events/flush!))
             (is (= accent-attempt (router/learn-listener-id)) "ACCENT's listener survives HIT's callback")
             (ui/assert-text! "#vibe-wizard-status" "Press the key for ACCENT (2 of 5)")
@@ -287,8 +283,8 @@
       (ui/assert-text! "#vibe-control-slider-1-keys" "Move a fader…")
       (ui/assert-text! "#vibe-control-slider-1-learn" "Cancel")
       (testing "invariants 8 and 9: a note, and a fader's wiggle, bind nothing"
-        (router/dispatch! (note :note-on 36))
-        (router/dispatch! (note :note-off 36))
+        (router/dispatch! (fixtures/note :note-on 36))
+        (router/dispatch! (fixtures/note :note-off 36))
         (cc! 7 0.50 0.52)
         (is (events/flush!))
         (is (learning-slider-1?) "still waiting")

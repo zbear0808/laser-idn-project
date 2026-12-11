@@ -41,17 +41,11 @@
 (def ^:private fakes
   (atom #{}))
 
-(defn- loaded!
-  []
-  (events/dispatch! {:event/type :addons/loaded :addons [] :drivers (driver/descriptors)})
-  (ui/wait-for! #(= (set (keys (driver/descriptors)))
-                    (set (keys (get-in (app-state) [:backend :output :drivers]))))))
-
 (defn- register-fake!
   [d]
   (driver/register! d)
   (swap! fakes conj (:id d))
-  (loaded!))
+  (fixtures/drivers-loaded!))
 
 (def ^:private nova
   (assoc (:driver (rd/recording-driver {:id :acme/nova}))
@@ -193,12 +187,6 @@
          :discover (fn [_] [{:device-key "bridge-1" :name "Bridge 1"
                              :outputs [{:output-id 0 :driver-config {:host "127.0.0.1" :port port}}]}])))
 
-(defn- circle-cue
-  [n]
-  {:destination-zone {:zone-group-id :all}
-   :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
-            :params {:num-points (dec n)} :zone-group-id :all}]})
-
 (deftest discovered-driver-streams-test
   (rx/with-receiver [r (rx/start!)]
     (let [robot (ui/robot)
@@ -212,7 +200,7 @@
           "the receiver's exact config from :discover; the driver fills its defaults on open")
       (ui/check! robot (str "#rig-card-enable-" (name id)))
       (ui/wait-for! #(true? (enabled? id)))
-      (events/write-state! assoc-in [:chains :cue-chains [7 3]] (circle-cue 300))
+      (events/write-state! assoc-in [:chains :cue-chains [7 3]] (fixtures/circle-cue 300 :zone-group-id :all))
       (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
       (ui/wait-for! #(some? (get-in (app-state) [:playback :active-cues [7 3]])))
       (fixtures/with-clock
