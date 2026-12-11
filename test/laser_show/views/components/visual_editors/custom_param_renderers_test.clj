@@ -10,7 +10,7 @@
 
 (defn- renderers-child-of-type
   [description fx-type]
-  (some #(when (= fx-type (:fx/type %)) %) (:children description)))
+  (some #(when (= fx-type (:fx/type %)) %) (tree-seq map? #(cond-> (vec (:children %)) (:graphic %) (conj (:graphic %))) description)))
 
 (deftest scale-editor-reads-bad-values-as-1-test
   (doseq [bad [nil ##NaN ##Inf "2"]]
@@ -28,7 +28,7 @@
   (doseq [bad [nil ##NaN ##-Inf "0.5"]]
     (testing (pr-str bad)
       (let [canvas (renderers-child-of-type
-                    (renderers/corner-pin-visual-editor {:current-params {:tl-x bad :tl-y 0.5 :br-y bad}
+                    (renderers/corner-pin-visual-editor {:current-params {:tl-x bad :tl-y 0.5 :br-y bad} :hint-text "h"
                                                          :event-template {:event/type :x}
                                                          :fx-key :k})
                     spatial-canvas/spatial-canvas)
