@@ -5,8 +5,7 @@
 ;; raise one: hint the call. The output path (idn, backend, output,
 ;; animation, routing, services, views/components/preview.clj) allows none,
 ;; so it has no entries. Delete this file when it is empty.
-{"laser_show/app.clj" 2
- "laser_show/events/core.clj" 1
+{"laser_show/events/core.clj" 1
  "laser_show/events/handlers/menu.clj" 3
  "laser_show/input/link.clj" 1
  "laser_show/state/rig_store.clj" 1

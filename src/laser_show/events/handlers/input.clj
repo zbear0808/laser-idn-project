@@ -498,10 +498,6 @@
             (assoc :input/sync-learn {:retire was
                                       :arm (some-> now (select-keys [:learn-id :document-id :capture :source]))})))))))
 
-(defn- handle-input-cancel-learn
-  [event]
-  (cancel event))
-
 (defn- handle-input-remove-trigger
   [{:keys [state trigger-key]}]
   {:state (update-in state [:config :input :trigger-map] dissoc trigger-key)})
@@ -581,7 +577,7 @@
     :input/start-learn (handle-input-start-learn event)
     :input/learn-captured (handle-learn-captured event)
     :input/learn-ended (handle-learn-ended event)
-    :input/cancel-learn (handle-input-cancel-learn event)
+    :input/cancel-learn (cancel event)
     :input/remove-trigger (handle-input-remove-trigger event)
     :input/clear-cell-triggers (handle-input-clear-cell-triggers event)
     :input/update-cell-trigger-action (handle-input-update-cell-trigger-action event)

@@ -38,8 +38,7 @@
             [laser-show.input.link :as link]
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.router :as router]
-            [laser-show.dev-config :as dev-config]
-            [clojure.pprint :as pprint])
+            [laser-show.dev-config :as dev-config])
   (:import [javafx.application Platform])
   (:gen-class))
 
@@ -48,15 +47,8 @@
 (defonce ^{:private true} *test-mode (atom false))
 
 (defn- default-error-handler
-  [^Throwable ex]
-  (log/error ex "Error in cljfx renderer:")
-  (binding [*out* *err*]
-    (println "Error in cljfx renderer:" (.getMessage ex))
-    (when-let [data (ex-data ex)]
-      (println "Exception Data:")
-      (pprint/pprint data))
-    (println "Stack trace:")
-    (.printStackTrace ex *out*)))
+  [ex]
+  (log/error ex "Error in cljfx renderer:" (ex-data ex)))
 
 (defn- get-renderer-middleware
   []
@@ -83,8 +75,7 @@
 
 (defn- agent-error-handler
   [_agent-ref exception]
-  (log/error exception "Error in event processing agent:")
-  (.printStackTrace exception *err*))
+  (log/error exception "Error in event processing agent:"))
 
 (defn- create-app
   []

@@ -1101,14 +1101,19 @@
    event thread or the FX thread it returns false at once: the event thread
    is busy with the event in flight, and the FX thread may be what that
    event waits for. Without an app the fallback is synchronous, so true at
-   once. For tests and the REPL: (dispatch! event), then (flush!)."
+   once. On an interrupted thread it returns false and keeps the flag set.
+   For tests and the REPL: (dispatch! event), then (flush!)."
   ([] (flush! 2000))
   ([timeout-ms]
    (if (or (on-event-thread?) (Platform/isFxApplicationThread))
      false
      (let [p (promise)]
        (dispatch! {:event/type :dev/flush :promise p})
-       (deref p timeout-ms false)))))
+       (try
+         (deref p timeout-ms false)
+         (catch InterruptedException _
+           (.interrupt (Thread/currentThread))
+           false))))))
 
 (defn write-state!
   "(apply state/swap-state! f args) on the event thread, as the next event,
