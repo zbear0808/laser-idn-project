@@ -70,7 +70,7 @@
       (is (not (contains? (ids :cue-chains) :unified-keyframe-param)))
       (is (not-any? #(= :internal (:category %)) (mod-param/modulator-choices descriptors :cue-chains))))
     (testing "user-facing modulators, MIDI, OSC and the fader too, are offered"
-      (is (every? (ids :cue-chains) [:sine :triangle :sawtooth :square :random :decay
+      (is (every? (ids :cue-chains) [:sine :triangle :sawtooth :ease-in :ease-out :ease-in-out :square :random :decay
                                      :pos-x :pos-y :radial :point-index :angle :midi :osc :macro])))
     (testing "calibration offers none of the ones that follow a press"
       (is (not-any? (ids :projector-effects) [:envelope :step :energy]))

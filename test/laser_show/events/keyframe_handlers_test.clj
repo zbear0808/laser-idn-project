@@ -325,12 +325,12 @@
             (is (nil? (:dispatch effects)) "no follow-up event")
             (is (= (:chains before) (:chains (second (pipeline after {:event/type :edit/undo}))))
                 (str "Undo takes back " (pr-str event)))))
-        (testing "each of the four modes"
+        (testing "each of the five modes"
           (let [states (reductions (fn [state mode] (second (edit state (assoc interp :fx/event mode))))
-                                   before [:linear :exp-decay :exp-grow :step])]
-            (is (= [:step :linear :exp-decay :exp-grow :step]
+                                   before [:linear :exp-decay :exp-grow :ease-in-out :step])]
+            (is (= [:step :linear :exp-decay :exp-grow :ease-in-out :step]
                    (map #(get-in % (conj frames-path 1 :interpolation)) states)))
-            (is (= [0 1 2 3 4] (map undo-depth states)))
+            (is (= [0 1 2 3 4 5] (map undo-depth states)))
             (is (= (mapv :params panel-frames) (mapv :params (get-in (last states) frames-path))) "params stay")))
         (testing "nothing changes, and Undo and Redo stay, for"
           (let [[_ with-redo] (edit before value)
