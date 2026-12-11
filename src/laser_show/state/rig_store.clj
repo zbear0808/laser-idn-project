@@ -288,8 +288,8 @@
    one it may be writing already (it has one thread, so the task flush!
    gives it runs after that one). Their results are reported before it
    returns. True when they are done (at once when nothing was ever
-   submitted), false when that took longer (logged). Not for the rig-writer
-   thread itself."
+   submitted), false when that took longer (logged) or the thread was
+   interrupted (its flag kept set). Not for the rig-writer thread itself."
   [timeout-ms]
   (if-not (realized? !writer)
     true
@@ -302,6 +302,9 @@
         true
         (catch TimeoutException _
           (log/warn "The rig file was not written within" timeout-ms "ms")
+          false)
+        (catch InterruptedException _
+          (.interrupt (Thread/currentThread))
           false)))))
 
 (defonce ^:private !shutdown-hook (atom nil))
