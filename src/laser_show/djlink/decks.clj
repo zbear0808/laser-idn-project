@@ -57,10 +57,7 @@
     beats? :beat-estimated
     :else nil))
 
-(defn track-identity
-  "The identity of a loaded track (RK-3), from its metadata map and
-   signature: {:title :artist :duration-ms :signature}, without the keys it
-   lacks; nil with no metadata."
+(defn- track-identity
   [metadata signature]
   (when (some? (:title metadata))
     (u/filter-vals {:title (:title metadata)
