@@ -27,6 +27,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as guard]
+            [laser-show.routing.rig :as rig]
             [laser-show.state.history :as history]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.refs :as refs]))
@@ -126,7 +127,7 @@
         (empty? grown) result
         (guard/asking? state) {:state state}
         :else {:state (guard/ask-review state {:message (str verb " gives "
-                                                             (guard/names-text (map #(guard/projector-name state %) grown))
+                                                             (guard/names-text (map #(rig/projector-name state %) grown))
                                                              " a larger area while "
                                                              (if (= 1 (count grown)) "it is" "they are") " on.")
                                                :confirm-label verb

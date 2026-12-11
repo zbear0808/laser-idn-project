@@ -490,7 +490,7 @@
     (not (guard/outputting? state projector-id)) {:state state}
 
     (and (show-playing? state) (not confirmed?))
-    {:state (guard/ask state {:title (str "Identify " (guard/projector-name state projector-id) "?")
+    {:state (guard/ask state {:title (str "Identify " (rig/projector-name state projector-id) "?")
                               :message "It shows the test pattern for 3 seconds instead of the show."
                               :confirm-label "Identify"
                               :event event})}
@@ -510,9 +510,9 @@
 (defn- write-zone
   [state projector-id zone message intent]
   (let [old (get-in state [:projectors projector-id :safety])
-        new (try (safety/normalize zone) (catch clojure.lang.ExceptionInfo _ ::unreadable))]
+        new (safety/readable zone)]
     (cond
-      (= ::unreadable new) {:state state}
+      (nil? new) {:state state}
 
       (and intent (guard/outputting? state projector-id) (safety/widens? old new))
       (if (guard/asking? state)
@@ -522,7 +522,7 @@
       :else {:state (assoc-in state [:projectors projector-id :safety] new)})))
 
 (defn- live-message [state projector-id]
-  (str (guard/projector-name state projector-id) " is on. Light can reach places it couldn't before."))
+  (str (rig/projector-name state projector-id) " is on. Light can reach places it couldn't before."))
 
 (def ^:private reviewed-keys
   [:event/type :projector-id :path :value :coordinates :index :row-version])
@@ -530,7 +530,7 @@
 (defn- question-message
   [state {:keys [event/type projector-id index]}]
   (if (= :projectors/remove-blocked-area type)
-    (str (guard/projector-name state projector-id) " is on. Light can reach Blocked " (inc index) " again.")
+    (str (rig/projector-name state projector-id) " is on. Light can reach Blocked " (inc index) " again.")
     (live-message state projector-id)))
 
 (defn- handle-reviewed-zone-edit
@@ -554,8 +554,7 @@
 
 (defn- handle-projectors-add-blocked-area
   [{:keys [projector-id state]}]
-  (let [zone (try (safety/normalize (get-in state [:projectors projector-id :safety]))
-                  (catch clojure.lang.ExceptionInfo _ nil))]
+  (let [zone (safety/readable (get-in state [:projectors projector-id :safety]))]
     (if (or (not (contains? (:projectors state) projector-id))
             (nil? zone)
             (>= (count (:blocked zone)) max-blocked-areas))
@@ -582,7 +581,7 @@
         (empty? grown) {:state after}
         (guard/asking? state) {:state state}
         :else {:state (guard/ask-review state {:title (str "Allow light in a larger area on "
-                                                           (guard/names-text (map #(guard/projector-name state %) grown))
+                                                           (guard/names-text (map #(rig/projector-name state %) grown))
                                                            "?")
                                                :message "They are on. Light can reach places it couldn't before."
                                                :intent intent
