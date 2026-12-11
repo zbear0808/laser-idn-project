@@ -4,7 +4,7 @@
    and File > Open Recent lists.
    A file of the machine's, like the rig's (state.rig-store), never a show's.
 
-   {:recent/version 1 :projects [\"/abs/path.zip\" …]}"
+   {:projects [\"/abs/path.zip\" …]}"
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -15,11 +15,6 @@
             [laser-show.state.serialization :as ser])
   (:import [java.io File]
            [java.nio.file Files]))
-
-(def version
-  "recent.edn's format. A file with a higher :recent/version comes from a
-   newer build: it is read, but never written."
-  1)
 
 (def max-projects
   "How many shows the file keeps."
@@ -43,7 +38,7 @@
   (str (.normalize (.toAbsolutePath (.toPath (io/file file-path))))))
 
 (defn read-file
-  "recent.edn at path: {:projects [path …] :newer? bool}. {:projects []}
+  "recent.edn at path: {:projects [path …]}. {:projects []}
    when there is none, or it isn't a map of :projects text (logged): the
    next remember writes over it."
   [path]
@@ -54,8 +49,7 @@
         (let [doc (edn/read-string (slurp file))
               projects (:projects doc)]
           (if (and (map? doc) (vector? projects) (every? string? projects))
-            {:projects projects
-             :newer? (let [v (:recent/version doc)] (and (integer? v) (> v version)))}
+            {:projects projects}
             (do (log/warn "Not using" path "- it isn't a list of shows")
                 {:projects []})))
         (catch Exception e
@@ -88,7 +82,7 @@
     (try
       (some-> (.getParentFile (.getAbsoluteFile file)) .toPath
               (Files/createDirectories (make-array java.nio.file.attribute.FileAttribute 0)))
-      (rig-store/force-write! tmp (str header (ser/serialize {:recent/version version :projects projects} :pretty? true)))
+      (rig-store/force-write! tmp (str header (ser/serialize {:projects projects} :pretty? true)))
       (rig-store/move-into-place! tmp file)
       {:at (System/currentTimeMillis)}
       (catch Exception e
@@ -97,10 +91,6 @@
         {:error (u/error-text e)}))))
 
 (defn remember!
-  "Put file-path first in recent.edn at path. A file from a newer build is
-   left as it is. The result of write!, or {:skipped :newer}."
+  "Put file-path first in recent.edn at path. The result of write!."
   [path file-path]
-  (let [{:keys [projects newer?]} (read-file path)]
-    (if newer?
-      {:skipped :newer}
-      (write! path (remember projects file-path)))))
+  (write! path (remember (:projects (read-file path)) file-path)))

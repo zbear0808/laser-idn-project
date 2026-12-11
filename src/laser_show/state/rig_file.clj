@@ -16,11 +16,6 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.migration :as migration]))
 
-(def version
-  "The rig file's format. A file with a higher :rig-file/version comes from
-   a newer build: it is used, but never written (rig-store/read!)."
-  1)
-
 (def rig-paths
   "The rig's paths in state: what the rig file holds. A show's zip still
    carries a copy of them (Q-ZR-2). state.persistent's mapping marks the same
@@ -61,13 +56,11 @@
        (assoc-in state [:rig-file :group-copy] copy)))))
 
 (defn rig-document
-  "The rig file's contents for state (09 §8): {:rig-file/version :projectors
-   :virtual-projectors :rig :chains {:projector-effects} :zone-groups (the
-   group copy)}."
+  "The rig file's contents for state (09 §8): {:projectors :virtual-projectors
+   :rig :chains {:projector-effects} :zone-groups (the group copy)}."
   [state]
   (reduce (fn [doc path] (assoc-in doc path (get-in state path)))
-          {:rig-file/version version
-           :zone-groups (group-copy state)}
+          {:zone-groups (group-copy state)}
           rig-paths))
 
 (defn- differs? [a b]
@@ -125,43 +118,6 @@
   (refs/replace-refs state (into {}
                                  (keep (fn [[s r]] (when (not= s r) [(rig/laser-ref s) (rig/laser-ref r)])))
                                  (pin-map state hardware))))
-
-(defn- rename-keys-in
-  [m renames]
-  (if (map? m)
-    (reduce-kv (fn [m old new] (if (contains? m old) (-> m (dissoc old) (assoc new (get m old))) m)) m renames)
-    m))
-
-(defn- renamed-projector
-  [p renames]
-  (let [[kind driver id :as sid] (:stable-id p)]
-    (if (and (= :manual kind) (contains? renames id))
-      (assoc p :stable-id [kind driver (get renames id)])
-      p)))
-
-(defn rename-projectors
-  "state (the app state, or a document as undo keeps it) with each projector
-   in renames ({old-id new-id}) at its new id: its settings, calibration,
-   place in the order and virtual projectors, and every pin to it
-   (:auto.laser/<id>), wherever routing.refs/replace-refs finds one, as
-   rename-pins re-points a show's. A rename whose old id isn't there, or
-   whose new id is taken, is left out. Nothing else changes: state comes
-   back identical? with nothing to rename."
-  [state renames]
-  (let [projectors (:projectors state)
-        renames (into {} (filter (fn [[old new]] (and (contains? projectors old) (not (contains? projectors new))))) renames)]
-    (if (empty? renames)
-      state
-      (-> state
-          (assoc :projectors (update-vals (rename-keys-in projectors renames) #(renamed-projector % renames)))
-          (cond-> (map? (get-in state [:chains :projector-effects]))
-            (update-in [:chains :projector-effects] rename-keys-in renames))
-          (cond-> (sequential? (get-in state [:rig :order]))
-            (update-in [:rig :order] #(mapv (fn [id] (get renames id id)) %)))
-          (cond-> (map? (:virtual-projectors state))
-            (update :virtual-projectors update-vals
-                    (fn [vp] (cond-> vp (contains? renames (:parent-projector-id vp)) (update :parent-projector-id renames)))))
-          (refs/replace-refs (into {} (map (fn [[old new]] [(rig/laser-ref old) (rig/laser-ref new)])) renames))))))
 
 (defn set-up?
   "Is the rig set up: is some laser turned on (rig/enabled?)?"
@@ -452,19 +408,12 @@
   (or (nil? v) (map? v)))
 
 (defn valid-rig-document?
-  "Is doc shaped like a rig file: a map with a whole :rig-file/version of 1
-   or more, maps (or nothing) at the rig's paths and :zone-groups, and a map
-   for each projector?"
+  "Is doc shaped like a rig file: a map, with maps (or nothing) at the rig's
+   paths and :zone-groups, and a map for each projector?"
   [doc]
   (and (map? doc)
-       (pos-int? (:rig-file/version doc))
        (every? #(map-or-nil? (get-in doc %)) (into [[:chains] [:zone-groups]] rig-paths))
        (every? map? (vals (:projectors doc)))))
-
-(defn newer?
-  "Does doc come from a newer build than this one?"
-  [doc]
-  (and (pos-int? (:rig-file/version doc)) (> (:rig-file/version doc) version)))
 
 (defn apply-rig-document
   "state with its rig paths replaced by doc's (a rig file): a path the file
