@@ -560,9 +560,7 @@
               (log/error "Could not remove the temporary file" (str p) "-" (ex-message e)))))))))
 
 (defn get-default-project-filename
-  "Generate a default project filename with timestamp.
-   
-   Returns: Just the filename (not full path)
+  "Generate a default project filename with timestamp (not a full path).
    
    Example:
    (get-default-project-filename)
