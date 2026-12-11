@@ -6,7 +6,7 @@
   (:require [clojure.test :refer [is]])
   (:import [javafx.application Platform]
            [javafx.scene Node]
-           [javafx.scene.control CheckBox ComboBox ContextMenu Control Labeled Menu MenuButton MenuItem ScrollPane Slider
+           [javafx.scene.control Button CheckBox ComboBox ContextMenu Control Labeled Menu MenuButton MenuItem ScrollPane Slider
             TextInputControl ToggleButton]
            [javafx.scene SnapshotParameters]
            [javafx.scene.image PixelFormat]
@@ -132,6 +132,16 @@
               (when (instance? javafx.stage.Stage window)
                 (.getTitle ^javafx.stage.Stage window))))
           (Window/getWindows))))
+
+(defn stage-titled
+  "The first showing Stage whose title starts with prefix, or nil."
+  ^Stage [^String prefix]
+  (run-on-fx-thread!
+   #(some (fn [^Window w]
+            (when (and (instance? Stage w) (.isShowing w)
+                       (some-> (.getTitle ^Stage w) (.startsWith prefix)))
+              w))
+          (vec (Window/getWindows)))))
 
 (defn visible?
   [selector]
@@ -777,6 +787,12 @@
 
 (defn assert-no-node! [selector]
   (is (empty? (query-all selector))))
+
+(defn bank-button
+  "The first effect-bank button (.bank-item-btn) whose text is text, or nil."
+  ^Button [text]
+  (let [nodes (query-all ".bank-item-btn")]
+    (run-on-fx-thread! #(some (fn [n] (when (and (instance? Button n) (= text (.getText ^Button n))) n)) nodes))))
 
 (defn showing-context-menu
   "The ContextMenu showing now, or the showing one whose id is id; nil when

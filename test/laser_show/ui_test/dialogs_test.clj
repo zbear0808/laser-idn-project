@@ -25,7 +25,7 @@
            [javafx.scene Node Parent Scene]
            [javafx.scene.control Button Labeled TextField]
            [javafx.scene.input KeyCode MouseButton]
-           [javafx.stage Stage Window WindowEvent]
+           [javafx.stage Stage WindowEvent]
            [org.testfx.api FxRobot FxRobotInterface]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -40,15 +40,6 @@
 (defn- show-name
   []
   (get-in (app-state) (conj (shows/show-path (show-editor/dialog-show)) :name)))
-
-(defn- stage-titled
-  ^Stage [^String prefix]
-  (ui/on-fx-thread
-   #(some (fn [^Window w]
-            (when (and (instance? Stage w) (.isShowing w)
-                       (some-> (.getTitle ^Stage w) (.startsWith prefix)))
-              w))
-          (vec (Window/getWindows)))))
 
 (defn- title-showing? [title] (boolean (some #{title} (ui/window-titles))))
 
@@ -175,7 +166,7 @@
       (when open (events/dispatch! open))
       (is (waited? #(title-showing? title)) (str title " opens; showing: " (pr-str (ui/window-titles))))
       (is (dialog-open? id))
-      (when-let [stage (stage-titled title)]
+      (when-let [stage (ui/stage-titled title)]
         (request-close! stage)
         (is (waited? #(not (title-showing? title))) (str title " closes through its window's close"))
         (is (not (dialog-open? id))))))
@@ -232,12 +223,12 @@
     (doseq [{:keys [open title focus edit value]} editors]
       (testing title
         (events/dispatch! open)
-        (ui/wait-for! #(some? (stage-titled title)))
+        (ui/wait-for! #(some? (ui/stage-titled title)))
         (let [before (value)
               after (str "Edited in " title)]
           (events/dispatch! (assoc (if (fn? edit) (edit) edit) :name after))
           (ui/wait-for! #(= after (value)))
-          (let [stage (stage-titled title)
+          (let [stage (ui/stage-titled title)
                 node (if (str/starts-with? focus "#") (in-stage stage focus) (button-in stage focus))]
             (is (some? node) (str "a " focus " button to leave the focus on"))
             (focus-node! robot node)
@@ -248,13 +239,13 @@
               (is (waited? #(= after (value)))))
             (is (ui/on-fx-thread #(.isShowing stage)) "the window stays open")
             (request-close! stage)
-            (ui/wait-for! #(nil? (stage-titled title)))))))))
+            (ui/wait-for! #(nil? (ui/stage-titled title)))))))))
 
 (deftest timeline-space-still-toggles-play-test
   (let [robot (ui/robot)
         id (show-editor/new-show-from-cue! 0 0)
         timing #(get-in (app-state) [:playback :active-cues (shows/play-key id)])]
-    (ui/wait-for! #(some? (stage-titled "Timeline Editor")))
+    (ui/wait-for! #(some? (ui/stage-titled "Timeline Editor")))
     (ui/assert-visible! "#timeline-lanes")
     (ui/focus! robot "#timeline-readout")
     (push! robot KeyCode/SPACE)
@@ -262,7 +253,7 @@
     (push! robot KeyCode/SPACE)
     (ui/wait-for! #(true? (:paused? (timing))))
     (testing "but Space typed into the show's name is a space, and doesn't play"
-      (let [stage (stage-titled "Timeline Editor")
+      (let [stage (ui/stage-titled "Timeline Editor")
             label (in-stage stage ".dialog-name-label")]
         (is (some? label))
         (.doubleClickOn ^FxRobotInterface robot label (into-array MouseButton [MouseButton/PRIMARY]))
@@ -281,7 +272,7 @@
         ask! (fn [id open title]
                (if (fn? open) (open) (events/dispatch! open))
                (ui/wait-for! #(title-showing? title))
-               (focus-window! robot (stage-titled title))
+               (focus-window! robot (ui/stage-titled title))
                (is (dialog-open? id)))
         closed? (fn [id title] (waited? #(and (not (dialog-open? id)) (not (title-showing? title)))))
         confirm #(events/write-state! assoc-in [:ui :dialogs :confirm]
@@ -342,8 +333,8 @@
         original css/all-stylesheet-urls]
     (try
       (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-      (ui/wait-for! #(some? (stage-titled "Cue Chain Editor")))
-      (let [stage (stage-titled "Cue Chain Editor")
+      (ui/wait-for! #(some? (ui/stage-titled "Cue Chain Editor")))
+      (let [stage (ui/stage-titled "Cue Chain Editor")
             scene (ui/on-fx-thread #(.getScene stage))
             main-scene (ui/on-fx-thread #(.getScene (ui/main-window)))]
         (is (not-any? #{marker} (stylesheets scene)))
@@ -351,15 +342,10 @@
           (events/dispatch! {:event/type :dev/reloaded :kind :styles})
           (is (waited? #(some #{marker} (stylesheets main-scene))) "the main window takes it")
           (is (waited? #(some #{marker} (stylesheets scene))) "and so does the open dialog's scene")
-          (is (identical? stage (stage-titled "Cue Chain Editor")) "the same window, still open")
+          (is (identical? stage (ui/stage-titled "Cue Chain Editor")) "the same window, still open")
           (is (identical? scene (ui/on-fx-thread #(.getScene stage))) "with the same scene")))
       (finally
         (io/delete-file marker-file true)))))
-
-(defn- bank-button
-  [text]
-  (let [nodes (ui/query-all ".bank-item-btn")]
-    (ui/on-fx-thread #(some (fn [n] (when (and (instance? Labeled n) (= text (.getText ^Labeled n))) n)) nodes))))
 
 (deftest a-re-registered-effect-reaches-an-open-bank-test
   (let [robot (ui/robot)
@@ -369,12 +355,12 @@
         "start-test! published the registries")
     (try
       (events/dispatch! {:event/type :effect-chain/open-editor :col 1 :row 0})
-      (ui/wait-for! #(some? (bank-button "Scale")))
+      (ui/wait-for! #(some? (ui/bank-button "Scale")))
       (effects/register-effect! (-> scale (assoc :name "Size") (assoc-in [:parameters 0 :default] 7.0)))
       (events/dispatch! (registries/published-event))
-      (is (waited? #(some? (bank-button "Size"))) "the open bank shows the new name")
-      (is (nil? (bank-button "Scale")))
-      (ui/click-node! robot (bank-button "Size"))
+      (is (waited? #(some? (ui/bank-button "Size"))) "the open bank shows the new name")
+      (is (nil? (ui/bank-button "Scale")))
+      (ui/click-node! robot (ui/bank-button "Size"))
       (ui/wait-for! #(= :scale (:effect-id (added))))
       (is (= 7.0 (get-in (added) [:params :x-scale])) "and a click adds it with the new default")
       (finally

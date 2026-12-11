@@ -199,7 +199,7 @@
       (ui/wait-for! #(some #{"Zone pattern"} (texts ".bank-item-btn")))
       (is (= ["Map cycle" "Zone pattern"] (sort (texts ".bank-item-btn"))))
       (ui/assert-text! "#effect-bank-hint" "Zone patterns run after each cue's own pattern, cell by cell, row by row, left to right.")
-      (ui/click-node! robot (some #(when (= "Zone pattern" (.getText ^Labeled %)) %) (ui/query-all ".bank-item-btn")))
+      (ui/click-node! robot (ui/bank-button "Zone pattern"))
       (ui/wait-for! #(= :zone-pattern (get-in (effects-cell 1 0) [:items 0 :effect-id])))
       (is (= :global (get-in (effects-cell 1 0) [:items 0 :params :clock])) "a cell's counts the show's beats")
       (ui/wait-for! #(some? (ui/query "#zone-pattern-visual")))
