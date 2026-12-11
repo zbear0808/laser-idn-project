@@ -83,7 +83,7 @@
 
 (defn- free-id
   [taken id p]
-  (if (= :idn (:driver p :idn))
+  (if (rig/idn? p)
     (rig/unique-projector-id taken (:host p) (:service-id p))
     (rig/unique-projector-id taken id)))
 
