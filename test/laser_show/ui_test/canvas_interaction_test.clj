@@ -13,7 +13,8 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.gesture :as gesture]
-            [laser-show.views.components.visual-editors.canvas-interaction :as ci])
+            [laser-show.views.components.visual-editors.canvas-interaction :as ci]
+            [laser-show.views.components.visual-editors.keyframe-timeline :as keyframe-timeline])
   (:import [javafx.animation AnimationTimer]
            [javafx.event Event EventHandler]
            [javafx.scene Node Scene]
@@ -152,10 +153,10 @@
           :render! (fn [_canvas _value _drag])
           :on-press (fn [_x _y _button _value _drag] {:drag-start true})
           :on-drag (fn [x _y _value _drag] {:dispatch {:event/type :test/drag :x (long x)} :preview-value (long x)})
-          :on-key (fn [code _shift? _value _drag]
+          :on-key (fn [code _shift? value _drag]
                     (cond
                       (= code KeyCode/ESCAPE) {:cancel-drag? true :consumed? true}
-                      (= code KeyCode/RIGHT) {:dispatch {:event/type :test/key} :consumed? true}))}
+                      (= code KeyCode/RIGHT) {:dispatch {:event/type :test/key :from value} :consumed? true}))}
          extra))
 
 (defn- key-press ^KeyEvent [code]
@@ -222,21 +223,23 @@
       (is (= 50 (:x (first @sent)))))))
 
 (deftest the-pump-stops-with-the-press-test
-  (let [before (ci/running-pumps)]
-    (doseq [[why end!] [["release" (fn [_canvas fire!] (fire! (mouse MouseEvent/MOUSE_RELEASED 9.0 5.0)))]
-                        ["Esc" (fn [_canvas fire!] (fire! (key-press KeyCode/ESCAPE)))]
-                        ["window blur" (fn [canvas _fire!] (ui/on-fx-thread #(gesture/finish! canvas nil :window-blur)))]]]
-      (with-pumped {}
-        (fn [canvas _sent fire!]
-          (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
-          (is (= (inc before) (ci/running-pumps)) (str why ": running while pressed"))
-          (end! canvas fire!)
-          (is (= before (ci/running-pumps)) (str why ": stopped")))))
-    (testing "and when the canvas goes mid-press"
-      (with-pumped {}
-        (fn [_canvas _sent fire!]
-          (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))))
-      (is (= before (ci/running-pumps))))))
+  (ui/wait-for! #(zero? (ci/running-pumps)))
+  (doseq [[why end!] [["release" (fn [_canvas fire!] (fire! (mouse MouseEvent/MOUSE_RELEASED 9.0 5.0)))]
+                      ["Esc" (fn [_canvas fire!] (fire! (key-press KeyCode/ESCAPE)))]
+                      ["window blur" (fn [canvas _fire!] (ui/on-fx-thread #(gesture/finish! canvas nil :window-blur)))]]]
+    (with-pumped {}
+      (fn [canvas _sent fire!]
+        (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
+        (is (= 1 (ci/running-pumps)) (str why ": running while pressed"))
+        (end! canvas fire!)
+        (ui/wait-for! #(zero? (ci/running-pumps)))
+        (is (zero? (ci/running-pumps)) (str why ": stopped once nothing is left to settle")))))
+  (testing "and when the canvas goes mid-press"
+    (with-pumped {}
+      (fn [_canvas _sent fire!]
+        (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))))
+    (ui/wait-for! #(zero? (ci/running-pumps)))
+    (is (zero? (ci/running-pumps)))))
 
 (deftest a-drag-without-dispatch-keeps-the-pending-test
   (with-pumped {:on-drag (fn [x _y _value _drag]
@@ -254,7 +257,8 @@
       (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
       (reset! sent [])
       (fire! (mouse MouseEvent/MOUSE_DRAGGED 60.0 5.0) (key-press KeyCode/RIGHT))
-      (is (= [:test/drag :test/key] (types sent))))))
+      (is (= [:test/drag :test/key] (types sent)))
+      (is (= 60 (:from (second @sent))) "the key steps from the value the drag shows, not the props'"))))
 
 (deftest a-long-drag-keeps-its-gesture-open-test
   (with-redefs-fn {#'ci/keep-open-ns 30000000}
@@ -360,6 +364,7 @@
     (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
     (ui/wait-for! #(nil? (the-dial)))
     (ui/wait-for! #(empty? (live-edits/entries)))
+    (ui/wait-for! #(zero? (ci/running-pumps)))
     (is (< (Math/abs (- 30.0 (angle))) 1e-3) "the value it showed is committed, as a lost release commits it")))
 
 (defn- angle-readout
@@ -379,7 +384,116 @@
     (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
     (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 60.0))
     (ui/wait-for! #(= "Angle: 60.0°" (angle-readout)))
+    (is (events/flush!))
     (is (== 0.0 (angle)) "before app state has the value")
     (fire-on! dial (at-angle dial MouseEvent/MOUSE_RELEASED 60.0))
     (ui/wait-for! #(empty? (live-edits/entries)))
+    (ui/wait-for! #(= "Angle: 60.0°" (angle-readout)))
     (is (= "Angle: 60.0°" (angle-readout)) "and after, from app state")))
+
+(deftest a-live-arrow-key-steps-from-the-dragged-value-test
+  (let [dial (open-dial!)]
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 90.0))
+    (ui/wait-for! #(some? (live-entry)))
+    (fire-on! dial (KeyEvent. KeyEvent/KEY_PRESSED "" "" KeyCode/RIGHT false false false false))
+    (ui/wait-for! #(< (Math/abs (- 91.0 (angle))) 1e-3))
+    (is (< (Math/abs (- 91.0 (angle))) 1e-3) "90° dragged, then one step right: not the 1° the props would give")))
+
+(deftest release-keeps-showing-the-dragged-value-test
+  (let [draws (atom [])]
+    (with-pumped {:render! (fn [_canvas v _drag] (swap! draws conj v))
+                  :draw-key [:a]
+                  :value 0}
+      (fn [_canvas _sent fire!]
+        (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
+        (fire! (mouse MouseEvent/MOUSE_DRAGGED 40.0 5.0))
+        (pulse!)
+        (reset! draws [])
+        (fire! (mouse MouseEvent/MOUSE_RELEASED 40.0 5.0))
+        (dotimes [_ 5] (pulse!))
+        (is (not-any? #{0} @draws) "before the commit lands the canvas keeps the value it showed, not the props' 0")
+        (is (= 1 (ci/running-pumps)) "and settles until app state brings it")))))
+
+(deftest settling-ends-when-props-bring-the-value-test
+  (let [draws (atom [])
+        desc #(pumped-desc {:render! (fn [_canvas v _drag] (swap! draws conj v)) :draw-key [:a] :value %})]
+    (with-redefs [events/dispatch! (fn [_])]
+      (with-component (desc 0)
+        (fn [^Canvas canvas advance!]
+          (ui/wait-for! #(zero? (ci/running-pumps)))
+          (ui/on-fx-thread #(do (Event/fireEvent canvas (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
+                                (Event/fireEvent canvas (mouse MouseEvent/MOUSE_DRAGGED 40.0 5.0))))
+          (reset! draws [])
+          (fire-on! canvas (mouse MouseEvent/MOUSE_RELEASED 40.0 5.0))
+          (advance! (desc 40))
+          (ui/wait-for! #(zero? (ci/running-pumps)))
+          (is (not-any? #{0} @draws) "from release until the props bring 40, never the old value"))))))
+
+(def ^:private formatted (atom 0))
+
+(defn- counting-text [v] (swap! formatted inc) (str v))
+
+(deftest a-readout-formats-only-when-it-changes-test
+  (reset! formatted 0)
+  (with-component {:fx/type ci/live-readout :readout-key [:test :readout] :value 3 :text-fn #'counting-text}
+    (fn [_label _advance!]
+      (dotimes [_ 12] (pulse!))
+      (is (<= @formatted 2) (str @formatted " formats in 12 idle pulses: the description's, then the painter's first")))))
+
+(deftest a-dropped-entry-aborts-its-press-test
+  (let [dial (open-dial!)
+        steps (undo-steps)]
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 40.0))
+    (ui/wait-for! #(live-edits/live-entry? (first (keys (live-edits/entries)))))
+    (live-edits/release! (first (keys (live-edits/entries))))
+    (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:history :transaction])))
+    (is (== 0.0 (angle)) "the render dropped it: so does the press")
+    (is (= steps (undo-steps)))
+    (is (empty? (live-edits/entries)))))
+
+(deftest a-press-before-the-commit-leaves-no-entry-test
+  (let [dial (open-dial!)]
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 20.0))
+    (ui/wait-for! #(some? (live-entry)))
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_RELEASED 20.0))
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 20.0))
+    (fire-on! dial (at-angle dial MouseEvent/MOUSE_RELEASED 20.0))
+    (ui/wait-for! #(empty? (live-edits/entries)))
+    (ui/wait-for! #(zero? (ci/running-pumps)))
+    (is (< (Math/abs (- 20.0 (angle))) 1e-3))))
+
+(deftest release-puts-the-newest-live-value-in-the-store-test
+  (let [live-drag (fn [x _y _value _drag]
+                    {:dispatch {:event/type :chain/update-param :domain :effect-chains :entity-key [0 0]
+                                :effect-path [0] :param-key :angle :value (double x)}
+                     :preview-value (long x)})]
+    (with-pumped {:on-drag live-drag}
+      (fn [^Canvas canvas _sent fire!]
+        (fire! (mouse MouseEvent/MOUSE_PRESSED 5.0 5.0))
+        (fire! (mouse MouseEvent/MOUSE_DRAGGED 10.0 5.0))
+        (pulse!)
+        (let [stored (ui/on-fx-thread #(do (Event/fireEvent canvas (mouse MouseEvent/MOUSE_DRAGGED 20.0 5.0))
+                                           (Event/fireEvent canvas (mouse MouseEvent/MOUSE_RELEASED 20.0 5.0))
+                                           (-> (live-edits/entries) vals first :events first :value)))]
+          (is (== 20.0 stored) "the store has the release's value before the commit lands, not the last pulse's"))))))
+
+(deftest the-keyframe-dragged-past-another-stays-highlighted-test
+  (let [selected (atom [])
+        kfs (mapv (fn [p] {:position p :params {:amount p}}) [0.0 0.4 0.6 1.0])
+        x-of (fn [p] (+ 30.0 (* p 390.0)))
+        draw-markers @#'keyframe-timeline/draw-keyframe-markers]
+    (with-redefs-fn {#'keyframe-timeline/draw-keyframe-markers
+                     (fn [gc width keyframes selected-idx hover-idx]
+                       (swap! selected conj selected-idx)
+                       (draw-markers gc width keyframes selected-idx hover-idx))}
+      (fn []
+        (with-redefs [events/dispatch! (fn [_])]
+          (with-component {:fx/type keyframe-timeline/keyframe-timeline :width 450 :height 60 :keyframes kfs
+                           :selected-idx 1 :on-select {:event/type :keyframe/select} :on-move {:event/type :keyframe/move}}
+            (fn [^Canvas canvas _advance!]
+              (ui/on-fx-thread #(do (Event/fireEvent canvas (mouse MouseEvent/MOUSE_PRESSED (x-of 0.4) 34.0))
+                                    (Event/fireEvent canvas (mouse MouseEvent/MOUSE_DRAGGED (x-of 0.7) 34.0))))
+              (is (= 2 (last @selected)) "the dragged keyframe, now third in the preview, is the highlighted one"))))))))

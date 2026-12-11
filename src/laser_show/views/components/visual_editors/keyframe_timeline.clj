@@ -180,7 +180,9 @@
         (ci/draw-background! gc width height cc/kf-bg)
         (draw-timeline-bar gc width)
         (draw-tick-marks gc width)
-        (draw-keyframe-markers gc width keyframes selected-idx hover-idx)
+        (draw-keyframe-markers gc width keyframes
+                               (if (:dragging? drag-info) (:drag-id drag-info) selected-idx)
+                               hover-idx)
         (draw-playhead gc width current-phase)
         (draw-position-tooltip gc width keyframes hover-idx)))
 
@@ -209,8 +211,7 @@
 
     :on-drag
     (fn [mx _my keyframes drag-info]
-      (let [keyframes (or (:preview-value drag-info) keyframes)
-            keyframe-idx (:drag-id drag-info)
+      (let [keyframe-idx (:drag-id drag-info)
             clamped-pos (Math/clamp (x-to-position mx width) 0.0 1.0)]
         (when (and on-move (int? keyframe-idx) (< -1 keyframe-idx (count keyframes)))
           (let [moved (assoc (nth keyframes keyframe-idx) :position clamped-pos)

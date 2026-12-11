@@ -1583,3 +1583,40 @@
         (show-clock/tick! 50000001 1000)
         (is (= 2 @calls) "a new put: computed again"))
       (finally (live-edits/clear!)))))
+
+(deftest the-engines-read-app-state-not-the-live-state-test
+  (init! {[0 0] (live-cue)})
+  (trigger! 0 0)
+  (events/event-handler {:event/type :history/begin-transaction :label "Canvas Edit" :source-id [:canvas :c1]
+                         :history/gesture-id live-press})
+  (live-edits/clear!)
+  (try
+    (let [seen (atom nil)
+          engine-inputs me/engine-inputs]
+      (with-redefs [mtc/current (constantly {:state :stopped})
+                    me/engine-inputs (fn [s wall] (reset! seen s) (engine-inputs s wall))]
+        (live-edits/put! [:canvas :c1] [live-turn
+                                        (assoc live-turn :domain :projector-effects :entity-key :p1 :effect-path [0])])
+        (show-clock/tick! 0 1000)
+        (is (identical? (state/get-raw-state) @seen)
+            "the tick's state as it is, whatever the store holds: calibration and safety zones never go live")))
+    (finally (live-edits/clear!))))
+
+(deftest a-failing-live-edit-is-reported-once-and-dropped-test
+  (init! {[0 0] (live-cue)})
+  (trigger! 0 0)
+  (events/event-handler {:event/type :history/begin-transaction :label "Canvas Edit" :source-id [:canvas :c1]
+                         :history/gesture-id live-press})
+  (live-edits/clear!)
+  (try
+    (with-redefs [mtc/current (constantly {:state :stopped})]
+      (with-redefs [events/inner-pipeline (fn [_] (throw (ex-info "boom" {})))]
+        (live-edits/put! [:canvas :c1] [live-turn])
+        (show-clock/tick! 0 1000))
+      (is (contains? (output-errors/snapshot) [:live-edit [:canvas :c1]]) "reported through output-errors, rate-limited there")
+      (is (empty? (live-edits/entries)) "and dropped")
+      (testing "the source applies again: recovered"
+        (live-edits/put! [:canvas :c1] [live-turn])
+        (show-clock/tick! 16666667 1000)
+        (is (not (contains? (output-errors/snapshot) [:live-edit [:canvas :c1]])))))
+    (finally (live-edits/clear!))))

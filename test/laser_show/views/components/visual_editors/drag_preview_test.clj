@@ -95,12 +95,11 @@
       (is (= [0.0 0.6 0.7 1.0] (mapv :position preview-value)))
       (is (= 2 drag-id) "the dragged keyframe's index in the preview")
       (is (= preview-value (get-in (stored s dispatch) [:keyframe-modulator :keyframes])))))
-  (testing "hue shift: a second drag adds to the preview, not to the value the last render gave"
+  (testing "hue shift: a second drag adds to the shown value interactive-canvas gives it (the preview)"
     (let [opts (opts-of hue-shift-canvas/hue-shift-canvas {:degrees 0.0 :gradient-key :hsv
                                                            :on-degrees-change (assoc address :event/type :chain/update-param)})
           pressed ((:on-press opts) 100 10 MouseButton/PRIMARY 0.0 {})
           info (merge {:dragging? true} (:drag-updates pressed))
           first-drag ((:on-drag opts) 110 10 0.0 info)
-          second-drag ((:on-drag opts) 120 10 0.0 (merge info (:drag-updates first-drag)
-                                                         {:preview-value (:preview-value first-drag)}))]
+          second-drag ((:on-drag opts) 120 10 (:preview-value first-drag) (merge info (:drag-updates first-drag)))]
       (is (== (* 2 (:preview-value first-drag)) (:preview-value second-drag))))))

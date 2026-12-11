@@ -12,6 +12,10 @@
   (:require [laser-show.animation.effects.curves :as curves]
             [laser-show.common.util :as u]))
 
+(defn- curve-points-path
+  [params-path channel]
+  (conj params-path (keyword (str (name channel) "-curve-points"))))
+
 (defn add-curve-point
   "Add a new point to a curve, maintaining sorted order by X coordinate.
    
@@ -23,8 +27,7 @@
    
    Returns: Updated state with new point added and sorted"
   [state params-path channel x y]
-  (let [param-key (keyword (str (name channel) "-curve-points"))
-        curve-path (conj params-path param-key)
+  (let [curve-path (curve-points-path params-path channel)
         current-points (get-in state curve-path curves/identity-points)
         new-point [(double x) (double y)]
         new-points (->> (conj current-points new-point)
@@ -36,8 +39,7 @@
   "The index of channel's first curve point equal to point ([x y]) under
    params-path in state, or nil."
   [state params-path channel point]
-  (let [param-key (keyword (str (name channel) "-curve-points"))]
-    (u/index-where #(= point %) (get-in state (conj params-path param-key) curves/identity-points))))
+  (u/index-where #(= point %) (get-in state (curve-points-path params-path channel) curves/identity-points)))
 
 (defn update-curve-point
   "Update a curve point at the given index.
@@ -53,8 +55,7 @@
    
    Returns: Updated state with point modified and re-sorted"
   [state params-path channel point-idx x y]
-  (let [param-key (keyword (str (name channel) "-curve-points"))
-        curve-path (conj params-path param-key)
+  (let [curve-path (curve-points-path params-path channel)
         current-points (get-in state curve-path curves/identity-points)
         num-points (count current-points)
         is-corner? (or (= point-idx 0) (= point-idx (dec num-points)))
@@ -80,8 +81,7 @@
    
    Returns: Updated state with point removed, or unchanged if corner point"
   [state params-path channel point-idx]
-  (let [param-key (keyword (str (name channel) "-curve-points"))
-        curve-path (conj params-path param-key)
+  (let [curve-path (curve-points-path params-path channel)
         current-points (get-in state curve-path curves/identity-points)
         num-points (count current-points)
         is-corner? (or (= point-idx 0) (= point-idx (dec num-points)))]

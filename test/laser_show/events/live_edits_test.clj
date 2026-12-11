@@ -165,7 +165,7 @@
           (live-edits/render-state s {[:canvas :bad] (entry [bad] 1)
                                       [:canvas :good] (entry [(nth drag-events 1)] 2)}
                                    1000))]
-    (is (= [[:canvas :bad]] failed))
+    (is (= #{[:canvas :bad]} (set (keys failed))))
     (is (= 1.5 (get-in rendered [:chains :effect-chains [0 0] :items 1 :params :x-scale])) "the other entry still renders")
     (is (= 0.0 (get-in rendered [:chains :effect-chains [0 0] :items 0 :params :angle])))))
 
@@ -196,3 +196,43 @@
       (is (= 42.0 (angle (:state (live-edits/render-state committed e 1000))))))
     (testing "a tick before the release's edit lands: the live value"
       (is (= 42.0 (angle (:state (live-edits/render-state s e 1000))))))))
+
+(deftest render-state-applies-only-live-events-test
+  (testing "a calibration edit in an entry renders nothing: render-state itself keeps to live-event?"
+    (let [s (pressed)
+          calibration (tagged {:event/type :chain/update-param :domain :projector-effects :entity-key :p1
+                               :effect-path [0] :param-key :kpps :value 40})
+          {rendered :state} (live-edits/render-state s {[:canvas :c1] (entry [calibration] 1)} 1000)]
+      (is (= (:chains s) (:chains rendered))))))
+
+(deftest tick-state-test
+  (let [s (pressed)
+        calls (atom 0)
+        render-state live-edits/render-state]
+    (with-redefs [state/get-raw-state (constantly s)
+                  live-edits/render-state (fn [& args] (swap! calls inc) (apply render-state args))]
+      (testing "an empty store: the state itself, nothing computed"
+        (is (identical? s (:state (live-edits/tick-state s 1000))))
+        (is (= 0 @calls)))
+      (live-edits/put! [:canvas :c1] [(first drag-events)])
+      (testing "computed once per change of the state or the store"
+        (let [{live :state applied :applied} (live-edits/tick-state s 1000)]
+          (is (= 42.0 (get-in live [:chains :effect-chains [0 0] :items 0 :params :angle])))
+          (is (= [[:canvas :c1]] applied)))
+        (is (= 42.0 (get-in (:state (live-edits/tick-state s 1000)) [:chains :effect-chains [0 0] :items 0 :params :angle])))
+        (is (= 1 @calls)))
+      (testing "once the store empties, the last states are let go"
+        (live-edits/clear!)
+        (live-edits/tick-state s 1000)
+        (is (nil? @@#'live-edits/!memo))))))
+
+(deftest tick-state-releases-and-returns-a-failure-test
+  (let [s (pressed)]
+    (with-redefs [state/get-raw-state (constantly s)
+                  events/inner-pipeline (fn [_] (throw (ex-info "boom" {})))]
+      (live-edits/put! [:canvas :bad] [(first drag-events)])
+      (let [{rendered :state failed :failed} (live-edits/tick-state s 1000)]
+        (is (= #{[:canvas :bad]} (set (keys failed))))
+        (is (instance? Throwable (get failed [:canvas :bad])))
+        (is (= (:chains s) (:chains rendered)))
+        (is (empty? (live-edits/entries)) "the failed source is released from the store")))))
