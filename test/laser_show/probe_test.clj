@@ -10,7 +10,8 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.app :as app]
-            [laser-show.dev-config :as dev-config])
+            [laser-show.dev-config :as dev-config]
+            [laser-show.test-support.isolation :as isolation])
   (:import [java.io File StringWriter]))
 
 (defn- f-with-probe
@@ -30,13 +31,7 @@
 
 (defn- f-unisolated
   [f]
-  (let [old (mapv #(System/getProperty %) f-isolation-props)]
-    (run! #(System/clearProperty %) f-isolation-props)
-    (try
-      (f)
-      (finally
-        (doseq [[prop v] (map vector f-isolation-props old)]
-          (if v (System/setProperty prop v) (System/clearProperty prop)))))))
+  (isolation/with-system-properties (zipmap f-isolation-props (repeat nil)) f))
 
 (def ^:private f-seen
   (atom nil))

@@ -15,20 +15,13 @@
    [laser-show.state.persistent :as persistent]
    [laser-show.state.rig-store :as rig-store]
    [laser-show.test-support.files :as test-files]
+   [laser-show.test-support.isolation :as isolation]
    [laser-show.test-support.wait :as wait]))
 
 (use-fixtures :each (fn [f]
                       (state/init-state! (domains/build-initial-state))
                       (events/set-exit-fn! nil)
                       (try (f) (finally (events/set-exit-fn! nil)))))
-
-(defn- with-dev-mode [f]
-  (let [old (System/getProperty "laser-show.dev")]
-    (System/setProperty "laser-show.dev" "true")
-    (try (f)
-         (finally (if old
-                    (System/setProperty "laser-show.dev" old)
-                    (System/clearProperty "laser-show.dev"))))))
 
 (deftest exit-handler-test
   (is (= {:system/exit true}
@@ -37,7 +30,7 @@
 (deftest exit-effect-is-registered-test
   (testing "the wired pipeline knows :system/exit; with no application running it is ignored"
     (is (nil? (events/event-handler {:event/type :file/exit})))
-    (with-dev-mode
+    (isolation/with-system-properties {"laser-show.dev" "true"}
       #(is (nil? (events/event-handler {:event/type :file/exit}))))))
 
 (deftest exit-effect-calls-the-registered-exit-fn-test
@@ -75,14 +68,6 @@
   (if-let [k (rig-store/try-lock path)]
     (do (rig-store/release! k) true)
     false))
-
-(defn- gated-write
-  [entered gate]
-  (let [write! rig-store/write!]
-    (fn [path doc]
-      (deliver entered true)
-      @gate
-      (write! path doc))))
 
 (deftest retry-success-after-a-new-edit-asks-again-test
   (let [path "/tmp/never-written/rig.edn"
@@ -123,7 +108,7 @@
         entered (promise)
         gate (promise)]
     (events/set-exit-fn! #(swap! exits inc))
-    (with-redefs [rig-store/write! (gated-write entered gate)
+    (with-redefs [rig-store/write! (wait/gated rig-store/write! entered gate)
                   rig-store/write-delay-ms 50]
       (try
         (state/swap-state! (constantly (update (rigged path) :rig-file assoc :status :write-failed :error "No space left on device")))
@@ -150,7 +135,7 @@
         exit-while-writing! (fn [edit-text]
                               (let [entered (promise)
                                     gate (promise)]
-                                (with-redefs [rig-store/write! (gated-write entered gate)]
+                                (with-redefs [rig-store/write! (wait/gated rig-store/write! entered gate)]
                                   (try
                                     (state/swap-state! (constantly (rigged path)))
                                     (events/event-handler {:event/type :rig/retry-write})
@@ -199,7 +184,7 @@
       (testing "the lock is held until the write running is done"
         (let [entered (promise)
               gate (promise)]
-          (with-redefs [rig-store/write! (gated-write entered gate)]
+          (with-redefs [rig-store/write! (wait/gated rig-store/write! entered gate)]
             (try
               (gated! entered)
               (let [stopped (future (#'app/stop-rig-file!))]
@@ -221,7 +206,7 @@
         path (str (io/file dir "rig.edn"))
         entered (promise)
         gate (promise)]
-    (with-redefs [rig-store/write! (gated-write entered gate)
+    (with-redefs [rig-store/write! (wait/gated rig-store/write! entered gate)
                   rig-store/flush-ms 200]
       (try
         (is (true? (rig-store/lock! path)))
