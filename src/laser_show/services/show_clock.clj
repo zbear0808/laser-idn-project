@@ -239,20 +239,14 @@
         (output-errors/report! [:zone-map-cycle] e)
         nil))))
 
-(defonce ^:private !live-memo
-  (atom nil))
-
 (defn- live-state
-  [state entries wall-ms]
-  (if (empty? entries)
-    state
-    (let [memo @!live-memo]
-      (if (and memo (identical? state (:state memo)) (identical? entries (:entries memo)))
-        (:live memo)
-        (let [{live :state failed :failed} (live-edits/render-state state entries wall-ms)]
-          (run! live-edits/release! failed)
-          (reset! !live-memo {:state state :entries entries :live live})
-          live)))))
+  [state wall-ms]
+  (let [{live :state :keys [failed applied]} (live-edits/tick-state state wall-ms)]
+    (doseq [[source-id t] failed]
+      (output-errors/report! [:live-edit source-id] t))
+    (doseq [source-id applied]
+      (output-errors/ok! [:live-edit source-id]))
+    live))
 
 (defn tick!
   "One tick at now-ns (System/nanoTime): step show time, work out the
@@ -288,7 +282,7 @@
          runtime (assoc runtime :routing-cache routing-cache)
          _ (reset! show-time/!runtime runtime)
          playing? (boolean (get-in state [:playback :playing?]))
-         live (live-state state (live-edits/entries) wall-ms)
+         live (live-state state wall-ms)
          {:keys [cues] :as rendered} (render live input-values (:global runtime)
                                              (when playing? (show-time/active-runs live runtime)) pulses zone-ctx
                                              (:recording runtime))

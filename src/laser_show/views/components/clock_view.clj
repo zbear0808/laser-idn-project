@@ -136,14 +136,16 @@
         failed? (volatile! false)
         due? (fn [pulse-ns]
                (or (nil? every-ns) (nil? @last-at) (>= (- (long pulse-ns) (long @last-at)) every-ns)))
-        draw! (fn [& args]
-                (try
-                  (apply redraw! node args)
-                  (catch Throwable t
-                    (when-not @failed?
-                      (vreset! failed? true)
-                      (log/warn t "A clock widget failed to draw:"
-                                (or (.getId node) (.getSimpleName (class node))))))))
+        failed! (fn [t]
+                  (when-not @failed?
+                    (vreset! failed? true)
+                    (log/warn t "A clock widget failed to draw:"
+                              (or (.getId node) (.getSimpleName (class node))))))
+        draw! (fn
+                ([snapshot data]
+                 (try (redraw! node snapshot data) (catch Throwable t (failed! t))))
+                ([snapshot data pulse-ns prev]
+                 (try (redraw! node snapshot data pulse-ns prev) (catch Throwable t (failed! t)))))
         timer (pulse-timer
                (cond
                  sample?

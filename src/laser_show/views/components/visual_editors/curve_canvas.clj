@@ -182,8 +182,7 @@
 
     :on-drag
     (fn [mx my points drag-info]
-      (let [points (or (:preview-value drag-info) points)
-            point-idx (:drag-id drag-info)
+      (let [point-idx (:drag-id drag-info)
             n (count points)
             is-corner? (or (= point-idx 0) (= point-idx (dec n)))
             [x y] (canvas-to-point mx my width height padding)

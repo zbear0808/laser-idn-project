@@ -1,7 +1,8 @@
 (ns laser-show.views.components.visual-editors.custom-param-renderers-test
   "The visual editors read a stored value that isn't a finite number as the
    param's default. Pure: the descriptions only."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.set]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape]
             [laser-show.views.components.visual-editors.custom-param-renderers :as renderers]
@@ -34,3 +35,22 @@
                     spatial-canvas/spatial-canvas)
             corners (into {} (map (juxt :id (juxt :x :y))) (:points canvas))]
         (is (= {:tl [-1.0 0.5] :tr [1.0 1.0] :bl [-1.0 -1.0] :br [1.0 -1.0]} corners))))))
+
+(defn- readout-keys
+  [description]
+  (set (keep :readout-key (filter map? (tree-seq coll? seq description)))))
+
+(deftest readouts-are-keyed-by-the-effect-s-address-test
+  (testing "two editors open on effects at the same path in different cells don't share a readout key"
+    (let [rotate (fn [cell]
+                   (renderers/rotate-visual-editor {:current-params {:angle 10.0}
+                                                    :event-template {:event/type :chain/update-param :domain :effect-chains
+                                                                     :entity-key cell :effect-path [0]}
+                                                    :reset-event {:event/type :y}
+                                                    :fx-key [0]
+                                                    :param-spec {:key :angle :type :float :min -360.0 :max 360.0 :default 0.0}}))
+          a (readout-keys (rotate [0 0]))
+          b (readout-keys (rotate [1 0]))]
+      (is (= 1 (count a)) "the canvas and its readout share one key")
+      (is (empty? (clojure.set/intersection a b)))
+      (is (= #{[:effect-chains [0 0] [0]]} a)))))

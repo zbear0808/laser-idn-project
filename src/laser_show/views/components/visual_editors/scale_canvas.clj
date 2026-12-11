@@ -226,7 +226,7 @@
 
       :on-drag
       (fn [mx my state drag-info]
-        (let [{:keys [x y]} (or (:preview-value drag-info) state)
+        (let [{:keys [x y]} state
               handle-id (:drag-id drag-info)
               [new-x new-y] (calculate-new-scale handle-id mx my cx cy
                                                  base-size max-size x y uniform?)]

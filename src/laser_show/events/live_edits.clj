@@ -17,9 +17,8 @@
 
    The store: {source-id {:events [event …] :seq n :document-id id}}, the
    FX thread's writes (put!, release!, clear!) and the show clock's reads
-   (entries)."
-  (:require [clojure.tools.logging :as log]
-            [laser-show.events.core :as events]
+   (entries), its render state (tick-state, which keeps the last one)."
+  (:require [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]))
 
@@ -75,6 +74,13 @@
          (every? #(= open (:history/gesture-id %)) events)
          (not (history/stale-transaction? h now-ms)))))
 
+(defn live-entry?
+  "Does source-id's entry apply now: in the store, and live? on app state
+   as it is (state/get-raw-state) at the wall clock's now."
+  [source-id]
+  (boolean (when-let [entry (get @!edits source-id)]
+             (live? (state/get-raw-state) entry (System/currentTimeMillis)))))
+
 (defn- apply-event
   [state event now-ms]
   (let [result (events/inner-pipeline (assoc event :state state :time now-ms))]
@@ -83,17 +89,42 @@
 (defn render-state
   "{:state :failed}: state with every live? entry of entries applied, in
    :seq order, through events.core/inner-pipeline at now-ms (epoch ms), for
-   the render only; state itself when none applies. An entry whose event
-   throws is left out, its source in :failed."
+   the render only; state itself when none applies. Only an entry's
+   live-event? events apply. An entry whose event throws is left out:
+   :failed is {source-id throwable}; :applied, the sources that applied."
   [state entries now-ms]
   (let [live (sort-by (comp :seq val) (filter #(live? state (val %) now-ms) entries))]
     (if (empty? live)
-      {:state state :failed []}
+      {:state state :failed {} :applied []}
       (reduce (fn [{s :state :as acc} [source-id {:keys [events]}]]
                 (try
-                  (assoc acc :state (reduce #(apply-event %1 %2 now-ms) s events))
+                  (-> acc
+                      (assoc :state (reduce #(apply-event %1 %2 now-ms) s (filter live-event? events)))
+                      (update :applied conj source-id))
                   (catch Throwable t
-                    (log/warn t "A live edit failed to apply; it is dropped:" source-id)
-                    (update acc :failed conj source-id))))
-              {:state state :failed []}
+                    (assoc-in acc [:failed source-id] t))))
+              {:state state :failed {} :applied []}
               live))))
+
+(defonce ^:private !memo
+  (atom nil))
+
+(defn tick-state
+  "The show clock's render state for a tick: render-state of state and the
+   store now, at now-ms, computed once per change of either (the last
+   result is kept, and dropped once the store is empty). {:state :failed
+   :applied}, as render-state's: the failed sources are released from the
+   store, and :failed and :applied are given only on the tick that
+   computed them."
+  [state now-ms]
+  (let [entries @!edits]
+    (if (empty? entries)
+      (do (when @!memo (reset! !memo nil))
+          {:state state :failed {} :applied []})
+      (let [memo @!memo]
+        (if (and memo (identical? state (:state memo)) (identical? entries (:entries memo)))
+          {:state (:live memo) :failed {} :applied []}
+          (let [{live :state failed :failed :as result} (render-state state entries now-ms)]
+            (run! release! (keys failed))
+            (reset! !memo {:state state :entries entries :live live})
+            result))))))

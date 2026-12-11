@@ -80,6 +80,10 @@
    :alignment :center
    :children children})
 
+(defn- readout-key
+  [event-template fx-key]
+  [(:domain event-template) (:entity-key event-template) fx-key])
+
 (defn- point-text
   [axis id label points]
   (format "%s: %.3f" label (double (get (u/seek #(= id (:id %)) points) axis))))
@@ -133,12 +137,12 @@
                  :color "#4CAF50"
                  :label ""}]
         readouts [{:fx/type ci/live-readout
-                   :readout-key fx-key
+                   :readout-key (readout-key event-template fx-key)
                    :value points
                    :text-fn #'translate-x-text
                    :style-class ["text-monospace"]}
                   {:fx/type ci/live-readout
-                   :readout-key fx-key
+                   :readout-key (readout-key event-template fx-key)
                    :value points
                    :text-fn #'translate-y-text
                    :style-class ["text-monospace"]}]]
@@ -155,7 +159,7 @@
                :bounds {:x-min (:min x-spec) :x-max (:max x-spec)
                         :y-min (:min y-spec) :y-max (:max y-spec)}
                :points points
-               :readout-key fx-key
+               :readout-key (readout-key event-template fx-key)
                :on-point-drag on-point-drag-event})
             (if (:readouts-beside? dims)
               readouts
@@ -208,7 +212,7 @@
                 {:id :br :x br-x :y br-y :color "#FFC107" :label "BR"}]
         coord (fn [text-fn style-class]
                 {:fx/type ci/live-readout
-                 :readout-key fx-key
+                 :readout-key (readout-key event-template fx-key)
                  :value points
                  :text-fn text-fn
                  :style-class [style-class]})
@@ -235,7 +239,7 @@
                :bounds {:x-min x-min :x-max x-max
                         :y-min y-min :y-max y-max}
                :points points
-               :readout-key fx-key
+               :readout-key (readout-key event-template fx-key)
                :lines [{:from :tl :to :tr :color "#7AB8FF" :line-width 2}
                        {:from :tr :to :br :color "#7AB8FF" :line-width 2}
                        {:from :br :to :bl :color "#7AB8FF" :line-width 2}
@@ -284,7 +288,7 @@
                    :text "Angle: (modulated)"
                    :style-class ["text-monospace"]}
                   {:fx/type ci/live-readout
-                   :readout-key fx-key
+                   :readout-key (readout-key event-template fx-key)
                    :value (double static-angle)
                    :text-fn #'angle-text
                    :style-class ["text-monospace"]})
@@ -300,7 +304,7 @@
                 :height (:square dims)
                 :labels? (:canvas-labels? dims)
                 :angle static-angle
-                :readout-key fx-key
+                :readout-key (readout-key event-template fx-key)
                 :on-angle-change (when-not is-modulated? event-template)
                 :on-reset (when-not is-modulated? reset-event)}]
     (editor-box
@@ -335,12 +339,12 @@
         on-uniform-change-event (assoc event-template :param-key :uniform?)
         hint "Drag handles to scale • Right-click to reset"
         x-label {:fx/type ci/live-readout
-                 :readout-key fx-key
+                 :readout-key (readout-key event-template fx-key)
                  :value {:x x-scale :y y-scale}
                  :text-fn #'scale-x-text
                  :style-class ["visual-editor-coord-tl"]}
         y-label {:fx/type ci/live-readout
-                 :readout-key fx-key
+                 :readout-key (readout-key event-template fx-key)
                  :value {:x x-scale :y y-scale}
                  :text-fn #'scale-y-text
                  :style-class ["visual-editor-coord-tr"]}
@@ -365,7 +369,7 @@
                :x-scale x-scale
                :y-scale y-scale
                :uniform? uniform?
-               :readout-key fx-key
+               :readout-key (readout-key event-template fx-key)
                :on-scale-change event-template
                :on-reset reset-event})
             (if (:readouts-beside? dims)
@@ -508,7 +512,7 @@
          :fx/key fx-key
          :hue static-hue
          :size size
-         :readout-key fx-key
+         :readout-key (readout-key event-template fx-key)
          :on-hue-change (when-not is-modulated? event-template)})
 
       (when (or (:strip-readouts? dims) is-modulated?)
@@ -517,7 +521,7 @@
                               :text "Hue: (modulated)"
                               :style-class ["text-monospace"]}
                              {:fx/type ci/live-readout
-                              :readout-key fx-key
+                              :readout-key (readout-key event-template fx-key)
                               :value (double static-hue)
                               :text-fn #'hue-text
                               :style-class ["text-monospace"]})]))])))
@@ -570,7 +574,7 @@
          :color-fn color-fn
          :gradient-key gradient-key
          :size size
-         :readout-key fx-key
+         :readout-key (readout-key event-template fx-key)
          :on-degrees-change (when-not is-modulated? event-template)})
 
       (when is-modulated?
@@ -586,7 +590,7 @@
                               :text "Shift: (modulated)"
                               :style-class ["text-monospace"]}
                              {:fx/type ci/live-readout
-                              :readout-key fx-key
+                              :readout-key (readout-key event-template fx-key)
                               :value (double static-degrees)
                               :text-fn #'shift-text
                               :style-class ["text-monospace"]})]))])))
