@@ -73,7 +73,7 @@
    {:key :max :label "Max" :type :float :min -10.0 :max 10.0 :default 1.0}
    {:key :duration :label "Duration" :type :float :min 0.0625 :max 16.0 :default 1.0}
    {:key :time-unit :label "Unit" :type :choice :choices [:beats :seconds] :default :beats}
-   {:key :decay-curve :label "Curve" :type :choice :choices [:linear :exp :log] :default :exp}
+   {:key :decay-curve :label "Curve" :type :choice :choices [:linear :exp :log :ease-in-out] :default :exp}
    restart-on-param])
 
 (def ^:private envelope-params
@@ -82,7 +82,7 @@
    {:key :max :label "Peak" :type :float :min -10.0 :max 10.0 :default 1.0}
    {:key :attack :label "Attack" :type :float :min 0.0 :max 4.0 :default 0.0}
    {:key :release :label "Release" :type :float :min 0.0625 :max 16.0 :default 1.0}
-   {:key :curve :label "Curve" :type :choice :choices [:linear :exp :log] :default :exp}
+   {:key :curve :label "Curve" :type :choice :choices [:linear :exp :log :ease-in-out] :default :exp}
    {:key :hold? :label "Hold while down" :type :boolean :default true}])
 
 (def ^:private step-params
@@ -163,6 +163,39 @@
   :params      wave-params
   :per-point?  false
   :retrigger?  true})
+
+(reg/register-modulator!
+ {:id          :ease-in
+  :name        "Ease In"
+  :icon        "╯"
+  :category    :wave
+  :evaluator   (get mod-eval/modulator-evaluators :ease-in)
+  :params      wave-params
+  :per-point?  false
+  :retrigger?  true
+  :description "Rises from Min to Max each period: slow start, fast finish"})
+
+(reg/register-modulator!
+ {:id          :ease-out
+  :name        "Ease Out"
+  :icon        "╭"
+  :category    :wave
+  :evaluator   (get mod-eval/modulator-evaluators :ease-out)
+  :params      wave-params
+  :per-point?  false
+  :retrigger?  true
+  :description "Rises from Min to Max each period: fast start, slow finish"})
+
+(reg/register-modulator!
+ {:id          :ease-in-out
+  :name        "Ease In-Out"
+  :icon        "∫"
+  :category    :wave
+  :evaluator   (get mod-eval/modulator-evaluators :ease-in-out)
+  :params      wave-params
+  :per-point?  false
+  :retrigger?  true
+  :description "Rises from Min to Max each period: slow start and slow finish"})
 
 (reg/register-modulator!
  {:id          :square
