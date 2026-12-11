@@ -362,15 +362,11 @@
    rig's copy of the groups its lasers are in ([:rig-file :group-copy])
    brought to the restored membership with the definitions the snapshot
    kept (:rig-only-group-definitions) as its fallback, so the last member of
-   a group only the rig defines comes back with the definition. A present
-   {} is all there was; a snapshot without the field falls back on the copy
-   as it is. No other [:rig-file] field changes, and the copy keeps its map
-   when it is equal."
+   a group only the rig defines comes back with the definition. No other
+   [:rig-file] field changes, and the copy keeps its map when it is equal."
   [state snapshot]
   (rig-file/with-group-copy (restore-document state (:document-state snapshot))
-                            (if (contains? snapshot :rig-only-group-definitions)
-                              (:rig-only-group-definitions snapshot)
-                              (get-in state [:rig-file :group-copy]))))
+                            (:rig-only-group-definitions snapshot)))
 
 (defn- backfill-snapshot [snapshot f]
   (if snapshot (update snapshot :document-state f) snapshot))

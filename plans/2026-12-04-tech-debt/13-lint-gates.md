@@ -73,7 +73,7 @@
 | TODO check (`build-and-test.yml:76-92`) | Its message style (name the fix, then `file:line` per hit) and its own step with `if: ${{ !cancelled() }}`, which the `dev/` lint copies |
 | `.clj-kondo/config.edn` `:linters`, `:config-in-ns` | The nine levels, the namespace exemptions, and excluding help.clj |
 | `library/slot-cells`, `cue-slots` (`library.clj:228-254`) | Faders take their cue cells from these; the pins loop over `cue-slots` |
-| `contact-sheet/cue-sheet!` (`test/laser_show/test_support/contact_sheet.clj:379`), `legacy-shows-test/open-show` (`test/laser_show/routing/legacy_shows_test.clj:75`) | The before and after sheets |
+| `contact-sheet/cue-sheet!` (`test/laser_show/test_support/contact_sheet.clj:379`), `laser-show.test-support.rig-shows/open-show` (`test/laser_show/test_support/rig_shows.clj`) | The before and after sheets |
 | The reflection check | Pins the `budget` hint and the dropped coercions |
 
 NEW: `test/laser_show/section_headers_test.clj` and its baseline. No test reads comments today: the colour gate reads forms, which drop comments, and the docs test reads only instruction files and plan links. NEW: `test/laser_show/common/util_test.clj`, because `util.clj` has no tests.
@@ -195,9 +195,9 @@ The unit tests read files or plain state, and none of them starts the app. The U
 - **Phase 2** keeps what every laser draws, the routing, the vibe lint's text, the strip's height and the history walk's checks. These are pinned by the goldens, the tests below and a contact sheet that comes out byte-identical. No new pin is needed.
   - Both kondo commands give 0/0. Red first: `(boolean (= 1 1))` added to a `src/` file fails the first command; then remove it.
   - `clj -M:mac-arm:reflection` passes at its baseline.
-  - Unit: `laser-show.animation.fit-guard-test`, `laser-show.animation.effects.points-test`, `laser-show.routing.rig-test`, `laser-show.routing.targets-test`, `laser-show.routing.zone-patterns-test`, the goldens `laser-show.routing.legacy-shows-test/old-shows-route-as-before-test` and `laser-show.routing.zone-shows-test/zone-shows-route-as-recorded-test`, `laser-show.vibes.library-test/lint-names-the-zone-and-its-map-test` and `…/lint-test`, and `laser-show.state.history-walk-test` at its default seeds.
+  - Unit: `laser-show.animation.fit-guard-test`, `laser-show.animation.effects.points-test`, `laser-show.routing.rig-test`, `laser-show.routing.targets-test`, `laser-show.routing.zone-patterns-test`, the goldens `laser-show.routing.rig-shows-test` and `laser-show.routing.zone-shows-test/zone-shows-route-as-recorded-test`, `laser-show.vibes.library-test/lint-names-the-zone-and-its-map-test` and `…/lint-test`, and `laser-show.state.history-walk-test` at its default seeds.
   - UI: `laser-show.ui-test.rig-strip-test` and `laser-show.ui-test.projectors-layout-test`.
-  - Contact sheet: run `(sheet/cue-sheet! "debug-output/13-kondo-before.png" [0 0] {:state (legacy-shows-test/open-show "item-zones")})` on master and `…-after.png` on the branch. The two files have the same bytes.
+  - Contact sheet: run `(sheet/cue-sheet! "debug-output/13-kondo-before.png" [0 0] {:state (rig-shows/open-show "item-zones")})` on master and `…-after.png` on the branch. The two files have the same bytes.
 - **Phase 3** keeps `->map`'s expansion, `park-until`, `next-deadline` and every other kept var's behaviour. The pin goes in first; kondo's `:unresolved-var` error catches any caller a grep missed.
   - Pin first, green on the old code: NEW `laser-show.common.util-test/->map-expands-to-a-map-of-its-symbols-test`.
   - `laser-show.common.timing-test` (5 tests left).

@@ -1,8 +1,7 @@
 (ns laser-show.output.api
-  "The output API for add-on drivers (API 1): the only namespace an add-on
-   may depend on. See docs/OUTPUT_DRIVERS.md for the driver contract.
+  "The output API for add-on drivers: the only namespace an add-on may
+   depend on. See docs/OUTPUT_DRIVERS.md for the driver contract.
 
-   - api-version: the version a driver's :api must be;
    - X Y R G B: the indexes of a point's values. A frame is a vector of
      [x y r g b] points, x and y normalized to -1..1 (+x right, +y up),
      colours to 0..1;
@@ -22,10 +21,6 @@
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
             [laser-show.output.sample-format :as sf]))
-
-(def api-version
-  "The output API this app has. A driver's :api must be this."
-  1)
 
 (def ^:const X "Index of x in a point, -1 (left) to 1 (right)." t/X)
 (def ^:const Y "Index of y in a point, -1 (down) to 1 (up)." t/Y)

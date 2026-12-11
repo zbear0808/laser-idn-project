@@ -29,8 +29,7 @@
 (defn- names [] (set (map #(.getName ^File %) (.listFiles *dir*))))
 
 (defn- doc [laser-name]
-  {:rig-file/version 1
-   :projectors {:projector-10-0-0-5-1 {:name laser-name :host "10.0.0.5" :service-id 1 :enabled? true
+  {:projectors {:projector-10-0-0-5-1 {:name laser-name :host "10.0.0.5" :service-id 1 :enabled? true
                                        :tags #{:graphics} :safety {:limit [-0.9 -0.8 0.9 0.9] :blocked []}}}
    :virtual-projectors {}
    :rig {:order [:projector-10-0-0-5-1] :middle :split :split-width 0.75}
@@ -68,14 +67,14 @@
   (rig-store/write! (rig-path) (doc "Laser L"))
   (rig-store/write! (rig-path) (doc "Laser L 2"))
   (.setLastModified (file "rig.edn.bak") (ms 2026 11 19 14 2 0))
-  (spit (rig-path) "{:rig-file/version 1 :projectors {:p")
+  (spit (rig-path) "{:projectors {:p")
   (let [result (rig-store/read! (rig-path) {:now (ms 2026 11 19 14 3 12) :zone utc})]
     (is (= :recovered (:status result)))
     (is (= (doc "Laser L") (:doc result)) "the backup: the file before the last write")
     (is (= (str "Your rig file couldn't be read, so its backup from 19 Nov 14:02 is in use. "
                 "The broken file was kept as rig-unreadable-2026-11-19-140312.edn.")
            (:notice result))))
-  (is (= "{:rig-file/version 1 :projectors {:p" (slurp (file "rig-unreadable-2026-11-19-140312.edn")))
+  (is (= "{:projectors {:p" (slurp (file "rig-unreadable-2026-11-19-140312.edn")))
       "the broken file, as it was")
   (is (= #{"rig-unreadable-2026-11-19-140312.edn" "rig.edn.bak"} (names)) "rig.edn is gone until the next write")
   (testing "a file of the wrong shape is unreadable too, and a second one in the same second gets its own name"
@@ -84,7 +83,7 @@
     (is (contains? (names) "rig-unreadable-2026-11-19-140312-2.edn"))))
 
 (deftest unreadable-file-without-backup-starts-empty-test
-  (spit (rig-path) "{:rig-file/version \"one\"}")
+  (spit (rig-path) "{:projectors [:p]}")
   (let [result (rig-store/read! (rig-path) {:now (ms 2026 11 19 14 3 12) :zone utc})]
     (is (= {:status :reset
             :notice "Your rig file couldn't be read. It was kept as rig-unreadable-2026-11-19-140312.edn, and the rig starts empty."}
@@ -101,15 +100,20 @@
   (is (= {:status :missing} (rig-store/read! (rig-path))) "deleting the file is how you start over")
   (is (= #{"rig.edn.bak"} (names)) "the backup is left alone"))
 
-(deftest newer-version-is-read-only-test
-  (spit (rig-path) (pr-str (assoc (doc "Laser L") :rig-file/version 2 :lasers/new-thing #{1})))
+(deftest a-file-is-a-rig-by-its-shape-test
+  (spit (rig-path) (pr-str (assoc (doc "Laser L") :lasers/new-thing #{1})))
   (let [{:keys [status] read-doc :doc} (rig-store/read! (rig-path))]
-    (is (= :newer status) "used, but never written: the app keeps it read only")
+    (is (= :ok status) "a key this build doesn't read is no reason to keep it aside")
     (is (= "Laser L" (get-in read-doc [:projectors :projector-10-0-0-5-1 :name]))))
-  (testing "an unknown tag from a newer build doesn't make it unreadable"
-    (spit (rig-path) "{:rig-file/version 3 :projectors {} :future #laser/thing [1 2]}")
-    (is (= :newer (:status (rig-store/read! (rig-path)))))
-    (is (contains? (names) "rig.edn") "and it is never kept aside")))
+  (testing "a map without :projectors (an empty one, a show's metadata) isn't a rig: it is kept aside"
+    (doseq [[text stamp] [["{}" 10] ["{:config {:grid {:cols 8 :rows 4}} :timing {:bpm 120.0}}" 11]]]
+      (spit (rig-path) text)
+      (is (= :reset (:status (rig-store/read! (rig-path) {:now (ms 2026 11 19 14 3 stamp) :zone utc}))) text)
+      (is (contains? (names) (str "rig-unreadable-2026-11-19-1403" stamp ".edn")) text)))
+  (testing "a tag this build doesn't know makes it unreadable, as in a show"
+    (spit (rig-path) "{:projectors {} :future #laser/thing [1 2]}")
+    (is (= :reset (:status (rig-store/read! (rig-path) {:now (ms 2026 11 19 14 3 12) :zone utc}))))
+    (is (contains? (names) "rig-unreadable-2026-11-19-140312.edn") "and it is kept aside")))
 
 (deftest write-is-atomic-test
   (rig-store/write! (rig-path) (doc "Laser L"))

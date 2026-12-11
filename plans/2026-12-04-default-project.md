@@ -59,7 +59,7 @@ Every NEW name is justified in §4.
 ## 4. Changes per namespace
 
 **Phase 1: the default show as a shipped file**
-- `resources/default-show/{content,project-metadata,hardware}.edn` (NEW): the show's members, pretty-printed so diffs are readable. `hardware.edn` holds an **empty rig** (`persistent/default-show-files`): without one, the show would be read as one from before Z2 and `migration/zones-z2-show` would rebuild its groups (`migration.clj:184-205`). With no lasers it never asks the set-up question (`rig-file/set-up-question` `rig_file.clj:238` returns nil) and renames no pin.
+- `resources/default-show/{content,project-metadata,hardware}.edn` (NEW): the show's members, pretty-printed so diffs are readable. `hardware.edn` holds an **empty rig** (`persistent/default-show-files`): the rig at its defaults, with no projector. With no lasers it never asks the set-up question (`rig-file/set-up-question` `rig_file.clj:238` returns nil) and renames no pin.
 - `laser-show.state.serialization` (existing): `read-one-edn` (`:303`) becomes public as `read-edn-member`. The callers inside this namespace are renamed to match.
 - `laser-show.state.persistent` (existing):
   - NEW `default-show-resource` = `"default-show/"`.
@@ -115,11 +115,10 @@ Startup I/O (reading `recent.edn`, the zip and the resource) happens in `start!`
 
 ## 7. Data examples and invariants
 
-`recent.edn` (version 1; a list, so Open Recent can come later without a new version):
+`recent.edn` (a list, so Open Recent can come later in the same shape):
 ```clojure
 ;; Written by Laser Show: the shows opened or saved last, newest first
-{:recent/version 1
- :projects ["/Users/dj/LaserShowProjects/club-set.zip"
+{:projects ["/Users/dj/LaserShowProjects/club-set.zip"
             "/Users/dj/LaserShowProjects/festival.zip"]}
 ```
 
@@ -139,9 +138,8 @@ Startup I/O (reading `recent.edn`, the zip and the resource) happens in `start!`
 | missing | – | default show, `current-file` nil | none |
 | `{:projects ["/a.zip"]}` | reads | `/a.zip`, clean, `current-file "/a.zip"`, its rig report as Open gives it | none |
 | `{:projects ["/a.zip"]}` | file gone (USB stick out) | default show | "Couldn't reopen a.zip: it isn't there. Started on the default show." (Q4: the path is kept) |
-| `{:projects ["/a.zip"]}` | doesn't read, or comes from a newer build | default show | "Couldn't reopen a.zip. Started on the default show." |
+| `{:projects ["/a.zip"]}` | doesn't read | default show | "Couldn't reopen a.zip. Started on the default show." |
 | not EDN | – | default show | none (logged at WARN); the next remember overwrites it |
-| `{:recent/version 2 :projects […]}` | reads | used | none; never written by this build (as `rig-file/newer?`) |
 
 Invariants:
 1. Start opens nothing that File > Open of the same file wouldn't. Safety zones and calibration are the rig's and stay as they are (D-30). No cue plays until it's triggered.
@@ -163,7 +161,7 @@ Invariants:
 - `dev/jar_smoke.clj` reads the default show from the jar (CI's "Build JAR" job).
 
 **Phase 2**
-- NEW `laser-show.state.recent-file-test`: `remember-test` (the table above), `read-missing-and-garbage-test`, `newer-version-is-never-written-test`, `write-is-atomic-test` (no `.tmp` file is left behind, and an earlier file survives a failed move).
+- NEW `laser-show.state.recent-file-test`: `remember-test` (the table above), `read-missing-and-garbage-test`, `write-is-atomic-test` (no `.tmp` file is left behind, and an earlier file survives a failed move).
 - NEW `laser-show.app-startup-test` (unit, temp folder, no mount): `reopens-the-last-show-test`, `missing-show-starts-on-default-with-notice-test`, `unreadable-show-starts-on-default-test`, `no-recent-file-starts-on-default-test`, `reopened-show-is-clean-test`. Fixtures: a zip saved with `persistent/write-project!` into the temp folder.
 - `laser-show.events.menu-file-handlers-test` NEW `open-remembers-the-file-test`, `failed-open-remembers-nothing-test`, `save-remembers-the-file-test`, `no-recent-path-remembers-nothing-test` (each asserts the returned effect map).
 - `laser-show.events.core-test` NEW `recent-remember-effect-writes-test` (temp file).
@@ -207,7 +205,7 @@ One agent, in order: phases 1 → 2 → 3, one branch each (`default-project/p1`
   - ★ (a) Start on the default show with a notice naming the file, and keep remembering it. A USB stick that wasn't plugged in works again on the next start.
   - (b) The same, but forget it. Cost: one missed stick means opening the show by hand next time.
 - **Q5. File > Open Recent** (adds a phase 4 if yes).
-  - ★ (a) Not now. `recent.edn` keeps a list of 10, so the menu can come later without a new file version.
+  - ★ (a) Not now. `recent.edn` keeps a list of 10, so the menu can come later in the same file.
   - (b) Yes: a submenu of the 10, each going through Open's unsaved-changes question. Cost: one phase, with a TestFX test and `^:os-specific` (menus differ by OS).
 
 Reply all ★, or name the ids you'd change.

@@ -1,6 +1,6 @@
 # Light only where you said: one audience switch, lasers that never start unasked, a rig check
 
-**Status:** Proposed (2026-12-03)   **Last verified against:** 426648c2
+**Status:** Proposed (rewritten 2026-12-11 for No Users Yet; needs the owner's review)   **Last verified against:** 426648c2
 **Depends on:** none   **Supersedes:** none
 **Related findings:** 05 RS-1, RS-2, RS-3, RS-7, RS-8, RS-11, RS-14; 01 FR-1; 08 ER-1; 09 TA-6; the quick wins 00 §8 gives this plan (Remove…'s words, the "in All" stopgap, the Graphics tooltip)
 
@@ -8,25 +8,46 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. "A
 
 ## Start here
 
-Light can start where nobody said: a laser in the Crowd Scanning group but without the **Scans the audience** box gets All cues from vibes that don't allow the audience (RS-1); Add Manual… adds a laser On with the whole range as its zone (FR-1); Import and Set up rig switch lasers on with another venue's zones (RS-8); Undo can switch a laser back on without a word (ER-1). This plan fixes those in five phases, each shippable alone. **P1** makes either switch protect. **P2** brings every new laser in Off and asks before a laser whose zone was never set turns on. **P3** has Undo, Redo, Copy and Remove ask before they let light out. **P4** adds a read-only **Check rig** and badges on the cards. **P5** makes the box and the group one switch, with a load migration (`01-contract.md`).
+### What changed (2026-12-11), and what to answer again
 
-Read first: AGENTS.md "Safety Stage: Ask First"; `01-contract.md` (the saved shapes, the migration, and the "may this laser emit now?" table); D-28 and D-22 (`plans/2026-11-19-zones/00-overview.md@e842569c` §2). Nothing here moves a safety stage or changes a limit: every change holds light back or asks first. P3 adds a function to `events/safety_guard.clj` (a safety-stage file), so its commits carry `Safety-reviewed:`.
+The plan was written on the answer "★ Yes, old files must still work". AGENTS.md § No Users Yet makes the answer No (the owner, 2026-12-09), and the plan doesn't ask it. The rewrite changes only what dropping old-file support implies; every rule about when light may start is as it was:
+- **No load conversion.** P5 has no `migration/tag-rows` (the box added to group-only lasers on load) and no `migration/crowd-group` (Crowd Scanning's definition added to a show without it). A rig file and a show open as saved (`01-contract.md` §0, §3). `state/migration.clj` is gone anyway (legacy-removal P1).
+- **Decision 2 is gone.** It chose how old files load; nothing loads differently now. Its number is kept so the other decisions keep theirs.
+- **The pin is today's routing, not old files.** `audience-files-test` and its "old files" fixture become `audience-rig-test` and `audience_rig.edn`: the same cases (box only, group only, both, neither, the Graphics pair), in today's shape, which today's UI makes. Its three tests now hold in every phase with no exception for P5 (`01-contract.md` §4). The P5 tests of the conversion are deleted.
+- **Gates renamed:** `migration-test` is gone, and `routing.legacy-shows-test` is `routing.rig-shows-test` (legacy-removal P0).
+- Code citations are still 426648c2's: this rewrite didn't re-verify them. P1's first step does, before the pin.
+
+**Answer again:**
+- **Decision 1** (one switch). §9 turned down "one key" because old files would lose their meaning or their protection on load. With no old files, that reason is gone, so decision 1 now has an option B: one key (§ Decisions).
+- **Decision 3** (Graphics) follows decision 1, and no longer says how old files load.
+- The other decisions (4–9) and P1–P4 are unchanged. Since audience gating is tier-2 safety (planning guide, item 5), the rewritten contract (`01-contract.md` §0, §2–§4) needs your review too.
+
+### The plan
+
+Light can start where nobody said: a laser in the Crowd Scanning group but without the **Scans the audience** box gets All cues from vibes that don't allow the audience (RS-1); Add Manual… adds a laser On with the whole range as its zone (FR-1); Import and Set up rig switch lasers on with another venue's zones (RS-8); Undo can switch a laser back on without a word (ER-1). This plan fixes those in five phases, each shippable alone. **P1** makes either switch protect. **P2** brings every new laser in Off and asks before a laser whose zone was never set turns on. **P3** has Undo, Redo, Copy and Remove ask before they let light out. **P4** adds a read-only **Check rig** and badges on the cards. **P5** makes the box and the group one switch; no file is converted on load (`01-contract.md`).
+
+Read first: AGENTS.md "Safety Stage: Ask First"; `01-contract.md` (the saved shapes, the pin, and the "may this laser emit now?" table); D-28 (`plans/2026-11-19-zones/00-overview.md@e842569c` §2). Nothing here moves a safety stage or changes a limit: every change holds light back or asks first. P3 adds a function to `events/safety_guard.clj` (a safety-stage file), so its commits carry `Safety-reviewed:`.
 
 Kept as they are (05 §4): wider zones ask and narrower ones never do (D-28), word for word where they ask today; an unreadable zone keeps its laser dark (D-29); the rig report's one fix per row and "Your rig's safety zones and calibration are kept."; Q-Z2-2 A's offer, where nothing happens by itself; a found laser comes in Off; the inspector's three columns at 1280 × 800.
 
-**Next is P1**, starting with its first commit: the pins (`01-contract.md` §4), green on 426648c2. P1 only tightens, so it needs no answer; P2–P5 build on the ★ answers below.
+**Next is** your review of this rewrite (decisions 1 and 3, and the contract), then P1, starting with its first commit: the pin (`01-contract.md` §4), green on P1's base. P1 only tightens, so it needs no answer; P2–P5 build on the ★ answers below.
 
 ### Decisions for the owner
 
-1. **One audience switch** (05 Q1, 09 Q1, TA-6, overview Q5). ★ **Scans the audience** is the switch and Crowd Scanning is its group: ticking the box puts the laser in the group, and ticking the laser in the group's row ticks the box. Crowd Scanning can be renamed but not deleted, as All can't. *Otherwise* (two switches stay): P5 is dropped; P1's reading (either one protects) holds anyway, and the check (P4) keeps listing lasers that have one without the other.
-2. **Old files take the safer reading, and route as before** (05 Q1, D-22). ★ On load, a laser in Crowd Scanning without the box gets the box (vibes treat it as an audience laser, which only holds light back). A laser with the box but not in the group stays out of the group, so cues sent to Crowd Scanning still skip it, as today; the check says so, with **Put it in**. *Otherwise* (both directions on load): cues sent to Crowd Scanning start drawing on lasers they never reached, which breaks D-22's "route exactly as before"; the contract's row (a) changes.
-3. **The Graphics box** (RS-11, 08 R-7). ★ The same pairing as decision 1: the box and the Graphics group are one switch (cues sent to Graphics reach the lasers ticked), loaded as decision 2 says. Unlike Crowd Scanning, Graphics can still be deleted, and its box goes with it. *Otherwise* (the box goes): P5 deletes the box and drops `:graphics` from the tags it writes; old tags are left in files, read by nothing, as today.
+1. **One audience switch** (05 Q1, 09 Q1, TA-6, overview Q5; **answer again**, 2026-12-11). Today a laser is an audience laser to vibes by its **Scans the audience** box (the `:crowd-scanning` tag), and cues sent to Crowd Scanning reach the lasers in that group (membership): two switches for one fact.
+   - **A ★** **Scans the audience** is the switch and Crowd Scanning is its group: ticking the box puts the laser in the group, and ticking the laser in the group's row ticks the box. Both keys stay saved, and every writer sets them together. A laser whose keys disagree (hand-edited, or saved before P5) stays as saved, counts as an audience laser (P1), and the check lists it. Crowd Scanning can be renamed but not deleted, as All can't. *Cost:* P5 as planned (M); the switch table and invariant 6 stay. Recommended because it is the plan the reviews checked, and B can still come later with no migration.
+   - **B** One key: being in Crowd Scanning is the only fact. The box shows and sets membership, vibes read membership, and the `:crowd-scanning` tag goes from the code and from files written after (a file that still holds it opens with it unread). *Cost:* about the same P5; it also removes the switch table, invariant 6 and the check's `:audience-split` row, and every test fixture's tag. A hand-edited file holding only the tag no longer counts as the audience.
+   - **C** Two switches stay: P5 is dropped; P1's reading (either one protects) holds anyway, and the check (P4) keeps listing lasers that have one without the other.
+2. *(Gone, 2026-12-11: it chose how old files load, and no file is converted on load now.)*
+3. **The Graphics box** (RS-11, 08 R-7; follows decision 1). ★ The same pairing as decision 1 (with 1 B, the same single key): the box and the Graphics group are one switch (cues sent to Graphics reach the lasers ticked). Unlike Crowd Scanning, Graphics can still be deleted, and its box goes with it. *Otherwise* (the box goes): P5 deletes the box, and nothing writes or reads the `:graphics` tag.
 4. **Add Manual… adds a laser Off** (01 Q2, overview Q6). ★ Off, like a scanned one; its card is selected and the dialog says "It's added off". *Otherwise*: On as today, and decision 5's question opens straight after Add.
-5. **A laser whose safety zone was never set asks before it turns on** (01 Q1, 05 Q2, overview Q6). ★ Ask, streaming or not, once: its **Turn on** keeps the whole range as its zone (a recorded choice, so it never asks again), and Cancel leaves it off with its SAFETY ZONE in view. Nothing in the frame path changes: a laser that is on today stays on after the update, with a "Zone: never set" badge. *Otherwise* (a) no question: P2 keeps only the inspector line and the badge; or (b) start dark until the zone is confirmed: a hold in `backend/multi_engine.clj`'s `projector-frame` (a safety-stage change, its own phase with `Safety-reviewed:`), and every upgraded laser with no zone goes dark until someone clicks.
+5. **A laser whose safety zone was never set asks before it turns on** (01 Q1, 05 Q2, overview Q6). ★ Ask, streaming or not, once: its **Turn on** keeps the whole range as its zone (a recorded choice, so it never asks again), and Cancel leaves it off with its SAFETY ZONE in view. Nothing in the frame path changes: a never-set laser that is already on stays on, with a "Zone: never set" badge. *Otherwise* (a) no question: P2 keeps only the inspector line and the badge; or (b) start dark until the zone is confirmed: a hold in `backend/multi_engine.clj`'s `projector-frame` (a safety-stage change, its own phase with `Safety-reviewed:`), and every laser with no zone goes dark until someone clicks.
 6. **Import n new lasers… and Set up rig bring lasers in Off** (05 Q5, RS-8). This reopens **Q-ZR-8**, built as A ("As the show had it. While streaming, its engine starts at the show's address, which on this network may be another device", `plans/2026-11-19-zones/10-questions.md@e842569c:272-274`). ★ **B**: a laser that comes in comes in Off, "as a scan finds a new laser, until you tick On on its card", with its zone and calibration as today; a laser already here keeps its own On. *Otherwise* A stands: P2 leaves both buttons alone, and only their words change ("They turn on as the show had them").
 7. **Undo and Redo never let light out without asking** (08 Q1, overview Q7). ★ Ask first, in the question Undo already asks for a larger zone (D-28): when the step would turn a laser's output on while streaming, take Scans the audience off a laser, put an audience laser back in All, or give an audience laser a larger zone. Copy to… asks the same for an audience laser, streaming or not (RS-7). *Otherwise* (restore it off): Undo and Redo bring a laser back Off and say so, with no question, which leaves the redo stack holding a state the screen never showed; or a rig undo of its own (L, not planned here).
 8. **A session check of audience lasers** (RS-14, E3, needs/08 Q-R8). ★ The check lists an audience laser whose test pattern hasn't been shown, or Identify run, while it was outputting since the app started. Session only: nothing saved, no power cap (E3's 10 % cap is a safety-stage change for later). *Otherwise* (saved "checked at this venue", R-12): Tier 2 on `rig.edn`, a later plan; or no such row.
 9. **What replaces a removed laser's pins** (09 Q5). Today Remove… and Forget… preset "Replace references with: All", which spreads one laser's cues over every laser. ★ Preset a new **Leave them pinned (they draw nowhere)**: the cues keep naming the laser, their Target chip shows ⚠, and a laser found again at the same id gets them back. All and Clear references stay in the list. *Otherwise* All stays the preset, and only the words change.
+
+Reply all ★ (1 A and 3 as written), or name the ids you'd change.
 
 ### Phases
 
@@ -38,7 +59,7 @@ The files each phase touches are in §4, its tests in §8, its screens under Scr
 | P2 New lasers come in off; first light asks | `safe-by-default/p2` | Add Manual…, Import and Set up rig add lasers Off; turning on a laser whose zone was never set asks once; SAFETY ZONE says "Never set" | M | 2 (safety) |
 | P3 Undo, Redo, Copy and Remove ask first | `safe-by-default/p3` | One question, naming each laser, before a step lets light out; a line after Undo or Redo turns a laser on or off; Remove's pins preset to "Leave them pinned" | S–M | 2 (safety) |
 | P4 Check rig and badges | `safe-by-default/p4` | **Check rig (n)** in the rig header opens a list with a fix on each line; cards show Audience, the zone's state and Not in All; the thumbnail outlines blocked areas | M | 1 (views, subs, a pure check, session UI state) |
-| P5 One switch | `safe-by-default/p5` | The box and the group's row are one switch; Crowd Scanning can't be deleted and explains itself; Graphics routes; old files load as decision 2 says | M | 2 (saved files: `rig.edn`, the project's `hardware.edn` and `:zone-groups`) |
+| P5 One switch | `safe-by-default/p5` | The box and the group's row are one switch; Crowd Scanning can't be deleted and explains itself; Graphics routes; a file opens as saved | M | 2 (saved files: `rig.edn`, the project's `hardware.edn` and `:zone-groups`) |
 
 ## 1. Current behaviour (file:line)
 
@@ -87,12 +108,11 @@ A card draws its number, name, address, On, status, a thumbnail and a load meter
 | `applied-value/applied-control` (`views/components/applied_value.clj`) | The On box and the tag boxes already show what applies after a refused click; a question is the same to them: the box stays off until Allow |
 | `rig/refs-reaching`, `rig/reaching` (`routing/rig.clj:518-533`) | The audience rule keeps its shape; only the predicate it is given changes |
 | `zone-groups/retarget-options`, `retarget-value` (`events/handlers/zone_groups.clj:108-127`, `:251-262`) | Remove's and Forget's choice gets one more value |
-| `migration` conventions: pure, silent, "looks at the data, not at a flag", identity-keeping (`state/migration.clj:1-18`, `:27-55`) | `tag-rows` and `crowd-group` (P5) follow them |
 | `:ui/reveal-projector` (`ui.clj:20-28`) | The check's "Set its zone" and "Go there" |
 | The Target menu's audience mark (`target_control.clj:79`, `:170`) | The same mark in Copy, Mirror and Pin menus |
 | `subs/rig-cards` (`subs.clj:1885-1937`) | Gains `:audience?` and `:zone` for the badges |
 
-NEW pieces, each justified: `rig/audience?` and `rig/zone-set?` (rig facts beside `enabled?`, `routing/rig.clj:41-47`; vibes, events and views all need them, and `crowd?` is private to vibes); `guard/light-changes` (one answer to "what light does this change let out", for Undo, Redo and Copy); `laser-show.routing.rig-check` (a read-only report; `routing/rig.clj` is 811 lines of routing already); `migration/tag-rows` and `migration/crowd-group` (the load conversion the contract pins).
+NEW pieces, each justified: `rig/audience?` and `rig/zone-set?` (rig facts beside `enabled?`, `routing/rig.clj:41-47`; vibes, events and views all need them, and `crowd?` is private to vibes); `guard/light-changes` (one answer to "what light does this change let out", for Undo, Redo and Copy); `laser-show.routing.rig-check` (a read-only report; `routing/rig.clj` is 811 lines of routing already).
 
 ## 4. Changes per namespace
 
@@ -137,8 +157,7 @@ NEW pieces, each justified: `rig/audience?` and `rig/zone-set?` (rig facts besid
 ### P5 · One switch (M, Tier 2, saved files: `01-contract.md`)
 - `laser-show.routing.rig`: **NEW** `tag-groups` `{:crowd-scanning :crowd, :graphics :graphics}`; **NEW** `switch-on?` [output tag] (tag or group: `audience?` is `(switch-on? o :crowd-scanning)`); **NEW** `with-switch` [output tag on?] (both keys set to on?).
 - `laser-show.events.handlers.projector`: `set-tag` (`:568-580`) writes through `with-switch`, and changes nothing only when both keys already say on?; `toggle-zone-group` (`:620-628`) and `vp-toggle-zone-group` (`:636-642`) on a tag's group: in the group → both off, otherwise both on (§7's table).
-- `laser-show.state.rig-file`: `adopt-group` (`:473-488`) adds the tag with a tag's group; `apply-rig-document` (`:533-549`), and `set-up-from-show` and `import-new-lasers` after `migration/zones-z2-rig` (`:296`, `:446`), run `migration/tag-rows` on the projectors and virtual projectors.
-- `laser-show.state.migration`: **NEW** `tag-rows` [outputs], **NEW** `crowd-group` [state]; `laser-show.state.persistent/apply-loaded-project` (`persistent.clj:383-388`) runs `crowd-group` after `retired-keys`, before `mark-clean`.
+- `laser-show.state.rig-file`: `adopt-group` (`:473-488`) adds the tag with a tag's group. No load path changes: `apply-rig-document`, `set-up-from-show` and `import-new-lasers` read both keys as saved.
 - `laser-show.events.handlers.zone-groups`: `request-remove` (`:220-249`) and `remove` (`:264-286`) refuse `:crowd` as they refuse `:all` (`:228`, `:271`); `strip-membership` (`:78-88`) also drops the group's tag (only `:graphics` gets there).
 - `laser-show.state.domains` (`:437-449`): Crowd Scanning's default description.
 - Views: `projectors.clj:262-326` (both boxes show `switch-on?`; the Graphics box shows while the show defines Graphics; P1's by-group line goes); `zones.clj:120-151` (a Crowd Scanning sentence), `:352-357` and `:364-384` ("built in", no Delete…); `group_matrix.clj:117-129` (the Crowd Scanning cell's tooltip).
@@ -150,8 +169,8 @@ NEW pieces, each justified: `rig/audience?` and `rig/zone-set?` (rig facts besid
 |---|---|---|---|
 | `[:projectors id :enabled?]` (`state/domains.clj:352`) | document (rig): `rig.edn`, and the zip's copy | `turn-on` (P2) and its Allow; `add-manual` and `bring-lasers` now write false | undo yes; never unsaved; the rig file follows (`history.clj` policy, `state/history.clj:21-38`) |
 | `[:projectors id :safety]`, now with a meaning for "absent" (never set) | document (rig) | the zone edits as today; NEW `accept-whole-range`; `turn-on`'s Allow | same |
-| `[:projectors id :tags]`, `[:projectors id :zone-groups]`, and the virtual projectors' | document (rig) | P5: written together by `set-tag`, `toggle-zone-group`, `vp-toggle-zone-group`, `adopt-group`, `strip-membership`; `tag-rows` on load | same |
-| `[:zone-groups :crowd]` | document (show) | P5: `crowd-group` on Open, before the baseline; never deleted | undo yes; unsaved yes, but the migration runs before `mark-clean` |
+| `[:projectors id :tags]`, `[:projectors id :zone-groups]`, and the virtual projectors' | document (rig) | P5: written together by `set-tag`, `toggle-zone-group`, `vp-toggle-zone-group`, `adopt-group`, `strip-membership`; no load changes them | same |
+| `[:zone-groups :crowd]` | document (show) | New Project's starter (`domains.clj:445-449`); from P5 never deleted, and nothing adds it on Open | undo yes; unsaved yes |
 | `[:rig-ui :looked-at]` **NEW**, `#{projector-id}` | UI state, the session; New and Open keep it (`domains.clj:505-507`) | `toggle-calibration`, `identify` | no; read by `subs/rig-check-inputs` |
 | `[:rig-ui :check-open?]` **NEW** | UI state | `:rig/toggle-check` | no; read by `rig-header` through `fx/sub-val` |
 | `[:ui :dialogs :confirm :safety-review]` (`ui.clj:96-118`) | UI state | `guard/ask-review` | no |
@@ -186,7 +205,7 @@ No new effect key. The notices use `h/show-notice` (a `:state` write and the exi
 |---|---|---|
 | `{:tags #{:crowd-scanning} :zone-groups []}` | true | true |
 | `{:tags #{} :zone-groups [:crowd]}` | **false** | true |
-| `{:tags [:crowd-scanning]}` (an old vector) | true | true |
+| `{:tags [:crowd-scanning]}` (a vector) | true | true |
 | `{:tags #{:graphics} :zone-groups [:graphics]}` | false | false |
 | `{}` | false | false |
 
@@ -244,7 +263,7 @@ A rig of `:p1` and `:aud`, in that order, both on and in All, `:aud` only in Cro
 | before | box ticked? | row ticked? | box set on | box set off | row click |
 |---|---|---|---|---|---|
 | neither | no | no | T G | nothing | T G |
-| T only (an old file) | yes | no | T G | neither | T G |
+| T only (saved before P5, or hand-edited) | yes | no | T G | neither | T G |
 | G only (hand-edited) | yes | yes | T G | neither | neither |
 | T G | yes | yes | nothing | neither | neither |
 
@@ -256,18 +275,18 @@ The row shows membership and the box shows either key, so the box is ticked when
 3. Turning off, narrowing a zone, ticking Scans the audience and excluding from All never ask (D-28's other half).
 4. `(:growing (light-changes b a))` = `(growing b a)`; `light-changes` of identical states is all empty.
 5. `audience-groups` after P1 ⊇ before, for any state; `rig/ref-entries` is unchanged by P1–P4.
-6. After P5, every writer leaves an output with `T` and `G` both set or both unset, except an output loaded "T only" that nothing touched since.
-7. `tag-rows` never removes a tag or a membership, never changes `rig/ref-entries`, and `(tag-rows (tag-rows x))` is `identical?` to `(tag-rows x)`.
+6. After P5, every writer leaves an output with `T` and `G` both set or both unset. An output a file holds split stays split until a writer touches it, and counts as the audience meanwhile (P1).
+7. No load changes `:tags`, `:zone-groups` or a group definition: a rig file opens as saved (`audience-rig-test/rig-file-round-trip-test`), and `rig/ref-entries` is the pin's in every phase.
 8. `rig-check/problems` is pure, ordered warning → info, then rig order, and every action is an event this app routes.
 
 ## 8. Tests (named test vars + fixtures)
 
 Each phase runs its own namespaces and the smallest UI namespaces it touches (`targeted-ui-testing` skill); the integrator runs the full suites once. `:enabled?` fixtures that tick On a laser with no `:safety` now meet the question (P2): each test below that does so either answers it with `#confirm-ok` or gives its laser a zone, as named.
 
-**The pins, first** (P1's first commit, green on 426648c2; `01-contract.md` §4): `laser-show.state.audience-files-test` (**NEW**), fixtures `test/laser_show/state/audience_files.edn` and the golden `audience_golden.edn` (written once by `record-golden!` at the base, never by a later phase):
-- `old-files-route-as-before-test`: `rig/ref-entries` of the fixture rig after `rig-file/apply-rig-document`, and after Set up rig and Import from the fixture show (each laser brought in given back the show's On first), equal the golden's.
+**The pin, first** (P1's first commit, green on P1's base; `01-contract.md` §4): `laser-show.state.audience-rig-test` (**NEW**), fixtures `test/laser_show/state/audience_rig.edn` and the golden `audience_rig_golden.edn` (written once by `record-golden!` at the base, never by a later phase):
+- `routing-is-kept-test`: `rig/ref-entries` of the fixture rig after `rig-file/apply-rig-document`, and after Set up rig and Import from the fixture show (each laser brought in given back the show's On first), equal the golden's.
 - `audience-only-grows-test`: the golden's `:audience` (today's `library/audience-groups`) is a subset of the groups now.
-- `rig-file-round-trip-test`: the rig paths of `rig-document` for the loaded rig equal the file's (from P5: the file's after one `tag-rows`).
+- `rig-file-round-trip-test`: the rig paths of `rig-document` for the loaded rig equal the file's, in every phase.
 
 **P1**
 - `laser-show.routing.rig-test/audience-reads-either-key-test` (§7's table).
@@ -298,13 +317,11 @@ Each phase runs its own namespaces and the smallest UI namespaces it touches (`t
 - A frame contact sheet isn't needed: nothing in `animation/`, `routing/` composition or the frame path changes.
 - Stay green: `laser-show.ui-test.projectors-layout-test/setting-up-a-laser-needs-no-scrolling-test` and `a-card-that-grows-is-never-cut-test` (both `^:os-specific`): the badge row adds one line to a card, and the check panel sits above the cards only while open.
 
-**P5** (the pins above stay green)
-- **NEW** `laser-show.state.migration-test/tag-rows-test` (`01-contract.md` §3's rows a–f), `tag-rows-is-idempotent-test`, `crowd-group-test`; changed: none (`zones-z2`'s tests don't read tags).
+**P5** (the pin above stays green, unchanged)
 - **NEW** `projector-handlers-test/box-and-row-are-one-switch-test` (§7's switch table), `adopt-group-adds-the-tag-test`; `zone-groups-handlers-test/crowd-scanning-cannot-be-deleted-test`.
-- **NEW** `laser-show.state.persistent-test/old-show-gets-crowd-scanning-test`, `laser-show.state.rig-file-test/apply-rig-document-marks-group-only-lasers-test`.
 - **NEW** property: `laser-show.state.history-walk-test` asserts invariant 6 after every step (its existing set-tag, toggle-zone-group and vp-toggle-zone-group steps, `:148-159`).
 - **NEW** UI: `laser-show.ui-test.zone-groups-tab-test/crowd-scanning-is-built-in-test`; `rig-strip-test/audience-tag-offers-exclude-from-all-test` (`:331-359`) changes its last step: Graphics puts `b` in the Graphics group too.
-- Stay green: `migration-test`, `persistent-test`, `routing.legacy-shows-test` (its rig is built in the test, `:43-53`, so nothing converts it), `rig-file-test`, `rig-store-test`.
+- Stay green: `persistent-test`, `routing.rig-shows-test` (its rig is built in the test, `laser-show.test-support.rig-shows/rig-state`, and no load changes it), `rig-file-test`, `rig-store-test`.
 
 ## Screens
 
@@ -352,18 +369,18 @@ Badges, one row under the status: **Audience** (hatched orange; tooltip "Scans t
 
 ## 9. Out of scope / alternatives considered
 
-- **The tag's own automatic group** (`:auto/audience`, as Z2 turned Left, Right and Center into automatic groups, `state/migration.clj:155-182`): one key, a cleaner model. But every cue sent to `:crowd` is rewritten (`refs/replace-refs` across shows), a group definition leaves saved shows, and a build from before routes those cues nowhere. Not chosen: decision 1's pairing keeps every reader and every old build working.
-- **The group as the switch, the tag gone:** vibes would read membership. Old tag-only lasers would have to join the group on load (breaking D-22) or lose their protection (loosening). Not chosen.
-- **Hold a never-set laser dark in the safety stage** (decision 5 b): the strongest guarantee, but it moves light-holding into `projector-frame`, needs `Safety-reviewed:`, and darkens every upgraded laser with no zone at once. Offered as decision 5's otherwise.
+- **The tag's own automatic group** (`:auto/audience`, as Z2 turned Left, Right and Center into automatic groups): one key, a cleaner model. With no old files, no saved show needs its `:crowd` cues rewritten, but every reader of `:crowd` and its pickers change, and Crowd Scanning could no longer be renamed. Not chosen: decision 1's B is the same one key with less change.
+- **The group as the switch, the tag gone:** turned down on 2026-12-03 because old tag-only lasers would have to join the group on load or lose their protection. With no old files that reason is gone: it is decision 1's B (2026-12-11).
+- **Hold a never-set laser dark in the safety stage** (decision 5 b): the strongest guarantee, but it moves light-holding into `projector-frame`, needs `Safety-reviewed:`, and darkens every laser with no zone that is on, at once. Offered as decision 5's otherwise.
 - **Ask at Stream instead of at On:** one question a session for every never-set laser that's on. Fewer questions, but Stream is dark-means-dark's and honest-status's to change, and it misses lasers turned on while streaming, Undo and Import. Not chosen; `rig/zone-set?` is there if the owner wants it later.
 - **Undo restores Off** (decision 7's otherwise): no question, but the undo and redo stacks then hold states the screen never showed.
-- **Replace or refactor (rule 12): refactor in place.** The seams are narrow and listed (§1.2, §4): `set-tag`, `toggle-zone-group`, `bring-lasers`, `ask-first-if-it-grows`, `ask-if-it-grows`, `copy-safety`. No reader of `:tags` or `:zone-groups` is replaced, and `persistent-test`, `migration-test` and `legacy-shows-test` stay green. `rig-check` is new code with nothing to replace.
+- **Replace or refactor (rule 12): refactor in place.** The seams are narrow and listed (§1.2, §4): `set-tag`, `toggle-zone-group`, `bring-lasers`, `ask-first-if-it-grows`, `ask-if-it-grows`, `copy-safety`. No reader of `:tags` or `:zone-groups` is replaced (with decision 1 A), and `persistent-test` and `rig-shows-test` stay green. `rig-check` is new code with nothing to replace.
 
 ## 10. Lanes and merge order
 
 | Lane | Branch | Owns (files, interfaces) | Focused tests | Merges after |
 |---|---|---|---|---|
-| A: audience | `p1`, then `p5` | `vibes/library.clj`, `routing/rig.clj` (`audience?`, `tag-groups`), `state/migration.clj`, `zone_groups.clj`, `views/tabs/zones.clj`, the inspector's tag boxes | library, rig, migration, zone groups, the pins | P1 first; P5 last |
+| A: audience | `p1`, then `p5` | `vibes/library.clj`, `routing/rig.clj` (`audience?`, `tag-groups`), `zone_groups.clj`, `views/tabs/zones.clj`, the inspector's tag boxes | library, rig, zone groups, the pin | P1 first; P5 last |
 | B: first light | `p2`, then `p3` | `projector.clj` (On paths, copy, remove), `rig_file.clj` (`bring-lasers`, `set-up?`), `rig.clj` handlers, `history.clj`, `safety_guard.clj` (`light-changes`), the dialogs' words | projector, rig file, rig and history handlers, rig strip and setup dialog UI | P1 |
 | C: check | `p4` | NEW `routing/rig_check.clj`, `subs.clj` (`rig-cards`, `rig-problems`), `rig_strip.clj`, `preview.clj` (thumbnail), `domains.clj` rig-ui, CSS | rig-check, subs, rig card and rig strip UI | P2 (it reads `zone-set?` and `audience?`) |
 

@@ -351,7 +351,7 @@
     (testing "a show too short for any loop: Loop on leaves it off"
       (is (false? (:enabled? (loop-of (pipe (at {:editor-type :timeline :tracks [{:id :t :type :track}] :items []})
                                             {:event/type :timeline/toggle-loop}))))))
-    (testing "an old file's switched-on loop past its end fits in at its first edit"
+    (testing "a hand-made file's switched-on loop past its end fits in at its first edit"
       (is (= {:enabled? true :start 10.0 :duration 6.0}
              (loop-of (op (at (show {:enabled? true :start 20.0 :duration 6.0})) {:op :rename-track :track-id :t :name "Lasers"})))))))
 

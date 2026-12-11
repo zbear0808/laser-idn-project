@@ -31,7 +31,7 @@
                                                     :items [(preset "other" :target :right)]})
             :effect-chains {[0 0] {:items [{:effect-id :scale :params {}}]}}}
    :config {:preview {:grid-cells [{:target nil} {:target :balcony} {:target :right}]}}
-   :projectors {:p1 {:zone-groups [:all :balcony]}}
+   :projectors {:p1 {:zone-groups [:balcony]}}
    :virtual-projectors {:vp {:zone-groups [:balcony]}}})
 
 (deftest cues-using-finds-every-place-test
@@ -104,25 +104,6 @@
     (is (= {:target nil} (get-in (refs/replace-refs state {:balcony nil}) [:config :preview :grid-cells 1]))
         "cleared: the master view")
     (is (identical? state (refs/replace-refs state {:graphics :left})) "nothing it names: the same state")))
-
-(deftest old-keys-are-no-places-test
-  (testing "Z0's keys are neither read nor re-pointed (zones plan Z5, Z4-Q7 A): loading converts them, and an
-            old show's Z2 rows re-point them there (state.migration)"
-    (let [old {[0 0] {:destination-zone {:zone-group-id :balcony}
-                      :items [(preset "p" :zone-group-id :balcony
-                                      :effects [{:effect-id :zone-selector :enabled? true :params {:target-zone :balcony}}])]
-                      :tracks [{:id "t1" :type :track :zone-group-id :balcony}]}}
-          state {:chains {:cue-chains old
-                          :effect-chains {[0 0] {:items [{:effect-id :zone-selector :params {:target-zone :balcony}}]}}}
-                 :config {:preview {:grid-cells [{:zone-group-id :balcony}]}}}]
-      (is (= #{} (refs/cues-using old :balcony)))
-      (is (= #{:all} (refs/cue-refs (get old [0 0]))) "no target of its own: All")
-      (is (identical? state (refs/replace-refs state {:balcony :left})))))
-  (testing "nor is the preview's old zone-group filter: loading drops it (state.migration/retired-keys)"
-    (let [state (assoc-in (show-state) [:config :preview :zone-group-filter] :balcony)
-          after (refs/replace-refs state {:balcony :left})]
-      (is (= :balcony (get-in after [:config :preview :zone-group-filter])))
-      (is (= {:target :left} (get-in after [:config :preview :grid-cells 1])) "the cells are re-pointed"))))
 
 (defn- z4-state []
   {:chains {:cue-chains {[0 0] {:target [:balcony :zone/a] :items [(preset "p")]}

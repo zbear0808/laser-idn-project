@@ -41,9 +41,8 @@
      press sent (c-follow-presses), and the keys it records are the ones
      the app keeps an activation for;
    - I-4: an input with no binding and no activation changes no root of
-     app state but the trigger runtime's bookkeeping (:held-inputs,
-     :active-triggers, which the same review's 05 QW4 and
-     QW5 delete), and a control change none at all.
+     app state but the trigger runtime's bookkeeping (:held-inputs), and a
+     control change none at all.
    I-5 (an OSC address toggles a cue at most once per rise from 0) waits
    for its 05 M1 (decision 11 of its 00 §6), and I-6 (nothing plays during
    BLACKOUT) for decision 9. Over the default seeds the walk must also

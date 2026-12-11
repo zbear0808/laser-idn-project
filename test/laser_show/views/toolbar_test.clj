@@ -52,7 +52,7 @@
   #{"status-indicator-connected" "status-indicator-connecting" "status-indicator-disconnected"})
 
 (deftest toolbar-follows-published-start-progress-test
-  (let [projector (fn [n host] {:name n :host host :enabled? true :zone-groups [:all]})
+  (let [projector (fn [n host] {:name n :host host :enabled? true})
         starting {:state :starting}
         streams {:state :streaming :fps 59.8}
         s0 (-> (desc/starter-state)

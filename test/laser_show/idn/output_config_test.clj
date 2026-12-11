@@ -43,3 +43,10 @@
     (is (= 0 (output-config/normalized->output-color -0.5 16)))
     (is (= 255 (output-config/normalized->output-color 2.0 8)))
     (is (= 0 (output-config/normalized->output-color -0.5 8)))))
+
+(deftest nan-gives-zero-test
+  (testing "NaN gives 0, at both bit depths"
+    (is (= 0 (output-config/normalized->output-xy ##NaN 16)))
+    (is (= 0 (output-config/normalized->output-xy ##NaN 8)))
+    (is (= 0 (output-config/normalized->output-color ##NaN 16)))
+    (is (= 0 (output-config/normalized->output-color ##NaN 8)))))

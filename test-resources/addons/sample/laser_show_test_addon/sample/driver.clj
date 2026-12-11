@@ -12,7 +12,6 @@
 (def driver
   {:id :test/sample-stream
    :name "Sample add-on stream"
-   :api 1
    :transport :other
    :fields [{:key :label :label "Label" :type :string :default "sample"}]
    :open (fn [config _ctx] {:config config})

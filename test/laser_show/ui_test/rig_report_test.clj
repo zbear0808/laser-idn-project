@@ -49,8 +49,7 @@
    :stable-id [:host host 1] :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
 
 (def ^:private rig-doc
-  {:rig-file/version 1
-   :projectors {:projector-10-0-0-5-1 (assoc (laser "Laser L" "10.0.0.5") :zone-groups [:group-beams])}
+  {:projectors {:projector-10-0-0-5-1 (assoc (laser "Laser L" "10.0.0.5") :zone-groups [:group-beams])}
    :virtual-projectors {}
    :rig {:order [] :middle :split :split-width 0.75}
    :chains {:projector-effects {}}
@@ -109,20 +108,14 @@
       (ui/wait-for! #(some? (ui/query "#rig-card-projector-10-0-0-5-1")))
       (is (true? (get-in (app-state) [:rig-file :read-only?])) "the rig is used, read only")
       (finally
-        (rig-store/release! other-window))))
-  (testing "a file from a newer build: used, but not saved"
-    (spit (rig-path) (pr-str (assoc rig-doc :rig-file/version 2)))
-    (start-with-rig!)
-    (ui/click! (ui/robot) "#projectors-tab")
-    (ui/assert-text! "#rig-file-banner" "This rig file comes from a newer version of Laser Show. It is used, but not saved.")
-    (is (true? (get-in (app-state) [:rig-file :read-only?])))))
+        (rig-store/release! other-window)))))
 
 (deftest open-on-an-empty-rig-asks-to-set-it-up-test
   (let [robot (ui/robot)
         friday (show-zip! "friday.zip"
                           {:projector-10-0-0-5-1 (assoc (laser "Laser L" "10.0.0.5") :safety {:limit [-0.9 -0.9 0.9 0.9] :blocked []})
                            :projector-10-0-0-7-1 (laser "Laser R" "10.0.0.7")}
-                          {[0 0] {:items [] :destination-zone {:zone-group-id :auto.laser/projector-10-0-0-5-1}}})]
+                          {[0 0] {:items [] :target :auto.laser/projector-10-0-0-5-1}})]
     (start-with-rig!)
     (open! friday)
     (ui/assert-text! "#rig-setup-title" "Set up your rig from friday.zip?")
@@ -166,7 +159,7 @@
 (deftest report-choose-lasers-opens-the-group-test
   (let [robot (ui/robot)
         show (show-zip! "graphics.zip" {:projector-10-0-0-5-1 (laser "Laser L" "10.0.0.5")}
-                        {[0 0] {:items [] :destination-zone {:zone-group-id :graphics}}})]
+                        {[0 0] {:items [] :target :graphics}})]
     (start-on-laser-l!)
     (open! show)
     (ui/assert-text! "#rig-report-title" "graphics.zip on this rig")
@@ -184,8 +177,8 @@
   (let [robot (ui/robot)
         show (show-zip! "beams.zip" {:projector-10-0-0-5-1 (laser "Laser L" "10.0.0.5")
                                      :projector-10-0-0-9-1 (laser "SR Beam" "10.0.0.9")}
-                        {[0 0] {:items [] :destination-zone {:zone-group-id :auto.laser/projector-10-0-0-9-1}}
-                         [1 0] {:items [] :destination-zone {:zone-group-id :auto.laser/projector-10-0-0-9-1}}})]
+                        {[0 0] {:items [] :target :auto.laser/projector-10-0-0-9-1}
+                         [1 0] {:items [] :target :auto.laser/projector-10-0-0-9-1}})]
     (start-on-laser-l!)
     (open! show)
     (ui/assert-text! "#rig-report-pin-projector-10-0-0-9-1" "⚠ 2 cues are pinned to SR Beam, which isn't on this rig.")

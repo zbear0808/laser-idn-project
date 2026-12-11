@@ -26,7 +26,6 @@
 (def driver
   {:id :test/udp-stream
    :name "UDP test stream"
-   :api 1
    :transport :network
    :fields [{:key :host :label "Host" :type :host :required? true :default "127.0.0.1"}
             {:key :port :label "Port" :type :int :min 1 :max 65535 :required? true}]
