@@ -207,12 +207,8 @@
       {})))
 
 (defn handle
-  "Main dispatcher for modulator events (handle-modulator-event). One for a
-   projector's calibration whose projector is gone
-   (chain-helpers/missing-owner?), a late one, does nothing ({}), whatever
-   is still stored under its id (follow-up N7)."
-  [{:keys [event/type domain entity-key state] :as event}]
-  (if (chain-helpers/missing-owner? state domain entity-key)
-    (do (log/debug "Ignoring" type "for a projector that is gone:" entity-key)
-        {})
-    (handle-modulator-event event)))
+  "Main dispatcher for modulator events (handle-modulator-event), while
+   their owner is there (chain-helpers/for-owner), whatever is still stored
+   under a gone projector's id (follow-up N7)."
+  [event]
+  (chain-helpers/for-owner handle-modulator-event event))
