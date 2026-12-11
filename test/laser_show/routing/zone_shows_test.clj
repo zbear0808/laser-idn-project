@@ -5,10 +5,11 @@
    persistent/project-files saved it at 426648c2 (zone_shows/zones.edn), and
    what every laser drew of each of its cues then
    (zone_shows/golden-426648c2.edn): each cue played alone, as
-   legacy-shows-test plays its shows, and looked at at beats 0, 1.5 and
-   7.25, on legacy-shows-test's rig and on that rig with Lasers 2 and 3 off
+   test-support.rig-shows plays its shows, and looked at at beats 0, 1.5
+   and 7.25, on rig-shows' rig and on that rig with Lasers 2 and 3 off
    (one laser), under five zone maps. record-fixtures! wrote both once, at
-   426648c2.
+   426648c2; zones.edn was opened and saved again on 2026-12-11, so its
+   MIDI and OSC setup is in today's form, and routes as recorded.
 
    A change that means such a show to route otherwise adds the entries it
    changes to expected-changes, each with why and what that laser draws
@@ -21,10 +22,10 @@
             [clojure.pprint :as pprint]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
-            [laser-show.routing.legacy-shows-test :as legacy]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.persistent :as persistent]
-            [laser-show.test-support.contact-sheet :as contact-sheet]))
+            [laser-show.test-support.contact-sheet :as contact-sheet]
+            [laser-show.test-support.rig-shows :as rig-shows]))
 
 (def ^:private fixture-dir "test/laser_show/routing/zone_shows/")
 
@@ -42,11 +43,11 @@
   [[0 0] [1 0] [2 0] [3 0]])
 
 (def rigs
-  "The rigs the show is opened on: legacy-shows-test's (Lasers 1-3 in E,
+  "The rigs the show is opened on: test-support.rig-shows' (Lasers 1-3 in E,
    Laser 2 the split middle, Crowd excluded from All), and that rig with
    Lasers 2 and 3 off, so E is Laser 1 alone."
-  {:legacy legacy/rig-state
-   :one-laser #(-> (legacy/rig-state)
+  {:legacy rig-shows/rig-state
+   :one-laser #(-> (rig-shows/rig-state)
                    (assoc-in [:projectors :p2 :enabled?] false)
                    (assoc-in [:projectors :p3 :enabled?] false))})
 
@@ -64,7 +65,7 @@
 
 (defn- authored-state
   []
-  (-> (legacy/rig-state)
+  (-> (rig-shows/rig-state)
       (assoc-in [:chains :cue-chains]
                 {[0 0] {:items [(item :circle 0 :zone/a) (item :square 1 :zone/b)
                                 (item :triangle 2 :zone/c) (item :star 3 :zone/d)]}
@@ -96,7 +97,7 @@
 
 (defn routes
   "{[rig map cell beat projector] digest} of what every laser draws of each
-   of files' cues (legacy-shows-test's play, and its digest with :regions,
+   of files' cues (rig-shows' play, and its digest with :regions,
    nil when nothing reaches the laser), on each rig and under each map."
   [files]
   (into (sorted-map)
@@ -104,7 +105,7 @@
               :let [opened (open-on rig-id files)]
               map-id map-ids
               cell cells
-              [beat {:keys [lasers]}] (legacy/digests (legacy/play (under opened map-id) cell))
+              [beat {:keys [lasers]}] (rig-shows/digests (rig-shows/play (under opened map-id) cell))
               [pid d] lasers]
           [[rig-id map-id cell beat pid] d])))
 
@@ -126,7 +127,7 @@
   (let [files (persistent/project-files (authored-state))]
     (write-edn! (str fixture-dir show-file)
                 ["A show that uses zones, saved by persistent/project-files at 426648c2"
-                 "(laser-show.routing.zone-shows-test/record-fixtures!): legacy-shows-test's rig,"
+                 "(laser-show.routing.zone-shows-test/record-fixtures!): rig-shows' rig,"
                  "four cues drawing into zones A-D, a Shift and a step grid, two maps of its own"
                  "and zone A labelled Beams."]
                 #(pprint/pprint files))
@@ -217,16 +218,14 @@
     (is (= (:zone-maps content) (:zone-maps opened)) "its zone maps")
     (is (= (:zones content) (:zones opened)) "its zone labels")
     (is (= :map/left-right (get-in opened [:zone-map :active])) "the map it reopens on")
-    (let [without-setup #(update % "project-metadata.edn" update :config dissoc :midi :osc)]
-      (is (= (without-setup files) (without-setup (persistent/project-files opened)))
-          "and saving it again gives the same files, but for the controller setup: a show saved before F-2 takes the one in use (controller-setup-test)"))))
+    (is (= files (persistent/project-files opened)) "and saving it again gives the same files")))
 
 (defn- sheet!
   [files rig-id map-id [col row :as cell]]
   (try
     (str " (what the cue draws now: "
          (contact-sheet/cue-sheet! (str "test-results/zone-shows/" (name rig-id) "-" (name map-id) "-" col "-" row ".png")
-                                   cell {:state (under (open-on rig-id files) map-id) :beats legacy/beats})
+                                   cell {:state (under (open-on rig-id files) map-id) :beats rig-shows/beats})
          ")")
     (catch Exception e
       (str " (no contact sheet: " (ex-message e) ")"))))

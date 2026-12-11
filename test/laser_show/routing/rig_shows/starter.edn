@@ -1,0 +1,220 @@
+;; The starter show, saved before zones Z2: Left (manual), Graphics and Crowd
+;; Scanning, the starter vibes, the Master and the preview's cells. Opened and
+;; saved again by persistent/project-files on 2026-12-11 (legacy removal P0).
+;; rig-shows-test adds the rig's projectors.
+{"project-metadata.edn"
+ {:config
+  {:default-target nil,
+   :djlink {:enabled? false, :latency-ms 0},
+   :zone-map-pads {},
+   :grid {:cols 8, :rows 4},
+   :osc {:enabled? false, :port 9000, :address-mappings {}},
+   :window {:width 1200, :height 800},
+   :preview
+   {:grid-layout [2 2],
+    :grid-cells
+    [{:target nil}
+     {:target :left}
+     {:target :auto/right}
+     {:target :auto/center}],
+    :show-labels? true},
+   :pattern-pads {},
+   :cue {:trigger-mode :default},
+   :vibes
+   {:order [:vibe-1 :vibe-2],
+    :next-id 3,
+    :library
+    {:vibe-1
+     {:color "#4A90D9",
+      :hit
+      {:cells [[0 0] [1 0] [2 0] [3 0]],
+       :select :shuffle,
+       :mode :decay,
+       :beats 1.0},
+      :allow-audience? false,
+      :name "Shapes",
+      :flash {:cue [6 0], :fx [], :solo? true},
+      :energy 2,
+      :id :vibe-1,
+      :bed nil,
+      :fx [],
+      :accent
+      {:cells [[4 0]], :select :shuffle, :mode :decay, :beats 2.0}},
+     :vibe-2
+     {:color "#9B59B6",
+      :hit
+      {:cells [[5 0] [7 0]],
+       :select :shuffle,
+       :mode :decay,
+       :beats 1.0},
+      :allow-audience? false,
+      :name "Lines",
+      :flash {:cue [4 0], :fx [], :solo? true},
+      :energy 3,
+      :id :vibe-2,
+      :bed nil,
+      :fx [],
+      :accent
+      {:cells [[6 0]], :select :shuffle, :mode :decay, :beats 2.0}}},
+    :settings
+    {:quick-tap-ms 150,
+     :lock-hold-ms 600,
+     :hit-taps-tempo? true,
+     :rotation {:mode :off, :seconds 45, :pause-beats 2.0},
+     :max-hold-secs 60}},
+   :input {:trigger-map {}, :macro-map {}},
+   :midi {:enabled? true, :devices #{}, :channel-filter nil},
+   :idn {:host nil, :port 7255}},
+  :timing {:bpm 120.0},
+  :grid {:size [8 4], :column-targets {}},
+  :zone-map {:active :map/left-right}},
+ "hardware.edn"
+ {:projectors
+  {:p1
+   {:name "Laser 1",
+    :host "10.0.0.1",
+    :service-id 0,
+    :enabled? true,
+    :zone-groups [],
+    :exclude-from-all? false,
+    :stable-id [:host "10.0.0.1" 0]},
+   :p2
+   {:name "Laser 2",
+    :host "10.0.0.2",
+    :service-id 0,
+    :enabled? true,
+    :zone-groups [:graphics],
+    :exclude-from-all? false,
+    :stable-id [:host "10.0.0.2" 0],
+    :safety {:limit [-0.8 -0.6 0.8 0.9], :blocked []}},
+   :p3
+   {:name "Laser 3",
+    :host "10.0.0.3",
+    :service-id 0,
+    :enabled? true,
+    :zone-groups [:left],
+    :exclude-from-all? false,
+    :stable-id [:host "10.0.0.3" 0]},
+   :p4
+   {:name "Laser 4",
+    :host "10.0.0.4",
+    :service-id 0,
+    :enabled? false,
+    :zone-groups [:graphics],
+    :exclude-from-all? false,
+    :stable-id [:host "10.0.0.4" 0]},
+   :p5
+   {:name "Crowd",
+    :host "10.0.0.5",
+    :service-id 0,
+    :enabled? true,
+    :zone-groups [:crowd],
+    :exclude-from-all? true,
+    :tags #{:crowd-scanning},
+    :stable-id [:host "10.0.0.5" 0]}},
+  :virtual-projectors {},
+  :zone-groups
+  {:left
+   {:id :left,
+    :name "Left (manual)",
+    :description "Left side projectors",
+    :color "#4A90D9"},
+   :graphics
+   {:id :graphics,
+    :name "Graphics",
+    :description "Graphics-specific projectors",
+    :color "#9B59B6"},
+   :crowd
+   {:id :crowd,
+    :name "Crowd Scanning",
+    :description "Audience scanning projectors",
+    :color "#E67E22"}},
+  :rig
+  {:order [:p1 :p2 :p3 :p4 :p5], :middle :split, :split-width 0.75}},
+ "content.edn"
+ {:chains
+  {:cue-chains
+   {[0 0]
+    {:items
+     [{:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000000",
+       :preset-id :circle,
+       :params {},
+       :effects [],
+       :enabled? true}]},
+    [1 0]
+    {:items
+     [{:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000001",
+       :preset-id :square,
+       :params {},
+       :effects [],
+       :enabled? true}]},
+    [2 0]
+    {:items
+     [{:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000002",
+       :preset-id :triangle,
+       :params {},
+       :effects [],
+       :enabled? true}]},
+    [3 0]
+    {:items
+     [{:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000003",
+       :preset-id :star,
+       :params {},
+       :effects [],
+       :enabled? true}]},
+    [4 0]
+    {:items
+     [{:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000004",
+       :preset-id :spiral,
+       :params {},
+       :effects [],
+       :enabled? true}]},
+    [5 0]
+    {:items
+     [{:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000005",
+       :preset-id :wave,
+       :params {},
+       :effects [],
+       :enabled? true}]},
+    [6 0]
+    {:items
+     [{:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000006",
+       :preset-id :beam-fan,
+       :params {},
+       :effects [],
+       :enabled? true}]},
+    [7 0]
+    {:items
+     [{:type :preset,
+       :id #uuid "00000000-0000-4000-8000-000000000007",
+       :preset-id :horizontal-line,
+       :params {},
+       :effects [],
+       :enabled? true}]}},
+   :shows {},
+   :effect-chains
+   {[0 3]
+    {:name "Master",
+     :active? true,
+     :items
+     [{:id #uuid "00000000-0000-4000-8000-000000000010",
+       :effect-id :intensity,
+       :enabled? true,
+       :params
+       {:amount
+        {:type :macro,
+         :active? true,
+         :slot :slider-1,
+         :min 0.0,
+         :max 1.0,
+         :default 1.0}}}]}},
+   :projector-effects {}},
+  :zone-maps {},
+  :zones {:labels {}}}}

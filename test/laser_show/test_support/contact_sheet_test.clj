@@ -4,17 +4,17 @@
    preview does: a lit segment in the colour of its first point, nothing
    for a blanked move, nothing outside the cell. cue-sheet! sheets a cue of
    a fixture show, each laser as rendered and as it is sent, and after its
-   calibration when asked (follow-up #11; routing.legacy-shows-test also
+   calibration when asked (follow-up #11; routing.rig-shows-test also
    checks that cue-ticks sees the show clock's frames and makes the
    engines' sent ones), and writes nothing else: no event, no app state,
    no show time, no tick."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
-            [laser-show.routing.legacy-shows-test :as legacy]
             [laser-show.state.core :as state]
             [laser-show.test-support.contact-sheet :as contact-sheet]
-            [laser-show.test-support.files :as test-files])
+            [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.rig-shows :as rig-shows])
   (:import [java.awt.image BufferedImage]
            [java.io File]
            [java.nio.file Files]
@@ -127,7 +127,7 @@
             "so the second line still shows")))))
 
 (deftest cue-sheet-draws-the-master-view-and-each-laser-at-each-beat-test
-  (let [opened (legacy/open-show "starter")
+  (let [opened (rig-shows/open-show "starter")
         layout {:cell 32 :label-width 96}
         path (temp-png "starter-0-0")
         returned (contact-sheet/cue-sheet! path [0 0] {:state opened :cell 32})
@@ -163,7 +163,7 @@
     @rows))
 
 (deftest cue-sheet-labels-each-laser-row-with-its-stage-test
-  (let [opened (legacy/open-show "starter")]
+  (let [opened (rig-shows/open-show "starter")]
     (is (= ["Master" "Laser 1\nrender" "Laser 1\nsent" "Laser 2\nrender" "Laser 2\nsent"
             "Laser 3\nrender" "Laser 3\nsent" "Crowd\nrender" "Crowd\nsent"]
            (mapv :label (rows-drawn opened [0 0] {:beats [0]})))
@@ -181,7 +181,7 @@
 
 (defn- line-on-the-rig
   []
-  (-> (legacy/open-show "starter")
+  (-> (rig-shows/open-show "starter")
       (assoc-in [:chains :cue-chains [0 0] :items 0 :preset-id] :horizontal-line)
       (assoc-in [:chains :projector-effects :p1 :items] [lift])
       (assoc-in [:projectors :p3 :safety] {:limit [-1.0 -1.0 0.25 1.0] :blocked [[-0.3 -1.0 0.0 1.0]]})))
@@ -229,7 +229,7 @@
       (is (dark-at? img [9 0] 28 20) "and nothing is drawn past the limit"))))
 
 (deftest cue-sheet-leaves-the-test-pattern-out-test
-  (let [opened (legacy/open-show "starter")
+  (let [opened (rig-shows/open-show "starter")
         plain (temp-png "plain")
         patterned (temp-png "patterned")]
     (contact-sheet/cue-sheet! plain [0 0] {:state opened :beats [0 1] :cell 16 :stages every-stage})
@@ -241,7 +241,7 @@
         "Laser 1 calibrating and Laser 2 flashing Identify are sheeted with the cue on them")))
 
 (deftest cue-sheet-sheets-a-show-test
-  (let [opened (legacy/open-show "timeline")
+  (let [opened (rig-shows/open-show "timeline")
         id (random-uuid)
         with-show (assoc-in opened [:chains :shows id] (get-in opened [:chains :cue-chains [0 0]]))
         by-key (temp-png "by-key")
@@ -257,7 +257,7 @@
       (is (same-file? by-key chasing) "one that follows timecode as if played by hand"))))
 
 (deftest cue-sheet-writes-only-its-png-test
-  (state/init-state! (legacy/open-show "timeline"))
+  (state/init-state! (rig-shows/open-show "timeline"))
   (let [app-state (state/get-raw-state)
         runtime @show-time/!runtime
         tick (show-time/latest)
@@ -277,9 +277,9 @@
                           (contact-sheet/cue-sheet! (temp-png "no-state") [0 0]))
         "no app running and no :state"))
   (is (thrown-with-msg? clojure.lang.ExceptionInfo #"No cue at \[7 3\]"
-                        (contact-sheet/cue-sheet! (temp-png "no-cue") [7 3] {:state (legacy/open-show "starter")}))
+                        (contact-sheet/cue-sheet! (temp-png "no-cue") [7 3] {:state (rig-shows/open-show "starter")}))
       "an empty cell")
   (is (thrown-with-msg? clojure.lang.ExceptionInfo #"stages: any of :render, :calibrated and :sent"
-                        (contact-sheet/cue-sheet! (temp-png "no-stage") [0 0] {:state (legacy/open-show "starter")
+                        (contact-sheet/cue-sheet! (temp-png "no-stage") [0 0] {:state (rig-shows/open-show "starter")
                                                                                 :stages [:render :wire]}))
       "a stage there is none of"))

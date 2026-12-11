@@ -14,7 +14,6 @@
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.keyframes :as kf]
             [laser-show.output.jar-builder :as jar]
-            [laser-show.routing.legacy-shows-test :as legacy]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
@@ -22,6 +21,7 @@
             [laser-show.state.rig-store :as rig-store]
             [laser-show.state.serialization :as ser]
             [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.test-support.starter :as starter]
             [laser-show.timeline.model :as model]
             [laser-show.vibes.engine :as engine]
@@ -266,15 +266,6 @@
         (is (= (get-in loaded [:config :preview]) (get-in again [:config :preview])))))))
 
 (deftest old-show-loses-the-preview-zone-filter-test
-  (testing "the old fixture shows hold :zone-group-filter :all, and open without it, clean"
-    (doseq [show ["preview" "starter"]
-            :let [loaded (legacy/open-show show)]]
-      (is (= :all (get-in (legacy/show-file show) ["project-metadata.edn" :config :preview :zone-group-filter]))
-          (str show ": the file has it"))
-      (is (not (contains? (get-in loaded [:config :preview]) :zone-group-filter)) show)
-      (is (seq (get-in loaded [:config :preview :grid-cells])) (str show ": the rest of the preview stays"))
-      (is (= (history/extract-document-state loaded) (get-in loaded [:project :saved-document]))
-          (str show ": dropped before the saved baseline was taken, so opening it isn't an unsaved change"))))
   (testing "one naming a built-in that Z2 converts goes too, and a save writes none"
     (let [files (assoc-in (pre-z2-show-files) ["project-metadata.edn" :config :preview :zone-group-filter] :left)
           loaded (persistent/apply-loaded-project (domains/build-initial-state) files "old.zip")]
@@ -970,15 +961,15 @@
                     (is (ser/save-to-zip! path files {}) "written as an older build wrote it")
                     path))]
     (try
-      (testing "the six shows from before zones Z4"
-        (doseq [show legacy/show-names]
+      (testing "the six rig shows"
+        (doseq [show rig-shows/show-names]
           (testing show
-            (let [files (legacy/show-file show)
+            (let [files (rig-shows/show-file show)
                   read (persistent/read-project (zip-of! (str show ".zip") files))
-                  opened (persistent/apply-loaded-project (legacy/rig-state) read (str show ".zip"))]
+                  opened (persistent/apply-loaded-project (rig-shows/rig-state) read (str show ".zip"))]
               (is (= files read) "read as written")
-              (is (= (history/extract-document-state (legacy/open-show show)) (history/extract-document-state opened))
-                  "and opened as legacy-shows-test opens it")
+              (is (= (history/extract-document-state (rig-shows/open-show show)) (history/extract-document-state opened))
+                  "and opened as rig-shows opens it")
               (is (false? (get-in opened [:project :dirty?])))
               (is (empty? (get-in opened [:history :undo-stack])))))))
       (testing "one from before zones Z2: its hardware has no :rig"
