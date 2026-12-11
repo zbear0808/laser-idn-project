@@ -510,12 +510,8 @@
         {}))))
 
 (defn handle
-  "Handle keyframe modulator events (handle-keyframe-event). One for a
-   projector's calibration whose projector is gone
-   (chain-helpers/missing-owner?), a late one, does nothing ({}), so it
-   never makes its chain again (follow-up N7)."
-  [{:keys [event/type domain entity-key state] :as event}]
-  (if (chain-helpers/missing-owner? state domain entity-key)
-    (do (log/debug "Ignoring" type "for a projector that is gone:" entity-key)
-        {})
-    (handle-keyframe-event event)))
+  "Handle keyframe modulator events (handle-keyframe-event), while their
+   owner is there (chain-helpers/for-owner), so a late one never makes a
+   gone projector's chain again (follow-up N7)."
+  [event]
+  (chain-helpers/for-owner handle-keyframe-event event))
