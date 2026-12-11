@@ -168,15 +168,14 @@
    found\" …]}, or {:error <IDN's message>} when every one failed (threw or
    didn't answer in time)."
   [{:keys [broadcast-address]}]
-  (let [timeout-ms TIMEOUT_MS
-        opts {:timeout-ms timeout-ms :broadcast-address broadcast-address
+  (let [opts {:timeout-ms TIMEOUT_MS :broadcast-address broadcast-address
               :broadcast-addresses (broadcast-addresses (interfaces))}
         idn (assoc (driver/lookup :idn) :id :idn :name "IDN" :discover idn-devices)
         discoverers (into [idn] (comp (remove #(= :idn (:id %))) (filter :discover))
                           (sort-by :id (driver/registered)))
-        deadline (+ (System/nanoTime) (* 1000000 timeout-ms))
+        deadline (+ (System/nanoTime) (* 1000000 TIMEOUT_MS))
         jobs (mapv #(start-discoverer % opts deadline) discoverers)
-        results (mapv #(collect-result %1 deadline timeout-ms (:name %2)) jobs discoverers)
+        results (mapv #(collect-result %1 deadline TIMEOUT_MS (:name %2)) jobs discoverers)
         warnings (into [] (mapcat :warnings) results)]
     (doseq [warning warnings] (log/warn warning))
     (if (every? :error results)
