@@ -207,6 +207,7 @@
     (ui/wait-for! #(some? (ui/query "#reroute-table")))
     (is (some? (ui/query "#reroute-visual")))
     (testing "+ Add puts in a row that moves nothing until its to is picked"
+      (ui/scroll-into-view! "#reroute-add-row")
       (ui/click! robot "#reroute-add-row")
       (ui/wait-for! #(= {:auto/left :auto/left} (table)))
       (ui/wait-for! #(some? (ui/query "#reroute-idle-0")))
@@ -214,6 +215,7 @@
       (ui/wait-for! #(= {:auto/left :auto/odd} (table)))
       (ui/wait-for! #(nil? (ui/query "#reroute-idle-0"))))
     (testing "a second row takes the next place"
+      (ui/scroll-into-view! "#reroute-add-row")
       (ui/click! robot "#reroute-add-row")
       (ui/wait-for! #(= {:auto/left :auto/odd :auto/right :auto/right} (table)))
       (ui/pick-menu-item! (ui/query "#reroute-to-1") "Even")
@@ -225,6 +227,7 @@
         (is (false? (disabled? "Left")) "its own can")
         (is (false? (disabled? "Center")))))
     (testing "its × takes a row out, and a from can be changed"
+      (ui/scroll-into-view! "#reroute-remove-0")
       (ui/click! robot "#reroute-remove-0")
       (ui/wait-for! #(= {:auto/right :auto/even} (table)))
       (ui/pick-menu-item! (ui/query "#reroute-from-0") "Center")
@@ -259,6 +262,7 @@
       (ui/wait-for! #(ui/window-showing? reroute-title))
       (ui/wait-for! #(some? (ui/query "#reroute-table"))))
     (testing "its table edits the cue's Reroute, and the chip says so"
+      (ui/scroll-into-view! "#reroute-add-row")
       (ui/click! robot "#reroute-add-row")
       (ui/wait-for! #(= {:auto/left :auto/left} (get-in (cue-reroute) [:params :table])))
       (ui/pick-menu-item! (ui/query "#reroute-to-0") "Odd")
