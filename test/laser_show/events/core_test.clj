@@ -10,6 +10,7 @@
    [clojure.test :refer [deftest is testing use-fixtures]]
    [clojure.tools.logging.test :as log-test]
    [laser-show.events.core :as events]
+   [laser-show.events.effects.timers :as timers]
    [laser-show.events.handlers :as handlers]
    [laser-show.events.handlers.menu :as menu]
    [laser-show.events.handlers.timing :as timing]
@@ -62,8 +63,8 @@
         h #uuid "00000000-0000-0000-0000-0000000016e2"
         k #uuid "00000000-0000-0000-0000-0000000016e3"
         state-before (state/get-raw-state)]
-    (events/dispose-gesture-alarm!)
-    (with-redefs [events/schedule-gesture-wake! (fn [delay-ms task]
+    (timers/dispose-gesture-alarm!)
+    (with-redefs [timers/schedule! (fn [delay-ms task]
                                                   (let [cancelled (atom false)]
                                                     (swap! tasks conj {:delay delay-ms :task task :cancelled cancelled})
                                                     #(reset! cancelled true)))]
@@ -85,7 +86,7 @@
         (testing "retired with its app, a wake-up sends nothing"
           (alarm {:arm {:gesture-id k :delay-ms 1000}} dispatch)
           (let [tk (last @tasks)]
-            (events/dispose-gesture-alarm!)
+            (timers/dispose-gesture-alarm!)
             (is (true? @(:cancelled tk)))
             ((:task tk))
             (is (= 1 (count @sent)))))))
@@ -187,12 +188,68 @@
                                           dispatch)
     (is (.await both 2000 TimeUnit/MILLISECONDS) "both timers fire")
     (is (= #{{:event/type ::first} {:event/type ::second}} (set @got)))
-    (is (= 2 (count @got)) "each once"))
-  (testing "an empty vector sets no timer"
-    (let [got (atom [])]
-      ((get events/effects :dispatch-later) [] #(swap! got conj %))
-      (Thread/sleep 30)
-      (is (= [] @got)))))
+    (is (= 2 (count @got)) "each once")))
+
+(defn- timer-threads
+  []
+  (filterv #(= "laser-show-timers" (.getName ^Thread %)) (keys (Thread/getAllStackTraces))))
+
+(deftest dispatch-later-runs-on-the-scheduler-test
+  (let [later (get events/effects :dispatch-later)]
+    (testing "with the scheduler replaced: one task per entry, with its delay; nothing sent until it runs, then once"
+      (let [tasks (atom [])
+            sent (atom [])]
+        (with-redefs [timers/schedule! (fn [delay-ms f] (swap! tasks conj [delay-ms f]) (constantly nil))]
+          (later [{:event {:event/type ::a} :delay-ms 3000} {:event {:event/type ::b} :delay-ms 6000}]
+                 #(swap! sent conj %))
+          (is (= [3000 6000] (mapv first @tasks)))
+          (is (= [] @sent))
+          ((second (first @tasks)))
+          (is (= [{:event/type ::a}] @sent))
+          ((second (second @tasks)))
+          (is (= [{:event/type ::a} {:event/type ::b}] @sent))
+          (reset! tasks [])
+          (later [] #(swap! sent conj %))
+          (is (= [] @tasks) "an empty vector sets no timer")
+          (testing "an entry without a delay throws on the calling thread, and sets no timer"
+            (is (thrown? Exception (later [{:event {:event/type ::fine} :delay-ms 0} {:event {:event/type ::no-delay}}]
+                                          #(swap! sent conj %))))
+            (is (= [] @tasks))))))
+    (testing "the dispatch runs on laser-show-timers, a daemon thread"
+      (let [got (promise)]
+        (later {:event {:event/type ::later} :delay-ms 0}
+               (fn [_] (let [t (Thread/currentThread)] (deliver got [(.getName t) (.isDaemon t)]))))
+        (is (= ["laser-show-timers" true] (deref got 2000 ::timeout)))))
+    (testing "50 timers leave one timer thread"
+      (let [all (CountDownLatch. 50)]
+        (later (vec (for [i (range 50)] {:event {:event/type ::many :i i} :delay-ms (mod i 5)}))
+               (fn [_] (.countDown all)))
+        (is (.await all 2000 TimeUnit/MILLISECONDS))
+        (is (= 1 (count (timer-threads))))))
+    (testing "in delay order, on the one thread"
+      (let [got (atom [])
+            both (CountDownLatch. 2)]
+        (later [{:event {:event/type ::second} :delay-ms 40} {:event {:event/type ::first} :delay-ms 20}]
+               (fn [e] (swap! got conj (:event/type e)) (.countDown both)))
+        (is (.await both 2000 TimeUnit/MILLISECONDS))
+        (is (= [::first ::second] @got))))
+    (testing "a negative delay fires at once"
+      (let [got (promise)]
+        (later {:event {:event/type ::now} :delay-ms -5} #(deliver got %))
+        (is (= {:event/type ::now} (deref got 2000 ::timeout)))))))
+
+(deftest a-timer-whose-dispatch-throws-is-logged-and-the-next-fires-test
+  (log-test/with-log
+    (let [got (promise)]
+      ((get events/effects :dispatch-later) [{:event {:event/type ::throws} :delay-ms 0}
+                                             {:event {:event/type ::next} :delay-ms 20}]
+                                            (fn [e]
+                                              (if (= ::throws (:event/type e))
+                                                (throw (IllegalStateException. "the dispatcher is gone"))
+                                                (deliver got e))))
+      (is (= {:event/type ::next} (deref got 2000 ::timeout)))
+      (is (log-test/logged? 'laser-show.events.effects.timers :error [IllegalStateException #"the dispatcher is gone"]
+                            #"timer")))))
 
 (deftest rig-flush-dispatches-then-even-when-the-wait-fails-test
   (let [flush! (fn [wait value timeout-ms]

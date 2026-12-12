@@ -23,6 +23,7 @@
             [laser-show.state.rig-load :as rig-load]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.events.core :as events]
+            [laser-show.events.effects.timers :as timers]
             [laser-show.events.live-edits :as live-edits]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.views.root :as root]
@@ -293,7 +294,7 @@
    a learn attempt's listener and waiter (input.learn/retire!), the rig
    file (its pending change written and the write running finished, then
    its lock let go: stop-rig-file!), the open press's deadline
-   wake-up (events/dispose-gesture-alarm!) and a drag's live edits
+   wake-up (timers/dispose-gesture-alarm!) and a drag's live edits
    (events.live-edits/clear!). dispatch!
    falls back to the synchronous handler afterwards, and the write guard
    start! or start-test! installed is removed. Test mode ends first
@@ -329,7 +330,7 @@
     (events/retire!)
     (learn/retire!)
     (stop-rig-file!)
-    (events/dispose-gesture-alarm!)
+    (timers/dispose-gesture-alarm!)
     (live-edits/clear!)
     (events/set-exit-fn! nil)
     (events/set-dispatch-fn! nil)
