@@ -124,3 +124,23 @@
     (click-canvas! robot (canvas-x 10.0) (row-value-y 37.0 1.0))
     (ui/wait-for! #(= [[0.0 0.0]] (:points (curve-item))))
     (is (= 1 (count (filter #(= {:effect e7 :key :hue} (:param %)) (:items (show))))))))
+
+(deftest automate-item-waits-for-its-clips-row-test
+  (let [folder #uuid "00000000-0000-4000-8000-00000000a5ff"
+        foldered (model/normalize-timeline-cue
+                  (assoc automation-show :tracks [{:id folder :type :group :name "Folder" :collapsed? false
+                                                   :items (:tracks automation-show)}]))
+        item-disabled? #(ui/on-fx-thread
+                         (fn [] (some-> ^javafx.scene.control.MenuItem
+                                        (ui/menu-item "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})
+                                        .isDisable)))]
+    (show-editor/open-show! show-id foldered)
+    (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
+    (ui/wait-for! #(false? (item-disabled?)))
+    (events/dispatch! {:event/type :timeline/apply-op :show-id show-id :op {:op :set-collapsed :track-id folder :collapsed? true}})
+    (ui/wait-for! #(true? (item-disabled?)))
+    (is (true? (item-disabled?)) "its folder collapsed: the envelope can't open")
+    (events/dispatch! {:event/type :timeline/apply-op :show-id show-id :op {:op :set-collapsed :track-id folder :collapsed? false}})
+    (ui/wait-for! #(false? (item-disabled?)))
+    (is (false? (item-disabled?)) "expanded again")))
