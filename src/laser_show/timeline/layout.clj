@@ -11,6 +11,7 @@
      where :width/:height are the lane canvas size (ruler included)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.automation :as automation]
@@ -190,7 +191,7 @@
    when its clip, its top-level effect, a number spec for its key or a row
    showing the clip is missing (a collapsed folder, hidden take lanes)."
   [rows cue {:keys [clip-id effect-id key] :as edit}]
-  (let [{:keys [clip spec] fx :effect} (when edit (model/envelope-of cue clip-id effect-id key))
+  (let [{:keys [clip spec] fx :effect} (when edit (automation/envelope-of cue clip-id effect-id key))
         i (when spec (holding-row-index rows clip))]
     (if-not i
       rows
@@ -218,7 +219,7 @@
                  :origin (takes/origin clip)
                  :window (automation/envelope-window clip)
                  :spec spec
-                 :static (automation/unscaled (automation/static-value fx key spec) spec)}]
+                 :static (curves/unscaled (automation/static-value fx key spec) spec)}]
         (-> (subvec rows 0 (inc i))
             (conj row)
             (into (map #(update % :y + shift)) (subvec rows (inc i))))))))
@@ -499,9 +500,9 @@
         s (double (model/clip-start item))
         e (double (model/clip-end item))
         origin (- s (takes/clip-offset item))
-        pts (into [] (comp (filter automation/finite-point?) (map (fn [[b v]] [(+ origin (double b)) (double v)])))
+        pts (into [] (comp (filter curves/finite-point?) (map (fn [[b v]] [(+ origin (double b)) (double v)])))
                   (:points item))
-        value-at #(automation/value-at pts (double %))
+        value-at #(curves/value-at pts (double %))
         ->xy (fn [[b v]] [(beat->x view b)
                           (+ (double cy) (* (double ch) (- 1.0 (-> (double v) (max 0.0) (min 1.0)))))])]
     (if (or (empty? pts) (<= e s))

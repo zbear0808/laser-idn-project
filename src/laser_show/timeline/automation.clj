@@ -10,25 +10,19 @@
    point (every segment is read as linear). An envelope is {param-key points} on
    an effect instance's :automation.
 
-   Pure. It requires no timeline.model: animation.effects reads value-at
-   and scaled through it, and the model requires effects."
+   Pure. The model's normal form and ops call it; what a point is worth
+   at a beat is animation.param-curves'."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects :as effects]
             [laser-show.animation.interpolation :as interpolation]
             [laser-show.animation.modulator-registry :as reg]
+            [laser-show.animation.param-curves :as curves]
+            [laser-show.common.util :as u]
             [laser-show.timeline.takes :as takes]))
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
-
-(defn finite-point?
-  "Is p a [beat value] point of an :automation item's :points (or a
-   recorded sample) of two finite numbers? A ##NaN would skip the dimmer
-   (NaN < 1.0 is false) and reach the show's content."
-  [p]
-  (and (sequential? p)
-       (let [[b v] p]
-         (boolean (and (cue-timing/finite b) (cue-timing/finite v))))))
 
 (defn param-curve?
   "Is item a :param curve, an :automation item that drives an effect's
@@ -38,7 +32,7 @@
 
 (defn- normal-point
   [p]
-  (when (and (sequential? p) (<= 2 (count p) 3) (finite-point? p))
+  (when (and (sequential? p) (<= 2 (count p) 3) (curves/finite-point? p))
     (let [[b v shape] p
           v (Math/clamp (double v) 0.0 1.0)]
       (if (contains? interpolation/interpolation-fns shape)
@@ -131,53 +125,6 @@
       (not (identical? children children')) (assoc :items children')
       (and (some? pts) (not (identical? pts pts'))) (assoc :points pts'))))
 
-(defn- upper
-  ^long [pts ^double beat]
-  (loop [lo 0 hi (count pts)]
-    (if (< lo hi)
-      (let [mid (quot (+ lo hi) 2)]
-        (if (<= (double (nth (nth pts mid) 0)) beat) (recur (inc mid) hi) (recur lo mid)))
-      lo)))
-
-(defn value-at
-  "What pts (in normal form, at least one point) are worth at beat:
-   linear between points, the first value before the first point and the
-   last after the last (C-4.3); at a jump (two points at one beat), the
-   later one. Nothing is allocated."
-  ^double [pts ^double beat]
-  (let [n (count pts)
-        k (upper pts beat)]
-    (cond
-      (zero? k) (double (nth (nth pts 0) 1))
-      (>= k n) (double (nth (nth pts (dec n)) 1))
-      :else (let [p0 (nth pts (dec k))
-                  p1 (nth pts k)
-                  x0 (double (nth p0 0))
-                  x1 (double (nth p1 0))
-                  v0 (double (nth p0 1))
-                  v1 (double (nth p1 1))]
-              (+ v0 (* (- v1 v0) (/ (- beat x0) (- x1 x0))))))))
-
-(defn scaled
-  "v, from 0 to 1, as a value of the parameter spec describes: mapped onto
-   its [:min :max], rounded to a long for an :int one."
-  [v spec]
-  (let [lo (double (:min spec))
-        x (+ lo (* (double v) (- (double (:max spec)) lo)))]
-    (if (= :int (:type spec)) (Math/round x) x)))
-
-(defn param-specs
-  "{key spec} of the parameters of effect-def (a registered effect or its
-   descriptor) that automation can drive (C-4.2): :float or :int with a
-   number :min and :max. The zone stage's effects drive none:
-   animation.effects/number-specs and automatable-params leave them out."
-  [effect-def]
-  (into {}
-        (keep (fn [{:keys [key type min max] :as spec}]
-                (when (and (#{:float :int} type) (number? min) (number? max))
-                  [key spec])))
-        (:parameters effect-def)))
-
 (defn static-value
   "The value parameter k of effect instance fx has without automation, in
    its own units: its first keyframe's while its keyframes are on, else its
@@ -217,13 +164,17 @@
   (let [o (takes/clip-offset clip)]
     [(max 0.0 o) (+ o (double (:timeline/duration clip)))]))
 
-(defn unscaled
-  "x, a value of the parameter spec describes, as 0 to 1 of its
-   [:min :max] (scaled's inverse), clamped."
-  ^double [x spec]
-  (let [lo (double (:min spec))
-        span (- (double (:max spec)) lo)]
-    (if (pos? span) (Math/clamp (/ (- (double x) lo) span) 0.0 1.0) 0.0)))
+(defn envelope-of
+  "{:clip :effect :spec} of the envelope clip-id's effect effect-id has
+   (or can have) for key k: the show's top-level item clip-id, its
+   top-level effect effect-id, and the number spec automation drives k by
+   (animation.effects/number-specs); nil when any is missing."
+  [cue clip-id effect-id k]
+  (let [clip (u/seek #(= clip-id (:id %)) (:items cue))
+        fx (u/seek #(= effect-id (:id %)) (:effects clip))
+        spec (get (effects/number-specs (:effect-id fx)) k)]
+    (when spec
+      {:clip clip :effect fx :spec spec})))
 
 (defn curve-name
   "A curve's and its curve track's name: the effect's name and the
@@ -245,7 +196,7 @@
   [pts p window]
   (let [pts (vec pts)
         [b :as q] (point-in p window)
-        i (upper pts b)]
+        i (count (take-while #(<= (double (nth % 0)) (double b)) pts))]
     (into (conj (subvec pts 0 i) q) (subvec pts i))))
 
 (defn- move-point
@@ -272,7 +223,7 @@
   [pts {:keys [edit index point]} window]
   (let [n (count pts)
         at? (and (integer? index) (< -1 (long index) n))
-        point? (and (vector? point) (= 2 (count point)) (finite-point? point))]
+        point? (and (vector? point) (= 2 (count point)) (curves/finite-point? point))]
     (case edit
       :add (if point? (with-point pts point window) pts)
       :move (if (and at? point?) (move-point pts index point window) pts)

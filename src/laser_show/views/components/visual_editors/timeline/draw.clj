@@ -10,7 +10,8 @@
    visual-editors.timeline.recording/recording-overlay, a pass's items as
    it records) both draw with these, so a recorded item looks the same
    before its pass is written and after."
-  (:require [laser-show.animation.presets :as presets]
+  (:require [laser-show.animation.param-curves :as curves]
+            [laser-show.animation.presets :as presets]
             [laser-show.css.canvas :as cc]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
@@ -284,7 +285,7 @@
   "What a dragged point reads: its parameter's label and v (0 to 1) in its
    own units, \"X Scale 1.25\"."
   [spec v]
-  (let [x (automation/scaled v spec)]
+  (let [x (curves/scaled v spec)]
     (str (:label spec) " " (if (integer? x) (str x) (format "%.2f" (double x))))))
 
 (defn draw-readout!

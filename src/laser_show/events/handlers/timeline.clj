@@ -141,7 +141,7 @@
       (not= sel sel') (set-selection show-id sel')
       (not range-ok?) (update-in (view-path show-id) dissoc :range)
       (and (seq audition) (not= audition audition')) (view-assoc show-id :audition audition')
-      (and edit (nil? (model/envelope-of cue (:clip-id edit) (:effect-id edit) (:key edit))))
+      (and edit (nil? (automation/envelope-of cue (:clip-id edit) (:effect-id edit) (:key edit))))
       (update-in (view-path show-id) dissoc :automation-edit))))
 
 (defn- apply-op-to-state
@@ -215,7 +215,7 @@
 
 (defn- handle-edit-envelope
   [{:keys [show-id clip-id effect-instance-id param-key state]}]
-  (if (model/envelope-of (shows/show-at state show-id) clip-id effect-instance-id param-key)
+  (if (automation/envelope-of (shows/show-at state show-id) clip-id effect-instance-id param-key)
     {:state (-> state
                 (set-selection show-id #{clip-id})
                 (view-assoc show-id :automation-edit {:clip-id clip-id :effect-id effect-instance-id :key param-key}))}
