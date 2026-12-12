@@ -150,12 +150,9 @@
 
 (defn- reroute-text
   [params names]
-  (let [table (:table params)
-        say #(targets/ref-name names %)
-        moves (when (map? table)
-                (sort-by first (for [[from to] table
-                                     :when (and (keyword? from) (keyword? to) (not= from to))]
-                                 [(say from) (say to)])))]
+  (let [say #(targets/ref-name names %)
+        moves (sort-by first (for [[from to] (zone-remap/table-moves (:table params) #(contains? (:groups names) %))]
+                               [(say from) (say to)]))]
     (if (seq moves)
       (str/join ", " (map (fn [[from to]] (str from " → " to)) moves))
       "nothing")))
@@ -168,9 +165,9 @@
 
 (defn reroute-cell-tooltip
   "An effects cell's line for a Reroute: \"Reroute: Left → Odd, Right →
-   Even\", its entries in the order of their from refs' names; \"Reroute:
-   nothing\" for a table with none that moves (an entry onto itself, or
-   whose from or to isn't a ref)."
+   Even\", the entries that move a picture (zone-remap/table-moves, over
+   the places names has) in the order of their from refs' names;
+   \"Reroute: nothing\" for a table with none."
   [params names]
   (str "Reroute: " (reroute-text params names)))
 
@@ -519,9 +516,10 @@
                  :min-width :use-pref-size
                  :style-class (cond-> ["button" "target-chip" "pattern-chip"] (nil? (enabled reroute)) (conj "pattern-chip-none"))
                  :tooltip {:fx/type :tooltip
-                           :text (if reroute
-                                   (str (reroute-cell-tooltip (:params reroute) names) ". Click to edit it.")
-                                   "No Reroute: the cue's pictures stay in the places they're drawn into. Click to add one.")}
+                           :text (cond
+                                   (enabled reroute) (str (reroute-cell-tooltip (:params reroute) names) ". Click to edit it.")
+                                   reroute "The cue's Reroute is off: its pictures stay in the places they're drawn into. Click to edit it."
+                                   :else "No Reroute: the cue's pictures stay in the places they're drawn into. Click to add one.")}
                  :on-action (if reroute
                               {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key cue-key :effect-id :reroute}}
                               {:event/type :zone-patterns/add-cue-reroute :cue-key cue-key})}]}))
