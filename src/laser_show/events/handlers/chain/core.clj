@@ -20,11 +20,12 @@
    event's effect (:effect-instance-id) that the edit changed and its show
    automates overridden (timeline.automation/override-edited, C-4.3 of
    docs/RECORDED_SHOWS.md: its :params value plays, its curve is kept), in
-   the same state, so in the same undo step. Only the timeline's domains,
-   :timeline-items and :timeline-tracks, ever override."
+   the same state, so in the same undo step. Only an edit in a show
+   overrides (chain-paths/show-of-edit): never a grid cell's, a timeline
+   cue's on the grid included."
   [{:keys [domain entity-key effect-instance-id state]} result]
   (let [after (:state result)
-        path (when (#{:timeline-items :timeline-tracks} domain) (shows/cue-path entity-key))]
+        path (some-> (chain-paths/show-of-edit domain entity-key) shows/show-path)]
     (if (and path (some? effect-instance-id) (some? after) (not (identical? state after))
              (some? (get-in after path)))
       (update-in result (into [:state] path) #(automation/override-edited (get-in state path) % effect-instance-id))
