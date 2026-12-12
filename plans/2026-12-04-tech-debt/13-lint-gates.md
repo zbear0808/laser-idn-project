@@ -1,14 +1,32 @@
 # Lint and comment gates, and the small fixes no other plan owns
 
-**Status:** Proposed (2026-12-04)   **Last verified against:** `70b87435`
-**Depends on:** frame-copying/2, performance-recording/Q1, performance-recording/T1 (phase 5 only)   **Supersedes:** none   **Related findings:** audit G2, E12, V13, I4, B8, G6, A8, A9; 06 #11 and Q6 (review item 3.9); 02 #16 and Q6, the `common/` part (item 3.10); 06 #15, #17; 03 QW8; agent practices 03 §5 (`plans/2026-12-01-agent-practices-review/03-excuse-comments.md@40257272`)
+**Status:** In progress (2026-12-12, lane 13 of the wave, `tech-debt/13-lint`): phases 2, 4 and 5 as one branch; phases 1 and 3 are done elsewhere   **Last verified against:** `d8ee4e02`
+**Depends on:** none left (frame-copying/2 `6cc63379`, performance-recording/Q1 and T1 `31ba1f0d` have landed)   **Supersedes:** none   **Related findings:** audit G2, E12, V13, I4, B8, G6, A8, A9; 06 #11 and Q6 (review item 3.9); 02 #16 and Q6, the `common/` part (item 3.10); 06 #15, #17; 03 QW8; consolidation 09 F4
 
 ## Start here
-- Phase 1, the section-header gate, is superseded by `plans/2026-12-07-comment-cleanup.md@cec3c2b8`: Clojure code has no `;` comments left, and `laser-show.comments-test` fails on any but a spec citation. Phase 4's comment lines are gone with them; its docstring lines and `faders.clj:168` still stand. Line numbers here predate that strip. **Next is phase 2.** Phases 2–4 need nothing else; phase 5 is Blocked on two in-flight branches.
-- **Tier 1**, by § "How much plan": no phase touches a tier-2 path (saved files, wire formats, outside APIs, the engine lifecycle, the safety stage). That is why `rekordbox/`'s 13 header lines are left alone: rule 3 makes any change there tier 2. Each phase alone is tier 0 or 1. The owner's decisions are in § 11; "all ★" is a complete answer.
-- **Builds** review item 3.9's lint gap (06 Q6 step 2: `dev/` linted) and item 3.10's `common/` part (02 Q6). 06 Q6 step 1, the `resolve` ban in handlers, is tech-debt/02's. 03 QW8's leftovers stay with that item (§ 10).
-- **Safety stage:** not touched. `animation/fit_guard.clj` is upstream of it and only gets a return hint; phase 3 drops a kondo exemption, which is a tightening. No outside oracle is touched.
-- Read first: AGENTS.md:70 (the rule), the colour gate (`test/laser_show/css/colour_literals_test.clj:183-276`), and `.clj-kondo/config.edn`.
+- **Refresh at `d8ee4e02`** (status report `status-d.md` at `e842569c`, re-checked). Phase 1 is superseded by the comment cleanup (`7ac93ff7`): `laser-show.comments-test` bans every `;` comment but a spec citation, so decisions 13.1 and 13.2 are moot. Phase 3 is done (`3e04bcbf`, `a10883f1`), and 13.5 with it. What is left is § 1.5: phase 2 with phase 5 folded in (its blockers landed), phase 4's leftovers, and consolidation 09 F4's two items. Sections below § 1.5 are the plan as written at `70b87435`; where they disagree, § 1.5 holds.
+- **Tier 1**, by § "How much plan": no phase touches a tier-2 path (saved files, wire formats, outside APIs, the engine lifecycle, the safety stage). The owner answered all ★ on 2026-12-12.
+- **Safety stage:** not touched. `animation/fit_guard.clj` is upstream of it and only gets a return hint. No outside oracle is touched.
+
+## 1.5 What is left, at `d8ee4e02` (*Ran* `clj -M:kondo --lint src test scripts`, `--lint dev`)
+- **kondo infos: 10**, all `:redundant-primitive-coercion` (0 `:redundant-nested-call`):
+
+| Site | Fix |
+|---|---|
+| `animation/effects/points.clj:43`, `:78`; `animation/fit_guard.clj:225` | `budget` (`fit_guard.clj:63-68`) gets a `^long` return; drop the three `(long …)` |
+| `events/handlers/timeline.clj:425` (`(double model/min-clip-length)`) | drop the `double`, or hint |
+| `routing/rig.clj:133` (`known-ref?`) | drop the `boolean` |
+| `test/…/events/timeline_handlers_test.clj:1134`, `test/…/timeline/replay_test.clj:466`, `test/…/test_support/source_comments.clj:330` | drop the `double` |
+| `test/…/state/document_paths_test.clj:91`, `test/…/state/history_walk_test.clj:259` | drop the `boolean` around `persisted-changed?` |
+
+  `targets.clj`'s and `model.clj`'s are gone (`d17e1ed8`), as are `rig_strip.clj`'s nested `+` and `library.clj`'s `boolean`. No namespace exemption is needed now.
+- **`.clj-kondo/config.edn:1-16`** raises none of the nine info linters.
+- **`dev/`:** `clj -M:kondo --lint dev` gives 8 errors, 2 warnings, 3 infos: all in `dev/cljfx/dev/help.clj` but `dev/laser_show/dev_renderer.clj:36` (`dev/wrap-type->lifecycle`). CI lints `src test scripts` (`build-and-test.yml:77-78`), and its comment at `:74-76` says dev/ isn't linted. `deps.edn:264` says "Use: clj -M:kondo --lint src test dev", which only fails today. AGENTS.md:86 has the lint command.
+- **Phase 4's leftovers:**
+  - narration "have moved to chain.clj" at `events/handlers/cue_chain.clj:17`, `events/handlers/effects.clj:11`, `:132`; the dead `:chain/add-item` at `cue_chain.clj:172`;
+  - `vibes/faders.clj:170-173` restates `library/cue-slots` through its own `concat` (`library/slot-cells`, `library.clj:197-204`); the two pins are absent. `vibes/reactions.clj:268-270` stays: `library` requires `reactions`;
+  - `app.clj`'s six catches that drop the throwable: `:168` (`ex-message`), `:259`, `:266`, `:270`, `:274`, `:281` (`.getMessage`). `handle-list-event`'s docstring is gone (private, `list.clj:324`).
+- **Consolidation 09 F4:** inline `u/keepv-indexed` (`common/util.clj:40`, one caller `views/components/show_table.clj:100`); make `max-park-nanos` private (`common/timing.clj:18`, used only in that file).
 
 ## 1. Current behaviour (file:line)
 
