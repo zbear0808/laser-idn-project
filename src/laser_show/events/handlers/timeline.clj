@@ -232,11 +232,6 @@
   [{:keys [show-id state]}]
   {:state (update-in state (view-path show-id) dissoc :automation-edit)})
 
-(defn- covering-curve
-  [curves beat]
-  (or (u/seek #(model/active-at? % beat) curves)
-      (last (sort-by #(double (model/clip-start %)) curves))))
-
 (defn- handle-automate-track-param
   [{:keys [show-id track-id effect-instance-id param-key state]}]
   (let [cue (shows/show-at state show-id)
@@ -247,7 +242,7 @@
         fx (when spec (item-tree/find-by-id (:effects (model/find-track (:tracks cue) track-id)) effect-instance-id))]
     (cond
       (seq curves)
-      {:state (set-selection state show-id #{(:id (covering-curve curves (view-get state show-id :cursor-beat)))})}
+      {:state (set-selection state show-id #{(:id (automation/governing curves (view-get state show-id :cursor-beat)))})}
 
       fx
       (let [clip-id (random-uuid)

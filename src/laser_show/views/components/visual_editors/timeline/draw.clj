@@ -250,28 +250,34 @@
             (.fillOval gc (- (double x) 2.0) (- (double py) 2.0) 4.0 4.0))
           (draw-point-handles! gc (layout/envelope-points view row origin shown)))))))
 
+(defn- uncovered
+  [items]
+  (loop [[it & more] (sort-by #(double (model/clip-start %)) items)
+         covered 0.0
+         gaps []]
+    (if-not it
+      (conj gaps [covered Double/POSITIVE_INFINITY])
+      (let [s (double (model/clip-start it))]
+        (recur more (max covered (double (model/clip-end it))) (cond-> gaps (> s covered) (conj [covered s])))))))
+
 (defn draw-curve-lane!
-  "A curve track's row (layout/rows' :curve) over its items: the value
-   each part of the timeline gets where no item covers it (the hold rule,
-   C-4.4), dashed; and handles on the points of the item that is the sole
-   selection."
+  "A curve track's row (layout/rows' :curve) over its items: dashed, the
+   value each stretch no item covers gets from the curve that governs
+   there (timeline.automation/governing, the hold rule); and handles on the
+   points of the item that is the sole selection."
   [^GraphicsContext gc view row selection width]
-  (let [items (vec (sort-by #(double (model/clip-start %)) (filter #(seq (:points %)) (:clips row))))]
+  (let [items (filterv #(seq (:points %)) (:clips row))]
     (when (seq items)
       (.setStroke gc cc/tl-curve-dim)
       (.setLineWidth gc 1.5)
       (.setLineDashes gc (double-array [4.0 3.0]))
-      (doseq [[i item] (map-indexed vector items)
-              :let [governing (if (zero? (long i)) item (nth items (dec (long i))))
-                    from (if (zero? (long i)) 0.0 (layout/beat->x view (model/clip-end governing)))
-                    to (layout/beat->x view (model/clip-start item))]
+      (doseq [[a b] (uncovered items)
+              :let [governing (automation/governing items a)
+                    from (max 0.0 (layout/beat->x view a))
+                    to (min (double width) (layout/beat->x view (min b 1e12)))]
               :when (< from to)]
         (clipped! gc from (layout/row-y view row) (- to from) (:h row)
                   #(polyline! gc (held-line view row (takes/origin governing) (:points governing) from to))))
-      (let [last-item (peek items)
-            from (layout/beat->x view (model/clip-end last-item))]
-        (clipped! gc from (layout/row-y view row) (- (double width) from) (:h row)
-                  #(polyline! gc (held-line view row (takes/origin last-item) (:points last-item) from width))))
       (.setLineDashes gc (double-array 0))
       (when-let [sole (when (= 1 (count selection)) (some #(when (contains? selection (:id %)) %) items))]
         (draw-point-handles! gc (layout/envelope-points view row (takes/origin sole) (:points sole)))))))

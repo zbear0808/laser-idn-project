@@ -30,6 +30,12 @@
        (let [[b v] p]
          (boolean (and (cue-timing/finite b) (cue-timing/finite v))))))
 
+(defn param-curve?
+  "Is item a :param curve, an :automation item that drives an effect's
+   parameter (C-4), not a fader's :slot?"
+  [item]
+  (and (= :automation (:type item)) (map? (:param item))))
+
 (defn- normal-point
   [p]
   (when (and (sequential? p) (<= 2 (count p) 3) (finite-point? p))
@@ -118,7 +124,7 @@
         fxs' (mapv-same normal-effect fxs)
         children (:items item)
         children' (mapv-same normal-item children)
-        pts (when (and (= :automation (:type item)) (contains? item :param)) (:points item))
+        pts (when (param-curve? item) (:points item))
         pts' (when (some? pts) (normal-points pts))]
     (cond-> item
       (not (identical? fxs fxs')) (assoc :effects fxs')
@@ -201,6 +207,26 @@
         v (if (some? kf) kf (reg/get-static-value (get-in fx [:params k]) (:default spec)))]
     (or (cue-timing/finite v) (:default spec))))
 
+(defn governing
+  "Of items, curves with :timeline/start and :points (the ones without
+   points left out), the one that plays at beat by the hold rule (C-4.4):
+   the latest start at or before beat, of two with one start the later in
+   items; before every start, the earliest (of two, the first). nil for
+   none."
+  [items beat]
+  (let [beat (double beat)]
+    (reduce (fn [best it]
+              (if-not (seq (:points it))
+                best
+                (let [s (double (:timeline/start it))
+                      sb (when best (double (:timeline/start best)))]
+                  (cond
+                    (nil? best) it
+                    (<= s beat) (if (or (> (double sb) beat) (>= s (double sb))) it best)
+                    :else (if (and (> (double sb) beat) (< s (double sb))) it best)))))
+            nil
+            items)))
+
 (defn envelope-window
   "[from to], the own beats a clip shows of its envelope: from its offset
    (at least 0, where its content starts) to offset + duration."
@@ -276,7 +302,7 @@
   [items]
   (into #{}
         (mapcat (fn [item]
-                  (if-let [{e :effect k :key} (when (= :automation (:type item)) (:param item))]
+                  (if-let [{e :effect k :key} (when (param-curve? item) (:param item))]
                     [[e k]]
                     (for [fx (:effects item)
                           :when (map? (:automation fx))
