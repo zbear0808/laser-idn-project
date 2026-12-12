@@ -195,9 +195,8 @@
   laser-show.events.core {:linters {:discouraged-var {laser-show.state.core/swap-state! {:level :off}
                                                       laser-show.state.core/reset-state-vals! {:level :off}
                                                       laser-show.state.core/swap-state-in-epoch! {:level :off}}
-                                    ;; :dispatch-later's worker waits out the delay; effects own FX work.
-                                    :discouraged-java-method {java.lang.Thread {sleep {:level :off}}
-                                                              javafx.application.Platform {runLater {:level :off}}}}}
+                                    ;; Effects own FX work.
+                                    :discouraged-java-method {javafx.application.Platform {runLater {:level :off}}}}}
   laser-show.app {:linters {:discouraged-var {laser-show.state.core/init-state! {:level :off}}}}
   ;; Device threads that poll, never output: the gamepad's poll loop, and the
   ;; CDJ worker waiting for DeviceFinder to see a player (await-devices!).

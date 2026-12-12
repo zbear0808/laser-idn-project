@@ -37,8 +37,9 @@
      :project/save's :project/mark-clean and its :on-saved, ...) runs the
      follow-up inline through run-inline, in the same turn
    - Effects that work later on another thread (futures: scan, a learn
-     attempt's waiter (input.learn), :dispatch-later, :rig/flush's wait;
-     the FX thread: file chooser; the output runtime's status thread; the
+     attempt's waiter (input.learn), :rig/flush's wait; the timer thread
+     (events.effects.timers): :dispatch-later, the gesture alarm; the FX
+     thread: file chooser; the output runtime's status thread; the
      rig writer; the input device worker, input.devices, which owns the
      MIDI inputs and the OSC server; the Link thread, input.link, which
      owns the Carabiner connection; the djlink thread, input.djlink, which
@@ -98,6 +99,7 @@
             [laser-show.events.handlers.step-grid :as step-grid-handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]
             [laser-show.events.handlers.recording :as recording-handlers]
+            [laser-show.events.effects.timers :as timers]
             [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as guard]
             [laser-show.events.show-lock :as show-lock]
@@ -122,7 +124,7 @@
            [java.net URI]
            [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]
-           [java.util.concurrent Executors ScheduledExecutorService ThreadFactory TimeUnit]))
+           [java.util.concurrent Executors ThreadFactory TimeUnit]))
 
 (defn- co-effect-state
   []
@@ -235,13 +237,6 @@
   [events dispatch]
   (run! #(run-inline % dispatch) events))
 
-(defn- effect-dispatch-later
-  [value dispatch]
-  (doseq [{:keys [event delay-ms]} (if (map? value) [value] value)]
-    (future
-      (Thread/sleep (long delay-ms))
-      (dispatch event))))
-
 (defn- failure-text
   [type]
   (if (keyword? type)
@@ -269,50 +264,7 @@
         (log/error t "Effect" k "of" type "failed; the event's other effects still run")
         (when s
           (swap-app-state! assoc-in [:ui :notice] (get-in s [:ui :notice]))
-          (effect-dispatch-later later dispatch))))))
-
-(defonce ^{:private true}
-  !gesture-alarm
-  (atom nil))
-
-(defonce ^{:private true}
-  gesture-alarm-executor
-  (delay (Executors/newSingleThreadScheduledExecutor
-          (worker/daemon-factory "laser-show-gesture-alarm"))))
-
-(defn schedule-gesture-wake!
-  "Run task once, delay-ms from now, on the wake-ups' thread; returns a fn
-   that cancels it. :history/gesture-alarm's scheduler (tests replace it
-   with a fake one)."
-  [delay-ms ^Runnable task]
-  (let [f (.schedule ^ScheduledExecutorService @gesture-alarm-executor task (long (max 0 delay-ms)) TimeUnit/MILLISECONDS)]
-    #(.cancel f false)))
-
-(defn- effect-gesture-alarm
-  [{:keys [cancel-id arm]} dispatch]
-  (when (some? cancel-id)
-    (let [[old _] (swap-vals! !gesture-alarm #(if (= cancel-id (:gesture-id %)) nil %))]
-      (when (and (= cancel-id (:gesture-id old)) (:cancel old))
-        ((:cancel old)))))
-  (when-let [{:keys [gesture-id delay-ms]} arm]
-    (let [token (Object.)
-          wake (fn []
-                 (let [[old _] (swap-vals! !gesture-alarm #(if (identical? token (:token %)) nil %))]
-                   (when (identical? token (:token old))
-                     (dispatch {:event/type :history/gesture-timeout :history/gesture-id gesture-id}))))
-          [old _] (swap-vals! !gesture-alarm (constantly {:gesture-id gesture-id :token token}))
-          _ (when-let [cancel (:cancel old)] (cancel))
-          cancel (schedule-gesture-wake! delay-ms wake)
-          kept (swap! !gesture-alarm #(if (identical? token (:token %)) (assoc % :cancel cancel) %))]
-      (when-not (identical? token (:token kept))
-        (cancel)))))
-
-(defn dispose-gesture-alarm!
-  "Cancel the armed wake-up, if any: app/stop! retires it with its app."
-  []
-  (let [[old _] (reset-vals! !gesture-alarm nil)]
-    (when-let [cancel (:cancel old)]
-      (cancel))))
+          (timers/effect-dispatch-later later dispatch))))))
 
 (defn- effect-save-project
   [{:keys [file-path files on-saved on-failed]} dispatch]
@@ -876,10 +828,11 @@
    - :dispatch - continue with another event (inline)
    - :dispatch-n - continue with several events, in order (inline)
    - :dispatch-later - dispatch event after delay; one {:event :delay-ms}
-     or a vector of them, each on its own timer (later, future)
+     or a vector of them, each once (later, timer thread:
+     events.effects.timers)
    - :history/gesture-alarm - keep the open press's one wake-up: cancel
      its, arm the next; it dispatches :history/gesture-timeout (later,
-     wake-up thread)
+     timer thread)
    - :link/connect - connect to Carabiner on the Link thread (input.link);
      :timing/carabiner-connected, the status listener's reports and, while
      the app aligns its beats with Link's, the beat checks' corrections
@@ -949,8 +902,8 @@
    {:state effect-state
     :dispatch effect-dispatch
     :dispatch-n effect-dispatch-n
-    :dispatch-later effect-dispatch-later
-    :history/gesture-alarm effect-gesture-alarm
+    :dispatch-later timers/effect-dispatch-later
+    :history/gesture-alarm timers/effect-gesture-alarm
     :link/connect effect-link-connect
     :show-clock/read effect-show-clock-read
     :input/sync-learn effect-sync-learn
