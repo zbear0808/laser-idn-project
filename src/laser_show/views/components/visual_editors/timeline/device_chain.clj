@@ -85,30 +85,30 @@
        :alignment :center-left
        :spacing 4
        :children (filterv some?
-                 [{:fx/type :check-box
-                   :id (str "timeline-device-enabled-" idx)
-                   :focus-traversable false
-                   :selected (boolean enabled?)
-                   :tooltip {:fx/type :tooltip :text (if enabled? "Turn off" "Turn on")}
-                   :on-selected-changed (assoc (ev {:op :set-effect-enabled}) :event/type :timeline/set-effect-enabled)}
-                  {:fx/type :label
-                   :id (str "timeline-device-name-" idx)
-                   :style-class "tl-device-name"
-                   :max-width Double/MAX_VALUE
-                   :h-box/hgrow :always
-                   :text (cond
-                           group? (str "Group (" (count (:items effect)) ")")
-                           effect-def (:name effect-def)
-                           :else (str (some-> (:effect-id effect) name)))}
-                  (when effect-def
-                    {:fx/type automate-menu :show-id show-id :target target :idx idx
-                     :effect effect :effect-def effect-def})
-                  (card-button {:icon :chevron-left :tooltip "Move left" :disable (zero? idx)
-                                :on-action (ev {:op :move-effect :to (dec idx)})})
-                  (card-button {:icon :chevron-right :tooltip "Move right" :disable (= idx (dec n))
-                                :on-action (ev {:op :move-effect :to (inc idx)})})
-                  (card-button {:id (str "timeline-device-remove-" idx) :icon :xmark :tooltip "Remove"
-                                :on-action (ev {:op :remove-effect})})])}
+                   [{:fx/type :check-box
+                     :id (str "timeline-device-enabled-" idx)
+                     :focus-traversable false
+                     :selected (boolean enabled?)
+                     :tooltip {:fx/type :tooltip :text (if enabled? "Turn off" "Turn on")}
+                     :on-selected-changed (assoc (ev {:op :set-effect-enabled}) :event/type :timeline/set-effect-enabled)}
+                    {:fx/type :label
+                     :id (str "timeline-device-name-" idx)
+                     :style-class "tl-device-name"
+                     :max-width Double/MAX_VALUE
+                     :h-box/hgrow :always
+                     :text (cond
+                             group? (str "Group (" (count (:items effect)) ")")
+                             effect-def (:name effect-def)
+                             :else (str (some-> (:effect-id effect) name)))}
+                    (when effect-def
+                      {:fx/type automate-menu :show-id show-id :target target :idx idx
+                       :effect effect :effect-def effect-def})
+                    (card-button {:icon :chevron-left :tooltip "Move left" :disable (zero? idx)
+                                  :on-action (ev {:op :move-effect :to (dec idx)})})
+                    (card-button {:icon :chevron-right :tooltip "Move right" :disable (= idx (dec n))
+                                  :on-action (ev {:op :move-effect :to (inc idx)})})
+                    (card-button {:id (str "timeline-device-remove-" idx) :icon :xmark :tooltip "Remove"
+                                  :on-action (ev {:op :remove-effect})})])}
       (if effect-def
         {:fx/type param-editor/effect-parameter-editor
          :v-box/vgrow :always
