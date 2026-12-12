@@ -536,7 +536,8 @@
    on main-lane items only and names a take of theirs, and
    :timeline/offset is finite and not 0. Every envelope and every
    :automation-off of an item's or a track's effects, and every :param
-   curve's points, are in C-4.5's normal form (timeline.automation/normal-item). Non-timeline cues and cues that
+   curve's points, are in C-4.5's normal form
+   (timeline.automation/normal-item). Non-timeline cues and cues that
    already satisfy the invariants are returned identical.
    
    opts :new-track-id fixes the id of the track created when items exist but
@@ -1251,16 +1252,15 @@
   (let [owner (get (track-effect-owners (:tracks cue)) effect-instance-id)
         spec (get (effects/number-specs (:effect-id owner)) param-key)
         param {:effect effect-instance-id :key param-key}]
-    (if (or (nil? spec) (not= owner-id (:track-id owner)) (not (number? value))
-            (some #(= param (:param %)) (:items cue)))
+    (if (or (nil? spec) (not= owner-id (:track-id owner)) (nil? (cue-timing/finite value))
+            (nil? track-id) (nil? clip-id) (some #(= param (:param %)) (:items cue)))
       cue
       (let [name (automation/curve-name (:name (effects/get-effect (:effect-id owner))) (:label spec))
-            track-id (or track-id (random-uuid))
             with-track (update-track (add-track cue {:track-id track-id :name name}) track-id #(assoc % :curve-of param))]
         (-> with-track
             (update :tracks item-tree/move-items #{track-id} owner-id :after)
             (update :items (fnil conj [])
-                    {:id (or clip-id (random-uuid)) :type :automation :name name :param param
+                    {:id clip-id :type :automation :name name :param param
                      :points [[0.0 (automation/unscaled value spec)]] :track-id track-id
                      :timeline/start 0.0 :timeline/duration (max min-curve-length (double (effective-length cue)))}))))))
 
