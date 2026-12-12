@@ -463,7 +463,7 @@
 (defn- golden-row [idx beat]
   {:beat beat
    :pulses (into (sorted-map) (update-vals (replay/pulses-at idx beat {:bpm 120.0})
-                                           #(update-vals % (fn [v] (cond (double? v) (/ (Math/round (* 1e6 (double v))) 1e6)
+                                           #(update-vals % (fn [v] (cond (double? v) (/ (Math/round (* 1e6 v)) 1e6)
                                                                          (vector? v) (mapv (fn [x] (/ (Math/round (* 1e6 (double x))) 1e6)) v)
                                                                          :else v)))))
    :look (mapv (fn [c] [(:offset c) (:cells c)]) (replay/look-at idx beat #{}))

@@ -422,7 +422,7 @@
 (defn- clip-length
   [state show-id preset-id params]
   (some->> (presets/clip-beats preset-id params (playback/cue-bpm (shows/show-at state show-id) (ex/bpm state)))
-           (max (double model/min-clip-length))))
+           (max model/min-clip-length)))
 
 (defn- handle-add-preset-to-track
   [{:keys [show-id item-id track-id take-id start params state]}]
