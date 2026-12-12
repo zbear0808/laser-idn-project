@@ -410,3 +410,18 @@
   (is (= :group (zone-groups/unique-group-id base-state "")))
   (is (= :group (zone-groups/unique-group-id base-state "  ")))
   (is (= :group-2 (zone-groups/unique-group-id (assoc-in base-state [:zone-groups :group] {}) "!!"))))
+
+(defn- run-pipeline
+  [state event]
+  (:state (events/handle-event-pipeline (assoc event :state state :time 1000))))
+
+(deftest set-default-target-test
+  (let [s (run-pipeline (history/mark-clean base-state) {:event/type :zone-groups/set-default-target :target [:graphics :all]})]
+    (is (= [:all :graphics] (get-in s [:config :default-target])) "in normal form")
+    (is (= "Change Show Target" (history/undo-label (:history s))) "an undo step")
+    (is (true? (get-in s [:project :dirty?])) "unsaved")
+    (is (nil? (get-in (run-pipeline s {:event/type :zone-groups/set-default-target :target nil}) [:config :default-target]))
+        "none: All")
+    (is (= :graphics (get-in (zone-groups/handle {:event/type :zone-groups/set-default-target :fx/event {:id :graphics} :state base-state})
+                             [:state :config :default-target]))
+        "from a picker")))

@@ -268,6 +268,10 @@
   [{:keys [color state]}]
   {:state (assoc-in state [:ui :dialogs :zone-group-editor :color] color)})
 
+(defn- handle-set-default-target
+  [{:keys [state] :as event}]
+  {:state (assoc-in state [:config :default-target] (h/chosen-target event))})
+
 (defn handle
   "Dispatch zone-group events to their handlers.
    
@@ -283,4 +287,5 @@
     :zone-groups/edit (handle-zone-groups-edit event)
     :zone-groups/save-edit (handle-zone-groups-save-edit event)
     :zone-groups/set-editor-color (handle-zone-groups-set-editor-color event)
+    :zone-groups/set-default-target (handle-set-default-target event)
     {}))

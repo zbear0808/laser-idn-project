@@ -30,7 +30,7 @@
                :id "target-chip-show"
                :scope :show
                :own (fx/sub-ctx context subs/default-target)
-               :on-set {:event/type :zones/set-default-target}
+               :on-set {:event/type :zone-groups/set-default-target}
                :tooltip "Where a cue goes when nothing in it, nor its column, says where"}]})
 
 (defn- zone-labels
