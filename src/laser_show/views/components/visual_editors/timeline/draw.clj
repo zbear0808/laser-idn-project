@@ -187,9 +187,7 @@
     (f)
     (.restore gc)))
 
-(defn draw-point-handles!
-  "A handle on each of xys, canvas [[x y] …]: a point of a curve that can
-   be edited."
+(defn- draw-point-handles!
   [^GraphicsContext gc xys]
   (.setFill gc cc/tl-auto-point)
   (.setStroke gc cc/tl-curve)
@@ -231,8 +229,8 @@
     (.fillRect gc x0 y (- x1 x0) h)
     (.setStroke gc cc/tl-auto-edge)
     (.setLineWidth gc 1.0)
-    (.strokeLine gc (crisp x0) y (crisp x0) (+ y h))
-    (.strokeLine gc (crisp x1) y (crisp x1) (+ y h))
+    (doseq [x (layout/lit-edges view row width)]
+      (.strokeLine gc (crisp x) y (crisp x) (+ y h)))
     (.setLineWidth gc 1.5)
     (if (empty? points)
       (let [vy (layout/value-y view row (:static row))]

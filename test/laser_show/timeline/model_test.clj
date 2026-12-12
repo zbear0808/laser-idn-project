@@ -1756,7 +1756,10 @@
                      ["a clip effect" {:effect-instance-id pa-e1 :param-key :x-scale}]
                      ["a zone-stage effect" {:effect-instance-id pa-e9 :param-key :rate}]
                      ["a key with no number spec" {:owner-id pa-f :effect-instance-id :fe :param-key :uniform?}]
-                     ["an effect not on its owner" {:owner-id pa-f}]]]
+                     ["an effect not on its owner" {:owner-id pa-f}]
+                     ["no track id: the caller mints it" {:track-id nil}]
+                     ["no curve id" {:clip-id nil}]
+                     ["a value that isn't finite" {:value ##Inf}]]]
       (let [base (if (= "an existing curve for (e7 :hue)" why) added cue)]
         (is (identical? base (add-curve base o)) why)))))
 

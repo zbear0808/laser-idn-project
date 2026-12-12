@@ -281,3 +281,11 @@
     (is (= :t1 (:to-track (:op (gesture/finish (env-drag #{} from [40 54]))))) "onto a track: lands")
     (is (nil? (:to-track (:op (gesture/finish (env-drag #{} from [40 (curve-y 0.5)]))))) "onto a curve track: no")
     (is (nil? (:to-track (:op (gesture/finish (env-drag #{} from [40 (env-y 0.5)]))))) "onto an envelope row: no")))
+
+(deftest a-point-drag-survives-its-row-going-test
+  (let [v (env-view #{})
+        g (gesture/start (layout/hit-test (:rows v) env-cue v 240 (env-y 0.7) #{}) {:x 240 :y (env-y 0.7)} env-cue v)
+        gone (assoc v :rows (layout/rows (:tracks env-cue) (:items env-cue)))]
+    (is (= (assoc set-x-scale :edit :move :index 1 :point [6.0 1.0])
+           (round-op (:op (gesture/update g {:x 280 :y (- (env-y 0.7) 45)} env-cue gone))))
+        "an undo mid-drag closed the envelope: the drag still reads the value axis it pressed on")))

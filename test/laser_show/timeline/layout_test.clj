@@ -380,3 +380,15 @@
     (is (close? 0.625 (static {:type :sine :min 0.5 :max 2.0 :period 4.0})) "a modulator's static value, 1.25, as a new curve starts")
     (is (close? 0.7 (static 2.0)))
     (is (close? 0.6 (static ##NaN)) "a bad value: the default, 1.0")))
+
+(deftest lit-edges-are-the-clips-own-test
+  (let [env (second (env-rows (env-cue) x-scale-edit))]
+    (is (= [160.0 320.0] (layout/lit-edges hit-view env 800)) "both on the canvas")
+    (is (= [120.0] (layout/lit-edges (assoc hit-view :scroll-beat 10.0) env 800)) "its start scrolled off: only its end")
+    (is (= [160.0] (layout/lit-edges hit-view env 200)) "its end past the canvas: only its start")))
+
+(deftest an-envelope-row-keeps-the-stripes-below-it-test
+  (let [cue (env-cue)
+        plain (layout/rows (:tracks cue) (:items cue))]
+    (is (= (layout/alt-stripe-ids plain) (layout/alt-stripe-ids (env-rows cue x-scale-edit))))
+    (is (= #{:t3} (layout/alt-stripe-ids plain)))))
