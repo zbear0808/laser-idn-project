@@ -103,6 +103,14 @@
                     level))]
     (walk {} tracks)))
 
+(defn curve-param-spec
+  "The number spec (animation.effects/number-specs) of param, a :param
+   curve's {:effect :key}, where owners (track-effect-owners) says the
+   effect is; nil when it isn't a track's or folder's effect, or the key
+   has no spec."
+  [owners {e :effect k :key}]
+  (get (effects/number-specs (:effect-id (get owners e))) k))
+
 (defn track-group?
   "Returns true if the track is a group/folder."
   [track]
@@ -542,10 +550,13 @@
     (if (and (empty? curves) (not-any? automation/param-curve? items))
       cue
       (let [owners (track-effect-owners tracks)
-            orphan? (fn [{e :effect k :key s :slot}]
+            orphan? (fn [{e :effect s :slot :as param}]
                       (if (some? s)
                         (not (contains? automation/fader-slots s))
-                        (nil? (get (effects/number-specs (:effect-id (get owners e))) k))))
+                        (let [owner (get owners e)]
+                          (or (nil? owner)
+                              (and (some? (effects/get-effect (:effect-id owner)))
+                                   (nil? (curve-param-spec owners param)))))))
             gone-tracks (into #{} (comp (filter #(orphan? (:curve-of %))) (map :id)) curves)
             gone-items (into #{}
                              (comp (filter #(or (contains? gone-tracks (:track-id %))
@@ -1275,46 +1286,48 @@
 (def ^:private min-curve-length
   16.0)
 
+(defn- curve-track-of
+  [cue curve-of]
+  (u/seek #(= curve-of (:curve-of %)) (every-track (:tracks cue))))
+
+(defn- with-curve-track
+  [cue track-id curve-of after-id item]
+  (let [reused (:id (curve-track-of cue curve-of))
+        track-id (or reused track-id)
+        length (max min-curve-length (double (effective-length cue)))]
+    (-> (if reused
+          cue
+          (-> (add-track cue {:track-id track-id :name (:name item)})
+              (update-track track-id #(assoc % :curve-of curve-of))
+              (update :tracks item-tree/move-items #{track-id} after-id :after)))
+        (update :items (fnil conj [])
+                (assoc item :track-id track-id :timeline/start 0.0 :timeline/duration length)))))
+
 (defn- add-param-curve
   [cue {:keys [owner-id effect-instance-id param-key value track-id clip-id]}]
-  (let [owner (get (track-effect-owners (:tracks cue)) effect-instance-id)
-        spec (get (effects/number-specs (:effect-id owner)) param-key)
-        param {:effect effect-instance-id :key param-key}]
+  (let [owners (track-effect-owners (:tracks cue))
+        owner (get owners effect-instance-id)
+        param {:effect effect-instance-id :key param-key}
+        spec (curve-param-spec owners param)]
     (if (or (nil? spec) (not= owner-id (:track-id owner)) (nil? (cue-timing/finite value))
             (nil? track-id) (nil? clip-id) (some #(= param (:param %)) (:items cue)))
       cue
-      (let [name (automation/curve-name (:name (effects/get-effect (:effect-id owner))) (:label spec))
-            reused (:id (u/seek #(= param (:curve-of %)) (every-track (:tracks cue))))
-            track-id (or reused track-id)
-            with-track (if reused
-                         cue
-                         (-> (add-track cue {:track-id track-id :name name})
-                             (update-track track-id #(assoc % :curve-of param))
-                             (update :tracks item-tree/move-items #{track-id} owner-id :after)))]
-        (-> with-track
-            (update :items (fnil conj [])
-                    {:id clip-id :type :automation :name name :param param
-                     :points [[0.0 (curves/unscaled value spec)]] :track-id track-id
-                     :timeline/start 0.0 :timeline/duration (max min-curve-length (double (effective-length cue)))}))))))
+      (let [name (automation/curve-name (:name (effects/get-effect (:effect-id owner))) (:label spec))]
+        (with-curve-track cue track-id param owner-id
+          {:id clip-id :type :automation :name name :param param
+           :points [[0.0 (curves/unscaled value spec)]]})))))
 
 (defn- add-fader-curve
-  [cue {:keys [track-id slot value] :as o}]
-  (let [v (cue-timing/finite value)
-        curve-of {:slot slot}
-        curve-track-id (or (:curve-track-id o) (random-uuid))
-        clip-id (or (:clip-id o) (random-uuid))]
-    (if (or (not (contains? automation/fader-slots slot)) (nil? v) (not (<= 0.0 (double v) 1.0))
+  [cue {:keys [track-id slot] :as o}]
+  (let [curve-of {:slot slot}
+        held (:id (curve-track-of cue curve-of))]
+    (if (or (not (contains? automation/fader-slots slot))
             (not (contains? (clip-track-ids (:tracks cue)) track-id))
-            (some #(= curve-of (:curve-of %)) (every-track (:tracks cue))))
+            (and held (some #(= held (:track-id %)) (:items cue))))
       cue
-      (let [name (automation/fader-slots slot)]
-        (-> (add-track cue {:track-id curve-track-id :name name})
-            (update-track curve-track-id #(assoc % :curve-of curve-of))
-            (update :tracks item-tree/move-items #{curve-track-id} track-id :after)
-            (update :items (fnil conj [])
-                    {:id clip-id :type :automation :name name :slot slot :points [[0.0 (double v)]]
-                     :track-id curve-track-id :timeline/start 0.0
-                     :timeline/duration (max min-curve-length (double (effective-length cue)))}))))))
+      (with-curve-track cue (or (:curve-track-id o) (random-uuid)) curve-of track-id
+        {:id (or (:clip-id o) (random-uuid)) :type :automation :name (automation/fader-slots slot) :slot slot
+         :points [[0.0 (automation/fader-start slot)]]}))))
 
 (defn- edit-loop [cue f]
   (update cue :loop #(f (or % empty-loop))))

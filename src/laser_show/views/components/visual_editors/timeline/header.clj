@@ -121,8 +121,7 @@
                 :id (str "timeline-track-add-curve-" (name slot))
                 :text (str "Add " label " Curve")
                 :disable (contains? fader-curves slot)
-                :on-action (op-event show-id {:op :add-fader-curve :track-id (:id r) :slot slot
-                                              :value (if (= :slider-1 slot) 1.0 0.0)})}))
+                :on-action (op-event show-id {:op :add-fader-curve :track-id (:id r) :slot slot})}))
         (sort automation/fader-slots)))
 
 (defn- context-menu [{:keys [show-id swap-state fader-curves] :as props} idx r]

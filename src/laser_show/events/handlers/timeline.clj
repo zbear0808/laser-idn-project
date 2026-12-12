@@ -234,8 +234,7 @@
   (let [cue (shows/show-at state show-id)
         param {:effect effect-instance-id :key param-key}
         curves (filterv #(= param (:param %)) (:items cue))
-        owner (get (model/track-effect-owners (:tracks cue)) effect-instance-id)
-        spec (get (effects/number-specs (:effect-id owner)) param-key)
+        spec (model/curve-param-spec (model/track-effect-owners (:tracks cue)) param)
         fx (when spec (item-tree/find-by-id (:effects (model/find-track (:tracks cue) track-id)) effect-instance-id))]
     (cond
       (seq curves)

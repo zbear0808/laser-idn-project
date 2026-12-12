@@ -1895,7 +1895,7 @@
         "no envelope, no curve: the override goes")))
 
 (defn- add-fader [cue & {:as more}]
-  (model/apply-op cue (merge {:op :add-fader-curve :track-id pa-t1 :slot :slider-1 :value 1.0
+  (model/apply-op cue (merge {:op :add-fader-curve :track-id pa-t1 :slot :slider-1
                               :curve-track-id :tf :clip-id :af}
                              more)))
 
@@ -1919,8 +1919,18 @@
       (is (some? (model/find-track (:tracks (model/normalize-timeline-cue added)) :tf))))
     (testing "a second for the slot is refused; Morph is its own"
       (is (identical? added (add-fader added :curve-track-id :tf2 :clip-id :af2)))
-      (is (= "Morph" (:name (model/find-track (:tracks (add-fader added :slot :slider-2 :value 0.0 :curve-track-id :tm :clip-id :am)) :tm)))))
+      (is (= "Morph" (:name (model/find-track (:tracks (add-fader added :slot :slider-2 :curve-track-id :tm :clip-id :am)) :tm)))))
     (doseq [[why o] [["an unknown slot" {:slot :slider-9}]
-                     ["a value outside 0..1" {:value 1.5}]
                      ["a curve track" {:track-id :tf}]]]
       (is (identical? (if (= why "a curve track") added cue) (add-fader (if (= why "a curve track") added cue) o)) why))))
+
+(deftest an-unregistered-effect-keeps-its-curves-test
+  (let [cue (model/normalize-timeline-cue
+             {:editor-type :timeline
+              :tracks [{:id pa-t1 :type :track :name "Track 1"
+                        :effects [{:id pa-e7 :effect-id :from-an-addon-not-loaded :enabled? true :params {:amount 0.5}}]}
+                       {:id pa-t2 :type :track :name "Curve" :curve-of {:effect pa-e7 :key :amount}}]
+              :items [{:id pa-a3 :type :automation :param {:effect pa-e7 :key :amount} :points [[0.0 0.5]]
+                       :track-id pa-t2 :timeline/start 0.0 :timeline/duration 16.0}]})]
+    (is (some? (model/find-track (:tracks cue) pa-t2)) "normal form doesn't read the effect registry to drop it")
+    (is (some #(= pa-a3 (:id %)) (:items cue)))))
