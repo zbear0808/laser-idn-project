@@ -114,6 +114,4 @@
         :max 1.0,
         :default 1.0}},
       :id #uuid "912aeb30-2477-445d-8bee-d11b05d88383"}]}},
-  :projector-effects {}},
- :zone-maps {},
- :zones {:labels {}}}
+  :projector-effects {}}}

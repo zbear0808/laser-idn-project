@@ -57,7 +57,7 @@
 (deftest set-cue-pattern-keeps-zones-test
   (let [s (-> (fresh)
               (run {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
-              (assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :zones] [:zone/a :zone/c])
+              (assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :zones] [:auto/left :auto/center])
               (assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :rate] 2.0))
         before (first (patterns s 0 0))
         after (first (patterns (run s {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase}) 0 0))]
@@ -114,9 +114,9 @@
     (is (= "New Zone Pattern" (history/undo-label (:history s))))
     (is (true? (get-in s [:ui :dialogs :effect-chain-editor :open?])) "its editor opens")
     (is (= [2 1] ((juxt :col :row) (get-in s [:ui :dialogs :effect-chain-editor]))))
-    (testing "a Map cycle"
-      (is (= :zone-map-cycle (get-in (run (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :map-cycle})
-                                     [:chains :effect-chains [2 1] :items 0 :effect-id]))))
+    (testing "a style that is none: nothing"
+      (is (nil? (get-in (run (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :no-such-style})
+                        [:chains :effect-chains [2 1]]))))
     (testing "a cell that has effects is left as it is (the Master at [0 3])"
       (let [s0 (fresh)]
         (is (= (get-in s0 [:chains :effect-chains [0 3]])
@@ -154,7 +154,7 @@
                        ["the transport stopped" (assoc-in (fresh) [:playback :playing?] false) (clock 16.5)]]]
     (testing label
       (is (= {:style :swap :pending nil} (pads (schedule s :swap c))))))
-  (testing "a tempo of 0 or ##NaN in app state reads as the default (ex/bpm): the next beat; switch-at's own no-tempo case is zone-maps-test's"
+  (testing "a tempo of 0 or ##NaN in app state reads as the default (ex/bpm): the next beat; switch-at's own no-tempo case is pad-timing-test's"
     (doseq [bad [0.0 ##NaN]]
       (is (= 17.0 (get-in (schedule (assoc-in (fresh) [:timing :bpm] bad) :swap (clock 16.5)) [:pattern-pads :pending :at-beat]))
           (pr-str bad)))))

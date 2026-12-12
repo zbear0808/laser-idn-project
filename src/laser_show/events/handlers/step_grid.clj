@@ -113,14 +113,14 @@
   [fx]
   (true? (get-in fx [:keyframe-modulator :enabled?])))
 
-(defn- laser-count
+(defn- lasers
   [state]
-  (count (rig/e-order (rig/rig-inputs state))))
+  (rig/e-order (rig/rig-inputs state)))
 
 (defn- grid-params
   [state target]
   (when-let [fx (pattern-at state target)]
-    (step-grid/as-grid (:params fx) (laser-count state))))
+    (step-grid/as-grid (:params fx) (lasers state))))
 
 (defn- row-ref
   [params row]
@@ -138,7 +138,7 @@
   (let [{fx :instance :keys [path]} (locate state target)]
     (if (or (nil? fx) (keyframes-on? fx))
       state
-      (let [params (step-grid/as-grid (:params fx) (laser-count state))
+      (let [params (step-grid/as-grid (:params fx) (lasers state))
             edited (step-grid/normalize (f params))]
         (if (= edited (:params fx))
           state
@@ -184,17 +184,17 @@
       {:state state}
       (let [locked? (show-lock/locked? state)
             convert? (and (not locked?) (not (keyframes-on? fx)) (not (step-grid/grid? (:params fx))))
-            n (laser-count state)
+            e (lasers state)
             same? (= target (get-in state (conj dialog-path :target)))
             state' (cond-> state'
-                     convert? (assoc-in (conj (:path found) :params) (step-grid/as-grid (:params fx) n)))]
+                     convert? (assoc-in (conj (:path found) :params) (step-grid/as-grid (:params fx) e)))]
         {:state (assoc-in state' dialog-path
                           (cond-> {:open? true
                                    :target target
                                    :editor-id (or editor-id (random-uuid))
                                    :cursor (if same? (step-grid/fit-cursor (grid-params state' target) (cursor state)) [0 0])}
-                            (and convert? (step-grid/became-zones (get-in fx [:params :zones]) n))
-                            (assoc :every-laser (step-grid/became-zones (get-in fx [:params :zones]) n))
+                            (and convert? (step-grid/became-rows (get-in fx [:params :zones]) e))
+                            (assoc :every-laser (step-grid/became-rows (get-in fx [:params :zones]) e))
                             (and same? (not convert?) (get-in state (conj dialog-path :every-laser)))
                             (assoc :every-laser (get-in state (conj dialog-path :every-laser)))))}))))
 
@@ -329,7 +329,7 @@
     :step-grid/paint-end (handle-paint-end event)
     :step-grid/toggle (handle-edit event (fn [p e] (let [[ref step] (cell state p e)] (step-grid/toggle p ref step))))
     :step-grid/set-length (handle-edit event (fn [p {:keys [n]}] (step-grid/set-length p n)))
-    :step-grid/add-row (handle-edit event (fn [p {:keys [ref]}] (step-grid/add-row p (or ref (step-grid/next-row p)))))
+    :step-grid/add-row (handle-edit event (fn [p {:keys [ref]}] (step-grid/add-row p (or ref (step-grid/next-row p (lasers state))))))
     :step-grid/remove-row (handle-edit event (fn [p {:keys [row]}] (step-grid/remove-row p (row-ref p row))))
     :step-grid/set-row (handle-edit event (fn [p {:keys [row ref]}] (step-grid/replace-row p (row-ref p row) ref)))
     :step-grid/move-row (handle-edit event (fn [p {:keys [row delta]}] (step-grid/move-row p (row-ref p row) delta)))

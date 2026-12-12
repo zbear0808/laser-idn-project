@@ -1,5 +1,5 @@
 (ns laser-show.ui-test.preview-test
-  "Preview panel: layout selector, the per-cell zone picker, and the cells
+  "Preview panel: layout selector, the per-cell group picker, and the cells
    drawing the show clock's newest tick (plans/2026-11-17-show-clock/03@779b0cf8 §8)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
@@ -13,36 +13,15 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(deftest picker-offers-the-zones-the-show-uses-test
+(deftest picker-selects-a-group-test
   (let [robot (ui/robot)]
-    (events/write-state! #(-> %
-                              (assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/a)
-                              (assoc-in [:zones :labels :zone/a] "Beams")))
     (ui/click! robot "#preview-zone-label-0")
     (ui/wait-for! #(= 0 (get-in (state/get-raw-state) [:ui :preview-zone-selector-open])))
-    (ui/assert-text! "#preview-zone-option-0-zone-a .label" "Beams")
-    (is (nil? (ui/query "#preview-zone-option-0-zone-b")) "only the zones the show uses")
     (ui/assert-visible! "#preview-zone-option-0-all")
-    (ui/click! robot "#preview-zone-option-0-zone-a")
-    (ui/wait-for! #(= {:target :zone/a} (get-in (state/get-raw-state) [:config :preview :grid-cells 0])))
-    (ui/assert-text! "#preview-zone-label-0 .label" "Beams")))
-
-(deftest picker-selects-a-zone-named-only-in-a-pattern-test
-  (let [robot (ui/robot)]
-    (events/write-state! assoc-in [:chains :effect-chains [2 1]]
-                         {:active? false
-                          :items [{:id (random-uuid) :effect-id :zone-pattern :enabled? true
-                                   :params {:zones [:zone/f :auto.laser/gone]}
-                                   :keyframe-modulator {:enabled? true
-                                                        :keyframes [{:position 0.0 :params {:steps [[:zone/c] [:auto.laser/gone] []]}}]}}]})
-    (ui/click! robot "#preview-zone-label-0")
-    (ui/wait-for! #(= 0 (get-in (state/get-raw-state) [:ui :preview-zone-selector-open])))
-    (ui/assert-text! "#preview-zone-option-0-zone-c .label" "C")
-    (ui/assert-text! "#preview-zone-option-0-zone-f .label" "F")
-    (is (nil? (ui/query "#preview-zone-option-0-zone-a")) "only the zones the show names")
-    (ui/click! robot "#preview-zone-option-0-zone-f")
-    (ui/wait-for! #(= {:target :zone/f} (get-in (state/get-raw-state) [:config :preview :grid-cells 0])))
-    (ui/assert-text! "#preview-zone-label-0 .label" "F")))
+    (ui/assert-text! "#preview-zone-option-0-auto-left .label" "Left")
+    (ui/click! robot "#preview-zone-option-0-auto-left")
+    (ui/wait-for! #(= {:target :auto/left} (get-in (state/get-raw-state) [:config :preview :grid-cells 0])))
+    (ui/assert-text! "#preview-zone-label-0 .label" "Left")))
 
 (deftest preview-layout-selector-and-zone-picker-are-clickable
   (let [robot (ui/robot)]

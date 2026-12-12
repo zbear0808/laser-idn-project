@@ -2,8 +2,8 @@
   "The step grid window's parts (zones plan Z6, plans/2026-11-19-zones/08@e842569c
    §4, §7): the grid body, one pane that takes the mouse itself (so a drag
    paints across cells) with a region per cell, #step-cell-<row>-<step>,
-   and the beat and bar lines under them; the row labels (each row's zone
-   and where it goes, with its menu), the step numbers (with theirs) and
+   and the beat and bar lines under them; the row labels (each row's place,
+   with its menu), the step numbers (with theirs) and
    + Row; the toolbar: length, Rate, Step on, Restart on (while Step on is
    the beat), Offset, Start from, Copy, Paste, Clear; the playhead over the
    cells and the window's Now line, drawn from the show clock's newest tick
@@ -254,11 +254,11 @@
                 (case kind
                   :header {:fx/type :menu-item :text text :disable true :style-class ["menu-item" "target-menu-header"]}
                   :separator {:fx/type :separator-menu-item}
-                  (:ref :zone :group) (when-not (= :lane/lasers target)
-                                        {:fx/type :menu-item
-                                         :text (str (if checked? "✓ " "   ") text)
-                                         :disable (boolean (some #{target} rows))
-                                         :on-action (event target)})
+                  (:ref :group) (when-not (= :lane/lasers target)
+                                  {:fx/type :menu-item
+                                   :text (str (if checked? "✓ " "   ") text)
+                                   :disable (boolean (some #{target} rows))
+                                   :on-action (event target)})
                   nil)))
         menu-rows))
 
@@ -302,7 +302,8 @@
                           :text "+ Row"
                           :focus-traversable false
                           :style-class ["split-menu-button" "step-grid-add-row"]
-                          :tooltip {:fx/type :tooltip :text "Adds a row for the next zone letter; its menu, any zone, group or laser"}
+                          :disable (nil? (:next-row grid))
+                          :tooltip {:fx/type :tooltip :text "Adds a row for Left, Right, then each laser; its menu, any group or laser"}
                           :on-action {:event/type :step-grid/add-row :target target}
                           :items (ref-items menu-rows rows (fn [ref] {:event/type :step-grid/add-row :target target :ref ref}))}))}))
 

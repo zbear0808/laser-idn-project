@@ -49,14 +49,14 @@
         "no :params nil on a group, and its effects as copy keeps them")))
 
 (deftest grid-clip-shapes-test
-  (is (= {:type :step-grid :grid {:zones [:zone/a] :steps [[:zone/a] []]} :copied-at 9}
-         (clipboard/grid-clip {:zones [:zone/a] :steps [[:zone/a] []]} 9))))
+  (is (= {:type :step-grid :grid {:zones [:auto/left] :steps [[:auto/left] []]} :copied-at 9}
+         (clipboard/grid-clip {:zones [:auto/left] :steps [[:auto/left] []]} 9))))
 
 (deftest system-text-round-trip-test
   (doseq [clip [(clipboard/list-clip :cue-chain-items [item] 1)
                 (clipboard/list-clip :item-effects [effect] 2)
-                (clipboard/cell-clip :cue-chain {:items [item] :target :zone/a} 3)
-                (clipboard/grid-clip {:zones [:zone/a :zone/b] :steps [[:zone/a] [:zone/b]]} 4)]]
+                (clipboard/cell-clip :cue-chain {:items [item] :target :auto/left} 3)
+                (clipboard/grid-clip {:zones [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]} 4)]]
     (let [text (clipboard/->system-text clip)]
       (is (not (str/includes? text "\n")) "one line of EDN")
       (is (= clip (clipboard/<-system-text text)) (str "the clip back, uuids included: " (:type clip))))))
@@ -97,7 +97,7 @@
         tracks {:type :timeline-tracks :items [{:id :t1 :type :track}] :copied-at 1}
         cue-cell (clipboard/cell-clip :cue-chain {:items [item]} 1)
         fx-cell (clipboard/cell-clip :effects-cell {:items [effect] :active? true} 1)
-        grid (clipboard/grid-clip {:zones [:zone/a] :steps [[:zone/a]]} 1)
+        grid (clipboard/grid-clip {:zones [:auto/left] :steps [[:auto/left]]} 1)
         clips [cue-items item-effects effect-chain one-effect tracks cue-cell fx-cell grid]
         takes (fn [target] (set (map :type (filter #(clipboard/accepts? % target) clips))))]
     (testing "04 §7, second table: a list its own kind, a cell its own"
@@ -115,7 +115,7 @@
       (is (= [item] (clipboard/payload cue-items :cue-chain-items)))
       (is (= [effect] (clipboard/payload item-effects :item-effects)))
       (is (= {:items [item]} (clipboard/payload cue-cell :cue-chain)))
-      (is (= {:zones [:zone/a] :steps [[:zone/a]]} (clipboard/payload grid :step-grid)))
+      (is (= {:zones [:auto/left] :steps [[:auto/left]]} (clipboard/payload grid :step-grid)))
       (is (nil? (clipboard/payload cue-items :item-effects)))
       (is (nil? (clipboard/payload item-effects :cue-chain-items))))
     (testing "D9 A's two conversions: a cue cell's items into a cue list, an effects cell's effects into an effect list"
@@ -161,14 +161,15 @@
         "a copy made while the read was out wins")
     (is (identical? empty-state (clipboard/adopt empty-state nil)) "nothing read: nothing changes")))
 
-(deftest pasted-cue-keeps-its-zone-places-test
-  (testing "zones revisions ZV3 (Q-ZV6 A, §7.3): copied where zone A is Beams, pasted where it is Fans"
-    (let [cue {:items [(assoc item :target :zone/a)] :target [:zone/a :zone/b]}
+
+(deftest pasted-cue-keeps-its-refs-test
+  (testing "Q-ZV6 A: copied where group :beams is Beams, pasted where it is Fans: the ref travels, never the name"
+    (let [cue {:items [(assoc item :target :beams)] :target [:beams :auto/left]}
           text (clipboard/->system-text (clipboard/cell-clip :cue-chain cue 5))
           pasted (clipboard/payload (clipboard/<-system-text text) :cue-chain)
-          here (targets/names [] {:zone/a "Fans"})]
-      (is (= :zone/a (get-in pasted [:items 0 :target])) "the place, not the name, travels")
-      (is (= [:zone/a :zone/b] (:target pasted)))
+          here (targets/names [{:id :beams :name "Fans" :kind :custom} {:id :auto/left :name "Left" :kind :auto}])]
+      (is (= :beams (get-in pasted [:items 0 :target])))
+      (is (= [:beams :auto/left] (:target pasted)))
       (is (not (str/includes? text "Beams")) "no name goes with it")
-      (is (= "Fans" (targets/ref-name here (get-in pasted [:items 0 :target]))) "it reads as this show names zone A")
-      (is (= ["Fans" "B"] (mapv #(targets/ref-name here %) (targets/target-refs (:target pasted))))))))
+      (is (= "Fans" (targets/ref-name here (get-in pasted [:items 0 :target]))) "it reads as this show names it")
+      (is (= ["Fans" "Left"] (mapv #(targets/ref-name here %) (targets/target-refs (:target pasted))))))))

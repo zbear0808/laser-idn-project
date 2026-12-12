@@ -11,13 +11,11 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.effects :as effects]
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
             [laser-show.input.store :as store]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.core :as state]
@@ -203,15 +201,6 @@
         n (long (Math/floor (/ (double (apply max beats)) step)))]
     (into (sorted-set) (concat (map #(* step (double %)) (range (inc n))) (map double beats)))))
 
-(defn- cycle-map
-  [state global input-values pulses beats]
-  (when-let [{:keys [effect]} (zone-patterns/active-cycle state)]
-    (let [ctx (assoc (cue-timing/get-global-timing-context global (ex/bpm state))
-                     :input-values input-values
-                     :pulses pulses)]
-      (zone-patterns/cycle-pick (effects/resolve-effect-params effect ctx) pulses beats
-                                (mapv :id (zone-maps/all-maps state))))))
-
 (defn- render
   [state input-values global runs pulses zone-ctx rec]
   (let [bpm (ex/bpm state)
@@ -238,8 +227,7 @@
   (let [pulses (show-time/pulse-view runtime)
         beats (show-time/global-beats runtime)
         global (:global runtime)
-        map-id (zone-maps/effective-map-id state beats (cycle-map state global input-values pulses beats))
-        routing (rig/routing (rig/routing-inputs state map-id))
+        routing (rig/routing (rig/routing-inputs state))
         zone-ctx (frame-service/zone-ctx routing (zone-patterns/live-style state beats))
         {:keys [cues] :as rendered} (render state input-values global (show-time/active-runs state runtime) pulses zone-ctx
                                              (:recording runtime))
@@ -249,7 +237,7 @@
            :playing? (boolean (get-in state [:playback :playing?]))
            :engine-inputs (me/engine-inputs state now-ms)
            :composed composed
-           :preview (delay (frame-service/preview-data cues routing composed)))))
+           :preview (delay (frame-service/preview-data cues composed)))))
 
 (defn- cue-key [k]
   (if (uuid? k) (shows/play-key k) k))
@@ -266,10 +254,10 @@
    multi-engine's projector-frame makes each laser's frame from it as from
    the clock's. Show time is stepped as the clock steps it
    (show-time/step), every quarter beat from a fresh start; each tick is
-   worked out as tick! works it out: the zone map and its Map cycle, the
-   routing, the zone stage's context, the render. Pure: nothing is
+   worked out as tick! works it out: the routing, the zone stage's
+   context, the render. Pure: nothing is
    published, dispatched or written, and the step's reports are dropped. A
-   render or Map cycle that throws throws here, where the clock would log
+   render that throws throws here, where the clock would log
    it and draw nothing for it."
   [state k beats]
   (let [k (cue-key k)

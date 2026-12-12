@@ -16,12 +16,10 @@
    LaserPoints are vectors [x y r g b] with NORMALIZED values: x, y in -1..1,
    r, g, b in 0..1."
   (:require [cljfx.api :as fx]
-            [clojure.string :as str]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.common.timing :as timing]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.targets :as targets]
             [laser-show.subs :as subs]
             [laser-show.common.util :as u]
             [laser-show.views.components.clock-view :as clock-view]
@@ -311,9 +309,6 @@
                           :text "✓"
                           :style "-fx-text-fill: #4AD94A; -fx-font-size: 11;"})])})
 
-(def ^:private zone-fill
-  "#4992db")
-
 (defn- popup-header [text]
   {:fx/type :label
    :text text
@@ -322,7 +317,7 @@
 (defn- zone-selector-popup
   [{:keys [fx/context cell-index]}]
   (let [groups (fx/sub-ctx context subs/target-groups-by-id)
-        {:keys [names] :as ctx} (target-control/menu-context context)
+        ctx (target-control/menu-context context)
         cell-config (fx/sub-ctx context subs/preview-cell-config cell-index)
         current (:target cell-config)
         rows (target-control/menu-model (assoc ctx :scope :preview :own current))
@@ -337,19 +332,15 @@
     {:fx/type :v-box
      :style "-fx-background-color: #2D2D2D; -fx-padding: 4; -fx-background-radius: 4; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 8, 0, 0, 2); -fx-translate-y: 22;"
      :on-mouse-exited {:event/type :preview/close-zone-selector}
-     :children (let [zones? (some #(= :zone (:kind %)) rows)]
-                 (into []
-                       (keep (fn [{:keys [kind text target]}]
-                               (case kind
-                                 :master (item nil text "#808080" false)
-                                 :header (if (str/starts-with? text "ZONES")
-                                           (when zones? (popup-header "ZONES"))
-                                           (popup-header text))
-                                 :zone (item target (targets/ref-name names target) zone-fill false)
-                                 (:ref :group) (let [g (get groups target)]
-                                                 (item target (or (:name g) text) (or (:color g) "#808080") (zone-chips/locked? g)))
-                                 nil)))
-                       rows))}))
+     :children (into []
+                     (keep (fn [{:keys [kind text target]}]
+                             (case kind
+                               :master (item nil text "#808080" false)
+                               :header (popup-header text)
+                               (:ref :group) (let [g (get groups target)]
+                                               (item target (or (:name g) text) (or (:color g) "#808080") (zone-chips/locked? g)))
+                               nil)))
+                     rows)}))
 
 (defn- zone-selector-label
   [{:keys [fx/context cell-index zone-name zone-color]}]
@@ -399,13 +390,11 @@
         zone-id (:target cell-config)
         zone-groups (fx/sub-ctx context subs/target-groups)
         zone-group (u/seek #(= (:id %) zone-id) zone-groups)
-        zone? (targets/zone-ref? zone-id)
         zone-name (cond
-                    zone? (targets/ref-name (fx/sub-ctx context subs/names-ctx) zone-id)
                     (:name zone-group) (:name zone-group)
                     zone-id (name zone-id)
                     :else "Master")
-        zone-color (or (:color zone-group) (when zone? zone-fill) "#808080")
+        zone-color (or (:color zone-group) "#808080")
         show-labels? (fx/sub-ctx context subs/preview-show-labels?)
         popup-open-cell (fx/sub-ctx context subs/preview-zone-selector-open)
         popup-open? (= popup-open-cell cell-index)

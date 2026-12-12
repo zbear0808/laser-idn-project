@@ -101,9 +101,7 @@
      moves a cue's frames between places (routing.zone-remap, zones plan Z5);
      its :apply-transducer is identity, and its :run-zones (fn [frames params
      ctx] {:frames :step :f}) is what the render's zone stage runs: :step, the
-     step it is at (nil: none to report), :f its key fn (nil: no key changed)
-   - :select-map (fn [params pulses beats maps] map-id): a zone-stage effect
-     the show clock asks for the zone map (the Map cycle, zones plan Z5)"
+     step it is at (nil: none to report), :f its key fn (nil: no key changed)"
   [effect-def]
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
@@ -540,10 +538,9 @@
 
 (defn zone-stage-effect?
   "Is effect-def (a registered effect) a zone-stage one: it moves frames
-   between places (:apply-zones) or picks the zone map (:select-map), and
-   never touches a point?"
+   between places (:apply-zones), and never touches a point?"
   [effect-def]
-  (boolean (or (:apply-zones effect-def) (:select-map effect-def))))
+  (boolean (:apply-zones effect-def)))
 
 (defn- zone-stage?
   [fx]

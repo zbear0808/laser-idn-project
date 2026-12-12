@@ -114,8 +114,8 @@
    - content.edn must be there: a map whose :chains holds :cue-chains and
      :effect-chains, each a map ({} for an empty grid) of [col row] integer
      cells, each a map whose :items, when there are any, are a sequence of
-     maps. Its later paths ([:chains :shows], [:chains :projector-effects],
-     :zone-maps, :zones) may be missing. Shows, when there are any, are
+     maps. Its later paths ([:chains :shows], [:chains :projector-effects])
+     may be missing. Shows, when there are any, are
      {uuid show} (check-shows!).
    - project-metadata.edn and hardware.edn may be missing (their paths then
      take their defaults), but one that is there is a map. A damaged one isn't a missing one: it fails.
@@ -260,8 +260,6 @@
                                     (select-keys (get-in state [:ui :shows]) [:query :scope :sort])))
       (assoc-in [:ui :timeline-editor] (get-in initial [:ui :timeline-editor]))
       (assoc-in [:grid :selected-cell] nil)
-      (assoc-in [:zone-map :pending] nil)
-      (assoc-in [:zone-map :cycle-paused?] false)
       (assoc :pattern-pads (:pattern-pads initial))
       (update :projector-ui merge (select-keys (:projector-ui initial)
                                                [:active-projector :active-virtual-projector

@@ -45,8 +45,7 @@
   60)
 
 (def ^:private kept-at-default
-  {:map-list "a Map cycle's zone maps: the show clock reads them"
-   :ref-list "a zone pattern's zones: the zone stage reads them"
+  {:ref-list "a zone pattern's zones: the zone stage reads them"
    :step-list "a step grid's steps: the zone stage reads them"
    :ref "a zone pattern's From: the zone stage reads it"
    :text "an OSC path: it names an input (a Text preset's text is made by random-text)"

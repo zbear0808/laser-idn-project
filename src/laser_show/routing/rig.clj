@@ -21,12 +21,11 @@
    output]. The :projectors keys stay as they are (04 S-7).
 
    The routing (05 §4, spec 01 §5): routing works out, from the rig, the
-   projectors, the groups and the effective zone map, every ref's entries,
-   the map's lanes, and each laser's scan rate, fit settings and the boxes
-   its halves fit into. The show clock keeps it (cached-routing) and puts it
-   in each tick's snapshot. Everything reads a ref's entries through
-   resolve-ref, or one laser's of them through resolve-ref-for; both send a
-   zone through the map's lanes (zones plan Z4)."
+   projectors and the groups, every ref's entries, and each laser's scan
+   rate, fit settings and the boxes its halves fit into. The show clock
+   keeps it (cached-routing) and puts it in each tick's snapshot.
+   Everything reads a ref's entries through resolve-ref, or one laser's of
+   them through resolve-ref-for."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.points :as points]
@@ -34,8 +33,7 @@
             [laser-show.animation.safety :as safety]
             [laser-show.common.util :as u]
             [laser-show.output.scan-rate :as scan-rate]
-            [laser-show.routing.targets :as targets]
-            [laser-show.routing.zone-maps :as zone-maps]))
+            [laser-show.routing.targets :as targets]))
 
 (defn enabled?
   "The engines' rule: a missing :enabled? counts as on."
@@ -85,11 +83,6 @@
        :doc "routing.targets/key-refs: the refs a frame key names."}
   key-refs
   targets/key-refs)
-
-(def ^{:arglists '([ref])
-       :doc "routing.targets/zone-index: a zone ref's index (:zone/a 0), nil for any other ref."}
-  zone-index
-  targets/zone-index)
 
 (def group-defs
   "Names, colours and descriptions of All and the automatic groups. Each
@@ -364,24 +357,20 @@
           {:L [(+ x0 (/ half 2.0)) cy s]
            :R [(- x1 (/ half 2.0)) cy s]})))))
 
-(def ^:private routing-keys [:rig :projectors :zone-groups :zone-maps :projector-effects :drivers :map])
+(def ^:private routing-keys [:rig :projectors :zone-groups :projector-effects :drivers])
 
 (defn routing-inputs
   "What the routing is worked out from, slices of one tick's app state:
-   {:rig :projectors :zone-groups :zone-maps (your zone maps) :map (the
-   effective map id, routing.zone-maps/effective-map-id) :projector-effects
-   (the lasers' calibration chains, for their Decimate budgets) :drivers
-   (the output drivers' descriptors, [:backend :output :drivers], for the
-   range each laser's scan rate is kept in)}. Their identity is
-   cached-routing's key."
-  [state map-id]
+   {:rig :projectors :zone-groups :projector-effects (the lasers'
+   calibration chains, for their Decimate budgets) :drivers (the output
+   drivers' descriptors, [:backend :output :drivers], for the range each
+   laser's scan rate is kept in)}. Their identity is cached-routing's key."
+  [state]
   {:rig (:rig state)
    :projectors (:projectors state)
    :zone-groups (:zone-groups state)
-   :zone-maps (:zone-maps state)
    :projector-effects (get-in state [:chains :projector-effects])
-   :drivers (get-in state [:backend :output :drivers])
-   :map map-id})
+   :drivers (get-in state [:backend :output :drivers])})
 
 (defn- halves
   [p w]
@@ -395,54 +384,12 @@
     (points/chain-decimate (get-in projector-effects [id :items]))
     (catch Exception _ nil)))
 
-(defn map-lanes
-  "Zone map m's lanes on the rig (inputs, rig-inputs): its own; Each
-   laser's (:each-laser?, zones revisions ZV4) are E's lasers' own refs in
-   rig order, or with one laser its halves, Left and Right, as Every laser
-   has them (routing.zone-remap/lane)."
-  [inputs m]
-  (if (:each-laser? m)
-    (let [e (e-order inputs)]
-      (if (= 1 (count e)) [:auto/left :auto/right] (mapv laser-ref e)))
-    (vec (:lanes m))))
-
-(defonce ^:private !each-laser
-  (atom nil))
-
-(defn each-laser-lanes
-  "Each laser's lanes on state's rig (map-lanes): E's lasers' own refs in
-   rig order, or one laser's halves. The same value (identical?) while
-   [:projectors] and [:rig] are."
-  [state]
-  (let [projectors (:projectors state)
-        rig (:rig state)
-        cached @!each-laser]
-    (if (and cached (identical? projectors (:projectors cached)) (identical? rig (:rig cached)))
-      (:lanes cached)
-      (let [lanes (map-lanes (rig-inputs {:projectors projectors :rig rig}) {:each-laser? true})]
-        (reset! !each-laser {:projectors projectors :rig rig :lanes lanes})
-        lanes))))
-
-(defn rig-map
-  "Zone map m on state's rig: Each laser with the lanes the rig gives it
-   (each-laser-lanes), any other map as it is; nil for nil. Each laser's
-   own :lanes are [], so whatever reads a map's lanes and isn't the routing
-   (which carries map-lanes) reads the map through this."
-  [state m]
-  (if (:each-laser? m)
-    (assoc m :lanes (each-laser-lanes state))
-    m))
-
 (defn routing
-  "The routing (spec 01 §5): {:map map-id :lanes [ref …] :overrides {zone
-   ref} :past-lanes ref :refs {ref [[projector-id region side] …]}
+  "The routing (spec 01 §5): {:refs {ref [[projector-id region side] …]}
    :by-laser {ref {projector-id [entry …]}} :outputs {projector-id {:index
    :scan-rate :fit :regions :decimate-budget :decimate-kpps
-   :decimate-fps}}}. :lanes (map-lanes), :overrides and :past-lanes are the
-   effective map's (zones plan Z4: routing.zone-maps/map-by-id; Left /
-   Right's for an id that is no map, or none), which resolve-ref sends a
-   zone through. :refs is ref-entries: every ref the rig knows but the
-   zones. :by-laser is :refs by laser, each ref's entries for each laser in
+   :decimate-fps}}}. :refs is ref-entries: every ref the rig knows.
+   :by-laser is :refs by laser, each ref's entries for each laser in
    their order, which resolve-ref-for reads, so composing a laser's frame
    doesn't scan every laser's entries (plans/2026-12-04-frame-copying).
    :outputs has every enabled laser, excluded ones too: :index its place in
@@ -457,17 +404,12 @@
    which also has the load meter count what the laser draws (Q-D-3 B); and
    its scan rate and target fps, :decimate-kpps and :decimate-fps, which
    the warnings' advice reads (Q-D-4 B). Pure."
-  [{:keys [rig projectors zone-groups zone-maps projector-effects drivers] map-id :map}]
+  [{:keys [rig projectors zone-groups projector-effects drivers]}]
   (let [inputs (rig-inputs {:rig rig :projectors projectors :zone-groups zone-groups})
         index (zipmap (e-order inputs) (range))
         w (:split-width inputs)
-        zone-map (zone-maps/map-or-default {:zone-maps zone-maps} map-id)
         refs (ref-entries inputs)]
-    {:map map-id
-     :lanes (map-lanes inputs zone-map)
-     :overrides (or (:overrides zone-map) {})
-     :past-lanes (:past-lanes zone-map)
-     :refs refs
+    {:refs refs
      :by-laser (update-vals refs #(group-by first %))
      :outputs (into {}
                     (keep (fn [id]
@@ -485,16 +427,9 @@
 
 (defn resolve-ref
   "ref's entries in routing, [] for a ref it doesn't know: the way to read
-   them all (one laser's: resolve-ref-for). A zone resolves through the
-   effective map (zones plan Z4): its lane's entries (zone-maps/zone-lane
-   over the routing's :lanes, :overrides and :past-lanes), [] for an empty
-   lane or none."
+   them all (one laser's: resolve-ref-for)."
   [routing ref]
-  (if (targets/zone-ref? ref)
-    (if-let [lane (zone-maps/zone-lane routing ref)]
-      (get (:refs routing) lane [])
-      [])
-    (get (:refs routing) ref [])))
+  (get (:refs routing) ref []))
 
 (defn resolve-ref-for
   "resolve-ref's entries for projector pid alone, in their order: the way
@@ -503,8 +438,7 @@
    its entries filtered."
   [routing ref pid]
   (if-let [by-laser (:by-laser routing)]
-    (let [lane (if (targets/zone-ref? ref) (zone-maps/zone-lane routing ref) ref)]
-      (get (get by-laser lane) pid []))
+    (get (get by-laser ref) pid [])
     (filterv #(= pid (nth % 0)) (resolve-ref routing ref))))
 
 (defn cached-routing

@@ -978,7 +978,7 @@
 (deftest footer-target-and-pattern-on-a-show-test
   (open-timeline!)
   (events/write-state! #(-> %
-                            (assoc-in [:grid :column-targets] {0 :zone/a})
+                            (assoc-in [:grid :column-targets] {0 :auto/left})
                             (assoc-in [:config :default-target] :graphics)))
   (testing "Target: a show has no column, so Inherit is the show default"
     (ui/wait-for! #(some? (ui/query "#target-chip-cue")))
@@ -993,9 +993,9 @@
       (is (not-any? #(and % (str/starts-with? % "Trigger")) texts))
       (is (not-any? #{"Open in Cue Chain Editor"} texts))))
   (testing "choosing a Target sets the show's own, as one undo step"
-    (fire-chip-item! "#target-chip-cue" "B → Right")
-    (ui/wait-for! #(= :zone/b (get-in (state/get-raw-state) (show-path :target))))
-    (ui/wait-for! #(= "B → Right" (ui/node-text "#target-chip-cue")))
+    (fire-chip-item! "#target-chip-cue" "Right")
+    (ui/wait-for! #(= :auto/right (get-in (state/get-raw-state) (show-path :target))))
+    (ui/wait-for! #(= "Right" (ui/node-text "#target-chip-cue")))
     (is (empty? (ui/query-all "#target-from-cue")) "the show's own: no from")
     (is (= "Change Show Target" (undo-label))))
   (testing "Inherit takes it away again"

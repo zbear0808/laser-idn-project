@@ -32,17 +32,15 @@
             [laser-show.routing.rig :as rig]))
 
 (defn- ref-order [ref]
-  (if-let [i (rig/zone-index ref)]
-    [0 i "" ""]
-    (if (keyword? ref)
-      [1 0 (or (namespace ref) "") (name ref)]
-      [2 0 "" (str ref)])))
+  (if (keyword? ref)
+    [0 (or (namespace ref) "") (name ref)]
+    [1 "" (str ref)]))
 
 (defn key-order
-  "A frame key's place, as a tuple compare sorts: zone refs first by index,
-   then the other single refs by namespace and name, then vector keys, ref by
-   ref in that same order (a key that is the start of another comes first).
-   So the order never depends on the order of the keys in a cue's map."
+  "A frame key's place, as a tuple compare sorts: the single refs by
+   namespace and name, then vector keys, ref by ref in that same order (a
+   key that is the start of another comes first). So the order never
+   depends on the order of the keys in a cue's map."
   [k]
   (if (vector? k)
     [1 (reduce (fn [tail r] [(ref-order r) tail]) nil (rseq k))]
@@ -50,15 +48,12 @@
 
 (defn- compare-refs
   ^long [a b]
-  (let [ia (rig/zone-index a)
-        ib (rig/zone-index b)
-        ca (cond ia 0 (keyword? a) 1 :else 2)
-        cb (cond ib 0 (keyword? b) 1 :else 2)]
+  (let [ka (keyword? a)
+        kb (keyword? b)]
     (cond
-      (not (== ca cb)) (if (< ca cb) -1 1)
-      (== 0 ca) (compare (long ia) (long ib))
-      (== 1 ca) (let [c (compare (or (namespace a) "") (or (namespace b) ""))]
-                  (if (zero? c) (compare (name a) (name b)) c))
+      (not= ka kb) (if ka -1 1)
+      ka (let [c (compare (or (namespace a) "") (or (namespace b) ""))]
+           (if (zero? c) (compare (name a) (name b)) c))
       :else (compare (str a) (str b)))))
 
 (defn compare-keys

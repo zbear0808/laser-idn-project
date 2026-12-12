@@ -2,9 +2,8 @@
   "Zone patterns in the editors (zones plan Z5, 07 §4.8, §7.1, §7.2, §7.4):
    the Pattern chip in both cue editors' footers (pattern-field), a zone
    pattern's visual editor (pattern-visual: the rows its style uses, Now,
-   and how it folds onto this rig) and a Map cycle's (map-cycle-visual).
-   The effect parameter editor shows the two for their :zone-pattern and
-   :map-cycle renderers, on a cue's pattern (the :cue-zone-patterns domain,
+   and how it folds onto this rig). The effect parameter editor shows it
+   for its :zone-pattern renderer, on a cue's pattern (the :cue-zone-patterns domain,
    the pattern window) and in an effects cell. A step grid (zones plan Z6)
    shows a small read-only grid and Edit grid…; any other pattern Step
    grid…, and the chip's menu has it too: the grid's own window
@@ -15,7 +14,6 @@
    is routing.zone-patterns/fold-text."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
-            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
@@ -62,7 +60,7 @@
   [style refs names]
   (cond
     (= [:lane/lasers] refs) "across every laser"
-    (empty? refs) "in no zones"
+    (empty? refs) "in no places"
     (#{:alternate :swap} style) (zone-patterns/lane-text style refs names)
     :else (str "along " (zone-patterns/lane-text style refs names))))
 
@@ -186,9 +184,6 @@
   "How the Zones row picks the lane: Swap's two places (:pair), else a list."
   [style]
   (if (= :swap style) :pair :list))
-
-(defn- known? [state ref]
-  (or (targets/zone-ref? ref) (rig/known-ref? state ref)))
 
 (defn- now-places [style params l step names]
   (let [say #(targets/ref-name names %)]
@@ -348,7 +343,7 @@
         effect (fx/sub-ctx context subs/zone-pattern-at (:domain effect-keys) (:entity-key effect-keys) (:effect-path effect-keys))
         live (fx/sub-val context get-in [:pattern-pads :style])
         e (rig/e-order (rig/rig-inputs world))
-        l (zone-remap/lane (:zones params) #(known? world %) e)
+        l (zone-remap/lane (:zones params) #(rig/known-ref? world %) e)
         playing (zone-remap/effective-style params live)
         warnings (zone-patterns/warnings world params names)
         show? #(contains? shown %)
@@ -412,60 +407,6 @@
           :text text
           :wrap-text true
           :style-class ["label" "zone-pattern-warning" (str "zone-pattern-warning-" (name level))]})))}))
-
-(def ^:private every-rates
-  [1.0 0.5 0.25 0.125 0.0625])
-
-(defn- every-text [step-on rate]
-  (let [n (/ 1.0 (double rate))]
-    (if (= :clock step-on)
-      (cond
-        (== n 1.0) "1 beat"
-        (< n cue-timing/beats-per-bar) (str (number-text n) " beats")
-        (== n cue-timing/beats-per-bar) "1 bar"
-        :else (str (number-text (/ n cue-timing/beats-per-bar)) " bars"))
-      (if (== n 1.0) "1 press" (str (number-text n) " presses")))))
-
-(defn map-cycle-visual
-  "A Map cycle's visual editor (the :map-cycle renderer): Maps, Every (a
-   map for each beat, bar or press), Path, Step on, Offset, and what it
-   does in a line (zone-patterns/describe-cycle). Its rows take :size's
-   :spacing and :row-height, as pattern-visual's do."
-  [{:keys [fx/context current-params params-map on-change-event size] :as props}]
-  (let [params current-params
-        rate (:rate params)
-        source (zone-remap/step-on params)
-        zone-maps (fx/sub-val context :zone-maps)
-        {:keys [spacing] line-height :row-height} (sizing/dims size)]
-    {:fx/type :v-box
-     :id "map-cycle-visual"
-     :spacing spacing
-     :children
-     [(row :maps (control props :maps))
-      (if (and (number? rate) (pos? (double rate)))
-        (row :rate
-             {:fx/type :label :text (:label (:rate params-map) "Every") :pref-width label-width :min-height line-height
-              :style-class ["label-secondary"]}
-             {:fx/type applied-value/applied-control
-              :property :value
-              :address [on-change-event :rate]
-              :value (double rate)
-              :on-change (fn [r] (assoc on-change-event :param-key :rate :value r))
-              :desc {:fx/type :combo-box
-                     :id "map-cycle-every"
-                     :items (vec (distinct (conj every-rates (double rate))))
-                     :pref-width 150
-                     :button-cell (fn [r] {:text (if (number? r) (every-text source r) "")})
-                     :cell-factory {:fx/cell-type :list-cell :describe (fn [r] {:text (if (number? r) (every-text source r) "")})}}})
-        (row :rate (control props :rate)))
-      (row :path (control props :path))
-      (row :step-on (control props :step-on))
-      (row :offset (control props :offset))
-      {:fx/type :label
-       :id "map-cycle-description"
-       :text (zone-patterns/describe-cycle params {:zone-maps zone-maps})
-       :wrap-text true
-       :style-class ["label" "zone-pattern-fold"]}]}))
 
 (defn pattern-field
   "\"Pattern:\" and the chip, after a cue editor's Target: None or the

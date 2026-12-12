@@ -381,7 +381,7 @@
                    (bar-floor g))]
       (+ (double line) (* cue-timing/beats-per-bar (double (or n 0)))))))
 
-(defn- zone-maps-press-beats
+(defn- press-beats
   [{:keys [beats now-ms]} input-time bpm]
   (when (number? beats)
     (if (and (number? input-time) (number? now-ms))
@@ -460,7 +460,7 @@
             cursor (if (and loop-on? (or (< raw-cursor (first brace)) (>= raw-cursor (second brace))))
                      (first brace)
                      raw-cursor)
-            g (zone-maps-press-beats clock input-time bpm)
+            g (press-beats clock input-time bpm)
             G (when (= :stopped mode) (count-in-beat g bpm (:running? clock) (:count-in settings)))
             run (or run (random-uuid))
             session {:id (or session-id (random-uuid)) :show-id show-id :key k

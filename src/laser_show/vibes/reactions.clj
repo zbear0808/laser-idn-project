@@ -9,7 +9,7 @@
    The zone reactions (vibe Phase 8b, plans/2026-11-19-zones/11@e842569c §12) are
    zone patterns (routing.zone-patterns) that step on the press itself: Zone
    hop and Zone chase move the All picture across every laser, Zone swap
-   and Zone shift trade what is drawn into zones A and B. A new
+   and Zone shift trade what is drawn into Left and Right. A new
    one's places keep clear of the audience (lane), and one the rig has too
    few places for isn't made (zone-hint).
 
@@ -23,7 +23,6 @@
             [laser-show.animation.modulators]
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]))
 
@@ -99,32 +98,34 @@
 
 (defn lane
   "The places a new zone reaction of kind moves pictures between on state's
-   rig, nil for a kind that isn't one: its template's. Every laser
-   (:lane/lasers, zones plan Z5-Q4 A) stays, unless a laser in All, on or
-   off, can reach the audience (its own group is one of groups:
-   vibes.library/audience-groups, which this namespace can't read); then it
-   is the lasers that are on and in All and can't, left to right, each by
-   its own group, so a new reaction never sweeps the crowd. Zones stay: the
-   audience rule decides for them."
+   rig, nil for a kind that isn't one: its template's, with the places that
+   can reach the audience (one of groups: vibes.library/audience-groups,
+   which this namespace can't read) left out, so a new reaction never
+   sweeps the crowd. Every laser (:lane/lasers, zones plan Z5-Q4 A) stays,
+   unless a laser in All, on or off, can reach the audience; then it is the
+   lasers that are on and in All and can't, left to right, each by its own
+   group. Left or Right goes when it reaches the audience."
   [state groups kind]
   (when-let [zones (template-zones (template kind))]
     (let [inputs (rig/rig-inputs state)
-          audience? #(contains? groups (rig/laser-ref %))]
-      (if (and (some #{:lane/lasers} zones)
-               (some audience? (remove (:excluded inputs) (:order inputs))))
-        (into []
-              (mapcat #(if (= :lane/lasers %) (map rig/laser-ref (remove audience? (rig/e-order inputs))) [%]))
-              zones)
-        zones))))
+          audience? #(contains? groups (rig/laser-ref %))
+          crowd-laser? (some audience? (remove (:excluded inputs) (:order inputs)))]
+      (into []
+            (mapcat (fn [place]
+                      (cond
+                        (not= :lane/lasers place) (when-not (contains? groups place) [place])
+                        crowd-laser? (map rig/laser-ref (remove audience? (rig/e-order inputs)))
+                        :else [place])))
+            zones))))
 
 (defn places
   "The places zones (a zone pattern's lane) reach on state's rig now, as the
    zone stage reads them (zone-remap/lane): Every laser as the lasers that
-   are on and in All, in rig order (one alone as its two halves), a zone as
-   itself, a group or a laser the rig knows; the rest left out. Fewer than
-   two is Z5's \"needs two zones\" (zone-patterns/warnings)."
+   are on and in All, in rig order (one alone as its two halves), a group
+   or a laser the rig knows; the rest left out. Fewer than two is Z5's
+   \"needs two places\" (zone-patterns/warnings)."
   [state zones]
-  (zone-remap/lane zones #(or (targets/zone-ref? %) (rig/known-ref? state %)) (rig/e-order (rig/rig-inputs state))))
+  (zone-remap/lane zones #(rig/known-ref? state %) (rig/e-order (rig/rig-inputs state))))
 
 (defn zone-hint
   "Why the Tap reactions menus grey the reaction kind, or nil: a zone
@@ -229,7 +230,7 @@
 (defn listens-to
   "The sources any enabled effect in chain follows: a :pulse type's :source,
    a modulator's or a time-driven keyframe animation's :restart-on, a zone
-   pattern's or Map cycle's Step on or Restart on (#{} for none). A chain
+   pattern's Step on or Restart on (#{} for none). A chain
    is an effect cell, a cue chain (its own zone patterns too), or anything
    holding effects."
   [chain]
