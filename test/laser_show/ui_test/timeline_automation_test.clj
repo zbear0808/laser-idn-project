@@ -175,3 +175,33 @@
     (is (= 0.45 (ui/on-fx-thread #(.getOpacity ^javafx.scene.Node toggle))) "∿ is dimmed")
     (is (= "Overridden by automation"
            (ui/on-fx-thread #(.getText (.getTooltip ^javafx.scene.control.Control toggle)))))))
+
+(defn- overridden [] (get-in (show) [:tracks 0 :effects 0 :automation-off]))
+
+(deftest override-and-re-enable-test
+  (let [robot (ui/robot)]
+    (show-editor/open-show! show-id driven-show)
+    (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/select-track :show-id show-id :track-id t1})
+    (ui/wait-for! #(some? (ui/query "#param-amount-slider")))
+    (ui/assert-text! "#timeline-lane-kind-1" "Track · Saturation · Amount")
+    (ui/click-slider-track! (ui/query "#param-amount-slider") 0.9)
+    (ui/wait-for! #(= #{:amount} (overridden)))
+    (ui/assert-text! "#timeline-lane-kind-1" "Track · Saturation · Amount · off")
+    (ui/wait-for! #(nil? (ui/query "#param-amount-automation")))
+    (is (= [[0.0 0.25] [16.0 0.75]] (:points (some #(when (= :a3 (:id %)) %) (:items (show))))) "the curve is kept")
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:text "Re-enable Amount"})) "the menu offers it too")
+    (ui/wait-for! #(nil? (overridden)))
+    (ui/assert-text! "#timeline-lane-kind-1" "Track · Saturation · Amount")
+    (ui/click-slider-track! (ui/query "#param-amount-slider") 0.2)
+    (ui/wait-for! #(= #{:amount} (overridden)))
+    (ui/click! robot "#timeline-lane-re-enable-1")
+    (ui/wait-for! #(nil? (overridden)))
+    (ui/wait-for! #(nil? (ui/query "#timeline-lane-re-enable-1")))
+    (ui/click-slider-track! (ui/query "#param-amount-slider") 0.6)
+    (ui/wait-for! #(= #{:amount} (overridden)))
+    (ui/wait-for! #(some? (ui/query "#timeline-re-enable-automation")))
+    (ui/click! robot "#timeline-re-enable-automation")
+    (ui/wait-for! #(nil? (overridden)))
+    (ui/assert-text! "#timeline-lane-kind-1" "Track · Saturation · Amount")
+    (ui/wait-for! #(nil? (ui/query "#timeline-re-enable-automation")))))

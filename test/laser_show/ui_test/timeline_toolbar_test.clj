@@ -38,7 +38,7 @@
    "timeline-toolbar-quantize" ["timeline-overflow-quantize-menu"]
    "timeline-toolbar-loop" ["timeline-overflow-loop"]
    "timeline-toolbar-follow" ["timeline-overflow-follow"]
-   "timeline-toolbar-automation" ["timeline-overflow-draw-mode"]
+   "timeline-toolbar-automation" ["timeline-overflow-draw-mode" "timeline-overflow-re-enable-automation"]
    "timeline-toolbar-zoom" ["timeline-overflow-zoom-out" "timeline-overflow-zoom-in" "timeline-overflow-zoom-fit"]})
 
 (defn- toolbar-editor-stage ^Stage [] (ui/stage-titled "Timeline Editor"))

@@ -60,7 +60,8 @@
   "A clip's body, its comp regions (regions, [[a b] …] beats) bright, its
    name; the part before its origin (a negative offset) hollow, as it
    draws nothing there; an :automation item's curve over it, its body
-   fainter on a curve track's lit row."
+   fainter on a curve track's lit row, the curve dashed and grey while the
+   row is :off? (its parameter overridden by hand)."
   [^GraphicsContext gc view r clip {:keys [dimmed? color audience? regions] :as opts}]
   (let [[x y w h] (layout/clip-rect view r clip)
         ^Color base (if color (cc/color color) cc/tl-text-muted)
@@ -91,9 +92,11 @@
     (when (= :automation (:type clip))
       (let [pts (layout/automation-points view r clip)]
         (when (seq pts)
-          (.setStroke gc cc/tl-curve)
+          (.setStroke gc (if (:off? r) cc/tl-auto-off-curve cc/tl-curve))
           (.setLineWidth gc 1.5)
-          (.strokePolyline gc (double-array (map first pts)) (double-array (map second pts)) (count pts)))))
+          (when (:off? r) (.setLineDashes gc (double-array [4.0 3.0])))
+          (.strokePolyline gc (double-array (map first pts)) (double-array (map second pts)) (count pts))
+          (.setLineDashes gc (double-array 0)))))
     (when (> w 24)
       (.save gc)
       (.beginPath gc)
@@ -212,7 +215,9 @@
    it, its edges marked. The envelope is drawn across the row, held past
    its first and last points, bright inside the span and dim outside;
    points inside the clip's window get handles, hidden ones a dim dot.
-   With no envelope yet, a dashed line at the parameter's own value."
+   With no envelope yet, a dashed line at the parameter's own value. While
+   the row is :off? (the key overridden by hand) the lit span is dimmed
+   and the envelope dashed and grey."
   [^GraphicsContext gc view row width]
   (let [y (layout/row-y view row)
         h (double (:h row))
@@ -228,6 +233,9 @@
     (draw-hatch! gc x1 y (- (double width) x1) h)
     (.setFill gc cc/tl-auto-lit)
     (.fillRect gc x0 y (- x1 x0) h)
+    (when (:off? row)
+      (.setFill gc cc/tl-auto-off)
+      (.fillRect gc x0 y (- x1 x0) h))
     (.setStroke gc cc/tl-auto-edge)
     (.setLineWidth gc 1.0)
     (doseq [x (layout/lit-edges view row width)]
@@ -239,10 +247,13 @@
         (.setLineDashes gc (double-array [4.0 3.0]))
         (.strokeLine gc x0 vy x1 vy)
         (.setLineDashes gc (double-array 0)))
-      (let [line (held-line view row origin points 0.0 width)]
+      (let [line (held-line view row origin points 0.0 width)
+            off? (:off? row)]
         (.setStroke gc cc/tl-curve-dim)
+        (when off? (.setLineDashes gc (double-array [4.0 3.0])))
         (polyline! gc line)
-        (clipped! gc x0 y (- x1 x0) h #(do (.setStroke gc cc/tl-curve) (polyline! gc line)))
+        (clipped! gc x0 y (- x1 x0) h #(do (.setStroke gc (if off? cc/tl-auto-off-curve cc/tl-curve)) (polyline! gc line)))
+        (.setLineDashes gc (double-array 0))
         (let [{shown true hidden false} (group-by #(layout/shown-point? row %) points)]
           (.setFill gc cc/tl-curve-dim)
           (doseq [[x py] (layout/envelope-points view row origin hidden)]
@@ -267,7 +278,7 @@
   [^GraphicsContext gc view row selection width]
   (let [items (filterv #(seq (:points %)) (:clips row))]
     (when (seq items)
-      (.setStroke gc cc/tl-curve-dim)
+      (.setStroke gc (if (:off? row) cc/tl-auto-off-curve cc/tl-curve-dim))
       (.setLineWidth gc 1.5)
       (.setLineDashes gc (double-array [4.0 3.0]))
       (doseq [[a b] (uncovered items)
