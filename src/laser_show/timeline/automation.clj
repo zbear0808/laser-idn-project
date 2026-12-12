@@ -42,11 +42,7 @@
   [pts]
   (or (empty? pts) (apply <= (map #(double (nth % 0)) pts))))
 
-(defn normal-points
-  "pts in normal form (C-4.5): each point two finite numbers and an
-   optional known shape, its value clamped to 0..1, sorted by beat (stably,
-   so two points at one beat stay a jump); what isn't a point goes. pts
-   itself when it is in normal form already, else a vector."
+(defn- normal-points
   [pts]
   (if-not (sequential? pts)
     []
@@ -57,9 +53,12 @@
         out))))
 
 (defn normal-envelope
-  "env, an effect instance's :automation, in normal form: each keyword
-   key's points normal-points, a key with none left gone; nil when no key
-   is left or env isn't a map. env itself when nothing changes."
+  "env, an effect instance's :automation, in normal form (C-4.5): each
+   keyword key's points two finite numbers and an optional known shape,
+   the value clamped to 0..1, sorted by beat (stably, so two points at one
+   beat stay a jump), what isn't a point gone; a key with none left gone;
+   nil when no key is left or env isn't a map. env itself, and each key's
+   points themselves, when nothing changes."
   [env]
   (when (map? env)
     (let [out (reduce-kv (fn [acc k pts]
@@ -95,7 +94,8 @@
 (defn normal-item
   "item with every envelope in normal form (normal-envelope): its
    effects', in effect groups too, and its children's; and a :param
-   curve's :points (normal-points). item itself when nothing changes."
+   curve's :points, as normal-envelope puts a key's. item itself when
+   nothing changes."
   [item]
   (let [fxs (:effects item)
         fxs' (mapv-same normal-effect fxs)
@@ -203,18 +203,14 @@
   [[b v] [lo hi]]
   [(Math/clamp (double b) (double lo) (double hi)) (Math/clamp (double v) 0.0 1.0)])
 
-(defn with-point
-  "pts with point p, [beat v], added: its beat clamped to [lo hi], its
-   value to 0..1, after any point at its beat."
+(defn- with-point
   [pts p window]
   (let [pts (vec pts)
         [b :as q] (point-in p window)
         i (upper pts b)]
     (into (conj (subvec pts 0 i) q) (subvec pts i))))
 
-(defn move-point
-  "pts with point i moved to p, [beat v]: its beat clamped between its
-   neighbours' and to [lo hi], its value to 0..1, its shape kept."
+(defn- move-point
   [pts i p [lo hi]]
   (let [pts (vec pts)
         i (long i)
@@ -223,16 +219,17 @@
         old (nth pts i)]
     (assoc pts i (into (point-in p [lo (max (double lo) (double hi))]) (subvec old 2)))))
 
-(defn without-point
-  "pts without point i."
+(defn- without-point
   [pts i]
   (let [pts (vec pts)]
     (into (subvec pts 0 i) (subvec pts (inc (long i))))))
 
 (defn edit-points
   "pts after an edit op's :edit (C-4, plan §7.6) inside window, [lo hi] in
-   own beats: :add its :point, :move point :index to :point, :remove point
-   :index. pts itself for an unknown edit, an index pts hasn't, or a point
+   own beats: :add its :point, after any point at its beat; :move point
+   :index to :point, between its neighbours' beats, its shape kept;
+   :remove point :index. Beats are clamped into the window, values into
+   0..1. pts itself for an unknown edit, an index pts hasn't, or a point
    that isn't two finite numbers."
   [pts {:keys [edit index point]} window]
   (let [n (count pts)
