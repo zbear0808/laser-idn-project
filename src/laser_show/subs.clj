@@ -49,7 +49,9 @@
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.editor-defaults :as editor-defaults]
+            [laser-show.timeline.layout :as layout]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.timecode :as tc]
@@ -285,6 +287,21 @@
         (into #{}
               (keep #(when (library/audience-cue? state (or (get-in % [:recorded :cell]) [0 0]) {:items [%]} groups) (:id %)))
               clips)))))
+
+(defn automated-params
+  "#{[effect-id key]} show show-id automates (timeline.automation/
+   automated-keys): the dots of the device cards' Automate menus."
+  [context show-id]
+  (automation/automated-keys (fx/sub-val context get-in [:chains :shows show-id :items])))
+
+(defn clip-row-shown?
+  "Does the editor show a row for top-level clip clip-id of show show-id
+   (timeline.layout/clip-shown?): its Automate items are disabled while it
+   is hidden. Worked out again only when the show changes."
+  [context show-id clip-id]
+  (let [show (fx/sub-ctx context show-cue show-id)]
+    (boolean (when-let [clip (u/seek #(= clip-id (:id %)) (:items show))]
+               (layout/clip-shown? (:tracks show) clip)))))
 
 (defn recorded-audience-clips
   "The ids of show show-id's recorded voice clips whose vibe didn't allow

@@ -79,7 +79,8 @@
 
 (defn- handle-arm
   [{:keys [state show-id track-id armed?]}]
-  (if (or (nil? show-id) (nil? track-id) (recording-show? state show-id))
+  (if (or (nil? show-id) (nil? track-id) (recording-show? state show-id)
+          (and armed? (not (contains? (model/clip-track-ids (get-in state (conj (shows/show-path show-id) :tracks))) track-id))))
     {:state state}
     {:state (update-in state [:recording :armed show-id] (fnil (if armed? conj disj) #{}) track-id)}))
 

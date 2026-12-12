@@ -10,7 +10,7 @@
                                         {:timeline/start 16.0} 120.0)]
       (is (= {:accumulated-beats 2.0 :effective-beats 2.0 :phase-offset 0.0
               :accumulated-ms 1000.0 :time-ms 1000.0 :bpm 120.0
-              :window-beats 18.0}
+              :window-beats 18.0 :clip-own-beats 2.0}
              ctx)
           "local time")))
   (testing "the window position stays absolute (looping cues pass :window-beats)"
@@ -27,6 +27,13 @@
     (is (= 3.0 (:window-beats ctx)) "the window stays absolute"))
   (is (= -0.5 (:effective-beats (playback/clip-timing-ctx {:effective-beats 0.5} {:timeline/start 0.0 :timeline/offset -1.0} 120.0)))
       "a negative offset: empty space before the content"))
+
+(deftest clip-timing-ctx-carries-the-own-beat-test
+  (testing "C-4: a clip's effects read their envelopes at its own beat, beats − start + offset"
+    (is (= 3.0 (:clip-own-beats (playback/clip-timing-ctx {:effective-beats 3.0} {:timeline/start 2.0 :timeline/offset 2.0} 120.0))))
+    (is (= 6.0 (:clip-own-beats (playback/clip-timing-ctx {:effective-beats 3.0 :window-beats 14.0} {:timeline/start 8.0} 120.0)))
+        "a looping cue's window beat")
+    (is (= -5.0 (:clip-own-beats (playback/clip-timing-ctx {:effective-beats 3.0} {:timeline/start 8.0} 120.0))))))
 
 (deftest cue-bpm-locked-vs-follow-test
   (is (= 100.0 (playback/cue-bpm {:editor-type :timeline :timeline/tempo-bpm 100.0} 140.0)))
