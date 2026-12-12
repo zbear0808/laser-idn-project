@@ -297,15 +297,23 @@
                                          :tooltip {:fx/type :tooltip :text (str text ". Right-click for the row's menu")}
                                          :context-menu (row-menu target ref menu-rows rows)}))
                          (:rows grid))
-                   (conj {:fx/type :split-menu-button
-                          :id "step-grid-add-row"
-                          :text "+ Row"
-                          :focus-traversable false
-                          :style-class ["split-menu-button" "step-grid-add-row"]
-                          :disable (nil? (:next-row grid))
-                          :tooltip {:fx/type :tooltip :text "Adds a row for Left, Right, then each laser; its menu, any group or laser"}
-                          :on-action {:event/type :step-grid/add-row :target target}
-                          :items (ref-items menu-rows rows (fn [ref] {:event/type :step-grid/add-row :target target :ref ref}))}))}))
+                   (conj (let [items (ref-items menu-rows rows (fn [ref] {:event/type :step-grid/add-row :target target :ref ref}))]
+                           (if (:next-row grid)
+                             {:fx/type :split-menu-button
+                              :id "step-grid-add-row"
+                              :text "+ Row"
+                              :focus-traversable false
+                              :style-class ["split-menu-button" "step-grid-add-row"]
+                              :tooltip {:fx/type :tooltip :text "Adds a row for Left, Right, then each laser; its menu, any group or laser"}
+                              :on-action {:event/type :step-grid/add-row :target target}
+                              :items items}
+                             {:fx/type :menu-button
+                              :id "step-grid-add-row"
+                              :text "+ Row"
+                              :focus-traversable false
+                              :style-class ["menu-button" "step-grid-add-row"]
+                              :tooltip {:fx/type :tooltip :text "Left, Right and each laser are rows: pick any other group or laser"}
+                              :items items}))))}))
 
 (defn- step-numbers
   [{:keys [target grid]}]
