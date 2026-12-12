@@ -280,9 +280,9 @@
     (get style-names pad-id (some-> pad-id name))))
 
 (def zone-stage-ids
-  "The zone-stage effects' ids: a zone pattern (what the show lock counts
-   as a pattern edit, events.show-lock)."
-  #{:zone-pattern})
+  "The zone-stage effects' ids: a zone pattern and a Reroute (what the
+   show lock counts as a pattern edit, events.show-lock)."
+  #{:zone-pattern :reroute})
 
 (defn live-style
   "The pattern pads' style at the global beats: the waiting switch's once
