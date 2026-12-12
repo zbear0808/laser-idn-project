@@ -85,8 +85,6 @@
               [(note "step-grid-guard" guard "zone-pattern-warning" "zone-pattern-warning-warn")])
             (when-let [text (:every-laser-note grid)]
               [(note "step-grid-every-laser-note" text)])
-            (when-let [text (:lane-note grid)]
-              [(note "step-grid-lane-note" text)])
             [(assoc (note "step-grid-fold" (fx/sub-ctx context subs/pattern-fold (get-in grid [:params :zones])))
                     :graphic {:fx/type :label :text "ⓘ" :style-class ["label" "zone-pattern-fold-icon"]})]))}}
         {:fx/type :v-box

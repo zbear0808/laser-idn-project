@@ -1,12 +1,23 @@
 (ns laser-show.views.components.switch-pad
-  "The switch pad of the zone map pads, CYCLE, the pattern pads and STEP: a
-   label that takes the press, never the focus, :large (name, state, keys)
-   or :small, and the strip and row that hold them. Classes and widths are
-   the caller's."
-  (:require [laser-show.views.components.applied-value :as applied-value]))
+  "The switch pad of the pattern pads and STEP: a label that takes the
+   press, never the focus, :large (name, state, keys) or :small, the strip
+   and row that hold them, and a waiting pad's blink (redraw-blink!).
+   Classes and widths are the caller's."
+  (:require [laser-show.views.components.applied-value :as applied-value]
+            [laser-show.views.components.clock-view :as clock-view])
+  (:import [javafx.scene Node]))
 
-(defn pending-text
-  "A waiting pad's state line."
+(def ^:private blink-half-ns
+  125000000)
+
+(defn redraw-blink!
+  "A pad a switch waits for (pending?) blinks at 4 Hz from the newest
+   tick's time; with no tick, or a stale one (no clock), it stays lit."
+  [^Node node snapshot pending?]
+  (let [tick (clock-view/fresh-tick snapshot)]
+    (clock-view/blink! node (and pending? tick (odd? (quot (long (:at-ns tick)) blink-half-ns))))))
+
+(defn- pending-text
   [pending]
   (if (= :bar pending) "next bar" "next beat"))
 
@@ -81,7 +92,7 @@
           :visible shown?
           :managed shown?
           :children (if shown?
-                      (into [{:fx/type :label :text label :style-class ["label" "zone-map-strip-label"]}] pads)
+                      (into [{:fx/type :label :text label :style-class ["label" "switch-pad-strip-label"]}] pads)
                       [])}))
 
 (defn row
@@ -94,7 +105,7 @@
    :visible shown?
    :managed shown?
    :children (if shown?
-               [{:fx/type :label :text title :style-class ["label" "zone-map-row-title"]}
+               [{:fx/type :label :text title :style-class ["label" "switch-pad-row-title"]}
                 {:fx/type :h-box
                  :spacing spacing
                  :children (mapv #(assoc % :h-box/hgrow :always) pads)}]

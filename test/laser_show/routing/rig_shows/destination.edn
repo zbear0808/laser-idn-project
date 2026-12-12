@@ -4,7 +4,6 @@
  {:config
   {:default-target nil,
    :djlink {:enabled? false, :latency-ms 0},
-   :zone-map-pads {},
    :grid {:cols 8, :rows 4},
    :osc {:enabled? false, :port 9000, :address-mappings {}},
    :window {:width 1200, :height 800},
@@ -32,8 +31,7 @@
    :midi {:enabled? true, :devices #{}, :channel-filter nil},
    :idn {:host nil, :port 7255}},
   :timing {:bpm 120.0},
-  :grid {:size [8 4], :column-targets {}},
-  :zone-map {:active :map/left-right}},
+  :grid {:size [8 4], :column-targets {}}},
  "hardware.edn"
  {:projectors
   {:p1
@@ -236,6 +234,4 @@
      :target :left}},
    :shows {},
    :effect-chains {},
-   :projector-effects {}},
-  :zone-maps {},
-  :zones {:labels {}}}}
+   :projector-effects {}}}}

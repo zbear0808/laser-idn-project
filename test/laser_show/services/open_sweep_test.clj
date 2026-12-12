@@ -11,9 +11,9 @@
    fixture's (takes and their spans, lane items, main-lane copies, offsets),
    a show following timecode and one following a CDJ, all chasing, a cue
    with a zone pattern, a cue and a show clip playing an ILDA file, and an
-   effect cell with a Map cycle, on a 3-laser
+   effect cell with a zone pattern, on a 3-laser
    rig: a saved field the fixture doesn't hold isn't swept. A zone pattern
-   or Map cycle that fails is skipped, which costs only its cue, but a bad
+   that fails is skipped, which costs only its cue, but a bad
    rate, offset, width or seed is read as its default, so the sweep fails
    on its error too."
   (:require [clojure.edn :as edn]
@@ -46,7 +46,7 @@
 (def ^:private cdj-show #uuid "00000000-0000-4000-8000-0000000005f3")
 (def ^:private session #uuid "00000000-0000-4000-8000-0000000005d1")
 (def ^:private zone-pattern-id #uuid "00000000-0000-4000-8000-0000000005f4")
-(def ^:private map-cycle-id #uuid "00000000-0000-4000-8000-0000000005f5")
+(def ^:private cell-pattern-id #uuid "00000000-0000-4000-8000-0000000005f5")
 (def ^:private strobe {:title "Strobe" :artist "deadmau5" :duration-ms 637000})
 
 (def ^:private bad-values [##NaN ##Inf "7" nil])
@@ -55,7 +55,7 @@
   #{[:show-clock] [:routing] [:show-clock-status] [:vibe-step]})
 
 (def ^:private zone-stage-keys
-  #{[:zone-patterns :cue zone-pattern-id] [:zone-map-cycle]})
+  #{[:zone-patterns :cue zone-pattern-id] [:zone-patterns :effects cell-pattern-id]})
 
 (def ^:private tick-times-ns [0 100000000 1000000000 4000000000])
 
@@ -96,7 +96,7 @@
                (assoc-in [:chains :cue-chains [6 5]] {:items [(cue-chains/create-preset-instance
                                                                :text {:params {:text "SWEEP" :motion :scroll :scroll-speed 0.5 :window 1.5}})]})
                (assoc-in [:chains :effect-chains [1 3]]
-                         {:active? true :items [(assoc (zone-patterns/cycle-instance) :id map-cycle-id)]})
+                         {:active? true :items [(assoc (zone-patterns/preset-instance :chase :cell) :id cell-pattern-id)]})
                (assoc-in [:chains :shows]
                          (merge {replay-show (model/normalize-timeline-cue
                                               (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn")))
@@ -183,7 +183,7 @@
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
                      ":osc :address-mappings" ":osc :port" ":window :width"])
-            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a zone pattern's and a Map cycle's numbers, a keyframe animation's period")
+            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
         (is (empty? (for [b bad-values

@@ -36,12 +36,7 @@
    [:zone-pattern :width] "a routing param: the zone stage reads it"
    [:zone-pattern :seed] "a routing param: the zone stage reads it"
    [:zone-pattern :follow-pads?] "a routing param: the zone stage reads it"
-   [:zone-pattern :steps] "a routing param: the zone stage reads it"
-   [:zone-map-cycle :maps] "a routing param: the show clock reads it"
-   [:zone-map-cycle :rate] "a routing param: the show clock reads it"
-   [:zone-map-cycle :offset] "a routing param: the show clock reads it"
-   [:zone-map-cycle :path] "a routing param: the show clock reads it"
-   [:zone-map-cycle :step-on] "a routing param: the show clock reads it"})
+   [:zone-pattern :steps] "a routing param: the zone stage reads it"})
 
 (def ^:private expected-effect-ids
   #{:scale :smart-size :translate :rotation :corner-pin :lens-distortion
@@ -49,7 +44,7 @@
     :intensity :blackout :threshold :trace-fade
     :rgb-curves :axis-transform
     :decimate
-    :zone-pattern :zone-map-cycle})
+    :zone-pattern})
 
 (def ^:private test-frame
   (t/make-frame

@@ -51,9 +51,9 @@
     (testing "the paths it holds are the ones the project's mapping marks :rig"
       (is (= (set rig-file/rig-paths) (set (rig-file-owned-paths :rig))))
       (is (= #{[:config] [:timing] [:grid] [:zone-groups] [:chains :cue-chains] [:chains :effect-chains]
-               [:chains :shows] [:zone-map] [:zone-maps] [:zones]}
+               [:chains :shows]}
              (set (rig-file-owned-paths :show)))
-          "the zone maps, the zones' labels and the map in use are the show's (zones plan Z4), and so is the timeline show library")
+          "the show's: the groups, the targets, the cues and the timeline show library")
       (is (every? #{:show :rig} (map :owner (mapcat :paths (vals persistent/persistent-state-mapping))))
           "every saved path is the show's or the rig's"))
     (testing "a document this build can read"
@@ -412,7 +412,7 @@
                            {:name "Balcony" :host "10.0.0.66" :service-id 1 :stable-id [:host "10.0.0.66" 1] :enabled? true :zone-groups []})
         gone :auto.laser/gone
         many {:effect-id :zone-pattern
-              :params {:from :group-upstage :zones [:zone/f gone :group-upstage]
+              :params {:from :group-upstage :zones [:auto/even gone :group-upstage]
                        :steps [[gone] [:group-upstage gone] []]}
               :keyframe-modulator {:enabled? true
                                    :keyframes [{:position 0.0 :params {:zones [gone]}}

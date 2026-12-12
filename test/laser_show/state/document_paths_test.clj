@@ -13,8 +13,7 @@
   (is (= {:project-metadata
           {:paths [{:path [:config] :owner :show :merge-defaults? true}
                    {:path [:timing] :owner :show :keys [:bpm]}
-                   {:path [:grid] :owner :show :keys [:size :column-targets]}
-                   {:path [:zone-map] :owner :show :keys [:active]}]}
+                   {:path [:grid] :owner :show :keys [:size :column-targets]}]}
           :hardware
           {:paths [{:path [:projectors] :owner :rig}
                    {:path [:virtual-projectors] :owner :rig}
@@ -24,9 +23,7 @@
           {:paths [{:path [:chains :cue-chains] :owner :show}
                    {:path [:chains :shows] :owner :show}
                    {:path [:chains :effect-chains] :owner :show}
-                   {:path [:chains :projector-effects] :owner :rig}
-                   {:path [:zone-maps] :owner :show}
-                   {:path [:zones] :owner :show :merge-defaults? true}]}}
+                   {:path [:chains :projector-effects] :owner :rig}]}}
          persistent/persistent-state-mapping)))
 
 (deftest rig-file-paths-test
@@ -42,9 +39,6 @@
    :zone-groups {:g {:name "G"}}
    :rig {:order [:p]}
    :chains {:cue-chains {[0 0] {:items []}} :shows {} :effect-chains {} :projector-effects {} :other {:x 1}}
-   :zone-maps {:map/custom-1 {:name "M"}}
-   :zones {:labels {:zone/a "A"} :extra 2}
-   :zone-map {:active :map/odd-even}
    :playback {:active-cues {}}})
 
 (deftest undo-document-test
@@ -56,19 +50,17 @@
             :virtual-projectors {:v {:name "V"}}
             :zone-groups {:g {:name "G"}}
             :rig {:order [:p]}
-            :chains {:cue-chains {[0 0] {:items []}} :shows {} :effect-chains {} :projector-effects {} :other {:x 1}}
-            :zone-maps {:map/custom-1 {:name "M"}}
-            :zones {:labels {:zone/a "A"}}}
+            :chains {:cue-chains {[0 0] {:items []}} :shows {} :effect-chains {} :projector-effects {} :other {:x 1}}}
            (history/extract-document-state every-root)))
     (is (= {:config nil :timing {:bpm nil} :grid {:size nil :column-targets nil}
             :projectors nil :virtual-projectors nil :zone-groups nil :rig nil
-            :chains nil :zone-maps nil :zones {:labels nil}}
+            :chains nil}
            (history/extract-document-state {}))
         "a root that isn't there is nil, a key that isn't there too"))
   (testing "the document's roots: a change elsewhere takes the fast path"
     (doseq [[root in?] {:config true :timing true :grid true :projectors true :virtual-projectors true
-                        :zone-groups true :rig true :chains true :zone-maps true :zones true
-                        :zone-map false :playback false :ui false}]
+                        :zone-groups true :rig true :chains true
+                        :playback false :ui false}]
       (is (= (not in?) (history/document-roots-identical? every-root (assoc every-root root {:new 1})))
           (str root)))))
 
@@ -84,7 +76,6 @@
              [[:timing :bpm] 99.0 false false]
              [[:grid :size] [9 9] true true]
              [[:grid :column-targets] {0 :left} true true]
-             [[:zone-map :active] :map/unison false false]
              [[:projectors :p :name] "Q" true false]
              [[:virtual-projectors :v] {:name "V"} true false]
              [[:zone-groups :g] {:name "G"} true true]
@@ -93,9 +84,7 @@
              [[:chains :shows :s] {:tracks []} true true]
              [[:chains :effect-chains [0 0] :active?] true false false]
              [[:chains :effect-chains [0 1]] {:items []} true true]
-             [[:chains :projector-effects :p] {:items []} true false]
-             [[:zone-maps :map/custom-1] {:name "M"} true true]
-             [[:zones :labels :zone/a] "A" true true]]]
+             [[:chains :projector-effects :p] {:items []} true false]]]
       (let [edited (assoc-in s path v)]
         (is (= [undoable? unsaved?]
                [(boolean (history/undoable-changed? (doc s) (doc edited)))

@@ -289,8 +289,8 @@
 (defn- target-name
   [names t]
   (->> (targets/target-refs t)
-       (sort-by (fn [r] (if-let [i (targets/zone-index r)] [0 i ""] [1 0 (str r)])))
-       (map #(or (targets/zone-letter %) (get-in names [% :name]) (clojure.core/name %)))
+       (sort-by str)
+       (map #(or (get-in names [% :name]) (clojure.core/name %)))
        (clojure.string/join " + ")))
 
 (defn auto-initialize-tracks

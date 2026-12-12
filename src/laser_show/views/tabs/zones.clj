@@ -12,21 +12,17 @@
      only, with a sentence that says why. Virtual projectors are listed
      under, with boxes for your groups.
    - The details (right): its colour, name and description, how many cues
-     use it (and how many more through a zone the map in use sends there,
-     zones plan Z4), and for your groups Edit... and Delete...; the others
-     can't be renamed or deleted.
-   - Under them, the zones and the zone maps (views/components/
-     zone_maps_panel.clj)."
+     and shows use it, and for your groups Edit... and Delete...; the
+     others can't be renamed or deleted.
+   - Over them, the show's default target (show-default)."
   (:require [cljfx.api :as fx]
-            [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
-            [laser-show.routing.targets :as targets]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
+            [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.text :as text]
-            [laser-show.views.components.zone-chips :as zone-chips]
-            [laser-show.views.components.zone-maps-panel :as zone-maps-panel]))
+            [laser-show.views.components.zone-chips :as zone-chips]))
 
 (defn- group-item
   [{:keys [group selected?]}]
@@ -285,23 +281,6 @@
        (zero? n) (str "Used by " shows-text)
        :else (str "Used by " cues " and " shows-text)))))
 
-(defn usage-text
-  "A group's details line (zones plan Z4, 06 §7.5, §8.7): \"Used by 3
-   cues\", \"Used by 3 cues · 9 more through Zone A\", \"Used by 9 cues
-   through Zones Beams, C\" (a zone by its name, names: routing.targets/names,
-   zones revisions ZV3), \"Used by no cues\", \"Used by 3 cues and 1 show\";
-   usage is subs/ref-usage, whose :shows says how many are shows."
-  [names {:keys [direct through zones shows]}]
-  (let [direct (long (or direct 0))
-        through (long (or through 0))
-        direct-shows (long (or (:direct shows) 0))
-        through-shows (long (or (:through shows) 0))
-        via (str (if (next zones) "Zones " "Zone ") (str/join ", " (map #(targets/zone-name names %) zones)))]
-    (cond
-      (zero? through) (cue-usage-text (- direct direct-shows) direct-shows)
-      (zero? direct) (str (cue-usage-text (- through through-shows) through-shows) " through " via)
-      :else (str (cue-usage-text (- direct direct-shows) direct-shows) " · " through " more through " via))))
-
 (def ^:private kind-texts
   {:all "built in" :auto "automatic" :laser "one laser" :custom "your group"})
 
@@ -331,7 +310,7 @@
                   {:fx/type :separator}
                   {:fx/type :label
                    :id "zone-group-cue-usage"
-                   :text (usage-text (fx/sub-ctx context subs/names-ctx) usage)
+                   :text (cue-usage-text (:cues usage) (:shows usage))
                    :style-class ["label-secondary"]}
                   {:fx/type :region :v-box/vgrow :always}
                   (if (= :custom (:kind group))
@@ -377,9 +356,22 @@
                          :padding 12
                          :children [{:fx/type zone-group-details-panel}]}}]})
 
+(defn- show-default
+  [{:keys [fx/context]}]
+  {:fx/type :h-box
+   :spacing 6
+   :alignment :center-left
+   :children [{:fx/type :label :text "Show default target:" :style-class ["label-secondary"]}
+              {:fx/type target-control/target-chip
+               :id "target-chip-show"
+               :scope :show
+               :own (fx/sub-ctx context subs/default-target)
+               :on-set {:event/type :zone-groups/set-default-target}
+               :tooltip "Where a cue goes when nothing in it, nor its column, says where"}]})
+
 (defn zones-tab
-  "Zone Groups tab: the groups, the selected one's lasers in rig order, and
-   its details; under them the zones and the zone maps (zones plan Z4)."
+  "Zone Groups tab: the show's default target, the groups, the selected
+   one's lasers in rig order, and its details."
   [{:keys [fx/context]}]
   {:fx/type :v-box
    :style-class ["container-primary"]
@@ -392,6 +384,7 @@
                :id "zones-subtitle"
                :text "Groups are where cues draw. All and the automatic groups follow the order on the Projectors tab."
                :style-class ["label-secondary"]}
+              {:fx/type show-default}
               {:fx/type :h-box
                :spacing 16
                :v-box/vgrow :always
@@ -407,13 +400,4 @@
                                                    :h-box/hgrow :always
                                                    :children [{:fx/type outputs-panel
                                                                :v-box/vgrow :always}]}
-                                                  {:fx/type details-panel}]}
-                                      {:fx/type :scroll-pane
-                                       :id "zone-maps-scroll"
-                                       :fit-to-width true
-                                       :hbar-policy :never
-                                       :min-height 120
-                                       :pref-height 290
-                                       :max-height 290
-                                       :style-class ["scroll-pane-dark"]
-                                       :content {:fx/type zone-maps-panel/zone-maps-panel}}]}]}]})
+                                                  {:fx/type details-panel}]}]}]}]})

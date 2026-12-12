@@ -75,13 +75,10 @@
   "Where the cue's content goes, unless an item, a group or a track sets its own")
 
 (defn- routing-label
-  [{:keys [names zone-map explain]} base-name item]
+  [{:keys [names explain]} base-name item]
   (let [res (get-in explain [:items (:id item)])
         t (:target res)
-        text (cond
-               (or (nil? t) (= :all t)) "All"
-               (targets/has-zone? t) (targets/target-text names zone-map t)
-               :else (str (targets/target-text names zone-map t) ", pinned"))
+        text (if (or (nil? t) (= :all t)) "All" (targets/target-text names t))
         from (some-> (targets/from-text res) (str/replace #"^from " ""))]
     (str base-name " [" text (when from (str " · " from)) "]")))
 
@@ -210,7 +207,6 @@
         effect-dialog-data (merge dialog-data item-effects-ui {:item-effects-ui item-effects-ui})
 
         label-ctx {:names (fx/sub-ctx context subs/names-ctx)
-                   :zone-map (fx/sub-ctx context subs/active-zone-map)
                    :explain (fx/sub-ctx context subs/target-explain [col row])}
         effect-descriptors (fx/sub-ctx context subs/effect-descriptors)
 

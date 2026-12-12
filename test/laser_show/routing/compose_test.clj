@@ -8,8 +8,7 @@
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
-            [laser-show.routing.zone-remap :as zone-remap]
-            [laser-show.test-support.rigs :as rigs]))
+            [laser-show.routing.zone-remap :as zone-remap]))
 
 (defn- pid [k] (keyword (str "p" k)))
 
@@ -32,7 +31,7 @@
    :rig (cond-> {:order []} middle (assoc :middle middle))
    :zone-groups {:graphics {:name "Graphics"} :crowd {:name "Crowd"}}})
 
-(defn- routing [state] (rig/routing (rig/routing-inputs state nil)))
+(defn- routing [state] (rig/routing (rig/routing-inputs state)))
 
 (defn- cue
   ([zone-frames] (cue [0 0] zone-frames))
@@ -69,10 +68,8 @@
           both [(join (fit A L1) (fit A R1)) 2]]
       (is (= both (draws [(cue {[:auto/left :auto/right] A})] r :p1)) "one key on both halves: in :L and in :R")
       (is (= 68 (count (first (draws [(cue {[:auto/left :auto/right] A})] r :p1)))) "2P + 2 points")
-      (is (= both (draws [(cue {[:zone/a :zone/b] A})] (rigs/routing-on (rig-state 1) :map/left-right) :p1))
-          "zones A and B under Left / Right")
       (is (= both (draws [(cue {[:auto/even :auto/odd] A})] r :p1)) "Odd and Even, the same halves")
-      (is (= {:L [A] :whole [] :R [A]} (compose/cue-plan {[:zone/a :zone/b] A} (rigs/routing-on (rig-state 1) :map/left-right) :p1 false))
+      (is (= {:L [A] :whole [] :R [A]} (compose/cue-plan {[:auto/left :auto/right] A} r :p1 false))
           "§7.1: the plan holds the picture in each half"))))
 
 (deftest example-d-two-keys-two-pictures-overlay-test
@@ -119,34 +116,23 @@
       (is (= [(join (fit A L) (fit B R)) 2] (draws cues r :p2)))
       (is (false? (compose/split-sides? [(first cues)] r :p2)) "one side alone doesn't"))))
 
-(deftest example-i-unison-draws-every-zone-everywhere-test
-  (testing "zones plan Z4, spec 01 §6.2 i: under Unison A and B are All, so every laser draws both, whole, as a cue on All does"
-    (doseq [n [1 3]]
-      (let [r (rigs/routing-on (rig-state n) :map/unison)]
-        (doseq [k (range 1 (inc n))]
-          (is (= [(join A B) 0] (draws [(cue {:zone/a A :zone/b B})] r (pid k))) (str n " lasers, laser " k)))))))
-
-(deftest example-j-zones-past-two-lanes-are-dark-test
-  (testing "spec 01 §6.2 j since zones revisions ZV2 (Q-Z1 C, §7.2): four zones lit under Left / Right, C and D past its two lanes"
+(deftest example-j-groups-with-no-laser-are-dark-test
+  (testing "spec 01 §6.2 j: four places lit, Left, Right, and Crowd and Graphics, which no laser is in"
     (let [C (circle 12) D (circle 9)
-          zone-frames {:zone/a A :zone/b B :zone/c C :zone/d D}]
+          zone-frames {:auto/left A :auto/right B :crowd C :graphics D}]
       (testing "two lasers: A alone on Left, B alone on Right"
-        (let [r (rigs/routing-on (rig-state 2) :map/left-right)]
+        (let [r (routing (rig-state 2))]
           (is (= [A 0] (draws [(cue zone-frames)] r :p1)))
           (is (= [B 0] (draws [(cue zone-frames)] r :p2)))))
       (testing "one laser: A in its left half, B in its right"
-        (let [r (rigs/routing-on (rig-state 1) :map/left-right)]
+        (let [r (routing (rig-state 1))]
           (is (= [(join (fit A L1) (fit B R1)) 2] (draws [(cue zone-frames)] r :p1)))))
       (testing "three lasers, the middle split: p1 A, p2 A left and B right, p3 B"
-        (let [r (rigs/routing-on (rig-state 3) :map/left-right)
+        (let [r (routing (rig-state 3))
               {L2 :L R2 :R} (get-in r [:outputs :p2 :regions])]
           (is (= [A 0] (draws [(cue zone-frames)] r :p1)))
           (is (= [(join (fit A L2) (fit B R2)) 2] (draws [(cue zone-frames)] r :p2)))
-          (is (= [B 0] (draws [(cue zone-frames)] r :p3)))))
-      (testing "under Unison every zone is All: every laser draws A to D overlaid, as before"
-        (let [r (rigs/routing-on (rig-state 2) :map/unison)]
-          (doseq [p [:p1 :p2]]
-            (is (= [(join A B C D) 0] (draws [(cue zone-frames)] r p)) (name p))))))))
+          (is (= [B 0] (draws [(cue zone-frames)] r :p3))))))))
 
 (deftest same-picture-is-drawn-once-per-half-test
   (let [r (routing (rig-state 1))]
@@ -176,26 +162,24 @@
           "Right's B alone is tagged: both whole, the single key first"))))
 
 (deftest split-middle-draws-both-halves-test
-  (testing "Q-ZV5 A: three lasers, the middle split; A and B at once under Left / Right"
-    (let [r (rigs/routing-on (rig-state 3) :map/left-right)
+  (testing "Q-ZV5 A: three lasers, the middle split; Left and Right at once"
+    (let [r (routing (rig-state 3))
           {:keys [L R]} (get-in r [:outputs :p2 :regions])
-          cues [(cue {[:zone/a :zone/b] A})]]
+          cues [(cue {[:auto/left :auto/right] A})]]
       (is (= [A 0] (draws cues r :p1)) "p1 is in Left only: whole")
       (is (= [(join (fit A L) (fit A R)) 2] (draws cues r :p2)) "the middle laser, in both: once in each half")
-      (is (= [A 0] (draws cues r :p3)) "p3 is in Right only: whole")
-      (is (= [(join (fit A L) (fit A R)) 2] (draws [(cue {[:auto/left :auto/right] A})] r :p2)) "Left + Right pinned too")))
+      (is (= [A 0] (draws cues r :p3)) "p3 is in Right only: whole")))
   (testing "five lasers: the middle one is p3"
-    (let [r (rigs/routing-on (rig-state 5) :map/left-right)
+    (let [r (routing (rig-state 5))
           {:keys [L R]} (get-in r [:outputs :p3 :regions])]
-      (is (= [(join (fit A L) (fit A R)) 2] (draws [(cue {[:zone/a :zone/b] A})] r :p3)))
-      (is (= [A 0] (draws [(cue {[:zone/a :zone/b] A})] r :p2))))))
+      (is (= [(join (fit A L) (fit A R)) 2] (draws [(cue {[:auto/left :auto/right] A})] r :p3)))
+      (is (= [A 0] (draws [(cue {[:auto/left :auto/right] A})] r :p2))))))
 
 (deftest whole-entry-wins-test
   (testing "a whole entry among a key's halves: the picture once, whole (§7.1)"
-    (let [r (routing (rig-state 1))
-          zones (rigs/routing-on (rig-state 1) :map/left-right)]
-      (is (= [A 0] (draws [(cue {[:all :zone/a] A})] zones :p1)) "All and zone A")
-      (is (= [A 0] (draws [(cue {[:all :zone/a :zone/b] A})] zones :p1)) "All and both zones")
+    (let [r (routing (rig-state 1))]
+      (is (= [A 0] (draws [(cue {[:all :auto/left] A})] r :p1)) "All and Left")
+      (is (= [A 0] (draws [(cue {[:all :auto/left :auto/right] A})] r :p1)) "All and both halves")
       (is (= [A 0] (draws [(cue {[:auto/center :auto/left :auto/right] A})] r :p1)) "Center is the whole laser")
       (is (= [A 0] (draws [(cue {:all A [:auto/left :auto/right] A})] r :p1))
           "the same object under All and under both halves: once, whole")
@@ -207,18 +191,17 @@
 
 (deftest both-middle-stays-whole-test
   (testing "a :both middle is in Left and in Right whole: a key on both draws once, whole (§7.1)"
-    (let [r (rigs/routing-on (rig-state 3 :middle :both) :map/left-right)]
-      (is (= [A 0] (draws [(cue {[:zone/a :zone/b] A})] r :p2)))
+    (let [r (routing (rig-state 3 :middle :both))]
       (is (= [A 0] (draws [(cue {[:auto/left :auto/right] A})] r :p2)))
-      (is (= [{:keys [[:zone/a :zone/b]] :frame A :region nil :side nil}]
-             (compose/contributions {[:zone/a :zone/b] A} r :p2))))))
+      (is (= [{:keys [[:auto/left :auto/right]] :frame A :region nil :side nil}]
+             (compose/contributions {[:auto/left :auto/right] A} r :p2))))))
 
 (deftest no-room-draws-both-halves-whole-test
   (testing "one laser whose safe area is 0.04 wide has no halves: a picture on both is drawn whole, once, and it says why"
-    (let [r (rigs/routing-on (rig-state 1 :limits {1 [0.0 -1.0 0.04 1.0]}) :map/left-right)]
+    (let [r (routing (rig-state 1 :limits {1 [0.0 -1.0 0.04 1.0]}))]
       (is (nil? (get-in r [:outputs :p1 :regions])))
-      (is (= {:frame A :regions 0 :no-room? true} (compose/projector-frame [(cue {[:zone/a :zone/b] A})] r :p1)))
-      (is (= 33 (compose/cue-points {[:zone/a :zone/b] A} r :p1)) "counted once"))))
+      (is (= {:frame A :regions 0 :no-room? true} (compose/projector-frame [(cue {[:auto/left :auto/right] A})] r :p1)))
+      (is (= 33 (compose/cue-points {[:auto/left :auto/right] A} r :p1)) "counted once"))))
 
 (def ^:private two-halves-table
   [[500 1002 false 1002 false]
@@ -229,12 +212,12 @@
    [2000 4002 true 2402 true]])
 
 (deftest two-halves-fit-guard-table-test
-  (let [r (rigs/routing-on (rig-state 1) :map/left-right)
+  (let [r (routing (rig-state 1))
         {:keys [scan-rate fit]} (get-in r [:outputs :p1])]
     (is (= [25000 20] [scan-rate (:min-fps fit)]) "the defaults: a budget of 1,250")
     (doseq [[n twice warned? after low?] two-halves-table]
-      (testing (str "a picture of " n " points on zones A and B, one laser")
-        (let [zone-frames {[:zone/a :zone/b] (circle n)}
+      (testing (str "a picture of " n " points on Left and Right, one laser")
+        (let [zone-frames {[:auto/left :auto/right] (circle n)}
               composed (compose/projector-frame [(cue zone-frames)] r :p1)
               {guarded :frame record :fit} (fit-guard/guard (:frame composed) scan-rate fit)]
           (is (= [twice 2] [(count (:frame composed)) (:regions composed)]) "drawn in each half: 2P + 2 points")
@@ -256,18 +239,18 @@
         "whatever the order of the keys in the cue's map")))
 
 (deftest key-order-test
-  (let [ks [[:auto/left :zone/a] :graphics [:all :graphics :zone/c] :zone/aa :auto/left :zone/b
-            [:all :graphics] :all :zone/a :auto.laser/p1 [:zone/a :zone/b]]]
-    (is (= [:zone/a :zone/b :zone/aa :all :graphics :auto/left :auto.laser/p1
-            [:zone/a :zone/b] [:all :graphics] [:all :graphics :zone/c] [:auto/left :zone/a]]
+  (let [ks [[:beams :auto/left] :graphics [:all :graphics :auto/center] :auto/odd :auto/left :auto/right
+            [:all :graphics] :all :auto.laser/p1 [:auto/left :auto/right]]]
+    (is (= [:all :graphics :auto/left :auto/odd :auto/right :auto.laser/p1
+            [:all :graphics] [:all :graphics :auto/center] [:beams :auto/left] [:auto/left :auto/right]]
            (sort-by compose/key-order ks))
-        "zones by index, then single refs by namespace and name, then vector keys ref by ref (a key that starts another first)")
+        "single refs by namespace (none first) and name, then vector keys ref by ref (a key that starts another first)")
     (is (= (sort-by compose/key-order ks) (sort-by compose/key-order (reverse ks))))))
 
 (deftest compare-keys-is-key-order-test
   (let [rng (java.util.Random. 5)
-        refs [:zone/a :zone/b :zone/z :zone/aa :zone/zz :zone/abc :all :graphics :auto/left :auto/right
-              :auto.laser/p1 :auto.laser/p10 :zone :zone/A1 :other/a "str" 7]
+        refs [:all :graphics :beams :auto/left :auto/right :auto/center :auto/odd
+              :auto.laser/p1 :auto.laser/p10 :zone :other/A1 :other/a "str" 7]
         pick #(nth refs (.nextInt rng (count refs)))
         k (fn [] (case (.nextInt rng 3)
                    0 (pick)
@@ -494,12 +477,12 @@
       (let [frames (with-meta {:all (circle 700) :auto/left (circle 700)}
                      {:item-points [[:a {:all 700 :auto/left 700}] [:b {:all 100}]]})]
         (is (= {:id :a :points 1400} (get-in (compose/cue-warnings [(cue frames)] r) [[0 0] :item])))))
-    (testing "a key of zones: one laser under Left / Right has A and B on its halves"
+    (testing "a union key: one laser has Left and Right on its halves"
       (let [r1 (routing (rig-state 1))
             item (fn [k] (get-in (compose/cue-warnings [(cue (with-meta {k (circle 1300)} {:item-points [[:a {k 1300}]]}))] r1)
                                  [[0 0] :item]))]
-        (is (= {:id :a :points 2600} (item [:zone/a :zone/b])) "on both halves: drawn in each")
-        (is (= {:id :a :points 1300} (item [:all :zone/a :zone/b])) "with a whole entry: once")))
+        (is (= {:id :a :points 2600} (item [:auto/left :auto/right])) "on both halves: drawn in each")
+        (is (= {:id :a :points 1300} (item [:all :auto/left :auto/right])) "with a whole entry: once")))
     (testing "without the counts (the cue's editor is closed), no item"
       (is (not (contains? (get (compose/cue-warnings [(cue (with-meta frames nil))] r) [0 0]) :item))))))
 
@@ -615,98 +598,99 @@
         (range 1 (inc n))))
 
 (deftest example-a-alternate-on-one-laser-test
-  (testing "spec §6.2 a: the All picture alternating A ⇄ B on one laser draws in its left half, then its right"
-    (let [r (rigs/routing-on (rig-state 1) :map/left-right)
-          alternate {:style :alternate :zones [:zone/a :zone/b]}]
-      (is (= {:zone/a A} (stage {:all A} alternate 0.0 r)))
+  (testing "spec §6.2 a: the All picture alternating Left ⇄ Right on one laser draws in its left half, then its right"
+    (let [r (routing (rig-state 1))
+          alternate {:style :alternate :zones [:auto/left :auto/right]}]
+      (is (= {:auto/left A} (stage {:all A} alternate 0.0 r)))
       (is (= [(fit A L1) 1] (draws [(cue (stage {:all A} alternate 0.0 r))] r :p1)) "beat 0: :L")
       (is (= [(fit A R1) 1] (draws [(cue (stage {:all A} alternate 1.0 r))] r :p1)) "beat 1: :R")
       (is (= [(fit A L1) 1] (draws [(cue (stage {:all A} alternate 2.0 r))] r :p1)) "beat 2: :L again"))))
 
 (def ^:private fold-alternate
-  {1 {:map/left-right [{:p1 :L} {:p1 :R}] :map/odd-even [{:p1 :L} {:p1 :R}] :map/unison [{:p1 :whole} {:p1 :whole}]}
-   2 {:map/left-right [{:p1 :whole} {:p2 :whole}] :map/odd-even [{:p1 :whole} {:p2 :whole}]
-      :map/unison [{:p1 :whole :p2 :whole} {:p1 :whole :p2 :whole}]}
-   3 {:map/left-right [{:p1 :whole :p2 :L} {:p2 :R :p3 :whole}] :map/odd-even [{:p1 :whole :p3 :whole} {:p2 :whole}]
-      :map/unison [{:p1 :whole :p2 :whole :p3 :whole} {:p1 :whole :p2 :whole :p3 :whole}]}
-   4 {:map/left-right [{:p1 :whole :p2 :whole} {:p3 :whole :p4 :whole}]
-      :map/odd-even [{:p1 :whole :p3 :whole} {:p2 :whole :p4 :whole}]
-      :map/unison [{:p1 :whole :p2 :whole :p3 :whole :p4 :whole} {:p1 :whole :p2 :whole :p3 :whole :p4 :whole}]}
-   5 {:map/left-right [{:p1 :whole :p2 :whole :p3 :L} {:p3 :R :p4 :whole :p5 :whole}]
-      :map/odd-even [{:p1 :whole :p3 :whole :p5 :whole} {:p2 :whole :p4 :whole}]
-      :map/unison [(zipmap [:p1 :p2 :p3 :p4 :p5] (repeat :whole)) (zipmap [:p1 :p2 :p3 :p4 :p5] (repeat :whole))]}})
+  {1 {:left-right [{:p1 :L} {:p1 :R}] :odd-even [{:p1 :L} {:p1 :R}]}
+   2 {:left-right [{:p1 :whole} {:p2 :whole}] :odd-even [{:p1 :whole} {:p2 :whole}]}
+   3 {:left-right [{:p1 :whole :p2 :L} {:p2 :R :p3 :whole}] :odd-even [{:p1 :whole :p3 :whole} {:p2 :whole}]}
+   4 {:left-right [{:p1 :whole :p2 :whole} {:p3 :whole :p4 :whole}]
+      :odd-even [{:p1 :whole :p3 :whole} {:p2 :whole :p4 :whole}]}
+   5 {:left-right [{:p1 :whole :p2 :whole :p3 :L} {:p3 :R :p4 :whole :p5 :whole}]
+      :odd-even [{:p1 :whole :p3 :whole :p5 :whole} {:p2 :whole :p4 :whole}]}})
+
+(def ^:private fold-lanes
+  {:left-right [:auto/left :auto/right :crowd :graphics]
+   :odd-even [:auto/odd :auto/even :crowd :graphics]})
 
 (deftest fold-tables-test
-  (let [abcd [:zone/a :zone/b :zone/c :zone/d]]
-    (doseq [[n by-map] fold-alternate
-            [map-id [even odd]] by-map]
-      (let [r (rigs/routing-on (rig-state n) map-id)]
-        (testing (str n " lasers, " map-id)
-          (testing "Alternate over A-D: A C on even steps, B D on odd ones"
-            (is (= even (where-drawn (stage {:all A} {:style :alternate :zones abcd} 0.0 r) r n)))
-            (is (= odd (where-drawn (stage {:all A} {:style :alternate :zones abcd} 1.0 r) r n))))
-          (testing "Chase over A-D: A, B, C, D in turn; C and D go nowhere under a two-lane map, so steps 2 and 3 are dark (zones revisions ZV2)"
-            (is (= (if (= :map/unison map-id) [even odd even odd] [even odd {} {}])
-                   (mapv #(where-drawn (stage {:all A} {:style :chase :zones abcd} % r) r n) [0.0 1.0 2.0 3.0])))))))
-    (testing "Chase across Every laser: the map doesn't matter"
-      (doseq [n [1 2 3 4 5]
-              map-id [:map/left-right :map/odd-even :map/unison]]
-        (let [r (rigs/routing-on (rig-state n) map-id)
-              steps (mapv #(where-drawn (stage {:all A} {:style :chase :zones [:lane/lasers]} (double %) r) r n) (range n))]
-          (is (= (if (= 1 n) [{:p1 :L}] (mapv (fn [k] {(pid (inc k)) :whole}) (range n))) (if (= 1 n) [(first steps)] steps))
-              (str n " lasers, " map-id))
-          (when (= 1 n)
-            (is (= {:p1 :R} (where-drawn (stage {:all A} {:style :chase :zones [:lane/lasers]} 1.0 r) r 1)) "one laser: its halves")))))
-    (testing "the middle on :both is in Left and Right whole, so it draws on every step, never split"
-      (let [r (rigs/routing-on (rig-state 3 :middle :both) :map/left-right)]
-        (is (= {:p1 :whole :p2 :whole} (where-drawn (stage {:all A} {:style :alternate :zones abcd} 0.0 r) r 3)))
-        (is (= {:p2 :whole :p3 :whole} (where-drawn (stage {:all A} {:style :alternate :zones abcd} 1.0 r) r 3)))))
-    (testing "a two-wide Chase under a two-lane map: A and B light both lanes, each laser draws A once; B and C, only Right"
-      (let [r (rigs/routing-on (rig-state 2) :map/left-right)]
-        (is (= {:p1 :whole :p2 :whole} (where-drawn (stage {:all A} {:style :chase :zones abcd :width 2} 0.0 r) r 2)))
-        (is (= {:p2 :whole} (where-drawn (stage {:all A} {:style :chase :zones abcd :width 2} 1.0 r) r 2)) "C goes nowhere")))))
+  (doseq [[n by-lane] fold-alternate
+          [lane [even odd]] by-lane]
+    (let [r (routing (rig-state n))
+          abcd (fold-lanes lane)]
+      (testing (str n " lasers, " lane)
+        (testing "Alternate over four places: the 1st and 3rd on even steps, the 2nd and 4th on odd ones; Crowd and Graphics have no laser"
+          (is (= even (where-drawn (stage {:all A} {:style :alternate :zones abcd} 0.0 r) r n)))
+          (is (= odd (where-drawn (stage {:all A} {:style :alternate :zones abcd} 1.0 r) r n))))
+        (testing "Chase over four places: each in turn; Crowd and Graphics reach no laser, so steps 2 and 3 are dark"
+          (is (= [even odd {} {}]
+                 (mapv #(where-drawn (stage {:all A} {:style :chase :zones abcd} % r) r n) [0.0 1.0 2.0 3.0])))))))
+  (testing "Chase across Every laser"
+    (doseq [n [1 2 3 4 5]]
+      (let [r (routing (rig-state n))
+            steps (mapv #(where-drawn (stage {:all A} {:style :chase :zones [:lane/lasers]} (double %) r) r n) (range n))]
+        (is (= (if (= 1 n) [{:p1 :L}] (mapv (fn [k] {(pid (inc k)) :whole}) (range n))) (if (= 1 n) [(first steps)] steps))
+            (str n " lasers"))
+        (when (= 1 n)
+          (is (= {:p1 :R} (where-drawn (stage {:all A} {:style :chase :zones [:lane/lasers]} 1.0 r) r 1)) "one laser: its halves")))))
+  (testing "the middle on :both is in Left and Right whole, so it draws on every step, never split"
+    (let [r (routing (rig-state 3 :middle :both))
+          abcd (fold-lanes :left-right)]
+      (is (= {:p1 :whole :p2 :whole} (where-drawn (stage {:all A} {:style :alternate :zones abcd} 0.0 r) r 3)))
+      (is (= {:p2 :whole :p3 :whole} (where-drawn (stage {:all A} {:style :alternate :zones abcd} 1.0 r) r 3)))))
+  (testing "a two-wide Chase: Left and Right light both lasers, each draws the picture once; Right and Crowd, only Right"
+    (let [r (routing (rig-state 2))
+          abcd (fold-lanes :left-right)]
+      (is (= {:p1 :whole :p2 :whole} (where-drawn (stage {:all A} {:style :chase :zones abcd :width 2} 0.0 r) r 2)))
+      (is (= {:p2 :whole} (where-drawn (stage {:all A} {:style :chase :zones abcd :width 2} 1.0 r) r 2)) "Crowd has no laser"))))
 
 (deftest copy-is-drawn-once-per-laser-test
-  (testing "07 §8.4: three lasers, Left / Right, the middle split; X in A and the All picture P, Alternate over A-D"
-    (let [r (rigs/routing-on (rig-state 3) :map/left-right)
+  (testing "07 §8.4: three lasers, the middle split; X in Left and the All picture P, Alternate over Left, Right, Crowd, Graphics"
+    (let [r (routing (rig-state 3))
           X (circle 33) P (into [] (circle 33))
-          frames (stage {:zone/a X :all P} {:style :alternate :zones [:zone/a :zone/b :zone/c :zone/d] :source :picture} 0.0 r)]
-      (is (= {:zone/a X [:zone/a :zone/c] P} frames) "the copy is one frame under A and C")
+          frames (stage {:auto/left X :all P} {:style :alternate :zones (fold-lanes :left-right) :source :picture} 0.0 r)]
+      (is (= {:auto/left X [:crowd :auto/left] P} frames) "the copy is one frame under Left and Crowd")
       (is (= 68 (compose/plan-points (compose/cue-plan frames r :p1 false))) "p1 draws X and P: 68 points, not 103")
       (is (= [(join X P) 0] (draws [(cue frames)] r :p1)))
       (is (= {:L [X P] :whole [] :R []} (compose/cue-plan frames r :p2 false)) "p2: X and P in its left half")
       (is (nil? (compose/cue-plan frames r :p3 false)) "p3 is Right: neither"))))
 
 (def ^:private grid-pattern
-  {:style :steps :zones [:zone/a :zone/b :zone/c]
-   :steps [[:zone/a] [] [:zone/b] [] [:zone/a :zone/b] [] [:zone/c] [:zone/a :zone/b :zone/c]]
+  {:style :steps :zones [:auto/left :auto/right :crowd]
+   :steps [[:auto/left] [] [:auto/right] [] [:auto/left :auto/right] [] [:crowd] [:auto/left :auto/right :crowd]]
    :rate 2.0 :offset 0.0 :step-on :clock :clock :global :source :auto :from :all :follow-pads? false})
 
 (deftest step-grid-on-one-laser-test
-  (let [r1 (rigs/routing-on (rig-state 1) :map/left-right)
-        r4 (rigs/routing-on (rig-state 4) :map/left-right)
+  (let [r1 (routing (rig-state 1))
+        r4 (routing (rig-state 4))
         all-four (zipmap [:p1 :p2 :p3 :p4] (repeat :whole))]
     (testing "08 §8's table: the cue draws only its All picture"
-      (doseq [[beats frame-keys one four] [[0.0 {:zone/a A} {:p1 :L} {:p1 :whole :p2 :whole}]
+      (doseq [[beats frame-keys one four] [[0.0 {:auto/left A} {:p1 :L} {:p1 :whole :p2 :whole}]
                                            [0.5 {} {} {}]
-                                           [1.0 {:zone/b A} {:p1 :R} {:p3 :whole :p4 :whole}]
-                                           [2.0 {[:zone/a :zone/b] A} {:p1 :both} all-four]
-                                           [3.0 {:zone/c A} {} {}]
-                                           [3.5 {[:zone/a :zone/b :zone/c] A} {:p1 :both} all-four]
-                                           [4.0 {:zone/a A} {:p1 :L} {:p1 :whole :p2 :whole}]]]
+                                           [1.0 {:auto/right A} {:p1 :R} {:p3 :whole :p4 :whole}]
+                                           [2.0 {[:auto/left :auto/right] A} {:p1 :both} all-four]
+                                           [3.0 {:crowd A} {} {}]
+                                           [3.5 {[:crowd :auto/left :auto/right] A} {:p1 :both} all-four]
+                                           [4.0 {:auto/left A} {:p1 :L} {:p1 :whole :p2 :whole}]]]
         (testing (str "beat " beats)
           (is (= frame-keys (stage {:all A} grid-pattern beats r1)) "the frame keys")
-          (is (= one (where-drawn (stage {:all A} grid-pattern beats r1) r1 1)) "1 laser, Left / Right")
-          (is (= four (where-drawn (stage {:all A} grid-pattern beats r4) r4 4)) "4 lasers, Left / Right"))))
+          (is (= one (where-drawn (stage {:all A} grid-pattern beats r1) r1 1)) "1 laser")
+          (is (= four (where-drawn (stage {:all A} grid-pattern beats r4) r4 4)) "4 lasers"))))
     (testing "one laser: A in its left half, a rest dark, A and B once in each half (Q-Z2 B)"
       (is (= [(fit A L1) 1] (draws [(cue (stage {:all A} grid-pattern 0.0 r1))] r1 :p1)))
       (is (nil? (draws [(cue (stage {:all A} grid-pattern 0.5 r1))] r1 :p1)))
       (is (= [(join (fit A L1) (fit A R1)) 2] (draws [(cue (stage {:all A} grid-pattern 2.0 r1))] r1 :p1)))
       (is (= 68 (compose/plan-points (compose/cue-plan (stage {:all A} grid-pattern 3.5 r1) r1 :p1 false)))
           "all three rows: the circle once in each half, not three times"))
-    (testing "What's already in the zones: a circle in A and a wave in B, each shown on its own steps; C has nothing"
+    (testing "What's already in the zones: a circle in Left and a wave in Right, each shown on its own steps; Crowd has nothing"
       (let [gate (assoc grid-pattern :source :zones)
-            drawn #(compose/cue-plan (stage {:zone/a A :zone/b B} gate % r1) r1 :p1 false)]
+            drawn #(compose/cue-plan (stage {:auto/left A :auto/right B} gate % r1) r1 :p1 false)]
         (is (= {:L [A] :whole [] :R []} (drawn 0.0)) "step 0: the circle, the wave hidden")
         (is (= {:L [] :whole [] :R [B]} (drawn 1.0)) "step 2: the wave")
         (is (= {:L [A] :whole [] :R [B]} (drawn 2.0)) "step 4: both")

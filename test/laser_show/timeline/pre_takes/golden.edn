@@ -2,7 +2,7 @@
 ;; (laser-show.timeline.takes-pin-test/record-golden!), each frame hashed
 ;; as test-support.rig-shows's digest hashes it.
 {0.0
- {:cues [{:zone/a {:points 36, :hash -1251213200}}],
+ {:cues [{:auto/left {:points 36, :hash -1251213200}}],
   :lasers
   {:p1 {:points 36, :hash -1251213200},
    :p2 {:points 36, :hash 1073589526},
@@ -10,8 +10,8 @@
    :p5 nil}},
  1.5
  {:cues
-  [{:zone/a {:points 36, :hash 2075093925},
-    :zone/b {:points 19, :hash -1167189617}}],
+  [{:auto/left {:points 36, :hash 2075093925},
+    :auto/right {:points 19, :hash -1167189617}}],
   :lasers
   {:p1 {:points 36, :hash 2075093925},
    :p2 {:points 57, :hash -489020090},
@@ -19,8 +19,8 @@
    :p5 nil}},
  7.25
  {:cues
-  [{:zone/a {:points 34, :hash 1114164083},
-    :zone/b {:points 51, :hash 30562567}}],
+  [{:auto/left {:points 34, :hash 1114164083},
+    :auto/right {:points 51, :hash 30562567}}],
   :lasers
   {:p1 {:points 34, :hash 1114164083},
    :p2 {:points 87, :hash -1412371073},
@@ -29,8 +29,8 @@
  12.5
  {:cues
   [{:graphics {:points 11, :hash 1032891810},
-    :zone/a {:points 25, :hash 274021401},
-    :zone/b {:points 72, :hash 2104600767}}],
+    :auto/left {:points 25, :hash 274021401},
+    :auto/right {:points 72, :hash 2104600767}}],
   :lasers
   {:p1 {:points 25, :hash 274021401},
    :p2 {:points 112, :hash 82819761},

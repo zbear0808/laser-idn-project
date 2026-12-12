@@ -31,7 +31,6 @@
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]
-            [laser-show.views.dialogs.effect-chain-editor :as effect-editor]
             [laser-show.views.dialogs.step-grid-editor :as step-grid-dialog]
             [laser-show.views.dialogs.timeline-cue-editor :as timeline-dialog]
             [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]))
@@ -130,9 +129,6 @@
 
 (def ^:private pattern-id
   #uuid "00000000-0000-0000-0000-0000000000c1")
-
-(def ^:private cycle-id
-  #uuid "00000000-0000-0000-0000-0000000000d1")
 
 (defn- lasers
   [state]
@@ -302,26 +298,18 @@
                       ["param-rate-slider" nil 2.0 3.0 :keyframe/update-param]
                       ["keyframe-enabled" nil true false :keyframe/toggle-enabled]])})))
 
-(deftest map-cycle-and-pad-bars-test
+(deftest pad-bars-test
   (let [state (-> (desc/starter-state) lasers
-                  (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc alternate :id pattern-id)])
-                  (assoc-in [:chains :effect-chains [1 2]] {:active? true :items [(assoc (zone-patterns/cycle-instance) :id cycle-id)]}))]
+                  (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc alternate :id pattern-id)]))]
     (check-view!
-     {:view "the Map cycle's cell: Every"
-      :state (desc/run state {:event/type :effect-chain/open-editor :col 1 :row 2})
-      :desc {:fx/type effect-editor/effect-chain-editor-dialog}
-      :rows (row-maps [["map-cycle-every" nil 0.25 0.5 :chain/update-param]])})
-    (check-view!
-     {:view "the grid's pad strip: Switch on the bar, on a map pad, a pattern pad and CYCLE"
+     {:view "the grid's pad strip: Switch on the bar, on a pattern pad"
       :state state
       :tab :grid
-      :rows (row-maps [["zone-map-chip-odd-even-bar" [:zone-map-pad :map/odd-even :bar?] false true :zone-map/set-pad-bar]
-                      ["pattern-chip-chase-bar" [:pattern-pad :chase :bar?] false true :pattern-pads/set-pad-bar]
-                      ["zone-map-chip-cycle-bar" [:zone-map-pad :cycle :bar?] false true :zone-map/set-pad-bar]])})))
+      :rows (row-maps [["pattern-chip-chase-bar" [:pattern-pad :chase :bar?] false true :pattern-pads/set-pad-bar]])})))
 
 (deftest targets-test
   (let [state (-> (desc/starter-state)
-                  (assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/a)
+                  (assoc-in [:chains :cue-chains [0 0] :items 0 :target] :auto/left)
                   (desc/run {:event/type :cue-chain/open-editor :col 0 :row 0}))
         item (get-in state [:chains :cue-chains [0 0] :items 0 :id])
         set-target {:event/type :cue-chain/set-item-target :col 0 :row 0 :item-id item}]
@@ -329,17 +317,8 @@
      {:view "an item's target chip, Combine too"
       :state state
       :desc {:fx/type cue-editor/cue-chain-editor-dialog}
-      :rows (row-maps [[nil [set-target :zone/a] true false :cue-chain/set-item-target]
-                      [nil [set-target :zone/b] false true :cue-chain/set-item-target]])})
-    (check-view!
-     {:view "a zone map's override"
-      :state (-> (desc/starter-state)
-                 (assoc-in [:zone-maps :map/custom-1] {:name "Sweep" :lanes [:auto/left :auto/right] :overrides {:zone/a :all}})
-                 (assoc-in [:ui :zone-maps :selected] :map/custom-1))
-      :tab :zones
-      :rows [{:id "zone-map-override-zone-a" :address [:map/custom-1 :override :zone/a] :value :zone/a :edit :zone/b
-              :event :zone-maps/set-override
-              :moves-to {:id "zone-map-override-zone-b" :address [:map/custom-1 :override :zone/b]}}]})))
+      :rows (row-maps [[nil [set-target :auto/left] true false :cue-chain/set-item-target]
+                      [nil [set-target :auto/right] false true :cue-chain/set-item-target]])})))
 
 (def ^:private show-id
   #uuid "00000000-0000-0000-0000-0000000000e1")
@@ -366,19 +345,19 @@
      {:view "the timeline window: the show's Target, a track's, the inspector's Follow"
       :state (timeline-window)
       :desc dialog
-      :rows (row-maps [[nil [cue-target :zone/a] false true :timeline/set-cue-target]
-                      [nil [track-target :zone/a] false true :timeline/set-track-target]
+      :rows (row-maps [[nil [cue-target :auto/left] false true :timeline/set-cue-target]
+                      [nil [track-target :auto/left] false true :timeline/set-track-target]
                       ["timeline-chase-mtc" [:show show-id :sync :mtc] false true :shows/set-sync]])})
     (check-view!
      {:view "a clip selected: its Target in the inspector"
       :state (timeline-window {:event/type :timeline/select-items :show-id show-id :ids [:clip-a]})
       :desc dialog
-      :rows (row-maps [[nil [clip-target :zone/b] false true :timeline/set-clip-target]])})
+      :rows (row-maps [[nil [clip-target :auto/right] false true :timeline/set-clip-target]])})
     (check-view!
      {:view "a track selected: its Target in the inspector"
       :state (timeline-window {:event/type :timeline/select-track :show-id show-id :track-id :t1})
       :desc dialog
-      :rows (row-maps [[nil [track-target :zone/b] false true :timeline/set-track-target]])})))
+      :rows (row-maps [[nil [track-target :auto/right] false true :timeline/set-track-target]])})))
 
 (defn- cell
   [state column row-id]

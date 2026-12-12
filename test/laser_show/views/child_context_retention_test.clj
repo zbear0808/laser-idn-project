@@ -317,7 +317,7 @@
       (is (= #{:style} (set (map :param-key choices))))
       (is (= none found)))))
 
-(deftest unchanged-child-props-still-track-selection-and-maps-test
+(deftest unchanged-child-props-still-track-selection-and-groups-test
   (testing "the same list description through a selection and a clipboard change: its sidebar shows both"
     (let [u (random-uuid)
           desc {:fx/type list-view/list-editor
@@ -343,29 +343,29 @@
                           (fn [{:keys [root]}]
                             {:selection (some-> ^Label (.lookup ^Node root ".chain-selection-count") .getText)
                              :paste-disabled? (.isDisable ^Button (.lookup ^Node root "#chain-paste-items"))}))))))
-  (testing "a Map cycle in the shared parameter editor, shown in a window: a new map reaches its maps picker"
-    (let [effect (assoc (zone-patterns/cycle-instance) :id (random-uuid))
+  (testing "a zone pattern in the shared parameter editor, shown in a window: a new group reaches its places picker"
+    (let [effect (assoc (zone-patterns/preset-instance :chase :cell) :id (random-uuid))
           desc {:fx/type param-editor/effect-parameter-editor
                 :domain :effect-chains
                 :entity-key [0 0]
                 :effect-path [0]
                 :effect effect
-                :effect-def (effects/get-effect :zone-map-cycle)
+                :effect-def (effects/get-effect :zone-pattern)
                 :dialog-data {}}
           stage (volatile! nil)]
       (try
         (let [[before after]
               (each-render (assoc-in (initial-state) [:chains :effect-chains [0 0]] {:items [effect]})
                            lru-512 desc
-                           [#(assoc-in % [:zone-maps :map/probe] {:name "Probe map" :lanes [:all]})]
+                           [#(assoc-in % [:zone-groups :probe] {:name "Probe group"})]
                            (fn [{:keys [^Parent root]}]
                              (when-not @stage
                                (vreset! stage (doto (Stage.) (.setScene (Scene. root 900 700)) (.show))))
                              (.applyCss root)
                              (.layout root)
-                             (some->> (node-by-id root "map-cycle-add") ^MenuButton (.getItems) (mapv #(.getText ^MenuItem %)))))]
-          (is (seq before) "the picker offers the built-in maps")
-          (is (not-any? #(str/includes? % "Probe map") before))
+                             (some->> (node-by-id root "zone-pattern-lane-add") ^MenuButton (.getItems) (mapv #(.getText ^MenuItem %)))))]
+          (is (seq before) "the picker offers the groups")
+          (is (not-any? #(str/includes? % "Probe group") before))
           (is (= (inc (count before)) (count after)))
-          (is (some #(str/includes? % "Probe map") after) "it offers the new map"))
+          (is (some #(str/includes? % "Probe group") after) "it offers the new group"))
         (finally (on-fx #(some-> ^Stage @stage .close)))))))

@@ -14,7 +14,7 @@
    painter with the node's current user data once every :every-ms, whatever
    the tick does. It skips pulses while the node's window isn't showing.
 
-   A widget that blinks from the tick (a zone map pad waiting for its beat,
+   A widget that blinks from the tick (a pattern pad waiting for its beat,
    Record counting in) sets the :blink pseudo-class, its blink's dark half,
    with blink!, and shows steady while fresh-tick gives no tick. The beat
    squares (the toolbar's, the Perform tab's) light the tick's beat in the

@@ -242,7 +242,7 @@
 (defn- b-lit-tick
   [cache]
   (let [state (state/get-raw-state)
-        [cache routing] (rig/cached-routing cache (rig/routing-inputs state nil))]
+        [cache routing] (rig/cached-routing cache (rig/routing-inputs state))]
     [cache {:at-ns (System/nanoTime)
             :playing? true
             :cues [{:cell [0 0] :zone-frames {:all b-lit-line}}]

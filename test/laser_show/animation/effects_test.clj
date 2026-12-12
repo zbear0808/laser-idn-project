@@ -441,11 +441,11 @@
     (testing "an enabled keyframe animation wins over the params"
       (let [keyed (assoc pattern :keyframe-modulator
                          {:enabled? true :period 4.0 :time-unit :beats
-                          :keyframes [{:position 0.0 :params {:style :shift :offset 0.0 :zones [:zone/a :zone/b]} :interpolation :linear}
-                                      {:position 1.0 :params {:style :swap :offset 4.0 :zones [:zone/a :zone/b]} :interpolation :linear}]})
+                          :keyframes [{:position 0.0 :params {:style :shift :offset 0.0 :zones [:auto/left :auto/right]} :interpolation :linear}
+                                      {:position 1.0 :params {:style :swap :offset 4.0 :zones [:auto/left :auto/right]} :interpolation :linear}]})
             p (at keyed {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0 :effective-beats 2.0 :time-ms 1000.0 :bpm 120.0})]
         (is (= :shift (:style p)) "a choice holds the earlier keyframe's")
-        (is (= [:zone/a :zone/b] (:zones p)))
+        (is (= [:auto/left :auto/right] (:zones p)))
         (is (< 1.9 (double (:offset p)) 2.1) "numbers between keyframes interpolate: half way")
         (is (= 1.0 (:rate p)) "what no keyframe sets is the default")
         (is (= (:offset (at pattern half-a-beat-in))
@@ -609,25 +609,18 @@
 
 (deftest zone-stage-effects-register-test
   (let [pattern (effects/get-effect :zone-pattern)
-        cycle (effects/get-effect :zone-map-cycle)
         frame [[0.1 0.2 1.0 0.5 0.0] [0.3 0.4 0.0 1.0 1.0]]]
     (is (= "Zone pattern" (:name pattern)))
-    (is (= "Map cycle" (:name cycle)))
-    (doseq [fx [pattern cycle]]
-      (testing (:name fx)
-        (is (= :zone (:category fx)))
-        (is (= :bpm (:timing fx)))
-        (is (= #{:global} (:scope fx)) "offered on the effects grid only")
-        (is (effects/zone-stage-effect? fx))
-        (is (= frame (into [] ((:apply-transducer fx) 0.0 120.0 {} {:point-count 2}) frame))
-            "as a point effect it is identity: nothing reads it there")))
+    (is (= :zone (:category pattern)))
+    (is (= :bpm (:timing pattern)))
+    (is (= #{:global} (:scope pattern)) "offered on the effects grid only")
+    (is (effects/zone-stage-effect? pattern))
+    (is (= frame (into [] ((:apply-transducer pattern) 0.0 120.0 {} {:point-count 2}) frame))
+        "as a point effect it is identity: nothing reads it there")
     (is (= zone-patterns/pattern-parameters (:parameters pattern)))
-    (is (= zone-patterns/cycle-parameters (:parameters cycle)))
     (is (= zone-remap/apply-pattern (:apply-zones pattern)))
     (is (= zone-remap/run-pattern (:run-zones pattern)) "the stage runs it")
-    (is (= zone-patterns/cycle-pick (:select-map cycle)) "the show clock picks the map with it")
     (is (= {:renderer :zone-pattern} (:ui-hints pattern)))
-    (is (= {:renderer :map-cycle} (:ui-hints cycle)))
     (is (not (effects/zone-stage-effect? (effects/get-effect :scale))))
     (is (not (effects/zone-stage-effect? nil)))))
 
