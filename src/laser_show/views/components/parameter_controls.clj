@@ -378,13 +378,16 @@
                                                   #(send! (if (some #{%} refs) (filterv (fn [r] (not= r %)) refs) (conj refs %))))})}]))
      :id "zone-pattern-lane")))
 
+(defn- place-rows
+  [ctx ref]
+  (into [] (remove #(= :lane/lasers (:ref %))) (target-control/menu-model (assoc ctx :scope :pattern :lane [ref]))))
+
 (defn- param-ref
   [{:keys [fx/context param-key param-spec current-value on-change-event label-width]}]
   (let [ref (if (keyword? current-value) current-value (:default param-spec))
         {:keys [names] :as ctx} (target-control/menu-context context)
         rows (into [{:kind :ref :ref :any :text "Everything the cue draws" :checked? (= :any ref) :target :any}]
-                   (remove #(= :lane/lasers (:ref %)))
-                   (target-control/menu-model (assoc ctx :scope :pattern :lane [ref])))]
+                   (place-rows ctx ref))]
     (param-row (param-label param-key param-spec) label-width
               {:fx/type :menu-button
                :id (str "zone-pattern-" (name param-key))
@@ -393,10 +396,6 @@
                :min-width :use-pref-size
                :style-class ["menu-button" "target-chip"]
                :items (ref-menu-items rows #(send-value! on-change-event param-key %))})))
-
-(defn- place-rows
-  [ctx ref]
-  (into [] (remove #(= :lane/lasers (:ref %))) (target-control/menu-model (assoc ctx :scope :pattern :lane [ref]))))
 
 (defn- place-picker
   [id text rows on-pick]
