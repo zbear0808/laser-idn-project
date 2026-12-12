@@ -1,6 +1,6 @@
 # subs.clj: the split by domain, and the subscriptions that read too much
 
-**Status:** Approved (all ★, 2026-12-12). P2 built outside this plan (`3c52f52c`, `5c82a39b`, `e2627d0a`), its pin missing; P1 next   **Last verified against:** `d8ee4e02` (P1 and P2 sections; P3's at `70b87435`)
+**Status:** In progress (2026-12-12): P1 and P2's pin built on `tech-debt/11-p1` (`0f34d462`, `73a7b632`); P2 built outside this plan (`3c52f52c`, `5c82a39b`, `e2627d0a`); P3 open   **Last verified against:** `d8ee4e02` (P1 and P2 sections; P3's at `70b87435`)
 **Depends on:** none   **Supersedes:** none   **Related findings:** V9; T6 (part); 02 § "Subscriptions: checked, nothing new" (`plans/2026-12-03-improvement-review/02-events-state.md:228-232`); 01 lead 3 (`01-views-ui.md:166`); item 3.10's 05 QW5 and 02 Q6 (left to them); `plans/2026-11-25-manual-checks.md:166`; cljfx-reactivity 35–37 and follow-up N9 (`git show 385b6bac:plans/2026-11-23-cljfx-reactivity/37-derived-input-costs.md`)
 
 ## Start here
@@ -12,7 +12,7 @@
   - **P3** stops the Perform tab's cache working set from growing with the show library: today it holds 5 entries per show (W10).
   - Everything else in § 1.3 stays, each with its reason. Decision 2 covers the vibe lint's two set-up triggers (W1, W2).
 - **Tier 1** (planning guide § How much plan): no phase touches a tier-2 path (items 1–5: saved files, wire formats, outside APIs, the lifecycle, safety), and P3 is more than tier 0's one-handler fix. P1 and P2 are tier 0 on their own. No phase comes near the safety stage (AGENTS.md § Safety Stage): `rig-cards` keeps reading `safety/normalize` (:1961) for its thumbnail, as it does now. No frame path changes, so no contact sheet is needed.
-- **Next is** P1, and P2's pin. Read § 1.1 first, then `test/laser_show/views/whole_map_reads_test.clj` and `test/laser_show/views/harness.clj`, which P1 and P3 copy. P3's sections were last checked at `70b87435`, and the subscriptions it names have moved since (`show-zone-refs` and `zones-in-use` are gone, the cache is no longer an LRU): refresh them before building it.
+- **Next is** P3 (P1 and P2's pin are built: § As built). Read § 1.1 first, then `test/laser_show/views/whole_map_reads_test.clj` and `test/laser_show/views/harness.clj`, which P1 and P3 copy. P3's sections were last checked at `70b87435`, and the subscriptions it names have moved since (`show-zone-refs` and `zones-in-use` are gone, the cache is no longer an LRU): refresh them before building it.
 
 ## 1. Current behaviour
 
@@ -91,12 +91,12 @@
 
 ## 4. Changes per namespace
 
-**P1 · `tech-debt/11-p1` · tier 0 · S.** No change to `src/`.
+**P1 · `tech-debt/11-p1` · tier 0 · S · built (`0f34d462`).** No change to `src/`.
 - `laser-show.views.chrome-reads-test` (**NEW**, `test/laser_show/views/chrome_reads_test.clj`): `chrome-show` (fixture), and two deftests (§ 8).
   - It mounts `toolbar/toolbar` (`toolbar.clj:285`), `root/tab-bar` (private, `root.clj:84`, through its var) and `status-bar/status-bar` (`views/status_bar.clj:242`), and counts `#'subs/vibe-lint` (:2080), `connection-status` (:730), `low-fps-projectors` (:620), `playing-cues` (:429) and `vibes-tab-label` (:2252).
   - A new namespace rather than more steps in `whole-map-reads-test`, because that one is about Perform's rows.
 
-**P2 · built (`3c52f52c`, `5c82a39b`, `e2627d0a`) · tier 0 · S.** ~~Every other subscription keeps its value.~~ What is left is § 8's pin, on `tech-debt/11-p1`.
+**P2 · built (`3c52f52c`, `5c82a39b`, `e2627d0a`) · tier 0 · S.** ~~Every other subscription keeps its value.~~ § 8's pin is built too (`73a7b632`).
 - ~~`laser-show.subs` (`subs.clj`): delete the 23 subscriptions in § 1.3.~~ Done.
 - ~~`laser-show.state.extractors`: delete the four fns that only those subscriptions call: `preview-config` (:84-85), `link-connected?` (:170-176), `link-bpm` (:185-186) and `project-file` (:195-196).~~ Done in `3c52f52c`.
 - ~~Tests (§ 8). Then drop `zone-group-usage` from `plans/2026-11-25-manual-checks.md:166` (decision 4).~~ Done in `3c52f52c`, except § 8's pin.
@@ -160,7 +160,7 @@ Invariants:
 
 ## 8. Tests
 
-**P1:** `clj -M:mac-arm:test -n laser-show.views.chrome-reads-test`
+**P1** (built, `0f34d462`): `clj -M:mac-arm:test -n laser-show.views.chrome-reads-test`
 - **NEW** `laser-show.views.chrome-reads-test/show-time-writes-leave-the-lint-alone-test`: fixture `chrome-show`, mounted with `h/each-render` on `state/cache-factory`; steps 1–3 of § 7.
 - **NEW** `…/set-up-writes-rerun-the-lint-test`: the same fixture; steps 4–5.
 - Kept: `laser-show.views.whole-map-reads-test`.
@@ -234,4 +234,15 @@ One lane, in order: `tech-debt/11-p1` (P1 and P2's pin, in the wave of 2026-12-1
 | 4 | `zone-group-usage` is on manual-checks' Decided list, but no view has read it since `23639b85` | ★ Delete it in P2, and drop it from `manual-checks.md:166` | Keep it for a future usage view | P2 |
 
 ## As built
-Nothing yet.
+
+**P1** (`0f34d462`, `tech-debt/11-p1`): `test/laser_show/views/chrome_reads_test.clj`, as § 4, § 7 and § 8 say, with these differences:
+- The fixture (`chrome-show`) also holds a show clock status, written through `events.handlers/handle-event` as `:show-clock/status`, so step 2 changes only the MTC text. The beat index and the frame stats that § 7 named for step 2 no longer go through app state.
+- `root/tab-bar` is private; the test mounts it through its var (`@#'root/tab-bar`).
+- Steps 3–5 are the writes the dispatchers end in (`[:backend :streaming :status]`, `[:projectors :p1 :safety :limit]`, `[:chains :cue-chains [0 0] :items 0 :params :radius]`), not the events: the drag goes through the safety guard, which a count of reads has no need of.
+- Every count came out as § 7's table said: no view reads too much, so nothing is reported to tech-debt/12.
+- Red check: `lint-world` made to keep `[:backend :input :mtc]` in its value fails `show-time-writes-leave-the-lint-alone-test` (`{:lint 1 …}` on the clock step). The pin counts `vibe-lint`'s body, which runs again only when `lint-world`'s value changes: a new read in `lint-world` whose value it drops (a first try at the red check) passes.
+- `clj -M:mac-arm:test -n laser-show.views.chrome-reads-test`: 2 tests, 5 assertions, 0 failures.
+
+**P2's pin** (`73a7b632`): `laser-show.routing.rig-test/output-key-covers-drivers-test` checks `rig/output-key` on `driver-rig`'s projectors (copied into the test, not shared with `subs_test`), plus an IDN projector with no service and one with no host, and a device id of another driver; and that popping a key gives the device. It passes on the code; red check: `output-key` without its `(= driver d)` check fails it. `laser-show.routing.rig-test`: 34 tests, 0 failures.
+
+No frame path or view changed, so no contact sheet. kondo as CI runs it: 0 errors, 0 warnings. `docs-test` and `comments-test` green.
