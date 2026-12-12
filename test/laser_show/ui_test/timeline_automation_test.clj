@@ -112,6 +112,8 @@
       (is (= [t1 {:effect e7 :key :hue}] [(:id (first tracks)) (:curve-of (second tracks))]) "a curve track right after t1")
       (is (= 96 (:h (second rows)))))
     (ui/assert-text! "#timeline-lane-kind-1" "Track · Set Hue · Hue")
+    (is (= ["Mute" "Colour" "Delete Track"] (ui/menu-texts "#timeline-track-header-1"))
+        "a curve track's menu: no rename, target, records or take lanes")
     (ui/wait-for! #(= #{(:id (curve-item))} (view-state :selection)))
     (is (= [[0.0 0.0]] (:points (curve-item))))
     (click-canvas! robot (canvas-x 8.0) (row-value-y 37.0 0.5))

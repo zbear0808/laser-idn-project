@@ -1782,3 +1782,10 @@
     (is (identical? cue (model/apply-op cue {:op :set-clip-track :clip-id pa-a3 :track-id pa-t1})) "and its curves stay on it")
     (is (= pa-t1 (:track-id (some #(when (= pa-c1 (:id %)) %)
                                   (:items (model/apply-op cue {:op :move-clips :clip-ids #{pa-c1} :delta 0.0 :to-track pa-t2}))))))))
+
+(deftest curve-tracks-take-no-takes-and-record-nothing-test
+  (let [cue (add-curve (pa-show))]
+    (is (identical? cue (model/apply-op cue {:op :insert-take :track-id pa-t2})) "no take lane")
+    (is (identical? cue (model/apply-op cue {:op :set-track-input :track-id pa-t2 :roles #{:hit}})) "no input to record")
+    (is (identical? cue (model/add-take cue pa-t2 {:id :k :span [0.0 4.0] :mode :replace :items []})) "no pass lands on it")
+    (is (= #{pa-t1 :ft} (model/clip-track-ids (:tracks cue))) "the tracks a clip can go on")))
