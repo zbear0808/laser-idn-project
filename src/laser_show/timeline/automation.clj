@@ -244,5 +244,19 @@
       :remove (if at? (without-point pts index) pts)
       pts)))
 
+(defn automated-keys
+  "#{[effect-id key]} that items, a show's, automate: the keys of each
+   top-level item's effects' envelopes, and each :param curve's."
+  [items]
+  (into #{}
+        (mapcat (fn [item]
+                  (if-let [{e :effect k :key} (when (= :automation (:type item)) (:param item))]
+                    [[e k]]
+                    (for [fx (:effects item)
+                          :when (map? (:automation fx))
+                          k (keys (:automation fx))]
+                      [(:id fx) k]))))
+        items))
+
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)

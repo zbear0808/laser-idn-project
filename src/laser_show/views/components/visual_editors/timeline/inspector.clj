@@ -52,7 +52,10 @@
   "What the detail panel and the effect browser act on:
    {:kind :clip :entity clip :path p}     one selected clip (p within :items)
    {:kind k :entity item :path p}         one press, curve or blackout: k is
-                                          :press, :automation or :blackout
+                                          :press, :automation or :blackout; a
+                                          :param curve's has :owner, the
+                                          :track target of the track or
+                                          folder whose effect it drives
    {:kind :clips :ids ids}                several clips
    {:kind :track :entity track :path p}   the sidebar's track or folder (p within :tracks)
    {:kind :timeline}                      nothing selected"
@@ -65,10 +68,12 @@
                   {:kind :timeline}))]
     (cond
       (= 1 (count selection))
-      (let [{:keys [entity] :as t} (found :clip items (first selection))]
-        (if (and (= :clip (:kind t)) (contains? takes/no-own-light-types (:type entity)))
-          (assoc t :kind (:type entity))
-          t))
+      (let [{:keys [entity] :as t} (found :clip items (first selection))
+            owner-id (when-let [e (get-in entity [:param :effect])]
+                       (:track-id (get (model/track-effect-owners tracks) e)))]
+        (cond-> t
+          (and (= :clip (:kind t)) (contains? takes/no-own-light-types (:type entity))) (assoc :kind (:type entity))
+          owner-id (assoc :owner (found :track tracks owner-id))))
       (> (count selection) 1) {:kind :clips :ids selection}
       selected-track-id (found :track tracks selected-track-id)
       :else {:kind :timeline})))
