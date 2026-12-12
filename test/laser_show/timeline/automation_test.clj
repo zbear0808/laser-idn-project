@@ -266,3 +266,19 @@
           gone (update-in off [:items 0 :effects 0] dissoc :automation)]
       (is (= #{} (off-of (automation/without-stale-off gone))))
       (is (identical? off (automation/without-stale-off off))))))
+
+(deftest a-fader-curve-is-in-normal-form-test
+  (let [item {:id :af :type :automation :slot :slider-1 :points [[0.0 "x"] [##NaN 0.2] [4.0 1.4] [2.0 0.5]]
+              :track-id :tf :timeline/start 0.0 :timeline/duration 16.0}]
+    (is (= [[2.0 0.5] [4.0 1.0]] (:points (automation/normal-item item))) "finite, sorted, clamped, as a param curve's")
+    (let [ok (assoc item :points [[0.0 1.0] [8.0 0.5]])]
+      (is (identical? ok (automation/normal-item ok))))))
+
+(deftest a-group-clips-child-envelope-is-overridden-test
+  (let [child {:id :child :type :preset :preset-id :square :enabled? true
+               :effects [{:id :ce :effect-id :scale :params {:x-scale 1.0} :automation {:x-scale [[0.0 0.6]]}}]}
+        cue {:editor-type :timeline :tracks [{:id t1 :type :track}]
+             :items [{:id :g :type :group :track-id t1 :timeline/start 0.0 :timeline/duration 8.0 :effects [] :items [child]}]}
+        edited (assoc-in cue [:items 0 :items 0 :effects 0 :params :x-scale] 2.0)]
+    (is (= #{[:ce :x-scale]} (automation/automated-keys (:items cue))) "a child's envelope plays (C-4.2), so it counts")
+    (is (= #{[:ce :x-scale]} (off-of (automation/override-edited cue edited :ce))))))
