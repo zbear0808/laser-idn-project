@@ -35,12 +35,23 @@
                   ;; only, 2026-12-04, before T1 changed anything
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (722,296 -> 626,484: its effects and generators box less)
-                  :tick-show-plain 616867
+                  ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
+                  ;; show's clip that isn't at the beat gets no clip context (616,867 -> 220,527)
+                  :tick-show-plain 220527
+                  ;; The plain show with an envelope on two tracks' clips and
+                  ;; a :param curve on a third's Scale (parameter automation
+                  ;; P1): counted on macOS arm64 only, 2026-12-11, in the
+                  ;; commit that adds it
+                  ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
+                  ;; show's clip that isn't at the beat gets no clip context (807,915 -> 325,885)
+                  :tick-show-param-curves 325885
                   ;; The same show with three takes a track (PR-T §9): counted
                   ;; on macOS arm64 only, 2026-12-04, in the commit that adds it
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (742,625 -> 650,237: its effects and generators box less)
-                  :tick-show-takes 640616
+                  ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
+                  ;; show's clip that isn't at the beat gets no clip context (640,616 -> 244,284)
+                  :tick-show-takes 244284
                   ;; The plain show with a recording session open (PR-R 02a
                   ;; §7): counted on macOS arm64 only, 2026-12-04, in the
                   ;; commit that adds it
@@ -49,7 +60,9 @@
                   ;; Lowered by the performance recording audit (R #7),
                   ;; 2026-12-05 (792,592 -> 784,517): a quiet recording tick
                   ;; changes only its runtime's :last
-                  :tick-recording 774300
+                  ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
+                  ;; show's clip that isn't at the beat gets no clip context (774,300 -> 476,911)
+                  :tick-recording 476911
                   ;; A recorded show replaying, its presses and look under
                   ;; an FX set (PR-P §7.10): counted on macOS arm64 only,
                   ;; 2026-12-04, in the commit that adds it (1,750,357).
@@ -68,7 +81,9 @@
                   ;; 2026-12-04, in the commit that adds it
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (719,640 -> 626,485: its effects and generators box less)
-                  :tick-capture 616866
+                  ;; Lowered by parameter automation P1 (2026-12-11, macOS arm64): a
+                  ;; show's clip that isn't at the beat gets no clip context (616,866 -> 220,529)
+                  :tick-capture 220529
                   ;; One laser's frame of a tick (04 #14): counted on macOS
                   ;; arm64 (Homebrew 25.0.5) only, 2026-12-03. The four
                   ;; lowered on macOS arm64 alone at frame-copying phase 5,

@@ -8,6 +8,7 @@
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.animation.chains :as chains]
+            [laser-show.animation.effects :as effects]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
@@ -36,6 +37,37 @@
            :on-action on-action}
     id (assoc :id id)))
 
+(defn- automate-event
+  [show-id target effect k]
+  (if (= :clip (:kind target))
+    {:event/type :timeline/edit-envelope :show-id show-id :clip-id (:id (:entity target))
+     :effect-instance-id (:id effect) :param-key k}
+    {:event/type :timeline/automate-track-param :show-id show-id :track-id (:id (:entity target))
+     :effect-instance-id (:id effect) :param-key k}))
+
+(defn- automate-menu
+  [{:keys [fx/context show-id target idx effect effect-def]}]
+  (let [params (effects/automatable-params effect-def)
+        automated (fx/sub-ctx context subs/automated-params show-id)
+        hidden? (and (= :clip (:kind target))
+                     (not (fx/sub-ctx context subs/clip-row-shown? show-id (:id (:entity target)))))]
+    {:fx/type :menu-button
+     :id (str "timeline-device-automate-" idx)
+     :text "Automate"
+     :style-class ["menu-button" "tl-device-automate"]
+     :focus-traversable false
+     :disable (empty? params)
+     :tooltip {:fx/type :tooltip :text (if hidden?
+                                         "Expand the folder to edit its automation"
+                                         "Draw a curve for one of this effect's parameters")}
+     :items (mapv (fn [{:keys [key label]}]
+                    {:fx/type :menu-item
+                     :id (str "timeline-device-automate-" idx "-" (name key))
+                     :text (str (if (contains? automated [(:id effect) key]) "● " "") label)
+                     :disable hidden?
+                     :on-action (automate-event show-id target effect key)})
+                  params)}))
+
 (defn- effect-card
   [{:keys [fx/context show-id target idx n effect]}]
   (let [group? (chains/group? effect)
@@ -52,27 +84,31 @@
        :style-class "tl-device-header"
        :alignment :center-left
        :spacing 4
-       :children [{:fx/type :check-box
-                   :id (str "timeline-device-enabled-" idx)
-                   :focus-traversable false
-                   :selected (boolean enabled?)
-                   :tooltip {:fx/type :tooltip :text (if enabled? "Turn off" "Turn on")}
-                   :on-selected-changed (assoc (ev {:op :set-effect-enabled}) :event/type :timeline/set-effect-enabled)}
-                  {:fx/type :label
-                   :id (str "timeline-device-name-" idx)
-                   :style-class "tl-device-name"
-                   :max-width Double/MAX_VALUE
-                   :h-box/hgrow :always
-                   :text (cond
-                           group? (str "Group (" (count (:items effect)) ")")
-                           effect-def (:name effect-def)
-                           :else (str (some-> (:effect-id effect) name)))}
-                  (card-button {:icon :chevron-left :tooltip "Move left" :disable (zero? idx)
-                                :on-action (ev {:op :move-effect :to (dec idx)})})
-                  (card-button {:icon :chevron-right :tooltip "Move right" :disable (= idx (dec n))
-                                :on-action (ev {:op :move-effect :to (inc idx)})})
-                  (card-button {:id (str "timeline-device-remove-" idx) :icon :xmark :tooltip "Remove"
-                                :on-action (ev {:op :remove-effect})})]}
+       :children (filterv some?
+                   [{:fx/type :check-box
+                     :id (str "timeline-device-enabled-" idx)
+                     :focus-traversable false
+                     :selected (boolean enabled?)
+                     :tooltip {:fx/type :tooltip :text (if enabled? "Turn off" "Turn on")}
+                     :on-selected-changed (assoc (ev {:op :set-effect-enabled}) :event/type :timeline/set-effect-enabled)}
+                    {:fx/type :label
+                     :id (str "timeline-device-name-" idx)
+                     :style-class "tl-device-name"
+                     :max-width Double/MAX_VALUE
+                     :h-box/hgrow :always
+                     :text (cond
+                             group? (str "Group (" (count (:items effect)) ")")
+                             effect-def (:name effect-def)
+                             :else (str (some-> (:effect-id effect) name)))}
+                    (when effect-def
+                      {:fx/type automate-menu :show-id show-id :target target :idx idx
+                       :effect effect :effect-def effect-def})
+                    (card-button {:icon :chevron-left :tooltip "Move left" :disable (zero? idx)
+                                  :on-action (ev {:op :move-effect :to (dec idx)})})
+                    (card-button {:icon :chevron-right :tooltip "Move right" :disable (= idx (dec n))
+                                  :on-action (ev {:op :move-effect :to (inc idx)})})
+                    (card-button {:id (str "timeline-device-remove-" idx) :icon :xmark :tooltip "Remove"
+                                  :on-action (ev {:op :remove-effect})})])}
       (if effect-def
         {:fx/type param-editor/effect-parameter-editor
          :v-box/vgrow :always
@@ -123,9 +159,16 @@
       (.pseudoClassStateChanged hint drop-target-class (boolean (and at (zero? n)))))))
 
 (defn device-chain
-  "Props: :show-id :target (inspector/selection-target)."
+  "Props: :show-id :target (inspector/selection-target). A selected :param
+   curve shows its :owner's effects, the track or folder it drives. Each
+   card's Automate menu (#timeline-device-automate-<idx>, an item
+   #timeline-device-automate-<idx>-<key> a parameter, ● one that is
+   automated) opens a clip effect's envelope (:timeline/edit-envelope),
+   unless the clip's row is hidden, or a track or folder effect's curve
+   (:timeline/automate-track-param)."
   [{:keys [show-id target]}]
-  (let [{:keys [kind entity]} target
+  (let [target (or (:owner target) target)
+        {:keys [kind entity]} target
         fx-list (vec (:effects entity))
         hint (fn [text] {:fx/type :label
                          :id "timeline-device-hint"

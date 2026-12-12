@@ -6,6 +6,7 @@
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
+            [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
             [laser-show.animation.keyframes :as kf]
@@ -670,3 +671,92 @@
       (is (nil? (effects/get-default-params :no-such-effect)))
       (finally
         (effects/register-effect! scale)))))
+
+(defn- params-got
+  [instance timing-ctx]
+  (let [got (atom nil)
+        id (:effect-id instance)
+        registered (effects/get-effect id)]
+    (with-redefs [effects/get-effect (fn [effect-id]
+                                       (if (= effect-id id)
+                                         (assoc registered :apply-transducer (fn [_ _ params _] (reset! got params) (map identity)))
+                                         (get @effects/!effect-registry effect-id)))]
+      (effects/make-effect-transducer instance {:point-count 1 :timing-ctx timing-ctx}))
+    @got))
+
+(def ^:private e1 #uuid "00000000-0000-4000-8000-0000000b00e1")
+(def ^:private e7 #uuid "00000000-0000-4000-8000-0000000b00e7")
+
+(defn- scale-fx
+  [params & {:as more}]
+  (merge {:id e1 :effect-id :scale :enabled? true :params params} more))
+
+(def ^:private clip-ctx {:clip-own-beats 2.0 :effective-beats 2.0 :accumulated-beats 2.0 :time-ms 1000.0 :bpm 120.0})
+
+(defn- envelope [k v] {:automation {k [[0.0 v]]}})
+
+(defn- time-keyframes
+  [k v]
+  {:keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
+                        :edge-behavior :clamp :normalize? true
+                        :keyframes [{:position 0.0 :params {k v}} {:position 1.0 :params {k v}}]}})
+
+(defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
+
+(deftest automated-param-table-test
+  (testing "plan §7.2: what a parameter gets"
+    (is (close? 2.0 (:x-scale (params-got (scale-fx {:x-scale 1.0} (envelope :x-scale 0.7)) clip-ctx))))
+    (is (close? 0.5 (:x-scale (params-got (scale-fx {:x-scale {:type :sine :min 0.5 :max 2.0 :period 4}} (envelope :x-scale 0.55))
+                                          clip-ctx)))
+        "the curve wins over a modulator while it covers the beat")
+    (is (close? 1.0 (:x-scale (params-got (scale-fx {:x-scale 1.0}) clip-ctx))) "no automation")
+    (is (close? 2.0 (:x-scale (params-got (scale-fx {:x-scale 1.0} (time-keyframes :x-scale 2.0)) clip-ctx))) "keyframes alone")
+    (is (close? 1.0 (:x-scale (params-got (scale-fx {:x-scale 1.0} (merge (time-keyframes :x-scale 2.0) (envelope :x-scale 0.6)))
+                                          clip-ctx)))
+        "the curve wins over keyframes for its own key")
+    (is (close? 1.0 (:x-scale (params-got (scale-fx {:x-scale 1.0}
+                                                    (merge (assoc-in (time-keyframes :x-scale 2.0) [:keyframe-modulator :driver] :pos-x)
+                                                           (envelope :x-scale 0.6)))
+                                          clip-ctx)))
+        "spatial keyframes: a number, the same at every point")
+    (let [kpps (:kpps (params-got {:id e1 :effect-id :decimate :enabled? true :params {:kpps 25} :automation {:kpps [[0.0 0.47]]}}
+                                  clip-ctx))]
+      (is (= 48 kpps) "1 + 0.47 × 99 = 47.53, rounded")
+      (is (instance? Long kpps)))
+    (is (false? (:uniform? (params-got (scale-fx {:x-scale 1.0 :uniform? false} (envelope :uniform? 1.0)) clip-ctx)))
+        "a flag has no number spec: unchanged")
+    (is (close? 180.0 (:hue (params-got {:id e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}
+                                        {:effective-beats 2.0 :time-ms 1000.0 :bpm 120.0 :param-automation {e7 {:hue 0.5}}})))
+        "a track effect's curve")
+    (is (close? 1.0 (:x-scale (params-got (scale-fx {:x-scale 1.0} (assoc (envelope :x-scale 0.7) :automation-off #{:x-scale}))
+                                          clip-ctx)))
+        "a key in :automation-off keeps its own value")))
+
+(deftest no-automation-leaves-the-params-as-they-are-test
+  (let [params {:x-scale 1.0}
+        as-given (merge (effects/get-default-params :scale) params)]
+    (is (= as-given (params-got (scale-fx params) clip-ctx)) "no envelope, no curve")
+    (is (= as-given (params-got (scale-fx params (envelope :x-scale 0.7)) (dissoc clip-ctx :clip-own-beats)))
+        "an envelope outside a clip's context")
+    (is (= as-given (params-got (scale-fx params) (assoc clip-ctx :param-automation {e7 {:x-scale 0.7}})))
+        "curves for another effect")))
+
+(deftest resolve-effect-params-ignores-automation-test
+  (let [fx {:id e1 :effect-id :zone-pattern :enabled? true :params (:params (zone-patterns/preset-instance :random :cue))}
+        driven (assoc fx :automation {:rate [[0.0 1.0]] :width [[0.0 1.0]]})
+        ctx (assoc clip-ctx :param-automation {e1 {:rate 1.0 :width 1.0}})]
+    (is (= (effects/resolve-effect-params fx clip-ctx) (effects/resolve-effect-params driven ctx)))))
+
+(deftest zone-stage-effects-are-never-automated-test
+  (doseq [id [:zone-pattern :zone-map-cycle]]
+    (is (= {} (effects/number-specs id)) (str id ": nothing to drive")))
+  (let [fx {:id e1 :effect-id :zone-pattern :enabled? true :params (:params (zone-patterns/preset-instance :random :cue))}
+        ctx (assoc clip-ctx :param-automation {e1 {:rate 1.0}})]
+    (is (= (params-got fx clip-ctx) (params-got (assoc fx :automation {:rate [[0.0 1.0]]}) ctx)))))
+
+(deftest envelope-outside-a-clip-chain-is-inert-test
+  (let [fx (scale-fx {:x-scale 1.0} (envelope :x-scale 0.7))
+        grid-ctx {:effective-beats 2.0 :accumulated-beats 2.0 :time-ms 1000.0 :bpm 120.0}]
+    (is (close? 1.0 (:x-scale (params-got fx grid-ctx))) "a grid cell's or a track's effect: no :clip-own-beats")
+    (is (close? 1.0 (:x-scale (params-got (scale-fx {:x-scale 1.0}) (assoc grid-ctx :param-automation {e7 {:x-scale 0.7}}))))
+        "another effect's curve")))

@@ -8,7 +8,8 @@
    an effect onto a clip, a lane, a track or folder header, or a position in
    the device chain. Zone effects only go on clips. The drop targets and
    their rules are in timeline.drop."
-  (:require [laser-show.views.components.effect-bank :as effect-bank]
+  (:require [laser-show.timeline.model :as model]
+            [laser-show.views.components.effect-bank :as effect-bank]
             [laser-show.views.components.preset-bank :as preset-bank]
             [laser-show.views.components.visual-editors.timeline.inspector :as inspector]))
 
@@ -24,7 +25,7 @@
    :insert-track-name :target (inspector/selection-target)."
   [{:keys [show-id preset-tab effect-tab cursor-label insert-track-id insert-track-name target]}]
   (let [{:keys [kind entity]} target
-        effect-target? (#{:clip :track} kind)]
+        effect-target? (and (#{:clip :track} kind) (not (model/curve-track? entity)))]
     {:fx/type :v-box
      :id "timeline-browser"
      :style-class "tl-browser"
@@ -61,4 +62,4 @@
          :on-tab-change {:event/type :timeline/set-add-panel-tab :panel :effect}
          :item-event-template (cond-> {:event/type :timeline/add-effect-to-item :show-id show-id}
                                 (= :clip kind) (assoc :target-item-id (:id entity))
-                                (= :track kind) (assoc :target-track-id (:id entity)))}]}]}))
+                                (and effect-target? (= :track kind)) (assoc :target-track-id (:id entity)))}]}]}))
