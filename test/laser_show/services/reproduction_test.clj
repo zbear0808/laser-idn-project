@@ -1,7 +1,11 @@
 (ns laser-show.services.reproduction-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.services.frame-service :as frame-service]
-            [laser-show.animation.types :as t]))
+            [laser-show.animation.types :as t]
+            [laser-show.state.core :as state]
+            [laser-show.state.domains :as domains]))
+
+(use-fixtures :each (fn [f] (state/init-state! (domains/build-initial-state)) (f)))
 
 (defn validate-point [idx pt]
   (let [x (nth pt t/X)
