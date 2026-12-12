@@ -214,6 +214,14 @@
   [effect-name param-label]
   (str effect-name " · " param-label))
 
+(defn value-text
+  "v, 0 to 1 of the parameter spec's range, as the parameter's own value
+   reads in an automation readout: \"1.25\", a whole number for an :int
+   one."
+  [v spec]
+  (let [x (curves/scaled v spec)]
+    (if (integer? x) (str x) (format "%.2f" (double x)))))
+
 (defn lane-label
   "An automation lane's header: its kind (:clip, :track or :folder), then
    curve-name, \"Clip · Scale · X Scale\"."
@@ -283,6 +291,14 @@
       :remove (if at? (without-point pts index) pts)
       :draw (if-let [drawn (drawn-in points window)] (drawn-over (vec pts) drawn) pts)
       pts)))
+
+(defn driving
+  "Of playing (a show's playing items), the ones param-value-at reads for
+   parameter k of effect instance e: its :param curves, and the clips
+   with e on top."
+  [playing e k]
+  (let [param {:effect e :key k}]
+    (filterv #(or (= param (:param %)) (some (fn [fx] (= e (:id fx))) (:effects %))) playing)))
 
 (defn param-value-at
   "What the automation of parameter k of effect instance e plays at show

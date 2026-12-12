@@ -323,6 +323,17 @@
   (when (:enabled? (:loop show))
     (loop-brace show)))
 
+(defn window-beat
+  "Where show plays at beats: inside its switched-on loop, beats past its
+   end wrap back into it; beats as they are without one. The frames, the
+   param index and a card's readout all read the show here."
+  ^double [beats show]
+  (let [beats (double beats)]
+    (if-let [[s e] (loop-of show)]
+      (let [s (double s) e (double e)]
+        (if (>= beats e) (+ s (u/mod-double (- beats s) (- e s))) beats))
+      beats)))
+
 (defn- loop->clip [{:keys [start duration]}]
   {:timeline/start (double (or start 0.0)) :timeline/duration (double (or duration default-clip-length))})
 
