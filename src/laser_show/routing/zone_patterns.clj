@@ -168,6 +168,16 @@
         lasers (u/removev #(contains? (:excluded inputs) %) (:order inputs))]
     (zone-remap/lane (:zones params) #(rig/known-ref? state %) lasers)))
 
+(defn reroute-reach
+  "Every ref a Reroute (params) can send content to: the to of each entry
+   of its :table that is a ref the rig knows, whether or not the cue draws
+   into its from."
+  [state params]
+  (let [table (:table params)]
+    (if (map? table)
+      (into [] (comp (map val) (filter keyword?) (filter #(rig/known-ref? state %)) (distinct)) table)
+      [])))
+
 (defn- e-lasers
   [state]
   (rig/e-order (rig/rig-inputs state)))

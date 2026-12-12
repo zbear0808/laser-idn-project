@@ -217,6 +217,44 @@
         (is (= [] (library/playable-cells state vibe [[0 1]])))
         (is (= [[0 1]] (library/playable-cells state (assoc vibe :allow-audience? true) [[0 1]])))))))
 
+(defn- reroute-fx
+  [table & {:as more}]
+  (merge {:id :rr :effect-id :reroute :enabled? true :params {:table table}} more))
+
+(deftest reroute-to-the-crowd-is-audience-test
+  (let [s (vibe-starter/learned-all (sweep-rig))
+        left-cue (fn [& fxs] {:items [{:type :preset :preset-id :circle :target :auto/left}] :zone-patterns (vec fxs)})
+        cell? (fn [cue] (library/audience-cell? (assoc-in s [:chains :cue-chains [0 1]] cue) [0 1]))
+        fx? (fn [items] (library/audience-fx? (assoc-in s [:chains :effect-chains [2 1]] {:active? false :items items}) [2 1]
+                                              (library/audience-groups s)))]
+    (testing "on a cue"
+      (is (true? (cell? (left-cue (reroute-fx {:auto/left :crowd})))) "Left rerouted to Crowd")
+      (is (true? (cell? (left-cue (reroute-fx {:auto/right :auto.laser/p5})))) "every to counts, even one whose from the cue doesn't draw")
+      (is (false? (cell? (left-cue (reroute-fx {:auto/left :auto/right})))) "Right has no crowd laser")
+      (is (false? (cell? (left-cue (reroute-fx {:auto/left :crowd} :enabled? false)))) "one that is off moves nothing")
+      (is (false? (cell? (left-cue (reroute-fx {:crowd :auto/left})))) "a from is where a picture comes from")
+      (is (false? (cell? (left-cue (reroute-fx {:auto/left :group/gone})))) "a ref the rig doesn't know sends nothing")
+      (is (true? (cell? (left-cue (reroute-fx {:auto/left :auto/right}) (zone-patterns/preset-instance :alternate :cue)
+                                  (reroute-fx {:auto/right :crowd}))))
+          "a second Reroute on it counts too"))
+    (testing "in an effects cell"
+      (is (true? (fx? [(reroute-fx {:auto/left :crowd})])))
+      (is (true? (fx? [{:type :group :enabled? true :items [(reroute-fx {:auto/odd :auto.laser/p5})]}])) "inside a group")
+      (is (false? (fx? [(reroute-fx {:auto/left :crowd} :enabled? false)])))
+      (is (false? (fx? [(reroute-fx {:auto/left :auto/right})]))))
+    (testing "the lint names it"
+      (let [state (-> s
+                      (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [(reroute-fx {:auto/left :crowd})]})
+                      (update-in [:config :vibes :library :vibe-1] #(update % :fx (fnil conj []) [2 1])))]
+        (is (contains? (set (mapv (juxt :level :text) (library/lint state)))
+                       [:warn "Shapes: B3 (Reroute) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its table"]))
+        (is (not-any? #(re-find #"\(Reroute\) needs" (:text %)) (library/lint state)) "a Reroute needs no places")))
+    (testing "a cue the lint can't play says the Reroute"
+      (let [state (-> s
+                      (assoc-in [:chains :cue-chains [0 1]] (left-cue (reroute-fx {:auto/left :crowd})))
+                      (update-in [:config :vibes :library :vibe-1 :hit :cells] (fnil conj []) [0 1]))]
+        (is (some #(re-find #"B1 reaches the audience through its Reroute \(Crowd Scanning\)" (:text %)) (library/lint state)))))))
+
 (defn- vibes [state] (get-in state [:config :vibes]))
 
 (deftest add-vibe-makes-a-unique-id-test
