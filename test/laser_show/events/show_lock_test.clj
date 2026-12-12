@@ -92,7 +92,7 @@
    {:event/type :rig/repin :from :auto.laser/p9 :to :all}
    {:event/type :rig/forget-projector :projector-id :p2}
    {:event/type :grid/set-column-target :col 2 :target :graphics}
-   {:event/type :zones/set-default-target :target :graphics}
+   {:event/type :zone-groups/set-default-target :target :graphics}
    {:event/type :zone-map/set-pad-bar :map :map/odd-even :bar? true}
    {:event/type :zone-map/clear-control :map :map/odd-even}
    {:event/type :zones/set-label :zone :zone/a :label "Beams"}

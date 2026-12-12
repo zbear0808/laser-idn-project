@@ -256,7 +256,7 @@
    :zone-groups/create-new "Add Zone Group"
    :zone-groups/save-edit "Edit Zone Group"
    :zone-groups/remove "Delete Zone Group"
-   :zones/set-default-target "Change Show Target"
+   :zone-groups/set-default-target "Change Show Target"
    :zones/set-label "Rename Zone"
    :zone-maps/create "New Zone Map"
    :zone-maps/duplicate "Duplicate Zone Map"
