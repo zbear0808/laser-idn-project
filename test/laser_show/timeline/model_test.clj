@@ -1893,3 +1893,34 @@
   (let [stale (update-in (pa-show) [:items 0 :effects 0] assoc :automation-off #{:x-scale})]
     (is (nil? (get-in (model/normalize-timeline-cue stale) [:items 0 :effects 0 :automation-off]))
         "no envelope, no curve: the override goes")))
+
+(defn- add-fader [cue & {:as more}]
+  (model/apply-op cue (merge {:op :add-fader-curve :track-id pa-t1 :slot :slider-1 :value 1.0
+                              :curve-track-id :tf :clip-id :af}
+                             more)))
+
+(deftest add-fader-curve-test
+  (let [cue (pa-show :timeline/length 24.0)
+        added (add-fader cue)
+        track (model/find-track (:tracks added) :tf)
+        item (some #(when (= :af (:id %)) %) (:items added))]
+    (is (= [pa-t1 :tf pa-f] (mapv :id (:tracks added))) "a curve track just after the track")
+    (is (= {:slot :slider-1} (:curve-of track)))
+    (is (= "Intensity" (:name track)))
+    (is (= {:type :automation :slot :slider-1 :name "Intensity" :points [[0.0 1.0]] :track-id :tf
+            :timeline/start 0.0 :timeline/duration 24.0}
+           (dissoc item :id)))
+    (is (= "Add Fader Curve" (model/op-label {:op :add-fader-curve})))
+    (testing "its points are edited as a param curve's"
+      (is (= [[0.0 1.0] [8.0 0.25]]
+             (:points (some #(when (= :af (:id %)) %)
+                            (:items (model/apply-op added {:op :set-automation-points :clip-id :af :edit :add :point [8.0 0.25]})))))))
+    (testing "it outlives normal form: it drives a fader, not an effect"
+      (is (some? (model/find-track (:tracks (model/normalize-timeline-cue added)) :tf))))
+    (testing "a second for the slot is refused; Morph is its own"
+      (is (identical? added (add-fader added :curve-track-id :tf2 :clip-id :af2)))
+      (is (= "Morph" (:name (model/find-track (:tracks (add-fader added :slot :slider-2 :value 0.0 :curve-track-id :tm :clip-id :am)) :tm)))))
+    (doseq [[why o] [["an unknown slot" {:slot :slider-9}]
+                     ["a value outside 0..1" {:value 1.5}]
+                     ["a curve track" {:track-id :tf}]]]
+      (is (identical? (if (= why "a curve track") added cue) (add-fader (if (= why "a curve track") added cue) o)) why))))

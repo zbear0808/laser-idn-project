@@ -112,10 +112,6 @@
   (let [os (double-array (sort origins))]
     {:starts os :ends os :wrap-ends (double-array (repeat (alength os) Double/NaN)) :holds []}))
 
-(def fader-slots
-  "The slots an :automation item can automate, and each one's name."
-  {:slider-1 "Intensity" :slider-2 "Morph"})
-
 (defn- clamp01 ^double [v] (Math/clamp (double v) 0.0 1.0))
 
 (defn moved?
@@ -138,7 +134,7 @@
   [playing]
   (let [entries (keep-indexed
                  (fn [i item]
-                   (when (and (= :automation (:type item)) (contains? fader-slots (:slot item)) (seq (:points item)))
+                   (when (and (automation/fader-curve? item) (seq (:points item)))
                      (let [pts (sort-by first (filter curves/finite-point? (:points item)))]
                        (when (seq pts)
                          {:slot (:slot item) :start (takes/start-of item) :end (takes/end-of item) :order i
@@ -458,11 +454,11 @@
           (keep (fn [slot]
                   (let [pts (vec (sort-by first (filter curves/finite-point? (get samples slot))))]
                     (when (and (pos? len) (moved? pts))
-                      {:id (random-uuid) :type :automation :name (fader-slots slot) :slot slot
+                      {:id (random-uuid) :type :automation :name (automation/fader-slots slot) :slot slot
                        :points (curve-points (thin pts thin-epsilon) s len)
                        :timeline/start s :timeline/duration len
                        :recorded {:session session :pass pass}}))))
-          (sort (keys fader-slots)))))
+          (sort (keys automation/fader-slots)))))
 
 (defn look-effects
   "An FX item's copy of an effect cell's items: its point effects, with
