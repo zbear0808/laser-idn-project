@@ -106,13 +106,6 @@
         (comp (filter #(and (model/leaf-track? %) (:takes-shown? %) (seq (:takes %)))) (map :id))
         (tree-seq model/track-group? #(:items % []) {:type :group :items tracks})))
 
-(defn- envelope-effect
-  [cue clip-id effect-id k]
-  (let [clip (u/seek #(= clip-id (:id %)) (:items cue))
-        fx (u/seek #(= effect-id (:id %)) (:effects clip))]
-    (when (contains? (effects/number-specs (:effect-id fx)) k)
-      fx)))
-
 (defn- keep-envelope-for
   [state show-id selection]
   (let [edit (view-get state show-id :automation-edit)]
@@ -148,7 +141,7 @@
       (not= sel sel') (set-selection show-id sel')
       (not range-ok?) (update-in (view-path show-id) dissoc :range)
       (and (seq audition) (not= audition audition')) (view-assoc show-id :audition audition')
-      (and edit (nil? (envelope-effect cue (:clip-id edit) (:effect-id edit) (:key edit))))
+      (and edit (nil? (model/envelope-of cue (:clip-id edit) (:effect-id edit) (:key edit))))
       (update-in (view-path show-id) dissoc :automation-edit))))
 
 (defn- apply-op-to-state
@@ -222,7 +215,7 @@
 
 (defn- handle-edit-envelope
   [{:keys [show-id clip-id effect-instance-id param-key state]}]
-  (if (envelope-effect (shows/show-at state show-id) clip-id effect-instance-id param-key)
+  (if (model/envelope-of (shows/show-at state show-id) clip-id effect-instance-id param-key)
     {:state (-> state
                 (set-selection show-id #{clip-id})
                 (view-assoc show-id :automation-edit {:clip-id clip-id :effect-id effect-instance-id :key param-key}))}

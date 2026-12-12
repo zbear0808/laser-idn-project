@@ -5,7 +5,8 @@
    hovering out. A drop is one stateless decision, unlike the
    press-move-release gestures in timeline.gesture.
    See plans/2026-11-08-timeline-rework/08-drag-from-browser.md@779b0cf8 §4.4."
-  (:require [laser-show.common.util :as u]
+  (:require [laser-show.animation.effects :as effects]
+            [laser-show.common.util :as u]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]))
 
@@ -20,11 +21,6 @@
         (let [c (:category m)]
           (or (nil? c) (keyword? c) (and (set? c) (every? keyword? c))))
         (or (not (contains? m :params)) (map? (:params m))))))
-
-(defn- zone-effect?
-  [{:keys [category]}]
-  (or (= :zone category)
-      (and (set? category) (contains? category :zone))))
 
 (defn- on-curve-track?
   [tracks track-id]
@@ -52,7 +48,7 @@
 
 (defn- effect-target [base payload hit {:keys [tracks]}]
   (let [{:keys [type row clip track-id index target]} hit
-        zone? (zone-effect? payload)
+        zone? (effects/zone-effect? payload)
         on-track (fn [id] (when (and id (not zone?) (not (on-curve-track? tracks id)))
                             {:event (assoc base :target-track-id id :select-target? true)
                              :preview {:highlight-row id}}))]

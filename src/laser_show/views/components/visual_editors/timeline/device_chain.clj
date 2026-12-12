@@ -8,10 +8,10 @@
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.animation.chains :as chains]
+            [laser-show.animation.effects :as effects]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
-            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.shows :as shows]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.effect-parameter-editor :as param-editor]
@@ -47,7 +47,7 @@
 
 (defn- automate-menu
   [{:keys [fx/context show-id target idx effect effect-def]}]
-  (let [params (automation/automatable-params effect-def)
+  (let [params (effects/automatable-params effect-def)
         automated (fx/sub-ctx context subs/automated-params show-id)
         hidden? (and (= :clip (:kind target))
                      (not (fx/sub-ctx context subs/clip-row-shown? show-id (:id (:entity target)))))]

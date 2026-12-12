@@ -1203,11 +1203,22 @@
 (defn- top-level-clip [cue id]
   (u/seek #(= id (:id %)) (:items cue)))
 
+(defn envelope-of
+  "{:clip :effect :spec} of the envelope clip-id's effect effect-id has
+   (or can have) for key k: the show's top-level item clip-id, its
+   top-level effect effect-id, and the number spec automation drives k by
+   (animation.effects/number-specs); nil when any is missing."
+  [cue clip-id effect-id k]
+  (let [clip (top-level-clip cue clip-id)
+        fx (u/seek #(= effect-id (:id %)) (:effects clip))
+        spec (get (effects/number-specs (:effect-id fx)) k)]
+    (when spec
+      {:clip clip :effect fx :spec spec})))
+
 (defn- set-envelope
   [cue {:keys [clip-id effect-instance-id param-key] :as o}]
-  (let [clip (top-level-clip cue clip-id)
-        fx (u/seek #(= effect-instance-id (:id %)) (:effects clip))]
-    (if-not (contains? (effects/number-specs (:effect-id fx)) param-key)
+  (let [{clip :clip fx :effect :as found} (envelope-of cue clip-id effect-instance-id param-key)]
+    (if-not found
       cue
       (let [pts (get-in fx [:automation param-key])
             pts' (automation/edit-points pts o (automation/envelope-window clip))]
