@@ -16,16 +16,7 @@
     :active-tab :color
     :on-tab-change {:event/type :some/event}}")
 
-(defn styled-tab-button
-  "A single styled tab button.
-   
-   Props:
-   - :tab-id - Unique identifier for this tab
-   - :label - Display text for the tab
-   - :active? - Whether this tab is currently active
-   - :on-action - Event map to dispatch when clicked (receives :tab-id in event)
-   
-   Uses CSS classes: .tab-btn, .tab-btn-active"
+(defn- styled-tab-button
   [{:keys [tab-id label active? on-action]}]
   {:fx/type :button
    :id (str (name tab-id) "-tab")

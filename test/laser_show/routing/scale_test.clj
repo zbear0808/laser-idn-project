@@ -19,8 +19,6 @@
   "The rigs every property holds on, from one laser to over 100."
   [1 2 3 8 24 100])
 
-(defn- routing-on [state map-id] (rig/routing (rig/routing-inputs state map-id)))
-
 (defn- whole [ks] (mapv (fn [k] [(rigs/pid k) nil nil]) ks))
 
 (defn- circle [n color]
@@ -60,7 +58,7 @@
           middle [:split :both :left :right :none]]
     (testing (str n " lasers, middle " middle)
       (let [state (rigs/rig-state n :middle middle)
-            r (routing-on state nil)]
+            r (rigs/routing-on state nil)]
         (is (= (expected-fold n middle) (select-keys (:refs r) rig/auto-refs)) "Left, Right, Center, Odd and Even")
         (is (= (whole (range 1 (inc n))) (rig/resolve-ref r :all)) "All: every laser, whole, in order")
         (is (every? #(= (whole [%]) (rig/resolve-ref r (rig/laser-ref (rigs/pid %)))) (range 1 (inc n))) "each laser's own")
@@ -95,7 +93,7 @@
 
 (defn- composition-problem
   [{:keys [state map-id cues]}]
-  (let [r (routing-on state map-id)
+  (let [r (rigs/routing-on state map-id)
         ids (fn [fs] (map #(System/identityHashCode %) fs))]
     (some (fn [p]
             (let [regions (get-in r [:outputs p :regions])
@@ -152,7 +150,7 @@
 
 (deftest shared-zones-at-100-lasers-test
   (let [state (rigs/shared-rig)
-        r (routing-on state rigs/shared-map-id)
+        r (rigs/routing-on state rigs/shared-map-id)
         draws (fn [zone-frames p] (:frame (compose/projector-frame [{:cell [0 0] :zone-frames zone-frames}] r (rigs/pid p))))
         drawing (fn [zone-frames] (count (filter #(draws zone-frames %) (range 1 101))))]
     (testing "each zone reaches its lane's group, whole, in rig order"
@@ -175,7 +173,7 @@
   (let [heavy (circle 2000 [1.0 1.0 1.0])
         state (assoc-in (rigs/rig-state 100) [:projectors :p37 :scan-rate] 12000)
         warnings (fn [state map-id zone-frames]
-                   (get (compose/cue-warnings [{:cell [0 0] :zone-frames zone-frames}] (routing-on state map-id)) [0 0]))]
+                   (get (compose/cue-warnings [{:cell [0 0] :zone-frames zone-frames}] (rigs/routing-on state map-id)) [0 0]))]
     (is (= {:projector :p37 :points 2000 :fps 6.0 :min-fps 20 :scan-rate 12000}
            (warnings state :map/left-right {:all heavy}))
         "of 100 lasers, the slowest")
@@ -199,12 +197,12 @@
       (is (= [:auto/left :auto/right] (rig/map-lanes (rig/rig-inputs (rigs/rig-state 1)) {:lanes [:auto/left :auto/right]}))
           "any other map: its own lanes"))
     (testing "zone i goes to the (i+1)-th laser of E, and a zone past E nowhere"
-      (let [one (routing-on (rigs/rig-state 1) :map/each-laser)
-            three (routing-on (rigs/rig-state 3) :map/each-laser)
-            hundred (routing-on (rigs/rig-state 100) :map/each-laser)]
+      (let [one (rigs/routing-on (rigs/rig-state 1) :map/each-laser)
+            three (rigs/routing-on (rigs/rig-state 3) :map/each-laser)
+            hundred (rigs/routing-on (rigs/rig-state 100) :map/each-laser)]
         (is (= [[[:p1 :L nil]] [[:p1 :R nil]] []] (mapv #(rig/resolve-ref one %) [:zone/a :zone/b :zone/c])))
         (is (= [(whole [1]) (whole [3]) []] (mapv #(rig/resolve-ref three %) [:zone/a :zone/c :zone/d])))
         (is (= :zone/cv (targets/zone-ref 99)))
         (is (= [(whole [1]) (whole [3]) (whole [100]) []] (mapv #(rig/resolve-ref hundred %) [:zone/a :zone/c :zone/cv :zone/cw])))))
     (testing "the routing carries the lanes it worked out"
-      (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3] (:lanes (routing-on (rigs/rig-state 3) :map/each-laser)))))))
+      (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3] (:lanes (rigs/routing-on (rigs/rig-state 3) :map/each-laser)))))))

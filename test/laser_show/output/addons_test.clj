@@ -21,7 +21,8 @@
             [laser-show.output.addons :as addons]
             [laser-show.output.driver :as driver]
             [laser-show.output.jar-builder :as jar]
-            [laser-show.test-support.files :as test-files])
+            [laser-show.test-support.files :as test-files]
+            [laser-show.test-support.isolation :as isolation])
   (:import [java.io File]
            [java.net URL URLClassLoader]))
 
@@ -29,14 +30,6 @@
 (def ^:private mac-x86 {:os :macos :arch :x86-64})
 (def ^:private windows {:os :windows :arch :x86-64})
 (def ^:private linux {:os :linux :arch :x86-64})
-
-(defn- with-system-properties
-  [props f]
-  (let [old (into {} (map (fn [k] [k (System/getProperty k)])) (keys props))
-        put! (fn [m] (doseq [[k v] m]
-                       (if (nil? v) (System/clearProperty k) (System/setProperty k v))))]
-    (put! props)
-    (try (f) (finally (put! old)))))
 
 (def ^:private !dirs (atom []))
 
@@ -57,7 +50,7 @@
   (fn [f]
     (let [dir (test-files/temp-dir! "laser-show-addons-dir")]
       (try
-        (with-system-properties {"laser-show.addons-dir" (.getAbsolutePath (io/file dir "addons"))} f)
+        (isolation/with-system-properties {"laser-show.addons-dir" (.getAbsolutePath (io/file dir "addons"))} f)
         (finally
           (test-files/delete-tree! dir))))))
 
@@ -413,17 +406,17 @@
 
 (deftest addons-dir-is-built-from-user-home-test
   (let [home (temp-dir!)]
-    (with-system-properties {"user.home" (.getAbsolutePath home) "laser-show.addons-dir" nil}
+    (isolation/with-system-properties {"user.home" (.getAbsolutePath home) "laser-show.addons-dir" nil}
       (fn []
         (is (= (io/file home "LaserShowProjects" "addons") (addons/addons-dir)))
         (is (= (io/file home "LaserShowProjects") (.getParentFile (addons/addons-dir)))
             "next to the projects folder")
         (is (not (.exists (addons/addons-dir))) "only a path: nothing is made")))
-    (with-system-properties {"user.home" (.getAbsolutePath home) "laser-show.addons-dir" ""}
+    (isolation/with-system-properties {"user.home" (.getAbsolutePath home) "laser-show.addons-dir" ""}
       #(is (= (io/file home "LaserShowProjects" "addons") (addons/addons-dir))
            "a blank property is no property"))
     (let [elsewhere (io/file home "elsewhere" "my add-ons")]
-      (with-system-properties {"user.home" (.getAbsolutePath home) "laser-show.addons-dir" (.getPath elsewhere)}
+      (isolation/with-system-properties {"user.home" (.getAbsolutePath home) "laser-show.addons-dir" (.getPath elsewhere)}
         #(is (= elsewhere (addons/addons-dir)) "the property overrides it")))))
 
 (deftest folder-is-created-on-first-load-test

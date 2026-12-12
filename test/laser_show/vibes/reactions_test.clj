@@ -10,6 +10,7 @@
             [laser-show.services.frame-service :as frame-service]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
+            [laser-show.test-support.points :as points]
             [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -36,25 +37,6 @@
          (for [[pos cue] (get-in (vibe-starter/state) [:chains :cue-chains])]
            [pos (frame-service/generate-frames-by-zone cue c {:global-effects (when cell {:effects (:items cell)})
                                                               :global-ctx c})]))))
-
-(defn- max-diff
-  [a b]
-  (apply max 0.0 (for [[pos zones] a
-                       [zone frame] zones
-                       [p q] (map vector frame (get-in b [pos zone]))
-                       i (range 5)]
-                   (Math/abs (- (double (p i)) (double (q i)))))))
-
-(defn- scaled
-  [r k & {:keys [rgb?]}]
-  (let [clamp #(max -1.0 (min 1.0 (double %)))]
-    (update-vals r (fn [zones]
-                     (update-vals zones (fn [frame]
-                                          (mapv (fn [[x y cr cg cb]]
-                                                  (if rgb?
-                                                    [x y (* k cr) (* k cg) (* k cb)]
-                                                    [(clamp (* k x)) (clamp (* k y)) cr cg cb]))
-                                                frame)))))))
 
 (deftest every-template-is-valid-test
   (is (= [:punch-size :pump :step-colour :step-spin :zone-hop :flip :scatter :zone-swap :zone-shift
@@ -91,8 +73,8 @@
               :when (and (not= :flash-fx into) (not (zone-reaction? template)))
               :let [r (render (reactions/reaction-cell kind nil))]]
         (if (= :pump kind)
-          (is (< (max-diff (scaled plain 0.35 :rgb? true) r) 1e-9) "Pump: 35 % between hits, by design")
-          (is (< (max-diff plain r) 1e-9) (name kind)))))
+          (is (< (points/max-diff (points/scaled plain 0.35 :rgb? true) r) 1e-9) "Pump: 35 % between hits, by design")
+          (is (< (points/max-diff plain r) 1e-9) (name kind)))))
     (testing "and the Strobe is only on while FLASH is held"
       (is (= :flash-fx (:into (reactions/template :strobe)))))))
 
@@ -100,10 +82,10 @@
   (let [plain (render nil)
         punch (reactions/reaction-cell :punch-size nil)
         at (fn [beats] (render punch (assoc ctx :pulses (press :hit beats))))]
-    (is (< (max-diff (scaled plain 1.25) (at 0.0)) 1e-9) "a quarter bigger at the press")
-    (is (< (max-diff (scaled plain 1.01896) (at 0.25)) 1e-4) "nearly back a quarter of a beat later")
-    (is (< (max-diff plain (at 0.5)) 1e-9) "back at half a beat")
-    (is (< (max-diff plain (render punch (assoc ctx :pulses (press :accent 0.0)))) 1e-9) "ACCENT isn't HIT")))
+    (is (< (points/max-diff (points/scaled plain 1.25) (at 0.0)) 1e-9) "a quarter bigger at the press")
+    (is (< (points/max-diff (points/scaled plain 1.01896) (at 0.25)) 1e-4) "nearly back a quarter of a beat later")
+    (is (< (points/max-diff plain (at 0.5)) 1e-9) "back at half a beat")
+    (is (< (points/max-diff plain (render punch (assoc ctx :pulses (press :accent 0.0)))) 1e-9) "ACCENT isn't HIT")))
 
 (deftest first-empty-effect-cell-test
   (let [s (vibe-starter/state)]
@@ -133,12 +115,6 @@
     (is (= "Shapes · Strobe" (get-in s [:chains :effect-chains [0 3] :name])))
     (is (false? (get-in s [:chains :effect-chains [0 3] :active?])) "off until FLASH is held")))
 
-(defn- brightness [snapshot]
-  (reduce + 0.0 (for [{:keys [zone-frames]} (:cues snapshot)
-                      [_ frame] zone-frames
-                      [_ _ r g b] frame]
-                  (+ r g b))))
-
 (deftest fade-in-starts-dark-and-returns-to-full-test
   (state/init-state! (assoc-in (vibe-starter/state) [:config :vibes :settings :hit-taps-tempo?] false))
   (show-time/reset-runtime!)
@@ -147,7 +123,7 @@
     (events/event-handler {:event/type :vibe/select :vibe :vibe-1 :input-time 0})
     (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})
     (let [ms 1000000
-          full (brightness (last (mapv #(show-clock/tick! (* % 16 ms)) (range 3))))]
+          full (points/snapshot-brightness (last (mapv #(show-clock/tick! (* % 16 ms)) (range 3))))]
       (is (pos? full))
       (is (false? (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :active?])) "vibe-2's, off in vibe-1")
       (events/event-handler {:event/type :vibe/press :role :vibe :input-time 100})
@@ -157,9 +133,9 @@
       (let [dip (show-clock/tick! (* 48 ms))
             half (show-clock/tick! (* 298 ms))
             back (show-clock/tick! (* 548 ms))]
-        (is (< (brightness dip) 1e-9) "the first frame after the switch is dark: cell and pulse in the same tick")
-        (is (< (Math/abs (- (* 0.5 full) (brightness half))) (* 1e-6 full)) "half a beat on: half")
-        (is (< (Math/abs (- full (brightness back))) (* 1e-6 full)) "a beat on: full")))))
+        (is (< (points/snapshot-brightness dip) 1e-9) "the first frame after the switch is dark: cell and pulse in the same tick")
+        (is (< (Math/abs (- (* 0.5 full) (points/snapshot-brightness half))) (* 1e-6 full)) "half a beat on: half")
+        (is (< (Math/abs (- full (points/snapshot-brightness back))) (* 1e-6 full)) "a beat on: full")))))
 
 (deftest reactions-index-test
   (let [env (fn [source] {:type :envelope :source source :min 1.0 :max 1.25})

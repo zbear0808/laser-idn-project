@@ -6,7 +6,8 @@
    (test-runner/-main): a test that runs the event itself (event-handler,
    ordered-pipeline, dispatch! without an app) gets the throw; with an app
    mounted it reaches the agent's error handler, which logs it. A test of
-   the notice itself turns it off for its body (with-strict-events).")
+   the notice itself turns it off for its body (with-strict-events)."
+  (:require [laser-show.test-support.isolation :as isolation]))
 
 (def property
   "The JVM property strict events read."
@@ -16,11 +17,4 @@
   "(f) with strict events on? (the JVM property laser-show.strict-events),
    then the property as it was."
   [on? f]
-  (let [old (System/getProperty property)]
-    (System/setProperty property (str (boolean on?)))
-    (try
-      (f)
-      (finally
-        (if old
-          (System/setProperty property old)
-          (System/clearProperty property))))))
+  (isolation/with-system-properties {property (str (boolean on?))} f))

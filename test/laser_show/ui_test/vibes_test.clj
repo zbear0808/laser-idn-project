@@ -25,7 +25,7 @@
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.tabs.vibes :as vibes-tab])
   (:import [javafx.scene Node]
-           [javafx.scene.control Labeled MenuButton MenuItem]))
+           [javafx.scene.control Labeled]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app fixtures/with-input-mapper)
@@ -39,11 +39,6 @@
 (defn- learning-target [] (:target (learn-attempt/binding-attempt (app-state))))
 (defn- fx-on? [cell] (true? (get-in (app-state) [:chains :effect-chains cell :active?])))
 
-(defn- open-vibes! [robot]
-  (ui/click! robot "#vibes-tab")
-  (ui/wait-for! #(= :vibes (get-in (app-state) [:ui :active-tab])))
-  (ui/assert-visible! "#vibe-editor"))
-
 (defn- texts
   [selector]
   (mapv #(.getText ^Labeled %) (ui/query-all selector)))
@@ -53,10 +48,6 @@
   (events/write-state! assoc-in [:chains :effect-chains cell]
                        {:active? false :items [{:id (random-uuid) :type :effect :effect-id :scale :enabled? true :params {}}]}))
 
-(defn- note [type n]
-  {:type type :source :midi :channel 0 :note n :velocity (if (= :note-on type) 1.0 0.0)
-   :timestamp (System/currentTimeMillis)})
-
 (defn- note-key [n] {:source :midi :channel 0 :note n})
 
 (deftest vibes-tab-shows-the-vibes-and-edits-the-first-test
@@ -64,7 +55,7 @@
     (is (= ["Grid" "Vibes" "Perform" "Shows" "Effects" "Projectors" "Zone Groups" "Settings"]
            (mapv #(.getText ^Labeled %) (ui/children ".tab-header")))
         "Grid, Vibes, Perform, Shows, then the rest")
-    (open-vibes! robot)
+    (fixtures/open-vibes! robot)
     (is (= ["#vibe-card-vibe-1" "#vibe-card-vibe-2"] (mapv #(str "#" (.getId ^Node %)) (ui/query-all ".vibe-card"))))
     (is (ui/has-style-class? "#vibe-card-vibe-1" "vibe-card-selected") "nothing selected yet: the first")
     (ui/assert-text! "#vibe-name-field" "Shapes")
@@ -84,7 +75,7 @@
 
 (deftest new-vibe-is-selected-test
   (let [robot (ui/robot)]
-    (open-vibes! robot)
+    (fixtures/open-vibes! robot)
     (ui/click! robot "#vibe-add")
     (ui/wait-for! #(= [:vibe-1 :vibe-2 :vibe-3] (vibes :order)))
     (ui/wait-for! #(= :vibe-3 (edited)))
@@ -109,7 +100,7 @@
 (deftest clicking-picker-cells-fills-the-hit-pool-test
   (let [robot (ui/robot)
         hit #(vibes :library :vibe-3 :hit :cells)]
-    (open-vibes! robot)
+    (fixtures/open-vibes! robot)
     (ui/click! robot "#vibe-add")
     (ui/wait-for! #(= :vibe-3 (edited)))
     (ui/click! robot "#pick-cell-5-0")
@@ -145,7 +136,7 @@
     (with-effect-cell [0 0])
     (events/dispatch! {:event/type :vibe/select :vibe :vibe-1})
     (ui/wait-for! #(= :vibe-1 (rt :current)))
-    (open-vibes! robot)
+    (fixtures/open-vibes! robot)
     (ui/click! robot "#vibe-slot-fx")
     (ui/wait-for! #(ui/has-style-class? "#vibe-slot-fx" "vibe-slot-active"))
     (ui/assert-count! ".vibe-pick-fx" 32)
@@ -161,7 +152,7 @@
 
 (deftest make-from-rows-button-test
   (let [robot (ui/robot)]
-    (open-vibes! robot)
+    (fixtures/open-vibes! robot)
     (ui/click! robot "#vibe-make-from-rows")
     (ui/wait-for! #(= [:vibe-1 :vibe-2 :vibe-3] (vibes :order)))
     (is (= ["Row A" (mapv #(vector % 0) (range 8))]
@@ -186,13 +177,13 @@
                        (ui/wait-for! #(= {:type :vibe :role role} (learning-target)))
                        (ui/assert-text! "#vibe-wizard-status"
                                         (str "Press the key for " (str/upper-case (name role)) " (" (inc i) " of 5)"))
-                       (router/dispatch! (note :note-on (+ 36 i)))
+                       (router/dispatch! (fixtures/note :note-on (+ 36 i)))
                        (ui/wait-for! #(= {:type :vibe :role role}
                                          (get-in (app-state) [:config :input :trigger-map (note-key (+ 36 i))])))
-                       (router/dispatch! (note :note-off (+ 36 i))))
+                       (router/dispatch! (fixtures/note :note-off (+ 36 i))))
                      (ui/wait-for! #(nil? (learning-target)))
                      (is (events/flush!)))]
-    (open-vibes! robot)
+    (fixtures/open-vibes! robot)
     (learn-all!)
     (is (nil? (learn-attempt/active-learn (app-state))) "invariant 8: it ends, nothing left learning")
     (is (nil? (router/learn-listener-id)) "and no listener")
@@ -216,20 +207,20 @@
         attempt #(learn-attempt/active-learn (app-state))
         status #(ui/node-text "#vibe-wizard-status")
         press! (fn [n]
-                 (router/dispatch! (note :note-on n))
-                 (router/dispatch! (note :note-off n)))]
+                 (router/dispatch! (fixtures/note :note-on n))
+                 (router/dispatch! (fixtures/note :note-off n)))]
     (with-redefs [learn/deliver-capture! (fn [gate event]
                                            (deliver-capture gate event)
                                            (when (= 1 (swap! deliveries inc))
                                              (deliver entered true)
                                              (deref resume 5000 nil)))]
       (try
-        (open-vibes! robot)
+        (fixtures/open-vibes! robot)
         (ui/click! robot "#vibe-learn-all")
         (ui/wait-for! #(and (= {:type :vibe :role :hit} (learning-target))
                             (= (:learn-id (attempt)) (router/learn-listener-id))))
         (let [hit-attempt (:learn-id (attempt))
-              input-thread (future (router/dispatch! (note :note-on 36)))]
+              input-thread (future (router/dispatch! (fixtures/note :note-on 36)))]
           (is (deref entered 2000 false) "HIT's callback delivered, and is held before it returns")
           (ui/wait-for! #(and (= {:type :vibe :role :accent} (learning-target))
                               (= (:learn-id (attempt)) (router/learn-listener-id))))
@@ -237,7 +228,7 @@
             (is (not= hit-attempt accent-attempt))
             (deliver resume true)
             (is (deref input-thread 2000 false) "HIT's callback returned")
-            (router/dispatch! (note :note-off 36))
+            (router/dispatch! (fixtures/note :note-off 36))
             (is (events/flush!))
             (is (= accent-attempt (router/learn-listener-id)) "ACCENT's listener survives HIT's callback")
             (ui/assert-text! "#vibe-wizard-status" "Press the key for ACCENT (2 of 5)")
@@ -278,7 +269,7 @@
         learning-slider-1? #(= {:type :macro :slot :slider-1} (learning-target))]
     (try
       (store/clear-continuous-values!)
-      (open-vibes! robot)
+      (fixtures/open-vibes! robot)
       (ui/assert-count! ".vibe-fader" 2)
       (ui/assert-text! "#vibe-control-slider-1-keys" "Not learned")
       (ui/assert-disabled! "#vibe-control-slider-1-clear")
@@ -287,8 +278,8 @@
       (ui/assert-text! "#vibe-control-slider-1-keys" "Move a fader…")
       (ui/assert-text! "#vibe-control-slider-1-learn" "Cancel")
       (testing "invariants 8 and 9: a note, and a fader's wiggle, bind nothing"
-        (router/dispatch! (note :note-on 36))
-        (router/dispatch! (note :note-off 36))
+        (router/dispatch! (fixtures/note :note-on 36))
+        (router/dispatch! (fixtures/note :note-off 36))
         (cc! 7 0.50 0.52)
         (is (events/flush!))
         (is (learning-slider-1?) "still waiting")
@@ -320,7 +311,7 @@
 
 (deftest fader-buttons-add-the-master-and-a-morph-test
   (let [robot (ui/robot)]
-    (open-vibes! robot)
+    (fixtures/open-vibes! robot)
     (ui/assert-visible! "#vibe-add-master")
     (ui/assert-disabled! "#vibe-add-master")
     (is (= "Master" (get-in (app-state) [:chains :effect-chains [0 3] :name])) "a new project has its Master already")
@@ -345,7 +336,7 @@
     (events/write-state! assoc-in [:config :vibes :library :vibe-1 :fx] [[0 3]])
     (events/dispatch! {:event/type :vibe/select :vibe :vibe-1})
     (ui/wait-for! #(fx-on? [0 3]))
-    (open-vibes! robot)
+    (fixtures/open-vibes! robot)
     (ui/click! robot "#vibe-delete")
     (ui/wait-for! #(= [:vibe-2] (vibes :order)))
     (is (= "Delete Vibe" (undo-label)))
@@ -361,7 +352,7 @@
 (deftest undo-restores-a-deleted-vibe-test
   (let [robot (ui/robot)
         before (vibes)]
-    (open-vibes! robot)
+    (fixtures/open-vibes! robot)
     (ui/click! robot "#vibe-card-vibe-2")
     (ui/wait-for! #(= :vibe-2 (edited)))
     (ui/click! robot "#vibe-delete")
@@ -372,11 +363,6 @@
     (ui/wait-for! #(= before (vibes)))
     (ui/assert-visible! "#vibe-card-vibe-2")
     (is (false? (get-in (app-state) [:project :dirty?])) "deleted and put back: as saved")))
-
-(defn- menu-button-texts
-  [selector]
-  (let [^MenuButton menu (first (ui/query-all selector))]
-    (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item] (.getText item))) (.getItems menu)))))
 
 (defn- tap-menu-texts
   [roles hints]
@@ -399,10 +385,10 @@
     (events/write-state! assoc-in [:config :input :trigger-map (note-key 37)] {:type :vibe :role :accent})
     (events/dispatch! {:event/type :vibe/select :vibe :vibe-1})
     (ui/wait-for! #(= :vibe-1 (rt :current)))
-    (open-vibes! robot)
+    (fixtures/open-vibes! robot)
     (ui/assert-text! "#vibe-reactions-hit" "none yet")
     (is (some? (no-laser-hint)) "the starter show has no laser")
-    (is (= (tap-menu-texts [:hit :any] {:zone-hop (no-laser-hint)}) (menu-button-texts "#vibe-tap-menu-hit"))
+    (is (= (tap-menu-texts [:hit :any] {:zone-hop (no-laser-hint)}) (ui/menu-texts "#vibe-tap-menu-hit"))
         "HIT's templates, and the one that follows any of the three (the hop with its hint)")
     (ui/click! robot "#vibe-tap-menu-hit")
     (ui/click! robot "#vibe-tap-punch-size")
@@ -424,7 +410,7 @@
       (is (not (fx-on? [2 3])))
       (ui/assert-text! "#vibe-reactions-flash" "Strobe"))
     (testing "VIBE's, beside the name"
-      (is (= (tap-menu-texts [:vibe] {}) (menu-button-texts "#vibe-tap-menu-vibe")))
+      (is (= (tap-menu-texts [:vibe] {}) (ui/menu-texts "#vibe-tap-menu-vibe")))
       (ui/click! robot "#vibe-tap-menu-vibe")
       (ui/click! robot "#vibe-tap-fade-in")
       (ui/wait-for! #(= [[1 3] [3 3]] (fx)))
@@ -435,27 +421,27 @@
 
 (defn- greyed?
   [selector id]
-  (let [^MenuButton menu (first (ui/query-all selector))]
-    (ui/on-fx-thread #(.isDisable ^MenuItem (some (fn [^MenuItem item] (when (= id (.getId item)) item)) (.getItems menu))))))
+  (let [item (ui/menu-item selector {:id id})]
+    (ui/on-fx-thread #(.isDisable item))))
 
 (deftest zone-reactions-in-the-tap-menus-test
   (testing "vibe Phase 8b (plans/2026-11-19-zones/11@e842569c §12): the four zone reactions, under their roles"
     (let [robot (ui/robot)]
       (events/dispatch! {:event/type :vibe/select :vibe :vibe-1})
       (ui/wait-for! #(= :vibe-1 (rt :current)))
-      (open-vibes! robot)
+      (fixtures/open-vibes! robot)
       (testing "no laser yet: the hop is greyed, and says what it needs"
         (is (greyed? "#vibe-tap-menu-hit" "vibe-tap-zone-hop"))
         (is (not (greyed? "#vibe-tap-menu-hit" "vibe-tap-punch-size"))))
       (events/write-state! assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :enabled? true :zone-groups []}
                                               :p2 {:name "Laser 2" :host "10.0.0.2" :enabled? true :zone-groups []}})
       (ui/wait-for! #(not (greyed? "#vibe-tap-menu-hit" "vibe-tap-zone-hop")))
-      (is (some #{(:menu (reactions/template :zone-hop))} (menu-button-texts "#vibe-tap-menu-hit"))
+      (is (some #{(:menu (reactions/template :zone-hop))} (ui/menu-texts "#vibe-tap-menu-hit"))
           "two lasers: the hop, with no hint")
       (testing "ACCENT's: Zone swap makes \"Shapes · Zone swap\", in the FX set, on at once"
         (ui/click! robot "#vibe-slot-accent")
         (ui/wait-for! #(ui/has-style-class? "#vibe-slot-accent" "vibe-slot-active"))
-        (is (= (tap-menu-texts [:accent :any] {}) (menu-button-texts "#vibe-tap-menu-accent")))
+        (is (= (tap-menu-texts [:accent :any] {}) (ui/menu-texts "#vibe-tap-menu-accent")))
         (ui/click! robot "#vibe-tap-menu-accent")
         (ui/click! robot "#vibe-tap-zone-swap")
         (ui/wait-for! #(= [[1 3]] (vibes :library :vibe-1 :fx)))
@@ -467,7 +453,7 @@
       (testing "FLASH's: the chase goes into the flash effects, off until FLASH is held"
         (ui/click! robot "#vibe-slot-flash-cue")
         (ui/wait-for! #(ui/has-style-class? "#vibe-slot-flash-cue" "vibe-slot-active"))
-        (is (= (tap-menu-texts [:flash :any] {}) (menu-button-texts "#vibe-tap-menu-flash")))
+        (is (= (tap-menu-texts [:flash :any] {}) (ui/menu-texts "#vibe-tap-menu-flash")))
         (ui/click! robot "#vibe-tap-menu-flash")
         (ui/click! robot "#vibe-tap-zone-chase")
         (ui/wait-for! #(= [[2 3]] (vibes :library :vibe-1 :flash :fx)))
@@ -477,7 +463,7 @@
 (deftest locked-vibe-options-and-name-show-applied-values-test
   (let [robot (ui/robot)
         shapes #(vibes :library :vibe-1)]
-    (open-vibes! robot)
+    (fixtures/open-vibes! robot)
     (ui/assert-text! "#vibe-name-field" "Shapes")
     (show-lock/lock! true)
     (let [depth (count (undo-stack))]
@@ -505,7 +491,7 @@
 
 (deftest applied-boxes-go-with-their-node-test
   (let [robot (ui/robot)]
-    (open-vibes! robot)
+    (fixtures/open-vibes! robot)
     (ui/click! robot "#vibe-slot-flash-cue")
     (ui/wait-for! #(some? (ui/query "#vibe-solo")))
     (let [with-solo (applied-value/attached-count)]

@@ -36,9 +36,7 @@
            (when (seq chain-name) (str " \"" chain-name "\""))
            " · Zone pattern"))))
 
-(defn guard-text
-  "Why the grid is greyed out, or nil: its keyframes are on (08 invariant
-   9), or the show lock is."
+(defn- guard-text
   [{:keys [keyframes? locked?]}]
   (cond
     keyframes? "This pattern's keyframes are on. Switch them off to edit its grid."

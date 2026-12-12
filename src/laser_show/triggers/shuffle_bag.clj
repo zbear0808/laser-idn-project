@@ -17,7 +17,7 @@
    :remaining []
    :last nil})
 
-(defn empty?
+(defn- empty?
   [bag]
   (clojure.core/empty? (:items bag)))
 

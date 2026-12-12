@@ -10,9 +10,7 @@
    part of it: the frame provider reads them live."
   (:require [laser-show.backend.output-runtime :as output-runtime]))
 
-(defn sync-needed?
-  "True when streaming is on in new-state and the engines built from the
-   projectors of old-state and new-state differ."
+(defn- sync-needed?
   [old-state new-state]
   (let [old-projectors (:projectors old-state)
         new-projectors (:projectors new-state)]

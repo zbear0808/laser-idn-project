@@ -13,9 +13,11 @@
    (reactivity plan 16): a press, each other cell the drag reaches, and its
    end, nothing for motion inside a cell."
   (:require [cljfx.api :as fx]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.core :as events]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
@@ -39,13 +41,7 @@
 (def ^:private label-w 150.0)
 (def ^:private numbers-h 18.0)
 
-(defn key-event
-  "The event a key pressed on the grid at target sends, or nil: the arrows
-   move the cursor, Shift+← and Shift+→ rotate every row a step earlier or
-   later, Space and Enter toggle the cursor's cell, Delete and Backspace
-   clear its step, Home and End go to the first step and the last, ⌘C and
-   ⌘V (Ctrl+C, Ctrl+V elsewhere: shortcut?) copy the grid and paste one.
-   Undo and redo are the window's (views/dialogs/step_grid_editor.clj)."
+(defn- key-event
   [code {:keys [shift? shortcut?]} target]
   (let [ev (fn [type & {:as more}] (merge {:event/type type :target target} more))]
     (cond
@@ -82,11 +78,11 @@
    otherwise, and none before the first step. A rate whose bar (4 × rate)
    a long can't hold draws none; the offset counts only as its remainder in
    a bar, so no step's distance from it overflows."
-  [{:keys [rate offset step-on]} len]
+  [{:keys [rate offset] :as params} len]
   (let [r (text/whole-long rate)
         o (if (number? offset) (text/whole-long offset) 0)]
-    (if (and r o (pos? r) (< r (quot Long/MAX_VALUE 4)) (= :clock (or step-on :clock)))
-      (let [bar (* 4 r)
+    (if (and r o (pos? r) (< r (quot Long/MAX_VALUE cue-timing/beats-per-bar)) (= :clock (zone-remap/step-on params)))
+      (let [bar (* cue-timing/beats-per-bar r)
             o (mod o bar)]
         (into {} (keep (fn [k]
                          (let [d (- k o)]
@@ -165,13 +161,7 @@
   (when (= MouseButton/PRIMARY (.getButton e))
     (gesture/finish! (.getSource e) nil :release)))
 
-(defn grid-body
-  "The cells, rows × length, in one pane that takes the mouse and the keys
-   itself (#step-grid-body). Its mouse is a press's events, each with the
-   press's id (gesture/capture!) and the session it was pressed in; its
-   blur, the window's, or its going end the press. Props: :editor-id
-   :target :grid (subs/step-grid); key it by :editor-id, so a new session
-   gets a new body and the old one's press ends."
+(defn- grid-body
   [{:keys [editor-id target grid]}]
   (let [{:keys [rows lit length cursor params]} grid
         n (count rows)
@@ -202,9 +192,7 @@
   [snapshot id]
   (get-in (clock-view/fresh-tick snapshot) [:zone-steps id]))
 
-(defn now-text
-  "The window's Now line: \"Step 5 of 8\" for step (mod length), or \"Not
-   playing\"."
+(defn- now-text
   [step length]
   (if (and (number? step) (pos? (long length)))
     (str "Step " (inc (mod (long step) (long length))) " of " length)
@@ -213,9 +201,7 @@
 (def ^:private playhead-fill (Color/web "#4C9AFF" 0.35))
 (def ^:private playhead-edge (Color/web "#FFFFFF" 0.9))
 
-(defn redraw-playhead!
-  "The playhead from the show clock's newest tick: the column of the step
-   the pattern is on, step mod L; nothing while it doesn't play."
+(defn- redraw-playhead!
   [^Canvas canvas snapshot {:keys [id length]}]
   (let [^GraphicsContext gc (.getGraphicsContext2D canvas)
         w (.getWidth canvas)
@@ -230,9 +216,7 @@
         (.setLineWidth gc 2.0)
         (.strokeRect gc (+ x 1.0) 1.0 (- cell-w 2.0) (- h 2.0))))))
 
-(defn playhead
-  "A canvas over the cells (#step-grid-playhead) that the mouse goes
-   through. Props: :grid (subs/step-grid)."
+(defn- playhead
   [{:keys [grid]}]
   (let [{:keys [id length rows]} grid]
     {:fx/type clock-view/ext-clock-redraw
@@ -245,8 +229,7 @@
             :style-class ["step-playhead"]
             :user-data {:id id :length length}}}))
 
-(defn redraw-now!
-  "The Now line from the newest tick (now-text)."
+(defn- redraw-now!
   [^Labeled node snapshot {:keys [id length]}]
   (clock-view/set-text! node (now-text (playing-step snapshot id) length)))
 
@@ -297,10 +280,7 @@
              {:fx/type :separator-menu-item}
              {:fx/type :menu-item :text "Remove row" :on-action (ev :step-grid/remove-row)}]}))
 
-(defn row-labels
-  "Each row's label, its zone and where it goes (\"A → Left\"), with its
-   menu, and + Row under them: a click adds the next zone letter, its menu
-   any zone, group or laser. Props: :target :grid."
+(defn- row-labels
   [{:keys [fx/context target grid]}]
   (let [rows (mapv :ref (:rows grid))
         menu-rows (target-control/menu-model (assoc (target-control/menu-context context) :scope :pattern :lane rows))]
@@ -326,9 +306,7 @@
                           :on-action {:event/type :step-grid/add-row :target target}
                           :items (ref-items menu-rows rows (fn [ref] {:event/type :step-grid/add-row :target target :ref ref}))}))}))
 
-(defn step-numbers
-  "The steps' numbers over the cells, a bar's first in bold; each one's menu:
-   Clear step, Light every row. Props: :target :grid."
+(defn- step-numbers
   [{:keys [target grid]}]
   (let [{:keys [length params]} grid
         lines (beat-lines params length)]
@@ -352,9 +330,7 @@
 (def ^:private start-names
   {:alternate "Alternate" :chase "Chase" :ping-pong "Ping-pong" :random "Random" :center-out "Center-out" :all-on "All on"})
 
-(defn start-tooltip
-  "What a Start from button does, on a grid of len steps: \"Replaces the
-   grid with the first 8 steps of Chase over these rows\"."
+(defn- start-tooltip
   [style len]
   (if (= :all-on style)
     "Lights every row on every step"
@@ -423,7 +399,7 @@
          :spacing 16
          :alignment :top-left
          :children (cond-> [(zone-pattern-editor/control props :offset)]
-                     (= :clock (or (:step-on params) :clock)) (conj (zone-pattern-editor/control props :restart-on)))}
+                     (= :clock (zone-remap/step-on params)) (conj (zone-pattern-editor/control props :restart-on)))}
         {:fx/type :h-box
          :spacing 6
          :alignment :center-left

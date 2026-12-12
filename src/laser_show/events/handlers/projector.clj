@@ -145,7 +145,7 @@
 
 (defn- discovered-projector
   [state {:keys [device service stable-id] :as found}]
-  (if (= :idn (:driver device :idn))
+  (if (rig/idn? device)
     (discovered-idn-projector device service stable-id)
     (discovered-driver-projector state found)))
 
@@ -198,7 +198,7 @@
 (defn- handle-projectors-enable-all-by-ip
   [{:keys [address state]}]
   (let [projector-ids (->> (get state :projectors {})
-                           (filter (fn [[_ p]] (and address (= :idn (driver/projector-driver-id p)) (= (:host p) address))))
+                           (filter (fn [[_ p]] (and address (rig/idn? p) (= (:host p) address))))
                            (map first))]
     {:state (reduce #(assoc-in %1 [:projectors %2 :enabled?] true)
                     state
@@ -253,7 +253,7 @@
 
 (defn- handle-projectors-set-manual-driver
   [{:keys [driver state]}]
-  (if (and (keyword? driver) (not= driver (get-in state (conj manual-dialog-path :driver) :idn)))
+  (if (and (keyword? driver) (not= driver (rig/driver-id (get-in state manual-dialog-path))))
     {:state (update-in state manual-dialog-path #(-> % (assoc :driver driver) (dissoc :driver-config)))}
     {:state state}))
 
@@ -267,16 +267,15 @@
     (when (and n (<= 1 n 65535)) n)))
 
 (defn- manual-form-add
-  [{:keys [driver name host port driver-config]}]
-  (let [driver (or driver :idn)]
-    (if (= :idn driver)
-      (when-not (str/blank? (str host))
-        {:name (if (str/blank? (str name)) host name)
-         :host host
-         :port (manual-port port)})
-      {:driver driver
-       :name (when-not (str/blank? (str name)) name)
-       :driver-config (or driver-config {})})))
+  [{:keys [driver name host port driver-config] :as form}]
+  (if (rig/idn? form)
+    (when-not (str/blank? (str host))
+      {:name (if (str/blank? (str name)) host name)
+       :host host
+       :port (manual-port port)})
+    {:driver driver
+     :name (when-not (str/blank? (str name)) name)
+     :driver-config (or driver-config {})}))
 
 (defn- handle-projectors-submit-manual-form
   [{:keys [state time]}]
@@ -291,8 +290,7 @@
               (assoc-in [:projector-ui :active-projector] projector-id)
               (assoc-in [:projector-ui :active-virtual-projector] nil))})
 
-(defn valid-port?
-  "A UDP port number: an integer from 1 to 65535."
+(defn- valid-port?
   [port]
   (and (int? port) (<= 1 port 65535)))
 
@@ -304,7 +302,7 @@
 
 (defn- handle-projectors-update-settings
   [{:keys [projector-id updates state]}]
-  (let [descriptor (descriptor-of state (driver/projector-driver-id (get-in state [:projectors projector-id])))
+  (let [descriptor (descriptor-of state (rig/driver-id (get-in state [:projectors projector-id])))
         updates (cond-> (dissoc updates :driver :driver-config)
                   (and (contains? updates :host)
                        (not (and (string? (:host updates))
@@ -328,7 +326,7 @@
 (defn- handle-projectors-update-driver-config
   [{:keys [projector-id key value state]}]
   (let [p (get-in state [:projectors projector-id])
-        id (driver/projector-driver-id p)
+        id (rig/driver-id p)
         spec (u/seek #(= key (:key %)) (:fields (descriptor-of state id)))
         {:keys [ok] :as result} (when (and p (not= :idn id) spec) (driver/coerce-field spec value))
         stored (:driver-config p)
@@ -432,7 +430,7 @@
   (let [[kind driver key output-id] stable-id]
     (mapv (fn [device]
             (cond
-              (and (= :idn (:driver p :idn)) (= :idn (:driver device :idn)) (= host (:address device)))
+              (and (rig/idn? p) (rig/idn? device) (= host (:address device)))
               (update device :services (fn [services] (filterv #(not= (rig/output-number service-id) (rig/output-number (:service-id %))) services)))
 
               (and (= :device kind) (= driver (:driver device)) (= key (:device-key device)))

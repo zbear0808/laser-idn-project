@@ -75,16 +75,13 @@
 
 (def ^:private tabs-by-id (u/map-into :id main-tabs))
 
-(defn tab-content
-  "Render the appropriate tab content based on active tab."
+(defn- tab-content
   [{:keys [fx/context]}]
   (if-let [view (:view (tabs-by-id (fx/sub-ctx context subs/active-tab)))]
     {:fx/type view}
     {:fx/type :label :text "Unknown tab"}))
 
-(defn tab-bar
-  "Tab bar component using shared styled-tab-bar. The Vibes tab's label
-   counts its lint's errors (subs/vibes-tab-label)."
+(defn- tab-bar
   [{:keys [fx/context]}]
   (let [active-tab (fx/sub-ctx context subs/active-tab)
         vibes-label (fx/sub-ctx context subs/vibes-tab-label)]
@@ -101,10 +98,7 @@
         (events/dispatch! {:event/type :ui/set-grid-split
                            :position (first (.getDividerPositions split))})))))
 
-(defn main-content
-  "Main content area with tab content and optional preview panel.
-   Preview is hidden when on the vibes, projectors, zones, or settings tabs,
-   and on every tab while View > Show Preview is unchecked."
+(defn- main-content
   [{:keys [fx/context]}]
   (let [active-tab (fx/sub-ctx context subs/active-tab)
         show-preview? (and (fx/sub-ctx context subs/preview-visible?)

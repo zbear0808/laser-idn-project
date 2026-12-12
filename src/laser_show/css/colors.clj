@@ -36,10 +36,7 @@
 (defn- byte255 [x]
   (int (min 255 (max 0 x))))
 
-(defn to-hex
-  "Convert RGB(A) map to hex string.
-   Input: {:r 0-255 :g 0-255 :b 0-255} or {:r :g :b :a}
-   Returns: #RRGGBB or #RRGGBBAA if alpha is not 255"
+(defn- to-hex
   [{:keys [r g b a]}]
   (let [r (byte255 r)
         g (byte255 g)

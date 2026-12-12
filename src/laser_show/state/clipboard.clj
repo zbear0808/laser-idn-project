@@ -32,7 +32,7 @@
   "The types copy writes; a clip of any other type is read as nothing."
   #{:cue-chain-items :item-effects :cue-chain :effects-cell :step-grid})
 
-(defn valid-clipboard-type?
+(defn- valid-clipboard-type?
   [type]
   (contains? clipboard-types type))
 
@@ -84,9 +84,7 @@
       :cue-chain-items {:type :cue-chain-items :items (vec items) :copied-at now}
       nil)))
 
-(defn empty-cell?
-  "Is cell (a cue or effects cell) empty: nil, or no :items and no :tracks?
-   An empty cell copies nothing, so a paste never empties a cell."
+(defn- empty-cell?
   [cell]
   (and (empty? (:items cell)) (empty? (:tracks cell))))
 
