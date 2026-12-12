@@ -8,10 +8,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
-            [laser-show.animation.effects.color]
             [laser-show.state.core :as state]
-            [laser-show.timeline.automation :as automation]
-            [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
@@ -41,7 +38,7 @@
    "timeline-toolbar-quantize" ["timeline-overflow-quantize-menu"]
    "timeline-toolbar-loop" ["timeline-overflow-loop"]
    "timeline-toolbar-follow" ["timeline-overflow-follow"]
-   "timeline-toolbar-automation" ["timeline-overflow-draw-mode" "timeline-overflow-re-enable-automation"]
+   "timeline-toolbar-automation" ["timeline-overflow-draw-mode"]
    "timeline-toolbar-zoom" ["timeline-overflow-zoom-out" "timeline-overflow-zoom-in" "timeline-overflow-zoom-fit"]})
 
 (defn- toolbar-editor-stage ^Stage [] (ui/stage-titled "Timeline Editor"))
@@ -199,20 +196,6 @@
 (defn- zoom-slider-pref []
   (ui/on-fx-thread #(.prefWidth ^javafx.scene.layout.Region (in-editor "#timeline-zoom-slider") -1)))
 
-(defn- override-a-param!
-  []
-  (let [t (random-uuid)
-        e (random-uuid)]
-    (events/write-state! update-in (shows/show-path (show-editor/dialog-show))
-                         (fn [cue]
-                           (-> cue
-                               (update :tracks (fnil conj []) {:id t :type :track :name "Overridden"
-                                                               :effects [{:id e :effect-id :saturation :enabled? true
-                                                                          :params {:amount 1.0}}]})
-                               (model/apply-op {:op :add-param-curve :owner-id t :effect-instance-id e :param-key :amount
-                                                :value 1.0 :track-id (random-uuid) :clip-id (random-uuid)})
-                               (automation/override-on-edit e [:amount]))))))
-
 (deftest timeline-toolbar-fits-the-default-editor-test
   (show-editor/new-show-from-cue! 0 0)
   (ui/wait-for! show-editor/editor-shown?)
@@ -221,13 +204,6 @@
     (ui/wait-for! #(< (zoom-slider-width) (zoom-slider-pref)))
     (ui/wait-for! #(empty? (tucked-units)))
     (is (not (ui/on-fx-thread #(shown-in-tree? (overflow-button)))))
-    (assert-bar-fits! 1280))
-  (testing "Re-Enable Automation is always there, disabled while nothing is overridden"
-    (is (ui/on-fx-thread #(.isDisable ^Node (in-editor "#timeline-re-enable-automation")))))
-  (testing "with a parameter overridden it lights, and still nothing tucks"
-    (override-a-param!)
-    (ui/wait-for! #(not (ui/on-fx-thread (fn [] (.isDisable ^Node (in-editor "#timeline-re-enable-automation"))))))
-    (ui/wait-for! #(empty? (tucked-units)))
     (assert-bar-fits! 1280)))
 
 (defn- popup-item-node

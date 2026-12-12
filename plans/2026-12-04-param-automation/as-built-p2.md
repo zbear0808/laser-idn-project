@@ -142,3 +142,9 @@ The branch was at `5357b8ea`, with the three reports committed. `effects/registe
 - **Item 5:** room at 1280 comes from the zoom slider's minimum (16 px). Nothing else was resized.
 - **Item 4:** only the three value-writing keyframe events override. A move re-sorts the keyframes, so an index-by-index diff would call every key changed.
 - **Item 14's ○:** the ○ marker is a label. It doesn't re-enable on a click; the lane's and the menu's Re-Enable do that.
+
+
+## Integration (the integrator)
+
+- The show-wide `#timeline-re-enable-automation` moved from the toolbar to the track list's corner, beside Add track, still always shown, lit while a parameter is overridden and disabled otherwise. With it in the toolbar, CI's Linux UI shard (run 48958897115) timed out in `timeline-toolbar-fits-the-default-editor-test`: Linux's wider fonts tucked the zoom unit at the default 1280 px, even with the slider's 16 px minimum. The toolbar now holds only the draw pencil from P2; `#timeline-overflow-re-enable-automation` is gone. `timeline-automation-test/override-and-re-enable-test` still clicks it at its new place.
+- `effects/register-effect!` merged with master's `::fixed-keys` (ec8dbb11).
