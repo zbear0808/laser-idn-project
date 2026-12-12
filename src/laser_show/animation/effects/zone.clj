@@ -4,7 +4,7 @@
 
    Zone pattern (zones plan Z5, 07 §4.3), offered on the effects grid
    (:scope #{:global}): it moves a cue's pictures between places on the
-   beat or on a press (routing.zone-remap, its :apply-zones; a cue keeps
+   beat or on a press (routing.zone-remap/run-pattern, its :run-zones; a cue keeps
    its own in :zone-patterns). As a point effect it is identity: the
    render runs the stage before the point effects, and no transducer reads
    its parameters (routing.zone-patterns has them). A zone pattern can be
@@ -34,7 +34,6 @@
   :scope #{:global}
   :parameters zone-patterns/pattern-parameters
   :ui-hints {:renderer :zone-pattern}
-  :apply-zones zone-remap/apply-pattern
   :run-zones zone-remap/run-pattern
   :apply-transducer no-point-xf})
 
@@ -46,6 +45,5 @@
   :scope #{:global}
   :parameters zone-patterns/reroute-parameters
   :ui-hints {:renderer :reroute}
-  :apply-zones (fn [frames params ctx] (:frames (zone-remap/run-reroute frames params ctx)))
   :run-zones zone-remap/run-reroute
   :apply-transducer no-point-xf})

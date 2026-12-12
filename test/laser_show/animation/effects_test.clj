@@ -636,7 +636,6 @@
     (is (= frame (into [] ((:apply-transducer pattern) 0.0 120.0 {} {:point-count 2}) frame))
         "as a point effect it is identity: nothing reads it there")
     (is (= zone-patterns/pattern-parameters (:parameters pattern)))
-    (is (= zone-remap/apply-pattern (:apply-zones pattern)))
     (is (= zone-remap/run-pattern (:run-zones pattern)) "the stage runs it")
     (is (= {:renderer :zone-pattern} (:ui-hints pattern)))
     (is (not (effects/zone-stage-effect? (effects/get-effect :scale))))
