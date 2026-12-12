@@ -51,7 +51,7 @@
 (defn- key-result
   [code {:keys [shift? shortcut? dragging?]} v]
   (input/on-key code (boolean shift?) v {:dragging? (boolean dragging?)
-                                         :modifiers {:shortcut? (boolean shortcut?)}}))
+                                         :modifiers {:shortcut? (boolean shortcut?) :shift? (boolean shift?)}}))
 
 (defn- ev [type & kvs] (into {:event/type type :show-id show-id} (map vec) (partition 2 kvs)))
 
@@ -335,4 +335,12 @@
 (deftest b-toggles-draw-mode-test
   (is (= {:dispatch {:event/type :timeline/toggle-draw-mode :show-id show-id} :consumed? true}
          (key-result KeyCode/B {} value)))
-  (is (nil? (key-result KeyCode/B {:shortcut? true} value)) "not with the shortcut key"))
+  (is (nil? (key-result KeyCode/B {:shortcut? true} value)) "not with the shortcut key")
+  (is (nil? (key-result KeyCode/B {:shift? true} value)) "nor Shift")
+  (is (nil? (input/on-key KeyCode/B false value {:dragging? false :modifiers {:alt? true}})) "nor Alt"))
+
+(deftest draw-mode-shows-a-crosshair-test
+  (let [v (env-value :draw-mode? true)]
+    (is (= "crosshair" (:cursor (input/on-hover 240 (env-y 0.7) v nil))) "over a point of the lit span too")
+    (is (= "hand" (:cursor (input/on-hover 240 (env-y 0.7) (env-value) nil))) "out of draw mode: a point is a hand")
+    (is (= "default" (:cursor (input/on-hover 100 (env-y 0.5) v nil))) "the grey part takes nothing")))
