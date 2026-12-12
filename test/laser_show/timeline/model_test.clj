@@ -1835,3 +1835,17 @@
     (testing "deleting the curve track alone keeps the effect"
       (let [only (model/apply-op cue {:op :delete-tracks :track-ids #{pa-t2}})]
         (is (= [pa-e7 pa-e9] (mapv :id (:effects (model/find-track (:tracks only) pa-t1)))))))))
+
+(deftest automate-reuses-an-empty-curve-track-test
+  (let [cue (add-curve (pa-show :timeline/length 24.0))
+        emptied (model/apply-op cue {:op :delete-clips :clip-ids #{pa-a3}})
+        again (add-curve emptied :track-id :t-new :clip-id :a-new)
+        item (some #(when (= :a-new (:id %)) %) (:items again))]
+    (is (some? (model/find-track (:tracks emptied) pa-t2)) "its track stays when its last curve goes")
+    (is (= pa-t2 (:track-id item)) "the new curve goes on it")
+    (is (nil? (model/find-track (:tracks again) :t-new)) "and no track is added")
+    (is (= [pa-t1 pa-t2 pa-f] (mapv :id (:tracks again))))
+    (testing "a curve track of another parameter isn't reused"
+      (let [other (add-curve emptied :effect-instance-id :fe :owner-id pa-f :param-key :x-scale :value 1.0
+                             :track-id :t-fe :clip-id :a-fe)]
+        (is (= :t-fe (:track-id (some #(when (= :a-fe (:id %)) %) (:items other)))))))))

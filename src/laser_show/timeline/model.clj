@@ -1274,9 +1274,14 @@
             (nil? track-id) (nil? clip-id) (some #(= param (:param %)) (:items cue)))
       cue
       (let [name (automation/curve-name (:name (effects/get-effect (:effect-id owner))) (:label spec))
-            with-track (update-track (add-track cue {:track-id track-id :name name}) track-id #(assoc % :curve-of param))]
+            reused (:id (u/seek #(= param (:curve-of %)) (every-track (:tracks cue))))
+            track-id (or reused track-id)
+            with-track (if reused
+                         cue
+                         (-> (add-track cue {:track-id track-id :name name})
+                             (update-track track-id #(assoc % :curve-of param))
+                             (update :tracks item-tree/move-items #{track-id} owner-id :after)))]
         (-> with-track
-            (update :tracks item-tree/move-items #{track-id} owner-id :after)
             (update :items (fnil conj [])
                     {:id clip-id :type :automation :name name :param param
                      :points [[0.0 (curves/unscaled value spec)]] :track-id track-id
