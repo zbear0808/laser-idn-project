@@ -440,7 +440,9 @@
               out (into out (if (seq out) (rest part) part))]
           (if (>= j (dec n)) out (recur j out)))))))
 
-(def ^:private ^:const thin-epsilon
+(def thin-epsilon
+  "How far, in value (0 to 1), a thinned point may sit off the line
+   between the points thin keeps: a recorded fader's, and a drawn curve's."
   0.004)
 
 (defn automation-items

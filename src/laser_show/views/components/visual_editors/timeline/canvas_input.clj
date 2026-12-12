@@ -13,7 +13,7 @@
 
 (defn- gesture-view [value]
   (assoc (:view value) :rows (:rows value) :selection (:selection value)
-         :snap (:snap value) :automation-edit (:automation-edit value)))
+         :snap (:snap value) :automation-edit (:automation-edit value) :draw-mode? (:draw-mode? value)))
 
 (defn- shown-rows
   [value cue]
@@ -193,7 +193,7 @@
   "A key on the focused canvas: the event it dispatches and whether the
    canvas takes the key. Space plays, Escape cancels a drag, else closes
    the open envelope, else clears the selection, the arrows nudge, Delete
-   deletes, Enter comps a take's range; with the shortcut key, D duplicates, U quantizes (with Shift, its
+   deletes, Enter comps a take's range, B switches draw mode; with the shortcut key, D duplicates, U quantizes (with Shift, its
    settings), E splits, Up and Down swap the take, A selects what's shown."
   [^KeyCode key-code shift? value {:keys [dragging? modifiers]}]
   (let [{:keys [show-id selection cue rows cursor-beat] sel-range :range} value
@@ -207,6 +207,9 @@
         dragging? {:cancel-drag? true :consumed? true}
         (:automation-edit value) {:dispatch {:event/type :timeline/close-envelope :show-id show-id} :consumed? true}
         :else {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true})
+
+      (and (not shortcut?) (= key-code KeyCode/B))
+      {:dispatch {:event/type :timeline/toggle-draw-mode :show-id show-id} :consumed? true}
 
       (and shortcut? (= key-code KeyCode/D))
       (when (seq selection)

@@ -213,14 +213,35 @@
   (let [pts (vec pts)]
     (into (subvec pts 0 i) (subvec pts (inc (long i))))))
 
+(defn- drawn-in
+  [points [lo hi]]
+  (when (and (sequential? points) (every? #(and (vector? %) (= 2 (count %)) (curves/finite-point? %)) points))
+    (->> points
+         (filter (fn [[b]] (<= (double lo) (double b) (double hi))))
+         (map (fn [[b v]] [(double b) (Math/clamp (double v) 0.0 1.0)]))
+         (sort-by #(nth % 0))
+         seq)))
+
+(defn- drawn-over
+  [pts drawn]
+  (let [lo (double (nth (first drawn) 0))
+        hi (double (nth (last drawn) 0))]
+    (-> []
+        (into (take-while #(< (double (nth % 0)) lo)) pts)
+        (into drawn)
+        (into (drop-while #(<= (double (nth % 0)) hi)) pts))))
+
 (defn edit-points
   "pts after an edit op's :edit (C-4, plan §7.6) inside window, [lo hi] in
    own beats: :add its :point, after any point at its beat; :move point
    :index to :point, between its neighbours' beats, its shape kept;
-   :remove point :index. Beats are clamped into the window, values into
-   0..1. pts itself for an unknown edit, an index pts hasn't, or a point
-   that isn't two finite numbers."
-  [pts {:keys [edit index point]} window]
+   :remove point :index; :draw its :points, a stroke, in place of every
+   point from the stroke's first beat to its last (what of the stroke is
+   outside the window dropped first). Beats are clamped into the window,
+   values into 0..1. pts itself for an unknown edit, an index pts hasn't,
+   a point that isn't two finite numbers, or a stroke with none inside the
+   window."
+  [pts {:keys [edit index point points]} window]
   (let [n (count pts)
         at? (and (integer? index) (< -1 (long index) n))
         point? (and (vector? point) (= 2 (count point)) (curves/finite-point? point))]
@@ -228,6 +249,7 @@
       :add (if point? (with-point pts point window) pts)
       :move (if (and at? point?) (move-point pts index point window) pts)
       :remove (if at? (without-point pts index) pts)
+      :draw (if-let [drawn (drawn-in points window)] (drawn-over (vec pts) drawn) pts)
       pts)))
 
 (defn automated-keys

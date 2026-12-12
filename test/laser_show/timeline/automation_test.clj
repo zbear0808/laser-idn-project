@@ -195,3 +195,16 @@
       (is (= id (:id (automation/governing items beat))) (str "beat " beat)))
     (is (= :a (:id (automation/governing [(c :a 4.0) (c :a2 4.0)] 0.0))) "before both of one start: the first")
     (is (nil? (automation/governing [] 1.0)))))
+
+(deftest draw-edit-replaces-the-dragged-beats-test
+  (let [pts [[0.0 0.1] [2.0 0.2] [3.0 0.3] [6.0 0.6]]
+        draw (fn [drawn window] (automation/edit-points pts {:edit :draw :points drawn} window))]
+    (is (= [[0.0 0.1] [1.5 0.9] [4.0 0.5] [6.0 0.6]] (draw [[1.5 0.9] [4.0 0.5]] [0.0 8.0]))
+        "the points from its first beat to its last go; those outside stay")
+    (is (= [[0.0 0.1] [2.0 0.2] [3.0 0.3] [5.0 1.0] [6.0 0.6]] (draw [[5.0 1.4]] [0.0 8.0]))
+        "one point drawn: it goes in, its value clamped")
+    (is (= [[0.0 0.1] [2.0 0.2] [3.0 0.3] [6.0 0.5] [7.0 0.4]] (draw [[-1.0 0.2] [6.0 0.5] [7.0 0.4] [9.0 0.1]] [5.0 8.0]))
+        "what is drawn outside the window is dropped first")
+    (doseq [[why drawn] [["nothing drawn" []] ["all outside" [[9.0 0.5]]] ["a NaN" [[1.0 ##NaN]]] ["not points" :x]]]
+      (is (identical? pts (draw drawn [0.0 8.0])) why))
+    (is (= "Draw Automation" (model/op-label {:op :set-envelope :edit :draw})))))

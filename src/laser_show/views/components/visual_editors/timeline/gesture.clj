@@ -18,17 +18,21 @@
    while one of them is the sole selection, starts :add-point (a click
    adds one; a drag, nothing); a click on that item's body adds one too,
    while a drag moves it; one on an envelope row's grey part starts
-   nothing.
+   nothing. In draw mode (the view's :draw-mode?) a drag from any of
+   those presses draws instead (§4 P2): the pointer's samples, a stroke
+   going back over itself overwriting what it crosses, thinned
+   (timeline.replay/thin) into one :draw edit.
    
    Pointer maps: {:x :y :shift? :shortcut? :alt?} in canvas pixels.
    View maps:    a layout viewport ({:zoom :scroll-beat :scroll-y ...}) plus
-                 :rows (layout/rows), :selection and :snap (the editor's
-                 {:enabled? :value}).
+                 :rows (layout/rows), :selection, :snap (the editor's
+                 {:enabled? :value}) and :draw-mode?.
    Hits:         layout/hit-test results."
   (:refer-clojure :exclude [update])
   (:require [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.replay :as replay]
             [laser-show.timeline.takes :as takes]))
 
 (def drag-threshold-px
@@ -70,8 +74,10 @@
   [base hit row item {:keys [shift? y]} view]
   (let [{:keys [op origin points]} (point-target row item)
         i (:point hit)
-        common (assoc base :spec (:spec row) :target op :curve-origin origin
-                      :axis (- (double (:h row)) (* 2.0 (double (:clip-inset-y layout/metrics)))))]
+        b0 (- (layout/x->beat view (:x (:origin base))) origin)
+        common (cond-> (assoc base :spec (:spec row) :target op :curve-origin origin
+                              :axis (- (double (:h row)) (* 2.0 (double (:clip-inset-y layout/metrics)))))
+                 (:draw-mode? view) (assoc :row row :last-beat b0 :samples (sorted-map b0 (layout/y-value view row y))))]
     (if (some? i)
       (let [[b v] (nth points i)]
         (assoc common :kind :point :index i :point [(+ origin (double b)) (double v)]
@@ -115,9 +121,12 @@
 
       (and (= :clip (:type hit)) (= :center (:edge hit)) (:curve (:row hit)) (= #{(:id (:clip hit))} selection))
       (let [{:keys [clip row-idx row]} hit
-            beat (layout/x->beat view (:x pointer))]
-        (assoc base :kind :move :clip-id (:id clip) :origin-row row-idx :clip-ids #{(:id clip)}
-               :click-op (:op (point-start base (assoc hit :beat beat) row clip pointer view))))
+            beat (layout/x->beat view (:x pointer))
+            add (point-start base (assoc hit :beat beat) row clip pointer view)]
+        (if (:draw-mode? view)
+          add
+          (assoc base :kind :move :clip-id (:id clip) :origin-row row-idx :clip-ids #{(:id clip)}
+                 :click-op (:op add))))
 
       (and (= :lane (:type hit)) (= :take row-kind))
       (range-start base hit pointer view)
@@ -186,6 +195,31 @@
                 (map :id))
           (range first-row (inc last-row)))))
 
+(defn- point-step
+  [g pointer view delta shift?]
+  (case (:kind g)
+    :point (let [[b v] (:point g)
+                 dy (- (double (get-in g [:origin :y])) (double (:y pointer)))
+                 dv (cond-> (/ dy (double (:axis g))) shift? (* 0.25))
+                 beat (snapped view (+ (double b) (double delta)) shift?)
+                 v' (Math/clamp (+ (double v) dv) 0.0 1.0)]
+             (assoc g :value v'
+                    :op (assoc (:target g) :edit :move :index (:index g) :point [(- beat (double (:curve-origin g))) v'])))
+    :add-point (assoc g :op nil)))
+
+(defn- swept
+  [samples a b v]
+  (let [lo (min (double a) (double b))
+        hi (max (double a) (double b))]
+    (assoc (reduce dissoc samples (map key (subseq samples > lo < hi))) (double b) v)))
+
+(defn- draw-step
+  [g pointer view]
+  (let [b (- (layout/x->beat view (:x pointer)) (double (:curve-origin g)))
+        samples (swept (:samples g) (:last-beat g) b (layout/y-value view (:row g) (:y pointer)))]
+    (assoc g :samples samples :last-beat b
+           :op (assoc (:target g) :edit :draw :points (replay/thin (mapv vec samples) replay/thin-epsilon)))))
+
 (defn update
   "Follow the pointer. Sets :moved? once past the drag threshold and :op to
    the edit releasing now would commit. Shift held = no snapping."
@@ -222,14 +256,7 @@
           :loop-trim-start (assoc g :op {:op :trim-loop-start :to (+ (:original g) delta) :snap? snap?})
           :loop-trim-end (assoc g :op {:op :trim-loop-end :to (+ (:original g) delta) :snap? snap?})
           :end (assoc g :op {:op :set-length :beats (max model/min-clip-length (+ (:original g) delta)) :snap? snap?})
-          :point (let [[b v] (:point g)
-                       dy (- (double (get-in g [:origin :y])) (double (:y pointer)))
-                       dv (cond-> (/ dy (double (:axis g))) shift? (* 0.25))
-                       beat (snapped view (+ (double b) delta) shift?)
-                       v' (Math/clamp (+ (double v) dv) 0.0 1.0)]
-                   (assoc g :value v'
-                          :op (assoc (:target g) :edit :move :index (:index g) :point [(- beat (double (:curve-origin g))) v'])))
-          :add-point (assoc g :op nil)
+          (:point :add-point) (if (:samples g) (draw-step g pointer view) (point-step g pointer view delta shift?))
           :marquee (assoc g :marquee-ids (marquee-ids g pointer view))
           :range (let [b (max 0.0 (layout/x->beat view x))
                        a (double (:anchor g))]

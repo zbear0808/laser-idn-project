@@ -257,7 +257,7 @@
           :items (overflow-items units)}})
 
 (defn- toolbar-units
-  [{:keys [show-id title view snap loop-enabled? follow? inspector-open? drawer-open?
+  [{:keys [show-id title view snap loop-enabled? follow? inspector-open? drawer-open? draw-mode?
            cursor-beat zoom-view! fit! swap-state cue global-bpm transport ruler-opts
            selection-count record-quantize]}]
   (let [log2 #(/ (Math/log (double %)) (Math/log 2.0))
@@ -277,6 +277,7 @@
         snap-toggle {:event/type :timeline/set-snap :toggle? true}
         loop-toggle {:event/type :timeline/toggle-loop :show-id show-id}
         follow-toggle (fn [_] (swap-state update :follow? not))
+        draw-toggle {:event/type :timeline/toggle-draw-mode :show-id show-id}
         zoom-out (fn [_] (zoom-view! layout/zoom-at (/ (:width view) 2.0) (/ 1.0 1.25)))
         zoom-in (fn [_] (zoom-view! layout/zoom-at (/ (:width view) 2.0) 1.25))
         zoom-fit (fn [_] (fit!))]
@@ -399,6 +400,11 @@
                                    :selected follow?
                                    :on-action follow-toggle})]
                :items [(check-item "timeline-overflow-follow" "Follow playhead" follow? follow-toggle)]}
+              {:unit :automation :tuck 3.5
+               :children [(toggle {:id "timeline-draw-mode" :icon :pencil :tooltip "Draw automation (B)"
+                                   :selected draw-mode?
+                                   :on-action draw-toggle})]
+               :items [(check-item "timeline-overflow-draw-mode" "Draw automation (B)" draw-mode? draw-toggle)]}
               :separator
               {:unit :zoom :tuck 1 :give-first? true
                :children [(icon-button {:id "timeline-zoom-out" :icon :minus :tooltip "Zoom out" :on-action zoom-out})
