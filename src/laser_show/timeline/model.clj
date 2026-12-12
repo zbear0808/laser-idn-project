@@ -1167,6 +1167,7 @@
   (let [g #(update % :effects (fn [fx] (f (vec fx))))]
     (cond
       clip-id (update cue :items update-items-by-id #{clip-id} g)
+      (curve-track? (find-track (:tracks cue) track-id)) cue
       track-id (update-track cue track-id g)
       :else cue)))
 

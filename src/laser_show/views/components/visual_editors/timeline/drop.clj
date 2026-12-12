@@ -66,7 +66,7 @@
       :header (on-track track-id)
       :chain (let [{:keys [kind entity]} target
                    id (:id entity)]
-               (when (and id (nat-int? index)
+               (when (and id (nat-int? index) (not (model/curve-track? entity))
                           (or (= :clip kind) (and (= :track kind) (not zone?))))
                  {:event (assoc base (if (= :clip kind) :target-item-id :target-track-id) id :index index)}))
       nil)))
