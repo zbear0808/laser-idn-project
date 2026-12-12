@@ -5,6 +5,7 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
             [laser-show.test-support.walk :as walk]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.takes :as takes])
@@ -1849,3 +1850,46 @@
       (let [other (add-curve emptied :effect-instance-id :fe :owner-id pa-f :param-key :x-scale :value 1.0
                              :track-id :t-fe :clip-id :a-fe)]
         (is (= :t-fe (:track-id (some #(when (= :a-fe (:id %)) %) (:items other)))))))))
+
+(defn- pa-overridden []
+  (-> (add-curve (pa-show))
+      (set-env :add :point [4.0 0.5])
+      (update :items (fn [items] (mapv (fn [it]
+                                         (if (= pa-c1 (:id it))
+                                           (assoc-in it [:effects 0 :automation-off] #{:x-scale})
+                                           it))
+                                       items)))
+      (update :tracks (fn [ts] (mapv #(if (= pa-t1 (:id %)) (assoc-in % [:effects 0 :automation-off] #{:hue}) %) ts)))))
+
+(defn- pa-off [cue] (automation/off-keys cue))
+
+(deftest re-enable-automation-test
+  (let [cue (pa-overridden)]
+    (is (= #{[pa-e1 :x-scale] [pa-e7 :hue]} (pa-off cue)))
+    (is (= #{[pa-e7 :hue]} (pa-off (model/apply-op cue {:op :re-enable-automation :effect-instance-id pa-e1 :param-key :x-scale}))))
+    (is (= #{[pa-e1 :x-scale]} (pa-off (model/apply-op cue {:op :re-enable-automation :effect-instance-id pa-e7 :param-key :hue}))))
+    (is (identical? cue (model/apply-op cue {:op :re-enable-automation :effect-instance-id pa-e1 :param-key :y-scale})))
+    (is (= "Re-Enable Automation" (model/op-label {:op :re-enable-automation})))))
+
+(deftest re-enable-all-automation-test
+  (let [cue (pa-overridden)]
+    (is (= #{} (pa-off (model/apply-op cue {:op :re-enable-all-automation}))))
+    (is (= "Re-Enable Automation" (model/op-label {:op :re-enable-all-automation})))
+    (let [none (pa-show)]
+      (is (identical? none (model/apply-op none {:op :re-enable-all-automation}))))))
+
+(deftest point-op-re-enables-test
+  (let [cue (pa-overridden)]
+    (is (= #{[pa-e7 :hue]} (pa-off (set-env cue :add :point [6.0 0.2]))) "an envelope point added")
+    (is (= #{[pa-e7 :hue]} (pa-off (set-env cue :move :index 0 :point [5.0 0.2]))) "moved")
+    (is (= #{[pa-e7 :hue]} (pa-off (set-env cue :draw :points [[3.0 0.1] [5.0 0.3]]))) "drawn")
+    (is (= #{[pa-e1 :x-scale]} (pa-off (model/apply-op cue {:op :set-automation-points :clip-id pa-a3 :edit :add :point [8.0 0.5]})))
+        "a curve point added")
+    (is (identical? cue (set-env cue :remove :index 5)) "an edit that changes nothing re-enables nothing")
+    (testing "removing an envelope's last point drops its override with it"
+      (is (= #{[pa-e7 :hue]} (pa-off (set-env cue :remove :index 0)))))))
+
+(deftest normal-form-drops-stale-overrides-test
+  (let [stale (update-in (pa-show) [:items 0 :effects 0] assoc :automation-off #{:x-scale})]
+    (is (nil? (get-in (model/normalize-timeline-cue stale) [:items 0 :effects 0 :automation-off]))
+        "no envelope, no curve: the override goes")))

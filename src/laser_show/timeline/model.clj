@@ -564,9 +564,10 @@
    :timeline/offset is finite and not 0. Every envelope and every
    :automation-off of an item's or a track's effects, and every :param
    curve's points, are in C-4.5's normal form
-   (timeline.automation/normal-item), and a curve track or :param curve
-   that drives no parameter of a track's or folder's effect goes, with
-   its curves (C-4.2). Non-timeline cues and cues that
+   (timeline.automation/normal-item), an :automation-off key nothing
+   automates any more goes (timeline.automation/without-stale-off), and a
+   curve track or :param curve that drives no parameter of a track's or
+   folder's effect goes, with its curves (C-4.2). Non-timeline cues and cues that
    already satisfy the invariants are returned identical.
    
    opts :new-track-id fixes the id of the track created when items exist but
@@ -590,9 +591,10 @@
            take-ids (update-vals by-track #(into #{} (map :id) %))
            items' (mapv-identical #(normalize-take-keys (normalize-item % leaf-ids default-id) take-ids) items)
            tracks3 (if (empty? by-track) tracks2 (widen-spans tracks2 items' by-track))]
-       (cond-> cue-chain
-         (not (identical? tracks0 tracks3)) (assoc :tracks tracks3)
-         (not (identical? items items')) (assoc :items items'))))))
+       (automation/without-stale-off
+        (cond-> cue-chain
+          (not (identical? tracks0 tracks3)) (assoc :tracks tracks3)
+          (not (identical? items items')) (assoc :items items')))))))
 
 (defn- any-takes?
   [tracks]
@@ -1243,10 +1245,12 @@
             pts' (automation/edit-points pts o (automation/envelope-window clip))]
         (if (identical? pts pts')
           cue
-          (update cue :items update-items-by-id #{clip-id}
-                  (fn [c] (update c :effects (fn [fxs] (mapv #(cond-> % (= effect-instance-id (:id %))
-                                                                 (assoc-in [:automation param-key] pts'))
-                                                             fxs))))))))))
+          (-> cue
+              (update :items update-items-by-id #{clip-id}
+                      (fn [c] (update c :effects (fn [fxs] (mapv #(cond-> % (= effect-instance-id (:id %))
+                                                                     (assoc-in [:automation param-key] pts'))
+                                                                 fxs)))))
+              (automation/re-enabled effect-instance-id param-key)))))))
 
 (defn- set-curve-points
   [cue {:keys [clip-id] :as o}]
@@ -1255,12 +1259,14 @@
         pts' (when (automation/param-curve? item) (automation/edit-points pts o [0.0 Double/POSITIVE_INFINITY]))]
     (if (or (nil? pts') (identical? pts pts') (empty? pts'))
       cue
-      (update cue :items update-items-by-id #{clip-id}
-              (fn [it]
-                (assoc it
-                       :points pts'
-                       :timeline/duration (max (double (:timeline/duration it))
-                                               (- (double (nth (peek pts') 0)) (takes/clip-offset it)))))))))
+      (-> cue
+          (update :items update-items-by-id #{clip-id}
+                  (fn [it]
+                    (assoc it
+                           :points pts'
+                           :timeline/duration (max (double (:timeline/duration it))
+                                                   (- (double (nth (peek pts') 0)) (takes/clip-offset it))))))
+          (automation/re-enabled (get-in item [:param :effect]) (get-in item [:param :key]))))))
 
 (def ^:private min-curve-length
   16.0)
@@ -1372,6 +1378,8 @@
     :set-envelope (set-envelope cue o)
     :set-automation-points (set-curve-points cue o)
     :add-param-curve (add-param-curve cue o)
+    :re-enable-automation (automation/re-enabled cue (:effect-instance-id o) (:param-key o))
+    :re-enable-all-automation (automation/all-re-enabled cue)
     cue))
 
 (def op-types
@@ -1385,7 +1393,7 @@
     :quantize
     :add-take :split-clips :comp :rename-take :delete-take :delete-takes :move-take :insert-take
     :duplicate-take :show-takes :set-track-input
-    :set-envelope :set-automation-points :add-param-curve})
+    :set-envelope :set-automation-points :add-param-curve :re-enable-automation :re-enable-all-automation})
 
 (defn- within-end
   [{:keys [start duration] :as lp} end moved?]
@@ -1543,4 +1551,5 @@
                                              :draw "Draw Automation"
                                              "Edit Automation")
     :add-param-curve "Automate Parameter"
+    (:re-enable-automation :re-enable-all-automation) "Re-Enable Automation"
     "Edit Timeline"))

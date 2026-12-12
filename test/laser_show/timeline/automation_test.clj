@@ -228,3 +228,41 @@
       (doseq [[beat v] [[0 0.0] [8 0.25] [36 1.0] [44 0.5] [100 0.5]]]
         (is (close? v (automation/param-value-at items e7 :hue beat)) (str "beat " beat))))
     (is (nil? (automation/param-value-at items :nope :hue 8.0)) "an effect nothing automates")))
+
+(def ^:private override-cue
+  {:editor-type :timeline
+   :tracks [{:id t1 :type :track :effects [{:id e7 :effect-id :set-hue :params {:hue 0.0}}]}
+            {:id :t2 :type :track :curve-of {:effect e7 :key :hue}}]
+   :items [{:id c1 :type :preset :preset-id :circle :track-id t1 :timeline/start 8.0 :timeline/duration 8.0
+            :effects [{:id e1 :effect-id :scale :params {:x-scale 1.0 :y-scale 1.0}
+                       :automation {:x-scale env-pts}}]}
+           {:id :a3 :type :automation :param {:effect e7 :key :hue} :points [[0.0 0.0]] :track-id :t2
+            :timeline/start 0.0 :timeline/duration 16.0}]})
+
+(defn- off-of [cue] (automation/off-keys cue))
+
+(deftest override-on-edit-test
+  (testing "§7.1a: an automated key edited by hand is overridden"
+    (let [x (automation/override-on-edit override-cue e1 [:x-scale])]
+      (is (= #{[e1 :x-scale]} (off-of x)) "X scale's envelope")
+      (is (= env-pts (get-in x [:items 0 :effects 0 :automation :x-scale])) "the envelope is kept")
+      (is (= #{[e7 :hue]} (off-of (automation/override-on-edit override-cue e7 [:hue]))) "a track curve's")
+      (is (identical? override-cue (automation/override-on-edit override-cue e1 [:y-scale])) "Y scale isn't automated")
+      (is (identical? x (automation/override-on-edit x e1 [:x-scale])) "off already")))
+  (testing "override-edited overrides what the edit changed"
+    (let [after (assoc-in override-cue [:items 0 :effects 0 :params :x-scale] 2.0)]
+      (is (= #{[e1 :x-scale]} (off-of (automation/override-edited override-cue after e1)))))
+    (let [after (assoc-in override-cue [:tracks 0 :effects 0 :params :hue] {:type :sine :min 0.0 :max 360.0})]
+      (is (= #{[e7 :hue]} (off-of (automation/override-edited override-cue after e7))) "∿ on"))
+    (is (identical? override-cue (automation/override-edited override-cue override-cue e1)) "nothing changed"))
+  (testing "Re-Enable"
+    (let [both (-> override-cue (automation/override-on-edit e1 [:x-scale]) (automation/override-on-edit e7 [:hue]))]
+      (is (= #{[e7 :hue]} (off-of (automation/re-enabled both e1 :x-scale))))
+      (is (nil? (get-in (automation/re-enabled both e1 :x-scale) [:items 0 :effects 0 :automation-off])) "an empty set goes")
+      (is (= #{} (off-of (automation/all-re-enabled both))))
+      (is (identical? override-cue (automation/all-re-enabled override-cue)))))
+  (testing "normal form drops an off key nothing automates any more"
+    (let [off (automation/override-on-edit override-cue e1 [:x-scale])
+          gone (update-in off [:items 0 :effects 0] dissoc :automation)]
+      (is (= #{} (off-of (automation/without-stale-off gone))))
+      (is (identical? off (automation/without-stale-off off))))))
