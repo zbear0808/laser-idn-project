@@ -8,7 +8,8 @@
    ([:show-clock], [:routing]) or stops the status and the stuck-key
    watchdog may fail. The fixture is the starter show, the replay fixture's
    show (press, FX, BLACKOUT and automation items), the recorded-show
-   fixture's (takes and their spans, lane items, main-lane copies, offsets),
+   fixture's (takes and their spans, lane items, main-lane copies, offsets,
+   a clip effect's automation envelope and a track effect's :param curve),
    a show following timecode and one following a CDJ, all chasing, a cue
    with a zone pattern and a Reroute, a cue and a show clip playing an ILDA
    file, and an effect cell with a zone pattern and a Reroute (their tables
@@ -190,11 +191,12 @@
                      ":effect-chains :cell :items :i :params :rate" ":effect-chains :cell :items :i :params :offset"
                      ":zone-patterns :i :params :table :auto/right"
                      ":keyframe-modulator :period"
+                     "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"
                      ":cue-chains :cell :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
                      ":osc :address-mappings" ":osc :port" ":window :width"])
-            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period")
+            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period, an envelope's points and a track effect's param")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
         (is (empty? (for [b bad-values
@@ -217,6 +219,15 @@
                           :when r]
                       [b r]))
             "a Text item's text made bad costs nothing: it draws the default, or its first 64 characters")
+        (is (empty? (let [items (get-in files ["content.edn" :chains :shows recorded-show :items])
+                          i (first (keep-indexed (fn [i item] (when (some :automation (:effects item)) i)) items))]
+                      (for [b [5 "x" [:x-scale] {:x-scale true} ##NaN]
+                            p [["content.edn" :chains :shows recorded-show :items i :effects 0 :automation-off]
+                               ["content.edn" :chains :shows recorded-show :tracks 3 :effects 0 :automation-off]]
+                            :let [r (trouble (play (persistent/apply-loaded-project base (assoc-in files p b) "/tmp/x.zip")))]
+                            :when r]
+                        [p b r])))
+            "an :automation-off that isn't a set of keywords, on a clip's effect or a track's, costs nothing")
         (is (empty? (for [b ["abc" 5 [1200 800] nil]
                           :let [r (try (trouble (play (persistent/apply-loaded-project
                                                        base (assoc-in files ["project-metadata.edn" :config :window] b)

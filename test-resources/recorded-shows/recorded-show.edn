@@ -4,7 +4,9 @@
 ;; and an empty lane; a track's :record; lane items, :timeline/offset (one
 ;; negative) and :take/source; voice clips with every :recorded key; press
 ;; items, one :continued?, and vibe changes, one with :pulse? false; an FX
-;; item, an automation item and a recorded BLACKOUT.
+;; item, an automation item and a recorded BLACKOUT; and parameter
+;; automation (C-4): a clip effect's envelope, a track effect, its curve
+;; track and its :param curve.
 ;; laser-show.state.persistent-test/recorded-show-round-trips-test saves
 ;; and opens it; PR-R and PR-P reuse it. {show-id show}, as [:chains :shows]
 ;; holds it.
@@ -36,7 +38,14 @@
             :collapsed? false
             :record {:input #{:fader-1}}
             :takes [{:id #uuid "00000000-0000-4000-8000-0000000000c7" :name "Take 1" :spans [[0.0 16.0]]
-                     :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1 :ended :paused}}]}]
+                     :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1 :ended :paused}}]}
+           {:id #uuid "00000000-0000-4000-8000-0000000000a5" :type :track :name "Shapes" :color "#D9577A"
+            :collapsed? false
+            :effects [{:id #uuid "00000000-0000-4000-8000-000000000817" :effect-id :set-hue :enabled? true
+                       :params {:hue 0.0}}]}
+           {:id #uuid "00000000-0000-4000-8000-0000000000a6" :type :track :name "Set Hue · Hue" :color "#6C8CD5"
+            :collapsed? false
+            :curve-of {:effect #uuid "00000000-0000-4000-8000-000000000817" :key :hue}}]
   :items [;; Take 1 of HIT: a voice clip, the press that started it, a hold
           ;; carried over from the pass before, and a BLACKOUT
           {:id #uuid "00000000-0000-4000-8000-000000000101" :type :group :name "Groove · Hit 2"
@@ -142,4 +151,18 @@
            :track-id #uuid "00000000-0000-4000-8000-0000000000a4"
            :take-id #uuid "00000000-0000-4000-8000-0000000000c7"
            :timeline/start 0.0 :timeline/duration 16.0
-           :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1}}]}}
+           :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1}}
+          ;; Shapes: a clip whose Scale has an X scale envelope, and the
+          ;; curve of the track's Set Hue on its curve track
+          {:id #uuid "00000000-0000-4000-8000-000000000801" :type :preset :preset-id :circle :enabled? true
+           :params {:num-points 24}
+           :effects [{:id #uuid "00000000-0000-4000-8000-000000000811" :effect-id :scale :enabled? true
+                      :params {:x-scale 1.0 :y-scale 1.0 :uniform? false}
+                      :automation {:x-scale [[0.0 0.55] [4.0 0.7] [8.0 0.55]]}}]
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a5"
+           :timeline/start 8.0 :timeline/duration 8.0}
+          {:id #uuid "00000000-0000-4000-8000-000000000802" :type :automation :name "Set Hue · Hue"
+           :param {:effect #uuid "00000000-0000-4000-8000-000000000817" :key :hue}
+           :points [[0.0 0.0] [32.0 1.0]]
+           :track-id #uuid "00000000-0000-4000-8000-0000000000a6"
+           :timeline/start 0.0 :timeline/duration 32.0}]}}

@@ -18,7 +18,9 @@
      four-effect FX set (chain-4fx's);
    - tick-show-plain: the same tick of one show of four tracks and 200
      clips, four playing at a time, with no takes (performance recording
-     PR-T §9, R-7); tick-show-takes, the same show with three takes a
+     PR-T §9, R-7); tick-show-param-curves, the same show with an envelope
+     on the clips of two tracks and a :param curve driving a third track's
+     Scale (parameter automation P1); tick-show-takes, the same show with three takes a
      track, 600 lane items that don't play; tick-recording, the plain
      show with a recording session open (performance recording PR-R, 02a
      §7): a pass open, one armed track quieted, one HIT voice playing, an
@@ -214,6 +216,25 @@
                                   :let [t (quot n 50)]
                                   [j k] (map-indexed vector (take-ids t))]
                               (assoc item :id (java.util.UUID. 5 (+ (* 3 n) j)) :take-id k))))))
+
+(defn- param-curves-show
+  []
+  (let [show (plain-show)
+        [t0 t1 t2] (map :id (:tracks show))
+        scale {:id (java.util.UUID. 6 1) :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}}
+        curve-track (java.util.UUID. 6 2)
+        envelope {:angle [[0.0 0.25] [0.5 0.75] [1.0 0.25]]}]
+    (-> show
+        (update :tracks (fn [ts] (-> (assoc-in ts [2 :effects] [scale])
+                                     (conj {:id curve-track :type :track :name "Scale · X Scale" :collapsed? false
+                                            :curve-of {:effect (:id scale) :key :x-scale}}))))
+        (update :items (fn [items]
+                         (conj (mapv #(cond-> % (#{t0 t1} (:track-id %)) (assoc-in [:effects 0 :automation] envelope)) items)
+                               {:id (java.util.UUID. 6 3) :type :automation :name "Scale · X Scale"
+                                :param {:effect (:id scale) :key :x-scale} :track-id curve-track
+                                :points (mapv (fn [i] [(double i) (+ 0.6 (* 0.05 (Math/sin (double i))))]) (range 51))
+                                :timeline/start 0.0 :timeline/duration 50.0})))
+        (assoc-in [:tracks 2 :id] t2))))
 
 (defn- tick-show
   [show]
@@ -462,6 +483,7 @@
    [:encode (encode)]
    [:tick (tick)]
    [:tick-show-plain (tick-show (plain-show))]
+   [:tick-show-param-curves (tick-show (param-curves-show))]
    [:tick-show-takes (tick-show (takes-show))]
    [:tick-recording (tick-recording)]
    [:tick-show (tick-replay)]

@@ -293,6 +293,13 @@
       (let [s (rh-run s {:event/type :recording/set-option :key :count-in :value 4})]
         (is (= 4 (get-in (rh-run s {:event/type :file/new-project :force? true}) [:recording :settings :count-in])))))))
 
+(deftest a-curve-track-is-never-armed-test
+  (let [t-curve #uuid "00000000-0000-4000-8000-0000000000c1"
+        world (update-in (rh-world) [:chains :shows s1 :tracks] conj
+                         {:id t-curve :type :track :name "Hue" :curve-of {:effect (random-uuid) :key :hue}})
+        s (rh-run world {:event/type :recording/arm :show-id s1 :track-id t-curve :armed? true})]
+    (is (not (contains? (get-in s [:recording :armed s1]) t-curve)))))
+
 (deftest set-input-is-one-undo-step-test
   (let [s (rh-run (rh-world) {:event/type :recording/set-input :show-id s1 :track-id t-hit :role :accent :on? true})]
     (is (= #{:hit :accent} (get-in (model/find-track (get-in s [:chains :shows s1 :tracks]) t-hit) [:record :input])))

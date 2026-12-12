@@ -6,7 +6,10 @@
      preview shows
    - What the preview shows for a tick's rendered cues (preview-data)
    - Per-item zone routing generates separate frames per zone"
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.pprint :as pprint]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.ilda :as ilda]
@@ -15,14 +18,19 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.backend.output-errors :as output-errors]
+            [laser-show.events.core :as events]
+            [laser-show.input.mtc :as mtc]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.frame-service :as frame-service]
+            [laser-show.services.show-clock :as show-clock]
             [laser-show.animation.frames :as frames]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]))
 
 (defn setup-test-state
@@ -808,3 +816,186 @@
         (is (= (frame-at 0) (:all (frame-service/generate-frames-by-zone show (ctx 4000.0 8.0)))))
         (is (= (frame-at 30) (:all (frame-service/generate-frames-by-zone show (ctx 5000.0 10.0)))))
         (is (empty? (frame-service/generate-frames-by-zone show (ctx 2000.0 4.0))) "before it starts")))))
+
+(def ^:private replay-show-id #uuid "00000000-0000-4000-8000-0000000005f1")
+
+(def ^:private replay-frames-golden-file "test-resources/recorded-shows/replay-frames-golden.edn")
+
+(defn- played-frames
+  [shows beats prepare]
+  (state/init-state! (-> (domains/build-initial-state)
+                         (assoc-in [:timing :bpm] 120.0)
+                         (assoc-in [:chains :shows] shows)
+                         prepare))
+  (show-time/reset-runtime!)
+  (try
+    (with-redefs [mtc/current (constantly {:state :stopped})
+                  events/dispatch! (fn [_])]
+      (doseq [id (keys shows)]
+        (state/swap-state! update :playback cue-timing/activate-cue (shows/play-key id) (random-uuid)
+                           {:timeline? true :start-beat 0.0}))
+      (let [last-beat (double (apply max beats))
+            at (set (map double beats))]
+        (into (sorted-map)
+              (keep (fn [i]
+                      (let [s (show-clock/tick! (* i 125000000))
+                            b (* 0.25 i)]
+                        (when (contains? at b)
+                          [b (into {} (map (fn [c] [(:cell c) (:zone-frames c)])) (:cues s))]))))
+              (range (inc (long (* 4 last-beat)))))))
+    (finally
+      (show-clock/stop!)
+      (show-time/reset-runtime!))))
+
+(defn replay-show-frames
+  "{beat {target digest}}: what replay-show.edn draws, played on the show
+   clock from beat 0 at 120 BPM and ticked every quarter beat to beat 16, so
+   every frame goes through cue-render and generate-frames-by-zone."
+  []
+  (let [show (model/normalize-timeline-cue (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn")))
+        k (shows/play-key replay-show-id)]
+    (into (sorted-map)
+          (update-vals (played-frames {replay-show-id show} (map #(* 0.25 %) (range 65)) identity)
+                       #(into (sorted-map) (update-vals (get % k) rig-shows/digest))))))
+
+(defn record-replay-frames-golden!
+  "Write replay-frames-golden.edn from today's render, when a change means
+   the replay fixture to draw otherwise."
+  []
+  (with-open [w (io/writer replay-frames-golden-file)]
+    (binding [*out* w
+              *print-namespace-maps* false]
+      (println ";; What replay-show.edn draws at each quarter beat from 0 to 16")
+      (println ";; (laser-show.services.frame-service-test/record-replay-frames-golden!),")
+      (println ";; each frame's numbers hashed in steps of 1/65536 (rig-shows/digest).")
+      (pprint/pprint (replay-show-frames)))))
+
+(deftest replay-show-frames-golden-test
+  (let [expected (edn/read-string (slurp replay-frames-golden-file))
+        got (replay-show-frames)]
+    (is (= (sort (keys expected)) (keys got)) "every quarter beat from 0 to 16")
+    (doseq [b (sort (keys expected))]
+      (is (= (get expected b) (get got b)) (str "beat " b)))))
+
+(def ^:private s2 #uuid "00000000-0000-4000-8000-0000000c0002")
+(def ^:private e7 #uuid "00000000-0000-4000-8000-0000000c00e7")
+(def ^:private e8 #uuid "00000000-0000-4000-8000-0000000c00e8")
+
+(defn- width-of [frame]
+  (let [xs (xs frame)]
+    (if (seq xs) (- (apply max xs) (apply min xs)) 0.0)))
+
+(defn- scale-effect [id x] {:id id :effect-id :scale :enabled? true :params {:x-scale x :y-scale 1.0 :uniform? false}})
+
+(defn- curve [id e pts & {:as more}]
+  (merge {:id id :type :automation :name "X Scale" :param {:effect e :key :x-scale} :points pts :track-id :curves
+          :timeline/start 0.0 :timeline/duration 16.0}
+         more))
+
+(defn- driven-show
+  [track-effects folder-effects items]
+  (model/normalize-timeline-cue
+   {:editor-type :timeline :timeline/length 16.0
+    :tracks [{:id :f :type :group :effects folder-effects
+              :items [{:id :t :type :track :effects track-effects}]}
+             {:id :curves :type :track :curve-of {:effect e7 :key :x-scale}}]
+    :items (into [{:id :c :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
+                   :timeline/start 0.0 :timeline/duration 16.0}]
+                 items)}))
+
+(defn- show-width [show beat prepare]
+  (width-of (:all (get-in (played-frames {s2 show} [beat] prepare) [(double beat) (shows/play-key s2)]))))
+
+(deftest param-curves-reach-track-and-folder-effects-test
+  (let [flat (show-width (driven-show [] [] []) 2 identity)]
+    (testing "a track effect's curve: X scale 0.6 → 1.0 at 0, 0.7 → 2.0 from 4"
+      (let [show (driven-show [(scale-effect e7 1.0)] [] [(curve :a3 e7 [[0.0 0.6] [4.0 0.7]])])]
+        (is (< (Math/abs (- flat (show-width show 0 identity))) 1e-6))
+        (is (< (Math/abs (- (* 2.0 flat) (show-width show 4 identity))) 1e-6))
+        (is (< (Math/abs (- (* 2.0 flat) (show-width show 8 identity))) 1e-6) "held past its last point")))
+    (testing "a folder effect's curve"
+      (let [show (driven-show [] [(scale-effect e8 1.0)] [(curve :a4 e8 [[0.0 0.55]])])]
+        (is (< (Math/abs (- (* 0.5 flat) (show-width show 2 identity))) 1e-6))))
+    (testing "its curve track muted: the static value"
+      (let [show (-> (driven-show [(scale-effect e7 1.0)] [] [(curve :a3 e7 [[0.0 0.7]])])
+                     (assoc-in [:tracks 1 :muted?] true))]
+        (is (< (Math/abs (- flat (show-width show 2 identity))) 1e-6))))))
+
+(deftest clip-envelopes-reach-their-clip-only-test
+  (let [clip (fn [id start fx] {:id id :type :preset :preset-id :circle :track-id :t :enabled? true :effects [fx]
+                                :timeline/start start :timeline/duration 4.0})
+        show (fn [env] (model/normalize-timeline-cue
+                        {:editor-type :timeline :timeline/length 16.0 :tracks [{:id :t :type :track}]
+                         :items [(clip :c1 0.0 (cond-> (scale-effect e7 1.0) env (assoc :automation env)))
+                                 (clip :c2 4.0 (scale-effect e8 1.0))]}))
+        flat (show-width (show nil) 2 identity)]
+    (is (< (Math/abs (- (* 2.0 flat) (show-width (show {:x-scale [[0.0 0.7]]}) 2 identity))) 1e-6) "its own clip")
+    (is (< (Math/abs (- flat (show-width (show {:x-scale [[0.0 0.7]]}) 6 identity))) 1e-6) "the next clip, not")))
+
+(deftest automation-stays-off-the-grid-and-fx-looks-test
+  (let [driven (fn [items] (driven-show [(scale-effect e7 1.0)] [] (into [(curve :a3 e7 [[0.0 0.7]])] items)))
+        grid (fn [st] (assoc-in st [:chains :effect-chains [0 1]] {:active? true :items [(scale-effect e7 1.0)]}))
+        flat (show-width (driven-show [] [] []) 2 identity)]
+    (testing "a grid cell's effect with the curve's effect id isn't driven"
+      (is (< (Math/abs (- (* 2.0 flat) (show-width (driven []) 2 grid))) 1e-6)))
+    (testing "nor an FX item's"
+      (let [fx {:id :fx1 :type :fx :name "Look" :fx/cell [0 1] :fx/beat-offset 0.0 :effects [(scale-effect e7 1.0)]
+                :track-id :t :timeline/start 0.0 :timeline/duration 16.0 :recorded {:vibe :v-1 :by :set :session :s :pass 1}}]
+        (is (< (Math/abs (- (* 2.0 flat) (show-width (driven [fx]) 2 identity))) 1e-6))))))
+
+(deftest a-blackout-wins-over-automation-test
+  (let [show (driven-show [(scale-effect e7 1.0)] []
+                          [(curve :a3 e7 [[0.0 0.7]]) {:id :b :type :blackout :track-id :t :timeline/start 1.0 :timeline/duration 2.0}])]
+    (is (= {} (get-in (played-frames {s2 show} [2] identity) [2.0 (shows/play-key s2)])))
+    (is (pos? (show-width show 4 identity)) "after it, drawn again")))
+
+(deftest a-bad-automation-off-never-stops-a-tick-test
+  (let [clip-show (fn [off] (model/normalize-timeline-cue
+                             {:editor-type :timeline :timeline/length 16.0 :tracks [{:id :t :type :track}]
+                              :items [{:id :c1 :type :preset :preset-id :circle :track-id :t :enabled? true
+                                       :timeline/start 0.0 :timeline/duration 8.0
+                                       :effects [(cond-> (assoc (scale-effect e7 1.0) :automation {:x-scale [[0.0 0.7]]})
+                                                   (some? off) (assoc :automation-off off))]}]}))
+        driven (show-width (clip-show nil) 2 identity)]
+    (doseq [off [5 "x" {:x-scale true} [] [7]]]
+      (output-errors/clear!)
+      (is (< (Math/abs (- driven (show-width (clip-show off) 2 identity))) 1e-6)
+          (str (pr-str off) ": read as no override, the envelope plays"))
+      (is (nil? (get (output-errors/snapshot) [:effect e7])) (str (pr-str off) ": the effect didn't fail")))
+    (doseq [off [#{:x-scale "y"} [:x-scale]]]
+      (is (< (Math/abs (- (* 0.5 driven) (show-width (clip-show off) 2 identity))) 1e-6)
+          (str (pr-str off) ": its keywords are kept, so X scale is off and plays its own 1.0")))))
+
+(def ^:private recorded-show-id #uuid "00000000-0000-4000-8000-0000000005ec")
+
+(def ^:private automated-frames-golden-file "test-resources/recorded-shows/automated-frames-golden.edn")
+
+(defn recorded-show-automated-frames
+  "{beat {target digest}}: what recorded-show.edn draws at beats 8, 10, 12
+   and 15, where its circle's X scale envelope and its Set Hue curve drive
+   it (C-4), played on the show clock from beat 0 at 120 BPM."
+  []
+  (let [shows (update-vals (edn/read-string (slurp "test-resources/recorded-shows/recorded-show.edn")) model/normalize-timeline-cue)
+        k (shows/play-key recorded-show-id)]
+    (into (sorted-map)
+          (update-vals (played-frames shows [8.0 10.0 12.0 15.0] identity)
+                       #(into (sorted-map) (update-vals (get % k) rig-shows/digest))))))
+
+(defn record-automated-frames-golden!
+  "Write automated-frames-golden.edn from today's render, when a change
+   means parameter automation to draw otherwise."
+  []
+  (with-open [w (io/writer automated-frames-golden-file)]
+    (binding [*out* w
+              *print-namespace-maps* false]
+      (println ";; What recorded-show.edn draws at beats 8, 10, 12 and 15, its envelope and its")
+      (println ";; curve playing (laser-show.services.frame-service-test/record-automated-frames-golden!),")
+      (println ";; each frame's numbers hashed in steps of 1/65536 (rig-shows/digest).")
+      (pprint/pprint (recorded-show-automated-frames)))))
+
+(deftest recorded-show-automated-frames-golden-test
+  (let [expected (edn/read-string (slurp automated-frames-golden-file))
+        got (recorded-show-automated-frames)]
+    (is (= [8.0 10.0 12.0 15.0] (sort (keys expected))))
+    (doseq [b (sort (keys expected))]
+      (is (= (get expected b) (get got b)) (str "beat " b)))))

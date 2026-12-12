@@ -1,6 +1,9 @@
 (ns laser-show.timeline.model-test
   (:require [clojure.edn]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.effects.color]
+            [laser-show.animation.effects.shape]
+            [laser-show.animation.effects.zone]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize]
@@ -1664,3 +1667,129 @@
     (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-id :fx1 :params {:radius 0.25}} q))
         "a clip with no preset has no params")
     (is (= "Edit Clip" (model/op-label {:op :set-clip-params})))))
+
+(def ^:private pa-t1 #uuid "00000000-0000-4000-8000-0000000d0001")
+(def ^:private pa-t2 #uuid "00000000-0000-4000-8000-0000000d0002")
+(def ^:private pa-f #uuid "00000000-0000-4000-8000-0000000d000f")
+(def ^:private pa-c1 #uuid "00000000-0000-4000-8000-0000000d00c1")
+(def ^:private pa-a3 #uuid "00000000-0000-4000-8000-0000000d00a3")
+(def ^:private pa-e1 #uuid "00000000-0000-4000-8000-0000000d00e1")
+(def ^:private pa-e7 #uuid "00000000-0000-4000-8000-0000000d00e7")
+(def ^:private pa-e9 #uuid "00000000-0000-4000-8000-0000000d00e9")
+
+(defn- pa-show
+  [& {:as more}]
+  (model/normalize-timeline-cue
+   (merge {:editor-type :timeline
+           :tracks [{:id pa-t1 :type :track :name "Track 1"
+                     :effects [{:id pa-e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}
+                               {:id pa-e9 :effect-id :zone-pattern :enabled? true :params {}}]}
+                    {:id pa-f :type :group :name "Folder" :effects [{:id :fe :effect-id :scale :enabled? true :params {}}]
+                     :items [{:id :ft :type :track :name "Inside"}]}]
+           :items [{:id pa-c1 :type :preset :preset-id :circle :track-id pa-t1 :enabled? true :params {}
+                    :timeline/start 8.0 :timeline/duration 6.0 :timeline/offset 2.0
+                    :effects [{:id pa-e1 :effect-id :scale :enabled? true :params {:x-scale 1.0}}]}]}
+          more)))
+
+(defn- envelope-of [cue]
+  (get-in (some #(when (= pa-c1 (:id %)) %) (:items cue)) [:effects 0 :automation :x-scale]))
+
+(defn- set-env [cue edit & {:as more}]
+  (model/apply-op cue (merge {:op :set-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale :edit edit} more)))
+
+(deftest set-envelope-op-test
+  (testing "c1 at [8, 14), offset 2: the window is own [2, 8]"
+    (let [cue (pa-show)]
+      (is (= [[2.0 0.25]] (envelope-of (set-env cue :add :point [1.0 0.25]))) "before the window: its start")
+      (is (= [[8.0 0.25]] (envelope-of (set-env cue :add :point [9.0 0.25]))) "after it: its end")
+      (is (= [[4.0 1.0]] (envelope-of (set-env cue :add :point [4.0 1.7]))) "a value above 1: 1")
+      (let [three (-> cue (set-env :add :point [3.0 0.2]) (set-env :add :point [5.0 0.4]) (set-env :add :point [7.0 0.6]))]
+        (is (= [[3.0 0.2] [5.0 0.4] [7.0 0.6]] (envelope-of three)))
+        (is (= [[3.0 0.2] [3.0 0.9] [7.0 0.6]] (envelope-of (set-env three :move :index 1 :point [1.0 0.9])))
+            "a moved point stays between its neighbours")
+        (is (= [[3.0 0.2] [7.0 0.1] [7.0 0.6]] (envelope-of (set-env three :move :index 1 :point [12.0 0.1]))))
+        (is (= [[3.0 0.2] [7.0 0.6]] (envelope-of (set-env three :remove :index 1)))))
+      (let [one (set-env cue :add :point [4.0 0.5])
+            none (set-env one :remove :index 0)]
+        (is (nil? (get-in (some #(when (= pa-c1 (:id %)) %) (:items none)) [:effects 0 :automation]))
+            "removing the only point removes the key, and :automation with it"))
+      (doseq [[why o] [["an unknown clip" {:clip-id :nope}]
+                       ["an unknown effect" {:effect-instance-id :nope}]
+                       ["a key with no number spec" {:param-key :uniform?}]
+                       ["an unknown edit" {:edit :bogus}]]]
+        (is (identical? cue (model/apply-op cue (merge {:op :set-envelope :clip-id pa-c1 :effect-instance-id pa-e1
+                                                        :param-key :x-scale :edit :add :point [4.0 0.5]}
+                                                       o)))
+            why))))
+  (testing "labels"
+    (is (= "Add Automation Point" (model/op-label {:op :set-envelope :edit :add})))
+    (is (= "Move Automation Point" (model/op-label {:op :set-automation-points :edit :move})))
+    (is (= "Delete Automation Point" (model/op-label {:op :set-envelope :edit :remove})))
+    (is (= "Automate Parameter" (model/op-label {:op :add-param-curve})))))
+
+(defn- add-curve [cue & {:as more}]
+  (model/apply-op cue (merge {:op :add-param-curve :owner-id pa-t1 :effect-instance-id pa-e7 :param-key :hue :value 0.0
+                              :track-id pa-t2 :clip-id pa-a3}
+                             more)))
+
+(deftest add-param-curve-test
+  (let [cue (pa-show :timeline/length 24.0)
+        added (add-curve cue)
+        curve-track (model/find-track (:tracks added) pa-t2)
+        item (some #(when (= pa-a3 (:id %)) %) (:items added))]
+    (is (= [pa-t1 pa-t2 pa-f] (mapv :id (:tracks added))) "just after its owner, at its level")
+    (is (= {:effect pa-e7 :key :hue} (:curve-of curve-track)))
+    (is (= "Set Hue · Hue" (:name curve-track)))
+    (is (= {:type :automation :param {:effect pa-e7 :key :hue} :points [[0.0 0.0]] :track-id pa-t2
+            :timeline/start 0.0 :timeline/duration 24.0 :name "Set Hue · Hue"}
+           (dissoc item :id)))
+    (is (= [[0.0 0.5]] (:points (some #(when (= pa-a3 (:id %)) %) (:items (add-curve cue :value 180.0)))))
+        ":value is the parameter's own: 180 of 0..360")
+    (is (= 16.0 (:timeline/duration (some #(when (= pa-a3 (:id %)) %)
+                                          (:items (add-curve (pa-show :items []))))))
+        "an empty show: 16 beats")
+    (testing "a folder's effect: its curve track goes after the folder"
+      (let [folded (add-curve cue :owner-id pa-f :effect-instance-id :fe :param-key :x-scale :value 1.0)]
+        (is (= [pa-t1 pa-f pa-t2] (mapv :id (:tracks folded))))
+        (is (= [[0.0 0.6]] (:points (some #(when (= pa-a3 (:id %)) %) (:items folded)))))))
+    (doseq [[why o] [["an existing curve for (e7 :hue)" {:track-id :other :clip-id :other}]
+                     ["a clip effect" {:effect-instance-id pa-e1 :param-key :x-scale}]
+                     ["a zone-stage effect" {:effect-instance-id pa-e9 :param-key :rate}]
+                     ["a key with no number spec" {:owner-id pa-f :effect-instance-id :fe :param-key :uniform?}]
+                     ["an effect not on its owner" {:owner-id pa-f}]
+                     ["no track id: the caller mints it" {:track-id nil}]
+                     ["no curve id" {:clip-id nil}]
+                     ["a value that isn't finite" {:value ##Inf}]]]
+      (let [base (if (= "an existing curve for (e7 :hue)" why) added cue)]
+        (is (identical? base (add-curve base o)) why)))))
+
+(deftest set-automation-points-extends-a-curve-test
+  (let [cue (add-curve (pa-show :timeline/length 24.0))
+        set-pts (fn [c edit & {:as more}] (model/apply-op c (merge {:op :set-automation-points :clip-id pa-a3 :edit edit} more)))
+        item (fn [c] (some #(when (= pa-a3 (:id %)) %) (:items c)))]
+    (is (= [[0.0 0.0] [10.0 0.5]] (:points (item (set-pts cue :add :point [10.0 0.5])))))
+    (let [far (set-pts cue :add :point [30.0 0.5])]
+      (is (= [[0.0 0.0] [30.0 0.5]] (:points (item far))))
+      (is (= 30.0 (:timeline/duration (item far))) "the duration grows to cover the last point"))
+    (is (= [[0.0 0.0] [0.0 0.5]] (:points (item (set-pts cue :add :point [-3.0 0.5])))) "beats stay at 0 or after")
+    (is (identical? cue (set-pts cue :remove :index 0)) "removing the only point is refused: Delete removes the item")
+    (is (identical? cue (model/apply-op cue {:op :set-automation-points :clip-id pa-c1 :edit :add :point [1.0 0.5]}))
+        "not a :param curve")))
+
+(deftest curve-tracks-take-no-clips-test
+  (let [cue (add-curve (pa-show))
+        tracks (:tracks cue)]
+    (is (= pa-t1 (model/insert-track tracks pa-t2)) "new content skips a curve track")
+    (is (= pa-t1 (:id (model/first-leaf-track (into [(model/find-track tracks pa-t2)] tracks)))))
+    (is (identical? cue (model/apply-op cue {:op :set-clip-track :clip-id pa-c1 :track-id pa-t2})) "no clip onto it")
+    (is (identical? cue (model/apply-op cue {:op :set-clip-track :clip-id pa-a3 :track-id pa-t1})) "and its curves stay on it")
+    (is (= pa-t1 (:track-id (some #(when (= pa-c1 (:id %)) %)
+                                  (:items (model/apply-op cue {:op :move-clips :clip-ids #{pa-c1} :delta 0.0 :to-track pa-t2}))))))))
+
+(deftest curve-tracks-take-no-takes-and-record-nothing-test
+  (let [cue (add-curve (pa-show))]
+    (is (identical? cue (model/apply-op cue {:op :insert-take :track-id pa-t2})) "no take lane")
+    (is (identical? cue (model/apply-op cue {:op :set-track-input :track-id pa-t2 :roles #{:hit}})) "no input to record")
+    (is (identical? cue (model/add-take cue pa-t2 {:id :k :span [0.0 4.0] :mode :replace :items []})) "no pass lands on it")
+    (is (= #{pa-t1 :ft} (model/clip-track-ids (:tracks cue))) "the tracks a clip can go on")
+    (is (identical? cue (model/apply-op cue {:op :add-effect :track-id pa-t2 :effect-id :scale})) "no effect on it")))

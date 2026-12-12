@@ -1,5 +1,6 @@
 (ns laser-show.views.components.visual-editors.timeline.canvas-input-test
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.effects.shape]
             [laser-show.timeline.layout :as layout]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.visual-editors.timeline.canvas-input :as input]
@@ -236,3 +237,66 @@
   (testing "off a clip: no menu"
     (is (nil? (input/on-context-menu (x-of 6.0) main-y value nil)))
     (is (nil? (input/on-context-menu (x-of 1.5) 10.0 value nil)))))
+
+(def ^:private env-edit {:clip-id :c1 :effect-id :e1 :key :x-scale})
+
+(def ^:private env-cue
+  {:editor-type :timeline
+   :tracks [{:id :t1 :type :track :name "Track 1"} {:id :t3 :type :track :name "Track 3"}]
+   :items [{:id :c1 :type :preset :preset-id :circle :track-id :t1 :enabled? true
+            :timeline/start 8.0 :timeline/duration 8.0
+            :effects [{:id :e1 :effect-id :scale :enabled? true :params {:x-scale 1.0}
+                       :automation {:x-scale [[0.0 0.55] [4.0 0.7] [8.0 0.55]]}}]}]})
+
+(defn- env-value
+  [& {:as extra}]
+  (merge {:show-id show-id
+          :cue env-cue
+          :rows (layout/with-envelope-row (layout/rows (:tracks env-cue) (:items env-cue)) env-cue env-edit)
+          :view {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000.0 :height 400.0}
+          :selection #{:c1}
+          :cursor-beat 0.0
+          :snap {:enabled? true :value 1.0}
+          :automation-edit env-edit}
+         extra))
+
+(defn- env-y [v] (+ 76.0 (* 90.0 (- 1.0 (double v)))))
+
+(defn- env-press [v x y] (input/on-press x y MouseButton/PRIMARY v {:modifiers {}}))
+
+(deftest press-in-the-grey-part-is-ignored-test
+  (is (nil? (env-press (env-value) 100 (env-y 0.5))) "before the clip: no event, no gesture")
+  (is (nil? (env-press (env-value) 400 (env-y 0.5))) "after it"))
+
+(deftest press-in-the-lit-span-adds-a-point-test
+  (let [v (env-value)
+        p (env-press v 196 (env-y 0.5))
+        released (input/on-release v (:drag-updates p))]
+    (is (= [] (:dispatch p)) "the press changes nothing yet: no selection, no cursor")
+    (is (:drag-start p))
+    (is (= [{:event/type :timeline/apply-op :show-id show-id
+             :op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale :edit :add :point [2.0 0.5]}}]
+           (:dispatch released)))))
+
+(deftest envelope-press-selects-no-track-test
+  (is (= [] (:dispatch (env-press (env-value) 240 (env-y 0.7)))) "on a point")
+  (is (not-any? #(= :timeline/select-track (:event/type %)) (:dispatch (env-press (env-value) 200 (env-y 0.2))))))
+
+(deftest escape-closes-the-envelope-first-test
+  (is (= {:dispatch {:event/type :timeline/close-envelope :show-id show-id} :consumed? true}
+         (key-result KeyCode/ESCAPE {} (env-value))))
+  (is (= {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true}
+         (key-result KeyCode/ESCAPE {} (env-value :automation-edit nil)))
+      "with none open: the selection")
+  (is (= {:cancel-drag? true :consumed? true} (key-result KeyCode/ESCAPE {:dragging? true} (env-value)))
+      "a drag first"))
+
+(deftest preview-value-keeps-the-envelope-row-test
+  (let [v (env-value)
+        g (gesture/update (:gesture (:drag-updates (env-press v 240 (env-y 0.7)))) {:x 280 :y (- (env-y 0.7) 20)}
+                          (:cue v) (assoc (:view v) :rows (:rows v) :selection (:selection v) :snap (:snap v)))
+        shown (input/preview-value v g)
+        env (some #(when (= :envelope (:kind %)) %) (:rows shown))]
+    (is (some? env))
+    (is (= 6.0 (get-in env [:points 1 0])) "the point being dragged, where it would land")
+    (is (re-matches #"X Scale \d\.\d\d" (get-in shown [:readout :text])) "its readout")))

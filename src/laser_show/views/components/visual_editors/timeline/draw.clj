@@ -3,13 +3,16 @@
    body, comp regions, name, effect count, an automation item's curve and a
    recorded clip's audience corner), a mark (a press), a recorded BLACKOUT,
    the hatch where a row's clips overlap, the outline of a selected or
-   hovered item, and a folder's summary bars. The lane canvas
+   hovered item, a folder's summary bars, and the automation lanes: a clip
+   envelope's row, lit over its clip and grey elsewhere, a curve track's
+   held lines, their point handles and a dragged point's readout. The lane canvas
    (timeline-editor's draw-clips!) and the record overlay (the editor's
    visual-editors.timeline.recording/recording-overlay, a pass's items as
    it records) both draw with these, so a recorded item looks the same
    before its pass is written and after."
   (:require [laser-show.animation.presets :as presets]
             [laser-show.css.canvas :as cc]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes])
@@ -55,11 +58,12 @@
 (defn draw-clip!
   "A clip's body, its comp regions (regions, [[a b] …] beats) bright, its
    name; the part before its origin (a negative offset) hollow, as it
-   draws nothing there; an :automation item's curve over it."
+   draws nothing there; an :automation item's curve over it, its body
+   fainter on a curve track's lit row."
   [^GraphicsContext gc view r clip {:keys [dimmed? color audience? regions] :as opts}]
   (let [[x y w h] (layout/clip-rect view r clip)
         ^Color base (if color (cc/color color) cc/tl-text-muted)
-        body (cc/with-alpha base (if dimmed? 0.30 0.75))
+        body (cc/with-alpha base (cond dimmed? 0.30 (:curve r) 0.35 :else 0.75))
         body (if (:selected? opts) (.brighter body) body)
         bright (cc/with-alpha base 0.75)
         top (if dimmed? (cc/with-alpha base 0.45) base)
@@ -167,3 +171,129 @@
             :when (< s e)]
       (let [x0 (layout/beat->x view s) x1 (layout/beat->x view e)]
         (draw-hatch! gc x0 y (- x1 x0) h)))))
+
+(defn- polyline!
+  [^GraphicsContext gc xys]
+  (when (seq xys)
+    (.strokePolyline gc (double-array (map first xys)) (double-array (map second xys)) (count xys))))
+
+(defn- clipped!
+  [^GraphicsContext gc x y w h f]
+  (when (> (double w) 0.0)
+    (.save gc)
+    (.beginPath gc)
+    (.rect gc x y w h)
+    (.clip gc)
+    (f)
+    (.restore gc)))
+
+(defn- draw-point-handles!
+  [^GraphicsContext gc xys]
+  (.setFill gc cc/tl-auto-point)
+  (.setStroke gc cc/tl-curve)
+  (.setLineWidth gc 1.0)
+  (doseq [[x y] xys]
+    (.fillRect gc (- (double x) 3.0) (- (double y) 3.0) 6.0 6.0)
+    (.strokeRect gc (- (double x) 3.0) (- (double y) 3.0) 6.0 6.0)))
+
+(defn- held-line
+  [view row origin pts x0 x1]
+  (let [xys (layout/envelope-points view row origin pts)
+        [_ y0] (first xys)
+        [_ y1] (peek xys)]
+    (-> [[(min (double x0) (double (ffirst xys))) y0]]
+        (into xys)
+        (conj [(max (double x1) (double (first (peek xys)))) y1]))))
+
+(defn draw-envelope-row!
+  "A clip envelope's row (layout/with-envelope-row) across width: grey and
+   hatched outside its clip's span, where nothing can be edited; lit inside
+   it, its edges marked. The envelope is drawn across the row, held past
+   its first and last points, bright inside the span and dim outside;
+   points inside the clip's window get handles, hidden ones a dim dot.
+   With no envelope yet, a dashed line at the parameter's own value."
+  [^GraphicsContext gc view row width]
+  (let [y (layout/row-y view row)
+        h (double (:h row))
+        [ls le] (:lit row)
+        x0 (max 0.0 (layout/beat->x view ls))
+        x1 (min (double width) (layout/beat->x view le))
+        {:keys [points origin]} row]
+    (.setFill gc cc/tl-take-lane)
+    (.fillRect gc 0 y width h)
+    (.setFill gc cc/tl-auto-grey)
+    (.fillRect gc 0 y width h)
+    (draw-hatch! gc 0 y x0 h)
+    (draw-hatch! gc x1 y (- (double width) x1) h)
+    (.setFill gc cc/tl-auto-lit)
+    (.fillRect gc x0 y (- x1 x0) h)
+    (.setStroke gc cc/tl-auto-edge)
+    (.setLineWidth gc 1.0)
+    (doseq [x (layout/lit-edges view row width)]
+      (.strokeLine gc (crisp x) y (crisp x) (+ y h)))
+    (.setLineWidth gc 1.5)
+    (if (empty? points)
+      (let [vy (layout/value-y view row (:static row))]
+        (.setStroke gc cc/tl-curve)
+        (.setLineDashes gc (double-array [4.0 3.0]))
+        (.strokeLine gc x0 vy x1 vy)
+        (.setLineDashes gc (double-array 0)))
+      (let [line (held-line view row origin points 0.0 width)]
+        (.setStroke gc cc/tl-curve-dim)
+        (polyline! gc line)
+        (clipped! gc x0 y (- x1 x0) h #(do (.setStroke gc cc/tl-curve) (polyline! gc line)))
+        (let [{shown true hidden false} (group-by #(layout/shown-point? row %) points)]
+          (.setFill gc cc/tl-curve-dim)
+          (doseq [[x py] (layout/envelope-points view row origin hidden)]
+            (.fillOval gc (- (double x) 2.0) (- (double py) 2.0) 4.0 4.0))
+          (draw-point-handles! gc (layout/envelope-points view row origin shown)))))))
+
+(defn- uncovered
+  [items]
+  (loop [[it & more] (sort-by #(double (model/clip-start %)) items)
+         covered 0.0
+         gaps []]
+    (if-not it
+      (conj gaps [covered Double/POSITIVE_INFINITY])
+      (let [s (double (model/clip-start it))]
+        (recur more (max covered (double (model/clip-end it))) (cond-> gaps (> s covered) (conj [covered s])))))))
+
+(defn draw-curve-lane!
+  "A curve track's row (layout/rows' :curve) over its items: dashed, the
+   value each stretch no item covers gets from the curve that governs
+   there (timeline.automation/governing, the hold rule); and handles on the
+   points of the item that is the sole selection."
+  [^GraphicsContext gc view row selection width]
+  (let [items (filterv #(seq (:points %)) (:clips row))]
+    (when (seq items)
+      (.setStroke gc cc/tl-curve-dim)
+      (.setLineWidth gc 1.5)
+      (.setLineDashes gc (double-array [4.0 3.0]))
+      (doseq [[a b] (uncovered items)
+              :let [governing (automation/governing items a)
+                    from (max 0.0 (layout/beat->x view a))
+                    to (min (double width) (layout/beat->x view (min b 1e12)))]
+              :when (< from to)]
+        (clipped! gc from (layout/row-y view row) (- to from) (:h row)
+                  #(polyline! gc (held-line view row (takes/origin governing) (:points governing) from to))))
+      (.setLineDashes gc (double-array 0))
+      (when-let [sole (when (= 1 (count selection)) (some #(when (contains? selection (:id %)) %) items))]
+        (draw-point-handles! gc (layout/envelope-points view row (takes/origin sole) (:points sole)))))))
+
+(defn readout-text
+  "What a dragged point reads: its parameter's label and v (0 to 1) in its
+   own units, \"X Scale 1.25\"."
+  [spec v]
+  (let [x (automation/scaled v spec)]
+    (str (:label spec) " " (if (integer? x) (str x) (format "%.2f" (double x))))))
+
+(defn draw-readout!
+  "text in a box just above and right of canvas x, y."
+  [^GraphicsContext gc x y text]
+  (let [w (+ 8.0 (* 6.5 (count text)))]
+    (.setFill gc cc/tl-readout-bg)
+    (.fillRect gc (+ (double x) 8.0) (- (double y) 22.0) w 16.0)
+    (.setFont gc cc/tl-font-small)
+    (.setTextAlign gc TextAlignment/LEFT)
+    (.setFill gc cc/tl-text-light)
+    (.fillText gc text (+ (double x) 12.0) (- (double y) 10.0))))
