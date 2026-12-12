@@ -28,13 +28,9 @@
 
 (defn- style? [style] (some #{style} zone-patterns/styles))
 
-(defn- zone-pattern-item? [item] (= :zone-pattern (:effect-id item)))
-
-(defn- reroute-item? [item] (= :reroute (:effect-id item)))
-
 (defn- without
-  [pred cue]
-  (let [others (u/removev pred (:zone-patterns cue))]
+  [effect-id cue]
+  (let [others (u/removev #(= effect-id (:effect-id %)) (:zone-patterns cue))]
     (if (seq others) (assoc cue :zone-patterns others) (dissoc cue :zone-patterns))))
 
 (defn- reroute-window
@@ -45,10 +41,10 @@
   [{:keys [cue-key style state]}]
   (let [path (when (some? cue-key) (shows/cue-path cue-key))
         cue (when path (get-in state path))
-        i (u/index-where zone-pattern-item? (:zone-patterns cue))]
+        i (zone-patterns/stage-index (:zone-patterns cue) :zone-pattern)]
     (cond
       (nil? cue) {:state state}
-      (nil? style) {:state (update-in state path #(without zone-pattern-item? %))}
+      (nil? style) {:state (update-in state path #(without :zone-pattern %))}
       (not (style? style)) {:state state}
       i {:state (assoc-in state (conj path :zone-patterns i :params :style) style)}
       :else {:state (update-in state (conj path :zone-patterns) zone-patterns/with-stage-effect
@@ -60,7 +56,7 @@
         cue (when path (get-in state path))]
     (cond
       (nil? cue) {:state state}
-      (some reroute-item? (:zone-patterns cue)) {:dispatch (reroute-window cue-key)}
+      (zone-patterns/stage-index (:zone-patterns cue) :reroute) {:dispatch (reroute-window cue-key)}
       :else {:state (update-in state (conj path :zone-patterns) zone-patterns/with-stage-effect
                                (chains/ensure-item-fields (zone-patterns/reroute-instance)))
              :dispatch (reroute-window cue-key)})))
@@ -68,8 +64,8 @@
 (defn- handle-remove-cue-reroute
   [{:keys [cue-key state]}]
   (let [path (when (some? cue-key) (shows/cue-path cue-key))]
-    (if (and path (some reroute-item? (get-in state (conj path :zone-patterns))))
-      {:state (update-in state path #(without reroute-item? %))}
+    (if (and path (zone-patterns/stage-index (get-in state (conj path :zone-patterns)) :reroute))
+      {:state (update-in state path #(without :reroute %))}
       {:state state})))
 
 (defn- handle-new-cell

@@ -37,6 +37,7 @@
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.routing.targets :as targets]
+            [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.animation.text :as text]
             [laser-show.views.components.commit-field :as commit-field]
@@ -302,12 +303,13 @@
 (defn- ref-menu-items
   [rows on-pick]
   (into []
-        (keep (fn [{:keys [kind text checked? target]}]
+        (keep (fn [{:keys [kind text checked? taken? target]}]
                 (case kind
                   :header {:fx/type :menu-item :text text :disable true :style-class ["menu-item" "target-menu-header"]}
                   :separator {:fx/type :separator-menu-item}
                   (:ref :group) {:fx/type :menu-item
                                        :text (str (if checked? "✓ " "   ") text)
+                                       :disable (boolean taken?)
                                        :on-action (fn [_] (on-pick target))}
                   nil)))
         rows))
@@ -413,13 +415,21 @@
     (sort-by (fn [[from]] [(get rank from Long/MAX_VALUE) (str from)])
              (filter (comp keyword? key) table))))
 
+(defn- from-rows
+  [ctx table from]
+  (mapv #(cond-> % (and (contains? table (:ref %)) (not= from (:ref %))) (assoc :taken? true))
+        (place-rows ctx from)))
+
 (defn- param-ref-table
   [{:keys [fx/context param-key param-spec current-value on-change-event label-width]}]
   (let [table (if (map? current-value) current-value (:default param-spec))
         {:keys [names] :as ctx} (target-control/menu-context context)
         order (keep :ref (place-rows ctx nil))
-        free (u/seek #(not (contains? table %)) (concat (remove #{:all} order) [:all]))
-        send! #(send-value! on-change-event param-key %)
+        candidates (vec (concat (remove #{:all} order) [:all]))
+        free (u/seek #(not (contains? table %)) candidates)
+        moves (zone-remap/table-moves table #(contains? (:groups names) %))
+        edit-event #(assoc on-change-event :event/type :chain/edit-ref-table :param-key param-key :edit %)
+        edit! #(events/dispatch! (edit-event %))
         text #(place-text names %)]
     (param-row (param-label param-key param-spec) label-width
                {:fx/type :v-box
@@ -432,18 +442,23 @@
                                     :alignment :center-left
                                     :spacing 6
                                     :style-class ["reroute-row"]
-                                    :children [(place-picker (str "reroute-from-" i) (text from) (place-rows ctx from)
-                                                             #(send! (assoc (dissoc table from) % to)))
-                                               {:fx/type :label :text "→" :style-class ["label" "zone-pattern-arrow"]}
-                                               (place-picker (str "reroute-to-" i) (text to) (place-rows ctx to)
-                                                             #(send! (assoc table from %)))
-                                               {:fx/type :button
-                                                :id (str "reroute-remove-" i)
-                                                :text "×"
-                                                :focus-traversable false
-                                                :style-class ["button" "zone-pattern-place-remove"]
-                                                :tooltip {:fx/type :tooltip :text (str "Stop moving " (text from))}
-                                                :on-action (fn [_] (send! (dissoc table from)))}]})
+                                    :children (cond-> [(place-picker (str "reroute-from-" i) (text from) (from-rows ctx table from)
+                                                                     #(edit! {:op :from :from from :put %}))
+                                                       {:fx/type :label :text "→" :style-class ["label" "zone-pattern-arrow"]}
+                                                       (place-picker (str "reroute-to-" i) (text to) (place-rows ctx to)
+                                                                     #(edit! {:op :to :from from :put %}))
+                                                       {:fx/type :button
+                                                        :id (str "reroute-remove-" i)
+                                                        :text "×"
+                                                        :focus-traversable false
+                                                        :style-class ["button" "zone-pattern-place-remove"]
+                                                        :tooltip {:fx/type :tooltip :text (str "Stop moving " (text from))}
+                                                        :on-action (edit-event {:op :remove :from from})}]
+                                                (not (contains? moves from))
+                                                (conj {:fx/type :label
+                                                       :id (str "reroute-idle-" i)
+                                                       :text "moves nothing"
+                                                       :style-class ["label" "zone-pattern-hint"]}))})
                                  (table-entries table order))
                                 {:fx/type :button
                                  :id "reroute-add-row"
@@ -452,7 +467,7 @@
                                  :focus-traversable false
                                  :style-class ["button-secondary"]
                                  :tooltip {:fx/type :tooltip :text "A new row: pick the place a picture is drawn into, then where it goes"}
-                                 :on-action (fn [_] (send! (assoc table free free)))})})))
+                                 :on-action (edit-event {:op :add :refs candidates})})})))
 
 (defn- step-count-text
   [steps]

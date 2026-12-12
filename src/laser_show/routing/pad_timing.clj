@@ -14,7 +14,7 @@
   "A press this close after a beat counts from that beat: at once."
   0.05)
 
-(def ^:private max-input-age-ms
+(def ^:private ^:const max-input-age-ms
   250.0)
 
 (defn switch-at
@@ -43,7 +43,7 @@
   [{:keys [beats now-ms input-time]} bpm]
   (let [beats (double (or beats 0.0))]
     (if (and (number? input-time) (number? now-ms) (number? bpm))
-      (let [age (Math/clamp (- (double now-ms) (double input-time)) 0.0 (double max-input-age-ms))]
+      (let [age (Math/clamp (- (double now-ms) (double input-time)) 0.0 max-input-age-ms)]
         (- beats (/ (* (double bpm) age) 60000.0)))
       beats)))
 

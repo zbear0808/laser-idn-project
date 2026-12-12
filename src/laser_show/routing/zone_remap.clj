@@ -256,11 +256,7 @@
           (targets/normalize-target (remove #(and (in-lane %) (not (contains? lit %))) refs))
           k)))))
 
-(defn ref-table-fn
-  "The key function of a {from to} table of refs: a key that holds a from
-   ref has each of its refs put through the table and is normalised (a
-   union maps ref by ref); any other key stays. A permutation (Shift,
-   Swap) and a Reroute are both one."
+(defn- ref-table-fn
   [table]
   (fn [k]
     (let [refs (targets/key-refs k)]
@@ -329,12 +325,6 @@
      :step step
      :f f}))
 
-(defn apply-pattern
-  "frames after one zone pattern (run-pattern): the :zone-pattern effect's
-   :apply-zones."
-  [frames params ctx]
-  (:frames (run-pattern frames params ctx)))
-
 (defn routing-ctx
   "What the stage reads of a tick's routing (routing.rig/routing), the rig
    alone (07 invariant 9): {:known? (a ref a lane may name: any ref the rig
@@ -345,7 +335,12 @@
      :lasers (into [] (comp (filter (comp some? :index val)) (map key))
                    (sort-by (comp :index val) (:outputs routing)))}))
 
-(defn- known-moves
+(defn table-moves
+  "The entries of a Reroute's :table that move a picture: {from to}, both
+   keywords that known? holds, from not its to; {} for a table that isn't a
+   map. The stage reads it with its routing's :known?, the audience check
+   with every ref (so it counts each to the stage could move a picture to),
+   the chip and tooltip with the refs they can name."
   [table known?]
   (if (map? table)
     (into {} (filter (fn [[from to]] (and (keyword? from) (keyword? to) (not= from to) (known? from) (known? to)))) table)
@@ -354,14 +349,15 @@
 (defn run-reroute
   "A Reroute (params resolved) on frames at ctx (run-pattern's; it reads
    :known?): each frame under a key that holds a from ref of its :table
-   moves to the key with that ref put as its to (ref-table-fn; Q6 A, the
-   literal key: a frame drawn into All isn't moved by a Left entry).
-   Frames that land on one key join in key order, each object once. An
-   entry whose from or to isn't a ref the rig knows is dropped, so a deleted
-   group leaves a picture where it was. {:frames :step nil :f (nil, and
+   moves to the key with each of its refs put through the table and
+   normalised (a union maps ref by ref; Q6 A, the literal key: a frame
+   drawn into All isn't moved by a Left entry). Frames that land on one key
+   join in key order, each object once. Only the table's moves count
+   (table-moves over :known?), so a deleted group leaves a picture where
+   it was. {:frames :step nil :f (nil, and
    frames itself, when no key moved)}."
   [frames params ctx]
-  (let [table (known-moves (:table params) (:known? ctx))
+  (let [table (table-moves (:table params) (:known? ctx))
         f (when (and (seq table) (seq frames)) (ref-table-fn table))
         out (if f (rekey frames f) frames)]
     {:frames out

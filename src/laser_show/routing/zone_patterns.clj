@@ -54,10 +54,10 @@
    Z6): the refs each step lights, [] a rest; the step grid window edits it."
   [{:key :style :label "Style" :type :choice :choices styles :labels style-names
     :default (:style zone-remap/pattern-defaults) :modulatable? true}
-   {:key :zones :label "Zones" :type :ref-list :default (:zones zone-remap/pattern-defaults)}
+   {:key :zones :label "Places" :type :ref-list :default (:zones zone-remap/pattern-defaults)}
    {:key :steps :label "Steps" :type :step-list :default (:steps zone-remap/pattern-defaults)}
    {:key :source :label "Moves" :type :choice :choices [:auto :picture :zones]
-    :labels {:auto "Automatic" :picture "The All picture" :zones "What's already in the zones"}
+    :labels {:auto "Automatic" :picture "The All picture" :zones "What's already in those places"}
     :default (:source zone-remap/pattern-defaults) :modulatable? true}
    {:key :from :label "From" :type :ref :default (:from zone-remap/pattern-defaults)}
    {:key :rate :label "Rate" :type :float :min -8.0 :max 8.0 :default (:rate zone-remap/pattern-defaults)}
@@ -106,6 +106,27 @@
    modulator or keyframe animation changes."
   [{:key :table :label "Reroute" :type :ref-table :default {} :modulatable? false}])
 
+(defn edit-table
+  "table (a Reroute's :table, {} when it isn't a map) after one edit the
+   table editor sends, read against the table as it is now: {:op :from
+   :from f :put r} moves f's row to r, keeping its to, unless r has a row;
+   {:op :to :from f :put r} sends f's row to r; {:op :remove :from f};
+   {:op :add :refs [r …]} a row from the first of refs with none onto
+   itself. Any other edit, or one about a row the table hasn't, changes
+   nothing."
+  [table {:keys [op from put refs]}]
+  (let [table (if (map? table) table {})]
+    (case op
+      :from (if (and (contains? table from) (not (contains? table put)))
+              (assoc (dissoc table from) put (get table from))
+              table)
+      :to (if (contains? table from) (assoc table from put) table)
+      :remove (dissoc table from)
+      :add (if-let [free (u/seek #(not (contains? table %)) refs)]
+             (assoc table free free)
+             table)
+      table)))
+
 (defn reroute-instance
   "A new Reroute, as an effect instance (no :id yet): an empty table."
   []
@@ -113,12 +134,19 @@
    :enabled? true
    :params (u/map-into :key :default reroute-parameters)})
 
+(defn stage-index
+  "Where a cue's effect-id (:zone-pattern, :reroute) is among items (its
+   :zone-patterns): the index of the first of that id, the one its chip and
+   window edit, or nil."
+  [items effect-id]
+  (u/index-where #(= effect-id (:effect-id %)) items))
+
 (defn with-stage-effect
   "items (a cue's :zone-patterns) with fx put in: a Reroute last, any other
    before the first Reroute, so a cue's Reroute moves what its pattern lit."
   [items fx]
   (let [items (vec items)
-        i (when-not (= :reroute (:effect-id fx)) (u/index-where #(= :reroute (:effect-id %)) items))]
+        i (when-not (= :reroute (:effect-id fx)) (stage-index items :reroute))]
     (if i
       (into (conj (subvec items 0 i) fx) (subvec items i))
       (conj items fx))))
@@ -136,10 +164,11 @@
     (targets/ref-name names ref)))
 
 (defn lane-text
-  "A pattern's lane as its style says it: Alternate \"A ⇄ B\" (the even
-   places ⇄ the odd ones: \"A C ⇄ B D\"), Swap its first two, a step grid
-   its rows (\"A B C\", zones plan Z6), the others in order, \"A → B →
-   C\"; \"every laser\"; \"no places\" for none."
+  "A pattern's lane as its style says it: Alternate \"Left ⇄ Right\" (the
+   even places ⇄ the odd ones: \"Left Center ⇄ Right Odd\"), Swap its
+   first two, a step grid its rows (\"Left Right Center\", zones plan Z6),
+   the others in order, \"Left → Right → Center\"; \"every laser\"; \"no
+   places\" for none."
   [style refs names]
   (let [refs (vec (distinct (filter keyword? refs)))
         say (fn [rs] (str/join " " (map #(lane-place-name names %) rs)))]
@@ -170,8 +199,9 @@
                  (when (neg? r) ", backwards")))))
 
 (defn describe
-  "A pattern in one line (07 §4.2): \"Alternate · A ⇄ B · 1 a beat\"; a
-   step grid its length and rows, \"Steps · 8 · A B\" (08 §4)."
+  "A pattern in one line (07 §4.2): \"Alternate · Left ⇄ Right · 1 a
+   beat\"; a step grid its length and rows, \"Steps · 8 · Left Right\" (08
+   §4)."
   [params names]
   (if (= :steps (:style params))
     (str "Steps · " (count (zone-remap/grid-steps params)) " · " (lane-text :steps (:zones params) names))
@@ -192,13 +222,11 @@
 
 (defn reroute-reach
   "Every ref a Reroute (params) can send content to: the to of each entry
-   of its :table that is a ref the rig knows, whether or not the cue draws
-   into its from."
-  [state params]
-  (let [table (:table params)]
-    (if (map? table)
-      (into [] (comp (map val) (filter keyword?) (filter #(rig/known-ref? state %)) (distinct)) table)
-      [])))
+   of its :table that moves a picture (zone-remap/table-moves over every
+   ref, so a ref the stage knows but the stored groups don't still counts),
+   whether or not the cue draws into its from."
+  [params]
+  (into [] (distinct) (vals (zone-remap/table-moves (:table params) any?))))
 
 (defn- e-lasers
   [state]

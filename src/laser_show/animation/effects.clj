@@ -97,11 +97,11 @@
      (absent or true: bound XY immediately; false: defer until the chain ends)
    - :scope: where the effect banks offer it, a set of :item and :global
      (absent means both); a zone-stage effect is :global (vibe Phase 8)
-   - :apply-zones (fn [frames params ctx] frames'): a zone-stage effect that
-     moves a cue's frames between places (routing.zone-remap, zones plan Z5);
-     its :apply-transducer is identity, and its :run-zones (fn [frames params
-     ctx] {:frames :step :f}) is what the render's zone stage runs: :step, the
-     step it is at (nil: none to report), :f its key fn (nil: no key changed)"
+   - :run-zones (fn [frames params ctx] {:frames :step :f}): a zone-stage
+     effect that moves a cue's frames between places (routing.zone-remap,
+     zones plan Z5), run by the render's zone stage; its :apply-transducer is
+     identity. :frames, the frames after it; :step, the step it is at (nil:
+     none to report); :f its key fn (nil: no key changed)"
   [effect-def]
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
@@ -538,9 +538,9 @@
 
 (defn zone-stage-effect?
   "Is effect-def (a registered effect) a zone-stage one: it moves frames
-   between places (:apply-zones), and never touches a point?"
+   between places (:run-zones), and never touches a point?"
   [effect-def]
-  (boolean (:apply-zones effect-def)))
+  (boolean (:run-zones effect-def)))
 
 (defn- zone-stage?
   [fx]

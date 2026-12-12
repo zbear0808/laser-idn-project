@@ -880,6 +880,24 @@
       (is (< 21.9 s 22.1) "the pass opens at 22, not back-dated to the cursor")
       (is (< 23.9 e 24.1)))))
 
+(deftest count-in-beat-follows-the-pads-rule-test
+  (let [state (assoc-in (a-world) [:recording :settings :count-in] 1)
+        g (fn [clock opts] (get-in (recording/start-plan state s1 (merge {:running? true :now-ms 100000.0} clock) opts)
+                                   [:state :recording :session :start :at-global-beat]))]
+    (is (= 120.0 (get-in state [:timing :bpm])))
+    (testing "the next bar line, then the count-in's bar"
+      (is (= 68.0 (g {:beats 63.4} {})))
+      (is (= 72.0 (g {:beats 64.2} {})) "past the 50 ms window after a bar line")
+      (is (= 68.0 (g {:beats 64.02} {})) "within it: that bar line"))
+    (testing "a press's input time backs the beats off, at most 250 ms, never ahead"
+      (is (= 68.0 (g {:beats 64.2} {:input-time 99800.0})))
+      (is (= 72.0 (g {:beats 65.0} {:input-time 99000.0})) "a second back counts as 250 ms")
+      (is (= 72.0 (g {:beats 64.2} {:input-time 100500.0})) "an input time after now is now"))
+    (testing "no clock, or no beats: no count-in beat"
+      (is (nil? (g {:beats 63.4 :running? false} {})))
+      (is (nil? (g {:beats nil} {})))
+      (is (nil? (g {} {:input-time 99800.0}))))))
+
 (deftest count-in-label-test
   (is (= ["-1.4" "-1.3" "-1.2" "-1.1" "-0.4" "-0.3" "-0.2" "-0.1"]
          (mapv recording/count-in-label [8.0 6.5 5.6 4.2 4.0 2.9 1.5 0.01]))

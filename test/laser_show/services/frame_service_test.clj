@@ -542,7 +542,6 @@
   (let [P (the-circle)
         calls (atom [])
         fake {:id :test-fake-zone-stage :name "Fake zone stage" :category :zone :timing :bpm :scope #{:global} :parameters []
-              :apply-zones (fn [frames _ _] frames)
               :run-zones (fn [frames params _]
                            (swap! calls conj params)
                            {:frames (update-keys frames (constantly :auto/odd)) :step nil :f (constantly :auto/odd)})
@@ -609,6 +608,15 @@
     (testing "a cell's too"
       (is (= {:all P} (render-with (circle-cue) 1.0 1.0 :cells [{:cell [2 1] :effect (assoc broken :id :cell-broken)}])))
       (is (some? (get (output-errors/snapshot) [:zone-patterns :effects :cell-broken]))))
+    (output-errors/clear!)))
+
+(deftest unregistered-cue-stage-item-is-skipped-quietly-test
+  (let [P (the-circle)
+        gone {:id :gone :effect-id :no-such-effect :enabled? true :params {}}
+        good (pattern-fx :good :chase :cue :zones [:auto/left :auto/right])]
+    (output-errors/clear!)
+    (is (= {:auto/right P} (render-with (circle-cue gone good) 1.0 1.0)) "the next one runs")
+    (is (nil? (get (output-errors/snapshot) [:zone-patterns :cue :gone])) "as a cell's is: skipped, not reported")
     (output-errors/clear!)))
 
 (deftest timeline-cue-pattern-loops-with-the-cue-test
