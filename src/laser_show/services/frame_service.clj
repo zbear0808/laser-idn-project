@@ -59,7 +59,7 @@
 (defn get-active-global-effects
   "The active point effects of the effects grid in state, as one effect
    chain, or nil if there are none; without the cells in except (a set), if
-   given. Its zone patterns aren't point effects
+   given. Its zone patterns and Reroutes aren't point effects
    (get-active-zone-effects)."
   ([state] (get-active-global-effects state nil))
   ([state except]
@@ -79,8 +79,9 @@
            {:effects active-effects}))))))
 
 (defn get-active-zone-effects
-  "The effects grid's zone patterns that run (zones plan Z5, 07 §4.4):
-   [{:cell :effect} …], each enabled one (:apply-zones) in a cell that is
+  "The effects grid's zone-stage effects that run, its zone patterns and
+   Reroutes (zones plan Z5, 07 §4.4): [{:cell :effect} …], each enabled
+   one (effects/zone-stage-effect?) in a cell that is
    on, in reading order: row, then column, then chain order (vibe Phase 8
    §7, probe v24), so the order never depends on the grid map's."
   [state]
@@ -88,7 +89,7 @@
         (for [[cell chain] (sort-by (fn [[[col row]]] [row col]) (get-in state [:chains :effect-chains]))
               :when (:active? chain)
               fx (chains/flatten-chain (:items chain))
-              :when (:apply-zones (effects/get-effect (:effect-id fx)))]
+              :when (effects/zone-stage-effect? (effects/get-effect (:effect-id fx)))]
           {:cell cell :effect fx})))
 
 (defn show-grid
@@ -129,7 +130,7 @@
      makes them from the store's own);
    - :pulses: the presses, which the clock puts on each cue's timing context;
    - :global-effects: the effects grid's active point chain in state, or nil;
-   - :zone-effects: its zone patterns that run, in reading order
+   - :zone-effects: its zone patterns and Reroutes that run, in reading order
      (get-active-zone-effects), and :zone-ctx, what their stage reads of the
      tick (zone-ctx: the clock's, from its routing, else app state's);
    - :column-targets and :show-target: the grid columns' default targets and
@@ -443,7 +444,7 @@
      the show clock as they are.
      :column-target and :show-target are the cue's column's default and the
      show's; :zone-effects and :zone-ctx the effects grid's zone patterns and
-     what their stage reads (zone-ctx). :audition {track-id take-id}, the
+     Reroutes and what their stage reads (zone-ctx). :audition {track-id take-id}, the
      take lanes that play in place of their tracks' main lanes
      (model/playing-items; the show clock gives it only to the show the
      editor shows, shows/audition-at). :pass, what a recording pass quiets

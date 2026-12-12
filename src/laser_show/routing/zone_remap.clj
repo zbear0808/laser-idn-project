@@ -329,12 +329,6 @@
      :step step
      :f f}))
 
-(defn apply-pattern
-  "frames after one zone pattern (run-pattern): the :zone-pattern effect's
-   :apply-zones."
-  [frames params ctx]
-  (:frames (run-pattern frames params ctx)))
-
 (defn routing-ctx
   "What the stage reads of a tick's routing (routing.rig/routing), the rig
    alone (07 invariant 9): {:known? (a ref a lane may name: any ref the rig
