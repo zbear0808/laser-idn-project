@@ -646,14 +646,14 @@
           (is (true? (:active? (new-cell s))))
           (is (nil? (get-in (re-entered s) [:vibe-runtime :problem])))))))
   (testing "a scanner left in All, the middle laser: the hop leaves it out of its places and comes on; Left and Right
-            both reach it, so the swap stays off"
+            both reach it, so the swap isn't made"
     (let [s0 (playing (update three-lasers :p2 assoc :tags #{:crowd-scanning}))
           hop (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-hop})
           swap (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})]
       (is (= [:auto.laser/p1 :auto.laser/p3] (get-in (new-cell hop) [:items 0 :params :zones])))
       (is (true? (:active? (new-cell hop))))
-      (is (false? (:active? (new-cell swap))))
-      (is (some #(re-find #"^Shapes: D2 \(Zone pattern\) can send pictures to the crowd" (:text %)) (library/lint swap))))))
+      (is (nil? (new-cell swap)))
+      (is (= (:chains s0) (:chains swap))))))
 
 (defn- fader [slot lo hi default]
   {:type :macro :active? true :slot slot :min lo :max hi :default default})

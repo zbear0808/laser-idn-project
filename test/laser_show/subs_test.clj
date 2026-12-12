@@ -2184,8 +2184,9 @@
       (is (= {:zone-hop no-laser :zone-chase no-laser} (hints {}))
           "no laser: the hop and the chase have nowhere to go; the swap and the shift have Left and Right")
       (is (= {} (hints {:p1 (laser 1)})) "one laser: its two halves")
-      (is (= {:zone-hop too-few :zone-chase too-few} (hints {:p1 (laser 1) :p2 (laser 2 :tags #{:crowd-scanning})}))
-          "a scanner in All leaves one laser")
+      (is (= {:zone-hop too-few :zone-chase too-few :zone-swap too-few :zone-shift too-few}
+             (hints {:p1 (laser 1) :p2 (laser 2 :tags #{:crowd-scanning})}))
+          "a scanner in All leaves one laser, and Right reaches the audience: Left alone for the trades")
       (is (= {} (hints {:p1 (laser 1) :p2 (laser 2 :tags #{:crowd-scanning} :exclude-from-all? true)}))
           "out of All, Every laser never reaches it"))))
 
