@@ -771,3 +771,20 @@
     (is (close? 1.0 (:x-scale (params-got fx grid-ctx))) "a grid cell's or a track's effect: no :clip-own-beats")
     (is (close? 1.0 (:x-scale (params-got (scale-fx {:x-scale 1.0}) (assoc grid-ctx :param-automation {e7 {:x-scale 0.7}}))))
         "another effect's curve")))
+
+(deftest overridden-key-plays-its-static-value-test
+  (testing "an envelope: the key in :automation-off plays :params, the others follow"
+    (let [fx (assoc (scale-fx {:x-scale 2.0 :y-scale 1.0} {:automation {:x-scale [[0.0 0.7]] :y-scale [[0.0 0.55]]}})
+                    :automation-off #{:x-scale})
+          got (params-got fx clip-ctx)]
+      (is (close? 2.0 (:x-scale got)))
+      (is (close? 0.5 (:y-scale got)))))
+  (testing "a track curve: the same"
+    (let [fx {:id e7 :effect-id :scale :enabled? true :params {:x-scale 2.0 :y-scale 1.0} :automation-off #{:x-scale}}
+          got (params-got fx (assoc clip-ctx :param-automation {e7 {:x-scale 0.7 :y-scale 0.55}}))]
+      (is (close? 2.0 (:x-scale got)))
+      (is (close? 0.5 (:y-scale got)))))
+  (testing "∿ on an overridden key: its modulator plays"
+    (let [fx {:id e7 :effect-id :scale :enabled? true :params {:x-scale {:type :sine :min 1.5 :max 1.5 :period 4}}
+              :automation-off #{:x-scale}}]
+      (is (= :sine (:type (:x-scale (params-got fx (assoc clip-ctx :param-automation {e7 {:x-scale 0.7}})))))))))

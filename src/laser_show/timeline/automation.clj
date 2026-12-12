@@ -285,20 +285,103 @@
                       [(:id fx) k]))))
         items))
 
+(defn- update-effects
+  [fxs f]
+  (mapv-same (fn [fx]
+               (if (chains/group? fx)
+                 (let [items (update-effects (:items fx) f)]
+                   (if (identical? items (:items fx)) fx (assoc fx :items items)))
+                 (f fx)))
+             fxs))
+
+(defn- update-tracks-effects
+  [tracks f]
+  (mapv-same (fn [t]
+               (let [fxs (update-effects (:effects t) f)
+                     children (update-tracks-effects (:items t) f)]
+                 (cond-> t
+                   (not (identical? fxs (:effects t))) (assoc :effects fxs)
+                   (not (identical? children (:items t))) (assoc :items children))))
+             tracks))
+
+(defn- update-every-effect
+  [cue f]
+  (let [items (mapv-same (fn [item]
+                           (let [fxs (update-effects (:effects item) f)]
+                             (if (identical? fxs (:effects item)) item (assoc item :effects fxs))))
+                         (:items cue))
+        tracks (update-tracks-effects (:tracks cue) f)]
+    (cond-> cue
+      (not (identical? items (:items cue))) (assoc :items items)
+      (not (identical? tracks (:tracks cue))) (assoc :tracks tracks))))
+
+(defn- every-effect
+  [cue]
+  (letfn [(of-effects [fxs] (mapcat #(if (chains/group? %) (of-effects (:items %)) [%]) fxs))
+          (of-tracks [ts] (mapcat #(concat (of-effects (:effects %)) (of-tracks (:items %))) ts))]
+    (concat (mapcat #(of-effects (:effects %)) (:items cue)) (of-tracks (:tracks cue)))))
+
 (defn off-keys
   "#{[effect-id key]} of show cue's overridden parameters (C-4.3): the
    :automation-off keys of its top-level items' effects and of its tracks'
    and folders' effects, in effect groups too."
   [cue]
-  (letfn [(of-effects [fxs]
-            (mapcat (fn [fx]
-                      (if (chains/group? fx)
-                        (of-effects (:items fx))
-                        (map (fn [k] [(:id fx) k]) (:automation-off fx))))
-                    fxs))
-          (of-tracks [ts]
-            (mapcat #(concat (of-effects (:effects %)) (of-tracks (:items %))) ts))]
-    (into #{} (concat (mapcat #(of-effects (:effects %)) (:items cue)) (of-tracks (:tracks cue))))))
+  (into #{} (mapcat (fn [fx] (map (fn [k] [(:id fx) k]) (:automation-off fx)))) (every-effect cue)))
+
+(defn- with-off
+  [fx f]
+  (let [off (not-empty (f (:automation-off fx #{})))]
+    (cond
+      (= off (:automation-off fx)) fx
+      off (assoc fx :automation-off off)
+      :else (dissoc fx :automation-off))))
+
+(defn override-on-edit
+  "cue after a hand edit of parameters ks of effect instance e (C-4.3):
+   each of ks that cue automates for e (automated-keys: an envelope on e,
+   or a :param curve for it) joins the :automation-off of every effect e
+   names, so its :params value plays and its curve is kept. cue itself
+   when none is automated or all are off already."
+  [cue e ks]
+  (let [automated (automated-keys (:items cue))
+        ks (into #{} (filter #(contains? automated [e %])) ks)]
+    (if (empty? ks)
+      cue
+      (update-every-effect cue #(if (= e (:id %)) (with-off % (fn [off] (into off ks))) %)))))
+
+(defn override-edited
+  "after, a show cue a hand edit of effect instance e made from before,
+   with each parameter of e the edit changed overridden
+   (override-on-edit)."
+  [before after e]
+  (let [params-of (fn [cue] (:params (u/seek #(= e (:id %)) (every-effect cue))))
+        was (params-of before)
+        now (params-of after)
+        changed (filter #(not= (get was %) (get now %)) (distinct (concat (keys was) (keys now))))]
+    (override-on-edit after e changed)))
+
+(defn re-enabled
+  "cue with parameter k of effect instance e no longer overridden: its
+   curve plays again (C-4.3)."
+  [cue e k]
+  (update-every-effect cue #(if (= e (:id %)) (with-off % (fn [off] (disj off k))) %)))
+
+(defn all-re-enabled
+  "cue with no parameter overridden: every curve plays again (C-4.3)."
+  [cue]
+  (update-every-effect cue #(with-off % (constantly nil))))
+
+(defn without-stale-off
+  "cue with every :automation-off key that nothing automates any more
+   (no envelope, no :param curve: automated-keys) dropped, and a set left
+   empty gone (C-4.5)."
+  [cue]
+  (if (empty? (off-keys cue))
+    cue
+    (let [automated (automated-keys (:items cue))]
+      (update-every-effect cue #(if (:automation-off %)
+                                  (with-off % (fn [off] (into #{} (filter (fn [k] (contains? automated [(:id %) k]))) off)))
+                                  %)))))
 
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)
