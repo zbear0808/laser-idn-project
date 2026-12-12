@@ -49,6 +49,7 @@
   [{:keys [fx/context show-id target idx effect effect-def]}]
   (let [params (effects/automatable-params effect-def)
         automated (fx/sub-ctx context subs/automated-params show-id)
+        overridden (fx/sub-ctx context subs/overridden-params show-id)
         hidden? (and (= :clip (:kind target))
                      (not (fx/sub-ctx context subs/clip-row-shown? show-id (:id (:entity target)))))]
     {:fx/type :menu-button
@@ -61,11 +62,18 @@
                                          "Expand the folder to edit its automation"
                                          "Draw a curve for one of this effect's parameters")}
      :items (mapv (fn [{:keys [key label]}]
-                    {:fx/type :menu-item
-                     :id (str "timeline-device-automate-" idx "-" (name key))
-                     :text (str (if (contains? automated [(:id effect) key]) "● " "") label)
-                     :disable hidden?
-                     :on-action (automate-event show-id target effect key)})
+                    (let [off? (contains? overridden [(:id effect) key])]
+                      {:fx/type :menu-item
+                       :id (str "timeline-device-automate-" idx "-" (name key))
+                       :text (cond
+                               off? (str "Re-enable " label)
+                               (contains? automated [(:id effect) key]) (str "● " label)
+                               :else label)
+                       :disable (and hidden? (not off?))
+                       :on-action (if off?
+                                    {:event/type :timeline/apply-op :show-id show-id
+                                     :op {:op :re-enable-automation :effect-instance-id (:id effect) :param-key key}}
+                                    (automate-event show-id target effect key))}))
                   params)}))
 
 (defn- effect-card
@@ -165,7 +173,8 @@
    #timeline-device-automate-<idx>-<key> a parameter, ● one that is
    automated) opens a clip effect's envelope (:timeline/edit-envelope),
    unless the clip's row is hidden, or a track or folder effect's curve
-   (:timeline/automate-track-param)."
+   (:timeline/automate-track-param); on a parameter overridden by hand it
+   reads \"Re-enable <label>\" and turns its automation back on."
   [{:keys [show-id target]}]
   (let [target (or (:owner target) target)
         {:keys [kind entity]} target

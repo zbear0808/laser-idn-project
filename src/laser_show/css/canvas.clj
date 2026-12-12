@@ -84,6 +84,8 @@
   (def tl-auto-grey (web-a bg-base 0.6))
   (def tl-auto-edge (web orange))
   (def tl-auto-point (web text-primary))
+  (def tl-auto-off (web-a bg-base 0.35))
+  (def tl-auto-off-curve (web-a text-muted 0.8))
   (def tl-readout-bg (web-a bg-base 0.85))
   (def tl-blackout (web-a bg-base 0.9)))
 

@@ -148,3 +148,78 @@
     (events/dispatch! {:event/type :timeline/apply-op :show-id show-id :op {:op :set-collapsed :track-id folder :collapsed? false}})
     (ui/wait-for! #(false? (item-disabled?)))
     (is (false? (item-disabled?)) "expanded again")))
+
+(def ^:private e8 #uuid "00000000-0000-4000-8000-00000000a5e8")
+
+(def ^:private driven-show
+  (model/normalize-timeline-cue
+   (-> automation-show
+       (update :tracks conj {:id :curves :type :track :name "Saturation · Amount" :curve-of {:effect e8 :key :amount}})
+       (assoc-in [:tracks 0 :effects] [{:id e8 :effect-id :saturation :enabled? true :params {:amount 1.0}}])
+       (update :items conj {:id :a3 :type :automation :name "Saturation · Amount" :param {:effect e8 :key :amount}
+                            :points [[0.0 0.25] [16.0 0.75]] :track-id :curves
+                            :timeline/start 0.0 :timeline/duration 16.0}))))
+
+(defn- node-text [sel] (ui/on-fx-thread #(some-> ^javafx.scene.control.Labeled (ui/query sel) .getText)))
+
+(deftest driven-indicator-shows-the-curve-value-test
+  (show-editor/open-show! show-id driven-show)
+  (wide-automation-editor!)
+  (events/dispatch! {:event/type :timeline/select-track :show-id show-id :track-id t1})
+  (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id show-id :beat 8.0})
+  (ui/wait-for! #(some? (ui/query "#param-amount-automation")))
+  (ui/wait-for! #(= "● 1.00" (node-text "#param-amount-automation")))
+  (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id show-id :beat 0.0})
+  (ui/wait-for! #(= "● 0.50" (node-text "#param-amount-automation")))
+  (let [toggle (ui/query "#modulate-amount")]
+    (is (= 0.45 (ui/on-fx-thread #(.getOpacity ^javafx.scene.Node toggle))) "∿ is dimmed")
+    (is (= "Overridden by automation"
+           (ui/on-fx-thread #(.getText (.getTooltip ^javafx.scene.control.Control toggle)))))))
+
+(defn- overridden [] (get-in (show) [:tracks 0 :effects 0 :automation-off]))
+
+(deftest override-and-re-enable-test
+  (let [robot (ui/robot)]
+    (show-editor/open-show! show-id driven-show)
+    (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/select-track :show-id show-id :track-id t1})
+    (ui/wait-for! #(some? (ui/query "#param-amount-slider")))
+    (ui/assert-text! "#timeline-lane-kind-1" "Track · Saturation · Amount")
+    (ui/click-slider-track! (ui/query "#param-amount-slider") 0.9)
+    (ui/wait-for! #(= #{:amount} (overridden)))
+    (ui/assert-text! "#timeline-lane-kind-1" "Track · Saturation · Amount · off")
+    (ui/wait-for! #(nil? (ui/query "#param-amount-automation")))
+    (is (= [[0.0 0.25] [16.0 0.75]] (:points (some #(when (= :a3 (:id %)) %) (:items (show))))) "the curve is kept")
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:text "Re-enable Amount"})) "the menu offers it too")
+    (ui/wait-for! #(nil? (overridden)))
+    (ui/assert-text! "#timeline-lane-kind-1" "Track · Saturation · Amount")
+    (ui/click-slider-track! (ui/query "#param-amount-slider") 0.2)
+    (ui/wait-for! #(= #{:amount} (overridden)))
+    (ui/click! robot "#timeline-lane-re-enable-1")
+    (ui/wait-for! #(nil? (overridden)))
+    (ui/wait-for! #(nil? (ui/query "#timeline-lane-re-enable-1")))
+    (ui/click-slider-track! (ui/query "#param-amount-slider") 0.6)
+    (ui/wait-for! #(= #{:amount} (overridden)))
+    (ui/wait-for! #(some? (ui/query "#timeline-re-enable-automation")))
+    (ui/click! robot "#timeline-re-enable-automation")
+    (ui/wait-for! #(nil? (overridden)))
+    (ui/assert-text! "#timeline-lane-kind-1" "Track · Saturation · Amount")
+    (ui/wait-for! #(nil? (ui/query "#timeline-re-enable-automation")))))
+
+(deftest drawn-fader-curve-lane-test
+  (let [robot (ui/robot)
+        fader-item #(some (fn [it] (when (= :slider-1 (:slot it)) it)) (:items (show)))]
+    (open-automation-show!)
+    (is (some? (ui/fire-menu-item! "#timeline-track-header-0" {:id "timeline-track-add-curve-slider-1"})))
+    (ui/wait-for! #(some? (fader-item)))
+    (is (= {:slot :slider-1} (:curve-of (second (:tracks (show))))) "a curve track just after the track")
+    (ui/assert-text! "#timeline-lane-kind-1" "Fader · Intensity")
+    (is (= [[0.0 1.0]] (:points (fader-item))) "it starts at full")
+    (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [(:id (fader-item))] :mode :replace})
+    (ui/wait-for! #(= #{(:id (fader-item))} (view-state :selection)))
+    (click-canvas! robot (canvas-x 8.0) (row-value-y :curve 0.5))
+    (ui/wait-for! #(= 2 (count (:points (fader-item)))))
+    (is (= [8.0 0.5] (second (:points (fader-item)))) "a point added at beat 8, half way")
+    (is (true? (ui/on-fx-thread #(.isDisable ^javafx.scene.control.MenuItem
+                                            (ui/menu-item "#timeline-track-header-0" {:id "timeline-track-add-curve-slider-1"}))))
+        "one per fader")))
