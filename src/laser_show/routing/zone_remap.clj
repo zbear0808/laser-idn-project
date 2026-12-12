@@ -345,7 +345,6 @@
      :lasers (into [] (comp (filter (comp some? :index val)) (map key))
                    (sort-by (comp :index val) (:outputs routing)))}))
 
-
 (defn- known-moves
   [table known?]
   (if (map? table)

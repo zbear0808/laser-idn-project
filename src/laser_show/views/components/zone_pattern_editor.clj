@@ -148,11 +148,7 @@
          (when (= :clock (zone-remap/step-on params))
            (if (= :cue (:clock params)) " (each cue from its start)" " (show beats)")))))
 
-(defn reroute-text
-  "What a Reroute's table (params' :table) moves, its entries in the order
-   of their from refs' names: \"Left → Odd, Right → Even\"; \"nothing\"
-   for none. An entry onto itself, or whose from or to isn't a ref, moves
-   nothing and isn't said."
+(defn- reroute-text
   [params names]
   (let [table (:table params)
         say #(targets/ref-name names %)
@@ -164,9 +160,7 @@
       (str/join ", " (map (fn [[from to]] (str from " → " to)) moves))
       "nothing")))
 
-(defn reroute-chip-text
-  "What the Reroute chip says: \"None\" with no Reroute, or one that is
-   off, else what it moves (reroute-text)."
+(defn- reroute-chip-text
   [reroute names]
   (if-let [{:keys [params]} (enabled reroute)]
     (reroute-text params names)
@@ -174,7 +168,9 @@
 
 (defn reroute-cell-tooltip
   "An effects cell's line for a Reroute: \"Reroute: Left → Odd, Right →
-   Even\"."
+   Even\", its entries in the order of their from refs' names; \"Reroute:
+   nothing\" for a table with none that moves (an entry onto itself, or
+   whose from or to isn't a ref)."
   [params names]
   (str "Reroute: " (reroute-text params names)))
 

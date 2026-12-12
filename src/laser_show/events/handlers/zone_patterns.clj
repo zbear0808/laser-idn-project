@@ -30,14 +30,14 @@
 
 (defn- zone-pattern-item? [item] (= :zone-pattern (:effect-id item)))
 
-(defn- without-zone-patterns
-  [cue]
-  (let [others (u/removev zone-pattern-item? (:zone-patterns cue))]
+(defn- reroute-item? [item] (= :reroute (:effect-id item)))
+
+(defn- without
+  [pred cue]
+  (let [others (u/removev pred (:zone-patterns cue))]
     (if (seq others) (assoc cue :zone-patterns others) (dissoc cue :zone-patterns))))
 
-(defn reroute-window
-  "The event that opens the effect window on the Reroute of the cue
-   playing under cue-key."
+(defn- reroute-window
   [cue-key]
   {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key cue-key :effect-id :reroute}})
 
@@ -48,13 +48,11 @@
         i (u/index-where zone-pattern-item? (:zone-patterns cue))]
     (cond
       (nil? cue) {:state state}
-      (nil? style) {:state (update-in state path without-zone-patterns)}
+      (nil? style) {:state (update-in state path #(without zone-pattern-item? %))}
       (not (style? style)) {:state state}
       i {:state (assoc-in state (conj path :zone-patterns i :params :style) style)}
       :else {:state (update-in state (conj path :zone-patterns) zone-patterns/with-stage-effect
                                (chains/ensure-item-fields (zone-patterns/preset-instance style :cue)))})))
-
-(defn- reroute-item? [item] (= :reroute (:effect-id item)))
 
 (defn- handle-add-cue-reroute
   [{:keys [cue-key state]}]
@@ -71,9 +69,7 @@
   [{:keys [cue-key state]}]
   (let [path (when (some? cue-key) (shows/cue-path cue-key))]
     (if (and path (some reroute-item? (get-in state (conj path :zone-patterns))))
-      {:state (update-in state path (fn [cue]
-                                      (let [others (u/removev reroute-item? (:zone-patterns cue))]
-                                        (if (seq others) (assoc cue :zone-patterns others) (dissoc cue :zone-patterns)))))}
+      {:state (update-in state path #(without reroute-item? %))}
       {:state state})))
 
 (defn- handle-new-cell
