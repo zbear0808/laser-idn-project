@@ -5,8 +5,8 @@
 ;; negative) and :take/source; voice clips with every :recorded key; press
 ;; items, one :continued?, and vibe changes, one with :pulse? false; an FX
 ;; item, an automation item and a recorded BLACKOUT; and parameter
-;; automation (C-4): a clip effect's envelope, a track effect, its curve
-;; track and its :param curve.
+;; automation (C-4): a clip effect's envelope, one of its keys overridden
+;; by hand (C-4.3), a track effect, its curve track and its :param curve.
 ;; laser-show.state.persistent-test/recorded-show-round-trips-test saves
 ;; and opens it; PR-R and PR-P reuse it. {show-id show}, as [:chains :shows]
 ;; holds it.
@@ -152,13 +152,15 @@
            :take-id #uuid "00000000-0000-4000-8000-0000000000c7"
            :timeline/start 0.0 :timeline/duration 16.0
            :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1}}
-          ;; Shapes: a clip whose Scale has an X scale envelope, and the
-          ;; curve of the track's Set Hue on its curve track
+          ;; Shapes: a clip whose Scale has an X scale envelope and a Y
+          ;; scale one overridden by hand (its 1.0 plays), and the curve of
+          ;; the track's Set Hue on its curve track
           {:id #uuid "00000000-0000-4000-8000-000000000801" :type :preset :preset-id :circle :enabled? true
            :params {:num-points 24}
            :effects [{:id #uuid "00000000-0000-4000-8000-000000000811" :effect-id :scale :enabled? true
                       :params {:x-scale 1.0 :y-scale 1.0 :uniform? false}
-                      :automation {:x-scale [[0.0 0.55] [4.0 0.7] [8.0 0.55]]}}]
+                      :automation {:x-scale [[0.0 0.55] [4.0 0.7] [8.0 0.55]] :y-scale [[0.0 0.55]]}
+                      :automation-off #{:y-scale}}]
            :track-id #uuid "00000000-0000-4000-8000-0000000000a5"
            :timeline/start 8.0 :timeline/duration 8.0}
           {:id #uuid "00000000-0000-4000-8000-000000000802" :type :automation :name "Set Hue · Hue"

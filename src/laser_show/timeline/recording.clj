@@ -36,6 +36,7 @@
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.common.util :as u]
             [laser-show.routing.pad-timing :as pad-timing]
             [laser-show.routing.targets :as targets]
@@ -1527,13 +1528,13 @@
   [samples b0 b1 zoom]
   (let [b0 (double b0) b1 (double b1) zoom (double zoom)]
     (if-not (and (Double/isFinite b0) (Double/isFinite b1) (pos? zoom))
-      (filterv automation/finite-point? samples)
+      (filterv curves/finite-point? samples)
       (let [to (min (count samples) (inc (first-sample-at samples b1)))]
         (loop [i (max 0 (dec (first-sample-at samples b0))) col 0 c0 -1 lo -1 lov 0.0 hi -1 hiv 0.0 c1 -1
                out (transient [])]
           (let [end? (>= i to)
                 sample (when-not end? (nth samples i))
-                ok? (boolean (and sample (automation/finite-point? sample)))
+                ok? (boolean (and sample (curves/finite-point? sample)))
                 b (if ok? (double (nth sample 0)) 0.0)
                 v (if ok? (double (nth sample 1)) 0.0)
                 inside? (and ok? (>= b b0) (< b b1))
@@ -1573,11 +1574,11 @@
                     (let [role (slot-roles slot)
                           raw (get samples slot)]
                       (when (and (contains? routes role) (pos? len)
-                                 (replay/moved? (filter automation/finite-point? raw)))
-                        {:type :automation :role role :slot slot :name (replay/fader-slots slot)
+                                 (replay/moved? (filter curves/finite-point? raw)))
+                        {:type :automation :role role :slot slot :name (automation/fader-slots slot)
                          :timeline/start s :timeline/duration len
                          :points (replay/curve-points (replay/thin (samples-in-view raw b0 b1 zoom) curve-epsilon) s len)}))))
-            (sort (keys replay/fader-slots))))))
+            (sort (keys automation/fader-slots))))))
 
 (defn pass-spans
   "Every span of a pass (report's, as pass-takes gets it, with the

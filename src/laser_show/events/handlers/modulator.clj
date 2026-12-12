@@ -36,6 +36,7 @@
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.common.util :as u]
    [laser-show.events.helpers :as h]
+   [laser-show.events.handlers.chain.core :as chain]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]
    [laser-show.events.handlers.keyframe :as keyframe]))
@@ -209,6 +210,7 @@
 (defn handle
   "Main dispatcher for modulator events (handle-modulator-event), while
    their owner is there (chain-helpers/for-owner), whatever is still stored
-   under a gone projector's id (follow-up N7)."
+   under a gone projector's id (follow-up N7); in a show, the parameter
+   it changes is overridden when automated (chain/with-automation-override)."
   [event]
-  (chain-helpers/for-owner handle-modulator-event event))
+  (chain/with-automation-override event (chain-helpers/for-owner handle-modulator-event event)))

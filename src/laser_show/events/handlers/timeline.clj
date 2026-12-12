@@ -91,6 +91,10 @@
               :value (h/first-some value (snap-item-beats e) current-value)}]
     {:state (if (= snap current) state (prefs-assoc state [:snap] snap))}))
 
+(defn- handle-toggle-draw-mode
+  [{:keys [state show-id]}]
+  {:state (view-assoc state show-id :draw-mode? (not (view-get state show-id :draw-mode?)))})
+
 (defn- handle-toggle-inspector
   [{:keys [state]}]
   {:state (prefs-assoc state [:inspector-open?] (not (prefs-get state [:inspector-open?])))})
@@ -141,7 +145,7 @@
       (not= sel sel') (set-selection show-id sel')
       (not range-ok?) (update-in (view-path show-id) dissoc :range)
       (and (seq audition) (not= audition audition')) (view-assoc show-id :audition audition')
-      (and edit (nil? (model/envelope-of cue (:clip-id edit) (:effect-id edit) (:key edit))))
+      (and edit (nil? (automation/envelope-of cue (:clip-id edit) (:effect-id edit) (:key edit))))
       (update-in (view-path show-id) dissoc :automation-edit))))
 
 (defn- apply-op-to-state
@@ -215,7 +219,7 @@
 
 (defn- handle-edit-envelope
   [{:keys [show-id clip-id effect-instance-id param-key state]}]
-  (if (model/envelope-of (shows/show-at state show-id) clip-id effect-instance-id param-key)
+  (if (automation/envelope-of (shows/show-at state show-id) clip-id effect-instance-id param-key)
     {:state (-> state
                 (set-selection show-id #{clip-id})
                 (view-assoc show-id :automation-edit {:clip-id clip-id :effect-id effect-instance-id :key param-key}))}
@@ -779,6 +783,7 @@
    :timeline/edit-envelope handle-edit-envelope
    :timeline/close-envelope handle-close-envelope
    :timeline/automate-track-param handle-automate-track-param
+   :timeline/toggle-draw-mode handle-toggle-draw-mode
 
    :timeline/set-name handle-set-name
    :timeline/set-cue-target handle-set-cue-target})
