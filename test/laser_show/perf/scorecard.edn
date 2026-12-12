@@ -36,6 +36,11 @@
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04
                   ;; (722,296 -> 626,484: its effects and generators box less)
                   :tick-show-plain 616867
+                  ;; The plain show with an envelope on two tracks' clips and
+                  ;; a :param curve on a third's Scale (parameter automation
+                  ;; P1): counted on macOS arm64 only, 2026-12-11, in the
+                  ;; commit that adds it
+                  :tick-show-param-curves 807915
                   ;; The same show with three takes a track (PR-T §9): counted
                   ;; on macOS arm64 only, 2026-12-04, in the commit that adds it
                   ;; Lowered at frame-copying phases 2-4's merge, 2026-12-04

@@ -365,13 +365,21 @@
      :overridden): at [:macro slot] in its own input values
      (show-input-values; the grid keeps the live ones), as :automation
      {slot v}, and fader 1's as its dimmer, last in :show-look (dimmer),
-     whether it plays its look or not."
-  [{:keys [cell cue-chain cue-timing replay]} render-ctx bpm]
+     whether it plays its look or not.
+   On a show whose :param curves drive its track and folder effects (the
+   entry's :params, timeline.replay/param-index): :param-automation
+   {effect-id {key v}} on :ctx, their values at its window beat
+   (timeline.replay/param-values-at), which those effects read
+   (animation.effects/make-effect-transducer), with or without a replay."
+  [{:keys [cell cue-chain cue-timing replay params]} render-ctx bpm]
   (let [cue-bpm (playback/cue-bpm cue-chain bpm)
         timing-ctx (cue-timing/get-cue-timing-context cue-timing cue-bpm)
-        ctx (assoc timing-ctx
-                   :input-values (:input-values render-ctx)
-                   :pulses (:pulses render-ctx))
+        driven (when params
+                 (not-empty (replay/param-values-at params (wrap-into-loop (:effective-beats timing-ctx) cue-chain))))
+        ctx (cond-> (assoc timing-ctx
+                           :input-values (:input-values render-ctx)
+                           :pulses (:pulses render-ctx))
+              driven (assoc :param-automation driven))
         rc (assoc render-ctx :column-target (when (shows/grid-cell? cell) (get (:column-targets render-ctx) (first cell))))]
     (if-let [index (:index replay)]
       (let [beat (:effective-beats timing-ctx)
@@ -453,7 +461,9 @@
      recorded BLACKOUTs plays, so it draws nothing ({}); :show-look, its
      recorded look's chains, run on its frames after the zone stage and
      before the effects grid's chain (04 §7.5), so the live grid, its
-     Master too, applies after everything a show replays (S-3). With
+     Master too, applies after everything a show replays (S-3); they run
+     without the show's :param-automation, which drives its own track and
+     folder effects only. With
      :item-points? true (the show
      clock sets it for a cue whose editor is open), the result's metadata has
      :item-points [[item-id {key points}] …]: each top-level item's (or
@@ -527,7 +537,7 @@
                                         :pulses (or (:pulses timing-ctx) (:pulses global-ctx)))))
          steps (:steps stage)
          staged (if stage (:frames stage) combined-by-zone)
-         looked (if (seq show-look) (apply-show-look staged show-look timing-ctx) staged)
+         looked (if (seq show-look) (apply-show-look staged show-look (dissoc timing-ctx :param-automation)) staged)
          pictures (apply-global-effects-once looked global-effects grid-ctx)]
      (cond-> pictures
        @needs-xy-clamp? (map-frames-once #(mapv t/clamp-point-xy %))

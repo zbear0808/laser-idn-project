@@ -12,6 +12,7 @@
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
@@ -374,7 +375,7 @@
         s (double (model/clip-start item))
         e (double (model/clip-end item))
         origin (- s (takes/clip-offset item))
-        pts (into [] (comp (filter model/finite-point?) (map (fn [[b v]] [(+ origin (double b)) (double v)])))
+        pts (into [] (comp (filter automation/finite-point?) (map (fn [[b v]] [(+ origin (double b)) (double v)])))
                   (:points item))
         value-at (fn [beat]
                    (let [beat (double beat)]
