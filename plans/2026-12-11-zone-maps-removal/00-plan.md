@@ -1,17 +1,17 @@
 # Zone maps removal: groups only, and a Reroute effect
 
-**Status:** Ready (plan written 2026-12-11; implementation waits for `shrink-review/integration` to land, Q4)   **Last verified against:** `c738c61e`
-**Depends on:** shrink-review/integration (it edits `zone_patterns.clj`, `zone_remap.clj`, `zone_maps_panel.clj`, `zone_pattern_editor.clj`)   **Supersedes:** the zones and maps half of the deleted zones plan (read it at `e842569c:plans/2026-11-19-zones/`), `plans/2026-12-03-zones-revisions.md` ZV2 and ZV4   **Related findings:** none
+**Status:** In progress (P1 started 2026-12-11; shrink-review landed at `c41d81cb`)   **Last verified against:** `c41d81cb`
+**Depends on:** none (shrink-review landed)   **Supersedes:** the zones and maps half of the deleted zones plan (read it at `e842569c:plans/2026-11-19-zones/`), `plans/2026-12-03-zones-revisions.md` ZV2 and ZV4   **Related findings:** none
 
 ## Start here
 
 The owner's ruling (2026-12-11): zones and zone maps are too complicated for what they buy. The new model is that a cue targets **groups** only: All, the automatic groups, a laser's own group, custom groups, or a union of them. Moving content between groups is done by **effects**: the zone patterns that exist today, plus a NEW **Reroute** effect, on a cue or in an effects-grid cell. There is no migration (AGENTS.md § No Users Yet).
 
-The owner answered Q1–Q4 with ★ and said "continue with the plan". Q5–Q8 came out of the surveys, and each has a ★ recommendation that phases P2 and P3 follow unless the owner changes it.
+The owner answered Q1–Q4 with ★, then said "continue working on this" with Q5–Q8 on the table: all eight are ★.
 
 What's done: the three surveys (`survey-routing.md`, `survey-patterns.md`, `survey-ui.md` in this folder). They hold the full delete lists with `file:line` at `7420d8e7`, and this plan cites them rather than copying them.
 
-Next is P1. It starts once `scripts/lanes shrink` shows `shrink-review/integration` merged. P1 first merges origin/master into this branch and re-checks the survey line numbers, because shrink-review moves them.
+Next is P1 (lane `zone-maps-removal/p1`). The survey line numbers are from `7420d8e7`; shrink-review moved some (it made 198 fns private), so each lane re-greps before editing.
 
 ## 0. Decisions
 
@@ -26,7 +26,7 @@ Next is P1. It starts once `scripts/lanes shrink` shows `shrink-review/integrati
 | Q7 | The pin icon in the Target menu, the chips and the grid badge (`target_control.clj:119`, `grid_cell.clj:225`). A pin meant "ignores the zone map"; with no maps, every target behaves as pinned. | ★ **delete it**, along with its two hex literals. · Keep it as a group marker: an icon that means nothing. |
 | Q8 | Where a cue's own Reroute is edited | ★ **a second footer chip, "Reroute"**, next to the Pattern chip in the cue editor (`zone_pattern_editor.clj:482` `pattern-field`). It opens the same effect window. · Only in effects-grid cells: simpler, but then per-cue rerouting, which the owner asked for, is lost. |
 
-Reply all ★, or name the ids you'd change.
+All answered ★ (owner, 2026-12-11).
 
 ## 1. Current behaviour
 
