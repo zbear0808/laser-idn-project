@@ -29,6 +29,11 @@
    automate, and each one's name."
   {:slider-1 "Intensity" :slider-2 "Morph"})
 
+(def fader-start
+  "Where a fader curve drawn by hand starts, for each of fader-slots (C-2):
+   Intensity at full, as the fader rests; Morph at its bottom."
+  {:slider-1 1.0 :slider-2 0.0})
+
 (defn param-curve?
   "Is item a :param curve, an :automation item that drives an effect's
    parameter (C-4), not a fader's :slot?"

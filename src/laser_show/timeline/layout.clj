@@ -76,10 +76,6 @@
                           :clips (sort-clips (get by-lane [t (:id take)]))
                           :summary-clips []}))))))
 
-(defn- param-spec
-  [effect-id k]
-  (get (effects/number-specs effect-id) k))
-
 (defn- off-label
   [label off?]
   (if off? (str label " · off") label))
@@ -96,7 +92,7 @@
 (defn- curve-row-keys
   [owners off {e :effect k :key :as curve}]
   (let [{:keys [effect-id folder?]} (get owners e)
-        spec (param-spec effect-id k)
+        spec (model/curve-param-spec owners curve)
         effect-name (:name (effects/get-effect effect-id))
         off? (contains? off [e k])]
     {:curve curve
