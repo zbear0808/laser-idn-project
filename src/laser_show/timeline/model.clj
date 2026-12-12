@@ -36,6 +36,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.item-tree :as item-tree]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
             [laser-show.timeline.automation :as automation]
@@ -1204,21 +1205,9 @@
 (defn- top-level-clip [cue id]
   (u/seek #(= id (:id %)) (:items cue)))
 
-(defn envelope-of
-  "{:clip :effect :spec} of the envelope clip-id's effect effect-id has
-   (or can have) for key k: the show's top-level item clip-id, its
-   top-level effect effect-id, and the number spec automation drives k by
-   (animation.effects/number-specs); nil when any is missing."
-  [cue clip-id effect-id k]
-  (let [clip (top-level-clip cue clip-id)
-        fx (u/seek #(= effect-id (:id %)) (:effects clip))
-        spec (get (effects/number-specs (:effect-id fx)) k)]
-    (when spec
-      {:clip clip :effect fx :spec spec})))
-
 (defn- set-envelope
   [cue {:keys [clip-id effect-instance-id param-key] :as o}]
-  (let [{clip :clip fx :effect :as found} (envelope-of cue clip-id effect-instance-id param-key)]
+  (let [{clip :clip fx :effect :as found} (automation/envelope-of cue clip-id effect-instance-id param-key)]
     (if-not found
       cue
       (let [pts (get-in fx [:automation param-key])
@@ -1261,7 +1250,7 @@
             (update :tracks item-tree/move-items #{track-id} owner-id :after)
             (update :items (fnil conj [])
                     {:id clip-id :type :automation :name name :param param
-                     :points [[0.0 (automation/unscaled value spec)]] :track-id track-id
+                     :points [[0.0 (curves/unscaled value spec)]] :track-id track-id
                      :timeline/start 0.0 :timeline/duration (max min-curve-length (double (effective-length cue)))}))))))
 
 (defn- edit-loop [cue f]

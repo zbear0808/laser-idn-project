@@ -10,6 +10,7 @@
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
@@ -19,26 +20,6 @@
 (def ^:private env-pts [[0.0 0.55] [4.0 0.7] [8.0 0.55]])
 
 (defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
-
-(deftest value-at-table-test
-  (doseq [[beat v] [[-1.0 0.55] [0.0 0.55] [2.0 0.625] [4.0 0.7] [7.0 0.5875] [8.0 0.55] [20.0 0.55]]]
-    (is (close? v (automation/value-at env-pts beat)) (str "beat " beat)))
-  (testing "one point holds everywhere"
-    (is (every? #(close? 0.7 (automation/value-at [[2.0 0.7]] %)) [0.0 2.0 9.0])))
-  (testing "a jump: before it the first value, from it the second"
-    (let [jump [[2.0 0.3] [2.0 0.9]]]
-      (is (close? 0.3 (automation/value-at jump 1.9)))
-      (is (close? 0.9 (automation/value-at jump 2.0)))
-      (is (close? 0.9 (automation/value-at jump 3.0)))))
-  (testing "scaled onto the declared range"
-    (let [x-scale {:key :x-scale :type :float :min -5.0 :max 5.0}
-          kpps {:key :kpps :type :int :min 1 :max 100}]
-      (is (close? 2.0 (automation/scaled 0.7 x-scale)))
-      (is (close? 1.0 (automation/scaled 0.6 x-scale)))
-      (is (close? 0.0 (automation/scaled 0.5 x-scale)))
-      (is (= 48 (automation/scaled 0.47 kpps)))
-      (is (instance? Long (automation/scaled 0.47 kpps)) "an :int parameter gets a long")
-      (is (close? 180.0 (automation/scaled 0.5 {:type :float :min 0.0 :max 360.0}))))))
 
 (deftest normal-envelope-test
   (doseq [[in out] [[{:x-scale [[4.0 0.7] [0.0 0.55]]} {:x-scale [[0.0 0.55] [4.0 0.7]]}]
@@ -85,7 +66,7 @@
         out (:x-scale env)]
     (cond
       (and env (empty? out)) {:why "an empty key is kept"}
-      (not (every? #(and (vector? %) (automation/finite-point? %)) out)) {:why "a point isn't two finite numbers"}
+      (not (every? #(and (vector? %) (curves/finite-point? %)) out)) {:why "a point isn't two finite numbers"}
       (not (every? #(<= 0.0 (double (nth % 1)) 1.0) out)) {:why "a value is outside 0..1"}
       (not (or (empty? out) (apply <= (map #(double (nth % 0)) out)))) {:why "beats aren't ascending"}
       (not (identical? env (automation/normal-envelope env))) {:why "not idempotent"})))

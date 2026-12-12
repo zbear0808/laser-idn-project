@@ -19,6 +19,7 @@
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.animation.pulses :as pulses]
             [laser-show.common.util :as u]
             [laser-show.timeline.automation :as automation]
@@ -138,7 +139,7 @@
   (let [entries (keep-indexed
                  (fn [i item]
                    (when (and (= :automation (:type item)) (contains? fader-slots (:slot item)) (seq (:points item)))
-                     (let [pts (sort-by first (filter automation/finite-point? (:points item)))]
+                     (let [pts (sort-by first (filter curves/finite-point? (:points item)))]
                        (when (seq pts)
                          {:slot (:slot item) :start (takes/start-of item) :end (takes/end-of item) :order i
                           :offset (max 0.0 (takes/clip-offset item))
@@ -380,13 +381,13 @@
   "{effect-id {key v}} of a param index (param-index) at the show's window
    beat, v from 0 to 1: each (effect, key)'s governing curve there
    (timeline.automation/governing, the hold rule) read at its own beat
-   (beat − start + offset) with timeline.automation/value-at, which holds
+   (beat − start + offset) with animation.param-curves/value-at, which holds
    a curve's last value past its end. {} for a nil index."
   [pidx beat]
   (let [beat (double beat)]
     (reduce-kv (fn [acc [e k] curves]
                  (let [c (automation/governing curves beat)]
-                   (assoc-in acc [e k] (automation/value-at (:points c) (- beat (takes/origin c))))))
+                   (assoc-in acc [e k] (curves/value-at (:points c) (- beat (takes/origin c))))))
                {}
                pidx)))
 
@@ -453,7 +454,7 @@
         s (double s) len (- (double e) s)]
     (into []
           (keep (fn [slot]
-                  (let [pts (vec (sort-by first (filter automation/finite-point? (get samples slot))))]
+                  (let [pts (vec (sort-by first (filter curves/finite-point? (get samples slot))))]
                     (when (and (pos? len) (moved? pts))
                       {:id (random-uuid) :type :automation :name (fader-slots slot) :slot slot
                        :points (curve-points (thin pts thin-epsilon) s len)
