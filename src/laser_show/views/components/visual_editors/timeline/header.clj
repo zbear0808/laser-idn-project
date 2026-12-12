@@ -230,6 +230,16 @@
                :tooltip {:fx/type :tooltip :text tip}
                :on-action {:event/type :recording/arm :show-id show-id :track-id (:id r) :armed? (not armed?)}}}))
 
+(defn- lane-kind-label
+  [id style text]
+  {:fx/type :label
+   :id id
+   :text text
+   :style-class ["tl-lane-kind" style]
+   :max-width Double/MAX_VALUE
+   :h-box/hgrow :always
+   :min-width 0})
+
 (defn- header-row
   [{:keys [show-id selected-track-id swap-state] :as props} idx r]
   (let [folder? (= :folder (:kind r))
@@ -286,8 +296,11 @@
                                 (apply-op! show-id {:op :set-collapsed :track-id track-id
                                                     :collapsed? (not (get-in r [:track :collapsed?]))}))}
                   {:fx/type :region :min-width 6 :pref-width 6})
-                (name-node props r)
-                (target-chip props idx r)
+                (if (:curve r)
+                  (lane-kind-label (str "timeline-lane-kind-" idx) "tl-lane-kind-track" (:label r))
+                  (name-node props r))
+                (when-not (:curve r)
+                  (target-chip props idx r))
                 (when (and (not folder?) (seq (get-in r [:track :takes])))
                   (let [shown? (true? (get-in r [:track :takes-shown?]))]
                     {:fx/type :toggle-button
@@ -298,7 +311,7 @@
                      :selected shown?
                      :tooltip {:fx/type :tooltip :text (if shown? "Hide take lanes" "Show take lanes")}
                      :on-action (op-event show-id {:op :show-takes :track-id track-id :shown? (not shown?)})}))
-                (when-not folder?
+                (when-not (or folder? (:curve r))
                   (arm-button props idx r))
                 {:fx/type :toggle-button
                  :text "M"
@@ -412,12 +425,37 @@
         :tooltip {:fx/type :tooltip :text (if auditioned? "Stop auditioning" "Audition: play this take in place of the main lane")}
         :on-action {:event/type :timeline/audition-take :show-id show-id :track-id track-id :take-id take-id}}]}}))
 
+(defn- envelope-header-row
+  [{:keys [show-id]} r]
+  {:fx/type :h-box
+   :fx/key (:id r)
+   :style-class ["tl-header-row" "tl-header-row-envelope"]
+   :min-height (:h r) :pref-height (:h r) :max-height (:h r)
+   :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
+   :max-width (:header-w layout/metrics)
+   :children
+   [{:fx/type :region
+     :min-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))
+     :pref-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))}
+    (lane-kind-label "timeline-lane-kind-envelope" "tl-lane-kind-clip" (:label r))
+    {:fx/type :button
+     :id "timeline-envelope-close"
+     :text "×"
+     :style-class ["button" "tl-mute"]
+     :focus-traversable false
+     :tooltip {:fx/type :tooltip :text "Close this automation lane"}
+     :on-action {:event/type :timeline/close-envelope :show-id show-id}}]})
+
 (defn header-column
   "Props: :rows :view :show-id :tracks :selected-track-id :explain (how
    the show's levels resolve: subs/target-explain) :renaming-id
    :swap-state :on-scroll :audition (the audible one, takes/audible).
    Track and folder rows' ids end in the row's :index, take rows' in the
-   track's :index and the lane's place."
+   track's :index and the lane's place. A curve track's row shows its lane
+   label (#timeline-lane-kind-<index>, \"Track · Set Hue · Hue\") for its
+   name, and no target or arm; a clip envelope's row (:kind :envelope)
+   its label (#timeline-lane-kind-envelope) and a close button
+   (#timeline-envelope-close)."
   [{:keys [fx/context rows view show-id on-scroll] :as props}]
   (let [props (assoc props
                      :takes-of (into {} (keep #(when (= :track (:kind %)) [(:id %) (get-in % [:track :takes])])) rows)
@@ -456,7 +494,8 @@
                           :translate-y (- (double (:scroll-y view)))
                           :pref-width (:header-w layout/metrics)
                           :children (mapv (fn [r]
-                                            (if (= :take (:kind r))
-                                              (take-header-row props r)
+                                            (case (:kind r)
+                                              :take (take-header-row props r)
+                                              :envelope (envelope-header-row props r)
                                               (header-row props (:index r) r)))
                                           rows)}]}}]}))
