@@ -19,6 +19,8 @@
    them."
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
+            [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.zone]
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
@@ -103,9 +105,8 @@
 
 (defn- stage-reach
   [state {:keys [effect-id params]}]
-  (case effect-id
-    :zone-pattern (zone-patterns/reach state params)
-    :reroute (zone-patterns/reroute-reach params)
+  (if-let [reach (:reach (effects/get-effect effect-id))]
+    (reach state params)
     []))
 
 (defn- stage-reaches?
@@ -115,8 +116,8 @@
 (defn audience-cue?
   "Can cue, at cell, reach the audience: does a ref its content draws to
    belong to groups (audience-groups), or can one of its zone-stage
-   effects that are on send pictures there: a zone pattern's places (zones
-   plan Z5), a Reroute's every to?"
+   effects that are on send pictures there (its registered :reach: a zone
+   pattern's places, zones plan Z5, a Reroute's every to)?"
   [state cell cue groups]
   (boolean (or (some #(contains? groups %) (cue-refs state cell cue))
                (some #(stage-reaches? state groups %) (cue-patterns cue)))))
@@ -129,7 +130,7 @@
 
 (defn- stage-effects
   [items]
-  (filterv #(contains? zone-patterns/zone-stage-ids (:effect-id %)) (chains/flatten-chain items)))
+  (filterv #(effects/zone-stage-effect? (effects/get-effect (:effect-id %))) (chains/flatten-chain items)))
 
 (defn audience-fx?
   "Can the effects cell at cell send pictures to the audience: one of its
@@ -456,26 +457,22 @@
   [state]
   (targets/names (rig/target-groups state)))
 
-(defn- place-audience
-  [state groups {:keys [effect-id params]}]
-  (case effect-id
-    :zone-pattern
-    (let [inputs (rig/rig-inputs state)
-          lasers (u/removev #(contains? (:excluded inputs) %) (:order inputs))]
-      (some (fn [place]
-              (when-let [ref (cond
-                               (= :lane/lasers place) (u/seek #(contains? groups %) (map rig/laser-ref lasers))
-                               (contains? groups place) place)]
-                [ref (if (= :lane/lasers place) "Every laser" (rig/ref-name state place))]))
-            (filter keyword? (:zones params))))
-    :reroute
-    (when-let [ref (u/seek #(contains? groups %) (zone-patterns/reroute-reach params))]
-      [ref (rig/ref-name state ref)])
-    nil))
+(defn- lane-place
+  [state params ref]
+  (if (some #{ref} (:zones params)) (rig/ref-name state ref) "Every laser"))
+
+(defn- table-place
+  [state _params ref]
+  (rig/ref-name state ref))
 
 (def ^:private stage-words
-  {:zone-pattern {:name "Zone pattern" :its "its zone pattern" :places "its places"}
-   :reroute {:name "Reroute" :its "its Reroute" :places "its table"}})
+  {:zone-pattern {:its "its zone pattern" :places "its places" :place lane-place :warnings zone-patterns/warnings}
+   :reroute {:its "its Reroute" :places "its table" :place table-place}})
+
+(defn- place-audience
+  [state groups {:keys [effect-id params] :as fx}]
+  (when-let [ref (u/seek #(contains? groups %) (stage-reach state fx))]
+    [ref ((get-in stage-words [effect-id :place]) state params ref)]))
 
 (defn- audience-text
   [state vibe-name cell cue groups]
@@ -485,8 +482,7 @@
                   (nil? ref)
                   (let [fx (u/seek #(stage-reaches? state groups %) (cue-patterns cue))
                         [audience] (place-audience state groups fx)]
-                    (str (get-in stage-words [(:effect-id fx) :its])
-                         (when audience (str " (" (rig/ref-name state audience) ")"))))
+                    (str (get-in stage-words [(:effect-id fx) :its]) " (" (rig/ref-name state audience) ")"))
                   :else
                   (let [scanner (when-not (or (= :crowd ref) (rig/laser-of ref))
                                   (scanner-through state ref))]
@@ -506,17 +502,16 @@
 (defn- stage-rows
   [state vibe-name cell {:keys [effect-id params] :as fx} groups names]
   (let [words (get stage-words effect-id)
-        subject (str vibe-name ": " (cell-name cell) " (" (:name words) ")")
-        [ref what] (when (and groups (stage-reaches? state groups fx))
-                     (or (place-audience state groups fx) [:crowd "the crowd's places"]))]
+        subject (str vibe-name ": " (cell-name cell) " (" (:name (effects/get-effect effect-id)) ")")
+        [ref what] (when groups (place-audience state groups fx))]
     (concat
      (when ref
        [{:level :warn
          :text (str subject " can send pictures to the crowd (" (rig/ref-name state ref)
                     "), so this vibe never switches it on. Allow audience cells, or take " what
                     " out of " (:places words))}])
-     (when (= :zone-pattern effect-id)
-       (zone-patterns/warnings state params names subject)))))
+     (when-let [warnings (:warnings words)]
+       (warnings state params names subject)))))
 
 (defn- fx-problems
   [state vibe-name cells groups]
