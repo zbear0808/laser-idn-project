@@ -99,7 +99,9 @@
      (absent means both); a zone-stage effect is :global (vibe Phase 8)
    - :apply-zones (fn [frames params ctx] frames'): a zone-stage effect that
      moves a cue's frames between places (routing.zone-remap, zones plan Z5);
-     its :apply-transducer is identity
+     its :apply-transducer is identity, and its :run-zones (fn [frames params
+     ctx] {:frames :step :f}) is what the render's zone stage runs: :step, the
+     step it is at (nil: none to report), :f its key fn (nil: no key changed)
    - :select-map (fn [params pulses beats maps] map-id): a zone-stage effect
      the show clock asks for the zone map (the Map cycle, zones plan Z5)"
   [effect-def]

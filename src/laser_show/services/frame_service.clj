@@ -315,10 +315,11 @@
   (reduce (fn [acc {:keys [id key effect timing]}]
             (try
               (let [params (effects/resolve-effect-params effect timing)
-                    {:keys [frames step f]} (zone-remap/run-pattern (:frames acc) params ctx)]
+                    run-zones (:run-zones (effects/get-effect (:effect-id effect)))
+                    {:keys [frames step f]} (run-zones (:frames acc) params ctx)]
                 (output-errors/ok! key)
                 (cond-> (assoc acc :frames frames)
-                  (some? id) (assoc-in [:steps id] step)
+                  (and (some? id) (some? step)) (assoc-in [:steps id] step)
                   f (update :fs conj f)))
               (catch Throwable e
                 (output-errors/report! key e)
