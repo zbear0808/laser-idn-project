@@ -323,6 +323,9 @@
   (testing "a swap, one lookup per original ref; an entry onto itself goes"
     (is (= {:b :x :a :y} (table-after {:a :x :b :y} {:a :b :b :a})))
     (is (= {:auto/right :x} (table-after {:a :b :auto/right :x} {:a :b}))))
+  (testing "a row onto itself that the rewrite didn't move stays"
+    (is (= {:lasers :all :auto/right :auto/right} (table-after {:beams :all :auto/right :auto/right} {:beams :lasers})))
+    (is (= {:auto/right :auto/right} (table-after {:beams :all :auto/right :auto/right} {:beams nil}))))
   (testing "many keys onto one: the first by key keeps it"
     (is (= {:k :auto/odd} (table-after {:x :auto/odd :y :auto/even} {:x :k :y :k}))))
   (testing "nothing to do: the same items"
