@@ -309,6 +309,20 @@
   (when (contains? (fx/sub-ctx context automated-params show-id) [effect-id k])
     (if (contains? (fx/sub-ctx context overridden-params show-id) [effect-id k]) :off :on)))
 
+(defn param-automation-readout
+  "What a card's readout of parameter k of effect instance effect-id in
+   show show-id draws from (visual-editors.timeline.param-readout):
+   {:cue :playing :play-key}, :playing the show's playing items that drive
+   it (model/playing-items with the editor's audition, then
+   timeline.automation/driving). Worked out again only when the show or
+   its audition changes."
+  [context show-id effect-id k]
+  (let [cue (fx/sub-ctx context show-cue show-id)
+        audition (fx/sub-val context get-in [:ui :timeline-editor show-id :audition])]
+    {:cue cue
+     :playing (automation/driving (model/playing-items cue {:audition audition}) effect-id k)
+     :play-key (shows/play-key show-id)}))
+
 (defn clip-row-shown?
   "Does the editor show a row for top-level clip clip-id of show show-id
    (timeline.layout/clip-shown?): its Automate items are disabled while it

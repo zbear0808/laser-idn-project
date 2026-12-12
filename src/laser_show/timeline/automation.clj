@@ -29,6 +29,17 @@
    automate, and each one's name."
   {:slider-1 "Intensity" :slider-2 "Morph"})
 
+(def fader-start
+  "Where a fader curve drawn by hand starts, for each of fader-slots (C-2):
+   Intensity at full, as the fader rests; Morph at its bottom."
+  {:slider-1 1.0 :slider-2 0.0})
+
+(defn fader-curve?
+  "Is item a fader curve, an :automation item that drives a fader slot
+   (fader-slots, C-2): a recorded one, or one drawn on a curve track?"
+  [item]
+  (and (= :automation (:type item)) (contains? fader-slots (:slot item))))
+
 (defn param-curve?
   "Is item a :param curve, an :automation item that drives an effect's
    parameter (C-4), not a fader's :slot?"
@@ -101,33 +112,49 @@
         :else (assoc fx k v')))
     fx))
 
+(defn- map-fx-tree
+  [f fxs]
+  (mapv-same (fn [fx]
+               (cond
+                 (not (map? fx)) fx
+                 (chains/group? fx) (let [items (map-fx-tree f (:items fx))]
+                                      (if (identical? items (:items fx)) fx (assoc fx :items items)))
+                 :else (f fx)))
+             fxs))
+
+(defn- map-effects
+  [f node]
+  (let [fxs (:effects node)
+        fxs' (map-fx-tree f fxs)
+        children (:items node)
+        children' (mapv-same #(map-effects f %) children)]
+    (cond-> node
+      (not (identical? fxs fxs')) (assoc :effects fxs')
+      (not (identical? children children')) (assoc :items children'))))
+
+(defn- effects-in
+  [node]
+  (letfn [(flat [fxs] (mapcat #(cond (not (map? %)) [] (chains/group? %) (flat (:items %)) :else [%]) fxs))]
+    (concat (flat (:effects node)) (mapcat effects-in (:items node)))))
+
 (defn- normal-effect
   [fx]
-  (cond
-    (not (map? fx)) fx
-    (chains/group? fx) (let [items (mapv-same normal-effect (:items fx))]
-                         (if (identical? items (:items fx)) fx (assoc fx :items items)))
-    :else (-> fx
-              (normal-key :automation normal-envelope)
-              (normal-key :automation-off normal-off))))
+  (-> fx
+      (normal-key :automation normal-envelope)
+      (normal-key :automation-off normal-off)))
 
 (defn normal-item
   "item, a show's item or track, with every envelope in normal form
    (normal-envelope) and every :automation-off a set of keywords (a
    collection's keywords, else none), on its effects, in effect groups too,
    and its children's (a group clip's items, a folder's tracks); and a
-   :param curve's :points, as normal-envelope puts a key's. item itself
-   when nothing changes."
+   :param or fader curve's :points, as normal-envelope puts a key's. item
+   itself when nothing changes."
   [item]
-  (let [fxs (:effects item)
-        fxs' (mapv-same normal-effect fxs)
-        children (:items item)
-        children' (mapv-same normal-item children)
-        pts (when (param-curve? item) (:points item))
+  (let [item' (map-effects normal-effect item)
+        pts (when (or (param-curve? item) (fader-curve? item)) (:points item))
         pts' (when (some? pts) (normal-points pts))]
-    (cond-> item
-      (not (identical? fxs fxs')) (assoc :effects fxs')
-      (not (identical? children children')) (assoc :items children')
+    (cond-> item'
       (and (some? pts) (not (identical? pts pts'))) (assoc :points pts'))))
 
 (defn static-value
@@ -187,17 +214,19 @@
   [effect-name param-label]
   (str effect-name " · " param-label))
 
+(defn value-text
+  "v, 0 to 1 of the parameter spec's range, as the parameter's own value
+   reads in an automation readout: \"1.25\", a whole number for an :int
+   one."
+  [v spec]
+  (let [x (curves/scaled v spec)]
+    (if (integer? x) (str x) (format "%.2f" (double x)))))
+
 (defn lane-label
   "An automation lane's header: its kind (:clip, :track or :folder), then
    curve-name, \"Clip · Scale · X Scale\"."
   [kind effect-name param-label]
   (str (case kind :clip "Clip" :track "Track" :folder "Folder") " · " (curve-name effect-name param-label)))
-
-(defn fader-curve?
-  "Is item a fader curve, an :automation item that drives a fader slot
-   (fader-slots, C-2): a recorded one, or one drawn on a curve track?"
-  [item]
-  (and (= :automation (:type item)) (contains? fader-slots (:slot item))))
 
 (defn- point-in
   [[b v] [lo hi]]
@@ -207,7 +236,7 @@
   [pts p window]
   (let [pts (vec pts)
         [b :as q] (point-in p window)
-        i (count (take-while #(<= (double (nth % 0)) (double b)) pts))]
+        i (curves/index-after pts (double b))]
     (into (conj (subvec pts 0 i) q) (subvec pts i))))
 
 (defn- move-point
@@ -263,6 +292,14 @@
       :draw (if-let [drawn (drawn-in points window)] (drawn-over (vec pts) drawn) pts)
       pts)))
 
+(defn driving
+  "Of playing (a show's playing items), the ones param-value-at reads for
+   parameter k of effect instance e: its :param curves, and the clips
+   with e on top."
+  [playing e k]
+  (let [param {:effect e :key k}]
+    (filterv #(or (= param (:param %)) (some (fn [fx] (= e (:id fx))) (:effects %))) playing)))
+
 (defn param-value-at
   "What the automation of parameter k of effect instance e plays at show
    beat, 0 to 1 of its declared range, among playing (a show's playing
@@ -290,54 +327,36 @@
         (mapcat (fn [item]
                   (if-let [{e :effect k :key} (when (param-curve? item) (:param item))]
                     [[e k]]
-                    (for [fx (:effects item)
+                    (for [fx (effects-in item)
                           :when (map? (:automation fx))
                           k (keys (:automation fx))]
                       [(:id fx) k]))))
         items))
 
-(defn- update-effects
-  [fxs f]
-  (mapv-same (fn [fx]
-               (if (chains/group? fx)
-                 (let [items (update-effects (:items fx) f)]
-                   (if (identical? items (:items fx)) fx (assoc fx :items items)))
-                 (f fx)))
-             fxs))
-
-(defn- update-tracks-effects
-  [tracks f]
-  (mapv-same (fn [t]
-               (let [fxs (update-effects (:effects t) f)
-                     children (update-tracks-effects (:items t) f)]
-                 (cond-> t
-                   (not (identical? fxs (:effects t))) (assoc :effects fxs)
-                   (not (identical? children (:items t))) (assoc :items children))))
-             tracks))
-
 (defn- update-every-effect
   [cue f]
-  (let [items (mapv-same (fn [item]
-                           (let [fxs (update-effects (:effects item) f)]
-                             (if (identical? fxs (:effects item)) item (assoc item :effects fxs))))
-                         (:items cue))
-        tracks (update-tracks-effects (:tracks cue) f)]
+  (let [items (mapv-same #(map-effects f %) (:items cue))
+        tracks (mapv-same #(map-effects f %) (:tracks cue))]
     (cond-> cue
       (not (identical? items (:items cue))) (assoc :items items)
       (not (identical? tracks (:tracks cue))) (assoc :tracks tracks))))
 
-(defn- every-effect
-  [cue]
-  (letfn [(of-effects [fxs] (mapcat #(if (chains/group? %) (of-effects (:items %)) [%]) fxs))
-          (of-tracks [ts] (mapcat #(concat (of-effects (:effects %)) (of-tracks (:items %))) ts))]
-    (concat (mapcat #(of-effects (:effects %)) (:items cue)) (of-tracks (:tracks cue)))))
+(defn- off-keys-in
+  [nodes]
+  (into #{} (mapcat (fn [fx] (map (fn [k] [(:id fx) k]) (:automation-off fx)))) (mapcat effects-in nodes)))
+
+(defn tracks-off-keys
+  "#{[effect-id key]} of the overridden parameters (C-4.3) of tracks' and
+   folders' effects, in effect groups too."
+  [tracks]
+  (off-keys-in tracks))
 
 (defn off-keys
   "#{[effect-id key]} of show cue's overridden parameters (C-4.3): the
-   :automation-off keys of its top-level items' effects and of its tracks'
-   and folders' effects, in effect groups too."
+   :automation-off keys of its items' effects (a group clip's children's
+   too) and of its tracks' and folders' effects, in effect groups too."
   [cue]
-  (into #{} (mapcat (fn [fx] (map (fn [k] [(:id fx) k]) (:automation-off fx)))) (every-effect cue)))
+  (off-keys-in (concat (:items cue) (:tracks cue))))
 
 (defn- with-off
   [fx f]
@@ -360,15 +379,22 @@
       cue
       (update-every-effect cue #(if (= e (:id %)) (with-off % (fn [off] (into off ks))) %)))))
 
+(defn- changed-keys
+  [was now]
+  (filter #(not= (get was %) (get now %)) (distinct (concat (keys was) (keys now)))))
+
 (defn override-edited
   "after, a show cue a hand edit of effect instance e made from before,
    with each parameter of e the edit changed overridden
-   (override-on-edit)."
+   (override-on-edit): in its :params, or in a keyframe's (keyframe i's
+   before against keyframe i's after)."
   [before after e]
-  (let [params-of (fn [cue] (:params (u/seek #(= e (:id %)) (every-effect cue))))
-        was (params-of before)
-        now (params-of after)
-        changed (filter #(not= (get was %) (get now %)) (distinct (concat (keys was) (keys now))))]
+  (let [fx-of (fn [cue] (u/seek #(= e (:id %)) (mapcat effects-in (concat (:items cue) (:tracks cue)))))
+        was (fx-of before)
+        now (fx-of after)
+        keyframes #(mapv :params (get-in % [:keyframe-modulator :keyframes]))
+        changed (concat (changed-keys (:params was) (:params now))
+                        (mapcat changed-keys (keyframes was) (keyframes now)))]
     (override-on-edit after e changed)))
 
 (defn re-enabled

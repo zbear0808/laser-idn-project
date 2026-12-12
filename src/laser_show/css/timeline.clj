@@ -13,7 +13,7 @@
 
 (def ^:private zoom-slider-width 120)
 
-(def ^:private zoom-slider-min-width 48)
+(def ^:private zoom-slider-min-width 16)
 
 (def timeline
   (css/register ::timeline
@@ -193,6 +193,13 @@
         ":selected" {:-fx-background-color orange
                      :-fx-border-color orange
                      :-fx-text-fill "#121212"}}
+
+       ".tl-re-enable-lit"
+       {:-fx-background-color orange
+        :-fx-border-color orange
+        :-fx-text-fill bg-base}
+       ".tl-re-enable-lit .label"
+       {:-fx-text-fill bg-base}
 
        ".tl-arm"
        {":selected" {:-fx-background-color red

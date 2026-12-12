@@ -76,10 +76,6 @@
                           :clips (sort-clips (get by-lane [t (:id take)]))
                           :summary-clips []}))))))
 
-(defn- param-spec
-  [effect-id k]
-  (get (effects/number-specs effect-id) k))
-
 (defn- off-label
   [label off?]
   (if off? (str label " · off") label))
@@ -96,7 +92,7 @@
 (defn- curve-row-keys
   [owners off {e :effect k :key :as curve}]
   (let [{:keys [effect-id folder?]} (get owners e)
-        spec (param-spec effect-id k)
+        spec (model/curve-param-spec owners curve)
         effect-name (:name (effects/get-effect effect-id))
         off? (contains? off [e k])]
     {:curve curve
@@ -131,7 +127,7 @@
          by-lane (group-by (juxt :track-id :take-id) lane-items)
          colors (track-colors tracks)
          owners (delay (model/track-effect-owners tracks))
-         off (delay (automation/off-keys {:tracks tracks}))
+         off (delay (automation/tracks-off-keys tracks))
          muted (model/muted-track-ids tracks)
          mx (merge metrics mx)
          descendant-clips (fn [folder]
