@@ -610,6 +610,15 @@
       (is (some? (get (output-errors/snapshot) [:zone-patterns :effects :cell-broken]))))
     (output-errors/clear!)))
 
+(deftest unregistered-cue-stage-item-is-skipped-quietly-test
+  (let [P (the-circle)
+        gone {:id :gone :effect-id :no-such-effect :enabled? true :params {}}
+        good (pattern-fx :good :chase :cue :zones [:auto/left :auto/right])]
+    (output-errors/clear!)
+    (is (= {:auto/right P} (render-with (circle-cue gone good) 1.0 1.0)) "the next one runs")
+    (is (nil? (get (output-errors/snapshot) [:zone-patterns :cue :gone])) "as a cell's is: skipped, not reported")
+    (output-errors/clear!)))
+
 (deftest timeline-cue-pattern-loops-with-the-cue-test
   (let [cue (assoc (timeline-cue {:items [(clip-at 0.0)]})
                    :loop {:enabled? true :start 0.0 :duration 4.0}
