@@ -539,7 +539,7 @@
         s0 (four-lasers)
         rows #(set (rows-about % :vibe-1))]
     (testing "warn: an audience-capable pattern, in a vibe that doesn't allow the audience"
-      (let [text "Shapes: B3 (Zone pattern) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its zones"
+      (let [text "Shapes: B3 (Zone pattern) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its places"
             s (with-fx crowd [2 1] (pattern-fx :chase [:auto/left :crowd]))]
         (is (contains? (rows s) [:warn text]))
         (is (not (contains? (rows (assoc-in s [:config :vibes :library :vibe-1 :allow-audience?] true)) [:warn text]))

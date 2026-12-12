@@ -111,8 +111,8 @@
 
 (defn chip-text
   "What the Pattern chip says: \"None\", or the style and its lane,
-   \"Alternate · A ⇄ B\"; a step grid its length and rows, \"Steps · 8 · A
-   B\" (zones plan Z6)."
+   \"Alternate · Left ⇄ Right\"; a step grid its length and rows, \"Steps
+   · 8 · Left Right\" (zones plan Z6)."
   [pattern names]
   (if-let [{:keys [params]} (enabled pattern)]
     (let [style (style-of params)]
@@ -135,7 +135,7 @@
            (moves-words style params names) " "
            (if (= :steps style) (grid-words params names) (lane-words style (lane-refs params) names))
            ", " (rate-words params) (clock-words params) "."))
-    "No zone pattern: the cue's pictures stay in the zones they're drawn into. Pick a style to move them on the beat or on a press."))
+    "No zone pattern: the cue's pictures stay in the places they're drawn into. Pick a style to move them on the beat or on a press."))
 
 (defn cell-tooltip
   "An effects cell's line for a zone pattern (07 §7.2): \"Zone pattern:
@@ -173,8 +173,8 @@
 
 (defn style-lanes
   "A style by its preset's lane, as the chip's menu says it (07 §7.1), a
-   zone by its name (zone-patterns/lane-text): \"A ⇄ B\", \"across every
-   laser\", \"Drops → B\", \"A ⇄ B (what's in them)\"."
+   place by its name (zone-patterns/lane-text): \"Left ⇄ Right\", \"across
+   every laser\", \"Left → Right\", \"Left ⇄ Right (what's in them)\"."
   [style names]
   (let [refs (get-in zone-patterns/presets [style :zones])
         lane (zone-patterns/lane-text style refs names)]
@@ -188,7 +188,7 @@
    it: every row) stepping on step-on: Moves for the styles that light
    places, Count from and Restart on while it steps on the beat, Path for
    Chase, Width for Chase, Ping-pong and Random, Seed for Random. A step
-   grid (zones plan Z6) shows its small grid in place of Zones: its rows
+   grid (zones plan Z6) shows its small grid in place of Places: its rows
    are the grid's, edited in its window."
   [style step-on]
   (let [any? (not (some #{style} zone-patterns/styles))
@@ -320,7 +320,7 @@
         :focus-traversable false
         :style-class ["button-secondary"]
         :tooltip {:fx/type :tooltip
-                  :text "Draw this pattern on a grid, a row per zone and a column per step: a pattern of another style becomes its first 8 steps"}
+                  :text "Draw this pattern on a grid, a row per place and a column per step: a pattern of another style becomes its first 8 steps"}
         :on-action {:event/type :step-grid/open :target (grid-target effect-keys)}}))
 
 (defn moves-radios

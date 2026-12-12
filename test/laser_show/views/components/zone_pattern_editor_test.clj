@@ -39,7 +39,7 @@
            (zone-pattern-editor/chip-tooltip (preset :swap :cue :step-on :hit) names)))
     (is (= "Zone pattern: Shift. Moves what's in the zones along Left → Right → Graphics → Laser 1, 1 step every 2 beats, from the cue's start, starting again at each FLASH."
            (zone-pattern-editor/chip-tooltip (preset :shift :cue :zones [:auto/left :auto/right :graphics :auto.laser/p1] :rate 0.5 :restart-on :flash) names)))
-    (is (= "No zone pattern: the cue's pictures stay in the zones they're drawn into. Pick a style to move them on the beat or on a press."
+    (is (= "No zone pattern: the cue's pictures stay in the places they're drawn into. Pick a style to move them on the beat or on a press."
            (zone-pattern-editor/chip-tooltip nil names))))
   (testing "a cell's tooltip (07 §7.2)"
     (is (= "Zone pattern: Chase across every laser, 2 steps a beat (show beats)"
