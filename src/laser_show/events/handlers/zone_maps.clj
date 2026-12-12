@@ -1,6 +1,6 @@
 (ns laser-show.events.handlers.zone-maps
-  "The zones, the show default and the zone maps (zones plan Z4, 06 §6):
-   :zones/* (the show's default target, the zones' labels), :zone-maps/*
+  "The zones and the zone maps (zones plan Z4, 06 §6):
+   :zones/* (the zones' labels), :zone-maps/*
    (your maps: made, edited, deleted, selected, used now) and :zone-map/*
    (a switch: a pad's press, its timing, its key). Routed for \"zones\",
    \"zone-maps\" and \"zone-map\" (events/handlers.clj).
@@ -19,16 +19,6 @@
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps])
   (:import [javafx.scene.input MouseEvent]))
-
-(defn- chosen-target
-  [{:keys [fx/event] :as e}]
-  (let [t (if (contains? e :target) (:target e) (:id event))]
-    (when-not (= :inherit t)
-      (targets/normalize-target t))))
-
-(defn- handle-set-default-target
-  [{:keys [state] :as event}]
-  {:state (assoc-in state [:config :default-target] (chosen-target event))})
 
 (defn- shown-zones
   [state]
@@ -153,7 +143,7 @@
   [{:keys [state] id :map :as event}]
   (let [given (targets/normalize-target (if (or (contains? event :ref) (contains? event :target))
                                           (event-ref event)
-                                          (chosen-target event)))
+                                          (h/chosen-target event)))
         ref (lane-ref given)]
     {:state (cond
               ref (edit-map state id assoc :past-lanes ref)
@@ -256,7 +246,6 @@
   "Dispatch :zones/*, :zone-maps/* and :zone-map/* events."
   [{:keys [event/type] :as event}]
   (case type
-    :zones/set-default-target (handle-set-default-target event)
     :zones/set-label (handle-set-label event)
     :zone-maps/create (handle-create event)
     :zone-maps/duplicate (handle-duplicate event)

@@ -1369,10 +1369,11 @@
 
 (defn cue-zone-pattern
   "The zone pattern of the cue playing under playback key k (a grid cell's
-   [col row] or a show's [:show id]): the first of its :zone-patterns (v1
-   edits one), or nil."
+   [col row] or a show's [:show id]): the first :zone-pattern of its
+   :zone-patterns (v1 edits one), or nil."
   [context k]
-  (first (fx/sub-val context get-in (conj (shows/cue-path k) :zone-patterns))))
+  (u/seek #(= :zone-pattern (:effect-id %))
+          (fx/sub-val context get-in (conj (shows/cue-path k) :zone-patterns))))
 
 (defn zone-pattern-at
   "The effect at effect-path of domain's entity (:cue-zone-patterns, a

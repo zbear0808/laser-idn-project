@@ -18,7 +18,6 @@
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
-            [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.animation.frames :as frames]
             [laser-show.state.core :as state]
@@ -570,6 +569,27 @@
                                           [1 0] {:active? false :items [(pattern-fx :d :swap :cell)]}}}}]
       (is (= [:a :c] (mapv (comp :id :effect) (frame-service/get-active-zone-effects state)))))))
 
+(deftest zone-stage-runs-each-effects-own-stage-test
+  (let [P (the-circle)
+        calls (atom [])
+        fake {:id :test-fake-zone-stage :name "Fake zone stage" :category :zone :timing :bpm :scope #{:global} :parameters []
+              :apply-zones (fn [frames _ _] frames)
+              :run-zones (fn [frames params _]
+                           (swap! calls conj params)
+                           {:frames (update-keys frames (constantly :auto/odd)) :step nil :f (constantly :auto/odd)})
+              :apply-transducer (fn [_ _ _ _] identity)}
+        item {:id :fake :effect-id :test-fake-zone-stage :enabled? true :params {}}]
+    (effects/register-effect! fake)
+    (try
+      (let [out (render-with (circle-cue item) 1.0 1.0)]
+        (is (= {:auto/odd P} out) "the stage runs the registered effect's :run-zones, not a zone pattern's")
+        (is (= 1 (count @calls)))
+        (is (nil? (meta out)) "a nil step is not stored"))
+      (testing "a zone pattern's step is still stored beside it"
+        (is (= {:p 1} (:zone-steps (meta (render-with (circle-cue item (pattern-fx :p :chase :cue :zones [:zone/a :zone/b])) 1.0 1.0))))))
+      (finally
+        (swap! effects/!effect-registry dissoc :test-fake-zone-stage)))))
+
 (deftest stage-runs-before-point-effects-test
   (let [P (the-circle)
         half {:effects [{:id :half :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 1.0}}]}
@@ -646,13 +666,19 @@
   (let [cue (circle-cue)
         plain (frame-service/generate-frames-by-zone (dissoc cue :zone-patterns) (at-beats 1.0) {})
         stage-calls (atom 0)
-        run-pattern zone-remap/run-pattern]
-    (with-redefs [zone-remap/run-pattern (fn [& args] (swap! stage-calls inc) (apply run-pattern args))]
+        pattern-def (effects/get-effect :zone-pattern)]
+    (swap! effects/!effect-registry assoc :zone-pattern
+           (assoc pattern-def :run-zones (fn [& args] (swap! stage-calls inc) (apply (:run-zones pattern-def) args))))
+    (try
       (is (= plain (render-with cue 1.0 1.0)) "no pattern on the cue, none in a cell")
       (is (= plain (render-with (circle-cue (assoc (pattern-fx :p :alternate :cue) :enabled? false)) 1.0 1.0))
           "a disabled pattern is none")
       (is (zero? @stage-calls) "the stage doesn't even run")
-      (is (nil? (meta (render-with cue 1.0 1.0))) "and nothing new rides on the frames"))
+      (is (nil? (meta (render-with cue 1.0 1.0))) "and nothing new rides on the frames")
+      (render-with (circle-cue (pattern-fx :p :alternate :cue)) 1.0 1.0)
+      (is (= 1 @stage-calls) "an enabled one runs it")
+      (finally
+        (swap! effects/!effect-registry assoc :zone-pattern pattern-def)))
     (is (= plain (render-with cue 1.0 1.0 :zone-ctx nil)) "no zone context: the same")))
 
 (deftest item-points-follow-the-stage-test

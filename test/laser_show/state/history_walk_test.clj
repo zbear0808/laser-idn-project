@@ -168,7 +168,7 @@
                         :description "" :color (one-of rng ["#9B59B6" "#E67E22" "#123456"])}))
      (fn [rng state] (when-let [g (one-of rng (keys (:zone-groups state)))] {:event/type :zone-groups/remove :group-id g}))
      (fn [rng _] {:event/type :zones/set-label :zone (one-of rng [:zone/a :zone/b :zone/c]) :label (one-of rng ["Beams" "Fans" ""])})
-     (fn [rng _] {:event/type :zones/set-default-target :target (target rng)})
+     (fn [rng _] {:event/type :zone-groups/set-default-target :target (target rng)})
      (fn [_ _] {:event/type :zone-maps/create})
      (fn [rng state] (when-let [m (one-of rng (custom-maps state))] {:event/type :zone-maps/rename :map m :name (one-of rng ["Sides" "Wide"])}))
      (fn [rng state] (when-let [m (one-of rng (custom-maps state))] {:event/type :zone-maps/add-lane :map m}))

@@ -1544,6 +1544,15 @@
             (is (identical? (:cues before) (:cues after)) what))
           (is (= sorts (:sorts after)) (str what ": sorted again only when the cells in play change")))))))
 
+(deftest cue-zone-pattern-is-the-first-zone-pattern-test
+  (let [pattern (assoc (zone-patterns/preset-instance :chase :cue) :id :p)
+        other {:id :o :effect-id :test-other-stage :enabled? true :params {}}
+        at (fn [ps] (fx/sub-ctx (context {:chains {:cue-chains {[0 0] {:zone-patterns ps}}}}) subs/cue-zone-pattern [0 0]))]
+    (is (= pattern (at [other pattern])) "another stage effect first: the zone pattern after it")
+    (is (= pattern (at [pattern other])))
+    (is (nil? (at [other])) "none")
+    (is (nil? (at nil)))))
+
 (defn- fold-state
   []
   (-> (domains/build-initial-state)

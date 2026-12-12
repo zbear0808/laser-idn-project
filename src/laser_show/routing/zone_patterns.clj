@@ -15,11 +15,12 @@
    The pattern pads switch the style of every pattern that follows them
    (Z5-Q1 A): [:pattern-pads :style] (nil As set, :off, a rule style), live, not
    saved (Z5-Q3 A), and a switch waits for the beat or the bar as a map
-   pad's does (schedule-style, routing.zone-maps/schedule-slot)."
+   pad's does (schedule-style, routing.pad-timing/schedule-slot)."
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.modulators :as modulators]
             [laser-show.animation.pulses :as pulses]
+            [laser-show.routing.pad-timing :as pad-timing]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps]
@@ -391,7 +392,7 @@
    due, else [:pattern-pads :style]; nil As set, :off, or a style."
   [state beats]
   (let [{:keys [style pending]} (:pattern-pads state)]
-    (if (and pending (zone-maps/due? (:at-beat pending) beats))
+    (if (and pending (pad-timing/due? (:at-beat pending) beats))
       (:style pending)
       style)))
 
@@ -402,10 +403,10 @@
 
 (defn schedule-style
   "A pattern pad's press of style (nil As set; Shift or the pad's setting:
-   bar?) at clock: the map pads' rule (zone-maps/schedule-slot) on
+   bar?) at clock: the map pads' rule (pad-timing/schedule-slot) on
    [:pattern-pads], with the tempo and the transport of state."
   [state style bar? clock]
-  (let [{:keys [active pending]} (zone-maps/schedule-slot {:active (get-in state [:pattern-pads :style])
+  (let [{:keys [active pending]} (pad-timing/schedule-slot {:active (get-in state [:pattern-pads :style])
                                                            :pending (get-in state [:pattern-pads :pending])
                                                            :key :style}
                                                           style bar?

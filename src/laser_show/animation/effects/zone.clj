@@ -32,6 +32,7 @@
   :parameters zone-patterns/pattern-parameters
   :ui-hints {:renderer :zone-pattern}
   :apply-zones zone-remap/apply-pattern
+  :run-zones zone-remap/run-pattern
   :apply-transducer no-point-xf})
 
 (effects/register-effect!

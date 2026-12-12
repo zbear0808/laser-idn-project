@@ -65,6 +65,23 @@
     (is (= (dissoc (:params before) :style) (dissoc (:params after) :style)) "the zones, the rate and the rest stay, as a pad switches it")
     (is (= (:id before) (:id after)) "the same pattern")))
 
+(deftest set-cue-pattern-edits-the-zone-pattern-not-item-0-test
+  (let [other {:id :o :effect-id :test-other-stage :enabled? true :params {:keep 1}}
+        with-other (fn [s] (assoc-in s [:chains :cue-chains [0 0] :zone-patterns] [other]))
+        added (run (with-other (fresh)) {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
+        [o p :as ps] (patterns added 0 0)]
+    (is (= 2 (count ps)) "a pattern joins the other stage effect")
+    (is (= other o) "which stays as it was")
+    (is (= :zone-pattern (:effect-id p)))
+    (testing "a second pick changes that pattern's style"
+      (let [[o2 p2 :as ps2] (patterns (run added {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase}) 0 0)]
+        (is (= 2 (count ps2)))
+        (is (= other o2))
+        (is (= (:id p) (:id p2)))
+        (is (= :chase (get-in p2 [:params :style])))))
+    (testing "None takes the pattern away and leaves the other"
+      (is (= [other] (patterns (run added {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style nil}) 0 0))))))
+
 (deftest set-cue-pattern-on-a-show-test
   (let [u #uuid "6f1c0000-0000-0000-0000-000000000001"
         u2 #uuid "6f1c0000-0000-0000-0000-000000000002"
