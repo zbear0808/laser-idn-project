@@ -102,11 +102,11 @@
 
 (deftest automatable-params-test
   (is (= [{:key :x-scale :label "X Scale"} {:key :y-scale :label "Y Scale"}]
-         (automation/automatable-params (effects/get-effect :scale)))
+         (effects/automatable-params (effects/get-effect :scale)))
       "number params with both bounds; :uniform? (a flag) isn't one")
-  (is (= #{:kpps :fps} (set (map :key (automation/automatable-params (effects/get-effect :decimate))))))
-  (is (= [] (automation/automatable-params (effects/get-effect :zone-pattern))) "a zone-stage effect: none")
-  (is (= [] (automation/automatable-params (effects/get-effect :zone-map-cycle)))))
+  (is (= #{:kpps :fps} (set (map :key (effects/automatable-params (effects/get-effect :decimate))))))
+  (is (= [] (effects/automatable-params (effects/get-effect :zone-pattern))) "a zone-stage effect: none")
+  (is (= [] (effects/automatable-params (effects/get-effect :zone-map-cycle)))))
 
 (def ^:private t1 #uuid "00000000-0000-4000-8000-0000000a0001")
 (def ^:private c1 #uuid "00000000-0000-4000-8000-0000000a00c1")

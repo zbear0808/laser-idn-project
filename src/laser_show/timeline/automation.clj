@@ -166,34 +166,17 @@
         x (+ lo (* (double v) (- (double (:max spec)) lo)))]
     (if (= :int (:type spec)) (Math/round x) x)))
 
-(defn- zone-category?
-  [effect-def]
-  (let [c (:category effect-def)]
-    (or (= :zone c) (and (set? c) (contains? c :zone)))))
-
-(defn number-specs
+(defn param-specs
   "{key spec} of the parameters of effect-def (a registered effect or its
    descriptor) that automation can drive (C-4.2): :float or :int with a
-   number :min and :max. {} for a :zone effect, which runs in the zone
-   stage."
+   number :min and :max. The zone stage's effects drive none:
+   animation.effects/number-specs and automatable-params leave them out."
   [effect-def]
-  (if (zone-category? effect-def)
-    {}
-    (into {}
-          (keep (fn [{:keys [key type min max] :as spec}]
-                  (when (and (#{:float :int} type) (number? min) (number? max))
-                    [key spec])))
-          (:parameters effect-def))))
-
-(defn automatable-params
-  "[{:key :label}] of effect-def's number-specs, in its parameters' order:
-   what its Automate menu offers; [] for a :zone effect."
-  [effect-def]
-  (let [specs (number-specs effect-def)]
-    (into []
-          (keep (fn [{:keys [key label]}]
-                  (when (contains? specs key) {:key key :label label})))
-          (:parameters effect-def))))
+  (into {}
+        (keep (fn [{:keys [key type min max] :as spec}]
+                (when (and (#{:float :int} type) (number? min) (number? max))
+                  [key spec])))
+        (:parameters effect-def)))
 
 (defn static-value
   "The value parameter k of effect instance fx has without automation, in
