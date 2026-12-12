@@ -1,6 +1,6 @@
 # subs.clj: the split by domain, and the subscriptions that read too much
 
-**Status:** Proposed (2026-12-04)   **Last verified against:** `70b87435`
+**Status:** Approved (all ★, 2026-12-12). P2 built outside this plan (`3c52f52c`, `5c82a39b`, `e2627d0a`), its pin missing; P1 next   **Last verified against:** `d8ee4e02` (P1 and P2 sections; P3's at `70b87435`)
 **Depends on:** none   **Supersedes:** none   **Related findings:** V9; T6 (part); 02 § "Subscriptions: checked, nothing new" (`plans/2026-12-03-improvement-review/02-events-state.md:228-232`); 01 lead 3 (`01-views-ui.md:166`); item 3.10's 05 QW5 and 02 Q6 (left to them); `plans/2026-11-25-manual-checks.md:166`; cljfx-reactivity 35–37 and follow-up N9 (`git show 385b6bac:plans/2026-11-23-cljfx-reactivity/37-derived-input-costs.md`)
 
 ## Start here
@@ -8,11 +8,11 @@
 - **(1) Split `subs.clj` by domain now?** No: the split is **Future** (decision 1). It would change 59 view namespaces, 9 test namespaces and six plans in flight that write new subscriptions into the file. Its main benefit, fewer merge conflicts, isn't there: 85 commits touched the file in two weeks, and no merge recorded a conflict in it (§ 1.2). The matching split of `subs_test.clj` (T6) goes with it. § 9 says what a later split needs.
 - **(2) Breadth.** The reactivity plans 33–37 and two reviews already narrowed the hot paths, and plan 36 measured no view body for an unrelated write on every tab it measured. The audit (§ 1.3) finds three things worth doing, one phase each:
   - **P1** pins with counts what the always-mounted chrome (toolbar, tab bar, status bar) runs for the writes a show makes and for those set-up makes. Tests only.
-  - **P2** deletes 23 subscriptions that nothing reads (184 lines).
+  - **P2** ~~deletes 23 subscriptions that nothing reads (184 lines)~~. Built by the consolidation review and the deslop passes (`3c52f52c`, `5c82a39b`, `e2627d0a`), which skipped one step: the pin `rig-test/output-key-covers-drivers-test`, which this plan's lane adds.
   - **P3** stops the Perform tab's cache working set from growing with the show library: today it holds 5 entries per show (W10).
   - Everything else in § 1.3 stays, each with its reason. Decision 2 covers the vibe lint's two set-up triggers (W1, W2).
 - **Tier 1** (planning guide § How much plan): no phase touches a tier-2 path (items 1–5: saved files, wire formats, outside APIs, the lifecycle, safety), and P3 is more than tier 0's one-handler fix. P1 and P2 are tier 0 on their own. No phase comes near the safety stage (AGENTS.md § Safety Stage): `rig-cards` keeps reading `safety/normalize` (:1961) for its thumbnail, as it does now. No frame path changes, so no contact sheet is needed.
-- **Next is** P1. Read § 1.1 first, then `test/laser_show/views/whole_map_reads_test.clj` and `test/laser_show/views/harness.clj`, which P1 and P3 copy.
+- **Next is** P1, and P2's pin. Read § 1.1 first, then `test/laser_show/views/whole_map_reads_test.clj` and `test/laser_show/views/harness.clj`, which P1 and P3 copy. P3's sections were last checked at `70b87435`, and the subscriptions it names have moved since (`show-zone-refs` and `zones-in-use` are gone, the cache is no longer an LRU): refresh them before building it.
 
 ## 1. Current behaviour
 
@@ -24,7 +24,7 @@
 - Only the active tab's content is mounted (`views/root.clj:68-82`). The title bar, toolbar, tab bar and status bar always are (`:227-232`).
 
 ### 1.2 The file (*Read*: wc, grep, git log; *Ran* where marked)
-- `subs.clj` has 3,245 lines: 231 public and 76 private fns under about 30 section comments.
+- `subs.clj` has 3,245 lines: 231 public and 76 private fns under about 30 section comments. At `d8ee4e02`: 2,473 lines, 177 public and 93 private fns; 62 view namespaces require it, with 305 `fx/sub-ctx … subs/` calls; `subs_test.clj` has 2,839 lines and 93 deftests.
   - 59 view namespaces require it as `subs`, with 325 `fx/sub-ctx … subs/` calls between them.
   - 9 test and dev namespaces reference it 477 times.
   - `subs_test.clj` has 3,366 lines and 98 deftests.
@@ -38,9 +38,9 @@
 
 | # | Subscription | What it reads, and what runs it again | Readers | Narrower dependency · verdict |
 |---|---|---|---|---|
-| W1 | `audience-rig-inputs` :2430 → `vibe-audience-routing` :2447 → `lint-world` :2756 → `vibe-lint` :2779 | Keeps all of `:projectors`, `:virtual-projectors` and `:rig` in its value. So every projector write runs the whole `library/lint` (`vibes/library.clj:693-720`, which works out a routing for each zone stage, `routing/zone_patterns.clj:301-304`). Such writes include each step of a safety-zone drag (`views/components/safety_editor.clj:326-335`) and a fit, driver, host or name edit (`events/handlers/projector.clj:507-607`). The lint's value stays equal, so no view runs | `root/tab-bar` on every tab, via `vibes-tab-label` :2972 (`root.clj:103-104`); the Vibes tab's rows and checklist (`views/tabs/vibes.clj:323`, `:40`); the picker's cells (`vibe_picker.clj:101`, `:119`) and the pads (`vibe_pads.clj:64-65`) while mounted | The keys the rig and audience rules read: `fold-projector-keys` (:1648) plus `:tags`. **Leave** (decision 2): audience gating is tier 2 (planning guide, tier 2 item 5), its indicators must agree with the full state, and P1 pins the count |
-| W2 | `vibe-owned-chains` :2741, inside `lint-world` | Each named cell's whole chain, including its presets' parameters. Each value of a parameter drag (`parameter_controls.clj:143-159`) in a cell that a vibe names runs the lint | as W1 | Per-cell lint parts, which would be a second linter. **Leave** (decision 2; reactivity 37 § 9) |
-| W3 | `low-fps-projectors` :615, `connection-status` :663, `key-cue-warning` :643 | All of `:projectors`, for the names only; any projector write runs them | `toolbar.clj:266`, `:284`; `status_bar.clj:219`; `tabs/perform.clj:166`; `load_warning.clj:150`; `grid_cell.clj:304` | `{id name}`. **Leave**: the first two run again on every `:output/status` anyway (at most every 250 ms, `backend/output_runtime.clj:34`, `:348-358`), and the work is a few strings |
+| W1 | `audience-rig-inputs` :2430 → `vibe-audience-routing` :2447 → `lint-world` :2756 → `vibe-lint` :2779 (at `d8ee4e02`: :1821, :1833, :2068, :2080) | Keeps all of `:projectors`, `:virtual-projectors` and `:rig` in its value. So every projector write runs the whole `library/lint` (`vibes/library.clj:693-720`, which works out a routing for each zone stage, `routing/zone_patterns.clj:301-304`). Such writes include each step of a safety-zone drag (`views/components/safety_editor.clj:326-335`) and a fit, driver, host or name edit (`events/handlers/projector.clj:507-607`). The lint's value stays equal, so no view runs | `root/tab-bar` on every tab, via `vibes-tab-label` :2972 (`root.clj:103-104`; at `d8ee4e02` :2252 and `root.clj:84-87`); the Vibes tab's rows and checklist (`views/tabs/vibes.clj:323`, `:40`); the picker's cells (`vibe_picker.clj:101`, `:119`) and the pads (`vibe_pads.clj:64-65`) while mounted | The keys the rig and audience rules read: `fold-projector-keys` (:1648) plus `:tags`. **Leave** (decision 2): audience gating is tier 2 (planning guide, tier 2 item 5), its indicators must agree with the full state, and P1 pins the count |
+| W2 | `vibe-owned-chains` :2741 (at `d8ee4e02` :2060), inside `lint-world` | Each named cell's whole chain, including its presets' parameters. Each value of a parameter drag (`parameter_controls.clj:143-159`) in a cell that a vibe names runs the lint | as W1 | Per-cell lint parts, which would be a second linter. **Leave** (decision 2; reactivity 37 § 9) |
+| W3 | `low-fps-projectors` :615, `connection-status` :663, `key-cue-warning` :643 (at `d8ee4e02` :620, :730, :646) | All of `:projectors`, for the names only; any projector write runs them | `toolbar.clj:266`, `:284`; `status_bar.clj:219` (at `d8ee4e02` `toolbar.clj:243`, `:252`; `views/status_bar.clj:211`); `tabs/perform.clj:166`; `load_warning.clj:150`; `grid_cell.clj:304` | `{id name}`. **Leave**: the first two run again on every `:output/status` anyway (at most every 250 ms, `backend/output_runtime.clj:34`, `:348-358`), and the work is a few strings |
 | W4 | `ref-reach` :1274, `target-groups` :1307, `each-laser-lanes` :1346, `rig-matrix` :1964, `rig-settings` :1972, `group-members` :2007, `vibe-tap-hints` :2806 | All of `:projectors`; any projector write runs them. Their values stay equal unless a key the groups read changes | `preview.clj:393`, `:479`; `tabs/zones.clj:77`, `:241`; `rig_strip.clj:560`; `zone_maps_panel.clj:225`; `custom_param_renderers.clj:521`; `keyframe_modulator_panel.clj:414`; the Vibes tab | W1's keys. **Leave**: each is one pass over the projectors. Only `rig-matrix` and `rig-settings` are mounted where projector writes come from (the Projectors tab) |
 | W5 | `pattern-world` :1636 | Keeps five whole domains in its value, `[:zone-map]` among them, so a map switch re-renders an open pattern window | `zone_pattern_editor.clj:409-415` (works out the lane and the warnings in its body); `step-grid` :1872 (`step_grid_editor.clj:57`) | **Leave**: the warnings name the map in use (`zone_patterns.clj:301-304`, `:343-344`), and reactivity 37 kept this read |
 | W6 | `show-rows` :3002, `show-timecode-problem` :3077 | Any show edit works out the whole library again: two `model/effective-length` calls (`timeline/model.clj:497`) per show (`timeline/shows.clj:330-356`). Each visible row that doesn't follow MTC also works out the `tc-range` of every show that does (`shows.clj:152-181`) | `show_table.clj:650`, `:390`; `visual_editors/timeline/inspector.clj:270` | Each show's own row and range. **Leave**: edits are user-paced (`timeline_editor.clj:400-407`). Per-show subscriptions would add cache entries for each show (W10), and one library-wide ranges subscription is slower for a library that follows MTC throughout (§ 9) |
@@ -62,7 +62,7 @@
   - Every visible ▶ cell reads all of `show-row-status` (`show_table.clj:358`).
   - `lasers-in-order` sorts the lasers on every commit while the rig report is open (`rig_report.clj:112-116`).
   - `effect-lines` reads all of `:zone-maps` (`grid_cell.clj:446`).
-- **Dead.** 23 public subscriptions have no reader in `src/` (grep; kondo doesn't flag unused public vars). Only tests read three of them.
+- **Dead (P2, built).** At `70b87435`, 23 public subscriptions had no reader in `src/`. `3c52f52c` deleted 14 and the four extractors they freed, renamed the test to `zone-groups-tab-counts-derived-refs-test` and dropped `zone-group-usage` from `manual-checks.md`; `5c82a39b` and `e2627d0a` deleted the rest, with the three trigger subscriptions left to 05 QW5. `clj -M:callgraph dead` finds no dead or test-only `laser-show.subs` var (status-e, at `e842569c`). The list as it was:
   - `project-file` :126, `preview-config` :174, `zone-groups-by-id` :303
   - `enabled-projector-services` :969, `expanded-discovered-devices` :977, `projector-zone-groups` :1214
   - `zone-groups-list` :1226, `zone-group` :1236, `selected-zone-group` :1253, `projectors-in-zone-group` :1260, `virtual-projectors-in-zone-group` :1267, `zone-group-usage` :1284, `zone-map-state` :1336
@@ -91,15 +91,15 @@
 
 ## 4. Changes per namespace
 
-**P1 · `tech-debt/11-chrome-pins` · tier 0 · S.** No change to `src/`.
+**P1 · `tech-debt/11-p1` · tier 0 · S.** No change to `src/`.
 - `laser-show.views.chrome-reads-test` (**NEW**, `test/laser_show/views/chrome_reads_test.clj`): `chrome-show` (fixture), and two deftests (§ 8).
-  - It mounts `toolbar/toolbar` (`toolbar.clj:319`), `root/tab-bar` (`root.clj:99`) and `status-bar/status-bar` (`status_bar.clj:259`), and counts `#'subs/vibe-lint`, `connection-status`, `low-fps-projectors`, `playing-cues` and `vibes-tab-label`.
+  - It mounts `toolbar/toolbar` (`toolbar.clj:285`), `root/tab-bar` (private, `root.clj:84`, through its var) and `status-bar/status-bar` (`views/status_bar.clj:242`), and counts `#'subs/vibe-lint` (:2080), `connection-status` (:730), `low-fps-projectors` (:620), `playing-cues` (:429) and `vibes-tab-label` (:2252).
   - A new namespace rather than more steps in `whole-map-reads-test`, because that one is about Perform's rows.
 
-**P2 · `tech-debt/11-dead-subs` · tier 0 · S.** Every other subscription keeps its value. kondo, `docs-test` and the namespaces in § 8 pin that.
-- `laser-show.subs` (`subs.clj`): delete the 23 subscriptions in § 1.3.
-- `laser-show.state.extractors`: delete the four fns that only those subscriptions call: `preview-config` (:84-85), `link-connected?` (:170-176), `link-bpm` (:185-186) and `project-file` (:195-196).
-- Tests (§ 8). Then drop `zone-group-usage` from `plans/2026-11-25-manual-checks.md:166` (decision 4).
+**P2 · built (`3c52f52c`, `5c82a39b`, `e2627d0a`) · tier 0 · S.** ~~Every other subscription keeps its value.~~ What is left is § 8's pin, on `tech-debt/11-p1`.
+- ~~`laser-show.subs` (`subs.clj`): delete the 23 subscriptions in § 1.3.~~ Done.
+- ~~`laser-show.state.extractors`: delete the four fns that only those subscriptions call: `preview-config` (:84-85), `link-connected?` (:170-176), `link-bpm` (:185-186) and `project-file` (:195-196).~~ Done in `3c52f52c`.
+- ~~Tests (§ 8). Then drop `zone-group-usage` from `plans/2026-11-25-manual-checks.md:166` (decision 4).~~ Done in `3c52f52c`, except § 8's pin.
 
 **P3 · `tech-debt/11-library-reads` · tier 1 · S.** `zones-in-use`, `zone-patterns-in-use?`, `zone-map-pads-shown?`, `map-zones`, `ref-usage` and `map-warnings` keep their values. The walk in § 8 pins that, and goes in first.
 - `laser-show.subs`:
@@ -115,22 +115,22 @@ No key is new or changed. Every **NEW** value is derived and lives in the cljfx 
 
 ## 6. Events and effects
 None are added or changed. P1 replays writes as their dispatchers make them:
-- `:show-clock/status` (`services/show_clock.clj:186-213`; its paths `animation/show_time.clj:88-95`);
-- `:output/status` (`output_runtime.clj:348-358`, handled at `events/handlers/connection.clj:46`);
-- a `:projectors/drag-safety` step (`safety_editor.clj:326-335`, `projector.clj:860`);
-- a slider step (`parameter_controls.clj:150-159`).
+- `:show-clock/status` (`services/show_clock.clj:172-194`), through `events.handlers/handle-event`, which writes `show-time/status-paths` (`animation/show_time.clj:104-110`): the MTC, the cue warnings and the overridden automation. The beat and the frame stats no longer go through app state (`status_bar.clj:155-166` draws the frame times from the show clock's newest tick);
+- `:output/status` (`output_runtime.clj:330-339`, handled at `events/handlers/connection.clj:24-26`, written by `:output/write-status`, `events/core.clj:690-692`, at `[:backend :streaming :status]`);
+- a `:projectors/drag-safety` step (`safety_editor.clj:106`, `projector.clj:618`), as the write it ends in: `[:projectors :p1 :safety :limit]`;
+- a slider step (`parameter_controls.clj:163-181`), as the write it ends in: a preset parameter of cue [0 0].
 
 ## 7. Data examples and invariants
 
-**P1.** The fixture is the starter cue chains, vibes and effects (`whole_map_reads_test.clj:33-44`). It adds two enabled projectors with safety zones, `[:backend :streaming :running?] true` and a status in which both stream. Nothing plays. Each step changes the state left by the step before:
+**P1.** The fixture is the starter cue chains, vibes and effects (`whole_map_reads_test.clj:29-35`). It adds two enabled projectors with safety zones, `[:backend :streaming :running?] true`, a status in which both stream and a show clock status. Nothing plays. Each step changes the state left by the step before:
 
 | Step (a fn of the state) | lint | connection | low-fps | playing-cues | tab label | view bodies |
 |---|---|---|---|---|---|---|
 | `h/unrelated` | 0 | 0 | 0 | 0 | 0 | 0 |
-| beat-index +1, new `:frame-stats`, new MTC text | 0 | 0 | 0 | 0 | 0 | not asserted |
+| `:show-clock/status` with new MTC text | 0 | 0 | 0 | 0 | 0 | not asserted |
 | `[:backend :streaming :status :projectors :p1 :fps]` 59.8 → 60.1 | 0 | 1 | 1 | 0 | 0 | not asserted |
 | `[:projectors :p1 :safety]` with its `:limit` moved | 1 | 1 | 1 | 0 | 0 | 0 |
-| a preset parameter of a cue that a starter vibe names (`library/slot-cells`, `vibes/library.clj:247`) | 1 | 0 | 0 | 0 | 0 | 0 |
+| a preset parameter of a cue that a starter vibe names (`library/slot-cells`, `vibes/library.clj:197`) | 1 | 0 | 0 | 0 | 0 | 0 |
 
 The two 1s in the lint column are W1 and W2, kept by decision 2. Steps 2 and 3 assert no view counts, so tech-debt/12 can split the toolbar without touching this test.
 
@@ -156,7 +156,7 @@ Invariants:
 2. A cell edit runs no library subscription.
 3. Perform's working set doesn't depend on the number of shows.
 
-**P2.** No caller is left (kondo's `:unresolved-var` is an error). Every other subscription returns what it did.
+**P2.** Built. ~~No caller is left (kondo's `:unresolved-var` is an error). Every other subscription returns what it did.~~
 
 ## 8. Tests
 
@@ -165,14 +165,11 @@ Invariants:
 - **NEW** `…/set-up-writes-rerun-the-lint-test`: the same fixture; steps 4–5.
 - Kept: `laser-show.views.whole-map-reads-test`.
 
-**P2.** First, **NEW** `laser-show.routing.rig-test/output-key-covers-drivers-test`, which passes on the old code. It takes the assertion out of `subs_test.clj:2817-2823` and checks `rig/output-key` (`routing/rig.clj:181-189`) directly on the projectors of `subs_test.clj:2785-2795`. Then:
-- delete `laser-show.subs-test/zone-group-usage-counts-cues-test` (:1079), `enabled-outputs-cover-drivers-test` (:2817) and `show-list-rows-test` (:3019);
-- rename `zone-group-usage-counts-derived-refs-test` (:1862) to `zone-groups-tab-counts-derived-refs-test`, keeping its tab-list and group-members blocks.
+**P2.** **NEW** `laser-show.routing.rig-test/output-key-covers-drivers-test`, which passes on the old code. `3c52f52c` deleted `subs-test/enabled-outputs-cover-drivers-test` with nothing in its place, and `rig/output-key` (`routing/rig.clj:178-185`; callers `subs.clj:1449`, `:1454` and `projector.clj:211`) has no direct test. It checks `rig/output-key` on the projectors of `driver-rig` (`subs_test.clj:2259-2269`), plus an IDN projector with no service and one with no host, and a device id of another driver. The rest of P2's tests were done in `3c52f52c`:
+- ~~delete `laser-show.subs-test/zone-group-usage-counts-cues-test` (:1079), `enabled-outputs-cover-drivers-test` (:2817) and `show-list-rows-test` (:3019);~~
+- ~~rename `zone-group-usage-counts-derived-refs-test` (:1862) to `zone-groups-tab-counts-derived-refs-test`, keeping its tab-list and group-members blocks.~~
 
-Kept green:
-- unit: `laser-show.subs-test`, `laser-show.rekordbox-import-subs-test`, `laser-show.views.whole-map-reads-test`, `laser-show.views.chain-editor-subscriptions-test`, `laser-show.views.child-context-retention-test`, `laser-show.state.core-test`, `laser-show.docs-test`;
-- kondo on `src test`, as CI runs it;
-- UI: `laser-show.ui-test.settings-test`, `zone-groups-tab-test`, `discovery-drivers-test`, `shows-tab-test`, `toolbar-test`, `preview-test`.
+Kept green: `laser-show.routing.rig-test`, kondo on `src test`, as CI runs it.
 
 **P3.** First, **NEW** `laser-show.subs-test/library-zone-parts-match-the-whole-rule-test`, a seeded walk that passes on the old code:
 - Fixture: `named-everywhere` with six library shows. Each step adds or deletes a show, sets a track's, an item's or the show's own `:target`, switches a zone pattern on or off, or moves a clip.
@@ -212,20 +209,22 @@ Kept green:
 - **Replace or refactor (rule 12):** refactor in place. P2 deletes only code that nothing calls. P3 keeps the same domain functions and checks against the old rule as its oracle.
 
 ## 10. Lanes and merge order
-One lane, in order: `tech-debt/11-chrome-pins`, then `tech-debt/11-dead-subs`, then `tech-debt/11-library-reads`. Each merges by itself.
+One lane, in order: `tech-debt/11-p1` (P1 and P2's pin, in the wave of 2026-12-12), then `tech-debt/11-library-reads`. ~~`tech-debt/11-dead-subs`~~: P2 was built in `3c52f52c`, `5c82a39b` and `e2627d0a`. Each merges by itself.
 
 | Meets | Where | Rule |
 |---|---|---|
 | performance-recording `q2` and `build` (active); R1, P1 and T1 later | `subs.clj:280-283`; new subscriptions; T1's audit rows 44 and 47 (`03a-items-audit.md:70`, `:73`) cite `show-draw-refs` and `show-zone-refs` | No hunk is shared with P2 or P3. Their new subscriptions are additive. P3 deletes the two fns that T1 cites but still calls `targets/cue-refs` and `refs/cue-refs`, so T1's change to those reaches the library subscriptions. Whichever merges second rebases |
 | UX plans (proposed); honest-status P1 | toolbar, status bar, root; `vibe-output-banner` | P1 asserts selector counts, plus zero view bodies only for unrelated and set-up writes. The band must keep those too (its `status-band-ignores-fps-test`). None of P2's subscriptions is theirs |
 | tech-debt/01, /12 | view bodies | P1 names only the three top-level components. P2 and P3 edit no view file. The view reads noted in § 1.3 are 12's |
-| tech-debt/13 | `state/extractors.clj`; `subs.clj` docstrings | P2 deletes the four extractors, so 13 leaves them. 13's docstring edits in `subs.clj` go after P2, or rebase |
-| tech-debt/09 | `test/laser_show/routing/rig_test.clj` | P2 appends one deftest |
+| tech-debt/13 | `state/extractors.clj`; `subs.clj` docstrings | ~~P2 deletes the four extractors, so 13 leaves them.~~ Done (`3c52f52c`). 13's docstring edits in `subs.clj` are free of P2 now |
+| tech-debt/09 | `test/laser_show/routing/rig_test.clj` | P2's pin appends one deftest, on `tech-debt/11-p1` (the wave of 2026-12-12, `brief-wave.md`) |
 | tech-debt/05 | the caches in `routing/rig.clj` | Untouched. Decision 2's alternative would meet them |
 | item 3.10 | 05 QW5's three trigger subscriptions; 02 Q6's dead `:projectors/toggle-device-expand` | Left to them. P2's `expanded-discovered-devices` doesn't depend on that handler |
 | frame-copying, cdj-follow-gaps | — | No shared file |
 
 ## Decisions for the owner
+
+**Answered:** all ★, by the owner on 2026-12-12 (`00-overview.md` § Status). Decision 4 was already done in effect (`3c52f52c`).
 
 | # | Question | ★ Recommended | Other options | Needed by |
 |---|---|---|---|---|
