@@ -44,7 +44,7 @@
   :category :zone
   :timing :static
   :scope #{:global}
-  :parameters [{:key :table :label "Reroute" :type :ref-table :default {} :modulatable? false}]
+  :parameters zone-patterns/reroute-parameters
   :ui-hints {:renderer :reroute}
   :apply-zones (fn [frames params ctx] (:frames (zone-remap/run-reroute frames params ctx)))
   :run-zones zone-remap/run-reroute

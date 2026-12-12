@@ -101,6 +101,28 @@
                   (get presets style)
                   {:style style :clock (if (= :cue where) :cue :global)})})
 
+(def reroute-parameters
+  "The :reroute effect's parameters: its {from to} table of refs, which no
+   modulator or keyframe animation changes."
+  [{:key :table :label "Reroute" :type :ref-table :default {} :modulatable? false}])
+
+(defn reroute-instance
+  "A new Reroute, as an effect instance (no :id yet): an empty table."
+  []
+  {:effect-id :reroute
+   :enabled? true
+   :params (u/map-into :key :default reroute-parameters)})
+
+(defn with-stage-effect
+  "items (a cue's :zone-patterns) with fx put in: a Reroute last, any other
+   before the first Reroute, so a cue's Reroute moves what its pattern lit."
+  [items fx]
+  (let [items (vec items)
+        i (when-not (= :reroute (:effect-id fx)) (u/index-where #(= :reroute (:effect-id %)) items))]
+    (if i
+      (into (conj (subvec items 0 i) fx) (subvec items i))
+      (conj items fx))))
+
 (defn- number-text [x]
   (let [x (double x)]
     (if (== x (Math/rint x))
