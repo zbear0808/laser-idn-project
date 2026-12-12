@@ -454,6 +454,24 @@
     (testing "an unknown effect: its params as they are"
       (is (= {:x 1} (at {:effect-id :nope :params {:x 1}} half-a-beat-in))))))
 
+(deftest reroute-table-resolves-as-itself-test
+  (let [table {:auto/left :auto/odd :auto/right :auto/even}
+        rr {:effect-id :reroute :enabled? true :params {:table table}}
+        mid {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0 :effective-beats 2.0 :time-ms 1000.0 :bpm 120.0}]
+    (is (identical? table (:table (effects/resolve-effect-params rr half-a-beat-in))) "the table itself")
+    (is (= {} (:table (effects/resolve-effect-params (assoc rr :params {}) half-a-beat-in))) "none: the default, empty")
+    (let [looks-like-a-modulator {:type :sine :active? true :min 0.0 :max 1.0}]
+      (is (identical? looks-like-a-modulator
+                      (:table (effects/resolve-effect-params (assoc-in rr [:params :table] looks-like-a-modulator) half-a-beat-in)))
+          "a table a modulator never reads, whatever its keys"))
+    (testing "a keyframe animation never changes it: it isn't keyframable"
+      (let [keyed (assoc rr :keyframe-modulator
+                         {:enabled? true :period 4.0 :time-unit :beats
+                          :keyframes [{:position 0.0 :params {:table {:auto/left :all}} :interpolation :linear}
+                                      {:position 1.0 :params {:table {:auto/right :all}} :interpolation :linear}]})]
+        (is (identical? table (:table (effects/resolve-effect-params keyed mid))))
+        (is (= {} (:table (effects/resolve-effect-params (update keyed :params dissoc :table) mid))) "no table of its own: the default")))))
+
 (deftest modulated-choice-picks-by-index-test
   (testing "choice-at: the index ⌊v + 1e-9⌋, clamped"
     (let [choices [:alternate :chase :ping-pong :random :shift :swap]]
