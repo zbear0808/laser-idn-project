@@ -16,7 +16,6 @@
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.tuck-bar :as tuck-bar]
-            [laser-show.views.components.visual-editors.timeline.header :as header]
             [laser-show.views.components.visual-editors.timeline.recording :as rec-view])
   (:import [javafx.scene.layout HBox]
            [javafx.util StringConverter]))
@@ -258,7 +257,7 @@
           :items (overflow-items units)}})
 
 (defn- toolbar-units
-  [{:keys [show-id title view snap loop-enabled? follow? inspector-open? drawer-open? draw-mode? overridden?
+  [{:keys [show-id title view snap loop-enabled? follow? inspector-open? drawer-open? draw-mode?
            cursor-beat zoom-view! fit! swap-state cue global-bpm transport ruler-opts
            selection-count record-quantize]}]
   (let [log2 #(/ (Math/log (double %)) (Math/log 2.0))
@@ -279,7 +278,6 @@
         loop-toggle {:event/type :timeline/toggle-loop :show-id show-id}
         follow-toggle (fn [_] (swap-state update :follow? not))
         draw-toggle {:event/type :timeline/toggle-draw-mode :show-id show-id}
-        re-enable {:event/type :timeline/apply-op :show-id show-id :op {:op :re-enable-all-automation}}
         zoom-out (fn [_] (zoom-view! layout/zoom-at (/ (:width view) 2.0) (/ 1.0 1.25)))
         zoom-in (fn [_] (zoom-view! layout/zoom-at (/ (:width view) 2.0) 1.25))
         zoom-fit (fn [_] (fit!))]
@@ -405,17 +403,8 @@
               {:unit :automation :tuck 3.5
                :children [(toggle {:id "timeline-draw-mode" :icon :pencil :tooltip "Draw automation (B)"
                                    :selected draw-mode?
-                                   :on-action draw-toggle})
-                          (header/re-enable-button
-                           {:id "timeline-re-enable-automation" :lit? overridden?
-                            :style-class ["button" "tl-icon-button"] :size 12
-                            :tooltip (if overridden?
-                                       "Re-Enable Automation: play every curve you overrode by hand again"
-                                       "Re-Enable Automation: nothing is overridden")
-                            :on-action re-enable})]
-               :items [(check-item "timeline-overflow-draw-mode" "Draw automation (B)" draw-mode? draw-toggle)
-                       {:fx/type :menu-item :id "timeline-overflow-re-enable-automation" :text "Re-Enable Automation"
-                        :disable (not overridden?) :on-action re-enable}]}
+                                   :on-action draw-toggle})]
+               :items [(check-item "timeline-overflow-draw-mode" "Draw automation (B)" draw-mode? draw-toggle)]}
               :separator
               {:unit :zoom :tuck 1 :give-first? true
                :children [(icon-button {:id "timeline-zoom-out" :icon :minus :tooltip "Zoom out" :on-action zoom-out})

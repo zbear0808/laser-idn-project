@@ -511,7 +511,10 @@
    its label (#timeline-lane-kind-envelope) and a close button
    (#timeline-envelope-close). While a lane's parameter is overridden by
    hand (:off?) it shows a lit Re-Enable (#timeline-lane-re-enable-<index>
-   on a curve track, #timeline-lane-re-enable on an envelope)."
+   on a curve track, #timeline-lane-re-enable on an envelope). The corner
+   beside Add track holds the show's Re-Enable Automation
+   (#timeline-re-enable-automation), lit while any parameter is
+   overridden, else disabled."
   [{:keys [fx/context rows view show-id on-scroll] :as props}]
   (let [props (assoc props
                      :takes-of (into {} (keep #(when (= :track (:kind %)) [(:id %) (get-in % [:track :takes])])) rows)
@@ -526,6 +529,14 @@
        :style-class "tl-header-corner"
        :children [{:fx/type :label :text "TRACKS" :style-class "tl-section-label"}
                   {:fx/type :region :h-box/hgrow :always}
+                  (let [overridden? (boolean (seq (fx/sub-ctx context subs/overridden-params show-id)))]
+                    (re-enable-button
+                     {:id "timeline-re-enable-automation" :lit? overridden?
+                      :style-class ["button" "tl-icon-button"] :size 11
+                      :tooltip (if overridden?
+                                 "Re-Enable Automation: play every curve you overrode by hand again"
+                                 "Re-Enable Automation: nothing is overridden")
+                      :on-action (op-event show-id {:op :re-enable-all-automation})}))
                   {:fx/type :button
                    :id "timeline-header-add-track"
                    :style-class ["button" "tl-icon-button"]
