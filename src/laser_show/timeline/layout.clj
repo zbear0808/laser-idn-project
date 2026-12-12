@@ -534,14 +534,20 @@
                    [nil Double/POSITIVE_INFINITY]
                    (map-indexed vector (envelope-points view row origin pts))))))
 
+(defn shown-point?
+  "Is point p of envelope row row inside its clip's window
+   (:window), where it can be edited? One outside is hidden, and kept."
+  [row p]
+  (let [[w0 w1] (:window row)]
+    (<= (double w0) (double (nth p 0)) (double w1))))
+
 (defn- envelope-hit
   [view x y idx row]
   (let [beat (x->beat view x)
         [ls le] (:lit row)
         lit? (<= (double ls) beat (double le))
         origin (double (:origin row))
-        [w0 w1] (:window row)
-        shown (keep-indexed (fn [i p] (when (<= (double w0) (double (nth p 0)) (double w1)) [i p])) (:points row))
+        shown (keep-indexed (fn [i p] (when (shown-point? row p) [i p])) (:points row))
         point (when lit?
                 (when-let [j (near-point view row origin (mapv second shown) x y)]
                   (first (nth shown j))))]

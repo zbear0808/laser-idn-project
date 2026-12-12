@@ -220,8 +220,7 @@
         [ls le] (:lit row)
         x0 (max 0.0 (layout/beat->x view ls))
         x1 (min (double width) (layout/beat->x view le))
-        {:keys [points origin window]} row
-        [w0 w1] window]
+        {:keys [points origin]} row]
     (.setFill gc cc/tl-take-lane)
     (.fillRect gc 0 y width h)
     (.setFill gc cc/tl-auto-grey)
@@ -245,7 +244,7 @@
         (.setStroke gc cc/tl-curve-dim)
         (polyline! gc line)
         (clipped! gc x0 y (- x1 x0) h #(do (.setStroke gc cc/tl-curve) (polyline! gc line)))
-        (let [{shown true hidden false} (group-by (fn [p] (<= (double w0) (double (nth p 0)) (double w1))) points)]
+        (let [{shown true hidden false} (group-by #(layout/shown-point? row %) points)]
           (.setFill gc cc/tl-curve-dim)
           (doseq [[x py] (layout/envelope-points view row origin hidden)]
             (.fillOval gc (- (double x) 2.0) (- (double py) 2.0) 4.0 4.0))
