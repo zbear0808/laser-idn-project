@@ -33,6 +33,8 @@ The plan under audit is `00-overview.md` (PA), last checked at `6cc63379`. Three
 
 ## Decisions for the owner
 
+**Owner's answers (2026-12-10):** D1 = **D (hybrid)**: clip effects get an envelope stored on the effect, track and folder effects get an `:automation` item on a curve track. The owner agrees with the reports' recommendations on the rest. New requirement: it must be visually clear whether you're editing a clip effect's automation or a track effect's. While a clip envelope is being edited, the part of the track's lane outside that clip is greyed out.
+
 Each decision lists its options with their pros and cons. The full arguments are in the reports.
 
 **D1: where a curve lives** (Q1; 02 D1, 03 D4). This is the biggest one: it decides how much A1 and A2 build.
