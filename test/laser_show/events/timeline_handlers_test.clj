@@ -1340,4 +1340,10 @@
                          :effect-instance-id pa-e1 :param-key :x-scale :value 2.0})]
     (is (= 2.0 (get-in s1 [:chains :effect-chains [0 0] :items 0 :params :x-scale])) "the value is written")
     (is (nil? (get-in s1 [:chains :effect-chains [0 0] :items 0 :automation-off])) "never an override on the grid")
-    (is (= #{} (off-keys s1)) "nor on the show that shares its id")))
+    (is (= #{} (off-keys s1)) "nor on the show that shares its id"))
+  (testing "a grid cell's timeline cue, edited in the timeline's domain, is no show: no override"
+    (let [cue (show-of (automated-state))
+          s0 (-> (automated-state) (assoc-in [:chains :cue-chains [1 1]] cue))
+          s1 (pipeline s0 (assoc clip-fx :entity-key [1 1] :event/type :chain/update-param :param-key :x-scale :value 2.0))]
+      (is (= 2.0 (get-in s1 [:chains :cue-chains [1 1] :items 0 :effects 0 :params :x-scale])))
+      (is (= #{} (automation/off-keys (get-in s1 [:chains :cue-chains [1 1]])))))))

@@ -34,6 +34,7 @@
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [clojure.string :as str]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.param-curves :as curves]
@@ -294,7 +295,7 @@
 
 (defn- timeline-automation
   [context base param-key]
-  (when-let [show-id (when (#{:timeline-items :timeline-tracks} (:domain base)) (shows/key-show-id (:entity-key base)))]
+  (when-let [show-id (chain-paths/show-of-edit (:domain base) (:entity-key base))]
     (fx/sub-ctx context subs/param-automation show-id (:effect-instance-id base) param-key)))
 
 (defn- modulate-button
