@@ -36,7 +36,8 @@
    [:zone-pattern :width] "a routing param: the zone stage reads it"
    [:zone-pattern :seed] "a routing param: the zone stage reads it"
    [:zone-pattern :follow-pads?] "a routing param: the zone stage reads it"
-   [:zone-pattern :steps] "a routing param: the zone stage reads it"})
+   [:zone-pattern :steps] "a routing param: the zone stage reads it"
+   [:reroute :table] "a routing param: the zone stage reads it"})
 
 (def ^:private expected-effect-ids
   #{:scale :smart-size :translate :rotation :corner-pin :lens-distortion
@@ -44,7 +45,7 @@
     :intensity :blackout :threshold :trace-fade
     :rgb-curves :axis-transform
     :decimate
-    :zone-pattern})
+    :zone-pattern :reroute})
 
 (def ^:private test-frame
   (t/make-frame

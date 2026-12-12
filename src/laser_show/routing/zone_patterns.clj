@@ -101,6 +101,28 @@
                   (get presets style)
                   {:style style :clock (if (= :cue where) :cue :global)})})
 
+(def reroute-parameters
+  "The :reroute effect's parameters: its {from to} table of refs, which no
+   modulator or keyframe animation changes."
+  [{:key :table :label "Reroute" :type :ref-table :default {} :modulatable? false}])
+
+(defn reroute-instance
+  "A new Reroute, as an effect instance (no :id yet): an empty table."
+  []
+  {:effect-id :reroute
+   :enabled? true
+   :params (u/map-into :key :default reroute-parameters)})
+
+(defn with-stage-effect
+  "items (a cue's :zone-patterns) with fx put in: a Reroute last, any other
+   before the first Reroute, so a cue's Reroute moves what its pattern lit."
+  [items fx]
+  (let [items (vec items)
+        i (when-not (= :reroute (:effect-id fx)) (u/index-where #(= :reroute (:effect-id %)) items))]
+    (if i
+      (into (conj (subvec items 0 i) fx) (subvec items i))
+      (conj items fx))))
+
 (defn- number-text [x]
   (let [x (double x)]
     (if (== x (Math/rint x))
@@ -167,6 +189,16 @@
   (let [inputs (rig/rig-inputs state)
         lasers (u/removev #(contains? (:excluded inputs) %) (:order inputs))]
     (zone-remap/lane (:zones params) #(rig/known-ref? state %) lasers)))
+
+(defn reroute-reach
+  "Every ref a Reroute (params) can send content to: the to of each entry
+   of its :table that is a ref the rig knows, whether or not the cue draws
+   into its from."
+  [state params]
+  (let [table (:table params)]
+    (if (map? table)
+      (into [] (comp (map val) (filter keyword?) (filter #(rig/known-ref? state %)) (distinct)) table)
+      [])))
 
 (defn- e-lasers
   [state]
@@ -280,9 +312,9 @@
     (get style-names pad-id (some-> pad-id name))))
 
 (def zone-stage-ids
-  "The zone-stage effects' ids: a zone pattern (what the show lock counts
-   as a pattern edit, events.show-lock)."
-  #{:zone-pattern})
+  "The zone-stage effects' ids: a zone pattern and a Reroute (what the
+   show lock counts as a pattern edit, events.show-lock)."
+  #{:zone-pattern :reroute})
 
 (defn live-style
   "The pattern pads' style at the global beats: the waiting switch's once

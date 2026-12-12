@@ -559,6 +559,22 @@
       (finally
         (swap! effects/!effect-registry dissoc :test-fake-zone-stage)))))
 
+(deftest reroute-cell-moves-every-playing-cue-test
+  (let [P (the-circle)
+        reroute {:id :rr :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/odd :auto/right :auto/even}}}
+        state {:chains {:effect-chains {[0 0] {:active? true :items [reroute]}}}}
+        cells (frame-service/get-active-zone-effects state)
+        left-cue {:target :auto/left :items [{:id :c :type :preset :preset-id :circle :enabled? true :effects []}]}
+        right-cue {:target :auto/right :items [{:id :c :type :preset :preset-id :circle :enabled? true :effects []}]}
+        alternating (circle-cue (pattern-fx :p :alternate :cue))]
+    (is (= [:rr] (mapv (comp :id :effect) cells)) "a Reroute cell that is on runs in the zone stage")
+    (is (= {:auto/odd P} (render-with left-cue 0.0 0.0 :cells cells)) "a cue drawn into Left goes to Odd")
+    (is (= {:auto/even P} (render-with right-cue 0.0 0.0 :cells cells)) "one drawn into Right to Even")
+    (is (= {:auto/odd P} (render-with alternating 0.0 0.0 :cells cells)) "a cue's own pattern lights Left, then the cell reroutes it")
+    (is (= {:auto/even P} (render-with alternating 1.0 0.0 :cells cells)) "and Right on the next step")
+    (is (= {:all P} (render-with (circle-cue) 0.0 0.0 :cells cells)) "All isn't in the table, so it stays")
+    (is (nil? (meta (render-with left-cue 0.0 0.0 :cells cells))) "a Reroute has no step to store")))
+
 (deftest stage-runs-before-point-effects-test
   (let [P (the-circle)
         half {:effects [{:id :half :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 1.0}}]}

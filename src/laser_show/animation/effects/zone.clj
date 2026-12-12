@@ -9,7 +9,12 @@
    render runs the stage before the point effects, and no transducer reads
    its parameters (routing.zone-patterns has them). A zone pattern can be
    a step grid (zones plan Z6): its style Steps, its :steps the refs each
-   step lights."
+   step lights.
+
+   Reroute, offered there too and on a cue: a {from to} table of refs
+   (:table, a :ref-table, never modulated or keyframed) that moves each
+   frame drawn into a from to its to, by the frame's literal key
+   (routing.zone-remap/run-reroute). It has no step."
   (:require [laser-show.animation.effects :as effects]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]))
@@ -31,4 +36,16 @@
   :ui-hints {:renderer :zone-pattern}
   :apply-zones zone-remap/apply-pattern
   :run-zones zone-remap/run-pattern
+  :apply-transducer no-point-xf})
+
+(effects/register-effect!
+ {:id :reroute
+  :name "Reroute"
+  :category :zone
+  :timing :static
+  :scope #{:global}
+  :parameters zone-patterns/reroute-parameters
+  :ui-hints {:renderer :reroute}
+  :apply-zones (fn [frames params ctx] (:frames (zone-remap/run-reroute frames params ctx)))
+  :run-zones zone-remap/run-reroute
   :apply-transducer no-point-xf})
