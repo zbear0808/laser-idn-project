@@ -686,3 +686,24 @@
     (let [hand {:refs {:all [(w 1) (w 2)] :graphics [[:p2 :L nil] (w 3)]}}]
       (is (= [[:p2 :L nil]] (rig/resolve-ref-for hand :graphics :p2)))
       (is (= [] (rig/resolve-ref-for hand :nobody :p1))))))
+
+(deftest output-key-covers-drivers-test
+  (let [nova (fn [key output] {:driver :acme/nova :driver-config {} :stable-id [:device :acme/nova key output]})
+        keys-of {:l {:name "Laser L" :host "10.0.0.5" :service-id 1}
+                 :no-service {:host "10.0.0.6"}
+                 :no-host {:service-id 1}
+                 :n1a (nova "NV-1" 0)
+                 :n1b (nova "NV-1" 1)
+                 :n2 (nova "NV-2" 0)
+                 :hand {:driver :acme/nova :driver-config {} :stable-id [:manual :acme/nova :hand]}
+                 :b {:driver :lsps :driver-config {:host "127.0.0.1" :port 7266} :stable-id [:manual :lsps :b]}
+                 :lost {:driver :lsps :driver-config {} :stable-id [:device :lsps "X" 0]}
+                 :other-driver {:driver :lsps :driver-config {} :stable-id [:device :acme/nova "NV-1" 0]}}]
+    (is (= {:l ["10.0.0.5" 1] :no-service ["10.0.0.6" 0] :no-host nil
+            :n1a [:acme/nova "NV-1" 0] :n1b [:acme/nova "NV-1" 1] :n2 [:acme/nova "NV-2" 0]
+            :hand nil :b nil :lost [:lsps "X" 0] :other-driver nil}
+           (update-vals keys-of rig/output-key))
+        "[host service] for IDN (service 0 without one, none without a host); [driver key output] for a device another driver found; none for one added by hand, or a device of another driver")
+    (is (= {:l ["10.0.0.5"] :n1a [:acme/nova "NV-1"] :n1b [:acme/nova "NV-1"] :lost [:lsps "X"]}
+           (update-vals (select-keys keys-of [:l :n1a :n1b :lost]) (comp pop rig/output-key)))
+        "popping the output gives the device: both of NV-1's outputs are one device")))
