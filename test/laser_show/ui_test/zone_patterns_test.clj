@@ -209,20 +209,27 @@
     (testing "+ Add puts in a row that moves nothing until its to is picked"
       (ui/click! robot "#reroute-add-row")
       (ui/wait-for! #(= {:auto/left :auto/left} (table)))
+      (ui/wait-for! #(some? (ui/query "#reroute-idle-0")))
       (ui/pick-menu-item! (ui/query "#reroute-to-0") "Odd")
-      (ui/wait-for! #(= {:auto/left :auto/odd} (table))))
+      (ui/wait-for! #(= {:auto/left :auto/odd} (table)))
+      (ui/wait-for! #(nil? (ui/query "#reroute-idle-0"))))
     (testing "a second row takes the next place"
       (ui/click! robot "#reroute-add-row")
       (ui/wait-for! #(= {:auto/left :auto/odd :auto/right :auto/right} (table)))
       (ui/pick-menu-item! (ui/query "#reroute-to-1") "Even")
       (ui/wait-for! #(= {:auto/left :auto/odd :auto/right :auto/even} (table)))
-      (ui/wait-for! #(= ["Left" "Odd" "Right" "Even"] (ui/texts "#reroute-table .zone-pattern-place"))))
+      (ui/wait-for! #(= ["Left" "Odd" "Right" "Even"] (ui/texts "#reroute-table .zone-pattern-place")))
+      (let [from-0 (ui/query "#reroute-from-0")
+            disabled? (fn [label] (let [^MenuItem item (ui/menu-item from-0 {:label label})] (ui/on-fx-thread #(.isDisable item))))]
+        (is (true? (disabled? "Right")) "a from another row has can't be picked")
+        (is (false? (disabled? "Left")) "its own can")
+        (is (false? (disabled? "Center")))))
     (testing "its × takes a row out, and a from can be changed"
       (ui/click! robot "#reroute-remove-0")
       (ui/wait-for! #(= {:auto/right :auto/even} (table)))
       (ui/pick-menu-item! (ui/query "#reroute-from-0") "Center")
       (ui/wait-for! #(= {:auto/center :auto/even} (table))))
-    (is (= "Update param" (history/undo-label (:history (app-state)))) "each edit an undo step")
+    (is (= "Edit Reroute" (history/undo-label (:history (app-state)))) "each edit an undo step")
     (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
     (testing "the cell's tooltip says what it moves"
       (ui/wait-for! #(= (zone-pattern-editor/reroute-cell-tooltip {:table {:auto/center :auto/even}} (zone-names))

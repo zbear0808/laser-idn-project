@@ -106,6 +106,27 @@
    modulator or keyframe animation changes."
   [{:key :table :label "Reroute" :type :ref-table :default {} :modulatable? false}])
 
+(defn edit-table
+  "table (a Reroute's :table, {} when it isn't a map) after one edit the
+   table editor sends, read against the table as it is now: {:op :from
+   :from f :put r} moves f's row to r, keeping its to, unless r has a row;
+   {:op :to :from f :put r} sends f's row to r; {:op :remove :from f};
+   {:op :add :refs [r …]} a row from the first of refs with none onto
+   itself. Any other edit, or one about a row the table hasn't, changes
+   nothing."
+  [table {:keys [op from put refs]}]
+  (let [table (if (map? table) table {})]
+    (case op
+      :from (if (and (contains? table from) (not (contains? table put)))
+              (assoc (dissoc table from) put (get table from))
+              table)
+      :to (if (contains? table from) (assoc table from put) table)
+      :remove (dissoc table from)
+      :add (if-let [free (u/seek #(not (contains? table %)) refs)]
+             (assoc table free free)
+             table)
+      table)))
+
 (defn reroute-instance
   "A new Reroute, as an effect instance (no :id yet): an empty table."
   []

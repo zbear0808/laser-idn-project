@@ -289,3 +289,15 @@
         (is (= :sine (get-in (patterns m 0 0) [0 :params :offset :type])))))
     (testing "the cue's items are untouched"
       (is (= (get-in s [:chains :cue-chains [0 0] :items]) (get-in edited [:chains :cue-chains [0 0] :items]))))))
+
+(deftest edit-ref-table-reads-the-current-table-test
+  (let [s (run (fresh) {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]})
+        edit (fn [state e] (run state {:event/type :chain/edit-ref-table :domain :cue-zone-patterns :entity-key [0 0]
+                                       :effect-path [0] :param-key :table :edit e}))
+        table #(get-in (patterns % 0 0) [0 :params :table])
+        added (-> s
+                  (edit {:op :add :refs [:auto/left :auto/right]})
+                  (edit {:op :add :refs [:auto/left :auto/right]}))]
+    (is (= {:auto/left :auto/left :auto/right :auto/right} (table added)) "two edits sent from one render both land")
+    (is (= {:auto/left :auto/odd :auto/right :auto/right} (table (edit added {:op :to :from :auto/left :put :auto/odd}))))
+    (is (= "Edit Reroute" (history/undo-label (:history added))))))

@@ -56,6 +56,9 @@
       {:state (params/set-clamp-after state config event)
        :history/description "Change Transform Clamping"}
       
+      :chain/edit-ref-table
+      {:state (params/handle-edit-ref-table state config event)}
+
       :chain/update-param-from-text
       {:state (params/handle-update-param-from-text state config event)}
       
