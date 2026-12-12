@@ -1,9 +1,12 @@
 # Zone maps removal: what it left
 
-**Status:** Proposed (2026-12-11)   **Last verified against:** `4b47010f`
+**Status:** In progress (2026-12-11: lanes A-C running, D after them)   **Last verified against:** `4b47010f`
 **Depends on:** none   **Supersedes:** none   **Related findings:** the zone maps removal's reviews (read them at `4b47010f:plans/2026-12-11-zone-maps-removal/`)
 
 ## Start here
+
+Lanes (integration branch `zmr-followups/integration`): A `zmr-followups/screenshots` item 1; B `zmr-followups/views` items 2 and 5; C `zmr-followups/reach` item 3; D `zmr-followups/perf` item 4, alone on the machine after A-C merge.
+
 Zones, zone maps and Map cycle are gone and Reroute is in (landed on master; the plan is deleted, read it at `4b47010f:plans/2026-12-11-zone-maps-removal/00-plan.md`). These are what its lanes and reviews left, none blocking.
 
 1. **Screenshots:** `docs/images/zone-groups.png` still shows the maps panel and `docs/images/perform.png` the ZONE MAP row (README.md:104, :207; the alt text is already fixed). Re-shoot both from a test-mode copy of the app (plorer), as `5eea4363` did.
