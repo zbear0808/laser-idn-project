@@ -61,6 +61,9 @@
         (is (true? (cell? (with-projector rerouted :p3 {:zone-groups [:front] :tags #{:crowd-scanning}
                                                         :exclude-from-all? true}))))
         (is (false? (cell? (with-projector rerouted :p3 {:zone-groups [:front] :exclude-from-all? true}))) "untagged")))
+    (testing "a Reroute to a group only a crowd projector's membership names: the stage moves it, so it counts"
+      (let [rerouted (assoc-in state [:chains :cue-chains [0 1] :zone-patterns] [{:id :rr :effect-id :reroute :enabled? true :params {:table {:all :front}}}])]
+        (is (true? (cell? (with-projector rerouted :p3 {:zone-groups [:front] :tags #{:crowd-scanning} :exclude-from-all? true}))))))
     (testing "destination :all, and the crowd-scanning projector is in :all: it does reach the crowd"
       (is (true? (cell? (with-projector state :p3 {:tags #{:crowd-scanning}})))))
     (testing "a cue with no target routes to :all, so it reaches it too"
