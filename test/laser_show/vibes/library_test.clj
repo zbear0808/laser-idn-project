@@ -708,3 +708,11 @@
     (is (= none (reach-case-answers s (fn [_] {:id :x :effect-id :not-registered :enabled? true
                                                   :params {:zones [:crowd] :table {:auto.laser/p1 :crowd}}})))
         "an effect id nobody registered reaches nothing")))
+
+(deftest one-laser-every-laser-reaches-through-its-halves-test
+  (let [s (assoc (vibe-starter/learned-all (vibe-starter/state))
+                 :projectors {:p5 {:name "Scan" :host "10.0.0.5" :zone-groups [] :tags #{:crowd-scanning}}})]
+    (is (= {:cue? true :fx? true
+            :rows #{"Shapes: B1 reaches the audience through its zone pattern (Left), so this vibe never plays it. Allow audience cells, or take it out"
+                    "Shapes: B3 (Zone pattern) can send pictures to the crowd (Left), so this vibe never switches it on. Allow audience cells, or take Every laser out of its places"}}
+           (reach-case-answers s #(reach-case-pattern % :chase [:lane/lasers]))))))
