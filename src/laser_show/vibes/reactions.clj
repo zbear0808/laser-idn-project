@@ -98,22 +98,25 @@
 
 (defn lane
   "The places a new zone reaction of kind moves pictures between on state's
-   rig, nil for a kind that isn't one: its template's. Every laser
-   (:lane/lasers, zones plan Z5-Q4 A) stays, unless a laser in All, on or
-   off, can reach the audience (its own group is one of groups:
-   vibes.library/audience-groups, which this namespace can't read); then it
-   is the lasers that are on and in All and can't, left to right, each by
-   its own group, so a new reaction never sweeps the crowd."
+   rig, nil for a kind that isn't one: its template's, with the places that
+   can reach the audience (one of groups: vibes.library/audience-groups,
+   which this namespace can't read) left out, so a new reaction never
+   sweeps the crowd. Every laser (:lane/lasers, zones plan Z5-Q4 A) stays,
+   unless a laser in All, on or off, can reach the audience; then it is the
+   lasers that are on and in All and can't, left to right, each by its own
+   group. Left or Right goes when it reaches the audience."
   [state groups kind]
   (when-let [zones (template-zones (template kind))]
     (let [inputs (rig/rig-inputs state)
-          audience? #(contains? groups (rig/laser-ref %))]
-      (if (and (some #{:lane/lasers} zones)
-               (some audience? (remove (:excluded inputs) (:order inputs))))
-        (into []
-              (mapcat #(if (= :lane/lasers %) (map rig/laser-ref (remove audience? (rig/e-order inputs))) [%]))
-              zones)
-        zones))))
+          audience? #(contains? groups (rig/laser-ref %))
+          crowd-laser? (some audience? (remove (:excluded inputs) (:order inputs)))]
+      (into []
+            (mapcat (fn [place]
+                      (cond
+                        (not= :lane/lasers place) (when-not (contains? groups place) [place])
+                        crowd-laser? (map rig/laser-ref (remove audience? (rig/e-order inputs)))
+                        :else [place])))
+            zones))))
 
 (defn places
   "The places zones (a zone pattern's lane) reach on state's rig now, as the

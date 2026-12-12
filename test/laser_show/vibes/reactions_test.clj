@@ -399,6 +399,27 @@
     (testing "without audience groups, Every laser"
       (is (= [:lane/lasers] (reactions/lane (on-lasers (scanning three-lasers :p2)) #{} :zone-hop))))))
 
+(deftest zone-swap-over-left-right-leaves-a-crowd-side-out-test
+  (let [lane (fn [projectors kind]
+               (let [s (on-lasers projectors)]
+                 (reactions/lane s (library/audience-groups s) kind)))
+        hint (fn [projectors kind]
+               (let [s (on-lasers projectors)]
+                 (reactions/zone-hint s (library/audience-groups s) kind)))
+        too-few "needs two lasers in All that don't scan the audience (Projectors tab)"]
+    (testing "the left laser scans the crowd: Left reaches the audience, so the trades keep Right alone, too few to make"
+      (doseq [kind [:zone-swap :zone-shift]]
+        (is (= [:auto/right] (lane (scanning three-lasers :p1) kind)) (name kind))
+        (is (= too-few (hint (scanning three-lasers :p1) kind)) (name kind))))
+    (testing "the middle one scans it, split across both halves: neither side stays"
+      (is (= [] (lane (scanning three-lasers :p2) :zone-swap)))
+      (is (= too-few (hint (scanning three-lasers :p2) :zone-swap))))
+    (testing "a scanner out of All is in neither side: both stay"
+      (is (= [:auto/left :auto/right] (lane (scanning three-lasers :p1 :exclude-from-all? true) :zone-swap)))
+      (is (nil? (hint (scanning three-lasers :p1 :exclude-from-all? true) :zone-swap))))
+    (testing "without audience groups, Left and Right"
+      (is (= [:auto/left :auto/right] (reactions/lane (on-lasers (scanning three-lasers :p1)) #{} :zone-swap))))))
+
 (deftest zone-reactions-need-two-places-test
   (let [hint (fn [projectors kind]
                (let [s (on-lasers projectors)]
