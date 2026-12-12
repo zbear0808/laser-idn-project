@@ -1272,3 +1272,11 @@
     (is (= #{:early} (at 0.0)) "before every curve: the earliest, which plays there (the hold rule)")
     (is (= #{:early} (at 10.0)) "after :early ends, before :late: :early, held")
     (is (= #{:late} (at 20.0)))))
+
+(deftest toggle-draw-mode-test
+  (let [s0 (show-state (pa-show))
+        s1 (:state (run s0 {:event/type :timeline/toggle-draw-mode}))
+        s2 (:state (run s1 {:event/type :timeline/toggle-draw-mode}))]
+    (is (true? (get-in s1 [:ui :timeline-editor u :draw-mode?])))
+    (is (false? (get-in s2 [:ui :timeline-editor u :draw-mode?])))
+    (is (= (show-of s0) (show-of s2)) "the show is untouched")))

@@ -1540,6 +1540,7 @@
                                              :add "Add Automation Point"
                                              :move "Move Automation Point"
                                              :remove "Delete Automation Point"
+                                             :draw "Draw Automation"
                                              "Edit Automation")
     :add-param-curve "Automate Parameter"
     "Edit Timeline"))

@@ -91,6 +91,10 @@
               :value (h/first-some value (snap-item-beats e) current-value)}]
     {:state (if (= snap current) state (prefs-assoc state [:snap] snap))}))
 
+(defn- handle-toggle-draw-mode
+  [{:keys [state show-id]}]
+  {:state (view-assoc state show-id :draw-mode? (not (view-get state show-id :draw-mode?)))})
+
 (defn- handle-toggle-inspector
   [{:keys [state]}]
   {:state (prefs-assoc state [:inspector-open?] (not (prefs-get state [:inspector-open?])))})
@@ -779,6 +783,7 @@
    :timeline/edit-envelope handle-edit-envelope
    :timeline/close-envelope handle-close-envelope
    :timeline/automate-track-param handle-automate-track-param
+   :timeline/toggle-draw-mode handle-toggle-draw-mode
 
    :timeline/set-name handle-set-name
    :timeline/set-cue-target handle-set-cue-target})
