@@ -256,11 +256,7 @@
           (targets/normalize-target (remove #(and (in-lane %) (not (contains? lit %))) refs))
           k)))))
 
-(defn ref-table-fn
-  "The key function of a {from to} table of refs: a key that holds a from
-   ref has each of its refs put through the table and is normalised (a
-   union maps ref by ref); any other key stays. A permutation (Shift,
-   Swap) and a Reroute are both one."
+(defn- ref-table-fn
   [table]
   (fn [k]
     (let [refs (targets/key-refs k)]
@@ -353,11 +349,12 @@
 (defn run-reroute
   "A Reroute (params resolved) on frames at ctx (run-pattern's; it reads
    :known?): each frame under a key that holds a from ref of its :table
-   moves to the key with that ref put as its to (ref-table-fn; Q6 A, the
-   literal key: a frame drawn into All isn't moved by a Left entry).
-   Frames that land on one key join in key order, each object once. An
-   entry whose from or to isn't a ref the rig knows is dropped, so a deleted
-   group leaves a picture where it was. {:frames :step nil :f (nil, and
+   moves to the key with each of its refs put through the table and
+   normalised (a union maps ref by ref; Q6 A, the literal key: a frame
+   drawn into All isn't moved by a Left entry). Frames that land on one key
+   join in key order, each object once. Only the table's moves count
+   (table-moves over :known?), so a deleted group leaves a picture where
+   it was. {:frames :step nil :f (nil, and
    frames itself, when no key moved)}."
   [frames params ctx]
   (let [table (table-moves (:table params) (:known? ctx))
