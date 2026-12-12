@@ -198,10 +198,14 @@
       (= :press kind)
       (conj {:fx/type :label :id "timeline-press-role" :style-class "tl-inspector-name"
              :text (str "Role: " (some-> (:role item) name))})
-      (= :automation kind)
+      (and (= :automation kind) (:slot item))
       (conj {:fx/type :label :style-class "tl-inspector-name" :text (:name item "Automation")}
             {:fx/type :label :id "timeline-automation-slot" :style-class "tl-field-value"
-             :text (str "Slot: " (some-> (:slot item) name))})
+             :text (str "Slot: " (name (:slot item)))})
+      (and (= :automation kind) (:param item))
+      (conj {:fx/type :label :style-class "tl-inspector-name" :text (:name item "Automation")}
+            {:fx/type :label :id "timeline-automation-points" :style-class "tl-field-value"
+             :text (str (count (:points item)) " points · click the lane to add one, a point to remove it")})
       take-label
       (conj {:fx/type :label :id "timeline-clip-take" :text take-label :style-class "tl-field-value"})
       (not= :automation kind)

@@ -58,11 +58,12 @@
 (defn draw-clip!
   "A clip's body, its comp regions (regions, [[a b] …] beats) bright, its
    name; the part before its origin (a negative offset) hollow, as it
-   draws nothing there; an :automation item's curve over it."
+   draws nothing there; an :automation item's curve over it, its body
+   fainter on a curve track's lit row."
   [^GraphicsContext gc view r clip {:keys [dimmed? color audience? regions] :as opts}]
   (let [[x y w h] (layout/clip-rect view r clip)
         ^Color base (if color (cc/color color) cc/tl-text-muted)
-        body (cc/with-alpha base (if dimmed? 0.30 0.75))
+        body (cc/with-alpha base (cond dimmed? 0.30 (:curve r) 0.35 :else 0.75))
         body (if (:selected? opts) (.brighter body) body)
         bright (cc/with-alpha base 0.75)
         top (if dimmed? (cc/with-alpha base 0.45) base)
