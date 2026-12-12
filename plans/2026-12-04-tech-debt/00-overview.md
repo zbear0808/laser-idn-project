@@ -25,9 +25,9 @@ Seven read-only reviewers checked every phase against `origin/master` `e842569c`
 | 12 view components | **open** | P7's reflection hints; P5's keyframe half is obsolete (`4f228f76`) | P1–P7; T2 added three more toggles with the two-press bug (`header.clj:231`, `:300`, `:62`) | P2 (the toggles) with P1's kondo half | a |
 | 13 lint gates | mostly | phase 1 obsolete (comment strip `7ac93ff7`); phase 3 done (`3e04bcbf`, `a10883f1`); 13.1, 13.2 and 13.5 moot | phase 2 (11 infos now, `dev/` lint) with phase 5 folded in; phase 4's leftovers (narration, `app.clj`'s six message-only logs) | one branch for phases 2+5, then delete the plan | d |
 
-**Decisions:** answered so far: 03.2, 07.3, 07.4, 10.6, 11.4 and 01's D2 (through consolidation's all-★ and its D-9), and the four tier-2 questions 06.1, 07.1, 08.1 and 10.1, all **No** (the owner, 2026-12-09: the app has no users, so nothing made before needs to keep working; AGENTS.md § No Users Yet). Each plan's golden stays as a refactor's pin for the behaviour it keeps, not a compatibility promise. Still open: the safety yeses 05.5 and 06.2, the visible changes 01.1–01.3, 10.7, and the rest of § 5.
+**Decisions: all answered (the owner, 2026-12-12: "all ★").** Every ★ in § 5 and in each plan's Decisions section is the answer, including the visible changes 01.1–01.3 and the safety-stage yeses 05.5 and 06.2 (each commit that moves those calls carries `Safety-reviewed: owner 05.5 ★` or `06.2 ★`). The four tier-2 questions 06.1, 07.1, 08.1 and 10.1 were answered **No** on 2026-12-09 (AGENTS.md § No Users Yet): a plan's golden pins the behaviour it keeps, not compatibility. 10.7 had no ★: it stays open until 10 P2's pin, as § 5 suggests.
 
-**Smallest next steps that need no new answer:** 13 phases 2+5 plus phase 4's leftovers (then delete 13); 09 P1 (tier 0, unblocks four plans); 11 P1; 10 P1 once 10.1 is answered; 04 phases 1–2, which fix two live bugs, once 04.1 and 04.3 are answered.
+**Wave of 2026-12-12** (lanes in `brief-wave.md`): 04 phases 1–2, 13 phases 2+4+5, 09 P1, 11 P1. **Smallest next steps, as of 2026-12-09:** 13 phases 2+5 plus phase 4's leftovers (then delete 13); 09 P1 (tier 0, unblocks four plans); 11 P1; 10 P1 once 10.1 is answered; 04 phases 1–2, which fix two live bugs, once 04.1 and 04.3 are answered.
 
 ## Start here
 
