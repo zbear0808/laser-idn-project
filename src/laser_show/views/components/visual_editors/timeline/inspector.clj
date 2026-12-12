@@ -57,7 +57,9 @@
                                           :track target of the track or
                                           folder whose effect it drives
    {:kind :clips :ids ids}                several clips
-   {:kind :track :entity track :path p}   the sidebar's track or folder (p within :tracks)
+   {:kind :track :entity track :path p}   the sidebar's track or folder (p within :tracks);
+                                          for a curve track, the track or folder
+                                          it automates (none for an orphan's)
    {:kind :timeline}                      nothing selected"
   [cue selection selected-track-id]
   (let [items (vec (:items cue))
@@ -75,7 +77,12 @@
           (and (= :clip (:kind t)) (contains? takes/no-own-light-types (:type entity))) (assoc :kind (:type entity))
           owner-id (assoc :owner (found :track tracks owner-id))))
       (> (count selection) 1) {:kind :clips :ids selection}
-      selected-track-id (found :track tracks selected-track-id)
+      selected-track-id (let [{:keys [entity] :as t} (found :track tracks selected-track-id)]
+                          (if-let [{e :effect} (:curve-of entity)]
+                            (if-let [owner-id (:track-id (get (model/track-effect-owners tracks) e))]
+                              (found :track tracks owner-id)
+                              {:kind :timeline})
+                            t))
       :else {:kind :timeline})))
 
 (defn- clip-name [clip]

@@ -1788,4 +1788,5 @@
     (is (identical? cue (model/apply-op cue {:op :insert-take :track-id pa-t2})) "no take lane")
     (is (identical? cue (model/apply-op cue {:op :set-track-input :track-id pa-t2 :roles #{:hit}})) "no input to record")
     (is (identical? cue (model/add-take cue pa-t2 {:id :k :span [0.0 4.0] :mode :replace :items []})) "no pass lands on it")
-    (is (= #{pa-t1 :ft} (model/clip-track-ids (:tracks cue))) "the tracks a clip can go on")))
+    (is (= #{pa-t1 :ft} (model/clip-track-ids (:tracks cue))) "the tracks a clip can go on")
+    (is (identical? cue (model/apply-op cue {:op :add-effect :track-id pa-t2 :effect-id :scale})) "no effect on it")))
