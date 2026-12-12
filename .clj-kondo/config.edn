@@ -14,6 +14,17 @@
   :redundant-call {:level :warning}
   :redundant-let-binding {:level :warning}
   :used-underscored-binding {:level :warning}
+  ;; kondo's info linters, at warning so CI fails on them: --fail-level takes
+  ;; only warning or error.
+  :redundant-primitive-coercion {:level :warning}
+  :redundant-nested-call {:level :warning}
+  :redundant-str-call {:level :warning}
+  :redundant-format {:level :warning}
+  :is-message-not-string {:level :warning}
+  :redundant-ignore {:level :warning}
+  :aliased-referred-var {:level :warning}
+  :unresolved-excluded-var {:level :warning}
+  :unused-excluded-var {:level :warning}
   ;; One alias per namespace. kondo doesn't check that two namespaces share an
   ;; alias: scripts/alias_sweep.clj does, and renames every use to the table's.
   :consistent-alias

@@ -1131,7 +1131,7 @@
     (is (= 4.0 (:timeline/duration (ilda-clip-of (:state (run (show-state (empty-show))
                                                               {:event/type :timeline/add-preset-to-track :item-id :ilda
                                                                :params {:file (assoc ghost-file :frames ##NaN)}}))))))
-    (is (= (double model/min-clip-length)
+    (is (= model/min-clip-length
            (:timeline/duration (ilda-clip-of (:state (run (show-state (empty-show))
                                                           {:event/type :timeline/add-preset-to-track :item-id :ilda
                                                            :params {:file (assoc ghost-file :frames 1) :fps 120.0}}))))))))
