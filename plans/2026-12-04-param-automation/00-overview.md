@@ -1,6 +1,6 @@
 # Parameter automation: draw a curve for an effect's parameter in a show (PA)
 
-**Status:** Ready (2026-12-10; the owner answered Q1 = c, Ableton's override and Re-Enable, and Q2 = a)   **Last verified against:** `af4e0c4e` (code as at `c41d81cb`)
+**Status:** P1 built on `param-automation/p1` (2026-12-11, `71c4d7b2`..`67ad94b7`, not yet merged; `as-built-p1.md`); P2 and P3 Ready (the owner answered Q1 = c, Ableton's override and Re-Enable, and Q2 = a)   **Last verified against:** `af4e0c4e` (code as at `c41d81cb`)
 **Depends on:** none (performance-recording P2's `:automation` item is on master)   **Supersedes:** none   **Related findings:** `00-audit.md` (audit-01 R1–R10, M1–M7; audit-02 R1–R17; audit-03 R1–R8, M1–M10; all mapped in §9.3); consolidation-review 13 #10 (this plan no longer names `quantize-items`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. Short names (`c1`, `e1`, `t1`, `a3`) stand for uuids. "Own beat" is a clip's `beat − :timeline/start + :timeline/offset` (`playback/clip-timing-ctx`, `timeline/playback.clj:52-74`).
@@ -20,7 +20,9 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 
 **Phases (vertical slices):** after P1 the owner draws breakpoint curves on a clip effect and a track effect. P2 adds the follow-through rules, lane reuse, draw mode, the driven indicator and drawn fader curves. P3 is polish.
 
-**Next is** P1.1 (the pins), on branch `param-automation/p1`. Read §1, then §7 (the tables are the tests), then §8 P1.
+**P1 is done** on `param-automation/p1`: pins `71c4d7b2`, C-4 `c0e6e65d`, engine `616cf164` and `5c746112`, ops `1b8c8a39`, rows and drawing `cf1a4e9d`, gestures `2e73e340` and `b47d249b`, menu and handlers `c7fea49f`, TestFX `45b00b2b` and `e977c992`, deslop `67ad94b7`. What it built, its tests, speed, frames and deviations are in `as-built-p1.md`; it merges through the integrator.
+
+**Next is P2** (2.1 orphans first), on branch `param-automation/p2` from P1's merge. Read `as-built-p1.md`'s deviations (op shape, where `track-effect-owners` lives), then §4 P2, §7.1a and §8 P2.
 
 ## 1. Current behaviour (file:line)
 
