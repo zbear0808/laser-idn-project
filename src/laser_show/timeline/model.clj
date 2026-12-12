@@ -526,9 +526,9 @@
    unique on its track and :spans in normal form, widened last to cover its
    items; an item's :take-id names a take of its own track, :take/source is
    on main-lane items only and names a take of theirs, and
-   :timeline/offset is finite and not 0. Every envelope of an item's
-   effects and every :param curve's points are in C-4.5's normal form
-   (timeline.automation/normal-item). Non-timeline cues and cues that
+   :timeline/offset is finite and not 0. Every envelope and every
+   :automation-off of an item's or a track's effects, and every :param
+   curve's points, are in C-4.5's normal form (timeline.automation/normal-item). Non-timeline cues and cues that
    already satisfy the invariants are returned identical.
    
    opts :new-track-id fixes the id of the track created when items exist but
@@ -539,7 +539,7 @@
      cue-chain
      (let [items (:items cue-chain [])
            tracks0 (:tracks cue-chain [])
-           tracks1 (normalize-track-takes tracks0)
+           tracks1 (mapv-identical automation/normal-item (normalize-track-takes tracks0))
            tracks2 (if (or (empty? items) (first-leaf-track tracks1))
                      tracks1
                      (conj (vec tracks1)

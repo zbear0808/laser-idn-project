@@ -929,3 +929,20 @@
                           [(curve :a3 e7 [[0.0 0.7]]) {:id :b :type :blackout :track-id :t :timeline/start 1.0 :timeline/duration 2.0}])]
     (is (= {} (get-in (played-frames {s2 show} [2] identity) [2.0 (shows/play-key s2)])))
     (is (pos? (show-width show 4 identity)) "after it, drawn again")))
+
+(deftest a-bad-automation-off-never-stops-a-tick-test
+  (let [clip-show (fn [off] (model/normalize-timeline-cue
+                             {:editor-type :timeline :timeline/length 16.0 :tracks [{:id :t :type :track}]
+                              :items [{:id :c1 :type :preset :preset-id :circle :track-id :t :enabled? true
+                                       :timeline/start 0.0 :timeline/duration 8.0
+                                       :effects [(cond-> (assoc (scale-effect e7 1.0) :automation {:x-scale [[0.0 0.7]]})
+                                                   (some? off) (assoc :automation-off off))]}]}))
+        driven (show-width (clip-show nil) 2 identity)]
+    (doseq [off [5 "x" {:x-scale true} [] [7]]]
+      (output-errors/clear!)
+      (is (< (Math/abs (- driven (show-width (clip-show off) 2 identity))) 1e-6)
+          (str (pr-str off) ": read as no override, the envelope plays"))
+      (is (nil? (get (output-errors/snapshot) [:effect e7])) (str (pr-str off) ": the effect didn't fail")))
+    (doseq [off [#{:x-scale "y"} [:x-scale]]]
+      (is (< (Math/abs (- (* 0.5 driven) (show-width (clip-show off) 2 identity))) 1e-6)
+          (str (pr-str off) ": its keywords are kept, so X scale is off and plays its own 1.0")))))
