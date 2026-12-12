@@ -11,7 +11,7 @@ The owner answered Q1–Q4 with ★, then said "continue working on this" with Q
 
 What's done: the three surveys (`survey-routing.md`, `survey-patterns.md`, `survey-ui.md` in this folder). They hold the full delete lists with `file:line` at `7420d8e7`, and this plan cites them rather than copying them.
 
-Next is P1 (lane `zone-maps-removal/p1`). The survey line numbers are from `7420d8e7`; shrink-review moved some (it made 198 fns private), so each lane re-greps before editing.
+P1 done (`bfa1c09f`, as-built-p1.md). Next is P2, one lane (`zone-maps-removal/p2`): the core/UI split of §10 can't compile apart, since deleting `zone_maps.clj` breaks `subs.clj` and the views. The survey line numbers are from `7420d8e7`; shrink-review moved some (it made 198 fns private), so each lane re-greps before editing.
 
 ## 0. Decisions
 
