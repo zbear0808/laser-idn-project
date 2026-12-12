@@ -20,7 +20,7 @@
  "laser_show/views/components/identify_input.clj" 1
  "laser_show/views/components/modulator_param_control.clj" 14
  "laser_show/views/components/osc_settings.clj" 1
- "laser_show/views/components/preview.clj" 20
+ "laser_show/views/components/preview.clj" 14
  "laser_show/views/components/rig_file_status.clj" 1
  "laser_show/views/components/rig_strip.clj" 3
  "laser_show/views/components/safety_editor.clj" 2
