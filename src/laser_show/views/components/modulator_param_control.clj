@@ -36,13 +36,20 @@
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulator-registry :as reg]
+            [laser-show.animation.param-curves :as curves]
+            [laser-show.animation.show-time :as show-time]
             [laser-show.subs :as subs]
+            [laser-show.timeline.automation :as automation]
+            [laser-show.timeline.model :as model]
+            [laser-show.timeline.shows :as shows]
             [laser-show.views.components.applied-value :as applied-value]
+            [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.gesture :as gesture]
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.text :as text]
-            [laser-show.views.components.visual-editors.sizing :as sizing]))
+            [laser-show.views.components.visual-editors.sizing :as sizing])
+  (:import [javafx.scene.control Label]))
 
 (defn- field-event
   [base event-type param-key]
@@ -285,14 +292,54 @@
                       :on-change-event on-param-change-event
                       :on-text-event on-param-change-event}))))}))
 
+(defn- timeline-automation
+  [context base param-key]
+  (when-let [show-id (when (#{:timeline-items :timeline-tracks} (:domain base)) (shows/key-show-id (:entity-key base)))]
+    (fx/sub-ctx context subs/param-automation show-id (:effect-instance-id base) param-key)))
+
+(defn- modulate-button
+  [{:keys [fx/context desc base param-key modulated? toggle-event]}]
+  (let [driven? (= :on (timeline-automation context base param-key))]
+    {:fx/type applied-value/applied-control
+     :property :selected
+     :address [base param-key :modulate]
+     :value modulated?
+     :on-change (fn [on?] (assoc toggle-event :fx/event on?))
+     :desc (cond-> (assoc desc :fx/type :toggle-button :id (str "modulate-" (name param-key)))
+             driven? (assoc :opacity 0.45 :tooltip {:fx/type :tooltip :text "Overridden by automation"}))}))
+
 (defn- modulate-toggle
   [desc modulator-event-base param-key modulated? toggle-event]
-  {:fx/type applied-value/applied-control
-   :property :selected
-   :address [modulator-event-base param-key :modulate]
-   :value modulated?
-   :on-change (fn [on?] (assoc toggle-event :fx/event on?))
-   :desc (assoc desc :fx/type :toggle-button :id (str "modulate-" (name param-key)))})
+  {:fx/type modulate-button :desc desc :base modulator-event-base :param-key param-key
+   :modulated? modulated? :toggle-event toggle-event})
+
+(defn- readout-text
+  [v spec]
+  (if (some? v)
+    (let [x (curves/scaled v spec)]
+      (str "● " (if (= :int (:type spec)) (param-controls/int-text x) (format "%.2f" (double x)))))
+    "●"))
+
+(defn- redraw-readout!
+  [^Label node snapshot {:keys [playing effect-id param-key param-spec play-key cursor-beat]}]
+  (let [beat (if-let [b (show-time/cue-beats snapshot play-key)] b cursor-beat)]
+    (.setText node (readout-text (automation/param-value-at playing effect-id param-key beat) param-spec))))
+
+(defn- automation-readout
+  [{:keys [fx/context show-id effect-id param-key param-spec]}]
+  (let [cue (fx/sub-ctx context subs/show-cue show-id)
+        ui (fx/sub-ctx context subs/timeline-ui show-id)]
+    {:fx/type clock-view/ext-clock-redraw
+     :redraw! #'redraw-readout!
+     :desc {:fx/type :label
+            :id (str "param-" (name param-key) "-automation")
+            :style-class ["label" "label-hint"]
+            :min-width :use-pref-size
+            :text "●"
+            :tooltip {:fx/type :tooltip :text "Its automation plays this value"}
+            :user-data {:playing (model/playing-items cue {:audition (:audition ui)})
+                        :effect-id effect-id :param-key param-key :param-spec param-spec
+                        :play-key (shows/play-key show-id) :cursor-beat (:cursor-beat ui)}}}))
 
 (defn visual-editor-modulator-header
   "Modulator toggle header for visual editors.
@@ -377,8 +424,9 @@
      (contains :domain, :entity-key and the effect's :effect-instance-id,
      with :owner-id for an owned effect: field-event)
    - :label-width - Label width"
-  [{:keys [param-key param-spec current-value on-change-event on-text-event modulator-event-base label-width]}]
+  [{:keys [fx/context param-key param-spec current-value on-change-event on-text-event modulator-event-base label-width]}]
   (let [{:keys [min max]} param-spec
+        driven? (= :on (timeline-automation context modulator-event-base param-key))
         is-modulated? (reg/active-modulator? current-value)
         has-inactive-modulator? (and (reg/modulated? current-value)
                                      (not (reg/active-modulator? current-value)))
@@ -407,7 +455,8 @@
                         [{:fx/type :h-box
                           :spacing 8
                           :alignment :center-left
-                          :children [{:fx/type :label
+                          :children (filterv some?
+                                     [{:fx/type :label
                                       :text display-label
                                       :pref-width label-width
                                       :style "-fx-text-fill: #B0B0B0; -fx-font-size: 11;"}
@@ -447,7 +496,13 @@
                                                             (format "%.2f" (double static-value)))
                                                     :pref-width 50
                                                     :style "-fx-background-color: #404040; -fx-text-fill: white; -fx-font-size: 10; -fx-padding: 2 4;"
-                                                    :event static-text-event}]})]}
+                                                    :event static-text-event}]})
+                                     (when driven?
+                                       {:fx/type automation-readout
+                                        :show-id (shows/key-show-id (:entity-key modulator-event-base))
+                                        :effect-id (:effect-instance-id modulator-event-base)
+                                        :param-key param-key
+                                        :param-spec param-spec})])}
 
                          (when is-modulated?
                            {:fx/type modulator-params-editor
