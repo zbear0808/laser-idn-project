@@ -111,6 +111,7 @@
                                          :active-bank-tab active-bank-tab}
 
                                         {:fx/type parameter-editor
+                                         :v-box/vgrow :always
                                          :col col :row row
                                          :selected-effect-path first-selected-path
                                          :selected-effect selected-effect
