@@ -58,8 +58,8 @@
    clip's start, or in the empty space a negative offset leaves) is below
    0 here: the render draws nothing there. :clip-own-beats is that own
    beat too, where its effects read their envelopes (C-4 of
-   docs/RECORDED_SHOWS.md); only a clip's context has it. :window-beats keeps the
-   absolute position, because nested clips and effects keep absolute
+   docs/RECORDED_SHOWS.md); only a clip's context has it. :window-beats
+   keeps the absolute position, because nested clips and effects keep absolute
    windows (decision D5)."
   [timing-ctx clip bpm]
   (let [absolute (window-beats timing-ctx)

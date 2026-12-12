@@ -26,7 +26,8 @@
                  {:enabled? :value}).
    Hits:         layout/hit-test results."
   (:refer-clojure :exclude [update])
-  (:require [laser-show.timeline.layout :as layout]
+  (:require [laser-show.timeline.automation :as automation]
+            [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]))
 
@@ -69,7 +70,8 @@
   [base hit row item {:keys [shift? y]} view]
   (let [{:keys [op origin points]} (point-target row item)
         i (:point hit)
-        common (assoc base :spec (:spec row) :row-id (:id row) :target op :curve-origin origin)]
+        common (assoc base :spec (:spec row) :target op :curve-origin origin
+                      :axis (- (double (:h row)) (* 2.0 (double (:clip-inset-y layout/metrics)))))]
     (if (some? i)
       (let [[b v] (nth points i)]
         (assoc common :kind :point :index i :point [(+ origin (double b)) (double v)]
@@ -77,12 +79,6 @@
       (let [beat (snapped view (:beat hit) shift?)]
         (assoc common :kind :add-point
                :op (assoc op :edit :add :point [(- beat origin) (layout/y-value view row y)]))))))
-
-(defn- governing-curve
-  [row beat]
-  (let [items (sort-by #(double (model/clip-start %)) (filter #(seq (:points %)) (:clips row)))]
-    (or (last (filter #(<= (double (model/clip-start %)) (double beat)) items))
-        (first items))))
 
 (defn- curve-add?
   [hit selection]
@@ -114,7 +110,7 @@
       (point-start base hit (:row hit) (:clip hit) pointer view)
 
       (curve-add? hit selection)
-      (when-let [item (governing-curve (:row hit) (:beat hit))]
+      (when-let [item (automation/governing (:clips (:row hit)) (:beat hit))]
         (point-start base hit (:row hit) item pointer view))
 
       (and (= :clip (:type hit)) (= :center (:edge hit)) (:curve (:row hit)) (= #{(:id (:clip hit))} selection))
@@ -228,9 +224,7 @@
           :end (assoc g :op {:op :set-length :beats (max model/min-clip-length (+ (:original g) delta)) :snap? snap?})
           :point (let [[b v] (:point g)
                        dy (- (double (get-in g [:origin :y])) (double (:y pointer)))
-                       row (some #(when (= (:row-id g) (:id %)) %) (:rows view))
-                       axis (- (double (:h row)) (* 2.0 (double (:clip-inset-y layout/metrics))))
-                       dv (cond-> (/ dy axis) shift? (* 0.25))
+                       dv (cond-> (/ dy (double (:axis g))) shift? (* 0.25))
                        beat (snapped view (+ (double b) delta) shift?)
                        v' (Math/clamp (+ (double v) dv) 0.0 1.0)]
                    (assoc g :value v'

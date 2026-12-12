@@ -123,7 +123,7 @@ A show can move an effect's number parameter along a curve of its own beats. A *
 
 **C-4.1 Points.** A point is `[beat v]` or `[beat v shape]`: `beat` an own beat, `v` from 0 to 1, mapped onto the parameter's declared `[:min :max]` (`:x-scale`'s −5..5: 0.5 is 0.0, 0.6 is 1.0, 0.7 is 2.0), rounded to a whole number for an `:int` parameter. `shape` names the segment to the next point, a key of `laser-show.animation.interpolation/interpolation-fns`; every segment is read as linear.
 
-**C-4.2 What can be automated.** A `:float` or `:int` parameter with both bounds, of an effect that doesn't run in the zone stage. An envelope plays only on an effect of a timeline clip's chain, or of a child of a group clip, read at the top-level clip's own beat; on any other effect (a track's, a grid cell's) it is inert. A `:param` curve plays only for a track or folder effect of its own show; any other is inert, and its track header names it "(effect removed)". Several effects with one id (by hand edit) are all driven. A `:curve-of` track holds that parameter's curves and no clip.
+**C-4.2 What can be automated.** A `:float` or `:int` parameter with both bounds, of an effect that doesn't run in the zone stage. An envelope plays only on an effect of a timeline clip's chain, or of a child of a group clip, read at the top-level clip's own beat; on any other effect (a track's, a grid cell's) it is inert. A `:param` curve plays only for a track or folder effect of its own show; any other is inert, and its track header names it "(effect removed)". Several effects with one id (by hand edit) are all driven: a clip's effect that shares a track effect's id is driven by that track effect's curves too, since a clip's context carries its show's. A `:curve-of` track holds that parameter's curves, and no clip, take lane, recording input or effect of its own. A grid cell's timeline cue plays its clips' envelopes, but not `:param` curves: the param index is built for shows only (the editor and Automate open shows only).
 
 **C-4.3 Values between and beyond points.** Linear between points; before the first point the first value, after the last the last. An envelope covers its whole clip, so it never snaps back inside it. The curve wins over the parameter's static value, modulator and keyframes, for its own key only.
 
@@ -132,7 +132,8 @@ A show can move an effect's number parameter along a curve of its own beats. A *
 **C-4.5 Normal form**, on open and after every edit:
 - each key's points are sorted by beat (stably: two points at one beat are a jump), with values clamped to 0..1;
 - a point that isn't two finite numbers (and an optional shape) goes, and so does a shape that isn't a known name;
-- a key with no point left goes, and `:automation` goes with its last key.
+- a key with no point left goes, and `:automation` goes with its last key;
+- an effect's `:automation-off` (C-4.3, written from P2) is kept as the set of its keywords, on a clip's, a track's or a folder's effect; one that holds none, or isn't a collection, goes.
 
 Points outside a clip's window are kept: they come back when it is trimmed out again. Clip edits (split, trim, move, copy, Kept take, comp, duplicate) never rewrite an envelope's points: a copy carries them with fresh effect ids.
 

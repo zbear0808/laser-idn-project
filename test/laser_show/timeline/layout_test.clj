@@ -372,3 +372,23 @@
       (is (nil? (:point (layout/hit-test rows cue hit-view 160 (y-of 1.0) #{}))) "not selected: none")
       (is (nil? (:point (layout/hit-test rows cue hit-view 160 (y-of 1.0) #{:a3 :other}))) "not alone: none")
       (is (= 0 (:point (layout/hit-test rows cue hit-view 3 (y-of 0.0) #{:a3}))) "a point within 5 px wins over the left edge"))))
+
+(deftest envelope-row-static-value-is-the-params-own-test
+  (let [with-param (fn [p] (assoc-in (env-cue) [:items 0 :effects 0] {:id :e1 :effect-id :scale :enabled? true :params {:x-scale p}}))
+        static (fn [p] (:static (second (env-rows (with-param p) x-scale-edit))))
+        close? (fn [a b] (< (Math/abs (- (double a) (double b))) 1e-9))]
+    (is (close? 0.625 (static {:type :sine :min 0.5 :max 2.0 :period 4.0})) "a modulator's static value, 1.25, as a new curve starts")
+    (is (close? 0.7 (static 2.0)))
+    (is (close? 0.6 (static ##NaN)) "a bad value: the default, 1.0")))
+
+(deftest lit-edges-are-the-clips-own-test
+  (let [env (second (env-rows (env-cue) x-scale-edit))]
+    (is (= [160.0 320.0] (layout/lit-edges hit-view env 800)) "both on the canvas")
+    (is (= [120.0] (layout/lit-edges (assoc hit-view :scroll-beat 10.0) env 800)) "its start scrolled off: only its end")
+    (is (= [160.0] (layout/lit-edges hit-view env 200)) "its end past the canvas: only its start")))
+
+(deftest an-envelope-row-keeps-the-stripes-below-it-test
+  (let [cue (env-cue)
+        plain (layout/rows (:tracks cue) (:items cue))]
+    (is (= (layout/alt-stripe-ids plain) (layout/alt-stripe-ids (env-rows cue x-scale-edit))))
+    (is (= #{:t3} (layout/alt-stripe-ids plain)))))

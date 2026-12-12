@@ -58,13 +58,17 @@
   (wide-automation-editor!)
   (ui/assert-visible! "#timeline-lanes"))
 
-(defn- canvas-x [beat] (* 50.0 (double beat)))
+(def ^:private canvas-view
+  {:zoom 50.0 :scroll-beat 0.0 :scroll-y 0.0})
 
-(def ^:private axis-px 90.0)
+(defn- canvas-x [beat] (layout/beat->x canvas-view beat))
+
+(defn- shown-rows []
+  (layout/with-envelope-row (layout/rows (:tracks (show)) (:items (show))) (show) (view-state :automation-edit)))
 
 (defn- row-value-y
-  [row-top v]
-  (+ 36.0 row-top 3.0 (* axis-px (- 1.0 (double v)))))
+  [kind v]
+  (layout/value-y canvas-view (some #(when (case kind :envelope (= :envelope (:kind %)) :curve (:curve %)) %) (shown-rows)) v))
 
 (defn- click-canvas! [robot x y] (ui/drag-by! robot "#timeline-canvas" x y 0 0))
 
@@ -81,12 +85,12 @@
       (is (= {:clip-id c1 :effect-id e1 :key :x-scale} edit))
       (is (= [t1 :envelope] [(:id (first rows)) (:kind env)]) "right after t1's row")
       (is (= [8.0 16.0] (:lit env)) "lit over c1's span"))
-    (click-canvas! robot (canvas-x 12.0) (row-value-y 37.0 0.5))
+    (click-canvas! robot (canvas-x 12.0) (row-value-y :envelope 0.5))
     (ui/wait-for! #(= 1 (count (get-in (first (:items (show))) [:effects 0 :automation :x-scale]))))
     (is (= [[4.0 0.5]] (get-in (first (:items (show))) [:effects 0 :automation :x-scale])) "own beat 4, half way up")
     (let [before (show)
           selection (view-state :selection)]
-      (click-canvas! robot (canvas-x 4.0) (row-value-y 37.0 0.5))
+      (click-canvas! robot (canvas-x 4.0) (row-value-y :envelope 0.5))
       (ui/sync-fx!)
       (events/flush!)
       (is (= before (show)) "a click left of c1, in the grey, changes nothing")
@@ -112,13 +116,35 @@
       (is (= [t1 {:effect e7 :key :hue}] [(:id (first tracks)) (:curve-of (second tracks))]) "a curve track right after t1")
       (is (= 96 (:h (second rows)))))
     (ui/assert-text! "#timeline-lane-kind-1" "Track · Set Hue · Hue")
+    (is (= ["Mute" "Colour" "Delete Track"] (ui/menu-texts "#timeline-track-header-1"))
+        "a curve track's menu: no rename, target, records or take lanes")
     (ui/wait-for! #(= #{(:id (curve-item))} (view-state :selection)))
     (is (= [[0.0 0.0]] (:points (curve-item))))
-    (click-canvas! robot (canvas-x 8.0) (row-value-y 37.0 0.5))
+    (click-canvas! robot (canvas-x 8.0) (row-value-y :curve 0.5))
     (ui/wait-for! #(= 2 (count (:points (curve-item)))))
     (is (= [8.0 0.5] (second (:points (curve-item)))) "added at beat 8, half way up")
-    (ui/drag-by! robot "#timeline-canvas" (canvas-x 8.0) (row-value-y 37.0 0.5) 100 -45 {:steps 6})
+    (ui/drag-by! robot "#timeline-canvas" (canvas-x 8.0) (row-value-y :curve 0.5) (canvas-x 2.0) (- (row-value-y :curve 1.0) (row-value-y :curve 0.5)) {:steps 6})
     (ui/wait-for! #(= [10.0 1.0] (second (:points (curve-item)))))
-    (click-canvas! robot (canvas-x 10.0) (row-value-y 37.0 1.0))
+    (click-canvas! robot (canvas-x 10.0) (row-value-y :curve 1.0))
     (ui/wait-for! #(= [[0.0 0.0]] (:points (curve-item))))
     (is (= 1 (count (filter #(= {:effect e7 :key :hue} (:param %)) (:items (show))))))))
+
+(deftest automate-item-waits-for-its-clips-row-test
+  (let [folder #uuid "00000000-0000-4000-8000-00000000a5ff"
+        foldered (model/normalize-timeline-cue
+                  (assoc automation-show :tracks [{:id folder :type :group :name "Folder" :collapsed? false
+                                                   :items (:tracks automation-show)}]))
+        item-disabled? #(ui/on-fx-thread
+                         (fn [] (some-> ^javafx.scene.control.MenuItem
+                                        (ui/menu-item "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})
+                                        .isDisable)))]
+    (show-editor/open-show! show-id foldered)
+    (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
+    (ui/wait-for! #(false? (item-disabled?)))
+    (events/dispatch! {:event/type :timeline/apply-op :show-id show-id :op {:op :set-collapsed :track-id folder :collapsed? true}})
+    (ui/wait-for! #(true? (item-disabled?)))
+    (is (true? (item-disabled?)) "its folder collapsed: the envelope can't open")
+    (events/dispatch! {:event/type :timeline/apply-op :show-id show-id :op {:op :set-collapsed :track-id folder :collapsed? false}})
+    (ui/wait-for! #(false? (item-disabled?)))
+    (is (false? (item-disabled?)) "expanded again")))

@@ -5,7 +5,8 @@
    hovering out. A drop is one stateless decision, unlike the
    press-move-release gestures in timeline.gesture.
    See plans/2026-11-08-timeline-rework/08-drag-from-browser.md@779b0cf8 §4.4."
-  (:require [laser-show.common.util :as u]
+  (:require [laser-show.animation.effects :as effects]
+            [laser-show.common.util :as u]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]))
 
@@ -21,12 +22,7 @@
           (or (nil? c) (keyword? c) (and (set? c) (every? keyword? c))))
         (or (not (contains? m :params)) (map? (:params m))))))
 
-(defn- zone-effect?
-  [{:keys [category]}]
-  (or (= :zone category)
-      (and (set? category) (contains? category :zone))))
-
-(defn- curve-header?
+(defn- on-curve-track?
   [tracks track-id]
   (model/curve-track? (model/find-track tracks track-id)))
 
@@ -37,22 +33,23 @@
       (when (and (:id row) (number? beat) (not (:curve row)))
         (let [start (max 0.0 (model/snap (double beat) snap))]
           (if (= :take (:kind row))
-            {:event (assoc base :track-id (:track-id row) :take-id (:take-id row) :start start)
-             :preview {:ghost {:row-id (:id row) :start start :length model/default-clip-length}}}
+            (when-not (on-curve-track? tracks (:track-id row))
+              {:event (assoc base :track-id (:track-id row) :take-id (:take-id row) :start start)
+               :preview {:ghost {:row-id (:id row) :start start :length model/default-clip-length}}})
             (when-let [leaf (if (= :folder (:kind row)) (model/insert-track tracks (:id row)) (:id row))]
               {:event (assoc base :track-id (:id row) :start start)
                :preview {:ghost {:row-id leaf :start start :length model/default-clip-length}}}))))
 
       :header
-      (when (and track-id (not (curve-header? tracks track-id)))
+      (when (and track-id (not (on-curve-track? tracks track-id)))
         {:event (assoc base :track-id track-id)})
 
       nil)))
 
 (defn- effect-target [base payload hit {:keys [tracks]}]
   (let [{:keys [type row clip track-id index target]} hit
-        zone? (zone-effect? payload)
-        on-track (fn [id] (when (and id (not zone?) (not (curve-header? tracks id)))
+        zone? (effects/zone-effect? payload)
+        on-track (fn [id] (when (and id (not zone?) (not (on-curve-track? tracks id)))
                             {:event (assoc base :target-track-id id :select-target? true)
                              :preview {:highlight-row id}}))]
     (case type
@@ -65,7 +62,7 @@
       :header (on-track track-id)
       :chain (let [{:keys [kind entity]} target
                    id (:id entity)]
-               (when (and id (nat-int? index)
+               (when (and id (nat-int? index) (not (model/curve-track? entity))
                           (or (= :clip kind) (and (= :track kind) (not zone?))))
                  {:event (assoc base (if (= :clip kind) :target-item-id :target-track-id) id :index index)}))
       nil)))

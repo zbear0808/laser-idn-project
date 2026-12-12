@@ -48,16 +48,17 @@
 
 (defn- draw-lanes! [^GraphicsContext gc {:keys [rows view selected-track-id insert-track-id cue]} width height]
   (let [ruler-h (:ruler-h m)
-        lp (model/loop-of cue)]
+        lp (model/loop-of cue)
+        alt (layout/alt-stripe-ids rows)]
     (.setFill gc cc/tl-bg)
     (.fillRect gc 0 ruler-h width (- height ruler-h))
-    (doseq [[i r] (map-indexed vector rows)
+    (doseq [r rows
             :let [y (layout/row-y view r)]
             :when (and (< y height) (> (+ y (:h r)) ruler-h))]
       (.setFill gc (cond
                      (= :folder (:kind r)) cc/tl-lane-folder
                      (= :take (:kind r)) cc/tl-take-lane
-                     (odd? i) cc/tl-lane-alt
+                     (contains? alt (:id r)) cc/tl-lane-alt
                      :else cc/tl-lane))
       (.fillRect gc 0 y width (:h r))
       (when (:curve r)
