@@ -132,13 +132,17 @@
             :else track))
         tracks))
 
+(defn- every-track
+  [tracks]
+  (rest (tree-seq (fn [t] (and (map? t) (track-group? t))) #(:items % []) {:type :group :items tracks})))
+
 (defn clip-track-ids
   "Set of ids of the tracks a clip, a take or a recording pass can go on:
    the leaf tracks that aren't curve tracks (curve-track?)."
   [tracks]
   (into #{}
         (comp (filter #(and (leaf-track? %) (not (curve-track? %)))) (map :id))
-        (tree-seq (fn [t] (and (map? t) (track-group? t))) #(:items % []) {:type :group :items tracks})))
+        (every-track tracks)))
 
 (defn insert-track
   "The leaf track new content goes to, given a candidate (e.g. the sidebar
@@ -527,6 +531,28 @@
       (walk tracks))
     tracks))
 
+(declare remove-ids)
+
+(defn- drop-orphan-curves
+  [cue]
+  (let [tracks (:tracks cue [])
+        items (:items cue [])
+        curves (filter curve-track? (every-track tracks))]
+    (if (and (empty? curves) (not-any? automation/param-curve? items))
+      cue
+      (let [owners (track-effect-owners tracks)
+            orphan? (fn [{e :effect k :key}]
+                      (nil? (get (effects/number-specs (:effect-id (get owners e))) k)))
+            gone-tracks (into #{} (comp (filter #(orphan? (:curve-of %))) (map :id)) curves)
+            gone-items (into #{}
+                             (comp (filter #(or (contains? gone-tracks (:track-id %))
+                                                (and (automation/param-curve? %) (orphan? (:param %)))))
+                                   (map :id))
+                             items)]
+        (cond-> cue
+          (seq gone-tracks) (assoc :tracks (remove-ids tracks gone-tracks))
+          (seq gone-items) (assoc :items (remove-ids items gone-items)))))))
+
 (defn normalize-timeline-cue
   "Enforce the timeline invariants on a timeline cue chain. Every top-level
    item gets a finite start >= 0, a finite length >= min-clip-length and a
@@ -538,7 +564,9 @@
    :timeline/offset is finite and not 0. Every envelope and every
    :automation-off of an item's or a track's effects, and every :param
    curve's points, are in C-4.5's normal form
-   (timeline.automation/normal-item). Non-timeline cues and cues that
+   (timeline.automation/normal-item), and a curve track or :param curve
+   that drives no parameter of a track's or folder's effect goes, with
+   its curves (C-4.2). Non-timeline cues and cues that
    already satisfy the invariants are returned identical.
    
    opts :new-track-id fixes the id of the track created when items exist but
@@ -547,7 +575,8 @@
   ([cue-chain {:keys [new-track-id]}]
    (if-not (cue-chains/timeline-cue? cue-chain)
      cue-chain
-     (let [items (:items cue-chain [])
+     (let [cue-chain (drop-orphan-curves cue-chain)
+           items (:items cue-chain [])
            tracks0 (:tracks cue-chain [])
            tracks1 (mapv-identical automation/normal-item (normalize-track-takes tracks0))
            tracks2 (if (or (empty? items) (first-leaf-track tracks1))
