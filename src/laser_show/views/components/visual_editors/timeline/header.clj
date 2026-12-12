@@ -16,6 +16,7 @@
             [clj-font-awesome.core :as fa]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
@@ -112,7 +113,19 @@
   {:fx/type :context-menu
    :items [(mute-item show-id r) (colour-menu show-id r) {:fx/type :separator-menu-item} (delete-item show-id r)]})
 
-(defn- context-menu [{:keys [show-id swap-state] :as props} idx r]
+(defn- fader-curve-items
+  [show-id fader-curves r]
+  (into [{:fx/type :separator-menu-item}]
+        (map (fn [[slot label]]
+               {:fx/type :menu-item
+                :id (str "timeline-track-add-curve-" (name slot))
+                :text (str "Add " label " Curve")
+                :disable (contains? fader-curves slot)
+                :on-action (op-event show-id {:op :add-fader-curve :track-id (:id r) :slot slot
+                                              :value (if (= :slider-1 slot) 1.0 0.0)})}))
+        (sort automation/fader-slots)))
+
+(defn- context-menu [{:keys [show-id swap-state fader-curves] :as props} idx r]
   (let [folder? (= :folder (:kind r))]
     {:fx/type :context-menu
      :items (cond-> [{:fx/type :menu-item
@@ -128,6 +141,8 @@
                     {:fx/type :separator-menu-item})
               (not folder?)
               (into (take-menu-items show-id r))
+              (not folder?)
+              (into (fader-curve-items show-id fader-curves r))
               folder?
               (conj {:fx/type :menu-item
                      :text "Add Track Inside"
@@ -490,6 +505,7 @@
   [{:keys [fx/context rows view show-id on-scroll] :as props}]
   (let [props (assoc props
                      :takes-of (into {} (keep #(when (= :track (:kind %)) [(:id %) (get-in % [:track :takes])])) rows)
+                     :fader-curves (into #{} (keep #(get-in % [:curve :slot])) rows)
                      :menu-ctx (target-control/menu-context context)
                      :armed (fx/sub-ctx context subs/armed-tracks show-id)
                      :recording? (= show-id (:show-id (fx/sub-ctx context subs/recording-status))))]

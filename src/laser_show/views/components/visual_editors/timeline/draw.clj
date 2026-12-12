@@ -273,7 +273,8 @@
 (defn draw-curve-lane!
   "A curve track's row (layout/rows' :curve) over its items: dashed, the
    value each stretch no item covers gets from the curve that governs
-   there (timeline.automation/governing, the hold rule); and handles on the
+   there (timeline.automation/governing, the hold rule), but on a fader's
+   lane (:fader?), where the live fader plays there; and handles on the
    points of the item that is the sole selection."
   [^GraphicsContext gc view row selection width]
   (let [items (filterv #(seq (:points %)) (:clips row))]
@@ -281,7 +282,7 @@
       (.setStroke gc (if (:off? row) cc/tl-auto-off-curve cc/tl-curve-dim))
       (.setLineWidth gc 1.5)
       (.setLineDashes gc (double-array [4.0 3.0]))
-      (doseq [[a b] (uncovered items)
+      (doseq [[a b] (when-not (:fader? row) (uncovered items))
               :let [governing (automation/governing items a)
                     from (max 0.0 (layout/beat->x view a))
                     to (min (double width) (layout/beat->x view (min b 1e12)))]

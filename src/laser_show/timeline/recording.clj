@@ -41,6 +41,7 @@
             [laser-show.routing.pad-timing :as pad-timing]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
@@ -1574,10 +1575,10 @@
                           raw (get samples slot)]
                       (when (and (contains? routes role) (pos? len)
                                  (replay/moved? (filter curves/finite-point? raw)))
-                        {:type :automation :role role :slot slot :name (replay/fader-slots slot)
+                        {:type :automation :role role :slot slot :name (automation/fader-slots slot)
                          :timeline/start s :timeline/duration len
                          :points (replay/curve-points (replay/thin (samples-in-view raw b0 b1 zoom) curve-epsilon) s len)}))))
-            (sort (keys replay/fader-slots))))))
+            (sort (keys automation/fader-slots))))))
 
 (defn pass-spans
   "Every span of a pass (report's, as pass-takes gets it, with the

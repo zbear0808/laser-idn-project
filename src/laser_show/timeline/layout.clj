@@ -84,6 +84,15 @@
   [label off?]
   (if off? (str label " · off") label))
 
+(defn- fader-row-keys
+  [{s :slot :as curve}]
+  (let [name (automation/fader-slots s)]
+    {:curve curve
+     :fader? true
+     :spec {:key s :type :float :min 0.0 :max 1.0 :label name}
+     :off? false
+     :label (str "Fader · " name)}))
+
 (defn- curve-row-keys
   [owners off {e :effect k :key :as curve}]
   (let [{:keys [effect-id folder?]} (get owners e)
@@ -113,7 +122,8 @@
    curve track's row (model/curve-track?) is :automation-h tall, with its
    :curve {:effect :key}, its :label (curve-label, \" · off\" after it
    while :off?, the parameter overridden by hand, C-4.3) and its
-   parameter's :spec."
+   parameter's :spec; a fader's curve track's ({:curve-of {:slot s}}) is
+   :fader? and reads \"Fader · Intensity\", its :spec 0 to 1."
   ([tracks clips] (rows tracks clips metrics))
   ([tracks clips {:keys [track-h folder-h row-gap automation-h] :as mx}]
    (let [{lane-items true main-items false} (group-by #(some? (:take-id %)) clips)
@@ -151,7 +161,7 @@
                     :target-inherited? (nil? own)
                     :clips (if folder? [] (sort-clips (get by-track (:id track))))
                     :summary-clips (if folder? (descendant-clips track) [])}
-               row (if curve (merge row (curve-row-keys @owners @off curve)) row)
+               row (if curve (merge row (if (:slot curve) (fader-row-keys curve) (curve-row-keys @owners @off curve))) row)
                lanes (when (and (not folder?) (:takes-shown? track) (seq (:takes track)))
                        (take-rows row (:takes track) by-lane (+ y h row-gap) mx))
                children (when (and folder? (not (:collapsed? track)))

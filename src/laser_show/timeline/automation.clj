@@ -24,6 +24,11 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
+(def fader-slots
+  "The slots a fader curve (an :automation item's :slot, C-2) can
+   automate, and each one's name."
+  {:slider-1 "Intensity" :slider-2 "Morph"})
+
 (defn param-curve?
   "Is item a :param curve, an :automation item that drives an effect's
    parameter (C-4), not a fader's :slot?"
@@ -187,6 +192,12 @@
    curve-name, \"Clip · Scale · X Scale\"."
   [kind effect-name param-label]
   (str (case kind :clip "Clip" :track "Track" :folder "Folder") " · " (curve-name effect-name param-label)))
+
+(defn fader-curve?
+  "Is item a fader curve, an :automation item that drives a fader slot
+   (fader-slots, C-2): a recorded one, or one drawn on a curve track?"
+  [item]
+  (and (= :automation (:type item)) (contains? fader-slots (:slot item))))
 
 (defn- point-in
   [[b v] [lo hi]]

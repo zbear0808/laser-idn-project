@@ -205,3 +205,21 @@
     (ui/wait-for! #(nil? (overridden)))
     (ui/assert-text! "#timeline-lane-kind-1" "Track · Saturation · Amount")
     (ui/wait-for! #(nil? (ui/query "#timeline-re-enable-automation")))))
+
+(deftest drawn-fader-curve-lane-test
+  (let [robot (ui/robot)
+        fader-item #(some (fn [it] (when (= :slider-1 (:slot it)) it)) (:items (show)))]
+    (open-automation-show!)
+    (is (some? (ui/fire-menu-item! "#timeline-track-header-0" {:id "timeline-track-add-curve-slider-1"})))
+    (ui/wait-for! #(some? (fader-item)))
+    (is (= {:slot :slider-1} (:curve-of (second (:tracks (show))))) "a curve track just after the track")
+    (ui/assert-text! "#timeline-lane-kind-1" "Fader · Intensity")
+    (is (= [[0.0 1.0]] (:points (fader-item))) "it starts at full")
+    (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [(:id (fader-item))] :mode :replace})
+    (ui/wait-for! #(= #{(:id (fader-item))} (view-state :selection)))
+    (click-canvas! robot (canvas-x 8.0) (row-value-y :curve 0.5))
+    (ui/wait-for! #(= 2 (count (:points (fader-item)))))
+    (is (= [8.0 0.5] (second (:points (fader-item)))) "a point added at beat 8, half way")
+    (is (true? (ui/on-fx-thread #(.isDisable ^javafx.scene.control.MenuItem
+                                            (ui/menu-item "#timeline-track-header-0" {:id "timeline-track-add-curve-slider-1"}))))
+        "one per fader")))
