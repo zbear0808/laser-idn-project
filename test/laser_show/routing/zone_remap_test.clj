@@ -6,7 +6,8 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.frames :as frames]
             [laser-show.animation.pulses :as pulses]
-            [laser-show.routing.zone-remap :as zone-remap]))
+            [laser-show.routing.zone-remap :as zone-remap]
+            [laser-show.test-support.walk :as walk]))
 
 (defn- pic
   [n x]
@@ -439,3 +440,74 @@
             k (range 6)]
       (is (= (lit {} k) (lit {:seed seed} k)) (str (pr-str seed) " at step " k ": as no seed")))
     (is (= (lit {:seed 2} 1) (lit {:seed 2.7} 1)) "a fraction, its whole part")))
+
+(defn- reroute
+  ([frames table] (reroute frames table (constantly true)))
+  ([frames table known?]
+   (:frames (zone-remap/run-reroute frames {:table table} {:known? known? :lasers [:p1 :p2 :p3]}))))
+
+(deftest reroute-table-test
+  (let [Q X R Y
+        left-right->odd-even {:auto/left :auto/odd :auto/right :auto/even}]
+    (is (= {:auto/odd P :auto/even Q} (reroute {:auto/left P :auto/right Q} left-right->odd-even))
+        "Left and Right to Odd and Even")
+    (is (= {:all P :auto/odd Q} (reroute {:all P :auto/left Q} left-right->odd-even))
+        "All isn't named, so it stays (literal keys)")
+    (is (= {:all (frames/concatenate-frames [R P Q])}
+           (reroute {:auto/left P :auto/right Q :all R} {:auto/left :all :auto/right :all}))
+        "frames that land on All join in key order, All, Left, Right")
+    (is (= {[:auto/right :group/beams] P}
+           (reroute {[:auto/left :group/beams] P} {:auto/left :auto/right :auto/right :auto/left}))
+        "a union key maps ref by ref")
+    (let [frames {:group/gone P}]
+      (is (identical? frames (reroute frames {:group/gone :auto/left} #(not= :group/gone %)))
+          "an entry naming a ref the rig doesn't know is dropped: the identity"))))
+
+(deftest reroute-is-a-stage-with-no-step-test
+  (let [frames {:auto/left P}
+        {:keys [step f] out :frames} (zone-remap/run-reroute frames {:table {:auto/left :auto/right}} (ctx 0.0))]
+    (is (nil? step))
+    (is (= {:auto/right P} out))
+    (is (= :auto/right (f :auto/left)) "its key fn re-keys the editor's points too"))
+  (let [frames {:auto/left P}]
+    (doseq [table [{} nil "text" {:auto/right :auto/left} {:auto/left :auto/left} {"a" :auto/left} {:auto/left [:all]}]]
+      (let [{f :f out :frames} (zone-remap/run-reroute frames {:table table} (ctx 0.0))]
+        (is (identical? frames out) (pr-str table))
+        (is (nil? f) (pr-str table))))))
+
+(def ^:private reroute-pool
+  [:all :auto/left :auto/right :auto/odd :auto/even :group/c :group/gone :auto.laser/p2])
+
+(defn- reroute-case
+  [^java.util.Random rnd]
+  (let [pick (fn [xs] (nth xs (.nextInt rnd (count xs))))
+        k (fn [] (if (zero? (.nextInt rnd 4)) (vec (sort (distinct [(pick reroute-pool) (pick reroute-pool)]))) (pick reroute-pool)))
+        ks (distinct (repeatedly (inc (.nextInt rnd 5)) k))]
+    {:frames (into {} (map-indexed (fn [j key] [key (pic (inc (.nextInt rnd 30)) (/ (inc j) 10.0))])) ks)
+     :entries (vec (repeatedly (.nextInt rnd 6) (fn [] [(pick reroute-pool) (pick (conj reroute-pool [:all :auto/left] "text"))])))}))
+
+(defn- reroute-failure
+  [frames entries]
+  (let [known? #(not= :group/gone %)
+        table (into {} entries)
+        out (reroute frames table known?)
+        in-pictures (into #{} (map (comp ffirst val)) frames)
+        out-pictures (mapcat (comp pictures-in val) out)
+        moves? (some (fn [[from to]] (and (keyword? to) (known? from) (known? to) (not= from to)
+                                          (some #(some #{from} (if (vector? %) % [%])) (keys frames))))
+                     table)]
+    (cond
+      (not= in-pictures (set (map first out-pictures))) {:why "a picture went missing" :out (keys out)}
+      (not (apply distinct? (cons ::none (map first out-pictures)))) {:why "a picture came out twice" :out (keys out)}
+      (and (not moves?) (not (identical? frames out))) {:why "nothing to move, yet not the same map" :out (keys out)}
+      :else nil)))
+
+(deftest reroute-drops-no-picture-test
+  (doseq [seed (walk/seeds "REROUTE_FUZZ" [20261211])
+          :let [rnd (java.util.Random. seed)]
+          trial (range 300)]
+    (let [{:keys [frames entries]} (reroute-case rnd)]
+      (when-let [failure (reroute-failure frames entries)]
+        (let [{shrunk :steps} (walk/shrink entries #(reroute-failure frames %))]
+          (is false (str "seed " seed " trial " trial ": " (:why failure) "\nframes " (pr-str (keys frames))
+                         "\ntable " (pr-str entries) "\nshrunk " (pr-str shrunk))))))))
