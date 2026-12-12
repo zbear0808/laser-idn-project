@@ -1,6 +1,6 @@
 # Parameter automation: draw a curve for an effect's parameter in a show (PA)
 
-**Status:** P1 built on `param-automation/p1` (2026-12-11, `71c4d7b2`..`67ad94b7`, not yet merged; `as-built-p1.md`); P2 and P3 Ready (the owner answered Q1 = c, Ableton's override and Re-Enable, and Q2 = a)   **Last verified against:** `af4e0c4e` (code as at `c41d81cb`)
+**Status:** P1 landed on master (`fe57ab99`); P2 built on `param-automation/p2` (2026-12-12, `bb693b93`..`cfaf1629`, fix round `9893a510`..`0c8f81fc`, not yet merged; `as-built-p2.md`); P3 Ready (the owner answered Q1 = c, Ableton's override and Re-Enable, and Q2 = a)   **Last verified against:** `af4e0c4e` (code as at `c41d81cb`)
 **Depends on:** none (performance-recording P2's `:automation` item is on master)   **Supersedes:** none   **Related findings:** `00-audit.md` (audit-01 R1–R10, M1–M7; audit-02 R1–R17; audit-03 R1–R8, M1–M10; all mapped in §9.3); consolidation-review 13 #10 (this plan no longer names `quantize-items`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. Short names (`c1`, `e1`, `t1`, `a3`) stand for uuids. "Own beat" is a clip's `beat − :timeline/start + :timeline/offset` (`playback/clip-timing-ctx`, `timeline/playback.clj:52-74`).
@@ -20,9 +20,11 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 
 **Phases (vertical slices):** after P1 the owner draws breakpoint curves on a clip effect and a track effect. P2 adds the follow-through rules, lane reuse, draw mode, the driven indicator and drawn fader curves. P3 is polish.
 
-**P1 is done** on `param-automation/p1`: pins `71c4d7b2`, C-4 `c0e6e65d`, engine `616cf164` and `5c746112`, ops `1b8c8a39`, rows and drawing `cf1a4e9d`, gestures `2e73e340` and `b47d249b`, menu and handlers `c7fea49f`, TestFX `45b00b2b` and `e977c992`, deslop `67ad94b7`. What it built, its tests, speed, frames and deviations are in `as-built-p1.md`; it merges through the integrator.
+**P2 is done** on `param-automation/p2`, from master `60f1626e`: the split `bb693b93`, orphans `d57bf48e`, lane reuse `0268f92b`, draw mode `da228866`, indicator `b6b01184`, override and Re-Enable `03e0c58e` and `6b1e7011`, fader curves `f36971bc`, the takes walk `cfaf1629`. Its tests, frames, what the zone maps removal changed under it, and its deviations are in `as-built-p2.md`; it merges through the integrator, who also runs `TAKES_FUZZ_SEEDS=200`.
 
-**Next is P2** (2.0 first: the namespace split from `review-p1-04-quality.md` #5, then 2.1 orphans), on branch `param-automation/p2` from P1's merge. Read `as-built-p1.md`'s deviations (op shape, where `track-effect-owners` lives), then §4 P2, §7.1a and §8 P2.
+**P1 is done** (landed as `fe57ab99`): pins `71c4d7b2`, C-4 `c0e6e65d`, engine `616cf164` and `5c746112`, ops `1b8c8a39`, rows and drawing `cf1a4e9d`, gestures `2e73e340` and `b47d249b`, menu and handlers `c7fea49f`, TestFX `45b00b2b` and `e977c992`, deslop `67ad94b7`. What it built, its tests, speed, frames and deviations are in `as-built-p1.md`.
+
+**Next is P3**, on branch `param-automation/p3` from P2's merge: read `as-built-p2.md`'s deviations (where `drop-orphan-curves` and `track-effect-owners` live, the override's diff of `:params`, fader curve tracks), then §4 P3 and §8 P3.
 
 ## 1. Current behaviour (file:line)
 
@@ -151,7 +153,7 @@ Every time-varying value lives inside the effect and runs on the cue's loop cloc
 - Q1's override and Re-Enable (step P2.5, owner's answer c). This mirrors Ableton Live 12's manual, "Overriding Automation": a manual change while not recording turns the control's automation off; one Control Bar button re-enables every control; a control's context menu re-enables just that one.
   - **Override on edit.** NEW `automation/override-on-edit [cue effect-path param-key]` is pure. It adds `param-key` to the effect's `:automation-off` when that key has an envelope (a clip effect) or a `:param` curve (a track or folder effect) in the show and isn't off already; otherwise it returns the cue unchanged. Four existing writers call it, in the `:timeline-items` and `:timeline-tracks` domains only: `:chain/update-param` (`events/handlers/chain/core.clj:52-53`), `:chain/update-param-from-text` (`:59-60`), and the modulator writes (`events/handlers/modulator.clj:62`, `:91`). The grid and the cue-chain domains never call it. The value write and the override are one undo step, coalesced with the slider drag as the edit already is.
   - **Re-Enable one parameter.** NEW op `:re-enable-automation {:effect-instance-id :param-key}` removes the key. It is offered in three places: the lane header's `#timeline-lane-re-enable` button (shown lit while the lane is off), the Automate menu's item (it reads "Re-enable X scale" while off), and the canvas.
-  - **Re-Enable the whole show.** The timeline toolbar gains `#timeline-re-enable-automation`. Like Ableton's one button, it is lit while any parameter in the show is off, and NEW op `:re-enable-all-automation` clears every `:automation-off` in the show in one undo step. It is separate from the Perform tab's existing "Back to show" (`views/tabs/perform.clj:122-132`, `:automation/re-enable`). That one hands live fader moves back to the recorded curves, per playing show and never saved; this one is saved show content.
+  - **Re-Enable the whole show.** `#timeline-re-enable-automation` sits in the track list's corner beside Add track (`header.clj`; at integration it moved out of the toolbar, which tucked a unit at 1280 px on Linux's fonts). Like Ableton's one button, it is always there, it is lit while any parameter in the show is off, and NEW op `:re-enable-all-automation` clears every `:automation-off` in the show in one undo step. It is separate from the Perform tab's existing "Back to show" (`views/tabs/perform.clj:122-132`, `:automation/re-enable`). That one hands live fader moves back to the recorded curves, per playing show and never saved; this one is saved show content.
   - **A point edit on an overridden curve re-enables it.** Adding, moving, removing or drawing a point re-enables that parameter in the same op and undo step. The edit is meant to be heard, and a lane that silently changes nothing is the dead control Q1 exists to remove. Ableton's behaviour here is *unverified*.
   - **Drawing an overridden lane.** The curve or envelope is drawn dashed in `tl-auto-grey`, and the lit span is dimmed to `tl-auto-off` (NEW, bg-base at 0.35). The header appends "· off" next to the lit Re-Enable button. The ∿ "Overridden by automation" tooltip of step 2.4 isn't shown while the parameter is off.
 
@@ -190,7 +192,7 @@ Every time-varying value lives inside the effect and runs on the cue's loop cloc
 | `:chain/update-param`, `:chain/update-param-from-text` (P2.5) | yes (`chain/core.clj:52`, `:59`) | the device card's sliders and fields (`effect_parameter_editor.clj`, `domain` from `device_chain.clj:44`) | yes; in the timeline domains it now also calls `override-on-edit` |
 | `:modulator/*` writes (P2.5) | yes (`modulator.clj:62`, `:91`) | ∿ and its fields | yes; same call |
 | `:timeline/apply-op {:op :re-enable-automation :effect-instance-id :param-key}` (P2.5) | op **NEW** | `#timeline-lane-re-enable` (lane header), the Automate menu's "Re-enable …" item | yes |
-| `:timeline/apply-op {:op :re-enable-all-automation}` (P2.5) | op **NEW** | `#timeline-re-enable-automation` (`toolbar.clj`, via `icon-button` `:106`) | yes |
+| `:timeline/apply-op {:op :re-enable-all-automation}` (P2.5) | op **NEW** | `#timeline-re-enable-automation` (the track list's corner, `header.clj`) | yes |
 
 No new effects (side effects). The model mints ids, as `:add-clip` does (`model.clj:1183-1190`). The show lock refuses none of these, as it refuses no clip edit today (§1.7). That's a decision (§9.2), not a guard.
 

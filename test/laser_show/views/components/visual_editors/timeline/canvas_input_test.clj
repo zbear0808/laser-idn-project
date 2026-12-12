@@ -51,7 +51,7 @@
 (defn- key-result
   [code {:keys [shift? shortcut? dragging?]} v]
   (input/on-key code (boolean shift?) v {:dragging? (boolean dragging?)
-                                         :modifiers {:shortcut? (boolean shortcut?)}}))
+                                         :modifiers {:shortcut? (boolean shortcut?) :shift? (boolean shift?)}}))
 
 (defn- ev [type & kvs] (into {:event/type type :show-id show-id} (map vec) (partition 2 kvs)))
 
@@ -300,3 +300,47 @@
     (is (some? env))
     (is (= 6.0 (get-in env [:points 1 0])) "the point being dragged, where it would land")
     (is (re-matches #"X Scale \d\.\d\d" (get-in shown [:readout :text])) "its readout")))
+
+(defn- env-drag
+  [v [x0 y0] moves]
+  (let [view (assoc (:view v) :rows (:rows v) :selection (:selection v) :snap (:snap v) :draw-mode? (:draw-mode? v))
+        g0 (:gesture (:drag-updates (env-press v x0 y0)))
+        g (reduce (fn [g [x y]] (gesture/update g {:x x :y y} (:cue v) view)) g0 moves)]
+    (input/on-release v {:gesture g})))
+
+(deftest draw-mode-drag-writes-one-thinned-op-test
+  (let [line (for [beat (range 10.0 13.01 0.25)] [(* 20.0 beat) (env-y (+ 0.2 (* 0.2 (- beat 10.0))))])
+        drawn (env-drag (env-value :draw-mode? true) (first line) (rest line))
+        [e & more] (:dispatch drawn)
+        op (:op e)]
+    (is (nil? more) "one event")
+    (is (= {:event/type :timeline/apply-op :show-id show-id} (dissoc e :op)))
+    (is (= {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale :edit :draw}
+           (dissoc op :points)))
+    (is (= 2 (count (:points op))) "a straight line keeps its ends only")
+    (is (every? true? (map (fn [[b v] [b' v']] (and (< (Math/abs (- b b')) 1e-6) (< (Math/abs (- v v')) 1e-6)))
+                           (:points op) [[2.0 0.2] [5.0 0.8]])))
+    (testing "a stroke that goes back overwrites what it crosses"
+      (let [back (env-drag (env-value :draw-mode? true) [(* 20.0 10) (env-y 0.2)]
+                           [[(* 20.0 11) (env-y 0.2)] [(* 20.0 12) (env-y 0.2)] [(* 20.0 10.5) (env-y 0.9)]])]
+        (is (= [[2.0 0.2] [2.5 0.9] [4.0 0.2]] (mapv (fn [[b v]] [(/ (Math/round (* 100.0 (double b))) 100.0) (/ (Math/round (* 100.0 (double v))) 100.0)])
+                                           (:points (:op (first (:dispatch back)))))))))
+    (testing "out of draw mode a drag in the lit span adds nothing"
+      (is (= [] (:dispatch (env-drag (env-value) (first line) (rest line))))))
+    (testing "a click in draw mode still adds one point"
+      (is (= :add (get-in (input/on-release (env-value :draw-mode? true)
+                                            (:drag-updates (env-press (env-value :draw-mode? true) 196 (env-y 0.5))))
+                          [:dispatch 0 :op :edit]))))))
+
+(deftest b-toggles-draw-mode-test
+  (is (= {:dispatch {:event/type :timeline/toggle-draw-mode :show-id show-id} :consumed? true}
+         (key-result KeyCode/B {} value)))
+  (is (nil? (key-result KeyCode/B {:shortcut? true} value)) "not with the shortcut key")
+  (is (nil? (key-result KeyCode/B {:shift? true} value)) "nor Shift")
+  (is (nil? (input/on-key KeyCode/B false value {:dragging? false :modifiers {:alt? true}})) "nor Alt"))
+
+(deftest draw-mode-shows-a-crosshair-test
+  (let [v (env-value :draw-mode? true)]
+    (is (= "crosshair" (:cursor (input/on-hover 240 (env-y 0.7) v nil))) "over a point of the lit span too")
+    (is (= "hand" (:cursor (input/on-hover 240 (env-y 0.7) (env-value) nil))) "out of draw mode: a point is a hand")
+    (is (= "default" (:cursor (input/on-hover 100 (env-y 0.5) v nil))) "the grey part takes nothing")))

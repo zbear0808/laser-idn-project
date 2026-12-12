@@ -392,3 +392,18 @@
         plain (layout/rows (:tracks cue) (:items cue))]
     (is (= (layout/alt-stripe-ids plain) (layout/alt-stripe-ids (env-rows cue x-scale-edit))))
     (is (= #{:t3} (layout/alt-stripe-ids plain)))))
+
+(deftest overridden-lane-is-drawn-off-test
+  (testing "an envelope row: :off? while its key is in its effect's :automation-off"
+    (let [cue (env-cue)
+          off (assoc-in cue [:items 0 :effects 0 :automation-off] #{:x-scale})]
+      (is (false? (:off? (second (env-rows cue x-scale-edit)))))
+      (is (true? (:off? (second (env-rows off x-scale-edit)))))
+      (is (= "Clip · Scale · X Scale · off" (:label (second (env-rows off x-scale-edit)))) "its header says so")))
+  (testing "a curve row: :off? while its effect has its key off"
+    (let [tracks (assoc-in curve-tracks [0 :effects 0 :automation-off] #{:hue})
+          by-id (into {} (map (juxt :id identity)) (layout/rows tracks []))]
+      (is (true? (:off? (by-id :t2))))
+      (is (= "Track · Set Hue · Hue · off" (:label (by-id :t2))))
+      (is (false? (:off? (by-id :t4))) "another lane is on")
+      (is (nil? (:off? (by-id :t1))) "a track row has none"))))

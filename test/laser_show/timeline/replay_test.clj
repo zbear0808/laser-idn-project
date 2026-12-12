@@ -540,3 +540,20 @@
     (is (nil? (replay/index cue playing)) "R-6: the replay index stays nil")
     (is (some? (replay/param-index cue playing)))
     (is (nil? (replay/param-index (param-show []) [])) "nothing to drive: nil")))
+
+(deftest drawn-fader-curve-plays-as-recorded-test
+  (let [cue (-> (model/normalize-timeline-cue
+                 {:editor-type :timeline :timeline/length 16.0
+                  :tracks [{:id :t1 :type :track :name "Track 1"}]
+                  :items [{:id :c1 :type :preset :preset-id :circle :track-id :t1 :enabled? true :effects []
+                           :timeline/start 0.0 :timeline/duration 16.0}]})
+                (model/apply-op {:op :add-fader-curve :track-id :t1 :slot :slider-1 :curve-track-id :tf :clip-id :af})
+                (model/apply-op {:op :set-automation-points :clip-id :af :edit :add :point [8.0 0.0]})
+                (model/apply-op {:op :trim-end :clip-id :af :to 12.0}))
+        idx (replay/index cue (model/playing-items cue {}))]
+    (is (some? idx) "the replay index is built")
+    (is (= #{:slider-1} (:slots idx)))
+    (is (= {:slider-1 1.0} (replay/automation-at idx 0.0)))
+    (is (= {:slider-1 0.5} (replay/automation-at idx 4.0)))
+    (is (= {:slider-1 0.0} (replay/automation-at idx 10.0)) "held after its last point, inside its span")
+    (is (= {} (replay/automation-at idx 12.0)) "past its end it hands back to the live fader")))

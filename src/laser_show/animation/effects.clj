@@ -35,7 +35,7 @@
    [laser-show.common.util :as u]
    [laser-show.animation.keyframes :as kf]
    [laser-show.backend.output-errors :as output-errors]
-   [laser-show.timeline.automation :as automation])
+   [laser-show.animation.param-curves :as curves])
   (:import
    [clojure.lang AFn Fn IFn IFn$DDLD IFn$LOO]))
 
@@ -82,11 +82,11 @@
 
 (defn automatable-params
   "[{:key :label}] of the parameters of effect-def (a registered effect or
-   its descriptor) that automation can drive (timeline.automation/
+   its descriptor) that automation can drive (animation.param-curves/
    param-specs), in its parameters' order: what its Automate menu offers;
    [] for a zone-effect?."
   [effect-def]
-  (let [specs (if (zone-effect? effect-def) {} (automation/param-specs effect-def))]
+  (let [specs (if (zone-effect? effect-def) {} (curves/param-specs effect-def))]
     (into []
           (keep (fn [{:keys [key label]}]
                   (when (contains? specs key) {:key key :label label})))
@@ -138,7 +138,7 @@
   (swap! !effect-registry assoc (:id effect-def)
          (vary-meta effect-def assoc
                     ::defaults (default-params effect-def)
-                    ::number-specs (if (zone-effect? effect-def) {} (automation/param-specs effect-def))
+                    ::number-specs (if (zone-effect? effect-def) {} (curves/param-specs effect-def))
                     ::fixed-keys (into [] (comp (filter #(false? (:modulatable? %))) (map :key)) (:parameters effect-def))))
   effect-def)
 
@@ -159,7 +159,7 @@
 
 (defn number-specs
   "A registered effect's {key spec} that automation can drive, as cached
-   when it was registered (timeline.automation/param-specs, {} for a
+   when it was registered (animation.param-curves/param-specs, {} for a
    zone-effect?); nil for an id not registered."
   [effect-id]
   (::number-specs (meta (get-effect effect-id))))
@@ -192,11 +192,11 @@
             off (:automation-off instance)
             drive (fn [ps k v]
                     (if-let [spec (when-not (contains? off k) (get specs k))]
-                      (assoc ps k (automation/scaled v spec))
+                      (assoc ps k (curves/scaled v spec))
                       ps))
             ps (if (some? own)
                  (reduce-kv (fn [ps k pts]
-                              (if (pos? (count pts)) (drive ps k (automation/value-at pts (double own))) ps))
+                              (if (pos? (count pts)) (drive ps k (curves/value-at pts (double own))) ps))
                             user-params env)
                  user-params)]
         (if track (reduce-kv drive ps track) ps)))))

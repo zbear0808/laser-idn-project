@@ -898,7 +898,7 @@
    {:editor-type :timeline :timeline/length 16.0
     :tracks [{:id :f :type :group :effects folder-effects
               :items [{:id :t :type :track :effects track-effects}]}
-             {:id :curves :type :track :curve-of {:effect e7 :key :x-scale}}]
+             {:id :curves :type :track :curve-of (:param (first items) {:effect e7 :key :x-scale})}]
     :items (into [{:id :c :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
                    :timeline/start 0.0 :timeline/duration 16.0}]
                  items)}))

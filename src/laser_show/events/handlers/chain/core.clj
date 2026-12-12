@@ -11,7 +11,25 @@
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
-   [laser-show.events.handlers.chain.params :as params]))
+   [laser-show.events.handlers.chain.params :as params]
+   [laser-show.timeline.automation :as automation]
+   [laser-show.timeline.shows :as shows]))
+
+(defn with-automation-override
+  "result, a handler's effects for event, with each parameter of the
+   event's effect (:effect-instance-id) that the edit changed and its show
+   automates overridden (timeline.automation/override-edited, C-4.3 of
+   docs/RECORDED_SHOWS.md: its :params value plays, its curve is kept), in
+   the same state, so in the same undo step. Only an edit in a show
+   overrides (chain-paths/show-of-edit): never a grid cell's, a timeline
+   cue's on the grid included."
+  [{:keys [domain entity-key effect-instance-id state]} result]
+  (let [after (:state result)
+        path (some-> (chain-paths/show-of-edit domain entity-key) shows/show-path)]
+    (if (and path (some? effect-instance-id) (some? after) (not (identical? state after))
+             (some? (get-in after path)))
+      (update-in result (into [:state] path) #(automation/override-edited (get-in state path) % effect-instance-id))
+      result)))
 
 (defn- handle-chain-event
   [{:keys [event/type domain entity-key state] :as event}] 
@@ -74,8 +92,9 @@
    
    These events use :domain and :entity-key to create a config and
    delegate to chain-handlers functions, while their owner is there
-   (chain-helpers/for-owner).
+   (chain-helpers/for-owner); in a show, an automated parameter they
+   change is overridden (with-automation-override).
    
    This is the main entry point for :chain/* events from the dispatcher."
   [event]
-  (chain-helpers/for-owner handle-chain-event event))
+  (with-automation-override event (chain-helpers/for-owner handle-chain-event event)))
