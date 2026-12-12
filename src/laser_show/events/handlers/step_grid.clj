@@ -167,9 +167,9 @@
                (nil? effect-instance-id)
                (not (show-lock/locked? state))
                (some? (get-in state (shows/cue-path entity-key)))
-               (empty? (get-in state items-path)))
+               (not-any? #(= :zone-pattern (:effect-id %)) (get-in state items-path)))
       (let [fx (chains/ensure-item-fields (zone-patterns/preset-instance :steps :cue))]
-        {:state (assoc-in state items-path [fx])
+        {:state (update-in state items-path zone-patterns/with-stage-effect fx)
          :target {:domain domain :entity-key entity-key :effect-instance-id (:id fx)}}))))
 
 (defn- handle-open

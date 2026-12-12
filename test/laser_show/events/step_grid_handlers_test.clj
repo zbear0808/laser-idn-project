@@ -279,6 +279,14 @@
                 (is (= (:chains state) (:chains again)) why)
                 (is (= (get-in state [:ui :dialogs :step-grid-editor]) (get-in again [:ui :dialogs :step-grid-editor])) why)
                 (is (= (undo-depth state) (undo-depth again)) why)))))
+        (testing "a cue with only a Reroute gets one too, before the Reroute"
+          (let [rr {:id #uuid "00000000-0000-0000-0000-0000000006d7" :effect-id :reroute :enabled? true :params {:table {}}}
+                s (run (assoc-in empty-cue [:chains :cue-chains [1 0] :zone-patterns] [rr]) first-grid)
+                [g r] (get-in s [:chains :cue-chains [1 0] :zone-patterns])]
+            (is (= :zone-pattern (:effect-id g)))
+            (is (= :steps (get-in g [:params :style])))
+            (is (= rr r))
+            (is (= (:id g) (get-in s [:ui :dialogs :step-grid-editor :target :effect-instance-id])))))
         (testing "nor for a cell with no cue, while the show lock is on, with an id, or without :create-first?"
           (is (nil? (get-in empty-cue [:chains :cue-chains [7 7]])) "H8 has no cue")
           (doseq [[why state event] [["no cue" empty-cue (assoc-in first-grid [:target :entity-key] [7 7])]
