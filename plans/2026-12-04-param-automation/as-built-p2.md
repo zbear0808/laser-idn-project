@@ -97,3 +97,48 @@ No speed claim: the per-frame hook didn't change. Normal form now also walks a s
 - **P3**, as planned: segment shapes, Edit Value…, Simplify, bake, shapes over a range.
 - **For the integrator:** the full gate, `TAKES_FUZZ_SEEDS=200`, and a fresh look at the contact sheets and at an off lane in the editor. No editor screenshot was taken this phase.
 - Nothing needs hardware.
+
+## Fix round (the integrator's review, `review-p2-0{1,2,3}-*.md`)
+
+The branch was at `5357b8ea`, with the three reports committed. `effects/register-effect!` wasn't touched: master's `::fixed-keys` conflict there is the integrator's.
+
+| Item | Commit | What |
+|---|---|---|
+| 1 (01 #1, 02 #1, 03 #1) | `9893a510` | `git rm on`. It was the override sheet: the first `/tmp/sheet.clj` run read its path from an argument `-i` doesn't pass. The script now builds the path as `debug-output/` plus `$SHEET`, so it can't write anywhere else. |
+| 2 (01 #2), 12 (03 #5, #6, #8) | `293a927e` | An orphan is a curve whose effect isn't among `track-effect-owners`, or whose slot is unknown. The key's spec is checked only for a registered effect, so normal form no longer reads the registry to delete automation. NEW `model/curve-param-spec` is the one lookup for the model, the handler and layout. A private `with-curve-track` makes both kinds of curve track. `automation/fader-start` holds each slot's start value, and `:add-fader-curve` takes no `:value`. |
+| 11 (03 #4, 01 #7), 13 (01 #5) | `8674f21a` | One walker (`map-effects`, `effects-in`) serves normal form and the override fns. It reaches a group clip's children, so their envelopes count as automated and can be overridden. A fader curve's points are in normal form. Layout reads NEW `automation/tracks-off-keys`, not a made-up cue. |
+| 9 (03 #2) | `26e27904` | NEW `chain-paths/show-of-edit` gives a show's id for a timeline-domain edit at a show's key, and nil for a grid cell's timeline cue. The override hook and the ∿ toggle read it. So an edit of a grid cell's timeline cue no longer overrides: a change in behaviour, pinned by a new case of `grid-edits-never-override-test`. |
+| 3 (01 #3), 10 (03 #3), 14 (formatter, ○) | `9f6f6cb3` | NEW `model/window-beat`: frame-service's private `wrap-into-loop` moved there, and the frames use it. NEW `visual-editors.timeline.param-readout` holds the readout, its pure `text-at`, the ● live value and the ○ of an overridden parameter. It reads NEW memoized `subs/param-automation-readout` (`{:cue :playing :play-key}`, the driving items from NEW `automation/driving`). `modulator-param-control` now requires no timeline or show-time namespace. `automation/value-text` is the one formatter, which `draw/readout-text` uses too. |
+| 4 (01 #4) | `7894166d` | `:keyframe/update-param`, `:keyframe/update-spatial-params` and `:keyframe/update-color-param` go through `chain/with-automation-override`. `override-edited` also compares each keyframe's `:params`, keyframe i against keyframe i. Selecting, adding, moving or deleting a keyframe overrides nothing. C-4.3 says so. |
+| 5 (02 #2), 6 (02 #4), 8 (02 #5, 03 #7), 14 (one builder) | `7d4a1fd1` | `#timeline-re-enable-automation` is always rendered: lit (`.tl-re-enable-lit`) while anything is overridden, disabled otherwise. The zoom slider's minimum width goes from 48 to 16 px, so the bar still fits at 1280. Both Re-Enables are plain `:button`s from one public `header/re-enable-button`. The unread `:overridden?` in the canvas value is gone. |
+| 14 (B, cursor, binary search) | `881416ba` | Only a bare B toggles draw mode. Draw mode shows a crosshair over every lane a stroke draws on. `with-point` uses `param-curves/index-after`, value-at's binary search, now public. |
+| 7 (02 #3) | `2dcf0963` | NEW TestFX `draw-mode-draws-a-stroke-in-one-step-test`. B is bound to a trigger, and B on the focused canvas must switch draw mode and light the pencil. A drawn stroke must be one undo step. |
+| 01 #6 | `c5f4ee15` | C-2 says a drawn curve starts flat, Intensity at the fader's rest value of 1.0. No code change, as the integrator said. |
+
+**Red runs, each before its fix:**
+- `an-unregistered-effect-keeps-its-curves-test`: 2 failures.
+- `a-fader-curve-is-in-normal-form-test`: 1 failure; `a-group-clips-child-envelope-is-overridden-test`: 2.
+- The grid timeline cue case of `grid-edits-never-override-test`: 1.
+- `param-readout-test` didn't load before its namespace existed.
+- `a-keyframe-edit-of-an-automated-param-overrides-it-test`: 1.
+- `timeline-toolbar-fits-the-default-editor-test` timed out once the button was always shown: a unit tucked at 1280, until the slider's minimum came down.
+- `b-toggles-draw-mode-test`'s Shift and Alt cases: 2. `draw-mode-shows-a-crosshair-test`: 1.
+- `draw-mode-draws-a-stroke-in-one-step-test` times out with `:b` taken out of the canvas's `:claimed-keys`: the trigger takes the key.
+
+**Green, at `c5f4ee15`:**
+- Unit: 41 focused namespaces, 910 tests, 0 failures. They are P2's set plus `param-readout-test` and `keyframe-handlers-test`.
+- TestFX headless: 126 tests, 0 failures, in the timeline automation, toolbar, editor, visual and record tests and the modulator editor, plus the preset-param, item-effects, calibration and zone-patterns tests.
+- kondo on src, test and scripts: 0 errors, 0 warnings. Reflection check passed.
+- The frames and replay goldens stayed green, with nothing re-recorded.
+
+**Deviations in this round:**
+- **Item 9:** the domain sets in `chain/helpers.clj:40` and `effect_parameter_editor.clj:41` stay. They name the domains whose effects an item owns, which includes `:cue-chains`, so they don't decide "in a show".
+- **Item 10:** the readout lives in a NEW timeline view namespace that `modulator-param-control` places. That is the only timeline code the shared control reaches, and only through that one namespace. Where the readout lives:
+  - the timeline logic in `param-readout`;
+  - the memoized data in `subs`.
+- **Item 10, two smaller choices:**
+  - The cursor's beat is wrapped into the loop the same way as the playhead's.
+  - The playhead is read from the snapshot's `:positions`, as the playhead line is.
+- **Item 5:** room at 1280 comes from the zoom slider's minimum (16 px). Nothing else was resized.
+- **Item 4:** only the three value-writing keyframe events override. A move re-sorts the keyframes, so an index-by-index diff would call every key changed.
+- **Item 14's ○:** the ○ marker is a label. It doesn't re-enable on a click; the lane's and the menu's Re-Enable do that.
