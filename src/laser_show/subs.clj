@@ -1203,13 +1203,20 @@
                        (fx/sub-ctx context default-target)
                        (key-column k)))
 
+(defn cue-stage-effect
+  "The first effect-id (:zone-pattern, :reroute) among the :zone-patterns of
+   the cue playing under playback key k (a grid cell's [col row] or a
+   show's [:show id]), and where: {:effect-path [i] :effect fx}, or nil."
+  [context k effect-id]
+  (let [items (fx/sub-val context get-in (conj (shows/cue-path k) :zone-patterns))]
+    (when-let [i (u/index-where #(= effect-id (:effect-id %)) items)]
+      {:effect-path [i] :effect (nth items i)})))
+
 (defn cue-zone-pattern
-  "The zone pattern of the cue playing under playback key k (a grid cell's
-   [col row] or a show's [:show id]): the first :zone-pattern of its
-   :zone-patterns (v1 edits one), or nil."
+  "The zone pattern of the cue playing under playback key k: the first
+   :zone-pattern of its :zone-patterns (v1 edits one), or nil."
   [context k]
-  (u/seek #(= :zone-pattern (:effect-id %))
-          (fx/sub-val context get-in (conj (shows/cue-path k) :zone-patterns))))
+  (:effect (fx/sub-ctx context cue-stage-effect k :zone-pattern)))
 
 (defn zone-pattern-at
   "The effect at effect-path of domain's entity (:cue-zone-patterns, a

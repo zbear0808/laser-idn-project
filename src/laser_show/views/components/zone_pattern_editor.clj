@@ -1,6 +1,7 @@
 (ns laser-show.views.components.zone-pattern-editor
   "Zone patterns in the editors (zones plan Z5, 07 §4.8, §7.1, §7.2, §7.4):
-   the Pattern chip in both cue editors' footers (pattern-field), a zone
+   the Pattern and Reroute chips in both cue editors' footers
+   (pattern-field, reroute-field), a Reroute's editor (reroute-visual), a zone
    pattern's visual editor (pattern-visual: the rows its style uses, Now,
    and how it folds onto this rig). The effect parameter editor shows it
    for its :zone-pattern renderer, on a cue's pattern (the :cue-zone-patterns domain,
@@ -146,6 +147,36 @@
          ", " (rate-words params)
          (when (= :clock (zone-remap/step-on params))
            (if (= :cue (:clock params)) " (each cue from its start)" " (show beats)")))))
+
+(defn reroute-text
+  "What a Reroute's table (params' :table) moves, its entries in the order
+   of their from refs' names: \"Left → Odd, Right → Even\"; \"nothing\"
+   for none. An entry onto itself, or whose from or to isn't a ref, moves
+   nothing and isn't said."
+  [params names]
+  (let [table (:table params)
+        say #(targets/ref-name names %)
+        moves (when (map? table)
+                (sort-by first (for [[from to] table
+                                     :when (and (keyword? from) (keyword? to) (not= from to))]
+                                 [(say from) (say to)])))]
+    (if (seq moves)
+      (str/join ", " (map (fn [[from to]] (str from " → " to)) moves))
+      "nothing")))
+
+(defn reroute-chip-text
+  "What the Reroute chip says: \"None\" with no Reroute, or one that is
+   off, else what it moves (reroute-text)."
+  [reroute names]
+  (if-let [{:keys [params]} (enabled reroute)]
+    (reroute-text params names)
+    "None"))
+
+(defn reroute-cell-tooltip
+  "An effects cell's line for a Reroute: \"Reroute: Left → Odd, Right →
+   Even\"."
+  [params names]
+  (str "Reroute: " (reroute-text params names)))
 
 (defn style-lanes
   "A style by its preset's lane, as the chip's menu says it (07 §7.1), a
@@ -451,4 +482,50 @@
                                 {:fx/type :menu-item
                                  :text "Edit pattern…"
                                  :disable (nil? pattern)
-                                 :on-action {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key cue-key}}}]))}]}))
+                                 :on-action {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor
+                                             :data {:cue-key cue-key :effect-id :zone-pattern}}}]))}]}))
+
+(defn reroute-visual
+  "A Reroute's editor (the :reroute renderer): what it does, then its table
+   (parameter-controls' :ref-table rows). Props: the custom renderer's
+   :current-params :params-map :on-change-event."
+  [{:keys [current-params params-map on-change-event]}]
+  {:fx/type :v-box
+   :id "reroute-visual"
+   :spacing 8
+   :children [{:fx/type :label
+               :text "Each row moves a picture drawn into the place on its left to the place on its right. A picture drawn anywhere else stays where it is."
+               :wrap-text true
+               :style-class ["label-hint"]}
+              {:fx/type param-controls/param-control
+               :param-key :table
+               :param-spec (get params-map :table)
+               :current-value (:table current-params)
+               :on-change-event on-change-event
+               :label-width param-controls/default-label-width}]})
+
+(defn reroute-field
+  "\"Reroute:\" and its chip, after a cue editor's Pattern chip (Q8 A): None,
+   or what the cue's Reroute moves; a click opens it in the effect window,
+   or gives the cue one first (:zone-patterns/add-cue-reroute). Props:
+   :cue-key (pattern-field's)."
+  [{:keys [fx/context cue-key]}]
+  (let [reroute (:effect (fx/sub-ctx context subs/cue-stage-effect cue-key :reroute))
+        names (fx/sub-ctx context subs/names-ctx)]
+    {:fx/type :h-box
+     :spacing 6
+     :alignment :center-left
+     :children [{:fx/type :label :text "Reroute:" :min-width :use-pref-size :style-class ["label" "target-field-label"]}
+                {:fx/type :button
+                 :id "cue-reroute-chip"
+                 :text (reroute-chip-text reroute names)
+                 :focus-traversable false
+                 :min-width :use-pref-size
+                 :style-class (cond-> ["button" "target-chip" "pattern-chip"] (nil? (enabled reroute)) (conj "pattern-chip-none"))
+                 :tooltip {:fx/type :tooltip
+                           :text (if reroute
+                                   (str (reroute-cell-tooltip (:params reroute) names) ". Click to edit it.")
+                                   "No Reroute: the cue's pictures stay in the places they're drawn into. Click to add one.")}
+                 :on-action (if reroute
+                              {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key cue-key :effect-id :reroute}}
+                              {:event/type :zone-patterns/add-cue-reroute :cue-key cue-key})}]}))

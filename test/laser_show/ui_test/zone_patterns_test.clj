@@ -164,7 +164,7 @@
       (ui/wait-for! #(seq (ui/query-all "#zone-tab")))
       (ui/click! robot "#zone-tab")
       (ui/wait-for! #(some #{"Zone pattern"} (ui/texts ".bank-item-btn")))
-      (is (= ["Zone pattern"] (ui/texts ".bank-item-btn")))
+      (is (= #{"Zone pattern" "Reroute"} (set (ui/texts ".bank-item-btn"))))
       (ui/assert-text! "#effect-bank-hint" "Zone patterns run after each cue's own pattern, cell by cell, row by row, left to right.")
       (ui/click-node! robot (ui/bank-button "Zone pattern"))
       (ui/wait-for! #(= :zone-pattern (get-in (effects-cell 1 0) [:items 0 :effect-id])))
@@ -178,7 +178,7 @@
       (let [items (ui/on-fx-thread #(vec (.getItems (.getContextMenu (cell-holder 3 1)))))
             ^Menu menu (some #(when (= "new-zone-pattern-menu" (.getId ^MenuItem %)) %) items)]
         (is (some? menu))
-        (is (= ["Alternate" "Chase" "Ping-pong" "Random" "Shift" "Swap"]
+        (is (= ["Alternate" "Chase" "Ping-pong" "Random" "Shift" "Swap" "" "New Reroute cell"]
                (ui/on-fx-thread #(mapv (fn [^MenuItem i] (str (.getText i))) (.getItems menu)))))
         (ui/on-fx-thread #(.fire ^MenuItem (some (fn [^MenuItem i] (when (= "new-zone-pattern-chase" (.getId i)) i)) (.getItems menu)))))
       (ui/wait-for! #(= :chase (get-in (effects-cell 3 1) [:items 0 :params :style])))
@@ -188,6 +188,99 @@
     (testing "its tooltip names the style and the lane"
       (ui/wait-for! #(= "Zone pattern: Chase across every laser, 1 step a beat (show beats)"
                         (ui/on-fx-thread (fn [] (some-> (cell-holder 3 1) .getTooltip .getText))))))))
+
+(defn- cell-tooltip [col row]
+  (ui/on-fx-thread #(some-> (cell-holder col row) .getTooltip .getText)))
+
+(deftest reroute-cell-edits-its-table-test
+  (lasers! 3)
+  (let [robot (ui/robot)
+        table #(get-in (effects-cell 3 1) [:items 0 :params :table])]
+    (ui/click! robot "#effects-tab")
+    (ui/wait-for! #(some? (ui/query "#effects-cell-3-1")))
+    (let [items (ui/on-fx-thread #(vec (.getItems (.getContextMenu (cell-holder 3 1)))))
+          ^Menu menu (some #(when (= "new-zone-pattern-menu" (.getId ^MenuItem %)) %) items)]
+      (ui/on-fx-thread #(.fire ^MenuItem (some (fn [^MenuItem i] (when (= "new-zone-pattern-reroute" (.getId i)) i)) (.getItems menu)))))
+    (ui/wait-for! #(= :reroute (get-in (effects-cell 3 1) [:items 0 :effect-id])))
+    (is (false? (:active? (effects-cell 3 1))) "it starts off")
+    (is (= "New Zone Pattern" (history/undo-label (:history (app-state)))))
+    (ui/wait-for! #(some? (ui/query "#reroute-table")))
+    (is (some? (ui/query "#reroute-visual")))
+    (testing "+ Add puts in a row that moves nothing until its to is picked"
+      (ui/click! robot "#reroute-add-row")
+      (ui/wait-for! #(= {:auto/left :auto/left} (table)))
+      (ui/pick-menu-item! (ui/query "#reroute-to-0") "Odd")
+      (ui/wait-for! #(= {:auto/left :auto/odd} (table))))
+    (testing "a second row takes the next place"
+      (ui/click! robot "#reroute-add-row")
+      (ui/wait-for! #(= {:auto/left :auto/odd :auto/right :auto/right} (table)))
+      (ui/pick-menu-item! (ui/query "#reroute-to-1") "Even")
+      (ui/wait-for! #(= {:auto/left :auto/odd :auto/right :auto/even} (table)))
+      (ui/wait-for! #(= ["Left" "Odd" "Right" "Even"] (ui/texts "#reroute-table .zone-pattern-place"))))
+    (testing "its × takes a row out, and a from can be changed"
+      (ui/click! robot "#reroute-remove-0")
+      (ui/wait-for! #(= {:auto/right :auto/even} (table)))
+      (ui/pick-menu-item! (ui/query "#reroute-from-0") "Center")
+      (ui/wait-for! #(= {:auto/center :auto/even} (table))))
+    (is (= "Update param" (history/undo-label (:history (app-state)))) "each edit an undo step")
+    (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
+    (testing "the cell's tooltip says what it moves"
+      (ui/wait-for! #(= (zone-pattern-editor/reroute-cell-tooltip {:table {:auto/center :auto/even}} (zone-names))
+                        (cell-tooltip 3 1)))
+      (is (= "Reroute: Center → Even" (cell-tooltip 3 1))))))
+
+(def ^:private reroute-title "Reroute — Cue A1 \"Beams\"")
+
+(defn- cue-reroute [] (some #(when (= :reroute (:effect-id %)) %) (:zone-patterns (cue 0 0))))
+
+(defn- reroute-chip-text []
+  (ui/on-fx-thread #(some-> ^Labeled (first (ui/query-all "#cue-reroute-chip")) .getText)))
+
+(deftest cue-reroute-chip-adds-and-opens-test
+  (lasers! 3)
+  (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
+  (let [robot (ui/robot)]
+    (fixtures/open-cue-editor! 0 0)
+    (ui/wait-for! #(some? (ui/query "#cue-reroute-chip")))
+    (ui/assert-text! "#cue-reroute-chip" "None")
+    (is (some #{"Reroute:"} (ui/texts ".dialog-footer .target-field-label")))
+    (testing "a click gives the cue a Reroute and opens it"
+      (ui/click! robot "#cue-reroute-chip")
+      (ui/wait-for! #(some? (cue-reroute)))
+      (is (= {:table {}} (:params (cue-reroute))))
+      (is (= "Add Reroute" (history/undo-label (:history (app-state)))))
+      (ui/wait-for! #(ui/window-showing? reroute-title))
+      (ui/wait-for! #(some? (ui/query "#reroute-table"))))
+    (testing "its table edits the cue's Reroute, and the chip says so"
+      (ui/click! robot "#reroute-add-row")
+      (ui/wait-for! #(= {:auto/left :auto/left} (get-in (cue-reroute) [:params :table])))
+      (ui/pick-menu-item! (ui/query "#reroute-to-0") "Odd")
+      (ui/wait-for! #(= {:auto/left :auto/odd} (get-in (cue-reroute) [:params :table])))
+      (ui/wait-for! #(= "Left → Odd" (reroute-chip-text))))
+    (testing "a second click opens the one it has"
+      (events/dispatch! {:event/type :ui/close-dialog :dialog-id :zone-pattern-editor})
+      (ui/wait-for! #(not (ui/window-showing? reroute-title)))
+      (ui/click! robot "#cue-reroute-chip")
+      (ui/wait-for! #(ui/window-showing? reroute-title))
+      (is (= 1 (count (filter #(= :reroute (:effect-id %)) (:zone-patterns (cue 0 0)))))))
+    (testing "the Pattern chip's window edits the pattern, wherever the Reroute is"
+      (events/dispatch! {:event/type :ui/close-dialog :dialog-id :zone-pattern-editor})
+      (events/write-state! update-in [:chains :cue-chains [0 0] :zone-patterns] conj
+                           (assoc (zone-patterns/preset-instance :chase :cue) :id #uuid "00000000-0000-0000-0000-0000000000c7"))
+      (ui/wait-for! #(= [:reroute :zone-pattern] (mapv :effect-id (:zone-patterns (cue 0 0)))))
+      (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "Edit pattern…")
+      (ui/wait-for! #(ui/window-showing? window-title))
+      (ui/wait-for! #(some? (ui/query "#zone-pattern-visual")))
+      (is (nil? (ui/query "#reroute-table"))))
+    (testing "Remove in its window takes only the Reroute away"
+      (events/dispatch! {:event/type :ui/close-dialog :dialog-id :zone-pattern-editor})
+      (ui/click! robot "#cue-reroute-chip")
+      (ui/wait-for! #(ui/window-showing? reroute-title))
+      (ui/click! robot "#zone-pattern-remove")
+      (ui/wait-for! #(nil? (cue-reroute)))
+      (is (= [:zone-pattern] (mapv :effect-id (:zone-patterns (cue 0 0)))))
+      (ui/wait-for! #(not (ui/window-showing? reroute-title)))
+      (ui/wait-for! #(= "None" (reroute-chip-text))))))
 
 (deftest item-bank-has-no-zone-tab-test
   (testing "the cue editor's item bank: zone patterns are the effects grid's"

@@ -320,6 +320,8 @@
                             {:fx/type zone-pattern-editor/pattern-field
                              :id "pattern-chip-cue"
                              :cue-key [col row]}
+                            {:fx/type zone-pattern-editor/reroute-field
+                             :cue-key [col row]}
                             {:fx/type common/trigger-mode-dropdown
                              :col col
                              :row row
