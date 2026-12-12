@@ -1257,3 +1257,18 @@
     (is (some? (edit-of (:state (run s1 {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-id pa-c1
                                          :select-target? true}))))
         "an effect added to c1 itself, c1 still selected")))
+
+(deftest automate-track-param-selects-the-curve-that-plays-test
+  (let [curve (fn [id start] {:id id :type :automation :param {:effect pa-e7 :key :x-scale} :points [[0.0 0.5]]
+                              :track-id :curves :timeline/start start :timeline/duration 4.0})
+        show (-> (pa-show)
+                 (update :tracks conj {:id :curves :type :track :curve-of {:effect pa-e7 :key :x-scale}})
+                 (update :items into [(curve :late 12.0) (curve :early 4.0)])
+                 model/normalize-timeline-cue)
+        at (fn [beat] (get-in (:state (run (-> (show-state show) (assoc-in [:ui :timeline-editor u :cursor-beat] beat))
+                                           {:event/type :timeline/automate-track-param :track-id pa-t1
+                                            :effect-instance-id pa-e7 :param-key :x-scale}))
+                              [:ui :timeline-editor u :selection]))]
+    (is (= #{:early} (at 0.0)) "before every curve: the earliest, which plays there (the hold rule)")
+    (is (= #{:early} (at 10.0)) "after :early ends, before :late: :early, held")
+    (is (= #{:late} (at 20.0)))))

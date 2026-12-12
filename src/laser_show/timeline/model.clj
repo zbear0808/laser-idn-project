@@ -1218,14 +1218,11 @@
                                                                  (assoc-in [:automation param-key] pts'))
                                                              fxs))))))))))
 
-(defn- param-curve? [item]
-  (and (= :automation (:type item)) (map? (:param item))))
-
 (defn- set-curve-points
   [cue {:keys [clip-id] :as o}]
   (let [item (top-level-clip cue clip-id)
         pts (:points item)
-        pts' (when (param-curve? item) (automation/edit-points pts o [0.0 Double/POSITIVE_INFINITY]))]
+        pts' (when (automation/param-curve? item) (automation/edit-points pts o [0.0 Double/POSITIVE_INFINITY]))]
     (if (or (nil? pts') (identical? pts pts') (empty? pts'))
       cue
       (update cue :items update-items-by-id #{clip-id}

@@ -192,3 +192,11 @@
         "keyframes on: the first one's")
     (doseq [bad [##NaN ##Inf "7" nil]]
       (is (= 1.0 (automation/static-value (fx bad) :x-scale spec)) (str (pr-str bad) ": the default")))))
+
+(deftest governing-test
+  (let [c (fn [id start] {:id id :timeline/start start :timeline/duration 4.0 :points [[0.0 0.5]]})
+        items [(c :b 8.0) (c :a 0.0) (c :b2 8.0) {:id :empty :timeline/start 2.0 :timeline/duration 4.0 :points []}]]
+    (doseq [[beat id] [[-1.0 :a] [0.0 :a] [5.0 :a] [8.0 :b2] [100.0 :b2]]]
+      (is (= id (:id (automation/governing items beat))) (str "beat " beat)))
+    (is (= :a (:id (automation/governing [(c :a 4.0) (c :a2 4.0)] 0.0))) "before both of one start: the first")
+    (is (nil? (automation/governing [] 1.0)))))

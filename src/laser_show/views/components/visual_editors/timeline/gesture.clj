@@ -26,7 +26,8 @@
                  {:enabled? :value}).
    Hits:         layout/hit-test results."
   (:refer-clojure :exclude [update])
-  (:require [laser-show.timeline.layout :as layout]
+  (:require [laser-show.timeline.automation :as automation]
+            [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]))
 
@@ -78,12 +79,6 @@
         (assoc common :kind :add-point
                :op (assoc op :edit :add :point [(- beat origin) (layout/y-value view row y)]))))))
 
-(defn- governing-curve
-  [row beat]
-  (let [items (sort-by #(double (model/clip-start %)) (filter #(seq (:points %)) (:clips row)))]
-    (or (last (filter #(<= (double (model/clip-start %)) (double beat)) items))
-        (first items))))
-
 (defn- curve-add?
   [hit selection]
   (let [row (:row hit)]
@@ -114,7 +109,7 @@
       (point-start base hit (:row hit) (:clip hit) pointer view)
 
       (curve-add? hit selection)
-      (when-let [item (governing-curve (:row hit) (:beat hit))]
+      (when-let [item (automation/governing (:clips (:row hit)) (:beat hit))]
         (point-start base hit (:row hit) item pointer view))
 
       (and (= :clip (:type hit)) (= :center (:edge hit)) (:curve (:row hit)) (= #{(:id (:clip hit))} selection))
