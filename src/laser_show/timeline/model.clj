@@ -37,6 +37,7 @@
             [laser-show.animation.item-tree :as item-tree]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
@@ -74,6 +75,31 @@
   "Does any track or folder carry effects?"
   [tracks]
   (some? (some #(or (seq (:effects %)) (track-effects? (:items %))) tracks)))
+
+(declare track-group?)
+
+(defn track-effect-owners
+  "{effect-instance-id {:track-id :folder? :effect-id}}: the track or
+   folder each effect of tracks is on, and its effect's id, its disabled
+   effects and those in effect groups too: the effects a :param curve can
+   drive (C-4.2 of docs/RECORDED_SHOWS.md)."
+  [tracks]
+  (letfn [(effects-of [acc owner fxs]
+            (reduce (fn [acc fx]
+                      (cond
+                        (chains/group? fx) (effects-of acc owner (:items fx))
+                        (some? (:id fx)) (assoc acc (:id fx) (assoc owner :effect-id (:effect-id fx)))
+                        :else acc))
+                    acc
+                    fxs))
+          (walk [acc level]
+            (reduce (fn [acc t]
+                      (let [folder? (track-group? t)
+                            acc (effects-of acc {:track-id (:id t) :folder? folder?} (:effects t))]
+                        (if folder? (walk acc (:items t [])) acc)))
+                    acc
+                    level))]
+    (walk {} tracks)))
 
 (defn track-group?
   "Returns true if the track is a group/folder."
@@ -339,7 +365,8 @@
 
 (defn- normalize-item
   [item leaf-ids default-track-id]
-  (let [start (clip-start item)
+  (let [item (automation/normal-item item)
+        start (clip-start item)
         length (clip-length item)
         [span-start span-length] (when (and (nil? start) (nil? length) (chains/group? item))
                                    (timed-children-span item))
@@ -489,7 +516,9 @@
    unique on its track and :spans in normal form, widened last to cover its
    items; an item's :take-id names a take of its own track, :take/source is
    on main-lane items only and names a take of theirs, and
-   :timeline/offset is finite and not 0. Non-timeline cues and cues that
+   :timeline/offset is finite and not 0. Every envelope of an item's
+   effects and every :param curve's points are in C-4.5's normal form
+   (timeline.automation/normal-item). Non-timeline cues and cues that
    already satisfy the invariants are returned identical.
    
    opts :new-track-id fixes the id of the track created when items exist but
@@ -603,15 +632,6 @@
    beats (0 for an empty cue): a show's length counts its takes (Q-T4)."
   [cue]
   (spans-end (reduce max 0.0 (keep clip-end (:items cue))) (:tracks cue)))
-
-(defn finite-point?
-  "Is p a [beat value] point of an :automation item's :points (or a
-   recorded sample) of two finite numbers? A ##NaN would skip the dimmer
-   (NaN < 1.0 is false) and reach the show's content."
-  [p]
-  (and (sequential? p)
-       (let [[b v] p]
-         (boolean (and (cue-timing/finite b) (cue-timing/finite v))))))
 
 (defn effective-length
   "Where the timeline ends: :timeline/length when set, else the last clip end."

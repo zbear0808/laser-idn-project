@@ -56,7 +56,9 @@
    time-ms is the local ms, so once-mode modulators measure their
    progress from the clip's own beat 0 too. Own time below 0 (before the
    clip's start, or in the empty space a negative offset leaves) is below
-   0 here: the render draws nothing there. :window-beats keeps the
+   0 here: the render draws nothing there. :clip-own-beats is that own
+   beat too, where its effects read their envelopes (C-4 of
+   docs/RECORDED_SHOWS.md); only a clip's context has it. :window-beats keeps the
    absolute position, because nested clips and effects keep absolute
    windows (decision D5)."
   [timing-ctx clip bpm]
@@ -66,6 +68,7 @@
         ms (* local (/ 60000.0 (double bpm)))]
     (assoc timing-ctx
            :window-beats absolute
+           :clip-own-beats local
            :accumulated-beats local
            :effective-beats local
            :phase-offset 0.0

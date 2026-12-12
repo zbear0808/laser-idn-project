@@ -121,7 +121,7 @@ A show can move an effect's number parameter along a curve of its own beats. A *
  :points [[0.0 0.0] [32.0 1.0]] :track-id t2 :timeline/start 0.0 :timeline/duration 32.0}
 ```
 
-**C-4.1 Points.** A point is `[beat v]` or `[beat v shape]`: `beat` an own beat, `v` from 0 to 1, mapped onto the parameter's declared `[:min :max]` (`:x-scale`'s −5..5: 0.5 is 0.0, 0.6 is 1.0, 0.7 is 2.0), rounded to a whole number for an `:int` parameter. `shape` names the segment to the next point, a key of `laser-show.animation.interpolation/interpolation-fns`; it is read as linear for now.
+**C-4.1 Points.** A point is `[beat v]` or `[beat v shape]`: `beat` an own beat, `v` from 0 to 1, mapped onto the parameter's declared `[:min :max]` (`:x-scale`'s −5..5: 0.5 is 0.0, 0.6 is 1.0, 0.7 is 2.0), rounded to a whole number for an `:int` parameter. `shape` names the segment to the next point, a key of `laser-show.animation.interpolation/interpolation-fns`; every segment is read as linear.
 
 **C-4.2 What can be automated.** A `:float` or `:int` parameter with both bounds, of an effect that doesn't run in the zone stage. An envelope plays only on an effect of a timeline clip's chain, or of a child of a group clip, read at the top-level clip's own beat; on any other effect (a track's, a grid cell's) it is inert. A `:param` curve plays only for a track or folder effect of its own show; any other is inert, and its track header names it "(effect removed)". Several effects with one id (by hand edit) are all driven. A `:curve-of` track holds that parameter's curves and no clip.
 
