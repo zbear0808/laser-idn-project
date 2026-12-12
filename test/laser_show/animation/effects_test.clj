@@ -642,6 +642,17 @@
     (is (not (effects/zone-stage-effect? (effects/get-effect :scale))))
     (is (not (effects/zone-stage-effect? nil)))))
 
+(deftest zone-stage-effects-register-their-reach-test
+  (let [state {:projectors {:p1 {:name "P1" :host "10.0.0.1"} :p2 {:name "P2" :host "10.0.0.2"}}
+               :zone-groups {:crowd {:name "Crowd"}}}
+        pattern {:style :chase :zones [:lane/lasers :crowd :group/gone] :from :auto/left}
+        table {:table {:auto/left :crowd :crowd :auto/right}}]
+    (is (= (zone-patterns/reach state pattern) ((:reach (effects/get-effect :zone-pattern)) state pattern)))
+    (is (= (zone-patterns/reroute-reach table) ((:reach (effects/get-effect :reroute)) state table)))
+    (is (every? (comp fn? :reach) (filter effects/zone-stage-effect? (effects/list-effects)))
+        "every zone-stage effect says where it can send pictures")
+    (is (not-any? :reach (remove effects/zone-stage-effect? (effects/list-effects))) "a point effect sends none anywhere")))
+
 (deftest at-reads-every-resolver-as-it-gives-test
   (let [pt [0.25 -0.5 1.0 1.0 1.0]
         ctx {:point-count 10}

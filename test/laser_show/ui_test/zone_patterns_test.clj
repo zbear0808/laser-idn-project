@@ -23,7 +23,8 @@
             [laser-show.views.components.pattern-pads :as pattern-pads]
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor])
   (:import [javafx.scene Node]
-           [javafx.scene.control CheckMenuItem ComboBox Control Labeled Menu MenuItem Slider Spinner]))
+           [javafx.scene.control CheckMenuItem ComboBox Control Labeled Menu MenuItem ScrollPane Slider Spinner]
+           [javafx.scene.layout Region]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -192,15 +193,18 @@
 (defn- cell-tooltip [col row]
   (ui/on-fx-thread #(some-> (cell-holder col row) .getTooltip .getText)))
 
+(defn- new-reroute-cell! [robot]
+  (ui/click! robot "#effects-tab")
+  (ui/wait-for! #(some? (ui/query "#effects-cell-3-1")))
+  (let [items (ui/on-fx-thread #(vec (.getItems (.getContextMenu (cell-holder 3 1)))))
+        ^Menu menu (some #(when (= "new-zone-pattern-menu" (.getId ^MenuItem %)) %) items)]
+    (ui/on-fx-thread #(.fire ^MenuItem (some (fn [^MenuItem i] (when (= "new-zone-pattern-reroute" (.getId i)) i)) (.getItems menu))))))
+
 (deftest reroute-cell-edits-its-table-test
   (lasers! 3)
   (let [robot (ui/robot)
         table #(get-in (effects-cell 3 1) [:items 0 :params :table])]
-    (ui/click! robot "#effects-tab")
-    (ui/wait-for! #(some? (ui/query "#effects-cell-3-1")))
-    (let [items (ui/on-fx-thread #(vec (.getItems (.getContextMenu (cell-holder 3 1)))))
-          ^Menu menu (some #(when (= "new-zone-pattern-menu" (.getId ^MenuItem %)) %) items)]
-      (ui/on-fx-thread #(.fire ^MenuItem (some (fn [^MenuItem i] (when (= "new-zone-pattern-reroute" (.getId i)) i)) (.getItems menu)))))
+    (new-reroute-cell! robot)
     (ui/wait-for! #(= :reroute (get-in (effects-cell 3 1) [:items 0 :effect-id])))
     (is (false? (:active? (effects-cell 3 1))) "it starts off")
     (is (= "New Zone Pattern" (history/undo-label (:history (app-state)))))
@@ -238,6 +242,32 @@
       (ui/wait-for! #(= (zone-pattern-editor/reroute-cell-tooltip {:table {:auto/center :auto/even}} (zone-names))
                         (cell-tooltip 3 1)))
       (is (= "Reroute: Center → Even" (cell-tooltip 3 1))))))
+
+(defn- reroute-scroll-heights []
+  (ui/on-fx-thread
+   #(let [content ^Node (ui/query "#reroute-visual")
+          ^ScrollPane pane (loop [^Node n content]
+                             (if (instance? ScrollPane n) n (recur (.getParent n))))]
+      {:viewport (.getHeight (.getViewportBounds pane))
+       :content (.getHeight (.getLayoutBounds ^Node (.getContent pane)))
+       :below (let [^Region editor (.getParent pane)
+                    ^Region column (.getParent editor)]
+                (- (.getHeight column) (.getMaxY (.getBoundsInParent editor))))})))
+
+(deftest reroute-editor-fills-the-effect-window-test
+  (lasers! 3)
+  (let [robot (ui/robot)]
+    (new-reroute-cell! robot)
+    (ui/wait-for! #(some? (ui/query "#reroute-table")))
+    (events/write-state! assoc-in [:chains :effect-chains [3 1] :items 0 :params :table]
+                         {:auto/left :auto/odd :auto/right :auto/even :auto/center :auto/center})
+    (ui/wait-for! #(some? (ui/query "#reroute-from-2")))
+    (testing "the editor reaches the bottom of its column, with no empty space under it"
+      (ui/wait-for! #(> 1.0 (:below (reroute-scroll-heights)))))
+    (testing "with three rows its pane shows all of it, + Add too, without scrolling"
+      (let [{:keys [viewport content]} (reroute-scroll-heights)]
+        (is (>= viewport content) (str "viewport " viewport " px, content " content " px"))))
+    (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})))
 
 (def ^:private reroute-title "Reroute — Cue A1 \"Beams\"")
 

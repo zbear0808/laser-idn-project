@@ -44,7 +44,10 @@
      largest frame (1,545 points), what a clip pays the first time a frame
      plays; ilda-frame-hit: the :ilda preset's generator on a frame it has
      kept, what it pays every tick after; tick-ilda: show-clock/tick! with
-     one cue looping GHOST.ild at 30 fps, every frame kept by then.
+     one cue looping GHOST.ild at 30 fps, every frame kept by then;
+   - zone-params: effects/resolve-effect-params on a Reroute of two rows
+     and an Alternate zone pattern, what the render's zone stage resolves
+     for each of a cue's zone-stage effects every tick.
 
    The counting runs in a JVM of the test's own with escape analysis off
    (counting-jvm-opts), so a count is what the code allocates: the same in
@@ -67,6 +70,7 @@
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
+            [laser-show.animation.effects.zone]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
             [laser-show.animation.presets :as presets]
@@ -82,6 +86,7 @@
             [laser-show.idn.stream :as stream]
             [laser-show.input.store :as store]
             [laser-show.routing.rig :as rig]
+            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -476,6 +481,18 @@
      :floor (points-floor (count frame))
      :points (count frame)}))
 
+(defn- zone-params []
+  (let [reroute {:id (java.util.UUID. 9 1) :effect-id :reroute :enabled? true
+                 :params {:table {:auto/left :auto/right :auto/right :auto/left}}}
+        pattern (assoc (zone-patterns/preset-instance :alternate :global) :id (java.util.UUID. 9 2))
+        ctx (cue-timing/get-global-timing-context (cue-timing/reset-global-clock {}) 120.0)
+        resolve-both (fn [_] [(effects/resolve-effect-params reroute ctx) (effects/resolve-effect-params pattern ctx)])
+        [reroute-params pattern-params] (resolve-both 0)]
+    {:bytes (bytes-per-call resolve-both)
+     :floor {:bytes 0 :what "nothing: both are the instances' params over their defaults"}
+     :table (:table reroute-params)
+     :style (:style pattern-params)}))
+
 (defn- count-metrics []
   [[:chain-1fx (chain (subvec four-effects 0 1))]
    [:chain-4fx (chain four-effects)]
@@ -496,7 +513,8 @@
    [:ilda-frame-hit (ilda-frame-hit)]
    [:tick-ilda (tick-ilda)]
    [:text-still-hit (text-still-hit)]
-   [:text-scroll (text-scroll)]])
+   [:text-scroll (text-scroll)]
+   [:zone-params (zone-params)]])
 
 (defn write-counts!
   "Count every metric and write them to file as EDN: what the counting JVM
@@ -561,12 +579,13 @@
   (let [width (reduce max 0 (map (comp count name first) results))]
     (doseq [[metric {:keys [bytes floor]}] results
             :let [baseline (get baselines metric)]]
-      (println (format (str "  %-" width "s %,11d   %s   floor %,9d (%s): %.1f×")
+      (println (format (str "  %-" width "s %,11d   %s   floor %,9d (%s): %s")
                        (name metric) (Math/round (double bytes))
                        (if baseline
                          (format "baseline %,11d %+6.1f %%" baseline (* 100.0 (/ (- bytes baseline) baseline)))
                          (format "%-29s" "no baseline"))
-                       (:bytes floor) (:what floor) (/ bytes (:bytes floor)))))))
+                       (:bytes floor) (:what floor)
+                       (if (pos? (:bytes floor)) (format "%.1f×" (/ bytes (:bytes floor))) "-"))))))
 
 (deftest allocation-scorecard-test
   (let [{baselines :bytes-per-call baseline-jdk :jdk recorded-on :recorded-on}
@@ -614,6 +633,9 @@
             (is (true? (get-in by-metric [:text-still-hit :kept?])) "text-still-hit: a kept frame, the same each call")
             (is (< 100 (get-in by-metric [:text-scroll :points])) "text-scroll: part of the banner is in the window")
             (is (= 1 (count (get-in by-metric [:tick-ilda :points]))) "tick-ilda: the one ILDA cue drew")
+            (is (= {:auto/left :auto/right :auto/right :auto/left} (get-in by-metric [:zone-params :table]))
+                "zone-params: the Reroute's table, its own")
+            (is (= :alternate (get-in by-metric [:zone-params :style])) "and the zone pattern's style")
             (is (= {} (into {} (mapcat :errors) (vals by-metric))) "nothing failed while counting"))
           (is (= (set (keys by-metric)) (set (keys baselines))) (str "one baseline for each metric in " baseline-file))
           (doseq [[metric {:keys [bytes]}] results
