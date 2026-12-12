@@ -79,6 +79,12 @@
   (def tl-range (web-a blue 0.22))
   (def tl-mark (web text-primary))
   (def tl-curve (web orange))
+  (def tl-curve-dim (web-a orange 0.35))
+  (def tl-auto-lit (web-a orange 0.08))
+  (def tl-auto-grey (web-a bg-base 0.6))
+  (def tl-auto-edge (web orange))
+  (def tl-auto-point (web text-primary))
+  (def tl-readout-bg (web-a bg-base 0.85))
   (def tl-blackout (web-a bg-base 0.9)))
 
 (let [c theme/semantic-colors]

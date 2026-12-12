@@ -10,14 +10,25 @@
    
    Take lanes, ranges and comping follow
    plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c §8.10.
+   Automation points (C-4 of docs/RECORDED_SHOWS.md) follow
+   plans/2026-12-04-param-automation/00-overview.md §7.8: a press on a
+   point of a clip envelope's row, or of the curve item that is the sole
+   selection, starts :point (a click removes it, a drag moves it); one on
+   the lit span of an envelope row, or on a curve row outside its items
+   while one of them is the sole selection, starts :add-point (a click
+   adds one; a drag, nothing); a click on that item's body adds one too,
+   while a drag moves it; one on an envelope row's grey part starts
+   nothing.
    
    Pointer maps: {:x :y :shift? :shortcut? :alt?} in canvas pixels.
    View maps:    a layout viewport ({:zoom :scroll-beat :scroll-y ...}) plus
-                 :rows (layout/rows) and :selection.
+                 :rows (layout/rows), :selection and :snap (the editor's
+                 {:enabled? :value}).
    Hits:         layout/hit-test results."
   (:refer-clojure :exclude [update])
   (:require [laser-show.timeline.layout :as layout]
-            [laser-show.timeline.model :as model]))
+            [laser-show.timeline.model :as model]
+            [laser-show.timeline.takes :as takes]))
 
 (def drag-threshold-px
   "Movement below this is a click, not a drag."
@@ -42,6 +53,43 @@
            :take-id (when lane? (:take-id row))
            :anchor (max 0.0 (layout/x->beat view (:x pointer))))))
 
+(defn- point-target
+  [row item]
+  (if (= :envelope (:kind row))
+    {:op {:op :set-envelope :clip-id (:clip-id row) :effect-instance-id (:effect-id row) :param-key (:key row)}
+     :origin (double (:origin row)) :points (:points row)}
+    {:op {:op :set-automation-points :clip-id (:id item)}
+     :origin (takes/origin item) :points (:points item)}))
+
+(defn- snapped
+  [view beat shift?]
+  (if shift? (double beat) (model/snap beat (:snap view))))
+
+(defn- point-start
+  [base hit row item {:keys [shift? y]} view]
+  (let [{:keys [op origin points]} (point-target row item)
+        i (:point hit)
+        common (assoc base :spec (:spec row) :row-id (:id row) :target op :curve-origin origin)]
+    (if (some? i)
+      (let [[b v] (nth points i)]
+        (assoc common :kind :point :index i :point [(+ origin (double b)) (double v)]
+               :op (assoc op :edit :remove :index i)))
+      (let [beat (snapped view (:beat hit) shift?)]
+        (assoc common :kind :add-point
+               :op (assoc op :edit :add :point [(- beat origin) (layout/y-value view row y)]))))))
+
+(defn- governing-curve
+  [row beat]
+  (let [items (sort-by #(double (model/clip-start %)) (filter #(seq (:points %)) (:clips row)))]
+    (or (last (filter #(<= (double (model/clip-start %)) (double beat)) items))
+        (first items))))
+
+(defn- curve-add?
+  [hit selection]
+  (let [row (:row hit)]
+    (and (= :lane (:type hit)) (:curve row) (= 1 (count selection))
+         (some #(contains? selection (:id %)) (:clips row)))))
+
 (defn start
   "Begin a gesture for a press. hit is the layout/hit-test result.
    Returns a gesture, or nil when the press doesn't start one.
@@ -59,6 +107,22 @@
         selection (:selection view)
         row-kind (:kind (:row hit))]
     (cond
+      (= :envelope (:type hit))
+      (when (:lit? hit) (point-start base hit (:row hit) nil pointer view))
+
+      (and (= :clip (:type hit)) (some? (:point hit)))
+      (point-start base hit (:row hit) (:clip hit) pointer view)
+
+      (curve-add? hit selection)
+      (when-let [item (governing-curve (:row hit) (:beat hit))]
+        (point-start base hit (:row hit) item pointer view))
+
+      (and (= :clip (:type hit)) (= :center (:edge hit)) (:curve (:row hit)) (= #{(:id (:clip hit))} selection))
+      (let [{:keys [clip row-idx row]} hit
+            beat (layout/x->beat view (:x pointer))]
+        (assoc base :kind :move :clip-id (:id clip) :origin-row row-idx :clip-ids #{(:id clip)}
+               :click-op (:op (point-start base (assoc hit :beat beat) row clip pointer view))))
+
       (and (= :lane (:type hit)) (= :take row-kind))
       (range-start base hit pointer view)
 
@@ -143,9 +207,12 @@
         (case (:kind g)
           :move
           (let [[row-idx row] (row-at view (:y pointer))
+                from (nth (:rows view) (:origin-row g) nil)
                 land (when (and (= 1 (count (:clip-ids g)))
                                 (some? row-idx)
-                                (not= row-idx (:origin-row g)))
+                                (not= row-idx (:origin-row g))
+                                (not (:curve row))
+                                (not (:curve from)))
                        (case (:kind row)
                          :track {:to-track (:id row)}
                          :take {:to-track (:track-id row) :to-take (:take-id row)}
@@ -159,6 +226,16 @@
           :loop-trim-start (assoc g :op {:op :trim-loop-start :to (+ (:original g) delta) :snap? snap?})
           :loop-trim-end (assoc g :op {:op :trim-loop-end :to (+ (:original g) delta) :snap? snap?})
           :end (assoc g :op {:op :set-length :beats (max model/min-clip-length (+ (:original g) delta)) :snap? snap?})
+          :point (let [[b v] (:point g)
+                       dy (- (double (get-in g [:origin :y])) (double (:y pointer)))
+                       row (some #(when (= (:row-id g) (:id %)) %) (:rows view))
+                       axis (- (double (:h row)) (* 2.0 (double (:clip-inset-y layout/metrics))))
+                       dv (cond-> (/ dy axis) shift? (* 0.25))
+                       beat (snapped view (+ (double b) delta) shift?)
+                       v' (Math/clamp (+ (double v) dv) 0.0 1.0)]
+                   (assoc g :value v'
+                          :op (assoc (:target g) :edit :move :index (:index g) :point [(- beat (double (:curve-origin g))) v'])))
+          :add-point (assoc g :op nil)
           :marquee (assoc g :marquee-ids (marquee-ids g pointer view))
           :range (let [b (max 0.0 (layout/x->beat view x))
                        a (double (:anchor g))]
@@ -188,6 +265,12 @@
         {:lane-click {:track-id (:track-id gesture) :take-id (:take-id gesture) :beat (:anchor gesture)}}
 
         :else nil)
+
+      (#{:point :add-point} (:kind gesture))
+      (when-let [op (:op gesture)] {:op op})
+
+      (and (not (:moved? gesture)) (:click-op gesture))
+      {:op (:click-op gesture)}
 
       (and (:moved? gesture) (= :marquee (:kind gesture)))
       {:select {:ids (vec (:marquee-ids gesture))

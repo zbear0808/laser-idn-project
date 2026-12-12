@@ -1,5 +1,7 @@
 (ns laser-show.views.components.visual-editors.timeline.gesture-test
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.effects.color]
+            [laser-show.animation.effects.shape]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.views.components.visual-editors.timeline.gesture :as gesture]))
@@ -199,3 +201,83 @@
     (is (= :marquee (:kind (lane-drag [600 t2-y])))))
   (testing "a clip dropped on a folder row keeps its track"
     (is (nil? (:to-track (:op (gesture/finish (lane-drag [150 row1-y] [150 folder-y]))))))))
+
+(def ^:private env-pts [[0.0 0.55] [4.0 0.7] [8.0 0.55]])
+
+(def ^:private env-cue
+  {:editor-type :timeline
+   :tracks [{:id :t1 :type :track :name "Track 1"}
+            {:id :t2 :type :track :name "Set Hue · Hue" :curve-of {:effect :e7 :key :hue}}
+            {:id :t3 :type :track :name "Track 3" :effects [{:id :e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}]}]
+   :items [{:id :c1 :type :preset :preset-id :circle :track-id :t1 :enabled? true
+            :timeline/start 8.0 :timeline/duration 8.0
+            :effects [{:id :e1 :effect-id :scale :enabled? true :params {:x-scale 1.0}
+                       :automation {:x-scale env-pts}}]}
+           {:id :a3 :type :automation :name "Set Hue · Hue" :param {:effect :e7 :key :hue}
+            :points [[0.0 0.0] [8.0 1.0]] :track-id :t2 :timeline/start 4.0 :timeline/duration 8.0}
+           {:id :c3 :type :preset :preset-id :square :track-id :t3 :enabled? true :effects []
+            :timeline/start 0.0 :timeline/duration 4.0}]})
+
+(defn- env-view
+  [selection]
+  (let [rows (layout/with-envelope-row (layout/rows (:tracks env-cue) (:items env-cue)) env-cue
+                                       {:clip-id :c1 :effect-id :e1 :key :x-scale})]
+    {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000 :height 600 :rows rows :selection selection
+     :snap {:enabled? true :value 1.0}}))
+
+(def ^:private env-top 73.0)
+
+(defn- env-y [v] (+ env-top 3.0 (* 90.0 (- 1.0 (double v)))))
+
+(def ^:private curve-top (+ 36.0 37.0 97.0))
+
+(defn- curve-y [v] (+ curve-top 3.0 (* 90.0 (- 1.0 (double v)))))
+
+(defn- env-drag
+  [selection [x0 y0 & {:as mods0}] & points]
+  (let [v (env-view selection)]
+    (reduce (fn [g [x y & {:as mods}]]
+              (gesture/update g (merge {:x x :y y} mods) env-cue v))
+            (gesture/start (layout/hit-test (:rows v) env-cue v x0 y0 selection) (merge {:x x0 :y y0} mods0) env-cue v)
+            points)))
+
+(def ^:private set-x-scale {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale})
+
+(defn- round-op [op] (cond-> op (:point op) (update :point (fn [p] (mapv #(/ (Math/round (* 1e6 (double %))) 1e6) p)))))
+
+(deftest point-gestures-test
+  (testing "a press in the grey part starts nothing"
+    (is (nil? (env-drag #{} [100 (env-y 0.5)]))))
+  (testing "on a point, no move: remove it"
+    (is (= (assoc set-x-scale :edit :remove :index 1) (:op (gesture/finish (env-drag #{} [240 (env-y 0.7)]))))))
+  (testing "on a point, dragged +40 px and -45 px: +2 beats, +0.5, snapped in show beats"
+    (is (= (assoc set-x-scale :edit :move :index 1 :point [6.0 1.0])
+           (round-op (:op (gesture/finish (env-drag #{} [240 (env-y 0.7)] [262 (- (env-y 0.7) 20)] [280 (- (env-y 0.7) 45)])))))))
+  (testing "with Shift: no snap and a quarter of the height"
+    (is (= (assoc set-x-scale :edit :move :index 0 :point [2.55 0.675])
+           (round-op (:op (gesture/finish (env-drag #{} [160 (env-y 0.55)] [211 (- (env-y 0.55) 45) :shift? true])))))))
+  (testing "the lit span, no point near, no move: add at the snapped beat and the value under the pointer"
+    (is (= (assoc set-x-scale :edit :add :point [2.0 0.5]) (round-op (:op (gesture/finish (env-drag #{} [196 (env-y 0.5)])))))))
+  (testing "a drag from there writes nothing (P1)"
+    (is (nil? (gesture/finish (env-drag #{} [196 (env-y 0.5)] [260 (env-y 0.2)])))))
+  (testing "a curve's point, while it is the sole selection"
+    (let [set-hue {:op :set-automation-points :clip-id :a3}]
+      (is (= (assoc set-hue :edit :remove :index 1) (:op (gesture/finish (env-drag #{:a3} [240 (curve-y 1.0)])))))
+      (is (= (assoc set-hue :edit :move :index 0 :point [1.0 0.5])
+             (round-op (:op (gesture/finish (env-drag #{:a3} [80 (curve-y 0.0)] [100 (curve-y 0.5)]))))))
+      (testing "its body, no point near: a drag moves it, as today; a click adds a point"
+        (is (= :move-clips (:op (:op (gesture/finish (env-drag #{:a3} [160 (curve-y 0.9)] [200 (curve-y 0.9)]))))))
+        (is (= (assoc set-hue :edit :add :point [4.0 0.9]) (round-op (:op (gesture/finish (env-drag #{:a3} [160 (curve-y 0.9)])))))))
+      (testing "outside any item: add to the curve that governs there"
+        (is (= (assoc set-hue :edit :add :point [16.0 0.5])
+               (round-op (:op (gesture/finish (env-drag #{:a3} [400 (curve-y 0.5)])))))))
+      (testing "unselected: a click selects it, as today"
+        (let [g (env-drag #{} [200 (curve-y 0.9)])]
+          (is (= {:ids [:a3] :mode :replace} (:press-select g)))
+          (is (nil? (gesture/finish g))))))))
+
+(deftest no-move-onto-a-curve-or-envelope-row-test
+  (let [from [40 (+ curve-top 97.0 18.0)]]
+    (is (= :t1 (:to-track (:op (gesture/finish (env-drag #{} from [40 54]))))) "onto a track: lands")
+    (is (nil? (:to-track (:op (gesture/finish (env-drag #{} from [40 (curve-y 0.5)]))))) "onto a curve track: no")
+    (is (nil? (:to-track (:op (gesture/finish (env-drag #{} from [40 (env-y 0.5)]))))) "onto an envelope row: no")))

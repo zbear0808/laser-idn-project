@@ -11,6 +11,7 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
+            [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
             [laser-show.animation.pulses :as pulses]
@@ -480,3 +481,62 @@
         (is (= (edn/read-string (slurp f)) (golden-rows)))
         (do (spit f (with-out-str (pprint/pprint (golden-rows))))
             (is false (str "recorded " golden-file ": commit it")))))))
+
+(defn- param-curve
+  [id e k start dur pts & {:as more}]
+  (merge {:id id :type :automation :name "Curve" :param {:effect e :key k} :points pts :track-id :t2
+          :timeline/start (double start) :timeline/duration (double dur)}
+         more))
+
+(defn- param-show
+  [items & {:as more}]
+  (model/normalize-timeline-cue
+   (merge {:editor-type :timeline
+           :tracks [{:id :t1 :type :track :effects [{:id :e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}]}
+                    {:id :t2 :type :track :curve-of {:effect :e7 :key :hue}}
+                    {:id :f :type :group
+                     :effects [{:id :g :type :group :items [{:id :e8 :effect-id :scale :enabled? false :params {}}]}]
+                     :items [{:id :t3 :type :track}]}]
+           :items items}
+          more)))
+
+(defn- params-at [cue beat]
+  (replay/param-values-at (replay/param-index cue (model/playing-items cue {})) beat))
+
+(deftest param-index-holds-between-curves-test
+  (let [a3 (param-curve :a3 :e7 :hue 0 32 [[0.0 0.0] [32.0 1.0]])
+        a5 (param-curve :a5 :e7 :hue 40 8 [[0.0 0.5]])
+        cue (param-show [a3 a5])]
+    (doseq [[beat v] [[0 0.0] [8 0.25] [36 1.0] [44 0.5] [100 0.5] [10 0.3125]]]
+      (is (close? {:e7 {:hue v}} (params-at cue beat)) (str "window beat " beat)))
+    (testing "before every start: the earliest curve, its first value held"
+      (is (close? {:e7 {:hue 0.5}} (params-at (param-show [a5]) 2))))
+    (testing "two curves starting together: the later in the show's items"
+      (is (close? {:e7 {:hue 0.9}} (params-at (param-show [a3 (param-curve :a6 :e7 :hue 0 8 [[0.0 0.9]])]) 4))))
+    (testing "an offset: read at its own beat"
+      (is (close? {:e7 {:hue 0.5}} (params-at (param-show [(assoc a3 :timeline/offset 8.0)]) 8))))
+    (testing "its curve track muted: nothing plays"
+      (let [muted (param-show [a3 a5] :tracks [{:id :t1 :type :track :effects [{:id :e7 :effect-id :set-hue :enabled? true :params {}}]}
+                                               {:id :t2 :type :track :muted? true :curve-of {:effect :e7 :key :hue}}])]
+        (is (nil? (replay/param-index muted (model/playing-items muted {}))))
+        (is (= {} (params-at muted 8)))))))
+
+(deftest param-index-keeps-track-and-folder-effects-only-test
+  (let [clip {:id :c1 :type :preset :preset-id :circle :track-id :t3 :enabled? true :timeline/start 0.0 :timeline/duration 8.0
+              :effects [{:id :e1 :effect-id :scale :enabled? true :params {}}]}
+        cue (param-show [clip
+                         (param-curve :a1 :e1 :x-scale 0 8 [[0.0 0.7]])
+                         (param-curve :a2 :e8 :x-scale 0 8 [[0.0 0.7]])
+                         (param-curve :a3 :e7 :hue 0 8 [[0.0 0.5]])
+                         (param-curve :a4 :e8 :uniform? 0 8 [[0.0 1.0]])
+                         (param-curve :a5 :gone :hue 0 8 [[0.0 1.0]])])]
+    (is (= #{[:e8 :x-scale] [:e7 :hue]} (set (keys (replay/param-index cue (model/playing-items cue {})))))
+        "a folder's effect, in an effect group and off, and a track's; not a clip's, a flag or a gone effect")
+    (is (close? {:e8 {:x-scale 0.7} :e7 {:hue 0.5}} (params-at cue 4)))))
+
+(deftest index-stays-nil-for-a-param-only-show-test
+  (let [cue (param-show [(param-curve :a3 :e7 :hue 0 32 [[0.0 0.0] [32.0 1.0]])])
+        playing (model/playing-items cue {})]
+    (is (nil? (replay/index cue playing)) "R-6: the replay index stays nil")
+    (is (some? (replay/param-index cue playing)))
+    (is (nil? (replay/param-index (param-show []) [])) "nothing to drive: nil")))

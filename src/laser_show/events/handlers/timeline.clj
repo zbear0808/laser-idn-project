@@ -29,6 +29,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.presets :as presets]
             [laser-show.events.handlers.chain.params :as params]
             [laser-show.events.handlers.djlink :as djlink-handlers]
@@ -105,6 +106,13 @@
         (comp (filter #(and (model/leaf-track? %) (:takes-shown? %) (seq (:takes %)))) (map :id))
         (tree-seq model/track-group? #(:items % []) {:type :group :items tracks})))
 
+(defn- envelope-effect
+  [cue clip-id effect-id k]
+  (let [clip (u/seek #(= clip-id (:id %)) (:items cue))
+        fx (u/seek #(= effect-id (:id %)) (:effects clip))]
+    (when (contains? (effects/number-specs (:effect-id fx)) k)
+      fx)))
+
 (defn- prune-selection
   [state show-id cue]
   (let [items (:items cue [])
@@ -123,11 +131,14 @@
                       (if (:take-id sel-range)
                         (lane-ok? (:track-id sel-range) (:take-id sel-range))
                         (contains? (model/leaf-track-ids tracks) (:track-id sel-range))))
-        audition' (when (seq audition) (into {} (filter (fn [[t k]] (lane-ok? t k))) audition))]
+        audition' (when (seq audition) (into {} (filter (fn [[t k]] (lane-ok? t k))) audition))
+        edit (view-get state show-id :automation-edit)]
     (cond-> state
       (not= sel sel') (view-assoc show-id :selection sel')
       (not range-ok?) (update-in (view-path show-id) dissoc :range)
-      (and (seq audition) (not= audition audition')) (view-assoc show-id :audition audition'))))
+      (and (seq audition) (not= audition audition')) (view-assoc show-id :audition audition')
+      (and edit (nil? (envelope-effect cue (:clip-id edit) (:effect-id edit) (:key edit))))
+      (update-in (view-path show-id) dissoc :automation-edit))))
 
 (defn- apply-op-to-state
   [state show-id op]
@@ -198,6 +209,60 @@
   [{:keys [state]}]
   {:state (assoc-in state [:ui :dialogs :quantize-settings :open?] true)})
 
+(defn- keep-envelope-for
+  [state show-id selection]
+  (let [edit (view-get state show-id :automation-edit)]
+    (if (and edit (not= selection #{(:clip-id edit)}))
+      (update-in state (view-path show-id) dissoc :automation-edit)
+      state)))
+
+(defn- handle-edit-envelope
+  [{:keys [show-id clip-id effect-instance-id param-key state]}]
+  (if (envelope-effect (shows/show-at state show-id) clip-id effect-instance-id param-key)
+    {:state (-> state
+                (view-assoc show-id :selection #{clip-id})
+                (view-assoc show-id :automation-edit {:clip-id clip-id :effect-id effect-instance-id :key param-key}))}
+    {:state state}))
+
+(defn- handle-close-envelope
+  [{:keys [show-id state]}]
+  {:state (update-in state (view-path show-id) dissoc :automation-edit)})
+
+(defn- start-value
+  [fx k spec]
+  (let [km (:keyframe-modulator fx)
+        kf (when (:enabled? km) (get-in km [:keyframes 0 :params k]))]
+    (if (number? kf)
+      kf
+      (reg/get-static-value (get-in fx [:params k]) (:default spec)))))
+
+(defn- covering-curve
+  [curves beat]
+  (or (u/seek #(model/active-at? % beat) curves)
+      (last (sort-by #(double (model/clip-start %)) curves))))
+
+(defn- handle-automate-track-param
+  [{:keys [show-id track-id effect-instance-id param-key state]}]
+  (let [cue (shows/show-at state show-id)
+        param {:effect effect-instance-id :key param-key}
+        curves (filterv #(= param (:param %)) (:items cue))
+        owner (get (model/track-effect-owners (:tracks cue)) effect-instance-id)
+        spec (get (effects/number-specs (:effect-id owner)) param-key)
+        fx (when spec (item-tree/find-by-id (:effects (model/find-track (:tracks cue) track-id)) effect-instance-id))]
+    (cond
+      (seq curves)
+      {:state (view-assoc state show-id :selection #{(:id (covering-curve curves (view-get state show-id :cursor-beat)))})}
+
+      fx
+      (let [clip-id (random-uuid)
+            effects (op-effects state show-id {:op :add-param-curve :owner-id track-id :effect-instance-id effect-instance-id
+                                               :param-key param-key :value (start-value fx param-key spec)
+                                               :track-id (random-uuid) :clip-id clip-id})]
+        (cond-> effects
+          (:history/description effects) (update :state view-assoc show-id :selection #{clip-id})))
+
+      :else {:state state})))
+
 (defn- handle-select-items
   [{:keys [show-id ids mode state]}]
   (let [mode (or mode :replace)
@@ -211,13 +276,13 @@
                                             (disj sel id)
                                             (conj sel id)))
                                         current id-set))]
-    {:state (cond-> (view-assoc state show-id :selection new-selection)
+    {:state (cond-> (keep-envelope-for (view-assoc state show-id :selection new-selection) show-id new-selection)
               (= :replace mode) (update-in (view-path show-id) dissoc :range))}))
 
 (defn- handle-clear-selection
   [{:keys [show-id state]}]
   {:state (-> (view-assoc state show-id :selection #{})
-              (update-in (view-path show-id) dissoc :range))})
+              (update-in (view-path show-id) dissoc :range :automation-edit))})
 
 (defn- handle-delete-selection
   [{:keys [show-id state]}]
@@ -727,6 +792,10 @@
    :timeline/update-clip-param handle-update-clip-param
    :timeline/update-clip-color handle-update-clip-color
    :timeline/add-effect-to-item handle-add-effect-to-timeline-item
+
+   :timeline/edit-envelope handle-edit-envelope
+   :timeline/close-envelope handle-close-envelope
+   :timeline/automate-track-param handle-automate-track-param
 
    :timeline/set-name handle-set-name
    :timeline/set-cue-target handle-set-cue-target})

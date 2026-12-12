@@ -21,6 +21,7 @@
             [laser-show.animation.effects :as effects]
             [laser-show.animation.pulses :as pulses]
             [laser-show.common.util :as u]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]
             [laser-show.vibes.faders :as faders]))
@@ -137,7 +138,7 @@
   (let [entries (keep-indexed
                  (fn [i item]
                    (when (and (= :automation (:type item)) (contains? fader-slots (:slot item)) (seq (:points item)))
-                     (let [pts (sort-by first (filter model/finite-point? (:points item)))]
+                     (let [pts (sort-by first (filter automation/finite-point? (:points item)))]
                        (when (seq pts)
                          {:slot (:slot item) :start (takes/start-of item) :end (takes/end-of item) :order i
                           :offset (max 0.0 (takes/clip-offset item))
@@ -357,6 +358,46 @@
                {}
                (:automation index))))
 
+(defn param-index
+  "The param index of cue (C-4.4 of docs/RECORDED_SHOWS.md) from playing,
+   the items of it that play (model/playing-items): {[effect-id key]
+   [{:start :order :offset :points} …]}, each (effect, key) a track or
+   folder effect of cue drives (model/track-effect-owners) through a number
+   spec, its playing :param curves sorted by start, then show order. nil
+   when none: the replay index (index) is apart, so a show that only
+   drives parameters still has none."
+  [cue playing]
+  (let [owners (model/track-effect-owners (:tracks cue))]
+    (when (seq owners)
+      (let [entries (keep-indexed
+                     (fn [i item]
+                       (when (= :automation (:type item))
+                         (let [{e :effect k :key} (:param item)
+                               owner (get owners e)]
+                           (when (and owner (contains? (effects/number-specs (:effect-id owner)) k) (seq (:points item)))
+                             {:key [e k] :start (takes/start-of item) :order i :offset (takes/clip-offset item)
+                              :points (:points item)}))))
+                     playing)]
+        (not-empty (update-vals (group-by :key entries)
+                                (fn [es] (mapv #(dissoc % :key) (sort-by (juxt :start :order) es)))))))))
+
+(defn param-values-at
+  "{effect-id {key v}} of a param index (param-index) at the show's window
+   beat, v from 0 to 1, by the hold rule (C-4.4): each (effect, key)'s curve
+   with the latest start at or before beat, else its earliest, read at its
+   own beat (beat − start + offset) with timeline.automation/value-at, which
+   holds a curve's last value past its end. {} for a nil index."
+  [pidx beat]
+  (let [beat (double beat)]
+    (reduce-kv (fn [acc [e k] entries]
+                 (let [en (reduce (fn [best en] (if (<= (double (:start en)) beat) en (reduced best)))
+                                  (first entries)
+                                  entries)
+                       own (+ (- beat (double (:start en))) (double (:offset en)))]
+                   (assoc-in acc [e k] (automation/value-at (:points en) own))))
+               {}
+               pidx)))
+
 (def ^:private ^:const thin-chunk
   1024)
 
@@ -420,7 +461,7 @@
         s (double s) len (- (double e) s)]
     (into []
           (keep (fn [slot]
-                  (let [pts (vec (sort-by first (filter model/finite-point? (get samples slot))))]
+                  (let [pts (vec (sort-by first (filter automation/finite-point? (get samples slot))))]
                     (when (and (pos? len) (moved? pts))
                       {:id (random-uuid) :type :automation :name (fader-slots slot) :slot slot
                        :points (curve-points (thin pts thin-epsilon) s len)

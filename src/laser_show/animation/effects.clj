@@ -34,7 +34,8 @@
    [laser-show.animation.types :as t]
    [laser-show.common.util :as u]
    [laser-show.animation.keyframes :as kf]
-   [laser-show.backend.output-errors :as output-errors])
+   [laser-show.backend.output-errors :as output-errors]
+   [laser-show.timeline.automation :as automation])
   (:import
    [clojure.lang AFn Fn IFn IFn$DDLD IFn$LOO]))
 
@@ -73,8 +74,10 @@
 
 (defn register-effect!
   "Register an effect definition in the global registry, with its
-   default-params cached in its metadata (get-default-params), which
-   neither = nor registries/descriptor sees.
+   default-params and the specs automation can drive
+   (timeline.automation/number-specs) cached in its metadata
+   (get-default-params, number-specs), which neither = nor
+   registries/descriptor sees.
    
    Effect definition structure:
    {:id              :effect-id
@@ -109,7 +112,10 @@
          (contains? timing-modes (:timing effect-def))
          (vector? (:parameters effect-def))
          (fn? (:apply-transducer effect-def))]}
-  (swap! !effect-registry assoc (:id effect-def) (vary-meta effect-def assoc ::defaults (default-params effect-def)))
+  (swap! !effect-registry assoc (:id effect-def)
+         (vary-meta effect-def assoc
+                    ::defaults (default-params effect-def)
+                    ::number-specs (automation/number-specs effect-def)))
   effect-def)
 
 (defn get-effect
@@ -127,6 +133,13 @@
   [effect-id]
   (::defaults (meta (get-effect effect-id))))
 
+(defn number-specs
+  "A registered effect's {key spec} that automation can drive, as cached
+   when it was registered (timeline.automation/number-specs); nil for an
+   id not registered."
+  [effect-id]
+  (::number-specs (meta (get-effect effect-id))))
+
 (defn merge-with-defaults
   "Merge provided params with defaults for an effect."
   [effect-id params]
@@ -143,6 +156,26 @@
                 :else ps)))
           params
           (:parameters effect-def)))
+
+(defn- automated
+  [user-params instance effect-def timing-ctx]
+  (let [env (:automation instance)
+        own (when env (:clip-own-beats timing-ctx))
+        track (when-let [pa (:param-automation timing-ctx)] (get pa (:id instance)))]
+    (if (and (nil? own) (nil? track))
+      user-params
+      (let [specs (::number-specs (meta effect-def))
+            off (:automation-off instance)
+            drive (fn [ps k v]
+                    (if-let [spec (when-not (contains? off k) (get specs k))]
+                      (assoc ps k (automation/scaled v spec))
+                      ps))
+            ps (if (some? own)
+                 (reduce-kv (fn [ps k pts]
+                              (if (pos? (count pts)) (drive ps k (automation/value-at pts (double own))) ps))
+                            user-params env)
+                 user-params)]
+        (if track (reduce-kv drive ps track) ps)))))
 
 (defn- extract-keyframe-param-keys
   [keyframe-mod]
@@ -291,6 +324,13 @@
    synthetic per-point modulator configs, which make-param-resolver
    evaluates at each point, choices and flags as plain values.
 
+   A clip effect's envelope (its :automation, C-4 of docs/RECORDED_SHOWS.md)
+   read at the timing context's :clip-own-beats, and a track or folder
+   effect's curves at :param-automation {instance-id {key v}}, set the
+   parameters they drive, over its params, modulators and keyframes; a key
+   in its :automation-off keeps its own. Without either the params are
+   passed on as they are.
+
    What a modulator or a keyframe animation gives a parameter stays inside
    the :min and :max the effect declares for it (in-declared-ranges). A
    parameter that is NaN is reported (report-nan-param!). One whose params
@@ -315,6 +355,7 @@
                               spatial-driver? (create-spatial-keyframe-params keyframe-mod effect-def)
                               keyframe-enabled? (kf/eval-keyframe keyframe-mod (mod-context frame-ctx time-ms bpm))
                               :else (:params effect-instance))
+                user-params (automated user-params effect-instance effect-def (:timing-ctx frame-ctx))
                 merged-params (merge-with-defaults effect-id (in-declared-ranges user-params effect-def keyframe-enabled?))]
             (xf-fn time-ms bpm merged-params
                    (cond-> frame-ctx

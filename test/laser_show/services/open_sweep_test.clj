@@ -8,7 +8,8 @@
    ([:show-clock], [:routing]) or stops the status and the stuck-key
    watchdog may fail. The fixture is the starter show, the replay fixture's
    show (press, FX, BLACKOUT and automation items), the recorded-show
-   fixture's (takes and their spans, lane items, main-lane copies, offsets),
+   fixture's (takes and their spans, lane items, main-lane copies, offsets,
+   a clip effect's automation envelope and a track effect's :param curve),
    a show following timecode and one following a CDJ, all chasing, a cue
    with a zone pattern, a cue and a show clip playing an ILDA file, and an
    effect cell with a Map cycle, on a 3-laser
@@ -179,11 +180,12 @@
                      ":zone-patterns :i :params :width" ":zone-patterns :i :params :seed"
                      ":effect-chains :cell :items :i :params :rate" ":effect-chains :cell :items :i :params :offset"
                      ":keyframe-modulator :period"
+                     "[:preset false] :effects :i :automation :x-scale" ":tracks [:track false] :effects :i :params :hue"
                      ":cue-chains :cell :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
                      ":osc :address-mappings" ":osc :port" ":window :width"])
-            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a zone pattern's and a Map cycle's numbers, a keyframe animation's period")
+            "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a zone pattern's and a Map cycle's numbers, a keyframe animation's period, an envelope's points and a track effect's param")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
         (is (empty? (for [b bad-values
