@@ -236,7 +236,7 @@
   [pts p window]
   (let [pts (vec pts)
         [b :as q] (point-in p window)
-        i (count (take-while #(<= (double (nth % 0)) (double b)) pts))]
+        i (curves/index-after pts (double b))]
     (into (conj (subvec pts 0 i) q) (subvec pts i))))
 
 (defn- move-point
