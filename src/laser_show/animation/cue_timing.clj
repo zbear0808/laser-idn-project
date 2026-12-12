@@ -34,7 +34,7 @@
 
 (def ^:const beats-per-bar
   "Beats in a bar, counted from beat 0: the timeline's ruler, the beat
-   squares, a zone map's bar step, Record's count-in and the step grid's
+   squares, a pattern pad's bar step, Record's count-in and the step grid's
    bar marks."
   4)
 

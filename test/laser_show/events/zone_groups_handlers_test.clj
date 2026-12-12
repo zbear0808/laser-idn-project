@@ -212,7 +212,7 @@
     (let [dialog (get-in (zone-groups/handle {:event/type :zone-groups/request-remove
                                               :group-id :group-balcony
                                               :state (-> balcony-state
-                                                         (assoc-in [:grid :column-targets] {2 [:group-balcony :zone/a] 4 :zone/b})
+                                                         (assoc-in [:grid :column-targets] {2 [:group-balcony :auto/left] 4 :auto/right})
                                                          (assoc-in [:config :default-target] :group-balcony))})
                          [:state :ui :dialogs :confirm])]
       (is (= "2 cues, column 3, the show default and 1 projector use it." (:message dialog)))
@@ -223,22 +223,6 @@
                          [:state :ui :dialogs :confirm])]
       (is (= "Columns 1 and 2 use it." (:message dialog)))
       (is (some? (:choice dialog)) "where they go: asked")))
-  (testing "zones plan Z4: a zone map's lane or override names it too, and its lane can be sent elsewhere (06 SQ-13)"
-    (let [ask (fn [maps] (get-in (zone-groups/handle {:event/type :zone-groups/request-remove :group-id :graphics
-                                                      :state (assoc balcony-state :zone-maps maps)})
-                                 [:state :ui :dialogs :confirm]))
-          sweep {:name "Crowd sweep" :lanes [:auto/left :graphics] :overrides {}}]
-      (is (= "The map Crowd sweep uses it." (:message (ask {:map/custom-1 sweep}))))
-      (is (some? (:choice (ask {:map/custom-1 sweep}))) "where its lane goes: asked")
-      (is (= "The maps Crowd sweep and Wide use it."
-             (:message (ask {:map/custom-1 sweep
-                             :map/custom-2 {:name "Wide" :lanes [:auto/left] :overrides {:zone/c :graphics}}}))))
-      (is (= "The map Rest uses it." (:message (ask {:map/custom-1 {:name "Rest" :lanes [:auto/left] :past-lanes :graphics}})))
-          "zones revisions ZV2: its Past the lanes too")
-      (is (= "2 cues, the map Crowd sweep and 1 projector use it."
-             (get-in (zone-groups/handle {:event/type :zone-groups/request-remove :group-id :group-balcony
-                                          :state (assoc balcony-state :zone-maps {:map/custom-1 (assoc sweep :lanes [:group-balcony])})})
-                     [:state :ui :dialogs :confirm :message])))))
   (testing "a group nothing uses asks with no choice"
     (let [dialog (get-in (zone-groups/handle {:event/type :zone-groups/request-remove
                                               :group-id :graphics
@@ -296,8 +280,8 @@
 
 (deftest effect-only-group-use-offers-and-applies-clear-test
   (let [nested {:id "zp" :effect-id :zone-pattern :enabled? true
-                :params {:style :steps :zones [:zone/a :group-balcony] :from :group-balcony
-                         :steps [[:group-balcony] [:zone/a] []]}
+                :params {:style :steps :zones [:auto/left :group-balcony] :from :group-balcony
+                         :steps [[:group-balcony] [:auto/left] []]}
                 :keyframe-modulator {:enabled? false :keyframes [{:position 0.0 :params {:steps [[:group-balcony] []]}}]}}
         state (-> base-state
                   (assoc-in [:zone-groups :group-balcony] {:id :group-balcony :name "Balcony" :description "" :color "#FF0000"})
@@ -315,14 +299,14 @@
       (is (= {:value :inherit :text "Clear references"} (peek (get-in dialog [:choice :options])))))
     (testing "cleared: the pattern drops the place, its lights and its source"
       (let [s (removed :inherit)]
-        (is (= {:style :steps :zones [:zone/a] :steps [[] [:zone/a] []]} (:params (pattern-of s))))
+        (is (= {:style :steps :zones [:auto/left] :steps [[] [:auto/left] []]} (:params (pattern-of s))))
         (is (= [{:position 0.0 :params {:steps [[] []]}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
         (is (= "Deleted Balcony · references in 1 effect cell cleared: targets inherit, patterns drop it"
                (get-in s [:ui :notice :text])))
         (is (identical? (get-in state [:chains :cue-chains]) (get-in s [:chains :cue-chains])) "no cue changes")))
     (testing "replaced: the same fields name the other group"
       (let [s (removed :graphics)]
-        (is (= {:style :steps :zones [:zone/a :graphics] :from :graphics :steps [[:graphics] [:zone/a] []]}
+        (is (= {:style :steps :zones [:auto/left :graphics] :from :graphics :steps [[:graphics] [:auto/left] []]}
                (:params (pattern-of s))))
         (is (= [{:position 0.0 :params {:steps [[:graphics] []]}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
         (is (= "Deleted Balcony · references in 1 effect cell now name Graphics" (get-in s [:ui :notice :text])))))))

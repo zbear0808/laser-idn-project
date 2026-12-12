@@ -42,9 +42,9 @@
       (run s next-event)
       s)))
 
-(def ^:private A :zone/a)
-(def ^:private B :zone/b)
-(def ^:private C :zone/c)
+(def ^:private A :group/a)
+(def ^:private B :group/b)
+(def ^:private C :group/c)
 
 (def ^:private cue-grid-id #uuid "00000000-0000-0000-0000-0000000006a1")
 (def ^:private cell-grid-id #uuid "00000000-0000-0000-0000-0000000006b2")
@@ -170,7 +170,7 @@
             step (fn [event] (run s0 (assoc event :target target)))]
         (is (= [[A] [A] [B] []] (steps-at (step {:event/type :step-grid/toggle :row A :step 1}) target)))
         (is (= [[A] [] [B] [] [] [] [] []] (steps-at (step {:event/type :step-grid/set-length :n 8}) target)))
-        (is (= [A B C :zone/d] (:zones (params-at (step {:event/type :step-grid/add-row}) target))) "+ Row: the next zone letter")
+        (is (= [A B C :auto/left] (:zones (params-at (step {:event/type :step-grid/add-row}) target))) "+ Row: Left, the first of Left, Right and the lasers not a row")
         (is (= [[] [] [] []] (steps-at (step {:event/type :step-grid/clear}) target)))
         (is (= [[] [A] [] [B]] (steps-at (step {:event/type :step-grid/rotate :by 1}) target)))
         (is (= (steps-at s0 other) (steps-at (step {:event/type :step-grid/clear}) other)) "the other grid stays")))))
@@ -181,7 +181,7 @@
     (is (= [A B C :graphics] (:zones (params-at (edit {:event/type :step-grid/add-row :ref :graphics}) cue-target))))
     (is (= [A B C] (:zones (params-at (edit {:event/type :step-grid/add-row :ref A}) cue-target))) "a row twice: refused")
     (is (= [[B] [B] [C] []] (steps-at (edit {:event/type :step-grid/remove-row :row A}) cue-target)))
-    (is (= [[:zone/d B] [B] [:zone/d C] []] (steps-at (edit {:event/type :step-grid/set-row :row 0 :ref :zone/d}) cue-target)) "Change ▸")
+    (is (= [[:group/d B] [B] [:group/d C] []] (steps-at (edit {:event/type :step-grid/set-row :row 0 :ref :group/d}) cue-target)) "Change ▸")
     (is (= [B A C] (:zones (params-at (edit {:event/type :step-grid/move-row :row A :delta 1}) cue-target))) "Move down")
     (is (= [[A B] [A B] [A C] [A]] (steps-at (edit {:event/type :step-grid/fill-row :row A :every 1}) cue-target)) "Fill every step")
     (is (= [[A B] [B] [A C] []] (steps-at (edit {:event/type :step-grid/fill-row :row A :every 2}) cue-target)) "Every 2nd")
@@ -228,13 +228,13 @@
                (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
                          [(-> (zone-patterns/preset-instance :alternate :cue)
                               (assoc :id alt-id)
-                              (update :params merge {:zones [A B C :zone/d] :rate 1.5}))])
+                              (update :params merge {:zones [A B C :group/d] :rate 1.5}))])
                (history/mark-clean))
         s (run s0 {:event/type :step-grid/open :target alt-target})
         p (params-at s alt-target)]
     (is (= {:open? true :target alt-target :cursor [0 0]} (select-keys (get-in s [:ui :dialogs :step-grid-editor]) [:open? :target :cursor])))
     (is (= :steps (:style p)) "it becomes a grid")
-    (is (= [[A C] [B :zone/d] [A C] [B :zone/d] [A C] [B :zone/d] [A C] [B :zone/d]] (:steps p))
+    (is (= [[A C] [B :group/d] [A C] [B :group/d] [A C] [B :group/d] [A C] [B :group/d]] (:steps p))
         "of its own style's first 8 steps, so it plays the same for them")
     (is (= [1.5 :cue] [(:rate p) (:clock p)]) "at its own rate, on its own clock")
     (is (false? (:follow-pads? p)) "a grid doesn't follow the pads (Z6-Q2 A)")
@@ -289,7 +289,7 @@
               (is (= (:chains state) (:chains s)) why)
               (is (not (get-in s [:ui :dialogs :step-grid-editor :open?])) why)
               (is (= 0 (undo-depth s)) why))))))
-    (testing "Every laser becomes zones, and the window says which (S-4)"
+    (testing "Every laser becomes a row per laser, and the window says which (S-4, zone maps removal Q5 A)"
       (let [chase-id #uuid "00000000-0000-0000-0000-0000000006e5"
             target (assoc cue-target :effect-instance-id chase-id)
             s1 (-> (fresh)
@@ -297,18 +297,16 @@
                                        :p2 {:name "L2" :host "10.0.0.2" :enabled? true :zone-groups []}
                                        :p3 {:name "L3" :host "10.0.0.3" :enabled? true :zone-groups []}})
                    (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zone-patterns/preset-instance :chase :cue) :id chase-id)]))
-            s (run s1 {:event/type :step-grid/open :target target})]
-        (is (= [A B C] (:zones (params-at s target))))
-        (is (= [[A] [B] [C] [A] [B] [C] [A] [B]] (steps-at s target)))
-        (is (= [A B C] (get-in s [:ui :dialogs :step-grid-editor :every-laser])))))
+            s (run s1 {:event/type :step-grid/open :target target})
+            [p1 p2 p3 :as rows] [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3]]
+        (is (= rows (:zones (params-at s target))))
+        (is (= [[p1] [p2] [p3] [p1] [p2] [p3] [p1] [p2]] (steps-at s target)))
+        (is (= rows (get-in s [:ui :dialogs :step-grid-editor :every-laser])))))
     (testing "a target that names no zone pattern opens nothing"
       (let [s1 (fresh)
-            master-id (:id (get-in s1 [:chains :effect-chains [0 3] :items 0]))
-            cycle-id #uuid "00000000-0000-0000-0000-0000000006e6"
-            s1 (assoc-in s1 [:chains :effect-chains [5 2]] {:active? false :items [(assoc (zone-patterns/cycle-instance) :id cycle-id)]})]
+            master-id (:id (get-in s1 [:chains :effect-chains [0 3] :items 0]))]
         (is (uuid? master-id))
         (doseq [[why target] [["the Master is a point effect" {:domain :effect-chains :entity-key [0 3] :effect-instance-id master-id}]
-                              ["a Map cycle isn't a zone pattern" {:domain :effect-chains :entity-key [5 2] :effect-instance-id cycle-id}]
                               ["a place, not an id" {:domain :effect-chains :entity-key [5 2] :effect-path [0]}]]]
           (let [s (run s1 {:event/type :step-grid/open :target target})]
             (is (not (get-in s [:ui :dialogs :step-grid-editor :open?])) why)

@@ -1,8 +1,8 @@
 (ns laser-show.test-support.rigs
   "Rigs of any size for the routing's tests (zones revisions ZV4,
    plans/2026-12-03-zones-revisions.md §7.4): rig-state's n lasers in order,
-   and shared-rig's 100 lasers in a few groups that a map's lanes name, as a
-   big rig puts many lasers in one zone (Q-ZV7), and lasers' bare ones.
+   and shared-rig's 100 lasers in a few groups of neighbours, as a big rig
+   puts many lasers in one group (Q-ZV7), and lasers' bare ones.
    Plain data, as routing.rig/routing-inputs reads it: no app state;
    routing-on routes one of them."
   (:require [laser-show.routing.rig :as rig]))
@@ -42,24 +42,18 @@
              [(pid k) {:name (str "Laser " k) :host (host k) :enabled? true :zone-groups []}])))
 
 (defn routing-on
-  "The routing (routing.rig/routing) of state's rig through the zone map
-   map-id."
-  [state map-id]
-  (rig/routing (rig/routing-inputs state map-id)))
+  "The routing (routing.rig/routing) of state's rig."
+  [state]
+  (rig/routing (rig/routing-inputs state)))
 
 (def shared-groups
   "shared-rig's groups of neighbours, each [first last] laser: Front p1-p45,
    Mid p41-p70 (so p41-p45 are in both), Back p71-p100."
   {:front [1 45] :mid [41 70] :back [71 100]})
 
-(def shared-map-id :map/custom-1)
-
 (defn shared-rig
-  "100 lasers (rig-state) in shared-groups, and the map Front / Mid / Back
-   (shared-map-id), whose lanes are those groups: zone A is Front, B Mid, C
-   Back."
+  "100 lasers (rig-state) in shared-groups, named Front, Mid and Back."
   []
   (let [member-of (fn [k] (vec (keep (fn [[g [lo hi]]] (when (<= lo k hi) g)) (sort-by (comp first val) shared-groups))))]
     (-> (rig-state 100 :groups (into {} (map (fn [k] [k (member-of k)])) (range 1 101)))
-        (update :zone-groups merge {:front {:name "Front"} :mid {:name "Mid"} :back {:name "Back"}})
-        (assoc :zone-maps {shared-map-id {:name "Front / Mid / Back" :lanes [:front :mid :back] :overrides {}}}))))
+        (update :zone-groups merge {:front {:name "Front"} :mid {:name "Mid"} :back {:name "Back"}}))))

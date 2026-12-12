@@ -102,7 +102,7 @@
   "state with every pin to one of a show's lasers (:auto.laser/<show id>)
    naming that laser's id here (pin-map), wherever it is stored
    (routing.refs/replace-refs: the targets of cues, items, tracks and clips,
-   the preview's cells, the defaults, the zone maps, and the places,
+   the preview's cells, the defaults, and the places,
    sources and steps of the zone patterns in cues and effect cells, their
    keyframes' too), so a show's pins follow the units, not the addresses (S-ZR-5). hardware is
    the show's hardware.edn. state comes back identical? when nothing is

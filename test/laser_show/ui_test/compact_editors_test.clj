@@ -183,12 +183,11 @@
   (let [boxes #{"visual-editor" "card"}
         start (or (some #(when (not= "safety-canvas" (.getId ^Node %)) %) (.lookupAll root "Canvas"))
                   (.lookup root "#set-color-swatch")
-                  (.lookup root "#zone-pattern-visual")
-                  (.lookup root "#map-cycle-visual"))]
+                  (.lookup root "#zone-pattern-visual"))]
     (loop [^Node n start]
       (cond (nil? n) nil
             (some boxes (.getStyleClass n)) n
-            (#{"zone-pattern-visual" "map-cycle-visual"} (.getId n)) n
+            (= "zone-pattern-visual" (.getId n)) n
             :else (recur (.getParent n))))))
 
 (defn- open-cue-chain-on!
@@ -320,7 +319,7 @@
 
 (defn- host-editor-sized?
   [e]
-  (not (#{:zone-pattern :map-cycle} (get-in e [:ui-hints :renderer]))))
+  (not= :zone-pattern (get-in e [:ui-hints :renderer])))
 
 (def ^:private hosts
   [{:host "timeline-card" :size :compact
@@ -335,10 +334,10 @@
     :effects timeline-visual-effects
     :open (fn [e] (open-cue-chain-on! e) (window-root "Cue Chain"))}
    {:host "effect-chain-editor" :size :compact
-    :effects #(concat (timeline-visual-effects) (map effects/get-effect [:zone-pattern :zone-map-cycle]))
+    :effects #(concat (timeline-visual-effects) [(effects/get-effect :zone-pattern)])
     :open open-effect-chain-on!}
    {:host "pattern-window" :size :full
-    :effects #(map effects/get-effect [:zone-pattern :zone-map-cycle])
+    :effects #(vector (effects/get-effect :zone-pattern))
     :open open-pattern-window-on!}
    {:host "projectors-tab" :size :compact
     :effects #(map effects/get-effect [:corner-pin :rgb-curves])

@@ -1,6 +1,6 @@
 (ns laser-show.events.handlers.zone-patterns
   "Zone patterns and the pattern pads (zones plan Z5, 07 §6): :zone-patterns/*
-   (a cue's pattern from its Pattern chip, a new pattern or Map cycle cell)
+   (a cue's pattern from its Pattern chip, a new pattern cell)
    and :pattern-pads/* (a pad's press, its timing, its key, and the STEP
    pad). Routed for \"zone-patterns\" and \"pattern-pads\"
    (events/handlers.clj).
@@ -12,8 +12,8 @@
    A pad's press is a performer's: it reads the show clock (the
    :show-clock/read effect hands it the beats), then switches the style of
    every pattern that follows the pads at once or on the next beat, or bar
-   (routing.zone-patterns/schedule-style, the map pads' rule). It is live:
-   never an undo step, never unsaved, never saved (Z5-Q3 A). The clock writes
+   (routing.zone-patterns/schedule-style, routing.pad-timing's rule). It is
+   live: never an undo step, never unsaved, never saved (Z5-Q3 A). The clock writes
    no app state: a due switch comes back as :show-clock/pattern-due
    (handlers/timing.clj). STEP presses the Zone step key, one more pulse
    source ([:playback :pulses :zone-step]), which the clock stamps at its
@@ -51,10 +51,8 @@
   [{:keys [col row style state]}]
   (if (and (some? col) (some? row)
            (not (:has-content? (chains/stored-effect-content (get-in state [:chains :effect-chains [col row] :items]))))
-           (or (= :map-cycle style) (style? style)))
-    (let [fx (chains/ensure-item-fields (if (= :map-cycle style)
-                                     (zone-patterns/cycle-instance)
-                                     (zone-patterns/preset-instance style :cell)))]
+           (style? style))
+    (let [fx (chains/ensure-item-fields (zone-patterns/preset-instance style :cell))]
       {:state (-> state
                   (assoc-in [:chains :effect-chains [col row]] {:active? false :items [fx]})
                   (assoc-in [:effects :selected-cell] [col row]))

@@ -191,8 +191,6 @@
     (is (= #{:hit} (reactions/listens-to (get-in s [:chains :effect-chains [2 1]]))) "its Step on, a plain parameter")
     (is (= [{:grid :effects :cell [2 1] :name "Run"}] (:hit (reactions/reactions s :vibe-1)))
         "one of HIT's tap reactions: the pad names it")
-    (testing "a Map cycle's Step on"
-      (is (= #{:accent} (reactions/listens-to {:items [(assoc-in (zone-patterns/cycle-instance) [:params :step-on] :accent)]}))))
     (testing "a cue's own pattern: the cue listens"
       (is (= #{:flash} (reactions/listens-to {:items [{:type :preset :preset-id :circle}]
                                                :zone-patterns [(assoc-in (zone-patterns/preset-instance :alternate :cue)
@@ -209,8 +207,7 @@
       "and a pulse modulator on its Rate, as any effect's"))
 
 (deftest clock-pattern-listens-to-nothing-test
-  (is (= #{} (reactions/listens-to (pattern-cell "Run"))) "the beat, from its own clock")
-  (is (= #{} (reactions/listens-to {:items [(zone-patterns/cycle-instance)]})) "a Map cycle, a bar each"))
+  (is (= #{} (reactions/listens-to (pattern-cell "Run"))) "the beat, from its own clock"))
 
 (deftest zone-step-is-no-roles-test
   (let [s (-> (vibe-starter/state)
@@ -247,8 +244,8 @@
   {:items [{:id :c :type :preset :preset-id :circle :enabled? true :effects []}]})
 
 (def ^:private zones-cue
-  {:items [{:id :x :type :preset :preset-id :circle :enabled? true :effects [] :target :zone/a}
-           {:id :y :type :preset :preset-id :square :enabled? true :effects [] :target :zone/b}]})
+  {:items [{:id :x :type :preset :preset-id :circle :enabled? true :effects [] :target :auto/left}
+           {:id :y :type :preset :preset-id :square :enabled? true :effects [] :target :auto/right}]})
 
 (defn- presses
   ([source n] (presses source n 0.5))
@@ -260,7 +257,7 @@
   (let [c (cond-> (assoc ctx :accumulated-beats beats :effective-beats beats) pulses (assoc :pulses pulses))]
     (frame-service/generate-frames-by-zone cue c {:zone-effects (mapv (fn [fx] {:cell [1 3] :effect fx}) (:items cell))
                                                   :global-ctx c
-                                                  :zone-ctx (frame-service/zone-ctx (rig/routing (rig/routing-inputs state nil)) nil)})))
+                                                  :zone-ctx (frame-service/zone-ctx (rig/routing (rig/routing-inputs state)) nil)})))
 
 (deftest zone-templates-are-zone-patterns-test
   (testing "each is Z5's preset of its style for a cell, stepping on its role's press itself (07 §8.3), not a Step
@@ -283,8 +280,8 @@
             "rate 1, offset 0, the show's beats, following the pattern pads: the rest is Z5's")
         (is (= (str "Groove · " cell-name) (:name (reactions/reaction-cell kind "Groove"))))
         (is (= #{role} (reactions/listens-to (reactions/reaction-cell kind nil))) "its role hears it (Z5 S-10)"))))
-  (testing "their places (§12.3): Every laser for the moves, zones for the trades"
-    (is (= {:zone-hop [:lane/lasers] :zone-swap [:zone/a :zone/b] :zone-shift [:zone/a :zone/b]
+  (testing "their places (§12.3): Every laser for the moves, Left and Right for the trades"
+    (is (= {:zone-hop [:lane/lasers] :zone-swap [:auto/left :auto/right] :zone-shift [:auto/left :auto/right]
             :zone-chase [:lane/lasers]}
            (into {} (for [t reactions/templates :when (zone-reaction? t)]
                       [(:kind t) (get-in t [:effects 0 :params :zones])]))))
@@ -294,7 +291,7 @@
   (testing "a cell made with places has them as its lane"
     (is (= [:auto.laser/p1 :auto.laser/p3]
            (get-in (reactions/reaction-cell :zone-hop "Groove" [:auto.laser/p1 :auto.laser/p3]) [:items 0 :params :zones])))
-    (is (= (reactions/reaction-cell :punch-size "Groove") (reactions/reaction-cell :punch-size "Groove" [:zone/a]))
+    (is (= (reactions/reaction-cell :punch-size "Groove") (reactions/reaction-cell :punch-size "Groove" [:auto/left]))
         "a point effect has no places"))
   (is (= [:zone-hop :zone-swap :zone-shift :zone-chase] (mapv :kind (filter zone-reaction? reactions/templates)))
       "Phase 4's templates are point effects"))
@@ -346,22 +343,22 @@
 
 (deftest zone-swap-and-shift-on-each-accent-test
   (let [s (on-lasers three-lasers)
-        {X :zone/a Y :zone/b} (frame-service/generate-frames-by-zone zones-cue ctx {})
-        at (fn [kind n] (staged s (reactions/reaction-cell kind nil (when (= :zone-shift kind) [:zone/a :zone/b :zone/c :zone/d]))
+        {X :auto/left Y :auto/right} (frame-service/generate-frames-by-zone zones-cue ctx {})
+        at (fn [kind n] (staged s (reactions/reaction-cell kind nil (when (= :zone-shift kind) [:auto/left :auto/right :auto.laser/p1 :auto.laser/p2]))
                                 zones-cue 4.0 (presses :accent n)))]
-    (testing "the swap: the 1st ACCENT trades A and B (Left and Right under Left / Right), the 2nd trades them back"
-      (is (= {:zone/a Y :zone/b X} (at :zone-swap 1)))
-      (is (= {:zone/a X :zone/b Y} (at :zone-swap 2)))
-      (is (= {:zone/a Y :zone/b X} (at :zone-swap 3))))
-    (testing "the shift: what is in each zone moves one zone on, round A, B, C, D"
-      (is (= {:zone/b X :zone/c Y} (at :zone-shift 1)))
-      (is (= {:zone/c X :zone/d Y} (at :zone-shift 2)))
-      (is (= {:zone/d X :zone/a Y} (at :zone-shift 3)))
-      (is (= {:zone/a X :zone/b Y} (at :zone-shift 4)) "a whole turn"))
-    (testing "the template's own places, A and B (Q-ZV4 A): on two places a shift trades them, as the swap does"
-      (is (= {:zone/a Y :zone/b X} (staged s (reactions/reaction-cell :zone-shift nil) zones-cue 4.0 (presses :accent 1)))))
+    (testing "the swap: the 1st ACCENT trades Left and Right, the 2nd trades them back"
+      (is (= {:auto/left Y :auto/right X} (at :zone-swap 1)))
+      (is (= {:auto/left X :auto/right Y} (at :zone-swap 2)))
+      (is (= {:auto/left Y :auto/right X} (at :zone-swap 3))))
+    (testing "the shift: what is in each place moves one place on, round Left, Right, Laser 1, Laser 2"
+      (is (= {:auto/right X :auto.laser/p1 Y} (at :zone-shift 1)))
+      (is (= {:auto.laser/p1 X :auto.laser/p2 Y} (at :zone-shift 2)))
+      (is (= {:auto.laser/p2 X :auto/left Y} (at :zone-shift 3)))
+      (is (= {:auto/left X :auto/right Y} (at :zone-shift 4)) "a whole turn"))
+    (testing "the template's own places, Left and Right: on two places a shift trades them, as the swap does"
+      (is (= {:auto/left Y :auto/right X} (staged s (reactions/reaction-cell :zone-shift nil) zones-cue 4.0 (presses :accent 1)))))
     (testing "HIT isn't ACCENT"
-      (is (= {:zone/a X :zone/b Y} (staged s (reactions/reaction-cell :zone-swap nil) zones-cue 4.0 (presses :hit 1)))))))
+      (is (= {:auto/left X :auto/right Y} (staged s (reactions/reaction-cell :zone-swap nil) zones-cue 4.0 (presses :hit 1)))))))
 
 (deftest zone-chase-restarts-on-each-flash-test
   (let [s (on-lasers three-lasers)
@@ -385,13 +382,12 @@
     (testing "Every laser, left to right; zones for the swap and the shift"
       (is (= [:lane/lasers] (lane three-lasers :zone-hop)))
       (is (= [:lane/lasers] (lane three-lasers :zone-chase)))
-      (is (= [:zone/a :zone/b] (lane three-lasers :zone-swap)))
-      (is (= [:zone/a :zone/b] (lane three-lasers :zone-shift)) "A and B, which every map has lanes for (Q-ZV4 A)")
+      (is (= [:auto/left :auto/right] (lane three-lasers :zone-swap)))
+      (is (= [:auto/left :auto/right] (lane three-lasers :zone-shift)) "Left and Right (zone maps removal Q1)")
       (is (nil? (lane three-lasers :punch-size)) "a point effect has no places"))
     (testing "a laser in All that scans the audience: the lasers that are on and in All and don't, left to right"
       (is (= [:auto.laser/p1 :auto.laser/p3] (lane (scanning three-lasers :p2) :zone-hop)))
       (is (= [:auto.laser/p1 :auto.laser/p3] (lane (scanning three-lasers :p2) :zone-chase)))
-      (is (= [:zone/a :zone/b] (lane (scanning three-lasers :p2) :zone-swap)) "zones stay: the audience rule decides")
       (is (= [:auto.laser/p1 :auto.laser/p3] (lane (scanning three-lasers :p2 :enabled? false) :zone-hop))
           "off, it could still be turned on mid-show")
       (is (= [:auto.laser/p3] (lane (-> three-lasers (scanning :p2) (assoc-in [:p1 :enabled?] false)) :zone-hop))
@@ -414,7 +410,7 @@
       (is (= no-laser (hint {} :zone-chase)))
       (is (= no-laser (hint (update-vals three-lasers #(assoc % :enabled? false)) :zone-hop)) "all off")
       (is (= no-laser (hint (update-vals three-lasers #(assoc % :exclude-from-all? true)) :zone-hop)) "all out of All"))
-    (testing "the swap and the shift never: A and B are two places on any rig"
+    (testing "the swap and the shift never: Left and Right are two places on any rig"
       (is (nil? (hint {} :zone-swap)))
       (is (nil? (hint {} :zone-shift))))
     (testing "one laser on its own: its two halves"

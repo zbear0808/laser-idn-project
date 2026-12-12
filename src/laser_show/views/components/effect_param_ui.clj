@@ -45,8 +45,8 @@
    3. Corner Pin (corner-pin-2d) - Drag 4 corners for perspective mapping
    4. Rotation (rotation-dial) - Circular dial for angle adjustment
    5. Scale (scale-2d) - Rectangle with edge/corner handles for X/Y scaling
-   6. Zone pattern and Map cycle (zones plan Z5) - The rows their style
-      uses, each with its own modulator toggle, so they stay visual
+   6. Zone pattern (zones plan Z5) - The rows its style uses, each with
+      its own modulator toggle, so it stays visual
    
    Props:
    - :effect-def - Effect definition with :ui-hints {:renderer :spatial-2d ...}
@@ -86,7 +86,7 @@
         renderer-type (:renderer ui-hints)
         has-modulators? (boolean (some (fn [[_k v]] (reg/active-modulator? v)) current-params))
         single-param-visual-editor? (contains? #{:rotation-dial :hue-slider :hue-shift-strip
-                                                 :oklab-hue-shift-strip :zone-pattern :map-cycle}
+                                                 :oklab-hue-shift-strip :zone-pattern}
                                                renderer-type)
         actual-mode (cond
                       single-param-visual-editor? (or ui-mode (:default-mode ui-hints :visual))
@@ -222,16 +222,14 @@
                                          :event-template on-color-change-event
                                          :fx-key canvas-fx-key}
 
-                      (:zone-pattern :map-cycle) {:fx/type (if (= :zone-pattern renderer-type)
-                                                             zone-pattern-editor/pattern-visual
-                                                             zone-pattern-editor/map-cycle-visual)
-                                                  :current-params current-params
-                                                  :params-map params-map
-                                                  :on-change-event on-change-event
-                                                  :on-text-event on-text-event
-                                                  :modulator-event-base (when enable-modulators? modulator-event-base)
-                                                  :effect-keys spatial-event-keys
-                                                  :size size}
+                      :zone-pattern {:fx/type zone-pattern-editor/pattern-visual
+                                     :current-params current-params
+                                     :params-map params-map
+                                     :on-change-event on-change-event
+                                     :on-text-event on-text-event
+                                     :modulator-event-base (when enable-modulators? modulator-event-base)
+                                     :effect-keys spatial-event-keys
+                                     :size size}
 
                       {:fx/type param-list-type
                        :params-map params-map

@@ -740,7 +740,7 @@
 
 (deftest effect-only-pin-gets-a-retarget-choice-test
   (let [nested {:id "zp" :effect-id :zone-pattern :enabled? true
-                :params {:zones [:auto.laser/p1 :zone/b] :from :auto.laser/p1 :steps [[:auto.laser/p1] [:zone/b]]}
+                :params {:zones [:auto.laser/p1 :auto/right] :from :auto.laser/p1 :steps [[:auto.laser/p1] [:auto/right]]}
                 :keyframe-modulator {:enabled? false :keyframes [{:position 0.0 :params {:zones [:auto.laser/p1]}}]}}
         state (assoc-in removable-state [:chains :effect-chains [3 2]] {:active? false :items [{:id "g" :type :group :items [nested]}]})
         ask (fn [event] (get-in (:state event) [:ui :dialogs :confirm]))
@@ -761,12 +761,12 @@
         (is (not (some #{:auto.laser/p1} (map :value (get-in dialog [:choice :options])))) "never the laser that goes")))
     (testing "removed: its references name the laser chosen"
       (let [s (removed :auto.laser/p2)]
-        (is (= {:zones [:auto.laser/p2 :zone/b] :from :auto.laser/p2 :steps [[:auto.laser/p2] [:zone/b]]} (:params (pattern-of s))))
+        (is (= {:zones [:auto.laser/p2 :auto/right] :from :auto.laser/p2 :steps [[:auto.laser/p2] [:auto/right]]} (:params (pattern-of s))))
         (is (= [{:position 0.0 :params {:zones [:auto.laser/p2]}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
         (is (= "Removed Laser L · references in 1 effect cell now name Laser R" (get-in s [:ui :notice :text])))))
     (testing "or cleared: the pattern drops them"
       (let [s (removed :inherit)]
-        (is (= {:zones [:zone/b] :steps [[] [:zone/b]]} (:params (pattern-of s))))
+        (is (= {:zones [:auto/right] :steps [[] [:auto/right]]} (:params (pattern-of s))))
         (is (= [{:position 0.0 :params {:zones []}}] (get-in (pattern-of s) [:keyframe-modulator :keyframes])))
         (is (= "Removed Laser L · references in 1 effect cell cleared: targets inherit, patterns drop it"
                (get-in s [:ui :notice :text])))))))

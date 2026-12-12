@@ -25,7 +25,6 @@
             [laser-show.vibes.reactions :as reactions]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.shortcuts :as shortcuts]
-            [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
             [laser-show.views.components.drag-drop-cell :as dd])
@@ -206,7 +205,7 @@
            (str/join "\n")))
 
 (defn- target-badge
-  [col row {:keys [zones pins inherited? pattern?]}]
+  [col row {:keys [text inherited? pattern?]}]
   {:fx/type :h-box
    :id (format "grid-cell-badge-%d-%d" col row)
    :stack-pane/alignment :top-right
@@ -218,9 +217,7 @@
    :spacing 2
    :style-class (cond-> ["grid-cell-target-badge"] inherited? (conj "grid-cell-target-badge-inherited"))
    :children (cond-> []
-               zones (conj {:fx/type :label :text zones :style-class ["label" "grid-cell-target-badge-text"]})
-               pins (conj (target-control/pin-icon 8 "#E0E0E0")
-                          {:fx/type :label :text pins :style-class ["label" "grid-cell-target-badge-text"]})
+               text (conj {:fx/type :label :text text :style-class ["label" "grid-cell-target-badge-text"]})
                pattern? (conj {:fx/type :label :id (format "grid-cell-pattern-%d-%d" col row) :text "⇄"
                                :style-class ["label" "grid-cell-target-badge-text" "grid-cell-pattern-glyph"]}))})
 
@@ -344,28 +341,21 @@
   {:fx/type :menu
    :id "new-zone-pattern-menu"
    :text "New zone pattern"
-   :items (conj (mapv (fn [style]
-                        {:fx/type :menu-item
-                         :id (str "new-zone-pattern-" (name style))
-                         :text (zone-patterns/style-names style)
-                         :on-action {:event/type :zone-patterns/new-cell :col col :row row :style style}})
-                      zone-patterns/rule-styles)
-                {:fx/type :separator-menu-item}
-                {:fx/type :menu-item
-                 :id "new-zone-pattern-map-cycle"
-                 :text "Map cycle"
-                 :on-action {:event/type :zone-patterns/new-cell :col col :row row :style :map-cycle}})})
+   :items (mapv (fn [style]
+                  {:fx/type :menu-item
+                   :id (str "new-zone-pattern-" (name style))
+                   :text (zone-patterns/style-names style)
+                   :on-action {:event/type :zone-patterns/new-cell :col col :row row :style style}})
+                zone-patterns/rule-styles)})
 
 (defn- effect-lines
   [context col row]
   (let [effects (:leaves (fx/sub-ctx context subs/stored-effect-cell col row))]
     (when (some #(contains? zone-patterns/zone-stage-ids (:effect-id %)) effects)
-      (let [names (fx/sub-ctx context subs/names-ctx)
-            zone-maps (fx/sub-val context :zone-maps)]
+      (let [names (fx/sub-ctx context subs/names-ctx)]
         (mapv (fn [{:keys [effect-id params]}]
-                (case effect-id
-                  :zone-pattern (zone-pattern-editor/cell-tooltip params names)
-                  :zone-map-cycle (zone-patterns/describe-cycle params {:zone-maps zone-maps})
+                (if (= :zone-pattern effect-id)
+                  (zone-pattern-editor/cell-tooltip params names)
                   (effect-text effect-id)))
               effects)))))
 

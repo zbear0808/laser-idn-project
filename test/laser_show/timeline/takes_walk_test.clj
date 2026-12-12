@@ -41,7 +41,7 @@
 (def ^:private t3 (UUID. 1 3))
 (def ^:private folder (UUID. 1 9))
 
-(def ^:private targets-pool [:zone/a :zone/b :graphics])
+(def ^:private targets-pool [:auto/left :auto/right :graphics])
 
 (defn- pick [^Random rnd xs]
   (when (seq xs) (nth (vec xs) (.nextInt rnd (count xs)))))

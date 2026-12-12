@@ -19,7 +19,6 @@
  (:require [laser-show.animation.chains :as chains]
            [laser-show.animation.effects :as effects]
            [laser-show.events.helpers :as h]
-           [laser-show.routing.zone-maps :as zone-maps]
            [laser-show.state.clipboard :as clipboard]
            [laser-show.state.domains :as domains]
            [laser-show.vibes.reactions :as reactions]
@@ -35,10 +34,9 @@
                      (not current-active))]
     (if (nil? cell)
       {:state (assoc-in state [:effects :selected-cell] [col row])}
-      {:state (cond-> (-> state
-                          (assoc-in [:chains :effect-chains [col row] :active?] new-active)
-                          (assoc-in [:effects :selected-cell] [col row]))
-                (true? new-active) (zone-maps/resume-cycle [[col row]]))})))
+      {:state (-> state
+                  (assoc-in [:chains :effect-chains [col row] :active?] new-active)
+                  (assoc-in [:effects :selected-cell] [col row]))})))
 
 (defn- handle-effects-clear-cell
   [{:keys [col row state]}]

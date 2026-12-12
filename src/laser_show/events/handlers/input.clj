@@ -41,7 +41,6 @@
             [laser-show.input.osc :as osc]
             [laser-show.input.status :as status]
             [laser-show.input.events :as input-events]
-            [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.engine :as engine]
@@ -365,16 +364,13 @@
       (and (= :trigger-cue type) (vector? target)) (str "cue " (cell target))
       (and (= :trigger-effect type) (vector? target)) (str "effect " (cell target))
       (and (= :vibe type) role) (str/upper-case (name role))
-      (= :zone-map type) (str "zone map " (if (= :cycle target)
-                                            "CYCLE"
-                                            (or (:name (zone-maps/map-by-id state target)) (some-> target name))))
       (= :pattern-pad type) (str "pattern pad " (zone-patterns/pad-name target))
       (= :toggle-show type) (str "show " (shows/title (shows/show-at state (shows/key-show-id target))))
       (= :stop-all type) "Stop"
       :else (str/replace (name (or type :binding)) "-" " "))))
 
 (def ^:private one-key-types
-  #{:vibe :zone-map :pattern-pad :zone-step})
+  #{:vibe :pattern-pad :zone-step})
 
 (defn- ended
   [state attempt reason]

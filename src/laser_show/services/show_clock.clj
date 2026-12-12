@@ -6,14 +6,10 @@
    1. steps show time from app state's intents and requests, the MIDI
       timecode and the CDJs' positions (input.djlink/positions, with the
       driving deck and its show from [:backend :djlink]: show-time/step);
-   2. works out the zone map in use at the tick's beats (a pending switch
-      once its beat is reached, else the Map cycle's pick while one runs
-      and isn't paused, routing.zone-maps/effective-map-id; the cycle's
-      parameters see the tick's input values and presses, as the render's
-      do), then the routing (routing.rig/cached-routing: which lasers each
-      group and zone reaches, and each laser's halves, scan rate and fit
-      settings), from the tick's state and before the render (spec 01 §5),
-      the cached one while nothing it reads changed;
+   2. works out the routing (routing.rig/cached-routing: which lasers each
+      group reaches, and each laser's halves, scan rate and fit settings),
+      from the tick's state and before the render (spec 01 §5), the cached
+      one while nothing it reads changed;
    3. renders every playing cue once (frame-service/generate-frames-by-zone),
       from the tick's state with a visual editor's drag applied
       (events.live-edits/render-state, once per change of either: the
@@ -22,8 +18,8 @@
       each in its own try, at its timing context and with one render context
       for the whole tick: the tick's one read of app state and of the input
       store (every tick, playing or not), the faders as their bindings now
-      give them (vibes.faders/tick-inputs, looked up once for the cycle, the
-      render and the meters), the presses tap reactions follow
+      give them (vibes.faders/tick-inputs, looked up once for the render
+      and the meters), the presses tap reactions follow
       (show-time/pulse-view; calibration gets none), the global effects and
       what the zone stage reads (frame-service/render-context-with-inputs,
       zone-ctx: the routing's lasers, the pattern pads' style);
@@ -54,7 +50,6 @@
    Only app requires this namespace; tests call tick! by hand."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.effects :as effects]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
@@ -70,7 +65,6 @@
             [laser-show.profiling.jfr-profiler :as jfr]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.core :as state]
@@ -200,12 +194,12 @@
       [runtime nil])))
 
 (def ^:private no-routing
-  {:map nil :refs {} :outputs {}})
+  {:refs {} :outputs {}})
 
 (defn- routing-step
-  [cache state map-id]
+  [cache state]
   (try
-    (let [result (rig/cached-routing cache (rig/routing-inputs state map-id))]
+    (let [result (rig/cached-routing cache (rig/routing-inputs state))]
       (output-errors/ok! [:routing])
       result)
     (catch Throwable e
@@ -223,21 +217,6 @@
     (catch Throwable e
       (output-errors/report! [:vibe-step] e)
       [runtime []])))
-
-(defn- cycle-step
-  [state global-clock input-values pulses beats]
-  (when-let [{:keys [cell effect]} (zone-patterns/active-cycle state)]
-    (try
-      (let [ctx (assoc (cue-timing/get-global-timing-context global-clock (ex/bpm state))
-                       :input-values input-values
-                       :pulses pulses)
-            pick (zone-patterns/cycle-pick (effects/resolve-effect-params effect ctx) pulses beats
-                                           (mapv :id (zone-maps/all-maps state)))]
-        (output-errors/ok! [:zone-map-cycle])
-        {:cell cell :map pick :paused? (true? (get-in state [:zone-map :cycle-paused?]))})
-      (catch Throwable e
-        (output-errors/report! [:zone-map-cycle] e)
-        nil))))
 
 (defn- live-state
   [state wall-ms]
@@ -275,9 +254,7 @@
          {:keys [runtime reports]} (show-time/step (assoc before :t0-ns t0) state chase-inputs now-ms)
          pulses (show-time/pulse-view runtime)
          beats (show-time/global-beats runtime)
-         cycle (cycle-step state (:global runtime) input-values pulses beats)
-         map-id (zone-maps/effective-map-id state beats (:map cycle))
-         [routing-cache routing] (routing-step (:routing-cache runtime) state map-id)
+         [routing-cache routing] (routing-step (:routing-cache runtime) state)
          zone-ctx (frame-service/zone-ctx routing (zone-patterns/live-style state beats))
          runtime (assoc runtime :routing-cache routing-cache)
          _ (reset! show-time/!runtime runtime)
@@ -300,11 +277,11 @@
                                              :pulses pulses
                                              :faders (:faders inputs)
                                              :recording (:recording runtime)
-                                             :routing (cond-> routing cycle (assoc :cycle cycle))
+                                             :routing routing
                                              :zone-steps (into {} (keep (comp :zone-steps meta :zone-frames)) cues)
                                              :engine-inputs (me/engine-inputs state wall-ms)
                                              :composed composed
-                                             :preview (delay (frame-service/preview-data cues routing composed))))
+                                             :preview (delay (frame-service/preview-data cues composed))))
          [runtime status] (status-step runtime state snapshot mtc-pos now-ms stats-due?)
          [runtime vibe-reports] (vibe-step runtime state pulses now-ms wall-ms)]
      (reset! show-time/!runtime runtime)

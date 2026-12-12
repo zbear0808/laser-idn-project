@@ -4,8 +4,6 @@
    ZONES_FUZZ_SEED=<n> runs one seed, ZONES_FUZZ_SEEDS=<n> seeds 1 to n."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.targets :as targets]
-            [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.vibe-starter :as vibe-starter]
@@ -151,109 +149,33 @@
   (-> (reduce (fn [s [id n]] (with-projector s id {:host (str "10.0.0." n) :zone-groups []}))
               (vibe-starter/state)
               [[:p1 1] [:p2 2] [:p3 3] [:p4 4]])
-      (with-projector :p5 {:host "10.0.0.5" :zone-groups [:crowd] :tags #{:crowd-scanning} :exclude-from-all? true})
-      (assoc-in [:zone-maps :map/custom-1] {:name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {:zone/c :auto/center}})))
+      (with-projector :p5 {:host "10.0.0.5" :zone-groups [:crowd] :tags #{:crowd-scanning} :exclude-from-all? true})))
 
 (defn- on
   ([state t] (on state [0 1] t))
   ([state cell t] (assoc-in state [:chains :cue-chains cell] {:items [{:type :preset :preset-id :circle :target t}]})))
 
-(deftest zone-in-any-map-reaches-the-crowd-test
+(deftest a-crowd-ref-reaches-the-crowd-test
   (let [s (sweep-rig)
         cell? #(library/audience-cell? % [0 1])]
-    (is (false? (cell? (on s :zone/a))) "A: Left, Odd, All (p5 is out of it) or Left")
-    (is (true? (cell? (on s :zone/b))) "B: Crowd sweep sends it to Crowd Scanning")
-    (is (true? (cell? (on s :auto.laser/p5))) "pinned to the scanner")
-    (is (false? (cell? (on (update s :zone-maps dissoc :map/custom-1) :zone/b))) "once Crowd sweep goes, no map sends B there")
-    (testing "every map counts, not the one in use: a switch can come while the cue plays"
-      (is (true? (cell? (assoc-in (on s :zone/b) [:zone-map :active] :map/odd-even)))))
+    (is (false? (cell? (on s :auto/left))) "Left: p5 is out of All, so out of Left")
+    (is (true? (cell? (on s :crowd))) "the scanner's group")
+    (is (true? (cell? (on s :auto.laser/p5))) "the scanner's own")
+    (is (true? (cell? (on (assoc-in s [:projectors :p5 :exclude-from-all?] false) :all))) "p5 in All: All reaches it")
     (testing "its column's default and the show's count"
       (let [inherits (assoc-in s [:chains :cue-chains [0 1]] {:items [{:type :preset :preset-id :circle}]})]
-        (is (true? (cell? (assoc-in inherits [:grid :column-targets 0] :zone/b))))
-        (is (true? (cell? (assoc-in inherits [:config :default-target] :zone/b))))
-        (is (false? (cell? (assoc-in inherits [:grid :column-targets 1] :zone/b))) "another column's doesn't")))
+        (is (true? (cell? (assoc-in inherits [:grid :column-targets 0] :crowd))))
+        (is (true? (cell? (assoc-in inherits [:config :default-target] :crowd))))
+        (is (false? (cell? (assoc-in inherits [:grid :column-targets 1] :crowd))) "another column's doesn't")))
     (testing "a vibe leaves it out of its pool unless it allows the audience"
-      (let [state (on s :zone/b)
+      (let [state (on s :crowd)
             vibe (library/vibe state :vibe-1)]
         (is (= [] (library/playable-cells state vibe [[0 1]])))
         (is (= [[0 1]] (library/playable-cells state (assoc vibe :allow-audience? true) [[0 1]])))))))
 
-(deftest override-counts-test
-  (let [s (sweep-rig)
-        cell? #(library/audience-cell? % [0 1])]
-    (is (false? (cell? (on s :zone/c))) "C, past Crowd sweep's two lanes, goes to Center by its override; nowhere under Left / Right or Odd / Even")
-    (is (true? (cell? (on (assoc-in s [:zone-maps :map/custom-1 :overrides :zone/c] :crowd) :zone/c))) "an override to Crowd")
-    (is (true? (cell? (on (assoc-in s [:zone-maps :map/custom-1 :overrides :zone/a] :crowd) :zone/a))))))
-
-(deftest unison-counts-when-all-reaches-the-crowd-test
-  (let [s (assoc-in (sweep-rig) [:projectors :p5 :exclude-from-all?] false)
-        cell? #(library/audience-cell? % [0 1])]
-    (is (true? (cell? (on s :all))) "All reaches p5")
-    (is (true? (cell? (on s :zone/a))) "and so every zone does, through Unison")
-    (is (false? (cell? (on (sweep-rig) :zone/a))) "p5 out of All: no map sends A to it")))
-
-(deftest lint-names-a-zone-that-goes-nowhere-test
-  (let [s (on (vibe-starter/state) [0 0] :zone/c)
-        text "Shapes: A1 draws into Zone C, which goes nowhere under Left / Right"]
-    (testing "zones revisions ZV2 (Q-ZV3 A): a cue a vibe plays draws into a zone past the manual map's lanes"
-      (is (some #(= {:level :warn :vibe :vibe-1 :text text} %) (library/lint s)))
-      (is (some #(= "Shapes: A1 draws into Zones C and D, which go nowhere under Left / Right" (:text %))
-                (library/lint (on (vibe-starter/state) [0 0] [:zone/c :zone/d]))))
-      (is (some #(= "Shapes: A1 draws into Zone C, which goes nowhere under Odd / Even" (:text %))
-                (library/lint (assoc-in s [:zone-map :active] :map/odd-even)))
-          "the map the show is on"))
-    (testing "no row where it has somewhere to go"
-      (is (not-any? #(re-find #"goes nowhere" (:text %)) (library/lint (assoc-in s [:zone-map :active] :map/unison)))
-          "Unison sends C to All")
-      (is (not-any? #(re-find #"goes nowhere" (:text %)) (library/lint (on (vibe-starter/state) [0 0] :zone/b)))))
-    (testing "zones revisions ZV4: under Each laser, the lanes are the rig's lasers"
-      (let [each (-> (reduce (fn [s [id n]] (with-projector s id {:host (str "10.0.0." n)}))
-                             (vibe-starter/state)
-                             [[:p1 1] [:p2 2] [:p3 3]])
-                     (assoc-in [:zone-map :active] :map/each-laser))]
-        (is (not-any? #(re-find #"nowhere" (:text %)) (library/lint (on each [0 0] [:zone/a :zone/b])))
-            "A and B go to the first two lasers")
-        (is (some #(= "Shapes: A1 draws into Zone D, which goes nowhere under Each laser" (:text %))
-                  (library/lint (on each [0 0] :zone/d)))
-            "three lasers, three lanes")))))
-
-(deftest lint-names-the-zone-and-its-map-test
-  (let [s (on (sweep-rig) [1 0] :zone/b)
-        text "Shapes: A2 reaches the audience through Zone B (the Crowd sweep map sends it to Crowd Scanning), so this vibe never plays it. Allow audience cells, or take it out"]
-    (is (some #(= {:level :warn :vibe :vibe-1 :text text} %) (library/lint s)))
-    (is (not-any? #(= text (:text %)) (library/lint (assoc-in s [:config :vibes :library :vibe-1 :allow-audience?] true)))
-        "unless the vibe allows the audience")
-    (testing "zones revisions ZV3: a zone by its name"
-      (is (some #(= "Shapes: A2 reaches the audience through Zone Fans (the Crowd sweep map sends it to Crowd Scanning), so this vibe never plays it. Allow audience cells, or take it out"
-                    (:text %))
-                (library/lint (assoc-in s [:zones :labels :zone/b] "Fans"))))
-      (is (some #(= "Shapes: A1 draws into Zone Drops, which goes nowhere under Left / Right" (:text %))
-                (library/lint (-> (on (vibe-starter/state) [0 0] :zone/c) (assoc-in [:zones :labels :zone/c] "Drops"))))))))
-
 (defn- pattern-fx
   [style zones & {:as more}]
   {:active? false :items [(update (zone-patterns/preset-instance style :cell) :params merge {:zones zones} more)]})
-
-(defn- cycle-fx [maps]
-  {:active? false :items [(assoc-in (zone-patterns/cycle-instance) [:params :maps] maps)]})
-
-(deftest each-laser-counts-for-the-audience-test
-  (testing "zones revisions ZV4: a Map cycle over Each laser reaches a scanner in E, Each laser's lanes being its lasers"
-    (let [s (-> (sweep-rig)
-                (assoc-in [:projectors :p5 :exclude-from-all?] false)
-                (assoc-in [:projectors :p5 :zone-groups] []))
-          own #{:auto.laser/p5}
-          fx? (fn [state groups] (library/audience-fx? (assoc-in state [:chains :effect-chains [2 1]] (cycle-fx [:map/each-laser])) [2 1]
-                                                       groups))]
-      (is (true? (fx? s own)) "Laser 5 scans the crowd and is the fifth laser of E")
-      (is (true? (fx? s (library/audience-groups s))))
-      (is (false? (fx? (assoc-in s [:projectors :p5 :exclude-from-all?] true) own)) "out of All, it isn't in E: no lane")
-      (is (true? (library/audience-cell? (on s :zone/e) [0 1])) "zone E reaches it")
-      (is (true? (library/audience-ref? s own :zone/e)) "through Each laser alone")
-      (is (false? (library/audience-ref? s own :zone/d)) "D goes to Laser 4")
-      (let [p4-off (assoc-in s [:projectors :p4 :enabled?] false)]
-        (is (false? (library/audience-ref? p4-off own :zone/e)) "Laser 4 off: Laser 5 is the fourth of E, so D's")
-        (is (true? (library/audience-ref? p4-off own :zone/d)))))))
 
 (deftest audience-fx-test
   (let [s (sweep-rig)
@@ -262,12 +184,10 @@
     (is (false? (fx? s (pattern-fx :chase [:lane/lasers]))) "Every laser; p5 is out of All, so out of E")
     (is (true? (fx? (assoc-in s [:projectors :p5 :exclude-from-all?] false) (pattern-fx :chase [:lane/lasers])))
         "p5 in All: in the lane")
-    (is (true? (fx? s (pattern-fx :alternate [:zone/a :zone/b]))) "Crowd sweep sends B to Crowd")
+    (is (true? (fx? s (pattern-fx :alternate [:auto/left :auto.laser/p5]))) "the scanner's own group")
     (is (true? (fx? s (pattern-fx :chase [:auto/left :crowd]))) "Crowd is listed")
-    (is (false? (fx? s (pattern-fx :alternate [:zone/a :zone/c] :from :crowd)))
-        ":from doesn't count, and no map sends A or C there")
-    (is (true? (fx? s (cycle-fx [:map/left-right :map/custom-1]))) "a Map cycle with Crowd sweep in it")
-    (is (false? (fx? s (cycle-fx [:map/left-right :map/odd-even]))) "neither map has an audience lane")
+    (is (false? (fx? s (pattern-fx :alternate [:auto/left :auto/right] :from :crowd)))
+        ":from doesn't count, and neither Left nor Right reaches p5")
     (is (false? (fx? s (assoc-in (pattern-fx :chase [:auto/left :crowd]) [:items 0 :enabled?] false)))
         "a disabled pattern moves nothing")
     (is (false? (fx? s {:active? true :items [{:effect-id :scale :params {}}]})) "a point effect")
@@ -282,17 +202,17 @@
 
 (deftest cue-pattern-reach-is-audience-test
   (let [s (sweep-rig)
-        cue (fn [zones] {:items [{:type :preset :preset-id :circle :target :zone/a}]
+        cue (fn [zones] {:items [{:type :preset :preset-id :circle :target :auto/left}]
                          :zone-patterns [(assoc-in (zone-patterns/preset-instance :alternate :cue) [:params :zones] zones)]})
         cell? #(library/audience-cell? % [0 1])]
-    (is (false? (cell? (on s :zone/a))) "A alone reaches no crowd")
-    (is (true? (cell? (assoc-in s [:chains :cue-chains [0 1]] (cue [:zone/a :zone/b]))))
-        "its pattern moves A's picture to B, which Crowd sweep sends to Crowd")
-    (is (false? (cell? (assoc-in s [:chains :cue-chains [0 1]] (cue [:zone/a :zone/c])))))
-    (is (false? (cell? (assoc-in s [:chains :cue-chains [0 1]] (assoc-in (cue [:zone/a :zone/b]) [:zone-patterns 0 :enabled?] false))))
+    (is (false? (cell? (on s :auto/left))) "Left alone reaches no crowd")
+    (is (true? (cell? (assoc-in s [:chains :cue-chains [0 1]] (cue [:auto/left :crowd]))))
+        "its pattern moves Left's picture to Crowd")
+    (is (false? (cell? (assoc-in s [:chains :cue-chains [0 1]] (cue [:auto/left :auto/right])))))
+    (is (false? (cell? (assoc-in s [:chains :cue-chains [0 1]] (assoc-in (cue [:auto/left :crowd]) [:zone-patterns 0 :enabled?] false))))
         "a disabled pattern moves nothing")
     (testing "a vibe leaves the cue out of its pool unless it allows the audience"
-      (let [state (assoc-in s [:chains :cue-chains [0 1]] (cue [:zone/a :zone/b]))
+      (let [state (assoc-in s [:chains :cue-chains [0 1]] (cue [:auto/left :crowd]))
             vibe (library/vibe state :vibe-1)]
         (is (= [] (library/playable-cells state vibe [[0 1]])))
         (is (= [[0 1]] (library/playable-cells state (assoc vibe :allow-audience? true) [[0 1]])))))))
@@ -584,37 +504,23 @@
         (is (not (contains? (rows (assoc-in s [:config :vibes :library :vibe-1 :allow-audience?] true)) [:warn text]))
             "unless it allows the audience")
         (is (contains? (rows (with-fx crowd [2 1] (pattern-fx :chase [:auto/left :crowd]) :flash? true)) [:warn text])
-            "in its flash FX too"))
-      (is (contains? (rows (with-fx crowd [2 1] (pattern-fx :alternate [:zone/a :zone/b])))
-                     [:warn "Shapes: B3 (Zone pattern) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take B out of its zones"])
-          "a zone a map sends there: the zone")
-      (is (contains? (rows (with-fx crowd [2 1] (cycle-fx [:map/left-right :map/custom-1])))
-                     [:warn "Shapes: B3 (Map cycle) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd sweep out of its maps"])
-          "a Map cycle: the map"))
-    (testing "error: two zones needed, and fewer known"
-      (is (contains? (rows (with-fx s0 [2 1] (pattern-fx :alternate [:zone/a])))
-                     [:error "Shapes: B3 (Zone pattern) needs two zones (it has one: A)"])))
+            "in its flash FX too")))
+    (testing "error: two places needed, and fewer known"
+      (is (contains? (rows (with-fx s0 [2 1] (pattern-fx :alternate [:auto/left])))
+                     [:error "Shapes: B3 (Zone pattern) needs two places (it has one: Left)"])))
     (testing "warn: a group that's gone"
-      (is (contains? (rows (with-fx s0 [2 1] (pattern-fx :chase [:zone/a :zone/b :front])))
+      (is (contains? (rows (with-fx s0 [2 1] (pattern-fx :chase [:auto/left :auto/right :front])))
                      [:warn "Shapes: B3 (Zone pattern) lists Front, which no longer exists"])))
     (testing "warn: a place no laser is in"
-      (is (contains? (rows (with-fx (assoc-in s0 [:zone-groups :graphics] {:name "Graphics"}) [2 1] (pattern-fx :chase [:zone/a :graphics])))
+      (is (contains? (rows (with-fx (assoc-in s0 [:zone-groups :graphics] {:name "Graphics"}) [2 1] (pattern-fx :chase [:auto/left :graphics])))
                      [:warn "Shapes: B3 (Zone pattern): Graphics has no laser, so the picture vanishes on that step"])))
-    (testing "info: under Unison a lane of zones doesn't move"
-      (is (contains? (rows (with-fx (assoc-in s0 [:zone-map :active] :map/unison) [2 1] (pattern-fx :alternate [:zone/a :zone/b])))
-                     [:info "Shapes: B3 (Zone pattern) doesn't move under Unison"])))
-    (testing "warn: two Map cycles in one vibe; the last in reading order wins"
-      (is (contains? (rows (-> s0
-                               (with-fx [0 2] (cycle-fx [:map/left-right :map/odd-even]))
-                               (with-fx [2 1] (cycle-fx [:map/odd-even :map/unison]))))
-                     [:warn "Shapes: two Map cycles (B3, C1): C1 wins"])))
     (testing "info: it steps on the Zone step key, which has no key"
-      (let [s (with-fx s0 [2 1] (pattern-fx :alternate [:zone/a :zone/b] :step-on :zone-step))
+      (let [s (with-fx s0 [2 1] (pattern-fx :alternate [:auto/left :auto/right] :step-on :zone-step))
             text [:info "Shapes: B3 (Zone pattern) steps on the Zone step key, which has no key yet"]]
         (is (contains? (rows s) text))
         (is (not (contains? (rows (assoc-in s [:config :input :trigger-map {:source :midi :channel 0 :note 50}] {:type :zone-step})) text)))))
     (testing "nothing to say of a good one"
-      (is (= #{} (rows (with-fx s0 [2 1] (pattern-fx :alternate [:zone/a :zone/b]))))))))
+      (is (= #{} (rows (with-fx s0 [2 1] (pattern-fx :alternate [:auto/left :auto/right]))))))))
 
 (deftest lint-counts-a-pattern-on-hit-test
   (let [run {:name "Shapes · Run" :active? false
@@ -630,8 +536,7 @@
 (defn- aud-fuzz-state
   [steps]
   (let [lasers (filter #(= :laser (:op %)) steps)
-        excluded? (boolean (some #(when (= :scanner (:op %)) (:excluded? %)) steps))
-        maps (filter #(= :map (:op %)) steps)]
+        excluded? (boolean (some #(when (= :scanner (:op %)) (:excluded? %)) steps))]
     (-> (domains/build-initial-state)
         (assoc :projectors (into {:pc {:name "Scanner" :host "10.0.2.99" :service-id 1 :enabled? true :zone-groups [:crowd]
                                        :tags #{:crowd-scanning} :exclude-from-all? excluded?}}
@@ -641,50 +546,34 @@
                                               lasers))
                :virtual-projectors {}
                :rig {:order (conj (mapv :id lasers) :pc) :middle (or (some #(when (= :middle (:op %)) (:middle %)) steps) :split)}
-               :zone-groups {:graphics {:name "Graphics"} :crowd {:name "Crowd Scanning"}}
-               :zone-maps (into {} (map-indexed (fn [i m] [(keyword "map" (str "custom-" (inc i))) (dissoc m :op)]) maps))))))
+               :zone-groups {:graphics {:name "Graphics"} :crowd {:name "Crowd Scanning"}}))))
 
 (defn- aud-fuzz-steps [^java.util.Random rng]
   (let [pick #(nth % (.nextInt rng (count %)))
-        n (.nextInt rng 8)
-        refs (into [:all :auto/left :auto/right :auto/center :auto/odd :auto/even :graphics :crowd :auto.laser/pc nil]
-                   (map #(rig/laser-ref (keyword (str "q" %))) (range 1 (inc n))))]
+        n (.nextInt rng 8)]
     (vec (concat
           (for [k (range 1 (inc n))]
             {:op :laser :id (keyword (str "q" k)) :enabled? (< (.nextDouble rng) 0.8) :excluded? (< (.nextDouble rng) 0.2)
              :groups (vec (distinct (repeatedly (.nextInt rng 3) #(pick [:graphics :crowd]))))})
           [{:op :scanner :excluded? (< (.nextDouble rng) 0.4)}
-           {:op :middle :middle (pick [:split :both :left :right :none])}]
-          (repeatedly (.nextInt rng 3)
-                      (fn [] (cond-> {:op :map :name "Mine"
-                                      :lanes (vec (repeatedly (.nextInt rng 4) #(pick refs)))
-                                      :overrides (into {} (repeatedly (.nextInt rng 3) #(vector (targets/zone-ref (.nextInt rng 6)) (pick refs))))}
-                               (< (.nextDouble rng) 0.5) (assoc :past-lanes (pick refs)))))))))
+           {:op :middle :middle (pick [:split :both :left :right :none])}]))))
 
 (defn- aud-fuzz-problem
   [steps]
   (let [state (aud-fuzz-state steps)
         groups (library/audience-groups state)
-        reaches-scanner? (fn [m zone] (some #(= :pc (first %)) (rig/resolve-ref (rig/routing (rig/routing-inputs state (:id m))) zone)))]
-    (some (fn [i]
-            (let [zone (targets/zone-ref i)
-                  rule (library/audience-ref? state groups zone)
-                  routed (boolean (some #(reaches-scanner? % zone) (zone-maps/all-maps state)))]
-              (or (when (not= rule routed)
-                    {:problem (str (pr-str zone) ": the audience rule says " rule ", the routing " routed)})
-                  (some (fn [m]
-                          (let [lane (targets/zone-lane (rig/rig-map state m) zone)
-                                rule (contains? groups lane)
-                                routed (boolean (reaches-scanner? m zone))]
-                            (when (not= rule routed)
-                              {:problem (str (pr-str zone) " under " (:name m) ": its lane " (pr-str lane)
-                                             (if rule " is" " isn't") " an audience group, the routing "
-                                             (if routed "reaches" "doesn't reach") " the scanner")})))
-                        (zone-maps/all-maps state)))))
-          (range 20))))
+        routing (rig/routing (rig/routing-inputs state))
+        refs (into [:all :auto/left :auto/right :auto/center :auto/odd :auto/even :graphics :crowd]
+                   (map :id (rig/target-groups state)))]
+    (some (fn [ref]
+            (let [rule (contains? groups ref)
+                  routed (boolean (some #(= :pc (first %)) (rig/resolve-ref routing ref)))]
+              (when (not= rule routed)
+                {:problem (str (pr-str ref) ": the audience rule says " rule ", the routing " routed)})))
+          (distinct refs))))
 
 (deftest audience-rule-matches-what-the-routing-reaches-test
-  (testing "§7.2's invariant: a zone counts as reaching the crowd exactly when some map draws it there"
+  (testing "§7.2's invariant: a ref counts as reaching the crowd exactly when the routing draws it there"
     (doseq [seed (walk/seeds "ZONES_FUZZ" [20261203])]
       (let [rng (java.util.Random. (long seed))
             failure (some (fn [_] (let [steps (aud-fuzz-steps rng)]
