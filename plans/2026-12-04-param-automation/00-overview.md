@@ -1,6 +1,6 @@
 # Parameter automation: draw a curve for an effect's parameter in a show (PA)
 
-**Status:** P1 landed on master (`fe57ab99`); P2 built on `param-automation/p2` (2026-12-12, `bb693b93`..`cfaf1629`, not yet merged; `as-built-p2.md`); P3 Ready (the owner answered Q1 = c, Ableton's override and Re-Enable, and Q2 = a)   **Last verified against:** `af4e0c4e` (code as at `c41d81cb`)
+**Status:** P1 landed on master (`fe57ab99`); P2 built on `param-automation/p2` (2026-12-12, `bb693b93`..`cfaf1629`, fix round `9893a510`..`0c8f81fc`, not yet merged; `as-built-p2.md`); P3 Ready (the owner answered Q1 = c, Ableton's override and Re-Enable, and Q2 = a)   **Last verified against:** `af4e0c4e` (code as at `c41d81cb`)
 **Depends on:** none (performance-recording P2's `:automation` item is on master)   **Supersedes:** none   **Related findings:** `00-audit.md` (audit-01 R1–R10, M1–M7; audit-02 R1–R17; audit-03 R1–R8, M1–M10; all mapped in §9.3); consolidation-review 13 #10 (this plan no longer names `quantize-items`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. Short names (`c1`, `e1`, `t1`, `a3`) stand for uuids. "Own beat" is a clip's `beat − :timeline/start + :timeline/offset` (`playback/clip-timing-ctx`, `timeline/playback.clj:52-74`).
