@@ -200,11 +200,11 @@
     (ui/wait-for! #(nil? (ui/query "#timeline-lane-re-enable-1")))
     (ui/click-slider-track! (ui/query "#param-amount-slider") 0.6)
     (ui/wait-for! #(= #{:amount} (overridden)))
-    (ui/wait-for! #(some? (ui/query "#timeline-re-enable-automation")))
+    (ui/wait-for! #(ui/on-fx-thread (fn [] (not (.isDisable ^javafx.scene.Node (ui/query "#timeline-re-enable-automation"))))))
     (ui/click! robot "#timeline-re-enable-automation")
     (ui/wait-for! #(nil? (overridden)))
     (ui/assert-text! "#timeline-lane-kind-1" "Track · Saturation · Amount")
-    (ui/wait-for! #(nil? (ui/query "#timeline-re-enable-automation")))))
+    (ui/wait-for! #(ui/on-fx-thread (fn [] (.isDisable ^javafx.scene.Node (ui/query "#timeline-re-enable-automation")))))))
 
 (deftest drawn-fader-curve-lane-test
   (let [robot (ui/robot)

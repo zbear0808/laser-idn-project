@@ -16,6 +16,7 @@
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.tuck-bar :as tuck-bar]
+            [laser-show.views.components.visual-editors.timeline.header :as header]
             [laser-show.views.components.visual-editors.timeline.recording :as rec-view])
   (:import [javafx.scene.layout HBox]
            [javafx.util StringConverter]))
@@ -402,19 +403,16 @@
                                    :on-action follow-toggle})]
                :items [(check-item "timeline-overflow-follow" "Follow playhead" follow? follow-toggle)]}
               {:unit :automation :tuck 3.5
-               :children (cond-> [(toggle {:id "timeline-draw-mode" :icon :pencil :tooltip "Draw automation (B)"
-                                           :selected draw-mode?
-                                           :on-action draw-toggle})]
-                           overridden?
-                           (conj {:fx/type :toggle-button
-                                  :id "timeline-re-enable-automation"
-                                  :style-class ["toggle-button" "tl-toggle"]
-                                  :focus-traversable false
-                                  :selected true
-                                  :graphic (toolbar-icon :arrow-rotate-left)
-                                  :tooltip {:fx/type :tooltip
-                                            :text "Re-Enable Automation: play every curve you overrode by hand again"}
-                                  :on-action re-enable}))
+               :children [(toggle {:id "timeline-draw-mode" :icon :pencil :tooltip "Draw automation (B)"
+                                   :selected draw-mode?
+                                   :on-action draw-toggle})
+                          (header/re-enable-button
+                           {:id "timeline-re-enable-automation" :lit? overridden?
+                            :style-class ["button" "tl-icon-button"] :size 12
+                            :tooltip (if overridden?
+                                       "Re-Enable Automation: play every curve you overrode by hand again"
+                                       "Re-Enable Automation: nothing is overridden")
+                            :on-action re-enable})]
                :items [(check-item "timeline-overflow-draw-mode" "Draw automation (B)" draw-mode? draw-toggle)
                        {:fx/type :menu-item :id "timeline-overflow-re-enable-automation" :text "Re-Enable Automation"
                         :disable (not overridden?) :on-action re-enable}]}
