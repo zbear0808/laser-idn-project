@@ -9,6 +9,7 @@
             [laser-show.events.show-lock :as show-lock]
             [laser-show.state.domains :refer [build-initial-state]]
             [laser-show.state.history :as history]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize]
@@ -1272,3 +1273,94 @@
     (is (= #{:early} (at 0.0)) "before every curve: the earliest, which plays there (the hold rule)")
     (is (= #{:early} (at 10.0)) "after :early ends, before :late: :early, held")
     (is (= #{:late} (at 20.0)))))
+
+(deftest toggle-draw-mode-test
+  (let [s0 (show-state (pa-show))
+        s1 (:state (run s0 {:event/type :timeline/toggle-draw-mode}))
+        s2 (:state (run s1 {:event/type :timeline/toggle-draw-mode}))]
+    (is (true? (get-in s1 [:ui :timeline-editor u :draw-mode?])))
+    (is (false? (get-in s2 [:ui :timeline-editor u :draw-mode?])))
+    (is (= (show-of s0) (show-of s2)) "the show is untouched")))
+
+(defn- automated-state []
+  (let [cue (-> (pa-show)
+                (model/apply-op {:op :set-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale
+                                 :edit :add :point [0.0 0.6]})
+                (model/apply-op {:op :add-param-curve :owner-id pa-t1 :effect-instance-id pa-e7 :param-key :x-scale
+                                 :value 2.0 :track-id :tc :clip-id :ac}))]
+    (assoc (show-state cue) :history {:undo-stack [] :redo-stack [] :transaction nil})))
+
+(defn- pipeline [s ev] (:state (events/handle-event-pipeline (assoc ev :state s :time 1000))))
+
+(defn- off-keys [s] (automation/off-keys (show-of s)))
+
+(defn- steps [s] (count (get-in s [:history :undo-stack])))
+
+(def ^:private clip-fx
+  {:domain :timeline-items :entity-key [:show u] :effect-path [0 :effects 0] :effect-instance-id pa-e1 :owner-id pa-c1})
+
+(deftest editing-an-automated-param-overrides-it-test
+  (let [s0 (automated-state)]
+    (testing "a slider drag: one undo step, coalesced, with its override"
+      (let [drag #(merge clip-fx {:event/type :chain/update-param :param-key :x-scale :value % :history/coalesce-key [:drag pa-e1]})
+            s2 (-> s0 (pipeline (drag 1.5)) (pipeline (drag 2.0)))
+            back (pipeline s2 {:event/type :edit/undo})]
+        (is (= 2.0 (get-in (show-of s2) [:items 0 :effects 0 :params :x-scale])))
+        (is (= #{[pa-e1 :x-scale]} (off-keys s2)))
+        (is (= [[0.0 0.6]] (get-in (show-of s2) [:items 0 :effects 0 :automation :x-scale])) "the envelope is kept")
+        (is (= 1 (steps s2)))
+        (is (= 1.0 (get-in (show-of back) [:items 0 :effects 0 :params :x-scale])) "undo: the value")
+        (is (= #{} (off-keys back)) "and the override")))
+    (testing "a text entry"
+      (let [s1 (pipeline s0 (merge clip-fx {:event/type :chain/update-param-from-text :param-key :x-scale
+                                            :min -5.0 :max 5.0 :is-int? false :text "1.5"}))]
+        (is (= #{[pa-e1 :x-scale]} (off-keys s1)))
+        (is (= 1 (steps s1)))))
+    (testing "a parameter with no automation: no override"
+      (let [s1 (pipeline s0 (merge clip-fx {:event/type :chain/update-param :param-key :y-scale :value 1.5}))]
+        (is (= 1.5 (get-in (show-of s1) [:items 0 :effects 0 :params :y-scale])))
+        (is (= #{} (off-keys s1)))))
+    (testing "∿ on a track effect's curved parameter"
+      (let [s1 (pipeline s0 {:event/type :modulator/toggle :domain :timeline-tracks :entity-key [:show u]
+                             :effect-instance-id pa-e7 :owner-id pa-t1 :param-key :x-scale :fx/event true
+                             :param-spec {:key :x-scale :type :float :min -5.0 :max 5.0 :default 1.0}})
+            back (pipeline s1 {:event/type :edit/undo})]
+        (is (map? (get-in (show-of s1) [:tracks 0 :effects 0 :params :x-scale])) "a modulator")
+        (is (= #{[pa-e7 :x-scale]} (off-keys s1)))
+        (is (some #(= {:effect pa-e7 :key :x-scale} (:param %)) (:items (show-of s1))) "its curve is kept")
+        (is (= 1 (steps s1)))
+        (is (= #{} (off-keys back)))
+        (is (= 2.0 (get-in (show-of back) [:tracks 0 :effects 0 :params :x-scale])))))))
+
+(deftest grid-edits-never-override-test
+  (let [fx {:id pa-e1 :effect-id :scale :enabled? true :params {:x-scale 1.0}
+            :automation {:x-scale [[0.0 0.6]]}}
+        s0 (-> (automated-state) (assoc-in [:chains :effect-chains [0 0] :items] [fx]))
+        s1 (pipeline s0 {:event/type :chain/update-param :domain :effect-chains :entity-key [0 0] :effect-path [0]
+                         :effect-instance-id pa-e1 :param-key :x-scale :value 2.0})]
+    (is (= 2.0 (get-in s1 [:chains :effect-chains [0 0] :items 0 :params :x-scale])) "the value is written")
+    (is (nil? (get-in s1 [:chains :effect-chains [0 0] :items 0 :automation-off])) "never an override on the grid")
+    (is (= #{} (off-keys s1)) "nor on the show that shares its id"))
+  (testing "a grid cell's timeline cue, edited in the timeline's domain, is no show: no override"
+    (let [cue (show-of (automated-state))
+          s0 (-> (automated-state) (assoc-in [:chains :cue-chains [1 1]] cue))
+          s1 (pipeline s0 (assoc clip-fx :entity-key [1 1] :event/type :chain/update-param :param-key :x-scale :value 2.0))]
+      (is (= 2.0 (get-in s1 [:chains :cue-chains [1 1] :items 0 :effects 0 :params :x-scale])))
+      (is (= #{} (automation/off-keys (get-in s1 [:chains :cue-chains [1 1]])))))))
+
+(deftest a-keyframe-edit-of-an-automated-param-overrides-it-test
+  (let [kfs {:enabled? true :selected-keyframe 0
+             :keyframes [{:position 0.0 :params {:x-scale 1.0 :y-scale 1.0} :interpolation :linear}
+                         {:position 0.5 :params {:x-scale 1.5 :y-scale 1.0} :interpolation :linear}]}
+        s0 (update-in (automated-state) [:chains :shows u :items 0 :effects 0] assoc :keyframe-modulator kfs)
+        kf-edit (merge clip-fx {:event/type :keyframe/update-param :keyframe-idx 1 :param-key :x-scale :value 2.0})
+        s1 (pipeline s0 kf-edit)
+        back (pipeline s1 {:event/type :edit/undo})]
+    (is (= 2.0 (get-in (show-of s1) [:items 0 :effects 0 :keyframe-modulator :keyframes 1 :params :x-scale])))
+    (is (= #{[pa-e1 :x-scale]} (off-keys s1)) "a keyframe's value is a hand edit too")
+    (is (= 1 (steps s1)))
+    (is (= #{} (off-keys back)))
+    (testing "a keyframe value of a key with no automation: no override"
+      (is (= #{} (off-keys (pipeline s0 (assoc kf-edit :param-key :y-scale :value 1.5))))))
+    (testing "selecting a keyframe is no edit of a value"
+      (is (= #{} (off-keys (pipeline s0 (merge clip-fx {:event/type :keyframe/select :keyframe-idx 1}))))))))

@@ -294,6 +294,35 @@
   [context show-id]
   (automation/automated-keys (fx/sub-val context get-in [:chains :shows show-id :items])))
 
+(defn overridden-params
+  "#{[effect-id key]} show show-id has overridden by hand (C-4.3,
+   timeline.automation/off-keys): what Re-Enable Automation turns back on."
+  [context show-id]
+  (automation/off-keys (fx/sub-ctx context show-cue show-id)))
+
+(defn param-automation
+  "How show show-id's automation drives parameter k of effect instance
+   effect-id: :on, :off (overridden by a hand edit, C-4.3 of
+   docs/RECORDED_SHOWS.md, timeline.automation/off-keys), or nil when
+   nothing automates it. A card's ∿ and readout show it."
+  [context show-id effect-id k]
+  (when (contains? (fx/sub-ctx context automated-params show-id) [effect-id k])
+    (if (contains? (fx/sub-ctx context overridden-params show-id) [effect-id k]) :off :on)))
+
+(defn param-automation-readout
+  "What a card's readout of parameter k of effect instance effect-id in
+   show show-id draws from (visual-editors.timeline.param-readout):
+   {:cue :playing :play-key}, :playing the show's playing items that drive
+   it (model/playing-items with the editor's audition, then
+   timeline.automation/driving). Worked out again only when the show or
+   its audition changes."
+  [context show-id effect-id k]
+  (let [cue (fx/sub-ctx context show-cue show-id)
+        audition (fx/sub-val context get-in [:ui :timeline-editor show-id :audition])]
+    {:cue cue
+     :playing (automation/driving (model/playing-items cue {:audition audition}) effect-id k)
+     :play-key (shows/play-key show-id)}))
+
 (defn clip-row-shown?
   "Does the editor show a row for top-level clip clip-id of show show-id
    (timeline.layout/clip-shown?): its Automate items are disabled while it

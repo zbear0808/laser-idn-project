@@ -24,7 +24,13 @@
       its source's;
    5. R-5: with presets/generate-frame stubbed, the show renders at beats
       1, 5 and 9 as it does with its lane items and takes removed;
-   6. spans cover their items, and content-end reaches every span's end.
+   6. spans cover their items, and content-end reaches every span's end;
+   7. §7.10.6 of plans/2026-12-04-param-automation: the walk's first clips
+      carry a Scale envelope, and no step writes an envelope's points or
+      makes one: each after the step is on an item that had it before with
+      the same origin (a split's halves, a comp's copies), but for a move
+      or a duplicate, which keep only the points, so it plays at every beat
+      it still covers as it did.
    A failure prints TAKES_FUZZ_SEED=<n> and the steps, shrunk
    (walk/shrink). TAKES_FUZZ_SEEDS=200 before merging."
   (:require [clojure.test :refer [deftest is]]
@@ -71,6 +77,9 @@
       4 (assoc base :type :automation :slot (pick rnd [:slider-1 :slider-2]) :points [[0.0 1.0] [2.0 0.5]] :recorded rec)
       5 (assoc base :type :blackout :recorded rec))))
 
+(defn- envelope [^Random rnd]
+  {:x-scale [[0.0 (* 0.01 (.nextInt rnd 100))] [4.0 (* 0.01 (.nextInt rnd 100))]]})
+
 (defn- initial-cue [^Random rnd]
   (model/normalize-timeline-cue
    {:editor-type :timeline
@@ -78,7 +87,9 @@
              {:id t3 :type :track}]
     :items (vec (for [_ (range (+ 2 (.nextInt rnd 4)))]
                   (let [s (beat rnd 0.0 24.0)]
-                    {:id (fresh-id rnd) :type :preset :preset-id :circle :enabled? true :effects []
+                    {:id (fresh-id rnd) :type :preset :preset-id :circle :enabled? true
+                     :effects [{:id (fresh-id rnd) :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}
+                                :automation (envelope rnd)}]
                      :target (pick rnd targets-pool) :track-id (pick rnd [t1 t2 t3])
                      :timeline/start s :timeline/duration (+ 0.5 (* 0.01 (.nextInt rnd 800)))})))}))
 
@@ -367,8 +378,23 @@
            :when (< end (double e))]
        "content-end is before a span's end"))))
 
+(defn- enveloped [cue]
+  (for [item (:items cue) fx (:effects item) :when (:automation fx)]
+    {:id (:id item) :origin (takes/origin item) :automation (:automation fx)}))
+
+(defn- envelope-problems
+  [b a step]
+  (let [was (enveloped b)
+        moves? (#{:move-clips :duplicate-clips} (:op step))]
+    (for [{:keys [id origin automation]} (enveloped a)
+          :when (not-any? #(and (= automation (:automation %))
+                                (or moves? (close? origin (:origin %))))
+                          was)]
+      (str "an envelope was rewritten, made or moved off its origin: " id))))
+
 (defn- step-problems [b a step]
   (vec (concat (when-not (identical? a (model/normalize-timeline-cue a)) ["not normalized"])
+               (envelope-problems b a step)
                (lane-problems b a step)
                (main-problems b a step)
                (target-problems b a step)
@@ -404,6 +430,24 @@
             (if (seq problems)
               [steps {:step i :problems problems}]
               (recur cue' steps (inc i)))))))))
+
+(deftest envelopes-ride-with-their-clips-test
+  (with-redefs [random-uuid (walk/counting-uuids)
+                presets/generate-frame (constantly point)]
+    (let [rnd (Random. 1)
+          start (initial-cue rnd)
+          ends (loop [cue start i 0 seen []]
+                 (if (= i 300)
+                   seen
+                   (let [step (fix-step (gen-step rnd cue (inc (quot i 20))))
+                         cue' (model/apply-op cue step {})]
+                     (recur cue' (inc i) (conj seen (count (enveloped cue')))))))]
+      (is (pos? (count (enveloped start))) "the walk starts with envelopes")
+      (is (some #(> % (count (enveloped start))) ends) "and a step copies one, so the walk checks a copy's")
+      (is (seq (envelope-problems start (assoc-in start [:items 0 :effects 0 :automation :x-scale 0 1] 0.123) {:op :trim-end}))
+          "the check sees a rewritten envelope")
+      (is (seq (envelope-problems start (update-in start [:items 0 :timeline/start] + 1.0) {:op :trim-end}))
+          "and one moved off its origin by anything but a move"))))
 
 (deftest takes-walk-test
   (doseq [seed (walk/seeds "TAKES_FUZZ" [1 2 3 4 5])]

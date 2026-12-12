@@ -26,7 +26,7 @@
 (def ^:private tuckable-units
   ["timeline-toolbar-position" "timeline-toolbar-tempo" "timeline-toolbar-ruler" "timeline-toolbar-add-track"
    "timeline-toolbar-add-folder" "timeline-toolbar-snap" "timeline-toolbar-quantize" "timeline-toolbar-loop"
-   "timeline-toolbar-follow" "timeline-toolbar-zoom"])
+   "timeline-toolbar-follow" "timeline-toolbar-automation" "timeline-toolbar-zoom"])
 
 (def ^:private unit-items
   {"timeline-toolbar-position" []
@@ -38,6 +38,7 @@
    "timeline-toolbar-quantize" ["timeline-overflow-quantize-menu"]
    "timeline-toolbar-loop" ["timeline-overflow-loop"]
    "timeline-toolbar-follow" ["timeline-overflow-follow"]
+   "timeline-toolbar-automation" ["timeline-overflow-draw-mode"]
    "timeline-toolbar-zoom" ["timeline-overflow-zoom-out" "timeline-overflow-zoom-in" "timeline-overflow-zoom-fit"]})
 
 (defn- toolbar-editor-stage ^Stage [] (ui/stage-titled "Timeline Editor"))

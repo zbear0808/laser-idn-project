@@ -63,7 +63,10 @@
       (.fillRect gc 0 y width (:h r))
       (when (:curve r)
         (.setFill gc cc/tl-auto-lit)
-        (.fillRect gc 0 y width (:h r)))
+        (.fillRect gc 0 y width (:h r))
+        (when (:off? r)
+          (.setFill gc cc/tl-auto-off)
+          (.fillRect gc 0 y width (:h r))))
       (when (= selected-track-id (:id r))
         (.setFill gc cc/tl-lane-selected)
         (.fillRect gc 0 y width (:h r)))
@@ -462,6 +465,7 @@
            :show-id show-id :title title :view view :snap snap
            :loop-enabled? (boolean (get-in cue [:loop :enabled?]))
            :follow? follow? :inspector-open? inspector-open? :drawer-open? drawer-open?
+           :draw-mode? (boolean (:draw-mode? timeline-ui))
            :cursor-beat cursor-beat :zoom-view! zoom-view! :fit! fit! :swap-state swap-state
            :cue cue :global-bpm global-bpm :transport transport :ruler-opts ruler-opts
            :selection-count (count selection)
@@ -516,6 +520,7 @@
                     :audition audition
                     :range sel-range
                     :automation-edit automation-edit
+                    :draw-mode? (boolean (:draw-mode? timeline-ui))
                     :audience-ids (fx/sub-ctx context subs/recorded-audience-clips show-id)}
             :render! render-lanes!
             :on-press input/on-press
@@ -523,7 +528,7 @@
             :on-release input/on-release
             :on-hover input/on-hover
             :on-context-menu input/on-context-menu
-            :claimed-keys #{:space :escape :delete :back_space :left :right :enter}
+            :claimed-keys #{:space :escape :delete :back_space :left :right :enter :b}
             :on-key input/on-key
             :on-drag-over on-drop-over
             :on-drag-exited on-drop-exit
