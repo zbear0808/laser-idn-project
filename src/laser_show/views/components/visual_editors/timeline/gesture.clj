@@ -16,7 +16,8 @@
    selection, starts :point (a click removes it, a drag moves it); one on
    the lit span of an envelope row, or on a curve row outside its items
    while one of them is the sole selection, starts :add-point (a click
-   adds one; a drag, nothing); one on an envelope row's grey part starts
+   adds one; a drag, nothing); a click on that item's body adds one too,
+   while a drag moves it; one on an envelope row's grey part starts
    nothing.
    
    Pointer maps: {:x :y :shift? :shortcut? :alt?} in canvas pixels.
@@ -115,6 +116,12 @@
       (curve-add? hit selection)
       (when-let [item (governing-curve (:row hit) (:beat hit))]
         (point-start base hit (:row hit) item pointer view))
+
+      (and (= :clip (:type hit)) (= :center (:edge hit)) (:curve (:row hit)) (= #{(:id (:clip hit))} selection))
+      (let [{:keys [clip row-idx row]} hit
+            beat (layout/x->beat view (:x pointer))]
+        (assoc base :kind :move :clip-id (:id clip) :origin-row row-idx :clip-ids #{(:id clip)}
+               :click-op (:op (point-start base (assoc hit :beat beat) row clip pointer view))))
 
       (and (= :lane (:type hit)) (= :take row-kind))
       (range-start base hit pointer view)
@@ -261,6 +268,9 @@
 
       (#{:point :add-point} (:kind gesture))
       (when-let [op (:op gesture)] {:op op})
+
+      (and (not (:moved? gesture)) (:click-op gesture))
+      {:op (:click-op gesture)}
 
       (and (:moved? gesture) (= :marquee (:kind gesture)))
       {:select {:ids (vec (:marquee-ids gesture))
