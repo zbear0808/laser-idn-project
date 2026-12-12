@@ -1,0 +1,124 @@
+(ns ^:os-specific laser-show.ui-test.timeline-automation-test
+  "Parameter automation in the timeline editor
+   (plans/2026-12-04-param-automation/00-overview.md §8 P1): a clip
+   effect's envelope opens from its card's Automate menu in a row under
+   its clip, lit over the clip and grey elsewhere, and a click there adds a
+   point; a track effect's opens a tall curve track under its track, lit
+   across the timeline, where its points are added, dragged and removed.
+   Every test clicks and drags on the lane canvas."
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is use-fixtures]]
+            [laser-show.events.core :as events]
+            [laser-show.state.core :as state]
+            [laser-show.timeline.layout :as layout]
+            [laser-show.timeline.model :as model]
+            [laser-show.timeline.shows :as shows]
+            [laser-show.ui-test.fixtures :as fixtures]
+            [laser-show.ui-test.show-editor :as show-editor]
+            [laser-show.ui-test.testfx :as ui])
+  (:import [javafx.scene.input KeyCode]
+           [javafx.stage Stage Window]))
+
+(use-fixtures :once fixtures/with-toolkit)
+(use-fixtures :each fixtures/with-app)
+
+(def ^:private show-id #uuid "00000000-0000-4000-8000-00000000a501")
+(def ^:private t1 #uuid "00000000-0000-4000-8000-00000000a5f1")
+(def ^:private c1 #uuid "00000000-0000-4000-8000-00000000a5c1")
+(def ^:private e1 #uuid "00000000-0000-4000-8000-00000000a5e1")
+(def ^:private e7 #uuid "00000000-0000-4000-8000-00000000a5e7")
+
+(def ^:private automation-show
+  (model/normalize-timeline-cue
+   {:name "Automation" :editor-type :timeline :timeline/length 16.0
+    :tracks [{:id t1 :type :track :name "Track 1" :collapsed? false
+              :effects [{:id e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}]}]
+    :items [{:id c1 :type :preset :preset-id :circle :track-id t1 :enabled? true :params {}
+             :timeline/start 8.0 :timeline/duration 8.0
+             :effects [{:id e1 :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0 :uniform? false}}]}]}))
+
+(defn- show [] (get-in (state/get-raw-state) (shows/show-path show-id)))
+
+(defn- view-state [k] (get-in (state/get-raw-state) [:ui :timeline-editor show-id k]))
+
+(defn- wide-automation-editor!
+  []
+  (let [^Stage stage (ui/on-fx-thread
+                      #(some (fn [^Window w]
+                               (when (and (instance? Stage w) (.isShowing w)
+                                          (str/starts-with? (str (.getTitle ^Stage w)) "Timeline Editor"))
+                                 w))
+                             (Window/getWindows)))]
+    (ui/set-size! stage 1400.0 900.0)
+    (ui/wait-for! #(= 1400.0 (ui/on-fx-thread (fn [] (.getWidth stage)))))))
+
+(defn- open-automation-show!
+  []
+  (show-editor/open-show! show-id automation-show)
+  (wide-automation-editor!)
+  (ui/assert-visible! "#timeline-lanes"))
+
+(defn- canvas-x [beat] (* 50.0 (double beat)))
+
+(def ^:private axis-px 90.0)
+
+(defn- row-value-y
+  [row-top v]
+  (+ 36.0 row-top 3.0 (* axis-px (- 1.0 (double v)))))
+
+(defn- click-canvas! [robot x y] (ui/drag-by! robot "#timeline-canvas" x y 0 0))
+
+(deftest clip-envelope-lane-opens-under-its-clip-test
+  (let [robot (ui/robot)]
+    (open-automation-show!)
+    (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
+    (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})))
+    (ui/assert-text! "#timeline-lane-kind-envelope" "Clip · Scale · X Scale")
+    (let [edit (view-state :automation-edit)
+          rows (layout/with-envelope-row (layout/rows (:tracks (show)) (:items (show))) (show) edit)
+          env (second rows)]
+      (is (= {:clip-id c1 :effect-id e1 :key :x-scale} edit))
+      (is (= [t1 :envelope] [(:id (first rows)) (:kind env)]) "right after t1's row")
+      (is (= [8.0 16.0] (:lit env)) "lit over c1's span"))
+    (click-canvas! robot (canvas-x 12.0) (row-value-y 37.0 0.5))
+    (ui/wait-for! #(= 1 (count (get-in (first (:items (show))) [:effects 0 :automation :x-scale]))))
+    (is (= [[4.0 0.5]] (get-in (first (:items (show))) [:effects 0 :automation :x-scale])) "own beat 4, half way up")
+    (let [before (show)
+          selection (view-state :selection)]
+      (click-canvas! robot (canvas-x 4.0) (row-value-y 37.0 0.5))
+      (ui/sync-fx!)
+      (events/flush!)
+      (is (= before (show)) "a click left of c1, in the grey, changes nothing")
+      (is (= selection (view-state :selection))))
+    (ui/focus! robot "#timeline-canvas")
+    (ui/press! robot KeyCode/ESCAPE)
+    (ui/wait-for! #(nil? (view-state :automation-edit)))
+    (ui/wait-for! #(nil? (ui/query "#timeline-lane-kind-envelope")))
+    (is (= #{c1} (view-state :selection)) "Escape closed the lane first")))
+
+(defn- curve-item []
+  (some #(when (= {:effect e7 :key :hue} (:param %)) %) (:items (show))))
+
+(deftest track-curve-lane-is-lit-across-the-timeline-test
+  (let [robot (ui/robot)]
+    (open-automation-show!)
+    (events/dispatch! {:event/type :timeline/select-track :show-id show-id :track-id t1})
+    (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-hue"})))
+    (ui/wait-for! #(some? (curve-item)))
+    (let [tracks (:tracks (show))
+          rows (layout/rows tracks (:items (show)))]
+      (is (= [t1 {:effect e7 :key :hue}] [(:id (first tracks)) (:curve-of (second tracks))]) "a curve track right after t1")
+      (is (= 96 (:h (second rows)))))
+    (ui/assert-text! "#timeline-lane-kind-1" "Track · Set Hue · Hue")
+    (ui/wait-for! #(= #{(:id (curve-item))} (view-state :selection)))
+    (is (= [[0.0 0.0]] (:points (curve-item))))
+    (click-canvas! robot (canvas-x 8.0) (row-value-y 37.0 0.5))
+    (ui/wait-for! #(= 2 (count (:points (curve-item)))))
+    (is (= [8.0 0.5] (second (:points (curve-item)))) "added at beat 8, half way up")
+    (ui/drag-by! robot "#timeline-canvas" (canvas-x 8.0) (row-value-y 37.0 0.5) 100 -45 {:steps 6})
+    (ui/wait-for! #(= [10.0 1.0] (second (:points (curve-item)))))
+    (click-canvas! robot (canvas-x 10.0) (row-value-y 37.0 1.0))
+    (ui/wait-for! #(= [[0.0 0.0]] (:points (curve-item))))
+    (is (= 1 (count (filter #(= {:effect e7 :key :hue} (:param %)) (:items (show))))))))
