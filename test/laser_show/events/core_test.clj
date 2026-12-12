@@ -38,15 +38,16 @@
 
 (deftest effects-and-co-effects-are-shared-maps-test
   (is (= #{:state :time} (set (keys events/co-effects))))
-  (is (every? #(contains? events/effects %)
-              [:state :dispatch :dispatch-n :dispatch-later :link/connect
-               :input/sync-learn :multi-engine/start :multi-engine/stop :multi-engine/refresh
-               :input/midi-list :input/midi-connect :input/midi-disconnect :input/osc-start :input/osc-stop
-               :output/write-status
-               :project/save :project/load :fx/show-file-chooser :system/exit :system/open-url
-               :dev/reload :dev/deliver :dev/swap-state :clipboard/write :clipboard/read
-               :projectors/scan :addons/install :system/open-folder :window/set-fullscreen
-               :rig/write :rig/flush :history/gesture-alarm :rekordbox/read]))
+  (is (= #{:state :dispatch :dispatch-n :dispatch-later :history/gesture-alarm
+           :link/connect :show-clock/read :input/sync-learn
+           :input/midi-list :input/midi-connect :input/midi-disconnect :input/osc-start :input/osc-stop
+           :djlink/start :djlink/stop
+           :multi-engine/start :multi-engine/stop :multi-engine/refresh :output/write-status :output/error
+           :project/save :project/load :recent/remember :recent/read :debug/save-state
+           :rig/write :rig/flush :addons/install :fx/show-file-chooser :rekordbox/read :ilda/read
+           :window/set-fullscreen :system/exit :system/open-url :system/open-folder
+           :dev/reload :dev/deliver :dev/swap-state :clipboard/write :clipboard/read :projectors/scan}
+         (set (keys events/effects))))
   (is (not-any? #(contains? events/effects %) [:clipboard/copy-effects :clipboard/paste-effects])
       "no effect copies or pastes behind the clipboard's handlers (keyboard plan Step 4a)")
   (is (not (contains? events/effects :clipboard/paste-projector-effects))
@@ -168,6 +169,15 @@
                                           #(deliver got %))
     (is (= {:event/type ::later} (deref got 2000 ::timeout)))))
 
+(def ^:dynamic *timer-probe* :unbound)
+
+(deftest dispatch-later-keeps-the-callers-bindings-test
+  (let [got (promise)]
+    (binding [*timer-probe* :the-callers]
+      ((get events/effects :dispatch-later) {:event {:event/type ::later} :delay-ms 0}
+                                            (fn [_] (deliver got *timer-probe*))))
+    (is (= :the-callers (deref got 2000 ::timeout)))))
+
 (deftest dispatch-later-takes-a-vector-test
   (let [got (atom [])
         both (CountDownLatch. 2)
@@ -183,6 +193,23 @@
       ((get events/effects :dispatch-later) [] #(swap! got conj %))
       (Thread/sleep 30)
       (is (= [] @got)))))
+
+(deftest rig-flush-dispatches-then-even-when-the-wait-fails-test
+  (let [flush! (fn [wait value timeout-ms]
+                 (let [got (promise)]
+                   (with-redefs [rig-store/flush! wait]
+                     ((get events/effects :rig/flush) value #(deliver got %))
+                     (deref got timeout-ms ::timeout))))
+        then {:event/type ::after-the-rig}]
+    (is (= then (flush! (constantly true) {:then then} 2000)))
+    (log-test/with-log
+      (is (= then (flush! (fn [_] (throw (IllegalStateException. "the writer is gone"))) {:then then} 2000))
+          "a wait that throws still lets Exit go on")
+      (is (log-test/logged? 'laser-show.events.core :warn #"the rig file")))
+    (testing "with no :then, nothing is dispatched"
+      (let [waited (promise)]
+        (is (= ::timeout (flush! (fn [_] (deliver waited true) true) {} 200)))
+        (is (realized? waited))))))
 
 (deftest set-fullscreen-reports-back-without-a-main-window-test
   (testing "no main window (no toolkit, or none showing): it reports not fullscreen, so the flag can't stick on"
