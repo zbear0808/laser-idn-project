@@ -231,3 +231,20 @@
         "Restart on is for the beat; a press source counts its presses")
     (testing "the step lands at the first tick after the press: step 0 then"
       (is (= 0 (zone-remap/pattern-step {:step-on :clock :restart-on :flash :rate 1.0} {:beats beats :pulses {:flash (press 1 0.0)}}))))))
+
+(deftest edit-table-reads-the-table-as-it-is-test
+  (let [t {:auto/left :auto/odd :auto/right :auto/even}]
+    (testing "a from moves its row, keeping its to"
+      (is (= {:auto/center :auto/odd :auto/right :auto/even} (zone-patterns/edit-table t {:op :from :from :auto/left :put :auto/center}))))
+    (testing "a from another row has leaves the table as it is"
+      (is (= t (zone-patterns/edit-table t {:op :from :from :auto/left :put :auto/right}))))
+    (testing "a to"
+      (is (= {:auto/left :all :auto/right :auto/even} (zone-patterns/edit-table t {:op :to :from :auto/left :put :all})))
+      (is (= t (zone-patterns/edit-table t {:op :to :from :auto/center :put :all})) "a row the table no longer has"))
+    (testing "remove, and add the first free place onto itself"
+      (is (= {:auto/right :auto/even} (zone-patterns/edit-table t {:op :remove :from :auto/left})))
+      (is (= (assoc t :auto/center :auto/center) (zone-patterns/edit-table t {:op :add :refs [:auto/left :auto/center :all]})))
+      (is (= t (zone-patterns/edit-table t {:op :add :refs [:auto/left]})) "none free"))
+    (testing "a table that isn't a map is an empty one; an op it doesn't know changes nothing"
+      (is (= {:all :all} (zone-patterns/edit-table "text" {:op :add :refs [:all]})))
+      (is (= t (zone-patterns/edit-table t {:op :rename}))))))

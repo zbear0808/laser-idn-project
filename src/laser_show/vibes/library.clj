@@ -105,7 +105,7 @@
   [state {:keys [effect-id params]}]
   (case effect-id
     :zone-pattern (zone-patterns/reach state params)
-    :reroute (zone-patterns/reroute-reach state params)
+    :reroute (zone-patterns/reroute-reach params)
     []))
 
 (defn- stage-reaches?
@@ -469,12 +469,12 @@
                 [ref (if (= :lane/lasers place) "Every laser" (rig/ref-name state place))]))
             (filter keyword? (:zones params))))
     :reroute
-    (when-let [ref (u/seek #(contains? groups %) (zone-patterns/reroute-reach state params))]
+    (when-let [ref (u/seek #(contains? groups %) (zone-patterns/reroute-reach params))]
       [ref (rig/ref-name state ref)])
     nil))
 
 (def ^:private stage-words
-  {:zone-pattern {:name "Zone pattern" :its "its zone pattern" :places "its zones"}
+  {:zone-pattern {:name "Zone pattern" :its "its zone pattern" :places "its places"}
    :reroute {:name "Reroute" :its "its Reroute" :places "its table"}})
 
 (defn- audience-text

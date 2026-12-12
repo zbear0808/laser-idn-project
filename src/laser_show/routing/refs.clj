@@ -161,12 +161,13 @@
   [table replacements]
   (if (and (map? table) (some (fn [[f t]] (or (moves? replacements f) (moves? replacements t))) table))
     (let [{renamed true kept false} (group-by #(moves? replacements (key %)) table)
+          moved? (fn [[f t]] (or (moves? replacements f) (moves? replacements t)))
           entry (fn [[f t]] [(re-pointed replacements f) (re-pointed replacements t)])
-          keep? (fn [[f t]] (not (or (= ::cleared f) (= ::cleared t) (= f t))))
-          table' (into {} (comp (map entry) (filter keep?)) kept)]
-      (reduce (fn [acc [f t :as e]] (if (or (contains? acc f) (not (keep? e))) acc (assoc acc f t)))
+          keep? (fn [e [f t]] (not (or (= ::cleared f) (= ::cleared t) (and (moved? e) (= f t)))))
+          table' (into {} (keep (fn [e] (let [e' (entry e)] (when (keep? e e') e')))) kept)]
+      (reduce (fn [acc e] (let [[f t :as e'] (entry e)] (if (or (contains? acc f) (not (keep? e e'))) acc (assoc acc f t))))
               table'
-              (map entry (sort-by key renamed))))
+              (sort-by key renamed)))
     table))
 
 (defn- rewrite-params

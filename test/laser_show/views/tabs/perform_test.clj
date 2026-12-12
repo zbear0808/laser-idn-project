@@ -2,7 +2,7 @@
   "The Perform tab's ● REC label: its texts for each recording state, and
    the count-in text while the show clock's tick counts the session in.
    And what the tab shows for a state, as descriptions (test-support.desc):
-   the ZONE MAP and ZONE PATTERN rows when the show uses zones or patterns,
+   the ZONE PATTERN row when the show uses patterns,
    in their place under the faders' meters, and the audience marks of the
    vibe that plays. Pressing the pads, their meters and the show lock are
    laser-show.ui-test.perform-test's."

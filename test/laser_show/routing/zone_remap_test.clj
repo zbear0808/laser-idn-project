@@ -26,7 +26,7 @@
    {:beats {:cue t :global t} :pulses pulse-view :known? (constantly true) :lasers [:p1 :p2 :p3]}))
 
 (defn- run [frames params t]
-  (zone-remap/apply-pattern frames params (ctx t)))
+  (:frames (zone-remap/run-pattern frames params (ctx t))))
 
 (deftest step-index-test
   (is (= [0 0 1 1 2] (mapv #(zone-remap/step-index 0.0 1.0 %) [0.0 0.99 1.0 1.5 2.0])) "the floor")
@@ -141,7 +141,7 @@
   (testing "an empty lane is the identity"
     (let [frames {:all P :graphics Y}]
       (is (identical? frames (run frames {:style :chase :zones []} 1.0)))
-      (is (identical? frames (zone-remap/apply-pattern frames {:style :chase :zones [:front]} (assoc (ctx 1.0) :known? #{:graphics})))
+      (is (identical? frames (:frames (zone-remap/run-pattern frames {:style :chase :zones [:front]} (assoc (ctx 1.0) :known? #{:graphics}))))
           "unknown places go first"))))
 
 (deftest gate-keeps-lit-content-test
@@ -217,16 +217,16 @@
 
 (deftest no-pattern-is-the-same-map-test
   (let [frames {:all P :auto/left X}]
-    (is (identical? frames (zone-remap/apply-pattern frames {:style :shift :zones [:group/q :group/r]} (ctx 1.0)))
+    (is (identical? frames (:frames (zone-remap/run-pattern frames {:style :shift :zones [:group/q :group/r]} (ctx 1.0))))
         "a pattern that touches no key")
     (let [none {}]
-      (is (identical? none (zone-remap/apply-pattern none {:style :chase :zones abcd} (ctx 1.0))) "nothing drawn"))))
+      (is (identical? none (:frames (zone-remap/run-pattern none {:style :chase :zones abcd} (ctx 1.0)))) "nothing drawn"))))
 
 (deftest off-and-pads-only-change-followers-test
   (let [frames {:all P}
         follower {:style :alternate :zones [:auto/left :auto/right]}
         own {:style :alternate :zones [:auto/left :auto/right] :follow-pads? false}
-        at (fn [params live t] (zone-remap/apply-pattern frames params (assoc (ctx t) :live-style live)))]
+        at (fn [params live t] (:frames (zone-remap/run-pattern frames params (assoc (ctx t) :live-style live))))]
     (is (identical? frames (at follower :off 1.0)) "Off: a follower doesn't move")
     (is (= {:auto/right P} (at own :off 1.0)) "one that doesn't follow plays its own")
     (is (= {:auto/right P} (at follower nil 1.0)) "As set (nil): its own style")
@@ -266,8 +266,8 @@
     (is (= {:graphics Y :auto/right P} (run {:all P :graphics Y} g 1.0)) "what the grid doesn't move stays"))
   (testing "a step lights only rows: a ref that isn't one, or that the rig no longer knows, stays dark"
     (is (= {:auto/left P} (run {:all P} (grid [[:auto/left :group/d]]) 0.0)) "D isn't a row")
-    (is (= {:auto/left P} (zone-remap/apply-pattern {:all P} (grid [[:auto/left :graphics]] :zones [:auto/left :graphics])
-                                                 (assoc (ctx 0.0) :known? #{:auto/left})))
+    (is (= {:auto/left P} (:frames (zone-remap/run-pattern {:all P} (grid [[:auto/left :graphics]] :zones [:auto/left :graphics])
+                                                 (assoc (ctx 0.0) :known? #{:auto/left}))))
         "Graphics is gone"))
   (testing "a row can be any ref: a group, a laser"
     (is (= {[:graphics :auto.laser/p2] P}
@@ -332,18 +332,18 @@
 
 (deftest steps-on-a-press-test
   (let [g (grid [[:auto/left] [:auto/right] [:group/c] []] :step-on :hit)
-        at (fn [params n] (zone-remap/apply-pattern {:all P} params (ctx 99.0 (when (pos? n) {:hit (press n 0.25)}))))]
+        at (fn [params n] (:frames (zone-remap/run-pattern {:all P} params (ctx 99.0 (when (pos? n) {:hit (press n 0.25)})))))]
     (is (= [{:auto/left P} {:auto/right P} {:group/c P} {} {:auto/left P}] (mapv #(at g %) [0 1 2 3 4]))
         "each HIT is one step: HIT's count in the tick's pulse view, whatever the beats")
     (is (= {:group/c P} (at (assoc g :rate 2.0) 3)) "the rate is steps a press: 3 HITs at 2 is step 6, so 6 mod 4")
-    (is (= {:auto/right P} (zone-remap/apply-pattern {:all P} (assoc g :step-on :zone-step) (ctx 7.0 {:zone-step (press 1 0.0)})))
+    (is (= {:auto/right P} (:frames (zone-remap/run-pattern {:all P} (assoc g :step-on :zone-step) (ctx 7.0 {:zone-step (press 1 0.0)}))))
         "the Zone step key")
-    (is (= {:auto/left P} (zone-remap/apply-pattern {:all P} (assoc g :step-on :accent) (ctx 7.0 {:hit (press 5 0.0)})))
+    (is (= {:auto/left P} (:frames (zone-remap/run-pattern {:all P} (assoc g :step-on :accent) (ctx 7.0 {:hit (press 5 0.0)}))))
         "ACCENT's count, not HIT's: none yet, step 0")))
 
 (deftest steps-restart-on-a-press-test
   (let [g (grid [[:auto/left] [:auto/right] [:group/c] [:auto/left :auto/right]] :restart-on :flash)
-        at (fn [t pulses] (zone-remap/apply-pattern {:all P} g (ctx t pulses)))]
+        at (fn [t pulses] (:frames (zone-remap/run-pattern {:all P} g (ctx t pulses))))]
     (is (= {:auto/left P} (at 7.25 {:flash (press 1 0.0)})) "a FLASH this tick: the first step again")
     (is (= {:group/c P} (at 7.25 {:flash (press 2 2.5)})) "2.5 beats after the newest FLASH: step 2")
     (is (= {:auto/right P} (at 5.0 {:hit (press 1 0.5)})) "before the first FLASH, its own clock: beat 5 is step 5 mod 4")))

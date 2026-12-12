@@ -584,7 +584,7 @@
 
 (defn- stage
   [zone-frames params t r]
-  (zone-remap/apply-pattern zone-frames params (merge (zone-remap/routing-ctx r) {:beats {:cue t :global t}})))
+  (:frames (zone-remap/run-pattern zone-frames params (merge (zone-remap/routing-ctx r) {:beats {:cue t :global t}}))))
 
 (defn- where-drawn
   [zone-frames r n]

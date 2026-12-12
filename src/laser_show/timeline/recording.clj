@@ -37,6 +37,7 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
+            [laser-show.routing.pad-timing :as pad-timing]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.editor-defaults :as editor-defaults]
@@ -349,7 +350,7 @@
 
 (defn- bar-floor ^double [x] (* cue-timing/beats-per-bar (Math/floor (/ (double x) cue-timing/beats-per-bar))))
 
-(defn- zone-pattern-on? [show]
+(defn- stage-effect-on? [show]
   (boolean (some chains/item-enabled? (:zone-patterns show))))
 
 (defn- off-tempo
@@ -367,27 +368,20 @@
       (empty? rts) "Arm a track to record (Record ▸ Add performance tracks)."
       (and off (not (playback/chases? show)))
       (format "This show's tempo is locked at %.1f BPM and the BPM is %.1f. Match them to record." off (ex/bpm state))
-      (zone-pattern-on? show) "This show moves its pictures with a zone pattern, so it can't be recorded into."
+      (stage-effect-on? show) "This show moves its pictures with a zone pattern or a Reroute, so it can't be recorded into."
       :else (when-not show-id "Open a show in the timeline editor to record."))))
 
 (defn- count-in-beat
   [g bpm running? n]
   (when (and running? (number? g))
-    (let [line (or (when-let [bpm (cue-timing/tempo bpm)]
-                     (let [t (/ (double g) cue-timing/beats-per-bar)
-                           window (/ (* 0.05 (double bpm)) 60.0 cue-timing/beats-per-bar)
-                           fraction (- t (Math/floor t))]
-                       (when (> fraction window) (* cue-timing/beats-per-bar (Math/ceil t)))))
+    (let [line (or (pad-timing/switch-at {:beats g :bpm bpm :bar? true :clock? true})
                    (bar-floor g))]
       (+ (double line) (* cue-timing/beats-per-bar (double (or n 0)))))))
 
 (defn- press-beats
-  [{:keys [beats now-ms]} input-time bpm]
-  (when (number? beats)
-    (if (and (number? input-time) (number? now-ms))
-      (let [age (max 0.0 (min max-age-ms (- (double now-ms) (double input-time))))]
-        (- (double beats) (/ (* (double bpm) age) 60000.0)))
-      (double beats))))
+  [clock input-time bpm]
+  (when (number? (:beats clock))
+    (pad-timing/press-beats (assoc clock :input-time input-time) bpm)))
 
 (defn- record-mode
   [state show k]
@@ -988,7 +982,7 @@
 
 (defn- copyable?
   [cue]
-  (and (map? cue) (not (zone-pattern-on? cue)) (not (cue-chains/timeline-cue? cue))))
+  (and (map? cue) (not (stage-effect-on? cue)) (not (cue-chains/timeline-cue? cue))))
 
 (defn voice-clip
   "A voice clip of entry's cue from start to end, its own time offset beats
@@ -1611,7 +1605,7 @@
       "This show follows the CDJs or timecode, so Capture can't place what you played: record it instead."
       off
       (format "This show's tempo is locked at %.1f BPM and the BPM is %.1f. Match them to capture." off bpm)
-      (zone-pattern-on? show) "This show moves its pictures with a zone pattern, so it can't be captured into.")))
+      (stage-effect-on? show) "This show moves its pictures with a zone pattern or a Reroute, so it can't be captured into.")))
 
 (defn- press-intervals
   [es stamps now-beat]

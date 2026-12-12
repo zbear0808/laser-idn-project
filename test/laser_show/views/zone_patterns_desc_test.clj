@@ -49,4 +49,9 @@
            (:on-action (open (with rr))))
         "one: a click opens it")
     (is (= "None" (:text (open (with (assoc rr :enabled? false))))) "one that is off says None")
+    (is (= "The cue's Reroute is off: its pictures stay in the places they're drawn into. Click to edit it."
+           (get-in (open (with (assoc rr :enabled? false))) [:tooltip :text]))
+        "and its tooltip says it is off")
+    (is (= "Left → Odd" (:text (open (with (assoc-in rr [:params :table] {:group/gone :auto/right :auto/left :auto/odd})))))
+        "an entry the stage drops isn't said")
     (is (= "nothing" (:text (open (with (assoc-in rr [:params :table] {:auto/left :auto/left}))))) "a table that moves nothing")))

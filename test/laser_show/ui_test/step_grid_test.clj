@@ -438,8 +438,12 @@
       (fire! "#step-grid-add-row")
       (ui/wait-for! #(= [A B p1] (:zones (cue-params))))
       (ui/assert-text! "#step-row-2" "Laser 1")
-      (ui/wait-for! #(ui/on-fx-thread (fn [] (.isDisable ^Node (ui/query "#step-grid-add-row")))))
-      (is (ui/on-fx-thread #(.isDisable ^Node (ui/query "#step-grid-add-row"))) "every one is a row: + Row is off"))
+      (is (not (ui/on-fx-thread #(.isDisable ^Node (ui/query "#step-grid-add-row")))) "every one is a row: + Row still opens its menu")
+      (ui/pick-menu-item! (ui/menu-items (ui/query "#step-grid-add-row")) "Odd")
+      (ui/wait-for! #(= [A B p1 :auto/odd] (:zones (cue-params))))
+      (ui/assert-text! "#step-row-3" "Odd")
+      (ui/pick-menu-item! (ui/query "#step-row-3") "Remove row")
+      (ui/wait-for! #(= [A B p1] (:zones (cue-params)))))
     (testing "a row's menu: Change ▸ any group or laser"
       (let [^Menu change (some #(when (= "Change" (ui/menu-label %)) %) (ui/menu-items (ui/query "#step-row-2")))]
         (is (some? change))
@@ -451,7 +455,7 @@
       (ui/wait-for! #(= [B C] (:zones (cue-params))))
       (is (every? #(not (some #{A} %)) (steps)) "no step names Left")
       (ui/assert-text! "#step-row-0" "Right"))
-    (testing "+ Row is on again, and its menu takes any group or laser, never Every laser"
+    (testing "+ Row adds again, and its menu takes any group or laser, never Every laser"
       (let [items (ui/menu-items (ui/query "#step-grid-add-row"))]
         (is (not-any? #{"Every laser, left to right"} (map ui/menu-label items)) "Every laser can't be a row")
         (ui/pick-menu-item! items "Odd"))

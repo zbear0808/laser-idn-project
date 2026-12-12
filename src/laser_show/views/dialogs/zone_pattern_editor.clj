@@ -32,7 +32,7 @@
 (def ^:private kinds
   {:zone-pattern {:title "Zone Pattern"
                   :none "This cue has no zone pattern. Pick a style on its Pattern chip."
-                  :remove-tip "Take the pattern off this cue: its pictures stay in the zones they're drawn into"
+                  :remove-tip "Take the pattern off this cue: its pictures stay in the places they're drawn into"
                   :remove-event (fn [cue-key] {:event/type :zone-patterns/set-cue-pattern :cue-key cue-key :style nil})}
    :reroute {:title "Reroute"
              :none "This cue has no Reroute. Click its Reroute chip to add one."

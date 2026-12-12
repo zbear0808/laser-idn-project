@@ -200,6 +200,7 @@
    :grid/paste-cell "Paste Cell"
    :grid/set-column-target "Change Column Target"
    :chain/set-items "Modify Chain"
+   :chain/edit-ref-table "Edit Reroute"
    :modulator/toggle "Toggle Modulation"
    :cue-chain/add-preset "Add Preset"
    :cue-chain/add-effect-from-bank "Add Effect"

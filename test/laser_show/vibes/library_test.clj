@@ -61,6 +61,9 @@
         (is (true? (cell? (with-projector rerouted :p3 {:zone-groups [:front] :tags #{:crowd-scanning}
                                                         :exclude-from-all? true}))))
         (is (false? (cell? (with-projector rerouted :p3 {:zone-groups [:front] :exclude-from-all? true}))) "untagged")))
+    (testing "a Reroute to a group only a crowd projector's membership names: the stage moves it, so it counts"
+      (let [rerouted (assoc-in state [:chains :cue-chains [0 1] :zone-patterns] [{:id :rr :effect-id :reroute :enabled? true :params {:table {:all :front}}}])]
+        (is (true? (cell? (with-projector rerouted :p3 {:zone-groups [:front] :tags #{:crowd-scanning} :exclude-from-all? true}))))))
     (testing "destination :all, and the crowd-scanning projector is in :all: it does reach the crowd"
       (is (true? (cell? (with-projector state :p3 {:tags #{:crowd-scanning}})))))
     (testing "a cue with no target routes to :all, so it reaches it too"
@@ -536,7 +539,7 @@
         s0 (four-lasers)
         rows #(set (rows-about % :vibe-1))]
     (testing "warn: an audience-capable pattern, in a vibe that doesn't allow the audience"
-      (let [text "Shapes: B3 (Zone pattern) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its zones"
+      (let [text "Shapes: B3 (Zone pattern) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its places"
             s (with-fx crowd [2 1] (pattern-fx :chase [:auto/left :crowd]))]
         (is (contains? (rows s) [:warn text]))
         (is (not (contains? (rows (assoc-in s [:config :vibes :library :vibe-1 :allow-audience?] true)) [:warn text]))

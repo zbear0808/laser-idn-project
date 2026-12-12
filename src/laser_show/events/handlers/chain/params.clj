@@ -3,7 +3,8 @@
    
    Contains:
    - Effect parameter operations (curve, spatial, scale, rotation, zones)
-   - Parameter update handlers (update-param, update-param-from-text, update-color-param)
+   - Parameter update handlers (update-param, update-param-from-text, update-color-param,
+     edit-ref-table)
    - UI mode operations (set-ui-mode)"
   (:require
    [clojure.tools.logging :as log]
@@ -13,7 +14,8 @@
    [laser-show.common.util :as u]
    [laser-show.events.helpers :as h]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
-   [laser-show.events.handlers.effect-params :as effect-params]))
+   [laser-show.events.handlers.effect-params :as effect-params]
+   [laser-show.routing.zone-patterns :as zone-patterns]))
 
 (defn- params-path [config effect-path]
   (u/concatv (:items-path config) effect-path [:params]))
@@ -96,6 +98,18 @@
     (if (and (nil? value) (text-spec? spec))
       state
       (assoc-in state items-path (assoc-in items-vec (conj (vec effect-path) :params param-key) value)))))
+
+(defn handle-edit-ref-table
+  "A Reroute table's edit (routing.zone-patterns/edit-table), applied to
+   the table the item at :effect-path has now under :param-key, so two
+   edits sent from one render both land. The event has :effect-path,
+   :param-key and :edit; config has :items-path."
+  [state config {:keys [effect-path param-key edit]}]
+  (let [items-path (:items-path config)
+        items-vec (vec (get-in state items-path []))]
+    (if (map? (get-in items-vec (vec effect-path)))
+      (assoc-in state items-path (update-in items-vec (conj (vec effect-path) :params param-key) zone-patterns/edit-table edit))
+      state)))
 
 (defn handle-update-param-from-text
   "Update a parameter from its text field: the typed :text as a number

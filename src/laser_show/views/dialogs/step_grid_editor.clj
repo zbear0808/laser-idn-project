@@ -3,7 +3,7 @@
    \"Step Grid — Cue A1 \\\"Beams\\\" · Zone pattern\", or \"Step Grid —
    Effects B3 \\\"Run\\\" · Zone pattern\". Its own non-modal window
    (Z6-Q5 A), opened from a cue's Pattern chip (Step grid…), its pattern
-   window and an effects cell's editor (:step-grid/open). A row per zone
+   window and an effects cell's editor (:step-grid/open). A row per place
    and a column per step: click or drag to paint, the keys move the cursor
    and toggle, and ⌘Z / ⇧⌘Z / ⌘Y (Ctrl too) undo and redo as the chain
    editors do. While the pattern's keyframes are on, or the show lock is,
