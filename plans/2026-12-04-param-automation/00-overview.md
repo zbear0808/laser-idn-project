@@ -22,7 +22,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 
 **P1 is done** on `param-automation/p1`: pins `71c4d7b2`, C-4 `c0e6e65d`, engine `616cf164` and `5c746112`, ops `1b8c8a39`, rows and drawing `cf1a4e9d`, gestures `2e73e340` and `b47d249b`, menu and handlers `c7fea49f`, TestFX `45b00b2b` and `e977c992`, deslop `67ad94b7`. What it built, its tests, speed, frames and deviations are in `as-built-p1.md`; it merges through the integrator.
 
-**Next is P2** (2.1 orphans first), on branch `param-automation/p2` from P1's merge. Read `as-built-p1.md`'s deviations (op shape, where `track-effect-owners` lives), then §4 P2, §7.1a and §8 P2.
+**Next is P2** (2.0 first: the namespace split from `review-p1-04-quality.md` #5, then 2.1 orphans), on branch `param-automation/p2` from P1's merge. Read `as-built-p1.md`'s deviations (op shape, where `track-effect-owners` lives), then §4 P2, §7.1a and §8 P2.
 
 ## 1. Current behaviour (file:line)
 
@@ -136,6 +136,10 @@ Every time-varying value lives inside the effect and runs on the cue's loop cloc
 - `laser-show.subs` (existing): NEW `automated-params [context show-id]` returns `#{[e k]}` (envelopes and curves), for the menu's dots.
 
 **P2: follow-through, reuse, draw mode, indicator, fader curves**
+- Step 2.0, first (`review-p1-04-quality.md` #5): undo the require cycle P1 worked around. Today `animation.effects` requires `timeline.automation` for the per-frame maths, so `automation` may not require the model. That is why `track-effect-owners` sits in `timeline.model`, and why `param-specs` is split from `effects/number-specs`, `effects/zone-effect?` and `effects/automatable-params`.
+  - Move the pure point maths and the spec filter (`finite-point?`, `value-at`, `scaled`, `unscaled`, `param-specs`) into an animation-level namespace that `effects` requires.
+  - `timeline.automation` keeps the edits, windows, names, `governing` and `static-value`, and may then require the model. `track-effect-owners` and `envelope-of` can then move into it.
+  - A refactor in place (rule 12), with no behaviour change. The P1 goldens (`replay-frames-golden.edn`, `automated-frames-golden.edn`) and the effects pins check it.
 - `automation`: NEW `drop-orphan-curves [cue]`. `normalize-timeline-cue` (`model.clj:484`) calls it, so `:remove-effect`, `:delete-tracks` and a paste remove a curve track, and its items, whose effect is gone, in the same undo step.
 - `:add-param-curve` reuses an empty curve track whose `:curve-of` matches (lane reuse).
 - Draw mode: NEW session flag `:draw-mode?`, a toolbar toggle and the B key. A drag on a lit span samples the pointer, `replay/thin` (`replay.clj:392`, epsilon 0.004 as `:409`), and one op replaces the points in the dragged beats.
@@ -510,5 +514,5 @@ One agent, phases in order: they share `model.clj`, `layout.clj`, `canvas_input.
 | Phase | Branch | Owns (files, interfaces) | Focused tests | Size | Merges after |
 |---|---|---|---|---|---|
 | P1 (steps: 1.1 pins → 1.2 C-4 → 1.3 engine → 1.4 ops → 1.5 rows and draw → 1.6 gestures → 1.7 menu and handlers → 1.8 TestFX) | `param-automation/p1` | C-4; `timeline/automation.clj` (NEW); `effects.clj`, `playback.clj`, `replay.clj`, `show_time.clj`, `frame_service.clj`, `model.clj`, `layout.clj`, `recording.clj` (the move only); `timeline/{draw,canvas_input,gesture,drop,header,device_chain,inspector}.clj`, `timeline_editor.clj`, `css/canvas.clj`, `css/timeline.clj`, `events/handlers/timeline.clj`, `subs.clj`; fixtures and the frames golden | §8 P1.1 and P1 | L (about 700 src lines) | the owner says go |
-| P2 (steps: 2.1 orphans → 2.2 lane reuse → 2.3 draw mode → 2.4 indicator and dimmed ∿ → 2.5 override and Re-Enable → 2.6 drawn fader curves) | `param-automation/p2` | `automation.clj`, `model.clj` normalize and ops, `canvas_input.clj`, `toolbar.clj`, `header.clj`, `device_chain.clj`, `effect_parameter_editor.clj`, `effect_param_ui.clj`, `modulator_param_control.clj`, `events/handlers/chain/core.clj`, `events/handlers/modulator.clj`, `css/canvas.clj`, `takes_walk_test.clj`, C-4.3 | §8 P2 | M (about 480) | P1 |
+| P2 (steps: 2.0 the automation maths below effects (review-p1-04 #5) → 2.1 orphans → 2.2 lane reuse → 2.3 draw mode → 2.4 indicator and dimmed ∿ → 2.5 override and Re-Enable → 2.6 drawn fader curves) | `param-automation/p2` | `automation.clj`, `model.clj` normalize and ops, `canvas_input.clj`, `toolbar.clj`, `header.clj`, `device_chain.clj`, `effect_parameter_editor.clj`, `effect_param_ui.clj`, `modulator_param_control.clj`, `events/handlers/chain/core.clj`, `events/handlers/modulator.clj`, `css/canvas.clj`, `takes_walk_test.clj`, C-4.3 | §8 P2 | M (about 480) | P1 |
 | P3 | `param-automation/p3` | `automation.clj`, `replay.clj`, `canvas_input.clj`, `draw.clj` | §8 P3 | S–M | P2 |
