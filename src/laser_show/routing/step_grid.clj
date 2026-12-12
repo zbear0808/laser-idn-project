@@ -15,7 +15,7 @@
    pattern is now among its cell's: never by the place it had."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
-            [laser-show.routing.targets :as targets]
+            [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-remap :as zone-remap]))
 
 (def min-length "The shortest grid." 1)
@@ -124,9 +124,12 @@
   (and (keyword? ref) (not= :lane/lasers ref)))
 
 (defn next-row
-  "The row + Row adds: the first zone letter that isn't a row (A, B, C…)."
-  [params]
-  (targets/next-zone (rows params)))
+  "The row + Row adds: the first of Left, Right, then each of lasers' own
+   group (E's ids, in rig order) that isn't a row yet; nil when every one
+   is."
+  [params lasers]
+  (let [used (set (rows params))]
+    (first (remove used (into [:auto/left :auto/right] (map rig/laser-ref) lasers)))))
 
 (defn add-row
   "ref as a new row at the bottom, unlit; refused for a row already there
@@ -244,48 +247,47 @@
               :all-on (vec (repeat n rs))
               (mapv #(in-row-order rs (zone-remap/lit-set style params rs %)) (range n)))))))
 
+(defn- every-laser-rows
+  [lasers]
+  (if (<= (count lasers) 1) [:auto/left :auto/right] (mapv rig/laser-ref lasers)))
+
 (defn grid-rows
   "refs as a grid's rows: Every laser (:lane/lasers) can't be a row, since
-   the number of lasers changes, so it becomes that many zones (at least
-   2), the first letters refs doesn't use, in its place (S-4); the others
-   once each."
-  [refs n-lasers]
+   the number of lasers changes, so it becomes a row per laser of lasers
+   (E's ids, in rig order: :auto.laser/<id>), or Left and Right with one
+   laser or none, in its place (S-4); the others once each."
+  [refs lasers]
   (let [refs (vec (distinct (filter keyword? refs)))]
     (if-not (some #{:lane/lasers} refs)
       refs
-      (let [zones (loop [zs [] used (set refs)]
-                    (if (= (count zs) (max 2 (long n-lasers)))
-                      zs
-                      (let [z (targets/next-zone used)]
-                        (recur (conj zs z) (conj used z)))))]
-        (vec (distinct (mapcat #(if (= :lane/lasers %) zones [%]) refs)))))))
+      (vec (distinct (mapcat #(if (= :lane/lasers %) (every-laser-rows lasers) [%]) refs))))))
 
-(defn became-zones
-  "The zones Every laser became in grid-rows, for the window's note; nil
+(defn became-rows
+  "The rows Every laser became in grid-rows, for the window's note; nil
    when refs don't hold it."
-  [refs n-lasers]
+  [refs lasers]
   (when (some #{:lane/lasers} refs)
     (let [own (set refs)]
-      (filterv #(not (contains? own %)) (grid-rows refs n-lasers)))))
+      (filterv #(not (contains? own %)) (grid-rows refs lasers)))))
 
 (defn as-grid
   "params as a step grid. A grid stays itself, and so does a pattern that
    was one (its style switched since, from the Pattern chip or a pad): its
    steps come back. Any other pattern takes its rows from its zones
-   (grid-rows, n-lasers the rig's lasers now) and 8 steps of its own style
+   (grid-rows, lasers the rig's lasers now) and 8 steps of its own style
    (from-style), so it plays the same for those 8 steps at its own rate and
    clock; a style a grid can't copy (Shift and Swap trade what's in the
    zones, a style a modulator picks, Steps with no steps yet) starts as a
    new grid does, Alternate. A new grid doesn't follow the pattern pads
    (Z6-Q2 A)."
-  [params n-lasers]
+  [params lasers]
   (cond
     (grid? params) (normalize params)
     (pos? (length params)) (normalize (assoc params :style :steps))
     :else
     (let [style (:style params)
           from (if (contains? #{:alternate :chase :ping-pong :random} style) style :alternate)]
-      (-> (assoc params :zones (grid-rows (:zones params) n-lasers))
+      (-> (assoc params :zones (grid-rows (:zones params) lasers))
           (from-style from new-length)
           (assoc :style :steps :follow-pads? false)))))
 

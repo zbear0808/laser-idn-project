@@ -150,37 +150,23 @@
   (sort (keep (fn [[col t]] (when (some #{ref} (targets/target-refs t)) col))
               (get-in state [:grid :column-targets]))))
 
-(defn- maps-using
-  [state ref]
-  (sort (keep (fn [[_ m]] (when (some #{ref} (concat (:lanes m) (vals (:overrides m)) [(:past-lanes m)])) (:name m)))
-              (:zone-maps state))))
-
 (defn- uses-text
-  ([cue-count cols default? outputs]
-   (uses-text cue-count 0 0 cols default? [] outputs))
-  ([cue-count cols default? maps outputs]
-   (uses-text cue-count 0 0 cols default? maps outputs))
-  ([cue-count cell-count cols default? maps outputs]
-   (uses-text cue-count cell-count 0 cols default? maps outputs))
-  ([cue-count cell-count show-count cols default? maps outputs]
-   (let [parts (cond-> []
-                 (pos? cue-count) (conj (plural cue-count "cue" "cues"))
-                 (pos? cell-count) (conj (plural cell-count "effect cell" "effect cells"))
-                 (pos? show-count) (conj (plural show-count "show" "shows"))
-                 (seq cols) (conj (if (next cols)
-                                    (str "columns " (u/and-list (map #(str (inc %)) cols)))
-                                    (str "column " (inc (first cols)))))
-                 default? (conj "the show default")
-                 (seq maps) (conj (if (next maps)
-                                    (str "the maps " (u/and-list maps))
-                                    (str "the map " (first maps))))
-                 (pos? outputs) (conj (plural outputs "projector" "projectors")))
-         one? (and (= 1 (count parts))
-                   (or (= 1 cue-count) (= 1 cell-count) (= 1 show-count) (= 1 (count cols)) default? (= 1 (count maps)) (= 1 outputs)))]
-     (if (empty? parts)
-       "Nothing uses it."
-       (let [text (u/and-list parts)]
-         (str (str/upper-case (subs text 0 1)) (subs text 1) (if one? " uses it." " use it.")))))))
+  [cue-count cell-count show-count cols default? outputs]
+  (let [parts (cond-> []
+                (pos? cue-count) (conj (plural cue-count "cue" "cues"))
+                (pos? cell-count) (conj (plural cell-count "effect cell" "effect cells"))
+                (pos? show-count) (conj (plural show-count "show" "shows"))
+                (seq cols) (conj (if (next cols)
+                                   (str "columns " (u/and-list (map #(str (inc %)) cols)))
+                                   (str "column " (inc (first cols)))))
+                default? (conj "the show default")
+                (pos? outputs) (conj (plural outputs "projector" "projectors")))
+        one? (and (= 1 (count parts))
+                  (or (= 1 cue-count) (= 1 cell-count) (= 1 show-count) (= 1 (count cols)) default? (= 1 outputs)))]
+    (if (empty? parts)
+      "Nothing uses it."
+      (let [text (u/and-list parts)]
+        (str (str/upper-case (subs text 0 1)) (subs text 1) (if one? " uses it." " use it."))))))
 
 (defn- handle-zone-groups-request-remove
   [{:keys [group-id state]}]
@@ -191,10 +177,9 @@
           shows (refs/shows-using (get-in state [:chains :shows]) group-id)
           cols (columns-using state group-id)
           default? (boolean (some #{group-id} (targets/target-refs (get-in state [:config :default-target]))))
-          maps (maps-using state group-id)
           outputs (count (filter #(some #{group-id} (:zone-groups %))
                                  (concat (vals (:projectors state)) (vals (:virtual-projectors state)))))
-          message (uses-text (count cues) (count cells) (count shows) cols default? maps outputs)]
+          message (uses-text (count cues) (count cells) (count shows) cols default? outputs)]
       {:state (assoc-in state [:ui :dialogs :confirm]
                         (cond-> {:open? true
                                  :title (str "Delete \"" (rig/ref-name state group-id) "\"?")
@@ -203,7 +188,7 @@
                                  :danger? true
                                  :confirm-event {:event/type :zone-groups/remove :group-id group-id}}
                           (seq cues) (assoc :details (cue-list-text state cues))
-                          (or (seq cues) (seq cells) (seq shows) (seq cols) default? (seq maps))
+                          (or (seq cues) (seq cells) (seq shows) (seq cols) default?)
                           (assoc :choice (retarget-choice state group-id)
                                  :choice-value :all)))})))
 

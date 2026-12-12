@@ -1,11 +1,10 @@
 (ns laser-show.ui-test.zone-patterns-test
   "Zone patterns (zones plan Z5, 07 §7): the Pattern chip in both cue
    editors, the pattern window and how it says the pattern folds onto this
-   rig, Zone pattern and Map cycle on the effects grid's Zone tab and an
-   empty effects cell's menu; the pattern pads, STEP, and CYCLE on the map
-   pads. Their texts are asserted through the fns that make them
-   (zone-pattern-editor/chip-text and chip-tooltip, pattern-pads/tooltip,
-   zone-map-pads/cycle-tooltip), whose own tests pin the words."
+   rig, Zone pattern on the effects grid's Zone tab and an empty effects
+   cell's menu; the pattern pads and STEP. Their texts are asserted through
+   the fns that make them (zone-pattern-editor/chip-text and chip-tooltip,
+   pattern-pads/tooltip), whose own tests pin the words."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
@@ -22,7 +21,6 @@
             [laser-show.ui-test.show-lock :as show-lock]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.pattern-pads :as pattern-pads]
-            [laser-show.views.components.zone-map-pads :as zone-map-pads]
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor])
   (:import [javafx.scene Node]
            [javafx.scene.control CheckMenuItem ComboBox Control Labeled Menu MenuItem Slider Spinner]))
@@ -65,14 +63,14 @@
   (testing "a style adds its preset, on the cue's clock"
     (ui/pick-menu-item! (ui/query "#pattern-chip-cue") (style-item :alternate))
     (ui/wait-for! #(= :alternate (get-in (cue-pattern) [:params :style])))
-    (is (= [:zone/a :zone/b] (get-in (cue-pattern) [:params :zones])))
+    (is (= [:auto/left :auto/right] (get-in (cue-pattern) [:params :zones])))
     (is (= :cue (get-in (cue-pattern) [:params :clock])) "from the cue's start (Z5-Q6 A)")
     (ui/wait-for! #(chip-says? (cue-pattern)))
     (is (= "Change Zone Pattern" (history/undo-label (:history (app-state))))))
-  (testing "another style keeps the zones"
+  (testing "another style keeps the places"
     (ui/pick-menu-item! (ui/query "#pattern-chip-cue") (style-item :chase))
     (ui/wait-for! #(= :chase (get-in (cue-pattern) [:params :style])))
-    (is (= [:zone/a :zone/b] (get-in (cue-pattern) [:params :zones])))
+    (is (= [:auto/left :auto/right] (get-in (cue-pattern) [:params :zones])))
     (ui/wait-for! #(chip-says? (cue-pattern))))
   (testing "None takes it away"
     (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "None")
@@ -96,32 +94,30 @@
   (ui/wait-for! #(some? (ui/query "#pattern-chip-cue")))
   (let [^MenuItem edit (some #(when (= "Edit pattern…" (ui/menu-label %)) %) (ui/menu-items (ui/query "#pattern-chip-cue")))]
     (is (and edit (ui/on-fx-thread #(.isDisable edit))) "no pattern: nothing to edit"))
-  (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "Alternate   A ⇄ B")
+  (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "Alternate   Left ⇄ Right")
   (ui/wait-for! #(some? (cue-pattern)))
   (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "Edit pattern…")
   (ui/wait-for! #(ui/window-showing? window-title))
   (ui/wait-for! #(some? (ui/query "#zone-pattern-fold")))
   (ui/assert-text! "#zone-pattern-fold"
-                   "This rig (3 lasers, Left / Right): A is Laser 1 and the left half of Laser 2; B the right half of Laser 2 and Laser 3.")
+                   "This rig (3 lasers): Left is Laser 1 and the left half of Laser 2; Right the right half of Laser 2 and Laser 3.")
   (ui/assert-text! "#zone-pattern-now" "– (not playing)")
   (testing "the rows Alternate uses"
     (is (some? (ui/query "#zone-pattern-row-source")) "Moves")
     (is (some? (ui/query "#zone-pattern-row-restart-on")) "Restart on, while Step on is the beat")
     (is (nil? (ui/query "#zone-pattern-row-path")) "no Path")
     (is (nil? (ui/query "#zone-pattern-row-width")) "no Width"))
-  (testing "the map switches, and so does the line"
-    (events/write-state! assoc-in [:zone-map :active] :map/odd-even)
-    (ui/wait-for! #(= "This rig (3 lasers, Odd / Even): A is Laser 1 and Laser 3; B Laser 2." (ui/node-text "#zone-pattern-fold")))
-    (events/write-state! assoc-in [:zone-map :active] :map/unison)
-    (ui/wait-for! #(= "Under Unison every zone is All, so this pattern doesn't move." (ui/node-text "#zone-pattern-fold")))
-    (events/write-state! assoc-in [:zone-map :active] :map/left-right))
+  (testing "the rig changes, and so does the line"
+    (events/write-state! assoc-in [:projectors :p3 :enabled?] false)
+    (ui/wait-for! #(= "This rig (2 lasers): Left is Laser 1; Right Laser 2." (ui/node-text "#zone-pattern-fold")))
+    (events/write-state! assoc-in [:projectors :p3 :enabled?] true))
   (testing "a place added from the lane's + menu"
-    (ui/pick-menu-item! (ui/query "#zone-pattern-lane-add") "New zone (C → nothing ⚠)")
-    (ui/wait-for! #(= [:zone/a :zone/b :zone/c] (get-in (cue-pattern) [:params :zones])))
-    (ui/wait-for! #(= ["A → Left" "B → Right" "C → nothing ⚠"] (ui/texts "#zone-pattern-lane .zone-pattern-place-name"))))
+    (ui/pick-menu-item! (ui/query "#zone-pattern-lane-add") "Center")
+    (ui/wait-for! #(= [:auto/left :auto/right :auto/center] (get-in (cue-pattern) [:params :zones])))
+    (ui/wait-for! #(= ["Left" "Right" "Center"] (ui/texts "#zone-pattern-lane .zone-pattern-place-name"))))
   (testing "and taken out with its ×"
     (ui/click! (ui/robot) "#zone-pattern-place-remove-2")
-    (ui/wait-for! #(= [:zone/a :zone/b] (get-in (cue-pattern) [:params :zones]))))
+    (ui/wait-for! #(= [:auto/left :auto/right] (get-in (cue-pattern) [:params :zones]))))
   (testing "Chase shows Path and Width"
     (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :style] :chase)
     (ui/wait-for! #(some? (ui/query "#zone-pattern-row-path")))
@@ -161,14 +157,14 @@
 
 (defn- effects-cell [col row] (get-in (app-state) [:chains :effect-chains [col row]]))
 
-(deftest effects-zone-tab-lists-pattern-and-cycle-test
+(deftest effects-zone-tab-lists-the-zone-pattern-test
   (let [robot (ui/robot)]
-    (testing "the effects grid's editor: Zone pattern and Map cycle, and the order they run in"
+    (testing "the effects grid's editor: Zone pattern, and the order patterns run in"
       (events/dispatch! {:event/type :effect-chain/open-editor :col 1 :row 0})
       (ui/wait-for! #(seq (ui/query-all "#zone-tab")))
       (ui/click! robot "#zone-tab")
       (ui/wait-for! #(some #{"Zone pattern"} (ui/texts ".bank-item-btn")))
-      (is (= ["Map cycle" "Zone pattern"] (sort (ui/texts ".bank-item-btn"))))
+      (is (= ["Zone pattern"] (ui/texts ".bank-item-btn")))
       (ui/assert-text! "#effect-bank-hint" "Zone patterns run after each cue's own pattern, cell by cell, row by row, left to right.")
       (ui/click-node! robot (ui/bank-button "Zone pattern"))
       (ui/wait-for! #(= :zone-pattern (get-in (effects-cell 1 0) [:items 0 :effect-id])))
@@ -182,7 +178,7 @@
       (let [items (ui/on-fx-thread #(vec (.getItems (.getContextMenu (cell-holder 3 1)))))
             ^Menu menu (some #(when (= "new-zone-pattern-menu" (.getId ^MenuItem %)) %) items)]
         (is (some? menu))
-        (is (= ["Alternate" "Chase" "Ping-pong" "Random" "Shift" "Swap" "" "Map cycle"]
+        (is (= ["Alternate" "Chase" "Ping-pong" "Random" "Shift" "Swap"]
                (ui/on-fx-thread #(mapv (fn [^MenuItem i] (str (.getText i))) (.getItems menu)))))
         (ui/on-fx-thread #(.fire ^MenuItem (some (fn [^MenuItem i] (when (= "new-zone-pattern-chase" (.getId i)) i)) (.getItems menu)))))
       (ui/wait-for! #(= :chase (get-in (effects-cell 3 1) [:items 0 :params :style])))
@@ -198,7 +194,7 @@
     (fixtures/open-cue-editor! 0 0)
     (ui/wait-for! #(seq (ui/query-all "#shape-tab")))
     (is (empty? (ui/query-all "#zone-tab")))
-    (is (not-any? #{"Zone pattern" "Map cycle"} (ui/texts ".bank-item-btn"))))
+    (is (not-any? #{"Zone pattern"} (ui/texts ".bank-item-btn"))))
   (testing "nor the timeline's browser"
     (events/dispatch! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor})
     (show-editor/new-show-from-cue! 1 0)
@@ -228,16 +224,14 @@
 
 (deftest pattern-pad-switches-test
   (let [robot (ui/robot)]
-    (testing "no pattern anywhere: no strip, no map pads"
-      (is (not (ui/visible? "#pattern-strip")))
-      (is (not (ui/visible? "#zone-map-strip"))))
+    (testing "no pattern anywhere: no strip"
+      (is (not (ui/visible? "#pattern-strip"))))
     (uses-a-pattern!)
     (ui/wait-for! #(ui/visible? "#pattern-chip-chase"))
     (is (= ["● As set" "Off" "Alternate" "Chase" "Ping-pong" "Random" "Shift" "Swap" "STEP"]
            (ui/texts "#pattern-strip .pattern-pad")))
     (is (= (pattern-pads/tooltip :as-set nil) (tooltip-of "#pattern-chip-as-set")))
     (is (= (pattern-pads/tooltip :chase nil) (tooltip-of "#pattern-chip-chase")))
-    (is (ui/visible? "#zone-map-chip-odd-even") "a pattern moves pictures between zones: the map pads show too")
     (let [undo-depth (count (get-in (app-state) [:history :undo-stack]))]
       (press! robot "#pattern-chip-chase")
       (testing "no clock thread: at once"
@@ -248,7 +242,7 @@
       (is (has-class? "#pattern-chip-chase" "pattern-pad-active"))
       (is (= undo-depth (count (get-in (app-state) [:history :undo-stack]))) "a switch is live: no undo step"))
     (is (= :alternate (get-in (cue 0 0) [:zone-patterns 0 :params :style])) "the cue keeps its own style")
-    (testing "on Perform: ZONE PATTERN, under ZONE MAP"
+    (testing "on Perform: ZONE PATTERN"
       (fixtures/open-perform!)
       (ui/wait-for! #(ui/visible? "#pattern-pad-chase"))
       (ui/assert-text! "#pattern-pad-chase-state" "now")
@@ -338,57 +332,6 @@
        (ui/wait-for! #(= 2 (step)))
        (ui/wait-for! #(= "2" (ui/node-text "#pattern-pad-step-count")))))))
 
-(def ^:private cycle-cell [1 2])
-
-(defn- cycle-on! []
-  (events/write-state! assoc-in [:chains :effect-chains cycle-cell]
-                       {:active? true :items [(assoc (zone-patterns/cycle-instance) :id #uuid "00000000-0000-0000-0000-0000000000d1")]}))
-
-(defn- paused? [] (true? (get-in (app-state) [:zone-map :cycle-paused?])))
-
-(deftest cycle-pad-resumes-test
-  (let [robot (ui/robot)]
-    (events/write-state! assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/a)
-    (ui/wait-for! #(ui/visible? "#zone-map-chip-cycle"))
-    (testing "no Map cycle cell on: CYCLE is dim and says why"
-      (ui/assert-text! "#zone-map-chip-cycle" "↻ CYCLE")
-      (is (has-class? "#zone-map-chip-cycle" "zone-map-pad-dim"))
-      (is (= (zone-map-pads/cycle-tooltip {:on? false}) (tooltip-of "#zone-map-chip-cycle"))))
-    (cycle-on!)
-    (testing "a cycle cell on: CYCLE is lit, and no map pad is the one in use"
-      (ui/wait-for! #(has-class? "#zone-map-chip-cycle" "zone-map-pad-active"))
-      (is (not (has-class? "#zone-map-chip-left-right" "zone-map-pad-active")))
-      (is (= (zone-map-pads/cycle-tooltip {:on? true :running? true
-                                           :description (zone-patterns/describe-cycle (:params (zone-patterns/cycle-instance)) (app-state))})
-             (tooltip-of "#zone-map-chip-cycle"))))
-    (testing "a map pad's press pauses it (no clock: at once)"
-      (press! robot "#zone-map-chip-unison")
-      (ui/wait-for! #(= :map/unison (get-in (app-state) [:zone-map :active])))
-      (ui/wait-for! paused?)
-      (ui/wait-for! #(= "↻ CYCLE · paused" (ui/node-text "#zone-map-chip-cycle")))
-      (is (not (has-class? "#zone-map-chip-cycle" "zone-map-pad-active")))
-      (is (has-class? "#zone-map-chip-unison" "zone-map-pad-active")))
-    (testing "CYCLE carries on"
-      (press! robot "#zone-map-chip-cycle")
-      (ui/wait-for! #(not (paused?)))
-      (ui/wait-for! #(has-class? "#zone-map-chip-cycle" "zone-map-pad-active"))
-      (ui/assert-text! "#zone-map-chip-cycle" "↻ CYCLE"))
-    (testing "the Target menu says the map is cycling"
-      (fixtures/open-cue-editor! 0 0)
-      (ui/wait-for! #(some? (ui/query "#target-chip-cue")))
-      (is (some #{"ZONES · map: cycling (Left / Right, Odd / Even)"} (mapv ui/menu-label (ui/menu-items (ui/query "#target-chip-cue")))))
-      (events/dispatch! {:event/type :ui/close-dialog :dialog-id :cue-chain-editor}))
-    (testing "on Perform, and the map the cycle shows now is marked ↻, from the clock"
-      (fixtures/open-perform!)
-      (ui/wait-for! #(ui/visible? "#zone-map-pad-cycle"))
-      (ui/assert-text! "#zone-map-pad-cycle-state" "cycling")
-      (fixtures/with-clock
-       (fn [_]
-         (ui/wait-for! #(some (fn [id] (ui/pseudo-class? (str "#zone-map-pad-" id) "cycling")) ["left-right" "odd-even"]))
-         (is (not (ui/pseudo-class? "#zone-map-pad-unison" "cycling")) "Unison isn't in the cycle")
-         (ui/wait-for! #(some (fn [[id text]] (and (ui/pseudo-class? (str "#zone-map-pad-" id) "cycling") (= text (ui/node-text (str "#zone-map-pad-" id "-name")))))
-                              [["left-right" "↻ LEFT / RIGHT"] ["odd-even" "↻ ODD / EVEN"]])))))))
-
 (deftest ^:os-specific undo-shortcut-in-the-pattern-window-test
   (let [robot (ui/robot)
         push! (fn [& codes] (.push ^org.testfx.api.FxRobot robot (into-array javafx.scene.input.KeyCode codes)) (ui/sync-fx!))
@@ -397,19 +340,19 @@
     (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
     (fixtures/open-cue-editor! 0 0)
     (ui/wait-for! #(some? (ui/query "#pattern-chip-cue")))
-    (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "Alternate   A ⇄ B")
+    (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "Alternate   Left ⇄ Right")
     (ui/wait-for! #(some? (cue-pattern)))
     (ui/pick-menu-item! (ui/query "#pattern-chip-cue") "Edit pattern…")
     (ui/wait-for! #(ui/window-showing? window-title))
     (ui/wait-for! #(some? (ui/query "#zone-pattern-lane-add")))
-    (ui/pick-menu-item! (ui/query "#zone-pattern-lane-add") "New zone (C → nothing ⚠)")
-    (ui/wait-for! #(= [:zone/a :zone/b :zone/c] (zones)))
+    (ui/pick-menu-item! (ui/query "#zone-pattern-lane-add") "Center")
+    (ui/wait-for! #(= [:auto/left :auto/right :auto/center] (zones)))
     (ui/focus! robot "#zone-pattern-remove")
     (push! javafx.scene.input.KeyCode/SHORTCUT javafx.scene.input.KeyCode/Z)
-    (ui/wait-for! #(= [:zone/a :zone/b] (zones)))
+    (ui/wait-for! #(= [:auto/left :auto/right] (zones)))
     (testing "and ⇧⌘Z redoes it"
       (push! javafx.scene.input.KeyCode/SHORTCUT javafx.scene.input.KeyCode/SHIFT javafx.scene.input.KeyCode/Z)
-      (ui/wait-for! #(= [:zone/a :zone/b :zone/c] (zones))))
+      (ui/wait-for! #(= [:auto/left :auto/right :auto/center] (zones))))
     (is (ui/window-showing? window-title))))
 
 (defn- bar-item-ticked
@@ -429,7 +372,6 @@
                               (assoc-in [:chains :cue-chains [0 0] :name] "Beams")
                               (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
                                         [(assoc (zone-patterns/preset-instance :alternate :cue) :id pattern-id)])))
-    (cycle-on!)
     (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
     (ui/wait-for! #(ui/window-showing? window-title))
     (ui/wait-for! #(true? (ui/ticked "#zone-pattern-source-auto")))
@@ -449,14 +391,14 @@
           (is (= before (show-lock/notice-id)) "no edit, so no notice")))
       (events/dispatch! {:event/type :ui/close-dialog :dialog-id :zone-pattern-editor})
       (ui/wait-for! #(not (ui/window-showing? window-title)))
-      (testing "Switch on the bar, on a map pad: refused, and its menu open again shows it off"
-        (ui/wait-for! #(ui/visible? "#zone-map-chip-odd-even"))
-        (let [pad "#zone-map-chip-odd-even"
+      (testing "Switch on the bar, on a pattern pad: refused, and its menu open again shows it off"
+        (ui/wait-for! #(ui/visible? "#pattern-chip-swap"))
+        (let [pad "#pattern-chip-swap"
               node (ui/query pad)]
           (is (false? (bar-item-ticked node)))
-          (show-lock/attempt! :zone-map/set-pad-bar #(do (ui/right-click-node! robot node)
-                                                         (ui/click! robot (str pad "-bar"))))
-          (is (nil? (get-in (app-state) [:config :zone-map-pads :map/odd-even :bar?])))
+          (show-lock/attempt! :pattern-pads/set-pad-bar #(do (ui/right-click-node! robot node)
+                                                             (ui/click! robot (str pad "-bar"))))
+          (is (nil? (get-in (app-state) [:config :pattern-pads :swap :bar?])))
           (ui/wait-for! #(false? (bar-item-ticked node)))
           (ui/right-click-node! robot node)
           (ui/wait-for! #(some? (ui/query (str pad "-bar"))))

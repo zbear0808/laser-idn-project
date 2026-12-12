@@ -369,12 +369,9 @@
 (defn- pending-reports
   [runtime state failed-before]
   (let [intents (ex/active-cues state)
-        pending (get-in state [:zone-map :pending])
         style-pending (get-in state [:pattern-pads :pending])
         beats (effective-beats (:global runtime))]
     (concat
-     (when (and pending (number? (:at-beat pending)) (pad-timing/due? (:at-beat pending) beats))
-       [{:event/type :show-clock/zone-map-due :id (:id pending) :map (:map pending)}])
      (when (and style-pending (number? (:at-beat style-pending)) (pad-timing/due? (:at-beat style-pending) beats))
        [{:event/type :show-clock/pattern-due :id (:id style-pending) :style (:style style-pending)}])
      (for [[run-id run] (:runs runtime)

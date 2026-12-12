@@ -22,7 +22,6 @@
             [laser-show.events.helpers :as h]
             [laser-show.input.link :as link]
             [laser-show.routing.zone-effects :as ze]
-            [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
@@ -69,12 +68,6 @@
   (ze/reset-zone-debug!)
   {:state (assoc-in state [:playback :playing?] true)})
 
-(defn- commit-pending-switch
-  [state]
-  (if-let [pending (get-in state [:zone-map :pending])]
-    (zone-maps/commit state (:map pending))
-    state))
-
 (defn- commit-pending-style
   [state]
   (if-let [pending (get-in state [:pattern-pads :pending])]
@@ -90,14 +83,12 @@
                                          (nil? (get-in state [:recording :session :stop])))
                                   {:keep :all}
                                   {}))
-              (commit-pending-switch)
               (commit-pending-style))})
 
 (defn- handle-transport-retrigger
   [{:keys [state]}]
   {:state (-> state
               (request :restart)
-              (commit-pending-switch)
               (commit-pending-style))})
 
 (defn- follow-link-tempo [state bpm]
@@ -199,12 +190,6 @@
 
       :else {})))
 
-(defn- handle-show-clock-zone-map-due
-  [{:keys [id state]}]
-  {:state (if (and (some? id) (= id (get-in state [:zone-map :pending :id])))
-            (zone-maps/commit state (get-in state [:zone-map :pending :map]))
-            state)})
-
 (defn- handle-show-clock-pattern-due
   [{:keys [id state]}]
   {:state (if (and (some? id) (= id (get-in state [:pattern-pads :pending :id])))
@@ -300,7 +285,6 @@
     :show-clock/status (handle-show-clock-status event)
 
     :automation/re-enable {:state (counted-request (:state event) :re-enable (h/current-time-ms event))}
-    :show-clock/zone-map-due (handle-show-clock-zone-map-due event)
     :show-clock/pattern-due (handle-show-clock-pattern-due event)
     :show-clock/run-failed (handle-show-clock-run-failed event)
     

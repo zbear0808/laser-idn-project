@@ -24,12 +24,12 @@
    {#uuid "00000000-0000-4000-8000-00000000a001"
     {:name "Pre-takes" :editor-type :timeline
      :loop {:enabled? true :start 4.0 :duration 8.0}
-     :tracks [{:id "f1" :type :group :name "Left" :target :zone/a :collapsed? false
+     :tracks [{:id "f1" :type :group :name "Left" :target :auto/left :collapsed? false
                :effects [{:id "f1-fx" :effect-id :set-color :enabled? true :params {:red 0.0 :green 1.0 :blue 0.5}}]
                :items [{:id "t1" :type :track :name "Kick" :color "#4A90D9" :collapsed? false}
                        {:id "t2" :type :track :name "Snare" :color "#E67E22" :collapsed? false
                         :effects [{:id "t2-fx" :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 0.5}}]}]}
-              {:id "f2" :type :group :name "Right" :target :zone/b :collapsed? true
+              {:id "f2" :type :group :name "Right" :target :auto/right :collapsed? true
                :items [{:id "t3" :type :track :name "Lead" :color "#9B59B6" :collapsed? false}
                        {:id "t4" :type :track :name "Muted" :color "#2EAD8F" :collapsed? false :muted? true}]}
               {:id "t5" :type :track :name "Graphics" :color "#D9B84A" :collapsed? false :target :graphics}]

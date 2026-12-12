@@ -48,7 +48,7 @@
 (def pattern-defaults
   "What a pattern's parameters are when it doesn't say. routing.zone-patterns
    has their definitions, whose :defaults are these."
-  {:style :alternate :zones [:zone/a :zone/b] :steps [] :source :auto :from :all :rate 1.0 :offset 0.0
+  {:style :alternate :zones [:auto/left :auto/right] :steps [] :source :auto :from :all :rate 1.0 :offset 0.0
    :step-on :clock :clock :global :path :loop :width 1 :seed 0 :follow-pads? true :restart-on :own})
 
 (defn step-on
@@ -58,10 +58,6 @@
   [params]
   (let [s (:step-on params)]
     (if (keyword? s) s (:step-on pattern-defaults))))
-
-(def cycle-default-rate
-  "A Map cycle's :rate when it doesn't say: a bar each."
-  0.25)
 
 (defn step-index
   "The step a pattern is at: ⌊offset + rate·t + 1e-9⌋ (vibe Phase 8: the
@@ -301,14 +297,8 @@
   [params]
   (or (cue-timing/finite (:rate params)) (:rate pattern-defaults)))
 
-(defn cycle-rate
-  "A Map cycle's :rate as a double, cycle-default-rate when it isn't a
-   finite number."
-  [params]
-  (or (cue-timing/finite (:rate params)) cycle-default-rate))
-
 (defn offset
-  "A zone pattern's or Map cycle's :offset as a double, (:offset
+  "A zone pattern's :offset as a double, (:offset
    pattern-defaults) when it isn't a finite number."
   [params]
   (or (cue-timing/finite (:offset params)) (:offset pattern-defaults)))
@@ -343,10 +333,10 @@
 
 (defn routing-ctx
   "What the stage reads of a tick's routing (routing.rig/routing), the rig
-   alone (07 invariant 9): {:known? (a ref a lane may name: a zone, or any
-   ref the rig knows) :lasers (E's ids, in rig order: Every laser)}."
+   alone (07 invariant 9): {:known? (a ref a lane may name: any ref the rig
+   knows) :lasers (E's ids, in rig order: Every laser)}."
   [routing]
   (let [refs (:refs routing)]
-    {:known? (fn [ref] (or (targets/zone-ref? ref) (contains? refs ref)))
+    {:known? #(contains? refs %)
      :lasers (into [] (comp (filter (comp some? :index val)) (map key))
                    (sort-by (comp :index val) (:outputs routing)))}))

@@ -20,10 +20,8 @@
    [laser-show.state.domains :as domains]
    [laser-show.subs :as subs]
    [laser-show.events.handlers :as handlers]
-   [laser-show.routing.refs :as refs]
    [laser-show.routing.rig :as rig]
    [laser-show.routing.targets :as targets]
-   [laser-show.routing.zone-maps :as zone-maps]
    [laser-show.routing.zone-patterns :as zone-patterns]
    [laser-show.state.persistent :as persistent]
    [laser-show.test-support.rig-shows :as rig-shows]
@@ -155,7 +153,7 @@
       (let [P (zone-patterns/preset-instance :chase :cell)
             cells {[1 0] {:name "Old" :items []}
                    [2 0] {:items [{:type :group :items []}]}
-                   [3 0] {:active? true :items [{:effect-id :zone-map-cycle :enabled? false}]}
+                   [3 0] {:active? true :items [{:effect-id :hue-shift :enabled? false}]}
                    [4 0] {:active? true :items [{:type :group :items [{:type :group :enabled? false
                                                                          :items [P {:effect-id :scale}]}]}]}
                    [0 3] (faders/master-cell)}
@@ -168,10 +166,10 @@
         (is (= nothing (stored 7 3)) "no cell")
         (is (= nothing (stored 1 0)) "a name, and no items")
         (is (= (assoc nothing :has-content? true) (stored 2 0)) "a group: occupied, no effect")
-        (is (= {:effect-count 1 :first-effect-id :zone-map-cycle :effect-ids [:zone-map-cycle] :has-effects? true
-                :has-content? true :display-text "zone-map-cycle"}
+        (is (= {:effect-count 1 :first-effect-id :hue-shift :effect-ids [:hue-shift] :has-effects? true
+                :has-content? true :display-text "hue-shift"}
                (stored 3 0))
-            "a disabled Map cycle")
+            "a disabled effect")
         (is (= {:effect-count 2 :first-effect-id :zone-pattern :effect-ids [:zone-pattern :scale] :has-effects? true
                 :has-content? true :display-text "zone-pattern +1"}
                (stored 4 0))
@@ -221,8 +219,8 @@
         (is (false? (empty? (update-in mastered [:chains :effect-chains [0 3] :items] #(vector {:type :group :enabled? false :items %}))))
             "or in a disabled group")
         (is (false? (empty? (assoc-in mastered [:chains :effect-chains [3 0]]
-                                      {:active? true :items [{:effect-id :zone-map-cycle :enabled? false}]})))
-            "a disabled Map cycle")
+                                      {:active? true :items [{:effect-id :hue-shift :enabled? false}]})))
+            "a disabled effect alone")
         (is (false? (empty? (assoc-in mastered [:chains :effect-chains [4 0]]
                                       {:active? true :items [{:type :group :items [{:type :group :enabled? false
                                                                                     :items [(zone-patterns/preset-instance :chase :cell)
@@ -238,38 +236,35 @@
         stored-effect-content chains/stored-effect-content]
     (with-redefs-fn {#'subs/effects-grid-empty? (counted :empty? #'subs/effects-grid-empty?)
                      #'subs/zone-patterns-in-use? (counted :patterns? #'subs/zone-patterns-in-use?)
-                     #'subs/map-cycles? (counted :cycles? #'subs/map-cycles?)
                      #'chains/stored-effect-content (fn [items] (swap! walks inc) (stored-effect-content items))}
       #(let [s (-> (starter/apply-starter-effects (domains/build-initial-state))
                    (assoc-in [:chains :effect-chains [1 0]] {:active? true :items [{:id :sc :effect-id :scale :enabled? true
                                                                                     :params {:x-scale 1.0}}]})
-                   (assoc-in [:chains :effect-chains [2 0]] {:active? false :items [(assoc (zone-patterns/cycle-instance) :id :cy)]})
                    (assoc-in [:chains :cue-chains [0 0]] {:name "Intro" :items [{:id :c :type :preset :preset-id :circle}]}))
              shown (fn [ctx] [(fx/sub-ctx ctx subs/effects-grid-empty?)
-                              (fx/sub-ctx ctx subs/zone-patterns-in-use?)
-                              (fx/sub-ctx ctx subs/zone-map-pads-shown?)])
+                              (fx/sub-ctx ctx subs/zone-patterns-in-use?)])
              step (fn [ctx f]
                     (reset! runs {})
                     (reset! walks 0)
                     (let [ctx' (fx/swap-context ctx f)]
                       [ctx' {:shown (shown ctx') :runs @runs :walks @walks}]))
              ctx0 (context s)
-             _ (is (= [false false true] (shown ctx0)) "an effect and a Map cycle stored, no pattern")
+             _ (is (= [false false] (shown ctx0)) "an effect stored, no pattern")
              [ctx1 switched] (step ctx0 (fn [s] (assoc-in s [:chains :effect-chains [1 0] :active?] false)))
              [ctx2 tuned] (step ctx1 (fn [s] (assoc-in s [:chains :effect-chains [1 0] :items 0 :params :x-scale] 1.5)))
              [ctx3 renamed] (step ctx2 (fn [s] (assoc-in s [:chains :cue-chains [0 0] :name] "Verse")))
              [ctx4 patterned] (step ctx3 (fn [s] (assoc-in s [:chains :cue-chains [0 0] :zone-patterns]
                                                            [(assoc (zone-patterns/preset-instance :alternate :cue) :id :zp)])))
-             [_ emptied] (step ctx4 (fn [s] (update-in s [:chains :effect-chains] dissoc [1 0] [2 0])))]
+             [_ emptied] (step ctx4 (fn [s] (update-in s [:chains :effect-chains] dissoc [1 0])))]
          (testing "a cell switched off: no selector runs, no cell is walked"
-           (is (= {:shown [false false true] :runs {} :walks 0} switched)))
+           (is (= {:shown [false false] :runs {} :walks 0} switched)))
          (testing "an effect's parameter: that cell walked again, no selector runs"
-           (is (= {:shown [false false true] :runs {} :walks 1} tuned)))
+           (is (= {:shown [false false] :runs {} :walks 1} tuned)))
          (testing "a cue renamed: nothing"
-           (is (= {:shown [false false true] :runs {} :walks 0} renamed)))
+           (is (= {:shown [false false] :runs {} :walks 0} renamed)))
          (testing "what the grids store still counts, on or off (plan 11)"
-           (is (= [false true true] (:shown patterned)) "a cue's pattern: the pattern pads show")
-           (is (= [true true true] (:shown emptied)) "the Master alone left among the effects; the map pads show for the cue's pattern"))))))
+           (is (= [false true] (:shown patterned)) "a cue's pattern: the pattern pads show")
+           (is (= [true true] (:shown emptied)) "the Master alone left among the effects; the pads show for the cue's pattern"))))))
 
 (defn- comparison-context
   [s]
@@ -850,13 +845,13 @@
 
 (deftest show-key-target-explain-has-no-column-test
   (let [s0 (-> base-state
-               (assoc-in [:grid :column-targets 0] :zone/b)
+               (assoc-in [:grid :column-targets 0] :auto/right)
                (assoc-in [:chains :shows dialog-u1] {:editor-type :timeline :items []}))
         cue-of #(:cue (fx/sub-ctx (context %) subs/target-explain (shows/play-key dialog-u1)))]
     (is (= {:target :all :from :default} (cue-of s0)) "no show default: All, never column 0's")
-    (is (= {:target :zone/a :from :show} (cue-of (assoc-in s0 [:config :default-target] :zone/a))))
-    (is (= {:target :zone/c :from :cue} (cue-of (assoc-in s0 [:chains :shows dialog-u1 :target] :zone/c))))
-    (is (not-any? #(= :column (:from %)) (map cue-of [s0 (assoc-in s0 [:config :default-target] :zone/a)])))))
+    (is (= {:target :auto/left :from :show} (cue-of (assoc-in s0 [:config :default-target] :auto/left))))
+    (is (= {:target :auto/center :from :cue} (cue-of (assoc-in s0 [:chains :shows dialog-u1 :target] :auto/center))))
+    (is (not-any? #(= :column (:from %)) (map cue-of [s0 (assoc-in s0 [:config :default-target] :auto/left)])))))
 
 (def ^:private playing-state
   (-> base-state
@@ -1258,22 +1253,19 @@
              {:mark [true false] :quiet [true false] :blocked [:crowd nil]}))
     (let [inheriting (-> hit
                          (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]})
-                         (assoc-in [:grid :column-targets 0] :zone/b))
-          balcony-map {:name "Balcony" :lanes [:auto.laser/main] :overrides {:zone/b :balcony}}]
-      (testing "an inheriting cue on its column's zone B, which a map not in use sends to :balcony"
-        (check "zone map"
+                         (assoc-in [:grid :column-targets 0] :auto.laser/main))]
+      (testing "an inheriting cue on its column's default, then the show's"
+        (check "defaults"
                inheriting
-               [#(assoc-in % [:zone-maps :map/custom-1] balcony-map)
-                #(assoc-in % [:zone-maps :map/custom-1 :overrides] {})
+               [#(assoc-in % [:grid :column-targets 0] :balcony)
                 #(-> %
-                     (assoc-in [:zone-maps :map/custom-1 :overrides] {:zone/b :balcony})
                      (update-in [:grid :column-targets] dissoc 0)
-                     (assoc-in [:config :default-target] :zone/b))
+                     (assoc-in [:config :default-target] :balcony))
                 #(assoc-in % [:grid :column-targets 0] :auto.laser/main)]
-               {:mark [false true false true false] :quiet [false true false true false]
-                :blocked [nil :crowd nil :crowd nil]}))
-      (testing "the map in use, the show clock's status and a cue no slot of Shapes names change nothing"
-        (let [s (allowing (assoc-in inheriting [:zone-maps :map/custom-1] balcony-map))
+               {:mark [false true true false] :quiet [false true true false]
+                :blocked [nil :crowd :crowd nil]}))
+      (testing "the show clock's status and a cue no slot of Shapes names change nothing"
+        (let [s (allowing (assoc-in inheriting [:grid :column-targets 0] :balcony))
               ctx (context s)
               routing (fx/sub-ctx ctx subs/vibe-audience-routing)
               groups (fx/sub-ctx ctx subs/vibe-audience-groups)
@@ -1281,8 +1273,7 @@
               shown (shown-pads ctx)
               pick (fx/sub-ctx ctx subs/vibe-pick-cell 0 0)]
           (is (true? (get-in shown [:hit :mark?])))
-          (doseq [[label f] [["the map in use" #(assoc-in % [:zone-map :active] :map/custom-1)]
-                             ["the show clock's status" #(assoc-in % [:backend :input :mtc] {:state :running :fps 25 :text "00:00:01:00"})]
+          (doseq [[label f] [["the show clock's status" #(assoc-in % [:backend :input :mtc] {:state :running :fps 25 :text "00:00:01:00"})]
                              ["a cue no slot names, now on :crowd" #(assoc-in % [:chains :cue-chains [5 0] :target] :crowd)]]
                   :let [ctx' (fx/swap-context ctx f)]]
             (is (= shown (shown-pads ctx')) label)
@@ -1439,14 +1430,14 @@
     (let [walk (edit-steps (-> (lint-rig)
                                (update :zone-groups dissoc :graphics)
                                (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[0 0]])
-                               (assoc-in [:chains :effect-chains [2 1]] (pattern-cell :zones [:zone/a :graphics] :step-on :zone-step))
+                               (assoc-in [:chains :effect-chains [2 1]] (pattern-cell :zones [:auto/left :graphics] :step-on :zone-step))
                                (assoc-in [:config :vibes :library :vibe-1 :fx] [[2 1]]))
                            vibes-shown
                            [#(assoc-in % [:zone-groups :graphics] {:name "Graphics"})
                             #(assoc-in % [:config :input :trigger-map {:source :midi :channel 0 :note 50}] {:type :zone-step})
                             #(update-in % [:chains :effect-chains [2 1] :items] (fn [items] [{:type :group :enabled? false :items items}]))])
           [missing defined learned grouped] (map lint-rows walk)
-          two "Shapes: B3 (Zone pattern) needs two zones (it has one: A)"
+          two "Shapes: B3 (Zone pattern) needs two places (it has one: Left)"
           dark "Shapes: B3 (Zone pattern): Graphics has no laser, so the picture vanishes on that step"
           step-key "Shapes: B3 (Zone pattern) steps on the Zone step key, which has no key yet"]
       (readers-agree walk)
@@ -1456,24 +1447,23 @@
       (is (not (defined [:error two])))
       (is (and (learned [:warn dark]) (not (learned [:info step-key]))) "the key learned: the badge stays, a row goes")
       (is (= #{[:warn "Shapes: one cue in HIT repeats on every press"]} grouped) "in a group that is off, the pattern says nothing")))
-  (testing "37 §7: a map not in use sends the column's zone B to the crowd: the last HIT goes, an error more; allowed, it is back"
+  (testing "37 §7: the column's default turned to the crowd: the last HIT goes, an error more; allowed, it is back"
     (let [walk (edit-steps (-> (lint-rig)
                                (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[0 0]])
                                (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]})
-                               (assoc-in [:grid :column-targets 0] :zone/b))
+                               (assoc-in [:grid :column-targets 0] :auto/right))
                            vibes-shown
-                           [#(assoc-in % [:zone-maps :map/custom-1] {:name "Crowd sweep" :lanes [:auto/left :auto/right]
-                                                                     :overrides {:zone/b :crowd}})
+                           [#(assoc-in % [:grid :column-targets 0] :crowd)
                             #(assoc-in % [:config :vibes :library :vibe-1 :allow-audience?] true)])]
       (readers-agree walk)
       (is (= ["Vibes" "Vibes ⚠ 1" "Vibes"] (mapv (comp :badge peek) walk)))
-      (is (some #(re-find #"^Shapes: A1 reaches the audience through Zone B \(the Crowd sweep map" (second %)) (lint-rows (second walk))))
+      (is (some #(re-find #"^Shapes: A1 reaches the audience through " (second %)) (lint-rows (second walk))))
       (is (= :hit (:step (nth (:checklist (peek (second walk))) 2))))
       (is (false? (:done? (nth (:checklist (peek (second walk))) 2))) "the checklist: Shapes has no HIT cue to play")))
-  (testing "the order and the library, cues that can't play, a virtual projector, a zone's label, the map the show is on"
+  (testing "the order and the library, cues that can't play, a virtual projector"
     (let [walk (edit-steps (-> (lint-rig)
-                               (assoc-in [:chains :effect-chains [2 1]] (pattern-cell :zones [:zone/a]))
-                               (assoc-in [:chains :effect-chains [3 1]] (pattern-cell :zones [:zone/a :zone/b]))
+                               (assoc-in [:chains :effect-chains [2 1]] (pattern-cell :zones [:auto/left]))
+                               (assoc-in [:chains :effect-chains [3 1]] (pattern-cell :zones [:auto/left :auto/right]))
                                (assoc-in [:config :vibes :library :vibe-1 :fx] [[2 1] [3 1]]))
                            vibes-shown
                            [#(update-in % [:config :vibes :order] conj :vibe-1)
@@ -1486,13 +1476,11 @@
                                                                 :tags #{:crowd-scanning}}})
                             #(-> % (update-in [:virtual-projectors :v1] dissoc :tags) (assoc-in [:projectors :p1 :tags] #{:crowd-scanning}))
                             #(-> % (update :virtual-projectors dissoc :v1) (update-in [:projectors :p1] dissoc :tags))
-                            #(assoc-in % [:zones :labels :zone/a] "Beams")
-                            #(assoc-in % [:zone-map :active] :map/unison)
                             #(assoc-in % [:config :vibes :library :vibe-2 :name] "Shapes")])
           rows (mapv lint-rows walk)
           has? (fn [i row] (contains? (rows i) row))]
       (readers-agree walk)
-      (is (has? 0 [:error "Shapes: B3 (Zone pattern) needs two zones (it has one: A)"]))
+      (is (has? 0 [:error "Shapes: B3 (Zone pattern) needs two places (it has one: Left)"]))
       (doseq [i [1 2 3]]
         (is (has? i [:error "Order and library disagree"]) "a repeat, a vibe left out, an id with no vibe"))
       (is (not (has? 4 [:error "Order and library disagree"])))
@@ -1501,9 +1489,7 @@
       (doseq [i [7 8]]
         (is (some #(re-find #"reaches the audience through All" (second %)) (rows i)) "the virtual projector, then its projector"))
       (is (not-any? #(re-find #"reaches the audience" (second %)) (rows 9)))
-      (is (has? 10 [:error "Shapes: B3 (Zone pattern) needs two zones (it has one: Beams)"]) "a zone by its name (zones revisions ZV3)")
-      (is (has? 11 [:info "Shapes: B4 (Zone pattern) doesn't move under Unison"]) "the map the show is on")
-      (is (has? 12 [:warn "Two vibes are called Shapes"])))))
+      (is (has? 10 [:warn "Two vibes are called Shapes"])))))
 
 (deftest playing-cues-sorts-only-on-membership-change-test
   (let [[sorts counted] (counted-calls #'subs/cue-cells-in-grid-order)
@@ -1558,13 +1544,12 @@
   (-> (domains/build-initial-state)
       (assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :enabled? true :zone-groups [] :scan-rate 25000}})
       (update :zone-groups dissoc :graphics)
-      (assoc-in [:zone-map :active] :map/left-right)
       (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]
                                              :zone-patterns [(zone-patterns/preset-instance :alternate :cue)]})))
 
 (deftest pattern-fold-keys-on-lane-and-display-routing-test
   (let [fold-text zone-patterns/fold-text
-        expected (fn [s zones] (fold-text s {:zones zones} (targets/names (rig/target-groups s) (get-in s [:zones :labels]))))
+        expected (fn [s zones] (fold-text s {:zones zones} (targets/names (rig/target-groups s))))
         [folds counted] (counted-calls #'zone-patterns/fold-text)
         pattern [:chains :cue-chains [0 0] :zone-patterns 0 :params]
         others [[:lane/lasers] [:auto.laser/p1 :graphics]]
@@ -1578,15 +1563,11 @@
                (for [i (range 1 65)]
                  [(str "a rate of " (* 0.125 i)) #(assoc-in % (conj pattern :rate) (* 0.125 i)) 0])
                [["a key learned for Zone step" #(assoc-in % [:config :input :trigger-map {:source :midi :channel 0 :note 50}] {:type :zone-step}) 0]
-                ["a zone's name, which the fold says (zones revisions ZV3)" #(assoc-in % [:zones :labels :zone/a] "Beams") all]
-                ["the pattern's steps" #(assoc-in % (conj pattern :steps) [[:zone/a] [] [:zone/b]]) 0]
+                ["the pattern's steps" #(assoc-in % (conj pattern :steps) [[:auto/left] [] [:auto/right]]) 0]
                 ["the laser's scan rate" #(assoc-in % [:projectors :p1 :scan-rate] 30000) 0]
-                ["a switch to Unison waiting for beat 4" #(assoc-in % [:zone-map :pending] {:map :map/unison :at-beat 4.0}) 0]
-                ["no switch waiting" #(assoc-in % [:zone-map :pending] nil) 0]
-                ["a Map cycle on" #(assoc-in % [:chains :effect-chains [0 3]] {:active? true :items [(zone-patterns/cycle-instance)]}) 0]
                 ["the show clock's status and the grid's selection"
                  #(-> % (assoc-in [:backend :input :mtc :at-ms] 9) (assoc-in [:grid :selected-cell] [0 0])) 0]
-                ["the lane reversed" #(assoc-in % (conj pattern :zones) [:zone/b :zone/a]) 1]
+                ["the lane reversed" #(assoc-in % (conj pattern :zones) [:auto/right :auto/left]) 1]
                 ["the laser renamed" #(assoc-in % [:projectors :p1 :name] "Front") all]
                 ["a second laser" #(assoc-in % [:projectors :p2] {:name "Laser 2" :host "10.0.0.2" :enabled? true :zone-groups []}) all]
                 ["the rig's order" #(assoc-in % [:rig :order] [:p2 :p1]) all]
@@ -1594,14 +1575,6 @@
                 ["a laser in it" #(assoc-in % [:projectors :p2 :zone-groups] [:graphics]) all]
                 ["the group renamed" #(assoc-in % [:zone-groups :graphics :name] "Gfx") all]
                 ["the group's colour" #(assoc-in % [:zone-groups :graphics :color] "#123456") 0]
-                ["a map of yours, not in use" #(assoc-in % [:zone-maps :map/custom-1] {:name "Mine" :lanes [:auto/right :auto/left] :overrides {}}) 0]
-                ["that map in use" #(assoc-in % [:zone-map :active] :map/custom-1) all]
-                ["its lanes" #(assoc-in % [:zone-maps :map/custom-1 :lanes] [:auto/left :graphics]) all]
-                ["its overrides" #(assoc-in % [:zone-maps :map/custom-1 :overrides] {:zone/b :auto/right}) all]
-                ["another map of yours" #(assoc-in % [:zone-maps :map/custom-2] {:name "Other" :lanes [:all] :overrides {}}) 0]
-                ["Unison due at beat 0" #(assoc-in % [:zone-map :pending] {:map :map/unison :at-beat 0.0}) all]
-                ["Unison in use" #(assoc % :zone-map {:active :map/unison :pending nil}) 0]
-                ["back to Left / Right" #(assoc-in % [:zone-map :active] :map/left-right) all]
                 ["no laser on" #(-> % (assoc-in [:projectors :p1 :enabled?] false) (assoc-in [:projectors :p2 :enabled?] false)) all]])]
     (with-redefs [zone-patterns/fold-text counted]
       (testing "37 §1: 64 rates over the same lane, asked on one context: one fold"
@@ -1609,21 +1582,19 @@
               params (get-in (fold-state) pattern)
               texts (mapv #(fx/sub-ctx ctx subs/pattern-fold (:zones (assoc params :rate (* 0.125 %)))) (range 1 65))]
           (is (= 1 @folds))
-          (is (= #{"This rig (1 laser, Left / Right): A is its left half, B its right half."} (set texts)))))
+          (is (= #{"This rig (1 laser): Left is its left half, Right its right half."} (set texts)))))
       (reset! folds 0)
       (testing "successive states: one fold for each lane and each change to what the line reads, the full state's text"
         (let [walk (edit-steps (fold-state) shown (map second steps))
               [_ _ start] (first walk)
               text-after (fn [what] (some (fn [[[w] [_ _ {:keys [texts]}]]] (when (= w what) (first texts))) (map vector steps (rest walk))))]
           (is (= all (:folds start)) "one a lane")
-          (is (= (mapv #(expected (fold-state) %) (cons [:zone/a :zone/b] others)) (:texts start)))
-          (is (= "This rig (1 laser, Left / Right): A is its left half, B its right half." (first (:texts start))))
+          (is (= (mapv #(expected (fold-state) %) (cons [:auto/left :auto/right] others)) (:texts start)))
+          (is (= "This rig (1 laser): Left is its left half, Right its right half." (first (:texts start))))
           (doseq [[[what _ cost] [_ _ before] [s _ after]] (map vector steps walk (rest walk))]
             (is (= cost (- (:folds after) (:folds before))) what)
             (is (= (mapv #(expected s %) (cons (:lane after) others)) (:texts after)) what))
-          (is (= "This rig (1 laser, Left / Right): B is its right half, Beams its left half." (text-after "the lane reversed"))
-              "zone A by the name it has by then (zones revisions ZV3)")
-          (is (= "Under Unison every zone is All, so this pattern doesn't move." (text-after "Unison due at beat 0")))
+          (is (= "This rig (1 laser): Right is its right half, Left its left half." (text-after "the lane reversed")))
           (is (= "No laser is on, so this pattern has nowhere to send anything." (text-after "no laser on"))))))))
 
 (deftest target-groups-order-test
@@ -1969,96 +1940,47 @@
 (def ^:private badge-state
   (-> (domains/build-initial-state)
       (assoc-in [:chains :cue-chains]
-                {[0 0] {:items [{:type :preset :id :p1 :preset-id :circle :target :zone/a}
-                                {:type :preset :id :p2 :preset-id :wave :target :zone/b}]}
+                {[0 0] {:items [{:type :preset :id :p1 :preset-id :circle :target :auto/odd}
+                                {:type :preset :id :p2 :preset-id :wave :target :auto/even}]}
                  [1 0] {:items [{:type :preset :id :p3 :preset-id :circle :target :auto/left}
                                 {:type :preset :id :p4 :preset-id :star :target :auto/right}]}
                  [2 0] {:items [{:type :preset :id :p5 :preset-id :circle}]}
                  [3 0] {:items [{:type :preset :id :p6 :preset-id :circle}
-                                {:type :preset :id :p7 :preset-id :wave :target :zone/c :enabled? false}]}
-                 [4 0] {:items [{:type :group :id :g :target [:zone/a :zone/b]
+                                {:type :preset :id :p7 :preset-id :wave :target :auto/center :enabled? false}]}
+                 [4 0] {:items [{:type :group :id :g :target [:auto/odd :auto/even]
                                  :items [{:type :preset :id :p8 :preset-id :circle}]}]}
-                 [5 0] {:items [{:type :group :id :off :enabled? false :target :zone/d
+                 [5 0] {:items [{:type :group :id :off :enabled? false :target :crowd
                                  :items [{:type :preset :id :p9 :preset-id :circle}]}
-                                {:type :preset :id :p10 :preset-id :wave :target :zone/a}
+                                {:type :preset :id :p10 :preset-id :wave :target :auto/odd}
                                 {:type :preset :id :p11 :preset-id :star :target :graphics}]}})
-      (assoc-in [:grid :column-targets] {2 :zone/a})
-      (assoc-in [:zones :labels :zone/a] "Beams")))
+      (assoc-in [:grid :column-targets] {2 :auto/odd})))
 
 (defn- badge-of [ctx col row]
-  (some-> (fx/sub-ctx ctx subs/cell-target-badge col row) (select-keys [:zones :pins :inherited? :from])))
+  (some-> (fx/sub-ctx ctx subs/cell-target-badge col row) (select-keys [:text :inherited? :from])))
 
 (deftest cell-badge-sub-test
   (let [ctx (context badge-state)
         tip #(fx/sub-ctx ctx subs/cell-target-tooltip %1 %2)]
-    (testing "zones by letter; the tooltip names their lanes in the map in use"
-      (is (= {:zones "Beams B" :pins nil :inherited? false} (badge-of ctx 0 0)) "zone A by its name (zones revisions ZV3)")
-      (is (= "Beams → Left · B → Right (map: Left / Right)" (tip 0 0))))
-    (testing "pinned"
-      (is (= {:zones nil :pins "L/R" :inherited? false} (badge-of ctx 1 0)))
-      (is (= "Pinned: ignores the zone map" (tip 1 0))))
+    (testing "each target by short name; the tooltip names each"
+      (is (= {:text "Even/Odd" :inherited? false} (badge-of ctx 0 0)))
+      (is (= "Even · Odd" (tip 0 0)))
+      (is (= {:text "L/R" :inherited? false} (badge-of ctx 1 0)))
+      (is (= "Left · Right" (tip 1 0))))
     (testing "all of it inherited from its column: dim, and the tooltip says from where"
-      (is (= {:zones "Beams" :pins nil :inherited? true :from "from column 3"} (badge-of ctx 2 0)))
-      (is (= "Beams → Left (map: Left / Right) · from column 3" (tip 2 0))))
+      (is (= {:text "Odd" :inherited? true :from "from column 3"} (badge-of ctx 2 0)))
+      (is (= "Odd · from column 3" (tip 2 0))))
     (testing "All: no badge; a switched-off item doesn't count"
       (is (nil? (badge-of ctx 3 0)))
       (is (nil? (tip 3 0))))
     (testing "a union"
-      (is (= {:zones "Beams+B" :pins nil :inherited? false} (badge-of ctx 4 0)))
-      (is (= "Beams + B → Left + Right (map: Left / Right)" (tip 4 0))))
-    (testing "a zone and a group; a switched-off group's content doesn't count"
-      (is (= {:zones "Beams" :pins "Graph…" :inherited? false} (badge-of ctx 5 0)))
-      (is (= "Beams → Left (map: Left / Right) · Graphics (pinned)" (tip 5 0))))
+      (is (= {:text "Even+Odd" :inherited? false} (badge-of ctx 4 0)))
+      (is (= "Even + Odd" (tip 4 0))))
+    (testing "two targets; a switched-off group's content doesn't count"
+      (is (= {:text "Odd/Graph…" :inherited? false} (badge-of ctx 5 0)))
+      (is (= "Odd · Graphics" (tip 5 0))))
     (testing "an empty cell"
       (is (nil? (badge-of ctx 6 0)))
       (is (nil? (tip 6 0))))))
-
-(deftest map-switch-rerenders-only-zone-badges-test
-  (let [ctx (context badge-state)
-        cells [[0 0] [1 0] [2 0] [3 0] [4 0] [5 0] [6 0]]
-        read (fn [ctx]
-               (into {} (for [[c r] cells]
-                          [[c r] {:badge (fx/sub-ctx ctx subs/cell-target-badge c r)
-                                  :tip (fx/sub-ctx ctx subs/cell-target-tooltip c r)
-                                  :display (fx/sub-ctx ctx subs/cell-display-data c r)}])))
-        before (read ctx)
-        after (read (fx/swap-context ctx assoc-in [:zone-map :active] :map/odd-even))]
-    (testing "a switch leaves every badge and every cell's display data as it was (identical?)"
-      (doseq [cell cells]
-        (is (identical? (get-in before [cell :badge]) (get-in after [cell :badge])) (str cell))
-        (is (identical? (get-in before [cell :display]) (get-in after [cell :display])) (str cell))))
-    (testing "only the tooltips of badges with a zone change"
-      (is (identical? (get-in before [[1 0] :tip]) (get-in after [[1 0] :tip])) "pinned: it doesn't read the map")
-      (is (= "Beams → Odd · B → Even (map: Odd / Even)" (get-in after [[0 0] :tip])))
-      (is (= "Beams + B → Odd + Even (map: Odd / Even)" (get-in after [[4 0] :tip]))))))
-
-(deftest map-pad-sub-test
-  (let [key48 {:source :midi :channel 0 :note 48}
-        s (-> (domains/build-initial-state)
-              (assoc-in [:zone-maps :map/custom-1] {:name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {}})
-              (assoc-in [:zone-map :active] :map/odd-even)
-              (assoc-in [:zone-map :pending] {:id 3 :map :map/unison :at-beat 8.0 :bar? true})
-              (assoc-in [:config :zone-map-pads :map/custom-1 :bar?] true)
-              (assoc-in [:config :input :trigger-map key48] {:type :zone-map :target :map/left-right})
-              (waiting-to-learn {:type :zone-map :target :map/custom-1}))
-        ctx (context s)
-        pad #(fx/sub-ctx ctx subs/map-pad %)]
-    (is (= [:map/left-right :map/odd-even :map/unison :map/each-laser :map/custom-1] (fx/sub-ctx ctx subs/map-pad-ids))
-        "the built-ins, then yours")
-    (is (= {:id :map/left-right :name "Left / Right" :active? false :pending nil :bar? false :learning? false
-            :bindings [key48]}
-           (pad :map/left-right)))
-    (is (= {:id :map/odd-even :name "Odd / Even" :active? true :pending nil :bar? false :learning? false :bindings []}
-           (pad :map/odd-even)))
-    (is (= :bar (:pending (pad :map/unison))) "waiting for the bar")
-    (is (= {:name "Crowd sweep" :bar? true :learning? true} (select-keys (pad :map/custom-1) [:name :bar? :learning?])))
-    (testing "an active id that is no map: the pads show Left / Right"
-      (is (:active? (fx/sub-ctx (context (assoc-in s [:zone-map :active] :map/gone)) subs/map-pad :map/left-right))))
-    (testing "a pending switch to the beat: :beat"
-      (is (= :beat (:pending (fx/sub-ctx (context (assoc-in s [:zone-map :pending :bar?] false)) subs/map-pad :map/unison)))))
-    (testing "booleans and keys only: where the pending switch lands isn't in it"
-      (let [ctx' (fx/swap-context ctx assoc-in [:zone-map :pending :at-beat] 12.0)]
-        (is (= (pad :map/unison) (fx/sub-ctx ctx' subs/map-pad :map/unison)))))))
 
 (deftest pattern-pad-sub-test
   (let [key40 {:source :midi :channel 0 :note 40}
@@ -2100,85 +2022,30 @@
     (is (true? (in-use? cue-pattern)) "a cue's")
     (is (true? (in-use? (assoc-in s [:chains :effect-chains [1 1]] {:active? false :items [(zone-patterns/preset-instance :chase :cell)]})))
         "a cell's, off too: it can be switched on")
-    (is (false? (in-use? (assoc-in s [:chains :effect-chains [1 1]] {:active? true :items [(zone-patterns/cycle-instance)]})))
-        "a Map cycle is no pattern: the pattern pads don't switch it")
     (is (false? (in-use? (assoc-in s [:chains :effect-chains [1 1]] {:active? true :items [{:effect-id :scale :params {}}]}))))
-    (testing "the map pads show with a pattern or a Map cycle, zones or not"
-      (is (false? (fx/sub-ctx (context s) subs/zone-map-pads-shown?)))
-      (is (true? (fx/sub-ctx (context cue-pattern) subs/zone-map-pads-shown?)))
-      (is (true? (fx/sub-ctx (context (assoc-in s [:chains :effect-chains [1 1]] {:active? false :items [(zone-patterns/cycle-instance)]}))
-                             subs/zone-map-pads-shown?))))
     (testing "stored, though disabled: the pads show for what can be switched back on (plan 11 §7)"
       (let [nested (assoc-in s [:chains :effect-chains [1 1]]
                              {:active? true :items [{:type :group :items [{:type :group :enabled? false
                                                                            :items [(zone-patterns/preset-instance :chase :cell)
                                                                                    {:effect-id :scale}]}]}]})
-            cycle (assoc-in s [:chains :effect-chains [1 1]] {:active? true :items [{:effect-id :zone-map-cycle :enabled? false}]})
-            gone (update-in cycle [:chains :effect-chains] dissoc [1 1])
-            pads (fn [s] {:pattern-pads? (in-use? s) :map-pads? (fx/sub-ctx (context s) subs/zone-map-pads-shown?)})]
-        (is (= {:pattern-pads? true :map-pads? true} (pads nested)) "a pattern in a disabled group")
-        (is (= {:pattern-pads? false :map-pads? true} (pads cycle)) "a disabled Map cycle instead: the map pads only")
-        (is (false? (:on? (fx/sub-ctx (context cycle) subs/map-cycle-state))) "and CYCLE stays off: it doesn't run")
-        (is (= {:pattern-pads? false :map-pads? false} (pads gone)) "the last one gone: neither")))))
+            gone (update-in nested [:chains :effect-chains] dissoc [1 1])]
+        (is (true? (in-use? nested)) "a pattern in a disabled group")
+        (is (false? (in-use? gone)) "the last one gone: none")))))
 
-(deftest pattern-only-zone-catalogue-follows-edits-in-either-grid-test
+(deftest effect-ref-inputs-ignore-switching-test
   (let [s (-> (domains/build-initial-state)
-              (assoc-in [:chains :cue-chains [0 0]] {:items [{:id "i" :type :preset :preset-id :circle}]
-                                                     :zone-patterns [{:effect-id :zone-pattern :enabled? true
-                                                                      :params {:style :chase :zones [:lane/lasers] :from :zone/aa}}]})
               (assoc-in [:chains :effect-chains [2 1]] {:active? false
                                                         :items [{:effect-id :zone-pattern :enabled? true
-                                                                 :params {:zones [:zone/f :auto.laser/gone]}
-                                                                 :keyframe-modulator {:enabled? true
-                                                                                      :keyframes [{:position 0.0 :params {:steps [[:zone/c] [:auto.laser/gone] []]}}]}}]})
-              (assoc-in [:chains :effect-chains [3 1]] {:active? true :items [{:effect-id :scale :params {:x-scale 1.0} :note :zone/g}]})
-              (assoc-in [:zones :labels :zone/q] "Unused")
-              (assoc-in [:zone-maps :map/custom-1] {:name "Mine" :lanes [:auto/left] :overrides {:zone/r :graphics}}))
+                                                                 :params {:zones [:auto/odd :auto.laser/gone]}}]})
+              (assoc-in [:chains :effect-chains [3 1]] {:active? true :items [{:effect-id :scale :params {:x-scale 1.0}}]}))
         ctx (context s)
-        zones #(fx/sub-ctx % subs/zones-in-use)
-        map-zones #(fx/sub-ctx % subs/map-zones)]
-    (is (= [:zone/c :zone/f :zone/aa] (zones ctx))
-        "a source, a place and a lit step, in index order; not a label, an override, nor an unrelated effect's keyword")
-    (is (= [:zone/a :zone/b :zone/c :zone/f :zone/aa] (map-zones ctx)) "the map editor adds A and B")
-    (testing "the effect cell's keyframe alone"
-      (let [ctx' (fx/swap-context ctx assoc-in [:chains :effect-chains [2 1] :items 0 :keyframe-modulator :keyframes 0 :params :steps]
-                                  [[:zone/d] [:auto.laser/gone] []])]
-        (is (= [:zone/d :zone/f :zone/aa] (zones ctx')) "C goes, D comes in its place")
-        (testing "then the cue's source alone"
-          (let [ctx'' (fx/swap-context ctx' assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :from] :zone/b)]
-            (is (= [:zone/b :zone/d :zone/f] (zones ctx'')) "AA goes; B is named now")
-            (is (= [:zone/a :zone/b :zone/d :zone/f] (map-zones ctx'')))))))
+        inputs (fx/sub-ctx ctx subs/effect-ref-inputs)
+        ctx' (fx/swap-context ctx assoc-in [:chains :effect-chains [2 1] :active?] true)]
     (testing "switching the cell on or off isn't a structural edit"
-      (let [inputs (fx/sub-ctx ctx subs/effect-ref-inputs)
-            listed (zones ctx)
-            ctx' (fx/swap-context ctx assoc-in [:chains :effect-chains [2 1] :active?] true)]
-        (is (= {[2 1] {:items (get-in s [:chains :effect-chains [2 1] :items])}
-                [3 1] {:items (get-in s [:chains :effect-chains [3 1] :items])}}
-               inputs))
-        (is (= inputs (fx/sub-ctx ctx' subs/effect-ref-inputs)))
-        (is (identical? listed (zones ctx')) "so the zones aren't worked out again")))))
-
-(deftest map-cycle-state-sub-test
-  (let [s (domains/build-initial-state)
-        cell {:active? true :items [(zone-patterns/cycle-instance)]}
-        on (assoc-in s [:chains :effect-chains [1 2]] cell)
-        cycle-state #(fx/sub-ctx (context %) subs/map-cycle-state)]
-    (is (= {:on? false :running? false :paused? false :pending nil :bar? false :learning? false :bindings [] :maps []
-            :description nil}
-           (cycle-state s))
-        "no cycle cell on")
-    (is (= {:on? true :running? true :paused? false :maps ["Left / Right" "Odd / Even"]
-            :description "Map cycle: Left / Right, Odd / Even, a bar each"}
-           (select-keys (cycle-state on) [:on? :running? :paused? :maps :description])))
-    (is (= {:running? false :paused? true} (select-keys (cycle-state (assoc-in on [:zone-map :cycle-paused?] true)) [:running? :paused?]))
-        "a map pad's press paused it")
-    (is (= :beat (:pending (cycle-state (assoc-in on [:zone-map :pending] {:id 1 :map :cycle :at-beat 4.0 :bar? false}))))
-        "CYCLE waits for the beat")
-    (is (false? (:on? (cycle-state (assoc-in on [:chains :effect-chains [1 2] :active?] false)))) "its cell off")
-    (testing "while it runs no map pad is the one in use: CYCLE is"
-      (is (:active? (fx/sub-ctx (context s) subs/map-pad :map/left-right)))
-      (is (not (:active? (fx/sub-ctx (context on) subs/map-pad :map/left-right))))
-      (is (:active? (fx/sub-ctx (context (assoc-in on [:zone-map :cycle-paused?] true)) subs/map-pad :map/left-right))))))
+      (is (= {[2 1] {:items (get-in s [:chains :effect-chains [2 1] :items])}
+              [3 1] {:items (get-in s [:chains :effect-chains [3 1] :items])}}
+             inputs))
+      (is (= inputs (fx/sub-ctx ctx' subs/effect-ref-inputs))))))
 
 (defn- runs-per-edit
   [vars s demand edits]
@@ -2194,124 +2061,50 @@
              (demand ctx')
              (recur ctx' more (conj acc @runs))))))))
 
-(defn- reference-zones-in-use
-  [s]
-  (let [usage (refs/chain-ref-usage (get-in s [:chains :cue-chains])
-                                    (into {} (keep (fn [[cell chain]]
-                                                     (when (and (map? chain) (seq (:items chain)))
-                                                       [cell {:items (:items chain)}])))
-                                          (get-in s [:chains :effect-chains])))]
-    (vec (sort-by targets/zone-index
-                  (into #{} (filter targets/zone-ref?)
-                        (concat (keys usage)
-                                (mapcat targets/target-refs (vals (get-in s [:grid :column-targets])))
-                                (targets/target-refs (get-in s [:config :default-target]))))))))
-
 (defn- reference-ref-usage
-  [ctx s ref]
-  (zone-maps/usage (fx/sub-ctx ctx subs/active-zone-map)
-                   (into [] (keep (fn [[[col _] cue]]
-                                    (when cue
-                                      (targets/cue-refs cue (get-in s [:grid :column-targets col]) (get-in s [:config :default-target])))))
-                         (get-in s [:chains :cue-chains]))
-                   ref))
+  [s ref]
+  {:cues (count (filter (fn [[[col _] cue]]
+                          (and cue (contains? (targets/cue-refs cue (get-in s [:grid :column-targets col]) (get-in s [:config :default-target]))
+                                              ref)))
+                        (get-in s [:chains :cue-chains])))
+   :shows 0})
 
 (def ^:private named-everywhere
   (-> (domains/build-initial-state)
       (starter/apply-starter-cue-chains)
-      (assoc-in [:chains :cue-chains [2 0] :target] :zone/a)
-      (assoc-in [:chains :cue-chains [3 0] :target] [:zone/b :graphics])
-      (assoc-in [:chains :cue-chains [4 0] :items 0 :target] :zone/c)
-      (assoc-in [:chains :cue-chains [5 0] :zone-patterns]
-                [{:effect-id :zone-pattern :enabled? true :params {:zones [:zone/a :zone/d] :from :zone/e}}])
+      (assoc-in [:chains :cue-chains [2 0] :target] :auto/left)
+      (assoc-in [:chains :cue-chains [3 0] :target] [:auto/right :graphics])
+      (assoc-in [:chains :cue-chains [4 0] :items 0 :target] :auto/center)
       (assoc-in [:chains :cue-chains [6 3]] {:editor-type :timeline
-                                             :tracks [{:id :t1 :type :track :name "T" :target :zone/j}]
+                                             :tracks [{:id :t1 :type :track :name "T" :target :auto/odd}]
                                              :items [{:type :preset :id :c1 :preset-id :circle :track-id :t1
                                                       :timeline/start 0.0 :timeline/duration 4.0}]})
-      (assoc-in [:chains :effect-chains [1 1]]
-                {:active? false
-                 :items [{:type :group :enabled? false
-                          :items [{:effect-id :zone-pattern :enabled? true :params {:zones [:zone/f]}
-                                   :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:steps [[:zone/g]]}}]}}]}]})
       (assoc-in [:chains :effect-chains [2 1]] {:active? true :items [{:effect-id :scale :params {:x-scale 1.0}}]})
-      (assoc-in [:grid :column-targets] {6 :zone/h 7 :graphics})
-      (assoc-in [:config :default-target] :zone/i)))
+      (assoc-in [:grid :column-targets] {6 :auto/even 7 :graphics})
+      (assoc-in [:config :default-target] :crowd)))
 
-(deftest zone-catalogue-and-usage-read-each-cue-on-its-own-test
-  (testing "the same zones and usage as the whole-grid rule"
+(deftest ref-usage-reads-each-cue-on-its-own-test
+  (testing "the same usage as the whole-grid rule"
     (doseq [s [named-everywhere
                (update named-everywhere :grid dissoc :column-targets)
                (assoc-in named-everywhere [:config :default-target] nil)
-               (update-in named-everywhere [:chains :cue-chains] dissoc [5 0] [6 3])
-               (update-in named-everywhere [:chains :effect-chains] dissoc [1 1])
+               (update-in named-everywhere [:chains :cue-chains] dissoc [6 3])
                (assoc-in named-everywhere [:chains :cue-chains [0 1]] nil)
-               (assoc-in named-everywhere [:zone-map :active] :map/odd-even)
                (domains/build-initial-state)]]
       (let [ctx (context s)]
-        (is (= (reference-zones-in-use s) (fx/sub-ctx ctx subs/zones-in-use)))
-        (doseq [ref [:all :graphics :crowd :auto/left :auto/right :auto/odd :zone/a :zone/h]]
-          (is (= (reference-ref-usage ctx s ref) (fx/sub-ctx ctx subs/ref-usage ref)) (str ref))))))
-  (is (= [:zone/a :zone/b :zone/c :zone/d :zone/e :zone/f :zone/g :zone/h :zone/i :zone/j]
-         (fx/sub-ctx (context named-everywhere) subs/zones-in-use)))
-  (testing "an edit to one cue walks that cue alone, and runs neither the catalogue nor the usage list"
-    (is (= [{:cue-walks 1 :draw-walks 1}
-            {:cue-walks 1 :draw-walks 1}
-            {}
-            {}
-            {:zones-in-use 1 :cue-ref-sets 1 :cue-walks 1 :draw-walks 1}]
-           (runs-per-edit {#'subs/zones-in-use :zones-in-use #'subs/cue-ref-sets :cue-ref-sets
-                           #'refs/cue-refs :cue-walks #'targets/cue-refs :draw-walks}
+        (doseq [ref [:all :graphics :crowd :auto/left :auto/right :auto/odd :auto/even :auto/center]]
+          (is (= (reference-ref-usage s ref) (fx/sub-ctx ctx subs/ref-usage ref)) (str ref))))))
+  (testing "an edit to one cue walks that cue alone, and runs the usage list only when what it draws to changes"
+    (is (= [{:draw-walks 1} {:draw-walks 1} {} {} {:cue-ref-sets 1 :draw-walks 1}]
+           (runs-per-edit {#'subs/cue-ref-sets :cue-ref-sets #'targets/cue-refs :draw-walks}
                           named-everywhere
-                          #(do (fx/sub-ctx % subs/zones-in-use) (fx/sub-ctx % subs/ref-usage :graphics))
+                          #(fx/sub-ctx % subs/ref-usage :graphics)
                           [#(assoc-in % [:chains :cue-chains [7 0] :items 0 :params :length] 0.9)
                            #(assoc-in % [:chains :cue-chains [1 0] :name] "Box")
                            #(assoc-in % [:chains :effect-chains [2 1] :items 0 :params :x-scale] 1.2)
                            #(update-in % [:chains :effect-chains [2 1] :active?] not)
-                           #(assoc-in % [:chains :cue-chains [1 0] :target] :zone/k)]))
-        "a preset's parameter, a cue's name, an effect's parameter, a cell's switch; then a new zone: both run")))
-
-(defn- reference-cycle-state
-  [s]
-  (let [on? (zone-maps/cycle-on? s)
-        paused? (true? (get-in s [:zone-map :cycle-paused?]))
-        running (when on? (zone-patterns/active-cycle s))]
-    {:on? on?
-     :running? (and on? (not paused?))
-     :paused? (and on? paused?)
-     :maps (if running (into [] (keep #(:name (zone-maps/map-by-id s %))) (:maps (:params running))) [])
-     :description (when running (zone-patterns/describe-cycle (:params running) s))}))
-
-(deftest map-cycle-selectors-read-only-the-cells-with-cycles-test
-  (let [cycle (fn [maps] (assoc-in (zone-patterns/cycle-instance) [:params :maps] maps))
-        s (-> (domains/build-initial-state)
-              (starter/apply-starter-effects)
-              (assoc-in [:chains :effect-chains [2 0]] {:active? true :items [{:effect-id :scale :params {:x-scale 1.0}}]})
-              (assoc-in [:chains :effect-chains [3 0]] {:active? true :items [(cycle [:map/left-right :map/odd-even])]}))]
-    (testing "the same as the whole-grid rule"
-      (doseq [v [s
-                 (assoc-in s [:chains :effect-chains [3 0] :active?] false)
-                 (assoc-in s [:chains :effect-chains [1 1]] {:active? true :items [(cycle [:map/unison :map/gone])]})
-                 (assoc-in s [:chains :effect-chains [0 1]] {:active? true :items [(cycle [:map/odd-even]) (cycle [:map/unison])]})
-                 (assoc-in s [:chains :effect-chains [3 0] :items] [{:type :group :enabled? false :items [(cycle [:map/odd-even])]}])
-                 (assoc-in s [:zone-map :cycle-paused?] true)
-                 (update-in s [:chains :effect-chains] dissoc [3 0])
-                 (domains/build-initial-state)]]
-        (let [ctx (context v)]
-          (is (= (reference-cycle-state v)
-                 (select-keys (fx/sub-ctx ctx subs/map-cycle-state) [:on? :running? :paused? :maps :description])))
-          (is (= (and (zone-maps/cycle-on? v) (not (get-in v [:zone-map :cycle-paused?])))
-                 (fx/sub-ctx ctx subs/map-cycle-running?))))))
-    (testing "another cell's parameter, name or switch runs neither, and walks that cell alone"
-      (is (= [{:cell-walks 1} {:cell-walks 1} {} {:map-cycle-running? 1 :map-cycle-state 1}]
-             (runs-per-edit {#'subs/map-cycle-running? :map-cycle-running? #'subs/map-cycle-state :map-cycle-state
-                             #'chains/flatten-chain :cell-walks}
-                            s
-                            #(do (fx/sub-ctx % subs/map-cycle-state) (fx/sub-ctx % subs/manual-map-marker-id))
-                            [#(assoc-in % [:chains :effect-chains [2 0] :items 0 :params :x-scale] 1.2)
-                             #(assoc-in % [:chains :effect-chains [2 0] :name] "Big")
-                             #(update-in % [:chains :effect-chains [2 0] :active?] not)
-                             #(update-in % [:chains :effect-chains [3 0] :active?] not)]))
-          "[2 0] on, then off (a cell that is off isn't walked); then the Map cycle's own cell switched off: both run"))))
+                           #(assoc-in % [:chains :cue-chains [1 0] :target] :beams)]))
+        "a preset's parameter, a cue's name, an effect's parameter, a cell's switch; then a new target: it runs")))
 
 (deftest vibe-meters-read-the-cues-of-the-vibe-that-plays-test
   (let [fader {:type :macro :active? true :slot :slider-2 :min 0.0 :max 1.0 :default 0.5}
@@ -2356,118 +2149,6 @@
         "a cue's name, a cell's switch: no; its own chain: yes")
     (is (= [] (fx/sub-ctx (context s) subs/projector-effect-chain :p2)) "a projector without a chain")))
 
-(defn- tick-map
-  [s beats]
-  (zone-maps/effective-map-id s beats (some-> (zone-patterns/active-cycle s)
-                                              :params
-                                              (zone-patterns/cycle-pick {} beats (mapv :id (zone-maps/all-maps s))))))
-
-(defn- manual-marks
-  [ctx]
-  (let [marker (fx/sub-ctx ctx subs/manual-map-marker-id)]
-    (into {}
-          (keep (fn [id]
-                  (let [marks [(= id marker) (:active? (fx/sub-ctx ctx subs/map-pad id))]]
-                    (when (some true? marks) [id marks]))))
-          (fx/sub-ctx ctx subs/map-pad-ids))))
-
-(deftest map-editor-mode-and-takeover-test
-  (let [s (domains/build-initial-state)
-        on (-> s
-               (assoc-in [:chains :effect-chains [1 1]] {:active? true :items [(zone-patterns/cycle-instance)]})
-               (assoc-in [:zone-map :active] :map/unison))
-        lists #(assoc-in on [:chains :effect-chains [1 1] :items 0 :params :maps] %)
-        editor #(fx/sub-ctx %1 subs/editor-map-switch %2)
-        use-now #(handle %1 {:event/type :zone-maps/use-now :map %2})
-        slot #(select-keys (fx/sub-val % :zone-map) [:active :pending :cycle-paused?])
-        cycle-mode {:mode :cycle :manual-name "Unison" :queued? false :can-use-now? true}
-        taken-over {:active :map/unison :pending nil :cycle-paused? true}]
-    (doseq [[label s edited beats tick before marks after]
-            [["cycling off: Left / Right manual, Odd / Even edited"
-              s :map/odd-even 4.0 :map/left-right
-              {:mode :manual :manual-name "Left / Right" :queued? false :can-use-now? true} {:map/left-right [true true]}
-              {:active :map/odd-even :pending nil :cycle-paused? false}]
-             ["on, the default cycle at beat 4: it picks Odd / Even, Unison edited"
-              on :map/unison 4.0 :map/odd-even cycle-mode {} taken-over]
-             ["on, a cycle of Unison alone: it picks the manual map"
-              (lists [:map/unison]) :map/unison 4.0 :map/unison cycle-mode {} taken-over]
-             ["on, a cycle of no known map: no pick, so the manual map routes"
-              (lists [:map/gone]) :map/unison 4.0 :map/unison cycle-mode {} taken-over]
-             ["paused, CYCLE waiting for beat 8, which a tick reaches before its commit"
-              (-> on
-                  (assoc-in [:zone-map :cycle-paused?] true)
-                  (assoc-in [:zone-map :pending] {:id 7 :map :cycle :at-beat 8.0 :bar? false}))
-              :map/unison 8.0 :map/left-right
-              {:mode :manual :manual-name "Unison" :queued? true :can-use-now? true} {:map/unison [true true]}
-              taken-over]
-             ["cycling off: Unison manual and edited, a switch to Odd / Even waiting"
-              (-> s
-                  (assoc-in [:zone-map :active] :map/unison)
-                  (assoc-in [:zone-map :pending] {:id 8 :map :map/odd-even :at-beat 8.0 :bar? false}))
-              :map/unison 4.0 :map/unison
-              {:mode :manual :manual-name "Unison" :queued? true :can-use-now? true} {:map/unison [true true]}
-              {:active :map/unison :pending nil :cycle-paused? false}]]]
-      (testing label
-        (let [ctx (context s)]
-          (is (= tick (tick-map s beats)) "the tick's map, for the record: no editor sub reads it")
-          (is (= before (editor ctx edited)))
-          (is (= marks (manual-marks ctx)) "the list's Manual mark and the pads' agree: on one map, or none while cycling")
-          (is (false? (:can-use-now? (editor ctx :map/gone))) "a map that isn't there: nothing to use")
-          (testing "Use now, then the same context's next state: Manual, nothing left to do"
-            (let [ctx' (use-now ctx edited)]
-              (is (= after (slot ctx')))
-              (is (= {:mode :manual :manual-name (:name (fx/sub-ctx ctx' subs/zone-map edited)) :queued? false :can-use-now? false}
-                     (editor ctx' edited)))
-              (is (= {edited [true true]} (manual-marks ctx'))))))))
-    (testing "the waiting CYCLE's report, after Use now cleared it, changes nothing"
-      (let [taken (use-now (context (-> on
-                                        (assoc-in [:zone-map :cycle-paused?] true)
-                                        (assoc-in [:zone-map :pending] {:id 7 :map :cycle :at-beat 8.0 :bar? false})))
-                           :map/unison)
-            late (handle taken {:event/type :show-clock/zone-map-due :id 7 :map :cycle})]
-        (is (= taken-over (slot late)))
-        (is (= {:mode :manual :manual-name "Unison" :queued? false :can-use-now? false} (editor late :map/unison)))))
-    (testing "a stored id that is no map shows as Left / Right, which Use now can choose"
-      (let [ctx (context (assoc-in s [:zone-map :active] :map/gone))
-            shown (fx/sub-ctx ctx subs/selected-zone-map-id)
-            ctx' (use-now ctx shown)]
-        (is (= :map/left-right shown))
-        (is (= {:mode :manual :manual-name "Left / Right" :queued? false :can-use-now? true} (editor ctx shown)))
-        (is (= {:map/left-right [true true]} (manual-marks ctx)))
-        (is (= :map/left-right (fx/sub-val ctx' get-in [:zone-map :active])) "chosen, so stored")
-        (is (false? (:can-use-now? (editor ctx' shown))))))
-    (testing "browsing chooses nothing"
-      (let [ctx (context on)
-            ctx' (handle ctx {:event/type :zone-maps/select :map :map/odd-even})]
-        (is (= :map/odd-even (fx/sub-ctx ctx' subs/selected-zone-map-id)))
-        (is (= (slot ctx) (slot ctx')))
-        (is (= cycle-mode (editor ctx' :map/unison)))
-        (is (= cycle-mode (editor ctx' :map/odd-even)) "while cycling, Use now takes over on any map")
-        (is (= {} (manual-marks ctx')))))))
-
-(deftest each-laser-map-follows-the-rig-test
-  (testing "zones revisions ZV4: Each laser's lanes are the rig's lasers, left to right"
-    (let [s (-> (domains/build-initial-state)
-                (assoc :projectors (into {} (for [k (range 1 4)]
-                                              [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
-                                                                      :enabled? true}])))
-                (assoc-in [:zone-map :active] :map/each-laser))
-          ctx (context s)
-          say (fn [ctx zones] (let [names (fx/sub-ctx ctx subs/names-ctx)
-                                    m (fx/sub-ctx ctx subs/active-zone-map)]
-                                (mapv #(targets/target-text names m %) zones)))
-          lanes (fn [ctx] (let [names (fx/sub-ctx ctx subs/names-ctx)]
-                            (mapv #(targets/ref-name names %) (:lanes (fx/sub-ctx ctx subs/zone-map :map/each-laser)))))]
-      (is (= ["A → Laser 1" "B → Laser 2" "C → Laser 3" "D → nothing ⚠"] (say ctx [:zone/a :zone/b :zone/c :zone/d])))
-      (is (= ["Laser 1" "Laser 2" "Laser 3"] (lanes ctx)) "what the map editor's Lanes name")
-      (testing "a laser turned off: the same context's next state has its lanes"
-        (let [ctx' (fx/swap-context ctx assoc-in [:projectors :p1 :enabled?] false)]
-          (is (= ["A → Laser 2" "B → Laser 3" "C → nothing ⚠"] (say ctx' [:zone/a :zone/b :zone/c])))
-          (is (= ["Laser 2" "Laser 3"] (lanes ctx')))))
-      (testing "any other map, its own lanes"
-        (is (= ["Left" "Right"] (mapv #(targets/ref-name (fx/sub-ctx ctx subs/names-ctx) %)
-                                      (:lanes (fx/sub-ctx ctx subs/zone-map :map/left-right)))))))))
-
 (deftest vibe-pick-fx-blocks-audience-cells-test
   (let [s (-> (domains/build-initial-state)
               (starter/apply-starter-cue-chains)
@@ -2501,10 +2182,11 @@
           no-laser "needs a laser that's on and in All (Projectors tab)"
           too-few "needs two lasers in All that don't scan the audience (Projectors tab)"]
       (is (= {:zone-hop no-laser :zone-chase no-laser} (hints {}))
-          "no laser: the hop and the chase have nowhere to go; the swap and the shift have zones")
+          "no laser: the hop and the chase have nowhere to go; the swap and the shift have Left and Right")
       (is (= {} (hints {:p1 (laser 1)})) "one laser: its two halves")
-      (is (= {:zone-hop too-few :zone-chase too-few} (hints {:p1 (laser 1) :p2 (laser 2 :tags #{:crowd-scanning})}))
-          "a scanner in All leaves one laser")
+      (is (= {:zone-hop too-few :zone-chase too-few :zone-swap too-few :zone-shift too-few}
+             (hints {:p1 (laser 1) :p2 (laser 2 :tags #{:crowd-scanning})}))
+          "a scanner in All leaves one laser, and Right reaches the audience: Left alone for the trades")
       (is (= {} (hints {:p1 (laser 1) :p2 (laser 2 :tags #{:crowd-scanning} :exclude-from-all? true)}))
           "out of All, Every laser never reaches it"))))
 
@@ -2512,17 +2194,15 @@
   (let [id #uuid "00000000-0000-0000-0000-0000000000aa"
         s (-> (domains/build-initial-state)
               (assoc-in [:chains :cue-chains] {})
-              (assoc-in [:grid :column-targets] {0 :zone/b}))
+              (assoc-in [:grid :column-targets] {0 :auto/right}))
         show {:editor-type :timeline
-              :tracks [{:id "t1" :type :track :target :zone/k}]
+              :tracks [{:id "t1" :type :track :target :auto/odd}]
               :items [{:type :preset :id "c1" :preset-id :circle :track-id "t1"
                        :timeline/start 0.0 :timeline/duration 4.0}]}
         with-show (assoc-in s [:chains :shows id] show)
         ctx (context with-show)]
-    (is (some #{:zone/k} (fx/sub-ctx ctx subs/zones-in-use)) "the catalogue lists the show's zone")
-    (is (not (some #{:zone/k} (fx/sub-ctx (context s) subs/zones-in-use))))
-    (is (= 1 (:direct (fx/sub-ctx ctx subs/ref-usage :zone/k))) "the show draws there")
-    (is (= 0 (:direct (fx/sub-ctx ctx subs/ref-usage :zone/b))) "no column: column 1's default is not the show's")
+    (is (= {:cues 0 :shows 1} (fx/sub-ctx ctx subs/ref-usage :auto/odd)) "the show draws there")
+    (is (= {:cues 0 :shows 0} (fx/sub-ctx ctx subs/ref-usage :auto/right)) "no column: column 1's default is not the show's")
     (is (false? (fx/sub-ctx ctx subs/zone-patterns-in-use?)))
     (is (true? (fx/sub-ctx (context (assoc-in with-show [:chains :shows id :zone-patterns]
                                               [(zone-patterns/preset-instance :alternate :cue)]))
@@ -2530,55 +2210,41 @@
         "a show's zone pattern shows the pattern pads")
     (is (false? (fx/sub-ctx (context (assoc-in s [:chains :shows] nil)) subs/zone-patterns-in-use?)) "no shows: fine")))
 
-(deftest ref-usage-direct-and-through-test
+(deftest ref-usage-counts-cues-test
   (let [cue (fn [t] {:items [{:type :preset :preset-id :circle :target t}]})
         cells (concat (for [c (range 3)] [[c 0] (cue :auto/left)])
-                      (for [c (range 3 8)] [[c 0] (cue :zone/a)])
-                      (for [c (range 4)] [[c 1] (cue :zone/a)])
-                      (for [c (range 4 6)] [[c 1] (cue :zone/c)]))
+                      (for [c (range 3 8)] [[c 0] (cue :auto/odd)]))
         s (assoc-in (domains/build-initial-state) [:chains :cue-chains] (into {} cells))
         usage #(fx/sub-ctx (context %1) subs/ref-usage %2)]
-    (is (= {:direct 3 :through 9 :zones [:zone/a]} (usage s :auto/left))
-        "3 name Left; under Left / Right, A goes there too, and C, past its two lanes, nowhere (zones revisions ZV2)")
-    (is (= {:direct 0 :through 0 :zones []} (usage s :auto/odd)))
-    (testing "under Odd / Even, A goes to Odd"
-      (let [odd-even (assoc-in s [:zone-map :active] :map/odd-even)]
-        (is (= {:direct 3 :through 0 :zones []} (usage odd-even :auto/left)))
-        (is (= {:direct 0 :through 9 :zones [:zone/a]} (usage odd-even :auto/odd)))))
-    (testing "under Unison, A and C go to All"
-      (is (= {:direct 0 :through 11 :zones [:zone/a :zone/c]} (usage (assoc-in s [:zone-map :active] :map/unison) :all))))
-    (testing "a cue that does both counts once, as direct"
-      (is (= {:direct 4 :through 9 :zones [:zone/a]}
+    (is (= {:cues 3 :shows 0} (usage s :auto/left)))
+    (is (= {:cues 0 :shows 0} (usage s :auto/even)))
+    (testing "a cue that names it twice counts once"
+      (is (= {:cues 4 :shows 0}
              (usage (assoc-in s [:chains :cue-chains [6 1]] {:items [{:type :preset :preset-id :circle :target :auto/left}
-                                                                     {:type :preset :preset-id :wave :target :zone/a}]})
+                                                                     {:type :preset :preset-id :wave :target [:auto/left :auto/odd]}]})
                     :auto/left))))
     (testing "a column's default counts"
-      (is (= {:direct 0 :through 1 :zones [:zone/b]}
+      (is (= {:cues 1 :shows 0}
              (usage (-> s
                         (assoc-in [:chains :cue-chains [7 3]] {:items [{:type :preset :preset-id :circle}]})
-                        (assoc-in [:grid :column-targets 7] :zone/b))
+                        (assoc-in [:grid :column-targets 7] :auto/right))
                     :auto/right))))))
 
-(deftest picker-blocks-a-zone-cue-that-reaches-the-crowd-test
+(deftest picker-blocks-a-cue-that-reaches-the-crowd-test
   (let [s (-> (domains/build-initial-state)
               (assoc :projectors {:p1 {:name "P1" :host "10.0.0.1" :zone-groups []}
                                   :p5 {:name "P5" :host "10.0.0.5" :zone-groups [:crowd] :tags #{:crowd-scanning}
                                        :exclude-from-all? true}})
               (assoc-in [:zone-groups :crowd] {:id :crowd :name "Crowd Scanning"})
-              (assoc-in [:zone-maps :map/custom-1] {:name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {}})
-              (assoc-in [:chains :cue-chains [2 0]] {:items [{:type :preset :preset-id :circle :target :zone/b}]})
+              (assoc-in [:chains :cue-chains [2 0]] {:items [{:type :preset :preset-id :circle :target :auto.laser/p5}]})
               (assoc-in [:chains :cue-chains [3 0]] {:items [{:type :preset :preset-id :circle}]}))
         ctx (context s)
         blocked (fn [ctx col] (fx/sub-ctx ctx subs/vibe-cell-blocked col 0))]
-    (is (= :crowd (blocked ctx 2)) "Crowd sweep sends B to the scanner")
+    (is (= :crowd (blocked ctx 2)) "the scanner's own group")
     (is (nil? (blocked ctx 3)))
-    (testing "once the map goes, B reaches it no more"
-      (is (nil? (blocked (fx/swap-context ctx update :zone-maps dissoc :map/custom-1) 2))))
-    (testing "a column's default on B, and the show's"
-      (is (= :crowd (blocked (fx/swap-context ctx assoc-in [:grid :column-targets 3] :zone/b) 3)))
-      (is (= :crowd (blocked (fx/swap-context ctx assoc-in [:config :default-target] :zone/b) 3))))
-    (testing "a switch of the map in use changes nothing: every map counts"
-      (is (= :crowd (blocked (fx/swap-context ctx assoc-in [:zone-map :active] :map/odd-even) 2))))))
+    (testing "a column's default on the crowd, and the show's"
+      (is (= :crowd (blocked (fx/swap-context ctx assoc-in [:grid :column-targets 3] :crowd) 3)))
+      (is (= :crowd (blocked (fx/swap-context ctx assoc-in [:config :default-target] :crowd) 3))))))
 
 (def ^:private nova-descriptor
   {:id :acme/nova :name "Acme Nova (test)" :short-name "Nova" :transport :usb :fields [] :discover? true :addon nil})
@@ -2625,41 +2291,33 @@
         target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id g1}
         grid (-> (zone-patterns/preset-instance :steps :cue)
                  (assoc :id g1)
-                 (update :params merge {:zones [:zone/a :zone/b :zone/c :graphics]
-                                        :steps [[:zone/a] [] [:zone/b :zone/c] [:graphics]]}))
+                 (update :params merge {:zones [:auto/left :auto/right :auto/center :graphics]
+                                        :steps [[:auto/left] [] [:auto/right :auto/center] [:graphics]]}))
         s (-> (domains/build-initial-state)
+              (assoc :projectors {})
               (assoc-in [:chains :cue-chains [0 0]] {:items [] :zone-patterns [grid]})
               (assoc :zone-groups {:graphics {:name "Graphics"}})
-              (assoc-in [:zones :labels :zone/a] "Beams")
               (assoc-in [:ui :dialogs :step-grid-editor] {:open? true :target target :cursor [1 2]}))
         ctx (context s)
         sg (fx/sub-ctx ctx subs/step-grid target)]
-    (testing "rows with where they go under the map in use"
-      (is (= [{:ref :zone/a :text "Beams → Left"} {:ref :zone/b :text "B → Right"} {:ref :zone/c :text "C → nothing ⚠"}
+    (testing "rows by name"
+      (is (= [{:ref :auto/left :text "Left"} {:ref :auto/right :text "Right"} {:ref :auto/center :text "Center"}
               {:ref :graphics :text "Graphics"}]
              (:rows sg))))
+    (testing "what + Row adds (zone maps removal Q5 A): Left and Right are rows and no laser is on, so nothing"
+      (is (nil? (:next-row sg)))
+      (is (= :auto.laser/p1 (:next-row (fx/sub-ctx (fx/swap-context ctx assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :enabled? true :zone-groups []}})
+                                                   subs/step-grid target))))
+      (is (= :auto/right (:next-row (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :zones] [:auto/left])
+                                                subs/step-grid target)))))
     (is (= g1 (:id sg)) "the pattern's id, for the playhead")
     (is (= 4 (:length sg)))
-    (is (= [#{:zone/a} #{} #{:zone/b :zone/c} #{:graphics}] (:lit sg)) "the refs each step lights")
+    (is (= [#{:auto/left} #{} #{:auto/right :auto/center} #{:graphics}] (:lit sg)) "the refs each step lights")
     (is (= [1 2] (:cursor sg)))
     (is (true? (:grid? sg)))
     (is (false? (:keyframes? sg)))
     (is (false? (:locked? sg)))
-    (testing "the lane note (S-5, zones revisions ZV2): the rows that share a lane, then those that go nowhere"
-      (let [note (fn [ctx zones] (:lane-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :zones] zones)
-                                                         subs/step-grid target)))
-            quad (fx/swap-context ctx #(-> %
-                                           (assoc-in [:zone-maps :map/custom-1] {:name "Quad" :lanes [:auto/left :auto/right]
-                                                                                 :overrides {:zone/c :auto/left}})
-                                           (assoc-in [:zone-map :active] :map/custom-1)))]
-        (is (= "C goes nowhere under Left / Right." (:lane-note sg)))
-        (is (not (contains? sg :wrap-note)))
-        (is (nil? (note ctx [:zone/a :zone/b])) "each to a lane of its own: no note")
-        (is (= "C, D and E go nowhere under Left / Right." (note ctx [:zone/a :zone/b :zone/c :zone/d :zone/e])))
-        (is (= "Beams and C both go to Left; D goes nowhere under Quad." (note quad [:zone/a :zone/b :zone/c :zone/d]))
-            "an override sends C to A's lane")
-        (is (nil? (note (fx/swap-context ctx assoc-in [:zone-map :active] :map/unison) [:zone/a :zone/b :zone/c]))
-            "under Unison every zone is All, as its fold line says")))
+    (is (not (contains? sg :lane-note)) "no zones, so no lanes to share or miss")
     (testing "the keyframe guard"
       (let [kf (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :keyframe-modulator] {:enabled? true :keyframes []})]
         (is (true? (:keyframes? (fx/sub-ctx kf subs/step-grid target))))))
@@ -2668,23 +2326,25 @@
     (testing "a pattern that isn't a grid yet shows the grid it becomes"
       (let [chase (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns]
                                    [(assoc (zone-patterns/preset-instance :chase :cue) :id g1 :params
-                                           (assoc (:params (zone-patterns/preset-instance :chase :cue)) :zones [:zone/a :zone/b :zone/c]))])
+                                           (assoc (:params (zone-patterns/preset-instance :chase :cue)) :zones [:auto/left :auto/right :auto/center]))])
             sg (fx/sub-ctx chase subs/step-grid target)]
         (is (= g1 (:id sg)) "the same pattern, its style switched")
         (is (false? (:grid? sg)))
-        (is (= [#{:zone/a} #{:zone/b} #{:zone/c} #{:zone/a} #{:zone/b} #{:zone/c} #{:zone/a} #{:zone/b}] (:lit sg)))))
+        (is (= [#{:auto/left} #{:auto/right} #{:auto/center} #{:auto/left} #{:auto/right} #{:auto/center} #{:auto/left} #{:auto/right}]
+               (:lit sg)))))
     (testing "another pattern in its place, with an id of its own, isn't the window's: nothing"
       (is (nil? (fx/sub-ctx (fx/swap-context ctx assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :id]
                                              #uuid "00000000-0000-0000-0000-0000000013a2")
                             subs/step-grid target))))
-    (testing "Every laser's note, once it became zones"
-      (is (= "Every laser can't be a row, because the number of lasers changes. It became zones C–F: pick a zone map that sends them where you want."
-             (:every-laser-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:ui :dialogs :step-grid-editor :every-laser]
-                                                             [:zone/c :zone/d :zone/e :zone/f])
-                                            subs/step-grid target)))
-          "not from A: Each laser's lasers are A's onwards")
-      (is (= "Every laser can't be a row, because the number of lasers changes. It became zones Beams and B: the Each laser map sends each to a laser, left to right, or pick another that sends them where you want."
-             (:every-laser-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:ui :dialogs :step-grid-editor :every-laser] [:zone/a :zone/b])
+    (testing "Every laser's note, once it became rows"
+      (is (= "Every laser can't be a row, because the number of lasers changes. It became a row for each half: Left and Right."
+             (:every-laser-note (fx/sub-ctx (fx/swap-context ctx assoc-in [:ui :dialogs :step-grid-editor :every-laser] [:auto/left :auto/right])
+                                            subs/step-grid target))))
+      (is (= "Every laser can't be a row, because the number of lasers changes. It became a row for each laser: Laser 1 and Laser 2."
+             (:every-laser-note (fx/sub-ctx (fx/swap-context ctx #(-> %
+                                                                      (assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :enabled? true :zone-groups []}
+                                                                                          :p2 {:name "Laser 2" :host "10.0.0.2" :enabled? true :zone-groups []}})
+                                                                      (assoc-in [:ui :dialogs :step-grid-editor :every-laser] [:auto.laser/p1 :auto.laser/p2])))
                                             subs/step-grid target)))))
     (testing "no zone pattern there: nothing"
       (is (nil? (fx/sub-ctx ctx subs/step-grid (assoc target :entity-key [5 0]))))
@@ -2694,9 +2354,9 @@
       (let [p-id #uuid "00000000-0000-0000-0000-0000000013b1"
             q-id #uuid "00000000-0000-0000-0000-0000000013b2"
             p (-> (zone-patterns/preset-instance :steps :cell) (assoc :id p-id)
-                  (update :params merge {:zones [:zone/a] :steps [[] [:zone/a]]}))
+                  (update :params merge {:zones [:auto/left] :steps [[] [:auto/left]]}))
             q (-> (zone-patterns/preset-instance :steps :cell) (assoc :id q-id)
-                  (update :params merge {:zones [:zone/b] :steps [[:zone/b] [:zone/b] []]}))
+                  (update :params merge {:zones [:auto/right] :steps [[:auto/right] [:auto/right] []]}))
             t {:domain :effect-chains :entity-key [2 1] :effect-instance-id p-id}
             items #(fx/swap-context %1 assoc-in [:chains :effect-chains [2 1] :items] %2)
             c0 (context (-> (domains/build-initial-state)
@@ -2709,7 +2369,7 @@
         (doseq [[why c] [["at first" c0] ["in a group behind Q" c1] ["back in its cell, after Q" c4]]]
           (let [sg (fx/sub-ctx c subs/step-grid t)]
             (is (= p-id (:id sg)) why)
-            (is (= [#{} #{:zone/a}] (:lit sg)) why)
+            (is (= [#{} #{:auto/left}] (:lit sg)) why)
             (is (= [0 1] (:cursor sg)) why)))
         (is (nil? (fx/sub-ctx c2 subs/step-grid t)) "gone from its cell: nothing, and not Q in its place")
         (is (nil? (fx/sub-ctx c3 subs/step-grid t)) "in another cell: still nothing")))))
@@ -2733,7 +2393,7 @@
           "Step 4b: an effect list takes a copied effects cell's effects")
       (is (= #{} (lit (with-clip {:type :cue-chain :data {:items []} :copied-at 1})))
           "Step 4b: an empty cell's clip, nowhere")
-      (is (= #{:step-grid} (lit (with-clip {:type :step-grid :grid {:zones [:zone/a] :steps [[:zone/a]]} :copied-at 1})))))))
+      (is (= #{:step-grid} (lit (with-clip {:type :step-grid :grid {:zones [:auto/left] :steps [[:auto/left]]} :copied-at 1})))))))
 
 (defn- published
   [ctx]
@@ -2749,7 +2409,7 @@
     (is (= {} (bank (context base-state) :item)) "nothing before the registries are published")
     (testing "what each bank offers"
       (is (= #{:shape :color :intensity} (set (keys offered))) "a cue's: no Zone tab, nothing for calibration alone")
-      (is (= #{:zone-pattern :zone-map-cycle} (set (map :id (:zone (bank ctx :global))))) "the effects grid's Zone tab")
+      (is (= #{:zone-pattern} (set (map :id (:zone (bank ctx :global))))) "the effects grid's Zone tab")
       (is (some? (in-bank ctx :item :decimate)) "a shape effect that calibrates too")
       (is (nil? (in-bank ctx :item :axis-transform)) "a calibration effect")
       (is (= (dissoc scale :apply-transducer) (in-bank ctx :item :scale)) "an effect as data: its definition without its function"))
@@ -2918,16 +2578,14 @@
 (deftest ref-usage-counts-shows-apart-test
   (let [id #uuid "00000000-0000-0000-0000-0000000000ab"
         s (-> (domains/build-initial-state)
-              (assoc-in [:chains :cue-chains] {[0 0] {:items [{:type :preset :preset-id :circle :target :zone/k}]}})
+              (assoc-in [:chains :cue-chains] {[0 0] {:items [{:type :preset :preset-id :circle :target :auto/odd}]}})
               (assoc-in [:chains :shows id] {:editor-type :timeline
-                                             :tracks [{:id "t1" :type :track :target :zone/k}]
+                                             :tracks [{:id "t1" :type :track :target :auto/odd}]
                                              :items [{:type :preset :id "c1" :preset-id :circle :track-id "t1"
                                                       :timeline/start 0.0 :timeline/duration 4.0}]}))]
-    (is (= {:direct 2 :through 0 :zones [] :shows {:direct 1 :through 0}}
-           (fx/sub-ctx (context s) subs/ref-usage :zone/k)))
-    (is (= {:direct 1 :through 0 :zones []}
-           (fx/sub-ctx (context (assoc-in s [:chains :shows] {})) subs/ref-usage :zone/k))
-        "no show: no :shows")))
+    (is (= {:cues 1 :shows 1} (fx/sub-ctx (context s) subs/ref-usage :auto/odd)))
+    (is (= {:cues 1 :shows 0} (fx/sub-ctx (context (assoc-in s [:chains :shows] {})) subs/ref-usage :auto/odd))
+        "no show: none")))
 
 (deftest show-timecode-problem-test
   (let [[a b c d] (map #(parse-uuid (str "00000000-0000-0000-0000-0000000000f" %)) (range 1 5))

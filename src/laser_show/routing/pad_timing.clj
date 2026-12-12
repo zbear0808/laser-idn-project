@@ -1,7 +1,7 @@
 (ns laser-show.routing.pad-timing
   "When a live pad press lands: at once within window-s after a beat, else
-   on the next beat, or bar (switch-at, schedule-slot). The map pads and the
-   pattern pads share it, and the show clock reads a waiting switch's due?.
+   on the next beat, or bar (switch-at, schedule-slot). The pattern pads
+   use it, and the show clock reads a waiting switch's due?.
    Pure."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 
@@ -52,11 +52,11 @@
   (boolean (and (:running? clock) (:playing? clock))))
 
 (defn schedule-slot
-  "The rule for when a live switch lands (spec §9, 06 §8.4), the map pads'
-   and the pattern pads' alike (zones plan Z5): a press of value (Shift or
+  "The rule for when a live switch lands (spec §9, 06 §8.4), the pattern
+   pads' (zones plan Z5): a press of value (Shift or
    the pad's setting: bar?) on slot {:active (the value in use) :pending (a
    switch waiting, {:id k value :at-beat :bar?}, or nil) :key k (what the
-   waiting switch names its value by: :map, :style)}, at clock {:beats (the
+   waiting switch names its value by: :style)}, at clock {:beats (the
    global beats) :running? (the clock thread's) :playing? (the transport's)
    :bpm :now-ms :input-time :id}. A waiting switch already due lands first;
    then pressing the value in use cancels a waiting one; otherwise the press

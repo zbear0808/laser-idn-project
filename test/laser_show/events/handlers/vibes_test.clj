@@ -570,8 +570,8 @@
 (deftest add-zone-reaction-test
   (let [s0 (playing three-lasers)]
     (doseq [[kind cell-name slot on? zones step-on] [[:zone-hop "Shapes · Zone hop" [:fx] true [:lane/lasers] :hit]
-                                                      [:zone-swap "Shapes · Zone swap" [:fx] true [:zone/a :zone/b] :accent]
-                                                      [:zone-shift "Shapes · Zone shift" [:fx] true [:zone/a :zone/b] :accent]
+                                                      [:zone-swap "Shapes · Zone swap" [:fx] true [:auto/left :auto/right] :accent]
+                                                      [:zone-shift "Shapes · Zone shift" [:fx] true [:auto/left :auto/right] :accent]
                                                       [:zone-chase "Shapes · Zone chase" [:flash :fx] false [:lane/lasers]
                                                        :clock]]]
       (testing (name kind)
@@ -618,18 +618,19 @@
           (is (= (:config s0) (:config s1)))
           (is (= 0 (undo-count s1)) "no undo step")
           (is (false? (get-in s1 [:project :dirty?])))))
-      (testing "the swap and the shift take zones, which every rig has"
+      (testing "the swap and the shift take Left and Right, which every rig has"
         (is (= "Shapes · Zone swap" (:name (new-cell (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})))))))))
 
 (deftest zone-reaction-that-can-reach-the-crowd-stays-off-test
-  (testing "V10 A, as Z5 built it: a map of yours sends B to the crowd, so a Zone swap (A ⇄ B) can reach it"
-    (let [s0 (-> (playing (assoc three-lasers :p5 {:name "Scanner" :host "10.0.0.5" :zone-groups [:crowd] :enabled? true
-                                                   :tags #{:crowd-scanning} :exclude-from-all? true}))
-                 (assoc-in [:zone-maps :map/sweep] {:name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {}}))
-          s1 (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})
+  (testing "V10 A: a Zone swap whose places were edited to take in the crowd's group can reach it"
+    (let [s0 (playing (assoc three-lasers :p5 {:name "Scanner" :host "10.0.0.5" :zone-groups [:crowd] :enabled? true
+                                               :tags #{:crowd-scanning} :exclude-from-all? true}))
           re-entered #(-> %
                           (run {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
-                          (run {:event/type :vibe/select :vibe :vibe-1 :input-time 3000}))]
+                          (run {:event/type :vibe/select :vibe :vibe-1 :input-time 3000}))
+          made (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})
+          _ (is (true? (:active? (new-cell made))) "as made, Left and Right reach no scanner: on")
+          s1 (re-entered (assoc-in made [:chains :effect-chains [1 3] :items 0 :params :zones] [:auto/left :crowd]))]
       (is (= [[1 3]] (get-in s1 [:config :vibes :library :vibe-1 :fx])) "in the FX set")
       (is (false? (:active? (new-cell s1))) "but the vibe leaves it off")
       (is (some #(re-find #"^Shapes: D2 \(Zone pattern\) can send pictures to the crowd" (:text %)) (library/lint s1))
@@ -644,15 +645,15 @@
           (is (= [:lane/lasers] (get-in (new-cell s) [:items 0 :params :zones])))
           (is (true? (:active? (new-cell s))))
           (is (nil? (get-in (re-entered s) [:vibe-runtime :problem])))))))
-  (testing "a scanner left in All: the hop leaves it out of its places and comes on; the swap's zones reach it (Unison
-            sends every zone to All), so the swap stays off"
+  (testing "a scanner left in All, the middle laser: the hop leaves it out of its places and comes on; Left and Right
+            both reach it, so the swap isn't made"
     (let [s0 (playing (update three-lasers :p2 assoc :tags #{:crowd-scanning}))
           hop (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-hop})
           swap (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})]
       (is (= [:auto.laser/p1 :auto.laser/p3] (get-in (new-cell hop) [:items 0 :params :zones])))
       (is (true? (:active? (new-cell hop))))
-      (is (false? (:active? (new-cell swap))))
-      (is (some #(re-find #"^Shapes: D2 \(Zone pattern\) can send pictures to the crowd" (:text %)) (library/lint swap))))))
+      (is (nil? (new-cell swap)))
+      (is (= (:chains s0) (:chains swap))))))
 
 (defn- fader [slot lo hi default]
   {:type :macro :active? true :slot slot :min lo :max hi :default default})
@@ -986,8 +987,8 @@
 (deftest the-vibe-s-refusal-names-the-cell-its-content-is-in-test
   (let [s0 (-> (playing (assoc three-lasers :p5 {:name "Scanner" :host "10.0.0.5" :zone-groups [:crowd] :enabled? true
                                                  :tags #{:crowd-scanning} :exclude-from-all? true}))
-               (assoc-in [:zone-maps :map/sweep] {:name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {}})
                (run {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})
+               (assoc-in [:chains :effect-chains [1 3] :items 0 :params :zones] [:auto/left :crowd])
                (run {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
                (run {:event/type :vibe/select :vibe :vibe-1 :input-time 3000}))
         moved (run s0 (move [1 3] [5 3]))]

@@ -4,9 +4,9 @@
    a slot, :slider-1 or :slider-2, and a Fader modulator ({:type :macro
    :slot}) on any parameter follows it. Where a fader is comes from the
    control learned for it ([:config :input :macro-map], handlers/input.clj)
-   at each tick: tick-inputs, whose one lookup (fader-values) the Map
-   cycle, the render (show-clock, frame-service/render-context-with-inputs)
-   and the Perform tab's meters (the snapshot's :faders) share. Nothing
+   at each tick: tick-inputs, whose one lookup (fader-values) the render
+   (show-clock, frame-service/render-context-with-inputs) and the Perform
+   tab's meters (the snapshot's :faders) share. Nothing
    keeps a copy, so a slot never outlives its binding (05 §11).
 
    Here too: the cells that wire them in one click, the Master (an
@@ -44,8 +44,8 @@
    the faders looked up once in macro-map (fader-values): {:faders {slot
    value}, for the meters, :input-values raw as the Fader modulators read
    it, each fader's value at [:macro slot] and no other [:macro slot],
-   whatever the store holds}. The show clock makes it once a tick, for the
-   Map cycle, every cue and the meters alike."
+   whatever the store holds}. The show clock makes it once a tick, for
+   every cue and the meters alike."
   [raw macro-map]
   (let [levels (fader-values raw macro-map)]
     {:faders levels

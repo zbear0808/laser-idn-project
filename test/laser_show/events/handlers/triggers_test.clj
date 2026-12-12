@@ -382,21 +382,6 @@
     (is (nil? (get-in (input :note-off 1400) [:playback :active-cues cell]))
         "held 400 ms by the input's clock (a few by the handler's): a hold, so it is cut")))
 
-(deftest zone-map-action-presses-the-map-test
-  (let [state (pad-state {:type :zone-map :target :map/odd-even})
-        press (pad state :note-on 1000)
-        release (pad (:state press) :note-off 1090)]
-    (is (= {:event/type :zone-map/press :map :map/odd-even :src :input}
-           (select-keys (:dispatch press) [:event/type :map :src]))
-        "zones plan Z4: a learned key presses the map's pad")
-    (is (nil? (:dispatch release)) "its release does nothing")
-    (is (= (bookkeeping state) (bookkeeping (:state press)) (bookkeeping (:state release)))
-        "no bookkeeping, as for a vibe key")))
-
-(deftest zone-map-action-carries-the-input-time-test
-  (is (= 1000 (get-in (pad (pad-state {:type :zone-map :target :map/unison}) :note-on 1000) [:dispatch :input-time]))
-      "handled at 99999: the press counts from when it was played"))
-
 (deftest tap-tempo-binding-taps-at-the-input-time-test
   (let [state (pad-state {:type :tap-tempo})
         tap (:dispatch (pad state :note-on 1000))]
@@ -423,9 +408,7 @@
            (select-keys (:dispatch press) [:event/type :src :input-time]))
         "the Zone step key steps the patterns that step on it")
     (is (nil? (:dispatch (pad (:state press) :note-off 1090))))
-    (is (= (bookkeeping state) (bookkeeping (:state press))))
-    (testing "the CYCLE pad's key presses CYCLE"
-      (is (= :cycle (get-in (pad (pad-state {:type :zone-map :target :cycle}) :note-on 1000) [:dispatch :map]))))))
+    (is (= (bookkeeping state) (bookkeeping (:state press))))))
 
 (def ^:private a1 {:type :trigger-cue :target [0 0] :behavior :momentary})
 (def ^:private b1 {:type :trigger-cue :target [1 0] :behavior :momentary})
@@ -764,7 +747,7 @@
   #{:grid/trigger-cell :grid/activate-cell :grid/release-cell :effects/toggle-cell
     :timeline/play :timeline/stop :shows/toggle-run
     :vibe/press :vibe/release :vibe/select :vibe/release-all
-    :zone-map/press :pattern-pads/press :pattern-pads/step
+    :pattern-pads/press :pattern-pads/step
     :transport/stop :timing/tap-tempo
     :recording/toggle :recording/capture})
 
@@ -787,9 +770,9 @@
 
 (defn- c-actions
   []
-  (let [targets [nil [2 1] [:show #uuid "00000000-0000-0000-0000-0000000000a2"] :map/odd-even :chase :x]]
+  (let [targets [nil [2 1] [:show #uuid "00000000-0000-0000-0000-0000000000a2"] :chase :x]]
     (concat
-     (for [type [:trigger-cue :trigger-effect :toggle-show :zone-map :pattern-pad :zone-step :stop-all
+     (for [type [:trigger-cue :trigger-effect :toggle-show :pattern-pad :zone-step :stop-all
                  :tap-tempo :record :capture :no-such-type]
            target targets
            behavior [nil :momentary :follow]]

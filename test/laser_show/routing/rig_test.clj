@@ -10,9 +10,7 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.safety :as safety]
-            [laser-show.routing.compose :as compose]
-            [laser-show.routing.rig :as rig]
-            [laser-show.test-support.rigs :as rigs]))
+            [laser-show.routing.rig :as rig]))
 
 (defn- pid [k] (keyword (str "p" k)))
 
@@ -197,19 +195,6 @@
         (is (identical? (rig/refs-for moved :p1) (rig/refs-for moved :p1)))))
     (testing "an equal state that isn't identical computes the same refs"
       (is (= refs (rig/refs-for (update state :projectors #(into {} %)) :p1))))))
-
-(deftest each-laser-lanes-are-cached-by-identity-test
-  (let [state (rig-state 3)
-        lanes (rig/each-laser-lanes state)]
-    (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3] lanes))
-    (is (identical? lanes (rig/each-laser-lanes (assoc state :chains {:cue-chains {}} :zone-groups {:front {}})))
-        "nothing but the projectors and [:rig] counts")
-    (is (identical? lanes (:lanes (rig/rig-map state {:id :map/each-laser :lanes [] :each-laser? true}))))
-    (testing "a reorder or a laser turned off gives the new lanes"
-      (is (= [:auto.laser/p2 :auto.laser/p1 :auto.laser/p3] (rig/each-laser-lanes (assoc-in state [:rig :order] [:p2 :p1 :p3]))))
-      (is (= [:auto.laser/p1 :auto.laser/p3] (rig/each-laser-lanes (assoc-in state [:projectors :p2 :enabled?] false)))))
-    (is (= {:lanes [:auto/left]} (rig/rig-map state {:lanes [:auto/left]})) "any other map as it is")
-    (is (nil? (rig/rig-map state nil)))))
 
 (deftest refs-for-disabled-is-nil-test
   (let [state (rig-state 2 :disabled #{2})]
@@ -471,16 +456,11 @@
        (every? (fn [k] (every? true? (map #(< (Math/abs (- (double %1) (double %2))) 1e-9) (get a k) (get b k))))
                (keys a))))
 
-(defn- routing-of [state] (rig/routing (rig/routing-inputs state nil)))
+(defn- routing-of [state] (rig/routing (rig/routing-inputs state)))
 
 (deftest key-refs-test
   (is (= [:all] (rig/key-refs :all)))
   (is (= [:all :graphics] (rig/key-refs [:all :graphics]))))
-
-(deftest zone-index-test
-  (is (= [0 1 25 26 27 51 52] (mapv rig/zone-index [:zone/a :zone/b :zone/z :zone/aa :zone/ab :zone/az :zone/ba])))
-  (is (every? nil? (map rig/zone-index [:all :auto/left :graphics :zone/A :zone/a1 :zone.x/a nil "zone/a"]))
-      "nil for any other ref"))
 
 (deftest routing-has-every-ref-the-rig-knows-test
   (testing "one laser: Left and Right, Odd and Even, are its halves"
@@ -488,7 +468,7 @@
       (is (= {:all [(w 1)] :auto/left [[:p1 :L nil]] :auto/right [[:p1 :R nil]] :auto/center [(w 1)]
               :auto/odd [[:p1 :L nil]] :auto/even [[:p1 :R nil]] :auto.laser/p1 [(w 1)]}
              (:refs r)))
-      (is (nil? (:map r)) "no map until Z4")))
+      (is (= #{:refs :by-laser :outputs} (set (keys r))) "no map, lanes, overrides or past-lanes (invariant 2)")))
   (testing "three, the middle split"
     (is (= {:auto/left [(w 1) [:p2 :L nil]] :auto/right [[:p2 :R nil] (w 3)] :auto/center [(w 2)]}
            (select-keys (:refs (routing-of (rig-state 3))) [:auto/left :auto/right :auto/center]))))
@@ -551,10 +531,10 @@
       (is (= [60000 1000 25000 60000 100000] (rates (update state :backend dissoc :output)))
           "with no descriptors in state, the core's range only")
       (testing "cached-routing follows the descriptors"
-        (let [[cache r] (rig/cached-routing nil (rig/routing-inputs state nil))
+        (let [[cache r] (rig/cached-routing nil (rig/routing-inputs state))
               raised (assoc-in state [:backend :output :drivers :test/slow :capabilities :scan-rate :max] 50000)
-              [_ r'] (rig/cached-routing cache (rig/routing-inputs raised nil))]
-          (is (identical? r (second (rig/cached-routing cache (rig/routing-inputs state nil)))) "the same ones: the same routing")
+              [_ r'] (rig/cached-routing cache (rig/routing-inputs raised))]
+          (is (identical? r (second (rig/cached-routing cache (rig/routing-inputs state)))) "the same ones: the same routing")
           (is (= 50000 (get-in r' [:outputs :p1 :scan-rate])) "new ones: worked out again")))
       (testing "review fix 1: a maximum outside the core's stays inside 1,000-100,000, as the engine does; a bound that isn't finite counts for nothing, and never stops the routing"
         (let [odd {:test/high {:capabilities {:scan-rate {:min 120000 :max 200000}}}
@@ -620,48 +600,44 @@
 
 (deftest cached-routing-is-reused-while-inputs-are-identical-test
   (let [state (rig-state 3)
-        [cache r] (rig/cached-routing nil (rig/routing-inputs state nil))
-        [cache' r'] (rig/cached-routing cache (rig/routing-inputs state nil))]
+        [cache r] (rig/cached-routing nil (rig/routing-inputs state))
+        [cache' r'] (rig/cached-routing cache (rig/routing-inputs state))]
     (is (= (routing-of state) r))
     (is (identical? r r') "the same routing, not an equal one")
     (is (identical? cache cache'))
-    (testing "nothing but the rig, the projectors, the groups, the maps, the map id and the lasers' calibration chains counts"
+    (testing "nothing but the rig, the projectors, the groups and the lasers' calibration chains counts"
       (is (identical? r (second (rig/cached-routing cache (rig/routing-inputs (assoc state :chains {:cue-chains {}}
-                                                                                     :playback {:playing? true})
-                                                                              nil)))))
+                                                                                     :playback {:playing? true}))))))
       (let [state (assoc-in state [:chains :projector-effects :p1 :items] [(decimate 30)])
-            [cache r] (rig/cached-routing nil (rig/routing-inputs state nil))]
-        (is (identical? r (second (rig/cached-routing cache (rig/routing-inputs (assoc-in state [:chains :cue-chains [0 0]] {:items []})
-                                                                                nil))))
+            [cache r] (rig/cached-routing nil (rig/routing-inputs state))]
+        (is (identical? r (second (rig/cached-routing cache (rig/routing-inputs (assoc-in state [:chains :cue-chains [0 0]] {:items []})))))
             "a cue's chain isn't one")))))
 
 (deftest cached-routing-follows-an-edit-test
   (let [state (rig-state 3)
-        [cache r] (rig/cached-routing nil (rig/routing-inputs state nil))]
-    (doseq [[what edited map-id] [["a reorder" (assoc-in state [:rig :order] [:p3 :p2 :p1]) nil]
-                                  ["the middle laser" (assoc-in state [:rig :middle] :both) nil]
-                                  ["the split width" (assoc-in state [:rig :split-width] 0.6) nil]
-                                  ["a laser turned off" (assoc-in state [:projectors :p2 :enabled?] false) nil]
-                                  ["a laser put in a group" (assoc-in state [:projectors :p1 :zone-groups] [:graphics]) nil]
-                                  ["a group defined" (assoc state :zone-groups {:graphics {:name "Graphics"}}) nil]
-                                  ["a fit setting" (assoc-in state [:projectors :p1 :fit :min-fps] 30) nil]
-                                  ["a safety limit" (assoc-in state [:projectors :p1 :safety :limit] [-0.5 -0.5 0.5 0.5]) nil]
-                                  ["a laser's calibration chain" (assoc-in state [:chains :projector-effects :p1 :items] [(decimate 30)]) nil]
-                                  ["the map" state :map/odd-even]]]
+        [cache r] (rig/cached-routing nil (rig/routing-inputs state))]
+    (doseq [[what edited] [["a reorder" (assoc-in state [:rig :order] [:p3 :p2 :p1])]
+                           ["the middle laser" (assoc-in state [:rig :middle] :both)]
+                           ["the split width" (assoc-in state [:rig :split-width] 0.6)]
+                           ["a laser turned off" (assoc-in state [:projectors :p2 :enabled?] false)]
+                           ["a laser put in a group" (assoc-in state [:projectors :p1 :zone-groups] [:graphics])]
+                           ["a group defined" (assoc state :zone-groups {:graphics {:name "Graphics"}})]
+                           ["a fit setting" (assoc-in state [:projectors :p1 :fit :min-fps] 30)]
+                           ["a safety limit" (assoc-in state [:projectors :p1 :safety :limit] [-0.5 -0.5 0.5 0.5])]
+                           ["a laser's calibration chain" (assoc-in state [:chains :projector-effects :p1 :items] [(decimate 30)])]]]
       (testing what
-        (let [inputs (rig/routing-inputs edited map-id)
+        (let [inputs (rig/routing-inputs edited)
               [cache' r'] (rig/cached-routing cache inputs)]
           (is (not (identical? r r')))
           (is (= (rig/routing inputs) r'))
           (is (identical? r' (second (rig/cached-routing cache' inputs))) "and kept from then on"))))
     (testing "Decimate put in a laser's calibration chain, then its target fps changed (Q-D-2 B): that laser's outputs follow"
       (let [with (assoc-in state [:chains :projector-effects :p1 :items] [(decimate 30)])
-            [cache' r'] (rig/cached-routing cache (rig/routing-inputs with nil))
-            [_ r''] (rig/cached-routing cache' (rig/routing-inputs (assoc-in with [:chains :projector-effects :p1 :items 0 :params :fps] 60)
-                                                                   nil))]
+            [cache' r'] (rig/cached-routing cache (rig/routing-inputs with))
+            [_ r''] (rig/cached-routing cache' (rig/routing-inputs (assoc-in with [:chains :projector-effects :p1 :items 0 :params :fps] 60)))]
         (is (= [nil 833 416] (mapv #(get-in % [:outputs :p1 :decimate-budget]) [r r' r''])))))
     (testing "an equal state that isn't identical is worked out again, to the same routing"
-      (let [[_ r'] (rig/cached-routing cache (rig/routing-inputs (update state :projectors #(into {} %)) nil))]
+      (let [[_ r'] (rig/cached-routing cache (rig/routing-inputs (update state :projectors #(into {} %))))]
         (is (not (identical? r r')))
         (is (= r r'))))))
 
@@ -670,9 +646,7 @@
     (let [inputs {:rig {:order [:x :y] :middle :both :split-width 0.6}
                   :projectors {:x {:name "X" :host "a" :zone-groups [:wall]}
                                :y {:name "Y" :host "b" :scan-rate 30000 :safety {:limit [-0.5 -0.5 0.5 0.5]}}}
-                  :zone-groups {:wall {:name "Wall"}}
-                  :zone-maps nil
-                  :map nil}
+                  :zone-groups {:wall {:name "Wall"}}}
           r (rig/routing inputs)]
       (is (= r (rig/routing inputs) (rig/routing (into {} inputs))))
       (is (= {:all [[:x nil nil] [:y nil nil]] :auto/left [[:x nil nil]] :auto/right [[:y nil nil]]
@@ -684,75 +658,6 @@
       (is (= {:index 1 :scan-rate 30000 :fit fit-guard/defaults} (dissoc (get-in r [:outputs :y]) :regions)))
       (is (close-fits? {:L [-0.2 0.0 0.3] :R [0.2 0.0 0.3]} (get-in r [:outputs :y :regions]))))))
 
-(deftest zone-resolves-through-the-effective-map-test
-  (let [state (assoc (rig-state 4) :zone-maps {:map/custom-1 {:name "Crowd sweep" :lanes [:auto/left :graphics]
-                                                              :overrides {:zone/c :auto/center}}})
-        state (assoc-in state [:projectors :p4 :zone-groups] [:graphics])
-        lr (rigs/routing-on state :map/left-right)]
-    (is (= {:map :map/left-right :lanes [:auto/left :auto/right] :overrides {}} (select-keys lr [:map :lanes :overrides]))
-        "the routing names the map and carries its lanes")
-    (is (= [(w 1) (w 2)] (rig/resolve-ref lr :zone/a)) "A is Left under Left / Right")
-    (is (= [(w 3) (w 4)] (rig/resolve-ref lr :zone/b)) "B is Right")
-    (let [oe (rigs/routing-on state :map/odd-even)]
-      (is (= [(w 1) (w 3)] (rig/resolve-ref oe :zone/a)) "the same zone, another map: Odd")
-      (is (= [(w 2) (w 4)] (rig/resolve-ref oe :zone/b))))
-    (let [mine (rigs/routing-on state :map/custom-1)]
-      (is (= [(w 4)] (rig/resolve-ref mine :zone/b)) "your map: B is Graphics")
-      (is (= [(w 2) (w 3)] (rig/resolve-ref mine :zone/c)) "and its override sends C to Center"))
-    (testing "a zone never resolves to a zone; an empty lane, or none, reaches nothing"
-      (is (= [] (rig/resolve-ref (rigs/routing-on (assoc-in state [:zone-maps :map/custom-1 :lanes] [:zone/b nil]) :map/custom-1) :zone/a)))
-      (is (= [] (rig/resolve-ref (rigs/routing-on (assoc-in state [:zone-maps :map/custom-1 :lanes] [:auto/left nil]) :map/custom-1) :zone/b)))
-      (is (= [] (rig/resolve-ref (rigs/routing-on (assoc-in state [:zone-maps :map/custom-1 :lanes] []) :map/custom-1) :zone/a))))
-    (testing "an id that is no map, or none: Left / Right's lanes"
-      (is (= [(w 1) (w 2)] (rig/resolve-ref (rigs/routing-on state :map/gone) :zone/a)))
-      (is (= [(w 1) (w 2)] (rig/resolve-ref (rigs/routing-on state nil) :zone/a))))
-    (testing "the other refs as before"
-      (is (= [(w 1) (w 2)] (rig/resolve-ref lr :auto/left)))
-      (is (= [] (rig/resolve-ref lr :nothing))))))
-
-(deftest unison-sends-every-zone-to-all-test
-  (let [state (rig-state 3 :excluded #{3})
-        r (rigs/routing-on state :map/unison)]
-    (doseq [zone [:zone/a :zone/b :zone/c :zone/z :zone/aa]]
-      (is (= (rig/resolve-ref r :all) (rig/resolve-ref r zone)) (name zone)))
-    (is (= [(w 1) (w 2)] (rig/resolve-ref r :zone/a)) "All: the lasers that aren't excluded")))
-
-(deftest zones-past-the-lanes-reach-nothing-test
-  (let [r (rigs/routing-on (rig-state 2) :map/left-right)]
-    (is (= [(w 1)] (rig/resolve-ref r :zone/a)) "A: Left")
-    (is (= [(w 2)] (rig/resolve-ref r :zone/b)) "B: Right")
-    (is (= [] (rig/resolve-ref r :zone/c) (rig/resolve-ref r :zone/d) (rig/resolve-ref r :zone/e))
-        "C, D, E past the two lanes: nothing (Q-Z1 C)")
-    (testing "one laser: A and B take its halves, the rest nothing"
-      (let [one (rigs/routing-on (rig-state 1) :map/left-right)]
-        (is (= [[:p1 :L nil]] (rig/resolve-ref one :zone/a)))
-        (is (= [[:p1 :R nil]] (rig/resolve-ref one :zone/b)))
-        (is (= [] (rig/resolve-ref one :zone/c)))))
-    (testing "the routing carries the map's Past the lanes"
-      (let [state (assoc (rig-state 2) :zone-maps {:map/custom-1 {:name "Rest on All" :lanes [:auto/left] :past-lanes :all}})
-            r (rigs/routing-on state :map/custom-1)]
-        (is (= :all (:past-lanes r)))
-        (is (= [(w 1) (w 2)] (rig/resolve-ref r :zone/b) (rig/resolve-ref r :zone/q)))
-        (is (nil? (:past-lanes (rigs/routing-on (rig-state 2) :map/left-right))) "Left / Right has none")
-        (is (= :all (:past-lanes (rigs/routing-on (rig-state 2) :map/unison))) "Unison's is All")))))
-
-(deftest resolve-ref-callers-see-zones-test
-  (let [state (rig-state 2)
-        frame [[0.0 0.0 1.0 1.0 1.0] [0.1 0.0 1.0 1.0 1.0]]
-        cues [{:cell [0 0] :zone-frames {:zone/a frame}}]]
-    (testing "the engines' composition"
-      (is (= frame (:frame (compose/projector-frame cues (rigs/routing-on state :map/left-right) :p1))))
-      (is (nil? (compose/projector-frame cues (rigs/routing-on state :map/left-right) :p2)))
-      (is (= frame (:frame (compose/projector-frame cues (rigs/routing-on state :map/unison) :p2))) "Unison: both"))
-    (testing "the cue warnings"
-      (let [heavy (vec (repeat 3000 [0.0 0.0 1.0 1.0 1.0]))
-            warned (compose/cue-warnings [{:cell [0 0] :zone-frames {:zone/b heavy}}] (rigs/routing-on state :map/left-right))]
-        (is (= :p2 (get-in warned [[0 0] :projector])) "B is on the right laser")))))
-
-(def ^:private odd-map
-  {:name "Odd one" :lanes [:auto/left nil :zone/a :graphics]
-   :overrides {:zone/e :auto/right :zone/g :zone/b} :past-lanes :auto/odd})
-
 (defn- with-groups [state]
   (-> state
       (assoc-in [:projectors :p1 :zone-groups] [:graphics])
@@ -760,41 +665,24 @@
       (assoc :zone-groups {:graphics {:name "Graphics"} :crowd {:name "Crowd"}})))
 
 (deftest resolve-ref-for-is-resolve-ref-for-one-laser-test
-  (testing "every ref, zone (A-Z, AA-AD) and laser of several rigs and maps: :by-laser gives what filtering every entry gave (plans/2026-12-04-frame-copying)"
-    (doseq [[what state map-id] [["three, the middle split" (rig-state 3) :map/left-right]
-                                 ["three, the middle in both" (rig-state 3 :middle :both) :map/odd-even]
-                                 ["one laser, its halves" (rig-state 1) :map/left-right]
-                                 ["four, one excluded, one off, Unison (AA-AD past its lanes)" (rig-state 4 :excluded #{2} :disabled #{4}) :map/unison]
-                                 ["five, groups, Each laser" (with-groups (rig-state 5)) :map/each-laser]
-                                 ["one laser, Each laser (its halves)" (rig-state 1) :map/each-laser]
-                                 ["four, one excluded, one off, Each laser" (rig-state 4 :excluded #{2} :disabled #{4}) :map/each-laser]
-                                 ["five, groups, a map with an override, a nil lane and a zone for a lane"
-                                  (assoc (with-groups (rig-state 5)) :zone-maps {:map/custom-9 odd-map}) :map/custom-9]]
-            :let [r (rig/routing (rig/routing-inputs state map-id))
-                  zones (concat (map #(keyword "zone" (str (char (+ 97 %)))) (range 26))
-                                (map #(keyword "zone" (str "a" (char (+ 97 %)))) (range 4)))
-                  refs (concat (keys (:refs r)) zones [:nobody])]]
+  (testing "every ref and laser of several rigs: :by-laser gives what filtering every entry gave (plans/2026-12-04-frame-copying)"
+    (doseq [[what state] [["three, the middle split" (rig-state 3)]
+                          ["three, the middle in both" (rig-state 3 :middle :both)]
+                          ["one laser, its halves" (rig-state 1)]
+                          ["four, one excluded, one off" (rig-state 4 :excluded #{2} :disabled #{4})]
+                          ["five, groups" (with-groups (rig-state 5))]]
+            :let [r (rig/routing (rig/routing-inputs state))
+                  refs (concat (keys (:refs r)) [:nobody])]]
       (testing what
         (is (contains? r :by-laser))
         (doseq [ref refs
                 p (concat (keys (:outputs r)) [:p99])]
           (is (= (filterv #(= p (nth % 0)) (rig/resolve-ref r ref)) (rig/resolve-ref-for r ref p)) (pr-str ref p))))))
-  (testing "the paths those reach"
-    (let [r (rig/routing (rig/routing-inputs (assoc (with-groups (rig-state 5)) :zone-maps {:map/custom-9 odd-map}) :map/custom-9))
-          unison (rig/routing (rig/routing-inputs (rig-state 4 :excluded #{2} :disabled #{4}) :map/unison))
-          each-one (rig/routing (rig/routing-inputs (rig-state 1) :map/each-laser))]
-      (is (= [(w 1)] (rig/resolve-ref-for r :zone/a :p1)) "a lane")
-      (is (= [] (rig/resolve-ref-for r :zone/b :p1) (rig/resolve-ref-for r :zone/c :p1) (rig/resolve-ref-for r :zone/g :p1))
-          "a nil lane, a zone for a lane, an override to a zone: nowhere")
-      (is (= [(w 1)] (rig/resolve-ref-for r :zone/d :p1)) "Graphics")
-      (is (= [(w 5)] (rig/resolve-ref-for r :zone/e :p5)) "an override, to Right")
-      (is (= [(w 3)] (rig/resolve-ref-for r :zone/f :p3) (rig/resolve-ref-for r :zone/zz :p3)) "past the lanes, to Odd")
-      (is (= [(w 3)] (rig/resolve-ref-for unison :zone/ad :p3)) "Unison past its lane: All")
-      (is (= [[:p1 :L nil]] (rig/resolve-ref-for each-one :zone/a :p1)) "Each laser on one laser: its left half")
-      (is (= [[:p1 :R nil]] (rig/resolve-ref-for each-one :zone/b :p1)) "and its right")))
+  (testing "resolve-ref is the plain lookup (invariant 2)"
+    (let [r (rig/routing (rig/routing-inputs (with-groups (rig-state 5))))]
+      (doseq [ref (concat (keys (:refs r)) [:nobody])]
+        (is (= (get (:refs r) ref []) (rig/resolve-ref r ref)) (pr-str ref)))))
   (testing "a routing made by hand, with no :by-laser: its entries filtered"
-    (let [hand {:refs {:all [(w 1) (w 2)] :graphics [[:p2 :L nil] (w 3)]} :lanes [:graphics] :overrides {}}]
+    (let [hand {:refs {:all [(w 1) (w 2)] :graphics [[:p2 :L nil] (w 3)]}}]
       (is (= [[:p2 :L nil]] (rig/resolve-ref-for hand :graphics :p2)))
-      (is (= [[:p2 :L nil]] (rig/resolve-ref-for hand :zone/a :p2)) "a zone through its lane")
-      (is (= [] (rig/resolve-ref-for hand :zone/b :p2)) "past the lanes: nowhere")
       (is (= [] (rig/resolve-ref-for hand :nobody :p1))))))

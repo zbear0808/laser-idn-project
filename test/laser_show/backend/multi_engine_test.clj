@@ -41,7 +41,7 @@
   (let [s (state/get-raw-state)]
     {:tick 1 :at-ns (or at-ns (System/nanoTime)) :playing? playing? :cues cues
      :projector-ctx projector-ctx :preview (delay nil)
-     :routing (rig/routing (rig/routing-inputs s nil))
+     :routing (rig/routing (rig/routing-inputs s))
      :engine-inputs (me/engine-inputs s (or wall-ms (System/currentTimeMillis)))}))
 
 (deftest create-engine-with-valid-host-test
@@ -323,7 +323,7 @@
                            ctx (assoc (cue-timing/get-cue-timing-context cue-timing cue-bpm) :input-values {})]
                        {:cell cell :zone-frames (frame-service/generate-frames-by-zone cue-chain ctx)}))
                    runs)
-        combined (:frame (compose/projector-frame cues (rig/routing (rig/routing-inputs s nil)) projector-id))
+        combined (:frame (compose/projector-frame cues (rig/routing (rig/routing-inputs s)) projector-id))
         ctx (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm) :input-values {})
         projector-effects (get-in s [:chains :projector-effects projector-id :items])]
     (when combined
@@ -787,7 +787,7 @@
     (testing "the state's own maps, not copies"
       (is (identical? (:projectors state) (:projectors inputs)))
       (is (identical? (get-in state [:chains :projector-effects]) (:projector-effects inputs)))
-      (is (identical? (:projector-effects (rig/routing-inputs state nil)) (:projector-effects inputs))
+      (is (identical? (:projector-effects (rig/routing-inputs state)) (:projector-effects inputs))
           "the chains the routing's Decimate budgets come from"))
     (testing "a state with no test pattern, Identify or BLACKOUT"
       (is (= {:calibrating nil :brightness 0.1 :identify nil :blackout? false}

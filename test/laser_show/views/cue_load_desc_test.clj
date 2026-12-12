@@ -27,7 +27,7 @@
   (let [frames (cond-> {:all (vec (repeat 3000 [0.0 0.0 1.0 1.0 1.0]))}
                  item? (with-meta {:item-points [[ring-id {:all 3000}]]}))]
     (get (#'show-clock/cue-warnings {:cues [{:cell [0 0] :zone-frames frames}]
-                                     :routing (rig/routing (rig/routing-inputs state nil))})
+                                     :routing (rig/routing (rig/routing-inputs state))})
          [0 0])))
 
 (def ^:private line
