@@ -567,6 +567,10 @@
     (when (pos? n)
       (nth choices (max 0 (min (dec n) (long (Math/floor (+ (double v) 1e-9)))))))))
 
+(defn- fixed-param-keys
+  [effect-def]
+  (into [] (comp (filter #(false? (:modulatable? %))) (map :key)) (:parameters effect-def)))
+
 (defn resolve-effect-params
   "An effect instance's parameters at timing-ctx, as its transducer would
    get them (make-effect-transducer, without a spatial driver): an enabled
@@ -574,8 +578,10 @@
    modulator resolved once (resolve-params-global), what a modulator or the
    keyframes give a parameter inside its declared range
    (in-declared-ranges); then each :modulatable? choice a modulator gave a
-   number picks its choice by index (choice-at). For a zone-stage effect,
-   which no transducer reads (vibe Phase 8)."
+   number picks its choice by index (choice-at). A parameter that says
+   :modulatable? false (a Reroute's table) is the instance's own, or its
+   default, as it is: no modulator and no keyframe reads it. For a
+   zone-stage effect, which no transducer reads (vibe Phase 8)."
   [effect-instance timing-ctx]
   (let [effect-id (:effect-id effect-instance)
         effect-def (get-effect effect-id)
@@ -584,8 +590,11 @@
         user-params (if keyframes?
                       (kf/eval-keyframe km (mod-context timing-ctx (:time-ms timing-ctx) (:bpm timing-ctx)))
                       (:params effect-instance))
-        resolved (resolve-params-global (merge-with-defaults effect-id (in-declared-ranges user-params effect-def keyframes?))
-                                        (:time-ms timing-ctx) (:bpm timing-ctx) timing-ctx)]
+        fixed (fixed-param-keys effect-def)
+        own (merge (select-keys (get-default-params effect-id) fixed) (select-keys (:params effect-instance) fixed))
+        resolved (merge (resolve-params-global (merge-with-defaults effect-id (in-declared-ranges (apply dissoc user-params fixed) effect-def keyframes?))
+                                               (:time-ms timing-ctx) (:bpm timing-ctx) timing-ctx)
+                        own)]
     (reduce (fn [params {:keys [key type choices modulatable?]}]
               (let [v (get params key)]
                 (if (and modulatable? (= :choice type) (number? v))
