@@ -110,4 +110,12 @@
                   ;; 25.0.5, Apple M1) only, 2026-12-08, in the commit that
                   ;; adds them
                   :text-still-hit 4138
-                  :text-scroll 32288}}
+                  :text-scroll 32288
+                  ;; A Reroute and an Alternate zone pattern resolved
+                  ;; (effects/resolve-effect-params), the zone stage's per-tick
+                  ;; resolve (zone maps removal follow-ups, item 4): counted on
+                  ;; macOS arm64 (Homebrew 25.0.5, Apple M1) only, 2026-12-12, in
+                  ;; the commit that adds it (5,914). Lowered by item 4
+                  ;; (2026-12-12, macOS arm64): an effect's fixed keys
+                  ;; cached at registration (5,914 -> 4,754)
+                  :zone-params 4754}}

@@ -94,10 +94,10 @@
 
 (defn register-effect!
   "Register an effect definition in the global registry, with its
-   default-params and the specs automation can drive
-   (number-specs) cached in its metadata
-   (get-default-params, number-specs), which neither = nor
-   registries/descriptor sees.
+   default-params, the specs automation can drive (number-specs) and the
+   keys of its :modulatable? false parameters cached in its metadata
+   (get-default-params, number-specs, resolve-effect-params), which
+   neither = nor registries/descriptor sees.
    
    Effect definition structure:
    {:id              :effect-id
@@ -124,7 +124,10 @@
      effect that moves a cue's frames between places (routing.zone-remap,
      zones plan Z5), run by the render's zone stage; its :apply-transducer is
      identity. :frames, the frames after it; :step, the step it is at (nil:
-     none to report); :f its key fn (nil: no key changed)"
+     none to report); :f its key fn (nil: no key changed)
+   - :reach (fn [state params] refs): a zone-stage effect's, every ref it can
+     send pictures to over the rig in state, whatever its style or step now
+     (the vibes' audience rule, vibes.library/audience-cue?)"
   [effect-def]
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
@@ -135,7 +138,8 @@
   (swap! !effect-registry assoc (:id effect-def)
          (vary-meta effect-def assoc
                     ::defaults (default-params effect-def)
-                    ::number-specs (if (zone-effect? effect-def) {} (automation/param-specs effect-def))))
+                    ::number-specs (if (zone-effect? effect-def) {} (automation/param-specs effect-def))
+                    ::fixed-keys (into [] (comp (filter #(false? (:modulatable? %))) (map :key)) (:parameters effect-def))))
   effect-def)
 
 (defn get-effect
@@ -628,10 +632,6 @@
     (when (pos? n)
       (nth choices (max 0 (min (dec n) (long (Math/floor (+ (double v) 1e-9)))))))))
 
-(defn- fixed-param-keys
-  [effect-def]
-  (into [] (comp (filter #(false? (:modulatable? %))) (map :key)) (:parameters effect-def)))
-
 (defn resolve-effect-params
   "An effect instance's parameters at timing-ctx, as its transducer would
    get them (make-effect-transducer, without a spatial driver): an enabled
@@ -651,7 +651,7 @@
         user-params (if keyframes?
                       (kf/eval-keyframe km (mod-context timing-ctx (:time-ms timing-ctx) (:bpm timing-ctx)))
                       (:params effect-instance))
-        fixed (fixed-param-keys effect-def)
+        fixed (::fixed-keys (meta effect-def))
         own (merge (select-keys (get-default-params effect-id) fixed) (select-keys (:params effect-instance) fixed))
         resolved (merge (resolve-params-global (merge-with-defaults effect-id (in-declared-ranges (apply dissoc user-params fixed) effect-def keyframes?))
                                                (:time-ms timing-ctx) (:bpm timing-ctx) timing-ctx)
