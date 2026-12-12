@@ -304,6 +304,7 @@
   [cue-chain timing-ctx zone-effects global-ctx]
   (into (into []
               (comp (filter chains/item-enabled?)
+                    (filter #(effects/zone-stage-effect? (effects/get-effect (:effect-id %))))
                     (map (fn [fx] {:id (:id fx) :key [:zone-patterns :cue (:id fx)] :effect fx :timing timing-ctx})))
               (:zone-patterns cue-chain))
         (map (fn [{:keys [effect]}]
