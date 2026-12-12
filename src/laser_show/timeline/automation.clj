@@ -179,5 +179,70 @@
   (let [o (takes/clip-offset clip)]
     [(max 0.0 o) (+ o (double (:timeline/duration clip)))]))
 
+(defn unscaled
+  "x, a value of the parameter spec describes, as 0 to 1 of its
+   [:min :max] (scaled's inverse), clamped."
+  ^double [x spec]
+  (let [lo (double (:min spec))
+        span (- (double (:max spec)) lo)]
+    (if (pos? span) (Math/clamp (/ (- (double x) lo) span) 0.0 1.0) 0.0)))
+
+(defn curve-name
+  "A curve's and its curve track's name: the effect's name and the
+   parameter's label, \"Set Hue · Hue\"."
+  [effect-name param-label]
+  (str effect-name " · " param-label))
+
+(defn lane-label
+  "An automation lane's header: its kind (:clip, :track or :folder), then
+   curve-name, \"Clip · Scale · X Scale\"."
+  [kind effect-name param-label]
+  (str (case kind :clip "Clip" :track "Track" :folder "Folder") " · " (curve-name effect-name param-label)))
+
+(defn- point-in
+  [[b v] [lo hi]]
+  [(Math/clamp (double b) (double lo) (double hi)) (Math/clamp (double v) 0.0 1.0)])
+
+(defn with-point
+  "pts with point p, [beat v], added: its beat clamped to [lo hi], its
+   value to 0..1, after any point at its beat."
+  [pts p window]
+  (let [pts (vec pts)
+        [b :as q] (point-in p window)
+        i (upper pts b)]
+    (into (conj (subvec pts 0 i) q) (subvec pts i))))
+
+(defn move-point
+  "pts with point i moved to p, [beat v]: its beat clamped between its
+   neighbours' and to [lo hi], its value to 0..1, its shape kept."
+  [pts i p [lo hi]]
+  (let [pts (vec pts)
+        i (long i)
+        lo (if (pos? i) (max (double lo) (double (nth (nth pts (dec i)) 0))) lo)
+        hi (if (< (inc i) (count pts)) (min (double hi) (double (nth (nth pts (inc i)) 0))) hi)
+        old (nth pts i)]
+    (assoc pts i (into (point-in p [lo (max (double lo) (double hi))]) (subvec old 2)))))
+
+(defn without-point
+  "pts without point i."
+  [pts i]
+  (let [pts (vec pts)]
+    (into (subvec pts 0 i) (subvec pts (inc (long i))))))
+
+(defn edit-points
+  "pts after an edit op's :edit (C-4, plan §7.6) inside window, [lo hi] in
+   own beats: :add its :point, :move point :index to :point, :remove point
+   :index. pts itself for an unknown edit, an index pts hasn't, or a point
+   that isn't two finite numbers."
+  [pts {:keys [edit index point]} window]
+  (let [n (count pts)
+        at? (and (integer? index) (< -1 (long index) n))
+        point? (and (vector? point) (= 2 (count point)) (finite-point? point))]
+    (case edit
+      :add (if point? (with-point pts point window) pts)
+      :move (if (and at? point?) (move-point pts index point window) pts)
+      :remove (if at? (without-point pts index) pts)
+      pts)))
+
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)
