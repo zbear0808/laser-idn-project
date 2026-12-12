@@ -265,8 +265,9 @@
       (is (= (assoc set-hue :edit :remove :index 1) (:op (gesture/finish (env-drag #{:a3} [240 (curve-y 1.0)])))))
       (is (= (assoc set-hue :edit :move :index 0 :point [1.0 0.5])
              (round-op (:op (gesture/finish (env-drag #{:a3} [80 (curve-y 0.0)] [100 (curve-y 0.5)]))))))
-      (testing "its body, no point near: a move, as today"
-        (is (= :move-clips (:op (:op (gesture/finish (env-drag #{:a3} [160 (curve-y 0.9)] [200 (curve-y 0.9)])))))))
+      (testing "its body, no point near: a drag moves it, as today; a click adds a point"
+        (is (= :move-clips (:op (:op (gesture/finish (env-drag #{:a3} [160 (curve-y 0.9)] [200 (curve-y 0.9)]))))))
+        (is (= (assoc set-hue :edit :add :point [4.0 0.9]) (round-op (:op (gesture/finish (env-drag #{:a3} [160 (curve-y 0.9)])))))))
       (testing "outside any item: add to the curve that governs there"
         (is (= (assoc set-hue :edit :add :point [16.0 0.5])
                (round-op (:op (gesture/finish (env-drag #{:a3} [400 (curve-y 0.5)])))))))
