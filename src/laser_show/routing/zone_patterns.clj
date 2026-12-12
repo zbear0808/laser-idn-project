@@ -54,10 +54,10 @@
    Z6): the refs each step lights, [] a rest; the step grid window edits it."
   [{:key :style :label "Style" :type :choice :choices styles :labels style-names
     :default (:style zone-remap/pattern-defaults) :modulatable? true}
-   {:key :zones :label "Zones" :type :ref-list :default (:zones zone-remap/pattern-defaults)}
+   {:key :zones :label "Places" :type :ref-list :default (:zones zone-remap/pattern-defaults)}
    {:key :steps :label "Steps" :type :step-list :default (:steps zone-remap/pattern-defaults)}
    {:key :source :label "Moves" :type :choice :choices [:auto :picture :zones]
-    :labels {:auto "Automatic" :picture "The All picture" :zones "What's already in the zones"}
+    :labels {:auto "Automatic" :picture "The All picture" :zones "What's already in those places"}
     :default (:source zone-remap/pattern-defaults) :modulatable? true}
    {:key :from :label "From" :type :ref :default (:from zone-remap/pattern-defaults)}
    {:key :rate :label "Rate" :type :float :min -8.0 :max 8.0 :default (:rate zone-remap/pattern-defaults)}
@@ -164,10 +164,11 @@
     (targets/ref-name names ref)))
 
 (defn lane-text
-  "A pattern's lane as its style says it: Alternate \"A ⇄ B\" (the even
-   places ⇄ the odd ones: \"A C ⇄ B D\"), Swap its first two, a step grid
-   its rows (\"A B C\", zones plan Z6), the others in order, \"A → B →
-   C\"; \"every laser\"; \"no places\" for none."
+  "A pattern's lane as its style says it: Alternate \"Left ⇄ Right\" (the
+   even places ⇄ the odd ones: \"Left Center ⇄ Right Odd\"), Swap its
+   first two, a step grid its rows (\"Left Right Center\", zones plan Z6),
+   the others in order, \"Left → Right → Center\"; \"every laser\"; \"no
+   places\" for none."
   [style refs names]
   (let [refs (vec (distinct (filter keyword? refs)))
         say (fn [rs] (str/join " " (map #(lane-place-name names %) rs)))]
@@ -198,8 +199,9 @@
                  (when (neg? r) ", backwards")))))
 
 (defn describe
-  "A pattern in one line (07 §4.2): \"Alternate · A ⇄ B · 1 a beat\"; a
-   step grid its length and rows, \"Steps · 8 · A B\" (08 §4)."
+  "A pattern in one line (07 §4.2): \"Alternate · Left ⇄ Right · 1 a
+   beat\"; a step grid its length and rows, \"Steps · 8 · Left Right\" (08
+   §4)."
   [params names]
   (if (= :steps (:style params))
     (str "Steps · " (count (zone-remap/grid-steps params)) " · " (lane-text :steps (:zones params) names))

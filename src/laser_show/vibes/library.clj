@@ -474,7 +474,7 @@
     nil))
 
 (def ^:private stage-words
-  {:zone-pattern {:name "Zone pattern" :its "its zone pattern" :places "its zones"}
+  {:zone-pattern {:name "Zone pattern" :its "its zone pattern" :places "its places"}
    :reroute {:name "Reroute" :its "its Reroute" :places "its table"}})
 
 (defn- audience-text
