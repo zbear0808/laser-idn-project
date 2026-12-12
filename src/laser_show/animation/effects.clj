@@ -72,10 +72,30 @@
   [effect-def]
   (u/map-into :key :default (:parameters effect-def)))
 
+(defn zone-effect?
+  "Is effect-def, a registered effect or a descriptor (registries, without
+   its functions), of :category :zone, a zone-stage effect's (vibe Phase 8)?
+   Read from data, so a bank item or a descriptor answers too."
+  [effect-def]
+  (let [c (:category effect-def)]
+    (or (= :zone c) (and (set? c) (contains? c :zone)))))
+
+(defn automatable-params
+  "[{:key :label}] of the parameters of effect-def (a registered effect or
+   its descriptor) that automation can drive (timeline.automation/
+   param-specs), in its parameters' order: what its Automate menu offers;
+   [] for a zone-effect?."
+  [effect-def]
+  (let [specs (if (zone-effect? effect-def) {} (automation/param-specs effect-def))]
+    (into []
+          (keep (fn [{:keys [key label]}]
+                  (when (contains? specs key) {:key key :label label})))
+          (:parameters effect-def))))
+
 (defn register-effect!
   "Register an effect definition in the global registry, with its
    default-params and the specs automation can drive
-   (timeline.automation/number-specs) cached in its metadata
+   (number-specs) cached in its metadata
    (get-default-params, number-specs), which neither = nor
    registries/descriptor sees.
    
@@ -115,7 +135,7 @@
   (swap! !effect-registry assoc (:id effect-def)
          (vary-meta effect-def assoc
                     ::defaults (default-params effect-def)
-                    ::number-specs (automation/number-specs effect-def)))
+                    ::number-specs (if (zone-effect? effect-def) {} (automation/param-specs effect-def))))
   effect-def)
 
 (defn get-effect
@@ -135,8 +155,8 @@
 
 (defn number-specs
   "A registered effect's {key spec} that automation can drive, as cached
-   when it was registered (timeline.automation/number-specs); nil for an
-   id not registered."
+   when it was registered (timeline.automation/param-specs, {} for a
+   zone-effect?); nil for an id not registered."
   [effect-id]
   (::number-specs (meta (get-effect effect-id))))
 

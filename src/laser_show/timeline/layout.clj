@@ -190,9 +190,7 @@
    when its clip, its top-level effect, a number spec for its key or a row
    showing the clip is missing (a collapsed folder, hidden take lanes)."
   [rows cue {:keys [clip-id effect-id key] :as edit}]
-  (let [clip (when edit (u/seek #(= clip-id (:id %)) (:items cue)))
-        fx (when clip (u/seek #(= effect-id (:id %)) (:effects clip)))
-        spec (when fx (param-spec (:effect-id fx) key))
+  (let [{:keys [clip spec] fx :effect} (when edit (model/envelope-of cue clip-id effect-id key))
         i (when spec (holding-row-index rows clip))]
     (if-not i
       rows
@@ -200,7 +198,6 @@
             holding (nth rows i)
             y (+ (:y holding) (:h holding) row-gap)
             shift (+ automation-h row-gap)
-            p (get-in fx [:params key])
             start (double (model/clip-start clip))
             row {:id [:envelope clip-id effect-id key]
                  :kind :envelope
@@ -218,13 +215,22 @@
                  :summary-clips []
                  :label (automation/lane-label :clip (:name (effects/get-effect (:effect-id fx))) (:label spec))
                  :points (get-in fx [:automation key] [])
-                 :origin (- start (takes/clip-offset clip))
+                 :origin (takes/origin clip)
                  :window (automation/envelope-window clip)
                  :spec spec
-                 :static (automation/unscaled (if (number? p) p (:default spec)) spec)}]
+                 :static (automation/unscaled (automation/static-value fx key spec) spec)}]
         (-> (subvec rows 0 (inc i))
             (conj row)
             (into (map #(update % :y + shift)) (subvec rows (inc i))))))))
+
+(defn alt-stripe-ids
+  "Ids of the rows the lanes stripe in the alternate shade: every other
+   row, counting only the rows of tracks, folders and takes, so an open
+   envelope row (with-envelope-row) never swaps the stripes below it."
+  [rows]
+  (into #{}
+        (comp (remove #(= :envelope (:kind %))) (keep-indexed (fn [i r] (when (odd? i) (:id r)))))
+        rows))
 
 (defn content-height
   "Height of all rows (content px)."
@@ -453,6 +459,13 @@
         x (beat->x view (model/clip-start item))
         top (row-y view row)]
     [(- x (/ (double mark-px) 2.0)) (+ top clip-inset-y) (double mark-px) (- (:h row) (* 2 clip-inset-y))]))
+
+(defn lit-edges
+  "The canvas xs of an envelope row's lit span's edges (its clip's start
+   and end, :lit) that are on a canvas width wide: an edge scrolled off it
+   isn't one."
+  [view row width]
+  (into [] (comp (map #(beat->x view %)) (filter #(<= 0.0 (double %) (double width)))) (:lit row)))
 
 (defn value-y
   "Canvas y of value v (0 to 1) on an automation row's value axis: its

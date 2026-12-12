@@ -15,6 +15,7 @@
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.interpolation :as interpolation]
+            [laser-show.animation.modulator-registry :as reg]
             [laser-show.timeline.takes :as takes]))
 
 (set! *warn-on-reflection* true)
@@ -28,6 +29,12 @@
   (and (sequential? p)
        (let [[b v] p]
          (boolean (and (cue-timing/finite b) (cue-timing/finite v))))))
+
+(defn param-curve?
+  "Is item a :param curve, an :automation item that drives an effect's
+   parameter (C-4), not a fader's :slot?"
+  [item]
+  (and (= :automation (:type item)) (map? (:param item))))
 
 (defn- normal-point
   [p]
@@ -78,30 +85,46 @@
       (if (and (vector? xs) (every? true? (map identical? xs out))) xs out))
     xs))
 
+(defn- normal-off
+  [off]
+  (cond
+    (and (set? off) (seq off) (every? keyword? off)) off
+    (and (coll? off) (not (map? off))) (not-empty (into #{} (filter keyword?) off))))
+
+(defn- normal-key
+  [fx k f]
+  (if (contains? fx k)
+    (let [v (get fx k)
+          v' (f v)]
+      (cond
+        (nil? v') (dissoc fx k)
+        (identical? v v') fx
+        :else (assoc fx k v')))
+    fx))
+
 (defn- normal-effect
   [fx]
   (cond
     (not (map? fx)) fx
     (chains/group? fx) (let [items (mapv-same normal-effect (:items fx))]
                          (if (identical? items (:items fx)) fx (assoc fx :items items)))
-    (contains? fx :automation) (let [env (normal-envelope (:automation fx))]
-                                 (cond
-                                   (nil? env) (dissoc fx :automation)
-                                   (identical? env (:automation fx)) fx
-                                   :else (assoc fx :automation env)))
-    :else fx))
+    :else (-> fx
+              (normal-key :automation normal-envelope)
+              (normal-key :automation-off normal-off))))
 
 (defn normal-item
-  "item with every envelope in normal form (normal-envelope): its
-   effects', in effect groups too, and its children's; and a :param
-   curve's :points, as normal-envelope puts a key's. item itself when
-   nothing changes."
+  "item, a show's item or track, with every envelope in normal form
+   (normal-envelope) and every :automation-off a set of keywords (a
+   collection's keywords, else none), on its effects, in effect groups too,
+   and its children's (a group clip's items, a folder's tracks); and a
+   :param curve's :points, as normal-envelope puts a key's. item itself
+   when nothing changes."
   [item]
   (let [fxs (:effects item)
         fxs' (mapv-same normal-effect fxs)
         children (:items item)
         children' (mapv-same normal-item children)
-        pts (when (and (= :automation (:type item)) (contains? item :param)) (:points item))
+        pts (when (param-curve? item) (:points item))
         pts' (when (some? pts) (normal-points pts))]
     (cond-> item
       (not (identical? fxs fxs')) (assoc :effects fxs')
@@ -143,34 +166,49 @@
         x (+ lo (* (double v) (- (double (:max spec)) lo)))]
     (if (= :int (:type spec)) (Math/round x) x)))
 
-(defn- zone-category?
-  [effect-def]
-  (let [c (:category effect-def)]
-    (or (= :zone c) (and (set? c) (contains? c :zone)))))
-
-(defn number-specs
+(defn param-specs
   "{key spec} of the parameters of effect-def (a registered effect or its
    descriptor) that automation can drive (C-4.2): :float or :int with a
-   number :min and :max. {} for a :zone effect, which runs in the zone
-   stage."
+   number :min and :max. The zone stage's effects drive none:
+   animation.effects/number-specs and automatable-params leave them out."
   [effect-def]
-  (if (zone-category? effect-def)
-    {}
-    (into {}
-          (keep (fn [{:keys [key type min max] :as spec}]
-                  (when (and (#{:float :int} type) (number? min) (number? max))
-                    [key spec])))
-          (:parameters effect-def))))
+  (into {}
+        (keep (fn [{:keys [key type min max] :as spec}]
+                (when (and (#{:float :int} type) (number? min) (number? max))
+                  [key spec])))
+        (:parameters effect-def)))
 
-(defn automatable-params
-  "[{:key :label}] of effect-def's number-specs, in its parameters' order:
-   what its Automate menu offers; [] for a :zone effect."
-  [effect-def]
-  (let [specs (number-specs effect-def)]
-    (into []
-          (keep (fn [{:keys [key label]}]
-                  (when (contains? specs key) {:key key :label label})))
-          (:parameters effect-def))))
+(defn static-value
+  "The value parameter k of effect instance fx has without automation, in
+   its own units: its first keyframe's while its keyframes are on, else its
+   :params value, a modulator's static one (modulator-registry/
+   get-static-value); spec's :default when that isn't a finite number. A
+   new curve starts there, and an envelope row with no points draws it."
+  [fx k spec]
+  (let [km (:keyframe-modulator fx)
+        kf (when (:enabled? km) (get-in km [:keyframes 0 :params k]))
+        v (if (some? kf) kf (reg/get-static-value (get-in fx [:params k]) (:default spec)))]
+    (or (cue-timing/finite v) (:default spec))))
+
+(defn governing
+  "Of items, curves with :timeline/start and :points (the ones without
+   points left out), the one that plays at beat by the hold rule (C-4.4):
+   the latest start at or before beat, of two with one start the later in
+   items; before every start, the earliest (of two, the first). nil for
+   none."
+  [items beat]
+  (let [beat (double beat)]
+    (reduce (fn [best it]
+              (if-not (seq (:points it))
+                best
+                (let [s (double (:timeline/start it))
+                      sb (when best (double (:timeline/start best)))]
+                  (cond
+                    (nil? best) it
+                    (<= s beat) (if (or (> (double sb) beat) (>= s (double sb))) it best)
+                    :else (if (and (> (double sb) beat) (< s (double sb))) it best)))))
+            nil
+            items)))
 
 (defn envelope-window
   "[from to], the own beats a clip shows of its envelope: from its offset
@@ -247,7 +285,7 @@
   [items]
   (into #{}
         (mapcat (fn [item]
-                  (if-let [{e :effect k :key} (when (= :automation (:type item)) (:param item))]
+                  (if-let [{e :effect k :key} (when (param-curve? item) (:param item))]
                     [[e k]]
                     (for [fx (:effects item)
                           :when (map? (:automation fx))

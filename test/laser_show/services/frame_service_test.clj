@@ -929,3 +929,54 @@
                           [(curve :a3 e7 [[0.0 0.7]]) {:id :b :type :blackout :track-id :t :timeline/start 1.0 :timeline/duration 2.0}])]
     (is (= {} (get-in (played-frames {s2 show} [2] identity) [2.0 (shows/play-key s2)])))
     (is (pos? (show-width show 4 identity)) "after it, drawn again")))
+
+(deftest a-bad-automation-off-never-stops-a-tick-test
+  (let [clip-show (fn [off] (model/normalize-timeline-cue
+                             {:editor-type :timeline :timeline/length 16.0 :tracks [{:id :t :type :track}]
+                              :items [{:id :c1 :type :preset :preset-id :circle :track-id :t :enabled? true
+                                       :timeline/start 0.0 :timeline/duration 8.0
+                                       :effects [(cond-> (assoc (scale-effect e7 1.0) :automation {:x-scale [[0.0 0.7]]})
+                                                   (some? off) (assoc :automation-off off))]}]}))
+        driven (show-width (clip-show nil) 2 identity)]
+    (doseq [off [5 "x" {:x-scale true} [] [7]]]
+      (output-errors/clear!)
+      (is (< (Math/abs (- driven (show-width (clip-show off) 2 identity))) 1e-6)
+          (str (pr-str off) ": read as no override, the envelope plays"))
+      (is (nil? (get (output-errors/snapshot) [:effect e7])) (str (pr-str off) ": the effect didn't fail")))
+    (doseq [off [#{:x-scale "y"} [:x-scale]]]
+      (is (< (Math/abs (- (* 0.5 driven) (show-width (clip-show off) 2 identity))) 1e-6)
+          (str (pr-str off) ": its keywords are kept, so X scale is off and plays its own 1.0")))))
+
+(def ^:private recorded-show-id #uuid "00000000-0000-4000-8000-0000000005ec")
+
+(def ^:private automated-frames-golden-file "test-resources/recorded-shows/automated-frames-golden.edn")
+
+(defn recorded-show-automated-frames
+  "{beat {target digest}}: what recorded-show.edn draws at beats 8, 10, 12
+   and 15, where its circle's X scale envelope and its Set Hue curve drive
+   it (C-4), played on the show clock from beat 0 at 120 BPM."
+  []
+  (let [shows (update-vals (edn/read-string (slurp "test-resources/recorded-shows/recorded-show.edn")) model/normalize-timeline-cue)
+        k (shows/play-key recorded-show-id)]
+    (into (sorted-map)
+          (update-vals (played-frames shows [8.0 10.0 12.0 15.0] identity)
+                       #(into (sorted-map) (update-vals (get % k) rig-shows/digest))))))
+
+(defn record-automated-frames-golden!
+  "Write automated-frames-golden.edn from today's render, when a change
+   means parameter automation to draw otherwise."
+  []
+  (with-open [w (io/writer automated-frames-golden-file)]
+    (binding [*out* w
+              *print-namespace-maps* false]
+      (println ";; What recorded-show.edn draws at beats 8, 10, 12 and 15, its envelope and its")
+      (println ";; curve playing (laser-show.services.frame-service-test/record-automated-frames-golden!),")
+      (println ";; each frame's numbers hashed in steps of 1/65536 (rig-shows/digest).")
+      (pprint/pprint (recorded-show-automated-frames)))))
+
+(deftest recorded-show-automated-frames-golden-test
+  (let [expected (edn/read-string (slurp automated-frames-golden-file))
+        got (recorded-show-automated-frames)]
+    (is (= [8.0 10.0 12.0 15.0] (sort (keys expected))))
+    (doseq [b (sort (keys expected))]
+      (is (= (get expected b) (get got b)) (str "beat " b)))))

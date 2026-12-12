@@ -102,11 +102,11 @@
 
 (deftest automatable-params-test
   (is (= [{:key :x-scale :label "X Scale"} {:key :y-scale :label "Y Scale"}]
-         (automation/automatable-params (effects/get-effect :scale)))
+         (effects/automatable-params (effects/get-effect :scale)))
       "number params with both bounds; :uniform? (a flag) isn't one")
-  (is (= #{:kpps :fps} (set (map :key (automation/automatable-params (effects/get-effect :decimate))))))
-  (is (= [] (automation/automatable-params (effects/get-effect :zone-pattern))) "a zone-stage effect: none")
-  (is (= [] (automation/automatable-params (effects/get-effect :zone-map-cycle)))))
+  (is (= #{:kpps :fps} (set (map :key (effects/automatable-params (effects/get-effect :decimate))))))
+  (is (= [] (effects/automatable-params (effects/get-effect :zone-pattern))) "a zone-stage effect: none")
+  (is (= [] (effects/automatable-params (effects/get-effect :zone-map-cycle)))))
 
 (def ^:private t1 #uuid "00000000-0000-4000-8000-0000000a0001")
 (def ^:private c1 #uuid "00000000-0000-4000-8000-0000000a00c1")
@@ -126,7 +126,7 @@
 (defn- x-scale-at
   [cue beat]
   (let [beat (double beat)
-        clip (first (filter #(and (= :preset (:type %)) (model/active-at? % beat)) (:items cue)))
+        clip (first (filter #(and (= :preset (:type %)) (nil? (:take-id %)) (model/active-at? % beat)) (:items cue)))
         ctx (playback/clip-timing-ctx {:effective-beats beat :accumulated-beats beat :time-ms 0.0 :bpm 120.0} clip 120.0)]
     (/ (double (ffirst (effects/apply-effect-chain [[0.1 0.0 1.0 1.0 1.0]] {:effects (:effects clip)} ctx))) 0.1)))
 
@@ -161,6 +161,56 @@
         (is (= 16.0 (:timeline/start copy)))
         (is (not= e1 (get-in copy [:effects 0 :id])))
         (is (close? 1.25 (x-scale-at dup 18)))))
+    (testing "recorded over onto a take, then comped and copied back to the main lane"
+      (let [taken (model/add-take cue t1 {:id :k1 :span [0.0 32.0] :mode :replace :items [(first (clips cue))]})
+            kept (some #(when (= "Kept 1" (:name %)) (:id %)) (:takes (model/find-track (:tracks taken) t1)))
+            lane-copy (first (filter #(and (nil? (:take-id %)) (:take/source %)) (clips taken)))]
+        (is (some? lane-copy) "the main lane holds a copy of the take's clip")
+        (is (not= e1 (get-in lane-copy [:effects 0 :id])) "with fresh effect ids")
+        (is (= env-pts (get-in lane-copy [:effects 0 :automation :x-scale])) "and the same points")
+        (doseq [[beat v] [[10 1.25] [12 2.0] [15 0.875]]]
+          (is (close? v (x-scale-at taken beat)) (str "the take's copy at " beat)))
+        (let [comped (op taken {:op :comp :track-id t1 :take-id kept :start 10.0 :end 14.0})]
+          (doseq [[beat v] [[10 1.25] [12 2.0] [15 0.875]]]
+            (is (close? v (x-scale-at comped beat)) (str "Kept 1 comped over [10, 14), at " beat))))
+        (let [copied (op taken {:op :comp :track-id t1 :take-id kept :start 8.0 :end 16.0})]
+          (is (close? 2.0 (x-scale-at copied 12)) "Copy to Main Lane of Kept 1's clip"))))
     (testing "one point: the whole clip"
       (let [one (show [[2.0 0.7]])]
         (is (every? #(close? 2.0 (x-scale-at one %)) [8 10 15.9]))))))
+
+(deftest automation-off-normal-form-test
+  (let [fx (fn [off] {:id :e1 :effect-id :scale :automation-off off})
+        off-of (fn [item] (get-in item [:effects 0 :automation-off] ::none))]
+    (doseq [[in out] [[#{:x-scale} #{:x-scale}] [[:x-scale :x-scale] #{:x-scale}] [#{:x-scale "y" 3} #{:x-scale}]
+                      [5 ::none] ["x" ::none] [{:x-scale true} ::none] [#{} ::none] [[7] ::none] [nil ::none]]]
+      (is (= out (off-of (automation/normal-item {:id :c1 :effects [(fx in)]}))) (pr-str in)))
+    (testing "a track's effects, a folder's tracks', and in effect groups"
+      (let [folder {:id :f :type :group :items [{:id :t :type :track :effects [(fx 5)]}]
+                    :effects [{:id :g :type :group :items [(fx "x")]}]}
+            out (automation/normal-item folder)]
+        (is (= ::none (get-in out [:items 0 :effects 0 :automation-off] ::none)))
+        (is (= ::none (get-in out [:effects 0 :items 0 :automation-off] ::none)))))
+    (testing "in normal form: itself"
+      (let [item {:id :c1 :effects [(fx #{:x-scale})]}]
+        (is (identical? item (automation/normal-item item)))))))
+
+(deftest static-value-test
+  (let [spec {:key :x-scale :type :float :default 1.0 :min -5.0 :max 5.0}
+        fx (fn [p & {:as more}] (merge {:id :e1 :effect-id :scale :params {:x-scale p}} more))]
+    (is (= 2.0 (automation/static-value (fx 2.0) :x-scale spec)))
+    (is (= 1.25 (automation/static-value (fx {:type :sine :min 0.5 :max 2.0}) :x-scale spec)) "a modulator's mid-point")
+    (is (= 1.5 (automation/static-value (fx {:type :sine :min 0.5 :max 2.0 :value 1.5}) :x-scale spec)) "or its own value")
+    (is (= 3.0 (automation/static-value (fx 2.0 :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:x-scale 3.0}}]})
+                                        :x-scale spec))
+        "keyframes on: the first one's")
+    (doseq [bad [##NaN ##Inf "7" nil]]
+      (is (= 1.0 (automation/static-value (fx bad) :x-scale spec)) (str (pr-str bad) ": the default")))))
+
+(deftest governing-test
+  (let [c (fn [id start] {:id id :timeline/start start :timeline/duration 4.0 :points [[0.0 0.5]]})
+        items [(c :b 8.0) (c :a 0.0) (c :b2 8.0) {:id :empty :timeline/start 2.0 :timeline/duration 4.0 :points []}]]
+    (doseq [[beat id] [[-1.0 :a] [0.0 :a] [5.0 :a] [8.0 :b2] [100.0 :b2]]]
+      (is (= id (:id (automation/governing items beat))) (str "beat " beat)))
+    (is (= :a (:id (automation/governing [(c :a 4.0) (c :a2 4.0)] 0.0))) "before both of one start: the first")
+    (is (nil? (automation/governing [] 1.0)))))

@@ -85,31 +85,46 @@
                     :text "Delete All Take Lanes"
                     :on-action (op-event show-id {:op :delete-takes :track-id track-id})}))))
 
+(defn- mute-item [show-id r]
+  (let [muted? (true? (get-in r [:track :muted?]))]
+    {:fx/type :menu-item
+     :text (if muted? "Unmute" "Mute")
+     :on-action (op-event show-id {:op :set-track-muted :track-id (:id r) :muted? (not muted?)})}))
+
+(defn- colour-menu [show-id r]
+  {:fx/type :menu
+   :text "Colour"
+   :items (mapv (fn [hex]
+                  {:fx/type :menu-item
+                   :text hex
+                   :graphic {:fx/type :region
+                             :min-width 12 :min-height 12
+                             :style (str "-fx-background-color: " hex "; -fx-background-radius: 6;")}
+                   :on-action (op-event show-id {:op :set-track-color :track-id (:id r) :color hex})})
+                model/track-palette)})
+
+(defn- delete-item [show-id r]
+  {:fx/type :menu-item
+   :text (if (= :folder (:kind r)) "Delete Folder" "Delete Track")
+   :on-action (op-event show-id {:op :delete-tracks :track-ids #{(:id r)}})})
+
+(defn- curve-context-menu [show-id r]
+  {:fx/type :context-menu
+   :items [(mute-item show-id r) (colour-menu show-id r) {:fx/type :separator-menu-item} (delete-item show-id r)]})
+
 (defn- context-menu [{:keys [show-id swap-state] :as props} idx r]
-  (let [folder? (= :folder (:kind r))
-        muted? (true? (get-in r [:track :muted?]))]
+  (let [folder? (= :folder (:kind r))]
     {:fx/type :context-menu
      :items (cond-> [{:fx/type :menu-item
                       :text "Rename"
                       :on-action (fn [_] (swap-state assoc :renaming-id (:id r)))}
-                     {:fx/type :menu-item
-                      :text (if muted? "Unmute" "Mute")
-                      :on-action (op-event show-id {:op :set-track-muted :track-id (:id r) :muted? (not muted?)})}
+                     (mute-item show-id r)
                      {:fx/type :menu
                       :text "Target"
                       :items (target-menu-items props r)}]
               (not folder?)
               (conj (records-menu show-id idx r)
-                    {:fx/type :menu
-                     :text "Colour"
-                     :items (mapv (fn [hex]
-                                    {:fx/type :menu-item
-                                     :text hex
-                                     :graphic {:fx/type :region
-                                               :min-width 12 :min-height 12
-                                               :style (str "-fx-background-color: " hex "; -fx-background-radius: 6;")}
-                                     :on-action (op-event show-id {:op :set-track-color :track-id (:id r) :color hex})})
-                                  model/track-palette)}
+                    (colour-menu show-id r)
                     {:fx/type :separator-menu-item})
               (not folder?)
               (into (take-menu-items show-id r))
@@ -119,9 +134,7 @@
                      :on-action (op-event show-id {:op :add-track :parent-id (:id r)})})
               true
               (conj {:fx/type :separator-menu-item}
-                    {:fx/type :menu-item
-                     :text (if folder? "Delete Folder" "Delete Track")
-                     :on-action (op-event show-id {:op :delete-tracks :track-ids #{(:id r)}})}))}))
+                    (delete-item show-id r)))}))
 
 (defn- name-node [{:keys [show-id renaming-id swap-state]} r]
   (let [track (:track r)
@@ -261,7 +274,7 @@
       :min-height (:h r) :pref-height (:h r) :max-height (:h r)
       :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
       :max-width (:header-w layout/metrics)
-      :context-menu (context-menu props idx r)
+      :context-menu (if (:curve r) (curve-context-menu show-id r) (context-menu props idx r))
       :graphic
       {:fx/type :h-box
       :style-class (cond-> ["tl-header-row"]

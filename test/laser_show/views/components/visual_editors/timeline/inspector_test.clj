@@ -130,3 +130,14 @@
         "a folder effect's: its folder's")
     (is (= :automation (:kind (inspector/selection-target cue #{:a3} nil))))
     (is (nil? (:owner (inspector/selection-target cue #{:a5} nil))) "a fader curve has none")))
+
+(deftest a-selected-curve-track-is-its-owners-target-test
+  (let [cue (model/normalize-timeline-cue
+             {:editor-type :timeline
+              :tracks [{:id :t1 :type :track :effects [{:id :e7 :effect-id :set-hue :enabled? true :params {}}]}
+                       {:id :t2 :type :track :curve-of {:effect :e7 :key :hue}}
+                       {:id :t5 :type :track :curve-of {:effect :gone :key :hue}}]
+              :items []})]
+    (is (= [:track :t1] ((juxt :kind (comp :id :entity)) (inspector/selection-target cue #{} :t2)))
+        "its owner's effects, never its own")
+    (is (= {:kind :timeline} (inspector/selection-target cue #{} :t5)) "an orphan's: nothing")))
