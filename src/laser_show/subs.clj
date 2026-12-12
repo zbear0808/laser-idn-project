@@ -1255,13 +1255,16 @@
   [context zones]
   (zone-patterns/fold-text (fx/sub-ctx context pattern-fold-world) {:zones zones} (fx/sub-ctx context fold-names)))
 
+(defn- holds-a-zone-pattern? [items]
+  (boolean (some #(= :zone-pattern (:effect-id %)) items)))
+
 (defn- cue-has-zone-patterns?
   [context col row]
-  (boolean (seq (fx/sub-val context get-in [:chains :cue-chains [col row] :zone-patterns]))))
+  (holds-a-zone-pattern? (fx/sub-val context get-in [:chains :cue-chains [col row] :zone-patterns])))
 
 (defn- show-has-zone-patterns?
   [context id]
-  (boolean (seq (fx/sub-val context get-in [:chains :shows id :zone-patterns]))))
+  (holds-a-zone-pattern? (fx/sub-val context get-in [:chains :shows id :zone-patterns])))
 
 (defn zone-patterns-in-use?
   "Does the show have a zone pattern anywhere, on or off: on a cue or a
