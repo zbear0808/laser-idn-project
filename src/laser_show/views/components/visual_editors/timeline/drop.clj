@@ -26,11 +26,15 @@
   (or (= :zone category)
       (and (set? category) (contains? category :zone))))
 
+(defn- curve-header?
+  [tracks track-id]
+  (model/curve-track? (model/find-track tracks track-id)))
+
 (defn- preset-target [base hit {:keys [tracks snap]}]
   (let [{:keys [type row beat track-id]} hit]
     (case type
       (:lane :clip)
-      (when (and (:id row) (number? beat))
+      (when (and (:id row) (number? beat) (not (:curve row)))
         (let [start (max 0.0 (model/snap (double beat) snap))]
           (if (= :take (:kind row))
             {:event (assoc base :track-id (:track-id row) :take-id (:take-id row) :start start)
@@ -40,15 +44,15 @@
                :preview {:ghost {:row-id leaf :start start :length model/default-clip-length}}}))))
 
       :header
-      (when track-id
+      (when (and track-id (not (curve-header? tracks track-id)))
         {:event (assoc base :track-id track-id)})
 
       nil)))
 
-(defn- effect-target [base payload hit]
+(defn- effect-target [base payload hit {:keys [tracks]}]
   (let [{:keys [type row clip track-id index target]} hit
         zone? (zone-effect? payload)
-        on-track (fn [id] (when (and id (not zone?))
+        on-track (fn [id] (when (and id (not zone?) (not (curve-header? tracks id)))
                             {:event (assoc base :target-track-id id :select-target? true)
                              :preview {:highlight-row id}}))]
     (case type
@@ -71,7 +75,8 @@
    when it can't land there. `hit` is a layout/hit-test result with the
    pointer's :beat (clip hits don't carry one), {:type :header :track-id id},
    or {:type :chain :target selection-target :index i}. opts: :show-id, the
-   show's :tracks and the editor's :snap. Previews: {:ghost {:row-id :start
+   show's :tracks and the editor's :snap. Nothing lands on a curve track
+   (model/curve-track?) or an envelope row. Previews: {:ghost {:row-id :start
    :length}}, {:highlight-clip id} or {:highlight-row id}. Never throws."
   [payload hit {:keys [show-id] :as opts}]
   (try
@@ -81,7 +86,7 @@
           :preset (preset-target (cond-> (assoc base :event/type :timeline/add-preset-to-track)
                                    (contains? payload :params) (assoc :params (:params payload)))
                                  hit opts)
-          :effect (effect-target (assoc base :event/type :timeline/add-effect-to-item) payload hit))))
+          :effect (effect-target (assoc base :event/type :timeline/add-effect-to-item) payload hit opts))))
     (catch Exception _ nil)))
 
 (defn chain-insert-index
