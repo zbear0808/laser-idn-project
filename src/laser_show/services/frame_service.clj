@@ -510,10 +510,12 @@
          item-zone-maps (u/keepv
                          (fn [item]
                            (if timeline?
-                             (let [ctx (playback/clip-timing-ctx timing-ctx item bpm)]
-                               (if (neg? (double (:effective-beats ctx)))
-                                 {}
-                                 (render-item-tree-by-zone item nil ctx by-track fallback)))
+                             (if-not (model/active-at? item (playback/window-beats timing-ctx))
+                               {}
+                               (let [ctx (playback/clip-timing-ctx timing-ctx item bpm)]
+                                 (if (neg? (double (:effective-beats ctx)))
+                                   {}
+                                   (render-item-tree-by-zone item nil ctx by-track fallback))))
                              (render-item-tree-by-zone item nil timing-ctx by-track fallback)))
                          items)
          combined-by-zone (if (and timeline? (model/track-effects? tracks))
