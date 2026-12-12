@@ -131,6 +131,14 @@
             :else track))
         tracks))
 
+(defn clip-track-ids
+  "Set of ids of the tracks a clip, a take or a recording pass can go on:
+   the leaf tracks that aren't curve tracks (curve-track?)."
+  [tracks]
+  (into #{}
+        (comp (filter #(and (leaf-track? %) (not (curve-track? %)))) (map :id))
+        (tree-seq (fn [t] (and (map? t) (track-group? t))) #(:items % []) {:type :group :items tracks})))
+
 (defn insert-track
   "The leaf track new content goes to, given a candidate (e.g. the sidebar
    selection). Returns a leaf track ID.
@@ -140,7 +148,7 @@
    leaf track in the tracks tree (first-leaf-track: never a curve track)."
   [tracks candidate-id]
   (if-let [candidate (when candidate-id (find-track tracks candidate-id))]
-    (if (and (leaf-track? candidate) (not (curve-track? candidate)))
+    (if (contains? (clip-track-ids tracks) candidate-id)
       candidate-id
       (or (:id (first-leaf-track (:items candidate [])))
           (:id (first-leaf-track tracks))))
@@ -766,9 +774,9 @@
                              earliest)
             target (snap (if (some? start) (double start) (+ anchor-start (double delta))) snap-opts)
             applied (max (- earliest) (- target anchor-start))
-            leaf? (and to-track (contains? (leaf-track-ids (:tracks cue [])) to-track)
-                       (not (curve-track? (find-track (:tracks cue) to-track)))
-                       (not-any? #(curve-track? (find-track (:tracks cue) (:track-id %))) clips))
+            clip-tracks (clip-track-ids (:tracks cue))
+            leaf? (and to-track (contains? clip-tracks to-track)
+                       (every? #(contains? clip-tracks (:track-id %)) clips))
             lane (when (and leaf? (some? to-take)
                             (some #(= to-take (:id %)) (:takes (find-track (:tracks cue []) to-track))))
                    to-take)
@@ -959,7 +967,7 @@
                                              :spans (vec pieces)}))))))
 
 (defn- leaf? [cue track-id]
-  (contains? (leaf-track-ids (:tracks cue [])) track-id))
+  (contains? (clip-track-ids (:tracks cue)) track-id))
 
 (defn- finite-span [[s e :as span]]
   (let [s (cue-timing/finite s) e (cue-timing/finite e)]
@@ -1285,9 +1293,9 @@
     :set-effect-enabled (update-effects cue o #(update-items-by-id % #{(:effect-instance-id o)}
                                                                  (fn [fx] (assoc fx :enabled? (boolean (:enabled? o))))))
     :move-effect (update-effects cue o #(move-effect % (:effect-instance-id o) (:to o)))
-    :set-clip-track (if (and (contains? (leaf-track-ids (:tracks cue [])) (:track-id o))
-                             (not (curve-track? (find-track (:tracks cue) (:track-id o))))
-                             (not (curve-track? (find-track (:tracks cue) (:track-id (top-level-clip cue (:clip-id o)))))))
+    :set-clip-track (if (let [clip-tracks (clip-track-ids (:tracks cue))]
+                          (and (contains? clip-tracks (:track-id o))
+                               (contains? clip-tracks (:track-id (top-level-clip cue (:clip-id o))))))
                       (let [moved (grouped #{(:clip-id o)} (:items cue []) group-key)]
                         (update cue :items update-items-by-id moved
                                 #(-> % (assoc :track-id (:track-id o)) (dissoc :take-id))))
@@ -1305,7 +1313,7 @@
     :set-track-color (update-track cue (:track-id o) #(assoc % :color (:color o)))
     :set-track-muted (update-track cue (:track-id o) #(if (:muted? o) (assoc % :muted? true) (dissoc % :muted?)))
     :set-collapsed (update-track cue (:track-id o) #(assoc % :collapsed? (boolean (:collapsed? o))))
-    :set-track-input (if (contains? (leaf-track-ids (:tracks cue [])) (:track-id o))
+    :set-track-input (if (leaf? cue (:track-id o))
                        (update-track cue (:track-id o) #(if (seq (:roles o))
                                                           (assoc-in % [:record :input] (set (:roles o)))
                                                           (dissoc % :record)))
