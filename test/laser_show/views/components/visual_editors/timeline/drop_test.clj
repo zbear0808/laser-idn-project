@@ -175,3 +175,13 @@
     (is (not (drop/valid-payload? (assoc ilda :params "x"))))
     (is (= {:file file} (get-in (drop-at ilda 413 118) [:event :params])))
     (is (not (contains? (:event (drop-at square 413 118)) :params)))))
+
+(deftest nothing-lands-on-a-curve-track-or-an-envelope-row-test
+  (let [curve-row {:id :t9 :kind :track :curve {:effect :e7 :key :hue}}
+        curve-opts (assoc opts :tracks [{:id :t9 :type :track :curve-of {:effect :e7 :key :hue}}])]
+    (is (nil? (drop/drop-target square {:type :lane :row curve-row :beat 2.0} curve-opts)) "a preset on a curve track")
+    (is (nil? (drop/drop-target scale {:type :lane :row curve-row :beat 2.0} curve-opts)) "an effect on it")
+    (is (nil? (drop/drop-target square {:type :header :track-id :t9} curve-opts)) "on its header")
+    (is (nil? (drop/drop-target square {:type :envelope :row {:id [:envelope :a :e0 :x-scale] :kind :envelope} :beat 2.0 :lit? true}
+                                opts))
+        "on an envelope row")))

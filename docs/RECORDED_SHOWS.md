@@ -62,6 +62,10 @@ Lane items are top-level `:items` of the show like any clip, so every reader of 
  :track-id t-faders :take-id k7 :timeline/start 0.0 :timeline/duration 16.0
  :recorded {:session rec-1 :pass 1}}
 
+;; a parameter curve: a track or folder effect's parameter, drawn by hand (C-4)
+{:id a3 :type :automation :name "Set Hue · Hue" :param {:effect e7 :key :hue} :points [[0.0 0.0] [32.0 1.0]]
+ :track-id t2 :timeline/start 0.0 :timeline/duration 32.0}
+
 ;; a recorded BLACKOUT: the dark, from its press to its release
 {:id b1 :type :blackout :track-id t-hit :take-id k1 :timeline/start 14.0 :timeline/duration 1.5
  :recorded {:session rec-1 :pass 1}}
@@ -72,7 +76,8 @@ Lane items are top-level `:items` of the show like any clip, so every reader of 
 - **`:take-id`** names a take of the item's own track; one that doesn't is dropped, and the item joins the main lane. `:track-id` stays the track's, so a lane item resolves its target as the main lane does.
 - **`:take/source`** is on main-lane items only: the take and the lane item a copy came from. Its source item may be gone. A copy is *highlighted* in its source's lane while their origins are equal (within 1e-9), and *backed* while it still is its source cut to its own window; only a backed copy may be replaced without being kept.
 - **No light of their own:** `:press`, `:fx`, `:automation` and `:blackout`. Where a show draws (its zone reach, the audience rule) counts none of them; an `:fx` item's reach counts through its effect cell's own refs (`:fx/cell`). `:fx` and `:automation` items change the light of the show they are in; a `:blackout` only takes it away, from its own show. A `:press` is a *mark*: an instant that is never cut. `:fx`, `:automation` and `:blackout` items are spans, cut like clips.
-- **A copy keeps everything** it carries: `:target`, `:role`, `:recorded`, `:effects`, `:fx/cell`, `:fx/beat-offset`, `:slot` and `:points`, and its timing exactly unless it is cut.
+- **A copy keeps everything** it carries: `:target`, `:role`, `:recorded`, `:effects` (with their `:automation`, C-4), `:fx/cell`, `:fx/beat-offset`, `:slot`, `:param` and `:points`, and its timing exactly unless it is cut.
+- An `:automation` item has a `:slot` (a fader curve) or a `:param` (a parameter curve, C-4), never both.
 - **Length:** a show without `:timeline/length` ends at the last end of any item, main lane or lane, or of any take's span.
 
 ## C-3. How a pass reaches a track, and what edits keep
@@ -98,6 +103,38 @@ Lane items are top-level `:items` of the show like any clip, so every reader of 
 **Take edits:** `:rename-take`, `:delete-take`, `:delete-takes` (all, or `:unused? true`: those no main-lane copy names), `:move-take`, `:insert-take` (an empty lane, which also shows the lanes), `:duplicate-take` (its spans and copies of its items, no `:recorded`), and `:show-takes` (the live `:takes-shown?`). A take that goes takes its items with it; the main lane's copies stay and lose their source.
 
 **What never happens:** no edit but a delete (of clips, a take, takes or the track) or a move off its lane takes an item off a take. A move off the lane is `:move-clips` with `:to-track` and no `:to-take` (onto that track's main lane, its own track's too) or `:set-clip-track`; both take the clip's press along; no pass or comp loses main-lane content that no take backs, but for a sliver under 1/16 beat at the span's edge; a copy keeps its original's target and replay keys.
+
+## C-4. Parameter automation
+
+A show can move an effect's number parameter along a curve of its own beats. A **clip effect**'s curve is an *envelope* on the effect instance; a **track or folder effect**'s is a `:param` curve item on a *curve track* of its own. `laser-show.timeline.automation` holds the rules below; `test-resources/recorded-shows/recorded-show.edn` holds one of each.
+
+```edn
+;; C-4.1 a clip effect's envelope: own beats of its clip, values 0..1 of the declared range
+{:id c1 :type :preset :preset-id :circle :track-id t1 :timeline/start 8.0 :timeline/duration 8.0
+ :effects [{:id e1 :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}
+            :automation {:x-scale [[0.0 0.55] [4.0 0.7] [8.0 0.55]]}}]}
+
+;; C-4.2 a track effect, its curve track (just under t1) and its curve
+{:id t1 :type :track :name "Track 1" :effects [{:id e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}]}
+{:id t2 :type :track :name "Set Hue · Hue" :curve-of {:effect e7 :key :hue}}
+{:id a3 :type :automation :name "Set Hue · Hue" :param {:effect e7 :key :hue}
+ :points [[0.0 0.0] [32.0 1.0]] :track-id t2 :timeline/start 0.0 :timeline/duration 32.0}
+```
+
+**C-4.1 Points.** A point is `[beat v]` or `[beat v shape]`: `beat` an own beat, `v` from 0 to 1, mapped onto the parameter's declared `[:min :max]` (`:x-scale`'s −5..5: 0.5 is 0.0, 0.6 is 1.0, 0.7 is 2.0), rounded to a whole number for an `:int` parameter. `shape` names the segment to the next point, a key of `laser-show.animation.interpolation/interpolation-fns`; every segment is read as linear.
+
+**C-4.2 What can be automated.** A `:float` or `:int` parameter with both bounds, of an effect that doesn't run in the zone stage. An envelope plays only on an effect of a timeline clip's chain, or of a child of a group clip, read at the top-level clip's own beat; on any other effect (a track's, a grid cell's) it is inert. A `:param` curve plays only for a track or folder effect of its own show; any other is inert, and its track header names it "(effect removed)". Several effects with one id (by hand edit) are all driven. A `:curve-of` track holds that parameter's curves and no clip.
+
+**C-4.3 Values between and beyond points.** Linear between points; before the first point the first value, after the last the last. An envelope covers its whole clip, so it never snaps back inside it. The curve wins over the parameter's static value, modulator and keyframes, for its own key only.
+
+**C-4.4 Which track curve plays.** Of the playing `:param` curves for one (effect, key), the one with the latest start at or before the show's beat wins (a tie: the later in show order), read at its own beat; before every start, the earliest. A curve holds its last value past its end, until another starts: a track parameter has no live control to hand back to. A muted curve track, an auditioned take or a recording pass's `:tracks` quiets a curve as any item; a pass's `:slots` never does.
+
+**C-4.5 Normal form**, on open and after every edit:
+- each key's points are sorted by beat (stably: two points at one beat are a jump), with values clamped to 0..1;
+- a point that isn't two finite numbers (and an optional shape) goes, and so does a shape that isn't a known name;
+- a key with no point left goes, and `:automation` goes with its last key.
+
+Points outside a clip's window are kept: they come back when it is trimmed out again. Clip edits (split, trim, move, copy, Kept take, comp, duplicate) never rewrite an envelope's points: a copy carries them with fresh effect ids.
 
 ## The Record binding
 

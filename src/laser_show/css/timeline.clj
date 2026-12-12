@@ -141,6 +141,18 @@
        ".tl-header-row-take"
        {:-fx-background-color bg-base
         :-fx-cursor "default"}
+       ".tl-header-row-envelope"
+       {:-fx-background-color bg-base
+        :-fx-cursor "default"
+        :-fx-border-color ["transparent" "transparent" "transparent" orange]
+        :-fx-border-width [0 0 0 2]}
+       ".tl-lane-kind"
+       {:-fx-font-size 11
+        :-fx-font-weight "bold"}
+       ".tl-lane-kind-clip"
+       {:-fx-text-fill orange}
+       ".tl-lane-kind-track"
+       {:-fx-text-fill text-secondary}
        ".tl-header-row-selected"
        {:-fx-background-color (str blue "2E")
         :-fx-border-color ["transparent" "transparent" "transparent" blue]
