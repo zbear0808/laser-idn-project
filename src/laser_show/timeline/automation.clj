@@ -78,24 +78,40 @@
       (if (and (vector? xs) (every? true? (map identical? xs out))) xs out))
     xs))
 
+(defn- normal-off
+  [off]
+  (cond
+    (and (set? off) (seq off) (every? keyword? off)) off
+    (and (coll? off) (not (map? off))) (not-empty (into #{} (filter keyword?) off))))
+
+(defn- normal-key
+  [fx k f]
+  (if (contains? fx k)
+    (let [v (get fx k)
+          v' (f v)]
+      (cond
+        (nil? v') (dissoc fx k)
+        (identical? v v') fx
+        :else (assoc fx k v')))
+    fx))
+
 (defn- normal-effect
   [fx]
   (cond
     (not (map? fx)) fx
     (chains/group? fx) (let [items (mapv-same normal-effect (:items fx))]
                          (if (identical? items (:items fx)) fx (assoc fx :items items)))
-    (contains? fx :automation) (let [env (normal-envelope (:automation fx))]
-                                 (cond
-                                   (nil? env) (dissoc fx :automation)
-                                   (identical? env (:automation fx)) fx
-                                   :else (assoc fx :automation env)))
-    :else fx))
+    :else (-> fx
+              (normal-key :automation normal-envelope)
+              (normal-key :automation-off normal-off))))
 
 (defn normal-item
-  "item with every envelope in normal form (normal-envelope): its
-   effects', in effect groups too, and its children's; and a :param
-   curve's :points, as normal-envelope puts a key's. item itself when
-   nothing changes."
+  "item, a show's item or track, with every envelope in normal form
+   (normal-envelope) and every :automation-off a set of keywords (a
+   collection's keywords, else none), on its effects, in effect groups too,
+   and its children's (a group clip's items, a folder's tracks); and a
+   :param curve's :points, as normal-envelope puts a key's. item itself
+   when nothing changes."
   [item]
   (let [fxs (:effects item)
         fxs' (mapv-same normal-effect fxs)

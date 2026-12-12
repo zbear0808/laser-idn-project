@@ -164,3 +164,19 @@
     (testing "one point: the whole clip"
       (let [one (show [[2.0 0.7]])]
         (is (every? #(close? 2.0 (x-scale-at one %)) [8 10 15.9]))))))
+
+(deftest automation-off-normal-form-test
+  (let [fx (fn [off] {:id :e1 :effect-id :scale :automation-off off})
+        off-of (fn [item] (get-in item [:effects 0 :automation-off] ::none))]
+    (doseq [[in out] [[#{:x-scale} #{:x-scale}] [[:x-scale :x-scale] #{:x-scale}] [#{:x-scale "y" 3} #{:x-scale}]
+                      [5 ::none] ["x" ::none] [{:x-scale true} ::none] [#{} ::none] [[7] ::none] [nil ::none]]]
+      (is (= out (off-of (automation/normal-item {:id :c1 :effects [(fx in)]}))) (pr-str in)))
+    (testing "a track's effects, a folder's tracks', and in effect groups"
+      (let [folder {:id :f :type :group :items [{:id :t :type :track :effects [(fx 5)]}]
+                    :effects [{:id :g :type :group :items [(fx "x")]}]}
+            out (automation/normal-item folder)]
+        (is (= ::none (get-in out [:items 0 :effects 0 :automation-off] ::none)))
+        (is (= ::none (get-in out [:effects 0 :items 0 :automation-off] ::none)))))
+    (testing "in normal form: itself"
+      (let [item {:id :c1 :effects [(fx #{:x-scale})]}]
+        (is (identical? item (automation/normal-item item)))))))
