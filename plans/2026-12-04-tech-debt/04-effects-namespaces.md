@@ -1,6 +1,6 @@
 # Effects out of events/core.clj: one async helper, one scheduler
 
-**Status:** Proposed (2026-12-04)   **Last verified against:** `70b87435`
+**Status:** Approved (the owner, 2026-12-12: all ★); phases 1–2 building on `tech-debt/04-p1p2`   **Last verified against:** `d8ee4e02` (§ 1's off-thread work and timers, and phases 1–2); `70b87435` (the rest)
 **Depends on:** none   **Supersedes:** none   **Related findings:** E2, E3, E14, G5 (part); 02 #6 and #14 (02 M2 and M7, item 2.7, built here); 02 #8 (item 1.17, kept as built); 02 M1 (item 1.12, a seam)
 
 ## Start here
@@ -8,7 +8,7 @@
 - `events/core.clj` is 1,420 lines and does five jobs. This plan leaves it the pipeline, the co-effects, the app instances, the event thread's API and the one effect registry, and moves 30 of its 37 effect keys into four namespaces under `events/effects/`. On the way, every effect's off-thread work goes through one helper (named daemon threads, nothing lost), and `:dispatch-later` gets one scheduler.
 - It builds review item 2.7: 02 M7 is phase 1, and 02 M2 is phase 6 (decision 5). It keeps lane A's 1.17 as built: a throwing effect becomes a notice, and strict events rethrow in tests.
 - **Tier 1**, by path (planning guide § "How much plan"). `events/core.clj`, `app.clj` and the new files are on no tier-2 path. The effects that reach a tier-2 path (`:project/*`, `:rig/*`, `:multi-engine/*`, `:addons/install`) move with their bodies as they are. The full template is used because there are six phases on one shared file; each phase block in § 4 is that phase's brief.
-- Nothing is built. **Next is** phase 1, which needs decision 1. Phase 2 needs decision 3, phase 5 decision 4, and phase 6 decision 5. Read first: `events/core.clj:193-411` (the turn, the timers, the gesture alarm), `:1047-1141` (`state-first`, `guard-all`) and `:1143-1271` (the registry); `test/laser_show/events/core_test.clj:54-110` and `:183-203`; `plans/2026-12-03-improvement-review/lane-a-pipeline.md@e842569c` § 2 and § 5.
+- Every decision is answered: all ★ (the owner, 2026-12-12). Phases 1 and 2 build together on one branch, `tech-debt/04-p1p2` (the wave's lane 04, `brief-wave.md`). Read first, at `d8ee4e02`: `events/core.clj:211-315` (the turn, the timers, the gesture alarm), `:337-684` (the off-thread effects), `:794-855` (`state-first`, `guard-all`) and `:857-980` (the registry); `test/laser_show/events/core_test.clj:39-91` and `:165-191`.
 
 ## Decisions for the owner
 
@@ -23,7 +23,9 @@
 
 All *Read* at `70b87435`, except the two marked *Ran*. Paths are under `src/laser_show/` unless they start with `test/`, `dev/` or a dot.
 - **Five jobs** (E2, confirmed): the co-effects (`events/core.clj:122-135`, `:1101-1106`); the app instances (`:137-181`, `:1275-1308`); 31 effect fns behind 37 keys (`:256-941`), not "about 25"; the pipeline (`:944-1099`) and `guard-all` (`:1108-1141`); and the event thread and its API (`:1310-1420`). `def effects` is `:1143-1264`: a 70-line docstring (`:1144-1213`) that restates each effect's own docstring, then the 51-line map (`:1214-1264`).
-- **Off-thread work** (E3, corrected):
+- **Off-thread work at `d8ee4e02`** (*Read*): ten bare `future`s in core, three more than below. The new ones are `:debug/save-state` (`events/core.clj:341`), `:recent/read` (`:351`) and `:ilda/read` (`:681`, no catch at all); the old seven are now `:241` (`:dispatch-later`), `:380` (`:rig/flush`), `:429` (`:projectors/scan`), `:476` (`:addons/install`), `:502` (`:system/open-url`), `:550` (`:system/open-folder`) and `:669` (`:rekordbox/read`). The scan still catches `Exception` only (`:431`). `:recent/read` has had a `catch Exception` around its read and its dispatch since `b9038680`, so the status report's "no catch" is out of date; an `Error` there is still lost without a log line, and that is the bug phase 2 pins. The FX effects wrap `Platform/runLater` at `:405`, `:422`, `:601` and `:644`. There are 20 `catch`es: 17 in effects, 2 in the pipeline (`:823`, `:862`) and `flush!`'s `InterruptedException` (`:1123`). The registry has 41 keys (`:939-980`): § 6's 37, plus `:recent/remember`, `:recent/read`, `:debug/save-state` and `:ilda/read`.
+- **Timers at `d8ee4e02`** (*Read*): `effect-dispatch-later` is `events/core.clj:237-243`, and `effect-failed!` calls it at `:272`. The gesture alarm is `:274-315`; its executor already uses `worker/daemon-factory "laser-show-gesture-alarm"` (`:278-281`), and `schedule-gesture-wake!` is `:283-289` (`core_test.clj:65` replaces it). The `Thread/sleep` and `runLater` exemption is `.clj-kondo/config.edn:195-200`. `app.clj:332` calls `events/dispose-gesture-alarm!` (its docstring `:296`); `set-dispatch-fn!` is `app.clj:225`, `:335` and `:394`.
+- **Off-thread work** (E3, corrected, at `70b87435`):
   - Seven bare `future`s, on Clojure's send-off pool (`clojure-agent-send-off-pool-<n>`, not daemon threads). Six do I/O: `:485` (`:rig/flush`), `:556` (`:projectors/scan`), `:643` (`:addons/install`), `:676` (`:system/open-url`), `:737` (`:system/open-folder`, which returns its future; `test/laser_show/events/core_test.clj:894` derefs it) and `:902` (`:rekordbox/read`). The seventh is `:dispatch-later`'s (`:299`). The lead's line numbers are the defns' (`:476`, `:636`, `:892`); open-folder's defn is at `:729`.
   - Each catches inside its future, then dispatches outside its `try`. A throw in `dispatch`, or one its catch misses, stays in a future nobody reads: no log, no event. The scan catches `Exception` only (`:558`), so an `Error` there leaves `[:projector-ui :scanning?]` true (`events/handlers/projector.clj:124`); only a result clears it (`:135-138`).
   - The four FX effects (`:514`, `:531`, `:794`, `:847`) repeat the pattern around `Platform/runLater`. Of the 17 catches in `:488-1139` (13 `Throwable`, 3 `Exception`, 1 `IllegalStateException`), 15 are the effects' and 2 the pipeline's (`:1085`, `:1139`).
@@ -64,16 +66,16 @@ One branch per phase. They are serial, because each one edits the registry. Each
   - `schedule!` `[delay-ms f]` returns a cancel fn. It runs `f` once, `(max 0 delay-ms)` from now, with the caller's bindings, on one daemon thread, `laser-show-timers`, made on first use. A throw in `f` is logged at ERROR and the thread carries on.
   - `effect-dispatch-later` `[value dispatch]` makes one `schedule!` call per entry. `!gesture-alarm`, `effect-gesture-alarm` and `dispose-gesture-alarm!` move here unchanged and schedule through `schedule!`.
 - `laser-show.events.core` (existing): delete `effect-dispatch-later` (`:293-301`), the alarm (`:353-411`) and `schedule-gesture-wake!`. The registry points at `timers`, and `effect-failed!` (`:351`) calls `timers/effect-dispatch-later`.
-- `laser-show.app` (existing): `stop!` calls `timers/dispose-gesture-alarm!` (`app.clj:390`, and its docstring at `:352`). `.clj-kondo/config.edn:102-103`: drop the `Thread/sleep` exemption.
+- `laser-show.app` (existing): `stop!` calls `timers/dispose-gesture-alarm!` (`app.clj:332`, and its docstring at `:296`). `.clj-kondo/config.edn:198`: drop the `Thread/sleep` exemption. The thread comes from `common.worker/daemon-factory`, as the alarm's does today.
 - **Keeps:** `:dispatch-later`'s two shapes; each event dispatched once, through the dispatch fn the effect was given, never before its delay, and in the app on the event thread; the gesture alarm's rules for replacing, cancelling and disposing.
 - **Changes on purpose:** one thread for every timer, where today each has a sleeping thread of its own; the alarm's thread is renamed; and the malformed delays in § 7.
 
 **Phase 2 · `tech-debt/04-async` (E3) · S–M**
 - `laser-show.events.effects.async` (NEW): `submit!` `[dispatch task]` (the contract is in § 7); a `defonce`d pool; and a private hand-off around `Platform/runLater`, which is the tests' seam.
 - `laser-show.events.core` (existing), edited in place:
-  - Rig-flush, scan, addons-install, open-url, open-folder and rekordbox-read go through `submit!` on the pool. Clipboard write and read, fullscreen and the chooser go through `:on :fx` (decision 3).
+  - Rig-flush, scan, addons-install, open-url, open-folder, rekordbox-read, and the three added since (`:debug/save-state`, `:recent/read`, `:ilda/read`) go through `submit!` on the pool: nine pool tasks. Clipboard write and read, fullscreen and the chooser go through `:on :fx` (decision 3).
   - The OS calls stay separate fns, because tests replace them: `put-system-clipboard-text!` and `system-clipboard-text` (`test/laser_show/ui_test/clipboard_test.clj:154`, `:238`), `desktop-open!` and `xdg-open!`. Two effect catches remain: `try-open` (`:720-727`, the fallback between openers) and `:dev/reload` (`:756-768`, which runs inline).
-- `.clj-kondo/config.edn`: core's `runLater` exemption (`:104`) moves to `laser-show.events.effects.async`. A NEW ns-group, `event-effects` (`^laser-show\.events\.(core|effects\..+)$`), bans `clojure.core/future` and `future-call`: "an effect's off-thread work goes through events.effects.async/submit!". The messages at `:42`, `:45` and `:53` name `submit!` instead of `events/core.clj`, and AGENTS.md:62 names `events.effects.async` where it names `events.core`.
+- `.clj-kondo/config.edn`: core's `runLater` exemption (`:199-200`) moves to `laser-show.events.effects.async`. A NEW ns-group, `event-effects` (`^laser-show\.events\.(core|effects\..+)$`), bans `clojure.core/future` and `future-call`: "an effect's off-thread work goes through events.effects.async/submit!". The messages at `:124`, `:127` and `:135` name `submit!` instead of `events/core.clj`, and AGENTS.md:68 names `events.effects.async` where it names `events.core`.
 - **Keeps:** what each effect dispatches on success and on failure, the kind of thread it works on, and the Future that open-folder returns.
 - **Changes on purpose:** an `Error` in the scan ends the scan as `:projectors/scan-failed`; a throw in `dispatch` is logged; log lines carry the throwable; the chooser without a toolkit (decision 3).
 
@@ -179,6 +181,9 @@ No event or effect key is added, renamed or removed, and no dispatcher changes. 
 | `:system/open-url` | nil | nil | error |
 | `:system/open-folder` | nil, or `:on-failed` with `:path` when nothing opened | `:on-failed` with `:path` | warn |
 | `:rekordbox/read` | `:on-result` with `:library` | `:on-result` with `:error` | warn |
+| `:debug/save-state` | `:on-result` with `:path` | `:on-result` with `:error` | warn |
+| `:recent/read` | `:on-result` with `:shows` | nil: the menu keeps the shows it has, as today | warn |
+| `:ilda/read` | `:on-result` merged with the reader's result | `:on-result` with an `:error` sentence | warn |
 
 **The scheduler** (phase 1):
 
@@ -211,7 +216,7 @@ No event or effect key is added, renamed or removed, and no dispatcher changes. 
 The fixtures are each namespace's own: `core_test.clj:31-35` (`init-state!`, with no dispatch fn and no exit fn), and `with-toolkit` and `with-app` for the headless UI tests. New files have no reflection warnings, because the baseline has no entry for them.
 
 **Phase 1:**
-- Pins first, green on the old code: `laser-show.events.core-test/effects-and-co-effects-are-shared-maps-test` checks the exact set of 37 keys (today it lists 34 with `every?`, missing `:show-clock/read`, `:djlink/start`, `:djlink/stop` and `:output/error`); NEW `…/dispatch-later-keeps-the-callers-bindings-test`.
+- Pins first, green on the old code: `laser-show.events.core-test/effects-and-co-effects-are-shared-maps-test` checks the exact set of 41 keys (at `d8ee4e02` it lists 33 with `every?`); NEW `…/dispatch-later-keeps-the-callers-bindings-test`.
 - NEW `laser-show.events.core-test/dispatch-later-runs-on-the-scheduler-test`. With `timers/schedule!` replaced by a recorder, each entry is one task with its delay, nothing is dispatched until its task runs, and each task dispatches once. With the real scheduler, the dispatch runs on `laser-show-timers`, a daemon thread, 50 timers leave only one such thread, and a negative delay fires at once.
 - NEW `laser-show.events.core-test/a-timer-whose-dispatch-throws-is-logged-and-the-next-fires-test`.
 - Kept green: `…/dispatch-later-calls-back-through-the-dispatcher-test`, `…/dispatch-later-takes-a-vector-test`, `…/gesture-alarm-replacement-and-retirement-test` (its recorder now replaces `timers/schedule!`; its assertions are unchanged), `laser-show.events.helpers-test`; headless UI `laser-show.ui-test.reentry-test/dispatch-later-runs-on-the-agent-test`, `laser-show.ui-test.status-bar-test/notice-goes-by-itself-after-6-s-test` and `-n laser-show.ui-test.app-lifecycle-test`; kondo on `src test`, without the sleep exemption.
@@ -219,6 +224,7 @@ The fixtures are each namespace's own: `core_test.clj:31-35` (`init-state!`, wit
 **Phase 2:**
 - Pin first, green on the old code: NEW `laser-show.events.core-test/rig-flush-dispatches-then-even-when-the-wait-fails-test` (`rig-store/flush!` stubbed to return, then to throw, and once with no `:then`).
 - Red first: NEW `…/a-scan-that-throws-an-error-still-ends-test` (`discovery/scan` stubbed to throw `StackOverflowError`). Today its deref times out; after the phase it gets `:projectors/scan-failed` with its `:scan-id`.
+- Red first: NEW `…/a-recent-read-that-throws-an-error-is-logged-test` (`recent-file/shows` stubbed to throw `StackOverflowError`). Today no line is logged; after the phase one WARN line carries the throwable.
 - NEW, in `test/laser_show/events/effects/async_test.clj`: `laser-show.events.effects.async-test/done-s-event-is-dispatched-test`, `…/a-throw-in-work-dispatches-failed-s-event-test`, `…/a-dispatch-that-throws-is-logged-and-kept-in-the-future-test`, `…/pool-threads-are-named-daemons-with-the-callers-bindings-test`, and `…/a-refused-fx-hand-off-goes-to-failed-test` (the hand-off stubbed to throw `IllegalStateException`).
 - Kept green: all of `-n laser-show.events.core-test` (the two install tests, the two open-folder tests, the eight scan tests, `rekordbox-read-calls-back-with-the-library-test`, `set-fullscreen-reports-back-without-a-main-window-test`, and the notice and strict-events tests); `laser-show.events.menu-system-handlers-test/exit-waits-for-a-rig-write-in-flight-test`; headless UI `-n laser-show.ui-test.clipboard-test`, `-n laser-show.ui-test.addons-settings-test` and `laser-show.ui-test.menu-bar-test/fullscreen-follows-the-main-window-test`.
 - kondo: the `future` ban, red first. A `future` planted in core and one planted in an effects namespace both error; then they are reverted.
