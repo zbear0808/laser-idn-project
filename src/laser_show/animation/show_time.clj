@@ -50,7 +50,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.timing :as timing]
             [laser-show.common.util :as u]
-            [laser-show.routing.zone-maps :as zone-maps]
+            [laser-show.routing.pad-timing :as pad-timing]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
@@ -373,9 +373,9 @@
         style-pending (get-in state [:pattern-pads :pending])
         beats (effective-beats (:global runtime))]
     (concat
-     (when (and pending (number? (:at-beat pending)) (zone-maps/due? (:at-beat pending) beats))
+     (when (and pending (number? (:at-beat pending)) (pad-timing/due? (:at-beat pending) beats))
        [{:event/type :show-clock/zone-map-due :id (:id pending) :map (:map pending)}])
-     (when (and style-pending (number? (:at-beat style-pending)) (zone-maps/due? (:at-beat style-pending) beats))
+     (when (and style-pending (number? (:at-beat style-pending)) (pad-timing/due? (:at-beat style-pending) beats))
        [{:event/type :show-clock/pattern-due :id (:id style-pending) :style (:style style-pending)}])
      (for [[run-id run] (:runs runtime)
            :when (and (:ended? run) (= run-id (get-in intents [(:cell run) :run])))]
