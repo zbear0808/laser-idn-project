@@ -192,13 +192,11 @@
 
 (defn reroute-reach
   "Every ref a Reroute (params) can send content to: the to of each entry
-   of its :table that is a ref the rig knows, whether or not the cue draws
-   into its from."
-  [state params]
-  (let [table (:table params)]
-    (if (map? table)
-      (into [] (comp (map val) (filter keyword?) (filter #(rig/known-ref? state %)) (distinct)) table)
-      [])))
+   of its :table that moves a picture (zone-remap/table-moves over every
+   ref, so a ref the stage knows but the stored groups don't still counts),
+   whether or not the cue draws into its from."
+  [params]
+  (into [] (distinct) (vals (zone-remap/table-moves (:table params) any?))))
 
 (defn- e-lasers
   [state]

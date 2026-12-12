@@ -339,7 +339,12 @@
      :lasers (into [] (comp (filter (comp some? :index val)) (map key))
                    (sort-by (comp :index val) (:outputs routing)))}))
 
-(defn- known-moves
+(defn table-moves
+  "The entries of a Reroute's :table that move a picture: {from to}, both
+   keywords that known? holds, from not its to; {} for a table that isn't a
+   map. The stage reads it with its routing's :known?, the audience check
+   with every ref (so it counts each to the stage could move a picture to),
+   the chip and tooltip with the refs they can name."
   [table known?]
   (if (map? table)
     (into {} (filter (fn [[from to]] (and (keyword? from) (keyword? to) (not= from to) (known? from) (known? to)))) table)
@@ -355,7 +360,7 @@
    group leaves a picture where it was. {:frames :step nil :f (nil, and
    frames itself, when no key moved)}."
   [frames params ctx]
-  (let [table (known-moves (:table params) (:known? ctx))
+  (let [table (table-moves (:table params) (:known? ctx))
         f (when (and (seq table) (seq frames)) (ref-table-fn table))
         out (if f (rekey frames f) frames)]
     {:frames out
