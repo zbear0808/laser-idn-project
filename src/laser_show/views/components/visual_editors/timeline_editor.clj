@@ -522,7 +522,6 @@
                     :range sel-range
                     :automation-edit automation-edit
                     :draw-mode? (boolean (:draw-mode? timeline-ui))
-           :overridden? (boolean (seq (fx/sub-ctx context subs/overridden-params show-id)))
                     :audience-ids (fx/sub-ctx context subs/recorded-audience-clips show-id)}
             :render! render-lanes!
             :on-press input/on-press

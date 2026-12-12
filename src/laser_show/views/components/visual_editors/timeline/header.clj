@@ -267,16 +267,27 @@
    :h-box/hgrow :always
    :min-width 0})
 
-(defn- re-enable-button
-  [show-id id effect-id k]
-  {:fx/type :toggle-button
+(defn re-enable-button
+  "A Re-Enable Automation button: a plain :button, lit (.tl-re-enable-lit)
+   while lit?, else disabled, so a click the app refuses leaves it as the
+   state says. style-class its look (the lane's .tl-mute, the toolbar's
+   .tl-icon-button), size its icon's."
+  [{:keys [id lit? style-class size tooltip on-action]}]
+  {:fx/type :button
    :id id
-   :selected true
-   :style-class ["toggle-button" "tl-mute"]
+   :style-class (cond-> style-class lit? (conj "tl-re-enable-lit"))
    :focus-traversable false
-   :graphic {:fx/type fa/icon :name :arrow-rotate-left :size 10}
-   :tooltip {:fx/type :tooltip :text "Overridden by hand: click to play the automation again"}
-   :on-action (op-event show-id {:op :re-enable-automation :effect-instance-id effect-id :param-key k})})
+   :min-width :use-pref-size
+   :disable (not lit?)
+   :graphic {:fx/type fa/icon :name :arrow-rotate-left :size size}
+   :tooltip {:fx/type :tooltip :text tooltip}
+   :on-action on-action})
+
+(defn- lane-re-enable
+  [show-id id effect-id k]
+  (re-enable-button {:id id :lit? true :style-class ["button" "tl-mute"] :size 10
+                     :tooltip "Overridden by hand: click to play the automation again"
+                     :on-action (op-event show-id {:op :re-enable-automation :effect-instance-id effect-id :param-key k})}))
 
 (defn- header-row
   [{:keys [show-id selected-track-id swap-state] :as props} idx r]
@@ -338,7 +349,7 @@
                   (lane-kind-label (str "timeline-lane-kind-" idx) "tl-lane-kind-track" (:label r))
                   (name-node props r))
                 (when (:off? r)
-                  (re-enable-button show-id (str "timeline-lane-re-enable-" idx) (get-in r [:curve :effect]) (get-in r [:curve :key])))
+                  (lane-re-enable show-id (str "timeline-lane-re-enable-" idx) (get-in r [:curve :effect]) (get-in r [:curve :key])))
                 (when-not (:curve r)
                   (target-chip props idx r))
                 (when (and (not folder?) (seq (get-in r [:track :takes])))
@@ -480,7 +491,7 @@
      :pref-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))}
     (lane-kind-label "timeline-lane-kind-envelope" "tl-lane-kind-clip" (:label r))
     (when (:off? r)
-      (re-enable-button show-id "timeline-lane-re-enable" (:effect-id r) (:key r)))
+      (lane-re-enable show-id "timeline-lane-re-enable" (:effect-id r) (:key r)))
     {:fx/type :button
      :id "timeline-envelope-close"
      :text "×"
