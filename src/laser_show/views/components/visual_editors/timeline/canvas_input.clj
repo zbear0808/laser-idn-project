@@ -132,18 +132,23 @@
                         {:event/type :timeline/set-cursor-beat :show-id show-id :beat (:beat lane-click)}]))}))
 
 (defn on-hover
-  "The clip under mx, my, and the cursor its edge or body shows."
+  "The clip under mx, my, and the cursor its edge or body shows: in draw
+   mode a crosshair over any lane a stroke draws on."
   [mx my value _]
-  (let [h (hit value mx my)]
+  (let [h (hit value mx my)
+        drawing? (and (:draw-mode? value)
+                      (if (= :envelope (:type h)) (:lit? h) (some? (get-in h [:row :curve]))))]
     {:hover-id (when (= :clip (:type h)) (get-in h [:clip :id]))
-     :cursor (case (:type h)
+     :cursor (if drawing?
+               "crosshair"
+               (case (:type h)
                :envelope (cond (not (:lit? h)) "default" (:point h) "hand" :else "crosshair")
                (:clip :loop) (cond
                                (:point h) "hand"
                                :else (case (:edge h) :left "w-resize" :right "e-resize" "move"))
                :end "e-resize"
                :ruler "hand"
-               "default")}))
+               "default"))}))
 
 (defn clip-menu-items
   "The clip menu's items for the clip in hit, acting on ids: Quantize,
@@ -193,7 +198,7 @@
   "A key on the focused canvas: the event it dispatches and whether the
    canvas takes the key. Space plays, Escape cancels a drag, else closes
    the open envelope, else clears the selection, the arrows nudge, Delete
-   deletes, Enter comps a take's range, B switches draw mode; with the shortcut key, D duplicates, U quantizes (with Shift, its
+   deletes, Enter comps a take's range, B (alone) switches draw mode; with the shortcut key, D duplicates, U quantizes (with Shift, its
    settings), E splits, Up and Down swap the take, A selects what's shown."
   [^KeyCode key-code shift? value {:keys [dragging? modifiers]}]
   (let [{:keys [show-id selection cue rows cursor-beat] sel-range :range} value
@@ -208,7 +213,7 @@
         (:automation-edit value) {:dispatch {:event/type :timeline/close-envelope :show-id show-id} :consumed? true}
         :else {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true})
 
-      (and (not shortcut?) (= key-code KeyCode/B))
+      (and (= key-code KeyCode/B) (not (or shortcut? shift? (:alt? modifiers))))
       {:dispatch {:event/type :timeline/toggle-draw-mode :show-id show-id} :consumed? true}
 
       (and shortcut? (= key-code KeyCode/D))

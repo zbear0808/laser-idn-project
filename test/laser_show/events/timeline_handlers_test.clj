@@ -1340,4 +1340,27 @@
                          :effect-instance-id pa-e1 :param-key :x-scale :value 2.0})]
     (is (= 2.0 (get-in s1 [:chains :effect-chains [0 0] :items 0 :params :x-scale])) "the value is written")
     (is (nil? (get-in s1 [:chains :effect-chains [0 0] :items 0 :automation-off])) "never an override on the grid")
-    (is (= #{} (off-keys s1)) "nor on the show that shares its id")))
+    (is (= #{} (off-keys s1)) "nor on the show that shares its id"))
+  (testing "a grid cell's timeline cue, edited in the timeline's domain, is no show: no override"
+    (let [cue (show-of (automated-state))
+          s0 (-> (automated-state) (assoc-in [:chains :cue-chains [1 1]] cue))
+          s1 (pipeline s0 (assoc clip-fx :entity-key [1 1] :event/type :chain/update-param :param-key :x-scale :value 2.0))]
+      (is (= 2.0 (get-in s1 [:chains :cue-chains [1 1] :items 0 :effects 0 :params :x-scale])))
+      (is (= #{} (automation/off-keys (get-in s1 [:chains :cue-chains [1 1]])))))))
+
+(deftest a-keyframe-edit-of-an-automated-param-overrides-it-test
+  (let [kfs {:enabled? true :selected-keyframe 0
+             :keyframes [{:position 0.0 :params {:x-scale 1.0 :y-scale 1.0} :interpolation :linear}
+                         {:position 0.5 :params {:x-scale 1.5 :y-scale 1.0} :interpolation :linear}]}
+        s0 (update-in (automated-state) [:chains :shows u :items 0 :effects 0] assoc :keyframe-modulator kfs)
+        kf-edit (merge clip-fx {:event/type :keyframe/update-param :keyframe-idx 1 :param-key :x-scale :value 2.0})
+        s1 (pipeline s0 kf-edit)
+        back (pipeline s1 {:event/type :edit/undo})]
+    (is (= 2.0 (get-in (show-of s1) [:items 0 :effects 0 :keyframe-modulator :keyframes 1 :params :x-scale])))
+    (is (= #{[pa-e1 :x-scale]} (off-keys s1)) "a keyframe's value is a hand edit too")
+    (is (= 1 (steps s1)))
+    (is (= #{} (off-keys back)))
+    (testing "a keyframe value of a key with no automation: no override"
+      (is (= #{} (off-keys (pipeline s0 (assoc kf-edit :param-key :y-scale :value 1.5))))))
+    (testing "selecting a keyframe is no edit of a value"
+      (is (= #{} (off-keys (pipeline s0 (merge clip-fx {:event/type :keyframe/select :keyframe-idx 1}))))))))

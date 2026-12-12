@@ -547,7 +547,7 @@
                   :tracks [{:id :t1 :type :track :name "Track 1"}]
                   :items [{:id :c1 :type :preset :preset-id :circle :track-id :t1 :enabled? true :effects []
                            :timeline/start 0.0 :timeline/duration 16.0}]})
-                (model/apply-op {:op :add-fader-curve :track-id :t1 :slot :slider-1 :value 1.0 :curve-track-id :tf :clip-id :af})
+                (model/apply-op {:op :add-fader-curve :track-id :t1 :slot :slider-1 :curve-track-id :tf :clip-id :af})
                 (model/apply-op {:op :set-automation-points :clip-id :af :edit :add :point [8.0 0.0]})
                 (model/apply-op {:op :trim-end :clip-id :af :to 12.0}))
         idx (replay/index cue (model/playing-items cue {}))]

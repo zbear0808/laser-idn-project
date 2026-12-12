@@ -38,6 +38,7 @@
    [laser-show.animation.interpolation :as interp]
    [laser-show.animation.modulator-registry :as reg]
    [laser-show.events.helpers :as h]
+   [laser-show.events.handlers.chain.core :as chain]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]))
 
@@ -384,9 +385,17 @@
         (log/warn "Unknown keyframe event type:" type)
         {}))))
 
+(def ^:private value-edits
+  #{:keyframe/update-param :keyframe/update-spatial-params :keyframe/update-color-param})
+
 (defn handle
   "Handle keyframe modulator events (handle-keyframe-event), while their
    owner is there (chain-helpers/for-owner), so a late one never makes a
-   gone projector's chain again (follow-up N7)."
+   gone projector's chain again (follow-up N7). In a show, an edit of a
+   keyframe's value overrides that parameter when it is automated
+   (chain/with-automation-override)."
   [event]
-  (chain-helpers/for-owner handle-keyframe-event event))
+  (let [result (chain-helpers/for-owner handle-keyframe-event event)]
+    (if (contains? value-edits (:event/type event))
+      (chain/with-automation-override event result)
+      result)))

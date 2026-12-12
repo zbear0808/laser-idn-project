@@ -4,7 +4,9 @@
    effect's envelope opens from its card's Automate menu in a row under
    its clip, lit over the clip and grey elsewhere, and a click there adds a
    point; a track effect's opens a tall curve track under its track, lit
-   across the timeline, where its points are added, dragged and removed.
+   across the timeline, where its points are added, dragged and removed;
+   B on the canvas switches draw mode, with B bound to a trigger so the
+   canvas must claim it, and a stroke is one undo step.
    Every test clicks and drags on the lane canvas."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is use-fixtures]]
@@ -188,7 +190,7 @@
     (ui/click-slider-track! (ui/query "#param-amount-slider") 0.9)
     (ui/wait-for! #(= #{:amount} (overridden)))
     (ui/assert-text! "#timeline-lane-kind-1" "Track · Saturation · Amount · off")
-    (ui/wait-for! #(nil? (ui/query "#param-amount-automation")))
+    (ui/wait-for! #(= "○" (node-text "#param-amount-automation")))
     (is (= [[0.0 0.25] [16.0 0.75]] (:points (some #(when (= :a3 (:id %)) %) (:items (show))))) "the curve is kept")
     (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:text "Re-enable Amount"})) "the menu offers it too")
     (ui/wait-for! #(nil? (overridden)))
@@ -200,11 +202,11 @@
     (ui/wait-for! #(nil? (ui/query "#timeline-lane-re-enable-1")))
     (ui/click-slider-track! (ui/query "#param-amount-slider") 0.6)
     (ui/wait-for! #(= #{:amount} (overridden)))
-    (ui/wait-for! #(some? (ui/query "#timeline-re-enable-automation")))
+    (ui/wait-for! #(ui/on-fx-thread (fn [] (not (.isDisable ^javafx.scene.Node (ui/query "#timeline-re-enable-automation"))))))
     (ui/click! robot "#timeline-re-enable-automation")
     (ui/wait-for! #(nil? (overridden)))
     (ui/assert-text! "#timeline-lane-kind-1" "Track · Saturation · Amount")
-    (ui/wait-for! #(nil? (ui/query "#timeline-re-enable-automation")))))
+    (ui/wait-for! #(ui/on-fx-thread (fn [] (.isDisable ^javafx.scene.Node (ui/query "#timeline-re-enable-automation")))))))
 
 (deftest drawn-fader-curve-lane-test
   (let [robot (ui/robot)
@@ -223,3 +225,30 @@
     (is (true? (ui/on-fx-thread #(.isDisable ^javafx.scene.control.MenuItem
                                             (ui/menu-item "#timeline-track-header-0" {:id "timeline-track-add-curve-slider-1"}))))
         "one per fader")))
+
+(defn- undo-steps [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
+
+(deftest draw-mode-draws-a-stroke-in-one-step-test
+  (let [robot (ui/robot)
+        env #(get-in (first (:items (show))) [:effects 0 :automation :x-scale])]
+    (open-automation-show!)
+    (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
+    (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})))
+    (ui/wait-for! #(some? (ui/query "#timeline-lane-kind-envelope")))
+    (events/write-state! assoc-in [:config :input :trigger-map {:source :keyboard :id :b}] {:type :vibe :role :hit})
+    (ui/focus! robot "#timeline-canvas")
+    (ui/press! robot KeyCode/B)
+    (ui/wait-for! #(true? (view-state :draw-mode?)))
+    (ui/wait-for! #(ui/on-fx-thread (fn [] (.isSelected ^javafx.scene.control.ToggleButton (ui/query "#timeline-draw-mode")))))
+    (let [before (undo-steps)]
+      (ui/drag-by! robot "#timeline-canvas" (canvas-x 9.0) (row-value-y :envelope 0.2)
+                   (- (canvas-x 14.0) (canvas-x 9.0)) (- (row-value-y :envelope 0.8) (row-value-y :envelope 0.2)) {:steps 10})
+      (ui/wait-for! #(<= 2 (count (env))))
+      (ui/sync-fx!)
+      (events/flush!)
+      (is (= (inc before) (undo-steps)) "the stroke is one undo step")
+      (is (every? #(<= 1.0 (first %) 6.0) (env)) "its points are where it was drawn, own beats 1 to 6"))
+    (ui/focus! robot "#timeline-canvas")
+    (ui/press! robot KeyCode/B)
+    (ui/wait-for! #(false? (view-state :draw-mode?)))))

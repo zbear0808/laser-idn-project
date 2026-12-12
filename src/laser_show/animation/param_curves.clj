@@ -20,7 +20,10 @@
        (let [[b v] p]
          (boolean (and (cue-timing/finite b) (cue-timing/finite v))))))
 
-(defn- upper
+(defn index-after
+  "The index of the first of pts (in normal form) whose beat is after
+   beat, (count pts) for none: where a point at beat goes after any at its
+   beat. A binary search; nothing is allocated."
   ^long [pts ^double beat]
   (loop [lo 0 hi (count pts)]
     (if (< lo hi)
@@ -35,7 +38,7 @@
    later one. Nothing is allocated."
   ^double [pts ^double beat]
   (let [n (count pts)
-        k (upper pts beat)]
+        k (index-after pts beat)]
     (cond
       (zero? k) (double (nth (nth pts 0) 1))
       (>= k n) (double (nth (nth pts (dec n)) 1))
