@@ -487,8 +487,7 @@
    :id "reroute-visual"
    :spacing 8
    :children [{:fx/type :label
-               :text "Each row moves a picture drawn into the place on its left to the place on its right. A picture drawn anywhere else stays where it is."
-               :wrap-text true
+               :text "Each row moves a picture drawn into its left place to its right place.\nA picture drawn anywhere else stays where it is."
                :style-class ["label-hint"]}
               {:fx/type param-controls/param-control
                :param-key :table
