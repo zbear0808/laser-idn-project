@@ -329,11 +329,11 @@
     (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns]
                          [(zone-patterns/preset-instance :alternate :cue)])
     (ui/assert-visible! "#preview-panel")
-    (.push ^FxRobot robot (into-array KeyCode [KeyCode/SHORTCUT KeyCode/P]))
+    (ui/press! robot KeyCode/SHORTCUT KeyCode/P)
     (ui/wait-for! #(not (ui/visible? "#preview-panel")))
     (is (nil? (at :pattern-pads :style)) "Shortcut+P toggled the preview instead of the pattern")
     (is (empty? @*key-edges*))
-    (.push ^FxRobot robot (into-array KeyCode [KeyCode/SHIFT KeyCode/P]))
+    (ui/press! robot KeyCode/SHIFT KeyCode/P)
     (ui/wait-for! #(= :chase (at :pattern-pads :style)))
     (ui/assert-text! "#pattern-chip-chase" "● Chase")
     (is (= [[:p :pressed] [:p :released]] @*key-edges*) "Shift+P still plays the P binding")))

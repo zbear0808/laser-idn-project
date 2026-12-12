@@ -25,6 +25,7 @@
    [laser-show.state.persistent :as persistent]
    [laser-show.state.rig-store :as rig-store]
    [laser-show.test-support.files :as test-files]
+   [laser-show.test-support.isolation :as isolation]
    [laser-show.test-support.strict-events :as strict])
   (:import [java.io File]
            [java.util.concurrent CountDownLatch TimeUnit]))
@@ -34,17 +35,6 @@
                       (events/set-dispatch-fn! nil)
                       (events/set-exit-fn! nil)
                       (try (f) (finally (events/set-exit-fn! nil)))))
-
-(defn- with-dev-property
-  [value f]
-  (let [old (System/getProperty "laser-show.dev")]
-    (if value
-      (System/setProperty "laser-show.dev" value)
-      (System/clearProperty "laser-show.dev"))
-    (try (f)
-         (finally (if old
-                    (System/setProperty "laser-show.dev" old)
-                    (System/clearProperty "laser-show.dev"))))))
 
 (deftest effects-and-co-effects-are-shared-maps-test
   (is (= #{:state :time} (set (keys events/co-effects))))
@@ -654,7 +644,7 @@
       (events/event-handler {:event/type :timing/set-bpm :bpm 128.0}))))
 
 (deftest lost-update-detector-test
-  (with-dev-property "true"
+  (isolation/with-system-properties {"laser-show.dev" "true"}
     (fn []
       (testing "a write by another writer between snapshot and reset logs a WARN"
         (log-test/with-log
@@ -681,7 +671,7 @@
 (deftest lost-update-check-has-no-exemptions-test
   (testing "the show clock writes app state only through events now, so a write to what
             its mirror wrote is a lost update like any other (show clock 03 §7, invariant 3)"
-    (with-dev-property "true"
+    (isolation/with-system-properties {"laser-show.dev" "true"}
       (fn []
         (doseq [[path value] [[[:backend :streaming :cue-warnings] {[0 0] {:points 3000}}]
                               [[:backend :input :mtc] {:state :running :fps 25 :text "00:00:01:00"}]
@@ -693,7 +683,7 @@
             (is (= 1 (count (filter #(= :warn (:level %)) (detector-entries)))) (str path))))))))
 
 (deftest lost-update-detector-is-off-outside-dev-mode-test
-  (with-dev-property nil
+  (isolation/with-system-properties {"laser-show.dev" nil}
     (fn []
       (log-test/with-log
         (set-bpm-with-a-write-in-between!

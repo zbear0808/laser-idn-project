@@ -153,10 +153,10 @@
    :zone-step "Zone step"})
 
 (defn- rate-text
-  [{:keys [step-on] :as params}]
+  [params]
   (let [r (double (zone-remap/pattern-rate params))
         a (Math/abs r)
-        step-on (or step-on :clock)]
+        step-on (zone-remap/step-on params)]
     (cond
       (zero? a) "still"
       (not= :clock step-on) (str (if (== 1.0 a) "on each " (str (number-text a) " on each "))
@@ -178,11 +178,12 @@
          " · " (rate-text params))))
 
 (defn- cycle-rate-text
-  [{:keys [step-on] :as params}]
+  [params]
   (let [r (Math/abs (double (zone-remap/cycle-rate params)))
-        beats (when (pos? r) (/ 1.0 r))]
+        beats (when (pos? r) (/ 1.0 r))
+        step-on (zone-remap/step-on params)]
     (cond
-      (and step-on (not= :clock step-on)) (str "one on each " (get press-words step-on (name step-on)))
+      (not= :clock step-on) (str "one on each " (get press-words step-on (name step-on)))
       (nil? beats) "still"
       (and (== beats (Math/rint beats)) (zero? (mod (long beats) 4)))
       (let [bars (quot (long beats) 4)] (if (= 1 bars) "a bar each" (str bars " bars each")))

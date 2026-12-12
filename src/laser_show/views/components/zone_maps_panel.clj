@@ -90,10 +90,7 @@
                                    :selected? (= selected (:id m)) :manual? (= manual (:id m))}))
                      (fx/sub-ctx context subs/zone-maps-list))}))
 
-(defn zones-line
-  "Where each zone goes under map m (06 §7.5), a zone by its name:
-   \"Beams → Left · B → Right · C → nothing ⚠\" (C past its lanes, with no
-   Past the lanes), an override marked \"(override)\"."
+(defn- zones-line
   [names m zones]
   (str/join " · " (for [zone zones]
                     (str (targets/target-text names m zone)

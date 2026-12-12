@@ -28,6 +28,7 @@
    [laser-show.state.persistent :as persistent]
    [laser-show.test-support.rig-shows :as rig-shows]
    [laser-show.test-support.starter :as starter]
+   [laser-show.test-support.vibe-starter :as vibe-starter]
    [laser-show.timeline.shows :as shows]
    [laser-show.vibes.engine :as engine]
    [laser-show.vibes.faders :as faders]
@@ -555,11 +556,6 @@
       (is (= "BLACKOUT" (banner (handle lit-twice {:event/type :transport/stop}))) "Stop: dark again")
       (is (nil? (banner (handle lit {:event/type :vibe/press :role :blackout :time 2000}))) "BLACKOUT off"))))
 
-(defn- learned-all [state]
-  (assoc-in state [:config :input :trigger-map]
-            (into {} (map-indexed (fn [i role] [{:source :midi :channel 0 :note (+ 36 i)} {:type :vibe :role role}])
-                                  library/roles))))
-
 (deftest cell-vibes-ignores-other-cells-test
   (let [ctx (context (vibe-state))
         here (fx/sub-ctx ctx subs/cell-vibes :cue 0 0)
@@ -644,7 +640,7 @@
     (is (= [[:cues true] [:vibes true] [:hit true] [:controls false]] (done (vibe-state)))
         "the starter show, with HIT's key only")
     (is (= "Learn the five controls (1 of 5)" (:text (peek (fx/sub-ctx (context (vibe-state)) subs/vibe-checklist)))))
-    (is (= [[:cues true] [:vibes true] [:hit true] [:controls true]] (done (learned-all (vibe-state)))))
+    (is (= [[:cues true] [:vibes true] [:hit true] [:controls true]] (done (vibe-starter/learned-all (vibe-state)))))
     (is (= [:hit false] (nth (done (assoc-in (vibe-state) [:config :vibes :library :vibe-2 :hit :cells] [])) 2))
         "a vibe with no HIT cue to play")
     (is (= [:hit false] (nth (done (assoc-in (vibe-state) [:config :vibes :library :vibe-2 :hit :cells] [[0 3]])) 2))
@@ -1412,7 +1408,7 @@
 
 (defn- lint-rig
   []
-  (assoc (learned-all (vibe-state))
+  (assoc (vibe-starter/learned-all (vibe-state))
          :projectors (into {} (for [n (range 1 5)]
                                 [(keyword (str "p" n)) {:name (str "p" n) :host (str "10.0.0." n) :zone-groups [] :tags #{}}]))))
 

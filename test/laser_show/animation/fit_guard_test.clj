@@ -4,7 +4,8 @@
    cut; dimming; the smoothed record and its low flag; seeded invariants."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.fit-guard :as fit-guard]
-            [laser-show.animation.types :as t]))
+            [laser-show.animation.types :as t]
+            [laser-show.test-support.points :as points]))
 
 (deftest settings-are-clamped-test
   (is (= {:min-fps 20 :reduce-points? true :point-floor 0.6 :dim? false :dim-floor 0.5} (fit-guard/settings nil))
@@ -22,11 +23,6 @@
     (is (= fit-guard/defaults (fit-guard/settings {:min-fps ##Inf})))
     (is (= fit-guard/defaults (fit-guard/settings "not a map")))))
 
-(defn- lit-circle
-  [n]
-  (mapv (fn [i] (let [a (/ (* 2.0 Math/PI i) n)] [(* 0.5 (Math/cos a)) (* 0.5 (Math/sin a)) 1.0 1.0 1.0]))
-        (range n)))
-
 (defn- dark [x y] [x y 0.0 0.0 0.0])
 
 (defn- lit [x y] [x y 1.0 1.0 1.0])
@@ -41,7 +37,7 @@
 (defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-6))
 
 (deftest under-budget-is-the-same-frame-test
-  (let [frame (lit-circle 1000)
+  (let [frame (points/lit-circle 1000)
         {out :frame fit :fit} (guarded frame 25000)]
     (is (identical? frame out) "under budget: the same object")
     (is (= {:points-in 1000 :points 1000 :budget 1250 :min-fps 20 :scan-rate 25000
@@ -58,7 +54,7 @@
   (is (= 1800 (fit-guard/target-points 3000 1250 fit-guard/defaults)) "never under 60% of the points")
   (is (= 7 (fit-guard/target-points 10 1 (assoc fit-guard/defaults :point-floor 0.7))) "⌈0.7 · 10⌉ is 7, though 0.7 · 10 is 7.000000000000001")
   (testing "1 dark + 1,999 lit (a circle): thinned to the budget, 12.5 → 20 fps, 750 of its 1,997 removable points"
-    (let [{:keys [frame fit]} (guarded (into [(dark 0.5 0.0)] (lit-circle 1999)) 25000)]
+    (let [{:keys [frame fit]} (guarded (into [(dark 0.5 0.0)] (points/lit-circle 1999)) 25000)]
       (is (= 1250 (count frame) (:points fit)))
       (is (= [2000 1250] [(:points-in fit) (:budget fit)]))
       (is (close? 12.5 (:est-fps fit)))
@@ -67,14 +63,14 @@
       (is (zero? (:dim-pct fit)))
       (is (false? (:low? (fit-guard/smooth nil fit))))))
   (testing "3,000 lit: the floor stops it at 1,800, 8.3 → 13.9 fps, still low"
-    (let [{:keys [frame fit]} (guarded (lit-circle 3000) 25000)]
+    (let [{:keys [frame fit]} (guarded (points/lit-circle 3000) 25000)]
       (is (= 1800 (count frame)))
       (is (close? (/ 25000.0 3000) (:est-fps fit)))
       (is (close? (/ 25000.0 1800) (:guard-fps fit)))
       (is (close? 40.0 (:reduced-pct fit)))
       (is (true? (:low? (fit-guard/smooth nil fit))))
       (testing "with dimming on: × max(0.5, 0.69), −31% bright"
-        (let [{:keys [frame fit]} (guarded (lit-circle 3000) 25000 :dim? true)]
+        (let [{:keys [frame fit]} (guarded (points/lit-circle 3000) 25000 :dim? true)]
           (is (close? (* 100 (- 1 (/ (/ 25000.0 1800) 20))) (:dim-pct fit)))
           (is (= 31 (Math/round (double (:dim-pct fit)))))
           (is (every? #(close? (/ (/ 25000.0 1800) 20) (% 2)) frame))))))
@@ -86,7 +82,7 @@
       (is (true? (:dark? fit)))
       (is (zero? (:reduced-pct fit)))))
   (testing "S-5: at 30,000 pts/s and a minimum of 23, 2,000 points thin to 1,304, which isn't low"
-    (let [{:keys [frame fit]} (guarded (lit-circle 2000) 30000 :min-fps 23)]
+    (let [{:keys [frame fit]} (guarded (points/lit-circle 2000) 30000 :min-fps 23)]
       (is (= 1304 (count frame)))
       (is (< 23.0 (:guard-fps fit) 23.01))
       (is (false? (:low? (fit-guard/smooth nil fit))) "with the ceiling's 1,305 it would read 22.99, low"))))
@@ -143,7 +139,7 @@
       (is (= [2 1 1] (mapv #(count (remove out %)) runs)) "3 removable points each, 4 to remove: 1 each, and the first one more"))))
 
 (deftest floor-stops-the-thinning-test
-  (let [frame (lit-circle 3000)]
+  (let [frame (points/lit-circle 3000)]
     (is (= 1800 (count (:frame (guarded frame 25000)))) "60% of 3,000, though 1,250 would reach 20 fps")
     (is (= 1250 (count (:frame (guarded frame 25000 :point-floor 0.3)))) "with a floor of 30%: the budget")
     (is (identical? frame (:frame (guarded frame 25000 :point-floor 1.0))) "with a floor of 100%: nothing goes"))
@@ -154,25 +150,25 @@
       (is (= 2004 (:points-in fit))))))
 
 (deftest dim-only-when-allowed-and-still-low-test
-  (let [heavy (lit-circle 3000)]
+  (let [heavy (points/lit-circle 3000)]
     (is (every? #(= [1.0 1.0 1.0] (subvec % 2 5)) (:frame (guarded heavy 25000))) "not allowed: no dimming")
     (is (zero? (:dim-pct (:fit (guarded heavy 25000)))))
     (is (every? #(< (% 2) 1.0) (:frame (guarded heavy 25000 :dim? true))) "allowed, and still low after thinning: dimmed"))
   (testing "allowed, but thinning reached the minimum: not dimmed"
-    (let [{:keys [frame fit]} (guarded (into [(dark 0.5 0.0)] (lit-circle 1999)) 25000 :dim? true)]
+    (let [{:keys [frame fit]} (guarded (into [(dark 0.5 0.0)] (points/lit-circle 1999)) 25000 :dim? true)]
       (is (zero? (:dim-pct fit)))
       (is (every? #(= [1.0 1.0 1.0] (subvec % 2 5)) (remove t/blanked? frame)))))
   (testing "never under the dim floor"
-    (let [{:keys [frame fit]} (guarded (lit-circle 6000) 25000 :dim? true :point-floor 1.0)]
+    (let [{:keys [frame fit]} (guarded (points/lit-circle 6000) 25000 :dim? true :point-floor 1.0)]
       (is (close? 50.0 (:dim-pct fit)) "4.2 fps of 20 would be ×0.21; the floor is ×0.5")
       (is (every? #(close? 0.5 (% 2)) frame))))
   (testing "dark points stay dark"
-    (let [frame (vec (concat [(dark 0.0 0.0)] (lit-circle 2999)))
+    (let [frame (vec (concat [(dark 0.0 0.0)] (points/lit-circle 2999)))
           {out :frame} (guarded frame 25000 :dim? true :point-floor 1.0)]
       (is (= [0.0 0.0 0.0] (subvec (first out) 2 5))))))
 
 (deftest reduce-off-keeps-every-point-test
-  (let [frame (lit-circle 3000)
+  (let [frame (points/lit-circle 3000)
         {out :frame fit :fit} (guarded frame 25000 :reduce-points? false)]
     (is (identical? frame out))
     (is (= [3000 3000 0.0] [(:points-in fit) (:points fit) (:reduced-pct fit)]))
@@ -225,10 +221,10 @@
       (is (close? 30.0 (:guard-fps (fit-guard/smooth d (record 30.0)))))))
   (testing "the guard says a frame with no lit point is dark, under budget too"
     (is (:dark? (:fit (guarded (vec (repeat 100 (dark 0.0 0.0))) 25000))))
-    (is (not (:dark? (:fit (guarded (lit-circle 100) 25000)))))))
+    (is (not (:dark? (:fit (guarded (points/lit-circle 100) 25000)))))))
 
 (deftest recount-counts-what-is-drawn-test
-  (let [{fit :fit} (guarded (lit-circle 3000) 25000)
+  (let [{fit :fit} (guarded (points/lit-circle 3000) 25000)
         after (fit-guard/recount fit 833)]
     (is (identical? fit (fit-guard/recount fit 1800)) "the count the guard left: its own record")
     (is (not (contains? fit :effect-points)) "so the load meter counts what the laser is asked for (Q-Z3-4 A)")
@@ -260,7 +256,7 @@
 
 (deftest drawn-meters-what-the-laser-draws-test
   (testing "Q-D-3 B: a laser whose chain has Decimate meters its points, whether or not Decimate cut any"
-    (let [{fit :fit} (guarded (lit-circle 2700) 25000)]
+    (let [{fit :fit} (guarded (points/lit-circle 2700) 25000)]
       (is (= [2700 1620 1620] ((juxt :points-in :points :effect-points) (fit-guard/drawn fit))) "the guard's 1,620, not the 2,700")
       (is (= (dissoc (fit-guard/drawn fit) :effect-points) fit) "and nothing else changes")
       (is (= (fit-guard/recount fit 1500) (fit-guard/drawn (fit-guard/recount fit 1500))) "a frame the effects recounted: as it was")))

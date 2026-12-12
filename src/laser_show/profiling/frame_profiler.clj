@@ -31,19 +31,9 @@
   (atom true))
 
 (defn record-frame-timing!
-  "Record timing for a frame. Adds timestamp and calculates total automatically.
-   
-   Parameters:
-   - base-time-us: Time to generate base frame (microseconds)
-   - effects-time-us: Time to apply effect chain (microseconds)
-   - effect-count: Number of effects in the chain
-   
-   Example:
-   ```clojure
-   (record-frame-timing! {:base-time-us 150
-                          :effects-time-us 80
-                          :effect-count 3})
-   ```"
+  "Record timing for a frame: the base frame's and the effect chain's time,
+   in microseconds, and the chain's effect count. Adds the timestamp and the
+   total."
   [{:keys [base-time-us effects-time-us effect-count]}]
   (when @!profiler-enabled
     (let [sample {:timestamp-ms (System/currentTimeMillis)
@@ -56,15 +46,8 @@
                           (if (> (count q) max-samples) (pop q) q)))))))
 
 (defn record-idn-streaming!
-  "Record timing for IDN streaming operation (frame retrieval + packet creation + network send).
-   
-   Parameters:
-   - idn-time-us: Total time for the IDN streaming operation (microseconds)
-   
-   Example:
-   ```clojure
-   (record-idn-streaming! 150)
-   ```"
+  "Record the time of one IDN streaming operation (frame retrieval + packet
+   creation + network send), in microseconds."
   [idn-time-us]
   (when @!profiler-enabled
     (let [i (.getAndIncrement idn-recorded)]
@@ -73,36 +56,16 @@
              :idn-time-us idn-time-us}))))
 
 (defn get-samples
-  "Get raw timing samples.
-   
-   Parameters:
-   - n: (optional) Number of most recent samples to return. Returns all if not specified.
-   
-   Returns: Vector of timing samples, most recent last.
-   
-   Example:
-   ```clojure
-   (get-samples)     ; all samples (up to 1000)
-   (get-samples 100) ; last 100 samples
-   ```"
+  "The raw timing samples, most recent last: all of them (up to 1000), or
+   the last n."
   ([]
    (vec @!samples))
   ([n]
    (vec (take-last n @!samples))))
 
 (defn get-idn-samples
-  "Get raw IDN streaming timing samples.
-   
-   Parameters:
-   - n: (optional) Number of most recent samples to return. Returns all if not specified.
-   
-   Returns: Vector of IDN timing samples, most recent last.
-   
-   Example:
-   ```clojure
-   (get-idn-samples)     ; all samples (up to 1000)
-   (get-idn-samples 100) ; last 100 samples
-   ```"
+  "The raw IDN streaming timing samples, most recent last: all of them (up
+   to 1000), or the last n."
   ([]
    (get-idn-samples idn-capacity))
   ([n]
@@ -119,16 +82,8 @@
       (nth sorted-values index))))
 
 (defn get-recent-stats
-  "Get statistics for the N most recent samples.
-   Useful for seeing current performance vs overall.
-   
-   Parameters:
-   - n: Number of recent samples to analyze
-   
-   Example:
-   ```clojure
-   (get-recent-stats 100) ; stats for last 100 frames
-   ```"
+  "Statistics for the n most recent samples: current performance, against
+   overall."
   [n]
   (let [recent-samples (get-samples n)
         idn-samples (get-idn-samples n)]

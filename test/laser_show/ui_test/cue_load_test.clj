@@ -26,12 +26,6 @@
 (def ^:private ring
   {:id ring-id :type :preset :preset-id :circle :enabled? true :effects [] :params {:num-points 2999}})
 
-(defn- play!
-  [[col row :as cell] cue]
-  (events/write-state! assoc-in [:chains :cue-chains cell] cue)
-  (events/dispatch! {:event/type :grid/trigger-cell :col col :row row})
-  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues cell]))))
-
 (defn- cell-tooltip
   [col row]
   (ui/on-fx-thread #(let [^Label label (some-> ^Node (ui/query (str "#grid-cell-" col "-" row)) .getParent)]
@@ -39,7 +33,7 @@
 
 (deftest heavy-cue-shows-a-warning-on-its-cell-test
   (laser!)
-  (play! [7 3] {:items [ring {:id (random-uuid) :type :preset :preset-id :square :enabled? true :effects []}]})
+  (fixtures/play! [7 3] {:items [ring {:id (random-uuid) :type :preset :preset-id :square :enabled? true :effects []}]})
   (is (not (ui/visible? "#grid-cell-warning-7-3")))
   (fixtures/with-clock
     (fn [_]
@@ -47,7 +41,7 @@
       (is (= "⚠" (ui/node-text "#grid-cell-warning-7-3")))
       (is (= "Too heavy for Laser A: about 8 fps (minimum 20)" (cell-tooltip 7 3)))
       (testing "a light cue gets none"
-        (play! [6 3] {:items [(assoc ring :id (random-uuid) :params {:num-points 99})]})
+        (fixtures/play! [6 3] {:items [(assoc ring :id (random-uuid) :params {:num-points 99})]})
         (ui/wait-for! #(some? (get-in (state/get-raw-state) [:backend :streaming :cue-warnings [7 3]])))
         (Thread/sleep 400)
         (is (not (ui/visible? "#grid-cell-warning-6-3")))))))
@@ -59,7 +53,7 @@
                               (assoc-in [:projectors :a :scan-rate] 12000)
                               (assoc-in [:chains :projector-effects :a :items]
                                         [{:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps 25 :fps 30}}])))
-    (play! [7 3] {:items [ring]})
+    (fixtures/play! [7 3] {:items [ring]})
     (fixtures/with-clock
       (fn [_]
         (let [advice "Laser A's Decimate keeps ~830 points: set its scan rate to Laser A's 12 kpps, or lower Laser A's minimum."]

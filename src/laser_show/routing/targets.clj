@@ -358,8 +358,7 @@
     (keyword? ref) (str (capitalized (name ref)) " (missing)")
     :else (str ref)))
 
-(defn lane-text
-  "Where zone goes under zone-map, by name: its lane's, or \"nothing ⚠\"."
+(defn- lane-text
   [names zone-map zone]
   (if-let [lane (zone-lane zone-map zone)]
     (ref-name names lane)
@@ -473,10 +472,7 @@
       (seq pinned) "Pinned: ignores the zone map"
       :else nil)))
 
-(defn content-resolutions
-  "The resolution (resolve-item) of each of cue's presets that can play: on,
-   in groups that are on, at any depth (§8.5: a badge shows those), its
-   column's default col-target and the show's show-target included."
+(defn- content-resolutions
   ([cue col-target show-target]
    (content-resolutions cue col-target show-target nil))
   ([cue col-target show-target col]

@@ -73,7 +73,7 @@
       selected-track-id (found :track tracks selected-track-id)
       :else {:kind :timeline})))
 
-(defn clip-name [clip]
+(defn- clip-name [clip]
   (or (:name clip) (presets/item-name clip) "Clip"))
 
 (defn target-name

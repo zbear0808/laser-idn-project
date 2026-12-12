@@ -130,21 +130,7 @@
        :dispatch (assoc event :source-trigger action :source-input input-event)}
       {:state next-state})))
 
-(defn still-holds?
-  "Does action, a key's activation, still hold what its press started, in
-   state: a role while an input holds it (vibes.engine/holds?: the engine's
-   hold is an input's, or the role's held pulse is, from a press that
-   played nothing, whoever else holds the role); a While-held cue cell or
-   show still in [:playback :active-cues]; a While-held effect cell still
-   :active?. BLACKOUT toggles and holds nothing to end, yet holds until its
-   key's release: an OSC fader learned for it presses with every message,
-   and would toggle it with each one (plans/2026-12-03-improvement-review/05
-   #1, until its M1). Any other action holds nothing. It asks whether an
-   input holds the role, or whether the cell plays, not whether this key's
-   press does: with two keys on one role or cell, a press of one after its
-   lost release is a repeat while the other holds, and that key's late
-   release then ends the other's hold, as the engine keeps one hold a role
-   and the grid one intent a cell, and a release ends what is there."
+(defn- still-holds?
   [state {:keys [type role target behavior]}]
   (let [momentary? (= :momentary behavior)
         playing? #(contains? (get-in state [:playback :active-cues]) %)]

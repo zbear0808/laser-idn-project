@@ -122,13 +122,8 @@
       (empty? (:args msg)) tap)))
 
 (defn create-osc-handler
-  "Creates a handler function for incoming OSC messages.
-   
-   Args:
-   - dispatch-fn: Function to call with converted events
-   - get-state-fn: Function that returns current OSC state
-   
-   Returns: handler function that processes raw OSC messages"
+  "A handler of raw OSC messages: while (get-state-fn), the OSC state, is
+   enabled, it calls dispatch-fn with each event a message converts to."
   [dispatch-fn get-state-fn]
   (fn [msg]
     (let [osc-state (get-state-fn)]

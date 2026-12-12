@@ -16,13 +16,13 @@
      (fx/sub-val context ex/bpm)"
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 
-(defn config [state]
+(defn- config [state]
   (:config state))
 
 (defn window-config [state]
   (:window (config state)))
 
-(defn timing [state]
+(defn- timing [state]
   (:timing state))
 
 (defn bpm
@@ -33,7 +33,7 @@
   ^double [state]
   (or (cue-timing/tempo (:bpm (timing state))) cue-timing/default-bpm))
 
-(defn playback [state]
+(defn- playback [state]
   (:playback state))
 
 (defn playing? [state]
@@ -50,13 +50,13 @@
   [state]
   (:resync-rate (playback state)))
 
-(defn grid [state]
+(defn- grid [state]
   (:grid state))
 
 (defn grid-size [state]
   (:size (grid state)))
 
-(defn ui [state]
+(defn- ui [state]
   (:ui state))
 
 (defn active-tab [state]
@@ -77,7 +77,7 @@
 (defn projectors-items [state]
   (projectors state))
 
-(defn backend [state]
+(defn- backend [state]
   (:backend state))
 
 (defn streaming-data [state]
