@@ -657,3 +657,54 @@
     (testing "no vibes, or vibes that aren't a map: left as they are"
       (doseq [s [{} {:config {}} {:config {:vibes "x"}} {:config {:vibes {:library 5}}} {:config 7}]]
         (is (= s (library/vibe-role-defaults s)) (pr-str s))))))
+
+(defn- reach-case-pattern
+  [scope style zones & {:as more}]
+  (merge (update (zone-patterns/preset-instance style scope) :params merge {:zones zones}) more))
+
+(defn- reach-case-answers
+  [state fx-of]
+  (let [cue {:items [{:type :preset :preset-id :circle :target :auto.laser/p1}] :zone-patterns [(fx-of :cue)]}
+        s (-> state
+              (assoc-in [:chains :cue-chains [0 1]] cue)
+              (update-in [:config :vibes :library :vibe-1 :hit :cells] (fnil conj []) [0 1])
+              (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [(fx-of :cell)]})
+              (update-in [:config :vibes :library :vibe-1 :fx] (fnil conj []) [2 1]))
+        groups (library/audience-groups s)]
+    {:cue? (library/audience-cell? s [0 1])
+     :fx? (library/audience-fx? s [2 1] groups)
+     :rows (into (sorted-set)
+                 (comp (map :text) (filter #(re-find #"B1 reaches|B3 .*crowd" %)))
+                 (library/lint s))}))
+
+(deftest zone-stage-reach-answers-test
+  (let [s (vibe-starter/learned-all (sweep-rig))
+        in-all (assoc-in s [:projectors :p5 :exclude-from-all?] false)
+        pattern (fn [style zones & more] (fn [scope] (apply reach-case-pattern scope style zones more)))
+        reroute (fn [table & more] (fn [_] (apply reroute-fx table more)))
+        none {:cue? false :fx? false :rows #{}}]
+    (is (= {:cue? true :fx? true
+            :rows #{"Shapes: B1 reaches the audience through its zone pattern (Crowd Scanning), so this vibe never plays it. Allow audience cells, or take it out"
+                    "Shapes: B3 (Zone pattern) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its places"}}
+           (reach-case-answers s (pattern :alternate [:auto.laser/p1 :crowd])))
+        "a zone pattern listing Crowd")
+    (is (= none (reach-case-answers s (pattern :alternate [:auto.laser/p1 :auto.laser/p2]))) "a zone pattern over lasers no crowd scanner is")
+    (is (= none (reach-case-answers s (pattern :alternate [:auto.laser/p1 :crowd] :enabled? false))) "a zone pattern that is off")
+    (is (= none (reach-case-answers s (pattern :alternate [:auto.laser/p1 :auto.laser/p2] :from :crowd))) "a zone pattern's :from")
+    (is (= none (reach-case-answers s (pattern :chase [:lane/lasers]))) "Every laser, with the scanner out of All")
+    (is (= {:cue? true :fx? true
+            :rows #{"Shapes: B1 reaches the audience through its zone pattern (p5), so this vibe never plays it. Allow audience cells, or take it out"
+                    "Shapes: B3 (Zone pattern) can send pictures to the crowd (p5), so this vibe never switches it on. Allow audience cells, or take Every laser out of its places"}}
+           (reach-case-answers in-all (pattern :chase [:lane/lasers])))
+        "Every laser, with the scanner in All")
+    (is (= {:cue? true :fx? true
+            :rows #{"Shapes: B1 reaches the audience through its Reroute (Crowd Scanning), so this vibe never plays it. Allow audience cells, or take it out"
+                    "Shapes: B3 (Reroute) can send pictures to the crowd (Crowd Scanning), so this vibe never switches it on. Allow audience cells, or take Crowd Scanning out of its table"}}
+           (reach-case-answers s (reroute {:auto.laser/p1 :crowd})))
+        "a Reroute to Crowd")
+    (is (= none (reach-case-answers s (reroute {:auto.laser/p1 :auto.laser/p2}))) "a Reroute between lasers no crowd scanner is")
+    (is (= none (reach-case-answers s (reroute {:crowd :auto.laser/p1}))) "a Reroute from Crowd")
+    (is (= none (reach-case-answers s (reroute {:auto.laser/p1 :crowd} :enabled? false))) "a Reroute that is off")
+    (is (= none (reach-case-answers s (fn [_] {:id :x :effect-id :not-registered :enabled? true
+                                                  :params {:zones [:crowd] :table {:auto.laser/p1 :crowd}}})))
+        "an effect id nobody registered reaches nothing")))
