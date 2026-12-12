@@ -732,14 +732,13 @@
                                           clip-ctx)))
         "a key in :automation-off keeps its own value")))
 
-(deftest no-automation-is-identical-test
-  (let [automated #'effects/automated
-        scale (effects/get-effect :scale)
-        params {:x-scale 1.0}]
-    (is (identical? params (automated params (scale-fx params) scale clip-ctx)) "no envelope, no curve")
-    (is (identical? params (automated params (scale-fx params (envelope :x-scale 0.7)) scale (dissoc clip-ctx :clip-own-beats)))
+(deftest no-automation-leaves-the-params-as-they-are-test
+  (let [params {:x-scale 1.0}
+        as-given (merge (effects/get-default-params :scale) params)]
+    (is (= as-given (params-got (scale-fx params) clip-ctx)) "no envelope, no curve")
+    (is (= as-given (params-got (scale-fx params (envelope :x-scale 0.7)) (dissoc clip-ctx :clip-own-beats)))
         "an envelope outside a clip's context")
-    (is (identical? params (automated params (scale-fx params) scale (assoc clip-ctx :param-automation {e7 {:x-scale 0.7}})))
+    (is (= as-given (params-got (scale-fx params) (assoc clip-ctx :param-automation {e7 {:x-scale 0.7}})))
         "curves for another effect")))
 
 (deftest resolve-effect-params-ignores-automation-test
