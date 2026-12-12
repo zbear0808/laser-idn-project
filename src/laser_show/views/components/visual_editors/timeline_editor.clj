@@ -63,7 +63,10 @@
       (.fillRect gc 0 y width (:h r))
       (when (:curve r)
         (.setFill gc cc/tl-auto-lit)
-        (.fillRect gc 0 y width (:h r)))
+        (.fillRect gc 0 y width (:h r))
+        (when (:off? r)
+          (.setFill gc cc/tl-auto-off)
+          (.fillRect gc 0 y width (:h r))))
       (when (= selected-track-id (:id r))
         (.setFill gc cc/tl-lane-selected)
         (.fillRect gc 0 y width (:h r)))
@@ -463,6 +466,7 @@
            :loop-enabled? (boolean (get-in cue [:loop :enabled?]))
            :follow? follow? :inspector-open? inspector-open? :drawer-open? drawer-open?
            :draw-mode? (boolean (:draw-mode? timeline-ui))
+           :overridden? (boolean (seq (fx/sub-ctx context subs/overridden-params show-id)))
            :cursor-beat cursor-beat :zoom-view! zoom-view! :fit! fit! :swap-state swap-state
            :cue cue :global-bpm global-bpm :transport transport :ruler-opts ruler-opts
            :selection-count (count selection)
@@ -518,6 +522,7 @@
                     :range sel-range
                     :automation-edit automation-edit
                     :draw-mode? (boolean (:draw-mode? timeline-ui))
+           :overridden? (boolean (seq (fx/sub-ctx context subs/overridden-params show-id)))
                     :audience-ids (fx/sub-ctx context subs/recorded-audience-clips show-id)}
             :render! render-lanes!
             :on-press input/on-press
