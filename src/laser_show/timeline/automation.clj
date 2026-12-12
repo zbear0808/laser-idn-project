@@ -15,6 +15,7 @@
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.interpolation :as interpolation]
+            [laser-show.animation.modulator-registry :as reg]
             [laser-show.timeline.takes :as takes]))
 
 (set! *warn-on-reflection* true)
@@ -187,6 +188,18 @@
           (keep (fn [{:keys [key label]}]
                   (when (contains? specs key) {:key key :label label})))
           (:parameters effect-def))))
+
+(defn static-value
+  "The value parameter k of effect instance fx has without automation, in
+   its own units: its first keyframe's while its keyframes are on, else its
+   :params value, a modulator's static one (modulator-registry/
+   get-static-value); spec's :default when that isn't a finite number. A
+   new curve starts there, and an envelope row with no points draws it."
+  [fx k spec]
+  (let [km (:keyframe-modulator fx)
+        kf (when (:enabled? km) (get-in km [:keyframes 0 :params k]))
+        v (if (some? kf) kf (reg/get-static-value (get-in fx [:params k]) (:default spec)))]
+    (or (cue-timing/finite v) (:default spec))))
 
 (defn envelope-window
   "[from to], the own beats a clip shows of its envelope: from its offset

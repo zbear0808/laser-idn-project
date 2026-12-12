@@ -180,3 +180,15 @@
     (testing "in normal form: itself"
       (let [item {:id :c1 :effects [(fx #{:x-scale})]}]
         (is (identical? item (automation/normal-item item)))))))
+
+(deftest static-value-test
+  (let [spec {:key :x-scale :type :float :default 1.0 :min -5.0 :max 5.0}
+        fx (fn [p & {:as more}] (merge {:id :e1 :effect-id :scale :params {:x-scale p}} more))]
+    (is (= 2.0 (automation/static-value (fx 2.0) :x-scale spec)))
+    (is (= 1.25 (automation/static-value (fx {:type :sine :min 0.5 :max 2.0}) :x-scale spec)) "a modulator's mid-point")
+    (is (= 1.5 (automation/static-value (fx {:type :sine :min 0.5 :max 2.0 :value 1.5}) :x-scale spec)) "or its own value")
+    (is (= 3.0 (automation/static-value (fx 2.0 :keyframe-modulator {:enabled? true :keyframes [{:position 0.0 :params {:x-scale 3.0}}]})
+                                        :x-scale spec))
+        "keyframes on: the first one's")
+    (doseq [bad [##NaN ##Inf "7" nil]]
+      (is (= 1.0 (automation/static-value (fx bad) :x-scale spec)) (str (pr-str bad) ": the default")))))

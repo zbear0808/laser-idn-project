@@ -372,3 +372,11 @@
       (is (nil? (:point (layout/hit-test rows cue hit-view 160 (y-of 1.0) #{}))) "not selected: none")
       (is (nil? (:point (layout/hit-test rows cue hit-view 160 (y-of 1.0) #{:a3 :other}))) "not alone: none")
       (is (= 0 (:point (layout/hit-test rows cue hit-view 3 (y-of 0.0) #{:a3}))) "a point within 5 px wins over the left edge"))))
+
+(deftest envelope-row-static-value-is-the-params-own-test
+  (let [with-param (fn [p] (assoc-in (env-cue) [:items 0 :effects 0] {:id :e1 :effect-id :scale :enabled? true :params {:x-scale p}}))
+        static (fn [p] (:static (second (env-rows (with-param p) x-scale-edit))))
+        close? (fn [a b] (< (Math/abs (- (double a) (double b))) 1e-9))]
+    (is (close? 0.625 (static {:type :sine :min 0.5 :max 2.0 :period 4.0})) "a modulator's static value, 1.25, as a new curve starts")
+    (is (close? 0.7 (static 2.0)))
+    (is (close? 0.6 (static ##NaN)) "a bad value: the default, 1.0")))
