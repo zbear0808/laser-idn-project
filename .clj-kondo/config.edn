@@ -1,4 +1,6 @@
-{:linters
+;; An in-ns copy of cljfx.dev's help, upstream code that kondo can't resolve.
+{:exclude-files "dev/cljfx/dev/help\\.clj$"
+ :linters
  {:unused-binding {:level :warning
                    :exclude-destructured-keys-in-fn-args true
                    :exclude-destructured-as true}
@@ -180,6 +182,8 @@
   laser-show.ui-test.testfx {:linters {:discouraged-java-method {javafx.scene.input.KeyCode {CONTROL {:level :off}}}}}
   ;; An outside oracle: never edited, so it keeps its own aliases.
   laser-show.idn.reference-test {:linters {:consistent-alias {:level :off}}}
+  ;; Its cljfx.dev vars come from the io.github.cljfx/dev jar, which kondo doesn't read.
+  laser-show.dev-renderer {:linters {:unresolved-var {:exclude [cljfx.dev]}}}
   ui-code {:linters {:discouraged-java-method {javafx.application.Platform {runLater {:level :off}}}
                      :discouraged-namespace {device-io {:level :error :message "Views don't touch devices or sockets: dispatch an event; its effect does the I/O (events/core.clj)"}}}}
   core-code {:linters {:discouraged-namespace {ui-layer {:level :error :message "Only views, css, subs and app require UI code: move the helper to common/ or a pure dir"}}}}
