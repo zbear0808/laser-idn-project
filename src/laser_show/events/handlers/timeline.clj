@@ -29,10 +29,10 @@
             [laser-show.events.helpers :as h]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
-            [laser-show.animation.modulator-registry :as reg]
             [laser-show.animation.presets :as presets]
             [laser-show.events.handlers.chain.params :as params]
             [laser-show.events.handlers.djlink :as djlink-handlers]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.playback :as playback]
@@ -232,14 +232,6 @@
   [{:keys [show-id state]}]
   {:state (update-in state (view-path show-id) dissoc :automation-edit)})
 
-(defn- start-value
-  [fx k spec]
-  (let [km (:keyframe-modulator fx)
-        kf (when (:enabled? km) (get-in km [:keyframes 0 :params k]))]
-    (if (number? kf)
-      kf
-      (reg/get-static-value (get-in fx [:params k]) (:default spec)))))
-
 (defn- covering-curve
   [curves beat]
   (or (u/seek #(model/active-at? % beat) curves)
@@ -260,7 +252,7 @@
       fx
       (let [clip-id (random-uuid)
             effects (op-effects state show-id {:op :add-param-curve :owner-id track-id :effect-instance-id effect-instance-id
-                                               :param-key param-key :value (start-value fx param-key spec)
+                                               :param-key param-key :value (automation/static-value fx param-key spec)
                                                :track-id (random-uuid) :clip-id clip-id})]
         (cond-> effects
           (:history/description effects) (update :state set-selection show-id #{clip-id})))

@@ -200,7 +200,6 @@
             holding (nth rows i)
             y (+ (:y holding) (:h holding) row-gap)
             shift (+ automation-h row-gap)
-            p (get-in fx [:params key])
             start (double (model/clip-start clip))
             row {:id [:envelope clip-id effect-id key]
                  :kind :envelope
@@ -221,7 +220,7 @@
                  :origin (- start (takes/clip-offset clip))
                  :window (automation/envelope-window clip)
                  :spec spec
-                 :static (automation/unscaled (if (number? p) p (:default spec)) spec)}]
+                 :static (automation/unscaled (automation/static-value fx key spec) spec)}]
         (-> (subvec rows 0 (inc i))
             (conj row)
             (into (map #(update % :y + shift)) (subvec rows (inc i))))))))
