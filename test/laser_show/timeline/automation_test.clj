@@ -126,7 +126,7 @@
 (defn- x-scale-at
   [cue beat]
   (let [beat (double beat)
-        clip (first (filter #(and (= :preset (:type %)) (model/active-at? % beat)) (:items cue)))
+        clip (first (filter #(and (= :preset (:type %)) (nil? (:take-id %)) (model/active-at? % beat)) (:items cue)))
         ctx (playback/clip-timing-ctx {:effective-beats beat :accumulated-beats beat :time-ms 0.0 :bpm 120.0} clip 120.0)]
     (/ (double (ffirst (effects/apply-effect-chain [[0.1 0.0 1.0 1.0 1.0]] {:effects (:effects clip)} ctx))) 0.1)))
 
@@ -161,6 +161,20 @@
         (is (= 16.0 (:timeline/start copy)))
         (is (not= e1 (get-in copy [:effects 0 :id])))
         (is (close? 1.25 (x-scale-at dup 18)))))
+    (testing "recorded over onto a take, then comped and copied back to the main lane"
+      (let [taken (model/add-take cue t1 {:id :k1 :span [0.0 32.0] :mode :replace :items [(first (clips cue))]})
+            kept (some #(when (= "Kept 1" (:name %)) (:id %)) (:takes (model/find-track (:tracks taken) t1)))
+            lane-copy (first (filter #(and (nil? (:take-id %)) (:take/source %)) (clips taken)))]
+        (is (some? lane-copy) "the main lane holds a copy of the take's clip")
+        (is (not= e1 (get-in lane-copy [:effects 0 :id])) "with fresh effect ids")
+        (is (= env-pts (get-in lane-copy [:effects 0 :automation :x-scale])) "and the same points")
+        (doseq [[beat v] [[10 1.25] [12 2.0] [15 0.875]]]
+          (is (close? v (x-scale-at taken beat)) (str "the take's copy at " beat)))
+        (let [comped (op taken {:op :comp :track-id t1 :take-id kept :start 10.0 :end 14.0})]
+          (doseq [[beat v] [[10 1.25] [12 2.0] [15 0.875]]]
+            (is (close? v (x-scale-at comped beat)) (str "Kept 1 comped over [10, 14), at " beat))))
+        (let [copied (op taken {:op :comp :track-id t1 :take-id kept :start 8.0 :end 16.0})]
+          (is (close? 2.0 (x-scale-at copied 12)) "Copy to Main Lane of Kept 1's clip"))))
     (testing "one point: the whole clip"
       (let [one (show [[2.0 0.7]])]
         (is (every? #(close? 2.0 (x-scale-at one %)) [8 10 15.9]))))))

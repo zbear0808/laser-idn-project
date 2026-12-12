@@ -93,10 +93,10 @@
                        true (conj {:event/type :timeline/set-cursor-beat :show-id show-id :beat beat})
                        select-track (conj select-track))))]
       (when-not (and (= :envelope (:type h)) (nil? g))
-      (cond-> {:dispatch events}
-        g (assoc :drag-start true
-                 :drag-id (or (:clip-id g) (:kind g))
-                 :drag-updates {:gesture g}))))))
+        (cond-> {:dispatch events}
+          g (assoc :drag-start true
+                   :drag-id (or (:clip-id g) (:kind g))
+                   :drag-updates {:gesture g}))))))
 
 (defn on-drag
   "A drag to mx, my: the gesture moved on, and the preview it draws."
@@ -192,8 +192,8 @@
 (defn on-key
   "A key on the focused canvas: the event it dispatches and whether the
    canvas takes the key. Space plays, Escape cancels a drag, else closes
-   the open envelope, else clears the selection, the arrows nudge, Delete deletes, Enter comps a take's range;
-   with the shortcut key, D duplicates, U quantizes (with Shift, its
+   the open envelope, else clears the selection, the arrows nudge, Delete
+   deletes, Enter comps a take's range; with the shortcut key, D duplicates, U quantizes (with Shift, its
    settings), E splits, Up and Down swap the take, A selects what's shown."
   [^KeyCode key-code shift? value {:keys [dragging? modifiers]}]
   (let [{:keys [show-id selection cue rows cursor-beat] sel-range :range} value

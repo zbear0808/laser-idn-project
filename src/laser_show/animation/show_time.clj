@@ -612,8 +612,9 @@
    of app state's intents, and on a show that replays something :replay
    {:index :overridden} (index-replays; what an operator's input handed
    back), on one whose :param curves drive its track and folder effects
-   :params, their param index (timeline.replay/param-index). Runs the clock hasn't started yet, ended runs and chains without
-   items are left out, and so is the live bed's run while a playing show
+   :params, their param index (timeline.replay/param-index). Runs the
+   clock hasn't started yet, ended runs and chains without items are left
+   out, and so is the live bed's run while a playing show
    plays a recorded bed and no operator's input handed it back (R-8, Q-R10
    A: the run keeps its position, so the bed comes back in time). A chased
    cue takes its intent's place, or goes last (in shows/key-order) while
