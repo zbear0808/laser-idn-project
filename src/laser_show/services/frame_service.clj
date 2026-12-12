@@ -179,14 +179,6 @@
       (presets/generate-frame-with-params preset-id params timing-ctx)
       (presets/generate-frame preset-id timing-ctx))))
 
-(defn- wrap-into-loop
-  ^double [beats cue]
-  (let [beats (double beats)]
-    (if-let [[s e] (model/loop-of cue)]
-      (let [s (double s) e (double e)]
-        (if (>= beats e) (+ s (u/mod-double (- beats s) (- e s))) beats))
-      beats)))
-
 (defn- guarded-chain
   [k frame chain ctx]
   (try
@@ -377,7 +369,7 @@
   (let [cue-bpm (playback/cue-bpm cue-chain bpm)
         timing-ctx (cue-timing/get-cue-timing-context cue-timing cue-bpm)
         driven (when params
-                 (not-empty (replay/param-values-at params (wrap-into-loop (:effective-beats timing-ctx) cue-chain))))
+                 (not-empty (replay/param-values-at params (model/window-beat (:effective-beats timing-ctx) cue-chain))))
         ctx (cond-> (assoc timing-ctx
                            :input-values (:input-values render-ctx)
                            :pulses (:pulses render-ctx))
@@ -385,7 +377,7 @@
         rc (assoc render-ctx :column-target (when (shows/grid-cell? cell) (get (:column-targets render-ctx) (first cell))))]
     (if-let [index (:index replay)]
       (let [beat (:effective-beats timing-ctx)
-            window (wrap-into-loop beat cue-chain)]
+            window (model/window-beat beat cue-chain)]
         (if (replay/dark? index window)
           {:ctx ctx :render-ctx (assoc rc :dark? true)}
           (let [own (replay/pulses-at index beat {:bpm cue-bpm :wrapped? (:wrapped? cue-timing) :loop (:loop cue-chain)})
@@ -506,7 +498,7 @@
          fallback (targets/cue-fallback (:target cue-chain) column-target show-target)
          by-track (targets/track-targets tracks)
          timing-ctx (if (:loop cue-chain)
-                      (assoc timing-ctx :window-beats (wrap-into-loop (:effective-beats timing-ctx) cue-chain))
+                      (assoc timing-ctx :window-beats (model/window-beat (:effective-beats timing-ctx) cue-chain))
                       timing-ctx)
          timeline? (cue-chains/timeline-cue? cue-chain)
          item-key-frames (u/keepv

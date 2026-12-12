@@ -188,7 +188,7 @@
     (ui/click-slider-track! (ui/query "#param-amount-slider") 0.9)
     (ui/wait-for! #(= #{:amount} (overridden)))
     (ui/assert-text! "#timeline-lane-kind-1" "Track · Saturation · Amount · off")
-    (ui/wait-for! #(nil? (ui/query "#param-amount-automation")))
+    (ui/wait-for! #(= "○" (node-text "#param-amount-automation")))
     (is (= [[0.0 0.25] [16.0 0.75]] (:points (some #(when (= :a3 (:id %)) %) (:items (show))))) "the curve is kept")
     (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:text "Re-enable Amount"})) "the menu offers it too")
     (ui/wait-for! #(nil? (overridden)))
