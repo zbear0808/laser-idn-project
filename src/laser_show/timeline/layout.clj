@@ -169,6 +169,13 @@
       (loop [j (inc i)]
         (if (= :take (:kind (nth rows j nil))) (recur (inc j)) (dec j))))))
 
+(defn clip-shown?
+  "Does a row show clip, a top-level item of a show with tracks: no folder
+   above its track is collapsed, and a take lane's item has its lanes
+   shown? An envelope opens only under a clip that is shown."
+  [tracks clip]
+  (some? (holding-row-index (rows tracks [clip]) clip)))
+
 (defn with-envelope-row
   "rows with the envelope row of edit, {:clip-id :effect-id :key} (the
    editor's :automation-edit), just after the row showing its clip (after

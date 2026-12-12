@@ -1177,3 +1177,71 @@
     (is (= "“DROP”" (presets/item-name (ilda-clip-of (:state r)))) "its label is its text")
     (doseq [bad [42 nil]]
       (is (identical? s (:state (edit bad))) (pr-str bad)))))
+
+(def ^:private pa-c1 #uuid "00000000-0000-4000-8000-0000000f00c1")
+(def ^:private pa-c2 #uuid "00000000-0000-4000-8000-0000000f00c2")
+(def ^:private pa-e1 #uuid "00000000-0000-4000-8000-0000000f00e1")
+(def ^:private pa-e7 #uuid "00000000-0000-4000-8000-0000000f00e7")
+(def ^:private pa-t1 #uuid "00000000-0000-4000-8000-0000000f0001")
+
+(defn- pa-show []
+  (model/normalize-timeline-cue
+   {:editor-type :timeline
+    :tracks [{:id pa-t1 :type :track :name "Track 1"
+              :effects [{:id pa-e7 :effect-id :scale :enabled? true :params {:x-scale 2.0}}]}]
+    :items [{:id pa-c1 :type :preset :preset-id :circle :track-id pa-t1 :enabled? true :params {}
+             :timeline/start 8.0 :timeline/duration 8.0
+             :effects [{:id pa-e1 :effect-id :scale :enabled? true :params {:x-scale 1.0}
+                        :items [{:id :inner :effect-id :scale :enabled? true :params {}}]}]}
+            {:id pa-c2 :type :preset :preset-id :square :track-id pa-t1 :enabled? true :params {} :effects []
+             :timeline/start 0.0 :timeline/duration 4.0}]}))
+
+(defn- edit-of [s] (get-in s [:ui :timeline-editor u :automation-edit]))
+
+(defn- opened []
+  (let [s0 (-> (show-state (pa-show)) (assoc-in [:ui :timeline-editor u :selection] #{pa-c1}))]
+    (:state (run s0 {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale}))))
+
+(deftest edit-envelope-opens-and-selection-closes-it-test
+  (let [s1 (opened)]
+    (is (= {:clip-id pa-c1 :effect-id pa-e1 :key :x-scale} (edit-of s1)))
+    (is (= (pa-show) (show-of s1)) "opening writes nothing to the show")
+    (doseq [[why e] [["an effect that isn't a top-level one of c1" {:effect-instance-id :inner}]
+                     ["a flag" {:param-key :uniform?}]
+                     ["another clip's" {:clip-id pa-c2}]]]
+      (is (nil? (edit-of (:state (run (show-state (pa-show))
+                                      (merge {:event/type :timeline/edit-envelope :clip-id pa-c1 :effect-instance-id pa-e1
+                                              :param-key :x-scale}
+                                             e)))))
+          why))
+    (is (some? (edit-of (:state (run s1 {:event/type :timeline/select-items :ids [pa-c1] :mode :replace})))) "c1 alone: kept")
+    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/select-items :ids [pa-c2] :mode :replace})))) "another clip")
+    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/select-items :ids [pa-c2] :mode :add})))) "c1 and another")
+    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/clear-selection})))))
+    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/close-envelope})))))
+    (is (some? (edit-of (:state (run s1 {:event/type :timeline/apply-op :op {:op :split-clips :clip-ids #{pa-c1} :at 12.0}}))))
+        "split: c1 is the left half")))
+
+(deftest deleting-the-clip-clears-the-envelope-edit-test
+  (let [s1 (opened)]
+    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/apply-op :op {:op :delete-clips :clip-ids #{pa-c1}}})))))
+    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/apply-op
+                                        :op {:op :remove-effect :clip-id pa-c1 :effect-instance-id pa-e1}}))))
+        "its effect removed")))
+
+(deftest automate-track-param-adds-or-selects-test
+  (let [s0 (assoc (show-state (pa-show)) :history {:undo-stack [] :redo-stack [] :transaction nil})
+        ev {:event/type :timeline/automate-track-param :show-id u :track-id pa-t1 :effect-instance-id pa-e7 :param-key :x-scale}
+        s1 (:state (events/handle-event-pipeline (assoc ev :state s0)))
+        curves (fn [s] (filterv #(= {:effect pa-e7 :key :x-scale} (:param %)) (:items (show-of s))))
+        [a] (curves s1)]
+    (is (= 1 (count (curves s1))) "a curve")
+    (is (= [[0.0 0.7]] (:points a)) "from the parameter's own value, 2.0 of -5..5")
+    (is (= #{(:id a)} (get-in s1 [:ui :timeline-editor u :selection])) "selected")
+    (is (= 1 (count (get-in s1 [:history :undo-stack]))) "one undo step")
+    (is (= "Automate Parameter" (history/undo-label (:history s1))))
+    (is (model/curve-track? (model/find-track (:tracks (show-of s1)) (:track-id a))))
+    (let [s2 (:state (events/handle-event-pipeline (assoc ev :state (assoc-in s1 [:ui :timeline-editor u :selection] #{}))))]
+      (is (= 1 (count (curves s2))) "a second dispatch adds none")
+      (is (= #{(:id a)} (get-in s2 [:ui :timeline-editor u :selection])) "it selects the curve")
+      (is (= 1 (count (get-in s2 [:history :undo-stack]))) "and is no undo step"))))
