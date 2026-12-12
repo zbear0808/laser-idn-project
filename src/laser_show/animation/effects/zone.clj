@@ -14,7 +14,10 @@
    Reroute, offered there too and on a cue: a {from to} table of refs
    (:table, a :ref-table, never modulated or keyframed) that moves each
    frame drawn into a from to its to, by the frame's literal key
-   (routing.zone-remap/run-reroute). It has no step."
+   (routing.zone-remap/run-reroute). It has no step.
+
+   Each says where it can send pictures, :reach (animation.effects/
+   register-effect!): zone-patterns/reach and zone-patterns/reroute-reach."
   (:require [laser-show.animation.effects :as effects]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]))
@@ -35,6 +38,7 @@
   :parameters zone-patterns/pattern-parameters
   :ui-hints {:renderer :zone-pattern}
   :run-zones zone-remap/run-pattern
+  :reach zone-patterns/reach
   :apply-transducer no-point-xf})
 
 (effects/register-effect!
@@ -46,4 +50,5 @@
   :parameters zone-patterns/reroute-parameters
   :ui-hints {:renderer :reroute}
   :run-zones zone-remap/run-reroute
+  :reach (fn [_state params] (zone-patterns/reroute-reach params))
   :apply-transducer no-point-xf})

@@ -124,7 +124,10 @@
      effect that moves a cue's frames between places (routing.zone-remap,
      zones plan Z5), run by the render's zone stage; its :apply-transducer is
      identity. :frames, the frames after it; :step, the step it is at (nil:
-     none to report); :f its key fn (nil: no key changed)"
+     none to report); :f its key fn (nil: no key changed)
+   - :reach (fn [state params] refs): a zone-stage effect's, every ref it can
+     send pictures to over the rig in state, whatever its style or step now
+     (the vibes' audience rule, vibes.library/audience-cue?)"
   [effect-def]
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
