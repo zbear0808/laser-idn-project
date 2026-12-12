@@ -8,6 +8,7 @@
    (laser-show.events.handlers.history/wrap-dirty)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
+            [laser-show.routing.targets :as targets]
             [laser-show.state.clipboard :as clipboard]))
 
 (defn current-time-ms
@@ -49,6 +50,15 @@
    (e.g. an unchecked checkbox's :fx/event)."
   [& values]
   (reduce (fn [_ v] (when (some? v) (reduced v))) nil values))
+
+(defn chosen-target
+  "The target a Target menu's pick sets, normalized (targets/normalize-target):
+   the event's :target when it has one, else its :fx/event's :id (a menu
+   item's); nil for :inherit or no target."
+  [{:keys [fx/event] :as e}]
+  (let [t (if (contains? e :target) (:target e) (:id event))]
+    (when-not (= :inherit t)
+      (targets/normalize-target t))))
 
 (def notice-ms
   "How long a notice stays at the left of the status bar, unless clicked away."

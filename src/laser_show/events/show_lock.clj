@@ -52,7 +52,7 @@
     :projectors/set-enabled :projectors/set-exclude-from-all :projectors/set-tag
     :rig/set-up-from-show :rig/import-new-lasers :rig/request-use-show-setup :rig/use-show-setup
     :rig/adopt-group :rig/repin :rig/request-forget :rig/forget-projector
-    :grid/set-column-target :zones/set-default-target
+    :grid/set-column-target :zone-groups/set-default-target
     :zone-map/set-pad-bar :zone-map/clear-control
     :zones/set-label :zone-maps/create :zone-maps/duplicate :zone-maps/rename :zone-maps/set-lane
     :zone-maps/add-lane :zone-maps/remove-lane :zone-maps/set-override :zone-maps/set-past-lanes

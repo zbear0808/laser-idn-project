@@ -27,17 +27,25 @@
 
 (defn- style? [style] (some #{style} zone-patterns/styles))
 
+(defn- zone-pattern-item? [item] (= :zone-pattern (:effect-id item)))
+
+(defn- without-zone-patterns
+  [cue]
+  (let [others (u/removev zone-pattern-item? (:zone-patterns cue))]
+    (if (seq others) (assoc cue :zone-patterns others) (dissoc cue :zone-patterns))))
+
 (defn- handle-set-cue-pattern
   [{:keys [cue-key style state]}]
   (let [path (when (some? cue-key) (shows/cue-path cue-key))
-        cue (when path (get-in state path))]
+        cue (when path (get-in state path))
+        i (u/index-where zone-pattern-item? (:zone-patterns cue))]
     (cond
       (nil? cue) {:state state}
-      (nil? style) {:state (update-in state path dissoc :zone-patterns)}
+      (nil? style) {:state (update-in state path without-zone-patterns)}
       (not (style? style)) {:state state}
-      (seq (:zone-patterns cue)) {:state (assoc-in state (conj path :zone-patterns 0 :params :style) style)}
-      :else {:state (assoc-in state (conj path :zone-patterns)
-                              [(chains/ensure-item-fields (zone-patterns/preset-instance style :cue))])})))
+      i {:state (assoc-in state (conj path :zone-patterns i :params :style) style)}
+      :else {:state (update-in state (conj path :zone-patterns) (fnil conj [])
+                               (chains/ensure-item-fields (zone-patterns/preset-instance style :cue)))})))
 
 (defn- handle-new-cell
   [{:keys [col row style state]}]

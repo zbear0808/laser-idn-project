@@ -7,6 +7,7 @@
    runs one seed, ZONES_FUZZ_SEEDS=<n> seeds 1 to n."
   (:require [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.routing.pad-timing :as pad-timing]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.targets :as targets]
             [laser-show.routing.zone-maps :as zone-maps]
@@ -188,35 +189,6 @@
       (is (= :map/left-right (zone-maps/effective-map-id {} 0.0 nil)) "nothing set")
       (is (= :map/custom-1 (zone-maps/effective-map-id (assoc-in state [:zone-map :active] :map/custom-1) 0.0 nil))))))
 
-(deftest switch-at-table-test
-  (testing "06 §8.4 at 120 BPM: the window is 0.1 beat, 0.025 bar"
-    (doseq [[beats bar? at] [[16.04 false nil]
-                             [16.50 false 17.0]
-                             [16.93 false 17.0]
-                             [16.04 true nil]
-                             [17.00 true 20.0]
-                             [19.95 true 20.0]]]
-      (is (= at (zone-maps/switch-at {:beats beats :bpm 120.0 :bar? bar? :clock? true}))
-          (str beats (if bar? " bar" " beat")))))
-  (testing "no clock, no tempo: at once"
-    (is (nil? (zone-maps/switch-at {:beats 16.5 :bpm 120.0 :clock? false})))
-    (is (nil? (zone-maps/switch-at {:beats 16.5 :bpm 0.0 :clock? true})))
-    (is (nil? (zone-maps/switch-at {:beats 16.5 :bpm nil :clock? true})))
-    (doseq [bpm [##NaN ##Inf ##-Inf -120.0 "120"]]
-      (is (nil? (zone-maps/switch-at {:beats 16.5 :bpm bpm :clock? true})) (str "a tempo of " (pr-str bpm))))
-    (doseq [beats [##NaN ##Inf ##-Inf nil "16.5"]]
-      (is (nil? (zone-maps/switch-at {:beats beats :bpm 120.0 :clock? true})) (str "beats of " (pr-str beats))))
-    (is (= 17.0 (zone-maps/switch-at {:beats 33/2 :bpm 120 :clock? true})) "a ratio and a long read as doubles"))
-  (testing "the window follows the tempo: 0.2 beat at 240 BPM"
-    (is (nil? (zone-maps/switch-at {:beats 16.15 :bpm 240.0 :clock? true})))
-    (is (= 17.0 (zone-maps/switch-at {:beats 16.25 :bpm 240.0 :clock? true}))))
-  (testing "a press dated by its input counts from then, at most 250 ms back"
-    (let [close? (fn [a b] (< (Math/abs (- (double a) (double b))) 1e-9))]
-      (is (close? 16.0 (zone-maps/press-beats {:beats 16.3 :now-ms 1150 :input-time 1000} 120.0)) "150 ms: 0.3 beat")
-      (is (close? 15.8 (zone-maps/press-beats {:beats 16.3 :now-ms 5000 :input-time 1000} 120.0)) "never more than 250 ms")
-      (is (= 16.3 (zone-maps/press-beats {:beats 16.3 :now-ms 1000} 120.0)) "a pad press: now")
-      (is (= 16.3 (zone-maps/press-beats {:beats 16.3 :now-ms 1000 :input-time 2000} 120.0)) "never ahead"))))
-
 (deftest schedule-test
   (let [clock (fn [beats] (assoc running :beats beats :now-ms 0 :id :p1))]
     (testing "within 50 ms of a beat: at once"
@@ -252,53 +224,20 @@
     (testing "every switch lands through commit"
       (is (= {:active :map/unison :pending nil} (:zone-map (zone-maps/commit (assoc-in state [:zone-map :pending] {:map :map/odd-even}) :map/unison)))))))
 
-(deftest schedule-slot-is-the-map-rule-test
-  (let [clock (fn [beats & {:as more}]
-                (merge {:beats beats :running? true :playing? true :bpm 120.0 :now-ms 0 :id :p1} more))
-        slot {:active :alternate :pending nil :key :style}
-        press (fn [slot value & [bar? c]] (zone-maps/schedule-slot slot value bar? (or c (clock 16.5))))]
-    (testing "within 50 ms of a beat: it lands at once"
-      (is (= {:active :chase :pending nil :landed [:chase]} (press slot :chase false (clock 16.04)))))
-    (testing "otherwise it waits for the next beat, under the slot's key"
-      (is (= {:active :alternate :pending {:id :p1 :style :chase :at-beat 17.0 :bar? false} :landed []}
-             (press slot :chase))))
-    (testing "or the next bar"
-      (is (= {:id :p1 :style :off :at-beat 20.0 :bar? true} (:pending (press slot :off true (clock 17.0))))))
-    (let [waiting (press slot :chase)]
-      (testing "another press replaces the waiting one"
-        (is (= {:active :alternate :pending {:id :p2 :style :swap :at-beat 17.0 :bar? false} :landed []}
-               (press (assoc waiting :key :style) :swap false (clock 16.6 :id :p2)))))
-      (testing "pressing the value in use cancels it"
-        (is (= {:active :alternate :pending nil :landed []} (press (assoc waiting :key :style) :alternate false (clock 16.6)))))
-      (testing "one already due lands first"
-        (is (= {:active :chase :pending {:id :p1 :style :swap :at-beat 18.0 :bar? false} :landed [:chase]}
-               (press (assoc waiting :key :style) :swap false (clock 17.5))))
-        (is (= {:active :chase :pending nil :landed [:chase]} (press (assoc waiting :key :style) :chase false (clock 17.5)))
-            "and then it is the value in use: nothing more")))
-    (testing "nil is a value like any other (the pattern pads' As set)"
-      (is (= {:active nil :pending nil :landed []} (press {:active nil :key :style} nil)))
-      (is (= {:active nil :pending nil :landed [nil]} (press slot nil false (clock 16.5 :running? false)))))
-    (testing "no clock thread, the transport stopped, no tempo: at once"
-      (doseq [c [(clock 16.5 :running? false) (clock 16.5 :playing? false) (clock 16.5 :bpm 0.0) (clock 16.5 :bpm nil)]]
-        (is (= {:active :chase :pending nil :landed [:chase]} (press slot :chase false c)))))
-    (testing "a learned key's press counts from when it was played"
-      (is (= [:chase] (:landed (press slot :chase false (clock 16.2 :now-ms 1100 :input-time 1000))))))
-    (testing "a waiting switch is named: the clock's :id, else a new one"
-      (is (uuid? (get-in (press slot :chase false (dissoc (clock 16.5) :id)) [:pending :id]))))
-    (testing "the map pads' schedule is this rule on [:zone-map], with the show's tempo and transport"
-      (let [c (fn [beats] {:beats beats :running? true :now-ms 0 :id :p1})]
-        (doseq [[label s map-id bar? beats] [["at once" state :map/odd-even false 16.04]
-                                             ["the next beat" state :map/odd-even false 16.5]
-                                             ["the bar" state :map/unison true 17.0]
-                                             ["stopped" (assoc-in state [:playback :playing?] false) :map/odd-even false 16.5]
-                                             ["due first" (assoc-in state [:zone-map :pending] {:id :p0 :map :map/unison :at-beat 16.0 :bar? false})
-                                              :map/odd-even false 16.5]]]
-          (testing label
-            (let [{:keys [active pending landed]} (zone-maps/schedule-slot (assoc (:zone-map s) :key :map) map-id bar?
-                                                                           (assoc (c beats) :bpm (get-in s [:timing :bpm])
-                                                                                  :playing? (get-in s [:playback :playing?])))]
-              (is (= {:active active :pending pending} (select-keys (:zone-map (zone-maps/schedule s map-id bar? (c beats))) [:active :pending])))
-              (is (vector? landed)))))))))
+(deftest map-schedule-is-the-slot-rule-test
+  (let [c (fn [beats] {:beats beats :running? true :now-ms 0 :id :p1})]
+    (doseq [[label s map-id bar? beats] [["at once" state :map/odd-even false 16.04]
+                                         ["the next beat" state :map/odd-even false 16.5]
+                                         ["the bar" state :map/unison true 17.0]
+                                         ["stopped" (assoc-in state [:playback :playing?] false) :map/odd-even false 16.5]
+                                         ["due first" (assoc-in state [:zone-map :pending] {:id :p0 :map :map/unison :at-beat 16.0 :bar? false})
+                                          :map/odd-even false 16.5]]]
+      (testing label
+        (let [{:keys [active pending landed]} (pad-timing/schedule-slot (assoc (:zone-map s) :key :map) map-id bar?
+                                                                       (assoc (c beats) :bpm (get-in s [:timing :bpm])
+                                                                              :playing? (get-in s [:playback :playing?])))]
+          (is (= {:active active :pending pending} (select-keys (:zone-map (zone-maps/schedule s map-id bar? (c beats))) [:active :pending])))
+          (is (vector? landed)))))))
 
 (deftest map-warnings-test
   (let [names (targets/names [{:id :all :name "All" :kind :all} {:id :auto/left :name "Left" :kind :auto}
