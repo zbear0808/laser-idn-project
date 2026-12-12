@@ -107,8 +107,10 @@
                              "Open a show in the timeline editor to record."]
                             ["a locked tempo" (assoc-in (rh-world) [:chains :shows s1 :timeline/tempo-bpm] 128.0)
                              "This show's tempo is locked at 128.0 BPM and the BPM is 120.0. Match them to record."]
-                            ["its zone pattern" (assoc-in (rh-world) [:chains :shows s1 :zone-patterns] [{:effect-id :zone-chase :enabled? true}])
-                             "This show moves its pictures with a zone pattern, so it can't be recorded into."]
+                            ["its zone pattern" (assoc-in (rh-world) [:chains :shows s1 :zone-patterns] [{:effect-id :zone-pattern :enabled? true}])
+                             "This show moves its pictures with a zone pattern or a Reroute, so it can't be recorded into."]
+                            ["its Reroute" (assoc-in (rh-world) [:chains :shows s1 :zone-patterns] [{:effect-id :reroute :enabled? true :params {:table {}}}])
+                             "This show moves its pictures with a zone pattern or a Reroute, so it can't be recorded into."]
                             ["being written" (assoc-in (rh-world) [:recording :session] {:id :old :stop {:t 1 :why :toggle}})
                              "Finishing the last take."]]]
     (testing why
