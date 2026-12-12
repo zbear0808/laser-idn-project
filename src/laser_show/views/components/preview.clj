@@ -19,6 +19,7 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.common.timing :as timing]
+            [laser-show.css.core :as css]
             [laser-show.routing.rig :as rig]
             [laser-show.subs :as subs]
             [laser-show.common.util :as u]
@@ -312,7 +313,7 @@
 (defn- popup-header [text]
   {:fx/type :label
    :text text
-   :style "-fx-text-fill: #808080; -fx-font-size: 9; -fx-font-weight: bold; -fx-padding: 4 8 2 8;"})
+   :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 9; -fx-font-weight: bold; -fx-padding: 4 8 2 8;")})
 
 (defn- zone-selector-popup
   [{:keys [fx/context cell-index]}]
@@ -335,10 +336,10 @@
      :children (into []
                      (keep (fn [{:keys [kind text target]}]
                              (case kind
-                               :master (item nil text "#808080" false)
+                               :master (item nil text (css/text-muted) false)
                                :header (popup-header text)
                                (:ref :group) (let [g (get groups target)]
-                                               (item target (or (:name g) text) (or (:color g) "#808080") (zone-chips/locked? g)))
+                                               (item target (or (:name g) text) (or (:color g) (css/text-muted)) (zone-chips/locked? g)))
                                nil)))
                      rows)}))
 
@@ -360,7 +361,7 @@
                :style "-fx-text-fill: white; -fx-font-size: 10;"}
               {:fx/type :label
                :text "▼"
-               :style "-fx-text-fill: #808080; -fx-font-size: 8;"}]})
+               :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 8;")}]})
 
 (def ^:private zone-label-height 20)
 
@@ -394,7 +395,7 @@
                     (:name zone-group) (:name zone-group)
                     zone-id (name zone-id)
                     :else "Master")
-        zone-color (or (:color zone-group) "#808080")
+        zone-color (or (:color zone-group) (css/text-muted))
         show-labels? (fx/sub-ctx context subs/preview-show-labels?)
         popup-open-cell (fx/sub-ctx context subs/preview-zone-selector-open)
         popup-open? (= popup-open-cell cell-index)
@@ -488,7 +489,7 @@
                                   :desc {:fx/type :label
                                          :id "preview-frame-stats"
                                          :text ""
-                                         :style "-fx-text-fill: #808080; -fx-font-size: 10;"}}))}))
+                                         :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 10;")}}))}))
 
 (defn preview-grid-panel
   "Complete preview panel with grid header and cells, which fill the space
