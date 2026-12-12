@@ -48,18 +48,22 @@
 
 (defn- draw-lanes! [^GraphicsContext gc {:keys [rows view selected-track-id insert-track-id cue]} width height]
   (let [ruler-h (:ruler-h m)
-        lp (model/loop-of cue)]
+        lp (model/loop-of cue)
+        alt (layout/alt-stripe-ids rows)]
     (.setFill gc cc/tl-bg)
     (.fillRect gc 0 ruler-h width (- height ruler-h))
-    (doseq [[i r] (map-indexed vector rows)
+    (doseq [r rows
             :let [y (layout/row-y view r)]
             :when (and (< y height) (> (+ y (:h r)) ruler-h))]
       (.setFill gc (cond
                      (= :folder (:kind r)) cc/tl-lane-folder
                      (= :take (:kind r)) cc/tl-take-lane
-                     (odd? i) cc/tl-lane-alt
+                     (contains? alt (:id r)) cc/tl-lane-alt
                      :else cc/tl-lane))
       (.fillRect gc 0 y width (:h r))
+      (when (:curve r)
+        (.setFill gc cc/tl-auto-lit)
+        (.fillRect gc 0 y width (:h r)))
       (when (= selected-track-id (:id r))
         (.setFill gc cc/tl-lane-selected)
         (.fillRect gc 0 y width (:h r)))
@@ -131,7 +135,9 @@
     (doseq [r rows
             :let [y (layout/row-y view r)]
             :when (and (< y height) (> (+ y (:h r)) (:ruler-h m)))]
-      (if (= :folder (:kind r))
+      (case (:kind r)
+        :envelope (draw/draw-envelope-row! gc view r width)
+        :folder
         (doseq [c (:summary-clips r) :when (visible? c)]
           (draw/draw-summary-bar! gc view r c (draw/summary-color (get colors (:track-id c)))))
         (let [lane? (= :take (:kind r))
@@ -154,6 +160,8 @@
               :blackout (draw/draw-blackout! gc view r c opts)
               (draw/draw-clip! gc view r c opts)))
           (draw/draw-overlaps! gc view r (filter visible? (:clips r)))
+          (when (:curve r)
+            (draw/draw-curve-lane! gc view r selection width))
           (when (range-row? sel-range r)
             (draw-range! gc view r sel-range)))))
     (.restore gc)))
@@ -268,6 +276,8 @@
         (.setStroke gc cc/tl-cursor)
         (.setLineWidth gc 1.0)
         (.strokeLine gc x 0 x height)))
+    (when-let [{:keys [x y text]} (:readout value)]
+      (draw/draw-readout! gc x y text))
     (when-let [[x y w h] (:marquee value)]
       (.setFill gc cc/tl-marquee-fill)
       (.fillRect gc x y w h)
@@ -421,7 +431,8 @@
                     :bpm (playback/cue-bpm cue global-bpm)
                     :tc-start (tc/tc-start cue)
                     :fps (tc/cue-fps cue)}
-        rows (layout/rows tracks (:items cue))
+        automation-edit (:automation-edit timeline-ui)
+        rows (layout/with-envelope-row (layout/rows tracks (:items cue)) cue automation-edit)
         content-beats (layout/content-beats cue)
         content-height (layout/content-height rows)
         view (layout/clamp-view (:view state) content-beats content-height)
@@ -504,6 +515,7 @@
                     :snap snap
                     :audition audition
                     :range sel-range
+                    :automation-edit automation-edit
                     :audience-ids (fx/sub-ctx context subs/recorded-audience-clips show-id)}
             :render! render-lanes!
             :on-press input/on-press

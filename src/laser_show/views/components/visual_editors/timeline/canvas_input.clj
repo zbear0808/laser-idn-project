@@ -7,16 +7,28 @@
   (:require [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.views.components.shortcuts :as shortcuts]
+            [laser-show.views.components.visual-editors.timeline.draw :as draw]
             [laser-show.views.components.visual-editors.timeline.gesture :as gesture])
   (:import [javafx.scene.input KeyCode MouseButton]))
 
 (defn- gesture-view [value]
-  (assoc (:view value) :rows (:rows value) :selection (:selection value)))
+  (assoc (:view value) :rows (:rows value) :selection (:selection value)
+         :snap (:snap value) :automation-edit (:automation-edit value)))
+
+(defn- shown-rows
+  [value cue]
+  (layout/with-envelope-row (layout/rows (:tracks cue) (:items cue)) cue (:automation-edit value)))
+
+(defn- readout
+  [g]
+  (when (and (= :point (:kind g)) (:moved? g) (:spec g))
+    {:x (get-in g [:pointer :x]) :y (get-in g [:pointer :y]) :text (draw/readout-text (:spec g) (:value g))}))
 
 (defn preview-value
   "The canvas value to draw while gesture g is under way: the marquee and
    the ids it covers, the scrub beat, or the show with the gesture's op
-   applied and its clips selected."
+   applied, its rows (with the open envelope's, layout/with-envelope-row)
+   and its clips selected, and a dragged point's :readout {:x :y :text}."
   [value g]
   (let [marquee (gesture/marquee-rect g)]
     (cond
@@ -26,10 +38,11 @@
       (= :scrub (:kind g)) (assoc value :scrub-beat (:beat g))
       (and (:moved? g) (:op g))
       (let [cue (gesture/preview (:cue value) g {:snap (:snap value)})]
-        (assoc value
-               :cue cue
-               :rows (layout/rows (:tracks cue) (:items cue))
-               :selection (into (:selection value) (:clip-ids g))))
+        (cond-> (assoc value
+                       :cue cue
+                       :rows (shown-rows value cue)
+                       :selection (into (:selection value) (:clip-ids g)))
+          (readout g) (assoc :readout (readout g))))
       :else value)))
 
 (defn hit
@@ -49,7 +62,10 @@
 (defn on-press
   "A press at mx, my: the events it dispatches at once and the gesture it
    starts. Only the primary button starts anything. A press on a take lane
-   or in a main-lane range keeps the selection, so the release can comp."
+   or in a main-lane range keeps the selection, so the release can comp.
+   A press on an automation point or where one can be added changes
+   nothing until its release; one in an envelope row's grey part does
+   nothing at all, and no press on an envelope row selects a track."
   [mx my button value {:keys [modifiers]}]
   (when (= button MouseButton/PRIMARY)
     (let [{:keys [show-id view]} value
@@ -57,9 +73,11 @@
           pointer (assoc modifiers :x mx :y my)
           g (gesture/start h pointer (:cue value) (gesture-view value))
           beat (max 0.0 (layout/x->beat view mx))
-          select-track (when-let [r (:row h)]
+          select-track (when-let [r (when-not (= :envelope (:type h)) (:row h))]
                          {:event/type :timeline/select-track :show-id show-id :track-id (row-track-id r)})
           events (cond
+                   (= :envelope (:type h)) []
+                   (#{:point :add-point} (:kind g)) []
                    (= :range (:kind g)) (cond-> [] select-track (conj select-track))
                    (main-range-on value (get-in g [:lane :track-id])) (cond-> [] select-track (conj select-track))
                    :else
@@ -74,10 +92,11 @@
                        (conj {:event/type :timeline/clear-selection :show-id show-id})
                        true (conj {:event/type :timeline/set-cursor-beat :show-id show-id :beat beat})
                        select-track (conj select-track))))]
-      (cond-> {:dispatch events}
-        g (assoc :drag-start true
-                 :drag-id (or (:clip-id g) (:kind g))
-                 :drag-updates {:gesture g})))))
+      (when-not (and (= :envelope (:type h)) (nil? g))
+        (cond-> {:dispatch events}
+          g (assoc :drag-start true
+                   :drag-id (or (:clip-id g) (:kind g))
+                   :drag-updates {:gesture g}))))))
 
 (defn on-drag
   "A drag to mx, my: the gesture moved on, and the preview it draws."
@@ -118,7 +137,10 @@
   (let [h (hit value mx my)]
     {:hover-id (when (= :clip (:type h)) (get-in h [:clip :id]))
      :cursor (case (:type h)
-               (:clip :loop) (case (:edge h) :left "w-resize" :right "e-resize" "move")
+               :envelope (cond (not (:lit? h)) "default" (:point h) "hand" :else "crosshair")
+               (:clip :loop) (cond
+                               (:point h) "hand"
+                               :else (case (:edge h) :left "w-resize" :right "e-resize" "move"))
                :end "e-resize"
                :ruler "hand"
                "default")}))
@@ -169,9 +191,9 @@
 
 (defn on-key
   "A key on the focused canvas: the event it dispatches and whether the
-   canvas takes the key. Space plays, Escape cancels a drag or clears the
-   selection, the arrows nudge, Delete deletes, Enter comps a take's range;
-   with the shortcut key, D duplicates, U quantizes (with Shift, its
+   canvas takes the key. Space plays, Escape cancels a drag, else closes
+   the open envelope, else clears the selection, the arrows nudge, Delete
+   deletes, Enter comps a take's range; with the shortcut key, D duplicates, U quantizes (with Shift, its
    settings), E splits, Up and Down swap the take, A selects what's shown."
   [^KeyCode key-code shift? value {:keys [dragging? modifiers]}]
   (let [{:keys [show-id selection cue rows cursor-beat] sel-range :range} value
@@ -181,9 +203,10 @@
       {:dispatch {:event/type :timeline/toggle-play :show-id show-id} :consumed? true}
 
       (= key-code KeyCode/ESCAPE)
-      (if dragging?
-        {:cancel-drag? true :consumed? true}
-        {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true})
+      (cond
+        dragging? {:cancel-drag? true :consumed? true}
+        (:automation-edit value) {:dispatch {:event/type :timeline/close-envelope :show-id show-id} :consumed? true}
+        :else {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true})
 
       (and shortcut? (= key-code KeyCode/D))
       (when (seq selection)
