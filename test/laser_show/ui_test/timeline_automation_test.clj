@@ -148,3 +148,30 @@
     (events/dispatch! {:event/type :timeline/apply-op :show-id show-id :op {:op :set-collapsed :track-id folder :collapsed? false}})
     (ui/wait-for! #(false? (item-disabled?)))
     (is (false? (item-disabled?)) "expanded again")))
+
+(def ^:private e8 #uuid "00000000-0000-4000-8000-00000000a5e8")
+
+(def ^:private driven-show
+  (model/normalize-timeline-cue
+   (-> automation-show
+       (update :tracks conj {:id :curves :type :track :name "Saturation · Amount" :curve-of {:effect e8 :key :amount}})
+       (assoc-in [:tracks 0 :effects] [{:id e8 :effect-id :saturation :enabled? true :params {:amount 1.0}}])
+       (update :items conj {:id :a3 :type :automation :name "Saturation · Amount" :param {:effect e8 :key :amount}
+                            :points [[0.0 0.25] [16.0 0.75]] :track-id :curves
+                            :timeline/start 0.0 :timeline/duration 16.0}))))
+
+(defn- node-text [sel] (ui/on-fx-thread #(some-> ^javafx.scene.control.Labeled (ui/query sel) .getText)))
+
+(deftest driven-indicator-shows-the-curve-value-test
+  (show-editor/open-show! show-id driven-show)
+  (wide-automation-editor!)
+  (events/dispatch! {:event/type :timeline/select-track :show-id show-id :track-id t1})
+  (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id show-id :beat 8.0})
+  (ui/wait-for! #(some? (ui/query "#param-amount-automation")))
+  (ui/wait-for! #(= "● 1.00" (node-text "#param-amount-automation")))
+  (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id show-id :beat 0.0})
+  (ui/wait-for! #(= "● 0.50" (node-text "#param-amount-automation")))
+  (let [toggle (ui/query "#modulate-amount")]
+    (is (= 0.45 (ui/on-fx-thread #(.getOpacity ^javafx.scene.Node toggle))) "∿ is dimmed")
+    (is (= "Overridden by automation"
+           (ui/on-fx-thread #(.getText (.getTooltip ^javafx.scene.control.Control toggle)))))))

@@ -252,6 +252,25 @@
       :draw (if-let [drawn (drawn-in points window)] (drawn-over (vec pts) drawn) pts)
       pts)))
 
+(defn param-value-at
+  "What the automation of parameter k of effect instance e plays at show
+   beat, 0 to 1 of its declared range, among playing (a show's playing
+   items, timeline.model/playing-items): its :param curves' by the hold
+   rule (governing, C-4.4), else the envelope of the clip that has e on
+   top and covers beat, read at that clip's own beat; nil when neither
+   does. It doesn't look at :automation-off."
+  [playing e k beat]
+  (let [beat (double beat)
+        param {:effect e :key k}
+        curves (filterv #(and (param-curve? %) (= param (:param %))) playing)]
+    (if-let [c (governing curves beat)]
+      (curves/value-at (:points c) (- beat (takes/origin c)))
+      (some (fn [clip]
+              (when (and (<= (takes/start-of clip) beat) (< beat (takes/end-of clip)))
+                (when-let [pts (some #(when (= e (:id %)) (get-in % [:automation k])) (:effects clip))]
+                  (when (seq pts) (curves/value-at pts (- beat (takes/origin clip)))))))
+            playing))))
+
 (defn automated-keys
   "#{[effect-id key]} that items, a show's, automate: the keys of each
    top-level item's effects' envelopes, and each :param curve's."
@@ -265,6 +284,21 @@
                           k (keys (:automation fx))]
                       [(:id fx) k]))))
         items))
+
+(defn off-keys
+  "#{[effect-id key]} of show cue's overridden parameters (C-4.3): the
+   :automation-off keys of its top-level items' effects and of its tracks'
+   and folders' effects, in effect groups too."
+  [cue]
+  (letfn [(of-effects [fxs]
+            (mapcat (fn [fx]
+                      (if (chains/group? fx)
+                        (of-effects (:items fx))
+                        (map (fn [k] [(:id fx) k]) (:automation-off fx))))
+                    fxs))
+          (of-tracks [ts]
+            (mapcat #(concat (of-effects (:effects %)) (of-tracks (:items %))) ts))]
+    (into #{} (concat (mapcat #(of-effects (:effects %)) (:items cue)) (of-tracks (:tracks cue))))))
 
 (set! *warn-on-reflection* false)
 (set! *unchecked-math* false)

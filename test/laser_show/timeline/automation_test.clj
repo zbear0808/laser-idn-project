@@ -208,3 +208,23 @@
     (doseq [[why drawn] [["nothing drawn" []] ["all outside" [[9.0 0.5]]] ["a NaN" [[1.0 ##NaN]]] ["not points" :x]]]
       (is (identical? pts (draw drawn [0.0 8.0])) why))
     (is (= "Draw Automation" (model/op-label {:op :set-envelope :edit :draw})))))
+
+(def ^:private e7 #uuid "00000000-0000-4000-8000-0000000a00e7")
+
+(deftest param-value-at-a-show-beat-test
+  (let [items [{:id c1 :type :preset :preset-id :circle :track-id t1 :timeline/start 8.0 :timeline/duration 8.0
+                :effects [{:id e1 :effect-id :scale :params {} :automation {:x-scale env-pts}}]}
+               {:id :a3 :type :automation :param {:effect e7 :key :hue} :points [[0.0 0.0] [32.0 1.0]]
+                :track-id :t2 :timeline/start 0.0 :timeline/duration 32.0}
+               {:id :a5 :type :automation :param {:effect e7 :key :hue} :points [[0.0 0.5]]
+                :track-id :t2 :timeline/start 40.0 :timeline/duration 8.0}]]
+    (testing "a clip envelope, read at the clip's own beat while the clip covers the beat"
+      (doseq [[beat v] [[8 0.55] [10 0.625] [12 0.7] [15 0.5875]]]
+        (is (close? v (automation/param-value-at items e1 :x-scale beat)) (str "beat " beat)))
+      (is (nil? (automation/param-value-at items e1 :x-scale 7.9)) "before the clip: nothing plays")
+      (is (nil? (automation/param-value-at items e1 :x-scale 16.0)) "after it")
+      (is (nil? (automation/param-value-at items e1 :y-scale 10.0)) "a key with no envelope"))
+    (testing "a track curve, by the hold rule"
+      (doseq [[beat v] [[0 0.0] [8 0.25] [36 1.0] [44 0.5] [100 0.5]]]
+        (is (close? v (automation/param-value-at items e7 :hue beat)) (str "beat " beat))))
+    (is (nil? (automation/param-value-at items :nope :hue 8.0)) "an effect nothing automates")))
