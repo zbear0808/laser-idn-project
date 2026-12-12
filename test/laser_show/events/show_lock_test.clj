@@ -683,6 +683,27 @@
                 (is (= {:text (show-lock/refused-text (:event/type event)) :event (:event/type event)}
                        (get-in s [:ui :show-lock-notice])))))))))))
 
+(deftest locked-reroute-edits-are-refused-test
+  (let [rr {:id :rr :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/right}}}
+        s0 (-> (starter)
+               (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [rr]})
+               (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [rr])
+               (history/mark-clean))]
+    (doseq [event [{:event/type :chain/update-param :domain :effect-chains :entity-key [4 2] :effect-path [0]
+                    :param-key :table :value {:auto/left :auto/odd}}
+                   {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0]
+                    :param-key :table :value {}}
+                   {:event/type :zone-patterns/add-cue-reroute :cue-key [1 0]}
+                   {:event/type :zone-patterns/remove-cue-reroute :cue-key [0 0]}
+                   {:event/type :zone-patterns/new-cell :col 5 :row 2 :style :reroute}]]
+      (testing (pr-str (select-keys event [:event/type :domain :entity-key]))
+        (is (not= (history/extract-document-state s0) (history/extract-document-state (run s0 event))) "unlocked, a real edit")
+        (let [s (run (lock s0) event)]
+          (is (= (history/extract-document-state s0) (history/extract-document-state s)) "locked, nothing changes")
+          (is (some? (get-in s [:ui :show-lock-notice])) "and the notice says so"))))
+    (testing "switching a Reroute cell on is a performer's"
+      (is (true? (get-in (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) [:chains :effect-chains [4 2] :active?]))))))
+
 (deftest locked-step-grid-opens-and-a-drag-lets-go-test
   (let [chase-id #uuid "00000000-0000-0000-0000-0000000010c1"
         chase-target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id chase-id}

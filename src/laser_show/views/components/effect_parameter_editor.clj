@@ -145,7 +145,9 @@
                                  (assoc base-event-params :event/type :chain/update-spatial-params))
 
         modulator-event-base (when-not keyframe-enabled? base-event-params)
-        keyframes-panel (when effect-def
+        fixed-only? (let [params (:parameters effect-def)]
+                      (and (seq params) (every? #(false? (:modulatable? %)) params)))
+        keyframes-panel (when (and effect-def (not fixed-only?))
                           {:fx/type keyframe-panel/keyframe-modulator-panel
                            :keyframe-modulator keyframe-mod
                            :effect-keys base-event-params

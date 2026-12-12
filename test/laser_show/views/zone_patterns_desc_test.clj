@@ -33,3 +33,20 @@
         (is (desc/visible? (desc/main-window s :perform) "pattern-row"))))
     (testing "removed: none"
       (is (not (desc/visible? (desc/main-window s0 :perform) "pattern-row"))))))
+
+(deftest reroute-chip-says-what-it-moves-test
+  (let [open (fn [state] (desc/by-id (desc/render (desc/context (desc/run state {:event/type :cue-chain/open-editor :col 0 :row 0}))
+                                                  {:fx/type cue-editor/cue-chain-editor-dialog})
+                                     "cue-reroute-chip"))
+        s0 (desc/starter-state)
+        with (fn [fx] (assoc-in s0 [:chains :cue-chains [0 0] :zone-patterns] [fx]))
+        rr {:id #uuid "00000000-0000-0000-0000-0000000000e5" :effect-id :reroute :enabled? true
+            :params {:table {:auto/right :auto/even :auto/left :auto/odd}}}]
+    (is (= "None" (:text (open s0))))
+    (is (= {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]} (:on-action (open s0))) "none: a click adds one")
+    (is (= "Left → Odd, Right → Even" (:text (open (with rr)))))
+    (is (= {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0] :effect-id :reroute}}
+           (:on-action (open (with rr))))
+        "one: a click opens it")
+    (is (= "None" (:text (open (with (assoc rr :enabled? false))))) "one that is off says None")
+    (is (= "nothing" (:text (open (with (assoc-in rr [:params :table] {:auto/left :auto/left}))))) "a table that moves nothing")))

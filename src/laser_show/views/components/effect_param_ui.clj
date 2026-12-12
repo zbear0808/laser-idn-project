@@ -47,6 +47,7 @@
    5. Scale (scale-2d) - Rectangle with edge/corner handles for X/Y scaling
    6. Zone pattern (zones plan Z5) - The rows its style uses, each with
       its own modulator toggle, so it stays visual
+   7. Reroute - Its table, a row per entry
    
    Props:
    - :effect-def - Effect definition with :ui-hints {:renderer :spatial-2d ...}
@@ -86,7 +87,7 @@
         renderer-type (:renderer ui-hints)
         has-modulators? (boolean (some (fn [[_k v]] (reg/active-modulator? v)) current-params))
         single-param-visual-editor? (contains? #{:rotation-dial :hue-slider :hue-shift-strip
-                                                 :oklab-hue-shift-strip :zone-pattern}
+                                                 :oklab-hue-shift-strip :zone-pattern :reroute}
                                                renderer-type)
         actual-mode (cond
                       single-param-visual-editor? (or ui-mode (:default-mode ui-hints :visual))
@@ -230,6 +231,11 @@
                                      :modulator-event-base (when enable-modulators? modulator-event-base)
                                      :effect-keys spatial-event-keys
                                      :size size}
+
+                      :reroute {:fx/type zone-pattern-editor/reroute-visual
+                                :current-params current-params
+                                :params-map params-map
+                                :on-change-event on-change-event}
 
                       {:fx/type param-list-type
                        :params-map params-map

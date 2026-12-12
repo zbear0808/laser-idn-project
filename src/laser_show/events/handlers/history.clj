@@ -259,6 +259,8 @@
    :zone-groups/set-default-target "Change Show Target"
    :zone-patterns/set-cue-pattern "Change Zone Pattern"
    :zone-patterns/new-cell "New Zone Pattern"
+   :zone-patterns/add-cue-reroute "Add Reroute"
+   :zone-patterns/remove-cue-reroute "Remove Reroute"
    :pattern-pads/set-pad-bar "Change Pad Timing"
    :pattern-pads/clear-control "Clear Control"
    :step-grid/open "Edit Step Grid"

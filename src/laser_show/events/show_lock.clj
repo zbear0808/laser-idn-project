@@ -55,6 +55,7 @@
     :timeline/set-cue-target
     :shows/set-sync :shows/request-delete :shows/delete
     :zone-patterns/set-cue-pattern :zone-patterns/new-cell
+    :zone-patterns/add-cue-reroute :zone-patterns/remove-cue-reroute
     :pattern-pads/set-pad-bar :pattern-pads/clear-control
     :step-grid/toggle :step-grid/paint-start :step-grid/paint :step-grid/set-length
     :step-grid/add-row :step-grid/remove-row :step-grid/set-row :step-grid/move-row

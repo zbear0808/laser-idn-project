@@ -309,6 +309,40 @@
       (is (identical? state (refs/replace-refs state {:all :auto/left}))
           "the cue's implicit All is read only: no target, and no source, is put in"))))
 
+(defn- reroute [table] {:effect-id :reroute :id :rr :params {:table table}})
+
+(defn- table-after
+  [table replacements]
+  (get-in (first (map-pattern-refs [(reroute table)] replacements)) [:params :table]))
+
+(deftest reroute-table-rename-and-clear-test
+  (testing "§7: a Reroute's table is a ref place, its keys and its values"
+    (is (= {:lasers :all :auto/left :lasers} (table-after {:beams :all :auto/left :beams} {:beams :lasers})) "a rename")
+    (is (= {:b :auto/odd} (table-after {:a :all :b :auto/odd} {:a :b})) "renamed onto a key it has: the existing entry wins")
+    (is (= {} (table-after {:beams :all :auto/left :beams} {:beams nil})) "a clear takes every entry naming it"))
+  (testing "a swap, one lookup per original ref; an entry onto itself goes"
+    (is (= {:b :x :a :y} (table-after {:a :x :b :y} {:a :b :b :a})))
+    (is (= {:auto/right :x} (table-after {:a :b :auto/right :x} {:a :b}))))
+  (testing "many keys onto one: the first by key keeps it"
+    (is (= {:k :auto/odd} (table-after {:x :auto/odd :y :auto/even} {:x :k :y :k}))))
+  (testing "nothing to do: the same items"
+    (let [items [(reroute {:a :b})]]
+      (is (identical? items (map-pattern-refs items {:c :d})))
+      (is (identical? items (map-pattern-refs items {})) "no replacements")))
+  (testing "its refs are read where they are written"
+    (is (= #{{:path [0 :params :table :a] :role :table-from :ref :a}
+             {:path [0 :params :table :a] :role :table-to :ref :b}
+             {:path [0 :params :table :d] :role :table-from :ref :d}}
+           (set (pattern-sites [(reroute {:a :b "text" :c :d [:e]})])))
+        "a key or value that isn't a ref is no site")
+    (is (= #{:auto/left :auto/odd} (refs/cue-refs {:target :auto/left :zone-patterns [(reroute {:auto/left :auto/odd})]})))
+    (is (= #{[0 0]} (refs/effect-cells-using {[0 0] {:items [(reroute {:auto/left :group/beams})]}} :group/beams)))
+    (let [state {:chains {:cue-chains {[0 0] {:items [] :zone-patterns [(reroute {:group/beams :all})]}}
+                          :effect-chains {[1 0] {:items [(reroute {:auto/left :group/beams})]}}}}
+          after (refs/replace-refs state {:group/beams nil})]
+      (is (= {} (get-in after [:chains :cue-chains [0 0] :zone-patterns 0 :params :table])) "on a cue")
+      (is (= {} (get-in after [:chains :effect-chains [1 0] :items 0 :params :table])) "in an effect cell"))))
+
 (def ^:private show-a #uuid "00000000-0000-0000-0000-00000000000a")
 (def ^:private show-b #uuid "00000000-0000-0000-0000-00000000000b")
 

@@ -341,12 +341,17 @@
   {:fx/type :menu
    :id "new-zone-pattern-menu"
    :text "New zone pattern"
-   :items (mapv (fn [style]
-                  {:fx/type :menu-item
-                   :id (str "new-zone-pattern-" (name style))
-                   :text (zone-patterns/style-names style)
-                   :on-action {:event/type :zone-patterns/new-cell :col col :row row :style style}})
-                zone-patterns/rule-styles)})
+   :items (conj (mapv (fn [style]
+                        {:fx/type :menu-item
+                         :id (str "new-zone-pattern-" (name style))
+                         :text (zone-patterns/style-names style)
+                         :on-action {:event/type :zone-patterns/new-cell :col col :row row :style style}})
+                      zone-patterns/rule-styles)
+                {:fx/type :separator-menu-item}
+                {:fx/type :menu-item
+                 :id "new-zone-pattern-reroute"
+                 :text "New Reroute cell"
+                 :on-action {:event/type :zone-patterns/new-cell :col col :row row :style :reroute}})})
 
 (defn- effect-lines
   [context col row]
@@ -354,8 +359,9 @@
     (when (some #(contains? zone-patterns/zone-stage-ids (:effect-id %)) effects)
       (let [names (fx/sub-ctx context subs/names-ctx)]
         (mapv (fn [{:keys [effect-id params]}]
-                (if (= :zone-pattern effect-id)
-                  (zone-pattern-editor/cell-tooltip params names)
+                (case effect-id
+                  :zone-pattern (zone-pattern-editor/cell-tooltip params names)
+                  :reroute (zone-pattern-editor/reroute-cell-tooltip params names)
                   (effect-text effect-id)))
               effects)))))
 

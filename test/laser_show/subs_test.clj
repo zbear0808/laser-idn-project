@@ -2023,6 +2023,8 @@
     (is (true? (in-use? (assoc-in s [:chains :effect-chains [1 1]] {:active? false :items [(zone-patterns/preset-instance :chase :cell)]})))
         "a cell's, off too: it can be switched on")
     (is (false? (in-use? (assoc-in s [:chains :effect-chains [1 1]] {:active? true :items [{:effect-id :scale :params {}}]}))))
+    (is (false? (in-use? (assoc-in s [:chains :cue-chains [0 0]] {:items [] :zone-patterns [{:effect-id :reroute :params {:table {}}}]})))
+        "a cue's Reroute alone: the pads switch no Reroute")
     (testing "stored, though disabled: the pads show for what can be switched back on (plan 11 §7)"
       (let [nested (assoc-in s [:chains :effect-chains [1 1]]
                              {:active? true :items [{:type :group :items [{:type :group :enabled? false
@@ -2409,7 +2411,7 @@
     (is (= {} (bank (context base-state) :item)) "nothing before the registries are published")
     (testing "what each bank offers"
       (is (= #{:shape :color :intensity} (set (keys offered))) "a cue's: no Zone tab, nothing for calibration alone")
-      (is (= #{:zone-pattern} (set (map :id (:zone (bank ctx :global))))) "the effects grid's Zone tab")
+      (is (= #{:zone-pattern :reroute} (set (map :id (:zone (bank ctx :global))))) "the effects grid's Zone tab")
       (is (some? (in-bank ctx :item :decimate)) "a shape effect that calibrates too")
       (is (nil? (in-bank ctx :item :axis-transform)) "a calibration effect")
       (is (= (dissoc scale :apply-transducer) (in-bank ctx :item :scale)) "an effect as data: its definition without its function"))

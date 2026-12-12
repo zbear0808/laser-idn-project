@@ -1203,13 +1203,20 @@
                        (fx/sub-ctx context default-target)
                        (key-column k)))
 
+(defn cue-stage-effect
+  "The first effect-id (:zone-pattern, :reroute) among the :zone-patterns of
+   the cue playing under playback key k (a grid cell's [col row] or a
+   show's [:show id]), and where: {:effect-path [i] :effect fx}, or nil."
+  [context k effect-id]
+  (let [items (fx/sub-val context get-in (conj (shows/cue-path k) :zone-patterns))]
+    (when-let [i (u/index-where #(= effect-id (:effect-id %)) items)]
+      {:effect-path [i] :effect (nth items i)})))
+
 (defn cue-zone-pattern
-  "The zone pattern of the cue playing under playback key k (a grid cell's
-   [col row] or a show's [:show id]): the first :zone-pattern of its
-   :zone-patterns (v1 edits one), or nil."
+  "The zone pattern of the cue playing under playback key k: the first
+   :zone-pattern of its :zone-patterns (v1 edits one), or nil."
   [context k]
-  (u/seek #(= :zone-pattern (:effect-id %))
-          (fx/sub-val context get-in (conj (shows/cue-path k) :zone-patterns))))
+  (:effect (fx/sub-ctx context cue-stage-effect k :zone-pattern)))
 
 (defn zone-pattern-at
   "The effect at effect-path of domain's entity (:cue-zone-patterns, a
@@ -1255,13 +1262,16 @@
   [context zones]
   (zone-patterns/fold-text (fx/sub-ctx context pattern-fold-world) {:zones zones} (fx/sub-ctx context fold-names)))
 
+(defn- holds-a-zone-pattern? [items]
+  (boolean (some #(= :zone-pattern (:effect-id %)) items)))
+
 (defn- cue-has-zone-patterns?
   [context col row]
-  (boolean (seq (fx/sub-val context get-in [:chains :cue-chains [col row] :zone-patterns]))))
+  (holds-a-zone-pattern? (fx/sub-val context get-in [:chains :cue-chains [col row] :zone-patterns])))
 
 (defn- show-has-zone-patterns?
   [context id]
-  (boolean (seq (fx/sub-val context get-in [:chains :shows id :zone-patterns]))))
+  (holds-a-zone-pattern? (fx/sub-val context get-in [:chains :shows id :zone-patterns])))
 
 (defn zone-patterns-in-use?
   "Does the show have a zone pattern anywhere, on or off: on a cue or a

@@ -11,6 +11,8 @@
    - :choice - Combo box dropdown (its :labels name the choices)
    - :ref, :ref-list - Where a zone pattern takes its picture from, and its
      places (zones plan Z5): chips and the Target menu's rows
+   - :ref-table - A Reroute's {from to} table: a row of two place pickers
+     per entry
    - :step-list - A step grid's steps (zones plan Z6): how many
    - :ilda-file - The ILDA file a clip plays, as text: it is chosen when the
      clip is imported
@@ -376,13 +378,16 @@
                                                   #(send! (if (some #{%} refs) (filterv (fn [r] (not= r %)) refs) (conj refs %))))})}]))
      :id "zone-pattern-lane")))
 
+(defn- place-rows
+  [ctx ref]
+  (into [] (remove #(= :lane/lasers (:ref %))) (target-control/menu-model (assoc ctx :scope :pattern :lane [ref]))))
+
 (defn- param-ref
   [{:keys [fx/context param-key param-spec current-value on-change-event label-width]}]
   (let [ref (if (keyword? current-value) current-value (:default param-spec))
         {:keys [names] :as ctx} (target-control/menu-context context)
         rows (into [{:kind :ref :ref :any :text "Everything the cue draws" :checked? (= :any ref) :target :any}]
-                   (remove #(= :lane/lasers (:ref %)))
-                   (target-control/menu-model (assoc ctx :scope :pattern :lane [ref])))]
+                   (place-rows ctx ref))]
     (param-row (param-label param-key param-spec) label-width
               {:fx/type :menu-button
                :id (str "zone-pattern-" (name param-key))
@@ -391,6 +396,63 @@
                :min-width :use-pref-size
                :style-class ["menu-button" "target-chip"]
                :items (ref-menu-items rows #(send-value! on-change-event param-key %))})))
+
+(defn- place-picker
+  [id text rows on-pick]
+  {:fx/type :menu-button
+   :id id
+   :text text
+   :focus-traversable false
+   :min-width :use-pref-size
+   :style-class ["menu-button" "target-chip" "zone-pattern-place"]
+   :items (ref-menu-items rows on-pick)})
+
+(defn- table-entries
+  [table order]
+  (let [rank (zipmap order (range))]
+    (sort-by (fn [[from]] [(get rank from Long/MAX_VALUE) (str from)])
+             (filter (comp keyword? key) table))))
+
+(defn- param-ref-table
+  [{:keys [fx/context param-key param-spec current-value on-change-event label-width]}]
+  (let [table (if (map? current-value) current-value (:default param-spec))
+        {:keys [names] :as ctx} (target-control/menu-context context)
+        order (keep :ref (place-rows ctx nil))
+        free (u/seek #(not (contains? table %)) (concat (remove #{:all} order) [:all]))
+        send! #(send-value! on-change-event param-key %)
+        text #(place-text names %)]
+    (param-row (param-label param-key param-spec) label-width
+               {:fx/type :v-box
+                :id "reroute-table"
+                :h-box/hgrow :always
+                :spacing 4
+                :children (conj (u/mapv-indexed
+                                 (fn [i [from to]]
+                                   {:fx/type :h-box
+                                    :alignment :center-left
+                                    :spacing 6
+                                    :style-class ["reroute-row"]
+                                    :children [(place-picker (str "reroute-from-" i) (text from) (place-rows ctx from)
+                                                             #(send! (assoc (dissoc table from) % to)))
+                                               {:fx/type :label :text "→" :style-class ["label" "zone-pattern-arrow"]}
+                                               (place-picker (str "reroute-to-" i) (text to) (place-rows ctx to)
+                                                             #(send! (assoc table from %)))
+                                               {:fx/type :button
+                                                :id (str "reroute-remove-" i)
+                                                :text "×"
+                                                :focus-traversable false
+                                                :style-class ["button" "zone-pattern-place-remove"]
+                                                :tooltip {:fx/type :tooltip :text (str "Stop moving " (text from))}
+                                                :on-action (fn [_] (send! (dissoc table from)))}]})
+                                 (table-entries table order))
+                                {:fx/type :button
+                                 :id "reroute-add-row"
+                                 :text "+ Add"
+                                 :disable (nil? free)
+                                 :focus-traversable false
+                                 :style-class ["button-secondary"]
+                                 :tooltip {:fx/type :tooltip :text "A new row: pick the place a picture is drawn into, then where it goes"}
+                                 :on-action (fn [_] (send! (assoc table free free)))})})))
 
 (defn- step-count-text
   [steps]
@@ -446,7 +508,8 @@
    - :param-key - Parameter key
    - :param-spec - Parameter specification with :type (:float :int :bool
      :choice, zones plan Z5's :ref :ref-list, Z6's
-     :step-list, :ilda-file, and the Text preset's :text)
+     :step-list, a Reroute's :ref-table, :ilda-file, and the Text preset's
+     :text)
    - :current-value - Current parameter value
    - :on-change-event - Event template for value changes
    - :on-text-event - Event template for text field changes (slider only)
@@ -465,6 +528,12 @@
                       :current-value (:current-value props)
                       :on-change-event (:on-change-event props)
                       :label-width (:label-width props)}
+    :ref-table {:fx/type param-ref-table
+                :param-key (:param-key props)
+                :param-spec param-spec
+                :current-value (:current-value props)
+                :on-change-event (:on-change-event props)
+                :label-width (:label-width props)}
     :text {:fx/type param-text
            :param-key (:param-key props)
            :param-spec param-spec
