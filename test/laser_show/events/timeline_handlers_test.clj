@@ -1245,3 +1245,15 @@
       (is (= 1 (count (curves s2))) "a second dispatch adds none")
       (is (= #{(:id a)} (get-in s2 [:ui :timeline-editor u :selection])) "it selects the curve")
       (is (= 1 (count (get-in s2 [:history :undo-stack]))) "and is no undo step"))))
+
+(deftest every-selection-write-closes-a-stale-envelope-test
+  (let [s1 (opened)]
+    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/select-range :track-id pa-t1 :start 0.0 :end 2.0})))) "a range")
+    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/add-preset-to-track :item-id :square :track-id pa-t1}))))
+        "a preset added from the browser, then selected")
+    (is (nil? (edit-of (:state (run s1 {:event/type :timeline/add-effect-to-item :item-id :scale :target-track-id pa-t1
+                                        :select-target? true}))))
+        "an effect added to a track, the track selected")
+    (is (some? (edit-of (:state (run s1 {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-id pa-c1
+                                         :select-target? true}))))
+        "an effect added to c1 itself, c1 still selected")))
