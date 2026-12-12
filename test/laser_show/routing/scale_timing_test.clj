@@ -4,10 +4,10 @@
    routing.compose/projector-frame for one tick, which the engines run, one
    a laser on its own thread, and one routing.compose/cue-warnings, which
    the show clock runs four times a second; and building the routing,
-   which happens only when the rig, the groups or the map change. 100
-   lasers and 10 cues of 3 keys (All, a zone, a union of zones), each a
-   1,000-point frame, on the shared rig (rigs/shared-rig) and under Each
-   laser. It prints the times with the machine and its load, and asserts
+   which happens only when the rig or the groups change. 100 lasers and 10
+   cues of 3 keys (All, a group, a union of groups), each a 1,000-point
+   frame, on the shared rig's groups (rigs/shared-rig) and on each laser's
+   own. It prints the times with the machine and its load, and asserts
    only that they finish. Tagged ^:performance, so only the timing alias
    runs it, alone on the machine: clj -M:<platform>:test-timing scale"
   (:require [clojure.test :refer [deftest is]]
@@ -40,8 +40,8 @@
      :mean (/ (reduce + ns) (* 1e3 runs))}))
 
 (defn- probe!
-  [label state map-id zone-of]
-  (let [inputs (rig/routing-inputs state map-id)
+  [label state zone-of]
+  (let [inputs (rig/routing-inputs state)
         r (rig/routing inputs)
         pids (vec (sort-by #(get-in r [:outputs % :index]) (keys (:outputs r))))
         cs (cues zone-of)
@@ -56,8 +56,8 @@
     {:tick tick :warnings warnings :routing routing}))
 
 (deftest ^:performance compose-and-warnings-at-100-lasers-test
-  (let [shared (probe! "the shared rig, Front / Mid / Back" (rigs/shared-rig) rigs/shared-map-id
-                       #(targets/zone-ref (mod % 3)))
-        each (probe! "100 lasers, Each laser" (rigs/rig-state 100) :map/each-laser
-                     #(targets/zone-ref (mod (* 11 %) 100)))]
+  (let [shared (probe! "the shared rig, Front / Mid / Back" (rigs/shared-rig)
+                       #([:front :mid :back] (mod % 3)))
+        each (probe! "100 lasers, each laser's own group" (rigs/rig-state 100)
+                     #(rig/laser-ref (rigs/pid (inc (mod (* 11 %) 100)))))]
     (is (every? pos? (map (comp :median :tick) [shared each])) "they finish")))

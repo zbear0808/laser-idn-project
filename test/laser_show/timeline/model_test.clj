@@ -48,25 +48,25 @@
 (deftest auto-initialize-tracks-test
   (testing "a folder per distinct item target, and Default, with none, for the rest"
     (let [names {:auto/left {:name "Left"} :graphics {:name "Graphics"}}
-          cue-chain {:target :zone/b
+          cue-chain {:target :auto/right
                      :items [{:id "item1" :effects []}
                              {:id "item2" :target :auto/left :effects []}
                              {:id "item3" :target :auto/left :effects []}
-                             {:id "item4" :target [:zone/a :graphics] :effects []}]}
+                             {:id "item4" :target [:auto/left :graphics] :effects []}]}
           result (model/auto-initialize-tracks cue-chain names)
           tracks (:tracks result)
           items (:items result)]
-      (is (= ["Default" "Left" "A + Graphics"] (mapv :name tracks)) "Default first, then by first use")
-      (is (= [nil :auto/left [:graphics :zone/a]] (mapv :target tracks)) "each folder its target; Default none")
+      (is (= ["Default" "Left" "Left + Graphics"] (mapv :name tracks)) "Default first, then by first use")
+      (is (= [nil :auto/left [:graphics :auto/left]] (mapv :target tracks)) "each folder its target; Default none")
       (is (every? #(= :group (:type %)) tracks))
       (is (every? #(= 1 (count (:items %))) tracks) "one track in each")
       (is (not-any? #(contains? (first (:items %)) :target) tracks) "the tracks inherit their folder's")
       (let [track-of (into {} (map (fn [f] [(:target f) (:id (first (:items f)))])) tracks)]
-        (is (= [(track-of nil) (track-of :auto/left) (track-of :auto/left) (track-of [:graphics :zone/a])]
+        (is (= [(track-of nil) (track-of :auto/left) (track-of :auto/left) (track-of [:graphics :auto/left])]
                (mapv :track-id items))
             "each item on its target's track"))
-      (is (= [nil :auto/left :auto/left [:zone/a :graphics]] (mapv :target items)) "the items keep their own")
-      (is (= :zone/b (:target result)) "and the cue its own, so it still inherits it")))
+      (is (= [nil :auto/left :auto/left [:auto/left :graphics]] (mapv :target items)) "the items keep their own")
+      (is (= :auto/right (:target result)) "and the cue its own, so it still inherits it")))
   (testing "nothing set anywhere: one Default folder"
     (is (= ["Default"] (mapv :name (:tracks (model/auto-initialize-tracks {:items [{:id 1}]} {})))))))
 
@@ -74,9 +74,9 @@
   (let [cue {:editor-type :timeline
              :tracks [{:id :f :type :group :items [{:id :t :type :track}]}]
              :items [{:id :c :type :preset :track-id :t :timeline/start 0.0 :timeline/duration 4.0}]}
-        track-target (model/apply-op cue {:op :set-track-target :id :f :target [:zone/b :zone/a]})
+        track-target (model/apply-op cue {:op :set-track-target :id :f :target [:auto/right :auto/left]})
         clip-target (model/apply-op track-target {:op :set-clip-target :id :c :target :graphics})]
-    (is (= [:zone/a :zone/b] (get-in track-target [:tracks 0 :target])) "in normal form")
+    (is (= [:auto/left :auto/right] (get-in track-target [:tracks 0 :target])) "in normal form")
     (is (= :graphics (get-in clip-target [:items 0 :target])))
     (is (not (contains? (get-in (model/apply-op clip-target {:op :set-clip-target :id :c :target nil}) [:items 0]) :target))
         "nil: it inherits")
@@ -87,9 +87,9 @@
     (is (every? model/op-types [:set-clip-target :set-track-target]))
     (is (not-any? model/op-types [:set-clip-zone :set-track-zone]) "the zone ops are gone")
     (testing "a new track or folder takes a target"
-      (is (= :zone/c (:target (model/create-track {:target :zone/c}))))
+      (is (= :auto/center (:target (model/create-track {:target :auto/center}))))
       (is (not (contains? (model/create-track {}) :target)))
-      (is (= "Track" (:name (model/create-track {:target :zone/c}))) "named Track, not after a zone"))))
+      (is (= "Track" (:name (model/create-track {:target :auto/center}))) "named Track, not after a zone"))))
 
 (deftest insert-track-resolves-folders-and-fallbacks-test
   (testing "resolves leaf track or falls back according to hierarchy"
@@ -681,13 +681,13 @@
   {:editor-type :timeline
    :tracks [{:id :t-hit :type :track :takes [{:id :k1 :name "Take 1" :spans [[8.0 16.0]]}]}
             {:id :t2 :type :track}]
-   :items (into [{:id :v7 :type :group :track-id :t-hit :take-id :k1 :target :zone/a
+   :items (into [{:id :v7 :type :group :track-id :t-hit :take-id :k1 :target :auto/left
                   :recorded {:role :hit :voice :hit :cell [2 0] :session :s1 :pass 1 :allow-audience? false}
                   :timeline/start 12.1 :timeline/duration 0.94
                   :items [{:id :n1 :type :preset :preset-id :circle :timeline/start 12.1 :timeline/duration 0.5}]}
                  {:id :p7 :type :press :role :hit :track-id :t-hit :take-id :k1 :recorded {:session :s1 :pass 1}
                   :timeline/start 12.1 :timeline/duration 0.39 :press {:src :input}}
-                 {:id :v7c :type :group :track-id :t-hit :target :zone/a :take/source {:take-id :k1 :item-id :v7}
+                 {:id :v7c :type :group :track-id :t-hit :target :auto/left :take/source {:take-id :k1 :item-id :v7}
                   :recorded {:role :hit :voice :hit :cell [2 0] :session :s1 :pass 1 :allow-audience? false}
                   :timeline/start 12.1 :timeline/duration 0.94
                   :items [{:id :n1c :type :preset :preset-id :circle :timeline/start 12.1 :timeline/duration 0.5}]}
@@ -729,7 +729,7 @@
     (let [r (by-id (quantized (quantize-cue) {:clip-ids #{:v7c} :grid 0.25 :starts? true}))]
       (is (= [12.0 0.94] [(get-in r [:v7c :timeline/start]) (get-in r [:v7c :timeline/duration])]))
       (is (= 12.0 (get-in r [:v7c :items 0 :timeline/start])))
-      (is (= [:zone/a {:take-id :k1 :item-id :v7}] [(get-in r [:v7c :target]) (get-in r [:v7c :take/source])]))
+      (is (= [:auto/left {:take-id :k1 :item-id :v7}] [(get-in r [:v7c :target]) (get-in r [:v7c :take/source])]))
       (is (= [12.0 0.39] [(get-in r [:p7c :timeline/start]) (get-in r [:p7c :timeline/duration])]))
       (is (= (select-keys (by-id (quantize-cue)) [:v7 :p7 :m1]) (select-keys r [:v7 :p7 :m1]))
           "the rest doesn't change")))
@@ -970,7 +970,7 @@
 (defn- tcue [& items] {:editor-type :timeline :tracks take-tracks :items (vec items)})
 
 (defn- c [id s e & kvs]
-  (merge {:id id :type :preset :preset-id :circle :track-id :t :target :zone/a
+  (merge {:id id :type :preset :preset-id :circle :track-id :t :target :auto/left
           :timeline/start s :timeline/duration (- e s)}
          (apply hash-map kvs)))
 
@@ -1284,7 +1284,7 @@
     (testing "invariants: lane items never change; targets are their sources'"
       (doseq [r [(comp-of comp-cue :k2 0.0 4.0) (comp-of comp-cue :k1)]]
         (is (= (filterv :take-id (:items comp-cue)) (filterv :take-id (:items r))))
-        (is (every? #(= :zone/a (:target %)) (main-of r)))))))
+        (is (every? #(= :auto/left (:target %)) (main-of r)))))))
 
 (def ^:private edits-cue
   (model/normalize-timeline-cue

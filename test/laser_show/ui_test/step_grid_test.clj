@@ -16,7 +16,7 @@
             [laser-show.views.keys :as keys])
   (:import [javafx.event Event]
            [javafx.scene Node]
-           [javafx.scene.control ButtonBase Control Labeled]
+           [javafx.scene.control ButtonBase Control Labeled Menu]
            [javafx.scene.input KeyCode KeyEvent MouseEvent]
            [javafx.stage Stage Window WindowEvent]))
 
@@ -25,9 +25,9 @@
 
 (defn- app-state [] (state/get-raw-state))
 
-(def ^:private A :zone/a)
-(def ^:private B :zone/b)
-(def ^:private C :zone/c)
+(def ^:private A :auto/left)
+(def ^:private B :auto/right)
+(def ^:private C :auto/center)
 
 (def ^:private cue-target
   {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id #uuid "00000000-0000-0000-0000-00000000a6a1"})
@@ -101,32 +101,32 @@
     (ui/wait-for! #(ui/window-showing? cue-title))
     (ui/wait-for! #(some? (body)))
     (is (= :steps (:style (cue-params))))
-    (is (= (vec (take 8 (cycle [[A] [B]]))) (steps)) "8 steps at 2 a beat over A and B (Z6-Q1 A)")
+    (is (= (vec (take 8 (cycle [[A] [B]]))) (steps)) "8 steps at 2 a beat over Left and Right (Z6-Q1 A)")
     (is (= 2.0 (:rate (cue-params))))
     (is (= "Edit Step Grid" (history/undo-label (:history (app-state)))))
-    (ui/assert-text! "#step-row-0" "A → Left")
-    (ui/assert-text! "#step-row-1" "B → Right")
+    (ui/assert-text! "#step-row-0" "Left")
+    (ui/assert-text! "#step-row-1" "Right")
     (is (lit-cell? 0 0))
     (is (not (lit-cell? 1 0)))
     (is (lit-cell? 1 1))
     (is (some? (ui/query "#step-cell-1-7")) "8 steps")
     (is (nil? (ui/query "#step-cell-1-8")))
     (testing "the chip says it"
-      (ui/wait-for! #(= "Steps · 8 · A B" (text-anywhere "#pattern-chip-cue"))))
+      (ui/wait-for! #(= "Steps · 8 · Left Right" (text-anywhere "#pattern-chip-cue"))))
     (fire! "#step-grid-close")
     (ui/wait-for! #(not (ui/window-showing? cue-title))))
   (testing "the pattern window's Step grid… makes the pattern a grid of its own first 8 steps"
     (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns]
                          [(-> (zone-patterns/preset-instance :alternate :cue)
                               (assoc :id #uuid "00000000-0000-0000-0000-00000000a6a2")
-                              (assoc-in [:params :zones] [A B C :zone/d]))])
+                              (assoc-in [:params :zones] [A B C :auto/odd]))])
     (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
     (ui/wait-for! #(some? (ui/query "#zone-pattern-step-grid")))
     (ui/click! (ui/robot) "#zone-pattern-step-grid")
     (ui/wait-for! #(ui/window-showing? cue-title))
     (ui/wait-for! #(= :steps (:style (cue-params))))
-    (is (= (vec (take 8 (cycle [[A C] [B :zone/d]]))) (steps)))
-    (ui/assert-text! "#step-row-3" "D → nothing ⚠")))
+    (is (= (vec (take 8 (cycle [[A C] [B :auto/odd]]))) (steps)))
+    (ui/assert-text! "#step-row-3" "Odd")))
 
 (deftest opens-from-an-effect-cell-test
   (events/write-state! assoc-in [:chains :effect-chains [3 1]]
@@ -137,11 +137,11 @@
   (ui/click! (ui/robot) "#zone-pattern-step-grid")
   (ui/wait-for! #(ui/window-showing? "Step Grid — Effects B4 \"Run\" · Zone pattern"))
   (ui/wait-for! #(= :steps (:style (cell-params))))
-  (testing "Every laser can't be a row: it became zones, and the window says so (S-4)"
-    (is (= [A B] (:zones (cell-params))) "no laser on: at least 2")
+  (testing "Every laser can't be a row: it became a row per laser, and the window says so (S-4, zone maps removal Q5 A)"
+    (is (= [A B] (:zones (cell-params))) "no laser on: Left and Right")
     (is (= [[A] [B] [A] [B] [A] [B] [A] [B]] (:steps (cell-params))) "a Chase's first 8 steps")
     (ui/assert-text! "#step-grid-every-laser-note"
-                     "Every laser can't be a row, because the number of lasers changes. It became zones A and B: the Each laser map sends each to a laser, left to right, or pick another that sends them where you want."))
+                     "Every laser can't be a row, because the number of lasers changes. It became a row for each half: Left and Right."))
   (testing "a click on the cell's grid edits the cell's pattern"
     (let [[x y] (cell-centre 1 0)]
       (fire-grid! MouseEvent/MOUSE_PRESSED x y)
@@ -430,28 +430,42 @@
     (ui/wait-for! #(= "64" (ui/node-text "#step-grid-length")))))
 
 (deftest add-and-remove-a-row-test
+  (events/write-state! assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :enabled? true :zone-groups []}})
   (grid-on-a1!)
   (open-grid! cue-target)
-  (testing "+ Row adds the next zone letter"
-    (fire! "#step-grid-add-row")
-    (ui/wait-for! #(= [A B C] (:zones (cue-params))))
-    (ui/assert-text! "#step-row-2" "C → nothing ⚠"))
-  (testing "its menu: any zone, group or laser"
-    (let [items (ui/menu-items (ui/query "#step-grid-add-row"))]
-      (is (not-any? #{"Every laser, left to right"} (map ui/menu-label items)) "Every laser can't be a row")
-      (ui/pick-menu-item! items "Right"))
-    (ui/wait-for! #(= [A B C :auto/right] (:zones (cue-params))))
-    (ui/assert-text! "#step-row-3" "Right"))
-  (testing "a row's menu: Remove row"
-    (ui/pick-menu-item! (ui/query "#step-row-0") "Remove row")
-    (ui/wait-for! #(= [B C :auto/right] (:zones (cue-params))))
-    (is (every? #(not (some #{A} %)) (steps)) "no step names A")
-    (ui/assert-text! "#step-row-0" "B → Right"))
-  (testing "Move down, and Every 2nd"
-    (ui/pick-menu-item! (ui/query "#step-row-0") "Move down")
-    (ui/wait-for! #(= [C B :auto/right] (:zones (cue-params))))
-    (ui/pick-menu-item! (ui/query "#step-row-0") "Every 2nd")
-    (ui/wait-for! #(= [[C] [B] [C] [B] [C] [B] [C] [B]] (steps)))))
+  (let [p1 :auto.laser/p1]
+    (testing "+ Row adds the first of Left, Right and each laser's own group that isn't a row (zone maps removal Q5 A)"
+      (fire! "#step-grid-add-row")
+      (ui/wait-for! #(= [A B p1] (:zones (cue-params))))
+      (ui/assert-text! "#step-row-2" "Laser 1")
+      (is (not (ui/on-fx-thread #(.isDisable ^Node (ui/query "#step-grid-add-row")))) "every one is a row: + Row still opens its menu")
+      (ui/pick-menu-item! (ui/menu-items (ui/query "#step-grid-add-row")) "Odd")
+      (ui/wait-for! #(= [A B p1 :auto/odd] (:zones (cue-params))))
+      (ui/assert-text! "#step-row-3" "Odd")
+      (ui/pick-menu-item! (ui/query "#step-row-3") "Remove row")
+      (ui/wait-for! #(= [A B p1] (:zones (cue-params)))))
+    (testing "a row's menu: Change ▸ any group or laser"
+      (let [^Menu change (some #(when (= "Change" (ui/menu-label %)) %) (ui/menu-items (ui/query "#step-row-2")))]
+        (is (some? change))
+        (ui/pick-menu-item! (ui/on-fx-thread #(vec (.getItems change))) "Center"))
+      (ui/wait-for! #(= [A B C] (:zones (cue-params))))
+      (ui/assert-text! "#step-row-2" "Center"))
+    (testing "a row's menu: Remove row"
+      (ui/pick-menu-item! (ui/query "#step-row-0") "Remove row")
+      (ui/wait-for! #(= [B C] (:zones (cue-params))))
+      (is (every? #(not (some #{A} %)) (steps)) "no step names Left")
+      (ui/assert-text! "#step-row-0" "Right"))
+    (testing "+ Row adds again, and its menu takes any group or laser, never Every laser"
+      (let [items (ui/menu-items (ui/query "#step-grid-add-row"))]
+        (is (not-any? #{"Every laser, left to right"} (map ui/menu-label items)) "Every laser can't be a row")
+        (ui/pick-menu-item! items "Odd"))
+      (ui/wait-for! #(= [B C :auto/odd] (:zones (cue-params))))
+      (ui/assert-text! "#step-row-2" "Odd"))
+    (testing "Move down, and Every 2nd"
+      (ui/pick-menu-item! (ui/query "#step-row-0") "Move down")
+      (ui/wait-for! #(= [C B :auto/odd] (:zones (cue-params))))
+      (ui/pick-menu-item! (ui/query "#step-row-0") "Every 2nd")
+      (ui/wait-for! #(= [[C] [B] [C] [B] [C] [B] [C] [B]] (steps))))))
 
 (deftest start-from-chase-test
   (grid-on-a1! {:zones [A B C]})

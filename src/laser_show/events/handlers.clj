@@ -8,7 +8,6 @@
    [laser-show.events.handlers.projector :as projector-handlers]
    [laser-show.events.handlers.rig :as rig-handlers]
    [laser-show.events.handlers.zone-groups :as zone-groups]
-   [laser-show.events.handlers.zone-maps :as zone-maps]
    [laser-show.events.handlers.zone-patterns :as zone-patterns-handlers]
    [laser-show.events.handlers.step-grid :as step-grid-handlers]
    [laser-show.events.handlers.timing :as timing]
@@ -54,9 +53,6 @@
       "projectors" (projector-handlers/handle event)
       "rig" (rig-handlers/handle event)
       "zone-groups" (zone-groups/handle event)
-      "zones" (zone-maps/handle event)
-      "zone-maps" (zone-maps/handle event)
-      "zone-map" (zone-maps/handle event)
       "zone-patterns" (zone-patterns-handlers/handle event)
       "pattern-pads" (zone-patterns-handlers/handle event)
       "step-grid" (step-grid-handlers/handle event)

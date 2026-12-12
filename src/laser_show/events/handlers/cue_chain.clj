@@ -28,7 +28,7 @@
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.effects :as effects]
             [laser-show.events.handlers.chain.params :as params]
-            [laser-show.routing.targets :as targets]
+            [laser-show.events.helpers :as h]
             [laser-show.state.domains :as domains]))
 
 (defn- cue-chain-path
@@ -129,12 +129,6 @@
     {:state (assoc-in state (conj item-path :effects) items)}
     {}))
 
-(defn- chosen-target
-  [{:keys [fx/event] :as e}]
-  (let [t (if (contains? e :target) (:target e) (:id event))]
-    (when-not (= :inherit t)
-      (targets/normalize-target t))))
-
 (defn- with-target
   [m t]
   (if (some? t) (assoc m :target t) (dissoc m :target)))
@@ -142,7 +136,7 @@
 (defn- handle-cue-chain-set-target
   [{:keys [col row state] :as event}]
   (if-let [cue (get-in state [:chains :cue-chains [col row]])]
-    {:state (assoc-in state [:chains :cue-chains [col row]] (with-target cue (chosen-target event)))}
+    {:state (assoc-in state [:chains :cue-chains [col row]] (with-target cue (h/chosen-target event)))}
     {:state state}))
 
 (defn- handle-cue-chain-set-item-target
@@ -151,7 +145,7 @@
         item-path (when (some? item-id)
                     (chains/find-path-by-id (get-in state items-path) item-id))]
     (if item-path
-      {:state (update-in state (into items-path item-path) with-target (chosen-target event))}
+      {:state (update-in state (into items-path item-path) with-target (h/chosen-target event))}
       {})))
 
 (defn- handle-cue-chain-set-name

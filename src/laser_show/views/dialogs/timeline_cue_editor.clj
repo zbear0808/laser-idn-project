@@ -104,6 +104,8 @@
                       {:fx/type zone-pattern-editor/pattern-field
                        :id "pattern-chip-cue"
                        :cue-key play-key}
+                      {:fx/type zone-pattern-editor/reroute-field
+                       :cue-key play-key}
                       {:fx/type :region
                        :h-box/hgrow :always}
                       (common/close-button :timeline-cue-editor)]}]}))))

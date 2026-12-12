@@ -442,11 +442,11 @@
     (testing "an enabled keyframe animation wins over the params"
       (let [keyed (assoc pattern :keyframe-modulator
                          {:enabled? true :period 4.0 :time-unit :beats
-                          :keyframes [{:position 0.0 :params {:style :shift :offset 0.0 :zones [:zone/a :zone/b]} :interpolation :linear}
-                                      {:position 1.0 :params {:style :swap :offset 4.0 :zones [:zone/a :zone/b]} :interpolation :linear}]})
+                          :keyframes [{:position 0.0 :params {:style :shift :offset 0.0 :zones [:auto/left :auto/right]} :interpolation :linear}
+                                      {:position 1.0 :params {:style :swap :offset 4.0 :zones [:auto/left :auto/right]} :interpolation :linear}]})
             p (at keyed {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0 :effective-beats 2.0 :time-ms 1000.0 :bpm 120.0})]
         (is (= :shift (:style p)) "a choice holds the earlier keyframe's")
-        (is (= [:zone/a :zone/b] (:zones p)))
+        (is (= [:auto/left :auto/right] (:zones p)))
         (is (< 1.9 (double (:offset p)) 2.1) "numbers between keyframes interpolate: half way")
         (is (= 1.0 (:rate p)) "what no keyframe sets is the default")
         (is (= (:offset (at pattern half-a-beat-in))
@@ -454,6 +454,24 @@
             "a disabled one is ignored")))
     (testing "an unknown effect: its params as they are"
       (is (= {:x 1} (at {:effect-id :nope :params {:x 1}} half-a-beat-in))))))
+
+(deftest reroute-table-resolves-as-itself-test
+  (let [table {:auto/left :auto/odd :auto/right :auto/even}
+        rr {:effect-id :reroute :enabled? true :params {:table table}}
+        mid {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0 :effective-beats 2.0 :time-ms 1000.0 :bpm 120.0}]
+    (is (identical? table (:table (effects/resolve-effect-params rr half-a-beat-in))) "the table itself")
+    (is (= {} (:table (effects/resolve-effect-params (assoc rr :params {}) half-a-beat-in))) "none: the default, empty")
+    (let [looks-like-a-modulator {:type :sine :active? true :min 0.0 :max 1.0}]
+      (is (identical? looks-like-a-modulator
+                      (:table (effects/resolve-effect-params (assoc-in rr [:params :table] looks-like-a-modulator) half-a-beat-in)))
+          "a table a modulator never reads, whatever its keys"))
+    (testing "a keyframe animation never changes it: it isn't keyframable"
+      (let [keyed (assoc rr :keyframe-modulator
+                         {:enabled? true :period 4.0 :time-unit :beats
+                          :keyframes [{:position 0.0 :params {:table {:auto/left :all}} :interpolation :linear}
+                                      {:position 1.0 :params {:table {:auto/right :all}} :interpolation :linear}]})]
+        (is (identical? table (:table (effects/resolve-effect-params keyed mid))))
+        (is (= {} (:table (effects/resolve-effect-params (update keyed :params dissoc :table) mid))) "no table of its own: the default")))))
 
 (deftest modulated-choice-picks-by-index-test
   (testing "choice-at: the index ⌊v + 1e-9⌋, clamped"
@@ -610,24 +628,17 @@
 
 (deftest zone-stage-effects-register-test
   (let [pattern (effects/get-effect :zone-pattern)
-        cycle (effects/get-effect :zone-map-cycle)
         frame [[0.1 0.2 1.0 0.5 0.0] [0.3 0.4 0.0 1.0 1.0]]]
     (is (= "Zone pattern" (:name pattern)))
-    (is (= "Map cycle" (:name cycle)))
-    (doseq [fx [pattern cycle]]
-      (testing (:name fx)
-        (is (= :zone (:category fx)))
-        (is (= :bpm (:timing fx)))
-        (is (= #{:global} (:scope fx)) "offered on the effects grid only")
-        (is (effects/zone-stage-effect? fx))
-        (is (= frame (into [] ((:apply-transducer fx) 0.0 120.0 {} {:point-count 2}) frame))
-            "as a point effect it is identity: nothing reads it there")))
+    (is (= :zone (:category pattern)))
+    (is (= :bpm (:timing pattern)))
+    (is (= #{:global} (:scope pattern)) "offered on the effects grid only")
+    (is (effects/zone-stage-effect? pattern))
+    (is (= frame (into [] ((:apply-transducer pattern) 0.0 120.0 {} {:point-count 2}) frame))
+        "as a point effect it is identity: nothing reads it there")
     (is (= zone-patterns/pattern-parameters (:parameters pattern)))
-    (is (= zone-patterns/cycle-parameters (:parameters cycle)))
-    (is (= zone-remap/apply-pattern (:apply-zones pattern)) "the stage runs it")
-    (is (= zone-patterns/cycle-pick (:select-map cycle)) "the show clock picks the map with it")
+    (is (= zone-remap/run-pattern (:run-zones pattern)) "the stage runs it")
     (is (= {:renderer :zone-pattern} (:ui-hints pattern)))
-    (is (= {:renderer :map-cycle} (:ui-hints cycle)))
     (is (not (effects/zone-stage-effect? (effects/get-effect :scale))))
     (is (not (effects/zone-stage-effect? nil)))))
 
@@ -748,7 +759,7 @@
     (is (= (effects/resolve-effect-params fx clip-ctx) (effects/resolve-effect-params driven ctx)))))
 
 (deftest zone-stage-effects-are-never-automated-test
-  (doseq [id [:zone-pattern :zone-map-cycle]]
+  (doseq [id [:zone-pattern :reroute]]
     (is (= {} (effects/number-specs id)) (str id ": nothing to drive")))
   (let [fx {:id e1 :effect-id :zone-pattern :enabled? true :params (:params (zone-patterns/preset-instance :random :cue))}
         ctx (assoc clip-ctx :param-automation {e1 {:rate 1.0}})]

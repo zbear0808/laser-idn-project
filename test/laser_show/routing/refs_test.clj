@@ -106,18 +106,16 @@
     (is (identical? state (refs/replace-refs state {:graphics :left})) "nothing it names: the same state")))
 
 (defn- z4-state []
-  {:chains {:cue-chains {[0 0] {:target [:balcony :zone/a] :items [(preset "p")]}
+  {:chains {:cue-chains {[0 0] {:target [:balcony :auto/left] :items [(preset "p")]}
                          [1 0] {:items [(preset "p" :target :balcony)
                                         {:id "g" :type :group :target [:balcony :graphics]
-                                         :items [(preset "q" :target :zone/b)]}]}
+                                         :items [(preset "q" :target :auto/odd)]}]}
                          [2 0] {:editor-type :timeline
-                                :tracks [{:id "f" :type :group :target :balcony :items [{:id "t" :type :track :target [:balcony :zone/c]}]}]
+                                :tracks [{:id "f" :type :group :target :balcony :items [{:id "t" :type :track :target [:balcony :auto/center]}]}]
                                 :items [(preset "clip" :track-id "t" :target :balcony)]}
-                         [3 0] {:target :zone/a :items [(preset "p" :target :graphics)]}}}
-   :grid {:size [8 4] :column-targets {2 :balcony 3 [:balcony :zone/d] 4 :zone/a}}
-   :config {:default-target :balcony}
-   :zone-maps {:map/custom-1 {:name "Crowd sweep" :lanes [:auto/left :balcony :graphics] :overrides {:zone/c :balcony :zone/d :auto/center}}
-               :map/custom-2 {:name "Untouched" :lanes [:all] :overrides {}}}})
+                         [3 0] {:target :auto/left :items [(preset "p" :target :graphics)]}}}
+   :grid {:size [8 4] :column-targets {2 :balcony 3 [:balcony :auto/even] 4 :auto/left}}
+   :config {:default-target :balcony}})
 
 (deftest z4-places-are-re-targeted-test
   (let [before (z4-state)
@@ -125,58 +123,37 @@
         cues (get-in state [:chains :cue-chains])]
     (is (not (names? state :balcony)))
     (testing "a target, inside a union too, in normal form again"
-      (is (= [:auto/right :zone/a] (get-in cues [[0 0] :target])))
+      (is (= [:auto/left :auto/right] (get-in cues [[0 0] :target])))
       (is (= :auto/right (get-in cues [[1 0] :items 0 :target])))
       (is (= [:graphics :auto/right] (get-in cues [[1 0] :items 1 :target])))
       (is (= :auto/right (get-in cues [[2 0] :tracks 0 :target])) "a folder")
-      (is (= [:auto/right :zone/c] (get-in cues [[2 0] :tracks 0 :items 0 :target])) "a track")
+      (is (= [:auto/center :auto/right] (get-in cues [[2 0] :tracks 0 :items 0 :target])) "a track")
       (is (= :auto/right (get-in cues [[2 0] :items 0 :target])) "a clip"))
-    (testing "a column, the show default, a lane and an override"
-      (is (= {2 :auto/right 3 [:auto/right :zone/d] 4 :zone/a} (get-in state [:grid :column-targets])))
-      (is (= :auto/right (get-in state [:config :default-target])))
-      (is (= [:auto/left :auto/right :graphics] (get-in state [:zone-maps :map/custom-1 :lanes])))
-      (is (= {:zone/c :auto/right :zone/d :auto/center} (get-in state [:zone-maps :map/custom-1 :overrides]))))
+    (testing "a column and the show default"
+      (is (= {2 :auto/right 3 [:auto/even :auto/right] 4 :auto/left} (get-in state [:grid :column-targets])))
+      (is (= :auto/right (get-in state [:config :default-target]))))
     (testing "what doesn't name it keeps its identity"
       (is (identical? (get-in before [:chains :cue-chains [3 0]]) (get cues [3 0])))
-      (is (identical? (get-in before [:zone-maps :map/custom-2]) (get-in state [:zone-maps :map/custom-2])))
       (is (identical? before (refs/replace-refs before {:nothing :left}))))
     (testing "the cues that name it, by their own data or a union"
       (is (= #{[0 0] [1 0] [2 0]} (refs/cues-using (get-in before [:chains :cue-chains]) :balcony)))
-      (is (= #{:balcony :zone/a} (refs/cue-refs (get-in before [:chains :cue-chains [0 0]]))))
-      (is (= #{:zone/a :graphics} (refs/cue-refs (get-in before [:chains :cue-chains [3 0]])))
+      (is (= #{:balcony :auto/left} (refs/cue-refs (get-in before [:chains :cue-chains [0 0]]))))
+      (is (= #{:auto/left :graphics} (refs/cue-refs (get-in before [:chains :cue-chains [3 0]])))
           "a cue with a target of its own names it, not All"))))
 
-(deftest nothing-empties-a-lane-and-drops-an-override-test
+(deftest nothing-takes-the-ref-out-of-every-place-test
   (let [state (refs/replace-refs (z4-state) {:balcony nil})
         cues (get-in state [:chains :cue-chains])]
     (is (not (names? state :balcony)))
-    (testing "SQ-13: the lane is left empty, so the zones after it keep their lanes"
-      (is (= [:auto/left nil :graphics] (get-in state [:zone-maps :map/custom-1 :lanes]))))
-    (testing "the override goes, so its zone goes by its place again"
-      (is (= {:zone/d :auto/center} (get-in state [:zone-maps :map/custom-1 :overrides]))))
     (testing "a target loses the ref, and with none left inherits"
-      (is (= :zone/a (get-in cues [[0 0] :target])))
+      (is (= :auto/left (get-in cues [[0 0] :target])))
       (is (not (contains? (get-in cues [[1 0] :items 0]) :target)))
       (is (= :graphics (get-in cues [[1 0] :items 1 :target])))
       (is (not (contains? (get-in cues [[2 0] :tracks 0]) :target)))
-      (is (= :zone/c (get-in cues [[2 0] :tracks 0 :items 0 :target]))))
+      (is (= :auto/center (get-in cues [[2 0] :tracks 0 :items 0 :target]))))
     (testing "a column default goes, and the show's is All again"
-      (is (= {3 :zone/d 4 :zone/a} (get-in state [:grid :column-targets])))
+      (is (= {3 :auto/even 4 :auto/left} (get-in state [:grid :column-targets])))
       (is (nil? (get-in state [:config :default-target]))))))
-
-(deftest past-lanes-is-a-ref-place-test
-  (let [before (assoc-in (z4-state) [:zone-maps :map/custom-1 :past-lanes] :balcony)]
-    (testing "zones revisions ZV2: a group delete re-targets a map's Past the lanes as it does a lane"
-      (is (= :auto/right (get-in (refs/replace-refs before {:balcony :auto/right}) [:zone-maps :map/custom-1 :past-lanes]))))
-    (testing "Nothing leaves it nil: the zones past the lanes go nowhere"
-      (let [after (refs/replace-refs before {:balcony nil})]
-        (is (contains? (get-in after [:zone-maps :map/custom-1]) :past-lanes))
-        (is (nil? (get-in after [:zone-maps :map/custom-1 :past-lanes])))
-        (is (not (names? after :balcony)))))
-    (testing "a map whose Past the lanes names another group keeps its identity"
-      (let [other (assoc-in (z4-state) [:zone-maps :map/custom-2 :past-lanes] :graphics)]
-        (is (identical? (get-in other [:zone-maps :map/custom-2])
-                        (get-in (refs/replace-refs other {:balcony :auto/right}) [:zone-maps :map/custom-2])))))))
 
 (def ^:private pattern-sites #'refs/pattern-ref-sites)
 (def ^:private pattern-refs #'refs/pattern-refs)
@@ -185,8 +162,8 @@
 (def ^:private cue-grid
   {:effect-id :zone-pattern :enabled? false
    :params {:style :steps :from :auto.laser/a
-            :zones [:zone/c :auto.laser/a]
-            :steps [[] [:zone/c :auto.laser/a]]}})
+            :zones [:auto/center :auto.laser/a]
+            :steps [[] [:auto/center :auto.laser/a]]}})
 
 (def ^:private cue-chase
   {:effect-id :zone-pattern :params {:style :chase :zones [:lane/lasers :auto.laser/a] :from :any}})
@@ -198,17 +175,17 @@
                                   :keyframes [{:position 0.0 :params {:zones [:auto.laser/a]}}
                                               {:position 1.0 :params {:steps [[:auto.laser/a] []]}}]}}]}
    {:effect-id :scale :params {:x-scale 1.0} :vendor/note :auto.laser/a}
-   {:effect-id :zone-map-cycle :params {:maps [:auto.laser/a :map/odd-even]}}
-   {:effect-id :zone-pattern :id :auto.laser/a :params {:style :alternate :step-on :hit :zones [:zone/d]}
+   {:effect-id :hue-shift :params {:maps [:auto.laser/a]}}
+   {:effect-id :zone-pattern :id :auto.laser/a :params {:style :alternate :step-on :hit :zones [:auto/even]}
     :keyframe-modulator {:enabled? false :keyframes [{:position 0.0 :params {:from :auto.laser/a}}]}}])
 
 (deftest stored-pattern-refs-have-the-same-read-and-write-sites-test
   (let [cue-patterns [cue-grid cue-chase]]
     (testing "every stored place, source and lit step, by its path from the chain's root"
-      (is (= #{{:path [0 :params :zones 0] :role :lane :ref :zone/c}
+      (is (= #{{:path [0 :params :zones 0] :role :lane :ref :auto/center}
                {:path [0 :params :zones 1] :role :lane :ref :auto.laser/a}
                {:path [0 :params :from] :role :source :ref :auto.laser/a}
-               {:path [0 :params :steps 1 0] :role :lit :ref :zone/c}
+               {:path [0 :params :steps 1 0] :role :lit :ref :auto/center}
                {:path [0 :params :steps 1 1] :role :lit :ref :auto.laser/a}
                {:path [1 :params :zones 1] :role :lane :ref :auto.laser/a}}
              (set (pattern-sites cue-patterns)))
@@ -216,13 +193,13 @@
       (is (= #{{:path [0 :items 0 :params :from] :role :source :ref :auto.laser/a}
                {:path [0 :items 0 :keyframe-modulator :keyframes 0 :params :zones 0] :role :lane :ref :auto.laser/a}
                {:path [0 :items 0 :keyframe-modulator :keyframes 1 :params :steps 0 0] :role :lit :ref :auto.laser/a}
-               {:path [3 :params :zones 0] :role :lane :ref :zone/d}
+               {:path [3 :params :zones 0] :role :lane :ref :auto/even}
                {:path [3 :keyframe-modulator :keyframes 0 :params :from] :role :source :ref :auto.laser/a}}
              (set (pattern-sites cell-items)))
           "through a group that is off, and every keyframe, on or off"))
     (testing "the literal elsewhere is no site"
-      (is (= #{} (pattern-refs (subvec cell-items 1 3))) "a point effect's metadata, a Map cycle's maps")
-      (is (= #{:zone/d} (pattern-refs [(dissoc (cell-items 3) :keyframe-modulator)])) "an instance id, a style, a step source")
+      (is (= #{} (pattern-refs (subvec cell-items 1 3))) "a point effect's metadata, another effect's params")
+      (is (= #{:auto/even} (pattern-refs [(dissoc (cell-items 3) :keyframe-modulator)])) "an instance id, a style, a step source")
       (is (= #{} (pattern-refs [{:effect-id :scale :params {:zones [:auto.laser/a] :from :auto.laser/a}}]))
           "another effect's params with a pattern's keys")
       (is (= #{} (pattern-refs [{:type :preset :preset-id :circle :effects [cue-grid]}])) "a cue item's point effects"))
@@ -237,7 +214,7 @@
         (is (= {:from :auto.laser/b} (get-in cells' [0 :items 0 :params])))
         (is (= [(cell-items 1) (cell-items 2)] (subvec cells' 1 3)))
         (is (every? true? (map identical? (subvec cell-items 1 3) (subvec cells' 1 3)))
-            "the point effect and the Map cycle keep their identity, the literal in them too")
+            "the point effects keep their identity, the literal in them too")
         (is (= :auto.laser/a (get-in cells' [3 :id])))))
     (testing "the owners: a cue's patterns are the cue's, an effect cell's pattern its cell's"
       (let [cues {[2 0] {:items [] :zone-patterns cue-patterns}
@@ -246,9 +223,9 @@
                    [0 3] {:active? true :items [{:effect-id :scale :params {}}]}}]
         (is (= {:all {:cues #{[2 0]} :effect-cells #{}}
                 :graphics {:cues #{[5 5]} :effect-cells #{}}
-                :zone/c {:cues #{[2 0]} :effect-cells #{}}
+                :auto/center {:cues #{[2 0]} :effect-cells #{}}
                 :auto.laser/a {:cues #{[2 0]} :effect-cells #{[2 0]}}
-                :zone/d {:cues #{} :effect-cells #{[2 0]}}}
+                :auto/even {:cues #{} :effect-cells #{[2 0]}}}
                (refs/chain-ref-usage cues cells))
             "a cue with no target of its own still names All, as cue-refs says")
         (is (= #{[2 0]} (refs/cues-using cues :auto.laser/a)) "cues-using: cues only")
@@ -262,7 +239,7 @@
                                             [0 3] {:active? true :items [{:effect-id :scale :params {}}]}}}}
             after (refs/replace-refs state {:auto.laser/a :auto.laser/b})]
         (is (not (names? (get-in after [:chains :cue-chains [2 0] :zone-patterns]) :auto.laser/a)))
-        (is (= [:zone/c :auto.laser/b] (get-in after [:chains :cue-chains [2 0] :zone-patterns 0 :params :zones])))
+        (is (= [:auto/center :auto.laser/b] (get-in after [:chains :cue-chains [2 0] :zone-patterns 0 :params :zones])))
         (is (= :auto.laser/b (get-in after [:chains :effect-chains [2 0] :items 3 :keyframe-modulator :keyframes 0 :params :from])))
         (is (identical? (get-in state [:chains :cue-chains [5 5]]) (get-in after [:chains :cue-chains [5 5]])))
         (is (identical? (get-in state [:chains :effect-chains [0 3]]) (get-in after [:chains :effect-chains [0 3]])))
@@ -284,26 +261,26 @@
              (params-after grid swap)))
       (is (= grid (params-after (params-after grid swap) swap)) "applied twice, it swaps back: not idempotent")))
   (testing "28 §7.3: merged and cleared, the rhythm kept"
-    (let [after (params-after {:zones [:group-old :zone/c :group-kept :group-gone] :from :group-gone
-                               :steps [[:zone/c :group-kept] [:group-old :group-gone] [:group-gone] []]}
+    (let [after (params-after {:zones [:group-old :auto/center :group-kept :group-gone] :from :group-gone
+                               :steps [[:auto/center :group-kept] [:group-old :group-gone] [:group-gone] []]}
                               {:group-old :group-kept :group-gone nil})]
-      (is (= {:zones [:group-kept :zone/c] :steps [[:group-kept :zone/c] [:group-kept] [] []]} after)
+      (is (= {:zones [:group-kept :auto/center] :steps [[:group-kept :auto/center] [:group-kept] [] []]} after)
           "the merged row at the first place it had, its lights once a step, in the rows' new order; rests and length kept")
       (is (not (contains? after :from)) "a cleared source goes: the default, All")))
   (testing "many refs onto one"
-    (is (= {:zones [:k :zone/c] :steps [[:k] [:k :zone/c] []]}
-           (params-after {:zones [:x :zone/c :y] :steps [[:y :x] [:zone/c :y] []]} {:x :k :y :k}))))
+    (is (= {:zones [:k :auto/center] :steps [[:k] [:k :auto/center] []]}
+           (params-after {:zones [:x :auto/center :y] :steps [[:y :x] [:auto/center :y] []]} {:x :k :y :k}))))
   (testing "a style that isn't Steps keeps its grid, and its other params"
-    (is (= {:style :chase :rate 2.0 :zones [:group-new :zone/c] :steps [[:group-new :zone/c] []]}
-           (params-after {:style :chase :rate 2.0 :zones [:group-old :zone/c] :steps [[:group-old :zone/c] []]}
+    (is (= {:style :chase :rate 2.0 :zones [:group-new :auto/center] :steps [[:group-new :auto/center] []]}
+           (params-after {:style :chase :rate 2.0 :zones [:group-old :auto/center] :steps [[:group-old :auto/center] []]}
                          {:group-old :group-new}))))
   (testing "the last row cleared: an empty lane, not none, and every step a rest"
     (let [after (params-after {:zones [:a] :from :a :steps [[:a] []]} {:a nil})]
       (is (= {:zones [] :steps [[] []]} after))
       (is (contains? after :zones))))
   (testing "a sparse keyframe: no lane to put its steps in order by, none added"
-    (is (= {:steps [[:zone/c] [] []]}
-           (params-after {:steps [[:zone/c] [:auto.laser/gone] []]} {:auto.laser/gone nil})))
+    (is (= {:steps [[:auto/center] [] []]}
+           (params-after {:steps [[:auto/center] [:auto.laser/gone] []]} {:auto.laser/gone nil})))
     (is (= {:steps [[:b :c]]} (params-after {:steps [[:b :a]]} {:a :c})) "its steps' order as it was"))
   (testing "what isn't a ref stays as it is"
     (let [wave {:type :sine :min 0.0 :max 1.0}
@@ -314,8 +291,8 @@
            (params-after {:zones [:lane/lasers :a] :from :any} {:a :b :lane/lasers :x :any :y}))
         "Every laser and Everything the cue draws are tokens, never re-pointed"))
   (testing "a list stays a list"
-    (let [after (params-after {:zones '(:a :zone/c) :steps '((:a) ())} {:a :b})]
-      (is (= '(:b :zone/c) (:zones after)))
+    (let [after (params-after {:zones '(:a :auto/center) :steps '((:a) ())} {:a :b})]
+      (is (= '(:b :auto/center) (:zones after)))
       (is (list? (:zones after)))
       (is (list? (:steps after)))
       (is (list? (first (:steps after))))))
@@ -329,8 +306,45 @@
     (is (= #{} (pattern-refs [(pattern {:zones [:lane/lasers] :from :any})])))
     (is (= #{:all} (pattern-refs [(pattern {:from :all})])) "an explicit All is one")
     (let [state {:chains {:cue-chains {[0 0] {:items [] :zone-patterns [(pattern {:style :swap})]}}}}]
-      (is (identical? state (refs/replace-refs state {:all :zone/a}))
+      (is (identical? state (refs/replace-refs state {:all :auto/left}))
           "the cue's implicit All is read only: no target, and no source, is put in"))))
+
+(defn- reroute [table] {:effect-id :reroute :id :rr :params {:table table}})
+
+(defn- table-after
+  [table replacements]
+  (get-in (first (map-pattern-refs [(reroute table)] replacements)) [:params :table]))
+
+(deftest reroute-table-rename-and-clear-test
+  (testing "§7: a Reroute's table is a ref place, its keys and its values"
+    (is (= {:lasers :all :auto/left :lasers} (table-after {:beams :all :auto/left :beams} {:beams :lasers})) "a rename")
+    (is (= {:b :auto/odd} (table-after {:a :all :b :auto/odd} {:a :b})) "renamed onto a key it has: the existing entry wins")
+    (is (= {} (table-after {:beams :all :auto/left :beams} {:beams nil})) "a clear takes every entry naming it"))
+  (testing "a swap, one lookup per original ref; an entry onto itself goes"
+    (is (= {:b :x :a :y} (table-after {:a :x :b :y} {:a :b :b :a})))
+    (is (= {:auto/right :x} (table-after {:a :b :auto/right :x} {:a :b}))))
+  (testing "a row onto itself that the rewrite didn't move stays"
+    (is (= {:lasers :all :auto/right :auto/right} (table-after {:beams :all :auto/right :auto/right} {:beams :lasers})))
+    (is (= {:auto/right :auto/right} (table-after {:beams :all :auto/right :auto/right} {:beams nil}))))
+  (testing "many keys onto one: the first by key keeps it"
+    (is (= {:k :auto/odd} (table-after {:x :auto/odd :y :auto/even} {:x :k :y :k}))))
+  (testing "nothing to do: the same items"
+    (let [items [(reroute {:a :b})]]
+      (is (identical? items (map-pattern-refs items {:c :d})))
+      (is (identical? items (map-pattern-refs items {})) "no replacements")))
+  (testing "its refs are read where they are written"
+    (is (= #{{:path [0 :params :table :a] :role :table-from :ref :a}
+             {:path [0 :params :table :a] :role :table-to :ref :b}
+             {:path [0 :params :table :d] :role :table-from :ref :d}}
+           (set (pattern-sites [(reroute {:a :b "text" :c :d [:e]})])))
+        "a key or value that isn't a ref is no site")
+    (is (= #{:auto/left :auto/odd} (refs/cue-refs {:target :auto/left :zone-patterns [(reroute {:auto/left :auto/odd})]})))
+    (is (= #{[0 0]} (refs/effect-cells-using {[0 0] {:items [(reroute {:auto/left :group/beams})]}} :group/beams)))
+    (let [state {:chains {:cue-chains {[0 0] {:items [] :zone-patterns [(reroute {:group/beams :all})]}}
+                          :effect-chains {[1 0] {:items [(reroute {:auto/left :group/beams})]}}}}
+          after (refs/replace-refs state {:group/beams nil})]
+      (is (= {} (get-in after [:chains :cue-chains [0 0] :zone-patterns 0 :params :table])) "on a cue")
+      (is (= {} (get-in after [:chains :effect-chains [1 0] :items 0 :params :table])) "in an effect cell"))))
 
 (def ^:private show-a #uuid "00000000-0000-0000-0000-00000000000a")
 (def ^:private show-b #uuid "00000000-0000-0000-0000-00000000000b")

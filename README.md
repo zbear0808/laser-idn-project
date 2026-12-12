@@ -1,6 +1,6 @@
 # Laser Show (i'm bad at naming things)
 
-A Clojure desktop app for running laser shows on several projectors over the ILDA Digital Network (IDN). It has a launchpad-style grid of cues, an effects grid, zones and zone patterns that move pictures between lasers, a timeline editor for shows synced to MIDI timecode or Pioneer CDJs, and a vibe mode for busking with five keys and two faders. Keyboard, MIDI, OSC, gamepad and Ableton Link all work as inputs.
+A Clojure desktop app for running laser shows on several projectors over the ILDA Digital Network (IDN). It has a launchpad-style grid of cues, an effects grid, zone groups and zone effects that move pictures between lasers, a timeline editor for shows synced to MIDI timecode or Pioneer CDJs, and a vibe mode for busking with five keys and two faders. Keyboard, MIDI, OSC, gamepad and Ableton Link all work as inputs.
 
 ![The Grid tab: three cues playing, each laser's output in the preview](docs/images/grid.png)
 
@@ -47,7 +47,7 @@ The main window has eight tabs: **Grid, Vibes, Perform, Shows, Effects, Projecto
 
 ### Grid
 
-The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop it, double-click or right-click it to edit, and drag it to move it. A new project starts with a row of shapes. Column headers can give every cue in a column a default target, and when the project has zone maps or zone patterns, the header shows their pads (the Zone map and Pattern rows in the screenshot above).
+The performer's screen: 8 × 4 cells, one cue each. Click a cell to play or stop it, double-click or right-click it to edit, and drag it to move it. A new project starts with a row of shapes. Column headers can give every cue in a column a default target, and when the project has zone patterns, the header shows their pads (the Pattern row).
 
 ### Cue chain editor
 
@@ -79,7 +79,7 @@ What you can build a cue from:
   - Shape: Translate, Rotation, Scale, Smart Size, Lens Distortion, Corner Pin, Decimate.
   - Color: Set Color, Set Hue, Hue Shift, Oklab Hue Shift, Saturation, Color Filter.
   - Intensity: Intensity, Blackout, Threshold, Trace Fade (Comet).
-  - Zone: Zone pattern, Map cycle.
+  - Zone: Zone pattern, Reroute.
   - Calibration (per projector): Axis Transform, RGB Curves, Corner Pin, Decimate.
 - **Modulators** ([`src/laser_show/animation/modulators.clj`](src/laser_show/animation/modulators.clj)): Sine, Triangle, Sawtooth, Square, Random and Decay waves; Envelope, Step and Energy pulses; Position X, Position Y, Radial, Point Index and Angle, which vary a parameter along the shape; and MIDI CC, OSC and Fader, which follow a controller. Modulators count in beats or seconds, so they follow the tempo.
 
@@ -99,9 +99,9 @@ The **Safety Zone** is the last stage before the wire, after calibration. Drag t
 
 ### Zone Groups
 
-Groups are where cues draw. **All**, **Left**, **Right**, **Center**, **Odd**, **Even** and one group per laser are automatic; **Crowd Scanning** and **Graphics** come with a new project, and **+** adds your own. **Zones and maps** below names zones A, B … that cues draw into, and maps that send each zone to lasers: the built-in **Left / Right**, **Odd / Even**, **Unison** and **Each laser** (zone A on the first laser, B on the second, left to right), or your own. A zone past a map's lanes goes nowhere, and the map editor says so. A **zone pattern** effect (Alternate, Chase, Ping-pong, Random, Shift, Swap, or Steps from a step grid) moves the pictures between zones on the beat.
+Groups are where cues draw. **All**, **Left**, **Right**, **Center**, **Odd**, **Even** and one group per laser are automatic; **Crowd Scanning** and **Graphics** come with a new project, and **+** adds your own. A cue, an item or a column draws into one group or several (**Combine**). A **zone pattern** effect (Alternate, Chase, Ping-pong, Random, Shift, Swap, or Steps from a step grid) moves the pictures between groups on the beat, and a **Reroute** effect sends what is drawn into one group to another (Left to Odd, Right to Even, or everything to All). Either sits on a cue, or in an effects-grid cell, where it moves every cue that plays.
 
-![The Zone Groups tab: the Left group's lasers, and the Left / Right map](docs/images/zone-groups.png)
+![The Zone Groups tab: the Left group's lasers](docs/images/zone-groups.png)
 
 A cue that can reach the audience (one that draws on the Crowd Scanning group, or on a laser tagged **Scans the audience**) never plays from vibe mode unless the vibe allows it (see [Vibe Mode](#vibe-mode)).
 
@@ -204,9 +204,9 @@ Busk a show with five keys and two faders. Cues are grouped into **vibes**, each
 
 ![The Vibes tab: the Shapes vibe's HIT pool, four cues from row A](docs/images/vibes.png)
 
-![The Perform tab: HIT held, with the zone map and zone pattern pads below](docs/images/perform.png)
+![The Perform tab: HIT held, with the zone pattern pads below](docs/images/perform.png)
 
-**Tap reactions:** a press can also move effects. Each role's **Tap reactions** menu adds an effect cell to the vibe that follows its presses: Punch, Pump, Step colour or Step spin on HIT, Flip or Scatter on ACCENT, Swell or Strobe while FLASH is held, Fade in on a vibe change, and Energy, which grows the look as you tap faster. They are ordinary modulators you can edit. The zone reactions move pictures between places instead: **Zone hop** puts the All picture on the next laser at each HIT, **Zone swap** and **Zone shift** trade what the cues draw into zones A and B at each ACCENT, and **Zone chase** runs the All picture across the lasers, a laser a beat, while FLASH is held. They are zone patterns you can edit; the hop and the chase need a laser that's on.
+**Tap reactions:** a press can also move effects. Each role's **Tap reactions** menu adds an effect cell to the vibe that follows its presses: Punch, Pump, Step colour or Step spin on HIT, Flip or Scatter on ACCENT, Swell or Strobe while FLASH is held, Fade in on a vibe change, and Energy, which grows the look as you tap faster. They are ordinary modulators you can edit. The zone reactions move pictures between places instead: **Zone hop** puts the All picture on the next laser at each HIT, **Zone swap** and **Zone shift** trade what the cues draw into Left and Right at each ACCENT, and **Zone chase** runs the All picture across the lasers, a laser a beat, while FLASH is held. They are zone patterns you can edit; the hop and the chase need a laser that's on.
 
 **Auto-advance:** with **AUTO** on (Perform tab, off by default), a vibe that has played 45 s changes to the next at a phrase gap (no key down, two beats without a HIT), or when FLASH is let go. A locked vibe stays.
 
@@ -236,7 +236,7 @@ the bar under a pad flashes on each press
 
 ## Saving Your Work
 
-- **Projects** (**File → Save**, **Save As...**, **Open...**) are `.zip` files, saved in `~/LaserShowProjects/` by default. One holds the cue and effect grids, the Shows library, vibes, zone groups and zone maps, with a copy of the rig. New, Open and Exit ask before they drop unsaved changes.
+- **Projects** (**File → Save**, **Save As...**, **Open...**) are `.zip` files, saved in `~/LaserShowProjects/` by default. One holds the cue and effect grids, the Shows library, vibes and zone groups, with a copy of the rig. New, Open and Exit ask before they drop unsaved changes.
 - **The rig** (your projectors, their order, calibration and safety zones) lives on its own in `~/LaserShowProjects/rig.edn` and saves itself after every change, so it stays the same whatever project you open. When a project's rig doesn't fit your lasers, Open shows a report of what doesn't, with a fix for each; with no laser on yet, it offers to set your rig up from the project's.
 - **Undo** (**Edit → Undo**, Ctrl/Cmd+Z) keeps the last 50 edits, each named in the menu.
 - **File → Import from rekordbox…**: see [Rekordbox and CDJs](#rekordbox-and-cdjs).

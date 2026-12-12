@@ -40,8 +40,8 @@
       (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
       (assoc-in [:chains :cue-chains [0 1]] (assoc shape :name "Pad"))
       (assoc-in [:chains :cue-chains [1 1]] (assoc shape :name "Wash"))
-      (assoc-in [:chains :cue-chains [2 0] :target] :zone/a)
-      (assoc-in [:grid :column-targets 0] :zone/b)
+      (assoc-in [:chains :cue-chains [2 0] :target] :auto/left)
+      (assoc-in [:grid :column-targets 0] :auto/right)
       (assoc-in [:config :vibes :library :vibe-1 :bed] [0 1])
       (assoc-in [:config :vibes :library :vibe-2 :bed] [1 1])
       (assoc-in [:chains :shows s1] (model/normalize-timeline-cue show))
@@ -81,7 +81,7 @@
     (is (= {:seq 4 :t 100550 :kind :voice-start :voice :hit :role :hit :mode :decay :vibe :vibe-1 :cause 3}
            (select-keys start [:seq :t :kind :voice :role :mode :vibe :cause])))
     (is (identical? (get-in s [:chains :cue-chains cell]) (:cue start)) "the cue, a reference")
-    (is (= (if (= [2 0] cell) :zone/a (if (zero? (first cell)) :zone/b :all)) (:target start))
+    (is (= (if (= [2 0] cell) :auto/left (if (zero? (first cell)) :auto/right :all)) (:target start))
         "its resolved target: its own, else its column's, else :all (S-1)")
     (is (= cell (get-in s [:recording :session :live (:run start)])) "the session's open voices")
     (testing "without a session the press goes to Capture's always-on log (R2), and the session is still none"
@@ -332,13 +332,13 @@
     (is (= [:group 8.5] [(:type v1) (:timeline/start v1)]))
     (is (close? 1.036 (:timeline/duration v1)) "durations to 1e-9: 9.536 − 8.5")
     (is (= "Shapes · A3" (:name v1)) "an unnamed cell is named as the grid names it, u/cell-label")
-    (is (= :zone/a (:target v1)))
+    (is (= :auto/left (:target v1)))
     (is (= {:role :hit :voice :hit :cell [2 0] :vibe :vibe-1 :session rec-1 :pass 1 :allow-audience? false} (:recorded v1)))
     (is (= [:press 8.5] [(:type p1) (:timeline/start p1)]))
     (is (close? 0.12 (:timeline/duration p1)))
     (is (= {:src :input :vibe :vibe-1} (:press p1)))
     (is (= {:session rec-1 :pass 1} (:recorded p1)))
-    (is (= [:group 8.0 37.25 :zone/b "Shapes · Pad"] [(:type b1) (:timeline/start b1) (:timeline/offset b1) (:target b1) (:name b1)])
+    (is (= [:group 8.0 37.25 :auto/right "Shapes · Pad"] [(:type b1) (:timeline/start b1) (:timeline/offset b1) (:target b1) (:name b1)])
         "open at the pass's start, its offset the report's")
     (is (close? 2.2 (:timeline/duration b1)))
     (is (= [:press 10.2 0.0625 {:to :vibe-2 :from :vibe-1 :src :pad}] [(:type c1) (:timeline/start c1) (:timeline/duration c1) (:press c1)]))
@@ -879,6 +879,24 @@
       (is (= :stop ended))
       (is (< 21.9 s 22.1) "the pass opens at 22, not back-dated to the cursor")
       (is (< 23.9 e 24.1)))))
+
+(deftest count-in-beat-follows-the-pads-rule-test
+  (let [state (assoc-in (a-world) [:recording :settings :count-in] 1)
+        g (fn [clock opts] (get-in (recording/start-plan state s1 (merge {:running? true :now-ms 100000.0} clock) opts)
+                                   [:state :recording :session :start :at-global-beat]))]
+    (is (= 120.0 (get-in state [:timing :bpm])))
+    (testing "the next bar line, then the count-in's bar"
+      (is (= 68.0 (g {:beats 63.4} {})))
+      (is (= 72.0 (g {:beats 64.2} {})) "past the 50 ms window after a bar line")
+      (is (= 68.0 (g {:beats 64.02} {})) "within it: that bar line"))
+    (testing "a press's input time backs the beats off, at most 250 ms, never ahead"
+      (is (= 68.0 (g {:beats 64.2} {:input-time 99800.0})))
+      (is (= 72.0 (g {:beats 65.0} {:input-time 99000.0})) "a second back counts as 250 ms")
+      (is (= 72.0 (g {:beats 64.2} {:input-time 100500.0})) "an input time after now is now"))
+    (testing "no clock, or no beats: no count-in beat"
+      (is (nil? (g {:beats 63.4 :running? false} {})))
+      (is (nil? (g {:beats nil} {})))
+      (is (nil? (g {} {:input-time 99800.0}))))))
 
 (deftest count-in-label-test
   (is (= ["-1.4" "-1.3" "-1.2" "-1.1" "-0.4" "-0.3" "-0.2" "-0.1"]

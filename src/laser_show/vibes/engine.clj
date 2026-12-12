@@ -43,7 +43,6 @@
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.events.helpers :as h]
-            [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
             [laser-show.triggers.shuffle-bag :as bag]
@@ -85,13 +84,12 @@
 
 (defn- switch-on
   [state cells]
-  (let [[state on] (reduce (fn [[s on] cell]
-                             (if (get-in s [:chains :effect-chains cell :active?])
-                               [s on]
-                               [(assoc-in s [:chains :effect-chains cell :active?] true) (conj on cell)]))
-                           [state []]
-                           (existing-fx state cells))]
-    [(zone-maps/resume-cycle state on) on]))
+  (reduce (fn [[s on] cell]
+            (if (get-in s [:chains :effect-chains cell :active?])
+              [s on]
+              [(assoc-in s [:chains :effect-chains cell :active?] true) (conj on cell)]))
+          [state []]
+          (existing-fx state cells)))
 
 (defn- switch-off [state cells]
   (reduce (fn [s cell]

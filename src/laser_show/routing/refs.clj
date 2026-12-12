@@ -11,16 +11,10 @@
    - the preview's [:config :preview :grid-cells i :target];
    - the grid's column defaults, [:grid :column-targets col], and the
      show's, [:config :default-target] (Z4);
-   - every zone map's lanes, overrides and past-the-lanes ref,
-     [:zone-maps id :lanes i], [:zone-maps id :overrides zone] (Z4) and
-     [:zone-maps id :past-lanes] (zones revisions ZV2). A lane cleared is
-     left empty, so the zones after it keep their lanes (SQ-13, spec R5);
-     an override cleared goes, so its zone goes by its place again; a
-     past-the-lanes cleared is nil, so the zones past the lanes go
-     nowhere;
-   - the zone patterns' own fields (Z5, Z6), on a cue (:zone-patterns) and
-     in an effect cell (:items, through its groups): each stored parameter
-     map's places (:zones), source (:from) and lit steps (:steps), the
+   - the zone-stage effects' own fields (Z5, Z6, Reroute), on a cue
+     (:zone-patterns) and in an effect cell (:items, through its groups):
+     each stored parameter map's places (:zones), source (:from), lit
+     steps (:steps) and a Reroute's :table, its keys and its values, the
      keyframes' too, on or off (pattern-ref-sites).
 
    Membership lists (a projector's or virtual projector's :zone-groups) are
@@ -31,7 +25,8 @@
    where nothing names the old id comes back identical?."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
-            [laser-show.routing.targets :as targets]))
+            [laser-show.routing.targets :as targets]
+            [laser-show.routing.zone-patterns :as zone-patterns]))
 
 (defn- replaced
   [smap id]
@@ -87,7 +82,7 @@
                           (cond
                             (not (map? item)) nil
                             (chains/group? item) (walk (conj at :items) (:items item))
-                            (= :zone-pattern (:effect-id item))
+                            (contains? zone-patterns/zone-stage-ids (:effect-id item))
                             (concat
                              (when (map? (:params item)) [[(conj at :params) (:params item)]])
                              (let [kfs (get-in item [:keyframe-modulator :keyframes])]
@@ -101,8 +96,14 @@
     (vec (walk [] items))))
 
 (defn- param-sites
-  [{:keys [zones from steps]}]
+  [{:keys [zones from steps table]}]
   (concat
+   (when (map? table)
+     (mapcat (fn [[f t]]
+               (when (pattern-ref? f)
+                 (cons {:path [:table f] :role :table-from :ref f}
+                       (when (pattern-ref? t) [{:path [:table f] :role :table-to :ref t}]))))
+             table))
    (when (sequential? zones)
      (keep-indexed (fn [i r] (when (pattern-ref? r) {:path [:zones i] :role :lane :ref r})) zones))
    (when (pattern-ref? from)
@@ -156,9 +157,23 @@
     (same-elements-or xs (each-ref-once (remove #{::cleared} (map #(re-pointed replacements %) xs))))
     xs))
 
+(defn- rewrite-table
+  [table replacements]
+  (if (and (map? table) (some (fn [[f t]] (or (moves? replacements f) (moves? replacements t))) table))
+    (let [{renamed true kept false} (group-by #(moves? replacements (key %)) table)
+          moved? (fn [[f t]] (or (moves? replacements f) (moves? replacements t)))
+          entry (fn [[f t]] [(re-pointed replacements f) (re-pointed replacements t)])
+          keep? (fn [e [f t]] (not (or (= ::cleared f) (= ::cleared t) (and (moved? e) (= f t)))))
+          table' (into {} (keep (fn [e] (let [e' (entry e)] (when (keep? e e') e')))) kept)]
+      (reduce (fn [acc e] (let [[f t :as e'] (entry e)] (if (or (contains? acc f) (not (keep? e e'))) acc (assoc acc f t))))
+              table'
+              (sort-by key renamed)))
+    table))
+
 (defn- rewrite-params
   [params replacements]
-  (let [{:keys [zones steps from]} params
+  (let [{:keys [zones steps from table]} params
+        table' (rewrite-table table replacements)
         zones' (if (sequential? zones) (re-pointed-seq zones replacements) zones)
         rank (when-not (identical? zones zones')
                (zipmap (filter pattern-ref? zones') (range)))
@@ -170,6 +185,7 @@
         steps' (if (sequential? steps) (same-elements-or steps (map step' steps)) steps)
         from' (re-pointed replacements from)]
     (cond-> params
+      (not (identical? table table')) (assoc :table table')
       (not (identical? zones zones')) (assoc :zones zones')
       (not (identical? steps steps')) (assoc :steps steps')
       (= ::cleared from') (dissoc :from)
@@ -308,26 +324,17 @@
    {:kind :default-target
     :replace (fn [state smap]
                (update-in-same state [:config]
-                               #(if (map? %) (u/update-same % :default-target (fn [t] (rewrite-target t smap))) %)))}
-   {:kind :zone-maps
-    :replace (fn [state smap]
-               (u/update-same state :zone-maps
-                            #(u/update-vals-same % (fn [m]
-                                                   (if (map? m)
-                                                     (-> m
-                                                         (u/update-same :lanes (fn [lanes] (u/mapv-same (fn [lane] (rewrite-target lane smap)) lanes)))
-                                                         (u/update-same :overrides (fn [o] (reduce-kv (fn [acc zone _] (rewrite-target-key acc zone smap)) o o)))
-                                                         (u/update-same :past-lanes (fn [ref] (rewrite-target ref smap))))
-                                                     m)))))}])
+                               #(if (map? %) (u/update-same % :default-target (fn [t] (rewrite-target t smap))) %)))}])
 
 (defn replace-refs
   "Re-point every reference to a zone group in state, by smap {old new}.
    A nil new clears it: the ref leaves a target (a union keeps its other
    refs; with none left the key goes and the level inherits), a column
-   default goes, the show default is none (All), a map lane is left empty,
-   an override goes and a map's Past the lanes is nil (nowhere); a preview
+   default goes, the show default is none (All); a preview
    cell shows the master view (nil); a zone pattern drops it from its
-   places and steps, and a source of it goes (map-pattern-refs).
+   places and steps, and a source of it goes; a Reroute drops every entry
+   naming it, and an entry renamed onto a key its table has goes, the
+   existing one wins (map-pattern-refs).
    Membership lists are left alone. Returns state itself (identical?) when
    nothing names an old id."
   [state smap]

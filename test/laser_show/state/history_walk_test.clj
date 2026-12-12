@@ -2,7 +2,7 @@
   "Undo and Redo as a round trip (agent practices 08 §5.2): rounds of k
    random undoable edits through the real pipeline, each with a payload
    made from the state it lands on (cue cells, effect cells, projectors and
-   their groups, the rig, zone groups and labels, zone maps, shows and
+   their groups, the rig, zone groups, shows and
    their timelines, vibes, and a press's gesture of slider edits), then k
    undos and k redos. The world has a rig file and a group only the rig's
    copy defines, that a projector and a virtual projector are in.
@@ -95,7 +95,6 @@
 (defn- projector-ids [state] (sort (keys (:projectors state))))
 (defn- show-ids [state] (sort (keys (get-in state [:chains :shows]))))
 (defn- vibe-ids [state] (get-in state [:config :vibes :order]))
-(defn- custom-maps [state] (sort (keys (:zone-maps state))))
 
 (defn- group-ids
   [state]
@@ -114,7 +113,7 @@
   []
   (let [cell-event (fn [type] (fn [rng state] (when-let [[c r] (one-of rng (cue-cells state))]
                                                 {:event/type type :col c :row r})))
-        target #(one-of % [:all :left :right :graphics :crowd :zone/a [:graphics :zone/b] :inherit nil])]
+        target #(one-of % [:all :left :right :graphics :crowd :auto/left [:graphics :auto/right] :inherit nil])]
     [(cell-event :grid/clear-cell)
      (fn [rng state] (when-let [[fc fr] (one-of rng (cue-cells state))]
                        (let [[tc tr] (any-cell rng)]
@@ -167,12 +166,7 @@
                        {:event/type :zone-groups/save-edit :group-id g :name (one-of rng ["Gfx" "Stage" "Crowd"])
                         :description "" :color (one-of rng ["#9B59B6" "#E67E22" "#123456"])}))
      (fn [rng state] (when-let [g (one-of rng (keys (:zone-groups state)))] {:event/type :zone-groups/remove :group-id g}))
-     (fn [rng _] {:event/type :zones/set-label :zone (one-of rng [:zone/a :zone/b :zone/c]) :label (one-of rng ["Beams" "Fans" ""])})
-     (fn [rng _] {:event/type :zones/set-default-target :target (target rng)})
-     (fn [_ _] {:event/type :zone-maps/create})
-     (fn [rng state] (when-let [m (one-of rng (custom-maps state))] {:event/type :zone-maps/rename :map m :name (one-of rng ["Sides" "Wide"])}))
-     (fn [rng state] (when-let [m (one-of rng (custom-maps state))] {:event/type :zone-maps/add-lane :map m}))
-     (fn [rng state] (when-let [m (one-of rng (custom-maps state))] {:event/type :zone-maps/delete :map m}))
+     (fn [rng _] {:event/type :zone-groups/set-default-target :target (target rng)})
      (fn [rng _] {:event/type :shows/create :title (one-of rng ["Encore" "Warm-up"])})
      (fn [rng state] (when-let [id (one-of rng (show-ids state))] {:event/type :shows/duplicate :show-ids [id]}))
      (fn [rng state] (when-let [id (one-of rng (show-ids state))] {:event/type :shows/delete :show-ids [id]}))

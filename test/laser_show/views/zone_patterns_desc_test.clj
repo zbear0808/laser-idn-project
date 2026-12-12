@@ -1,8 +1,7 @@
 (ns laser-show.views.zone-patterns-desc-test
   "Zone patterns as the views describe them for a state (test-support.desc):
-   the cue editor's Pattern chip names the zones in its styles, and the
-   pattern and map pads show for a pattern stored anywhere, dim while
-   nothing runs them. Choosing, playing and learning them is
+   the cue editor's Pattern chip names the places in its styles, and the
+   pattern pads show for a pattern stored anywhere. Choosing, playing and learning them is
    laser-show.ui-test.zone-patterns-test's."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -10,51 +9,49 @@
             [laser-show.test-support.desc :as desc]
             [laser-show.views.dialogs.cue-chain-editor :as cue-editor]))
 
-(deftest footer-chip-menu-names-the-zones-test
-  (testing "zones revisions ZV3: the styles' lanes say A and B by their names"
-    (let [state (-> (desc/starter-state)
-                    (update-in [:zones :labels] assoc :zone/a "Drops" :zone/b "Fans")
-                    (desc/run {:event/type :cue-chain/open-editor :col 0 :row 0}))
+(deftest footer-chip-menu-names-the-places-test
+  (testing "the styles' lanes say Left and Right (zone maps removal Q1)"
+    (let [state (desc/run (desc/starter-state) {:event/type :cue-chain/open-editor :col 0 :row 0})
           tree (desc/render (desc/context state) {:fx/type cue-editor/cue-chain-editor-dialog})]
-      (is (= ["None" "Alternate   Drops ⇄ Fans" "Chase   across every laser" "Ping-pong   across every laser"
-              "Random   across every laser" "Shift   Drops → Fans" "Swap   Drops ⇄ Fans (what's in them)" ""
+      (is (= ["None" "Alternate   Left ⇄ Right" "Chase   across every laser" "Ping-pong   across every laser"
+              "Random   across every laser" "Shift   Left → Right" "Swap   Left ⇄ Right (what's in them)" ""
               "Step grid…" "Edit pattern…"]
              (mapv #(str/trim (str/replace (str (:text %)) #"^✓ " "")) (:items (desc/by-id tree "pattern-chip-cue"))))))))
 
-(deftest stored-pattern-and-cycle-show-pads-without-running-test
+(deftest stored-pattern-shows-pads-without-running-test
   (let [s0 (desc/starter-state)
         nested {:active? true
                 :items [{:id #uuid "00000000-0000-0000-0000-0000000000e1" :type :group :name "Outer"
                          :items [{:id #uuid "00000000-0000-0000-0000-0000000000e2" :type :group :name "Off" :enabled? false
                                   :items [(assoc (zone-patterns/preset-instance :chase :cell)
                                                  :id #uuid "00000000-0000-0000-0000-0000000000e3")
-                                          {:id #uuid "00000000-0000-0000-0000-0000000000e4" :effect-id :scale :params {}}]}]}]}
-        cycle {:active? true
-               :items [(assoc (zone-patterns/cycle-instance) :id #uuid "00000000-0000-0000-0000-0000000000e5" :enabled? false)]}
-        dim? (fn [tree id] (contains? (desc/style-classes tree id) "zone-map-pad-dim"))]
-    (is (not (desc/visible? (desc/main-window s0 :grid) "zone-map-strip")) "a new show: no pads")
-    (testing "a pattern in a disabled group: the pattern and map pads, CYCLE dim"
-      (let [s (assoc-in s0 [:chains :effect-chains [2 1]] nested)
-            grid (desc/main-window s :grid)
-            perform (desc/main-window s :perform)]
-        (is (desc/visible? grid "pattern-strip"))
-        (is (desc/visible? grid "zone-map-strip"))
-        (is (dim? grid "zone-map-chip-cycle"))
-        (is (desc/visible? perform "pattern-row"))
-        (is (desc/visible? perform "zone-map-row"))
-        (is (dim? perform "zone-map-pad-cycle"))))
-    (testing "a disabled Map cycle instead: the map pads only, CYCLE still dim"
-      (let [s (assoc-in s0 [:chains :effect-chains [2 1]] cycle)
-            grid (desc/main-window s :grid)
-            perform (desc/main-window s :perform)]
-        (is (not (desc/visible? perform "pattern-row")))
-        (is (desc/visible? perform "zone-map-row"))
-        (is (dim? perform "zone-map-pad-cycle"))
-        (is (= "Switch on a Map cycle cell on the Effects grid" (desc/tooltip perform "zone-map-pad-cycle")))
-        (is (not (desc/visible? grid "pattern-strip")))
-        (is (desc/visible? grid "zone-map-strip"))
-        (is (dim? grid "zone-map-chip-cycle"))))
-    (testing "removed: neither"
-      (is (not (desc/visible? (desc/main-window s0 :grid) "pattern-strip")))
-      (is (not (desc/visible? (desc/main-window s0 :perform) "zone-map-row")))
+                                          {:id #uuid "00000000-0000-0000-0000-0000000000e4" :effect-id :scale :params {}}]}]}]}]
+    (is (not (desc/visible? (desc/main-window s0 :grid) "pattern-strip")) "a new show: no pads")
+    (testing "a pattern in a disabled group: the pattern pads"
+      (let [s (assoc-in s0 [:chains :effect-chains [2 1]] nested)]
+        (is (desc/visible? (desc/main-window s :grid) "pattern-strip"))
+        (is (desc/visible? (desc/main-window s :perform) "pattern-row"))))
+    (testing "removed: none"
       (is (not (desc/visible? (desc/main-window s0 :perform) "pattern-row"))))))
+
+(deftest reroute-chip-says-what-it-moves-test
+  (let [open (fn [state] (desc/by-id (desc/render (desc/context (desc/run state {:event/type :cue-chain/open-editor :col 0 :row 0}))
+                                                  {:fx/type cue-editor/cue-chain-editor-dialog})
+                                     "cue-reroute-chip"))
+        s0 (desc/starter-state)
+        with (fn [fx] (assoc-in s0 [:chains :cue-chains [0 0] :zone-patterns] [fx]))
+        rr {:id #uuid "00000000-0000-0000-0000-0000000000e5" :effect-id :reroute :enabled? true
+            :params {:table {:auto/right :auto/even :auto/left :auto/odd}}}]
+    (is (= "None" (:text (open s0))))
+    (is (= {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]} (:on-action (open s0))) "none: a click adds one")
+    (is (= "Left → Odd, Right → Even" (:text (open (with rr)))))
+    (is (= {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0] :effect-id :reroute}}
+           (:on-action (open (with rr))))
+        "one: a click opens it")
+    (is (= "None" (:text (open (with (assoc rr :enabled? false))))) "one that is off says None")
+    (is (= "The cue's Reroute is off: its pictures stay in the places they're drawn into. Click to edit it."
+           (get-in (open (with (assoc rr :enabled? false))) [:tooltip :text]))
+        "and its tooltip says it is off")
+    (is (= "Left → Odd" (:text (open (with (assoc-in rr [:params :table] {:group/gone :auto/right :auto/left :auto/odd})))))
+        "an entry the stage drops isn't said")
+    (is (= "nothing" (:text (open (with (assoc-in rr [:params :table] {:auto/left :auto/left}))))) "a table that moves nothing")))

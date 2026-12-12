@@ -129,16 +129,16 @@
 (defn- beyond-the-fixtures
   []
   (let [timeline (rig-shows/open-show "timeline")]
-    [["starter, zone A in column 1, scaled, on a Map cycle"
+    [["starter, Left in column 1, scaled, with a zone pattern cell on"
       (-> (rig-shows/open-show "starter")
-          (assoc-in [:grid :column-targets] {1 :zone/a})
+          (assoc-in [:grid :column-targets] {1 :auto/left})
           (update-in [:chains :effect-chains] assoc
                      [1 3] {:active? true
                             :items [{:id "scale" :effect-id :scale :enabled? true :params {:x-scale 0.5 :y-scale 0.5}}]}
                      [2 3] {:active? true
-                            :items [{:id "cycle" :effect-id :zone-map-cycle :enabled? true
-                                     :params {:maps [:map/left-right :map/odd-even] :rate 0.25 :offset 0.0
-                                              :path :loop :step-on :clock}}]}))
+                            :items [{:id "swap" :effect-id :zone-pattern :enabled? true
+                                     :params {:style :swap :zones [:auto/left :auto/right] :rate 0.25 :offset 0.0
+                                              :clock :global :step-on :clock}}]}))
       [1 0]]
      ["timeline's Beat as a show"
       (assoc-in timeline [:chains :shows show-id] (get-in timeline [:chains :cue-chains [0 0]]))

@@ -161,12 +161,12 @@
 (deftest new-from-cue-names-and-targets-test
   (let [s (-> (base)
               (assoc-in [:chains :cue-chains [3 1]] {:items [{:id c1 :type :preset :preset-id :circle}]})
-              (assoc-in [:grid :column-targets 3] :zone/a))
+              (assoc-in [:grid :column-targets 3] :auto/left))
         show-of #(-> (handle %1 {:event/type :shows/new-from-cue :col %2 :row %3}) :state :chains :shows vals first)]
     (testing "a cue with no target takes its column's default, so it draws where it did"
-      (is (= :zone/a (:target (show-of s 3 1)))))
+      (is (= :auto/left (:target (show-of s 3 1)))))
     (testing "its own target stays"
-      (is (= :zone/b (:target (show-of (assoc-in s [:chains :cue-chains [3 1] :target] :zone/b) 3 1)))))
+      (is (= :auto/right (:target (show-of (assoc-in s [:chains :cue-chains [3 1] :target] :auto/right) 3 1)))))
     (testing "no name: Untitled; a name: kept"
       (is (= "Untitled" (:name (show-of s 3 1))))
       (is (= "Bounce" (:name (show-of (assoc-in s [:chains :cue-chains [3 1] :name] "Bounce") 3 1)))))

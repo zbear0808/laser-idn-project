@@ -402,7 +402,7 @@
         tick {:tick 1 :at-ns 0 :playing? true
               :cues [{:cell [0 0] :zone-frames {:all frame}}]
               :projector-ctx (cue-timing/get-global-timing-context (cue-timing/reset-global-clock {}) 120.0)
-              :routing (rig/routing (rig/routing-inputs state nil))
+              :routing (rig/routing (rig/routing-inputs state))
               :engine-inputs (me/engine-inputs state 0)}
         out (#'me/projector-frame :p tick)]
     {:bytes (bytes-per-call (fn [_] (#'me/projector-frame :p tick)))

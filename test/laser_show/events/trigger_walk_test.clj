@@ -148,7 +148,6 @@
      (k :key-v) {:type :vibe :role :vibe}
      (k :m44) {:type :vibe :role :blackout}
      (k :m50) {:type :vibe-select :vibe :vibe-2}
-     (k :m48) {:type :zone-map :target :map/odd-even}
      (k :key-s) {:type :zone-step}
      (k :key-t) {:type :tap-tempo}
      (k :m52) {:type :stop-all}}))

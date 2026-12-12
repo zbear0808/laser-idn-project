@@ -48,7 +48,7 @@
 (def pattern-defaults
   "What a pattern's parameters are when it doesn't say. routing.zone-patterns
    has their definitions, whose :defaults are these."
-  {:style :alternate :zones [:zone/a :zone/b] :steps [] :source :auto :from :all :rate 1.0 :offset 0.0
+  {:style :alternate :zones [:auto/left :auto/right] :steps [] :source :auto :from :all :rate 1.0 :offset 0.0
    :step-on :clock :clock :global :path :loop :width 1 :seed 0 :follow-pads? true :restart-on :own})
 
 (defn step-on
@@ -58,10 +58,6 @@
   [params]
   (let [s (:step-on params)]
     (if (keyword? s) s (:step-on pattern-defaults))))
-
-(def cycle-default-rate
-  "A Map cycle's :rate when it doesn't say: a bar each."
-  0.25)
 
 (defn step-index
   "The step a pattern is at: ⌊offset + rate·t + 1e-9⌋ (vibe Phase 8: the
@@ -260,12 +256,12 @@
           (targets/normalize-target (remove #(and (in-lane %) (not (contains? lit %))) refs))
           k)))))
 
-(defn- permute-fn
-  [perm]
+(defn- ref-table-fn
+  [table]
   (fn [k]
     (let [refs (targets/key-refs k)]
-      (if (some perm refs)
-        (targets/normalize-target (map #(get perm % %) refs))
+      (if (some #(contains? table %) refs)
+        (targets/normalize-target (map #(get table % %) refs))
         k))))
 
 (defn- moves-the-picture?
@@ -287,7 +283,7 @@
                                      (move-fn (:from params) lit)
                                      (gate-fn l lit)))
     (contains? permute-styles style) (let [perm (permutation style l step)]
-                                       (when (seq perm) (permute-fn perm)))
+                                       (when (seq perm) (ref-table-fn perm)))
     :else nil))
 
 (defn- with-defaults [params]
@@ -301,14 +297,8 @@
   [params]
   (or (cue-timing/finite (:rate params)) (:rate pattern-defaults)))
 
-(defn cycle-rate
-  "A Map cycle's :rate as a double, cycle-default-rate when it isn't a
-   finite number."
-  [params]
-  (or (cue-timing/finite (:rate params)) cycle-default-rate))
-
 (defn offset
-  "A zone pattern's or Map cycle's :offset as a double, (:offset
+  "A zone pattern's :offset as a double, (:offset
    pattern-defaults) when it isn't a finite number."
   [params]
   (or (cue-timing/finite (:offset params)) (:offset pattern-defaults)))
@@ -335,18 +325,41 @@
      :step step
      :f f}))
 
-(defn apply-pattern
-  "frames after one zone pattern (run-pattern): the :zone-pattern effect's
-   :apply-zones."
-  [frames params ctx]
-  (:frames (run-pattern frames params ctx)))
-
 (defn routing-ctx
   "What the stage reads of a tick's routing (routing.rig/routing), the rig
-   alone (07 invariant 9): {:known? (a ref a lane may name: a zone, or any
-   ref the rig knows) :lasers (E's ids, in rig order: Every laser)}."
+   alone (07 invariant 9): {:known? (a ref a lane may name: any ref the rig
+   knows) :lasers (E's ids, in rig order: Every laser)}."
   [routing]
   (let [refs (:refs routing)]
-    {:known? (fn [ref] (or (targets/zone-ref? ref) (contains? refs ref)))
+    {:known? #(contains? refs %)
      :lasers (into [] (comp (filter (comp some? :index val)) (map key))
                    (sort-by (comp :index val) (:outputs routing)))}))
+
+(defn table-moves
+  "The entries of a Reroute's :table that move a picture: {from to}, both
+   keywords that known? holds, from not its to; {} for a table that isn't a
+   map. The stage reads it with its routing's :known?, the audience check
+   with every ref (so it counts each to the stage could move a picture to),
+   the chip and tooltip with the refs they can name."
+  [table known?]
+  (if (map? table)
+    (into {} (filter (fn [[from to]] (and (keyword? from) (keyword? to) (not= from to) (known? from) (known? to)))) table)
+    {}))
+
+(defn run-reroute
+  "A Reroute (params resolved) on frames at ctx (run-pattern's; it reads
+   :known?): each frame under a key that holds a from ref of its :table
+   moves to the key with each of its refs put through the table and
+   normalised (a union maps ref by ref; Q6 A, the literal key: a frame
+   drawn into All isn't moved by a Left entry). Frames that land on one key
+   join in key order, each object once. Only the table's moves count
+   (table-moves over :known?), so a deleted group leaves a picture where
+   it was. {:frames :step nil :f (nil, and
+   frames itself, when no key moved)}."
+  [frames params ctx]
+  (let [table (table-moves (:table params) (:known? ctx))
+        f (when (and (seq table) (seq frames)) (ref-table-fn table))
+        out (if f (rekey frames f) frames)]
+    {:frames out
+     :step nil
+     :f (when-not (identical? out frames) f)}))
