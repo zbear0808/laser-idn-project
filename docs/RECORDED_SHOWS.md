@@ -130,7 +130,7 @@ A show can move an effect's number parameter along a curve of its own beats. A *
 **C-4.4 Which track curve plays.** Of the playing `:param` curves for one (effect, key), the one with the latest start at or before the show's beat wins (a tie: the later in show order), read at its own beat; before every start, the earliest. A curve holds its last value past its end, until another starts: a track parameter has no live control to hand back to. A muted curve track, an auditioned take or a recording pass's `:tracks` quiets a curve as any item; a pass's `:slots` never does.
 
 **C-4.5 Normal form**, on open and after every edit:
-- each key's points are sorted by beat (stably: two points at one beat are a jump), with values clamped to 0..1;
+- each key's points are sorted by beat (stably: two points at one beat are a jump), with values clamped to 0..1; so are a `:param` curve's and a fader curve's `:points`;
 - a point that isn't two finite numbers (and an optional shape) goes, and so does a shape that isn't a known name;
 - a key with no point left goes, and `:automation` goes with its last key;
 - an effect's `:automation-off` (C-4.3) is kept as the set of its keywords, on a clip's, a track's or a folder's effect; a key nothing automates any more (no envelope on that effect, no `:param` curve for it) goes, and so does a set that holds none, or isn't a collection.
