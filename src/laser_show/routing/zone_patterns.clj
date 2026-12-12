@@ -134,12 +134,19 @@
    :enabled? true
    :params (u/map-into :key :default reroute-parameters)})
 
+(defn stage-index
+  "Where a cue's effect-id (:zone-pattern, :reroute) is among items (its
+   :zone-patterns): the index of the first of that id, the one its chip and
+   window edit, or nil."
+  [items effect-id]
+  (u/index-where #(= effect-id (:effect-id %)) items))
+
 (defn with-stage-effect
   "items (a cue's :zone-patterns) with fx put in: a Reroute last, any other
    before the first Reroute, so a cue's Reroute moves what its pattern lit."
   [items fx]
   (let [items (vec items)
-        i (when-not (= :reroute (:effect-id fx)) (u/index-where #(= :reroute (:effect-id %)) items))]
+        i (when-not (= :reroute (:effect-id fx)) (stage-index items :reroute))]
     (if i
       (into (conj (subvec items 0 i) fx) (subvec items i))
       (conj items fx))))

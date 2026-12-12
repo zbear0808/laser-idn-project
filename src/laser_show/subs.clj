@@ -1209,7 +1209,7 @@
    show's [:show id]), and where: {:effect-path [i] :effect fx}, or nil."
   [context k effect-id]
   (let [items (fx/sub-val context get-in (conj (shows/cue-path k) :zone-patterns))]
-    (when-let [i (u/index-where #(= effect-id (:effect-id %)) items)]
+    (when-let [i (zone-patterns/stage-index items effect-id)]
       {:effect-path [i] :effect (nth items i)})))
 
 (defn cue-zone-pattern
@@ -1263,7 +1263,7 @@
   (zone-patterns/fold-text (fx/sub-ctx context pattern-fold-world) {:zones zones} (fx/sub-ctx context fold-names)))
 
 (defn- holds-a-zone-pattern? [items]
-  (boolean (some #(= :zone-pattern (:effect-id %)) items)))
+  (some? (zone-patterns/stage-index items :zone-pattern)))
 
 (defn- cue-has-zone-patterns?
   [context col row]
