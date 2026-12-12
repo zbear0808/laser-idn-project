@@ -87,3 +87,51 @@
 - **P2**, as planned: orphans, lane reuse, draw mode, the driven indicator, Q1's override and Re-Enable, and drawn fader curves.
 - **For the integrator:** the full gate, and a fresh look at the contact sheets.
 - Nothing needs hardware.
+
+## Fix round (the integrator's review, `review-p1-0{1,2,3,4}-*.md`)
+
+The branch was at `a1da3bc6` (the four reports committed), and the fixes follow it.
+
+| Item | Commit | What |
+|---|---|---|
+| 1 (01 #1) | `722acea2` | `normal-item` keeps `:automation-off` only as a set of keywords, from any collection, and drops it otherwise. This covers items' effects and now also tracks' and folders' (`normalize-timeline-cue` runs it on `:tracks`). The open sweep opens 5, "x", `[:x-scale]`, a map and NaN on the recorded show's clip and track effects. |
+| 2 (02 #1) | `8fd176af` | A private `set-selection` (`view-assoc` plus `keep-envelope-for`) makes every `:selection` write in `events/handlers/timeline.clj`. |
+| 3 (03 #1, 02 #4, 04 #4) | `7f523c4b` | NEW `model/clip-track-ids` is the one guard. A curve track now refuses `:insert-take`, `:set-track-input` and `add-take`, has a Mute, Colour, Delete Track menu, and takes no preset on a take row. |
+| 4 (03 #2) | `f327b8f0` | `selection-target` resolves a curve track to its owner, or to `{:kind :timeline}` for an orphan. The chain drop, the browser and the model's `:add-effect` all refuse a curve track. |
+| 5 (03 #3) | `f4dc0dc6` | TestFX `automate-item-waits-for-its-clips-row-test`. |
+| 6 (04 #1, 02 #3) | `0f4eea9f` | NEW `automation/static-value` (the first keyframe, else `get-static-value`, then `cue-timing/finite`, else `:default`) is used by layout and the handler. |
+| 7 (04 #2, 03 #5) | `b79b66be` | NEW `automation/governing` and `automation/param-curve?`. `param-index` keeps the curves themselves; the gesture, `draw-curve-lane!` (every uncovered stretch) and the handler call `governing`. |
+| 8 (04 #3, #4, #6, nit) | `d9b264af`, `7f523c4b`, `b79b66be` | NEW `model/envelope-of`, `effects/zone-effect?` and `effects/automatable-params`. `automation/number-specs` is renamed `param-specs` and only filters parameters; `clip-track-ids` and `param-curve?` are above. |
+| 9 (04 #7) | `4cbc2569` | The no-automation test now goes through `make-effect-transducer`. |
+| 10, behaviour | `a554fab9` | `:add-param-curve` needs `:track-id`, `:clip-id` and a finite `:value`. The gesture keeps its value axis from the press. NEW `layout/lit-edges` and `alt-stripe-ids`. `takes/origin`. |
+| 10, the rest | `61a91cd8`, `2d5fe70e` | `subs/clip-row-shown?`; `draw-point-handles!` private; indentation; docstrings within 120 columns; comp and Copy to Main Lane rows; the UI test's geometry comes from layout. |
+| 11 (01 #2, #3) | `774a5915` | C-4.2 and C-4.5 in `docs/RECORDED_SHOWS.md`. |
+| 12 (01 #4) | `12aa9e6f` | NEW `frame-service-test/recorded-show-automated-frames-golden-test`, with its golden `test-resources/recorded-shows/automated-frames-golden.edn` (beats 8, 10, 12 and 15, `rig-shows/digest`). |
+| Not now (04 #5) | the plan | Recorded in `00-overview.md` as P2 step 2.0, with its reason, citing `review-p1-04-quality.md`. |
+
+**Red runs, each before its fix:**
+- frame-service: 5 failures. A `:automation-off` of 5 or "x" failed the effect.
+- timeline-handlers: 3 failures from writes that bypassed the selection rule, then 2 from the cursor-before-the-first-curve case.
+- drop: 1 failure, and timeline-automation-test: 1, both run against the old `drop.clj` and `header.clj`.
+- model:
+  - The new curve-track test didn't compile without `clip-track-ids`.
+  - `:add-effect` on a curve track: 1 failure.
+  - `:add-param-curve` without ids: 2 failures.
+- inspector: 2 failures. drop's chain branch: 1.
+- layout: 2 failures, the static line of a modulated param and of a NaN one. `lit-edges` and `alt-stripe-ids` didn't exist.
+- gesture: an NPE once the row was gone mid-drag.
+
+**Green, at `12aa9e6f` plus the plan edit:**
+- Unit: 31 focused namespaces, 787 tests, 0 failures. These were the P1 set plus the recording handlers, the takes walk and the recording walk.
+- TestFX headless: timeline editor, toolbar, record, visual and automation, 76 tests, 0 failures.
+- kondo on src, test and scripts: 0 errors, 0 warnings. Reflection check passed.
+- Scorecard (macOS arm64), every metric inside its band:
+  - `tick-show-param-curves`: 325,955 bytes against a baseline of 325,885.
+  - `tick-show-plain`: 220,524 against 220,527.
+  - `chain-1fx`: 113,610.
+
+**Deviations in this round:**
+- **Recording arm** is session state in `events/handlers/recording.clj`, which this lane doesn't own, so the handler still accepts an arm of a curve track. Arming one records nothing: a curve track can't get an input (the model refuses `:set-track-input`), and `add-take` refuses it.
+- **`[:x-scale]` as `:automation-off`** is read as the set `#{:x-scale}`, following the review's suggested fix, so that key is overridden.
+- **Item 8's single zone predicate** is `effects/zone-effect?`, next to the registry. It can't live in `automation` because of the cycle (P2 step 2.0), so `automation/param-specs` no longer looks at the zone at all.
+- **`no-automation-leaves-the-params-as-they-are-test`** now checks equality through the transducer. The `identical?` half of R-1 is pinned by the two frames goldens.
