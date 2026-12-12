@@ -6,7 +6,10 @@
      preview shows
    - What the preview shows for a tick's rendered cues (preview-data)
    - Per-item zone routing generates separate frames per zone"
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.pprint :as pprint]
+            [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.ilda :as ilda]
@@ -15,15 +18,20 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.backend.output-errors :as output-errors]
+            [laser-show.events.core :as events]
+            [laser-show.input.mtc :as mtc]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.services.frame-service :as frame-service]
+            [laser-show.services.show-clock :as show-clock]
             [laser-show.animation.frames :as frames]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]))
 
 (defn setup-test-state
@@ -789,3 +797,51 @@
         (is (= (frame-at 0) (:all (frame-service/generate-frames-by-zone show (ctx 4000.0 8.0)))))
         (is (= (frame-at 30) (:all (frame-service/generate-frames-by-zone show (ctx 5000.0 10.0)))))
         (is (empty? (frame-service/generate-frames-by-zone show (ctx 2000.0 4.0))) "before it starts")))))
+
+(def ^:private replay-show-id #uuid "00000000-0000-4000-8000-0000000005f1")
+
+(def ^:private replay-frames-golden-file "test-resources/recorded-shows/replay-frames-golden.edn")
+
+(defn replay-show-frames
+  "{beat {target digest}}: what replay-show.edn draws, played on the show
+   clock from beat 0 at 120 BPM and ticked every quarter beat to beat 16, so
+   every frame goes through cue-render and generate-frames-by-zone."
+  []
+  (state/init-state! (-> (domains/build-initial-state)
+                         (assoc-in [:timing :bpm] 120.0)
+                         (assoc-in [:chains :shows replay-show-id]
+                                   (model/normalize-timeline-cue
+                                    (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn"))))))
+  (show-time/reset-runtime!)
+  (try
+    (with-redefs [mtc/current (constantly {:state :stopped})
+                  events/dispatch! (fn [_])]
+      (state/swap-state! update :playback cue-timing/activate-cue (shows/play-key replay-show-id) (random-uuid)
+                         {:timeline? true :start-beat 0.0})
+      (into (sorted-map)
+            (for [i (range 65)
+                  :let [s (show-clock/tick! (* i 125000000))
+                        frames (some #(when (= (shows/play-key replay-show-id) (:cell %)) (:zone-frames %)) (:cues s))]]
+              [(* 0.25 i) (into (sorted-map) (update-vals frames rig-shows/digest))])))
+    (finally
+      (show-clock/stop!)
+      (show-time/reset-runtime!))))
+
+(defn record-replay-frames-golden!
+  "Write replay-frames-golden.edn from today's render, when a change means
+   the replay fixture to draw otherwise."
+  []
+  (with-open [w (io/writer replay-frames-golden-file)]
+    (binding [*out* w
+              *print-namespace-maps* false]
+      (println ";; What replay-show.edn draws at each quarter beat from 0 to 16")
+      (println ";; (laser-show.services.frame-service-test/record-replay-frames-golden!),")
+      (println ";; each frame's numbers hashed in steps of 1/65536 (rig-shows/digest).")
+      (pprint/pprint (replay-show-frames)))))
+
+(deftest replay-show-frames-golden-test
+  (let [expected (edn/read-string (slurp replay-frames-golden-file))
+        got (replay-show-frames)]
+    (is (= (sort (keys expected)) (keys got)) "every quarter beat from 0 to 16")
+    (doseq [b (sort (keys expected))]
+      (is (= (get expected b) (get got b)) (str "beat " b)))))
