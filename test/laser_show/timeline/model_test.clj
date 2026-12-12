@@ -1793,3 +1793,45 @@
     (is (identical? cue (model/add-take cue pa-t2 {:id :k :span [0.0 4.0] :mode :replace :items []})) "no pass lands on it")
     (is (= #{pa-t1 :ft} (model/clip-track-ids (:tracks cue))) "the tracks a clip can go on")
     (is (identical? cue (model/apply-op cue {:op :add-effect :track-id pa-t2 :effect-id :scale})) "no effect on it")))
+
+(defn- pa-ids [cue]
+  {:tracks (into #{} (map :id) (tree-seq #(seq (:items %)) :items {:items (:tracks cue)}))
+   :items (into #{} (map :id) (:items cue))})
+
+(deftest remove-effect-drops-its-curve-track-test
+  (let [cue (add-curve (pa-show))
+        removed (model/apply-op cue {:op :remove-effect :track-id pa-t1 :effect-instance-id pa-e7})]
+    (is (contains? (:tracks (pa-ids cue)) pa-t2))
+    (is (not (contains? (:tracks (pa-ids removed)) pa-t2)) "its curve track goes with it")
+    (is (not (contains? (:items (pa-ids removed)) pa-a3)) "and its curve")
+    (is (contains? (:items (pa-ids removed)) pa-c1) "a clip stays")
+    (testing "another effect's curve stays"
+      (let [two (add-curve cue :owner-id pa-f :effect-instance-id :fe :param-key :x-scale :value 1.0
+                           :track-id :t-fe :clip-id :a-fe)
+            one (model/apply-op two {:op :remove-effect :track-id pa-t1 :effect-instance-id pa-e7})]
+        (is (= #{:t-fe} (set (filter #{pa-t2 :t-fe} (:tracks (pa-ids one))))))
+        (is (contains? (:items (pa-ids one)) :a-fe))))
+    (testing "a show with no orphan is itself"
+      (is (identical? cue (model/normalize-timeline-cue cue))))
+    (testing "an orphan opened from a file goes on normalize"
+      (let [orphan (update cue :tracks (fn [ts] (mapv #(if (= pa-t1 (:id %)) (assoc % :effects []) %) ts)))]
+        (is (not (contains? (:tracks (pa-ids (model/normalize-timeline-cue orphan))) pa-t2)))))
+    (testing "a curve of a key the effect can't drive goes too"
+      (let [bad (update cue :tracks (fn [ts] (mapv #(if (= pa-t2 (:id %)) (assoc % :curve-of {:effect pa-e7 :key :nope}) %) ts)))]
+        (is (not (contains? (:tracks (pa-ids (model/normalize-timeline-cue bad))) pa-t2)))))))
+
+(deftest delete-tracks-drops-curves-of-its-effects-test
+  (let [cue (add-curve (pa-show))
+        deleted (model/apply-op cue {:op :delete-tracks :track-ids #{pa-t1}})]
+    (is (not (contains? (:tracks (pa-ids deleted)) pa-t2)) "the owner's curve track goes with it")
+    (is (not (contains? (:items (pa-ids deleted)) pa-a3)))
+    (testing "deleting a folder drops its effects' curves"
+      (let [folded (add-curve cue :owner-id pa-f :effect-instance-id :fe :param-key :x-scale :value 1.0
+                              :track-id :t-fe :clip-id :a-fe)
+            gone (model/apply-op folded {:op :delete-tracks :track-ids #{pa-f}})]
+        (is (not (contains? (:tracks (pa-ids gone)) :t-fe)))
+        (is (not (contains? (:items (pa-ids gone)) :a-fe)))
+        (is (contains? (:tracks (pa-ids gone)) pa-t2) "t1's curve stays")))
+    (testing "deleting the curve track alone keeps the effect"
+      (let [only (model/apply-op cue {:op :delete-tracks :track-ids #{pa-t2}})]
+        (is (= [pa-e7 pa-e9] (mapv :id (:effects (model/find-track (:tracks only) pa-t1)))))))))
