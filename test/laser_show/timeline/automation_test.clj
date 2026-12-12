@@ -106,7 +106,7 @@
       "number params with both bounds; :uniform? (a flag) isn't one")
   (is (= #{:kpps :fps} (set (map :key (effects/automatable-params (effects/get-effect :decimate))))))
   (is (= [] (effects/automatable-params (effects/get-effect :zone-pattern))) "a zone-stage effect: none")
-  (is (= [] (effects/automatable-params (effects/get-effect :zone-map-cycle)))))
+  (is (= [] (effects/automatable-params (effects/get-effect :reroute)))))
 
 (def ^:private t1 #uuid "00000000-0000-4000-8000-0000000a0001")
 (def ^:private c1 #uuid "00000000-0000-4000-8000-0000000a00c1")

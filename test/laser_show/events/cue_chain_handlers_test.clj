@@ -368,15 +368,15 @@
 
 (deftest set-item-target-test
   (testing "an item's own target, in normal form"
-    (let [result (set-item-target with-items :circle :zone/a)]
-      (is (= :zone/a (get-in result [:state :chains :cue-chains [0 0] :items 0 :target])))
+    (let [result (set-item-target with-items :circle :auto/left)]
+      (is (= :auto/left (get-in result [:state :chains :cue-chains [0 0] :items 0 :target])))
       (is (history/derive-dirty with-items (:state result)) "an edit")
-      (is (= [:zone/a :zone/b] (get-in (set-item-target with-items :circle [:zone/b :zone/a :zone/b])
+      (is (= [:auto/left :auto/right] (get-in (set-item-target with-items :circle [:auto/right :auto/left :auto/right])
                                        [:state :chains :cue-chains [0 0] :items 0 :target])))))
   (testing "a group and its child, each its own"
-    (let [group (:state (set-item-target with-items :pair [:zone/a :zone/b]))
+    (let [group (:state (set-item-target with-items :pair [:auto/left :auto/right]))
           child (:state (set-item-target group :star :graphics))]
-      (is (= [:zone/a :zone/b] (get-in child [:chains :cue-chains [0 0] :items 1 :target])))
+      (is (= [:auto/left :auto/right] (get-in child [:chains :cue-chains [0 0] :items 1 :target])))
       (is (= :graphics (get-in child [:chains :cue-chains [0 0] :items 1 :items 0 :target])))))
   (testing "from a picker's choice (:fx/event)"
     (is (= :graphics (get-in (cue-chain/handle {:event/type :cue-chain/set-item-target :col 0 :row 0 :item-id :circle
@@ -384,16 +384,16 @@
                              [:state :chains :cue-chains [0 0] :items 0 :target]))))
   (testing "the item where it is when the choice is handled (follow-up R2): one made before a reorder sets its own item"
     (let [reordered (update-in with-items [:chains :cue-chains [0 0] :items] (comp vec reverse))]
-      (is (= [[:pair nil] [:circle :zone/b]]
-             (map (juxt :id :target) (get-in (set-item-target reordered :circle :zone/b) [:state :chains :cue-chains [0 0] :items]))))))
+      (is (= [[:pair nil] [:circle :auto/right]]
+             (map (juxt :id :target) (get-in (set-item-target reordered :circle :auto/right) [:state :chains :cue-chains [0 0] :items]))))))
   (testing "an item that isn't there, in another cue or none: nothing ({})"
-    (is (= {} (set-item-target with-items :gone :zone/a)))
-    (is (= {} (cue-chain/handle {:event/type :cue-chain/set-item-target :col 1 :row 0 :item-id :circle :target :zone/a
+    (is (= {} (set-item-target with-items :gone :auto/left)))
+    (is (= {} (cue-chain/handle {:event/type :cue-chain/set-item-target :col 1 :row 0 :item-id :circle :target :auto/left
                                  :state with-items})))
     (is (= {} (cue-chain/handle {:event/type :cue-chain/set-item-target :state base-state})))))
 
 (deftest inherit-removes-the-target-test
-  (let [with-target (assoc-in with-items [:chains :cue-chains [0 0] :items 0 :target] :zone/a)]
+  (let [with-target (assoc-in with-items [:chains :cue-chains [0 0] :items 0 :target] :auto/left)]
     (doseq [target [nil [] :inherit]]
       (let [item (get-in (set-item-target with-target :circle target) [:state :chains :cue-chains [0 0] :items 0])]
         (is (not (contains? item :target)) (str (pr-str target) ": no key, it inherits"))))
@@ -405,10 +405,10 @@
 
 (deftest set-cue-target-test
   (let [set-target #(cue-chain/handle (merge {:event/type :cue-chain/set-target :col 0 :row 0 :state sample-state-with-item} %))]
-    (is (= :zone/b (get-in (set-target {:target :zone/b}) [:state :chains :cue-chains [0 0] :target])))
-    (is (= [:graphics :zone/a] (get-in (set-target {:target [:zone/a :graphics]}) [:state :chains :cue-chains [0 0] :target])))
+    (is (= :auto/right (get-in (set-target {:target :auto/right}) [:state :chains :cue-chains [0 0] :target])))
+    (is (= [:graphics :auto/left] (get-in (set-target {:target [:auto/left :graphics]}) [:state :chains :cue-chains [0 0] :target])))
     (is (= :crowd (get-in (set-target {:fx/event {:id :crowd}}) [:state :chains :cue-chains [0 0] :target])) "from a picker")
-    (let [cleared (set-target {:target nil :state (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :target] :zone/a)})]
+    (let [cleared (set-target {:target nil :state (assoc-in sample-state-with-item [:chains :cue-chains [0 0] :target] :auto/left)})]
       (is (not (contains? (get-in cleared [:state :chains :cue-chains [0 0]]) :target)) "nil: none, it inherits"))
     (is (= {:state sample-state-with-item} (set-target {:col 4})) "a cell with no cue: nothing")
     (is (= {:state base-state} (cue-chain/handle {:event/type :cue-chain/set-target :state base-state})))))

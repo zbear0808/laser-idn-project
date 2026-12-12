@@ -9,9 +9,10 @@
    - :float / :int - Numeric slider with text field
    - :bool - Checkbox
    - :choice - Combo box dropdown (its :labels name the choices)
-   - :ref, :ref-list, :map-list - Where a zone pattern takes its picture
-     from, its places, a Map cycle's maps (zones plan Z5): chips and the
-     Target menu's rows
+   - :ref, :ref-list - Where a zone pattern takes its picture from, and its
+     places (zones plan Z5): chips and the Target menu's rows
+   - :ref-table - A Reroute's {from to} table: a row of two place pickers
+     per entry
    - :step-list - A step grid's steps (zones plan Z6): how many
    - :ilda-file - The ILDA file a clip plays, as text: it is chosen when the
      clip is imported
@@ -29,15 +30,14 @@
     :current-value 1.5
     :on-change-event {:event/type :my/update-param}}
    ```"
-  (:require [cljfx.api :as fx]
-            [clojure.string :as str]
+  (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.routing.targets :as targets]
-            [laser-show.subs :as subs]
+            [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.animation.text :as text]
             [laser-show.views.components.commit-field :as commit-field]
@@ -303,22 +303,22 @@
 (defn- ref-menu-items
   [rows on-pick]
   (into []
-        (keep (fn [{:keys [kind text checked? target]}]
+        (keep (fn [{:keys [kind text checked? taken? target]}]
                 (case kind
                   :header {:fx/type :menu-item :text text :disable true :style-class ["menu-item" "target-menu-header"]}
                   :separator {:fx/type :separator-menu-item}
-                  (:ref :zone :group) {:fx/type :menu-item
+                  (:ref :group) {:fx/type :menu-item
                                        :text (str (if checked? "✓ " "   ") text)
+                                       :disable (boolean taken?)
                                        :on-action (fn [_] (on-pick target))}
                   nil)))
         rows))
 
 (defn- place-text
-  [names zone-map ref]
+  [names ref]
   (cond
     (= :lane/lasers ref) "Every laser"
     (= :any ref) "Everything the cue draws"
-    (targets/zone-ref? ref) (targets/target-text names zone-map ref)
     :else (targets/ref-name names ref)))
 
 (defn- refs-of [value default]
@@ -327,20 +327,20 @@
 (defn param-ref-list
   "A zone pattern's places, in order (:ref-list): a chip per place, its ×
    taking it out, then + ▾, the Target menu's :pattern rows (Every laser,
-   All, the zones, the groups), a click putting a place in or taking it
+   All, the groups), a click putting a place in or taking it
    out. With :pair? (Swap) two pickers instead, the lane's first two places.
    Props: param-control's, and :pair?."
   [{:keys [fx/context param-key param-spec current-value on-change-event label-width pair?]}]
   (let [refs (refs-of current-value (:default param-spec))
-        {:keys [names zone-map] :as ctx} (target-control/menu-context context)
+        {:keys [names] :as ctx} (target-control/menu-context context)
         rows #(target-control/menu-model (assoc ctx :scope :pattern :lane %))
         send! #(send-value! on-change-event param-key %)
-        text #(place-text names zone-map %)]
+        text #(place-text names %)]
     (assoc
      (apply
       param-row (param-label param-key param-spec) label-width
       (if pair?
-        (let [[a b] [(get refs 0 :zone/a) (get refs 1 :zone/b)]
+        (let [[a b] [(get refs 0 :auto/left) (get refs 1 :auto/right)]
               picker (fn [i ref]
                         {:fx/type :menu-button
                          :id (str "zone-pattern-pair-" i)
@@ -348,7 +348,7 @@
                          :focus-traversable false
                          :min-width :use-pref-size
                          :style-class ["menu-button" "target-chip" "zone-pattern-place"]
-                         :items (ref-menu-items (rows [ref]) #(send! (assoc (into refs (drop (count refs)) [:zone/a :zone/b]) i %)))})]
+                         :items (ref-menu-items (rows [ref]) #(send! (assoc (into refs (drop (count refs)) [:auto/left :auto/right]) i %)))})]
           [(picker 0 a) {:fx/type :label :text "⇄" :style-class ["label" "zone-pattern-arrow"]} (picker 1 b)])
         [{:fx/type :flow-pane
           :h-box/hgrow :always
@@ -380,62 +380,94 @@
                                                   #(send! (if (some #{%} refs) (filterv (fn [r] (not= r %)) refs) (conj refs %))))})}]))
      :id "zone-pattern-lane")))
 
+(defn- place-rows
+  [ctx ref]
+  (into [] (remove #(= :lane/lasers (:ref %))) (target-control/menu-model (assoc ctx :scope :pattern :lane [ref]))))
+
 (defn- param-ref
   [{:keys [fx/context param-key param-spec current-value on-change-event label-width]}]
   (let [ref (if (keyword? current-value) current-value (:default param-spec))
-        {:keys [names zone-map] :as ctx} (target-control/menu-context context)
+        {:keys [names] :as ctx} (target-control/menu-context context)
         rows (into [{:kind :ref :ref :any :text "Everything the cue draws" :checked? (= :any ref) :target :any}]
-                   (remove #(= :lane/lasers (:ref %)))
-                   (target-control/menu-model (assoc ctx :scope :pattern :lane [ref])))]
+                   (place-rows ctx ref))]
     (param-row (param-label param-key param-spec) label-width
               {:fx/type :menu-button
                :id (str "zone-pattern-" (name param-key))
-               :text (place-text names zone-map ref)
+               :text (place-text names ref)
                :focus-traversable false
                :min-width :use-pref-size
                :style-class ["menu-button" "target-chip"]
                :items (ref-menu-items rows #(send-value! on-change-event param-key %))})))
 
-(defn- param-map-list
+(defn- place-picker
+  [id text rows on-pick]
+  {:fx/type :menu-button
+   :id id
+   :text text
+   :focus-traversable false
+   :min-width :use-pref-size
+   :style-class ["menu-button" "target-chip" "zone-pattern-place"]
+   :items (ref-menu-items rows on-pick)})
+
+(defn- table-entries
+  [table order]
+  (let [rank (zipmap order (range))]
+    (sort-by (fn [[from]] [(get rank from Long/MAX_VALUE) (str from)])
+             (filter (comp keyword? key) table))))
+
+(defn- from-rows
+  [ctx table from]
+  (mapv #(cond-> % (and (contains? table (:ref %)) (not= from (:ref %))) (assoc :taken? true))
+        (place-rows ctx from)))
+
+(defn- param-ref-table
   [{:keys [fx/context param-key param-spec current-value on-change-event label-width]}]
-  (let [ids (refs-of current-value (:default param-spec))
-        maps (fx/sub-ctx context subs/zone-maps-list)
-        by-id (u/map-into :id maps)
-        send! #(send-value! on-change-event param-key %)
-        map-name #(or (:name (by-id %)) (str (name %) " (missing)"))]
-    (assoc
-     (param-row (param-label param-key param-spec) label-width
-                {:fx/type :flow-pane
-                 :h-box/hgrow :always
-                 :hgap 6
-                 :vgap 4
-                 :alignment :center-left
-                 :children (conj (u/mapv-indexed
-                                       (fn [i id]
-                                         {:fx/type :h-box
-                                          :alignment :center-left
-                                          :spacing 2
-                                          :style-class ["zone-pattern-place"]
-                                          :children [{:fx/type :label :text (map-name id) :style-class ["label" "zone-pattern-place-name"]}
-                                                     {:fx/type :button
-                                                      :id (str "map-cycle-remove-" i)
-                                                      :text "×"
-                                                      :focus-traversable false
-                                                      :style-class ["button" "zone-pattern-place-remove"]
-                                                      :on-action (fn [_] (send! (into (subvec ids 0 i) (subvec ids (inc i)))))}]})
-                                       ids)
-                                 {:fx/type :menu-button
-                                  :id "map-cycle-add"
-                                  :text "+"
-                                  :focus-traversable false
-                                  :style-class ["menu-button" "target-chip" "zone-pattern-place-add"]
-                                  :items (mapv (fn [{:keys [id name]}]
-                                                 (let [in? (some #{id} ids)]
-                                                   {:fx/type :menu-item
-                                                    :text (str (if in? "✓ " "   ") name)
-                                                    :on-action (fn [_] (send! (if in? (filterv #(not= id %) ids) (conj ids id))))}))
-                                               maps)})})
-     :id "map-cycle-maps")))
+  (let [table (if (map? current-value) current-value (:default param-spec))
+        {:keys [names] :as ctx} (target-control/menu-context context)
+        order (keep :ref (place-rows ctx nil))
+        candidates (vec (concat (remove #{:all} order) [:all]))
+        free (u/seek #(not (contains? table %)) candidates)
+        moves (zone-remap/table-moves table #(contains? (:groups names) %))
+        edit-event #(assoc on-change-event :event/type :chain/edit-ref-table :param-key param-key :edit %)
+        edit! #(events/dispatch! (edit-event %))
+        text #(place-text names %)]
+    (param-row (param-label param-key param-spec) label-width
+               {:fx/type :v-box
+                :id "reroute-table"
+                :h-box/hgrow :always
+                :spacing 4
+                :children (conj (u/mapv-indexed
+                                 (fn [i [from to]]
+                                   {:fx/type :h-box
+                                    :alignment :center-left
+                                    :spacing 6
+                                    :style-class ["reroute-row"]
+                                    :children (cond-> [(place-picker (str "reroute-from-" i) (text from) (from-rows ctx table from)
+                                                                     #(edit! {:op :from :from from :put %}))
+                                                       {:fx/type :label :text "→" :style-class ["label" "zone-pattern-arrow"]}
+                                                       (place-picker (str "reroute-to-" i) (text to) (place-rows ctx to)
+                                                                     #(edit! {:op :to :from from :put %}))
+                                                       {:fx/type :button
+                                                        :id (str "reroute-remove-" i)
+                                                        :text "×"
+                                                        :focus-traversable false
+                                                        :style-class ["button" "zone-pattern-place-remove"]
+                                                        :tooltip {:fx/type :tooltip :text (str "Stop moving " (text from))}
+                                                        :on-action (edit-event {:op :remove :from from})}]
+                                                (not (contains? moves from))
+                                                (conj {:fx/type :label
+                                                       :id (str "reroute-idle-" i)
+                                                       :text "moves nothing"
+                                                       :style-class ["label" "zone-pattern-hint"]}))})
+                                 (table-entries table order))
+                                {:fx/type :button
+                                 :id "reroute-add-row"
+                                 :text "+ Add"
+                                 :disable (nil? free)
+                                 :focus-traversable false
+                                 :style-class ["button-secondary"]
+                                 :tooltip {:fx/type :tooltip :text "A new row: pick the place a picture is drawn into, then where it goes"}
+                                 :on-action (edit-event {:op :add :refs candidates})})})))
 
 (defn- step-count-text
   [steps]
@@ -490,8 +522,9 @@
    Props:
    - :param-key - Parameter key
    - :param-spec - Parameter specification with :type (:float :int :bool
-     :choice, zones plan Z5's :ref :ref-list :map-list, Z6's
-     :step-list, :ilda-file, and the Text preset's :text)
+     :choice, zones plan Z5's :ref :ref-list, Z6's
+     :step-list, a Reroute's :ref-table, :ilda-file, and the Text preset's
+     :text)
    - :current-value - Current parameter value
    - :on-change-event - Event template for value changes
    - :on-text-event - Event template for text field changes (slider only)
@@ -504,15 +537,18 @@
              :current-value (:current-value props)
              :on-change-event (:on-change-event props)
              :label-width (:label-width props)}
-    (:ref :ref-list :map-list) {:fx/type (case (:type param-spec)
-                                           :ref param-ref
-                                           :ref-list param-ref-list
-                                           :map-list param-map-list)
-                                :param-key (:param-key props)
-                                :param-spec param-spec
-                                :current-value (:current-value props)
-                                :on-change-event (:on-change-event props)
-                                :label-width (:label-width props)}
+    (:ref :ref-list) {:fx/type (if (= :ref (:type param-spec)) param-ref param-ref-list)
+                      :param-key (:param-key props)
+                      :param-spec param-spec
+                      :current-value (:current-value props)
+                      :on-change-event (:on-change-event props)
+                      :label-width (:label-width props)}
+    :ref-table {:fx/type param-ref-table
+                :param-key (:param-key props)
+                :param-spec param-spec
+                :current-value (:current-value props)
+                :on-change-event (:on-change-event props)
+                :label-width (:label-width props)}
     :text {:fx/type param-text
            :param-key (:param-key props)
            :param-spec param-spec

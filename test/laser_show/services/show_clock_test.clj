@@ -363,14 +363,14 @@
   (two-lasers!)
   (testing "nothing playing: the routing all the same, for the preview and the engines"
     (let [s (show-clock/tick! 0)]
-      (is (= (rig/routing (rig/routing-inputs (state/get-raw-state) :map/left-right)) (:routing s)))))
+      (is (= (rig/routing (rig/routing-inputs (state/get-raw-state))) (:routing s)))))
   (testing "playing"
     (trigger! 0 0)
     (let [s (show-clock/tick! 16666667)]
       (is (= [[:p1 nil nil] [:p2 nil nil]] (rig/resolve-ref (:routing s) :all)))
       (is (= [[:p1 nil nil]] (rig/resolve-ref (:routing s) :auto/left)))
       (is (= {:index 1 :scan-rate 25000} (select-keys (get-in s [:routing :outputs :p2]) [:index :scan-rate])))
-      (is (= :map/left-right (get-in s [:routing :map])) "the map in use: a new show's"))))
+      (is (not (contains? (:routing s) :map)) "no map (invariant 2)"))))
 
 (deftest engines-and-preview-compose-each-laser-once-a-tick-test
   (init! {[0 0] (cue :circle)})
@@ -442,83 +442,6 @@
             (is (= :p2 (:calibrating inputs)))
             (is (<= before (or (:wall-ms inputs) -1) after) "the wall clock as the tick was made")))))))
 
-(deftest snapshot-names-the-effective-map-test
-  (init! {[0 0] (cue :circle)})
-  (two-lasers!)
-  (trigger! 0 0)
-  (let [s (show-clock/tick! 0)]
-    (is (= {:map :map/left-right :lanes [:auto/left :auto/right] :overrides {}} (select-keys (:routing s) [:map :lanes :overrides])))
-    (is (= [[:p1 nil nil]] (rig/resolve-ref (:routing s) :zone/a)) "A is Left"))
-  (state/swap-state! assoc-in [:zone-map :active] :map/odd-even)
-  (let [s (show-clock/tick! 16666667)]
-    (is (= :map/odd-even (get-in s [:routing :map])) "the next tick")
-    (is (= [:auto/odd :auto/even] (get-in s [:routing :lanes]))))
-  (testing "an id that is no map: Left / Right"
-    (state/swap-state! assoc-in [:zone-map :active] :map/gone)
-    (is (= :map/left-right (get-in (show-clock/tick! 33333334) [:routing :map])))))
-
-(deftest pending-map-is-effective-once-due-test
-  (testing "spec §4, 06 invariant 7: from the tick whose global beats reach it, before any commit lands"
-    (init! {[0 0] (cue :circle)})
-    (two-lasers!)
-    (trigger! 0 0)
-    (state/swap-state! assoc-in [:zone-map :pending] {:id :p :map :map/unison :at-beat 1.0 :bar? false})
-    (with-redefs [events/dispatch! (fn [_])]
-      (let [before (show-clock/tick! 0)
-            just-before (show-clock/tick! 450000000)
-            on-the-beat (show-clock/tick! 500000000)]
-        (is (= :map/left-right (get-in before [:routing :map])))
-        (is (= :map/left-right (get-in just-before [:routing :map])) "0.9 beats: not yet")
-        (is (= :map/unison (get-in on-the-beat [:routing :map])) "beat 1: the tick that reaches it already routes by it")
-        (is (= [[:p1 nil nil] [:p2 nil nil]] (rig/resolve-ref (:routing on-the-beat) :zone/a)) "A is All under Unison")
-        (is (= :map/unison (get-in (show-clock/tick! 750000000) [:routing :map])) "and stays, until the commit")
-        (is (= :map/left-right (get-in (state/get-raw-state) [:zone-map :active])) "app state is the commit's to change")))))
-
-(deftest due-switch-is-reported-test
-  (testing "06 SQ-4: once due, the switch is reported with the status, again 250 ms on while app state still has it pending"
-    (init! {[0 0] (cue :circle)})
-    (trigger! 0 0)
-    (state/swap-state! assoc-in [:zone-map :pending] {:id :p1 :map :map/unison :at-beat 1.0 :bar? false})
-    (let [sent (atom [])
-          due #(filterv (comp #{:show-clock/zone-map-due} :event/type) @sent)]
-      (with-redefs [events/dispatch! #(swap! sent conj %)]
-        (show-clock/tick! 0)
-        (show-clock/tick! 450000000)
-        (is (= [] (due)) "not due yet")
-        (show-clock/tick! 500000000)
-        (is (= [{:event/type :show-clock/zone-map-due :id :p1 :map :map/unison}] (due)) "on the beat")
-        (show-clock/tick! 600000000)
-        (is (= 1 (count (due))) "100 ms on: not again")
-        (show-clock/tick! 760000000)
-        (is (= 2 (count (due))) "260 ms on, still pending in app state: again"))
-      (testing "handled: the map is in use, and nothing more is due"
-        (run! events/event-handler (due))
-        (is (= {:active :map/unison :pending nil} (select-keys (:zone-map (state/get-raw-state)) [:active :pending])))
-        (reset! sent [])
-        (with-redefs [events/dispatch! #(swap! sent conj %)]
-          (show-clock/tick! 900000000))
-        (is (= [] (due)))))))
-
-(deftest clock-writes-no-zone-map-test
-  (testing "06 invariant 6: the show clock never writes [:zone-map]"
-    (init! {[0 0] (cue :circle)})
-    (trigger! 0 0)
-    (state/swap-state! assoc-in [:zone-map :pending] {:id :p :map :map/unison :at-beat 1.0 :bar? false})
-    (let [before (:zone-map (state/get-raw-state))
-          writes (atom 0)
-          k ::zone-map]
-      (add-watch (state/get-context-atom) k
-                 (fn [_ _ old new]
-                   (when (not= (:zone-map (state/root-context->snapshot old))
-                               (:zone-map (state/root-context->snapshot new)))
-                     (swap! writes inc))))
-      (try
-        (with-redefs [events/dispatch! (fn [_])]
-          (ticks! 60))
-        (finally (remove-watch (state/get-context-atom) k)))
-      (is (zero? @writes))
-      (is (= before (:zone-map (state/get-raw-state)))))))
-
 (deftest routing-is-made-before-the-render-test
   (testing "spec §5's order (Z5 S-3): the routing comes from the tick's state before the render, which finds it made"
     (init! {[0 0] (cue :circle)})
@@ -566,12 +489,12 @@
   (testing "zones plan Z4: a cue in a column with a default target draws there, one elsewhere doesn't"
     (init! {[2 0] (cue :circle) [3 0] (cue :square)})
     (state/swap-state! #(-> %
-                            (assoc-in [:grid :column-targets] {2 :zone/a})
+                            (assoc-in [:grid :column-targets] {2 :auto/left})
                             (assoc-in [:config :default-target] :graphics)))
     (trigger! 2 0)
     (trigger! 3 0)
     (let [s (ticks! 2)]
-      (is (= {[2 0] [:zone/a] [3 0] [:graphics]}
+      (is (= {[2 0] [:auto/left] [3 0] [:graphics]}
              (into {} (map (fn [{:keys [cell zone-frames]}] [cell (vec (keys zone-frames))])) (:cues s)))))))
 
 (deftest show-key-ignores-column-target-test
@@ -580,12 +503,12 @@
           sk (shows/play-key u)]
       (init! {[0 0] (cue :circle)} {u one-clip-timeline})
       (state/swap-state! #(-> %
-                              (assoc-in [:grid :column-targets] {0 :zone/a})
+                              (assoc-in [:grid :column-targets] {0 :auto/left})
                               (assoc-in [:config :default-target] :graphics)))
       (trigger! 0 0)
       (state/swap-state! update :playback cue-timing/activate-cue sk (random-uuid) {:timeline? true :start-beat 0.0})
       (let [s (ticks! 2)]
-        (is (= {[0 0] [:zone/a] sk [:graphics]}
+        (is (= {[0 0] [:auto/left] sk [:graphics]}
                (into {} (map (fn [{:keys [cell zone-frames]}] [cell (vec (keys zone-frames))])) (:cues s))))
         (is (not (contains? (output-errors/snapshot) [:render sk])))))))
 
@@ -617,7 +540,7 @@
     (testing "with no routing yet: an empty one"
       (show-time/reset-runtime!)
       (with-redefs [rig/routing (fn [_] (throw (ex-info "test: resolver failed" {})))]
-        (is (= {:map nil :refs {} :outputs {}} (:routing (show-clock/tick! 0))))))))
+        (is (= {:refs {} :outputs {}} (:routing (show-clock/tick! 0))))))))
 
 (deftest failing-cue-renders-empty-test
   (init! {[0 0] (cue :circle) [1 0] (cue :square)})
@@ -1107,41 +1030,7 @@
             s (show-clock/tick! ns)]
         (if (>= ns to-ns) [s to-ns] (recur (+ ns 100000000)))))))
 
-(defn- cycle-cell!
-  []
-  (state/swap-state! assoc-in [:chains :effect-chains [1 1]]
-                         {:active? true :items [(assoc (zone-patterns/cycle-instance) :id :c1)]}))
-
-(deftest map-cycle-sets-the-effective-map-test
-  (init! {[0 0] (cue :circle)})
-  (two-lasers!)
-  (cycle-cell!)
-  (state/swap-state! assoc-in [:zone-map :active] :map/unison)
-  (with-redefs [events/dispatch! (fn [_])]
-    (let [map-at (fn [[s _]] (get-in s [:routing :map]))
-          t0 (show-clock/tick! 0)
-          [s1 n1] (ticks-to! 100000000 3.9)
-          [s2 n2] (ticks-to! (+ n1 100000000) 4.0)
-          [s3 n3] (ticks-to! (+ n2 100000000) 7.9)
-          [s4 _] (ticks-to! (+ n3 100000000) 8.0)]
-      (is (= :map/left-right (get-in t0 [:routing :map])) "07 §8.6: beat 0, step 0: Left / Right, though Unison is the active map")
-      (is (= [:map/left-right :map/odd-even :map/odd-even :map/left-right] (mapv map-at [[s1] [s2] [s3] [s4]]))
-          "a bar each, from the tick that reaches it")
-      (is (= {:cell [1 1] :map :map/odd-even :paused? false} (get-in s2 [:routing :cycle])) "the snapshot says what the cycle shows")
-      (is (= [[:p1 nil nil]] (rig/resolve-ref (:routing s2) :zone/a)) "and the routing follows it: A is Odd")
-      (testing "paused, the active map; the snapshot says it is paused"
-        (state/swap-state! assoc-in [:zone-map :cycle-paused?] true)
-        (let [s (show-clock/tick! (+ 4100000000 0))]
-          (is (= :map/unison (get-in s [:routing :map])))
-          (is (true? (get-in s [:routing :cycle :paused?])))))
-      (testing "its cell off: no cycle in the snapshot, the routing the cached one"
-        (state/swap-state! assoc-in [:chains :effect-chains [1 1] :active?] false)
-        (let [a (show-clock/tick! 4200000000)
-              b (show-clock/tick! 4216666667)]
-          (is (nil? (get-in a [:routing :cycle])))
-          (is (identical? (:routing a) (:routing b))))))))
-
-(deftest snapshot-carries-zone-steps-and-cycle-test
+(deftest snapshot-carries-zone-steps-test
   (init! {[0 0] (assoc (cue :circle) :zone-patterns [(assoc (zone-patterns/preset-instance :alternate :cue) :id :p1)])})
   (two-lasers!)
   (trigger! 0 0)
@@ -1150,9 +1039,9 @@
           [s _] (ticks-to! 100000000 1.5)]
       (is (= {:p1 0} (:zone-steps first-tick)) "each pattern's step, for the pattern window's Now")
       (is (= 1 (get-in s [:zone-steps :p1])) "it follows the cue's beats")
-      (is (= #{:zone/a :zone/b} (into #{} (comp (mapcat :cues) (mapcat (comp keys :zone-frames))) [first-tick s]))
+      (is (= #{:auto/left :auto/right} (into #{} (comp (mapcat :cues) (mapcat (comp keys :zone-frames))) [first-tick s]))
           "and the cue's picture moves")
-      (is (nil? (get-in s [:routing :cycle])) "no cycle on: none in the snapshot")))
+      (is (= #{:refs :by-laser :outputs} (set (keys (:routing s)))) "the routing as made, nothing of a map")))
   (testing "nothing playing: no steps"
     (show-time/reset-runtime!)
     (state/swap-state! assoc-in [:playback :active-cues] {})
@@ -1174,8 +1063,8 @@
       (let [before (show-clock/tick! 0)
             [just-before n] (ticks-to! 100000000 0.9)
             [on-the-beat _] (ticks-to! (+ n 100000000) 1.0)]
-        (is (= #{:zone/a} (drawn-keys before)) "As set: Alternate, step 0")
-        (is (= #{:zone/a} (drawn-keys just-before)) "0.9 beats: not yet")
+        (is (= #{:auto/left} (drawn-keys before)) "As set: Alternate, step 0")
+        (is (= #{:auto/left} (drawn-keys just-before)) "0.9 beats: not yet")
         (is (= #{:all} (drawn-keys on-the-beat)) "beat 1: Off, the picture where it was drawn")
         (is (nil? (get-in (state/get-raw-state) [:pattern-pads :style])) "app state is the commit's to change")))))
 
@@ -1214,14 +1103,14 @@
       (is (= {:id 1} (get-in (state/get-raw-state) [:playback :pulses :zone-step])) "the press is in app state")
       (let [next-tick (show-clock/tick! 16666667)]
         (is (= {:p1 1} (:zone-steps next-tick)) "the next tick steps it")
-        (is (= #{:zone/b} (drawn-keys next-tick)))
+        (is (= #{:auto/right} (drawn-keys next-tick)))
         (is (= 1 (get-in next-tick [:pulses :zone-step :count])) "the clock stamped it as any source")))))
 
 (deftest zone-steps-follow-a-grid-test
   (let [g1 #uuid "00000000-0000-0000-0000-0000000006f1"
         grid (-> (zone-patterns/preset-instance :steps :cue)
                  (assoc :id g1)
-                 (assoc-in [:params :steps] [[:zone/a] [] [:zone/b] [:zone/a :zone/b]]))]
+                 (assoc-in [:params :steps] [[:auto/left] [] [:auto/right] [:auto/left :auto/right]]))]
     (init! {[0 0] (assoc (cue :circle) :zone-patterns [grid])})
     (two-lasers!)
     (trigger! 0 0)
@@ -1236,16 +1125,16 @@
           (is (= [1 2 3 4] (mapv #(get-in % [:zone-steps g1]) [half one one-half two]))
               "the step goes on: the playhead is step mod 4"))
         (testing "each step lights its own zones; a rest lights none"
-          (is (= #{:zone/a} (drawn-keys first-tick)))
+          (is (= #{:auto/left} (drawn-keys first-tick)))
           (is (= #{} (drawn-keys half)) "step 1, a rest: nothing drawn")
-          (is (= #{:zone/b} (drawn-keys one)))
-          (is (= #{[:zone/a :zone/b]} (drawn-keys one-half)) "A and B: one frame under both")
-          (is (= #{:zone/a} (drawn-keys two)) "step 4 is step 0 again"))
+          (is (= #{:auto/right} (drawn-keys one)))
+          (is (= #{[:auto/left :auto/right]} (drawn-keys one-half)) "A and B: one frame under both")
+          (is (= #{:auto/left} (drawn-keys two)) "step 4 is step 0 again"))
         (testing "a grid edited while it plays shows from the next tick (08 invariant 8)"
           (let [target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id g1}]
             (events/event-handler {:event/type :step-grid/open :target target})
-            (events/event-handler {:event/type :step-grid/toggle :target target :row :zone/b :step 0}))
-          (is (= #{[:zone/a :zone/b]} (drawn-keys (show-clock/tick! (+ n4 16666667))))))))))
+            (events/event-handler {:event/type :step-grid/toggle :target target :row :auto/right :step 0}))
+          (is (= #{[:auto/left :auto/right]} (drawn-keys (show-clock/tick! (+ n4 16666667))))))))))
 
 (deftest new-show-rejects-old-chase-reports-test
   (let [c [2 0]
@@ -1324,79 +1213,55 @@
   {:items [(preset :circle [:intensity {:amount {:type :macro :active? true :slot :slider-1
                                                  :min 0.0 :max 1.0 :default 1.0}}])]})
 
-(defn- still-cycle!
-  [default]
-  (cycle-cell!)
-  (state/swap-state! update-in [:chains :effect-chains [1 1] :items 0 :params] assoc
-                     :rate 0.0
-                     :offset {:type :macro :active? true :slot :slider-1 :min 0.0 :max 2.0 :default default}))
-
 (defn- learned! [macro-map] (state/swap-state! assoc-in [:config :input :macro-map] macro-map))
 
 (defn- counted-tick!
   [at-ns raw]
   (let [me (Thread/currentThread)
         calls (atom {:app-state 0 :input-store 0 :fader-values 0})
-        offsets (atom [])
         counted (fn [k f] (fn [& args]
                             (when (identical? me (Thread/currentThread))
                               (swap! calls update k inc))
                             (apply f args)))
         get-raw-state state/get-raw-state
         fader-values faders/fader-values
-        cycle-pick zone-patterns/cycle-pick
         s (with-redefs [state/get-raw-state (counted :app-state get-raw-state)
                         store/get-all-continuous-values (counted :input-store (constantly raw))
-                        faders/fader-values (counted :fader-values fader-values)
-                        zone-patterns/cycle-pick (fn [params & more]
-                                                   (swap! offsets conj (:offset params))
-                                                   (apply cycle-pick params more))]
+                        faders/fader-values (counted :fader-values fader-values)]
             (show-clock/tick! at-ns))]
-    [s @calls (peek @offsets)]))
+    [s @calls]))
 
 (def ^:private once
   {:app-state 1 :input-store 1 :fader-values 1})
 
-(defn- picked
-  [snapshot]
-  [(get-in snapshot [:routing :cycle :map]) (get-in snapshot [:routing :map])])
-
-(deftest map-cycle-offset-shares-the-ticks-input-test
+(deftest faders-share-the-ticks-input-test
   (init! {[0 0] (fader-cue)})
   (two-lasers!)
-  (still-cycle! 0.0)
   (learned! {[:gamepad 0 :trigger-left] :slider-1})
-  (state/swap-state! assoc-in [:zone-map :active] :map/unison)
   (trigger! 0 0)
   (with-redefs [mtc/current (constantly {:state :stopped})
                 events/dispatch! (fn [_])]
     (let [raw {[:gamepad 0 :trigger-left] 0.75}
-          [ref ref-calls ref-offset] (counted-tick! 0 {})
+          [ref ref-calls] (counted-tick! 0 {})
           full (points/snapshot-brightness ref)]
-      (testing "the trigger not seen yet: the cue full, the Offset at its default, step 0"
+      (testing "the trigger not seen yet: the cue full"
         (is (pos? full))
-        (is (= [{} 0.0 [:map/left-right :map/left-right]] [(:faders ref) ref-offset (picked ref)]))
+        (is (= {} (:faders ref)))
         (is (= once ref-calls)))
-      (testing "§7 case 4: at 0.75, the meter, the cue and the cycle all have it in the same tick"
-        (let [[s calls offset] (counted-tick! 16666667 raw)]
+      (testing "§7 case 4: at 0.75, the meter and the cue have it in the same tick"
+        (let [[s calls] (counted-tick! 16666667 raw)]
           (is (= {:slider-1 0.75} (:faders s)) "the meter")
           (is (close? (* 0.75 full) (points/snapshot-brightness s)) "the cue at 0.75 of full")
-          (is (close? 1.5 offset) "the Offset 0.75 of 0..2 steps")
-          (is (= {:cell [1 1] :map :map/odd-even :paused? false} (get-in s [:routing :cycle])) "step 1: Odd / Even")
-          (is (= [:map/odd-even [:auto/odd :auto/even]] ((juxt :map :lanes) (:routing s)))
-              "and the routing is by it, not by Unison")
           (is (= {[:gamepad 0 :trigger-left] 0.75 [:macro :slider-1] 0.75} (get-in s [:projector-ctx :input-values]))
               "calibration has the control's own key and the fader's")
           (is (not (contains? (:projector-ctx s) :pulses)))
           (is (= once calls))))
-      (testing "no cue playing: the same pick and meter"
+      (testing "no cue playing: the same meter"
         (trigger! 0 0)
         (is (false? (get-in (state/get-raw-state) [:playback :playing?])))
-        (let [[s calls offset] (counted-tick! 33333334 raw)]
+        (let [[s calls] (counted-tick! 33333334 raw)]
           (is (= [[] nil] ((juxt :cues :projector-ctx) s)))
           (is (= {:slider-1 0.75} (:faders s)))
-          (is (close? 1.5 offset))
-          (is (= [:map/odd-even :map/odd-even] (picked s)))
           (is (= once calls)))))))
 
 (deftest starter-and-unseen-slot-use-their-own-defaults-test
@@ -1410,28 +1275,18 @@
               full (points/snapshot-brightness ref)]
           (is (pos? full))
           (testing "§7 case 5: a new show, nothing learned, the store with a stale slot at 0"
-            (let [[s calls offset] (counted-tick! (next-ns) stale)]
+            (let [[s calls] (counted-tick! (next-ns) stale)]
               (is (close? full (points/snapshot-brightness s)) "the Master at its default: full")
               (is (= [{} "Intensity –"] [(:faders s) (meter s)]) "no fader value: –, not 100 %")
-              (is (= [nil nil :map/left-right] [offset (get-in s [:routing :cycle]) (get-in s [:routing :map])])
-                  "no Map cycle on the starter: a new show's map")
               (is (= once calls))))
-          (testing "a Map cycle whose Offset follows fader 1, 0.75 of 0..2 steps until it moves"
-            (still-cycle! 0.75)
-            (doseq [[label macro-map] [["nothing learned" {}]
-                                       ["learned on a control the store hasn't seen" {[:midi 0 7] :slider-1}]]]
-              (testing label
-                (learned! macro-map)
-                (let [[s _ offset] (counted-tick! (next-ns) stale)]
-                  (is (close? 1.5 offset) "its default, not the stale slot's 0")
-                  (is (= [:map/odd-even :map/odd-even] (picked s)))
-                  (is (close? full (points/snapshot-brightness s)) "the Master full")
-                  (is (= {} (:faders s)))))))
-          (testing "learned on the trigger, at 0: the Offset 0, Left / Right, the meter at 0, the cue dark"
+          (testing "learned on a control the store hasn't seen: the Master full"
+            (learned! {[:midi 0 7] :slider-1})
+            (let [[s] (counted-tick! (next-ns) stale)]
+              (is (close? full (points/snapshot-brightness s)))
+              (is (= {} (:faders s)))))
+          (testing "learned on the trigger, at 0: the meter at 0, the cue dark"
             (learned! {[:gamepad 0 :trigger-left] :slider-1})
-            (let [[s calls offset] (counted-tick! (next-ns) {[:gamepad 0 :trigger-left] 0.0})]
-              (is (= 0.0 offset))
-              (is (= [:map/left-right :map/left-right] (picked s)))
+            (let [[s calls] (counted-tick! (next-ns) {[:gamepad 0 :trigger-left] 0.0})]
               (is (= [{:slider-1 0.0} "Intensity 0 %"] [(:faders s) (meter s)]))
               (is (zero? (points/snapshot-brightness s)))
               (is (= once calls)))))))))

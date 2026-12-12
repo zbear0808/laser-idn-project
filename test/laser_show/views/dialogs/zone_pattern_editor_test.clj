@@ -8,10 +8,11 @@
 (def u #uuid "6f1c0000-0000-0000-0000-000000000001")
 
 (deftest window-title-test
-  (is (= "Zone Pattern — Cue A1 \"Beams\"" (zone-pattern-dialog/window-title [0 0] "Beams")))
-  (is (= "Zone Pattern — Cue B3" (zone-pattern-dialog/window-title [2 1] nil)))
-  (is (= "Zone Pattern — Show \"Intro\"" (zone-pattern-dialog/window-title [:show u] "Intro")))
-  (is (= "Zone Pattern — Show \"Untitled\"" (zone-pattern-dialog/window-title [:show u] nil))))
+  (is (= "Zone Pattern — Cue A1 \"Beams\"" (zone-pattern-dialog/window-title "Zone Pattern" [0 0] "Beams")))
+  (is (= "Zone Pattern — Cue B3" (zone-pattern-dialog/window-title "Zone Pattern" [2 1] nil)))
+  (is (= "Zone Pattern — Show \"Intro\"" (zone-pattern-dialog/window-title "Zone Pattern" [:show u] "Intro")))
+  (is (= "Zone Pattern — Show \"Untitled\"" (zone-pattern-dialog/window-title "Zone Pattern" [:show u] nil)))
+  (is (= "Reroute — Cue A1 \"Beams\"" (zone-pattern-dialog/window-title "Reroute" [0 0] "Beams"))))
 
 (deftest step-grid-window-title-test
   (is (= "Step Grid — Cue A1 \"Beams\" · Zone pattern"

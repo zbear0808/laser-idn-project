@@ -73,7 +73,7 @@
   "The document of state: each root domains/document-paths gives a
    :document, whole or the keys it lists (a key or a root that isn't there
    is nil). Excludes all runtime data (playback, streaming engines, IDN
-   discovery, transient UI, history) and the live zone map in use."
+   discovery, transient UI, history)."
   [state]
   (into {}
         (map (fn [root]
@@ -173,8 +173,8 @@
 
 (defn show-content-changed?
   "True when the show's undoable content differs between two documents: the
-   grid, the zone group definitions, the zone maps and the zones' labels,
-   config without prefs, the cue and effect chains."
+   grid, the zone group definitions, config without prefs, the cue and
+   effect chains."
   [old-doc new-doc]
   (boolean
    (or (some #(domains/differs? (get old-doc %) (get new-doc %)) show-roots)
@@ -337,11 +337,11 @@
 
 (defn restore-document
   "Restore the undoable content of a document snapshot into state.
-   Keeps current live state (BPM, effect cell :active?, live item fields, the
-   zone map in use) and config prefs. Runtime systems are untouched. Does not set :dirty?; that is
+   Keeps current live state (BPM, effect cell :active?, live item fields)
+   and config prefs. Runtime systems are untouched. Does not set :dirty?; that is
    derived by the event pipeline."
   [state document-state]
-  (let [{:keys [config grid projectors virtual-projectors zone-groups rig chains zone-maps zones]} document-state
+  (let [{:keys [config grid projectors virtual-projectors zone-groups rig chains]} document-state
         current-config (:config state)
         restored-config (merge (apply dissoc config prefs-config-keys)
                                (select-keys current-config prefs-config-keys))]
@@ -352,8 +352,6 @@
         (assoc :projectors projectors)
         (assoc :virtual-projectors virtual-projectors)
         (assoc :zone-groups zone-groups)
-        (assoc :zone-maps zone-maps)
-        (assoc-in [:zones :labels] (:labels zones))
         (assoc :rig rig)
         (assoc :chains (graft-live-chains (:chains state) chains)))))
 

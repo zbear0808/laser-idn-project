@@ -14,6 +14,7 @@
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.animation.keyframes :as kf]
             [laser-show.output.jar-builder :as jar]
+            [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
@@ -659,91 +660,46 @@
         (is (= nova-laser (get-in hardware [:projectors :projector-acme-nova-NV-00123-0])))
         (is (= nova-laser (get-in set-up [:projectors :projector-acme-nova-NV-00123-0])))))))
 
-(deftest zone-data-survives-save-and-load-test
-  (testing "zones plan Z4: your maps (with Past the lanes, zones revisions ZV2), the zones' labels, the grid's column defaults and the show's"
-    (let [maps {:map/custom-1 {:id :map/custom-1 :name "Crowd sweep" :lanes [:auto/left :crowd] :overrides {:zone/c :auto/center}
-                               :past-lanes :graphics}}
-          show (-> (domains/build-initial-state)
-                   (assoc :zone-maps maps)
-                   (assoc-in [:zones :labels] {:zone/a "Beams"})
-                   (assoc-in [:grid :column-targets] {0 :zone/a 2 [:zone/b :graphics]})
-                   (assoc-in [:config :default-target] :zone/c))
+(deftest targets-survive-save-and-load-test
+  (testing "zones plan Z4: the grid's column defaults and the show's"
+    (let [show (-> (domains/build-initial-state)
+                   (assoc-in [:grid :column-targets] {0 :auto/left 2 [:auto/right :graphics]})
+                   (assoc-in [:config :default-target] :auto/center))
           files (persistent/project-files show)
           loaded (persistent/apply-loaded-project (domains/build-initial-state) files "zones.zip")]
-      (is (= {0 :zone/a 2 [:zone/b :graphics]} (get-in files ["project-metadata.edn" :grid :column-targets])))
-      (is (= {0 :zone/a 2 [:zone/b :graphics]} (get-in loaded [:grid :column-targets])))
-      (is (= :zone/c (get-in loaded [:config :default-target])))
-      (is (= maps (:zone-maps loaded)))
-      (is (= {:labels {:zone/a "Beams"}} (:zones loaded)))
-      (is (= maps (get-in files ["content.edn" :zone-maps])) "with the show's content")
+      (is (= {0 :auto/left 2 [:auto/right :graphics]} (get-in files ["project-metadata.edn" :grid :column-targets])))
+      (is (= {0 :auto/left 2 [:auto/right :graphics]} (get-in loaded [:grid :column-targets])))
+      (is (= :auto/center (get-in loaded [:config :default-target])))
       (is (false? (get-in loaded [:project :dirty?])))
       (testing "a file without them: none"
         (let [without (-> files
                           (update-in ["project-metadata.edn" :grid] dissoc :column-targets)
-                          (update-in ["project-metadata.edn" :config] dissoc :default-target)
-                          (update "content.edn" dissoc :zone-maps :zones))
+                          (update-in ["project-metadata.edn" :config] dissoc :default-target))
               loaded (persistent/apply-loaded-project show without "without.zip")]
           (is (= {} (get-in loaded [:grid :column-targets])))
-          (is (nil? (get-in loaded [:config :default-target])))
-          (is (= {} (:zone-maps loaded)))
-          (is (= {:labels {}} (:zones loaded))))))))
-
-(deftest show-reopens-on-its-map-test
-  (let [show (-> (domains/build-initial-state)
-                 (assoc :zone-maps {:map/custom-1 {:id :map/custom-1 :name "Mine" :lanes [:all]}})
-                 (assoc-in [:zone-map :active] :map/custom-1))
-        files (persistent/project-files show)]
-    (is (= {:active :map/custom-1} (get-in files ["project-metadata.edn" :zone-map])) "saved, the map last used (D-14)")
-    (is (= :map/custom-1 (get-in (persistent/apply-loaded-project (domains/build-initial-state) files "s.zip") [:zone-map :active])))
-    (testing "a file without :zone-map: Left / Right"
-      (is (= :map/left-right (get-in (persistent/apply-loaded-project show (update files "project-metadata.edn" dissoc :zone-map) "o.zip")
-                                     [:zone-map :active]))))
-    (testing "New Project: Left / Right"
-      (is (= :map/left-right (get-in (persistent/default-show-state show) [:zone-map :active]))))
-    (testing "loading it is no unsaved change, and no undo step"
-      (let [loaded (persistent/apply-loaded-project (domains/build-initial-state) files "s.zip")]
-        (is (false? (get-in loaded [:project :dirty?])))
-        (is (empty? (get-in loaded [:history :undo-stack])))))
-    (testing "zones revisions ZV4: a show on Each laser reopens on it"
-      (let [each (persistent/project-files (assoc-in show [:zone-map :active] :map/each-laser))]
-        (is (= {:active :map/each-laser} (get-in each ["project-metadata.edn" :zone-map])))
-        (is (= :map/each-laser (get-in (persistent/apply-loaded-project (domains/build-initial-state) each "e.zip") [:zone-map :active])))))))
-
-(deftest pending-switch-is-not-saved-test
-  (let [show (assoc-in (domains/build-initial-state) [:zone-map :pending] {:id 1 :map :map/unison :at-beat 8.0 :bar? false})
-        files (persistent/project-files show)]
-    (is (= {:active :map/left-right} (get-in files ["project-metadata.edn" :zone-map])) "only the map in use")
-    (is (not-any? #(= :pending %) (tree-seq coll? seq files)))))
-
-(deftest session-reset-clears-the-pending-switch-test
-  (let [busy (-> (domains/build-initial-state)
-                 (assoc-in [:zone-map :pending] {:id 1 :map :map/unison :at-beat 8.0 :bar? false}))]
-    (is (nil? (get-in (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip") [:zone-map :pending]))
-        "Open: the pending beat belongs to the old show")
-    (is (nil? (get-in (persistent/default-show-state busy) [:zone-map :pending])) "New")))
+          (is (nil? (get-in loaded [:config :default-target]))))))))
 
 (deftest cue-patterns-survive-save-and-load-test
   (let [pattern {:id #uuid "00000000-0000-0000-0000-0000000000a1" :effect-id :zone-pattern :enabled? true
-                 :params {:style :alternate :zones [:zone/a :zone/b] :source :auto :from :all :rate 1.0 :offset 0.0
+                 :params {:style :alternate :zones [:auto/left :auto/right] :source :auto :from :all :rate 1.0 :offset 0.0
                           :step-on :hit :clock :cue :follow-pads? true :restart-on :own :path :loop :width 1 :seed 0}}
-        cycle {:id #uuid "00000000-0000-0000-0000-0000000000c1" :effect-id :zone-map-cycle :enabled? true
-               :params {:maps [:map/left-right :map/odd-even] :rate 0.25 :offset 0.0 :path :loop :step-on :clock}}
+        cell-pattern (assoc (zone-patterns/preset-instance :chase :cell) :id #uuid "00000000-0000-0000-0000-0000000000c1")
         show (-> (domains/build-initial-state)
                  (starter/apply-starter-cue-chains)
                  (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [pattern])
-                 (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [cycle]})
+                 (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [cell-pattern]})
                  (assoc-in [:config :pattern-pads] {:random {:bar? true}}))
         files (persistent/project-files show)
         loaded (persistent/apply-loaded-project (domains/build-initial-state) files "z5.zip")]
     (is (= [pattern] (get-in loaded [:chains :cue-chains [0 0] :zone-patterns])) "with the cue")
-    (is (= [cycle] (get-in loaded [:chains :effect-chains [2 1] :items])))
+    (is (= [cell-pattern] (get-in loaded [:chains :effect-chains [2 1] :items])))
     (is (= {:random {:bar? true}} (get-in loaded [:config :pattern-pads])) "a pad's setting is the show's")
     (is (false? (get-in loaded [:project :dirty?])))))
 
 (defn- pinned-patterns
   [pin]
   {:cue [{:id #uuid "00000000-0000-0000-0000-0000000000b1" :effect-id :zone-pattern :enabled? false
-          :params {:style :steps :from pin :zones [:zone/c pin] :steps [[] [:zone/c pin] [pin] []]}}]
+          :params {:style :steps :from pin :zones [:auto/center pin] :steps [[] [:auto/center pin] [pin] []]}}]
    :cell [{:id #uuid "00000000-0000-0000-0000-0000000000b2" :type :group :enabled? false
            :items [{:id #uuid "00000000-0000-0000-0000-0000000000b3" :effect-id :zone-pattern :enabled? true
                     :params {:from pin}
@@ -799,24 +755,20 @@
 (deftest pattern-pads-are-not-saved-test
   (let [show (-> (domains/build-initial-state)
                  (assoc :pattern-pads {:style :chase :pending {:id 1 :style :off :at-beat 9.0 :bar? false}})
-                 (assoc-in [:zone-map :cycle-paused?] true)
                  (assoc-in [:playback :pulses :zone-step] {:id 7}))
         files (persistent/project-files show)]
     (is (not-any? #{:pattern-pads} (keys (apply merge (vals files)))) "the pads' live style isn't saved: a show opens As set")
-    (is (= {:active :map/left-right} (get-in files ["project-metadata.edn" :zone-map])) "nor the cycle's pause")
     (is (not-any? #(= :zone-step %) (tree-seq coll? seq files)) "nor the Zone step key's presses")
     (is (= {:style nil :pending nil} (:pattern-pads (persistent/apply-loaded-project show files "x.zip"))))))
 
-(deftest session-reset-clears-pads-and-pause-test
+(deftest session-reset-clears-the-pads-test
   (let [busy (-> (domains/build-initial-state)
                  (assoc :pattern-pads {:style :chase :pending {:id 1 :style :off :at-beat 9.0 :bar? false}})
-                 (assoc-in [:zone-map :cycle-paused?] true)
                  (assoc-in [:playback :pulses :zone-step] {:id 7}))]
     (doseq [[label s] [["Open" (persistent/apply-loaded-project busy (persistent/project-files busy) "x.zip")]
                        ["New" (persistent/default-show-state busy)]]]
       (testing label
         (is (= {:style nil :pending nil} (:pattern-pads s)) "As set again")
-        (is (false? (get-in s [:zone-map :cycle-paused?])))
         (is (nil? (get-in s [:playback :pulses :zone-step])) "the Zone step key's count starts again")))))
 
 (def ^:private empty-grids
@@ -847,13 +799,12 @@
               [["missing" (dissoc good "content.edn") []]
                ["nil" (assoc good "content.edn" nil) []]
                ["a vector" (assoc good "content.edn" []) []]
-               ["no :chains" (assoc good "content.edn" {:zone-maps {}}) [:chains]]
+               ["no :chains" (assoc good "content.edn" {}) [:chains]]
                ["no effects grid" (update-in good ["content.edn" :chains] dissoc :effect-chains) [:chains :effect-chains]]
                ["cues in a vector" (assoc-in good ["content.edn" :chains :cue-chains] []) [:chains :cue-chains]]
                ["a cell that isn't [col row]" (assoc-in good ["content.edn" :chains :cue-chains :a] {:items []}) [:chains :cue-chains :a]]
                ["a cell that isn't a map" (assoc-in good ["content.edn" :chains :effect-chains [0 1]] [:scale]) [:chains :effect-chains [0 1]]]
                ["items that aren't maps" (assoc-in good ["content.edn" :chains :cue-chains [0 0] :items] [:circle]) [:chains :cue-chains [0 0] :items]]
-               ["zone maps that aren't a map" (assoc-in good ["content.edn" :zone-maps] [:map/custom-1]) [:zone-maps]]
                ["calibration that isn't a map" (assoc-in good ["content.edn" :chains :projector-effects] []) [:chains :projector-effects]]
                ["shows in a vector" (assoc-in good ["content.edn" :chains :shows] []) [:chains :shows]]
                ["a show id that isn't a uuid" (assoc-in good ["content.edn" :chains :shows] {"abc" {:editor-type :timeline}}) [:chains :shows "abc"]]

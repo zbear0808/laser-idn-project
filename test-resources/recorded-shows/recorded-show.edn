@@ -49,7 +49,7 @@
   :items [;; Take 1 of HIT: a voice clip, the press that started it, a hold
           ;; carried over from the pass before, and a BLACKOUT
           {:id #uuid "00000000-0000-4000-8000-000000000101" :type :group :name "Groove · Hit 2"
-           :target :zone/a
+           :target :auto/left
            :track-id #uuid "00000000-0000-4000-8000-0000000000a1"
            :take-id #uuid "00000000-0000-4000-8000-0000000000c1"
            :timeline/start 1.0 :timeline/duration 0.94 :timeline/offset 0.5
@@ -76,7 +76,7 @@
            :recorded {:session #uuid "00000000-0000-4000-8000-0000000000e1" :pass 1}}
           ;; Take 2 of HIT
           {:id #uuid "00000000-0000-4000-8000-000000000201" :type :group :name "Groove · Hit 1"
-           :target :zone/b
+           :target :auto/right
            :track-id #uuid "00000000-0000-4000-8000-0000000000a1"
            :take-id #uuid "00000000-0000-4000-8000-0000000000c2"
            :timeline/start 17.0 :timeline/duration 1.0
@@ -93,7 +93,7 @@
           ;; HIT's main lane: copies of Take 1's clip and press, and a clip
           ;; trimmed before its content's start
           {:id #uuid "00000000-0000-4000-8000-000000000401" :type :group :name "Groove · Hit 2"
-           :target :zone/a
+           :target :auto/left
            :track-id #uuid "00000000-0000-4000-8000-0000000000a1"
            :take/source {:take-id #uuid "00000000-0000-4000-8000-0000000000c1"
                          :item-id #uuid "00000000-0000-4000-8000-000000000101"}

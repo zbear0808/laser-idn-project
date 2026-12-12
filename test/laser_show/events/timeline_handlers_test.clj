@@ -75,28 +75,28 @@
     (is (not (contains? (last (tracks {:event/type :timeline/add-track})) :target)) "a new track inherits")
     (is (not (contains? (last (tracks {:event/type :timeline/add-folder})) :target)))
     (is (= :back (:target (last (tracks {:event/type :timeline/add-track :target :back})))))
-    (is (= [:zone/a :zone/b] (:target (last (tracks {:event/type :timeline/add-folder :target [:zone/b :zone/a]})))))))
+    (is (= [:auto/left :auto/right] (:target (last (tracks {:event/type :timeline/add-folder :target [:auto/right :auto/left]})))))))
 
 (deftest set-track-and-clip-target-test
   (let [s0 (show-state {:editor-type :timeline
                         :tracks [{:id :f :type :group :items [{:id :t :type :track}]}]
                         :items [{:id :c :type :preset :preset-id :circle :track-id :t :timeline/start 0.0 :timeline/duration 4.0}]})
-        r1 (run s0 {:event/type :timeline/set-track-target :track-id :f :target :zone/c})
-        r2 (run (:state r1) {:event/type :timeline/set-clip-target :item-id :c :target [:graphics :zone/a]})
+        r1 (run s0 {:event/type :timeline/set-track-target :track-id :f :target :auto/center})
+        r2 (run (:state r1) {:event/type :timeline/set-clip-target :item-id :c :target [:graphics :auto/left]})
         cue #(show-of (:state %))]
-    (is (= :zone/c (get-in (cue r1) [:tracks 0 :target])))
+    (is (= :auto/center (get-in (cue r1) [:tracks 0 :target])))
     (is (= "Change Track Target" (:history/description r1)))
-    (is (= [:graphics :zone/a] (get-in (cue r2) [:items 0 :target])))
+    (is (= [:graphics :auto/left] (get-in (cue r2) [:items 0 :target])))
     (is (= "Change Clip Target" (:history/description r2)))
     (let [r3 (run (:state r2) {:event/type :timeline/set-clip-target :item-id :c :target nil})]
       (is (not (contains? (get-in (cue r3) [:items 0]) :target)) "nil: it inherits again"))))
 
 (deftest set-cue-target-test
   (let [s0 (show-state (assoc (empty-show) :name "Intro"))
-        r1 (run s0 {:event/type :timeline/set-cue-target :target :zone/a})
+        r1 (run s0 {:event/type :timeline/set-cue-target :target :auto/left})
         r2 (run (:state r1) {:event/type :timeline/set-cue-target :target :inherit})
         r3 (run (:state r1) {:event/type :timeline/set-cue-target :target nil})]
-    (is (= :zone/a (:target (show-of (:state r1)))))
+    (is (= :auto/left (:target (show-of (:state r1)))))
     (is (= "Change Show Target" (:history/description r1)))
     (is (not (contains? (show-of (:state r2)) :target)) ":inherit clears it")
     (is (not (contains? (show-of (:state r3)) :target)) "nil clears it")
@@ -440,7 +440,7 @@
    {:event/type :timeline/update-tracks :items [{:id :t2 :type :track}] :history/description "Reorder Items"}
    {:event/type :timeline/add-track}
    {:event/type :timeline/add-folder}
-   {:event/type :timeline/set-track-target :track-id :t1 :target :zone/a}
+   {:event/type :timeline/set-track-target :track-id :t1 :target :auto/left}
    {:event/type :timeline/set-clip-target :item-id :c1 :target :graphics}
    {:event/type :timeline/add-preset-to-track :item-id :square :track-id :t1 :start 8.25}
    {:event/type :timeline/add-effect-to-item :item-id :scale :target-item-id :c1 :index 1 :select-target? true}
@@ -449,7 +449,7 @@
    {:event/type :timeline/stop}
    {:event/type :timeline/seek :beat 6.0}
    {:event/type :timeline/set-name :name "Intro"}
-   {:event/type :timeline/set-cue-target :target :zone/a}
+   {:event/type :timeline/set-cue-target :target :auto/left}
    {:event/type :timeline/select-range :track-id :t1 :start 0.0 :end 4.0}
    {:event/type :timeline/comp-range}
    {:event/type :timeline/swap-take :direction :next}

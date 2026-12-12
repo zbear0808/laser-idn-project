@@ -198,18 +198,18 @@
                         {}
                         :effects {[2 1] {:active? false
                                          :items [{:id (random-uuid) :effect-id :zone-pattern :enabled? true
-                                                  :params {:zones [:zone/f :auto.laser/gone]}
+                                                  :params {:zones [:auto/even :auto.laser/gone]}
                                                   :keyframe-modulator {:enabled? true
                                                                        :keyframes [{:position 0.0
-                                                                                    :params {:steps [[:zone/c] [:auto.laser/gone] []]}}]}}]}})]
+                                                                                    :params {:steps [[:auto/center] [:auto.laser/gone] []]}}]}}]}})]
     (start-on-laser-l!)
     (open! show)
     (ui/assert-text! "#rig-report-title" "balcony.zip on this rig")
     (ui/assert-text! "#rig-report-pin-gone" "⚠ Balcony, which isn't on this rig, is referenced by 1 effect cell.")
     (ui/click! robot "#rig-report-pin-to-gone")
     (ui/click! robot "#rig-report-pin-gone-to-projector-10-0-0-5-1")
-    (ui/wait-for! #(= [{:position 0.0 :params {:steps [[:zone/c] [:auto.laser/projector-10-0-0-5-1] []]}}] (keyframes)))
-    (is (= [:zone/f :auto.laser/projector-10-0-0-5-1] (get-in (app-state) [:chains :effect-chains [2 1] :items 0 :params :zones])))
+    (ui/wait-for! #(= [{:position 0.0 :params {:steps [[:auto/center] [:auto.laser/projector-10-0-0-5-1] []]}}] (keyframes)))
+    (is (= [:auto/even :auto.laser/projector-10-0-0-5-1] (get-in (app-state) [:chains :effect-chains [2 1] :items 0 :params :zones])))
     (ui/wait-for! #(nil? (ui/query "#rig-report-pin-gone")))
     (is (false? (get-in (app-state) [:chains :effect-chains [2 1] :active?])) "repinned, not switched on")
     (is (true? (get-in (app-state) [:project :dirty?])) "a show edit: unsaved")))

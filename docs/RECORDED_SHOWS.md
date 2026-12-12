@@ -34,7 +34,7 @@ Lane items are top-level `:items` of the show like any clip, so every reader of 
 ```edn
 ;; a voice clip on take k1 of HIT
 {:id v1 :type :group :name "Groove · Hit 2" :items [...]   ; a deep copy of the cue's items
- :target :zone/a                                          ; the cue's resolved target, never nil (:all when nothing set one)
+ :target :auto/left                                       ; the cue's resolved target, never nil (:all when nothing set one)
  :track-id t-hit
  :take-id k1                                              ; on lane k1 of its track; absent: the main lane
  :timeline/start 1.0 :timeline/duration 0.94

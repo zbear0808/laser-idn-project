@@ -65,6 +65,7 @@
   (let [robot (ui/robot)]
     (with-rig!)
     (ui/click! robot "#zones-tab")
+    (ui/scroll-into-view! "#zone-group-item-auto-left")
     (ui/click! robot "#zone-group-item-auto-left")
     (ui/wait-for! #(some? (ui/query "#zone-group-explanation")))
     (ui/assert-text! "#zone-group-explanation"
@@ -87,6 +88,7 @@
     (with-rig!)
     (events/write-state! assoc-in [:rig :order] [:c :a :b])
     (ui/click! robot "#zones-tab")
+    (ui/scroll-into-view! "#zone-group-item-graphics")
     (ui/click! robot "#zone-group-item-graphics")
     (ui/wait-for! #(= ["c" "a" "b"] (left-to-right ".zone-output" "zone-output-")))
     (ui/assert-text! "#zone-group-explanation"
@@ -97,7 +99,8 @@
     (ui/click! robot "#zone-output-b .label-bold")
     (ui/wait-for! #(= [] (groups :b)))
     (testing "in All, a click keeps a laser out of All or puts it back"
-      (ui/click! robot "#zone-group-item-all")
+      (ui/scroll-into-view! "#zone-group-item-all")
+    (ui/click! robot "#zone-group-item-all")
       (ui/wait-for! #(ui/selected? "#zone-output-a .check-box"))
       (ui/click! robot "#zone-output-a .check-box")
       (ui/wait-for! #(true? (get-in (app-state) [:projectors :a :exclude-from-all?])))
@@ -111,6 +114,7 @@
     (ui/click! robot "#rig-cell-graphics-a")
     (ui/wait-for! #(= [:graphics] (groups :a)))
     (ui/click! robot "#zones-tab")
+    (ui/scroll-into-view! "#zone-group-item-graphics")
     (ui/click! robot "#zone-group-item-graphics")
     (ui/wait-for! #(ui/selected? "#zone-output-a .check-box"))
     (ui/click! robot "#zone-output-a .check-box")
@@ -123,6 +127,7 @@
         undo-depth #(count (get-in (app-state) [:history :undo-stack]))]
     (with-rig!)
     (ui/click! robot "#zones-tab")
+    (ui/scroll-into-view! "#zone-group-item-group-balcony")
     (ui/click! robot "#zone-group-item-group-balcony")
     (ui/wait-for! #(false? (ui/ticked "#zone-output-a .check-box")))
     (show-lock/lock! true)

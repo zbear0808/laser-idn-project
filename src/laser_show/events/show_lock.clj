@@ -8,14 +8,12 @@
    changes nothing but the notice that says so ([:ui :show-lock-notice],
    shown under the switch, and the status bar's). What a performer plays is
    never refused: the vibe keys, BLACKOUT, the grid's clicks, the transport,
-   the tempo, streaming, learning a key, switching the zone map (a pad, its
-   key, Use now), and Exit, which still asks about unsaved changes. Where
-   content goes is structure (zones plan Z4): the targets, the zones' labels
-   and the maps are refused too, and so are the zone patterns' and Map
-   cycles' edits (Z5, pattern-edit?) and a step grid's (Z6: opening its
-   window, its cursor and Copy go through, and so does a drag's release);
-   the pattern pads, STEP and CYCLE are
-   a performer's. A safety zone edit goes through while it
+   the tempo, streaming, learning a key, and Exit, which still asks about
+   unsaved changes. Where content goes is structure (zones plan Z4): the
+   targets are refused too, and so are the zone patterns' edits (Z5,
+   pattern-edit?) and a step grid's (Z6: opening its window, its cursor
+   and Copy go through, and so does a drag's release); the pattern pads
+   and STEP are a performer's. A safety zone edit goes through while it
    makes no zone larger, so the lock never stands between you and a safer
    show, and is refused when it would let light somewhere new (zones plan
    Q-Z1-5 A).
@@ -52,15 +50,12 @@
     :projectors/set-enabled :projectors/set-exclude-from-all :projectors/set-tag
     :rig/set-up-from-show :rig/import-new-lasers :rig/request-use-show-setup :rig/use-show-setup
     :rig/adopt-group :rig/repin :rig/request-forget :rig/forget-projector
-    :grid/set-column-target :zones/set-default-target
-    :zone-map/set-pad-bar :zone-map/clear-control
-    :zones/set-label :zone-maps/create :zone-maps/duplicate :zone-maps/rename :zone-maps/set-lane
-    :zone-maps/add-lane :zone-maps/remove-lane :zone-maps/set-override :zone-maps/set-past-lanes
-    :zone-maps/request-delete :zone-maps/delete
+    :grid/set-column-target :zone-groups/set-default-target
     :cue-chain/set-target :cue-chain/set-item-target :timeline/set-track-target :timeline/set-clip-target
     :timeline/set-cue-target
     :shows/set-sync :shows/request-delete :shows/delete
     :zone-patterns/set-cue-pattern :zone-patterns/new-cell
+    :zone-patterns/add-cue-reroute :zone-patterns/remove-cue-reroute
     :pattern-pads/set-pad-bar :pattern-pads/clear-control
     :step-grid/toggle :step-grid/paint-start :step-grid/paint :step-grid/set-length
     :step-grid/add-row :step-grid/remove-row :step-grid/set-row :step-grid/move-row

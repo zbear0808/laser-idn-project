@@ -246,7 +246,7 @@
     (let [frames-by-zone (render test-cue-chain-multiple-items (make-timing-ctx 0.0))
           left-frame (:left frames-by-zone)
           center-frame (:center frames-by-zone)
-          routing (rig/routing (rig/routing-inputs {:projectors {:proj {:zone-groups [:left :center]}}} nil))
+          routing (rig/routing (rig/routing-inputs {:projectors {:proj {:zone-groups [:left :center]}}}))
           combined-frame (:frame (compose/projector-frame [{:cell [0 0] :zone-frames frames-by-zone}] routing :proj))]
       (is (pos? (count left-frame)))
       (is (pos? (count center-frame)))

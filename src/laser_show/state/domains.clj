@@ -220,8 +220,6 @@
            :doc "the Shows tab (plans/2026-11-25-timeline-shows@f4086ea1), for the session, not saved: :query and :scope, the search; :sort {:column :dir}; :selected, a set of show ids; :editing, the one table cell being edited and its draft; :manual, the show played by hand. New and Open keep :query, :scope and :sort and reset the rest"}
    :input-learn {:default {:active nil :settings {}}
                  :doc "Learning an input (reactivity plan 24, events/handlers/input.clj), for the session: never saved or undone, and New and Open start it afresh. :active, the one attempt waiting for an input, or nil: {:learn-id (new for each attempt, each Learn all step and retry too) :owner (:settings Settings' identify, :binding a cell's, a pad's, a role's or a fader's learn, :trigger-editor, :learn-all) :capture (:observe, :press, :continuous)}, with :source (:midi, :osc) for :settings, else :document-id (the show it binds into, [:project :document-id]) and :target-action (what it binds, for the trigger editor with the behaviour shown), and for :learn-all :wizard {:queue (its role first) :done :refused}. :settings {source {:status :captured :input-event (what it says: :type :source :channel :note ...)} or {:status :timeout|:failed}}: what each Settings card identified last. Only plain data: the listener, its gate and its waiter are laser-show.input.learn's"}
-   :zone-maps {:default {:selected nil}
-               :doc "the Zone Groups tab's zones and maps (views/components/zone_maps_panel.clj): :selected, the map its editor shows (nil: the one in use); for the session, not saved"}
    :show-lock? {:default false
                 :doc "the Perform tab's show lock (events/show_lock.clj): while true, the edits that would move or remove what the show is built from are refused; for the session, never saved"}
    :show-lock-notice {:default nil
@@ -287,8 +285,6 @@
            :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}: the control learned for each fader (plans/2026-11-18-vibe-mode/05@f4139d43), from which the render takes each fader's value at every tick (vibes.faders/fader-values)"}
    :cue {:default {:trigger-mode :default}
          :doc "Cue playback settings. :trigger-mode can be :default (use per-cue setting), :toggle (click ON/OFF), or :retrigger (always restart)"}
-   :zone-map-pads {:default {}
-                   :doc "{map-id {:bar? true}}: a zone map pad's setting (zones plan Z4): with :bar?, its presses (and its learned keys') wait for the next bar. Show content"}
    :pattern-pads {:default {}
                   :doc "{pad-id {:bar? true}}: a pattern pad's setting (zones plan Z5): with :bar?, its presses (and its learned keys') wait for the next bar. Show content"}
    :default-target {:default nil
@@ -420,33 +416,6 @@
                      :description "Audience scanning projectors"
                      :color "#E67E22"}
            :doc "Audience scanning projectors group"}})
-
-(defstate zones
-  "The show's zones (zones plan Z4, spec 01 §1): :zone/a, :zone/b … are
-   places in order, each read by its letters or, once it has one, by its
-   name (zones revisions ZV3). Show content: undoable, unsaved, saved."
-  {:labels {:default {}
-            :doc "{zone \"text\"}: a zone's name, shown in place of its letters (\"Beams\")"}})
-
-(defstate zone-maps
-  "Your zone maps (zones plan Z4, routing.zone-maps): {map-id {:id :name
-   :lanes [ref …] :overrides {zone ref} :past-lanes ref}}, ids
-   :map/custom-1 …; :past-lanes is where the zones past the lanes go, and
-   without it they go nowhere (zones revisions ZV2). The built-in ones
-   (Left / Right, Odd / Even, Unison, Each laser) are derived, never
-   stored. Show content: undoable, unsaved, saved."
-  {})
-
-(defstate zone-map
-  "The map in use (zones plan Z4 §5). Not a document root: a switch is live,
-   as BPM is, never an undo step and never unsaved; :active is still saved
-   with the show (persistent-state-mapping), so it reopens on it (D-14)."
-  {:active {:default :map/left-right
-            :doc "The map in use: a built-in's id or one of yours; one that is no map is Left / Right (routing.zone-maps/effective-map-id)"}
-   :pending {:default nil
-             :doc "{:id :map :at-beat :bar?}: a switch waiting for its beat (routing.zone-maps/schedule); the show clock routes by it from that beat until :show-clock/zone-map-due commits it. :map :cycle is the CYCLE pad's (zones plan Z5): it resumes the Map cycle. Never saved, cleared by Open and New"}
-   :cycle-paused? {:default false
-                   :doc "A map switch that landed while a Map cycle ran paused it (zones plan Z5 S-2, Z5-Q2 A): the effective map is :active until CYCLE lands or a Map cycle cell is switched on (routing.zone-maps/commit, resume-cycle). Runtime: never saved, cleared by Open and New"}})
 
 (defstate pattern-pads
   "The pattern pads (zones plan Z5, 07 §7.3): the style every zone pattern
@@ -627,7 +596,6 @@
    {:path [:timing] :file :project-metadata :owner :show :keys [:bpm] :document [:bpm] :undo? false}
    {:path [:grid] :file :project-metadata :owner :show :keys [:size :column-targets]
     :document [:size :column-targets] :undo? true}
-   {:path [:zone-map] :file :project-metadata :owner :show :keys [:active] :undo? false}
    {:path [:projectors] :file :hardware :owner :rig :document :whole :undo? true}
    {:path [:virtual-projectors] :file :hardware :owner :rig :document :whole :undo? true}
    {:path [:zone-groups] :file :hardware :owner :show :document :whole :undo? true}
@@ -635,9 +603,7 @@
    {:path [:chains :cue-chains] :file :content :owner :show :document :whole :undo? true}
    {:path [:chains :shows] :file :content :owner :show :document :whole :undo? true}
    {:path [:chains :effect-chains] :file :content :owner :show :document :whole :undo? true}
-   {:path [:chains :projector-effects] :file :content :owner :rig :document :whole :undo? true}
-   {:path [:zone-maps] :file :content :owner :show :document :whole :undo? true}
-   {:path [:zones] :file :content :owner :show :merge-defaults? true :document [:labels] :undo? true}])
+   {:path [:chains :projector-effects] :file :content :owner :rig :document :whole :undo? true}])
 
 (defn loaded-value
   "What a load puts at a document-paths row's path: the file's value

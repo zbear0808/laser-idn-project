@@ -1,16 +1,15 @@
 (ns laser-show.views.components.pattern-pads
   "The pattern pads (zones plan Z5, 07 §7.3): As set, Off and a pad per
-   style, then STEP. The Grid tab's strip, under the zone map pads
-   (pattern-strip, a flow pane that wraps when narrow), and the Perform
-   tab's ZONE PATTERN row, under ZONE MAP (pattern-pad-row). Both show while
-   the show has a zone pattern anywhere.
+   style, then STEP. The Grid tab's strip (pattern-strip, a flow pane that
+   wraps when narrow), and the Perform tab's ZONE PATTERN row
+   (pattern-pad-row). Both show while the show has a zone pattern anywhere.
 
    A pad switches the style of every pattern that follows the pads (Z5-Q1
-   A), as a map pad switches the map: at once without a running clock, else
+   A): at once without a running clock, else
    on the next beat, or the bar with Shift or the pad's Switch on the bar
    (:pattern-pads/pointer, events/handlers/zone_patterns.clj). The style in
    use is lit blue; one a switch waits for is amber, and blinks
-   (zone-map-pads/redraw-blink!). STEP presses the Zone step key at once,
+   (switch-pad/redraw-blink!). STEP presses the Zone step key at once,
    flashes on each press as the vibe pads' pulse bars do, and shows the
    presses counted, from the newest tick. Right-click: Switch on the bar,
    learn or clear its control. A pad never takes the keyboard focus."
@@ -21,8 +20,7 @@
             [laser-show.views.components.clock-view :as clock-view]
             [laser-show.views.components.switch-pad :as switch-pad]
             [laser-show.views.components.trigger-bank :as trigger-bank]
-            [laser-show.views.components.vibe-pads :as vibe-pads]
-            [laser-show.views.components.zone-map-pads :as zone-map-pads])
+            [laser-show.views.components.vibe-pads :as vibe-pads])
   (:import [javafx.scene.control Labeled]))
 
 (defn- learn-target
@@ -103,7 +101,7 @@
                  (assoc :user-data (some? pending)
                         :tooltip {:fx/type :tooltip :text (tooltip pad bindings)}))]
     {:fx/type clock-view/ext-clock-redraw
-     :redraw! #'zone-map-pads/redraw-blink!
+     :redraw! #'switch-pad/redraw-blink!
      :every-ms 40
      :desc (if large?
              (switch-pad/large desc large-widths
@@ -153,7 +151,7 @@
              :graphic (pulse (str id "-pulse") 6 6)))))
 
 (defn pattern-strip
-  "The Grid tab's strip, under the zone map pads: \"Pattern:\", a small pad
+  "The Grid tab's strip: \"Pattern:\", a small pad
    for As set, Off and each style, then STEP; it wraps when narrow."
   [{:keys [fx/context]}]
   (let [shown? (fx/sub-ctx context subs/zone-patterns-in-use?)]
@@ -163,11 +161,11 @@
                        :shown? shown?
                        :pads (when shown?
                                (-> (mapv (fn [pad] {:fx/type pattern-pad :fx/key pad :pad pad :size :small}) zone-patterns/pad-ids)
-                                   (conj {:fx/type :label :text "│" :style-class ["label" "zone-map-strip-label"]}
+                                   (conj {:fx/type :label :text "│" :style-class ["label" "switch-pad-strip-label"]}
                                          {:fx/type step-pad :fx/key :step :size :small})))})))
 
 (defn pattern-pad-row
-  "The Perform tab's ZONE PATTERN row, under ZONE MAP: a pad for As set,
+  "The Perform tab's ZONE PATTERN row: a pad for As set,
    Off and each style, then STEP, sharing the width, while the show has a
    zone pattern anywhere."
   [{:keys [fx/context]}]

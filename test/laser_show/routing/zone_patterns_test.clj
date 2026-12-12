@@ -1,8 +1,8 @@
 (ns laser-show.routing.zone-patterns-test
   "The zone patterns' model (zones plan Z5, 07 §4.2, §8.2, §8.6, §8.8): the
-   presets, what a pattern says of itself, the Map cycle's pick, who wins
-   between cycles, how far a pattern reaches, its warnings, and the pattern
-   pads' live style and its timing."
+   presets, what a pattern says of itself, how far a pattern reaches, its
+   warnings and fold line, and the pattern pads' live style and its
+   timing."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.pulses :as pulses]
             [laser-show.routing.targets :as targets]
@@ -10,14 +10,13 @@
             [laser-show.routing.zone-remap :as zone-remap]
             [laser-show.test-support.rigs :as rigs]))
 
-(def ^:private abcd [:zone/a :zone/b :zone/c :zone/d])
+(def ^:private abcd [:auto/left :auto/right :auto.laser/p1 :auto.laser/p2])
 
 (def ^:private names
   (targets/names [{:id :all :name "All" :kind :all}
                   {:id :auto/left :name "Left" :kind :auto} {:id :auto/right :name "Right" :kind :auto}
                   {:id :auto.laser/p1 :name "Laser 1" :kind :laser} {:id :auto.laser/p2 :name "Laser 2" :kind :laser}
-                  {:id :graphics :name "Graphics" :kind :custom}]
-                 {:zone/a "Beams"}))
+                  {:id :graphics :name "Graphics" :kind :custom}]))
 
 (deftest presets-are-valid-test
   (let [params-by-key (into {} (map (juxt :key identity)) zone-patterns/pattern-parameters)]
@@ -42,12 +41,13 @@
               :ref (is (keyword? v) (str k))
               :step-list (is (and (vector? v) (every? #(and (vector? %) (every? keyword? %)) v)) (str k))
               (is false (str k " has no type")))))))
-    (is (= [[:zone/a :zone/b] [:lane/lasers] [:lane/lasers] [:lane/lasers] [:zone/a :zone/b] [:zone/a :zone/b] [:zone/a :zone/b]]
+    (is (= [[:auto/left :auto/right] [:lane/lasers] [:lane/lasers] [:lane/lasers] [:auto/left :auto/right]
+            [:auto/left :auto/right] [:auto/left :auto/right]]
            (mapv #(get-in (zone-patterns/preset-instance % :cue) [:params :zones]) zone-patterns/styles))
-        "the default lanes: Shift over A and B, the zones every map has (zones revisions ZV2, Q-ZV4 A)")
+        "the default lanes: Alternate, Shift, Swap and a step grid over Left and Right (zone maps removal Q1)")
     (testing "a new grid (Z6-Q1 A, Z6-Q2 A): 8 steps at 2 a beat over A and B, filled as Alternate, not following the pads"
       (let [params (:params (zone-patterns/preset-instance :steps :cell))]
-        (is (= (vec (take 8 (cycle [[:zone/a] [:zone/b]]))) (:steps params)))
+        (is (= (vec (take 8 (cycle [[:auto/left] [:auto/right]]))) (:steps params)))
         (is (= 2.0 (:rate params)))
         (is (false? (:follow-pads? params))))
       (is (= [] (:default (params-by-key :steps))) "the other styles have no steps")
@@ -62,112 +62,32 @@
       (is (= (into [:own] pulses/sources) (:choices (params-by-key :restart-on))))
       (is (= "The beat" (get-in params-by-key [:step-on :labels :clock])))
       (is (= "HIT" (get-in params-by-key [:step-on :labels :hit])))
-      (is (= "No" (get-in params-by-key [:restart-on :labels :own])) "a pattern's Restart on says No, not Its cue's start"))
-    (testing "the Map cycle's"
-      (is (= {:maps [:map/left-right :map/odd-even] :rate 0.25 :offset 0.0 :path :loop :step-on :clock}
-             (:params (zone-patterns/cycle-instance))))
-      (is (= :zone-map-cycle (:effect-id (zone-patterns/cycle-instance)))))))
+      (is (= "No" (get-in params-by-key [:restart-on :labels :own])) "a pattern's Restart on says No, not Its cue's start"))))
 
 (deftest the-tables-defaults-are-the-stages-test
   (testing "a pattern runs with the defaults a new one is given (resolve-effect-params fills a missing one from the table)"
     (is (= (set (keys zone-remap/pattern-defaults)) (set (map :key zone-patterns/pattern-parameters))))
     (doseq [{k :key d :default} zone-patterns/pattern-parameters]
-      (is (= (get zone-remap/pattern-defaults k) d) (str k))))
-  (testing "a Map cycle's, where the stage has one"
-    (is (= zone-remap/cycle-default-rate (:default (first (filter #(= :rate (:key %)) zone-patterns/cycle-parameters)))))
-    (doseq [{k :key d :default} zone-patterns/cycle-parameters
-            :when (and (not= :rate k) (contains? zone-remap/pattern-defaults k))]
       (is (= (get zone-remap/pattern-defaults k) d) (str k)))))
 
 (deftest describe-test
-  (is (= "Alternate · Beams ⇄ B · 1 a beat" (zone-patterns/describe {:style :alternate :zones [:zone/a :zone/b] :rate 1.0} names))
-      "zone A by its name, B by its letters (zones revisions ZV3)")
-  (is (= "Alternate · Beams C ⇄ B D · 1 a beat" (zone-patterns/describe {:style :alternate :zones abcd :rate 1.0} names)))
+  (is (= "Alternate · Left ⇄ Right · 1 a beat" (zone-patterns/describe {:style :alternate :zones [:auto/left :auto/right] :rate 1.0} names)))
+  (is (= "Alternate · Left Laser 1 ⇄ Right Laser 2 · 1 a beat" (zone-patterns/describe {:style :alternate :zones abcd :rate 1.0} names)))
   (is (= "Chase · every laser · 2 a beat" (zone-patterns/describe {:style :chase :zones [:lane/lasers] :rate 2.0} names)))
-  (is (= "Shift · Beams → B → C → D · 1 every 2 beats" (zone-patterns/describe {:style :shift :zones abcd :rate 0.5} names)))
-  (is (= "Swap · Beams ⇄ B · on each HIT" (zone-patterns/describe {:style :swap :zones [:zone/a :zone/b] :step-on :hit :rate 1.0} names)))
+  (is (= "Shift · Left → Right → Laser 1 → Laser 2 · 1 every 2 beats" (zone-patterns/describe {:style :shift :zones abcd :rate 0.5} names)))
+  (is (= "Swap · Left ⇄ Right · on each HIT" (zone-patterns/describe {:style :swap :zones [:auto/left :auto/right] :step-on :hit :rate 1.0} names)))
   (is (= "Random · every laser → Graphics · 2 on each Zone step" (zone-patterns/describe {:style :random :zones [:lane/lasers :graphics] :step-on :zone-step :rate 2.0} names)))
   (is (= "Ping-pong · Left → Right · 1 a beat, backwards" (zone-patterns/describe {:style :ping-pong :zones [:auto/left :auto/right] :rate -1.0} names)))
-  (is (= "Chase · no zones · still" (zone-patterns/describe {:style :chase :zones [] :rate 0.0} names)))
-  (is (= "Chase · Beams → Front (missing) · 1 a beat" (zone-patterns/describe {:style :chase :zones [:zone/a :front]} names)) "a group that's gone says so")
+  (is (= "Chase · no places · still" (zone-patterns/describe {:style :chase :zones [] :rate 0.0} names)))
+  (is (= "Chase · Left → Front (missing) · 1 a beat" (zone-patterns/describe {:style :chase :zones [:auto/left :front]} names)) "a group that's gone says so")
   (testing "a step grid (zones plan Z6): its length and its rows"
-    (is (= "Steps · 8 · Beams B" (zone-patterns/describe (:params (zone-patterns/preset-instance :steps :cell)) names)))
-    (is (= "Steps · 3 · Beams Graphics C" (zone-patterns/describe {:style :steps :zones [:zone/a :graphics :zone/c] :steps [[] [] []]} names)))
-    (is (= "Steps · 0 · no zones" (zone-patterns/describe {:style :steps :zones []} names))))
-  (testing "a Map cycle (07 §7.4)"
-    (is (= "Map cycle: Left / Right, Odd / Even, a bar each"
-           (zone-patterns/describe-cycle {:maps [:map/left-right :map/odd-even] :rate 0.25} {})))
-    (is (= "Map cycle: Unison, Sweep, a beat each"
-           (zone-patterns/describe-cycle {:maps [:map/unison :map/custom-1] :rate 1.0} {:zone-maps {:map/custom-1 {:name "Sweep" :lanes [:all]}}})))
-    (is (= "Map cycle: Left / Right, Odd / Even, 2 bars each" (zone-patterns/describe-cycle {:maps [:map/left-right :map/odd-even] :rate 0.125} {})))
-    (is (= "Map cycle: Left / Right, Odd / Even, one on each HIT"
-           (zone-patterns/describe-cycle {:maps [:map/left-right :map/odd-even] :rate 1.0 :step-on :hit} {})))
-    (is (= "Map cycle: no maps" (zone-patterns/describe-cycle {:maps [:map/gone]} {})))))
-
-(def ^:private two-maps {:maps [:map/left-right :map/odd-even] :rate 0.25 :offset 0.0 :path :loop :step-on :clock})
-
-(def ^:private known-maps [:map/left-right :map/odd-even :map/unison :map/custom-1])
-
-(deftest cycle-pick-test
-  (testing "a bar each, on the show's beats"
-    (is (= [:map/left-right :map/left-right :map/odd-even :map/odd-even :map/left-right]
-           (mapv #(zone-patterns/cycle-pick two-maps nil % known-maps) [0.0 3.99 4.0 7.99 8.0]))))
-  (testing "an unknown map is dropped; none left, no pick"
-    (is (= :map/odd-even (zone-patterns/cycle-pick (assoc two-maps :maps [:map/gone :map/odd-even]) nil 4.0 known-maps)))
-    (is (nil? (zone-patterns/cycle-pick (assoc two-maps :maps [:map/gone]) nil 0.0 known-maps)))
-    (is (nil? (zone-patterns/cycle-pick (assoc two-maps :maps []) nil 0.0 known-maps))))
-  (testing "the offset and the path"
-    (is (= :map/odd-even (zone-patterns/cycle-pick (assoc two-maps :offset 1.0) nil 0.0 known-maps)))
-    (is (= [:map/left-right :map/odd-even :map/unison :map/odd-even :map/left-right]
-           (mapv #(zone-patterns/cycle-pick {:maps [:map/left-right :map/odd-even :map/unison] :rate 1.0 :path :bounce} nil % known-maps)
-                 [0.0 1.0 2.0 3.0 4.0]))))
-  (testing "a step on each press of a source, from its count"
-    (let [view (fn [n] {:hit {:count n :beats 0.5}})]
-      (is (= [:map/left-right :map/odd-even :map/left-right]
-             (mapv #(zone-patterns/cycle-pick (assoc two-maps :step-on :hit :rate 1.0) (when (pos? %) (view %)) 99.0 known-maps) [0 1 2])))))
-  (testing "a bad rate or offset (a modulator not resolved) counts as the default"
-    (is (= :map/left-right (zone-patterns/cycle-pick (assoc two-maps :rate {:type :sine} :offset nil) nil 2.0 known-maps))))
-  (testing "a rate or offset that isn't a finite number counts as the default"
-    (doseq [bad [##NaN ##Inf ##-Inf]
-            beats [0.0 3.99 4.0 9.0]]
-      (is (= (zone-patterns/cycle-pick two-maps nil beats known-maps)
-             (zone-patterns/cycle-pick (assoc two-maps :rate bad :offset bad) nil beats known-maps))
-          (str (pr-str bad) " at beat " beats)))))
-
+    (is (= "Steps · 8 · Left Right" (zone-patterns/describe (:params (zone-patterns/preset-instance :steps :cell)) names)))
+    (is (= "Steps · 3 · Left Graphics Laser 1" (zone-patterns/describe {:style :steps :zones [:auto/left :graphics :auto.laser/p1] :steps [[] [] []]} names)))
+    (is (= "Steps · 0 · no places" (zone-patterns/describe {:style :steps :zones []} names)))))
 (deftest describe-a-rate-that-isnt-a-finite-number-as-the-default-test
   (doseq [bad [##NaN ##Inf ##-Inf]]
     (is (= "Chase · every laser · 1 a beat" (zone-patterns/describe {:style :chase :zones [:lane/lasers] :rate bad} names))
-        (pr-str bad))
-    (is (= "Map cycle: Left / Right, Odd / Even, a bar each"
-           (zone-patterns/describe-cycle {:maps [:map/left-right :map/odd-even] :rate bad} {}))
         (pr-str bad))))
-
-(defn- fx-cell [active? & effects]
-  {:active? active? :items (vec effects)})
-
-(defn- cycle-fx [maps & {:as more}]
-  (merge {:effect-id :zone-map-cycle :enabled? true :params (assoc two-maps :maps maps)} more))
-
-(deftest last-cycle-in-reading-order-wins-test
-  (let [state {:chains {:effect-chains {[2 0] (fx-cell true (cycle-fx [:map/unison]))
-                                        [0 1] (fx-cell true (cycle-fx [:map/odd-even]))
-                                        [1 1] (fx-cell false (cycle-fx [:map/custom-1]))
-                                        [0 3] (fx-cell true {:effect-id :intensity :enabled? true :params {}})}}}]
-    (is (= {:cell [0 1] :params (assoc two-maps :maps [:map/odd-even])}
-           (select-keys (zone-patterns/active-cycle state) [:cell :params]))
-        "row by row, left to right: [2 0] is read before [0 1], so [0 1] wins; an off cell doesn't count")
-    (is (= :map/odd-even (get-in (zone-patterns/active-cycle state) [:effect :params :maps 0])) "with its effect, for its keyframes")
-    (is (= [[2 0] [0 1]] (mapv :cell (zone-patterns/active-cycles state))) "every one that runs, in reading order")
-    (testing "in one cell, the later in its chain"
-      (is (= [:map/unison] (get-in (zone-patterns/active-cycle {:chains {:effect-chains {[0 0] (fx-cell true (cycle-fx [:map/odd-even]) (cycle-fx [:map/unison]))}}})
-                                   [:params :maps]))))
-    (testing "a disabled one, or one in a disabled group, doesn't run"
-      (is (nil? (zone-patterns/active-cycle {:chains {:effect-chains {[0 0] (fx-cell true (cycle-fx [:map/unison] :enabled? false))}}})))
-      (is (nil? (zone-patterns/active-cycle {:chains {:effect-chains {[0 0] (fx-cell true {:type :group :enabled? false :items [(cycle-fx [:map/unison])]})}}})))
-      (is (= [:map/unison] (get-in (zone-patterns/active-cycle {:chains {:effect-chains {[0 0] (fx-cell true {:type :group :items [(cycle-fx [:map/unison])]})}}})
-                                   [:params :maps]))
-          "an enabled group's does"))
-    (is (nil? (zone-patterns/active-cycle {})) "none")))
 
 (deftest reach-is-the-whole-lane-test
   (let [state {:projectors (assoc (rigs/lasers 4) :p5 {:name "Crowd" :host "10.0.0.5" :enabled? true :zone-groups [] :tags #{:crowd-scanning}})
@@ -181,7 +101,7 @@
     (is (= [:auto.laser/p1 :auto.laser/p2 :auto.laser/p3 :auto.laser/p4 :auto.laser/p5]
            (zone-patterns/reach (assoc-in state [:projectors :p2 :enabled?] false) {:zones [:lane/lasers]}))
         "one that is off still counts: it can be turned on mid-show")
-    (is (= [:zone/a :zone/b] (zone-patterns/reach state {:style :swap :zones [:zone/a :zone/b] :from :crowd}))
+    (is (= [:auto/left :auto/right] (zone-patterns/reach state {:style :swap :zones [:auto/left :auto/right] :from :crowd}))
         "the whole lane, whatever the style; :from doesn't count")
     (is (= [:auto/left :graphics] (zone-patterns/reach state {:zones [:auto/left :front :graphics :auto/left]})) "unknown and repeated refs go")
     (is (= [:auto/left :auto/right] (zone-patterns/reach {:projectors (rigs/lasers 1)} {:zones [:lane/lasers]})) "one laser: its halves")))
@@ -189,66 +109,42 @@
 (deftest warnings-test
   (let [state {:projectors (rigs/lasers 2)
                :zone-groups {:graphics {:name "Graphics"}}
-               :zone-map {:active :map/left-right}
                :config {:input {:trigger-map {}}}}
         texts (fn [s params] (mapv (juxt :level :text) (zone-patterns/warnings s params names)))]
-    (is (= [] (texts state {:style :alternate :zones [:zone/a :zone/b]})) "nothing to say")
-    (is (= [[:error "This pattern needs two zones (it has one: Beams)"]] (texts state {:style :alternate :zones [:zone/a]})))
-    (is (= [[:error "This pattern needs two zones (it has none)"]] (texts state {:style :chase :zones []})))
-    (is (= [[:warn "This pattern lists Front, which no longer exists"]] (texts state {:style :chase :zones [:zone/a :zone/b :front]})))
+    (is (= [] (texts state {:style :alternate :zones [:auto/left :auto/right]})) "nothing to say")
+    (is (= [[:error "This pattern needs two places (it has one: Left)"]] (texts state {:style :alternate :zones [:auto/left]})))
+    (is (= [[:error "This pattern needs two places (it has none)"]] (texts state {:style :chase :zones []})))
+    (is (= [[:warn "This pattern lists Front, which no longer exists"]] (texts state {:style :chase :zones [:auto/left :auto/right :front]})))
     (is (= [[:warn "This pattern: Graphics has no laser, so the picture vanishes on that step"]]
-           (texts state {:style :chase :zones [:zone/a :graphics]}))
+           (texts state {:style :chase :zones [:auto/left :graphics]}))
         "a group no laser is in")
-    (is (= [] (texts (assoc state :projectors {}) {:style :alternate :zones [:zone/a :zone/b]}))
+    (is (= [] (texts (assoc state :projectors {}) {:style :alternate :zones [:auto/left :auto/right]}))
         "no laser on (a show being made, the lint): no row for each place, the rig says it")
-    (is (= [[:info "This pattern doesn't move under Unison"]]
-           (texts (assoc-in state [:zone-map :active] :map/unison) {:style :alternate :zones [:zone/a :zone/b]})))
-    (is (= [] (texts (assoc-in state [:zone-map :active] :map/unison) {:style :chase :zones [:lane/lasers]}))
-        "every laser doesn't use zones: the map doesn't matter")
     (is (= [[:info "This pattern steps on the Zone step key, which has no key yet"]]
-           (texts state {:style :chase :zones [:zone/a :zone/b] :step-on :zone-step})))
+           (texts state {:style :chase :zones [:auto/left :auto/right] :step-on :zone-step})))
     (is (= [] (texts (assoc-in state [:config :input :trigger-map {:source :midi :channel 0 :note 41}] {:type :zone-step})
-                     {:style :chase :zones [:zone/a :zone/b] :step-on :zone-step}))
+                     {:style :chase :zones [:auto/left :auto/right] :step-on :zone-step}))
         "learned: nothing to say")
-    (is (= ["B3 (Zone pattern) needs two zones (it has none)"]
+    (is (= ["B3 (Zone pattern) needs two places (it has none)"]
            (mapv :text (zone-patterns/warnings state {:style :shift :zones []} names "B3 (Zone pattern)")))
         "the lint names its own subject")
-    (testing "a step grid needs one row: one row is a rhythm in one zone (zones plan Z6)"
-      (is (= [] (texts state {:style :steps :zones [:zone/a] :steps [[:zone/a] []]})))
-      (is (= [[:error "This pattern needs a zone (it has none)"]] (texts state {:style :steps :zones [] :steps []}))))))
+    (testing "a step grid needs one row: one row is a rhythm in one place (zones plan Z6)"
+      (is (= [] (texts state {:style :steps :zones [:auto/left] :steps [[:auto/left] []]})))
+      (is (= [[:error "This pattern needs a place (it has none)"]] (texts state {:style :steps :zones [] :steps []}))))))
 
-(deftest warnings-say-a-zone-goes-nowhere-test
-  (let [state {:projectors (rigs/lasers 3)
-               :zone-groups {:graphics {:name "Graphics"}}
-               :zone-map {:active :map/left-right}
-               :config {:input {:trigger-map {}}}}
-        texts (fn [s params] (mapv (juxt :level :text) (zone-patterns/warnings s params names)))
-        c-nowhere [:warn "This pattern: C goes nowhere under Left / Right, so the picture vanishes on that step"]]
-    (testing "zones revisions ZV2 (§7.2): a place past the map's lanes goes nowhere, and the window says so"
-      (is (= [c-nowhere] (texts state {:style :chase :zones [:zone/a :zone/b :zone/c]})))
-      (is (= [c-nowhere [:warn "This pattern: D goes nowhere under Left / Right, so the picture vanishes on that step"]]
-             (texts state {:style :shift :zones abcd}))
-          "a Shift saved over A to D, as the preset was before")
-      (is (= [c-nowhere] (texts (assoc state :projectors {}) {:style :chase :zones [:zone/a :zone/b :zone/c]}))
-          "the map says it, with no laser on too")
-      (is (= [] (texts (assoc-in state [:zone-map :active] :map/unison) {:style :chase :zones [:lane/lasers :zone/c]}))
-          "Unison sends C to All")
-      (is (= [[:warn "This pattern: Graphics has no laser, so the picture vanishes on that step"]]
-             (texts state {:style :chase :zones [:zone/a :graphics]}))
-          "a place with a lane and no laser says so as before"))
-    (testing "zones revisions ZV3: a zone by its name"
-      (is (= [[:warn "This pattern: Drops goes nowhere under Left / Right, so the picture vanishes on that step"]]
-             (mapv (juxt :level :text) (zone-patterns/warnings state {:style :chase :zones [:zone/a :zone/b :zone/c]} (targets/names [] {:zone/c "Drops"}))))))
-    (testing "the fold line says it"
-      (is (= (str "This rig (3 lasers, Left / Right): Beams is Laser 1 and the left half of Laser 2; "
-                  "B the right half of Laser 2 and Laser 3; C goes nowhere.")
-             (zone-patterns/fold-text state {:zones [:zone/a :zone/b :zone/c]} names))
-          "zone A by its name (zones revisions ZV3)")
-      (is (= "This rig (3 lasers, Left / Right): C goes nowhere; Beams is Laser 1 and the left half of Laser 2."
-             (zone-patterns/fold-text state {:zones [:zone/c :zone/a]} names))
-          "the first place that reaches a laser says is")
-      (is (= "This rig (1 laser, Left / Right): Beams is its left half, B its right half, C goes nowhere."
-             (zone-patterns/fold-text (assoc state :projectors (rigs/lasers 1)) {:zones [:zone/a :zone/b :zone/c]} names))))))
+(deftest fold-text-test
+  (let [state {:projectors (rigs/lasers 3) :zone-groups {:graphics {:name "Graphics"}}}]
+    (is (= "This rig (3 lasers): Left is Laser 1 and the left half of Laser 2; Right the right half of Laser 2 and Laser 3."
+           (zone-patterns/fold-text state {:zones [:auto/left :auto/right]} names)))
+    (is (= "This rig (3 lasers): Graphics is nothing; Left Laser 1 and the left half of Laser 2."
+           (zone-patterns/fold-text state {:zones [:graphics :auto/left]} names))
+        "a group no laser is in reaches nothing")
+    (is (= "This rig (1 laser): Left is its left half, Right its right half."
+           (zone-patterns/fold-text (assoc state :projectors (rigs/lasers 1)) {:zones [:auto/left :auto/right]} names)))
+    (is (= "This rig (3 lasers): Laser 1, Laser 2 and Laser 3, left to right."
+           (zone-patterns/fold-text state {:zones [:lane/lasers]} names)))
+    (is (= "No laser is on, so this pattern has nowhere to send anything."
+           (zone-patterns/fold-text (assoc state :projectors {}) {:zones [:auto/left :auto/right]} names)))))
 
 (defn- pads-state [& {:as more}]
   (merge {:pattern-pads {:style nil :pending nil} :timing {:bpm 120.0} :playback {:playing? true}} more))
@@ -318,9 +214,6 @@
     (is (= :clock (zone-remap/step-on {:step-on bad})) (pr-str bad))
     (is (= "Chase · every laser · 1 a beat" (zone-patterns/describe {:style :chase :zones [:lane/lasers] :step-on bad :rate 1.0} names))
         (pr-str bad))
-    (is (= "Map cycle: Left / Right, Odd / Even, a bar each"
-           (zone-patterns/describe-cycle {:maps [:map/left-right :map/odd-even] :rate 0.25 :step-on bad} {}))
-        (pr-str bad))
     (is (= 18.25 (zone-remap/pattern-t {:step-on bad} {:beats {:cue 3.5 :global 18.25} :pulses {"hit" (press 4 0.5)}}))
         (pr-str bad)))
   (is (= :clock (zone-remap/step-on {})))
@@ -338,3 +231,20 @@
         "Restart on is for the beat; a press source counts its presses")
     (testing "the step lands at the first tick after the press: step 0 then"
       (is (= 0 (zone-remap/pattern-step {:step-on :clock :restart-on :flash :rate 1.0} {:beats beats :pulses {:flash (press 1 0.0)}}))))))
+
+(deftest edit-table-reads-the-table-as-it-is-test
+  (let [t {:auto/left :auto/odd :auto/right :auto/even}]
+    (testing "a from moves its row, keeping its to"
+      (is (= {:auto/center :auto/odd :auto/right :auto/even} (zone-patterns/edit-table t {:op :from :from :auto/left :put :auto/center}))))
+    (testing "a from another row has leaves the table as it is"
+      (is (= t (zone-patterns/edit-table t {:op :from :from :auto/left :put :auto/right}))))
+    (testing "a to"
+      (is (= {:auto/left :all :auto/right :auto/even} (zone-patterns/edit-table t {:op :to :from :auto/left :put :all})))
+      (is (= t (zone-patterns/edit-table t {:op :to :from :auto/center :put :all})) "a row the table no longer has"))
+    (testing "remove, and add the first free place onto itself"
+      (is (= {:auto/right :auto/even} (zone-patterns/edit-table t {:op :remove :from :auto/left})))
+      (is (= (assoc t :auto/center :auto/center) (zone-patterns/edit-table t {:op :add :refs [:auto/left :auto/center :all]})))
+      (is (= t (zone-patterns/edit-table t {:op :add :refs [:auto/left]})) "none free"))
+    (testing "a table that isn't a map is an empty one; an op it doesn't know changes nothing"
+      (is (= {:all :all} (zone-patterns/edit-table "text" {:op :add :refs [:all]})))
+      (is (= t (zone-patterns/edit-table t {:op :rename}))))))

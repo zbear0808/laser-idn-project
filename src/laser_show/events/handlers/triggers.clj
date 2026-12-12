@@ -4,8 +4,7 @@
    Trigger inputs are resolved here and then translated into the existing
    domain events so all input sources share the same playback behavior.
    Vibe mode's role bindings become :vibe/* events (handlers/vibes.clj), a
-   zone map pad's a :zone-map/press (handlers/zone_maps.clj), a pattern
-   pad's a :pattern-pads/press and the Zone step key's a :pattern-pads/step
+   pattern pad's a :pattern-pads/press and the Zone step key's a :pattern-pads/step
    (handlers/zone_patterns.clj).
 
    A press keeps what it played as its key's activation, for every source:
@@ -49,7 +48,7 @@
   #{:vibe :vibe-select})
 
 (def ^:private quiet-action?
-  #{:vibe :vibe-select :zone-map :pattern-pad :zone-step :record :capture})
+  #{:vibe :vibe-select :pattern-pad :zone-step :record :capture})
 
 (defn- vibe-event
   [{:keys [type role vibe]} input-event]
@@ -69,10 +68,6 @@
     (cond
       (vibe-action? type)
       (vibe-event action input-event)
-
-      (= :zone-map type)
-      (when (bindings/pressed? input-event)
-        {:event/type :zone-map/press :map target :src :input :input-time (:timestamp input-event)})
 
       (= :pattern-pad type)
       (when (bindings/pressed? input-event)
