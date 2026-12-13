@@ -10,6 +10,7 @@
    input.ltc, whose receiver threads step them."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
+            [laser-show.input.status :as status]
             [laser-show.timeline.timecode :as tc]))
 
 (def ^:private running-ms
@@ -66,20 +67,25 @@
    audio, Art-Net ArtTimeCode."
   [:mtc :ltc :artnet])
 
+(defn- saved-ms
+  ^double [x {:keys [lo hi default]}]
+  (cue-timing/finite-in x (double lo) (double hi) (double default)))
+
 (defn resolve-position
   "The position a chased show follows at now-ns: the source config
    ([:config :timecode]) picks, read from its decoder in positions
    ({source decoder}), with the offset added (+ runs the show earlier,
    never below 0). A source with no decoder is stopped with no position.
-   The saved numbers are read here, against their ranges: :offset-ms
-   -500..500 (else 0), :freewheel-ms 500..5000 (else 500); :source one of
+   The saved numbers are read here, against their ranges
+   (input.status/timecode-offset-range, -500..500 ms, else 0;
+   timecode-freewheel-range, 500..5000 ms, else 500); :source one of
    sources (else :mtc). Adds :source, and the decoder's :level."
   [config positions now-ns]
   (let [source (or (u/seek #{(:source config)} sources) :mtc)
-        offset-s (/ (cue-timing/finite-in (:offset-ms config) -500.0 500.0 0.0) 1000.0)
+        offset-s (/ (saved-ms (:offset-ms config) status/timecode-offset-range) 1000.0)
         decoder (get positions source)
         {:keys [seconds fps] :as pos} (position decoder now-ns
-                                                {:freewheel-ms (cue-timing/finite-in (:freewheel-ms config) 500.0 5000.0 500.0)})
+                                                {:freewheel-ms (saved-ms (:freewheel-ms config) status/timecode-freewheel-range)})
         seconds (when seconds (max 0.0 (+ (double seconds) offset-s)))]
     (assoc pos
            :source source

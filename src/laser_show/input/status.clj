@@ -38,3 +38,12 @@
   (let [{:keys [device channel]} (:ltc timecode-config)]
     (when (string? device)
       {:device device :channel (ltc-channel channel)})))
+
+(def timecode-offset-range
+  "[:config :timecode :offset-ms]: its range and default, in ms (+ runs a
+   show earlier)."
+  {:lo -500 :hi 500 :default 0})
+
+(def timecode-freewheel-range
+  "[:config :timecode :freewheel-ms]: its range and default, in ms."
+  {:lo 500 :hi 5000 :default 500})
