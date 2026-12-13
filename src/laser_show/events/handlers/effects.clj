@@ -8,8 +8,8 @@
    - move-cell: Move a cell between positions
    - new-reaction: Make an empty cell a tap reaction (vibes.reactions)
    
-   Effect-level operations have moved to chain.clj:
-   - Effect CRUD (add, remove, reorder, set-enabled)
+   Effect-level operations are :chain/* events (events/handlers/chain/core.clj):
+   - The effects list's edits: add, remove, reorder, set-enabled (:chain/set-items)
    - Parameter updates (update-param, update-param-from-text)
    - Spatial and curve editing
    - UI mode switching
@@ -129,8 +129,7 @@
    
    Accepts events with :event/type in the :effects/* namespace.
    
-   Note: Most effect-level operations have moved to chain.clj.
-   UI components should use :chain/* events for:
+   Effect-level operations are :chain/* events instead:
    - Adding/removing/reordering effects
    - Parameter updates
    - Curve and spatial editing
