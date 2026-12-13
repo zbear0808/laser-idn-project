@@ -1,0 +1,86 @@
+(ns laser-show.ui-test.timecode-settings-test
+  "Settings → Timecode (protocols plan P2, S6). No audio line and no MIDI:
+   the LTC inputs come as the device worker's :timecode/ltc-listed would
+   bring them, the readout from a written [:backend :timecode], as the
+   show clock's status writes it."
+  (:require [clojure.test :refer [deftest is use-fixtures]]
+            [laser-show.events.core :as events]
+            [laser-show.input.ltc :as ltc]
+            [laser-show.state.core :as state]
+            [laser-show.ui-test.fixtures :as fixtures]
+            [laser-show.ui-test.testfx :as ui])
+  (:import [javafx.scene.control ComboBox]))
+
+(use-fixtures :once fixtures/with-toolkit)
+(use-fixtures :each
+  fixtures/with-app
+  (fn [t]
+    (with-redefs [ltc/list-inputs (constantly [])
+                  ltc/open-line! (fn [device] (throw (ex-info "No audio input in tests" {:device device})))]
+      (t))))
+
+(defn- timecode [] (get-in (state/get-raw-state) [:config :timecode]))
+
+(defn- open-settings! []
+  (ui/click! (ui/robot) "#settings-tab")
+  (ui/scroll-into-view! "#timecode-settings")
+  (ui/assert-visible! "#timecode-settings"))
+
+(defn- commit! [selector text]
+  (ui/scroll-into-view! selector)
+  (let [robot (ui/robot)]
+    (ui/fill! robot selector text)
+    (ui/submit! robot selector)))
+
+(deftest source-offset-and-freewheel-test
+  (open-settings!)
+  (ui/assert-visible! "#timecode-mtc-input")
+  (ui/assert-no-node! "#timecode-ltc-device")
+  (commit! "#timecode-offset-field" "40")
+  (ui/wait-for! #(= 40 (:offset-ms (timecode))))
+  (commit! "#timecode-offset-field" "-9000")
+  (ui/wait-for! #(= -500 (:offset-ms (timecode))))
+  (ui/assert-text! "#timecode-offset-field" "-500")
+  (commit! "#timecode-freewheel-field" "2000")
+  (ui/wait-for! #(= 2000 (:freewheel-ms (timecode))))
+  (is (true? (get-in (state/get-raw-state) [:project :dirty?])) "saved with the show")
+  (ui/select! (ui/robot) "#timecode-source" "SMPTE LTC (audio input)")
+  (ui/wait-for! #(= :ltc (:source (timecode))))
+  (ui/assert-visible! "#timecode-ltc-device")
+  (ui/assert-no-node! "#timecode-mtc-input")
+  (ui/select! (ui/robot) "#timecode-source" "MIDI timecode (MTC)")
+  (ui/wait-for! #(= :mtc (:source (timecode))))
+  (events/write-state! assoc-in [:backend :input :midi :available-devices] ["IAC Bus 1"])
+  (ui/select! (ui/robot) "#timecode-mtc-input" "IAC Bus 1")
+  (ui/wait-for! #(= "IAC Bus 1" (:mtc-input (timecode))))
+  (ui/select! (ui/robot) "#timecode-mtc-input" "Any input")
+  (ui/wait-for! #(nil? (:mtc-input (timecode)))))
+
+(deftest ltc-device-list-and-readout-test
+  (events/write-state! assoc-in [:config :timecode :source] :ltc)
+  (open-settings!)
+  (ui/assert-text! "#timecode-ltc-level" "Not open")
+  (events/write-state! assoc-in [:backend :input :ltc :requests :list] :listing)
+  (events/dispatch! {:event/type :timecode/ltc-listed :request-id :listing
+                     :devices [{:name "USB Audio" :channels 2} {:name "Built-in Microphone" :channels 1}]})
+  (ui/select! (ui/robot) "#timecode-ltc-device" "USB Audio")
+  (ui/wait-for! #(= "USB Audio" (get-in (timecode) [:ltc :device])))
+  (ui/assert-text! "#timecode-ltc-error" "Could not open the audio input USB Audio")
+  (ui/select! (ui/robot) "#timecode-ltc-channel" "Channel 2")
+  (ui/wait-for! #(= 1 (get-in (timecode) [:ltc :channel])))
+  (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:backend :input :ltc :requests :line])))
+  (events/write-state! update-in [:backend :input :ltc] assoc :open {:device "USB Audio" :channel 1})
+  (events/write-state! assoc-in [:backend :timecode] {:source :ltc :state :running :fps 25 :text "01:02:03:10" :level :ok :at-ms 1})
+  (ui/assert-text! "#timecode-ltc-level" "Signal OK")
+  (ui/assert-text! "#timecode-readout" "SMPTE LTC (audio input): Running · 01:02:03:10 · 25 fps")
+  (events/write-state! assoc-in [:backend :timecode] {:source :ltc :state :stopped :fps nil :text nil :level :none :at-ms 2})
+  (ui/assert-text! "#timecode-ltc-level" "No signal")
+  (ui/assert-text! "#timecode-readout" "SMPTE LTC (audio input): Stopped"))
+
+(deftest a-bad-saved-ltc-channel-draws-channel-1-test
+  (doseq [bad [##Inf "1" nil 1000000000 -2 1.5]]
+    (events/write-state! update-in [:config :timecode] assoc :source :ltc :ltc {:device "USB Audio" :channel bad})
+    (open-settings!)
+    (ui/wait-for! #(= "Channel 1" (some-> ^ComboBox (ui/query "#timecode-ltc-channel") .getValue :name)))
+    (is (= 1 (count (.getItems ^ComboBox (ui/query "#timecode-ltc-channel")))) (pr-str bad))
+    (ui/click! (ui/robot) "#grid-tab")))

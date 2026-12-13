@@ -165,9 +165,10 @@
   (and (some? beat) (>= (double beat) 0.0) (< (double beat) (shows/length-beats cue))))
 
 (defn apply-chase
-  "Set every timeline following MIDI timecode in cues, a {key cue} map (a
+  "Set every timeline following timecode in cues, a {key cue} map (a
    grid cell's or a show's playback key, shows/playable-shows), from the
-   MTC position (laser-show.input.mtc/position), in (:active-cues chase),
+   timecode position (laser-show.input.timecode-hub/resolve-position: the
+   source Settings picks), in (:active-cues chase),
    the show clock's map of chased cues (show-time/step):
    - running or freewheeling inside [0, length): active, at the chased beat
    - otherwise (stopped, before beat 0, at or past the end): inactive

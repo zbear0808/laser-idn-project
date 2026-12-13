@@ -357,7 +357,7 @@
 
 (def ^:private sync-tooltips
   {nil "Off: plays by hand"
-   :mtc "TC: follows MIDI timecode from its TC start"
+   :mtc "TC: follows timecode (the source in Settings → Timecode) from its TC start"
    :djlink "CDJ: follows the CDJ that plays its track (Settings → CDJ network)"})
 
 (defn- sync-cell
@@ -483,6 +483,10 @@
                         :clear {:event/type :input/clear-cell-triggers :target-action target}}))
                 (into [{:fx/type :separator-menu-item}
                        (item "Duplicate" {:event/type :shows/duplicate})
+                       {:fx/type :menu-item
+                        :id (str "shows-row-" show-id "-export-ild")
+                        :text "Export .ild…"
+                        :on-action {:event/type :ilda/export :key (shows/play-key show-id)}}
                        (item "Delete…" {:event/type :shows/request-delete})]))}))
 
 (defn- row-desc

@@ -21,6 +21,8 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.helpers :as h]
             [laser-show.input.link :as link]
+            [laser-show.input.midi :as midi]
+            [laser-show.input.status :as status]
             [laser-show.routing.zone-effects :as ze]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.extractors :as ex]
@@ -47,7 +49,7 @@
 
 (defn- handle-timing-set-bpm
   [{:keys [bpm state]}]
-  {:state (if (ex/link-sync-enabled? state)
+  {:state (if (ex/tempo-followed? state)
             state
             (assoc-in state [:timing :bpm] (double bpm)))})
 
@@ -56,7 +58,7 @@
   (let [now (or (:input-time event) (h/current-time-ms event))
         taps (get-in state [:timing :tap])
         taps' (tap/tap taps now)]
-    {:state (if (or (ex/link-sync-enabled? state) (identical? taps taps'))
+    {:state (if (or (ex/tempo-followed? state) (identical? taps taps'))
               state
               (cond-> (-> state
                           (assoc-in [:timing :tap] taps')
@@ -100,7 +102,70 @@
   (follow-link-tempo (assoc-in state [:backend :link] link-state) (:link-bpm link-state)))
 
 (defn- set-link-bpm-sync [state enabled?]
-  (with-link-settings state (assoc (get-in state [:backend :link]) :sync-enabled? enabled?)))
+  (cond-> (with-link-settings state (assoc (get-in state [:backend :link]) :sync-enabled? enabled?))
+    enabled? (assoc-in [:config :midi :clock-follow?] false)))
+
+(def ^:private clock-switches #{:clock-follow? :clock-transport? :mmc?})
+
+(defn- follow-clock-tempo
+  [state clock]
+  (let [bpm (cue-timing/tempo (:bpm clock))]
+    (if (and bpm (= :running (:state clock))
+             (ex/following-midi-clock? state) (not (ex/link-sync-enabled? state))
+             (not= bpm (get-in state [:timing :bpm])))
+      (assoc-in state [:timing :bpm] bpm)
+      state)))
+
+(def ^:private command-switch
+  {:start :clock-transport? :continue :clock-transport? :stop :clock-transport?
+   :mmc-play :mmc? :mmc-stop :mmc? :mmc-pause :mmc?})
+
+(defn- apply-clock-command
+  [state old-clock clock]
+  (let [[_ kind :as command] (:command clock)
+        playing? (true? (get-in state [:playback :playing?]))]
+    (if (and command
+             (not= command (:command old-clock))
+             (true? (get-in state [:config :midi (command-switch kind)])))
+      (case kind
+        (:start :continue :mmc-play) (if (or playing? (true? (get-in state [:vibe-runtime :blackout?])))
+                                       state
+                                       (cond-> (:state (handle-transport-play {:state state}))
+                                         (= :start kind) (request :align)))
+        (:stop :mmc-stop :mmc-pause) (if playing?
+                                       (:state (handle-transport-stop {:state state}))
+                                       state))
+      state)))
+
+(defn- follow-midi-clock
+  [state clock]
+  (-> state
+      (follow-clock-tempo clock)
+      (apply-clock-command (get-in state [:backend :input :midi :clock]) clock)))
+
+(defn- handle-timing-midi-mmc-device-id
+  [{:keys [state value]}]
+  (let [id (midi/mmc-device-id value)]
+    (if (or (nil? value) (some? id))
+      {:state (assoc-in state [:config :midi :mmc-device-id] id)}
+      {})))
+
+(defn- handle-timing-midi-clock-input
+  [{:keys [state device]}]
+  (if (status/input-choice? device)
+    {:state (assoc-in state [:config :midi :clock-input] device)}
+    {}))
+
+(defn- handle-timing-midi-clock-sync
+  [{:keys [state setting enabled?]}]
+  (if (clock-switches setting)
+    (let [on? (boolean enabled?)
+          s (assoc-in state [:config :midi setting] on?)]
+      {:state (if (and on? (= :clock-follow? setting))
+                (-> (with-link-settings s (assoc (get-in s [:backend :link]) :sync-enabled? false))
+                    (follow-clock-tempo (get-in s [:backend :input :midi :clock])))
+                s)})
+    {}))
 
 (defn- handle-timing-toggle-link-sync
   [{:keys [state]}]
@@ -199,7 +264,7 @@
 (defn- handle-show-clock-status
   [{:keys [status state]}]
   {:state (reduce-kv (fn [s k path] (assoc-in s path (get status k)))
-                     state
+                     (follow-midi-clock state (:midi-clock status))
                      show-time/status-paths)})
 
 (defn- handle-show-clock-run-failed
@@ -304,5 +369,8 @@
     :timing/carabiner-connected (handle-timing-carabiner-connected event)
     
     :timing/set-global-trigger-mode (handle-timing-set-global-trigger-mode event)
+    :timing/midi-clock-sync (handle-timing-midi-clock-sync event)
+    :timing/midi-mmc-device-id (handle-timing-midi-mmc-device-id event)
+    :timing/midi-clock-input (handle-timing-midi-clock-input event)
     
     {}))

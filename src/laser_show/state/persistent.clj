@@ -398,7 +398,7 @@
     (update-in state [:config :window] merge size)))
 
 (def ^:private machine-config-keys
-  [:window :idn :djlink :input])
+  [:window :idn :djlink :timecode :input])
 
 (defn default-show-files
   "What laser-show.default-show/export! writes as the default show: the

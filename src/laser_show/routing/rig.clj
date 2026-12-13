@@ -239,6 +239,12 @@
                 (map key))
           (sort-by (fn [[id p]] (placement-key id p)) projectors))))
 
+(defn enabled-order
+  "The ids of projectors that are on (enabled?), left to right as
+   effective-order puts them under the stored order."
+  [projectors stored]
+  (filterv #(enabled? (get projectors %)) (effective-order stored projectors)))
+
 (def middle-policies #{:split :both :left :right :none})
 
 (def default-split-width 0.75)

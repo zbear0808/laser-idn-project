@@ -54,6 +54,14 @@
   (midi-msg (doto (ShortMessage.)
               (.setMessage (int ShortMessage/MIDI_TIME_CODE) (int qf-byte) (int 0)))))
 
+(defn system-real-time
+  "A system real-time message (0xF8 Timing Clock, 0xFA Start, 0xFB
+   Continue, 0xFC Stop) as midi-clj delivers it: a keyword :status and the
+   status byte's low nibble as :channel."
+  [status]
+  (midi-msg (doto (ShortMessage.)
+              (.setMessage (int status)))))
+
 (defn sysex-msg
   "A SysEx message map as midi-clj's sysex handler receives it. bytes
    include the leading F0 (like the wire); :data is what getData returns."

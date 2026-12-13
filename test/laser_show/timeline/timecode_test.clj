@@ -70,3 +70,21 @@
   (testing "what it gives formats a time without throwing"
     (doseq [bad [0 ##NaN "25" -1]]
       (is (string? (tc/format-tc (tc/seconds->tc 3600.5 (tc/cue-fps {:timeline/tc-fps bad}))))))))
+
+(deftest next-frame-counts-on-a-24-hour-clock-test
+  (testing "ITU-R BR.780-2 §1.1: the time address counts 00:00:00:00 to 23:59:59:ff, then wraps"
+    (doseq [[fps last-f] [[24 23] [25 24] [30 29] [29.97 29]]]
+      (is (= {:h 0 :m 0 :s 0 :f 0 :drop? (tc/drop-frame? fps)}
+             (tc/next-frame {:h 23 :m 59 :s 59 :f last-f :drop? (tc/drop-frame? fps)} fps))
+          (str fps))))
+  (testing "inside the day, one frame on, drop frames skipped"
+    (is (= {:h 1 :m 2 :s 4 :f 0 :drop? false} (tc/next-frame {:h 1 :m 2 :s 3 :f 24 :drop? false} 25)))
+    (is (= {:h 0 :m 1 :s 0 :f 2 :drop? true} (tc/next-frame {:h 0 :m 0 :s 59 :f 29 :drop? true} 29.97)))))
+
+(deftest missing-drop-frame-test
+  (testing "ITU-R BR.780-2 §1.3: frames 00 and 01 are omitted at the start of each minute except minutes 00, 10, 20, 30, 40 and 50"
+    (is (true? (tc/missing-drop-frame? {:h 0 :m 1 :s 0 :f 0 :drop? true})))
+    (is (true? (tc/missing-drop-frame? {:h 0 :m 9 :s 0 :f 1 :drop? true})))
+    (is (false? (tc/missing-drop-frame? {:h 0 :m 10 :s 0 :f 0 :drop? true})))
+    (is (false? (tc/missing-drop-frame? {:h 0 :m 1 :s 0 :f 2 :drop? true})))
+    (is (false? (tc/missing-drop-frame? {:h 0 :m 1 :s 0 :f 0 :drop? false})))))
