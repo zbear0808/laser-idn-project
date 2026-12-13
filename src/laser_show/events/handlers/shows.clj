@@ -42,20 +42,6 @@
 (defn- stop-show [state k]
   (update state :playback cue-timing/deactivate-cue k))
 
-(defn- stop-chase
-  [state k chase-id]
-  (cond-> (stop-show state k)
-    (some? chase-id) (assoc-in [:playback :chase-stopped k] chase-id)))
-
-(defn- chase-stopped?
-  [state k]
-  (and (contains? (get-in state [:playback :chase-stopped]) k)
-       (playback/chases? (shows/cue-at state k))))
-
-(defn- follow-again
-  [state k]
-  (update-in state [:playback :chase-stopped] dissoc k))
-
 (defn- handle-create
   [{:keys [title state]}]
   (let [id (random-uuid)]
@@ -122,15 +108,12 @@
 (defn- handle-toggle-run
   [{:keys [show-id state]}]
   (if-let [show (shows/show-at state show-id)]
-    (let [k (shows/play-key show-id)
-          intent (get-in state [:playback :active-cues k])]
-      {:state (cond
-                (:chasing? intent) (stop-chase state k (:chase-id intent))
-                (some? intent) (stop-show state k)
-                (chase-stopped? state k) (follow-again state k)
-                (playback/chases? show) state
-                :else (-> (start-show state k)
-                          (update-in [:playback :pulses :cue :id] (fnil inc 0))))})
+    (let [k (shows/play-key show-id)]
+      {:state (or (h/toggle-chase state k)
+                  (if (playback/chases? show)
+                    state
+                    (-> (start-show state k)
+                        (update-in [:playback :pulses :cue :id] (fnil inc 0)))))})
     {:state state}))
 
 (defn- by-hand-refusal

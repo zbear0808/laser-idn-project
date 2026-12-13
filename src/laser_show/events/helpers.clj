@@ -9,7 +9,9 @@
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
-            [laser-show.state.clipboard :as clipboard]))
+            [laser-show.state.clipboard :as clipboard]
+            [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.shows :as shows]))
 
 (defn current-time-ms
   "Get current time from event or system.
@@ -232,3 +234,16 @@
   (if-let [path (get-in state [:recent :path])]
     (assoc effects :recent/remember {:path path :file-path file-path})
     effects))
+
+(defn toggle-chase
+  "A toggle press on play key k: a chasing cue stops and stays stopped (its
+   :chase-id under [:playback :chase-stopped]), a playing one stops, a
+   stopped chase whose cue still chases follows again; nil for none of these."
+  [state k]
+  (let [intent (get-in state [:playback :active-cues k])]
+    (cond
+      (:chasing? intent) (cond-> (update state :playback cue-timing/deactivate-cue k)
+                           (some? (:chase-id intent)) (assoc-in [:playback :chase-stopped k] (:chase-id intent)))
+      (contains? (get-in state [:playback :active-cues]) k) (update state :playback cue-timing/deactivate-cue k)
+      (and (contains? (get-in state [:playback :chase-stopped]) k)
+           (playback/chases? (shows/cue-at state k))) (update-in state [:playback :chase-stopped] dissoc k))))
