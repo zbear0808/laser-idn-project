@@ -124,7 +124,7 @@
     (is (empty? failing) (str "sent, but no branch of their domain: " (pr-str failing)))))
 
 (def ^:private b-known-unsent
-  #{:projectors/add-manual})
+  #{})
 
 (def ^:private b-label-tables
   {"history.clj" #{'event-descriptions 'history-excluded-events}

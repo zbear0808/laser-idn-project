@@ -19,7 +19,9 @@
 (defonce ^:private shots-dir
   (delay (.toFile (Files/createTempDirectory "laser-show-probe" (make-array FileAttribute 0)))))
 
-(defn- helper
+(defn helper
+  "The var of plorer's helper sym (such as 'click!) in user, where the probe
+   loads them; throws when they aren't loaded."
   [sym]
   (or (ns-resolve 'user sym)
       (throw (ex-info (str "No user/" sym ": plorer's helpers (" helpers-file ") aren't loaded") {}))))
@@ -40,18 +42,18 @@
     (load-file path)))
 
 (defn- print-failure
-  [script ^Throwable t]
+  [label ^Throwable t]
   (binding [*out* *err*]
-    (println "Probe of" script "failed:" (main/ex-str (main/ex-triage (Throwable->map t))))
+    (println "Probe of" label "failed:" (main/ex-str (main/ex-triage (Throwable->map t))))
     (let [w (PrintWriter. ^Writer *err*)]
       (.printStackTrace t w)
       (.flush w))))
 
-(defn run-script
-  "Probe with the script at path, as -main does, and return its exit code:
-   0 when it ran, 1 when it, or the start before it, threw (with the trace
-   on *err*). The app is stopped after, either way."
-  [path]
+(defn run
+  "Call (f) on an isolated app start-test! mounted, with plorer's helpers in
+   user: 0 when it returned, 1 when it or the start threw (the trace, naming
+   label, on *err*). The app is stopped after, either way."
+  [label f]
   (try
     (let [isolated (isolation/isolate!)]
       (println "Probe: rig file" (System/getProperty "laser-show.rig-file")
@@ -60,13 +62,18 @@
     (app/start-test!)
     (load-in-user helpers-file)
     ((helper 'wait-for) (helper 'main-window) window-ms)
-    (load-in-user path)
+    (f)
     0
     (catch Throwable t
-      (print-failure path t)
+      (print-failure label t)
       1)
     (finally
       (app/stop!))))
+
+(defn run-script
+  "run, with the script at path loaded in user: -main without System/exit."
+  [path]
+  (run path #(load-in-user path)))
 
 (defn -main
   "Probe with one script, then exit with run-script's code."
