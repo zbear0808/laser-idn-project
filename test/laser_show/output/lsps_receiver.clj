@@ -1,17 +1,8 @@
 (ns laser-show.output.lsps-receiver
-  "A receive-only LSPS v1 receiver on loopback, for tests
-   (plans/2026-11-19-output-drivers/01@639000ae §3), built like
-   idn-mock.receiver, the IDN one.
-
-   start! binds 127.0.0.1 on a free port and records every datagram with
-   its source port and arrival time. packets decodes them: the 20-byte
-   header and the 10-byte points, as raw integers ([x y] signed, [r g b]
-   unsigned). frames puts the packets back together the way a bridge does
-   (01 §3's receiver rules), and violations checks L-1 to L-3.
-
-   Waits are bounded by deadlines (wait-for!), never fixed sleeps.
-
-   Not a test namespace: the runner only selects namespaces ending in -test."
+  "A receive-only LSPS v1 receiver on loopback for tests: start! records each
+   datagram with its source port and arrival time, packets decodes them,
+   frames reassembles them as a bridge does (docs/OUTPUT_DRIVERS.md §3.4),
+   and violations checks L-1 to L-3. Waits are bounded by deadlines."
   (:require [laser-show.output.lsps :as lsps])
   (:import [java.net DatagramPacket DatagramSocket InetAddress SocketException SocketTimeoutException]
            [java.nio ByteBuffer ByteOrder]
@@ -138,16 +129,9 @@
   (packets rx))
 
 (defn violations
-  "What in packets (decoded, in arrival order) breaks 01 §3's rules, as
-   [{:rule :sequence :detail …} …], empty when nothing does:
-   - :header: magic \"LSPS\", version 1, only the LAST and CLOSE flags;
-   - :frame (L-1): within a frame the indexes are contiguous from 0, the
-     counts add up to the total, only the last packet has LAST, and a
-     packet's points are its count;
-   - :sequence (L-2): +1 per packet, wrapping at 0xFFFF, within a stream: a
-     CLOSE ends one, and the next (a new session, e.g. after a restart)
-     starts its own count;
-   - :size (L-3): no packet is larger than max-packet-bytes."
+  "[{:rule :detail} …] for what in decoded packets breaks §3's rules: :header,
+   :frame (L-1, contiguous and complete), :sequence (L-2, +1 per packet per
+   stream) and :size (L-3); empty when nothing does."
   [packets max-packet-bytes]
   (let [header (for [{:keys [magic version flags sequence]} packets
                      :when (or (not= "LSPS" magic) (not= 1 version) (not (zero? (bit-and flags 0xFC))))]

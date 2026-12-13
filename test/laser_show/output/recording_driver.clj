@@ -30,41 +30,9 @@
   (with-meta call {:session (:session (meta session))}))
 
 (defn recording-driver
-  "{:driver d :calls (atom [...]) :frames (atom [...]) :threads (atom [...])}.
-
-   d is a valid driver. Every call to it is recorded in :calls, in
-   order: [:open config ctx], [:ready? answer], [:send n] (n points),
-   [:on-error], [:close], [:status]. :frames holds every frame sent, in
-   order, and :threads [kind thread-name] for each call. A call is recorded
-   before it blocks or throws.
-
-   Sessions are numbered by the open that made them, from 0 (as :fail-open?
-   counts opens). The number is :session in the metadata of the session, of
-   every call made with it, and of the [:open …] that made it (that open's
-   number, whether it returned a session or threw). Metadata, so the calls
-   compare as they did without numbers.
-
-   opts:
-   - :id - the driver's id (default :test/recording)
-   - :ready - answers :ready?: a fn of no args, or a sequence of booleans
-     (true once it runs out). Without it the driver has no :ready?
-   - :fail-open? - (fail-open? i) truthy makes open i (0-based) throw; a map
-     is the ex-info's ex-data (e.g. {:busy? true :holder \"…\"})
-   - :block-open-ms - (block-open-ms i) ms makes open i block that long
-   - :on-open - (on-open i config ctx) runs in open i after it is recorded:
-     it may block (watching (:cancelled? ctx)) or throw
-   - :fail-send? - (fail-send? i) truthy makes send i (0-based) throw; a map
-     is the ex-data (e.g. {:reopen? true})
-   - :block-send-ms - (block-send-ms i) ms makes send i block that long
-   - :fail-ready? - (fail-ready? i) truthy makes :ready? call i throw, as
-     :fail-send? does (needs :ready)
-   - :block-close-ms - :close! blocks that long
-   - :result - (result frame) is what a send returns (default nil)
-   - :status - (status session) is the driver's :status (01 §1); without it
-     the driver has none
-   - :keep - :frames keeps only the last n frames sent (default: every
-     one), so a long run can't fill the heap; :calls still records every
-     send"
+  "{:driver d :calls :frames :threads}: d a valid driver recording each call
+   (before it blocks or throws), with sessions numbered in metadata. opts
+   script failures and blocks per call: :fail-open? :block-send-ms :ready :status :keep …"
   ([] (recording-driver {}))
   ([{:keys [id ready fail-open? block-open-ms on-open fail-send? block-send-ms fail-ready?
             block-close-ms result status]

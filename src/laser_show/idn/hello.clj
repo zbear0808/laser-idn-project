@@ -8,8 +8,6 @@
            [java.nio ByteBuffer ByteOrder]
            [java.nio.charset StandardCharsets]))
 
-(def ^:const LINK_TIMEOUT_MS 1000) ; IDN-Hello §7.2: the link SHALL time out after 1 second
-
 ;; IDN-Hello §2.1: commands
 (def ^:const CMD_PING_REQUEST 0x08)
 (def ^:const CMD_PING_RESPONSE 0x09)
@@ -29,10 +27,8 @@
 (def ^:const CMD_RT_ACKNOWLEDGE 0x47)
 
 (defn create-packet-header
-  "Creates a 4-byte IDN-Hello packet header.
-   - command: Command byte (0x00-0xFF)
-   - client-group: Client group number (0-15)
-   - sequence: Sequence number (0-65535, unsigned 16-bit)"
+  "A 4-byte IDN-Hello packet header: command (0x00-0xFF), client-group
+   (0-15), sequence (0-65535)."
   [command client-group sequence]
   (let [flags (bit-and client-group 0x0F)
         buf (ByteBuffer/allocate 4)]
@@ -107,15 +103,9 @@
      (send-packet socket header host stream/IDN_PORT))))
 
 (defn wrap-channel-message
-  "Wrap an IDN-Stream channel message with IDN-Hello header for transmission.
-   The IDN-Hello header is prepended to the IDN-Stream message.
-   
-   Per IDN-Hello spec, the packet structure is:
-   - IDN-Hello header (4 bytes): command, flags, sequence
-   - IDN-Stream channel message (variable length)
-
-   :client-group is 0-15 (default 0); :sequence is required: each session
-   counts its own."
+  "An IDN-Stream channel message with the 4-byte IDN-Hello header put in
+   front. :client-group is 0-15 (default 0); :sequence is required: each
+   session counts its own."
   ^bytes [^bytes idn-stream-message {:keys [client-group sequence]
                                      :or {client-group 0}}]
   (let [header (create-packet-header CMD_RT_CHANNEL_MESSAGE client-group sequence)
@@ -152,11 +142,9 @@
   40) ; IDN-Hello §4.1.2: struct size, version, status, a reserved octet, a 16-octet unit ID and a 20-octet host name
 
 (defn parse-scan-response
-  "Parses a scan response packet to extract device information.
-   Returns a map with device details including unitID, hostname, protocol
-   version, and status, or nil unless the struct is Hello §4.1.2's 40 octets
-   or more and all of it arrived (its size SHALL be checked). A longer one, a
-   later version's, is read for the fields §4.1.2 has."
+  "A scan response's device info (unit ID, hostname, protocol version,
+   status), or nil unless the struct is Hello §4.1.2's 40 octets or more and
+   all of it arrived; a longer one is read for the fields §4.1.2 has."
   [^bytes data]
   (let [struct-size (when (and data (> (alength data) 4)) (bit-and (aget data 4) 0xFF))]
     (when (and struct-size
@@ -200,26 +188,9 @@
         :name (name-text data (+ (long offset) 4) 20)}))))
 
 (defn parse-service-map-response
- "Parse a service map response packet to extract available services, or nil
-  unless its header is Hello §4.2.2's 4 octets or more, its entries §4.2.3's
-  24 or more (when there are any) and all of them arrived (both sizes SHALL
-  be checked).
-  
-  Response structure:
-  - Octet 0-3: IDN-Hello header
-  - Octet 4: Struct Size (response header size)
-  - Octet 5: Entry Size (size of each table entry)
-  - Octet 6: Relay Count (number of relay entries)
-  - Octet 7: Service Count (number of service entries)
-  - Followed by: Relay table (relay-count × entry-size bytes)
-  - Followed by: Service table (service-count × entry-size bytes)
-  
-  Returns {:relays [...] :services [...]} where each entry contains:
-  - :service-id - Service identifier (1-255)
-  - :service-type - Type of service (per IDN-Stream spec)
-  - :flags - {:default-service true/false}
-  - :relay-number - 0 for root services, or relay table index
-  - :name - Human-readable service name"
+ "{:relays [...] :services [...]} from a service map response, each entry
+   {:service-id :service-type :flags :relay-number :name}, or nil unless its
+   header (Hello §4.2.2: ≥ 4 octets) and entries (§4.2.3: ≥ 24) all arrived."
  [^bytes data]
  (when (and data (>= (alength data) 8))
    (let [buf (ByteBuffer/wrap data 4 4)
@@ -243,12 +214,7 @@
                          (parse-service-map-entry data (+ relay-table-end (* i entry-size)) entry-size)))}))))
 
 ;; IDN-Stream §1.2: service types
-(def ^:const SERVICE_TYPE_VOID 0x00)
-(def ^:const SERVICE_TYPE_UART 0x04)
-(def ^:const SERVICE_TYPE_DMX512 0x05)
-(def ^:const SERVICE_TYPE_MIDI 0x08)
 (def ^:const SERVICE_TYPE_LASER_OUTPUT 0x80)
-(def ^:const SERVICE_TYPE_AUDIO 0x84)
 (def ^:const SERVICE_TYPE_LASER_OUTPUT_PRE_REV002 0x01)
 
 (def service-type-names
@@ -267,11 +233,8 @@
   (get service-type-names type (format "Unknown (0x%02X)" type)))
 
 (defn discover-devices
-  "Scans the network for IDN-Hello devices.
-   - broadcast-address: Network broadcast address (e.g., '192.168.1.255')
-   - timeout-ms: How long to wait for responses (default 3000ms)
-   
-   Returns a vector of discovered device info maps."
+  "The IDN-Hello devices that answer a scan of broadcast-address within
+   timeout-ms (default 3000), as a vector of device info maps."
   ([broadcast-address]
    (discover-devices broadcast-address 3000))
   ([broadcast-address timeout-ms]
@@ -344,26 +307,17 @@
          (.close socket))))))
 
 (defn filter-laser-services
-  "The laser outputs among services: type 0x80, IDN-Stream rev 002's
-   standard laser projector (Stream §1.2), and type 0x01. Hello §4.2.3 leaves
-   service types to IDN-Stream, which first defined them in rev 002 (§7.2);
-   units made before then report 0x01, the number of the Laser Projector
-   Graphic service mode (Stream §2.2), and Wireshark's dissector reads the
-   field with the service mode names too. Other types (void, DMX512, audio …)
-   are left out. services are enumerate-device-services' maps."
+  "The laser outputs among services: type 0x80 (Stream rev 002 §1.2) and
+   0x01, which units made before rev 002 report (§7.2). Other types are left
+   out. services are enumerate-device-services' maps."
   [services]
   (filterv #(contains? #{SERVICE_TYPE_LASER_OUTPUT SERVICE_TYPE_LASER_OUTPUT_PRE_REV002} (:service-type %))
            services))
 
 (defn discover-devices-with-services
-  "Discover devices and enumerate their services in one operation.
-   
-   - broadcast-address: Network broadcast address (e.g., '192.168.1.255')
-   - timeout-ms: How long to wait for scan responses (default 3000ms)
-   - service-timeout-ms: Timeout for each service map request (default 1000ms)
-   
-   Returns a vector of device maps, each with an additional :services key
-   containing the laser output services available on that device."
+  "discover-devices, each device with :services, its laser outputs.
+   timeout-ms is the scan's (default 3000), service-timeout-ms each service
+   map request's (default 1000)."
   ([broadcast-address]
    (discover-devices-with-services broadcast-address 3000 1000))
   ([broadcast-address timeout-ms]

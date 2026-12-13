@@ -1,34 +1,9 @@
 (ns laser-show.backend.streaming-engine
-  "Streaming engine - streams one projector's frames through its output
-   driver (plans/2026-11-19-output-drivers/01@639000ae §1). Each engine runs its own
-   streaming thread, which decides when a frame goes out (the show clock's
-   ticks or its own deadline, keepalive, a device-paced driver's :ready?),
-   checks it and cuts it to the driver's limit (frame-rules/sanitize-frame,
-   driver/frame-limit; C-12), keeps the stats and blanks after an error. The driver only decides how the frame goes out: IDN is the
-   built-in :idn driver (idn/driver.clj).
-
-   The core calls into a driver only on the engine's streaming thread (:open
-   included) and its output-close-<id> thread, never on the caller's, so a
-   driver that blocks can't hold up the output lifecycle thread or Stop
-   (01 §1.4 C-7). The one exception is :status, which output-runtime's
-   status thread asks through poll-driver-status! and which only reads what
-   the session already knows. Every call goes through driver/with-loader, so
-   an add-on's namespaces are found on every thread.
-
-   A driver's error may say more in its ex-data (01 §1.1): {:reopen? true}
-   from :send-frame! or :ready? closes the session and opens a new one;
-   {:busy? true :holder \"…\"} says another program has the device.
-
-   Each engine keeps one observation for its rig card's thumbnail
-   (thumbnail): the frame of its last driver call that returned normally,
-   and when it returned. A return says only that the call returned, not what
-   the device received or drew.
-
-   A driver error is reported under [:engine id] (output-errors) for the
-   run that made the call, and only while that run owns the engine
-   (report-error!, report-ok!): what a stopped engine's call throws or
-   returns late is never its replacement's status, and a new run starts
-   with no error of the run before it."
+  "One projector's streaming thread: it decides when a frame goes out,
+   sanitizes it and cuts it to the driver's limit, keeps stats and blanks
+   after an error. Drivers are called only on that thread and its
+   output-close-<id> thread, through driver/with-loader, except :status
+   (docs/OUTPUT_DRIVERS.md §1.4). Errors go under [:engine id] for the run."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -104,33 +79,9 @@
        (timing/ms->nanos MAX_GAP_MS)))
 
 (defn create-driver-engine
-  "Create a streaming engine that sends through driver (a driver map, 01 §1).
-
-   Parameters:
-   - driver: the driver map, e.g. from driver/lookup
-   - config: what the driver's :open gets (driver/projector-config)
-   - frame-provider: Function that returns the current LaserFrame to send. A
-     frame may carry {:tick :at-ns} metadata: the show clock's tick it shows
-     and when that was published (see :frame-signal); and :fit, the fit
-     guard's record, which the stats keep as it is
-   - opts:
-     - :id - Names the engine in output-errors and its threads (default the
-       driver's id)
-     - :fps - Target frames per second (default 60), at least MIN_FPS: one
-       below it counts as MIN_FPS, so the engine's own pace never leaves more
-       than MAX_GAP_MS between frames (max-gap-ns)
-     - :scan-rate - Points per second the projector draws (default
-       stream/DEFAULT_SCAN_RATE, clamped by stream/clamp-scan-rate). It
-       sets each frame's duration, so the galvos never run faster than it
-     - :frame-signal - The show clock's ticks to send on (show-time/frame-signal):
-       {:tick :running? :await}. While (:running?) is true the engine sends each
-       new tick's frame as soon as it is published, and the newest one again once
-       max-gap-ns passes without a tick; otherwise, and without a signal, it
-       paces itself at :fps
-
-   Returns an engine map that can be started with start!. Its :session holds
-   what the driver's :open returned while it runs; :max-points is the most
-   points a frame it sends has (driver/frame-limit, nil for no limit)."
+  "An engine (unstarted) sending frame-provider's frames through driver with
+   config. opts: :id, :fps (at least MIN_FPS), :scan-rate (clamped, default
+   stream/DEFAULT_SCAN_RATE), :frame-signal (send on the show clock's ticks)."
   [driver config frame-provider & {:keys [id fps scan-rate frame-signal]
                                    :or {fps DEFAULT_FPS}}]
   (let [fps (max fps MIN_FPS)]
@@ -240,10 +191,9 @@
      (if (duration? duration-us) (Math/round (double duration-us)) (default-duration-us engine frame))]))
 
 (defn busy-message
-  "What the status says of an open a driver refused because another
-   program holds the device (docs/OUTPUT_DRIVERS.md §1.8, ex-data :busy?):
-   \"In use by <holder>\", the driver's :holder trimmed and cut to the
-   status's length, or \"In use by another program\" when it names none."
+  "What the status says of an open refused because another program holds
+   the device (docs/OUTPUT_DRIVERS.md §1.8): \"In use by <holder>\", cut to
+   the status's length, or \"In use by another program\"."
   [e]
   (let [holder (:holder (ex-data e))]
     (if (and (string? holder) (not (str/blank? holder)))
@@ -499,12 +449,9 @@
       (retire-run! engine run))))
 
 (defn start!
-  "Start the streaming engine: start its own streaming thread, which opens
-   the driver's session (open-session!) and streams. Nothing here calls into
-   the driver (C-7), so it never blocks. Returns the engine map, or throws on
-   error (with nothing left running). Each start is a new run of the
-   engine's thumbnail observation, with nothing known yet, and of its
-   errors, with none of the run before (claim-run!)."
+  "Start the engine's streaming thread, which opens the driver's session
+   and streams; calls no driver itself, so it never blocks (C-7). Returns
+   the engine, or throws leaving nothing running. Each start is a new run."
   [engine]
   (when @(:running? engine)
     (throw (ex-info "Engine already running" {})))
@@ -541,17 +488,9 @@
   (log/info "Streaming engine stopped:" (:id engine)))
 
 (defn stop-all!
-  "Stop several engines together. Clears every engine's running? flag first,
-   so they all go dark within about a frame of each other, and ends each
-   one's run (revoke-run!), so no call still in progress can record a
-   result or report an error, or its end; then joins each thread (sharing
-   one STOP_JOIN_MS deadline), warns of one still running, and closes its
-   driver session (for IDN, the close pair). Engines that aren't running,
-   or that another stop-all! already claimed, are skipped. An interrupt (drain! giving up on the
-   command running, output-runtime) ends the waits, never the closes: no
-   other stop-all! would take an engine this one claimed, so each is still
-   closed (join-within) and returned. Returns the engines this call
-   stopped."
+  "Stop engines together: clear each running? flag first, end each run,
+   then join each thread (one STOP_JOIN_MS deadline) and close its session.
+   An interrupt ends the waits, never the closes. Returns the engines stopped."
   [engines]
   (let [stopping (filterv #(compare-and-set! (:running? %) true false) engines)
         deadline (+ (System/nanoTime) (timing/ms->nanos STOP_JOIN_MS))]
@@ -577,11 +516,9 @@
   @(:busy? engine))
 
 (defn poll-driver-status!
-  "Ask the driver's :status (01 §1) about the engine's session, through
-   driver/with-loader, and keep it sanitized (driver/sanitize-status) for
-   driver-status. Only while the engine runs with a session; nil otherwise,
-   and when :status throws (logged once per start) or returns nothing
-   valid. Called by output-runtime's status thread, not the streaming one."
+  "Ask the driver's :status about the engine's session and keep it
+   sanitized for driver-status, on output-runtime's status thread. nil with
+   no session, or when :status throws (logged once per start) or is invalid."
   [engine]
   (let [{:keys [driver running? driver-status]} engine
         status-fn (:status driver)
@@ -602,22 +539,15 @@
   @(:driver-status engine))
 
 (defn get-stats
-  "Current streaming statistics: the counts, :send-fps, :draw-fps,
-   :scan-limited?, :frame-duration-us, :tick-to-send-us (see update-stats),
-   :frames-skipped, :last-attempt-ns and :opening-since-ns, and :fit, the
-   last frame's fit-guard record."
+  "Current streaming stats: the counts, :send-fps, :draw-fps,
+   :scan-limited?, :frame-duration-us, :tick-to-send-us, :frames-skipped,
+   :last-attempt-ns, :opening-since-ns and :fit (the last frame's record)."
   [engine]
   @(:stats engine))
 
 (defn thumbnail
-  "The engine's observation for its rig card's thumbnail, pure data: nil
-   while no run owns it (never started, stopped, its thread ended), else
-   {:run-token :session-token :knowledge :last-ok}. :session-token is nil
-   while a session opens or reopens; :knowledge is :returned once a driver
-   call of this session returned normally, with :last-ok {:frame (the very
-   vector the driver was passed) :at-ns (timing/nanotime when it returned)
-   :source (:normal, or :recovery for the empty frame after an error)}, and
-   :unknown before that and from an error until the next return. It says
-   that a call returned, not what the device received or drew."
+  "The engine's thumbnail observation: nil while no run owns it, else
+   {:run-token :session-token :knowledge :returned|:unknown :last-ok {:frame
+   :at-ns :source}}. It says a call returned, not what the device drew."
   [engine]
   @(:thumbnail engine))

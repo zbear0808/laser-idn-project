@@ -1,20 +1,9 @@
 (ns laser-show.services.rasterizer
-  "Frames drawn into pictures, off the FX thread: one Java2D drawer of
-   [x y r g b] frames, drawing the points and segments the preview draws
-   (views.components.preview), for the contact sheet and for whatever
-   sends the view as video.
-
-   A canvas is a reusable ARGB image. draw! clears it to opaque black and
-   draws a frame on it: each segment between two drawn points in the colour
-   of the first, then a dot on each drawn point (animation.types/drawn?); a
-   segment to or from any other point is left out. x runs -1..1 across the
-   width and y -1..1 up the height, a channel is clamped to 0..1, and
-   anything past the canvas's edge is clipped, as the preview clips it.
-   Lines are antialiased, max(1.5, side / 40) px wide for the shorter
-   side, and a dot is 1.5 times that across: the contact sheet's widths,
-   not the preview's fixed 2 px line and 4 px dot.
-
-   A canvas belongs to one thread at a time."
+  "Frames drawn into pictures off the FX thread with Java2D, as the preview
+   draws them, for the contact sheet. draw! clears a canvas to black, draws
+   each segment between drawn points in the first's colour, then a dot on
+   each; x and y run -1..1, channels clamp to 0..1. Lines are max(1.5,
+   side / 40) px wide, dots 1.5 times that. A canvas belongs to one thread."
   (:require [laser-show.animation.types :as t])
   (:import [java.awt BasicStroke Color Graphics2D RenderingHints]
            [java.awt.geom Ellipse2D$Double Line2D$Double]
@@ -27,10 +16,9 @@
 (def ^:private opaque-black (unchecked-int 0xFF000000))
 
 (defn canvas
-  "A width × height canvas to draw! on: {:image :pixels :rgb}. :image is a
-   TYPE_INT_ARGB BufferedImage and :pixels its own int[] (row by row, each
-   pixel 0xAARRGGBB), which every draw! rewrites; :rgb is the same pixels
-   seen without alpha, which jpeg encodes."
+  "A width × height canvas to draw! on: {:image (TYPE_INT_ARGB) :pixels
+   (its int[], 0xAARRGGBB row by row) :rgb (the same pixels without alpha,
+   which jpeg encodes)}."
   [width height]
   (let [image (BufferedImage. (int width) (int height) BufferedImage/TYPE_INT_ARGB)
         raster (.getRaster image)

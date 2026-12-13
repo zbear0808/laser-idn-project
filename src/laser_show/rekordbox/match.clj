@@ -1,20 +1,8 @@
 (ns laser-show.rekordbox.match
-  "Which show is a rekordbox track's show. Pure.
-   
-   One matcher serves the stick import (match-playlist) and, later, a track
-   loading on a CDJ (match-track). Shows are a map {show-key show}; the keys
-   are opaque (a [col row] grid cell today, a show id later).
-   
-   Matching order (RK-4), first level with a hit wins:
-   1. :signature     same rekordbox waveform signature        matched
-   2. :isrc          same ISRC                                 matched
-   3. :master-id     same OneLibrary master id                 matched
-   4. :name+duration same title and artist, within 2 s         matched
-   5. :name          same title (version ignored) and artist   suggested
-   6. :show-name     a show with no :show/track whose :name is
-                     the title (and artist, when it has one)   suggested
-   More than one show at the winning level is :ambiguous and never picked.
-   The rekordbox track id is never stored or compared."
+  "Which show is a rekordbox track's show. Pure. Levels, the first with a
+   hit winning: :signature, :isrc, :master-id, :name+duration (within 2 s)
+   match; :name and :show-name suggest. More than one show at the winning
+   level is :ambiguous, never picked. The rekordbox track id is never used."
   (:require [clojure.string :as str]
             [laser-show.common.util :as u])
   (:import [java.text Normalizer Normalizer$Form]))
@@ -114,11 +102,9 @@
 (defn- key-order [ks] (vec (sort-by str ks)))
 
 (defn match-track
-  "The show for a track (RK-4):
-   {:status :matched   :show-id k :by level}
-   {:status :suggested :show-id k :by level}   ; must be ticked
-   {:status :ambiguous :by level :candidates [k …]}   ; in (str k) order
-   {:status :none}"
+  "The show for a track: {:status :matched|:suggested :show-id k :by level},
+   {:status :ambiguous :by level :candidates [k …]} (in (str k) order), or
+   {:status :none}."
   [shows track]
   (let [hits (group-by first (keep (fn [[k show]] (when-let [l (level track show)] [l k])) shows))]
     (if-let [l (u/seek hits levels)]
@@ -147,16 +133,9 @@
   (some #(when (= show-id (get-in % [:choice :show-id])) (:index %)) rows))
 
 (defn match-playlist
-  "Rows for the import dialog, in playlist order:
-   [{:index 0 :track-key k :track {…} :match {…} :choice c} …]
-   Choices: {:show-id k}, :new, :skip, or nil (pick one). Defaults:
-   - :matched  → that show, unless an earlier row already has it
-   - :none     → :new (Q-4)
-   - :suggested, :ambiguous → nil
-   One show goes to at most one row: a later row matched to a show an
-   earlier row chose becomes :suggested with :claimed-by that row's index,
-   and a track listed again defaults to :skip with :duplicate-of the first
-   row's index. Track keys missing from the library are left out."
+  "The import dialog's rows in playlist order, [{:index :track-key :track
+   :match :choice} …]: :matched picks its show unless an earlier row has it,
+   :none is :new, a repeated track is :skip; missing keys are left out."
   [shows library playlist-id]
   (let [tracks (:tracks library)
         track-keys (keep #(when (contains? tracks %) %) (:tracks (find-playlist library playlist-id)))]

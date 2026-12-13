@@ -1,15 +1,8 @@
 (ns laser-show.dmx.edges-fuzz-test
-  "A seeded walk of a universe's packets through laser-show.dmx.edges, with
-   data loss between them, as the node runs it: after loss every held
-   channel is released and the next packet is a first one. After every step
-   it checks invariant 3 of plans/2026-12-09-protocols/03-phase-p3-dmx-artnet-sacn.md
-   §7.3 (presses pair up: no release without a press, no second press before
-   a release) and the edge rules: a press only at 128 or more, a release
-   only at 64 or less, held exactly when the hysteresis says, and the
-   changed channels exactly those that moved. The walk ends with a stop,
-   after which nothing is held and every press has had its release.
-   A failure prints the seed and its steps, shrunk (test-support.walk/shrink).
-   One seed: DMX_FUZZ_SEED=<seed>; seeds 1 to n: DMX_FUZZ_SEEDS=<n>."
+  "A seeded walk of a universe's packets, with data loss between them,
+   through laser-show.dmx.edges: presses pair up, the hysteresis (press at
+   128 or more, release at 64 or less) holds, and the changed channels are
+   those that moved. One seed: DMX_FUZZ_SEED=<n>; 1 to n: DMX_FUZZ_SEEDS=<n>."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.dmx.edges :as edges]
             [laser-show.test-support.walk :as walk])

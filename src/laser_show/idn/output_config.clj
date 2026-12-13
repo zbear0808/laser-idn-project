@@ -1,15 +1,7 @@
 (ns laser-show.idn.output-config
-  "Configuration for IDN stream output format.
-   
-   IDN-Stream supports various data precisions. This module allows
-   configuring the output bit depth for both position (XY) and color (RGB).
-   
-   Supported configurations:
-   - Color: 8-bit (0-255) or 16-bit (0-65535)
-   - XY Position: 8-bit (-128 to 127) or 16-bit (-32768 to 32767), signed per spec Section 3.4.7
-   
-   The default configuration is 16-bit for both color and position (maximum precision).
-   Use standard-config for ISP-DB25 compatibility (8-bit color, 16-bit XY)."
+  "IDN stream output formats: colour 8-bit (0-255) or 16-bit (0-65535), XY
+   8-bit or 16-bit, signed (IDN-Stream §3.4.7). The default is 16-bit for
+   both; standard-config is ISP-DB25's 8-bit colour, 16-bit XY."
   (:require [laser-show.animation.types :as t]))
 
 (def ^:const BIT_DEPTH_8 8)
@@ -53,25 +45,18 @@
   (if (= xy-bit-depth BIT_DEPTH_16) 2 1))
 
 (defn bytes-per-sample
-  "Calculate bytes per sample for given config, including NOP padding.
-   
-   Sample consists of: X + Y + R + G + B + padding
-   Each component can be 1 or 2 bytes depending on bit depth.
-   Padded to even byte count so each sample byte maps to a descriptor tag
-   and the tag array maintains 32-bit alignment per IDN spec Section 3.4.2."
+  "Bytes per sample for config: X + Y + R + G + B, each 1 or 2 bytes, padded
+   to an even count so the tag array keeps 32-bit alignment (IDN-Stream
+   §3.4.2)."
   [config]
   (let [raw (+ (* 2 (bytes-per-xy config))
                (* 3 (bytes-per-color config)))]
     (if (odd? raw) (inc raw) raw)))
 
 (defn normalized->output-xy
-  "Convert normalized coordinate (-1.0 to 1.0) to output format.
-   
-   Per IDN-Stream spec Section 3.4.7, X/Y values are signed.
-   For 16-bit: maps to -32767 to 32767 (signed)
-   For 8-bit: maps to -127 to 127 (signed, -1.0->-127, 0.0->0, 1.0->127)
-   NaN gives 0. The value and the result are primitives, so the encoder's
-   calls box nothing."
+  "A normalized coordinate (-1..1) as a signed output value (§3.4.7):
+   ±32767 at 16 bits, ±127 at 8. NaN gives 0. Primitive in and out, so the
+   encoder boxes nothing."
   ^long [^double value bit-depth]
   (let [clamped (t/clamp-coord value)]
     (if (= bit-depth BIT_DEPTH_16)
@@ -79,12 +64,9 @@
       (long (Math/rint (* clamped 127.0))))))
 
 (defn normalized->output-color
-  "Convert normalized color (0.0 to 1.0) to output format.
-   
-   For 16-bit: maps to 0 to 65535
-   For 8-bit: maps to 0 to 255
-   NaN gives 0. The value and the result are primitives, so the encoder's
-   calls box nothing."
+  "A normalized colour (0..1) as an output value: 0-65535 at 16 bits,
+   0-255 at 8. NaN gives 0. Primitive in and out, so the encoder boxes
+   nothing."
   ^long [^double value bit-depth]
   (let [clamped (t/clamp-unit value)]
     (if (= bit-depth BIT_DEPTH_16)

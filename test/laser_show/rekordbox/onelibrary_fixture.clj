@@ -1,19 +1,8 @@
 (ns laser-show.rekordbox.onelibrary-fixture
-  "Builds a OneLibrary stick for tests: <dir>/PIONEER/rekordbox/exportLibrary.db,
-   SQLCipher 4 with the published key, holding the tracks of
-   test-resources/rekordbox/collection.xml as they would be exported to a
-   stick (USB paths under /Contents).
-
-   There is no public exportLibrary.db written by rekordbox: pyrekordbox's
-   test data has none, and onelibrary-connect's fixture is a mock (see
-   test-resources/rekordbox/README.md). So the db is built here with the
-   documented schema: the CREATE TABLE statements are fourfour's PIONEER.md §9
-   (whose writer makes sticks that load on CDJ-3000s), cut to the tables the
-   reader uses plus property. content.length is in seconds, as fourfour and
-   onelibrary-connect write it.
-
-   The key and cipher settings are written out here, not taken from the
-   reader, so a mistake in the reader's constant fails the tests."
+  "Builds a OneLibrary stick for tests: SQLCipher 4 exportLibrary.db with the
+   published key, holding test-resources/rekordbox/collection.xml's tracks,
+   from fourfour's documented schema (no rekordbox-written one is public).
+   The key and cipher settings are written out here, not the reader's."
   (:require [laser-show.test-support.files :as test-files])
   (:import [java.io File]
            [java.nio.file CopyOption Files StandardCopyOption]
@@ -149,12 +138,9 @@
                 ^"[Ljava.nio.file.CopyOption;" (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))))
 
 (defn build!
-  "Writes <stick>/PIONEER/rekordbox/exportLibrary.db. Returns stick.
-
-   :key        the SQLCipher key (default the published one)
-   :leave-wal? journal in WAL mode and copy the db, -wal and -shm while the
-               writer is still open, so the rows are only in the -wal, as on
-               a stick pulled out before rekordbox checkpointed"
+  "Write <stick>/PIONEER/rekordbox/exportLibrary.db and return stick. opts:
+   :key (default the published one), :leave-wal? (rows only in the -wal, as
+   on a stick pulled before a checkpoint)."
   [^File stick & {:keys [key leave-wal?] :or {key rekordbox-key}}]
   (let [staging (test-files/temp-dir! "onelibrary-build")
         target (File. stick "PIONEER/rekordbox")
