@@ -169,9 +169,6 @@
       (ui/wait-for! #(< (slider-value) before))
       (is (< (slider-value) before)))))
 
-(defn- undo-count []
-  (count (get-in (state/get-raw-state) [:history :undo-stack])))
-
 (defn- snap-combo-shows []
   (ui/on-fx-thread
    (fn [] (let [^javafx.scene.control.ComboBox combo (ui/query "#timeline-snap-value")]
@@ -195,12 +192,12 @@
     (ui/wait-for! snap-on?)
     (is (snap-on?))
     (testing "the grid's combo sets the value, and shows it by name"
-      (let [steps (undo-count)]
+      (let [steps (fixtures/undo-depth)]
         (ui/select! robot "#timeline-snap-value" (str ["1/8" 0.5]))
         (ui/wait-for! #(= 0.5 (get-in (state/get-raw-state) [:ui :timeline-prefs :snap :value])))
         (ui/wait-for! #(= ["1/8" 3] (snap-combo-shows)))
         (is (snap-on?) "the magnet stays on")
-        (is (= steps (undo-count)) "a preference: no undo step")))))
+        (is (= steps (fixtures/undo-depth)) "a preference: no undo step")))))
 
 (deftest snap-combo-highlights-what-it-shows-after-a-tempo-change-test
   (let [robot (ui/robot)]
@@ -290,24 +287,24 @@
   (let [robot (ui/robot)]
     (open-timeline!)
     (let [id (add-clip-at-zero!)
-          before (undo-count)]
+          before (fixtures/undo-depth)]
       (ui/drag-by! robot "#timeline-canvas" 100 first-track-y 100 0 {:steps 6})
       (ui/wait-for! #(= 2.0 (clip-start id)))
       (is (= 2.0 (clip-start id)))
-      (is (= (inc before) (undo-count)) "one undo entry for the whole drag"))))
+      (is (= (inc before) (fixtures/undo-depth)) "one undo entry for the whole drag"))))
 
 (deftest ^:os-specific timeline-escape-cancels-drag
   (let [robot (ui/robot)]
     (open-timeline!)
     (let [id (add-clip-at-zero!)
-          before (undo-count)]
+          before (fixtures/undo-depth)]
       (ui/focus! robot "#timeline-canvas")
       (ui/drag-by! robot "#timeline-canvas" 100 first-track-y 100 0 {:hold? true})
       (ui/press! robot javafx.scene.input.KeyCode/ESCAPE)
       (ui/release! robot)
       (ui/sync-fx!)
       (is (= 0.0 (clip-start id)) "the clip didn't move")
-      (is (= before (undo-count)) "nothing was committed"))))
+      (is (= before (fixtures/undo-depth)) "nothing was committed"))))
 
 (defn- previewed-cue
   []
@@ -325,7 +322,7 @@
     (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :set-loop :enabled? false :start 1.0 :duration 3.0}})
     (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :set-length :beats 4.0}})
     (ui/wait-for! #(= as-set (committed)))
-    (let [before (undo-count)]
+    (let [before (fixtures/undo-depth)]
       (ui/drag-by! robot "#timeline-canvas" 200 12 -50 0 {:steps 5 :hold? true})
       (testing "while dragging, the preview ends the loop at the new end"
         (ui/wait-for! #(= trimmed (some-> (previewed-cue) span)))
@@ -335,7 +332,7 @@
       (testing "released, the show and its loop end at 3, in one undo step"
         (ui/wait-for! #(= trimmed (committed)))
         (is (= trimmed (committed)))
-        (is (= (inc before) (undo-count))))
+        (is (= (inc before) (fixtures/undo-depth))))
       (testing "one Undo puts both back"
         (events/dispatch! {:event/type :edit/undo})
         (ui/wait-for! #(= as-set (committed)))
@@ -350,7 +347,7 @@
     (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :set-length :beats 4.0}})
     (events/dispatch! {:event/type :timeline/apply-op :show-id (sid) :op {:op :set-loop :enabled? true :start 1.0 :duration 2.0}})
     (ui/wait-for! #(= as-set (loop-of)))
-    (let [before (undo-count)]
+    (let [before (fixtures/undo-depth)]
       (ui/drag-by! robot "#timeline-canvas" 100 33 100 0 {:steps 5 :hold? true})
       (testing "while dragging, the preview stops the loop at the show's end, its length kept"
         (ui/wait-for! #(= stopped (some-> (previewed-cue) :loop)))
@@ -360,7 +357,7 @@
       (testing "released, it stops there too, in one undo step"
         (ui/wait-for! #(= stopped (loop-of)))
         (is (= stopped (loop-of)))
-        (is (= (inc before) (undo-count))))
+        (is (= (inc before) (fixtures/undo-depth))))
       (testing "one Undo puts it back"
         (events/dispatch! {:event/type :edit/undo})
         (ui/wait-for! #(= as-set (loop-of)))
@@ -550,11 +547,11 @@
         (ui/wait-for! #(= [:scale] (mapv :effect-id (clip-fx clip-id))))
         (ui/wait-for! #(= "Scale" (ui/node-text "#timeline-device-name-0"))))
       (testing "the card's switch turns it off, in one undo step"
-        (let [steps (undo-count)]
+        (let [steps (fixtures/undo-depth)]
           (ui/click! robot "#timeline-device-enabled-0")
           (ui/wait-for! #(false? (:enabled? (first (clip-fx clip-id)))))
           (is (events/flush!))
-          (is (= (inc steps) (undo-count)))))
+          (is (= (inc steps) (fixtures/undo-depth)))))
       (testing "and its x removes it"
         (ui/click! robot "#timeline-device-remove-0")
         (ui/wait-for! #(empty? (clip-fx clip-id)))))
@@ -652,7 +649,7 @@
           square (bank-content :preset :square :geometric)
           track (first-leaf-id)
           before (count (items))
-          undo-before (undo-count)]
+          undo-before (fixtures/undo-depth)]
       (testing "hovering shows a ghost where the clip will go"
         (is (:accepted? (ui/fire-drop! canvas square 413 first-track-y :drop? false :exit? false)))
         (is (= {:ghost {:row-id track :start 8.25 :length 4.0}} (canvas-drop-preview))))
@@ -662,7 +659,7 @@
         (let [clip (last (items))]
           (is (= [:square track 8.25] [(:preset-id clip) (:track-id clip) (:timeline/start clip)]))
           (is (= #{(:id clip)} (get-in (state/get-raw-state) (ui-path :selection)))))
-        (is (= (inc undo-before) (undo-count)))
+        (is (= (inc undo-before) (fixtures/undo-depth)))
         (is (= "Add Clip" (undo-label)))
         (is (nil? (canvas-drop-preview)) "the ghost is gone"))
       (testing "the ruler, foreign text and other drag types are refused"
@@ -786,7 +783,7 @@
             over! (fn [target x y] (ui/fire-drop! (target) hidden x y :drop? false :exit? false :gesture-source scale))
             leave! (fn [target x y] (ui/fire-drop! (target) hidden x y :drop? false :gesture-source scale))
             drop! (fn [target x y & opts] (apply ui/fire-drop! (target) hidden x y opts))
-            doc #(vector (items) (tracks) (undo-count))
+            doc #(vector (items) (tracks) (fixtures/undo-depth))
             before (doc)]
         (start-bank-drag! scale)
         (is (fixtures/drag-kept? scene) "the button's drag, kept on its window's scene")
@@ -807,7 +804,7 @@
           (is (= before (doc)) "no edit while it hovers")
           (is (:completed? (drop! chain 100 60 :gesture-source scale)))
           (ui/wait-for! #(= [:scale] (effect-ids (clip-by-id clip-id))))
-          (is (= (inc (peek before)) (undo-count)) "one undo step")
+          (is (= (inc (peek before)) (fixtures/undo-depth)) "one undo step")
           (is (not (marked?)) "and no mark left"))
         (testing "the button's done ends its drag, the button unarmed; the next click adds once"
           (ui/fire-drag-done! scale javafx.scene.input.TransferMode/COPY)
@@ -831,7 +828,7 @@
       (testing "a button that goes away (the browser closes) ends the drag it started"
         (let [old (ui/bank-button "Scale")
               scene (ui/on-fx-thread #(.getScene ^javafx.scene.Node old))
-              then (vector (items) (tracks) (undo-count))]
+              then (vector (items) (tracks) (fixtures/undo-depth))]
           (start-bank-drag! old)
           (is (fixtures/drag-kept? scene))
           (ui/click! robot "#timeline-add-content")
@@ -839,7 +836,7 @@
           (is (not (fixtures/drag-kept? scene)))
           (is (not (:accepted? (ui/fire-drop! (ui/query "#timeline-canvas") hidden 100 first-track-y
                                               :gesture-source old))))
-          (is (= then (vector (items) (tracks) (undo-count))))))
+          (is (= then (vector (items) (tracks) (fixtures/undo-depth))))))
       (testing "and so does closing the window it is in"
         (open-browser! robot)
         (ui/wait-for! #(some? (ui/bank-button "Scale")))
@@ -859,12 +856,12 @@
   (let [moved (:id (last (tracks)))
         before (vec (tracks))]
     (testing "a bank drop on a header is the header's alone: list-dnd ignores it"
-      (let [undo-before (undo-count)]
+      (let [undo-before (fixtures/undo-depth)]
         (is (:completed? (ui/fire-drop! (ui/query "#timeline-track-header-0")
                                         (bank-content :effect :scale :shape) 100 2)))
         (ui/wait-for! #(= [:scale] (effect-ids (first (tracks)))))
         (is (= (map :id before) (map :id (tracks))) "no reorder")
-        (is (= (inc undo-before) (undo-count)))))
+        (is (= (inc undo-before) (fixtures/undo-depth)))))
     (testing "a list drag (the app's format, MOVE) still reorders the tracks"
       (events/dispatch! {:event/type :list/start-drag :component-id (tracks-list-id)
                          :item-id moved :items-path (show-path :tracks)})
@@ -1073,11 +1070,11 @@
         (ui/wait-for! #(= 24.0 (show :timeline/length)))
         (ui/assert-text! "#timeline-length" "24.00")))
     (testing "the frame rate combo: a pick applies as one undo step"
-      (let [steps (undo-count)]
+      (let [steps (fixtures/undo-depth)]
         (ui/select! robot "#timeline-tc-fps" "25")
         (ui/wait-for! #(= 25 (show :timeline/tc-fps)))
         (is (events/flush!))
-        (is (= (inc steps) (undo-count)))))))
+        (is (= (inc steps) (fixtures/undo-depth)))))))
 
 (defn- add-clip-at-1-1!
   []

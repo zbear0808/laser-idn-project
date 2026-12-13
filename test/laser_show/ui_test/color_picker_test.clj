@@ -74,8 +74,6 @@
 
 (defn- effect [] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0]))
 (defn- stored [] (select-keys (:params (effect)) [:red :green :blue]))
-(defn- undo-depth [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
-
 (defn- open-set-color!
   [fx]
   (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:active? false :items [fx]})
@@ -87,7 +85,7 @@
   (is (= Color/WHITE (shown (picker))))
   (let [sent (atom [])
         dispatch events/dispatch!
-        before (undo-depth)]
+        before (fixtures/undo-depth)]
     (with-redefs [events/dispatch! (fn [e] (swap! sent conj e) (dispatch e))]
       (ui/on-fx-thread #(ui/pick-color! (picker) Color/RED))
       (is (ui/wait-for! #(and (= {:red 1.0 :green 0.0 :blue 0.0} (stored)) (= Color/RED (shown (picker)))))
@@ -95,7 +93,7 @@
     (let [edits (filter :color @sent)]
       (is (= [[1.0 0.0 0.0]] (map :color edits)) "one edit, the colour as plain data")
       (is (empty? (java-objects edits)) "no JavaFX object in it"))
-    (is (= (inc before) (undo-depth)) "one undo step")
+    (is (= (inc before) (fixtures/undo-depth)) "one undo step")
     (testing "Undo shows the colour before"
       (events/dispatch! {:event/type :edit/undo})
       (is (ui/wait-for! #(and (= white (stored)) (= Color/WHITE (shown (picker)))))))))

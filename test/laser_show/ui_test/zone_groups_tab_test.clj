@@ -16,8 +16,6 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(defn- app-state [] (state/get-raw-state))
-
 (defn- with-rig!
   []
   (events/write-state! #(-> %
@@ -43,7 +41,7 @@
        (sort-by first)
        (mapv second)))
 
-(defn- groups [id] (get-in (app-state) [:projectors id :zone-groups]))
+(defn- groups [id] (get-in (state/get-raw-state) [:projectors id :zone-groups]))
 
 (deftest ^:os-specific list-has-all-automatic-lasers-and-yours-test
   (let [robot (ui/robot)]
@@ -81,7 +79,7 @@
     (is (= [] (groups :a)) "a click changes nothing")
     (testing "the link to the Projectors tab, to change the order or the middle laser"
       (ui/click! robot "#zone-group-projectors-link")
-      (ui/wait-for! #(= :projectors (get-in (app-state) [:ui :active-tab]))))))
+      (ui/wait-for! #(= :projectors (get-in (state/get-raw-state) [:ui :active-tab]))))))
 
 (deftest ^:os-specific custom-group-boxes-toggle-in-rig-order-test
   (let [robot (ui/robot)]
@@ -103,7 +101,7 @@
     (ui/click! robot "#zone-group-item-all")
       (ui/wait-for! #(ui/selected? "#zone-output-a .check-box"))
       (ui/click! robot "#zone-output-a .check-box")
-      (ui/wait-for! #(true? (get-in (app-state) [:projectors :a :exclude-from-all?])))
+      (ui/wait-for! #(true? (get-in (state/get-raw-state) [:projectors :a :exclude-from-all?])))
       (ui/wait-for! #(= "×" (ui/node-text "#zone-mark-a"))))))
 
 (deftest both-tabs-show-the-same-membership-test
@@ -124,7 +122,7 @@
 
 (deftest locked-member-boxes-reflect-the-rig-test
   (let [robot (ui/robot)
-        undo-depth #(count (get-in (app-state) [:history :undo-stack]))]
+        undo-depth #(count (get-in (state/get-raw-state) [:history :undo-stack]))]
     (with-rig!)
     (ui/click! robot "#zones-tab")
     (ui/scroll-into-view! "#zone-group-item-group-balcony")

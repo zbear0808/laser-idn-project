@@ -17,8 +17,6 @@
 
 (defn- chain [] (get-in (state/get-raw-state) [:chains :projector-effects :a :items]))
 (defn- effect [id] (some #(when (= id (:id %)) %) (chain)))
-(defn- undo-depth [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
-
 (defn- decimate [id] {:id id :effect-id :decimate :enabled? true :params {:kpps 30 :fps 60}})
 
 (defn- curves [id]
@@ -57,49 +55,49 @@
 (deftest a-typed-value-behind-a-reorder-lands-on-its-effect-test
   (let [[a b] (repeatedly 2 random-uuid)]
     (show-chain! [(decimate a) (decimate b)] a #(some? (ui/first-node "#param-kpps-field")))
-    (let [before (undo-depth)
+    (let [before (fixtures/undo-depth)
           field (ui/first-node "#param-kpps-field")]
       (ui/on-fx-thread #(do (set-chain! (vec (reverse (chain))))
                             (ui/fill-node! field "40")))
       (is (ui/wait-for! #(= 40 (get-in (effect a) [:params :kpps]))) "A's, now second")
       (is (= [b a] (mapv :id (chain))))
       (is (= 30 (get-in (effect b) [:params :kpps])) "B's, in A's place, as it was")
-      (is (= (+ before 2) (undo-depth)) "the reorder's undo step, and the edit's"))))
+      (is (= (+ before 2) (fixtures/undo-depth)) "the reorder's undo step, and the edit's"))))
 
 (deftest a-curve-point-behind-a-reorder-lands-on-its-effect-test
   (let [[c1 c2] (repeatedly 2 random-uuid)]
     (show-chain! [(curves c1) (curves c2)] c1 #(some? (curve-canvas)))
-    (let [before (undo-depth)
+    (let [before (fixtures/undo-depth)
           canvas (curve-canvas)]
       (ui/on-fx-thread #(do (set-chain! (vec (reverse (chain))))
                             (click-canvas! canvas 140 200)))
       (is (ui/wait-for! #(= 3 (count (get-in (effect c1) [:params :r-curve-points])))) "a point on C1's, now second")
       (is (= [c2 c1] (mapv :id (chain))))
       (is (= (curves c2) (effect c2)) "C2, in C1's place, as it was")
-      (is (= (+ before 2) (undo-depth)) "the reorder's undo step, and the point's"))))
+      (is (= (+ before 2) (fixtures/undo-depth)) "the reorder's undo step, and the point's"))))
 
 (deftest late-edits-for-a-removed-effect-or-laser-do-nothing-test
   (let [[a b] (repeatedly 2 random-uuid)]
     (testing "A deleted, then its Scan rate typed, in one turn"
       (show-chain! [(decimate a) (decimate b)] a #(some? (ui/first-node "#param-kpps-field")))
-      (let [before (undo-depth)
+      (let [before (fixtures/undo-depth)
             field (ui/first-node "#param-kpps-field")]
         (ui/on-fx-thread #(do (set-chain! [(decimate b)])
                               (ui/fill-node! field "40")))
         (is (ui/wait-for! #(= [b] (mapv :id (chain)))))
         (is (events/flush!))
         (is (= [(decimate b)] (chain)) "B, in A's place, exactly as it was")
-        (is (= (inc before) (undo-depth)) "the delete's undo step, and no other")))
+        (is (= (inc before) (fixtures/undo-depth)) "the delete's undo step, and no other")))
     (testing "the laser removed, then A's Scan rate typed, in one turn"
       (show-chain! [(decimate a) (decimate b)] a #(some? (ui/first-node "#param-kpps-field")))
-      (let [before (undo-depth)
+      (let [before (fixtures/undo-depth)
             field (ui/first-node "#param-kpps-field")]
         (ui/on-fx-thread #(do (events/dispatch! {:event/type :projectors/remove :projector-id :a})
                               (ui/fill-node! field "40")))
         (is (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:projectors :a]))))
         (is (events/flush!))
         (is (nil? (get-in (state/get-raw-state) [:chains :projector-effects :a])) "no chain made again for it")
-        (is (= (inc before) (undo-depth)) "the remove's undo step, and no other")))))
+        (is (= (inc before) (fixtures/undo-depth)) "the remove's undo step, and no other")))))
 
 (deftest the-curves-channel-stays-with-its-effect-test
   (let [[c1 c2] (repeatedly 2 random-uuid)

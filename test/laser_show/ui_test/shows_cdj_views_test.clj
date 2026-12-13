@@ -9,7 +9,7 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.scene.control Control TableView]))
+  (:import [javafx.scene.control TableView]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -56,9 +56,6 @@
   (ui/wait-for! #(= (count lib) (count (item-ids)))))
 
 (defn- seg [kind id] (str "#shows-sync-" kind "-" id))
-
-(defn- tooltip-text [selector]
-  (ui/on-fx-thread #(some-> ^Control (ui/query selector) .getTooltip .getText)))
 
 (defn- drive!
   [player show-id]
@@ -175,8 +172,8 @@
     (is (not (ui/visible? "#now-playing-toggle")) "the CDJ chip stands in for ⏯")
     (doseq [id ["#now-playing-seek" "#now-playing-prev" "#now-playing-next" "#now-playing-stop"]]
       (is (not (ui/enabled? id)) (str id " is disabled")))
-    (is (= "Follows the CDJs" (tooltip-text "#now-playing-prev")))
-    (is (= "Follows the CDJs" (tooltip-text "#now-playing-next")))
+    (is (= "Follows the CDJs" (ui/tooltip-text "#now-playing-prev")))
+    (is (= "Follows the CDJs" (ui/tooltip-text "#now-playing-next")))
     (ui/assert-visible! "#now-playing-nudges")
     (ui/assert-enabled! "#now-playing-edit")
     (testing "the deck stops driving: back to nothing"

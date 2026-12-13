@@ -68,8 +68,6 @@
       (swap! sent conj (select-keys event [:event/type :show-id :from-row])))
     (pipeline event)))
 
-(defn- undo-labels [] (mapv :description (get-in (st) [:history :undo-stack])))
-
 (defn- top-undo [] (:description (peek (get-in (st) [:history :undo-stack]))))
 
 (deftest bare-list-opens-and-plays-test
@@ -182,7 +180,7 @@
     (ui/click-node! robot (ui/query (cell :artist strobe)))
     (ui/wait-for! #(= "shows-edit-field" (focus-owner-id)))
     (is (= {:show-id strobe :column :artist :draft "deadmau5" :invalid? false} (get-in (st) [:ui :shows :editing])))
-    (let [before (count (undo-labels))]
+    (let [before (count (fixtures/undo-labels))]
       (.write robot " Live")
       (ui/wait-for! #(= "deadmau5 Live" (get-in (st) [:ui :shows :editing :draft])))
       (ui/press! robot KeyCode/ENTER)
@@ -191,7 +189,7 @@
       (Thread/sleep 300)
       (ui/sync-fx!)
       (is (= "deadmau5 Live" (get-in (st) [:chains :shows strobe :show/info :artist])))
-      (is (= (inc before) (count (undo-labels))) "one undo step")
+      (is (= (inc before) (count (fixtures/undo-labels))) "one undo step")
       (is (= "Edit Show Info" (top-undo)))
       (is (= #{strobe} (get-in (st) [:ui :shows :selected])))
       (is (= [strobe] (ui/on-fx-thread #(mapv :id (.getSelectedItems (.getSelectionModel (table)))))) "still selected")
@@ -212,13 +210,13 @@
       (is (= 9 (ui/on-fx-thread #(.getCaretPosition f)))))
     (.write robot "z")
     (ui/wait-for! #(= "deadmau5Zz" (get-in (st) [:ui :shows :editing :draft])))
-    (let [before (count (undo-labels))]
+    (let [before (count (fixtures/undo-labels))]
       (ui/press! robot KeyCode/ENTER)
       (ui/wait-for! #(nil? (get-in (st) [:ui :shows :editing])))
       (Thread/sleep 300)
       (ui/sync-fx!)
       (is (= "deadmau5Zz" (get-in (st) [:chains :shows strobe :show/info :artist])))
-      (is (= (inc before) (count (undo-labels))) "committed once"))))
+      (is (= (inc before) (count (fixtures/undo-labels))) "committed once"))))
 
 (deftest escape-cancels-edit-test
   (let [robot (ui/robot)]
@@ -328,9 +326,6 @@
 
 (defn- chase-of [id] (get-in (st) [:chains :shows id :timeline/chase]))
 
-(defn- tooltip-text [selector]
-  (ui/on-fx-thread #(some-> ^javafx.scene.control.Control (ui/query selector) .getTooltip .getText)))
-
 (deftest refused-sync-snaps-back-with-notice-test
   (let [robot (ui/robot)
         tc-seg #(str "#shows-sync-tc-" %)
@@ -342,7 +337,7 @@
     (ui/wait-for! #(= 3 (count (item-ids))))
     (ui/wait-for! #(ui/selected? (tc-seg tc-a)))
     (testing "a refused TC: the notice, and Off selected again"
-      (let [before (count (undo-labels))]
+      (let [before (count (fixtures/undo-labels))]
         (ui/click! robot (tc-seg tc-b))
         (ui/wait-for! #(some-> (get-in (st) [:ui :notice :text]) (.contains "overlaps")))
         (ui/wait-for! #(some-> (ui/node-text "#status-notice-text") (.contains "overlaps")))
@@ -352,24 +347,24 @@
         (is (ui/selected? (off-seg tc-b)))
         (is (= "'B' overlaps 'A' (00:00:00:00–00:05:00:00)" (get-in (st) [:ui :notice :text])))
         (is (nil? (chase-of tc-b)))
-        (is (= before (count (undo-labels))) "no undo step")))
+        (is (= before (count (fixtures/undo-labels))) "no undo step")))
     (testing "a TC that applies stays, one step"
-      (let [before (count (undo-labels))]
+      (let [before (count (fixtures/undo-labels))]
         (ui/click! robot (tc-seg tc-c))
         (ui/wait-for! #(= :mtc (chase-of tc-c)))
         (Thread/sleep 400)
         (ui/sync-fx!)
         (is (ui/selected? (tc-seg tc-c)))
         (is (not (ui/selected? (off-seg tc-c))))
-        (is (= (inc before) (count (undo-labels))))))
+        (is (= (inc before) (count (fixtures/undo-labels))))))
     (testing "the row menu's Sync: Off acts on the selection"
       (ui/on-fx-thread #(.selectIndices (.getSelectionModel (table)) 0 (int-array [2])))
       (ui/wait-for! #(= #{tc-a tc-c} (get-in (st) [:ui :shows :selected])))
-      (let [before (count (undo-labels))]
+      (let [before (count (fixtures/undo-labels))]
         (ui/right-click-node! robot (ui/query (cell :title tc-c)))
         (ui/fire-context-menu-item! {:text "Sync: Off"})
         (ui/wait-for! #(and (nil? (chase-of tc-a)) (nil? (chase-of tc-c))))
-        (is (= (inc before) (count (undo-labels))) "one step for both"))
+        (is (= (inc before) (count (fixtures/undo-labels))) "one step for both"))
       (ui/wait-for! #(not (ui/selected? (tc-seg tc-a))))
       (is (ui/selected? (off-seg tc-a))))
     (testing "and Sync: Timecode, on a row outside the selection: that row"
@@ -392,18 +387,18 @@
     (testing "an unlocked show's ⚠ says it needs a BPM"
       (ui/wait-for! #(ui/visible? (warn genesis)))
       (is (= "⚠" (ui/node-text (warn genesis))))
-      (is (= "needs a BPM" (tooltip-text (warn genesis)))))
+      (is (= "needs a BPM" (ui/tooltip-text (warn genesis)))))
     (testing "an empty show's, and one that would overlap"
-      (is (= "empty" (tooltip-text (warn strobe))))
-      (is (= "would overlap 'A' (00:00:00:00–00:05:00:00)" (tooltip-text (warn tc-b)))))
+      (is (= "empty" (ui/tooltip-text (warn strobe))))
+      (is (= "would overlap 'A' (00:00:00:00–00:05:00:00)" (ui/tooltip-text (warn tc-b)))))
     (testing "no ⚠ on a show that follows, or one that could"
       (is (empty? (ui/query-all (warn tc-a))))
       (is (empty? (ui/query-all (warn tc-c)))))
     (testing "locking the tempo takes the reason away"
       (events/write-state! assoc-in [:chains :shows genesis :timeline/tempo-bpm] 120.0)
-      (ui/wait-for! #(= "empty" (tooltip-text (warn genesis)))))
+      (ui/wait-for! #(= "empty" (ui/tooltip-text (warn genesis)))))
     (testing "a start that can't be read, on a show that could follow and on one that follows"
       (events/write-state! assoc-in [:chains :shows tc-c :timeline/tc-start] "10:00")
-      (ui/wait-for! #(= "its timecode start can't be read" (tooltip-text (warn tc-c))))
+      (ui/wait-for! #(= "its timecode start can't be read" (ui/tooltip-text (warn tc-c))))
       (events/write-state! update-in [:chains :shows tc-a] assoc :timeline/tc-start ##NaN)
-      (ui/wait-for! #(= "its timecode start can't be read" (tooltip-text (warn tc-a)))))))
+      (ui/wait-for! #(= "its timecode start can't be read" (ui/tooltip-text (warn tc-a)))))))
