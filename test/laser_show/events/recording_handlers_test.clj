@@ -310,6 +310,58 @@
       (is (false? (get-in twice [:recording :settings k]))
           (str k ": the same queued event again reads the setting as it is now, not as it was drawn")))))
 
+(def ^:private rh-sat #uuid "00000000-0000-4000-8000-0000000004e9")
+(def ^:private rh-press #uuid "00000000-0000-4000-8000-0000000004d9")
+
+(defn- rh-arm-world []
+  (-> (rh-world)
+      (assoc-in [:chains :shows s1 :tracks 0 :effects] [{:id rh-sat :effect-id :saturation :enabled? true :params {:amount 1.0}}])
+      (assoc-in [:recording :armed s1] #{})
+      (assoc-in [:recording :settings :automation-arm?] true)
+      (history/mark-clean)))
+
+(defn- rh-amount-edit [v & [g]]
+  (cond-> {:event/type :chain/update-param :domain :timeline-tracks :entity-key [:show s1] :effect-path [0 :effects 0]
+           :effect-instance-id rh-sat :owner-id t-hit :param-key :amount :value v}
+    g (assoc :history/gesture-id g)))
+
+(defn- rh-amount [s] (get-in s [:chains :shows s1 :tracks 0 :effects 0 :params :amount]))
+
+(defn- rh-amount-report [s last?]
+  {:event/type :recording/pass-ended :session (get-in s [:recording :session :id]) :show-id s1 :pass 1 :span [0.0 4.0]
+   :ended (if last? :stop :wrap) :last? last? :loop? false :stamps {} :offsets {} :beat-offset 0.0 :samples {}
+   :param-runs {[rh-sat :amount] [{:from 1.0 :points [[1.0 0.75] [2.0 0.9]] :open? false}]}})
+
+(defn- rh-begin [s g] (rh-run s {:event/type :history/begin-transaction :label "Adjust Amount" :source-id [:test :amount]
+                                 :history/gesture-id g}))
+
+(defn- rh-commit [s g] (rh-run s {:event/type :history/commit-transaction :history/gesture-id g}))
+
+(deftest hand-edits-fold-into-the-pass-step-test
+  (let [s (record (rh-arm-world) {:beats 0.0 :running? false})
+        s (-> s
+              (rh-run (rh-amount-edit 1.5))
+              (rh-begin rh-press) (rh-run (rh-amount-edit 1.8 rh-press)) (rh-commit rh-press))]
+    (is (= {:gesture rh-press} (dissoc (get-in s [:recording :session :hand [rh-sat :amount]]) :n))
+        "the session marks the hand move, with the press it was made in")
+    (is (= 2 (count (undo-labels s))) "each hand edit a step while the pass runs")
+    (let [written (rh-run s (rh-amount-report s true))
+          back (rh-run written {:event/type :edit/undo})]
+      (is (= ["Record Automation"] (undo-labels written)) "one recording, one undo step, as Live's")
+      (is (= 1.0 (rh-amount back)) "Undo takes back the hand moves")
+      (is (not-any? :param (get-in back [:chains :shows s1 :items])) "and the curve the pass wrote"))))
+
+(deftest a-pass-write-keeps-an-open-press-test
+  (let [s (-> (record (rh-arm-world) {:beats 0.0 :running? false})
+              (rh-begin rh-press) (rh-run (rh-amount-edit 1.5 rh-press)))
+        written (rh-run s (rh-amount-report s false))]
+    (is (= rh-press (get-in written [:history :transaction :gesture-id])) "the write doesn't seal the press")
+    (is (= ["Record Automation"] (undo-labels written)) "its moves so far are in the pass's step")
+    (let [after (-> written (rh-run (rh-amount-edit 1.8 rh-press)) (rh-commit rh-press))]
+      (is (= 1.8 (rh-amount after)) "the press's later moves still go through")
+      (is (= ["Record Automation" "Adjust Amount"] (undo-labels after)))
+      (is (= 1.5 (rh-amount (rh-run after {:event/type :edit/undo}))) "its step starts after the write"))))
+
 (deftest arm-is-session-state-test
   (let [s (rh-run (rh-world) {:event/type :recording/arm :show-id s1 :track-id t-hit :armed? false})]
     (is (= #{t-vibe} (get-in s [:recording :armed s1])))

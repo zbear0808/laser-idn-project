@@ -12,8 +12,8 @@
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.recording :as recording]
-            [laser-show.timeline.shows :as shows]))
+            [laser-show.timeline.param-recording :as param-recording]
+            [laser-show.timeline.recording :as recording]))
 
 (def ^:private s1 #uuid "00000000-0000-4000-8000-0000000005e1")
 (def ^:private t-intro #uuid "00000000-0000-4000-8000-0000000000f0")
@@ -567,8 +567,7 @@
 (defn- c-tick
   [{:keys [state rt now] :as w}]
   (let [now (+ (double now) tick-ms)
-        live (some->> (recording/session state) :show-id (shows/show-at state))
-        {:keys [runtime reports]} (show-time/step rt state {:wall-ms (+ now o-ms) :live live :faders (:faders w)} now)
+        {:keys [runtime reports]} (show-time/step rt state {:wall-ms (+ now o-ms) :live state :faders (:faders w)} now)
         mine (filter #(#{:recording/pass-ended :recording/session-ended} (:event/type %)) reports)
         [state labels] (reduce apply-report [state (:labels w [])] mine)]
     (assoc w :state state :labels labels :rt runtime :now now
@@ -886,7 +885,9 @@
       (assoc-in [:recording :settings :automation-arm?] true)))
 
 (defn- c-hue [w v]
-  (assoc-in w [:state :chains :shows s1 :tracks 0 :effects 0 :params :hue] v))
+  (-> w
+      (assoc-in [:state :chains :shows s1 :tracks 0 :effects 0 :params :hue] v)
+      (update :state param-recording/mark-hand-moves e-hue [:hue] (get-in w [:state :history :transaction :gesture-id]))))
 
 (defn- c-press [w g]
   (assoc-in w [:state :history :transaction] (when g {:gesture-id g})))

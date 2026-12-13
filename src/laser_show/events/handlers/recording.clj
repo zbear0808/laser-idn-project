@@ -163,7 +163,7 @@
   [{:keys [state] :as report}]
   (if-let [{:keys [label quantize notice] written :state} (recording/write-pass state report)]
     (let [effects (cond-> {:state written}
-                    label (assoc :history/description label)
+                    label (assoc :history/description label :history/recording-write (:session report))
                     quantize (assoc :dispatch {:event/type :timeline/apply-op :show-id (:show-id report) :op quantize}))]
       (if notice
         (h/merge-notice effects state notice :info)

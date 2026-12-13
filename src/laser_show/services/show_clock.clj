@@ -15,7 +15,8 @@
       (events.live-edits/render-state, once per change of either: the
       cues each run plays and the global effects; everything else, the
       engines' inputs included, reads the tick's state as it is; step 1
-      gets the recorded show from it too, so a drag records as it moves),
+      reads the recorded show and its hand moves from it too, so a drag
+      records as it moves),
       the recorded show with its pass's quiet and its open touches
       playing their hand values (recording/recorded-run), each in its own
       try, at its timing context and with one render context for the
@@ -250,7 +251,7 @@
                        :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)
                        :wall-ms wall-ms
                        :faders (:faders inputs)
-                       :live (some->> (recording/session state) :show-id (shows/show-at live))}
+                       :live live}
          before @show-time/!runtime
          t0 (or (:t0-ns before) now-ns)
          now-ms (/ (- (long now-ns) (long t0)) 1e6)

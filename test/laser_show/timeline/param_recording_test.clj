@@ -77,104 +77,142 @@
     (is (false? (param-recording/records? (assoc-in state [:recording :session] nil) :s e7)) "no session")
     (is (false? (param-recording/records? state :other e7)) "another show")))
 
+(def ^:private hue [e7 :hue])
+
+(defn- pr-ticks
+  [steps]
+  (:out (reduce (fn [{:keys [prec state out]} {:keys [cue edit history pos start]}]
+                  (let [state (if-let [[[e k] g] edit]
+                                (param-recording/mark-hand-moves state e [k] (when-not (= :typed g) g))
+                                state)
+                        prec' (param-recording/touch-step prec cue (get-in state [:recording :session :hand]) history pos start)]
+                    {:prec prec' :state state :out (conj out prec')}))
+                {:prec nil :state {} :out []}
+                steps)))
+
 (deftest touch-samples-test
-  (let [hue (fn [v] (pr-hue pr-show v))
-        c0 (hue 0.0)
-        c90 (hue 90.0)
-        c180 (hue 180.0)
-        p0 (param-recording/touch-step nil c0 released 3.9 0.0)
-        p1 (param-recording/touch-step p0 c0 released 4.0 0.0)
-        p2 (param-recording/touch-step p1 c90 (pressed g1) 4.5 0.0)
-        p3 (param-recording/touch-step p2 c180 (pressed g1) 5.0 0.0)
-        p4 (param-recording/touch-step p3 c180 (pressed g1) 5.5 0.0)
-        p5 (param-recording/touch-step p4 c180 released 6.0 0.0)]
+  (let [hue-cue (fn [v] (pr-hue pr-show v))
+        c0 (hue-cue 0.0)
+        c90 (hue-cue 90.0)
+        c180 (hue-cue 180.0)
+        [p0 p1 p2 _ p4 p5] (pr-ticks [{:cue c0 :history released :pos 3.9 :start 0.0}
+                                      {:cue c0 :history released :pos 4.0 :start 0.0}
+                                      {:cue c90 :edit [hue g1] :history (pressed g1) :pos 4.5 :start 0.0}
+                                      {:cue c180 :edit [hue g1] :history (pressed g1) :pos 5.0 :start 0.0}
+                                      {:cue c180 :history (pressed g1) :pos 5.5 :start 0.0}
+                                      {:cue c180 :history released :pos 6.0 :start 0.0}])]
     (testing "4.0: nothing touched"
-      (is (identical? p0 p1) "the same cue and no touch: the same runtime")
+      (is (identical? p0 p1) "the same cue, no hand move and no touch: the same runtime")
       (is (empty? (:touches p1)))
       (is (nil? (param-recording/touched p1))))
     (testing "4.5: a press moves Hue to 90: a touch opens, its run starts"
-      (is (= [[e7 :hue]] (keys (:touches p2))))
-      (is (= g1 (get-in p2 [:touches [e7 :hue] :gesture])))
+      (is (= [hue] (keys (:touches p2))))
+      (is (= g1 (get-in p2 [:touches hue :gesture])))
       (is (= {e7 #{:hue}} (param-recording/touched p2)) "its hand value plays")
-      (is (pr-close? [[4.5 0.25]] (first (run-points p2 [e7 :hue])))))
+      (is (pr-close? [[4.5 0.25]] (first (run-points p2 hue)))))
     (testing "5.0 and 5.5, held: a sample each tick"
-      (is (pr-close? [[4.5 0.25] [5.0 0.5] [5.5 0.5]] (first (run-points p4 [e7 :hue])))))
+      (is (pr-close? [[4.5 0.25] [5.0 0.5] [5.5 0.5]] (first (run-points p4 hue)))))
     (testing "6.0, released: the last sample, the run closed, a3 plays again"
       (is (empty? (:touches p5)))
       (is (nil? (param-recording/touched p5)))
-      (is (= 1 (count (get-in p5 [:runs [e7 :hue]]))))
-      (is (pr-close? [[4.5 0.25] [5.0 0.5] [5.5 0.5] [6.0 0.5]] (first (run-points p5 [e7 :hue]))))
-      (is (false? (:open? (first (get-in p5 [:runs [e7 :hue]])))))
-      (is (= 0.0 (:from (first (get-in p5 [:runs [e7 :hue]])))) "the value before the touch"))
+      (is (= 1 (count (get-in p5 [:runs hue]))))
+      (is (pr-close? [[4.5 0.25] [5.0 0.5] [5.5 0.5] [6.0 0.5]] (first (run-points p5 hue))))
+      (is (false? (:open? (first (get-in p5 [:runs hue])))))
+      (is (= 0.0 (:from (first (get-in p5 [:runs hue])))) "the value before the touch"))
     (testing "a visual editor's drag of e1's X scale: each tick of the render state's live edit"
-      (let [q0 (param-recording/touch-step nil pr-show released 9.9 0.0)
-            q (reduce (fn [p [b v]] (param-recording/touch-step p (pr-x-scale pr-show v) (pressed g2) b 0.0))
-                      q0 [[10.0 1.0] [11.0 2.0] [12.0 2.5]])]
-        (is (pr-close? [[11.0 0.7] [12.0 0.75]] (first (run-points q [e1 :x-scale])))
-            "the first tick it differs opens it")))))
+      (let [q (last (pr-ticks (into [{:cue pr-show :history released :pos 9.9 :start 0.0}]
+                                    (map (fn [[b v]] {:cue (pr-x-scale pr-show v) :edit [[e1 :x-scale] g2]
+                                                      :history (pressed g2) :pos b :start 0.0}))
+                                    [[11.0 2.0] [12.0 2.5]])))]
+        (is (pr-close? [[11.0 0.7] [12.0 0.75]] (first (run-points q [e1 :x-scale]))))))))
 
 (deftest touch-ends-on-release-test
-  (let [p0 (param-recording/touch-step nil pr-show released 0.0 0.0)
-        p1 (param-recording/touch-step p0 (pr-hue pr-show 90.0) (pressed g1) 1.0 0.0)
-        p2 (param-recording/touch-step p1 (pr-hue pr-show 90.0) released 2.0 0.0)
-        p3 (param-recording/touch-step p2 (pr-hue pr-show 90.0) (pressed g2) 3.0 0.0)
-        p4 (param-recording/touch-step p3 (pr-hue pr-show 180.0) (pressed g2) 4.0 0.0)]
+  (let [[_ _ p2 p3 p4] (pr-ticks [{:cue pr-show :history released :pos 0.0 :start 0.0}
+                                  {:cue (pr-hue pr-show 90.0) :edit [hue g1] :history (pressed g1) :pos 1.0 :start 0.0}
+                                  {:cue (pr-hue pr-show 90.0) :history released :pos 2.0 :start 0.0}
+                                  {:cue (pr-hue pr-show 90.0) :history (pressed g2) :pos 3.0 :start 0.0}
+                                  {:cue (pr-hue pr-show 180.0) :edit [hue g2] :history (pressed g2) :pos 4.0 :start 0.0}])]
     (is (empty? (:touches p2)) "the press that opened it closed")
-    (is (empty? (:touches p3)) "a new press with no change opens nothing")
-    (is (= g2 (get-in p4 [:touches [e7 :hue] :gesture])) "its first change does")
-    (is (= 2 (count (get-in p4 [:runs [e7 :hue]]))) "a second run")
-    (is (pr-close? [[4.0 0.5]] (second (run-points p4 [e7 :hue]))))
-    (is (= 90.0 (:from (second (get-in p4 [:runs [e7 :hue]])))))))
+    (is (empty? (:touches p3)) "a new press with no move opens nothing")
+    (is (= g2 (get-in p4 [:touches hue :gesture])) "its first move does")
+    (is (= 2 (count (get-in p4 [:runs hue]))) "a second run")
+    (is (pr-close? [[4.0 0.5]] (second (run-points p4 hue))))
+    (is (= 90.0 (:from (second (get-in p4 [:runs hue])))))))
+
+(deftest undo-and-keyframes-never-read-as-a-touch-test
+  (let [kf (assoc-in pr-show [:tracks 0 :effects 0 :keyframe-modulator]
+                     {:enabled? true :keyframes [{:position 0.0 :params {:hue 270.0}}]})
+        out (pr-ticks [{:cue pr-show :history released :pos 0.0 :start 0.0}
+                       {:cue (pr-hue pr-show 90.0) :history released :pos 1.0 :start 0.0}
+                       {:cue kf :history released :pos 2.0 :start 0.0}])]
+    (is (every? #(empty? (:touches %)) out) "a value an Undo, a Redo or keyframes switched on changed: no hand on it")
+    (is (empty? (:runs (last out))) "so nothing is written")))
+
+(deftest a-typed-value-while-another-press-is-open-test
+  (let [[_ p1 p2] (pr-ticks [{:cue pr-show :history (pressed g1) :pos 0.0 :start 0.0}
+                             {:cue (pr-hue pr-show 270.0) :edit [hue :typed] :history (pressed g1) :pos 1.0 :start 0.0}
+                             {:cue (pr-hue pr-show 270.0) :history (pressed g1) :pos 2.0 :start 0.0}])]
+    (is (empty? (:touches p1)) "the typed value's touch is one tick, whatever press is open")
+    (is (= [{:from 0.0 :points [[1.0 0.75]] :open? false}] (get-in p2 [:runs hue])) "its one point")))
+
+(deftest an-aborted-drag-writes-nothing-test
+  (let [[_ _ p2] (pr-ticks [{:cue pr-show :history released :pos 0.0 :start 0.0}
+                            {:cue (pr-hue pr-show 90.0) :edit [hue g1] :history (pressed g1) :pos 1.0 :start 0.0}
+                            {:cue pr-show :history {:aborted-gesture g1} :pos 2.0 :start 0.0}])]
+    (is (empty? (:touches p2)) "Escape ends the press")
+    (is (empty? (get-in p2 [:runs hue])) "and drops what it played, as an aborted gesture leaves no edit")))
 
 (deftest nothing-records-with-the-arm-off-test
-  (let [p (reduce (fn [p [cue b]] (param-recording/touch-step p cue (pressed g1) b 0.0))
-                  nil [[nil 1.0] [nil 2.0] [nil 3.0]])]
-    (is (nil? p) "a nil cue each tick (the arm off): nothing, and nothing made")))
+  (let [out (pr-ticks [{:cue nil :edit [hue g1] :history (pressed g1) :pos 1.0 :start 0.0}
+                       {:cue nil :history (pressed g1) :pos 2.0 :start 0.0}])]
+    (is (every? #(empty? (:touches %)) out) "a nil cue each tick (the arm off): no touch")
+    (is (every? #(empty? (:runs %)) out))))
 
 (deftest turning-the-arm-off-ends-a-touch-test
-  (let [p0 (param-recording/touch-step nil pr-show released 0.0 0.0)
-        p1 (param-recording/touch-step p0 (pr-hue pr-show 90.0) (pressed g1) 1.0 0.0)
-        p2 (param-recording/touch-step p1 (pr-hue pr-show 180.0) (pressed g1) 2.0 0.0)
-        p3 (param-recording/touch-step p2 nil (pressed g1) 3.0 0.0)]
+  (let [[_ _ p2 p3] (pr-ticks [{:cue pr-show :history released :pos 0.0 :start 0.0}
+                               {:cue (pr-hue pr-show 90.0) :edit [hue g1] :history (pressed g1) :pos 1.0 :start 0.0}
+                               {:cue (pr-hue pr-show 180.0) :edit [hue g1] :history (pressed g1) :pos 2.0 :start 0.0}
+                               {:cue nil :history (pressed g1) :pos 3.0 :start 0.0}])]
+    (is (seq (:touches p2)))
     (is (empty? (:touches p3)) "the touch ends on that tick")
     (is (nil? (param-recording/touched p3)))
-    (is (pr-close? [[1.0 0.25] [2.0 0.5] [3.0 0.5]] (first (run-points p3 [e7 :hue]))) "what it held up to then")
-    (is (identical? p3 (param-recording/touch-step p3 nil (pressed g1) 4.0 0.0)))))
+    (is (pr-close? [[1.0 0.25] [2.0 0.5] [3.0 0.5]] (first (run-points p3 hue))) "what it held up to then")
+    (is (identical? p3 (param-recording/touch-step p3 nil (:hand p3) (pressed g1) 4.0 0.0)))))
 
 (deftest a-discrete-edit-writes-one-point-test
-  (let [p0 (param-recording/touch-step nil pr-show released 19.9 0.0)
-        p1 (param-recording/touch-step p0 (pr-hue pr-show 270.0) released 20.0 0.0)]
+  (let [[_ p1] (pr-ticks [{:cue pr-show :history released :pos 19.9 :start 0.0}
+                          {:cue (pr-hue pr-show 270.0) :edit [hue :typed] :history released :pos 20.0 :start 0.0}])]
     (is (empty? (:touches p1)) "a typed value has no press: one tick")
-    (is (= [{:from 0.0 :points [[20.0 0.75]] :open? false}] (get-in p1 [:runs [e7 :hue]])))))
+    (is (= [{:from 0.0 :points [[20.0 0.75]] :open? false}] (get-in p1 [:runs hue])))))
 
 (deftest punch-and-count-in-write-nothing-test
-  (let [p0 (param-recording/touch-step nil pr-show released nil nil)
-        p1 (param-recording/touch-step p0 (pr-hue pr-show 90.0) (pressed g1) nil nil)
-        p2 (param-recording/touch-step p1 (pr-hue pr-show 180.0) (pressed g1) nil nil)]
+  (let [[_ _ p2 p3] (pr-ticks [{:cue pr-show :history released}
+                               {:cue (pr-hue pr-show 90.0) :edit [hue g1] :history (pressed g1)}
+                               {:cue (pr-hue pr-show 180.0) :edit [hue g1] :history (pressed g1)}
+                               {:cue (pr-hue pr-show 180.0) :history (pressed g1) :pos 8.1 :start 8.0}])]
     (is (= {e7 #{:hue}} (param-recording/touched p2)) "no pass is open: the touch plays its value")
     (is (empty? (:runs p2)) "and records nothing")
-    (testing "a pass opening under the held touch starts its run at the pass's start"
-      (let [p3 (param-recording/touch-step p2 (pr-hue pr-show 180.0) (pressed g1) 8.1 8.0)]
-        (is (pr-close? [[8.0 0.5] [8.1 0.5]] (first (run-points p3 [e7 :hue]))))))))
+    (is (pr-close? [[8.0 0.5] [8.1 0.5]] (first (run-points p3 hue)))
+        "a pass opening under the held touch starts its run at the pass's start")))
 
 (deftest closed-runs-test
-  (let [p0 (param-recording/touch-step nil pr-show released 4.0 0.0)
-        p1 (param-recording/touch-step p0 (pr-hue pr-show 90.0) (pressed g1) 4.5 0.0)
-        p2 (param-recording/touch-step p1 (pr-hue pr-show 180.0) (pressed g1) 5.0 0.0)]
+  (let [[_ _ p2] (pr-ticks [{:cue pr-show :history released :pos 4.0 :start 0.0}
+                            {:cue (pr-hue pr-show 90.0) :edit [hue g1] :history (pressed g1) :pos 4.5 :start 0.0}
+                            {:cue (pr-hue pr-show 180.0) :edit [hue g1] :history (pressed g1) :pos 5.0 :start 0.0}])]
     (testing "Stop at 5.5 while touching: the pass closes at 5.5, the run ends there"
-      (is (= {[e7 :hue] [{:from 0.0 :points [[4.5 0.25] [5.0 0.5] [5.5 0.5]] :open? false}]}
+      (is (= {hue [{:from 0.0 :points [[4.5 0.25] [5.0 0.5] [5.5 0.5]] :open? false}]}
              (param-recording/closed-runs p2 5.5))))
     (testing "a pass's end before a sample cuts it, the open run ending there"
-      (is (= [[4.5 0.25] [4.75 0.25]] (:points (first (get (param-recording/closed-runs p2 4.75) [e7 :hue]))))))
-    (testing "loop [0, 8]: a touch from 6 held past the wrap starts the next pass's run at 0"
-      (let [q0 (param-recording/touch-step nil pr-show released 5.9 0.0)
-            q1 (param-recording/touch-step q0 (pr-hue pr-show 90.0) (pressed g1) 6.0 0.0)
-            q2 (param-recording/touch-step q1 (pr-hue pr-show 90.0) (pressed g1) 7.9 0.0)
-            pass-1 (param-recording/closed-runs q2 8.0)
-            q3 (param-recording/touch-step (assoc q2 :runs {}) (pr-hue pr-show 90.0) (pressed g1) 0.1 0.0)
-            q4 (param-recording/touch-step q3 (pr-hue pr-show 90.0) released 1.0 0.0)]
-        (is (= [[6.0 0.25] [7.9 0.25] [8.0 0.25]] (:points (first (get pass-1 [e7 :hue])))))
-        (is (pr-close? [[0.0 0.25] [0.1 0.25] [1.0 0.25]] (first (run-points q4 [e7 :hue]))))))))
+      (is (= [[4.5 0.25] [4.75 0.25]] (:points (first (get (param-recording/closed-runs p2 4.75) hue)))))))
+  (testing "loop [0, 8]: a touch from 6 held past the wrap starts the next pass's run at 0"
+    (let [[_ _ q2] (pr-ticks [{:cue pr-show :history released :pos 5.9 :start 0.0}
+                              {:cue (pr-hue pr-show 90.0) :edit [hue g1] :history (pressed g1) :pos 6.0 :start 0.0}
+                              {:cue (pr-hue pr-show 90.0) :history (pressed g1) :pos 7.9 :start 0.0}])
+          pass-1 (param-recording/closed-runs q2 8.0)
+          q3 (param-recording/touch-step (assoc q2 :runs {}) (pr-hue pr-show 90.0) (:hand q2) (pressed g1) 0.1 0.0)
+          q4 (param-recording/touch-step q3 (pr-hue pr-show 90.0) (:hand q2) released 1.0 0.0)]
+      (is (= [[6.0 0.25] [7.9 0.25] [8.0 0.25]] (:points (first (get pass-1 hue)))))
+      (is (pr-close? [[0.0 0.25] [0.1 0.25] [1.0 0.25]] (first (run-points q4 hue)))))))
 
 (defn- pr-counting []
   (let [n (atom 0)]
