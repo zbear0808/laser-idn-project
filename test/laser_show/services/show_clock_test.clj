@@ -24,7 +24,9 @@
             [laser-show.input.events :as input-events]
             [laser-show.input.learn :as learn]
             [laser-show.input.learn-attempt :as learn-attempt]
+            [laser-show.input.ltc :as ltc]
             [laser-show.input.midi-clock :as midi-clock]
+            [laser-show.input.mtc :as mtc]
             [laser-show.input.timecode-hub :as timecode-hub]
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]
@@ -780,7 +782,7 @@
   (testing "the readout names the source Settings picks, and a source not heard is stopped"
     (state/swap-state! assoc-in [:config :timecode :source] :ltc)
     (ticks! 2)
-    (is (= {:source :ltc :state :stopped :fps nil :text nil :level nil}
+    (is (= {:source :ltc :state :stopped :fps nil :text nil :level :none}
            (dissoc (get-in (state/get-raw-state) [:backend :timecode]) :at-ms)))))
 
 (deftest status-carries-the-midi-clock-test
@@ -1489,3 +1491,15 @@
         (show-clock/tick! 16666667 1000)
         (is (not (contains? (output-errors/snapshot) [:live-edit [:canvas :c1]])))))
     (finally (live-edits/clear!))))
+
+(deftest each-source-reaches-the-chase-test
+  (testing "the show clock hands the hub every source's decoder: the one Settings picks drives"
+    (let [running (fn [seconds] (let [t (System/nanoTime)]
+                                  {:synced? true :heard-ns t :anchor-ns t :anchor-seconds seconds :fps 25 :direction :forward}))]
+      (with-redefs [mtc/decoder (constantly (running 10.0))
+                    ltc/decoder (constantly (assoc (running 50.0) :level :ok))]
+        (doseq [[source text level] [[:mtc "00:00:10:00" nil] [:ltc "00:00:50:00" :ok]]]
+          (state/swap-state! assoc-in [:config :timecode :source] source)
+          (ticks! 2)
+          (is (= [source text level] ((juxt :source :text :level) (get-in (state/get-raw-state) [:backend :timecode])))
+              (name source)))))))
