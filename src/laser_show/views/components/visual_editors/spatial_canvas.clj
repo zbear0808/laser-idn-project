@@ -48,16 +48,6 @@
       (let [[_ cy] (world-to-canvas 0 y width height bounds)]
         (.strokeLine gc 0 cy width cy)))))
 
-(defn- draw-axes
-  [^GraphicsContext gc width height bounds]
-  (let [[origin-x origin-y] (world-to-canvas 0 0 width height bounds)]
-    (.setStroke gc cc/ve-axis)
-    (.setLineWidth gc 1.5)
-    (.strokeLine gc 0 origin-y width origin-y)
-    (.strokeLine gc origin-x 0 origin-x height)
-    (.setFill gc cc/ve-origin)
-    (.fillOval gc (- origin-x 3) (- origin-y 3) 6 6)))
-
 (defn- draw-coordinate-labels
   [^GraphicsContext gc width height bounds]
   (let [{:keys [x-min x-max y-min y-max]} bounds]
@@ -187,7 +177,8 @@
         (.clearRect gc 0 0 width height)
         (ci/draw-background! gc width height cc/ve-bg)
         (draw-grid gc width height bounds)
-        (draw-axes gc width height bounds)
+        (let [[x y] (world-to-canvas 0 0 width height bounds)]
+          (ci/draw-axes! gc width height x y cc/ve-axis cc/ve-origin))
         (draw-coordinate-labels gc width height bounds)
         (when polygon
           (draw-polygon gc width height bounds polygon points-map))

@@ -73,15 +73,6 @@
       (.strokeLine gc 0 (+ cy offset) width (+ cy offset))
       (.strokeLine gc 0 (- cy offset) width (- cy offset)))))
 
-(defn- draw-axes
-  [^GraphicsContext gc width height cx cy]
-  (.setStroke gc cc/ve-axis)
-  (.setLineWidth gc 1.5)
-  (.strokeLine gc 0 cy width cy)
-  (.strokeLine gc cx 0 cx height)
-  (.setFill gc cc/ve-origin)
-  (.fillOval gc (- cx 3) (- cy 3) 6 6))
-
 (defn- draw-rectangle
   [^GraphicsContext gc cx cy x-half y-half x-scale y-scale]
   (let [x-sign (if (neg? x-scale) -1 1)
@@ -204,7 +195,7 @@
               handle-positions (calculate-handle-positions x y cx cy base-size max-size)]
           (ci/draw-background! gc width height cc/ve-bg)
           (draw-grid gc width height cx cy)
-          (draw-axes gc width height cx cy)
+          (ci/draw-axes! gc width height cx cy cc/ve-axis cc/ve-origin)
           (draw-rectangle gc cx cy x-half y-half x y)
           (draw-handles gc handle-positions
                         (:hover-id drag-info)
