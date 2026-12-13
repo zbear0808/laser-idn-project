@@ -71,15 +71,38 @@
       (not (or (empty? out) (apply <= (map #(double (nth % 0)) out)))) {:why "beats aren't ascending"}
       (not (identical? env (automation/normal-envelope env))) {:why "not idempotent"})))
 
+(defn- random-edit
+  [^SplittableRandom rng]
+  (let [beat #(- (/ (.nextInt rng 48) 4.0) 2.0)
+        lo (beat)
+        span [lo (+ lo (/ (.nextInt rng 24) 4.0))]]
+    (case (.nextInt rng 4)
+      0 {:edit :replace :span span :points (vec (repeatedly (.nextInt rng 3) (fn [] [(beat) (random-value rng)])))}
+      1 {:edit :move-span :span span :by [(- (/ (.nextInt rng 24) 4.0) 3.0) (- (.nextDouble rng) 0.5)] :edges? (.nextBoolean rng)}
+      2 {:edit :move :index (.nextInt rng 5) :point [(beat) (.nextDouble rng)]}
+      {:edit :add :point [(beat) (.nextDouble rng)]})))
+
+(defn- edits-failure
+  [[pts edits]]
+  (let [normal (:x-scale (automation/normal-envelope {:x-scale pts}) [])
+        out (reduce #(automation/edit-points %1 %2 [0.0 8.0]) normal edits)]
+    (when (seq out)
+      (normal-form-failure out))))
+
 (deftest envelope-normal-form-property-test
   (doseq [seed (walk/seeds "AUTOMATION_FUZZ" [20261210 11 977])
           :let [rng (SplittableRandom. (long seed))]
           _ (range 200)
           :let [pts (vec (repeatedly (.nextInt rng 7) #(random-point rng)))
-                failure (normal-form-failure pts)]]
+                failure (normal-form-failure pts)
+                edits (vec (repeatedly (inc (.nextInt rng 3)) #(random-edit rng)))
+                edited (edits-failure [pts edits])]]
     (is (nil? failure)
         (str "AUTOMATION_FUZZ_SEED=" seed " " (:why failure) ": " (pr-str pts)
-             " shrunk: " (pr-str (:steps (walk/shrink pts normal-form-failure)))))))
+             " shrunk: " (pr-str (:steps (walk/shrink pts normal-form-failure)))))
+    (is (nil? edited)
+        (str "AUTOMATION_FUZZ_SEED=" seed " after edits " (:why edited) ": " (pr-str pts)
+             " shrunk: " (pr-str (:steps (walk/shrink edits #(edits-failure [pts %]))))))))
 
 (deftest automatable-params-test
   (is (= [{:key :x-scale :label "X Scale"} {:key :y-scale :label "Y Scale"}]
@@ -209,6 +232,74 @@
       (is (identical? pts (draw drawn [0.0 8.0])) why))
     (is (= "Draw Automation" (model/op-label {:op :set-envelope :edit :draw})))))
 
+(defn- rounded [pts] (mapv (fn [p] (mapv #(/ (Math/round (* 1e6 (double %))) 1e6) p)) pts))
+
+(deftest replace-edit-keeps-the-outside-test
+  (let [replace (fn [span pts] (automation/edit-points env-pts {:edit :replace :span span :points pts} [0.0 8.0]))]
+    (testing "Delete, the rows of plan §7.13"
+      (is (= [[0.0 0.55] [1.0 0.5875] [3.0 0.6625] [4.0 0.7] [8.0 0.55]] (rounded (replace [1.0 3.0] []))))
+      (is (= [[0.0 0.55] [2.0 0.625] [6.0 0.625] [8.0 0.55]] (rounded (replace [2.0 6.0] []))))
+      (is (= [[0.0 0.55] [8.0 0.55]] (rounded (replace [-4.0 12.0] []))) "clipped to the window, whose points at its edges stay"))
+    (testing "points go in between the edges"
+      (is (= [[0.0 0.55] [2.0 0.625] [3.0 0.9] [6.0 0.625] [8.0 0.55]] (rounded (replace [2.0 6.0] [[3.0 0.9]]))))
+      (is (= [[0.0 0.55] [2.0 0.625] [4.0 0.1] [6.0 0.625] [8.0 0.55]] (rounded (replace [2.0 6.0] [[2.0 0.625] [4.0 0.1]])))
+          "a new point that says what the edge would: no second point there")
+      (is (= [[0.0 0.55] [2.0 0.625] [5.0 1.0] [6.0 0.625] [8.0 0.55]] (rounded (replace [2.0 6.0] [[1.0 0.3] [5.0 1.4] [7.0 0.2]])))
+          "what is outside the span is dropped, a value above 1 is 1"))
+    (testing "nothing outside the span changes"
+      (let [after (replace [1.5 5.5] [[3.0 0.0]])]
+        (doseq [b [0.0 0.5 1.0 1.5 5.5 6.0 7.0 8.0 9.0]]
+          (is (close? (curves/value-at env-pts b) (curves/value-at after b)) (str "beat " b)))))
+    (testing "an empty lane gets what goes in"
+      (is (= [[3.0 0.5]] (automation/edit-points [] {:edit :replace :span [2.0 6.0] :points [[3.0 0.5]]} [0.0 8.0]))))
+    (doseq [[why span pts] [["an empty span" [3.0 3.0] []]
+                            ["a span out of the window" [9.0 12.0] []]
+                            ["a NaN" [1.0 ##NaN] []]
+                            ["a bad point" [1.0 3.0] [[2.0 ##NaN]]]
+                            ["not points" [1.0 3.0] :x]]]
+      (is (identical? env-pts (replace span pts)) why))
+    (is (identical? [] (automation/edit-points [] {:edit :replace :span [2.0 6.0] :points []} [0.0 8.0])))
+    (is (= "Delete Automation" (model/op-label {:op :set-envelope :edit :replace :points []})))
+    (is (= "Edit Automation" (model/op-label {:op :set-automation-points :edit :replace :points [[0.0 0.5]]})))))
+
+(deftest move-span-edit-test
+  (let [move (fn [o] (automation/edit-points env-pts (assoc o :edit :move-span) [0.0 8.0]))]
+    (testing "the rows of plan §7.12"
+      (is (= [[0.0 0.75] [4.0 0.9] [8.0 0.55]] (rounded (move {:span [0.0 4.0] :by [0.0 0.2]}))) "a segment")
+      (is (= [[0.0 0.55] [1.0 0.5875] [1.0 0.6875] [3.0 0.7625] [3.0 0.6625] [4.0 0.7] [8.0 0.55]]
+             (rounded (move {:span [1.0 3.0] :by [0.0 0.1] :edges? true})))
+          "inside a time selection: a jump at each edge, and the block moves")
+      (is (= [[0.0 0.55] [4.0 0.8] [8.0 0.65]] (rounded (move {:span [3.0 8.0] :by [0.0 0.1]})))
+          "the points of a selection"))
+    (testing "in time"
+      (is (= [[1.0 0.55] [5.0 0.7] [8.0 0.55]] (rounded (move {:span [0.0 4.0] :by [1.0 0.0]}))))
+      (is (= [[5.0 0.55] [8.0 0.7]] (rounded (move {:span [0.0 4.0] :by [5.0 0.0]})))
+          "past the window's end: clamped there, and the point it ran over goes")
+      (is (= [[0.0 0.55] [1.0 0.5875] [2.0 0.5875] [4.0 0.6625] [4.0 0.7] [8.0 0.55]]
+             (rounded (move {:span [1.0 3.0] :by [1.0 0.0] :edges? true})))
+          "a block moved later leaves its start edge and runs over its end edge"))
+    (is (= [[0.0 1.0] [4.0 1.0] [8.0 0.55]] (rounded (move {:span [0.0 4.0] :by [0.0 0.5]}))) "values stay in 0..1")
+    (testing "a hidden point outside the window never moves or goes"
+      (let [pts [[-2.0 0.1] [0.0 0.55] [4.0 0.7] [10.0 0.2]]]
+        (is (= [[-2.0 0.1] [6.0 0.55] [8.0 0.7] [10.0 0.2]]
+               (rounded (automation/edit-points pts {:edit :move-span :span [-4.0 4.0] :by [6.0 0.0]} [0.0 8.0]))))))
+    (doseq [[why o] [["no point in the span" {:span [1.0 3.0] :by [0.0 0.1]}]
+                     ["no move" {:span [0.0 4.0] :by [0.0 0.0]}]
+                     ["a NaN" {:span [0.0 4.0] :by [##NaN 0.1]}]
+                     ["no :by" {:span [0.0 4.0]}]]]
+      (is (identical? env-pts (move o)) why))
+    (is (= "Move Automation" (model/op-label {:op :set-envelope :edit :move-span})))))
+
+(deftest move-across-a-neighbour-removes-it-test
+  (let [move (fn [i p] (automation/edit-points env-pts {:edit :move :index i :point p} [0.0 8.0]))]
+    (is (= [[0.0 0.55] [8.0 0.7]] (move 1 [9.0 0.7])) "to own 9: the window's end, over point 2, which goes")
+    (is (= [[0.0 0.55] [8.0 0.7] [8.0 0.55]] (move 1 [8.0 0.7])) "onto its neighbour's beat: a jump, both kept")
+    (is (= [[0.0 0.3] [8.0 0.55]] (move 1 [-1.0 0.3])) "back over point 0, to the window's start")
+    (is (= [[0.0 0.55] [2.0 0.9] [8.0 0.55]] (move 1 [2.0 0.9])) "between its neighbours: only it moves")
+    (testing "a hidden point outside the window stays"
+      (is (= [[-2.0 0.1] [0.0 0.2] [8.0 0.55]]
+             (automation/edit-points [[-2.0 0.1] [0.0 0.55] [4.0 0.7] [8.0 0.55]] {:edit :move :index 2 :point [-3.0 0.2]} [0.0 8.0]))))))
+
 (def ^:private e7 #uuid "00000000-0000-4000-8000-0000000a00e7")
 
 (deftest param-value-at-a-show-beat-test
@@ -282,3 +373,32 @@
         edited (assoc-in cue [:items 0 :items 0 :effects 0 :params :x-scale] 2.0)]
     (is (= #{[:ce :x-scale]} (automation/automated-keys (:items cue))) "a child's envelope plays (C-4.2), so it counts")
     (is (= #{[:ce :x-scale]} (off-of (automation/override-edited cue edited :ce))))))
+
+(def ^:private lane-cue
+  {:editor-type :timeline
+   :tracks [{:id :t1 :type :track :effects [{:id :e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}]}
+            {:id :t2 :type :track :curve-of {:effect :e7 :key :hue}}]
+   :items [{:id :c1 :type :preset :preset-id :circle :track-id :t1 :timeline/start 8.0 :timeline/duration 8.0
+            :effects [{:id :e1 :effect-id :scale :enabled? true :params {:x-scale 1.0} :automation {:x-scale env-pts}}]}
+           {:id :a1 :type :automation :param {:effect :e7 :key :hue} :points [[0.0 0.2]] :track-id :t2
+            :timeline/start 0.0 :timeline/duration 8.0}
+           {:id :a2 :type :automation :param {:effect :e7 :key :hue} :points [[0.0 0.6]] :track-id :t2
+            :timeline/start 12.0 :timeline/duration 8.0}]})
+
+(deftest lane-targets-test
+  (let [env (automation/envelope-lane :c1 :e1 :x-scale)]
+    (is (= [:envelope :c1 :e1 :x-scale] env))
+    (is (= {:op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale}
+            :origin 8.0 :points env-pts :lit [8.0 16.0]}
+           (automation/lane-target lane-cue env nil)))
+    (is (= {:op {:op :set-automation-points :clip-id :a2} :origin 12.0 :points [[0.0 0.6]] :lit [12.0 20.0]}
+           (automation/lane-target lane-cue :t2 :a2)))
+    (is (nil? (automation/lane-target lane-cue :t2 :c1)) "not an item of that lane")
+    (is (nil? (automation/lane-target lane-cue (automation/envelope-lane :c1 :gone :x-scale) nil)))
+    (is (= [[0.0 4.0]] (mapv :span (automation/lane-targets lane-cue env 8.0 12.0))) "an envelope's span, own beats")
+    (testing "a curve track: every item the span covers, its span cut to the item"
+      (is (= [[:a1 [6.0 8.0]] [:a2 [0.0 2.0]]]
+             (mapv (juxt (comp :clip-id :op) :span) (automation/lane-targets lane-cue :t2 6.0 14.0))))
+      (is (= [[:a1 [9.0 11.0]]] (mapv (juxt (comp :clip-id :op) :span) (automation/lane-targets lane-cue :t2 9.0 11.0)))
+          "none covered: the curve that governs at its start, over all of it")
+      (is (= [] (automation/lane-targets lane-cue :t1 9.0 11.0)) "no curve there"))))

@@ -1274,6 +1274,108 @@
     (is (= #{:early} (at 10.0)) "after :early ends, before :late: :early, held")
     (is (= #{:late} (at 20.0)))))
 
+(def ^:private pa-t2 #uuid "00000000-0000-4000-8000-0000000f0002")
+(def ^:private pa-a3 #uuid "00000000-0000-4000-8000-0000000f00a3")
+
+(def ^:private env-lane [:envelope pa-c1 pa-e1 :x-scale])
+
+(defn- auto-sel-state []
+  (let [cue (model/apply-op (pa-show) {:op :add-param-curve :owner-id pa-t1 :effect-instance-id pa-e7 :param-key :x-scale
+                                       :value 2.0 :track-id pa-t2 :clip-id pa-a3})]
+    (-> (show-state (opened) cue)
+        (assoc-in [:ui :timeline-prefs :snap] {:enabled? true :value 0.25}))))
+
+(defn- auto-sel [s] (get-in s [:ui :timeline-editor u :auto-selection]))
+
+(defn- select-auto [s & {:as more}]
+  (:state (run s (merge {:event/type :timeline/select-automation :lanes [env-lane] :start 9.1 :end 10.9 :snap? true} more))))
+
+(deftest select-automation-test
+  (let [s0 (auto-sel-state)
+        s1 (select-auto s0)]
+    (is (= {:lanes [env-lane] :start 9.0 :end 11.0} (auto-sel s1)) "snapped to the grid")
+    (is (= {:lanes [env-lane] :start 9.1 :end 10.9} (auto-sel (select-auto s0 :snap? false))) "the shortcut held: not")
+    (is (= {:lanes [env-lane pa-t2] :start 9.0 :end 11.0} (auto-sel (select-auto s0 :lanes [env-lane pa-t2]))) "across lanes")
+    (is (= {:lanes [env-lane] :start 9.0 :end 14.0} (auto-sel (select-auto s1 :start 14.0 :end 14.0 :extend? true)))
+        "Shift-click extends it")
+    (is (= {:lanes [env-lane pa-t2] :start 7.0 :end 11.0}
+           (auto-sel (select-auto s1 :lanes [pa-t2] :start 7.0 :end 7.0 :extend? true))))
+    (is (nil? (auto-sel (select-auto s0 :start 9.9 :end 10.1))) "nothing left once snapped: none")
+    (is (nil? (auto-sel (select-auto s0 :lanes [:nope [:envelope pa-c2 pa-e1 :x-scale]]))) "no lane shown: none")
+    (is (= [pa-t2] (:lanes (auto-sel (select-auto s0 :lanes [:nope pa-t2])))) "only the lanes shown")
+    (is (= (show-of s0) (show-of s1)) "the show is untouched")
+    (let [cleared (:state (run s1 {:event/type :timeline/clear-automation-selection}))]
+      (is (nil? (auto-sel cleared)))
+      (is (some? (edit-of cleared)) "the envelope stays open"))))
+
+(deftest move-automation-selection-test
+  (let [s1 (select-auto (auto-sel-state))
+        move (fn [s by] (auto-sel (:state (run s {:event/type :timeline/move-automation-selection :by by}))))]
+    (is (= {:lanes [env-lane] :start 10.0 :end 12.0} (move s1 1.0)))
+    (is (= {:lanes [env-lane] :start 0.0 :end 2.0} (move s1 -12.0)) "never before 0")
+    (is (= (auto-sel s1) (move s1 ##NaN)) "a bad value moves nothing")
+    (is (nil? (move (auto-sel-state) 1.0)) "no selection: none")))
+
+(deftest prune-drops-a-gone-lane-from-the-selection-test
+  (let [s1 (select-auto (auto-sel-state) :lanes [env-lane pa-t2])]
+    (is (= [pa-t2] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/close-envelope}))))) "the envelope closed")
+    (is (= [pa-t2] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/select-items :ids [pa-c2] :mode :replace})))))
+        "another clip selected, so the envelope closed")
+    (is (= [env-lane pa-t2] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/select-items :ids [pa-c1] :mode :replace}))))))
+    (is (= [env-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/apply-op :op {:op :delete-tracks :track-ids #{pa-t2}}})))))
+        "its curve track deleted")
+    (let [only-env (select-auto (auto-sel-state))]
+      (is (nil? (auto-sel (:state (run only-env {:event/type :timeline/apply-op :op {:op :delete-clips :clip-ids #{pa-c1}}}))))
+          "its last lane gone: no selection"))))
+
+(defn- folded-curve-state []
+  (update-in (auto-sel-state) [:chains :shows u :tracks]
+             (fn [tracks] (mapv #(if (= pa-t2 (:id %)) {:id :fold :type :group :name "Folder" :items [%]} %) tracks))))
+
+(deftest a-lane-hidden-from-view-leaves-the-selection-test
+  (let [s1 (select-auto (folded-curve-state) :lanes [env-lane pa-t2])]
+    (is (= [env-lane pa-t2] (:lanes (auto-sel s1))) "the folder open: both lanes are shown")
+    (is (= [env-lane] (:lanes (auto-sel (:state (run s1 {:event/type :timeline/apply-op
+                                                         :op {:op :set-collapsed :track-id :fold :collapsed? true}})))))
+        "its folder collapsed: the curve track's lane is gone from it")
+    (let [folded (:state (run (folded-curve-state) {:event/type :timeline/apply-op
+                                                     :op {:op :set-collapsed :track-id :fold :collapsed? true}}))]
+      (is (nil? (auto-sel (select-auto folded :lanes [pa-t2]))) "and can't be selected")
+      (let [stale (-> folded
+                      (assoc-in [:ui :timeline-editor u :auto-selection] {:lanes [pa-t2] :start 9.0 :end 11.0})
+                      (assoc-in [:ui :timeline-editor u :selection] #{pa-c2}))
+            r (run stale {:event/type :timeline/delete-automation-selection})
+            curve (some #(when (= pa-a3 (:id %)) %) (:items (show-of (:state r))))]
+        (is (= [[0.0 0.7]] (:points curve)) "nothing is written into the hidden curve")
+        (is (not-any? #(= pa-c2 (:id %)) (:items (show-of (:state r)))) "Delete deletes the selected clips, as without one")))))
+
+(def ^:private pa-env-pts [[0.0 0.55] [4.0 0.7] [8.0 0.55]])
+
+(defn- with-pa-envelope [s]
+  (update-in s [:chains :shows u :items]
+             (fn [items] (mapv #(cond-> % (= pa-c1 (:id %)) (assoc-in [:effects 0 :automation] {:x-scale pa-env-pts})) items))))
+
+(defn- pa-env [s] (get-in (some #(when (= pa-c1 (:id %)) %) (:items (show-of s))) [:effects 0 :automation :x-scale]))
+
+(defn- round-pts [pts] (mapv (fn [p] (mapv #(/ (Math/round (* 1e6 (double %))) 1e6) p)) pts))
+
+(deftest delete-automation-selection-test
+  (let [s0 (with-pa-envelope (auto-sel-state))
+        delete (fn [s] (run s {:event/type :timeline/delete-automation-selection}))]
+    (doseq [[start end pts] [[9.0 11.0 [[0.0 0.55] [1.0 0.5875] [3.0 0.6625] [4.0 0.7] [8.0 0.55]]]
+                             [10.0 14.0 [[0.0 0.55] [2.0 0.625] [6.0 0.625] [8.0 0.55]]]
+                             [4.0 20.0 [[0.0 0.55] [8.0 0.55]]]]]
+      (let [r (delete (select-auto s0 :start start :end end :snap? false))]
+        (is (= pts (round-pts (pa-env (:state r)))) (str "[" start ", " end "]"))
+        (is (= "Delete Automation" (:history/description r)))))
+    (let [r (delete (select-auto s0 :lanes [env-lane pa-t2] :start 9.0 :end 11.0))
+          curve (some #(when (= pa-a3 (:id %)) %) (:items (show-of (:state r))))]
+      (is (= [[0.0 0.55] [1.0 0.5875] [3.0 0.6625] [4.0 0.7] [8.0 0.55]] (round-pts (pa-env (:state r)))))
+      (is (= [[0.0 0.7] [9.0 0.7] [11.0 0.7]] (round-pts (:points curve))) "the curve's, at its own beats")
+      (is (= "Delete Automation" (:history/description r)) "both lanes, one step")
+      (is (= {:lanes [env-lane pa-t2] :start 9.0 :end 11.0} (auto-sel (:state r))) "the selection stays"))
+    (is (= "Delete Clip" (:history/description (delete s0))) "no time selection: the selected clips, as Delete")))
+
 (deftest toggle-draw-mode-test
   (let [s0 (show-state (pa-show))
         s1 (:state (run s0 {:event/type :timeline/toggle-draw-mode}))

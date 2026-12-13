@@ -34,7 +34,8 @@
    :take-h 30
    :mark-px 6
    :automation-h 96
-   :point-px 5})
+   :point-px 5
+   :near-px 12})
 
 (def zoom-bounds {:min 2.0 :max 400.0})
 
@@ -216,7 +217,7 @@
             shift (+ automation-h row-gap)
             start (double (model/clip-start clip))
             off? (contains? (:automation-off fx) key)
-            row {:id [:envelope clip-id effect-id key]
+            row {:id (automation/envelope-lane clip-id effect-id key)
                  :kind :envelope
                  :track-id (:track-id clip)
                  :clip-id clip-id
@@ -478,6 +479,50 @@
         top (row-y view row)]
     [(- x (/ (double mark-px) 2.0)) (+ top clip-inset-y) (double mark-px) (- (:h row) (* 2 clip-inset-y))]))
 
+(defn lane-id
+  "The id an automation lane has in a time selection's :lanes: an
+   envelope row's [:envelope c e k], a curve track's row's track id; nil
+   for any other row."
+  [row]
+  (when (or (= :envelope (:kind row)) (:curve row))
+    (:id row)))
+
+(defn- selection-span
+  [row sel]
+  (when (and sel (some #{(lane-id row)} (:lanes sel)))
+    (let [[ls le] (if (= :envelope (:kind row)) (:lit row) [(:start sel) (:end sel)])
+          a (max (double (:start sel)) (double ls))
+          b (min (double (:end sel)) (double le))]
+      (when (< a b) [a b]))))
+
+(defn in-selection?
+  "Is show beat beat inside time selection sel on row, one of its lanes,
+   where selection-band draws it?"
+  [row sel beat]
+  (boolean (when-let [[a b] (selection-span row sel)]
+             (<= (double a) (double beat) (double b)))))
+
+(defn lanes-of
+  "#{lane-id} of the automation lanes among rows."
+  [rows]
+  (into #{} (keep lane-id) rows))
+
+(defn shown-lanes
+  "The lane ids (lane-id) of the automation lanes the editor shows for show
+   cue with envelope edit edit open (the editor's :automation-edit): its
+   rows', so a lane in a collapsed folder or a hidden take lane isn't one."
+  [cue edit]
+  (lanes-of (with-envelope-row (rows (:tracks cue) (:items cue)) cue edit)))
+
+(defn selection-band
+  "[x0 x1], the canvas xs of time selection sel ({:lanes :start :end},
+   the editor's :auto-selection) on row, one of its lanes: on an envelope
+   row only over its lit span. nil when row isn't one of sel's lanes or
+   nothing of it is lit."
+  [view row sel]
+  (when-let [[a b] (selection-span row sel)]
+    [(beat->x view a) (beat->x view b)]))
+
 (defn lit-edges
   "The canvas xs of an envelope row's lit span's edges (its clip's start
    and end, :lit) that are on a canvas width wide: an edge scrolled off it
@@ -506,6 +551,21 @@
   [view row origin pts]
   (let [origin (double origin)]
     (mapv (fn [p] [(beat->x view (+ origin (double (nth p 0)))) (value-y view row (nth p 1))]) pts)))
+
+(defn segment-line
+  "[[x0 y0] [x1 y1]], the canvas ends of segment i (hit-test's :segment) of
+   pts, own beat 0 at show beat origin, on automation row row: a held one
+   (i -1, or the last) running to show beat lo or hi, and with no pts the
+   line at value static from lo to hi."
+  [view row origin pts i [lo hi] static]
+  (let [n (count pts)
+        i (long i)
+        xy (fn [j] (let [[b v] (nth pts j)] [(beat->x view (+ (double origin) (double b))) (value-y view row v)]))]
+    (cond
+      (zero? n) [[(beat->x view lo) (value-y view row static)] [(beat->x view hi) (value-y view row static)]]
+      (neg? i) (let [[x y] (xy 0)] [[(min (double x) (beat->x view lo)) y] [x y]])
+      (>= (inc i) n) (let [[x y] (xy (dec n))] [[x y] [(max (double x) (beat->x view hi)) y]])
+      :else [(xy i) (xy (inc i))])))
 
 (defn automation-points
   "An :automation item's curve in canvas coordinates [[x y] …]: its
@@ -565,6 +625,59 @@
                    [nil Double/POSITIVE_INFINITY]
                    (map-indexed vector (envelope-points view row origin pts))))))
 
+(defn- segment-distance
+  ^double [x y [x0 y0] [x1 y1]]
+  (let [x (double x) y (double y) x0 (double x0) y0 (double y0) x1 (double x1) y1 (double y1)
+        dx (- x1 x0)
+        dy (- y1 y0)
+        len2 (+ (* dx dx) (* dy dy))
+        t (if (pos? len2) (Math/clamp (/ (+ (* (- x x0) dx) (* (- y y0) dy)) len2) 0.0 1.0) 0.0)]
+    (Math/hypot (- x (+ x0 (* t dx))) (- y (+ y0 (* t dy))))))
+
+(def ^:private held-px
+  1.0e9)
+
+(defn- nearest-segment
+  [xys x y]
+  (let [n (count xys)
+        [fx fy] (first xys)
+        [lx ly] (peek xys)
+        corner (fn [i] (cond
+                         (neg? (long i)) [(- (double fx) held-px) fy]
+                         (>= (long i) n) [(+ (double lx) held-px) ly]
+                         :else (nth xys i)))]
+    (reduce (fn [[_ d :as best] i]
+              (let [d' (segment-distance x y (corner i) (corner (inc (long i))))]
+                (if (< d' (double d)) [i d'] best)))
+            [nil Double/POSITIVE_INFINITY]
+            (range -1 n))))
+
+(defn- with-segment
+  [hit view row origin pts static x y]
+  (let [xys (if (seq pts)
+              (envelope-points view row origin pts)
+              [[(double x) (value-y view row static)]])
+        [i d] (nearest-segment xys x y)
+        i (if (seq pts) i -1)
+        d (double d)]
+    (cond
+      (<= d (double (:point-px metrics))) (assoc hit :segment i)
+      (<= d (double (:near-px metrics))) (assoc hit :segment i :near? true)
+      :else hit)))
+
+(defn segment-point
+  "The index of the point of segment i (hit-test's :segment) of pts
+   nearest show beat beat, pts' own beat 0 falling
+   at origin: point i or point i+1, the only point beyond the first or
+   last; nil for no points."
+  [origin pts i beat]
+  (let [n (count pts)
+        i (long i)]
+    (when (pos? n)
+      (apply min-key
+             #(Math/abs (- (+ (double origin) (double (nth (nth pts %) 0))) (double beat)))
+             (distinct [(max 0 i) (min (inc i) (dec n))])))))
+
 (defn shown-point?
   "Is point p of envelope row row inside its clip's window
    (:window), where it can be edited? One outside is hidden, and kept."
@@ -582,8 +695,9 @@
         point (when lit?
                 (when-let [j (near-point view row origin (mapv second shown) x y)]
                   (first (nth shown j))))]
-    (cond-> {:type :envelope :row-idx idx :row row :lit? lit? :beat beat :value (y-value view row y)}
-      (some? point) (assoc :point point))))
+    (cond-> {:type :envelope :row-idx idx :row row :lit? lit? :editable? lit? :beat beat :value (y-value view row y)}
+      (some? point) (assoc :point point)
+      (and lit? (nil? point)) (with-segment view row origin (:points row) (:static row) x y))))
 
 (defn- clip-hit
   [view x y idx row selection beat]
@@ -619,9 +733,16 @@
                                    the value axis's at y, :point the index
                                    of a point within :point-px there
    {:type :empty :beat b}          below the last row
-   On a curve track's row, a press within :point-px of a point of the
-   item that is the sole selection is that clip's hit with :point (before
-   its edges)."
+   A hit on an automation lane where its points can be edited is
+   :editable?: an envelope row's lit span; on a curve track's row whose
+   item is the sole selection, that item's points (a press within
+   :point-px of one is that clip's hit with :point, before its edges), its
+   body (not its edges) and the row outside its items, where the curve
+   that governs there is edited; :item-id names the curve item edited.
+   Off a point there: :segment i within :point-px of the line between
+   points i and i+1 (-1 before the first, held; n-1 after the last; -1 for
+   an envelope with no points, whose line is its :static value), or
+   within :near-px with :near? true."
   [rows cue view x y selection]
   (let [{:keys [ruler-h]} metrics
         [band-y band-h] (loop-band-y)
@@ -646,6 +767,15 @@
                        (u/seek #(contains? selection (:id %)) (:clips row)))
                 point (when sole (near-point view row (takes/origin sole) (:points sole) x y))]
             (if point
-              {:type :clip :clip sole :row-idx idx :row row :edge :center :point point}
-              (clip-hit view x y idx row selection beat))))
+              {:type :clip :clip sole :row-idx idx :row row :edge :center :point point
+               :editable? true :item-id (:id sole)}
+              (let [h (clip-hit view x y idx row selection beat)
+                    item (cond
+                           (nil? sole) nil
+                           (= :lane (:type h)) (automation/governing (:clips row) beat)
+                           (and (= (:id sole) (:id (:clip h))) (= :center (:edge h))) sole)]
+                (if (seq (:points item))
+                  (-> (with-segment h view row (takes/origin item) (:points item) nil x y)
+                      (assoc :editable? true :item-id (:id item)))
+                  h)))))
         {:type :empty :beat beat}))))

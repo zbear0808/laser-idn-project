@@ -109,6 +109,16 @@
              :coordinates (into {} (map (fn [k] [k (clamp1 (nth rect k))])) ks)}
       (= :blocked what) (assoc :row-version row-version))))
 
+(defn- drag-step
+  [stored {:keys [grabbed start from rows]} projector-id live? at]
+  (let [moved (dragged from grabbed start at)
+        intent (drag-intent projector-id grabbed moved rows)
+        new (or (guard/zone-with-coordinates stored (:path intent) (:coordinates intent)) moved)
+        widening? (and live? (safety/widens? stored new))]
+    {:preview-value new
+     :drag-updates {:widening? widening? :last intent}
+     :dispatch (when-not widening? intent)}))
+
 (defn- stroke-rect! [^GraphicsContext gc [x0 y0 x1 y1]]
   (.strokeRect gc (->px x0) (->py y1) (- (->px x1) (->px x0)) (- (->py y0) (->py y1))))
 
@@ -279,14 +289,8 @@
                                :drag-id grabbed
                                :transaction-label "Change Safety Zone"
                                :drag-updates {:grabbed grabbed :start [(<-px x) (<-py y)] :from value :rows rows}}))
-                :on-drag (fn [x y value {:keys [grabbed start from rows]}]
-                           (let [moved (dragged from grabbed start [(<-px x) (<-py y)])
-                                 intent (drag-intent projector-id grabbed moved rows)
-                                 new (or (guard/zone-with-coordinates value (:path intent) (:coordinates intent)) moved)
-                                 widening? (and live? (safety/widens? value new))]
-                             {:preview-value new
-                              :drag-updates {:widening? widening? :last intent}
-                              :dispatch (when-not widening? intent)}))
+                :on-drag (fn [x y _ drag]
+                           (drag-step zone drag projector-id live? [(<-px x) (<-py y)]))
                 :on-release (fn [_ {:keys [widening? last]}]
                               (when (and widening? last)
                                 {:dispatch last}))
