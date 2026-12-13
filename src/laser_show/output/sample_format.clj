@@ -1,21 +1,8 @@
 (ns laser-show.output.sample-format
-  "The point encoder (plans/2026-11-19-output-drivers/01@639000ae §2): a driver
-   describes its sample layout as data and frames are encoded into a
-   java.nio.ByteBuffer.
-
-     {:byte-order :big          ; or :little; :big when absent
-      :fields [[:x :s16] [:y :s16] [:r :u16] [:g :u16] [:b :u16]]}
-
-   - Sources: :x :y :r :g :b; :i (intensity, the largest of r, g and b);
-     :dark? (1 when the point is blanked, t/blanked?, else 0); :lit? (its
-     inverse: 1 when the point isn't blanked); :zero (padding).
-   - Types: :s8 (1 byte), :s16 (2), :u8 (1), :u12 (2 bytes, 0-4095), :u16 (2).
-   - x and y clamp to [-1, 1], colours to [0, 1], then scale and round half
-     away from zero: signed v × (2^(n-1) - 1), unsigned x and y
-     (v + 1)/2 × (2^n - 1), colours c × (2^n - 1). A signed colour is a
-     layout error.
-
-   encode-points! allocates nothing per point."
+  "The point encoder (docs/OUTPUT_DRIVERS.md §2): a driver describes its
+   sample layout as data, {:byte-order :big|:little :fields [[source type]
+   …]}, and frames are encoded into a java.nio.ByteBuffer, clamped, scaled
+   and rounded half away from zero. encode-points! allocates nothing per point."
   (:require [clojure.string :as str]
             [laser-show.animation.types :as t])
   (:import [java.nio BufferOverflowException ByteBuffer]))
@@ -140,12 +127,9 @@
           (.put buf (unchecked-byte v))))))
 
 (defn encode-points!
-  "Encode frame's points [start, end) at buf's position, by compiled
-   (compile-layout's), and return how many were written. The position moves
-   on by that count × bytes-per-point; buf's own byte order isn't used or
-   changed. Points are [x y r g b] (laser-show.animation.types). When the
-   points don't fit in what remains of buf, nothing is written and it
-   throws a BufferOverflowException."
+  "Encode frame's points [start, end) at buf's position by compiled and
+   return how many; the position moves on, buf's byte order is unused. Throws
+   a BufferOverflowException, writing nothing, when they don't fit."
   [compiled ^ByteBuffer buf frame start end]
   (let [start (long start)
         end (long end)
