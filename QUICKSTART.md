@@ -114,12 +114,6 @@ For performance analysis, see [docs/PROFILING.md](docs/PROFILING.md).
 1. Start with the `:jfr` alias: `clj -M:win:dev:jfr:laser-show:repl` (use your platform alias)
 2. Open JDK Mission Control and connect to the running JVM
 3. The "continuous" recording is already running with 5-minute history; save it from Mission Control, or with `jcmd <pid> JFR.dump name=continuous filename=my-recording.jfr`
-4. Or record from the REPL: this is a recording of its own, not the `:jfr` alias's, and the dump goes to `profiling-results/jfr/`
-   ```clojure
-   (require '[laser-show.profiling.jfr-profiler :as jfr])
-   (jfr/start-recording!)
-   (jfr/dump-recording! "my-recording.jfr")
-   ```
 
 ### Running Tests
 
