@@ -86,8 +86,8 @@
    laser-show.timeline.recording, events/handlers/recording.clj). Session
    only: not a document root, never saved or undone. New and Open put it
    back to its defaults but :settings (state.persistent/reset-session)."
-  {:settings {:default {:count-in 1 :overdub? false :punch? false}
-              :doc "Record ▸'s options for the session: :count-in bars (0, 1, 2 or 4), :overdub?, :punch? (at the loop brace)"}
+  {:settings {:default {:count-in 1 :overdub? false :punch? false :automation-arm? false}
+              :doc "Record ▸'s options for the session: :count-in bars (0, 1, 2 or 4), :overdub?, :punch? (at the loop brace), :automation-arm? (Automation Arm beside ●: a pass records the show's parameter moves, timeline.param-recording)"}
    :armed {:default {}
            :doc "{show-id #{track-id}}: the armed tracks of each show. Session state, so a reopened show can't record by accident"}
    :session {:default nil

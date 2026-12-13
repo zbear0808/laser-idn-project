@@ -11,7 +11,9 @@
    pass's rows to the playhead, and every item the pass will write drawn
    with the lanes' own drawing (timeline.draw), on the rows the lanes will
    draw it on once written, the open ones growing to the playhead
-   (recording/draw-passes, pass-view-spans). The ●
+   (recording/draw-passes, pass-view-spans), and each parameter move
+   Automation Arm records on its parameter's lane (a curve track's row, or
+   the open envelope row) as it grows. The ●
    is red while a session records and orange while the tick's session
    counts in, lit on each beat's first half."
   (:require [cljfx.api :as fx]
@@ -31,12 +33,14 @@
            [javafx.scene Node]
            [javafx.scene.canvas Canvas GraphicsContext]))
 
-(defn- record-tooltip [status armed show-id]
+(defn- record-tooltip [status armed show-id arm?]
   (cond
     (= :stopping (:state status)) "Finishing the last take"
     (and status (not= show-id (:show-id status))) (str "Recording '" (:name status) "': Record stops it (F9)")
     status "Stop recording (F9)"
-    (empty? armed) "Arm a track to record (Record ▸ Add performance tracks)"
+    (and (empty? armed) arm?) "Record parameter moves (F9)"
+    (empty? armed) "Arm a track or turn on Automation Arm to record (Record ▸ Add performance tracks)"
+    arm? "Record the armed tracks and parameter moves (F9)"
     :else "Record the armed tracks (F9)"))
 
 (defn- capture-tooltip
@@ -67,13 +71,15 @@
     (clock-view/blink! node (and (number? beats) (>= (- (double beats) (Math/floor (double beats))) 0.5)))))
 
 (defn record-controls
-  "The ● Record button, Capture and the Record ▸ menu for show show-id; the
-   two buttons in labels that say why they are disabled
-   (timeline-record-hint, timeline-record-capture-hint)."
+  "The ● Record button, Capture and the Record ▸ menu for show show-id; ●
+   and Capture in labels that say why they are disabled
+   (timeline-record-hint, timeline-record-capture-hint). With Automation
+   Arm on (header/automation-arm-toggle) ● records parameter moves, a
+   track armed or not."
   [{:keys [fx/context show-id]}]
   (let [status (fx/sub-ctx context subs/recording-status)
         armed (fx/sub-ctx context subs/armed-tracks show-id)
-        {:keys [count-in overdub? punch?]} (fx/sub-ctx context subs/recording-settings)
+        {:keys [count-in overdub? punch? automation-arm?]} (fx/sub-ctx context subs/recording-settings)
         learn-items (fn [id-prefix noun target clear]
                       (trigger-bank/learn-menu-items
                        context
@@ -81,7 +87,7 @@
                         :bindings (fx/sub-ctx context trigger-bank/target-bindings target)
                         :clear clear}))
         recording-here? (= show-id (:show-id status))
-        record-tip (record-tooltip status armed show-id)
+        record-tip (record-tooltip status armed show-id automation-arm?)
         capture-tip (capture-tooltip status armed)]
     {:fx/type :h-box
      :alignment :center-left
@@ -96,7 +102,7 @@
                                    (= :recording (:state status)) (conj "tl-record-on"))
                     :focus-traversable false
                     :text "●"
-                    :disable (or (= :stopping (:state status)) (and (nil? status) (empty? armed)))
+                    :disable (or (= :stopping (:state status)) (and (nil? status) (empty? armed) (not automation-arm?)))
                     :tooltip {:fx/type :tooltip :text record-tip}
                     :user-data (select-keys status [:session-id :count-in-at])
                     :on-action {:event/type :recording/toggle :show-id show-id}}})
@@ -191,8 +197,23 @@
               (draw/draw-clip! gc view row span opts)))
           (draw/draw-overlaps! gc view row mine))))))
 
+(defn- draw-runs!
+  [^GraphicsContext gc view lanes runs]
+  (.setStroke gc cc/tl-curve)
+  (.setLineWidth gc 1.5)
+  (into []
+        (for [[ek rs] runs
+              :let [row (get lanes ek)]
+              :when row
+              {:keys [points]} rs
+              :when (seq points)]
+          (let [xs (mapv #(layout/beat->x view (nth % 0)) points)
+                ys (mapv #(layout/value-y view row (nth % 1)) points)]
+            (.strokePolyline gc (double-array xs) (double-array ys) (count points))
+            {:lane (:id row) :param ek :xys (mapv vector xs ys)}))))
+
 (defn- draw-passes!
-  [^Canvas canvas {:keys [view targets mode session]} passes samples]
+  [^Canvas canvas {:keys [view targets mode session lanes]} passes samples runs]
   (let [gc (.getGraphicsContext2D canvas)
         width (.getWidth canvas)
         height (.getHeight canvas)
@@ -219,7 +240,7 @@
                                                     (recording/fader-spans (get samples pass) (:routes session) start end
                                                                            b0 b1 (:zoom view))))]
                            (doseq [t targets] (draw-target! gc view t spans height))
-                           {:pass pass :spans spans}))
+                           {:pass pass :spans spans :runs (draw-runs! gc view lanes (get runs pass))}))
                        passes)]
        (.put (.getProperties canvas) ::shown shown))
      (finally (.restore gc)))))
@@ -231,25 +252,46 @@
                [pass (or (get-in rec [:passes pass :samples]) (get-in rec [:reports pass :samples]) (get known pass))]))
         passes))
 
+(defn- pass-runs
+  [rec passes known]
+  (into {}
+        (map (fn [{:keys [pass]}]
+               [pass (if (= pass (:current rec))
+                       (get-in rec [:param :runs])
+                       (or (get-in rec [:passes pass :param-runs]) (get-in rec [:reports pass :param-runs]) (get known pass)))]))
+        passes))
+
 (defn- redraw-pass!
   [^Canvas canvas snapshot {:keys [show-id session] :as data}]
   (let [rec (:recording snapshot)
         playhead (show-time/cue-beats snapshot (shows/play-key show-id))
         props (.getProperties canvas)
         drawn [playhead (:session rec) (:stamped-to rec) (:current rec) (count (:passes rec)) (count (:reports rec))
-               (get-in rec [:passes (:current rec) :samples]) data]]
+               (get-in rec [:passes (:current rec) :samples]) (get-in rec [:param :runs]) data]]
     (when (not= drawn (.get props ::drawn))
       (.put props ::drawn drawn)
       (let [[cache passes] (if session
                              (recording/draw-passes (.get props ::cache) data rec playhead)
                              [nil []])
-            samples (pass-samples (when (= (:id session) (:session rec)) rec) passes (.get props ::samples))]
+            mine (when (= (:id session) (:session rec)) rec)
+            samples (pass-samples mine passes (.get props ::samples))
+            runs (pass-runs mine passes (.get props ::runs))]
         (.put props ::cache cache)
         (.put props ::samples samples)
+        (.put props ::runs runs)
         (if (seq passes)
-          (draw-passes! canvas data passes samples)
+          (draw-passes! canvas data passes samples runs)
           (do (.clearRect (.getGraphicsContext2D canvas) 0 0 (.getWidth canvas) (.getHeight canvas))
               (.put props ::shown [])))))))
+
+(defn- run-lanes
+  [rows]
+  (into {}
+        (keep (fn [r]
+                (cond
+                  (get-in r [:curve :effect]) [[(get-in r [:curve :effect]) (get-in r [:curve :key])] r]
+                  (= :envelope (:kind r)) [[(:effect-id r) (:key r)] r])))
+        rows))
 
 (defn recording-overlay
   "The canvas over the lanes that draws the passes of show-id as they
@@ -272,5 +314,6 @@
                           :log (fx/sub-val context get-in [:recording :log])
                           :written (fx/sub-val context get-in [:recording :written])
                           :targets (row-targets rows (:routes sess) tracks
-                                                (fx/sub-val context get-in [:ui :timeline-editor show-id :audition]))}
+                                                (fx/sub-val context get-in [:ui :timeline-editor show-id :audition]))
+                          :lanes (run-lanes rows)}
                          {:show-id show-id})}}))

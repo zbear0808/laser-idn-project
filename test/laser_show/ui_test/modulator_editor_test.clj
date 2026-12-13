@@ -169,6 +169,13 @@
   (events/dispatch! {:event/type :effect-chain/open-editor :col 0 :row 0})
   (ui/wait-for! #(some? (ui/first-node amount-field))))
 
+(defn- press-slide!
+  [selector v]
+  (let [^Slider slider (ui/first-node selector)]
+    (ui/fire-mouse-at! slider MouseEvent/MOUSE_PRESSED 5 5)
+    (ui/on-fx-thread #(.setValue slider (double v)))
+    (ui/fire-mouse-at! slider MouseEvent/MOUSE_RELEASED 5 5)))
+
 (defn- field-text
   []
   (let [^TextField field (ui/first-node amount-field)]
@@ -204,8 +211,8 @@
     (testing "one Undo takes back one typed number"
       (events/dispatch! {:event/type :edit/undo})
       (is (ui/wait-for! #(and (= (assoc config :value 0.42) (amount)) (= "0.42" (field-text))))))
-    (testing "the slider still sets it"
-      (ui/slide! robot amount-slider 0.5)
+    (testing "the slider's drag still sets it"
+      (press-slide! amount-slider 0.5)
       (is (ui/wait-for! #(and (= (assoc config :value 0.5) (amount)) (= "0.50" (field-text))))))))
 
 (deftest keyframe-field-stores-a-typed-number-test
@@ -225,8 +232,8 @@
     (enter! robot "-2")
     (is (ui/wait-for! #(and (= [0.3 0.0] (frames)) (= "0.00" (field-text)))) "clamped to Amount's Min")
     (refuses-bad-text! robot "NaN" "0.00" frames)
-    (testing "the slider still sets it"
-      (ui/slide! robot amount-slider 1.5)
+    (testing "the slider's drag still sets it"
+      (press-slide! amount-slider 1.5)
       (is (ui/wait-for! #(and (= [0.3 1.5] (frames)) (= "1.50" (field-text))))))))
 
 (def ^:private kf-actions
