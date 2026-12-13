@@ -13,7 +13,8 @@
 
 (defn- gesture-view [value]
   (assoc (:view value) :rows (:rows value) :selection (:selection value)
-         :snap (:snap value) :automation-edit (:automation-edit value) :draw-mode? (:draw-mode? value)))
+         :snap (:snap value) :automation-edit (:automation-edit value) :draw-mode? (:draw-mode? value)
+         :auto-selection (:auto-selection value)))
 
 (defn- shown-rows
   [value cue]
@@ -26,7 +27,8 @@
 
 (defn preview-value
   "The canvas value to draw while gesture g is under way: the marquee and
-   the ids it covers, the scrub beat, or the show with the gesture's op
+   the ids it covers, the scrub beat, the time selection being dragged, or
+   the show with the gesture's op
    applied, its rows (with the open envelope's, layout/with-envelope-row)
    and its clips selected, and a dragged point's :readout {:x :y :text}."
   [value g]
@@ -36,6 +38,7 @@
                      :selection (cond-> (set (:marquee-ids g))
                                   (:additive? g) (into (:selection value))))
       (= :scrub (:kind g)) (assoc value :scrub-beat (:beat g))
+      (and (= :time-select (:kind g)) (:selecting g)) (assoc value :auto-selection (:selecting g))
       (and (:moved? g) (:op g))
       (let [cue (gesture/preview (:cue value) g {:snap (:snap value)})]
         (cond-> (assoc value
@@ -77,7 +80,7 @@
                          {:event/type :timeline/select-track :show-id show-id :track-id (row-track-id r)})
           events (cond
                    (= :envelope (:type h)) []
-                   (#{:point :add-point} (:kind g)) []
+                   (#{:point :add-point :segment :time-select} (:kind g)) []
                    (= :range (:kind g)) (cond-> [] select-track (conj select-track))
                    (main-range-on value (get-in g [:lane :track-id])) (cond-> [] select-track (conj select-track))
                    :else
@@ -109,10 +112,13 @@
 (defn on-release
   "The release that ends a gesture: the events gesture/finish asks for.
    A click on a take lane comps it into the main lane's range on that track,
-   and with no such range moves the cursor instead."
+   and with no such range moves the cursor instead. A click on an
+   automation lane's background clears its time selection and moves the
+   cursor; a drag there selects time."
   [value {:keys [gesture]}]
   (let [{:keys [show-id]} value
-        {:keys [op select select-track seek select-range lane-click clip-lane-click]} (gesture/finish gesture)
+        {:keys [op select select-track seek select-range lane-click clip-lane-click select-automation auto-click]}
+        (gesture/finish gesture)
         main-range (main-range-on value (:track-id lane-click))
         clip-comp (when (main-range-on value (:track-id clip-lane-click)) clip-lane-click)]
     {:dispatch (cond-> []
@@ -129,7 +135,11 @@
                         :track-id (:track-id clip-comp) :take-id (:take-id clip-comp)})
                  (and lane-click (not main-range))
                  (into [{:event/type :timeline/clear-selection :show-id show-id}
-                        {:event/type :timeline/set-cursor-beat :show-id show-id :beat (:beat lane-click)}]))}))
+                        {:event/type :timeline/set-cursor-beat :show-id show-id :beat (:beat lane-click)}])
+                 select-automation (conj (assoc select-automation :event/type :timeline/select-automation :show-id show-id))
+                 auto-click (conj {:event/type :timeline/clear-automation-selection :show-id show-id})
+                 (:clear-selection? auto-click) (conj {:event/type :timeline/clear-selection :show-id show-id})
+                 auto-click (conj {:event/type :timeline/set-cursor-beat :show-id show-id :beat (:beat auto-click)}))}))
 
 (defn on-hover
   "The clip under mx, my, and the cursor its edge or body shows: in draw

@@ -520,6 +520,7 @@
                     :audition audition
                     :range sel-range
                     :automation-edit automation-edit
+                    :auto-selection (:auto-selection timeline-ui)
                     :draw-mode? (boolean (:draw-mode? timeline-ui))
                     :audience-ids (fx/sub-ctx context subs/recorded-audience-clips show-id)}
             :render! render-lanes!

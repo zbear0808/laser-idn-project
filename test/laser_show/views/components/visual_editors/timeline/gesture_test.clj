@@ -253,28 +253,141 @@
   (testing "on a point, dragged +40 px and -45 px: +2 beats, +0.5, snapped in show beats"
     (is (= (assoc set-x-scale :edit :move :index 1 :point [6.0 1.0])
            (round-op (:op (gesture/finish (env-drag #{} [240 (env-y 0.7)] [262 (- (env-y 0.7) 20)] [280 (- (env-y 0.7) 45)])))))))
-  (testing "with Shift: no snap and a quarter of the height"
-    (is (= (assoc set-x-scale :edit :move :index 0 :point [2.55 0.675])
-           (round-op (:op (gesture/finish (env-drag #{} [160 (env-y 0.55)] [211 (- (env-y 0.55) 45) :shift? true])))))))
-  (testing "the lit span, no point near, no move: add at the snapped beat and the value under the pointer"
-    (is (= (assoc set-x-scale :edit :add :point [2.0 0.5]) (round-op (:op (gesture/finish (env-drag #{} [196 (env-y 0.5)])))))))
-  (testing "a drag from there writes nothing (P1)"
-    (is (nil? (gesture/finish (env-drag #{} [196 (env-y 0.5)] [260 (env-y 0.2)])))))
+  (testing "on the line, no move: add a point there, at the snapped beat"
+    (is (= (assoc set-x-scale :edit :add :point [2.0 0.625]) (round-op (:op (gesture/finish (env-drag #{} [196 (env-y 0.6175)])))))))
   (testing "a curve's point, while it is the sole selection"
     (let [set-hue {:op :set-automation-points :clip-id :a3}]
       (is (= (assoc set-hue :edit :remove :index 1) (:op (gesture/finish (env-drag #{:a3} [240 (curve-y 1.0)])))))
       (is (= (assoc set-hue :edit :move :index 0 :point [1.0 0.5])
              (round-op (:op (gesture/finish (env-drag #{:a3} [80 (curve-y 0.0)] [100 (curve-y 0.5)]))))))
-      (testing "its body, no point near: a drag moves it, as today; a click adds a point"
-        (is (= :move-clips (:op (:op (gesture/finish (env-drag #{:a3} [160 (curve-y 0.9)] [200 (curve-y 0.9)]))))))
-        (is (= (assoc set-hue :edit :add :point [4.0 0.9]) (round-op (:op (gesture/finish (env-drag #{:a3} [160 (curve-y 0.9)])))))))
-      (testing "outside any item: add to the curve that governs there"
-        (is (= (assoc set-hue :edit :add :point [16.0 0.5])
-               (round-op (:op (gesture/finish (env-drag #{:a3} [400 (curve-y 0.5)])))))))
+      (testing "on its line in its body: a click adds a point"
+        (is (= (assoc set-hue :edit :add :point [4.0 0.5]) (round-op (:op (gesture/finish (env-drag #{:a3} [160 (curve-y 0.5)])))))))
+      (testing "outside any item, on the held line of the curve that governs there: add to it"
+        (is (= (assoc set-hue :edit :add :point [16.0 1.0])
+               (round-op (:op (gesture/finish (env-drag #{:a3} [400 (curve-y 1.0)])))))))
       (testing "unselected: a click selects it, as today"
         (let [g (env-drag #{} [200 (curve-y 0.9)])]
           (is (= {:ids [:a3] :mode :replace} (:press-select g)))
           (is (nil? (gesture/finish g))))))))
+
+(def ^:private env-lane [:envelope :c1 :e1 :x-scale])
+
+(defn- p3-view
+  [selection auto-selection]
+  (assoc (env-view selection) :snap {:enabled? true :value 0.25} :auto-selection auto-selection))
+
+(def ^:private on-c1 {:selection #{:c1}})
+
+(defn- p3-drag
+  [{:keys [selection auto]} [x0 y0 & {:as mods0}] & points]
+  (let [v (p3-view selection auto)]
+    (reduce (fn [g [x y & {:as mods}]]
+              (gesture/update g (merge {:x x :y y} mods0 mods) env-cue v))
+            (gesture/start (layout/hit-test (:rows v) env-cue v x0 y0 selection) (merge {:x x0 :y y0} mods0) env-cue v)
+            points)))
+
+(defn- p3 [& args] (gesture/finish (apply p3-drag args)))
+
+(defn- p3-op [& args] (round-op (:op (apply p3 args))))
+
+(defn- rounded-by [op] (cond-> op (:by op) (update :by (fn [by] (mapv #(/ (Math/round (* 1e6 (double %))) 1e6) by)))))
+
+(defn- points-after [op]
+  (let [cue (model/apply-op env-cue op {:snap {:enabled? true :value 0.25}})]
+    (mapv (fn [p] (mapv #(/ (Math/round (* 1e6 (double %))) 1e6) p))
+          (get-in (first (:items cue)) [:effects 0 :automation :x-scale]))))
+
+(def ^:private line-10 (env-y 0.625))
+
+(deftest ableton-breakpoint-gestures-test
+  (testing "point 1"
+    (is (= (assoc set-x-scale :edit :remove :index 1) (p3-op on-c1 [240 (env-y 0.7)])) "a click removes it")
+    (is (= (assoc set-x-scale :edit :move :index 1 :point [6.0 1.0]) (p3-op on-c1 [240 (env-y 0.7)] [280 (- (env-y 0.7) 45)])))
+    (let [op (p3-op on-c1 [240 (env-y 0.7)] [340 (env-y 0.7)])]
+      (is (= (assoc set-x-scale :edit :move :index 1 :point [9.0 0.7]) op))
+      (is (= [[0.0 0.55] [8.0 0.7]] (points-after op)) "own 9 clamps to the window's 8, over point 2, which goes")))
+  (testing "segment 0 at beat 10, on the line"
+    (is (= (assoc set-x-scale :edit :add :point [2.0 0.625]) (p3-op on-c1 [200 line-10])) "a click adds a point there")
+    (is (= (assoc set-x-scale :edit :add :point [2.0 0.825]) (p3-op on-c1 [200 line-10] [200 (- line-10 18)]))
+        "a drag moves the point it adds"))
+  (testing "near segment 0, or Shift on it"
+    (is (= {:select-automation {:lanes [env-lane] :start 8.0 :end 12.0 :snap? false}} (p3 on-c1 [200 (- line-10 8)]))
+        "a click selects the segment")
+    (is (= {:select-automation {:lanes [env-lane] :start 8.0 :end 12.0 :snap? false}} (p3 on-c1 [200 line-10 :shift? true])))
+    (let [op (rounded-by (:op (p3 on-c1 [200 (- line-10 8)] [200 (- line-10 8 18)])))]
+      (is (= (assoc set-x-scale :edit :move-span :span [0.0 4.0] :by [0.0 0.2]) op) "a drag moves it")
+      (is (= [[0.0 0.75] [4.0 0.9] [8.0 0.55]] (points-after op))))
+    (let [op (rounded-by (:op (p3 on-c1 [200 line-10 :shift? true] [200 (- line-10 18)])))]
+      (is (= (assoc set-x-scale :edit :move-span :span [0.0 4.0] :by [0.0 0.05]) op) "Shift: a quarter as far")
+      (is (= [[0.0 0.6] [4.0 0.75] [8.0 0.55]] (points-after op)))))
+  (testing "in a time selection"
+    (let [op (rounded-by (:op (p3 {:selection #{:c1} :auto {:lanes [env-lane] :start 9.0 :end 11.0}} [200 (- line-10 8)] [200 (- line-10 8 9)])))]
+      (is (= (assoc set-x-scale :edit :move-span :span [1.0 3.0] :by [0.0 0.1] :edges? true) op)
+          "a segment dragged inside it: the block moves")
+      (is (= [[0.0 0.55] [1.0 0.5875] [1.0 0.6875] [3.0 0.7625] [3.0 0.6625] [4.0 0.7] [8.0 0.55]] (points-after op))))
+    (let [op (rounded-by (:op (p3 {:selection #{:c1} :auto {:lanes [env-lane] :start 11.0 :end 16.0}} [240 (env-y 0.7)] [240 (- (env-y 0.7) 9)])))]
+      (is (= (assoc set-x-scale :edit :move-span :span [3.0 8.0] :by [0.0 0.1]) op) "a point dragged inside it: all of them")
+      (is (= [[0.0 0.55] [4.0 0.8] [8.0 0.65]] (points-after op)))))
+  (testing "the background"
+    (is (= {:select-automation {:lanes [env-lane] :start 9.0 :end 11.0 :snap? true}} (p3 on-c1 [180 (env-y 0.1)] [220 (env-y 0.1)]))
+        "a drag selects time")
+    (is (= {:select-automation {:lanes [env-lane] :start 14.0 :end 14.0 :snap? true :extend? true}}
+           (p3 {:selection #{:c1} :auto {:lanes [env-lane] :start 9.0 :end 11.0}} [280 (env-y 0.1) :shift? true]))
+        "a Shift-click extends it to there")
+    (is (= (assoc set-x-scale :edit :add :point [2.0 0.9]) (p3-op on-c1 [200 (env-y 0.9) :click-count 2])) "a double-click adds a point")
+    (is (= {:auto-click {:beat 10.0 :clear-selection? false}} (p3 on-c1 [200 (env-y 0.1)])) "a click: the cursor"))
+  (testing "a double-click on a point or the line does nothing: its first click acted"
+    (is (nil? (p3-drag on-c1 [240 (env-y 0.7) :click-count 2])))
+    (is (nil? (p3-drag on-c1 [200 line-10 :click-count 2]))))
+  (testing "the grey part: nothing"
+    (is (nil? (p3-drag on-c1 [100 (env-y 0.5)]))))
+  (testing "a curve row"
+    (let [unselected (p3-drag {:selection #{}} [200 (curve-y 0.9)] [240 (curve-y 0.9)])]
+      (is (= {:ids [:a3] :mode :replace} (:press-select unselected)) "an unselected item: selected")
+      (is (= :move-clips (:op (:op (gesture/finish unselected)))) "and moved"))
+    (is (= {:select-automation {:lanes [:t2] :start 6.0 :end 8.0 :snap? true}}
+           (p3 {:selection #{:a3}} [120 (curve-y 0.9)] [160 (curve-y 0.9)]))
+        "a sole-selected item's body away from its line: a time selection")
+    (is (= :trim-start (:op (:op (p3 {:selection #{:a3}} [82 (curve-y 0.9)] [100 (curve-y 0.9)])))) "its edge: a trim")))
+
+(deftest shift-locks-an-axis-and-shortcut-skips-snap-test
+  (is (= (assoc set-x-scale :edit :move :index 1 :point [4.0 0.825])
+         (p3-op on-c1 [240 (env-y 0.7) :shift? true] [280 (- (env-y 0.7) 45)]))
+      "Shift: the vertical wins (45 > 40), a quarter as far")
+  (is (= (assoc set-x-scale :edit :move :index 1 :point [6.0 0.7])
+         (p3-op on-c1 [240 (env-y 0.7) :shift? true] [280 (- (env-y 0.7) 10)]))
+      "the horizontal wins: the value stays, the beat snaps")
+  (is (= (assoc set-x-scale :edit :move :index 1 :point [5.35 0.7]) (p3-op on-c1 [240 (env-y 0.7) :shortcut? true] [267 (env-y 0.7)]))
+      "the shortcut: no snap (5.25 with it)")
+  (is (= (assoc set-x-scale :edit :move :index 1 :point [5.25 0.7]) (p3-op on-c1 [240 (env-y 0.7)] [267 (env-y 0.7)])))
+  (is (= (assoc set-x-scale :edit :move :index 1 :point [8.0 0.7]) (p3-op on-c1 [240 (env-y 0.7) :shortcut? true] [323 (env-y 0.7)]))
+      "within 5 px of a neighbour's beat: onto it, a jump")
+  (testing "a segment moved in time snaps its first point to the grid unless the shortcut is held"
+    (is (= [0.25 0.0] (:by (rounded-by (:op (p3 on-c1 [200 (- line-10 8)] [206 (- line-10 8)]))))))
+    (is (= [0.3 0.0] (:by (rounded-by (:op (p3 on-c1 [200 (- line-10 8) :shortcut? true] [206 (- line-10 8)]))))))))
+
+(deftest background-drag-selects-time-test
+  (is (= {:lanes [env-lane] :start 9.0 :end 11.0}
+         (dissoc (:select-automation (p3 on-c1 [180 (env-y 0.1)] [220 (env-y 0.1)])) :snap?)))
+  (is (= {:lanes [env-lane :t2] :start 9.0 :end 11.0}
+         (dissoc (:select-automation (p3 on-c1 [180 (env-y 0.1)] [220 (curve-y 0.5)])) :snap?))
+      "down onto curve row t2: both lanes")
+  (is (= {:lanes [env-lane :t2] :start 9.0 :end 11.0}
+         (dissoc (:select-automation (p3 on-c1 [180 (env-y 0.1)] [220 (+ curve-top 97 18)])) :snap?))
+      "on past it onto t3's clip row: still those two")
+  (is (false? (:snap? (:select-automation (p3 on-c1 [180 (env-y 0.1) :shortcut? true] [220 (env-y 0.1)])))) "the shortcut: unsnapped")
+  (is (= {:lanes [env-lane] :start 9.0 :end 11.0} (:selecting (p3-drag on-c1 [180 (env-y 0.1)] [220 (env-y 0.1)])))
+      "while it is dragged, the gesture holds it"))
+
+(deftest a-curve-row-never-starts-a-clip-range-test
+  (is (= :time-select (:kind (p3-drag {:selection #{:a3}} [400 (curve-y 0.2) :alt? true] [440 (curve-y 0.2)])))
+      "Alt on a curve row's background, its curve selected")
+  (is (= :time-select (:kind (p3-drag {:selection #{}} [400 (curve-y 0.2) :alt? true] [440 (curve-y 0.2)])))
+      "or not")
+  (is (= {:select-automation {:lanes [:t2] :start 20.0 :end 22.0 :snap? true}}
+         (p3 {:selection #{}} [400 (curve-y 0.2) :alt? true] [440 (curve-y 0.2)])))
+  (is (= {:auto-click {:beat 20.0 :clear-selection? true}} (p3 {:selection #{}} [400 (curve-y 0.2)]))
+      "a click on a curve row with nothing of it selected clears the clip selection, as a lane does today"))
 
 (deftest no-move-onto-a-curve-or-envelope-row-test
   (let [from [40 (+ curve-top 97.0 18.0)]]
