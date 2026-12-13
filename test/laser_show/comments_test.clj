@@ -154,3 +154,7 @@
 (deftest no-workaround-text
   (is (empty? (breaks :excuse-docstring))
       "No docstring excuses code as temporary: fix the cause instead."))
+
+(deftest short-docstrings
+  (is (empty? (breaks :long-docstring))
+      "A namespace docstring takes at most 5 non-blank lines and a var's 3; a longer contract goes to docs/."))
