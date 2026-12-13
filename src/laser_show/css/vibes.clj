@@ -22,7 +22,17 @@
   "Perform and Vibes tab styles."
   (css/register ::vibes
     (let [{:keys [bg-interactive text-primary text-secondary text-muted border-default]} theme/semantic-colors
-          {:keys [bg-base blue orange red green]} theme/base-colors]
+          {:keys [bg-base blue orange red green]} theme/base-colors
+          header-button {:-fx-background-color bg-interactive
+                         :-fx-background-radius 6
+                         :-fx-border-color text-primary
+                         :-fx-border-radius 6
+                         :-fx-border-width 2
+                         :-fx-text-fill text-primary
+                         :-fx-font-size 16
+                         :-fx-font-weight "bold"
+                         :-fx-padding "2 10"
+                         :-fx-cursor "hand"}]
       {".vibe-header"
        {:-fx-background-color bg-interactive
         :-fx-background-radius 10
@@ -68,31 +78,13 @@
        {:-fx-border-color orange}
 
        ".toggle-button.vibe-auto"
-       {:-fx-background-color bg-interactive
-        :-fx-background-radius 6
-        :-fx-border-color text-primary
-        :-fx-border-radius 6
-        :-fx-border-width 2
-        :-fx-text-fill text-primary
-        :-fx-font-size 16
-        :-fx-font-weight "bold"
-        :-fx-padding "2 10"
-        :-fx-cursor "hand"}
+       header-button
 
        ".toggle-button.vibe-auto:selected"
        {:-fx-background-color green}
 
        ".toggle-button.vibe-show-lock"
-       {:-fx-background-color bg-interactive
-        :-fx-background-radius 6
-        :-fx-border-color text-primary
-        :-fx-border-radius 6
-        :-fx-border-width 2
-        :-fx-text-fill text-primary
-        :-fx-font-size 16
-        :-fx-font-weight "bold"
-        :-fx-padding "2 10"
-        :-fx-cursor "hand"}
+       header-button
 
        ".toggle-button.vibe-show-lock:selected"
        {:-fx-background-color red}
@@ -121,16 +113,7 @@
         :-fx-padding "2 8"}
 
        ".button.vibe-back-to-show"
-       {:-fx-background-color bg-interactive
-        :-fx-background-radius 6
-        :-fx-border-color border-default
-        :-fx-border-radius 6
-        :-fx-border-width 2
-        :-fx-text-fill text-primary
-        :-fx-font-size 16
-        :-fx-font-weight "bold"
-        :-fx-padding "2 10"
-        :-fx-cursor "hand"}
+       (assoc header-button :-fx-border-color border-default)
 
        ".button.vibe-back-to-show.vibe-back-to-show-lit"
        {:-fx-background-color orange
