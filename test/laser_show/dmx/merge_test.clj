@@ -26,8 +26,6 @@
   {:op :dmx :protocol :artnet :port-address 1 :seq 0 :physical 0 :data (apply slots vs) :from from})
 
 (defn- run
-  "Folds [packet-or-nil now-ms] steps from the empty state (nil: expire
-   only), and gives the last result."
   [steps]
   (reduce (fn [{:keys [state]} [packet now]]
             (if packet (merge/step state packet now) (merge/expire state now)))
@@ -35,8 +33,6 @@
           steps))
 
 (defn- ch
-  "Channel n (1-based) of universe k in a result, or nil when the result
-   gave no bytes for it."
   [result k n]
   (some-> (get-in result [:universe-bytes k]) (aget (dec n)) (bit-and 0xFF)))
 

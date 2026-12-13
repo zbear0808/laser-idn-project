@@ -105,8 +105,8 @@
 
 (deftest opcodes-test
   (testing "Table 1 - OpCodes, transmitted low byte first"
-    (is (= [0x2000 0x2100 0x5000 0x5100 0x5200 0x9700 0x9900]
-           [artnet/op-poll artnet/op-poll-reply artnet/op-dmx artnet/op-nzs
+    (is (= [0x2000 0x2100 0x5000 0x5200 0x9700 0x9900]
+           [artnet/op-poll artnet/op-poll-reply artnet/op-dmx
             artnet/op-sync artnet/op-time-code artnet/op-trigger])))
   (testing "the port is 0x1936"
     (is (= 6454 artnet/port)))

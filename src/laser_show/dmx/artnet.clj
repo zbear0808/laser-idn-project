@@ -29,7 +29,6 @@
 (def op-poll 0x2000)
 (def op-poll-reply 0x2100)
 (def op-dmx 0x5000)
-(def op-nzs 0x5100)
 (def op-sync 0x5200)
 (def op-time-code 0x9700)
 (def op-trigger 0x9900)
