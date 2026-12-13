@@ -125,7 +125,7 @@
         r))))
 
 (defn- draw-clips! [^GraphicsContext gc {:keys [rows view selection muted-track-ids colors hover-id audience-ids
-                                                audition cue] sel-range :range} width height]
+                                                audition cue auto-selection] sel-range :range} width height]
   (let [[b0 b1] (layout/visible-beat-range view)
         half-mark (/ (/ (double (:mark-px m)) 2.0) (double (:zoom view)))
         visible? (fn [c] (and (< (- (double (model/clip-start c)) half-mark) b1)
@@ -166,7 +166,9 @@
           (when (:curve r)
             (draw/draw-curve-lane! gc view r selection width))
           (when (range-row? sel-range r)
-            (draw-range! gc view r sel-range)))))
+            (draw-range! gc view r sel-range))))
+      (when-let [band (layout/selection-band view r auto-selection)]
+        (draw/draw-selection-band! gc view r band)))
     (.restore gc)))
 
 (defn- draw-ruler! [^GraphicsContext gc {:keys [view cue]} ticks width]
@@ -279,7 +281,10 @@
         (.setStroke gc cc/tl-cursor)
         (.setLineWidth gc 1.0)
         (.strokeLine gc x 0 x height)))
-    (when-let [{:keys [x y text]} (:readout value)]
+    (when-let [b (:guide-beat value)]
+      (draw/draw-guide! gc (:view value) b (:ruler-h m) height))
+    (when-let [{:keys [x y text]} (or (:readout value)
+                                      (when-not (:dragging? drag-info) (get-in drag-info [:hover-draw :readout])))]
       (draw/draw-readout! gc x y text))
     (when-let [[x y w h] (:marquee value)]
       (.setFill gc cc/tl-marquee-fill)
