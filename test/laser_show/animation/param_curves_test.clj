@@ -3,11 +3,10 @@
    values of a declared range they stand for (plan
    2026-12-04-param-automation §7.2, §7.3)."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.animation.param-curves :as curves]))
 
 (def ^:private env-pts [[0.0 0.55] [4.0 0.7] [8.0 0.55]])
-
-(defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
 
 (deftest value-at-table-test
   (doseq [[beat v] [[-1.0 0.55] [0.0 0.55] [2.0 0.625] [4.0 0.7] [7.0 0.5875] [8.0 0.55] [20.0 0.55]]]

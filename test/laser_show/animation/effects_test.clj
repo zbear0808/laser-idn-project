@@ -1,6 +1,7 @@
 (ns laser-show.animation.effects-test
   "Tests for effect chain groups functionality."
   (:require [clojure.test :refer [deftest testing is]]
+            [laser-show.test-support.timeline-close :refer [close?]]
             [clojure.tools.logging.test :as log-test]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
@@ -721,8 +722,6 @@
   {:keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
                         :edge-behavior :clamp :normalize? true
                         :keyframes [{:position 0.0 :params {k v}} {:position 1.0 :params {k v}}]}})
-
-(defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
 
 (deftest automated-param-table-test
   (testing "plan §7.2: what a parameter gets"
