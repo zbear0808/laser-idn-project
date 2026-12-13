@@ -53,6 +53,12 @@
   [& values]
   (reduce (fn [_ v] (when (some? v) (reduced v))) nil values))
 
+(defn event-show
+  "The show an event acts on: its :show-id, else the one the timeline
+   editor has open."
+  [{:keys [show-id state]}]
+  (or show-id (get-in state [:ui :dialogs :timeline-cue-editor :show-id])))
+
 (defn chosen-target
   "The target a Target menu's pick sets, normalized (targets/normalize-target):
    the event's :target when it has one, else its :fx/event's :id (a menu

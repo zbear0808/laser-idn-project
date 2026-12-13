@@ -43,15 +43,11 @@
           (if (identical? captured after) effects (assoc effects :state captured)))
         effects))))
 
-(defn- event-show
-  [{:keys [show-id state]}]
-  (or show-id (get-in state [:ui :dialogs :timeline-cue-editor :show-id])))
-
 (defn- handle-toggle
   [{:keys [state input-time] :as event}]
   (let [sess (recording/session state)
         t (or input-time (h/current-time-ms event))
-        show-id (event-show event)]
+        show-id (h/event-show event)]
     (cond
       (and sess (:stop sess)) (h/show-notice state "Finishing the last take." :info)
       sess {:show-clock/read {:on-read {:event/type :recording/stop :input-time t}}}
@@ -141,7 +137,7 @@
 
 (defn- handle-capture
   [{:keys [state clock input-time] :as event}]
-  (let [show-id (event-show event)
+  (let [show-id (h/event-show event)
         t (or input-time (h/current-time-ms event))]
     (cond
       (nil? clock)

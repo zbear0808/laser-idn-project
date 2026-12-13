@@ -263,18 +263,13 @@
 
 (defn- release-devices!
   []
-  (try
-    (devices/release! 1000)
-    (catch Exception e
-      (log/warn e "Error releasing the MIDI inputs and the OSC server")))
-  (try
-    (link/release! 1000)
-    (catch Exception e
-      (log/warn e "Error disconnecting from Carabiner")))
-  (try
-    (djlink/release! 1000)
-    (catch Exception e
-      (log/warn e "Error disconnecting from the CDJ network"))))
+  (doseq [[release! failed] [[devices/release! "Error releasing the MIDI inputs and the OSC server"]
+                             [link/release! "Error disconnecting from Carabiner"]
+                             [djlink/release! "Error disconnecting from the CDJ network"]]]
+    (try
+      (release! 1000)
+      (catch Exception e
+        (log/warn e failed)))))
 
 (defn- stop-rig-file!
   []
