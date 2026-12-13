@@ -81,16 +81,17 @@
 (declare track-group?)
 
 (defn track-effect-owners
-  "{effect-instance-id {:track-id :folder? :effect-id}}: the track or
-   folder each effect of tracks is on, and its effect's id, its disabled
-   effects and those in effect groups too: the effects a :param curve can
-   drive (C-4.2 of docs/RECORDED_SHOWS.md)."
+  "{effect-instance-id {:track-id :folder? :effect-id :effect}}: the track
+   or folder each effect of tracks is on, its effect's id and the effect
+   instance itself, its disabled effects and those in effect groups too:
+   the effects a :param curve can drive (C-4.2 of
+   docs/RECORDED_SHOWS.md)."
   [tracks]
   (letfn [(effects-of [acc owner fxs]
             (reduce (fn [acc fx]
                       (cond
                         (chains/group? fx) (effects-of acc owner (:items fx))
-                        (some? (:id fx)) (assoc acc (:id fx) (assoc owner :effect-id (:effect-id fx)))
+                        (some? (:id fx)) (assoc acc (:id fx) (assoc owner :effect-id (:effect-id fx) :effect fx))
                         :else acc))
                     acc
                     fxs))
@@ -1308,7 +1309,9 @@
 (def ^:private min-curve-length
   16.0)
 
-(defn- curve-track-of
+(defn curve-track-of
+  "The curve track of cue whose :curve-of is curve-of ({:effect :key}, or
+   a fader's {:slot}), in folders too, or nil."
   [cue curve-of]
   (u/seek #(= curve-of (:curve-of %)) (every-track (:tracks cue))))
 

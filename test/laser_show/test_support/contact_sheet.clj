@@ -21,7 +21,6 @@
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
-            [laser-show.timeline.param-recording :as param-recording]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders])
@@ -206,16 +205,13 @@
   [state input-values global runs pulses zone-ctx rec]
   (let [bpm (ex/bpm state)
         render-ctx (frame-service/render-context-with-inputs state input-values global pulses zone-ctx)
-        pass (recording/open-pass-quiet state rec)
-        touch (param-recording/touched (:param rec))]
+        recorded (recording/recorded-run state rec)]
     {:cues (mapv (fn [{:keys [cell run cue-chain] :as entry}]
                    (let [audition (shows/audition-at state cell)
                          {:keys [ctx] rc :render-ctx}
                          (frame-service/cue-render entry
-                                                   (cond-> render-ctx
-                                                     audition (assoc :audition audition)
-                                                     (and pass (= cell (:key rec))) (assoc :pass pass)
-                                                     (and touch (= cell (:key rec))) (assoc :automation-touch touch))
+                                                   (cond-> (recording/with-recorded-run render-ctx recorded cell)
+                                                     audition (assoc :audition audition))
                                                    bpm)]
                      {:cell cell
                       :run run

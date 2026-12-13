@@ -190,7 +190,7 @@
       user-params
       (let [specs (::number-specs (meta effect-def))
             off (:automation-off instance)
-            touch (when-let [at (:automation-touch timing-ctx)] (get at (:id instance)))
+            touch (get (:automation-touch timing-ctx) (:id instance))
             drive (fn [ps k v]
                     (if-let [spec (when-not (or (contains? off k) (contains? touch k)) (get specs k))]
                       (assoc ps k (curves/scaled v spec))
