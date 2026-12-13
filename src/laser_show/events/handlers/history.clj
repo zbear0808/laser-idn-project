@@ -11,6 +11,15 @@
    - :history/backfill      (effects) (fn [document] document) for content that
                             isn't a user edit; applied to all snapshots and the
                             saved baseline, so it's never undone or 'unsaved'
+   - :history/recording     (effects) {:session id :moves #{[effect-id key]}}:
+                            the edit is a hand move a recording session
+                            records, its step (or its press's) tagged so the
+                            pass's write folds it in, and an Undo of it drops
+                            those moves from the pass
+   - :history/recording-write (effects) the session's id on a pass's write:
+                            one step with the session's tagged steps under it
+                            (state.history/recording-step), an open press
+                            kept open
    Events dispatched by triggers (:source-trigger set) are always skipped.
 
    Gestures (reactivity plan 16): a press owns the one open transaction by
@@ -320,13 +329,18 @@
     (update new-state :history history/backfill-history backfill)
     new-state))
 
+(defn- step-snapshot
+  [state type description now]
+  (history/make-snapshot {:state state
+                          :description (or description (format-event-description type))
+                          :ui-context (ui-context state)
+                          :timestamp now}))
+
 (defn- push-step
-  [history-state state type description coalesce-key now]
+  [history-state state type description coalesce-key now recording]
   (history/push-undo-snapshot history-state
-                              (history/make-snapshot {:state state
-                                                      :description (or description (format-event-description type))
-                                                      :ui-context (ui-context state)
-                                                      :timestamp now})
+                              (cond-> (step-snapshot state type description now)
+                                recording (assoc :recording recording))
                               history/default-max-depth
                               {:coalesce-key coalesce-key :now now}))
 
@@ -359,7 +373,10 @@
                   (some? (:source-trigger event)))
         coalesce-key (or (:history/coalesce-key event) (:history/coalesce-key effects))
         description (or (:history/description effects) (:history/description event))
-        effects (dissoc effects :history/skip? :history/coalesce-key :history/description)
+        recording (:history/recording effects)
+        recording-write (:history/recording-write effects)
+        effects (dissoc effects :history/skip? :history/coalesce-key :history/description
+                        :history/recording :history/recording-write)
         new-state (:state effects)]
     (cond
       (nil? new-state)
@@ -374,20 +391,27 @@
                                           (history/extract-document-state new-state))))
       effects
 
+      recording-write
+      (assoc effects :state (assoc new-state :history (history/recording-step (:history new-state)
+                                                                              (step-snapshot state type description now)
+                                                                              state new-state description recording-write now)))
+
       (and (some? id) (= id (history/gesture-id (:history new-state))))
-      (assoc effects :state (update new-state :history history/touch-transaction id now))
+      (assoc effects :state (cond-> (update new-state :history history/touch-transaction id now)
+                              recording (update-in [:history :transaction :recording]
+                                                   (fn [tag] (update recording :moves into (:moves tag))))))
 
       (get-in state [:history :transaction])
       (let [sealed (history/commit-transaction (:history state) state)]
         (assoc effects :state (assoc new-state :history (if skip?
                                                           sealed
-                                                          (push-step sealed state type description coalesce-key now)))))
+                                                          (push-step sealed state type description coalesce-key now recording)))))
 
       skip?
       effects
 
       :else
-      (assoc effects :state (assoc new-state :history (push-step (:history new-state) state type description coalesce-key now))))))
+      (assoc effects :state (assoc new-state :history (push-step (:history new-state) state type description coalesce-key now recording))))))
 
 (defn wrap-history
   "Middleware that wraps handle-event to intercept state modifications. The

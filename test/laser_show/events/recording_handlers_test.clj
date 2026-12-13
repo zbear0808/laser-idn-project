@@ -2,10 +2,12 @@
   "The :recording/* events (02-record.md §8 R1.4) through the real
    pipeline, with :show-clock/read answered from a clock given to run and
    what an event dispatches run inline, as the app runs them."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
+            [laser-show.state.persistent :as persistent]
             [laser-show.test-support.starter :as starter]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]))
@@ -102,7 +104,7 @@
 
 (deftest record-refusals-test
   (doseq [[why state text] [["nothing armed" (assoc-in (rh-world) [:recording :armed s1] #{})
-                             "Arm a track to record (Record ▸ Add performance tracks)."]
+                             "Arm a track or turn on Automation Arm to record (Record ▸ Add performance tracks)."]
                             ["no show" (assoc-in (rh-world) [:ui :dialogs :timeline-cue-editor :show-id] nil)
                              "Open a show in the timeline editor to record."]
                             ["a locked tempo" (assoc-in (rh-world) [:chains :shows s1 :timeline/tempo-bpm] 128.0)
@@ -282,6 +284,133 @@
                   (assoc-in [:ui :show-lock?] true)
                   (rh-run {:event/type :vibe/press :role :hit :input-time 100500} 100500 stopped-clock))]
         (is (= [:press :vibe-change :voice-start] (map :kind (get-in s [:recording :log]))) "still logged")))))
+
+(deftest automation-arm-option-test
+  (let [s (rh-run (rh-world) {:event/type :recording/set-option :key :automation-arm? :value true})]
+    (is (true? (get-in s [:recording :settings :automation-arm?])))
+    (is (false? (get-in (rh-run s {:event/type :recording/set-option :key :automation-arm? :value nil})
+                        [:recording :settings :automation-arm?]))
+        "a boolean")
+    (is (empty? (undo-labels s)) "no undo step")
+    (is (false? (boolean (get-in s [:project :dirty?]))) "not an unsaved change")
+    (is (true? (get-in (rh-run s {:event/type :file/new-project :force? true}) [:recording :settings :automation-arm?]))
+        "New keeps it")
+    (let [files (persistent/project-files s)]
+      (is (not-any? #(str/includes? (str %) "automation-arm") (vals files)) "never saved in a project")
+      (is (true? (get-in (rh-run s {:event/type :file/project-loaded :file-path "x.zip" :contents files})
+                         [:recording :settings :automation-arm?]))
+          "Open keeps it"))))
+
+(deftest record-toggles-flip-the-current-setting-test
+  (doseq [k [:automation-arm? :overdub? :punch?]]
+    (let [flip {:event/type :recording/set-option :key k :toggle? true}
+          once (rh-run (rh-world) flip)
+          twice (rh-run once flip)]
+      (is (true? (get-in once [:recording :settings k])) (str k ": from its default, off"))
+      (is (false? (get-in twice [:recording :settings k]))
+          (str k ": the same queued event again reads the setting as it is now, not as it was drawn")))))
+
+(def ^:private rh-sat #uuid "00000000-0000-4000-8000-0000000004e9")
+(def ^:private rh-press #uuid "00000000-0000-4000-8000-0000000004d9")
+
+(defn- rh-arm-world []
+  (-> (rh-world)
+      (assoc-in [:chains :shows s1 :tracks 0 :effects] [{:id rh-sat :effect-id :saturation :enabled? true :params {:amount 1.0}}])
+      (assoc-in [:recording :armed s1] #{})
+      (assoc-in [:recording :settings :automation-arm?] true)
+      (history/mark-clean)))
+
+(defn- rh-amount-edit [v & [g]]
+  (cond-> {:event/type :chain/update-param :domain :timeline-tracks :entity-key [:show s1] :effect-path [0 :effects 0]
+           :effect-instance-id rh-sat :owner-id t-hit :param-key :amount :value v}
+    g (assoc :history/gesture-id g)))
+
+(defn- rh-amount [s] (get-in s [:chains :shows s1 :tracks 0 :effects 0 :params :amount]))
+
+(defn- rh-amount-report [s last?]
+  {:event/type :recording/pass-ended :session (get-in s [:recording :session :id]) :show-id s1 :pass 1 :span [0.0 4.0]
+   :ended (if last? :stop :wrap) :last? last? :loop? false :stamps {} :offsets {} :beat-offset 0.0 :samples {}
+   :param-runs {[rh-sat :amount] [{:from 1.0 :points [[1.0 0.75] [2.0 0.9]] :open? false}]}})
+
+(defn- rh-begin [s g] (rh-run s {:event/type :history/begin-transaction :label "Adjust Amount" :source-id [:test :amount]
+                                 :history/gesture-id g}))
+
+(defn- rh-commit [s g] (rh-run s {:event/type :history/commit-transaction :history/gesture-id g}))
+
+(deftest hand-edits-fold-into-the-pass-step-test
+  (let [s (record (rh-arm-world) {:beats 0.0 :running? false})
+        s (-> s
+              (rh-run (rh-amount-edit 1.5))
+              (rh-begin rh-press) (rh-run (rh-amount-edit 1.8 rh-press)) (rh-commit rh-press))]
+    (is (= {:gesture rh-press} (dissoc (get-in s [:recording :session :hand [rh-sat :amount]]) :n))
+        "the session marks the hand move, with the press it was made in")
+    (is (= 2 (count (undo-labels s))) "each hand edit a step while the pass runs")
+    (let [written (rh-run s (rh-amount-report s true))
+          back (rh-run written {:event/type :edit/undo})]
+      (is (= ["Record Automation"] (undo-labels written)) "one recording, one undo step, as Live's")
+      (is (= 1.0 (rh-amount back)) "Undo takes back the hand moves")
+      (is (not-any? :param (get-in back [:chains :shows s1 :items])) "and the curve the pass wrote"))))
+
+(deftest a-pass-write-keeps-an-open-press-test
+  (let [s (-> (record (rh-arm-world) {:beats 0.0 :running? false})
+              (rh-begin rh-press) (rh-run (rh-amount-edit 1.5 rh-press)))
+        written (rh-run s (rh-amount-report s false))]
+    (is (= rh-press (get-in written [:history :transaction :gesture-id])) "the write doesn't seal the press")
+    (is (= ["Record Automation"] (undo-labels written)) "its moves so far are in the pass's step")
+    (let [after (-> written (rh-run (rh-amount-edit 1.8 rh-press)) (rh-commit rh-press))]
+      (is (= 1.8 (rh-amount after)) "the press's later moves still go through")
+      (is (= ["Record Automation" "Adjust Amount"] (undo-labels after)))
+      (is (= 1.5 (rh-amount (rh-run after {:event/type :edit/undo}))) "its step starts after the write"))))
+
+(def ^:private rh-drag #uuid "00000000-0000-4000-8000-0000000004da")
+(def ^:private rh-other-clip #uuid "00000000-0000-4000-8000-0000000004cc")
+
+(defn- rh-drag-world []
+  (-> (rh-world)
+      (update-in [:chains :shows s1] model/apply-op {:op :add-track :track-id :t-other})
+      (update-in [:chains :shows s1 :items] conj {:id rh-other-clip :type :preset :preset-id :circle :enabled? true
+                                                  :track-id :t-other :timeline/start 20.0 :timeline/duration 4.0})
+      (update-in [:chains :shows s1] model/normalize-timeline-cue)
+      (history/mark-clean)))
+
+(defn- rh-other-start [s]
+  (:timeline/start (some #(when (= rh-other-clip (:id %)) %) (get-in s [:chains :shows s1 :items]))))
+
+(defn- rh-taken? [s]
+  (boolean (seq (:takes (model/find-track (get-in s [:chains :shows s1 :tracks]) t-hit)))))
+
+(defn- rh-move [s]
+  (rh-run s {:event/type :timeline/apply-op :show-id s1 :op {:op :move-clips :clip-ids [rh-other-clip] :delta 1.0}
+             :history/gesture-id rh-drag}))
+
+(deftest a-pass-write-seals-another-press-as-its-own-step-test
+  (let [world (rh-drag-world)
+        s (-> (record world {:beats 0.0 :running? false})
+              (rh-run {:event/type :vibe/press :role :hit :input-time 100500} 100500 stopped-clock)
+              (rh-run {:event/type :vibe/release :role :hit :input-time 100550} 100550 stopped-clock)
+              (rh-run {:event/type :history/begin-transaction :label "Move Clip" :source-id [:canvas :clip]
+                       :history/gesture-id rh-drag}))
+        report {:event/type :recording/pass-ended :session (get-in s [:recording :session :id]) :show-id s1 :pass 1
+                :span [8.0 12.0] :ended :stop :last? true :loop? false :offsets {} :samples {}
+                :stamps (into {} (map (fn [e] [(:seq e) 9.0])) (get-in s [:recording :log]))}]
+    (testing "a clip drag held across the write, the clip not moved yet (the canvas moves it at release)"
+      (let [written (rh-run s report)]
+        (is (= ["Record Take 1"] (undo-labels written)) "the Record step alone")
+        (is (= rh-drag (get-in written [:history :transaction :gesture-id])) "the press stays open")
+        (is (= 20.0 (rh-other-start (rh-run written {:event/type :history/abort-transaction :history/gesture-id rh-drag})))
+            "Escape: the clip where the drag started, the take kept")
+        (let [released (-> written rh-move (rh-run {:event/type :history/commit-transaction :history/gesture-id rh-drag}))
+              undo #(rh-run % {:event/type :edit/undo})]
+          (is (= ["Record Take 1" "Move Clip"] (undo-labels released)))
+          (is (= [20.0 true] ((juxt rh-other-start rh-taken?) (undo released))) "Undo the move: the take stays")
+          (is (= [20.0 false] ((juxt rh-other-start rh-taken?) (undo (undo released)))) "Undo Record: the document before the write"))))
+    (testing "the press moved the document before the write: that half is its own step, under the Record step"
+      (let [written (rh-run (rh-move s) report)
+            undo #(rh-run % {:event/type :edit/undo})]
+        (is (= ["Move Clip" "Record Take 1"] (undo-labels written)))
+        (is (= [21.0 false] ((juxt rh-other-start rh-taken?) (undo written))) "Undo Record takes back the write alone")
+        (is (= 21.0 (rh-other-start (rh-run written {:event/type :history/abort-transaction :history/gesture-id rh-drag})))
+            "Escape returns to just after the write")))))
 
 (deftest arm-is-session-state-test
   (let [s (rh-run (rh-world) {:event/type :recording/arm :show-id s1 :track-id t-hit :armed? false})]

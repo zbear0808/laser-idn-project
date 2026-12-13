@@ -1407,6 +1407,55 @@
 (defn- cue-points [snapshot]
   (mapv vec (mapcat (comp vals :zone-frames) (:cues snapshot))))
 
+(defn- clock-xs [snapshot]
+  (keep (fn [[x _ r g b]] (when (pos? (+ (double r) (double g) (double b))) (double x))) (mapcat identity (cue-points snapshot))))
+
+(defn- clock-width [snapshot]
+  (let [xs (clock-xs snapshot)] (- (apply max xs) (apply min xs))))
+
+(deftest the-live-edit-is-sampled-test
+  (let [show-id #uuid "00000000-0000-4000-8000-0000000005e9"
+        clip #uuid "00000000-0000-4000-8000-0000000005c9"
+        fx #uuid "00000000-0000-4000-8000-0000000005f9"
+        press #uuid "00000000-0000-4000-8000-0000000005d9"]
+    (state/init-state! (-> (domains/build-initial-state)
+                           (assoc-in [:timing :bpm] 120.0)
+                           (assoc-in [:chains :shows show-id]
+                                     (model/normalize-timeline-cue
+                                      {:editor-type :timeline :tracks [{:id :t :type :track}]
+                                       :items [{:id clip :type :preset :preset-id :circle :track-id :t :enabled? true
+                                                :timeline/start 0.0 :timeline/duration 16.0
+                                                :effects [{:id fx :effect-id :scale :enabled? true
+                                                           :params {:x-scale 1.0 :y-scale 1.0 :uniform? false}
+                                                           :automation {:x-scale [[0.0 0.55]]}}]}]}))
+                           (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id show-id})
+                           (assoc-in [:recording :settings] {:count-in 0 :automation-arm? true})))
+    (show-time/reset-runtime!)
+    (live-edits/clear!)
+    (try
+      (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
+        (events/event-handler {:event/type :timeline/play :show-id show-id})
+        (ticks! 3)
+        (events/event-handler {:event/type :recording/toggle})
+        (ticks! 3 (* 3 16666667))
+        (is (some? (:current (:recording @show-time/!runtime))) "Automation Arm alone: a pass is open")
+        (events/event-handler {:event/type :history/begin-transaction :label "Canvas Edit" :source-id [:canvas :c1]
+                               :history/gesture-id press})
+        (let [still (show-clock/tick! (* 6 16666667) (System/currentTimeMillis))
+              _ (live-edits/put! [:canvas :c1] [{:event/type :chain/update-param :domain :timeline-items :entity-key [:show show-id]
+                                                 :effect-path [0 :effects 0] :owner-id clip :effect-instance-id fx
+                                                 :param-key :x-scale :value 2.0 :history/gesture-id press
+                                                 :interaction/type :drag}])
+              touched (show-clock/tick! (* 7 16666667) (System/currentTimeMillis))
+              rec (:recording @show-time/!runtime)]
+          (is (= [[fx :x-scale]] (keys (get-in rec [:param :touches]))) "the drag's live edit opened a touch")
+          (is (= [0.7] (map second (get-in rec [:param :runs [fx :x-scale] 0 :points]))) "and was sampled: 2.0 is 0.7 of -5..5")
+          (is (< (Math/abs (- (* 4.0 (clock-width still)) (clock-width touched))) 1e-6)
+              "the hand's 2.0 plays over the envelope's 0.5")
+          (is (== 1.0 (get-in (state/get-raw-state) [:chains :shows show-id :items 0 :effects 0 :params :x-scale]))
+              "app state still holds the old one")))
+      (finally (live-edits/clear!)))))
+
 (deftest the-render-sees-a-live-edit-test
   (init! {[0 0] (live-cue)})
   (trigger! 0 0)
