@@ -170,7 +170,7 @@ Offsets are 0-based (the spec counts from 1).
 | 30 | projector 0 (§4.2.9) |
 | 31 | 0 (reserved) |
 
-Format 5 record: x, y as signed 16-bit big-endian (`round(v × 32768)` clamped to −32768..32767), status, blue, green, red. Status bit 7 (last point) on the frame's last point only; bit 6 (blanking) on every point with r = g = b = 0 (§5.2.4: every writer SHALL write it). The file ends with a header whose records field is 0 (§3.1). Format 1 (as built): a format 2 section first with 256 entries, Appendix A's 64 colours at 1, 3/4, 1/2 and 1/4 brightness, rounded down (entry i's hue is Appendix A's i mod 64); each point takes the nearest entry none of whose r, g, b is brighter than its own, and is blanked when none is, so the file is never brighter than what the laser is sent.
+Format 5 record: x, y as signed 16-bit big-endian (`round(v × 32768)` clamped to −32768..32767), status, blue, green, red (colours `c × 255` rounded down, as an 8-bit IDN laser is sent them: never brighter; as built). Status bit 7 (last point) on the frame's last point only; bit 6 (blanking) on every point with r = g = b = 0 (§5.2.4: every writer SHALL write it). The file ends with a header whose records field is 0 (§3.1). Format 1 (as built): a format 2 section first with 256 entries, Appendix A's 64 colours at 1, 3/4, 1/2 and 1/4 brightness, rounded down (entry i's hue is Appendix A's i mod 64); each point takes the nearest entry none of whose r, g, b is brighter than its own, and is blanked when none is, so the file is never brighter than what the laser is sent.
 
 | Frame in | Records out |
 |---|---|
@@ -179,7 +179,7 @@ Format 5 record: x, y as signed 16-bit big-endian (`round(v × 32768)` clamped t
 | 70,000 points | cut to 65,535, ending dark (`cut-frame`) |
 | `[[##NaN 0 1 1 1] [0 0 1 1 1]]` | the NaN point dropped by the sanitizer |
 
-Invariants: `(ilda/index (encode frames opts))` finds as many frames as were given; each decodes back within 1/32768 in x and y and 1/255 in colour, the blanked points blanked; more than 65,535 frames is refused with a sentence, never cut silently. Export renders at `ilda/default-fps` (30), the rate a re-imported clip plays at.
+Invariants (as built, the export streams: `ilda/file-start`, a `frame-section` per frame as it is rendered, `file-end`, into a temporary file moved over the path at the end, so only one frame is held): `(ilda/index (encode frames opts))` finds as many frames as were given; each decodes back within 1/32768 in x and y and 1/255 in colour, the blanked points blanked; more than 65,535 frames is refused with a sentence, never cut silently. Export renders at `ilda/default-fps` (30), the rate a re-imported clip plays at.
 
 ## 8. Tests (named vars and fixtures)
 

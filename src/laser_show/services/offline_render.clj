@@ -197,7 +197,7 @@
    stage that fails gives a dark frame, as on the wire, but the live
    lasers' error status is left as it is. Throws
    ex-info with a sentence when the file can't be written:
-   ilda/too-many-frames' and a bad format before rendering anything, and
+   ilda/file-start's (too many frames, a bad format) before rendering, and
    cue-ticks' when there's no cue at key; a render that throws throws
    here, after the pieces before it."
   [state {k :key :keys [projector beats] :as opts} inputs write!]
