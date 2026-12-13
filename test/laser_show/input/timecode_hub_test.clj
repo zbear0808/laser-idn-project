@@ -7,8 +7,6 @@
 (def ^:private now (* 10000 ms))
 
 (defn- running-at
-  "A decoder that heard its last frame heard-ago-ms before now, when the
-   time was seconds."
   ([seconds] (running-at seconds 0))
   ([seconds heard-ago-ms]
    (let [t (- now (* heard-ago-ms ms))]

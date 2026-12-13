@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest testing is]]
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.midi :as midi]
+            [laser-show.input.midi-clock :as midi-clock]
             [laser-show.input.mtc :as mtc]
             [laser-show.input.timecode-hub :as timecode-hub]))
 
@@ -159,4 +160,54 @@
     (handler msg)
     (is (= 3620.0 (:seconds (timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)}))))
     (is (= :stopped (:state (timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)})))))
+  (mtc/reset-decoder!))
+
+(deftest system-real-time-passes-the-channel-filter-test
+  (testing "midi-clj gives Timing Clock, Start, Continue and Stop the status byte's low nibble as a channel"
+    (is (= [[:timing-clock 8] [:start 10] [:continue 11] [:stop 12]]
+           (mapv (juxt :status :channel) (map input-fixtures/system-real-time [0xF8 0xFA 0xFB 0xFC])))))
+  (testing "MIDI 1.0 (System Real Time): no channel, so the channel filter never drops one"
+    (midi-clock/reset-decoder!)
+    (let [sent (atom [])
+          state (atom {:enabled? true :channel-filter #{0} :connected-devices #{"Test Device"}})
+          handler (midi/create-midi-handler "Test Device" #(swap! sent conj %) #(deref state))]
+      (handler (input-fixtures/system-real-time 0xFA))
+      (dotimes [_ 24] (handler (input-fixtures/system-real-time 0xF8)))
+      (is (empty? @sent) "no trigger events")
+      (is (= :running (:state (midi-clock/current))))
+      (is (= [1 :start] (:command (midi-clock/current))))
+      (handler (input-fixtures/system-real-time 0xFC))
+      (is (= [2 :stop] (:command (midi-clock/current))))
+      (testing "disabled MIDI ignores them"
+        (midi-clock/reset-decoder!)
+        (swap! state assoc :enabled? false)
+        (handler (input-fixtures/system-real-time 0xF8))
+        (is (= :stopped (:state (midi-clock/current))))))
+    (midi-clock/reset-decoder!)))
+
+(deftest mmc-command-test
+  (testing "plan §7.5: midi-clj's :data, the bytes after F0"
+    (doseq [[data command] [[[0x7F 0x7F 0x06 0x02 0xF7] :play]
+                            [[0x7F 0x10 0x06 0x01 0xF7] :stop]
+                            [[0x7F 0x7F 0x06 0x09 0xF7] :pause]
+                            [[0x7F 0x7F 0x06 0x03 0xF7] :deferred-play]
+                            [[0x7F 0x7F 0x06 0x44 0x06 0x01 0x21 0x00 0x00 0x00 0x00 0xF7] :locate]
+                            [[0x7F 0x7F 0x01 0x01 0x21 0 20 0 0xF7] nil]
+                            [[0x7E 0x7F 0x06 0x01 0xF7] nil]
+                            [[0x7F 0x7F 0x06] nil]
+                            [[0x7F 0x7F 0x06 0x7E 0xF7] nil]]]
+      (is (= command (midi/mmc-command data)) (pr-str data))))
+  (testing "signed bytes (a Java byte[]) read the same"
+    (is (= :play (midi/mmc-command (byte-array (map unchecked-byte [0x7F 0x7F 0x06 0x02 0xF7])))))))
+
+(deftest sysex-handler-passes-mmc-to-the-clock-test
+  (midi-clock/reset-decoder!)
+  (mtc/reset-decoder!)
+  (let [handler (midi/create-sysex-handler "Test Device" (constantly {:enabled? true :connected-devices #{"Test Device"}}))]
+    (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x06 0x02 0xF7]))
+    (is (= [1 :mmc-play] (:command (midi-clock/current))))
+    (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x01 0x01 0x21 0 20 0 0xF7]))
+    (is (= [1 :mmc-play] (:command (midi-clock/current))) "an MTC full-frame isn't MMC")
+    (is (= 3620.0 (:seconds (timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)}))) "and still reaches MTC"))
+  (midi-clock/reset-decoder!)
   (mtc/reset-decoder!))
