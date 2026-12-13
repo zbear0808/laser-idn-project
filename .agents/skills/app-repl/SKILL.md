@@ -94,16 +94,13 @@ When another agent's REPL owns this worktree's `.nrepl-port`, or one look is all
 
 ## Screenshots of every screen
 
-For a design audit, or to see what a change did across the UI, take the gallery: a probe that walks every main tab (empty, and with lasers and shows), the menus, and every dialog, and saves each as a PNG, with `index.md` saying what each one shows and how it was reached.
+For a design audit, or to see a change across the UI, take the gallery: every main tab (empty, and with lasers and shows), the menus and every dialog, as PNGs in `debug-output/ui-gallery` (or the folder named), with `index.md` saying what each shows. It takes about 35 s and exits 1 when a scene failed.
 
 ```sh
-clj -M:mac-arm:dev:test-ui-headless:ui-gallery                       # every scene, into debug-output/ui-gallery
-clj -M:mac-arm:dev:test-ui-headless:ui-gallery debug-output/ui-gallery-after dialog menu   # only scenes whose name has dialog or menu
+clj -M:mac-arm:dev:test-ui-headless:ui-gallery [out-dir]
 ```
 
-- It takes about 35 s, and exits 1 when a scene failed (`index.md` lists it under Failed); the others are still taken.
-- A menu is drawn over the window it opens from. A scroll pane whose content doesn't fit also gets `<file>--scroll-<n>.png`, its whole content.
-- The scenes are data, `laser-show.ui-gallery/scenes` (`dev/laser_show/ui_gallery.clj`). A new tab or registered dialog needs a scene: `laser-show.ui-gallery-test` fails until it has one.
+The scenes are data, `laser-show.ui-gallery/scenes` (`dev/laser_show/ui_gallery.clj`); `laser-show.ui-gallery-test` fails when a main tab or registered dialog has none.
 
 ## Evaluate code
 
