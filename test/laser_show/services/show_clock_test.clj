@@ -24,6 +24,7 @@
             [laser-show.input.events :as input-events]
             [laser-show.input.learn :as learn]
             [laser-show.input.learn-attempt :as learn-attempt]
+            [laser-show.input.midi-clock :as midi-clock]
             [laser-show.input.timecode-hub :as timecode-hub]
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]
@@ -676,7 +677,7 @@
         (reset! pos (running 10.0))
         (is (= ["00:00:10:00"] (texts (status-at 600))))
         (is (= :show-clock/status (:event/type (first @sent))))
-        (is (= #{:timecode :cue-warnings :automation} (set (keys (:status (first @sent)))))
+        (is (= #{:timecode :midi-clock :cue-warnings :automation} (set (keys (:status (first @sent)))))
             "the beat and the frame stats aren't in it"))
       (testing "app state hasn't caught up 16 ms later: not again yet"
         (is (= [] (status-at 616))))
@@ -781,6 +782,18 @@
     (ticks! 2)
     (is (= {:source :ltc :state :stopped :fps nil :text nil :level nil}
            (dissoc (get-in (state/get-raw-state) [:backend :timecode]) :at-ms)))))
+
+(deftest status-carries-the-midi-clock-test
+  (testing "the clock's position reaches [:backend :input :midi :clock]; a new command at once"
+    (with-redefs [midi-clock/current (constantly {:state :running :bpm 120.0 :command [3 :start]})]
+      (ticks! 2))
+    (is (= {:state :running :bpm 120.0 :command [3 :start]}
+           (dissoc (get-in (state/get-raw-state) [:backend :input :midi :clock]) :at-ms))))
+  (testing "a jittering tempo is written at most every 250 ms"
+    (let [old {:state :running :bpm 120.0 :command nil :at-ms 1000.0}]
+      (is (identical? old (midi-clock/mirror-status old {:state :running :bpm 120.1 :command nil} 1100.0)))
+      (is (= 120.1 (:bpm (midi-clock/mirror-status old {:state :running :bpm 120.1 :command nil} 1250.0))))
+      (is (= [1 :stop] (:command (midi-clock/mirror-status old {:state :running :bpm 120.1 :command [1 :stop]} 1001.0)))))))
 
 (deftest one-state-and-input-read-per-tick-test
   (testing "a tick reads app state and the input store once, whatever the number of

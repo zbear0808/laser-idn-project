@@ -104,8 +104,11 @@
 (def status-paths
   "Where app state holds the show clock's status, which :show-clock/status
    writes: what views show a few times a second. :cue-warnings are the
-   playing cues too heavy for a laser (routing.compose/cue-warnings)."
+   playing cues too heavy for a laser (routing.compose/cue-warnings);
+   :midi-clock is the incoming MIDI Clock (input.midi-clock/position),
+   whose tempo and newest command the status handler follows."
   {:timecode [:backend :timecode]
+   :midi-clock [:backend :input :midi :clock]
    :cue-warnings [:backend :streaming :cue-warnings]
    :automation [:playback :automation]})
 

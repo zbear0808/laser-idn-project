@@ -3,6 +3,7 @@
    
    Includes:
    - Ableton Link configuration
+   - MIDI Clock and MMC
    - The CDJ network (Pro DJ Link)
    - MIDI input configuration
    - OSC input configuration
@@ -16,6 +17,7 @@
    [laser-show.views.components.gamepad-settings :as gamepad-settings]
    [laser-show.views.components.keyboard-settings :as keyboard-settings]
    [laser-show.views.components.link-settings :as link-settings]
+   [laser-show.views.components.midi-clock-settings :as midi-clock-settings]
    [laser-show.views.components.midi-settings :as midi-settings]
    [laser-show.views.components.osc-settings :as osc-settings]))
 
@@ -48,6 +50,8 @@
                                      "-fx-font-weight: bold;")}
                         
                         {:fx/type link-settings/link-settings-section}
+
+                        {:fx/type midi-clock-settings/midi-clock-settings-section}
 
                         {:fx/type djlink-settings/djlink-settings-section}
                         

@@ -59,6 +59,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.live-edits :as live-edits]
             [laser-show.input.djlink :as djlink]
+            [laser-show.input.midi-clock :as midi-clock]
             [laser-show.input.mtc :as mtc]
             [laser-show.input.timecode-hub :as timecode-hub]
             [laser-show.input.store :as store]
@@ -178,6 +179,7 @@
           {:keys [value sent sent-at-ms]} (:status runtime)
           value (or value held)
           value' {:timecode (timecode-hub/mirror-status (:timecode value) timecode now-ms)
+                  :midi-clock (midi-clock/mirror-status (:midi-clock value) (midi-clock/current) now-ms)
                   :cue-warnings (if stats-due? (cue-warnings snapshot) (:cue-warnings value))
                   :automation (into {} (filter (comp seq val)) (get-in runtime [:automation :overridden]))}
           send? (and (not= value' held)
