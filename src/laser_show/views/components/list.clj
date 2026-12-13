@@ -79,76 +79,18 @@
   (events/dispatch! {:event/type :list/clear-selection
                      :component-id component-id}))
 
-(defn- dispatch-delete-selected!
-  [address]
-  (let [{:keys [component-id items-path on-change-event on-change-params]} address]
-    (events/dispatch! {:event/type :list/delete-selected
-                       :component-id component-id
-                       :items-path items-path
-                       :on-change-event on-change-event
-                       :on-change-params on-change-params})))
+(def ^:private change-keys
+  [:component-id :items-path :on-change-event :on-change-params])
 
-(defn- dispatch-copy-selected!
-  [address]
-  (let [{:keys [component-id items-path]} address]
-    (events/dispatch! {:event/type :list/copy-selected
-                       :component-id component-id
-                       :items-path items-path})))
+(defn- send!
+  [address event-type ks extra]
+  (events/dispatch! (merge {:event/type event-type} (zipmap ks (map address ks)) extra)))
 
-(defn- dispatch-cut-selected!
-  [address]
-  (let [{:keys [component-id items-path on-change-event on-change-params]} address]
-    (events/dispatch! {:event/type :list/cut-selected
-                       :component-id component-id
-                       :items-path items-path
-                       :on-change-event on-change-event
-                       :on-change-params on-change-params})))
-
-(defn- dispatch-paste-items!
-  [address]
-  (let [{:keys [component-id items-path on-change-event on-change-params]} address]
-    (events/dispatch! {:event/type :list/paste-items
-                       :component-id component-id
-                       :items-path items-path
-                       :on-change-event on-change-event
-                       :on-change-params on-change-params})))
-
-(defn- dispatch-create-empty-group!
-  [address]
-  (let [{:keys [component-id items-path on-change-event on-change-params]} address]
-    (events/dispatch! {:event/type :list/create-empty-group
-                       :component-id component-id
-                       :items-path items-path
-                       :on-change-event on-change-event
-                       :on-change-params on-change-params})))
-
-(defn- dispatch-group-selected!
-  [address]
-  (let [{:keys [component-id items-path on-change-event on-change-params]} address]
-    (events/dispatch! {:event/type :list/group-selected
-                       :component-id component-id
-                       :items-path items-path
-                       :on-change-event on-change-event
-                       :on-change-params on-change-params})))
-
-(defn- dispatch-ungroup!
-  [address group-id]
-  (let [{:keys [component-id items-path on-change-event on-change-params]} address]
-    (events/dispatch! {:event/type :list/ungroup
-                       :component-id component-id
-                       :items-path items-path
-                       :item-id group-id
-                       :on-change-event on-change-event
-                       :on-change-params on-change-params})))
-
-(defn- dispatch-toggle-collapse!
-  [address group-id]
-  (let [{:keys [items-path on-change-event on-change-params]} address]
-    (events/dispatch! {:event/type :list/toggle-collapse
-                       :items-path items-path
-                       :item-id group-id
-                       :on-change-event on-change-event
-                       :on-change-params on-change-params})))
+(defn- send-selection!
+  [event-type address]
+  (send! address event-type
+         (if (= :list/copy-selected event-type) [:component-id :items-path] change-keys)
+         {}))
 
 (defn- start-rename!
   [component-id item-id]
@@ -159,27 +101,6 @@
   [component-id]
   (events/dispatch! {:event/type :list/cancel-rename
                      :component-id component-id}))
-
-(defn- dispatch-commit-rename!
-  [address item-id new-name]
-  (let [{:keys [component-id items-path on-change-event on-change-params]} address]
-    (events/dispatch! {:event/type :list/commit-rename
-                       :component-id component-id
-                       :items-path items-path
-                       :item-id item-id
-                       :new-name new-name
-                       :on-change-event on-change-event
-                       :on-change-params on-change-params})))
-
-(defn- dispatch-set-enabled!
-  [address item-id enabled?]
-  (let [{:keys [items-path on-change-event on-change-params]} address]
-    (events/dispatch! {:event/type :list/set-enabled
-                       :items-path items-path
-                       :item-id item-id
-                       :enabled? enabled?
-                       :on-change-event on-change-event
-                       :on-change-params on-change-params})))
 
 (def ^:private max-depth-class
   3)
@@ -193,52 +114,38 @@
   (when-let [^javafx.scene.Node n (u/seek #(.isFocusTraversable ^javafx.scene.Node %) (rest (keys/lineage node)))]
     (.requestFocus n)))
 
-(defn- build-style-classes
-  [base-classes modifiers]
-  (reduce (fn [classes [condition class-str]]
-            (if condition
-              (conj classes class-str)
-              classes))
-          (vec base-classes)
-          modifiers))
-
 (defn- group-header-style-classes
   [{:keys [depth selected? dragging? drop-before? drop-into? drop-after? effectively-disabled?]}]
   (let [d (depth->class depth)]
-    (build-style-classes
-     ["group-header" (str "group-depth-" d) (str "group-indent-" d)]
-     [[selected? "group-header-selected"]
-      [drop-into? "group-header-drop-into"]
-      [drop-before? "group-header-drop-before"]
-      [drop-after? "group-header-drop-after"]
-      [dragging? "group-header-dragging"]
-      [effectively-disabled? "group-header-disabled"]])))
+    (cond-> ["group-header" (str "group-depth-" d) (str "group-indent-" d)]
+      selected? (conj "group-header-selected")
+      drop-into? (conj "group-header-drop-into")
+      drop-before? (conj "group-header-drop-before")
+      drop-after? (conj "group-header-drop-after")
+      dragging? (conj "group-header-dragging")
+      effectively-disabled? (conj "group-header-disabled"))))
 
 (defn- group-name-style-classes
   [{:keys [depth selected? effectively-disabled?]}]
-  (build-style-classes
-   ["group-name-label"]
-   [[(and (not selected?) (not effectively-disabled?))
-     (str "group-name-depth-" (depth->class depth))]
-    [selected? "group-name-selected"]
-    [effectively-disabled? "group-name-disabled"]]))
+  (cond-> ["group-name-label"]
+    (and (not selected?) (not effectively-disabled?)) (conj (str "group-name-depth-" (depth->class depth)))
+    selected? (conj "group-name-selected")
+    effectively-disabled? (conj "group-name-disabled")))
 
 (defn- list-item-style-classes
   [{:keys [depth selected? dragging? drop-target? drop-position effectively-disabled?]}]
-  (build-style-classes
-   ["chain-item" (str "item-indent-" (depth->class depth))]
-   [[selected? "chain-item-selected"]
-    [(and drop-target? (= drop-position :before)) "chain-item-drop-before"]
-    [(and drop-target? (= drop-position :after)) "chain-item-drop-after"]
-    [dragging? "chain-item-dragging"]
-    [effectively-disabled? "chain-item-disabled"]]))
+  (cond-> ["chain-item" (str "item-indent-" (depth->class depth))]
+    selected? (conj "chain-item-selected")
+    (and drop-target? (= drop-position :before)) (conj "chain-item-drop-before")
+    (and drop-target? (= drop-position :after)) (conj "chain-item-drop-after")
+    dragging? (conj "chain-item-dragging")
+    effectively-disabled? (conj "chain-item-disabled")))
 
 (defn- list-item-name-style-classes
   [{:keys [selected? effectively-disabled?]}]
-  (build-style-classes
-   ["chain-item-name"]
-   [[selected? "chain-item-name-selected"]
-    [effectively-disabled? "chain-item-name-disabled"]]))
+  (cond-> ["chain-item-name"]
+    selected? (conj "chain-item-name-selected")
+    effectively-disabled? (conj "chain-item-name-disabled")))
 
 (defn- select-for-menu!
   [^javafx.scene.Node node item-id]
@@ -277,24 +184,18 @@
                                  (= button MouseButton/SECONDARY)
                                  (select-for-menu! node item-id)))))))))
 
-(defn- list-action
-  [dispatch!]
-  (fn [e]
-    (when-let [address (event-address e)]
-      (dispatch! address))))
-
-(def ^:private copy-action (list-action dispatch-copy-selected!))
-(def ^:private cut-action (list-action dispatch-cut-selected!))
-(def ^:private paste-action (list-action dispatch-paste-items!))
-(def ^:private delete-action (list-action dispatch-delete-selected!))
-(def ^:private new-group-action (list-action dispatch-create-empty-group!))
-(def ^:private group-action (list-action dispatch-group-selected!))
+(def ^:private list-actions
+  (into {}
+        (for [event-type [:list/copy-selected :list/cut-selected :list/paste-items :list/delete-selected
+                          :list/create-empty-group :list/group-selected]]
+          [event-type (fn [e] (some->> (event-address e) (send-selection! event-type)))])))
 
 (defn- enable-action
   [item-id]
   (fn [^javafx.event.ActionEvent e]
     (when-let [address (event-address e)]
-      (dispatch-set-enabled! address item-id (.isSelected ^javafx.scene.control.CheckBox (.getSource e))))))
+      (send! address :list/set-enabled (rest change-keys)
+             {:item-id item-id :enabled? (.isSelected ^javafx.scene.control.CheckBox (.getSource e))}))))
 
 (defn- cancel-rename-in!
   [node]
@@ -318,8 +219,8 @@
           :style-class style-class
           :on-action (fn [^javafx.event.ActionEvent e]
                        (when-let [address (event-address e)]
-                         (dispatch-commit-rename! address item-id
-                                                  (.getText ^javafx.scene.control.TextField (.getSource e)))))
+                         (send! address :list/commit-rename change-keys
+                                {:item-id item-id :new-name (.getText ^javafx.scene.control.TextField (.getSource e))})))
           :on-key-pressed (fn [^javafx.scene.input.KeyEvent e]
                             (when (= (.getCode e) javafx.scene.input.KeyCode/ESCAPE)
                               (cancel-rename-in! (.getSource e))))}})
@@ -360,6 +261,18 @@
     (and drop (contains? ids (first drop))) (assoc :drop drop)
     (and (some? renaming) (contains? ids renaming)) (assoc :renaming renaming)))
 
+(defn- with-menu
+  [context-menu node]
+  (if context-menu
+    {:fx/type :label
+     :content-display :graphic-only
+     :padding 0
+     :max-width Double/MAX_VALUE
+     :style "-fx-background-color: transparent;"
+     :context-menu context-menu
+     :graphic node}
+    node))
+
 (defn- group-header
   [{:keys [group label depth selected? dragging? drop-position renaming? parent-disabled?
            show-enable-toggle? menus]}]
@@ -394,7 +307,7 @@
                                                   :style-class "group-collapse-icon"}
                                         :style-class "group-collapse-btn"
                                         :tooltip {:fx/type :tooltip :text (if collapsed? "Expand" "Collapse")}
-                                        :on-action (fn [e] (some-> (event-address e) (dispatch-toggle-collapse! group-id)))}
+                                        :on-action (fn [e] (some-> (event-address e) (send! :list/toggle-collapse (rest change-keys) {:item-id group-id})))}
 
                                        (when show-enable-toggle?
                                          {:fx/type :check-box
@@ -420,17 +333,9 @@
                                         :text "⊗"
                                         :style-class "group-ungroup-btn"
                                         :tooltip {:fx/type :tooltip :text "Ungroup: keep the items, lose the group"}
-                                        :on-action (fn [e] (some-> (event-address e) (dispatch-ungroup! group-id)))}])}}
+                                        :on-action (fn [e] (some-> (event-address e) (send! :list/ungroup change-keys {:item-id group-id})))}])}}
         context-menu (some-> (:group menus) (call-spec group))]
-    (if context-menu
-      {:fx/type :label
-       :content-display :graphic-only
-       :padding 0
-       :max-width Double/MAX_VALUE
-       :style "-fx-background-color: transparent;"
-       :context-menu context-menu
-       :graphic header-node}
-      header-node)))
+    (with-menu context-menu header-node)))
 
 (defn- list-item-card
   [{:keys [item label depth selected? dragging? drop-position renaming? parent-disabled?
@@ -473,15 +378,7 @@
                                          :text (or label "Unknown")
                                          :style-class name-classes})])}}
         context-menu (some-> (:item menus) (call-spec item))]
-    (if context-menu
-      {:fx/type :label
-       :content-display :graphic-only
-       :padding 0
-       :max-width Double/MAX_VALUE
-       :style "-fx-background-color: transparent;"
-       :context-menu context-menu
-       :graphic card-node}
-      card-node)))
+    (with-menu context-menu card-node)))
 
 (declare render-list-item)
 
@@ -527,26 +424,26 @@
              :fx/type list-item-card
              :item item))))
 
+(defn- tool-button
+  [id text icon tip event-type disable]
+  (cond-> {:fx/type :button
+           :id id
+           :text text
+           :graphic (assoc icon :fx/type fa/icon :size 8)
+           :style-class (if (= :list/delete-selected event-type) "chain-toolbar-btn-danger" "chain-toolbar-btn")
+           :tooltip {:fx/type :tooltip :text tip}
+           :on-action (list-actions event-type)}
+    (some? disable) (assoc :disable disable)))
+
 (defn- group-toolbar
   [{:keys [selection-count can-create-group?]}]
   {:fx/type :h-box
    :spacing 4
-   :children [{:fx/type :button
-    :id "chain-new-group"
-    :text "New"
-               :graphic {:fx/type fa/icon :name :folder-open :size 8}
-               :style-class "chain-toolbar-btn"
-               :tooltip {:fx/type :tooltip :text "New empty group"}
-               :on-action new-group-action}
-              {:fx/type :button
-               :id "chain-group-selection"
-               :text "Group"
-               :graphic {:fx/type fa/icon :name :folder-tree :size 8}
-               :disable (or (zero? selection-count) (not can-create-group?))
-               :style-class "chain-toolbar-btn"
-               :tooltip {:fx/type :tooltip
-                         :text (str "Group the selected items (" (shortcuts/shortcut-text :g) ")")}
-               :on-action group-action}]})
+   :children [(tool-button "chain-new-group" "New" {:name :folder-open} "New empty group"
+                           :list/create-empty-group nil)
+              (tool-button "chain-group-selection" "Group" {:name :folder-tree}
+                           (str "Group the selected items (" (shortcuts/shortcut-text :g) ")")
+                           :list/group-selected (or (zero? selection-count) (not can-create-group?)))]})
 
 (defn- setup-background-drop!
   [node]
@@ -614,41 +511,18 @@
 
         {:fx/type :h-box
          :spacing 4
-         :children [{:fx/type :button
-                     :id "chain-copy-selection"
-                     :text "Copy"
-                     :graphic {:fx/type fa/icon :name :copy :style :regular :size 8}
-                     :disable (zero? selection-count)
-                     :style-class "chain-toolbar-btn"
-                     :tooltip {:fx/type :tooltip
-                               :text (str "Copy the selected items (" (shortcuts/shortcut-text :c) ")")}
-                     :on-action copy-action}
-                    {:fx/type :button
-                     :id "chain-cut-selection"
-                     :text "Cut"
-                     :graphic {:fx/type fa/icon :name :scissors :size 8}
-                     :disable (zero? selection-count)
-                     :style-class "chain-toolbar-btn"
-                     :tooltip {:fx/type :tooltip
-                               :text (str "Cut the selected items (" (shortcuts/shortcut-text :x) ")")}
-                     :on-action cut-action}
-                    {:fx/type :button
-                     :id "chain-paste-items"
-                     :text "Paste"
-                     :graphic {:fx/type fa/icon :name :clipboard :size 8}
-                     :disable (not can-paste?)
-                     :style-class "chain-toolbar-btn"
-                     :tooltip {:fx/type :tooltip
-                               :text (str "Paste after the selection (" (shortcuts/shortcut-text :v) ")")}
-                     :on-action paste-action}
-                    {:fx/type :button
-                                :id "chain-delete-selection"
-                                :text "Delete"
-                     :graphic {:fx/type fa/icon :name :trash-can :size 8}
-                     :disable (zero? selection-count)
-                     :style-class "chain-toolbar-btn-danger"
-                     :tooltip {:fx/type :tooltip :text "Delete the selected items (Delete)"}
-                     :on-action delete-action}]}
+         :children [(tool-button "chain-copy-selection" "Copy" {:name :copy :style :regular}
+                                 (str "Copy the selected items (" (shortcuts/shortcut-text :c) ")")
+                                 :list/copy-selected (zero? selection-count))
+                    (tool-button "chain-cut-selection" "Cut" {:name :scissors}
+                                 (str "Cut the selected items (" (shortcuts/shortcut-text :x) ")")
+                                 :list/cut-selected (zero? selection-count))
+                    (tool-button "chain-paste-items" "Paste" {:name :clipboard}
+                                 (str "Paste after the selection (" (shortcuts/shortcut-text :v) ")")
+                                 :list/paste-items (not can-paste?))
+                    (tool-button "chain-delete-selection" "Delete" {:name :trash-can}
+                                 "Delete the selected items (Delete)"
+                                 :list/delete-selected (zero? selection-count))]}
         items-content])}))
 
 (defn- setup-keyboard-handlers!
@@ -667,22 +541,22 @@
                          (nil? address) false
 
                          (and ctrl? (= code javafx.scene.input.KeyCode/C))
-                         (do (dispatch-copy-selected! address) true)
+                         (do (send-selection! :list/copy-selected address) true)
 
                          (and ctrl? (= code javafx.scene.input.KeyCode/V))
-                         (do (dispatch-paste-items! address) true)
+                         (do (send-selection! :list/paste-items address) true)
 
                          (and ctrl? (= code javafx.scene.input.KeyCode/X))
-                         (do (dispatch-cut-selected! address) true)
+                         (do (send-selection! :list/cut-selected address) true)
 
                          (and ctrl? (= code javafx.scene.input.KeyCode/A))
                          (do (select-all! component-id items-path) true)
 
                          (and ctrl? (= code javafx.scene.input.KeyCode/G))
-                         (do (dispatch-group-selected! address) true)
+                         (do (send-selection! :list/group-selected address) true)
 
                          (= code javafx.scene.input.KeyCode/DELETE)
-                         (do (dispatch-delete-selected! address) true)
+                         (do (send-selection! :list/delete-selected address) true)
 
                          (= code javafx.scene.input.KeyCode/ESCAPE)
                          (do (clear-selection! component-id) true)
