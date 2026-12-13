@@ -108,6 +108,29 @@
       (some->> (takes/take-name ts k) (str "On "))
       (some->> (get-in clip [:take/source :take-id]) (takes/take-name ts) (str "From ")))))
 
+(defn- timing-grid
+  [show-id item length-label]
+  {:fx/type :grid-pane
+   :hgap 8 :vgap 6
+   :children [(assoc (field-label "Start") :grid-pane/row 0 :grid-pane/column 0)
+              (assoc (beats-field {:id "timeline-clip-start"
+                                   :value (model/clip-start item)
+                                   :floor 0.0
+                                   :event-for (fn [v]
+                                                (op-event show-id {:op :move-clips :clip-ids #{(:id item)}
+                                                                   :anchor-id (:id item) :start v
+                                                                   :snap? false}))})
+                     :grid-pane/row 0 :grid-pane/column 1)
+              (assoc (field-label length-label) :grid-pane/row 1 :grid-pane/column 0)
+              (assoc (beats-field {:id "timeline-clip-length"
+                                   :value (model/clip-length item)
+                                   :floor model/min-clip-length
+                                   :event-for (fn [v]
+                                                (op-event show-id {:op :trim-end :clip-id (:id item)
+                                                                   :length v
+                                                                   :snap? false}))})
+                     :grid-pane/row 1 :grid-pane/column 1)]})
+
 (defn- clip-section
   [{:keys [show-id tracks explain]} clip]
   (let [track (model/find-track tracks (:track-id clip))
@@ -120,26 +143,7 @@
      (if take-label
        {:fx/type :label :id "timeline-clip-take" :text take-label :style-class "tl-field-value"}
        {:fx/type :region :managed false})
-     {:fx/type :grid-pane
-      :hgap 8 :vgap 6
-      :children [(assoc (field-label "Start") :grid-pane/row 0 :grid-pane/column 0)
-                 (assoc (beats-field {:id "timeline-clip-start"
-                                      :value (model/clip-start clip)
-                                      :floor 0.0
-                                      :event-for (fn [v]
-                                                   (op-event show-id {:op :move-clips :clip-ids #{(:id clip)}
-                                                                      :anchor-id (:id clip) :start v
-                                                                      :snap? false}))})
-                        :grid-pane/row 0 :grid-pane/column 1)
-                 (assoc (field-label "Length") :grid-pane/row 1 :grid-pane/column 0)
-                 (assoc (beats-field {:id "timeline-clip-length"
-                                      :value (model/clip-length clip)
-                                      :floor model/min-clip-length
-                                      :event-for (fn [v]
-                                                   (op-event show-id {:op :trim-end :clip-id (:id clip)
-                                                                      :length v
-                                                                      :snap? false}))})
-                        :grid-pane/row 1 :grid-pane/column 1)]}
+     (timing-grid show-id clip "Length")
      (field-label "Track")
      (text/cells {:fx/type :combo-box
                   :items leaves
@@ -174,29 +178,6 @@
                     :on-text-event (assoc target :event/type :timeline/update-clip-param)
                     :on-color-event (assoc target :event/type :timeline/update-clip-color)
                     :label-width param-controls/default-label-width})}])))
-
-(defn- timing-grid
-  [show-id item length-label]
-  {:fx/type :grid-pane
-   :hgap 8 :vgap 6
-   :children [(assoc (field-label "Start") :grid-pane/row 0 :grid-pane/column 0)
-              (assoc (beats-field {:id "timeline-clip-start"
-                                   :value (model/clip-start item)
-                                   :floor 0.0
-                                   :event-for (fn [v]
-                                                (op-event show-id {:op :move-clips :clip-ids #{(:id item)}
-                                                                   :anchor-id (:id item) :start v
-                                                                   :snap? false}))})
-                     :grid-pane/row 0 :grid-pane/column 1)
-              (assoc (field-label length-label) :grid-pane/row 1 :grid-pane/column 0)
-              (assoc (beats-field {:id "timeline-clip-length"
-                                   :value (model/clip-length item)
-                                   :floor model/min-clip-length
-                                   :event-for (fn [v]
-                                                (op-event show-id {:op :trim-end :clip-id (:id item)
-                                                                   :length v
-                                                                   :snap? false}))})
-                     :grid-pane/row 1 :grid-pane/column 1)]})
 
 (defn- no-light-section
   [{:keys [show-id tracks]} kind item]
