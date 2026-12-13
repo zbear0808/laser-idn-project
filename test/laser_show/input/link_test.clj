@@ -1,7 +1,8 @@
 (ns laser-show.input.link-test
   "Tests for Ableton Link synchronization service. Carabiner is stood in
    for at beat-carabiner's functions, and on a loopback port of the test's
-   own for the beat queries: nothing here reaches a daemon or starts one."
+   own for the beat queries; one test asks a real Carabiner, run from
+   lib-carabiner's binary on a port of its own."
   (:require [beat-carabiner.core :as bc]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -366,17 +367,32 @@
     (is (nil? (link/beat-offset state {} 0 0.3)) "the show clock hasn't ticked")))
 
 (deftest read-phase-answer-test
-  (is (= {:phase 0.25} (link/read-phase-answer "phase-at-time { :when 5000 :quantum 1.0 :phase 0.25 }" 5000)))
-  (is (= {:phase nil} (link/read-phase-answer "phase-at-time { :when 5000 :quantum 1.0 :phase ##NaN }" 5000))
+  (is (= {:phase 0.25} (link/read-phase-answer "phase-at-time { :when 5000 :quantum 2.000000 :phase 0.25 }" 5000)))
+  (is (= {:phase 0.25} (link/read-phase-answer "phase-at-time { :when 5000 :quantum 2.000000 :phase 1.25 }" 5000))
+      "the second beat of the two-beat quantum: the beat's phase is the same")
+  (is (= {:phase nil} (link/read-phase-answer "phase-at-time { :when 5000 :quantum 2.000000 :phase ##NaN }" 5000))
       "a NaN phase is no phase, so no correction")
-  (is (= :skip (link/read-phase-answer "phase-at-time { :when 4000 :quantum 1.0 :phase 0.25 }" 5000))
+  (is (= :skip (link/read-phase-answer "phase-at-time { :when 4000 :quantum 2.000000 :phase 0.25 }" 5000))
       "an answer to another query")
   (is (= :skip (link/read-phase-answer "status { :peers 1 :bpm 120.0 }" 5000)) "a status line between")
   (doseq [at ["##Inf" "##-Inf" "##NaN" "1e300" "\"5000\""]]
-    (is (= :skip (link/read-phase-answer (str "phase-at-time { :when " at " :quantum 1.0 :phase 0.25 }") 5000))
+    (is (= :skip (link/read-phase-answer (str "phase-at-time { :when " at " :quantum 2.000000 :phase 0.25 }") 5000))
         (str "a :when of " at " answers no query of ours")))
-  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Carabiner refused the query: bad-phase-at-time"
-                        (link/read-phase-answer "bad-phase-at-time 5000 1" 5000))))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Carabiner refused the query: bad-quantum"
+                        (link/read-phase-answer "bad-quantum" 5000))))
+
+(deftest ^:os-specific the-real-carabiner-answers-the-beat-query-test
+  (input-fixtures/with-real-carabiner
+    (fn [port]
+      (input-fixtures/with-carabiner {:status {:port port}}
+        (fn [_]
+          (let [{:keys [^java.net.Socket socket] :as q} (#'link/open-query! (Object.))]
+            (try
+              (is (some? q) "the query connection opens")
+              (let [phase (#'link/query-phase! q (quot (System/nanoTime) 1000))]
+                (is (some? phase) "Carabiner answers the query rather than refusing it")
+                (is (and phase (<= 0.0 phase) (< phase 1.0)) (str "a beat's phase: " phase)))
+              (finally (some-> socket .close)))))))))
 
 (defn- with-ticking-clock
   [f]
@@ -400,8 +416,7 @@
 (defn- link-ahead
   [t0 ahead]
   (fn [t-us]
-    (let [beats (+ (* (/ (- (* 1000.0 t-us) t0) 1e9) 2.0) ahead)]
-      (- beats (Math/floor beats)))))
+    (+ (* (/ (- (* 1000.0 t-us) t0) 1e9) 2.0) ahead)))
 
 (defn- with-link-beats
   [{:keys [ahead link hold? interval-ms]} f]
