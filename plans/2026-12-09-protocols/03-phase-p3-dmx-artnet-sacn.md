@@ -1,6 +1,6 @@
 # Phase P3: DMX512 over Art-Net 4 and sACN (ANSI E1.31)
 
-**Status:** Ready (owner answered all ★ 2026-12-12, with "abide strictly by the specifications" (§7.7); 2026-12-09; audited 2026-12-09; reconciled 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** e8e8c886
+**Status:** In progress: P3a-1–3 built (as-built/p3a-codecs.md, docs/DMX_ARTNET_SACN.md); P3a-0, P3a-4 onward open; (owner answered all ★ 2026-12-12, with "abide strictly by the specifications" (§7.7); 2026-12-09; audited 2026-12-09; reconciled 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** e8e8c886
 **Depends on:** 2026-12-04-tech-debt/03-input-mapper/P2, 2026-12-04-tech-debt/08-device-sessions/A, 2026-12-03-dark-means-dark, 2026-12-09-protocols/02-phase-p2-smpte-timecode (step P3a-9 only)   **Supersedes:** none   **Related findings:** 2026-12-07-consolidation-review/10-dead-output (`SERVICE_TYPE_DMX512`), 2026-12-03-improvement-review 05 #14 (unbound presses)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/`, `plans/` or `.clj-kondo/`.

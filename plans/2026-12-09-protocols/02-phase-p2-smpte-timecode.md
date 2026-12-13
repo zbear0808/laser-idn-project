@@ -1,6 +1,6 @@
 # Phase P2: incoming clocks: one timecode source for timeline shows (MTC, SMPTE LTC, Art-Net), MIDI Clock and MMC
 
-**Status:** Ready (owner answered all ★ 2026-12-12, with "abide strictly by the specifications" (§7.7); 2026-12-09; audited 2026-12-09, `audit/02-phase-p2-smpte-timecode.md`; reconciled 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** e8e8c886
+**Status:** In progress: S1–S9 and C1–C3 built (as-built/p2-smpte.md); open: hardware checks H17, H18, and P3a-9 turning on the Art-Net choice; (owner answered all ★ 2026-12-12, with "abide strictly by the specifications" (§7.7); 2026-12-09; audited 2026-12-09, `audit/02-phase-p2-smpte-timecode.md`; reconciled 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** e8e8c886
 **Depends on:** 2026-12-04-tech-debt/08-device-sessions/A (order only: see §10)   **Supersedes:** none   **Related findings:** ux-review 03 TS-4, TS-15, idea 5, questions 6 and 8; consolidation-review 01 F11; improvement-review 05 #18
 
 Paths are under `src/laser_show/` unless they start with `plans/`, `test/`, `docs/` or `README.md`.

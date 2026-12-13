@@ -1,6 +1,6 @@
 # Phase P1: MIDI and OSC feedback, OSC address patterns, `.ild` export
 
-**Status:** Ready (owner answered all ★ 2026-12-12, with "abide strictly by the specifications" (§7.7); 2026-12-09; audited 2026-12-09; reconciled 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** e8e8c886
+**Status:** In progress: S8–S10 built (as-built/p1-ilda-export.md); S4–S7 open, waiting for controls-map; (owner answered all ★ 2026-12-12, with "abide strictly by the specifications" (§7.7); 2026-12-09; audited 2026-12-09; reconciled 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** e8e8c886
 **Depends on:** 2026-12-04-tech-debt/08 (phase A, `input.owner`: soft, see §10), 2026-12-03-controls-map   **Supersedes:** none   **Related findings:** ux-review 06 IN-7 and §5 feature 5 (`plans/2026-12-03-ux-review/06-input-mapping.md:132-136`, `:299-308`, Q7 `:345`); ux-review overview row 13 (`00-overview.md:78`); ILDA import plan §9 (export left out: `git show ea98ff56:plans/2026-12-07-ilda-import.md`, line 320)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `plans/`. Library lines are from the jars in `~/.m2` (`overtone/midi-clj 0.5.0`, `overtone/osc-clj 0.9.0`, `deps.edn:18-19`).
@@ -232,5 +232,7 @@ Each step is one commit on `protocols/p1-<lane>` with its focused tests green.
 | `p1-ilda-export` | `protocols/p1-ilda-export` | S8-S10: `animation/ilda.clj`, `services/offline_render.clj`, `contact_sheet.clj`, `backend/multi_engine.clj` (visibility only), `events/handlers/ilda.clj`, export dialog | ilda-export, offline-render, contact-sheet, ilda events, the export UI test | — |
 
 Both lanes add an effect to `events/core.clj:939-981`: the second to merge keeps both. `p2-smpte` also edits `input/midi.clj` and `input/devices.clj` (other functions), and `p5a` also edits `contact_sheet.clj` (the drawer, not `cue-ticks`): the second to merge keeps both.
+
+**Follow-up from wave 1's quality review** (`review/wave1-quality.md` finding 3): `services/offline_render.clj:59-101` (`tick-beats`, `render`, `tick`) copies the show clock's per-tick work (`services/show_clock.clj` `tick!` and its status step) and already differs (no live edits, no per-cue catch). One shared per-tick fn both call; its own commit, with a contact sheet before and after and `offline-render-test`, `show-clock-test`, `rig-shows-test` green.
 
 **Exit:** every test above green; the integrator's full unit and UI suites on the merged tree in CI; the feedback walk at 200 seeds; the contact sheets for S9; the manual checks listed in `plans/2026-11-25-manual-checks.md`, open until someone with the hardware runs them.
