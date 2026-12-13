@@ -13,6 +13,7 @@
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]
    [laser-show.timeline.automation :as automation]
+   [laser-show.timeline.param-recording :as param-recording]
    [laser-show.timeline.shows :as shows]))
 
 (defn with-automation-override
@@ -22,14 +23,32 @@
    docs/RECORDED_SHOWS.md: its :params value plays, its curve is kept), in
    the same state, so in the same undo step. Only an edit in a show
    overrides (chain-paths/show-of-edit): never a grid cell's, a timeline
-   cue's on the grid included."
-  [{:keys [domain entity-key effect-instance-id state]} result]
+   cue's on the grid included. An edit a recording records
+   (timeline.param-recording/records?: Automation Arm on, C-4.6) overrides
+   nothing: it marks each key it changed as a hand move in the session
+   (param-recording/mark-hand-moves), which the clock's touches follow,
+   and its step is the session's (:history/recording), which the pass's
+   write folds into its own."
+  [{:keys [domain entity-key effect-instance-id state] :as event} result]
   (let [after (:state result)
-        path (some-> (chain-paths/show-of-edit domain entity-key) shows/show-path)]
-    (if (and path (some? effect-instance-id) (some? after) (not (identical? state after))
-             (some? (get-in after path)))
-      (update-in result (into [:state] path) #(automation/override-edited (get-in state path) % effect-instance-id))
-      result)))
+        show-id (chain-paths/show-of-edit domain entity-key)
+        path (some-> show-id shows/show-path)]
+    (cond
+      (not (and path (some? effect-instance-id) (some? after) (not (identical? state after))
+                (some? (get-in after path))))
+      result
+
+      (param-recording/records? state show-id effect-instance-id)
+      (let [ks (automation/edited-keys (get-in state path) (get-in after path) effect-instance-id)]
+        (if (seq ks)
+          (-> result
+              (update :state param-recording/mark-hand-moves effect-instance-id ks (:history/gesture-id event))
+              (assoc :history/recording {:session (get-in state [:recording :session :id])
+                                         :moves (into #{} (map (fn [k] [effect-instance-id k])) ks)}))
+          result))
+
+      :else
+      (update-in result (into [:state] path) #(automation/override-edited (get-in state path) % effect-instance-id)))))
 
 (defn- handle-chain-event
   [{:keys [event/type domain entity-key state] :as event}] 

@@ -66,14 +66,13 @@
   [state inputs global runs pulses zone-ctx rec]
   (let [bpm (ex/bpm state)
         render-ctx (frame-service/render-context-with-inputs state inputs global pulses zone-ctx)
-        pass (recording/open-pass-quiet state rec)]
+        recorded (recording/recorded-run state rec)]
     {:cues (mapv (fn [{:keys [cell run cue-chain] :as entry}]
                    (let [audition (shows/audition-at state cell)
                          {:keys [ctx] rc :render-ctx}
                          (frame-service/cue-render entry
-                                                   (cond-> render-ctx
-                                                     audition (assoc :audition audition)
-                                                     (and pass (= cell (:key rec))) (assoc :pass pass))
+                                                   (cond-> (recording/with-recorded-run render-ctx recorded cell)
+                                                     audition (assoc :audition audition))
                                                    bpm)]
                      {:cell cell
                       :run run

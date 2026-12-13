@@ -500,7 +500,9 @@
                                        (extract-document-state current-state))
            history-without-tx (assoc history-state :transaction nil)]
        (if changed?
-         (push-undo-snapshot history-without-tx baseline max-depth)
+         (push-undo-snapshot history-without-tx
+                             (cond-> baseline (:recording tx) (assoc :recording (:recording tx)))
+                             max-depth)
          history-without-tx))
      history-state)))
 
@@ -533,10 +535,11 @@
                                      :description label
                                      :ui-context ui-context
                                      :timestamp now})]
-        (assoc history-state
-               :transaction (u/->map& gesture-id label source-id
-                                      :baseline-snapshot baseline
-                                      :start-time now))))))
+        (-> history-state
+            (dissoc :aborted-gesture)
+            (assoc :transaction (u/->map& gesture-id label source-id
+                                          :baseline-snapshot baseline
+                                          :start-time now)))))))
 
 (defn transaction-deadline
   "When the open transaction is due: stale-transaction-ms after its press's
@@ -564,37 +567,77 @@
 (defn abort-transaction
   "Abort id's transaction without saving it to the undo stack: {:history
    (without it) :baseline (its snapshot, to restore)}; for another press,
-   or none open, {:history history-state :baseline nil}."
+   or none open, {:history history-state :baseline nil}. :aborted-gesture
+   keeps id, so a recording drops what the press played (C-4.6)."
   [history-state id]
   (let [tx (:transaction history-state)]
     (if (and tx (some? id) (= id (:gesture-id tx)))
-      {:history (assoc history-state :transaction nil)
+      {:history (assoc history-state :transaction nil :aborted-gesture id)
        :baseline (:baseline-snapshot tx)}
       {:history history-state
        :baseline nil})))
 
+(defn- sessions?
+  [sid tagged]
+  (= sid (get-in tagged [:recording :session])))
+
+(defn recording-step
+  "history-state after a recording pass's write for session sid, one undo
+   step labelled description, as Live makes one recording one step (C-4.6),
+   at now. The session's hand moves, the steps tagged {:recording
+   {:session sid}} on top of the undo stack, come off it, and the step is
+   pushed from the oldest of their snapshots, else from the session's open
+   press's baseline (a recorded parameter's press), else from
+   before-snapshot, the document before the write (before-state). Any
+   other open press (a clip's drag, a grid slider) is sealed as its own
+   step first and nothing under it is folded. An open press stays open,
+   its baseline the document after the write (after-state), so its later
+   moves still go through, and Escape returns to just after the write."
+  [history-state before-snapshot before-state after-state description sid now]
+  (let [tx (:transaction history-state)
+        own? (and tx (sessions? sid tx))
+        h (if (and tx (not own?)) (commit-transaction history-state before-state) history-state)
+        stack (vec (:undo-stack h []))
+        tagged (if (and tx (not own?)) [] (reverse (take-while #(sessions? sid %) (rseq stack))))
+        base (or (first tagged) (when own? (:baseline-snapshot tx)) before-snapshot)
+        h (-> h
+              (assoc :undo-stack (subvec stack 0 (- (count stack) (count tagged))))
+              (push-undo-snapshot (-> base (dissoc :recording :coalesce-key :last-touched) (assoc :description description))))]
+    (if tx
+      (assoc h :transaction (assoc tx :baseline-snapshot
+                                   (make-snapshot {:state after-state :description (:label tx)
+                                                   :ui-context (:ui-context (:baseline-snapshot tx)) :timestamp now})))
+      h)))
+
 (defn pop-undo
   "Pop the top snapshot from the undo stack to restore it.
-   Captures current document state onto the redo stack.
+   Captures current document state onto the redo stack, with the popped
+   step's :recording tag (a hand move a recording session took); such an
+   Undo sets :undone {:moves #{[effect-id key]} :n}, the moves the session
+   is to drop from its pass (C-4.6).
    Returns {:history updated-history-state :snapshot snapshot-to-restore} or nil."
   [history-state current-state current-ui-context]
   (when (can-undo? history-state)
     (let [snapshot-to-restore (peek (:undo-stack history-state))
           undo-description (:description snapshot-to-restore)
-          redo-snapshot (make-snapshot {:state current-state
-                                        :description undo-description
-                                        :ui-context current-ui-context})
+          tag (:recording snapshot-to-restore)
+          redo-snapshot (cond-> (make-snapshot {:state current-state
+                                                :description undo-description
+                                                :ui-context current-ui-context})
+                          tag (assoc :recording tag))
           new-undo (pop (:undo-stack history-state))
           new-redo (conj (:redo-stack history-state) redo-snapshot)]
-      {:history (assoc history-state
-                       :undo-stack new-undo
-                       :redo-stack new-redo
-                       :transaction nil)
+      {:history (cond-> (assoc history-state
+                               :undo-stack new-undo
+                               :redo-stack new-redo
+                               :transaction nil)
+                  tag (assoc :undone {:moves (:moves tag) :n (inc (long (get-in history-state [:undone :n] 0)))}))
        :snapshot snapshot-to-restore})))
 
 (defn pop-redo
   "Pop the top snapshot from the redo stack to re-apply it.
-   Captures current document state onto the undo stack.
+   Captures current document state onto the undo stack, with the popped
+   step's :recording tag.
    Returns {:history updated-history-state :snapshot snapshot-to-restore} or nil."
   ([history-state current-state current-ui-context]
    (pop-redo history-state current-state current-ui-context default-max-depth))
@@ -602,9 +645,10 @@
    (when (can-redo? history-state)
      (let [snapshot-to-restore (peek (:redo-stack history-state))
            redo-description (:description snapshot-to-restore)
-           undo-snapshot (make-snapshot {:state current-state
-                                         :description redo-description
-                                         :ui-context current-ui-context})
+           undo-snapshot (cond-> (make-snapshot {:state current-state
+                                                 :description redo-description
+                                                 :ui-context current-ui-context})
+                           (:recording snapshot-to-restore) (assoc :recording (:recording snapshot-to-restore)))
            new-undo (conj (cap-stack (:undo-stack history-state []) max-depth) undo-snapshot)
            new-redo (pop (:redo-stack history-state))]
        {:history (assoc history-state
