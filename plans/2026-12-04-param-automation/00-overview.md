@@ -1,6 +1,6 @@
 # Parameter automation: draw a curve for an effect's parameter in a show (PA)
 
-**Status:** In progress (P1 landed `fe57ab99`, P2 landed `c6216c48`; P3–P8 planned 2026-12-12 for Ableton parity, §11; no questions open)   **Last verified against:** `80bead59`
+**Status:** In progress (P1 landed `fe57ab99`, P2 landed `c6216c48`, P3 done on `param-automation/p3` at `d36838c1`, not merged; P4–P8 planned 2026-12-12 for Ableton parity, §11; no questions open)   **Last verified against:** `80bead59`
 **Depends on:** none (performance-recording P2's `:automation` item is on master)   **Supersedes:** none   **Related findings:** `00-audit.md` (audit-01 R1–R10, M1–M7; audit-02 R1–R17; audit-03 R1–R8, M1–M10; all mapped in §9.3); consolidation-review 13 #10 (this plan no longer names `quantize-items`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. Short names (`c1`, `e1`, `t1`, `a3`) stand for uuids. "Own beat" is a clip's `beat − :timeline/start + :timeline/offset` (`playback/clip-timing-ctx`, `timeline/playback.clj:52-74`).
@@ -26,11 +26,13 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 - **P7, the lanes and the drawing grid.** Automation Mode (A) shows and hides every lane, a track folds its lanes, − hides one lane, the lane header's device and parameter choosers (with Show Automated Parameters Only) switch what a lane shows, draw mode draws steps as wide as the grid (freehand with Cmd/Ctrl or the snap off), and holding B draws for one stroke.
 - **P8, Modulation envelopes on clips.** Switch a clip's envelope row to Modulation and draw: the parameter moves relative to its value (a level scales, a centred parameter swings like Pan, the rest add like Transposition), on the clip's own effects or its track's, over whatever the static value, a track curve or ∿ gives.
 
+**P3 is done** on `param-automation/p3`, from `b123255f`: `:replace`, `:move-span`, the crossing rule and `:edit-automation` `fce96347`, segment hits and the time selection's state `b513f575`, the gestures `c2b4352b`, double-click, hover readout, guide line and band `078996d7`, Delete and Escape `8b66efec`, TestFX `02f7607a`, deslop `d36838c1`. Its tests, what Ableton's manual settled and its deviations are in `as-built-p3.md`; it merges through the integrator.
+
 **P2 is done** on `param-automation/p2`, from master `60f1626e`: the split `bb693b93`, orphans `d57bf48e`, lane reuse `0268f92b`, draw mode `da228866`, indicator `b6b01184`, override and Re-Enable `03e0c58e` and `6b1e7011`, fader curves `f36971bc`, the takes walk `cfaf1629`. Its tests, frames, what the zone maps removal changed under it, and its deviations are in `as-built-p2.md`; it merges through the integrator, who also runs `TAKES_FUZZ_SEEDS=200`.
 
 **P1 is done** (landed as `fe57ab99`): pins `71c4d7b2`, C-4 `c0e6e65d`, engine `616cf164` and `5c746112`, ops `1b8c8a39`, rows and drawing `cf1a4e9d`, gestures `2e73e340` and `b47d249b`, menu and handlers `c7fea49f`, TestFX `45b00b2b` and `e977c992`, deslop `67ad94b7`. What it built, its tests, speed, frames and deviations are in `as-built-p1.md`.
 
-**Next is P3**, on branch `param-automation/p3` from master at or after `80bead59`: read §1.8 (what P1 and P2 built, as the editor is now), §9.2's gesture table, then §4 P3, §7.11–7.13 and §8 P3. Q3–Q5 were decided on 2026-12-12 under the owner's rule (§9.1); no question is open. §1.1–§1.7 describe the code before P1 (at `c41d81cb`); their line numbers are history.
+**Next is P4**, on branch `param-automation/p4` from P3's tree (after it merges, or from `param-automation/p3`): read §1.9–1.10 (how a recording records a fader, and the earlier arming answer), §4 P4, §7.14–7.15 and §8 P4, and `as-built-p3.md` for what P3 added (`:replace`, `:edit-automation`). Q3–Q5 were decided on 2026-12-12 under the owner's rule (§9.1); no question is open. §1.1–§1.7 describe the code before P1 (at `c41d81cb`); their line numbers are history.
 
 ## 1. Current behaviour (file:line)
 
@@ -1107,7 +1109,7 @@ When P8 lands the plan is done: mark it, pin its links (`plan_links.clj`, planni
 
 ## 11. Ableton parity
 
-Every core automation feature of Ableton Live 12's manual, checked 2026-12-12 in [Automation and Editing Envelopes](https://www.ableton.com/en/manual/automation-and-editing-envelopes/) (sections: Recording in Arrangement, Recording in Session, Deleting, Overriding, Drawing and Editing, Drawing Envelopes, Editing Breakpoints, Stretching and Skewing, Simplifying, Inserting Shapes, Locking, Edit Menu Commands, Tempo), [Clip Envelopes](https://www.ableton.com/en/live-manual/12/clip-envelopes/) and the editing grid of [Arrangement View](https://www.ableton.com/en/live-manual/12/arrangement-view/). **Done** names its commit; **P3–P8** is where it is planned; **left out** gives its reason. Counts: 11 done, 40 planned (5 of them partly done), 8 left out.
+Every core automation feature of Ableton Live 12's manual, checked 2026-12-12 in [Automation and Editing Envelopes](https://www.ableton.com/en/manual/automation-and-editing-envelopes/) (sections: Recording in Arrangement, Recording in Session, Deleting, Overriding, Drawing and Editing, Drawing Envelopes, Editing Breakpoints, Stretching and Skewing, Simplifying, Inserting Shapes, Locking, Edit Menu Commands, Tempo), [Clip Envelopes](https://www.ableton.com/en/live-manual/12/clip-envelopes/) and the editing grid of [Arrangement View](https://www.ableton.com/en/live-manual/12/arrangement-view/). **Done** names its commit; **P3–P8** is where it is planned; **left out** gives its reason. Counts: 21 done, 30 planned (2 of them partly done), 8 left out.
 
 | # | Ableton (manual section) | Here | Status |
 |---|---|---|---|
@@ -1118,7 +1120,7 @@ Every core automation feature of Ableton Live 12's manual, checked 2026-12-12 in
 | 5 | The automation LED on a control (Recording in Arrangement) | the Automate menu's ● (`device_chain.clj:48`, P1 `c7fea49f`), the ● readout (`param_readout.clj:32`, P2 `b6b01184`) | done |
 | 6 | Session clip automation, the Session Automation Recording switch, Session-to-Arrangement recording (Recording in Session) | the grid's cells aren't clips on a timeline | left out: no Session view |
 | 7 | Delete Automation from a control's menu, or Cmd+Delete (Deleting) | the lane header's Delete Automation, the shortcut with Delete on the canvas | P5 |
-| 8 | Delete part of an envelope by editing it (Deleting) | Delete on a time selection (§7.13) | P3 |
+| 8 | Delete part of an envelope by editing it (Deleting) | Delete on a time selection (§7.13, P3 `8b66efec`) | done |
 | 9 | A hand change while not recording overrides; the LED goes off (Overriding) | `override-on-edit` (`automation.clj:369`, P2 `03e0c58e`), " · off" (`6b1e7011`) | done |
 | 10 | Re-Enable Automation, lit while anything is overridden (Overriding) | `#timeline-re-enable-automation` in the track list's corner (`header.clj:534`, `7d4a1fd1`, `138739a1`) | done |
 | 11 | Re-Enable one parameter from its menu (Overriding) | the Automate menu's item (`device_chain.clj:48`), the lane's Re-Enable (`header.clj:286`), P2 `6b1e7011` | done |
@@ -1138,19 +1140,19 @@ Every core automation feature of Ableton Live 12's manual, checked 2026-12-12 in
 | 25 | Drawing makes steps as wide as the grid (Drawing Envelopes) | §7.22 | P7 |
 | 26 | Shift draws a step's value finer (Drawing Envelopes) | §7.22 | P7 |
 | 27 | Freehand with the grid off or Alt/Cmd held (Drawing Envelopes) | freehand always (P2 `da228866`); P7 makes it the snap-off or shortcut case | P7 (partly done) |
-| 28 | Click on a segment adds a point (Editing Breakpoints) | P1 adds on a click anywhere in a lit span (`2e73e340`); P3 makes it the line | P3 (partly done) |
-| 29 | Double-click off the line adds a point (Editing Breakpoints) | `:click-count` | P3 |
+| 28 | Click on a segment adds a point (Editing Breakpoints) | on the line (P3 `c2b4352b`) | done |
+| 29 | Double-click off the line adds a point (Editing Breakpoints) | `:click-count` (P3 `078996d7`) | done |
 | 30 | Click on a point deletes it (Editing Breakpoints) | P1 `2e73e340` | done |
-| 31 | A value shown on create, hover and drag (Editing Breakpoints) | drag and add (`draw.clj:295`, P1 `cf1a4e9d`); hover P3 | P3 (partly done) |
-| 32 | Drag a point; the selected ones follow; a guide line (Editing Breakpoints) | one point (P1); the selection and the line, P3 | P3 (partly done) |
+| 31 | A value shown on create, hover and drag (Editing Breakpoints) | drag and add (P1 `cf1a4e9d`); hover, the nearest point on a segment (P3 `078996d7`) | done |
+| 32 | Drag a point; the selected ones follow; a guide line (Editing Breakpoints) | one point (P1); the selection (P3 `c2b4352b`) and the line (`078996d7`) | done |
 | 33 | Edit Value (selected points move relatively) and Add Value (Editing Breakpoints) | the dialog (§7.16) | P5 |
-| 34 | Select a segment (near it, or Shift on it), drag it; in a time selection, edges inserted and the block moves (Editing Breakpoints) | `:move-span` (§7.12) | P3 |
-| 35 | Snap to the grid; Alt (Win) / Cmd (Mac) bypasses it (Editing Breakpoints; Using the Editing Grid) | `model/snap` (`model.clj:240`, P1); the bypass moves from Shift to the shortcut on lanes (§9.2) | P3 (partly done) |
-| 36 | Snap to a neighbour's time; dragging over a neighbour removes it (Editing Breakpoints) | P1 clamps (`move-point` `automation.clj:242`); P3 removes | P3 |
-| 37 | Shift restricts a drag to one axis (Editing Breakpoints) | §7.12 | P3 |
+| 34 | Select a segment (near it, or Shift on it), drag it; in a time selection, edges inserted and the block moves (Editing Breakpoints) | `:move-span` (§7.12, P3 `fce96347`, `c2b4352b`) | done |
+| 35 | Snap to the grid; Alt (Win) / Cmd (Mac) bypasses it (Editing Breakpoints; Using the Editing Grid) | `model/snap` (P1); the shortcut bypasses it on lanes (§9.2, P3 `c2b4352b`) | done |
+| 36 | Snap to a neighbour's time; dragging over a neighbour removes it (Editing Breakpoints) | a point snaps within 5 px (P3 `c2b4352b`); the crossing rule (`fce96347`) | done |
+| 37 | Shift restricts a drag to one axis (Editing Breakpoints) | §7.12 (P3 `c2b4352b`) | done |
 | 38 | Shift drags a value finer (Editing Breakpoints) | ¼ (`gesture.clj:203`, P1 `2e73e340`) | done |
 | 39 | Alt (Option) drags a segment into a curve; Alt and a double-click straightens it (Editing Breakpoints) | §7.18 (Q3 = a) | P6 |
-| 40 | A drag in the background defines a time selection (Editing Breakpoints) | `:auto-selection`, across lanes | P3 |
+| 40 | A drag in the background defines a time selection (Editing Breakpoints) | `:auto-selection`, across lanes (P3 `b513f575`, `c2b4352b`) | done |
 | 41 | The top and bottom handles stretch values; Shift fine; snaps; clips beyond the bounds (Stretching and Skewing) | §7.20 | P6 |
 | 42 | The left and right handles stretch time; points run over go; Shift moves them; Alt/Cmd skips the snap (Stretching and Skewing) | §7.20 | P6 |
 | 43 | The corner handles skew (Stretching and Skewing) | §7.20 | P6 |
@@ -1160,7 +1162,7 @@ Every core automation feature of Ableton Live 12's manual, checked 2026-12-12 in
 | 47 | The ramps and ADSR, joined to the values before and after (Inserting Shapes) | §7.19 | P6 |
 | 48 | Lock Envelopes: automation stays put when clips move (Locking) | clip envelopes always ride with their clip, track curves never do (D1) | left out: owner (D1) |
 | 49 | Cut, Copy, Duplicate and Delete on a lane's selection touch only that envelope (Edit Menu Commands) | §7.17; Delete in P3 | P5 |
-| 50 | Several lanes at once (Edit Menu Commands) | the time selection's `:lanes`, `:edit-automation` | P3, P5 |
+| 50 | Several lanes at once (Edit Menu Commands) | the time selection's `:lanes`, `:edit-automation` (P3); the clipboard (P5) | P5 (partly done) |
 | 51 | Edits on the clip track take the clip's envelopes along (Edit Menu Commands) | `chains/fresh-ids` copies an envelope with its clip (P1 `616cf164`, `1b8c8a39`; the takes walk, P2 `cfaf1629`) | done |
 | 52 | Paste onto another parameter (Edit Menu Commands) | §7.17 | P5 |
 | 53 | Tempo automation and its value range boxes (Editing the Tempo Automation) | BPM isn't automatable (§9.4) | left out: owner (D6) |
