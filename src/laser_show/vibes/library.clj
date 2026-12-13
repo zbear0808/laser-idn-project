@@ -1,22 +1,9 @@
 (ns laser-show.vibes.library
-  "Vibes: cues grouped by feel, at [:config :vibes] (saved, undoable).
-
-   {:order [vibe-id ...] :next-id n
-    :library {vibe-id vibe}
-    :settings {:quick-tap-ms :lock-hold-ms :hit-taps-tempo? :rotation :max-hold-secs}}
-
-   A vibe names cue cells per role and effect cells for its FX set:
-   {:id :name :color :energy :allow-audience?
-    :hit {:cells [[col row] ...] :select :shuffle|:sequence
-          :mode :decay|:gate|:sustain :beats 1.0}
-    :accent {...the same}
-    :flash {:cue [col row] :fx [[col row] ...] :solo? bool}
-    :bed [col row] or nil
-    :fx [[col row] ...]}
-
-   Pure: reads, the Vibes tab's edits (each takes the vibes, [:config
-   :vibes], and returns them) and the lint. laser-show.vibes.engine plays
-   them."
+  "Vibes: cues grouped by feel at [:config :vibes], saved and undoable:
+   {:order :next-id :library {id vibe} :settings}, a vibe {:id :name :color
+   :energy :allow-audience? :hit {:cells :select :mode :beats} :accent
+   :flash {:cue :fx :solo?} :bed :fx}. Pure: reads, the Vibes tab's edits
+   (vibes in, vibes out) and the lint; vibes.engine plays them."
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
@@ -84,12 +71,9 @@
             (vals (:virtual-projectors state)))))
 
 (defn audience-groups
-  "Refs that reach the audience: :crowd; every ref that reaches a projector
-   tagged :crowd-scanning (routing.rig/refs-reaching: All unless it is
-   excluded, its groups, the automatic groups it is in, which follow the
-   rig's order, and its own); and All and the groups of a virtual projector
-   that is tagged or whose projector is. The refs that make a laser draw a
-   cue are the ones that make it an audience cue (04 invariant 10)."
+  "The refs that reach the audience: :crowd, every ref reaching a projector
+   tagged :crowd-scanning, and All and the groups of a tagged virtual
+   projector."
   [state]
   (-> #{:crowd}
       (into (rig/refs-reaching state crowd?))
@@ -114,10 +98,8 @@
   (boolean (some #(contains? groups %) (stage-reach state fx))))
 
 (defn audience-cue?
-  "Can cue, at cell, reach the audience: does a ref its content draws to
-   belong to groups (audience-groups), or can one of its zone-stage
-   effects that are on send pictures there (its registered :reach: a zone
-   pattern's places, zones plan Z5, a Reroute's every to)?"
+  "Can cue at cell reach the audience: a ref its content draws to in groups,
+   or an enabled zone-stage effect's :reach?"
   [state cell cue groups]
   (boolean (or (some #(contains? groups %) (cue-refs state cell cue))
                (some #(stage-reaches? state groups %) (cue-patterns cue)))))
@@ -133,10 +115,8 @@
   (filterv #(effects/zone-stage-effect? (effects/get-effect (:effect-id %))) (chains/flatten-chain items)))
 
 (defn audience-fx?
-  "Can the effects cell at cell send pictures to the audience: one of its
-   zone-stage effects that are on (a zone pattern, a Reroute)?
-   groups: audience-groups. A point effect never does: where pictures go is
-   the cues' (and the zone stage's)."
+  "Can the effects cell at cell send pictures to the audience through an
+   enabled zone-stage effect? A point effect never does."
   [state cell groups]
   (boolean (some #(stage-reaches? state groups %)
                  (stage-effects (get-in state [:chains :effect-chains cell :items])))))
@@ -153,10 +133,8 @@
           cells)))
 
 (defn unplayable
-  "Why vibe mode never plays cue, at cell: :empty (no items), :timecode (it
-   follows MIDI timecode) or :crowd (it can reach the audience, audience-cue?,
-   in a vibe that doesn't allow it; nil groups for one that does). nil when
-   it can play it."
+  "Why vibe mode never plays cue at cell: :empty, :timecode, or :crowd (it
+   can reach the audience in a vibe that doesn't allow it); nil when it can."
   [state cell cue groups]
   (cond
     (empty? (:items cue)) :empty
@@ -350,10 +328,9 @@
     (boolean (and valid? (valid? v)))))
 
 (defn set-role-option
-  "vibes with option k of role (nil: the vibe's own) of the vibe with id set
-   to v, if it is a value that option takes: HIT's and ACCENT's :mode
-   (:decay :gate :sustain), :select (:shuffle :sequence) and :beats (0.25
-   to 64), FLASH's :solo?, and the vibe's :allow-audience?."
+  "vibes with option k of role (nil: the vibe's own) of vibe id set to v when
+   the option takes it: :mode, :select, :beats (0.25 to 64), :solo? or
+   :allow-audience?."
   [vibes id role k v]
   (if (role-option? role k v)
     (edit-vibe vibes id assoc-in (if role [role k] [k]) (if (= :beats k) (double v) v))
@@ -378,10 +355,9 @@
     vibe))
 
 (defn vibe-role-defaults
-  "state with each vibe's HIT and ACCENT given the :mode and :beats it is
-   missing, or has saved as a value no edit makes (role-option?), as
-   new-vibe makes them (HIT 1 beat, ACCENT 2, both decaying): what a saved
-   show opens with. The same state (identical?) when none needs one."
+  "state with each vibe's HIT and ACCENT given the :mode and :beats it lacks
+   or holds as a value no edit makes: what a saved show opens with;
+   identical? when none needs one."
   [state]
   (u/update-same state :config
                  (fn [config]
@@ -390,11 +366,8 @@
                                     (u/update-same vibes :library #(u/update-vals-same % vibe-filled)))))))
 
 (defn make-from-rows
-  "vibes with a vibe per row of the cue grid that has cues, \"Row A\" …,
-   after the others in :order, its HIT pool the row's cues left to right. A
-   row whose cues are some vibe's HIT pool already is left out and no vibe
-   changes, so making them again adds nothing. cue-chains: [:chains
-   :cue-chains]; size: the grid's [cols rows]."
+  "vibes with a \"Row A\" … vibe per cue-grid row with cues (its HIT pool, left
+   to right), after the others; a row already some vibe's HIT pool is left out."
   [vibes cue-chains [cols rows]]
   (reduce (fn [vibes row]
             (let [cells (filterv #(seq (:items (get cue-chains %))) (for [col (range cols)] [col row]))
@@ -409,10 +382,8 @@
           (range rows)))
 
 (defn cell-index
-  "Who names each cell, and as what: {cell [{:vibe :color :role :pos}]}, on
-   the cue grid (grid :cue; roles :hit :accent :flash-cue :bed) or the
-   effects grid (:fx; :fx :flash-fx), in the vibes' order, then the roles'.
-   :pos is the cell's place in a HIT or ACCENT pool, from 1."
+  "{cell [{:vibe :color :role :pos}]} of who names each cell and as what, on
+   the cue grid or the effects grid; :pos a HIT or ACCENT pool place from 1."
   [vibes grid]
   (reduce
    (fn [index id]
@@ -572,10 +543,8 @@
      (unheard state vibe-name moves heard))))
 
 (defn lint
-  "What to fix before the show, worst first: [{:level :error|:warn|:info
-   :vibe (the vibe it is about, or nil) :text}]. state needs the vibes, the
-   cue and effects grids, the projectors, the zone groups and the trigger
-   map; and for zone patterns, the column and show defaults."
+  "[{:level :error|:warn|:info :vibe :text} …], what to fix before the show,
+   worst first."
   [state]
   (let [{:keys [order library]} (get-in state [:config :vibes])
         groups (audience-groups state)

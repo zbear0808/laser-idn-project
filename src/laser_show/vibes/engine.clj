@@ -1,45 +1,9 @@
 (ns laser-show.vibes.engine
-  "Vibe mode's five buttons on the current vibe (laser-show.vibes.library):
-   HIT and ACCENT play the next cue of their pool, FLASH holds the big
-   moment, VIBE switches (a tap) or locks (a hold), BLACKOUT kills everything
-   until pressed again (plans/2026-11-18-vibe-mode/00-overview.md@f4139d43 §4).
-
-   Pure: press, release, select and release-all take state and the event
-   ({:role :input-time :time :src}, {:vibe}, {:only}) and return {:state}
-   plus a :dispatch for HIT's tap of the tempo, blackout's transport stop
-   and play, and the change a FLASH release makes while armed; reconcile
-   brings what plays up to date after an edit of the vibes. The engine keeps
-   [:vibe-runtime] (state.domains), starts and
-   stops cues through their intents (cue-timing/activate-cue,
-   deactivate-cue; the show clock ends a decay) and switches effect cells'
-   :active?. Times are the event's own: the input's when it has one, else the
-   pipeline's :time.
-
-   Each press records what it started (a voice), and its release undoes
-   exactly that, whatever the vibe is by then. A voice is stopped only while
-   its cue's intent still names its run, so the engine never stops a cue that
-   something else started since. Picks come from shuffle bags seeded by the
-   press's time, and run ids from a counter, so the same state and event give
-   the same result.
-
-   Every press of HIT, ACCENT and FLASH is also a pulse, held until its
-   release, and every vibe change one of :vibe ([:playback :pulses], which
-   the show clock stamps for tap reactions, laser-show.animation.pulses),
-   whether or not the press plays anything. Nothing pulses during blackout.
-   When release-all or release-unbound lets go of a source's holds, a pulse
-   goes only if its press was that source's and no other source's hold on
-   its role remains (pulse-goes?): while the engine holds a role its pulse
-   is held, so the watchdog, which times HIT, ACCENT and FLASH by their
-   pulses, times every hold of them.
-
-   With auto-advance on (laser-show.vibes.rotation), the vibe also changes
-   by itself: arm and advance follow the show clock's reports, a FLASH
-   release while armed advances, and set-auto is the Perform tab's switch.
-
-   A key that sticks is let go of too: release with :reason :watchdog is
-   the show clock's report of a role held too long (laser-show.vibes
-   .watchdog), and release-unbound lets go of the roles a key holds when the
-   trigger map no longer binds that key to them."
+  "Vibe mode's five keys on the current vibe: HIT and ACCENT play their pools,
+   FLASH holds the big moment, VIBE switches or locks, BLACKOUT kills all.
+   Pure: each event's fn returns {:state} and a :dispatch; a release undoes
+   exactly what its press started; picks come from seeded shuffle bags, so the
+   same state and event give the same result. Each press also pulses."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.events.helpers :as h]
@@ -130,10 +94,8 @@
     state))
 
 (defn holds?
-  "Does a press from src hold role in state: the engine's hold is src's, or
-   role's pulse is held and src's (src pressed it last, and that press
-   played nothing)? A key's press is a repeat while its source holds the
-   role so (events/handlers/triggers.clj, still-holds?)."
+  "Does a press from src hold role: the engine's hold is src's, or role's
+   pulse is held and src's? Then a key's press is a repeat."
   [state role src]
   (or (= src (get-in state [:vibe-runtime :held role :src]))
       (and (true? (get-in state [:playback :pulses role :held?]))
@@ -448,13 +410,9 @@
       state)))
 
 (defn release
-  "A role's release (:vibe/release). One that isn't held changes nothing,
-   but for its pulse: a press that played nothing holds that alone. FLASH
-   let go of while the rotation is armed and no other key is down goes on to
-   the next vibe (:vibe/advance :flash, inline: beyond-vibe's flash mask),
-   and what a solo flash stepped aside doesn't start again: it would end with
-   the look it belongs to. With :reason :watchdog it is a stuck key's
-   (let-go-of-stuck)."
+  "A role's release (:vibe/release): what its press started stops; a FLASH
+   released while the rotation is armed goes on to the next vibe; with
+   :reason :watchdog, a stuck key's."
   [state {:keys [role reason] :as event}]
   (if (= :watchdog reason)
     {:state (let-go-of-stuck state event)}
@@ -482,13 +440,9 @@
             state)})
 
 (defn release-all
-  "Let go of every held role whose :src is only (all with nil), and with
-   :roles (a set) only those roles: HIT and ACCENT stop now unless they
-   sustain, FLASH lets go, and a held VIBE neither switches nor locks
-   (:vibe/release-all; :roles is the trigger runtime's, for the keys of an
-   input that can't send their releases any more, events/handlers/
-   triggers.clj). A role's pulse goes when its press was only's and no
-   other source's hold on the role remains (pulse-goes?)."
+  "Let go of every held role whose :src is only (all with nil), only :roles
+   when given: HIT and ACCENT stop unless they sustain, FLASH lets go, a held
+   VIBE neither switches nor locks."
   [state {:keys [only roles] :as event}]
   (let [t (event-time event)
         roles-held (sort-by #(= :flash %)
@@ -499,13 +453,8 @@
     {:state (reduce #(let-go-of-hold %1 %2 t) (release-pulses state only roles) roles-held)}))
 
 (defn release-unbound
-  "state with the input's holds of each role the trigger map lost a binding
-   of since was (the trigger map before an edit) let go of now, as
-   release-all lets go of them for an input's keys (:only :input, :roles):
-   a learn moved the role to another key, or Clear took it. That key keeps
-   its activation, so its release still comes as the role's :vibe/release
-   (events/handlers/triggers.clj, resolve-action) and ends whatever holds
-   the role by then. A pad's hold stays: its release still comes."
+  "state with the input's holds let go of for each role the trigger map lost
+   a binding of since was, as release-all does; a pad's hold stays."
   [state was t]
   (let [now (get-in state [:config :input :trigger-map])
         lost? (fn [role]
@@ -514,21 +463,16 @@
     (:state (release-all state {:only :input :roles (into #{} (filter lost?) library/roles) :time t}))))
 
 (defn arm
-  "The show clock's :vibe/arm {:from}: the vibe that plays has had its time,
-   so the rotation waits for a phrase gap or a FLASH release (:armed), if
-   the rotation still says so (rotation/due) and :from still plays. Again, it
-   changes nothing."
+  "The show clock's :vibe/arm {:from}: the rotation waits for a phrase gap or
+   a FLASH release, if it still says so and :from still plays."
   [state {:keys [from] :as event}]
   {:state (if (= {:event/type :vibe/arm :from from} (rotation/due state (event-time event) (ex/bpm state)))
             (assoc-in state [:vibe-runtime :rotation] :armed)
             state)})
 
 (defn advance
-  "A change to the next vibe that nobody pressed (:vibe/advance {:reason
-   :from}): the show clock's at a phrase gap (:gap), or a FLASH release's
-   (:flash), while :from still plays and the rotation still says so
-   (rotation/due, rotation/may-advance?), so that of every report sent for
-   one armed vibe one takes effect. It pulses :vibe, as a VIBE tap does."
+  "A change to the next vibe nobody pressed (:vibe/advance {:reason :from}),
+   while :from plays and the rotation still says so; it pulses :vibe."
   [state {:keys [reason from] :as event}]
   (let [t (event-time event)
         go? (and (some? from)
@@ -586,18 +530,9 @@
           [:hit :accent :flash]))
 
 (defn reconcile
-  "state after an edit of the vibes ([:config :vibes] was before it), with
-   the look of the vibe that plays following the edit at time t, so the
-   lasers show what the editor says: an effect cell its FX set gains
-   switches on and one it loses switches off (if the engine switched it
-   on), its bed starts again when the cue it should play changed, and a cue
-   it may no longer play (Allow audience cells unticked) stops at once,
-   whichever role plays it. When the vibe that plays is gone (the edit
-   removed it, or an undo did before, which runs no handler), its look is
-   left and the first of :order is entered, as a press would find it (01
-   invariant 9). Nothing before the first press or select, nor during
-   blackout, whose end enters the look as it is then. The pools, the flash
-   and the options take effect at the next press."
+  "state after an edit of the vibes (was before it), with the playing vibe's
+   look following the edit at time t; a gone vibe enters the first of :order.
+   Pools, flash and options take effect at the next press."
   [state was t]
   (let [{:keys [current blackout?]} (:vibe-runtime state)
         old (get-in was [:library current])

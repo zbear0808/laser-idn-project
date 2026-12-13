@@ -1,48 +1,14 @@
 (ns laser-show.djlink.decks
-  "The CDJ network's decks as plain data (rekordbox plan R4, RK-9, RK-14).
-   Pure: the owner (laser-show.input.djlink) and the simulated decks
-   (laser-show.input.djlink-sim) turn what beat-link reports into maps and
-   fold them into a snapshot here; nothing in this namespace touches
-   beat-link, app state or JavaFX.
-
-   The snapshot, a runtime value the owner keeps:
-
-     {:players {2 {:status {:player 2 :model \"CDJ-3000\" :loaded? true
-                            :source [2 :usb 41] :playing? true :on-air? true
-                            :master? false}
-                   :metadata {:title \"Strobe\" :artist \"deadmau5\"
-                              :duration-ms 637000 :bpm 128.0}
-                   :signature \"a3f…\"
-                   :started-at 1764000000000   ; wall ms it last began playing
-                   :beats? true                ; beat packets seen
-                   :precise? true}}            ; absolute position packets seen
-      :devices {2 {:number 2 :name \"CDJ-3000\"}}
-      :mixer? false}                           ; a mixer's status seen
-
-   :source (player, slot, rekordbox id) only tells a new track from the
-   last one: it is never part of a track's identity (RK-4).
-
-   A deck (decks, deck-from-status) is what the app keeps per player at
-   [:backend :djlink :decks n]:
-
-     {:player 2 :model \"CDJ-3000\" :loaded? true
-      :track {:title \"Strobe\" :artist \"deadmau5\" :duration-ms 637000
-              :signature \"a3f…\"}             ; nil: no track, or not identified
-      :bpm 128.0 :playing? true :on-air? true :master? false
-      :started-at 1764000000000
-      :caps {:precise? true :metadata? true :beats? true}}
-
-   Capabilities come from what a deck actually sends, never from its model
-   name (RK-14): the deck rule, the follow and Settings read :caps only."
+  "The CDJ network's decks as plain data, pure: the owner (input.djlink) and
+   the simulator turn beat-link's reports into maps and fold them into a
+   snapshot {:players :devices :mixer?}. A deck at [:backend :djlink :decks n]
+   is {:player :model :loaded? :track :bpm :playing? :on-air? :master?
+   :started-at :caps}; capabilities come from what it sends, never its model."
   (:require [laser-show.common.util :as u]))
 
 (defn caps
-  "What a deck can give, from what it has sent: :precise? (absolute position
-   packets, a CDJ-3000's, seen; or its latest position entry is precise),
-   :metadata? (its loaded track was identified through MetadataFinder or
-   CrateDigger) and :beats? (beat packets seen). status is the player's
-   status map with the owner's :beats? and :precise? observations, metadata
-   its metadata map or nil, position its !positions entry or nil."
+  "{:precise? :metadata? :beats?}: what a deck can give, from its status (with
+   the owner's observations), metadata and position entry."
   [status metadata position]
   {:precise? (boolean (or (:precise? status) (:precise? position)))
    :metadata? (boolean (and (:loaded? status) (some? (:title metadata))))
@@ -67,10 +33,8 @@
                    some?)))
 
 (defn deck-from-status
-  "One deck as the app keeps it (see the ns doc), from a player's status
-   map (with the owner's :started-at, :beats? and :precise?), its metadata
-   map, its signature and its !positions entry (each nil when unknown). A
-   deck with no track loaded has no :track, whatever metadata is left."
+  "One deck as the app keeps it, from a player's status, metadata, signature
+   and position entry (each nil when unknown); no :track when none is loaded."
   [status metadata signature position]
   (let [loaded? (boolean (:loaded? status))
         caps (caps status metadata position)]
@@ -101,10 +65,8 @@
   {:players {} :devices {} :mixer? false})
 
 (defn step-status
-  "snapshot with a player's status map (:player :model :loaded? :source
-   :playing? :on-air? :master?) at now-ms. A deck that starts playing gets
-   :started-at now-ms; a new track (another :source, or none) drops the
-   metadata and signature of the one before."
+  "snapshot with a player's status at now-ms: :started-at when it starts
+   playing; a new track drops the last one's metadata and signature."
   [snapshot {:keys [player] :as status} now-ms]
   (update-in snapshot [:players player]
              (fn [{old :status :as raw}]
@@ -168,11 +130,9 @@
   (and playing? (some? show-id) (:metadata? caps)))
 
 (defn driving
-  "The player whose show plays, or nil (Q-1 A): the tempo master if it can
-   drive (playing, an identified track, a show); else of the decks that can,
-   the one on air that started playing last. Without a mixer on the network
-   (mixer? false) no deck reports on air, so on-air is ignored. Ties go to
-   the lower player number."
+  "The player whose show plays, or nil: the tempo master if it can drive,
+   else the deck on air that started playing last (on-air ignored without a
+   mixer); ties to the lower number."
   [decks mixer?]
   (let [candidates (filter can-drive? (vals decks))]
     (if-let [master (u/seek :master? candidates)]
@@ -186,10 +146,9 @@
                :player))))
 
 (defn position-at
-  "A deck's track position in ms at now-ns, from its !positions entry
-   {:ms :at-ns :pitch :playing? :reverse?}: while playing, ms plus the time
-   since :at-ns at :pitch (a multiplier, 1.0 at 0 %), backwards while
-   reversing, never below 0; held at ms while paused. nil without an entry."
+  "A deck's track position in ms at now-ns from its position entry: moving at
+   :pitch while playing (backwards reversing, never below 0), held while
+   paused; nil without an entry."
   [{:keys [ms at-ns pitch playing? reverse?]} now-ns]
   (when ms
     (if (and playing? at-ns)
