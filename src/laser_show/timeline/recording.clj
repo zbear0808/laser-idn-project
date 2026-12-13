@@ -826,11 +826,12 @@
           rec)))))
 
 (defn- sample-params
-  [rec state obs live]
-  (let [cue (when (param-recording/arm-on? state) live)
+  [rec state sess obs live]
+  (let [cue (when (param-recording/arm-on? state) (shows/show-at live (:show-id sess)))
         open (when obs (get (:passes rec) (:current rec)))
         prec (:param rec)
-        prec' (param-recording/touch-step prec cue (:history state) (when open (:pos obs)) (:start open))]
+        prec' (param-recording/touch-step prec cue (get-in live [:recording :session :hand]) (:history state)
+                                          (when open (:pos obs)) (:start open))]
     (if (identical? prec prec') rec (assoc rec :param prec'))))
 
 (defn- pass-report [sess n p]
@@ -882,8 +883,9 @@
   "[rec' reports]: the recording runtime one tick on (02a §4), rec the one
    before (nil before the session's first tick), with state the tick's app
    state, rt the show time runtime after this tick's step and inputs
-   {:wall-ms :now-ms :bpm :faders :live}, :live the recorded show as the
-   tick renders it (a visual editor's drag applied). In order: the tick's
+   {:wall-ms :now-ms :bpm :faders :live}, :live the tick's render state
+   (app state with a visual editor's drag applied), where the recorded
+   show and its session's hand marks are read. In order: the tick's
    boundary, then the stamps of the entries logged since, then the fader
    samples, then the parameter moves while Automation Arm is on
    (param-recording/touch-step, :param: a pass's runs go into it as it
@@ -907,7 +909,7 @@
             rec (cond-> rec show (re-anchor obs show bpm now-ms))
             rec (stamp-new rec (-> state :recording :log) wall-ms now-ms)
             rec (sample-faders rec state sess obs faders)
-            rec (sample-params rec state obs live)
+            rec (sample-params rec state sess obs live)
             rec (report-closed rec sess now-ms)
             rec (if (and (:stopped? rec) (nil? (:current rec)) (not (contains? (:reports rec) :ended))
                          (not-any? :closing? (vals (:passes rec)))

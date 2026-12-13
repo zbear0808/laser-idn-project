@@ -88,6 +88,21 @@
                 (= show-id (get-in state [:recording :session :show-id]))
                 (contains? (recorded-effects (shows/show-at state show-id)) e))))
 
+(defn mark-hand-moves
+  "state with parameters ks of effect instance e marked as moved by hand
+   in its recording session ([:recording :session :hand] {[e k] {:n
+   :gesture}}): n counts the key's moves, gesture is the press the edit
+   was made in (its :history/gesture-id), nil for an edit with no press
+   (a typed value). touch-step opens a touch only on a new mark, so an
+   Undo, a Redo or keyframes switched on, which change a value with no
+   hand on it, record nothing."
+  [state e ks gesture]
+  (reduce (fn [s k]
+            (update-in s [:recording :session :hand [e k]]
+                       (fn [m] {:n (inc (long (:n m 0))) :gesture gesture})))
+          state
+          ks))
+
 (defn- touched-of
   [touches]
   (not-empty (reduce (fn [acc [e k]] (update acc e (fnil conj #{}) k)) {} (keys touches))))
@@ -115,43 +130,63 @@
           (add-point ek b u (:from touch)))
       (add-point runs ek b u (:from touch)))))
 
+(defn- drop-open-run
+  [runs ek]
+  (let [rs (get runs ek)
+        r (peek rs)]
+    (cond
+      (not (and r (:open? r))) runs
+      (= 1 (count rs)) (dissoc runs ek)
+      :else (assoc runs ek (pop rs)))))
+
 (defn touch-step
   "prec, the recording runtime's parameter part (nil at first), one tick
    on (C-4.6, plan §7.14): cue the recorded show as the tick renders it (a
    visual editor's drag applied), or nil while Automation Arm is off or
-   the session is asked to stop; history app state's :history; pos the
-   show beat the pass is at, and start the open pass's start, both nil
-   while no pass is open. A parameter whose value differs from the last
-   tick's opens a touch, kept while the history transaction open then
-   (state.history/gesture-id) stays open, one tick long with none; while a
-   pass is open, every tick of a touch adds [pos v] to its run in :runs
-   ({[effect-id key] [{:from :points :open?} …]}, :from its value before
-   the touch, v from 0 to 1), a touch carried into a new pass first adds
-   its value at the pass's start, and the tick a touch ends adds its last
-   value and closes its run. With cue nil every touch ends. prec itself
-   when nothing is touched and cue is the last tick's."
-  [prec cue history pos start]
+   the session is asked to stop (param-recording/arm-on?); hand the
+   session's hand marks (mark-hand-moves) in that state; history app
+   state's :history; pos the show beat the pass is at, and start the open
+   pass's start, both nil while no pass is open. A new hand mark opens a
+   touch of its key: kept while the press its edit was made in is open
+   (state.history/gesture-id), one tick long for an edit with no press,
+   whatever other press is open. A value that changes with no new mark (an
+   Undo, a Redo, keyframes switched on) opens none. While a pass is open,
+   every tick of a touch adds [pos v] to its run in :runs ({[effect-id
+   key] [{:from :points :open?} …]}, :from its value before the touch, v
+   from 0 to 1), a touch carried into a new pass first adds its value at
+   the pass's start, and the tick a touch ends adds its last value and
+   closes its run; a press aborted (history's :aborted-gesture, Escape)
+   drops the run it was playing instead. With cue nil every touch ends.
+   prec itself when nothing is touched and neither cue nor hand changed."
+  [prec cue hand history pos start]
   (let [touches (:touches prec)]
-    (if (and (identical? cue (:cue prec)) (empty? touches))
+    (if (and (identical? cue (:cue prec)) (identical? hand (:hand prec)) (empty? touches))
       prec
       (let [same? (identical? cue (:cue prec))
             {:keys [values specs]} (cond same? prec (nil? cue) {} :else (hand-values cue))
             old (:values prec)
+            seen (:hand prec)
             g (history/gesture-id history)
-            changed (when (and (not same?) (some? cue) (some? old))
-                      (filterv (fn [ek] (let [v (get old ek)] (and (some? v) (not= v (get values ek))))) (keys values)))
+            aborted (:aborted-gesture history)
+            moved (when (and (some? cue) (not (identical? hand seen)))
+                    (into {} (filter (fn [[ek m]] (and (not= m (get seen ek)) (contains? values ek)))) hand))
             u-of (fn [ek] (curves/unscaled (get values ek) (get specs ek)))
             kept (into {} (filter (fn [[ek t]] (and (some? cue) (some? (:gesture t)) (= g (:gesture t))
-                                                   (contains? values ek))))
+                                                   (contains? values ek)
+                                                   (let [m (get moved ek)] (or (nil? m) (= (:gesture m) (:gesture t)))))))
                        touches)
             ended (into {} (remove (fn [[ek _]] (contains? kept ek))) touches)
-            started (into {} (comp (remove #(contains? kept %))
-                                   (map (fn [ek] [ek {:gesture g :from (get old ek) :new? true :u (u-of ek)}])))
-                          changed)
+            started (into {} (comp (remove (fn [[ek _]] (contains? kept ek)))
+                                   (map (fn [[ek m]] [ek {:gesture (:gesture m) :from (get old ek (get values ek)) :new? true :u (u-of ek)}])))
+                          moved)
             open? (and (some? pos) (some? start))
             runs (if open?
                    (as-> (:runs prec) rs
-                     (reduce-kv (fn [rs ek t] (close-run (add-point rs ek pos (:u t) (:from t)) ek)) rs ended)
+                     (reduce-kv (fn [rs ek t]
+                                  (if (and (some? aborted) (= aborted (:gesture t)))
+                                    (drop-open-run rs ek)
+                                    (close-run (add-point rs ek pos (:u t) (:from t)) ek)))
+                                rs ended)
                      (reduce-kv (fn [rs ek t] (sampled rs ek t pos (u-of ek) start)) rs kept)
                      (reduce-kv (fn [rs ek t] (cond-> (sampled rs ek t pos (:u t) start)
                                                 (nil? (:gesture t)) (close-run ek)))
@@ -160,7 +195,7 @@
             touches' (into (into {} (map (fn [[ek t]] [ek (assoc t :u (u-of ek))])) kept)
                            (comp (filter (fn [[_ t]] (some? (:gesture t)))) (map (fn [[ek t]] [ek (dissoc t :new?)])))
                            started)]
-        (cond-> (assoc prec :cue cue :values values :specs specs :touches touches' :runs runs)
+        (cond-> (assoc prec :cue cue :hand hand :values values :specs specs :touches touches' :runs runs)
           (not= (set (keys touches)) (set (keys touches'))) (assoc :touched (touched-of touches')))))))
 
 (defn touched
