@@ -5,7 +5,8 @@
    the hatch where a row's clips overlap, the outline of a selected or
    hovered item, a folder's summary bars, and the automation lanes: a clip
    envelope's row, lit over its clip and grey elsewhere, a curve track's
-   held lines, their point handles and a dragged point's readout. The lane canvas
+   held lines, their point handles, a time selection's band, a dragged
+   point's guide line and a point's readout. The lane canvas
    (timeline-editor's draw-clips!) and the record overlay (the editor's
    visual-editors.timeline.recording/recording-overlay, a pass's items as
    it records) both draw with these, so a recorded item looks the same
@@ -291,6 +292,30 @@
       (.setLineDashes gc (double-array 0))
       (when-let [sole (when (= 1 (count selection)) (some #(when (contains? selection (:id %)) %) items))]
         (draw-point-handles! gc (layout/envelope-points view row (takes/origin sole) (:points sole)))))))
+
+(defn draw-selection-band!
+  "A time selection's band, [x0 x1] (layout/selection-band's), across
+   automation row row, its edges marked."
+  [^GraphicsContext gc view row [x0 x1]]
+  (let [y (layout/row-y view row)
+        h (double (:h row))
+        x0 (double x0)
+        x1 (double x1)]
+    (.setFill gc cc/tl-auto-selection)
+    (.fillRect gc x0 y (- x1 x0) h)
+    (.setStroke gc cc/tl-marquee-stroke)
+    (.setLineWidth gc 1.0)
+    (.strokeLine gc (crisp x0) y (crisp x0) (+ y h))
+    (.strokeLine gc (crisp x1) y (crisp x1) (+ y h))))
+
+(defn draw-guide!
+  "The thin line down the lanes, from top to height, at the beat of a
+   dragged point, to show where it sits against the grid."
+  [^GraphicsContext gc view beat top height]
+  (let [x (crisp (layout/beat->x view beat))]
+    (.setStroke gc cc/tl-auto-guide)
+    (.setLineWidth gc 1.0)
+    (.strokeLine gc x (double top) x (double height))))
 
 (defn readout-text
   "What a dragged point reads: its parameter's label and v (0 to 1) in its

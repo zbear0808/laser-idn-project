@@ -355,7 +355,7 @@
     (testing "the envelope row's top is at canvas 73; its value axis 76 to 166"
       (is (= {:type :envelope :lit? true :beat 12.05 :value 0.7 :point 1} (update (at 241 103) :beat #(/ (Math/round (* 100 (double %))) 100.0)))
           "on its second point (own 4, show 12)")
-      (is (= {:type :envelope :lit? true :beat 10.0 :value 0.5} (at 200 121)) "the lit span, no point near")
+      (is (= {:type :envelope :lit? true :beat 10.0 :value 0.25} (at 200 143.5)) "the lit span, no point or line near")
       (is (= false (:lit? (at 100 121))) "before c1: grey")
       (is (= false (:lit? (at 330 121))) "after c1: grey")
       (is (nil? (:point (at 330 116))) "a hidden point has no handle")
@@ -372,6 +372,49 @@
       (is (nil? (:point (layout/hit-test rows cue hit-view 160 (y-of 1.0) #{}))) "not selected: none")
       (is (nil? (:point (layout/hit-test rows cue hit-view 160 (y-of 1.0) #{:a3 :other}))) "not alone: none")
       (is (= 0 (:point (layout/hit-test rows cue hit-view 3 (y-of 0.0) #{:a3}))) "a point within 5 px wins over the left edge"))))
+
+(deftest segment-hit-test-table-test
+  (let [cue (env-cue)
+        rows (env-rows cue x-scale-edit)
+        y-of (fn [v] (+ 76.0 (* 90.0 (- 1.0 (double v)))))
+        at (fn [beat y] (select-keys (layout/hit-test rows cue hit-view (* 20.0 beat) y #{:c1})
+                                     [:type :lit? :point :segment :near-segment]))]
+    (doseq [[why beat y hit] [["on point 1" 12.0 (y-of 0.7) {:type :envelope :lit? true :point 1}]
+                              ["on the line at beat 10" 10.0 (y-of 0.625) {:type :envelope :lit? true :segment 0}]
+                              ["8 px above it" 10.0 (- (y-of 0.625) 8.0) {:type :envelope :lit? true :near-segment 0}]
+                              ["30 px above it: the background" 10.0 (- (y-of 0.625) 30.0) {:type :envelope :lit? true}]
+                              ["3 px below the line at beat 14" 14.0 (+ (y-of 0.625) 3.0) {:type :envelope :lit? true :segment 1}]
+                              ["beat 6: the grey part" 6.0 (y-of 0.55) {:type :envelope :lit? false}]]]
+      (is (= hit (at beat y)) why))
+    (testing "an envelope with no points: its static line is segment -1"
+      (let [cue (update-in (env-cue) [:items 0 :effects 0] dissoc :automation)
+            rows (env-rows cue x-scale-edit)]
+        (is (= -1 (:segment (layout/hit-test rows cue hit-view 200 (y-of 0.6) #{:c1}))))
+        (is (= -1 (:near-segment (layout/hit-test rows cue hit-view 200 (- (y-of 0.6) 9.0) #{:c1}))))))
+    (testing "a curve row's sole-selected item, past its end on its held line: the segment after its last point"
+      (let [cue {:editor-type :timeline :tracks (subvec curve-tracks 0 2)
+                 :items [{:id :a3 :type :automation :param {:effect :e7 :key :hue} :points [[0.0 0.0] [32.0 1.0]]
+                          :track-id :t2 :timeline/start 0.0 :timeline/duration 32.0}]}
+            rows (layout/rows (:tracks cue) (:items cue))
+            curve-y (fn [v] (+ 36 37 3 (* (- 1.0 v) 90)))
+            hit (layout/hit-test rows cue hit-view 800 (curve-y 1.0) #{:a3})]
+        (is (= [:lane 1 :a3] [(:type hit) (:segment hit) (:id (:curve-item hit))]))
+        (is (= [:clip 0] ((juxt :type :segment) (layout/hit-test rows cue hit-view 320 (curve-y 0.5) #{:a3})))
+            "on its body, on the line")
+        (is (nil? (:segment (layout/hit-test rows cue hit-view 800 (curve-y 1.0) #{}))) "not selected: no segment")))))
+
+(deftest lane-ids-and-the-selection-band-test
+  (let [cue (env-cue)
+        rows (env-rows cue x-scale-edit)
+        [t1 env t3] rows
+        curve (first (filter :curve (layout/rows curve-tracks [])))]
+    (is (= [nil [:envelope :c1 :e1 :x-scale] nil :t2] (mapv layout/lane-id [t1 env t3 curve])))
+    (is (= [180.0 220.0] (layout/selection-band hit-view env {:lanes [[:envelope :c1 :e1 :x-scale]] :start 9.0 :end 11.0})))
+    (is (= [160.0 320.0] (layout/selection-band hit-view env {:lanes [[:envelope :c1 :e1 :x-scale]] :start 4.0 :end 20.0}))
+        "an envelope row's band stops at its lit span")
+    (is (= [80.0 400.0] (layout/selection-band hit-view curve {:lanes [:t2] :start 4.0 :end 20.0})) "a curve row's doesn't")
+    (is (nil? (layout/selection-band hit-view env {:lanes [:t2] :start 9.0 :end 11.0})) "not one of its lanes")
+    (is (nil? (layout/selection-band hit-view env nil)))))
 
 (deftest envelope-row-static-value-is-the-params-own-test
   (let [with-param (fn [p] (assoc-in (env-cue) [:items 0 :effects 0] {:id :e1 :effect-id :scale :enabled? true :params {:x-scale p}}))
