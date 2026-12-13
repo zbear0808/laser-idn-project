@@ -2837,3 +2837,12 @@
               (assoc-in [:chains :shows #uuid "00000000-0000-4000-8000-0000000000f1" :items] [(clip (file "b" "zeta.ild")) (clip (file "c" "mid.ild"))]))]
     (is (= ["alpha.ild" "mid.ild" "zeta.ild"] (mapv :name (fx/sub-ctx (context s) subs/ilda-files-in-use))))
     (is (= [] (fx/sub-ctx (context (domains/build-initial-state)) subs/ilda-files-in-use)))))
+
+(deftest timecode-chip-names-the-source-test
+  (let [chip #(fx/sub-ctx (context (assoc-in (domains/build-initial-state) [:backend :timecode] %)) subs/timecode-chip)]
+    (is (= {:state :stopped :text "MTC —" :tooltip "No MIDI timecode coming in (Settings → Timecode)"}
+           (chip {:source :mtc :state :stopped})))
+    (is (= {:state :running :text "LTC 01:02:03:10" :tooltip "Following LTC (Settings → Timecode)"}
+           (chip {:source :ltc :state :running :text "01:02:03:10"})))
+    (is (= "Art-Net timecode dropped out: carrying on at the last speed"
+           (:tooltip (chip {:source :artnet :state :freewheel :text "00:00:01:00"}))))))
