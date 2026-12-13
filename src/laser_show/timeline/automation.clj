@@ -388,11 +388,15 @@
           (let [v-lo (curves/value-at pts lo)
                 v-hi (curves/value-at pts hi)
                 edge (fn [b v p] (when-not (or (at-beat? pts b) (= [b v] p)) [[b v]]))
-                out (-> (filterv #(<= (beat-of %) lo) pts)
+                left (filterv #(<= (beat-of %) lo) pts)
+                right (filterv #(>= (beat-of %) hi) pts)
+                new (if (and (seq new) (= (peek left) (first new))) (subvec new 1) new)
+                right (if (and (seq new) (= (peek new) (first right))) (subvec right 1) right)
+                out (-> left
                         (into (edge lo v-lo (first new)))
                         (into new)
                         (into (edge hi v-hi (peek new)))
-                        (into (filter #(>= (beat-of %) hi)) pts))]
+                        (into right))]
             (if (= out pts) pts out)))))))
 
 (defn- drawn-in
@@ -427,7 +431,8 @@
    - :replace, in :span [lo hi], the points strictly inside it by its
      :points (those in the span; [] deletes), with a point at each edge
      that has none holding the value it had there, unless a new point
-     there says the same: nothing outside the span changes;
+     there says the same; a new point at an edge the same as the point
+     already there goes in once: nothing outside the span changes;
    - :move-span every point in :span by :by [beats value], the points
      it passes going as a :move's do; with :edges? only those strictly
      inside, after a jump is put at each edge (the value there twice, the
