@@ -42,13 +42,11 @@
                                      :address [:rig :middle]
                                      :value middle
                                      :on-change (fn [m] {:event/type :rig/set-middle :middle m})
-                                     :desc {:fx/type :combo-box
-                                            :id "rig-middle-choice"
-                                            :items [:split :both :left :right :none]
-                                            :disable (not middle-on?)
-                                            :button-cell (fn [m] {:text (get middle-texts m "")})
-                                            :cell-factory {:fx/cell-type :list-cell
-                                                           :describe (fn [m] {:text (get middle-texts m "")})}}}]
+                                     :desc (text/cells {:fx/type :combo-box
+                                                        :id "rig-middle-choice"
+                                                        :items [:split :both :left :right :none]
+                                                        :disable (not middle-on?)}
+                                                       (fn [m] {:text (get middle-texts m "")}))}]
                             (not middle-on?) (conj {:fx/type :label
                                                     :id "rig-middle-hint"
                                                     :text "Used with 3, 5, 7… lasers"

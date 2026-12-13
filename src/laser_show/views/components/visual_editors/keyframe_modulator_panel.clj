@@ -29,6 +29,7 @@
    │ Selected: Keyframe 1 @ 0%   Value: [0.0]   Interp: [Linear ▼]  │
    └─────────────────────────────────────────────────────────────────┘"
   (:require
+   [laser-show.views.components.text :as text]
    [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.modulators :as modulators]
    [laser-show.views.components.applied-value :as applied-value]
@@ -116,15 +117,11 @@
                :address [on-driver-change :driver]
                :value driver
                :on-change (fn [d] (when (some? d) (assoc on-driver-change :fx/event d)))
-               :desc {:fx/type :combo-box
-                      :id "keyframe-driver"
-                      :pref-width 130
-                      :items (mapv :id driver-options)
-                      :button-cell (fn [item]
-                                     {:text (driver-display-name item)})
-                      :cell-factory {:fx/cell-type :list-cell
-                                     :describe (fn [item]
-                                                 {:text (driver-display-name item)})}}}]})
+               :desc (text/cells {:fx/type :combo-box
+                                  :id "keyframe-driver"
+                                  :pref-width 130
+                                  :items (mapv :id driver-options)}
+                                 (fn [item] {:text (driver-display-name item)}))}]})
 
 (defn- edge-behavior-dropdown
   [{:keys [edge-behavior on-edge-behavior-change enabled?]}]
@@ -139,15 +136,11 @@
                :address [on-edge-behavior-change :edge-behavior]
                :value edge-behavior
                :on-change (fn [b] (when (some? b) (assoc on-edge-behavior-change :fx/event b)))
-               :desc {:fx/type :combo-box
-                      :id "keyframe-edge"
-                      :pref-width 100
-                      :items (mapv :id edge-behavior-options)
-                      :button-cell (fn [item]
-                                     {:text (edge-behavior-display-name item)})
-                      :cell-factory {:fx/cell-type :list-cell
-                                     :describe (fn [item]
-                                                 {:text (edge-behavior-display-name item)})}}}]})
+               :desc (text/cells {:fx/type :combo-box
+                                  :id "keyframe-edge"
+                                  :pref-width 100
+                                  :items (mapv :id edge-behavior-options)}
+                                 (fn [item] {:text (edge-behavior-display-name item)}))}]})
 
 (defn- normalize-checkbox
   [{:keys [normalize? on-normalize-change enabled?]}]
@@ -247,15 +240,11 @@
                              :address [on-settings-event :time-unit]
                              :value time-unit
                              :on-change (setting :time-unit)
-                             :desc {:fx/type :combo-box
-                                    :id "keyframe-time-unit"
-                                    :pref-width 90
-                                    :items [:beats :seconds]
-                                    :button-cell (fn [item]
-                                                   {:text (name item)})
-                                    :cell-factory {:fx/cell-type :list-cell
-                                                   :describe (fn [item]
-                                                               {:text (name item)})}}}]}
+                             :desc (text/cells {:fx/type :combo-box
+                                                :id "keyframe-time-unit"
+                                                :pref-width 90
+                                                :items [:beats :seconds]}
+                                               (fn [item] {:text (name item)}))}]}
                 
                 {:fx/type :h-box
                  :alignment :center-left
@@ -267,15 +256,11 @@
                              :address [on-settings-event :loop-mode]
                              :value loop-mode
                              :on-change (setting :loop-mode)
-                             :desc {:fx/type :combo-box
-                                    :id "keyframe-loop-mode"
-                                    :pref-width 90
-                                    :items [:loop :once]
-                                    :button-cell (fn [item]
-                                                   {:text (name item)})
-                                    :cell-factory {:fx/cell-type :list-cell
-                                                   :describe (fn [item]
-                                                               {:text (name item)})}}}]}
+                             :desc (text/cells {:fx/type :combo-box
+                                                :id "keyframe-loop-mode"
+                                                :pref-width 90
+                                                :items [:loop :once]}
+                                               (fn [item] {:text (name item)}))}]}
 
                 {:fx/type :h-box
                  :alignment :center-left
@@ -287,13 +272,11 @@
                              :address [on-settings-event :restart-on]
                              :value restart-on
                              :on-change (setting :restart-on)
-                             :desc {:fx/type :combo-box
-                                    :id "keyframe-restart-on"
-                                    :pref-width 150
-                                    :items choices
-                                    :button-cell (fn [item] {:text (get labels item)})
-                                    :cell-factory {:fx/cell-type :list-cell
-                                                   :describe (fn [item] {:text (get labels item)})}}}]}])
+                             :desc (text/cells {:fx/type :combo-box
+                                                :id "keyframe-restart-on"
+                                                :pref-width 150
+                                                :items choices}
+                                               (fn [item] {:text (get labels item)}))}]}])
      :disable (not enabled?))))
 
 (defn- spatial-driver-settings-row
@@ -377,13 +360,11 @@
                                 :address [on-set-interpolation :interpolation]
                                 :value (:interpolation selected-kf :linear)
                                 :on-change (fn [mode] (when (some? mode) (assoc on-set-interpolation :interpolation mode)))
-                                :desc {:fx/type :combo-box
-                                       :id "keyframe-interp"
-                                       :pref-width 100
-                                       :items interpolation-modes
-                                       :button-cell (fn [item] {:text (interpolation-display-name item)})
-                                       :cell-factory {:fx/cell-type :list-cell
-                                                      :describe (fn [item] {:text (interpolation-display-name item)})}}}]})]))
+                                :desc (text/cells {:fx/type :combo-box
+                                                   :id "keyframe-interp"
+                                                   :pref-width 100
+                                                   :items interpolation-modes}
+                                                  (fn [item] {:text (interpolation-display-name item)}))}]})]))
      :disable (not enabled?))))
 
 (defn keyframe-modulator-panel

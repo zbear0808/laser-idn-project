@@ -6,7 +6,8 @@
    timecode reads now. It shows [:config :timecode], [:backend :input :ltc]
    and [:backend :timecode] (subs/timecode-config, ltc-devices,
    timecode-status)."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.views.components.text :as text]
+            [cljfx.api :as fx]
             [laser-show.css.core :as css]
             [laser-show.input.status :as input-status]
             [laser-show.subs :as subs]
@@ -31,12 +32,11 @@
    :address address
    :value value
    :on-change on-change
-   :desc {:fx/type :combo-box
-          :id id
-          :pref-width 240
-          :items items
-          :button-cell item-cell
-          :cell-factory {:fx/cell-type :list-cell :describe item-cell}}})
+   :desc (text/cells {:fx/type :combo-box
+                      :id id
+                      :pref-width 240
+                      :items items}
+                     item-cell)})
 
 (defn- row
   [label & children]

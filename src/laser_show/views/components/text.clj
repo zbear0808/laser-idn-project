@@ -42,3 +42,11 @@
           :visible (some? text)
           :managed (some? text)}
          props))
+
+(defn cells
+  "desc, a :combo-box, with describe (a fn of an item to its cell's props)
+   as both its button cell and its list cells."
+  [desc describe]
+  (assoc desc
+         :button-cell describe
+         :cell-factory {:fx/cell-type :list-cell :describe describe}))

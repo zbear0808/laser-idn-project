@@ -2,7 +2,8 @@
   "What the dialogs share: names and titles, the trigger mode picker, the
    undo/redo keys and dialog-stage, the one stage every dialog window is
    (keyboard plan 02, D4 A)."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.views.components.text :as text]
+            [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
@@ -62,23 +63,19 @@
                  :text "Trigger:"
                  :min-width :use-pref-size
                  :style-class "zone-picker-label"}
-                {:fx/type :combo-box
-                 :value current-option
-                 :pref-width 120
-                 :min-width :use-pref-size
-                 :items trigger-mode-options
-                 :tooltip {:fx/type :tooltip
-                           :text (str "Toggle: a click starts the cue, the next one stops it\n"
-                                      "Retrigger: every click starts it again\n"
-                                      "The toolbar's Trigger can set it for every cue")}
-                 :button-cell (fn [mode]
-                                {:text (or (:name mode) "Toggle")})
-                 :cell-factory {:fx/cell-type :list-cell
-                                :describe (fn [mode]
-                                            {:text (or (:name mode) "Toggle")})}
-                 :on-value-changed {:event/type :cue-chain/set-trigger-mode
-                                    :col col
-                                    :row row}}]}))
+                (text/cells {:fx/type :combo-box
+                             :value current-option
+                             :pref-width 120
+                             :min-width :use-pref-size
+                             :items trigger-mode-options
+                             :tooltip {:fx/type :tooltip
+                                       :text (str "Toggle: a click starts the cue, the next one stops it\n"
+                                                  "Retrigger: every click starts it again\n"
+                                                  "The toolbar's Trigger can set it for every cue")}
+                             :on-value-changed {:event/type :cue-chain/set-trigger-mode
+                                                :col col
+                                                :row row}}
+                            (fn [mode] {:text (or (:name mode) "Toggle")}))]}))
 
 (defn undo-redo-event
   "The event a key press in an editor window means: :edit/undo for
