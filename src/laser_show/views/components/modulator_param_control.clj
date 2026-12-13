@@ -96,6 +96,18 @@
   [on-change-event key]
   (str "modulator-" (some-> (:param-key on-change-event) name) "-" (name key)))
 
+(defn- field-row
+  [label & controls]
+  {:fx/type :h-box
+   :spacing 6
+   :alignment :center-left
+   :children (into [{:fx/type :label
+                     :text label
+                     :pref-width 90
+                     :style-class ["text-small"]
+                     :style "-fx-text-fill: #909090;"}]
+                   controls)})
+
 (defn- modulator-param-slider
   [{:keys [param-def current-value on-change-event on-text-event]}]
   (let [{:keys [key label min max type]} param-def
@@ -103,62 +115,48 @@
         value (param-controls/static-value param-def current-value)
         base-text-event (or on-text-event on-change-event)
         text-event (assoc base-text-event :mod-text-field? true)]
-    {:fx/type :h-box
-     :spacing 6
-     :alignment :center-left
-     :children [{:fx/type :label
-                 :text label
-                 :pref-width 90
-                 :style-class ["text-small"]
-                 :style "-fx-text-fill: #909090;"}
-                {:fx/type applied-value/applied-control
-                 :property :value
-                 :address [on-change-event key]
-                 :value (double value)
-                 :desc (cond-> {:fx/type gesture/slider
-                                :id (param-id on-change-event key)
-                                :min min
-                                :max max
-                                :pref-width 80
-                                :gesture {:label (str "Adjust " (or label (name key)))
-                                          :source-id (param-controls/slider-source-id :modulator-slider key on-change-event)
-                                          :on-value-changed (assoc on-change-event :mod-param-key key)}}
-                         is-int? (merge param-controls/int-slider))}
-                {:fx/type param-controls/number-field
-                 :id (str (param-id on-change-event key) "-field")
-                 :text (if is-int?
-                         (param-controls/int-text value)
-                         (format "%.2f" (double value)))
-                 :pref-width 50
-                 :style "-fx-font-size: 10; -fx-padding: 2 4;"
-                 :event (assoc text-event
-                               :mod-param-key key
-                               :mod-param-min min
-                               :mod-param-max max)}]}))
+    (field-row label
+               {:fx/type applied-value/applied-control
+                :property :value
+                :address [on-change-event key]
+                :value (double value)
+                :desc (cond-> {:fx/type gesture/slider
+                               :id (param-id on-change-event key)
+                               :min min
+                               :max max
+                               :pref-width 80
+                               :gesture {:label (str "Adjust " (or label (name key)))
+                                         :source-id (param-controls/slider-source-id :modulator-slider key on-change-event)
+                                         :on-value-changed (assoc on-change-event :mod-param-key key)}}
+                        is-int? (merge param-controls/int-slider))}
+               {:fx/type param-controls/number-field
+                :id (str (param-id on-change-event key) "-field")
+                :text (if is-int?
+                        (param-controls/int-text value)
+                        (format "%.2f" (double value)))
+                :pref-width 50
+                :style "-fx-font-size: 10; -fx-padding: 2 4;"
+                :event (assoc text-event
+                              :mod-param-key key
+                              :mod-param-min min
+                              :mod-param-max max)})))
 
 (defn- modulator-param-choice
   [{:keys [param-def current-value on-change-event]}]
   (let [{:keys [key label choices default labels]} param-def
         value (or current-value default)
         text (fn [item] (when item (get labels item (name item))))]
-    {:fx/type :h-box
-     :spacing 6
-     :alignment :center-left
-     :children [{:fx/type :label
-                 :text label
-                 :pref-width 90
-                 :style-class ["text-small"]
-                 :style "-fx-text-fill: #909090;"}
-                {:fx/type applied-value/applied-control
-                 :property :value
-                 :address [on-change-event key]
-                 :value value
-                 :on-change (fn [v] (when (some? v) (assoc on-change-event :mod-param-key key :fx/event v)))
-                 :desc (text/cells {:fx/type :combo-box
-                                    :id (param-id on-change-event key)
-                                    :items (vec choices)
-                                    :pref-width (if labels 170 100)}
-                                   (fn [item] {:text (text item)}))}]}))
+    (field-row label
+               {:fx/type applied-value/applied-control
+                :property :value
+                :address [on-change-event key]
+                :value value
+                :on-change (fn [v] (when (some? v) (assoc on-change-event :mod-param-key key :fx/event v)))
+                :desc (text/cells {:fx/type :combo-box
+                                   :id (param-id on-change-event key)
+                                   :items (vec choices)
+                                   :pref-width (if labels 170 100)}
+                                  (fn [item] {:text (text item)}))})))
 
 (defn- number-list-text
   [values]
@@ -168,22 +166,15 @@
   [{:keys [param-def current-value on-change-event]}]
   (let [{:keys [key label]} param-def
         event (assoc on-change-event :mod-param-key key :text-field? true)]
-    {:fx/type :h-box
-     :spacing 6
-     :alignment :center-left
-     :children [{:fx/type :label
-                 :text label
-                 :pref-width 90
-                 :style-class ["text-small"]
-                 :style "-fx-text-fill: #909090;"}
-                {:fx/type commit-field/commit-field
-                 :id (param-id on-change-event key)
-                 :text (number-list-text current-value)
-                 :prompt-text "200 215 320"
-                 :pref-width 140
-                 :style-class ["text-field" "param-text-field"]
-                 :style "-fx-font-size: 10; -fx-padding: 2 4;"
-                 :on-commit (fn [typed] (assoc event :text typed))}]}))
+    (field-row label
+               {:fx/type commit-field/commit-field
+                :id (param-id on-change-event key)
+                :text (number-list-text current-value)
+                :prompt-text "200 215 320"
+                :pref-width 140
+                :style-class ["text-field" "param-text-field"]
+                :style "-fx-font-size: 10; -fx-padding: 2 4;"
+                :on-commit (fn [typed] (assoc event :text typed))})))
 
 (defn- modulator-param-text
   [{:keys [param-def current-value on-change-event]}]
@@ -209,21 +200,14 @@
   [{:keys [param-def current-value on-change-event]}]
   (let [{:keys [key label default]} param-def
         value (if (some? current-value) current-value default)]
-    {:fx/type :h-box
-     :spacing 6
-     :alignment :center-left
-     :children [{:fx/type :label
-                 :text label
-                 :pref-width 90
-                 :style-class ["text-small"]
-                 :style "-fx-text-fill: #909090;"}
-                {:fx/type applied-value/applied-control
-                 :property :selected
-                 :address [on-change-event key]
-                 :value value
-                 :on-change (fn [on?] (assoc on-change-event :mod-param-key key :fx/event on?))
-                 :desc {:fx/type :check-box
-                        :id (param-id on-change-event key)}}]}))
+    (field-row label
+               {:fx/type applied-value/applied-control
+                :property :selected
+                :address [on-change-event key]
+                :value value
+                :on-change (fn [on?] (assoc on-change-event :mod-param-key key :fx/event on?))
+                :desc {:fx/type :check-box
+                       :id (param-id on-change-event key)}})))
 
 (defn- modulator-params-editor
   [{:keys [fx/context modulator-config on-param-change-event on-retrigger-event param-spec]}]
