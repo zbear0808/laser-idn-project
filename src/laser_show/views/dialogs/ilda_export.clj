@@ -13,11 +13,9 @@
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.dialogs.common :as common]))
 
-(def ^:private formats
-  [[5 "True colour (format 5)"]
-   [1 "Indexed, 64 colours (format 1)"]])
-
-(def ^:private format-names (into {} formats))
+(def ^:private format-names
+  {5 "True colour (format 5)"
+   1 "Indexed, 64 colours (format 1)"})
 
 (defn- row [label control]
   {:fx/type :h-box
@@ -65,7 +63,7 @@
       (row "Format"
            {:fx/type :combo-box
             :id "ilda-export-format"
-            :items (mapv first formats)
+            :items ilda/export-formats
             :value format
             :button-cell (fn [f] {:text (get format-names f "")})
             :cell-factory {:fx/cell-type :list-cell

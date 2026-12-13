@@ -183,15 +183,14 @@
    (sent-frames) at ilda/default-fps, the rate a clip of it plays at once
    imported again, with input-values for the faders (input-values),
    encoded in format (5 or 1) under name (ilda/encode). Throws ex-info
-   with a sentence when it can't be written: more frames than
-   ilda/max-export-frames (before rendering any), encode's refusals, and
-   cue-ticks' when there's no cue at key."
+   with a sentence when it can't be written: ilda/too-many-frames' (before
+   rendering any), encode's refusals, and cue-ticks' when there's no cue at
+   key."
   ^bytes [state {:keys [key projector length input-values] fmt :format title :name}]
   (let [beats (frame-beats state key length ilda/default-fps)
         n (count beats)]
-    (when (> n (long ilda/max-export-frames))
-      (throw (ex-info (str n " frames are more than an ILDA file holds (" ilda/max-export-frames "): export fewer beats.")
-                      {:reason :too-many-frames :frames n})))
+    (when-let [e (ilda/too-many-frames n)]
+      (throw e))
     (let [ticks (cue-ticks state key beats input-values)]
       (ilda/encode (sent-frames projector (map #(get ticks (double %)) beats))
                    {:format fmt :name title}))))

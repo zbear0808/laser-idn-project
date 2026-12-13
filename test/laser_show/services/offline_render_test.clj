@@ -83,6 +83,6 @@
     (testing "too many frames are refused before any is rendered"
       (let [rendered (atom 0)]
         (with-redefs [offline-render/cue-ticks (fn [& _] (swap! rendered inc) {})]
-          (is (thrown-with-msg? clojure.lang.ExceptionInfo #"frames are more than an ILDA file holds \(65535\): export fewer beats"
+          (is (thrown-with-msg? clojure.lang.ExceptionInfo #"245760 frames are more than an ILDA file holds \(65535\)\."
                                 (export-of (assoc-in state [:timing :bpm] 30.0) {:length 4096.0}))))
         (is (zero? @rendered))))))

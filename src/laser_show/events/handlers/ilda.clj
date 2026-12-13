@@ -59,21 +59,15 @@
              :dispatch (assoc then :item-id :ilda :params (ilda/clip-params file))}
       (seq skipped-projectors) (merge (h/show-notice state (skipped-text file projector skipped-projectors) :warning)))))
 
-(def export-beats-range
-  "The beats an export can last, [lo hi]."
-  [0.25 4096.0])
+(def ^:private export-beats-range [0.25 4096.0])
 
-(def export-formats
-  "The ILDA formats export writes: 5, true colour, and 1, indexed
-   (ilda/encode)."
-  [5 1])
-
-(defn export-lasers
-  "The lasers of state an export can be of: those that are on, left to
-   right (rig/effective-order)."
+(defn- export-lasers
   [state]
   (filterv #(rig/enabled? (get-in state [:projectors %]))
            (rig/effective-order (get-in state [:rig :order]) (:projectors state))))
+
+(defn- exportable? [state pid]
+  (boolean (some #{pid} (export-lasers state))))
 
 (defn export-title
   "What the export of the cue at playback key k in state is called: a grid
@@ -103,8 +97,8 @@
 (defn- export-value
   [state field value]
   (case field
-    :projector (when (some #{value} (export-lasers state)) value)
-    :format (when (some #{value} export-formats) value)
+    :projector (when (exportable? state value) value)
+    :format (when (some #{value} ilda/export-formats) value)
     :beats (let [[lo hi] export-beats-range]
              (when-let [v (cue-timing/finite value)]
                (when (<= (double lo) (double v) (double hi)) (double v))))
@@ -129,9 +123,7 @@
                               :on-result {:event/type :ilda/export-chosen}}}
       {:state state})))
 
-(defn ild-path
-  "path, the file a Save chooser gave, ending in .ild: as it is when it
-   does (in any case), else with .ild added."
+(defn- ild-path
   [path]
   (if (str/ends-with? (str/lower-case path) ".ild") path (str path ".ild")))
 
@@ -144,7 +136,7 @@
     (cond
       (not (string? file-path)) {:state state}
       (nil? (shows/cue-at state key)) (h/show-notice state "The cue to export is gone: nothing was written." :error)
-      (not (some #{projector} (export-lasers state))) (h/show-notice state "The laser to export is off or gone: nothing was written." :error)
+      (not (exportable? state projector)) (h/show-notice state "The laser to export is off or gone: nothing was written." :error)
       :else (let [path (ild-path file-path)]
               (-> (h/show-notice (assoc-in state (conj dialog-path :open?) false)
                                  (str "Exporting " (file-name path) "…") :info)
