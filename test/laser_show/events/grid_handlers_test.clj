@@ -33,85 +33,33 @@
       (assoc-in [:playback :playing?] true)
       (assoc-in [:playback :trigger-time] 1000)))
 
-(deftest handle-grid-move-cell-basic
-  (testing "Moving cell with content to empty location"
-    (let [event {:event/type :grid/move-cell
-                 :from-col 0
-                 :from-row 0
-                 :to-col 2
-                 :to-row 2
-                 :state sample-state-with-content}
-          result (grid/handle event)]
-      (is (nil? (get-in result [:state :chains :cue-chains [0 0]])))
-      (is (= [{:preset-id :circle}]
-             (get-in result [:state :chains :cue-chains [2 2] :items])))
-      (is (history/derive-dirty (:state event) (:state result))))))
+(deftest handle-grid-move-cell-test
+  (doseq [[why state [fc fr tc tr] moved?]
+          [["a cue moves to an empty cell" sample-state-with-content [0 0 2 2] true]
+           ["a cue overwrites the cell it moves to" sample-state-with-content [0 0 1 1] true]
+           ["the playing cue moves, and playback follows it" sample-state-playing [0 0 3 3] true]
+           ["an empty cell moves nothing" sample-state-empty [5 5 6 6] false]]]
+    (testing why
+      (let [after (:state (grid/handle {:event/type :grid/move-cell :from-col fc :from-row fr :to-col tc :to-row tr :state state}))]
+        (is (nil? (get-in after [:chains :cue-chains [fc fr]])))
+        (is (= (get-in state [:chains :cue-chains [fc fr]]) (get-in after [:chains :cue-chains [tc tr]])))
+        (is (= (when (get-in state [:playback :active-cell]) [tc tr]) (get-in after [:playback :active-cell])))
+        (is (= (get-in state [:playback :playing?]) (get-in after [:playback :playing?])))
+        (is (= moved? (boolean (history/derive-dirty state after))))))))
 
-(deftest handle-grid-move-cell-active
-  (testing "Moving active cell updates playback reference"
-    (let [event {:event/type :grid/move-cell
-                 :from-col 0
-                 :from-row 0
-                 :to-col 3
-                 :to-row 3
-                 :state sample-state-playing}
-          result (grid/handle event)]
-      (is (nil? (get-in result [:state :chains :cue-chains [0 0]])))
-      (is (some? (get-in result [:state :chains :cue-chains [3 3]])))
-      (is (= [3 3] (get-in result [:state :playback :active-cell])))
-      (is (true? (get-in result [:state :playback :playing?])))
-      (is (history/derive-dirty (:state event) (:state result))))))
-
-(deftest handle-grid-move-cell-nonexistent
-  (testing "Moving from empty cell does nothing"
-    (let [event {:event/type :grid/move-cell
-                 :from-col 5
-                 :from-row 5
-                 :to-col 6
-                 :to-row 6
-                 :state sample-state-empty}
-          result (grid/handle event)]
-      (is (nil? (get-in result [:state :chains :cue-chains [6 6]])))
-      (is (false? (get-in result [:state :project :dirty?]))))))
-
-(deftest handle-grid-move-cell-overwrite
-  (testing "Moving cell overwrites destination"
-    (let [event {:event/type :grid/move-cell
-                 :from-col 0
-                 :from-row 0
-                 :to-col 1
-                 :to-row 1
-                 :state sample-state-with-content}
-          result (grid/handle event)]
-      (is (nil? (get-in result [:state :chains :cue-chains [0 0]])))
-      (is (= [{:preset-id :circle}]
-             (get-in result [:state :chains :cue-chains [1 1] :items])))
-      (is (history/derive-dirty (:state event) (:state result))))))
-
-(deftest handle-grid-paste-cell-valid
-  (testing "Pasting valid cue chain from clipboard"
-    (let [clipboard-data {:items [{:preset-id :circle}]}
-          state (assoc-in sample-state-empty [:ui :clipboard]
-                          {:type :cue-chain :data clipboard-data})
-          event {:event/type :grid/paste-cell
-                 :col 0
-                 :row 0
-                 :state state}
-          result (grid/handle event)]
-      (is (= clipboard-data (get-in result [:state :chains :cue-chains [0 0]])))
-      (is (history/derive-dirty (:state event) (:state result))))))
-
-(deftest handle-grid-paste-cell-wrong-type
-  (testing "Pasting non-cue-chain clipboard does nothing"
-    (let [state (assoc-in sample-state-empty [:ui :clipboard]
-                          {:type :effect-chain :data {:effects []}})
-          event {:event/type :grid/paste-cell
-                 :col 0
-                 :row 0
-                 :state state}
-          result (grid/handle event)]
-      (is (nil? (get-in result [:state :chains :cue-chains [0 0]])))
-      (is (false? (get-in result [:state :project :dirty?]))))))
+(deftest handle-grid-paste-cell-test
+  (doseq [[why state clip pasted]
+          [["a copied cue pastes into an empty cell" sample-state-empty
+            {:type :cue-chain :data {:items [{:preset-id :circle}]}} {:items [{:preset-id :circle}]}]
+           ["a copied cue replaces the cell's cue" sample-state-with-content
+            {:type :cue-chain :data {:items [{:preset-id :wave}]}} {:items [{:preset-id :wave}]}]
+           ["a copied effect chain pastes nothing" sample-state-empty
+            {:type :effect-chain :data {:effects []}} nil]]]
+    (testing why
+      (let [before (assoc-in state [:ui :clipboard] clip)
+            after (:state (grid/handle {:event/type :grid/paste-cell :col 0 :row 0 :state before}))]
+        (is (= pasted (get-in after [:chains :cue-chains [0 0]])))
+        (is (= (some? pasted) (boolean (history/derive-dirty before after))))))))
 
 (deftest paste-cell-with-an-empty-slot-asks-for-the-system-clipboard-test
   (testing "With nothing copied in this app, a paste asks the OS clipboard first (D8 A)"
@@ -188,19 +136,6 @@
         (is (nil? (get-in result [:state :ui :notice])))
         (is (history/derive-dirty before (:state result)))
         (is (true? (can-paste-cue? (:state result))))))))
-
-(deftest handle-grid-paste-cell-overwrite
-  (testing "Pasting over existing cell replaces content"
-    (let [clipboard-data {:items [{:preset-id :wave}]}
-          state (assoc-in sample-state-with-content [:ui :clipboard]
-                          {:type :cue-chain :data clipboard-data})
-          event {:event/type :grid/paste-cell
-                 :col 0
-                 :row 0
-                 :state state}
-          result (grid/handle event)]
-      (is (= clipboard-data (get-in result [:state :chains :cue-chains [0 0]])))
-      (is (history/derive-dirty (:state event) (:state result))))))
 
 (deftest handle-grid-trigger-cell-with-content
   (testing "Clicking cell with content triggers playback and selects cell"
