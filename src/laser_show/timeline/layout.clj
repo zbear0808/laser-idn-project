@@ -490,7 +490,7 @@
 (defn- selection-span
   [row sel]
   (when (and sel (some #{(lane-id row)} (:lanes sel)))
-    (let [[ls le] (or (:lit row) [(:start sel) (:end sel)])
+    (let [[ls le] (if (= :envelope (:kind row)) (:lit row) [(:start sel) (:end sel)])
           a (max (double (:start sel)) (double ls))
           b (min (double (:end sel)) (double le))]
       (when (< a b) [a b]))))
