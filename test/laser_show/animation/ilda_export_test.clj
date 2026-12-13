@@ -175,8 +175,6 @@
 (def ^:private palette-levels [1.0 0.75 0.5 0.25])
 
 (defn- written-palette
-  "The palette format 1 writes, worked out here from the spec's Table 1:
-   its 64 colours at each of palette-levels, rounded down."
   []
   (vec (for [level palette-levels
              [_ rgb] (appendix-a-table)]
