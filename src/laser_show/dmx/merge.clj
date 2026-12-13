@@ -19,9 +19,9 @@
    - Art-Net (Art-Net 4, Data Merging): a source is an address and a
      Physical port (:from, which the node adds, and :physical); the first
      two merge HTP and any more are refused, the universe flagged
-     :exceeded?. A source silent for artnet-loss-timeout-ms has failed: it
-     stays in the merge for 10 s after its last packet while the other
-     still sends. Sequence numbers aren't used to re-order.
+     :exceeded?. A source silent for artnet-loss-timeout-ms, 10 s, has
+     failed and leaves the merge (ArtDmx: an unchanging input may re-send
+     only every 4 s). Sequence numbers aren't used to re-order.
 
    A universe is lost when none of its sources has sent within its
    protocol's loss timeout, or its last sACN source terminated: it comes
@@ -53,14 +53,12 @@
   16)
 
 (def artnet-loss-timeout-ms
-  "How long an Art-Net source may be silent before it has failed, and a
-   universe with no other source is lost: sACN's
-   E131_NETWORK_DATA_LOSS_TIMEOUT, as Art-Net 4 names none."
-  2500)
+  "How long an Art-Net source may be silent before it has failed and
+   leaves the merge, and a universe with no source left is lost
+   (Q-PR-3-j): an unchanging input may re-send only every 4 seconds."
+  10000) ; Art-Net 4 Data Merging: the failed source is held in the merge buffer for 10 seconds
 
 (def ^:private ^:const artnet-max-sources 2) ; Art-Net 4 Data Merging: merging is limited to two sources
-
-(def ^:private ^:const artnet-hold-ms 10000) ; Art-Net 4 Data Merging: the failed source is held in the merge buffer for 10 seconds
 
 (def ^:private ^:const universe-slots 512) ; ANSI E1.31-2018 §3.2: a universe is a set of up to 512 data slots
 
@@ -80,7 +78,7 @@
             :sequenced? false
             :max-sources artnet-max-sources
             :loss-ms artnet-loss-timeout-ms
-            :drop-ms artnet-hold-ms}})
+            :drop-ms artnet-loss-timeout-ms}})
 
 (defn- policy
   [[protocol]]

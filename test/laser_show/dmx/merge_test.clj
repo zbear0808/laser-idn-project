@@ -127,10 +127,18 @@
     (let [r (run [[(sacn cid-a 100 0 200) 0] [(assoc (sacn cid-a 100 0 7) :universe 2) 2500]])]
       (is (= [[:sacn 1]] (:lost r)))
       (is (= 7 (ch r [:sacn 2] 1)))))
-  (testing "Art-Net takes the same 2.5 s: with no source sending, the universe is lost"
-    (is (= [[:artnet 1]] (:lost (run [[(artnet "10.0.0.1" 200) 0] [nil 2500]]))))
-    (is (= [[:artnet 1]] (:lost (run [[(artnet "10.0.0.1" 200) 0] [(artnet "10.0.0.2" 10) 1000] [nil 3500]]))))
-    (is (= [] (:lost (run [[(artnet "10.0.0.1" 200) 0] [(artnet "10.0.0.2" 10) 1000] [nil 3499]])))))
+  (testing "Art-Net: a source re-sending every 4 s, as Art-Net 4's ArtDmx allows, stays live (Q-PR-3-j)"
+    (let [a (artnet "10.0.0.1" 200)
+          r (run [[a 0] [nil 4000] [a 4000] [nil 8000] [a 8000] [nil 9999]])]
+      (is (= [] (:lost r)))
+      (is (= 1 (count (get-in r [:state :universes [:artnet 1] :sources]))) "still merged"))
+    (is (= [] (:lost (run [[(artnet "10.0.0.1" 200) 0] [nil 9999]])))))
+  (testing "Art-Net: with no source sending for 10 s, the universe is lost"
+    (is (= [[:artnet 1]] (:lost (run [[(artnet "10.0.0.1" 200) 0] [nil 10000]]))))
+    (is (= [[:artnet 1]] (:lost (run [[(artnet "10.0.0.1" 200) 0] [(artnet "10.0.0.2" 10) 1000] [nil 11000]]))))
+    (is (= [] (:lost (run [[(artnet "10.0.0.1" 200) 0] [(artnet "10.0.0.2" 10) 1000] [nil 10999]])))))
+  (testing "Port-Address 0 merges like any other universe (Q-PR-3-k)"
+    (is (= 200 (ch (run [[(assoc (artnet "10.0.0.1" 200) :port-address 0) 0]]) [:artnet 0] 1))))
   (testing "a packet that brings a universe back in the step that lost it: in :universe-bytes, not :lost"
     (let [r (run [[(sacn cid-a 100 0 200) 0] [(sacn cid-a 100 1 5) 3000]])]
       (is (= [] (:lost r)))
