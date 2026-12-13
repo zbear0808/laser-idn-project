@@ -235,7 +235,7 @@
                                           (assoc :path (str dir "/long.ild"))
                                           (assoc-in [:export :length] 4096.0)
                                           (assoc-in [:state :timing :bpm] 30.0)))]
-        (is (= "245760 frames are more than an ILDA file holds (65535): export fewer beats." (:error result)))
+        (is (= "245760 frames are more than an ILDA file holds (65535)." (:error result)))
         (is (not (.exists (java.io.File. (str dir "/long.ild")))))))
     (test-files/delete-tree! dir)))
 

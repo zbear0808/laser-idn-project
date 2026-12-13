@@ -215,35 +215,38 @@
 (def ^:private ^:const last-point-bit 0x80)
 (def ^:private ^:const blanking-bit 0x40)
 
-(def ^:private formats-written #{1 5})
+(def export-formats
+  "The formats encode writes, the default first: 5, 2D true colour, and 1,
+   2D indexed."
+  [5 1])
 
-(defn- refuse-encode [sentence data]
-  (throw (ex-info sentence data)))
-
-(defn- finite-number? [v]
-  (and (number? v) (Double/isFinite (double v))))
+(defn too-many-frames
+  "The ex-info encode throws for n frames when n is more than
+   max-export-frames, else nil."
+  [n]
+  (when (> (long n) (long max-export-frames))
+    (ex-info (str n " frames are more than an ILDA file holds (" max-export-frames ").")
+             {:reason :too-many-frames :frames n})))
 
 (defn- check-frames [frames fmt]
-  (when-not (contains? formats-written fmt)
-    (refuse-encode (str "ILDA format " fmt " isn't one export writes (1 and 5).") {:reason :format :format fmt}))
-  (let [n (count frames)]
-    (when (zero? n)
-      (refuse-encode "There are no frames to write." {:reason :no-frames}))
-    (when (> n (long max-export-frames))
-      (refuse-encode (str n " frames are more than an ILDA file holds (" max-export-frames ").")
-                     {:reason :too-many-frames :frames n})))
+  (when-not (some #{fmt} export-formats)
+    (throw (ex-info (str "ILDA format " fmt " isn't one export writes (5 and 1).") {:reason :format :format fmt})))
+  (when (empty? frames)
+    (throw (ex-info "There are no frames to write." {:reason :no-frames})))
+  (when-let [e (too-many-frames (count frames))]
+    (throw e))
   (doseq [[i frame] (map-indexed vector frames)]
     (let [points (count frame)]
       (cond
         (zero? points)
-        (refuse-encode (str "Frame " i " has no points: an ILDA frame has at least one.") {:reason :empty-frame :frame i})
+        (throw (ex-info (str "Frame " i " has no points: an ILDA frame has at least one.") {:reason :empty-frame :frame i}))
 
         (> points (long max-points))
-        (refuse-encode (str "Frame " i " has " points " points, more than an ILDA frame holds (" max-points ").")
-                       {:reason :too-many-points :frame i :points points})
+        (throw (ex-info (str "Frame " i " has " points " points, more than an ILDA frame holds (" max-points ").")
+                        {:reason :too-many-points :frame i :points points}))
 
-        (not-every? (fn [pt] (and (vector? pt) (= 5 (count pt)) (every? finite-number? pt))) frame)
-        (refuse-encode (str "Frame " i " has a point that isn't five finite numbers.") {:reason :not-finite :frame i})))))
+        (not-every? (fn [pt] (and (vector? pt) (= 5 (count pt)) (every? #(some? (cue-timing/finite %)) pt))) frame)
+        (throw (ex-info (str "Frame " i " has a point that isn't five finite numbers.") {:reason :not-finite :frame i}))))))
 
 (defn- name-field
   ^bytes [^String text]

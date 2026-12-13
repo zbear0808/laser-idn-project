@@ -231,7 +231,8 @@
 
 (deftest limits-test
   (let [lit [0 0 1 1 1]]
-    (is (= :format (:reason (refusal [[lit]] {:format 4 :name "x"}))) "format 4 and 0 aren't written")
+    (is (= {:reason :format :message "ILDA format 4 isn't one export writes (5 and 1)."}
+           (select-keys (refusal [[lit]] {:format 4 :name "x"}) [:reason :message])) "format 4 and 0 aren't written")
     (is (= :format (:reason (refusal [[lit]] {:format 2 :name "x"}))))
     (is (= :no-frames (:reason (refusal [] {:format 5 :name "x"}))) "IDTF §4.2.8: at least one frame")
     (is (= {:reason :empty-frame :frame 1} (select-keys (refusal [[lit] []] {:format 5 :name "x"}) [:reason :frame]))
