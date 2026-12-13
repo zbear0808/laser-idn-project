@@ -181,7 +181,7 @@
     (ltc/silent!)))
 
 (defn- ltc-reader
-  [line channel running?]
+  [line device channel running?]
   (let [{:keys [channels sample-rate]} line]
     (worker/daemon-thread "ltc-capture"
                           (fn []
@@ -190,6 +190,9 @@
                                               (fn [samples frames end-ns]
                                                 (ltc/on-chunk! samples frames channels channel sample-rate end-ns))
                                               running?)
+                              (catch Throwable t
+                                (when @running?
+                                  (log/warn t "LTC input" device "stopped reading")))
                               (finally
                                 (if @running? (ltc/lost!) (ltc/silent!))))))))
 
@@ -201,7 +204,7 @@
 (defn- start-reader!
   [line device channel generation]
   (let [running? (atom true)
-        thread (ltc-reader line channel running?)]
+        thread (ltc-reader line device channel running?)]
     (ltc/reset-decoder!)
     (if (keep! generation #(assoc % :ltc {:line line :thread thread :running? running? :device device :channel channel}))
       (do (.start ^Thread thread)
