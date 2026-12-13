@@ -1,6 +1,6 @@
 # Effects out of events/core.clj: one async helper, one scheduler
 
-**Status:** Approved (the owner, 2026-12-12: all ★); phases 1–2 building on `tech-debt/04-p1p2`   **Last verified against:** `d8ee4e02` (§ 1's off-thread work and timers, and phases 1–2); `70b87435` (the rest)
+**Status:** Phases 1–2 built on `tech-debt/04-p1p2` (`bbd0f7a1`, `508b162f`; not yet merged); phases 3–6 open. Approved (the owner, 2026-12-12: all ★)   **Last verified against:** `d8ee4e02` (§ 1's off-thread work and timers, and phases 1–2); `70b87435` (the rest)
 **Depends on:** none   **Supersedes:** none   **Related findings:** E2, E3, E14, G5 (part); 02 #6 and #14 (02 M2 and M7, item 2.7, built here); 02 #8 (item 1.17, kept as built); 02 M1 (item 1.12, a seam)
 
 ## Start here
@@ -61,7 +61,7 @@ The NEW namespaces, and why each is needed: `async` (one helper for ten effects'
 
 One branch per phase. They are serial, because each one edits the registry. Each phase fixes the docstrings that describe what it changed (AGENTS.md § Conventions).
 
-**Phase 1 · `tech-debt/04-scheduler` (02 M7, G5) · S**
+**Phase 1 · `tech-debt/04-scheduler` (02 M7, G5) · S · built (`bbd0f7a1`, see As built)**
 - `laser-show.events.effects.timers` (NEW):
   - `schedule!` `[delay-ms f]` returns a cancel fn. It runs `f` once, `(max 0 delay-ms)` from now, with the caller's bindings, on one daemon thread, `laser-show-timers`, made on first use. A throw in `f` is logged at ERROR and the thread carries on.
   - `effect-dispatch-later` `[value dispatch]` makes one `schedule!` call per entry. `!gesture-alarm`, `effect-gesture-alarm` and `dispose-gesture-alarm!` move here unchanged and schedule through `schedule!`.
@@ -70,7 +70,7 @@ One branch per phase. They are serial, because each one edits the registry. Each
 - **Keeps:** `:dispatch-later`'s two shapes; each event dispatched once, through the dispatch fn the effect was given, never before its delay, and in the app on the event thread; the gesture alarm's rules for replacing, cancelling and disposing.
 - **Changes on purpose:** one thread for every timer, where today each has a sleeping thread of its own; the alarm's thread is renamed; and the malformed delays in § 7.
 
-**Phase 2 · `tech-debt/04-async` (E3) · S–M**
+**Phase 2 · `tech-debt/04-async` (E3) · S–M · built (`508b162f`, see As built)**
 - `laser-show.events.effects.async` (NEW): `submit!` `[dispatch task]` (the contract is in § 7); a `defonce`d pool; and a private hand-off around `Platform/runLater`, which is the tests' seam.
 - `laser-show.events.core` (existing), edited in place:
   - Rig-flush, scan, addons-install, open-url, open-folder, rekordbox-read, and the three added since (`:debug/save-state`, `:recent/read`, `:ilda/read`) go through `submit!` on the pool: nine pool tasks. Clipboard write and read, fullscreen and the chooser go through `:on :fx` (decision 3).
@@ -275,4 +275,20 @@ One lane. Phases 1 to 6 merge in order, because each edits the registry, and eac
 
 ## As built
 
-Nothing yet.
+Phases 1 and 2, on one branch, `tech-debt/04-p1p2`, forked from `tech-debt/wave` (`d8ee4e02`).
+
+- `ebf44fa1` refreshes § 1, § 4, § 7 and § 8 for phases 1–2 at `d8ee4e02`: 41 keys, 10 futures, the line numbers.
+- `a397c358` adds the pins, green on the old code: the exact 41-key set (`effects-and-co-effects-are-shared-maps-test`), `dispatch-later-keeps-the-callers-bindings-test` and `rig-flush-dispatches-then-even-when-the-wait-fails-test`.
+- **Phase 1, `bbd0f7a1`.** NEW `laser-show.events.effects.timers`: `schedule!`, `effect-dispatch-later`, and the gesture alarm moved there unchanged (`!gesture-alarm`, `effect-gesture-alarm`, `dispose-gesture-alarm!`). One daemon thread, `laser-show-timers`, made with `worker/daemon-factory`; the `laser-show-gesture-alarm` thread is gone. An entry without a number `:delay-ms` throws before any timer is set, so a vector with one bad entry sets none. `app/stop!` calls `timers/dispose-gesture-alarm!`. The `Thread/sleep` exemption for `events.core` is gone. `dispatch-later-takes-a-vector-test` lost its empty-vector block and its 30 ms sleep, because the recorder in `dispatch-later-runs-on-the-scheduler-test` now checks that. Red first: six failures in the two NEW tests (the commit body lists them).
+- **Phase 2, `508b162f`.** NEW `laser-show.events.effects.async/submit!`, with § 7's contract. The ten futures are gone: one went to the scheduler in phase 1, and nine are now pool tasks. The four FX effects use `:on :fx`. `events.core` has two effect catches left (`try-open`, `:dev/reload`), plus the pipeline's two and `flush!`'s. `rg future src/laser_show/events/core.clj` finds only docstrings. Red first: `a-scan-that-throws-an-error-still-ends-test` timed out, and `a-recent-read-that-throws-an-error-is-logged-test` logged nothing. The kondo ban was red first too: a planted `future` in core and one in `timers` linted clean before the ban, and error after it.
+- **Deviations:**
+  - The pool's threads are all named `laser-show-effects`, not `laser-show-effect-<n>`: `worker/daemon-factory` gives every thread one name (the brief says to reuse it), and the log line names the task.
+  - `:on` is required (`:pool` or `:fx`), not `:pool` by default (AGENTS.md § Defaults). `:done` and `:failed` may be nil, which dispatches nothing.
+  - A throw in `:done` or `:failed` is logged as "Effect <task> couldn't make its event"; a throw in `dispatch` is logged as § 7 says.
+  - The `:recent/read` "no catch" bug from the status report was out of date: `b9038680` had added a `catch Exception`. What was still live was an `Error` lost without a log line, and that is what the red test pins. A failed read still dispatches nothing, so the menu keeps its list.
+  - `:ilda/read` had no catch: an `Error` there now reports `{:error "Couldn't read <path>: <class or message>."}` through `:on-result`.
+  - `:system/open-folder` reads its opener when the effect runs, not later on the pool thread.
+  - The `rig-flush` pin's log assertion now names `events.effects.async` and the throwable, because the line moved there.
+  - The FX-thread `fx/on-fx-thread` and `runLater` kondo messages, and AGENTS.md's kondo-bans line, name `events.effects.async/submit!`.
+- **Tests run** (focused, per AGENTS.md § Parallel Agents): `-n laser-show.events.core-test`, `-n laser-show.events.effects.async-test` (5 NEW), helpers, history handlers, open-recent, save-state-debug, ilda, menu-system, menu-file, addons, rekordbox-import, projector handlers, routing-contract, `every-effect-key-is-registered`, docs-test and comments-test. Headless UI: `reentry-test/dispatch-later-runs-on-the-agent-test`, `notice-goes-by-itself-after-6-s-test`, and `-n` app-lifecycle, clipboard, addons-settings, main-window and menu-bar. Also kondo on `src test scripts` and the reflection check (core stays at 1, and the new files have none). Left for the integrator: the full unit and UI suites.
+- **Not done here:** phases 3–6. The reflection warning still counted for `events/core.clj` (baseline 1) is phase 3's.
