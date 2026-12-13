@@ -1,58 +1,9 @@
 (ns laser-show.services.show-clock
-  "The show clock: one daemon thread, show-clock, ticking 60 times a second.
-   It owns show time.
-
-   Each tick (tick!):
-   1. steps show time from app state's intents and requests, the timecode
-      source Settings picks (input.timecode-hub, read at the tick's now-ns)
-      and the CDJs' positions (input.djlink/positions, with the driving
-      deck and its show from [:backend :djlink]: show-time/step);
-   2. works out the routing (routing.rig/cached-routing: which lasers each
-      group reaches, and each laser's halves, scan rate and fit settings),
-      from the tick's state and before the render (spec 01 §5), the cached
-      one while nothing it reads changed;
-   3. renders every playing cue once (frame-service/generate-frames-by-zone),
-      from the tick's state with a visual editor's drag applied
-      (events.live-edits/render-state, once per change of either: the
-      cues each run plays and the global effects; everything else, the
-      engines' inputs included, reads the tick's state as it is; step 1
-      reads the recorded show and its hand moves from it too, so a drag
-      records as it moves),
-      the recorded show with its pass's quiet and its open touches
-      playing their hand values (recording/recorded-run), each in its own
-      try, at its timing context and with one render context for the
-      whole tick: the tick's one read of app state and of the input
-      store (every tick, playing or not), the faders as their bindings now
-      give them (vibes.faders/tick-inputs, looked up once for the render
-      and the meters), the presses tap reactions follow
-      (show-time/pulse-view; calibration gets none), the global effects and
-      what the zone stage reads (frame-service/render-context-with-inputs,
-      zone-ctx: the routing's lasers, the pattern pads' style);
-   4. publishes the result (show-time/publish!), which wakes every projector's
-      engine: each composes its laser's frame from the tick's cues and
-      routing and sends it on its own thread (backend/multi_engine.clj,
-      routing/compose.clj). The snapshot also carries what the engines take
-      from app state (me/engine-inputs: each laser's calibration
-      and safety zone, the test pattern, Identify, BLACKOUT, the tick's wall
-      clock), where each cue is,
-      the presses (the Perform pads' pulse bars), where the faders are (the
-      Perform tab's meters), the beat in the bar (:beat-index, the beat
-      squares), the frame stats (:frame-stats, computed at most every
-      show-time/frame-stats-interval-ms: the dev-mode frame times), and the preview as a delay
-      that the screen forces (views/components/clock_view.clj draws them on
-      each screen refresh);
-   5. sends what it learned back as events: a timeline's end and a timecode
-      chase (:show-clock/cue-ended, :show-clock/chase), a run it couldn't
-      step or a follower it couldn't chase (:show-clock/run-failed),
-      auto-advance's arm and
-      advance (:vibe/arm, :vibe/advance: laser-show.vibes.rotation/due, on
-      the tick's read of app state), a key held too long (:vibe/release
-      :reason :watchdog: laser-show.vibes.watchdog/due), and the status views
-      show a few times a second, the timecode readout, the cues too heavy for a
-      laser and the overridden automation (:show-clock/status), when app
-      state doesn't have it yet. It writes app state no other way.
-
-   Only app requires this namespace; tests call tick! by hand."
+  "The show clock: one daemon thread, show-clock, ticking 60 times a second;
+   it owns show time. Each tick (tick!) steps show time, works out the
+   routing, renders every playing cue once, publishes the snapshot that wakes
+   the engines (show-time/publish!), then sends what it learned back as
+   events; it writes app state no other way. Only app requires it."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.fit-guard :as fit-guard]
@@ -235,15 +186,9 @@
     live))
 
 (defn tick!
-  "One tick at now-ns (System/nanoTime): step show time, work out the
-   routing (spec 01 §5: before the render, from the tick's state, and the
-   cached one while nothing it reads changes), render every playing cue,
-   publish, then send the step's reports, vibe mode's (auto-advance and
-   stuck keys) and the status as events (events/dispatch!). now-ms, the
-   step's time base, is fractional milliseconds since the first tick after a
-   reset. wall-ms (System/currentTimeMillis, read once a tick: the 1-arity
-   reads it) is the one wall clock the tick's chase inputs, auto-advance,
-   the stuck-key watchdog and the engines see. Returns the snapshot."
+  "One tick at now-ns: step show time, route, render, publish, then
+   dispatch the step's reports, vibe mode's and the status. now-ms is ms
+   since the first tick after a reset; wall-ms the tick's one wall clock."
   ([now-ns] (tick! now-ns (System/currentTimeMillis)))
   ([now-ns wall-ms]
    (let [state (state/get-raw-state)
@@ -330,10 +275,9 @@
     (output-errors/forget! k)))
 
 (defn start!
-  "Start the clock thread, with show time reset (a stopped app keeps no
-   positions) and the runs' output errors forgotten with it. Does nothing
-   if it is running. It doesn't wait for a tick the last stop! left running
-   (and warned of): that tick can overlap the new clock's first."
+  "Start the clock thread with show time reset and the runs' output errors
+   forgotten; nothing if it runs. It doesn't wait for a tick the last stop!
+   left running."
   []
   (locking lock
     (when-not @!loop
@@ -349,11 +293,9 @@
 (def ^:private stop-wait-ms 1000)
 
 (defn stop!
-  "Stop the clock thread and wait (up to 1 s) for its last tick, even on an
-   interrupted thread, whose flag is set again when it returns. A tick still
-   running after that is warned of and left to end by itself; the clock
-   counts as stopped either way, so start! can start it again. Does nothing
-   if it isn't running."
+  "Stop the clock thread and wait up to 1 s for its last tick, even on an
+   interrupted thread (its flag is set again); a later tick is warned of and
+   left to end. Nothing if it isn't running."
   []
   (locking lock
     (when-let [{:keys [^Thread thread running?]} @!loop]

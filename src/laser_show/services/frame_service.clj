@@ -1,27 +1,9 @@
 (ns laser-show.services.frame-service
-  "Frame service: renders cues into frames.
-   
-   This service:
-   - Renders a cue chain into frames by target (generate-frames-by-zone)
-   - Applies effects from the effects grid and per-preset effects
-   - Builds what the preview shows from a tick's rendered cues (preview-data)
-   - Generates calibration frames for projector calibration mode
-   
-   The show clock (services/show_clock.clj) calls it once per playing cue per
-   tick, with the cue's timing context and the tick's render context
-   (render-context-with-inputs), made once per tick; the engines and the
-   preview take their frames from that tick.
-   
-   Cue Chain Support:
-   - Cue chains are sequential lists of presets
-   - Each preset can have its own parameters and effect chain
-   - Presets render one after another in time
-   
-   Calibration Mode:
-   - The test pattern (animation/test_pattern.clj) is made by the engine
-     (backend/multi_engine.clj projector-frame), not here: only the calibrating
-     or identified projector shows it, its grid through the corner pin and its
-     safety outline on top"
+  "Renders cues into frames by target (generate-frames-by-zone), with the
+   effects grid's and each preset's effects, and builds what the preview
+   shows of a tick (preview-data). The show clock calls it once per playing
+   cue per tick, with one render context per tick (render-context-with-inputs).
+   The test pattern is the engine's (multi-engine/projector-frame), not this."
   (:require [laser-show.state.core :as state]
             [laser-show.animation.presets :as presets]
             [laser-show.animation.effects :as effects]
@@ -57,10 +39,9 @@
             [laser-show.animation.effects.zone]))
 
 (defn get-active-global-effects
-  "The active point effects of the effects grid in state, as one effect
-   chain, or nil if there are none; without the cells in except (a set), if
-   given. Its zone patterns and Reroutes aren't point effects
-   (get-active-zone-effects)."
+  "The effects grid's active point effects in state as one chain, or nil;
+   without the cells in the set except. Zone patterns and Reroutes aren't
+   point effects (get-active-zone-effects)."
   ([state] (get-active-global-effects state nil))
   ([state except]
    (let [effect-chains (get-in state [:chains :effect-chains] {})]
@@ -79,11 +60,9 @@
            {:effects active-effects}))))))
 
 (defn get-active-zone-effects
-  "The effects grid's zone-stage effects that run, its zone patterns and
-   Reroutes (zones plan Z5, 07 §4.4): [{:cell :effect} …], each enabled
-   one (effects/zone-stage-effect?) in a cell that is
-   on, in reading order: row, then column, then chain order (vibe Phase 8
-   §7, probe v24), so the order never depends on the grid map's."
+  "The effects grid's zone-stage effects that run (zone patterns and
+   Reroutes), [{:cell :effect} …], each enabled one in a cell that is on,
+   in reading order: row, then column, then chain order."
   [state]
   (into []
         (for [[cell chain] (sort-by (fn [[[col row]]] [row col]) (get-in state [:chains :effect-chains]))
@@ -93,15 +72,9 @@
           {:cell cell :effect fx})))
 
 (defn show-grid
-  "The effects grid as the frames of a show that plays its own recorded
-   look get it (04 §7.5, R-8): {:live-cells :global-effects}, the point
-   chain without the live FX set's cells ([:vibe-runtime :fx-on]) but a
-   cell holding a Master (faders/holds-master?), which is never left out
-   (S-3). The FX set's zone patterns stay on the show's
-   frames, as on every cue's, so a replay never reaches more places than
-   live (S-1; widening them waits for P3 and the owner's yes). :live-cells
-   are the cells on whose point effects still apply there: a show's FX
-   item for one of them is left out, so a cell applies at most once."
+  "The effects grid as a show that plays its own recorded look gets it:
+   {:live-cells :global-effects}, the point chain without the live FX set's
+   cells, except a cell holding a Master. Zone patterns stay as on every cue."
   [state]
   (let [chains (get-in state [:chains :effect-chains] {})
         except (into #{} (remove #(faders/holds-master? (get chains %))) (get-in state [:vibe-runtime :fx-on]))]
@@ -120,28 +93,9 @@
   (zone-ctx (rig/routing (rig/routing-inputs state)) (zone-patterns/live-style state beats)))
 
 (defn render-context-with-inputs
-  "What every cue's render in one tick shares. The show clock makes it once
-   per tick, from the tick's app state, input values, global clock and
-   presses (show-time/pulse-view, nil without) and what the zone stage
-   reads (zone-ctx):
-   - :input-values: input-values, used as they are, so already as the Fader
-     modulators read them: the input store's values and each fader's at
-     [:macro slot] (vibes.faders/tick-inputs, the clock's; render-context
-     makes them from the store's own);
-   - :pulses: the presses, which the clock puts on each cue's timing context;
-   - :global-effects: the effects grid's active point chain in state, or nil;
-   - :zone-effects: its zone patterns and Reroutes that run, in reading order
-     (get-active-zone-effects), and :zone-ctx, what their stage reads of the
-     tick (zone-ctx: the clock's, from its routing, else app state's);
-   - :column-targets and :show-target: the grid columns' default targets and
-     the show's (zones plan Z4); each cue's render takes its column's
-     (:column-target, show-clock's render-cue);
-   - :global-ctx: the global clock's timing context, with the input values
-     and the presses, at the global BPM. Each cue's render puts its own tempo
-     on it, so a timeline with a locked tempo runs the global effects at that
-     tempo;
-   - :show-grid: a delay of show-grid, forced by the first show of the tick
-     that plays its own look (cue-render)."
+  "What every cue's render in one tick shares, made once per tick by the
+   show clock: {:input-values :pulses :global-effects :zone-effects :zone-ctx
+   :column-targets :show-target :global-ctx :show-grid (a delay)}."
   [state input-values global-clock pulses zone-ctx]
   {:input-values input-values
    :show-grid (delay (show-grid state))
@@ -156,13 +110,9 @@
                       :pulses pulses)})
 
 (defn render-context
-  "render-context-with-inputs from the input store's own values
-   (input-values), each fader's added at [:macro slot] from the control
-   learned for it now ([:config :input :macro-map], vibes.faders/
-   with-faders), never a stored copy; without pulses, none; without
-   zone-ctx, what the zone stage reads from app state's routing at
-   global-clock's beats. For a render the show clock didn't set up (the
-   two-argument generate-frames-by-zone)."
+  "render-context-with-inputs from the input store's own values, each
+   fader's added at [:macro slot] from its learned control; zone-ctx from
+   app state's routing. For a render the show clock didn't set up."
   ([state input-values global-clock]
    (render-context state input-values global-clock nil))
   ([state input-values global-clock pulses]
@@ -339,36 +289,9 @@
      :effects [{:effect-id :intensity :enabled? true :params {:amount (Math/clamp (double v) 0.0 1.0)}}]}))
 
 (defn cue-render
-  "What one playing cue's render gets in a tick, {:ctx :render-ctx}: its
-   timing context at its run's timing and tempo (playback/cue-bpm of bpm,
-   the global BPM) with the tick's input values and presses, and the tick's
-   render context with, for a grid cell, its column's default target
-   (zones plan Z4; a show has no column). entry is one of
-   show-time/active-runs'. On a show that replays (its :replay, 04 §7.5):
-   - while one of its recorded BLACKOUTs plays at its window beat, only
-     :dark? true on the render context: it draws nothing;
-   - else its own presses (timeline.replay/pulses-at at its beat) joined
-     with the live ones (pulses/join-views), for it alone;
-   - and while it plays its own look (an FX item plays in it, and no
-     operator's input handed it back: :look in its :overridden), the grid's
-     point chain without the live FX set's (:show-grid; its zone patterns
-     stay) and :show-look, its look chains at its window beat
-     (timeline.replay/look-at);
-   - and its fader curves at its window beat (timeline.replay/
-     automation-at, P2 §7.6), but a slot a fader move handed back (in its
-     :overridden): at [:macro slot] in its own input values
-     (show-input-values; the grid keeps the live ones), as :automation
-     {slot v}, and fader 1's as its dimmer, last in :show-look (dimmer),
-     whether it plays its look or not.
-   On a show whose :param curves drive its track and folder effects (the
-   entry's :params, timeline.replay/param-index): :param-automation
-   {effect-id {key v}} on :ctx, their values at its window beat
-   (timeline.replay/param-values-at), which those effects read
-   (animation.effects/make-effect-transducer), with or without a replay.
-   While its recording session's touches are open (render-ctx's
-   :automation-touch {effect-id #{key}}, timeline.param-recording/touched):
-   that on :ctx, so each touched key plays its hand value over its
-   automation."
+  "One playing cue's render in a tick, {:ctx :render-ctx}: its timing
+   context with the tick's inputs and presses, the render context with its
+   column's target, and a replaying show's own presses, look and automation."
   [{:keys [cell cue-chain cue-timing replay params]} render-ctx bpm]
   (let [cue-bpm (playback/cue-bpm cue-chain bpm)
         timing-ctx (cue-timing/get-cue-timing-context cue-timing cue-bpm)
@@ -429,52 +352,9 @@
 (declare render-frames)
 
 (defn generate-frames-by-zone
-  "Generate a cue's frames by target (zones plan Z4).
-   
-   Each item goes where it resolves to (routing.targets/resolve-item, spec 01
-   §2): its own :target, its track's (walking up its folders), its group's,
-   else the cue's fallback: the cue's :target, its grid column's default,
-   the show's, All. Preset- and group-level effects run at each level. Then
-   the zone stage (zones plan Z5, routing.zone-remap): the cue's own zone
-   patterns, then the effects grid's, move its frames between places; then
-   the global point effects on each frame. The keys never depend on the zone
-   map (06 §8.8 invariant 2): a map switch re-routes these same frames.
-   
-   Args:
-   - cue-chain: The cue chain data with :items, :target, optional :tracks
-     and :zone-patterns
-   - timing-ctx: The cue's timing context (cue-timing/get-cue-timing-context),
-     which every modulator, keyframe and clip window reads. Its :bpm is the
-     cue's tempo.
-   - render-ctx: What the tick's cues share (render-context-with-inputs).
-     Without it, render-context makes it from app state, the input store and
-     the show clock as they are.
-     :column-target and :show-target are the cue's column's default and the
-     show's; :zone-effects and :zone-ctx the effects grid's zone patterns and
-     Reroutes and what their stage reads (zone-ctx). :audition {track-id take-id}, the
-     take lanes that play in place of their tracks' main lanes
-     (model/playing-items; the show clock gives it only to the show the
-     editor shows, shows/audition-at). :pass, what a recording pass quiets
-     in the show it records ({:tracks :fx? :slots :bed? :blackout?},
-     recording/pass-quiet; the show clock gives it only to that show while
-     a pass is open). A show's replay (cue-render): :dark? true, one of its
-     recorded BLACKOUTs plays, so it draws nothing ({}); :show-look, its
-     recorded look's chains, run on its frames after the zone stage and
-     before the effects grid's chain (04 §7.5), so the live grid, its
-     Master too, applies after everything a show replays (S-3); they run
-     without the show's :param-automation and :automation-touch, which
-     drive its own track and folder effects only. With
-     :item-points? true (the show
-     clock sets it for a cue whose editor is open), the result's metadata has
-     :item-points [[item-id {key points}] …]: each top-level item's (or
-     clip's) points by key, before track and global effects, after the zone
-     stage, for the cue warnings (routing.compose).
-   
-   Returns:
-   Map of target → frame, where each frame is a vector of points, its
-   metadata :zone-steps {pattern-id step} when zone patterns ran.
-   Only targets with rendered content are included.
-   Empty map if no items render successfully."
+  "A cue's frames, {target frame} for the targets that rendered (metadata
+   :zone-steps when zone patterns ran): items as routing.targets/resolve-item
+   sends them, then the zone stage, then the global point effects."
   ([cue-chain timing-ctx]
    (generate-frames-by-zone cue-chain timing-ctx
                             (render-context (state/get-raw-state)
@@ -572,13 +452,9 @@
           cues))
 
 (defn laser-frame
-  "What laser pid draws of the tick's cues before its calibration: its
-   composition (routing.compose/projector-frame) through the fit guard
-   (animation.fit-guard, with the routing's scan rate and fit for pid), as
-   {:frame :fit :regions :no-room?}: the guard's frame and record, and
-   compose's halves drawn and :no-room? (when true). Nil when nothing
-   reaches pid. It reads the cues and the routing only, never the engine
-   inputs, so the engines and the preview can share it (laser-frames)."
+  "What laser pid draws of the tick's cues before calibration: its
+   composition through the fit guard, {:frame :fit :regions :no-room?}, or
+   nil when nothing reaches pid. Reads the cues and routing only."
   [cues routing pid]
   (when-let [{:keys [frame regions no-room?]} (compose/projector-frame cues routing pid)]
     (let [{:keys [scan-rate fit]} (get-in routing [:outputs pid])]
@@ -586,33 +462,18 @@
         no-room? (assoc :no-room? true)))))
 
 (defn laser-frames
-  "{pid (delay (laser-frame cues routing pid))} for each laser of routing,
-   {} with no cues: the tick's :composed. Each laser's engine
-   (multi-engine's show-frame) and the preview's laser cell (preview-data's
-   :projector-frames) read the same delay, so a laser composes once a tick,
-   on whichever thread asks first, and a keepalive resend composes nothing.
-   A delay keeps what its body throws and throws it again to every reader:
-   a throw while the FX thread forces it (a StackOverflowError or an
-   OutOfMemoryError among them) darkens that laser's engine for the tick
-   too, as it would have thrown there."
+  "{pid (delay (laser-frame cues routing pid))} per laser of routing ({}
+   with no cues): the tick's :composed. The engine and the preview read the
+   same delay, so a laser composes once a tick; a throw rethrows to each."
   [cues routing]
   (if (seq cues)
     (into {} (map (fn [pid] [pid (delay (laser-frame cues routing pid))])) (keys (:outputs routing)))
     {}))
 
 (defn preview-data
-  "What the preview shows for one tick, from its rendered cues
-   [{:cell :zone-frames} …] in order (show-time's snapshot :cues) and the
-   tick's laser-frames (:composed, laser-frames; none: no laser cells):
-   - :points: every cue's zones joined, blanked between them (the master view);
-   - :ref-frames: {ref frame}, what is sent to each ref the tick's keys name
-     (a group cell);
-   - :projector-frames: {projector-id (delay {:frame :fit …})}, for each
-     laser of the routing, what it draws before its calibration: the
-     tick's laser-frames, the very delays its engine reads, worked out only
-     when a cell shows it (a laser's cell) or the engine sends it;
-   - :cue-destinations: {cell #{zone-id}} for each cue that rendered something.
-   Nil when nothing rendered."
+  "What the preview shows for one tick, or nil when nothing rendered:
+   {:points (every cue's zones, blanked between) :ref-frames :projector-frames
+   (the tick's laser-frames delays) :cue-destinations {cell #{zone-id}}}."
   ([cues] (preview-data cues {}))
   ([cues composed]
    (when-let [points (frames/concatenate-frames (into [] (mapcat #(vals (:zone-frames %))) cues))]
