@@ -301,9 +301,10 @@
       (let [lo (double lo)
             hi (double hi)
             inside? (if edges? #(< lo (beat-of %) hi) #(<= lo (beat-of %) hi))
-            before (filterv #(and (not (inside? %)) (<= (beat-of %) lo)) pts)
             block (filterv inside? pts)
-            after (filterv #(and (not (inside? %)) (>= (beat-of %) hi) (not (<= (beat-of %) lo))) pts)
+            outside (remove inside? pts)
+            before (filterv #(<= (beat-of %) lo) outside)
+            after (filterv #(> (beat-of %) lo) outside)
             shift (fn [p] (into (point-in [(+ (beat-of p) (double db)) (+ (double (nth p 1)) (double dv))] window) (subvec (vec p) 2)))]
         (cond
           (and (not edges?) (empty? block)) pts

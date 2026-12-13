@@ -627,6 +627,19 @@
       (<= d (double (:near-px metrics))) (assoc hit :near-segment i)
       :else hit)))
 
+(defn segment-point
+  "The index of the point of segment i (hit-test's :segment or
+   :near-segment) of pts nearest show beat beat, pts' own beat 0 falling
+   at origin: point i or point i+1, the only point beyond the first or
+   last; nil for no points."
+  [origin pts i beat]
+  (let [n (count pts)
+        i (long i)]
+    (when (pos? n)
+      (apply min-key
+             #(Math/abs (- (+ (double origin) (double (nth (nth pts %) 0))) (double beat)))
+             (distinct [(max 0 i) (min (inc i) (dec n))])))))
+
 (defn shown-point?
   "Is point p of envelope row row inside its clip's window
    (:window), where it can be edited? One outside is hidden, and kept."

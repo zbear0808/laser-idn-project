@@ -117,9 +117,13 @@
       (update-in state (view-path show-id) dissoc :automation-edit)
       state)))
 
+(defn- envelope-lane?
+  [lane]
+  (and (vector? lane) (= :envelope (first lane))))
+
 (defn- lane-shown?
   [state show-id cue lane]
-  (if (and (vector? lane) (= :envelope (first lane)))
+  (if (envelope-lane? lane)
     (let [[_ c e k] lane]
       (and (= {:clip-id c :effect-id e :key k} (view-get state show-id :automation-edit))
            (some? (automation/envelope-of cue c e k))))
@@ -269,7 +273,7 @@
 
 (defn- lane-delete
   [cue lane start end]
-  (if (and (vector? lane) (= :envelope (first lane)))
+  (if (envelope-lane? lane)
     (let [[_ c e k] lane]
       (when-let [{:keys [clip]} (automation/envelope-of cue c e k)]
         (let [o (takes/origin clip)]
