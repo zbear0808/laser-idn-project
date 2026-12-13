@@ -127,10 +127,6 @@
   [name]
   (events/write-state! assoc-in [:projector-ui :active-projector] (some-> name laser-id)))
 
-(defn- first-chain-item!
-  [dialog]
-  (click! (first (p/all dialog ".chain-item"))))
-
 (def scenes
   "Every screen the gallery takes, in order. :file names the PNG and :about
    says what it shows, in index.md. :from is the app state it starts from
@@ -173,17 +169,9 @@
     {:file "dialog-effect-chain-editor" :shot :dialog :dialog-id :effect-chain-editor
      :setup #(dispatch! {:event/type :effect-chain/open-editor :col 0 :row 3})
      :about "Effects Chain editor: D1's chain, Master"}
-    {:file "dialog-effect-chain-editor-item" :shot :dialog
-     :setup #(do (dispatch! {:event/type :effect-chain/open-editor :col 0 :row 3})
-                 (first-chain-item! (the-dialog)))
-     :about "Effects Chain editor, its first effect selected so its parameters show"}
     {:file "dialog-cue-chain-editor" :shot :dialog :dialog-id :cue-chain-editor
      :setup #(dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
      :about "Cue Chain editor: cue A1 \"Intro\""}
-    {:file "dialog-cue-chain-editor-item" :shot :dialog
-     :setup #(do (dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
-                 (first-chain-item! (the-dialog)))
-     :about "Cue Chain editor, its first preset selected so its parameters show"}
     {:file "dialog-cue-chain-editor-new" :shot :dialog :tab :grid
      :setup #(do (right-click! "#grid-cell-2-1") (choose! "Create Cue"))
      :about "Cue Chain editor after Create Cue on the empty cell B3"}
