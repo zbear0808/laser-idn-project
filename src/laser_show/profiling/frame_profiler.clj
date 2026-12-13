@@ -1,16 +1,8 @@
 (ns laser-show.profiling.frame-profiler
-  "Frame profiler for measuring frame generation performance.
-   
-   Tracks timing for base frame generation and effect chain application
-   in a rolling window of the last 1000 frames. Provides statistics like
-   average, min, max, and p95 timings.
-   
-   Also tracks IDN streaming timing (frame retrieval + packet creation + network send)
-   in a separate rolling window. Every engine records there once per frame,
-   all of them right after the same tick, so it is a ring buffer that a
-   recording never copies.
-   
-   Overhead is negligible so profiler can be always-on."
+  "Frame times, always on: base generation and effect chain times in a
+   rolling window of the last 1000 frames (average, min, max, p95), and the
+   IDN send times in another. Every engine records once per frame, right
+   after the same tick, into a ring buffer a recording never copies."
   (:import [clojure.lang PersistentQueue]
            [java.util.concurrent.atomic AtomicLong AtomicReferenceArray]))
 
