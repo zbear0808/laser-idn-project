@@ -674,6 +674,6 @@
       (is (= [16.0 0.75] (peek pts)) "nor after it"))
     (is (nil? (get-in (tr-state) (conj (shows/show-path tr-auto-show-id) :tracks 0 :effects 0 :automation-off)))
         "recorded, not overridden")
-    (is (= ["Adjust Amount" "Record Automation"] (mapv :description (get-in (tr-state) [:history :undo-stack])))
-        "the press is one step, the pass that recorded it another")
+    (is (= ["Record Automation"] (mapv :description (get-in (tr-state) [:history :undo-stack])))
+        "one recording, one undo step: the press's moves are in it, as Live's")
     (is (not-any? :take-id (get-in (tr-state) (conj (shows/show-path tr-auto-show-id) :items))) "no take")))
