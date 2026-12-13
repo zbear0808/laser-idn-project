@@ -1,8 +1,9 @@
 (ns laser-show.test-support.contact-sheet
   "Contact sheets (agent practices 06): frames over time as one PNG, a row
-   per laser and a column per beat, drawn with Java2D as the preview draws
-   a frame (views.components.preview), so no JavaFX is needed. A sheet is
-   evidence to look at, not a test: nothing compares it with anything.
+   per laser and a column per beat, drawn by services.rasterizer as the
+   preview draws a frame (views.components.preview), so no JavaFX is
+   needed. A sheet is evidence to look at, not a test: nothing compares it
+   with anything.
 
    sheet! draws rows of frames. cue-sheet! sheets a cue as the show clock
    plays it, from cue-ticks, which plays it without the clock: each laser
@@ -18,55 +19,17 @@
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.frame-service :as frame-service]
+            [laser-show.services.rasterizer :as rasterizer]
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders])
-  (:import [java.awt BasicStroke Color Font Graphics2D RenderingHints]
-           [java.awt.geom Ellipse2D$Double Line2D$Double]
+  (:import [java.awt Color Font Graphics2D RenderingHints]
            [java.awt.image BufferedImage]
            [java.io File]
            [javax.imageio ImageIO]))
-
-(defn- value
-  ^double [p ^long i]
-  (let [v (nth p i nil)]
-    (if (number? v) (double v) Double/NaN)))
-
-(defn- drawn?
-  [p]
-  (let [r (value p 2) g (value p 3) b (value p 4)]
-    (and (Double/isFinite (value p 0)) (Double/isFinite (value p 1))
-         (Double/isFinite r) (Double/isFinite g) (Double/isFinite b)
-         (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6)))))
-
-(defn- clamp01 ^double [^double v]
-  (Math/max 0.0 (Math/min 1.0 v)))
-
-(defn- color-of ^Color [p]
-  (Color. (float (clamp01 (value p 2))) (float (clamp01 (value p 3))) (float (clamp01 (value p 4)))))
-
-(defn- px-x ^double [p ^double side]
-  (* (+ (value p 0) 1.0) 0.5 side))
-
-(defn- px-y ^double [p ^double side]
-  (* (- 1.0 (value p 1)) 0.5 side))
-
-(defn- draw-frame!
-  [^Graphics2D g points ^double side]
-  (let [width (max 1.5 (/ side 40.0))
-        dot (* 1.5 width)]
-    (.setStroke g (BasicStroke. (float width) BasicStroke/CAP_ROUND BasicStroke/JOIN_ROUND))
-    (doseq [[p q] (partition 2 1 points)
-            :when (and (drawn? p) (drawn? q))]
-      (.setColor g (color-of p))
-      (.draw g (Line2D$Double. (px-x p side) (px-y p side) (px-x q side) (px-y q side))))
-    (doseq [p points
-            :when (drawn? p)]
-      (.setColor g (color-of p))
-      (.fill g (Ellipse2D$Double. (- (px-x p side) (/ dot 2.0)) (- (px-y p side) (/ dot 2.0)) dot dot)))))
 
 (def ^:private header-height
   18)
@@ -116,11 +79,11 @@
    b] …], x and y in -1..1 (+y up), r, g and b in 0..1, and nil or [] is
    none.
 
-   Each frame gets a black cell and is drawn as the preview draws it
-   (views.components.preview/draw-preview): each segment between two drawn
-   points in the colour of the first, a dot on each drawn point. A blanked
-   point (every channel below 1e-6) draws nothing, nor does a segment to or
-   from one, and nothing is drawn outside the cell.
+   Each frame gets a black cell, drawn by rasterizer/draw! as the preview
+   draws it (views.components.preview/draw-preview): each segment between
+   two drawn points in the colour of the first, a dot on each drawn point.
+   A blanked point (every channel below 1e-6) draws nothing, nor does a
+   segment to or from one, and nothing is drawn outside the cell.
 
    opts:
    - :columns, a label for each column (a number, a beat, is drawn as 0,
@@ -145,10 +108,9 @@
          x-of (fn [c] (+ label-width gap (* (long c) step)))
          y-of (fn [r] (+ header-height gap (* (long r) step)))
          img (BufferedImage. (int width) (int height) BufferedImage/TYPE_INT_RGB)
+         canvas (rasterizer/canvas cell cell)
          g (.createGraphics img)]
      (try
-       (.setRenderingHint g RenderingHints/KEY_ANTIALIASING RenderingHints/VALUE_ANTIALIAS_ON)
-       (.setRenderingHint g RenderingHints/KEY_STROKE_CONTROL RenderingHints/VALUE_STROKE_PURE)
        (.setRenderingHint g RenderingHints/KEY_TEXT_ANTIALIASING RenderingHints/VALUE_TEXT_ANTIALIAS_ON)
        (.setColor g margin-color)
        (.fillRect g 0 0 width height)
@@ -161,13 +123,8 @@
        (doseq [[r {:keys [label frames]}] (map-indexed vector rows)]
          (label! g 0 (y-of r) label-width cell label)
          (dotimes [c n-cols]
-           (let [box ^Graphics2D (.create g (int (x-of c)) (int (y-of r)) (int cell) (int cell))]
-             (try
-               (.setColor box Color/BLACK)
-               (.fillRect box 0 0 cell cell)
-               (draw-frame! box (get frames c) (double cell))
-               (finally
-                 (.dispose box))))))
+           (rasterizer/draw! canvas (get frames c))
+           (.drawImage g ^BufferedImage (:image canvas) (int (x-of c)) (int (y-of r)) nil)))
        (finally
          (.dispose g)))
      (io/make-parents (io/file path))
