@@ -1,6 +1,6 @@
 # Laser Show (i'm bad at naming things)
 
-A Clojure desktop app for running laser shows on several projectors over the ILDA Digital Network (IDN). It has a launchpad-style grid of cues, an effects grid, zone groups and zone effects that move pictures between lasers, a timeline editor for shows synced to MIDI timecode or Pioneer CDJs, and a vibe mode for busking with five keys and two faders. Keyboard, MIDI, OSC, gamepad and Ableton Link all work as inputs.
+A Clojure desktop app for running laser shows on several projectors over the ILDA Digital Network (IDN). It has a launchpad-style grid of cues, an effects grid, zone groups and zone effects that move pictures between lasers, a timeline editor for shows synced to timecode (MIDI timecode, or SMPTE LTC from an audio input) or Pioneer CDJs, and a vibe mode for busking with five keys and two faders. Keyboard, MIDI, OSC, gamepad and Ableton Link all work as inputs.
 
 ![The Grid tab: three cues playing, each laser's output in the preview](docs/images/grid.png)
 
@@ -119,7 +119,8 @@ Every projector sends through an output driver. Two are built in: IDN, and **LSP
 
 Keyboard, MIDI, OSC and gamepad controls use the same input [router](src/laser_show/input/). Cues, effect cells, the vibe keys, a show (**Learn Control…** on its Shows row: a press starts or stops it) and Stop (**Learn Stop Control…** on the toolbar's ▶/■) can be learned from any of them; a fader learns a MIDI fader or knob, a gamepad trigger or an OSC value.
 
-- **MIDI** (**Settings → MIDI Configuration**): notes and CCs from every enabled device, with a channel filter. MIDI timecode (24, 25, 29.97 and 30 fps) comes in the same way, for [timeline shows](#timeline-shows).
+- **MIDI** (**Settings → MIDI Configuration**): notes and CCs from every enabled device, with a channel filter. MIDI timecode (24, 25, 29.97 and 30 fps) comes in the same way, for [timeline shows](#timeline-shows), from any input or the one picked in **Settings → Timecode**.
+- **MIDI Clock** (**Settings → MIDI Clock**, all off by default): **Follow MIDI Clock** sets the BPM from a DAW's or drum machine's clock (the mean of its last 24 ticks, to 0.1 BPM; it and Link sync turn each other off, and the BPM field and TAP do nothing while it's on). **MIDI Clock transport**: Start and Continue play (Start also lines up the beat), Stop stops. **MIDI Machine Control**: MMC Play plays, Stop and Pause stop. Song Position Pointer and MMC Locate are ignored.
 - **OSC** (**Settings → OSC Configuration**): a server (port 9000 by default) with address mappings; **Load Defaults** gives TouchOSC-style ones. A message without arguments (QLab's default, and Companion's action without arguments) is a tap: a press and its release. A press with an argument that no release follows, such as Companion's `/x 1`, still holds a vibe key or a While-held cue until a release comes. After 60 s the watchdog lets go of HIT, ACCENT, FLASH or VIBE, but not of BLACKOUT's key (see **BLACKOUT** in [Vibe Mode](#vibe-mode)) nor of the cue.
 - The MIDI and OSC setup (the switch, the inputs connected, the channel filter, the OSC server, its port and mappings) is saved with the show: when the app starts or a show is opened, its inputs reconnect and its server starts. Opening a show never turns MIDI off, disconnects an input or stops the server. A show saved before this keeps the setup in use, and so does **File → New**. The window opens at the size the show was last saved at.
 - **Gamepad** (**Settings → Gamepad**): Xbox-style controllers (through Jamepad). Learn a button like any other control; **Enable gamepad input** turns them off for the session.
@@ -136,7 +137,7 @@ The **Shows** tab is the project's library of timelines. Choose **+ New Show** f
 
 - **Find and edit:** type in the search field or click a column header to sort. To change metadata, select the cell, click it again, type, and press Enter. To edit tracks and clips, right-click the row and choose **Open in Editor**.
 - **Play by hand:** double-click a row, or select it and press Enter. Use the bar below the table to pause, seek, stop or move to the next show. Space in the table pauses or resumes the show.
-- **Follow MIDI timecode (MTC):** give the show a locked BPM, a duration and a **TC start**, then set **Sync** to **TC**. Beat zero falls at that start time. The project saves the setting, and overlapping shows can't both be enabled from the table. Set Sync to Off to play the show by hand. For an LTC source, use an LTC-to-MTC converter.
+- **Follow timecode:** give the show a locked BPM, a duration and a **TC start**, then set **Sync** to **TC**. Beat zero falls at that start time. The project saves the setting, and overlapping shows can't both be enabled from the table. Set Sync to Off to play the show by hand. **Settings → Timecode** picks where timecode comes from: MIDI timecode (MTC), or SMPTE LTC on an audio input (pick the input and its channel; the signal meter says whether LTC arrives). It also sets an **offset** (−500 to 500 ms; positive runs the show earlier) and a **freewheel** (how long a lost signal carries on before the show goes dark, 500 to 5000 ms). Art-Net timecode joins the list once the app listens for Art-Net.
 
 In the timeline editor, **Bars | Time** switches the ruler. Space plays from the cursor; playback stops at the end unless looping is enabled.
 
@@ -342,7 +343,6 @@ also, if you're looking for live audio bpm syncing use [WLEDAudioSyncRTBeat](htt
 
 Possible additions to the timeline editor:
 
-- **Native LTC input** alongside MIDI timecode
 - **Pre-compilation**: Option to pre-render all IDN frames for maximum stability during playback
 
 For more help, see [`QUICKSTART.md`](QUICKSTART.md).

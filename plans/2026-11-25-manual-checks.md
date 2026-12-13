@@ -18,6 +18,8 @@ None of these can be proved by the unit or headless UI suites. Each needs a proj
 | P2 | [H2 · Windowed cell drag](#h2--windowed-cell-drag-test-p2) | A desktop where windows may open | ☐ |
 | P2 | [H10 · Held keys and window focus](#h10--held-keys-and-window-focus-p2) | A macOS desktop | ☐ |
 | P2 | [H11 · Quit with unsaved changes](#h11--quit-with-unsaved-changes-on-macos-p2) | A macOS desktop | ☐ |
+| P2 | [H17 · LTC from a real source](#h17--ltc-from-a-real-source-p2) | A USB audio interface, an LTC generator (ShowKontrol, Reaper, a timecode WAV), a projector; macOS for the permission step | ☐ |
+| P2 | [H18 · MIDI Clock and MMC from a DAW](#h18--midi-clock-and-mmc-from-a-daw-p2) | Ableton Live or Logic sending MIDI Clock and MMC, on macOS and Windows | ☐ |
 | P2 | [H13 · Performance recording on a controller and lasers](#h13--performance-recording-on-a-controller-and-lasers-p2) | A MIDI pad controller, a desktop, and an IDN DAC with two or three projectors | ☐ |
 | P2 | [H14 · ILDA test patterns on a projector](#h14--ilda-test-patterns-on-a-projector-p2) | An IDN DAC and a projector whose scan rate can be set to 12 and 30 kpps | ☐ |
 | P2 | [H15 · Laser text on a projector](#h15--laser-text-on-a-projector-p2) | An IDN DAC and a projector at 20 to 30 kpps | ☐ |
@@ -213,6 +215,30 @@ On a desktop, with the show clock running, a pad controller learned to HIT, VIBE
 6. Optional numbers: M1 and M2 of §8 (render pass time and frame gaps during a dial drag), alone on the machine.
 
 **If not:** note which editor and which step. A stepped drag with dev-validate off points at the pump in `canvas_interaction.clj`; a jumpy playhead at `clock_view.clj`'s position at the pulse; a flash at release at the settle step.
+
+## H17 · LTC from a real source (P2)
+
+**Why:** the LTC decoder (`input/ltc.clj`) is tested on PCM this repo writes (`test/laser_show/test_support/ltc.clj`); a real interface adds its own buffering, level and filtering, and macOS asks for the microphone the first time a line opens. From the protocols plan (`plans/2026-12-09-protocols/02-phase-p2-smpte-timecode.md`, §8 S9).
+
+1. Feed LTC at 25 fps, then 29.97 DF, into a USB interface; pick **Settings → Timecode → SMPTE LTC**, the interface and its channel. The signal meter reads Signal OK, the readout runs, and a show set to Sync: TC locks within 3 frames of the generator starting.
+2. Set the offset to +40 ms, then −40 ms, against a flash cue at a known frame: the flash moves earlier, then later, by about a frame.
+3. Pull the cable mid-show: the show carries on for the freewheel time, then goes dark; the readout says Stopped and the meter No signal; nothing hangs, and plugging back in and pressing Refresh, then picking the input again, locks again.
+4. On macOS, the first open asks for the microphone. Refuse it: the meter reads No signal and nothing hangs. Allow it in System Settings and reopen: it locks.
+5. Note the lag between the generator's frame and the laser's (the decoder stamps each frame by its sample, but the interface's own buffer is *unverified*); set the offset to cancel it.
+
+Art-Net timecode from a console joins this check once the app listens for Art-Net (P3).
+
+**If not:** a meter at Signal low or too loud points at the input level; a meter at OK with no lock at the decoder's edges (`find-edges`, `input/ltc.clj`): record a few seconds of the signal to a WAV for a test.
+
+## H18 · MIDI Clock and MMC from a DAW (P2)
+
+**Why:** MIDI Clock, its Start/Continue/Stop and MMC are tested with midi-clj's message maps built in the test (`test/laser_show/input/midi_test.clj`), never with a DAW. Java Sound on macOS has had SysEx problems, so MMC there is *unverified*. From the protocols plan (`plans/2026-12-09-protocols/02-phase-p2-smpte-timecode.md`, §8 S9).
+
+1. Send MIDI Clock from Ableton Live or Logic to a connected input; tick **Settings → MIDI Clock → Follow MIDI Clock**. The BPM follows the DAW's tempo to 0.1 BPM within a beat of each change, and doesn't wobble by more than 0.2 BPM at a steady tempo. Link sync turns off.
+2. Tick **MIDI Clock transport**: the DAW's Play starts the lasers on its first beat, Stop stops them, Continue resumes.
+3. Tick **MIDI Machine Control** and send MMC Play, Stop and Pause (Logic's MMC transmit, or Live with an MMC device): each does what its name says. Repeat on Windows.
+
+**If not:** a tempo that never comes is a channel filter or a device the clock doesn't come from; MMC that never arrives on macOS is Java Sound's SysEx (try another interface or the IAC bus).
 
 ## H6 · GPU memory after start/stop (P3)
 
