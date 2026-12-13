@@ -398,3 +398,120 @@
       (is (some? (get-in s [:playback :requests :re-enable :id])))
       (is (empty? (get-in s [:history :undo-stack])))
       (is (false? (get-in s [:project :dirty?]))))))
+
+(defn- clock-status
+  [state clock]
+  (:state (timing/handle {:event/type :show-clock/status :status {:midi-clock clock} :state state})))
+
+(defn- clocked
+  [midi]
+  (-> (domains/build-initial-state)
+      (assoc-in [:timing :bpm] 128.0)
+      (update-in [:config :midi] merge midi)))
+
+(deftest show-clock-status-follows-midi-clock-unless-link-test
+  (testing "plan §7.4: with Follow MIDI Clock on, the status's tempo sets the BPM"
+    (let [s (clock-status (clocked {:clock-follow? true}) {:state :running :bpm 120.0 :command nil})]
+      (is (= 120.0 (get-in s [:timing :bpm])))
+      (is (= {:state :running :bpm 120.0 :command nil} (get-in s [:backend :input :midi :clock])) "the readout")))
+  (testing "off, it doesn't"
+    (is (= 128.0 (get-in (clock-status (clocked {:clock-follow? false}) {:state :running :bpm 120.0}) [:timing :bpm]))))
+  (testing "a stopped clock keeps the BPM, and no tempo is no change"
+    (is (= 128.0 (get-in (clock-status (clocked {:clock-follow? true}) {:state :stopped :bpm 120.0}) [:timing :bpm])))
+    (is (= 128.0 (get-in (clock-status (clocked {:clock-follow? true}) {:state :running :bpm nil}) [:timing :bpm]))))
+  (testing "Link sync wins (the two exclude each other, but a saved show could hold both)"
+    (let [linked (assoc-in (clocked {:clock-follow? true}) [:backend :link] {:link-enabled? true :sync-enabled? true})]
+      (is (= 128.0 (get-in (clock-status linked {:state :running :bpm 120.0}) [:timing :bpm])))))
+  (testing "while it follows, the BPM field and tap change nothing, as under Link"
+    (let [s (clocked {:clock-follow? true})]
+      (is (= 128.0 (get-in (timing/handle {:event/type :timing/set-bpm :bpm 90 :state s}) [:state :timing :bpm])))
+      (is (identical? s (:state (timing/handle {:event/type :timing/tap-tempo :state s :time 1000})))))))
+
+(deftest a-transport-command-applies-once-test
+  (let [stopped (assoc-in (clocked {:clock-transport? true :mmc? true}) [:playback :playing?] false)]
+    (testing "Clock transport: Start plays and aligns the beat"
+      (let [s (clock-status stopped {:state :running :bpm 120.0 :command [1 :start]})]
+        (is (true? (get-in s [:playback :playing?])))
+        (is (some? (get-in s [:playback :requests :align :id])))
+        (testing "the same command again (a resent status) does nothing more"
+          (let [s2 (clock-status (assoc-in s [:playback :playing?] false) {:state :running :bpm 120.0 :command [1 :start]})]
+            (is (false? (get-in s2 [:playback :playing?])))))
+        (testing "Stop stops"
+          (is (false? (get-in (clock-status s {:state :running :bpm 120.0 :command [2 :stop]}) [:playback :playing?]))))))
+    (testing "Continue plays without aligning"
+      (let [s (clock-status stopped {:state :running :command [1 :continue]})]
+        (is (true? (get-in s [:playback :playing?])))
+        (is (nil? (get-in s [:playback :requests :align])))))
+    (testing "MIDI 1.0 (Priority of Commands): a redundant command is ignored"
+      (let [playing (assoc-in stopped [:playback :playing?] true)]
+        (is (nil? (get-in (clock-status playing {:state :running :command [1 :start]}) [:playback :requests :align]))
+            "Start while playing")
+        (is (nil? (get-in (clock-status stopped {:state :running :command [1 :stop]}) [:playback :requests :restart]))
+            "Stop while stopped")))
+    (testing "MMC: Play plays, Stop and Pause stop"
+      (is (true? (get-in (clock-status stopped {:state :stopped :command [1 :mmc-play]}) [:playback :playing?])))
+      (doseq [k [:mmc-stop :mmc-pause]]
+        (is (false? (get-in (clock-status (assoc-in stopped [:playback :playing?] true) {:state :stopped :command [1 k]})
+                            [:playback :playing?]))
+            (name k))))
+    (testing "each switch off: its commands do nothing"
+      (let [no-clock (assoc-in stopped [:config :midi :clock-transport?] false)
+            no-mmc (assoc-in stopped [:config :midi :mmc?] false)]
+        (is (false? (get-in (clock-status no-clock {:state :running :command [1 :start]}) [:playback :playing?])))
+        (is (true? (get-in (clock-status no-clock {:state :running :command [1 :mmc-play]}) [:playback :playing?])))
+        (is (false? (get-in (clock-status no-mmc {:state :running :command [1 :mmc-play]}) [:playback :playing?])))
+        (is (true? (get-in (clock-status no-mmc {:state :running :command [1 :start]}) [:playback :playing?])))))))
+
+(deftest clock-follow-and-link-sync-exclude-each-other-test
+  (let [linked (assoc-in (clocked {}) [:backend :link] {:link-enabled? true :sync-enabled? true :link-bpm 126.0})
+        sync! (fn [s setting on?] (:state (timing/handle {:event/type :timing/midi-clock-sync :setting setting :enabled? on? :state s})))]
+    (testing "turning Follow MIDI Clock on turns Link sync off"
+      (let [s (sync! linked :clock-follow? true)]
+        (is (true? (get-in s [:config :midi :clock-follow?])))
+        (is (false? (get-in s [:backend :link :sync-enabled?])))))
+    (testing "and takes the clock's tempo at once"
+      (let [s (sync! (assoc-in (clocked {}) [:backend :input :midi :clock] {:state :running :bpm 121.5}) :clock-follow? true)]
+        (is (= 121.5 (get-in s [:timing :bpm])))))
+    (testing "turning Link sync on turns Follow MIDI Clock off"
+      (let [following (sync! linked :clock-follow? true)]
+        (is (false? (get-in (:state (timing/handle {:event/type :timing/link-set-sync-enabled :fx/event true :state following}))
+                            [:config :midi :clock-follow?])))
+        (is (false? (get-in (:state (timing/handle {:event/type :timing/toggle-link-sync :state following}))
+                            [:config :midi :clock-follow?])))))
+    (testing "the transport switches leave Link alone, and an unknown setting changes nothing"
+      (is (true? (get-in (sync! linked :clock-transport? true) [:backend :link :sync-enabled?])))
+      (is (true? (get-in (sync! linked :mmc? true) [:config :midi :mmc?])))
+      (is (= {} (timing/handle {:event/type :timing/midi-clock-sync :setting :enabled? :enabled? false :state linked}))))))
+
+(deftest remote-transport-cannot-relight-blackout-test
+  (testing "Q-PR-7: while BLACKOUT holds the light off, Clock Start and Continue and MMC Play don't play"
+    (let [dark (-> (clocked {:clock-transport? true :mmc? true})
+                   (assoc-in [:playback :playing?] false)
+                   (assoc-in [:vibe-runtime :blackout?] true))]
+      (doseq [kind [:start :continue :mmc-play]]
+        (let [s (clock-status dark {:state :running :bpm 120.0 :command [1 kind]})]
+          (is (false? (get-in s [:playback :playing?])) (name kind))
+          (is (nil? (get-in s [:playback :requests :align])) (name kind))
+          (is (= [1 kind] (get-in s [:backend :input :midi :clock :command])) "the command is spent, not replayed later")))))
+  (testing "Stop, MMC Stop and MMC Pause still stop during BLACKOUT"
+    (let [playing-dark (-> (clocked {:clock-transport? true :mmc? true})
+                           (assoc-in [:playback :playing?] true)
+                           (assoc-in [:vibe-runtime :blackout?] true))]
+      (doseq [kind [:stop :mmc-stop :mmc-pause]]
+        (is (false? (get-in (clock-status playing-dark {:state :running :command [1 kind]}) [:playback :playing?])) (name kind))))))
+
+(deftest mmc-device-id-setting-test
+  (let [set-id #(timing/handle {:event/type :timing/midi-mmc-device-id :value % :state (clocked {})})]
+    (testing "Q-PR-2-f: an ID 0-126, or none (all-call 7F only)"
+      (is (= 16 (get-in (set-id 16) [:state :config :midi :mmc-device-id])))
+      (is (= 0 (get-in (set-id 0) [:state :config :midi :mmc-device-id])))
+      (is (nil? (get-in (set-id nil) [:state :config :midi :mmc-device-id]))))
+    (testing "anything else changes nothing"
+      (doseq [bad [127 -1 1.5 ##NaN "16"]]
+        (is (= {} (set-id bad)) (pr-str bad))))))
+
+(deftest midi-clock-input-setting-test
+  (let [set-input #(timing/handle {:event/type :timing/midi-clock-input :device % :state (clocked {})})]
+    (is (= "Drum machine" (get-in (set-input "Drum machine") [:state :config :midi :clock-input])))
+    (is (nil? (get-in (set-input nil) [:state :config :midi :clock-input])) "nil is any input")
+    (is (= {} (set-input 7)))))

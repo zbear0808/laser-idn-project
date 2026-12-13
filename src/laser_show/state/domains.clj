@@ -15,6 +15,7 @@
    
    NOTE: This is the single source of truth for ALL application state."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.ilda :as ilda]
             [laser-show.idn.stream :as stream]
             [laser-show.state.core :refer [defstate build-initial-state-from-domains]]
             [laser-show.timeline.editor-defaults :as editor-defaults]
@@ -196,7 +197,9 @@
                                           :playlist-id nil :rows []
                                           :timecode {:scheme :hour-per-track :gap-s 0 :fps tc/default-fps}}
                        :confirm {:open? false}
-                       :about {:open? false}}
+                       :about {:open? false}
+                       :ilda-export {:open? false :key nil :title nil :lasers [] :projector nil
+                                     :format (first ilda/export-formats) :beats 4.0}}
              :doc "dialog visibility and data states (fields alongside :open?, no nested :data key)"}
    :preview-visible? {:default true
                       :doc "whether the View menu shows the preview on tabs that support it"}
@@ -277,10 +280,13 @@
          :doc "default IDN connection settings"}
    :osc {:default {:enabled? false :port default-osc-port :address-mappings {}}
          :doc "The OSC setup saved with the show (F-2): :enabled?, start the server; :port; :address-mappings, as Settings' Load defaults and Remove left them (input.osc/default-mappings). Settings writes it with the live status ([:backend :input :osc]), and :input/sync applies it at start-up and after Open (events/handlers/input.clj): the server starts when :enabled?, and a running one is never stopped. A show with no :osc map of its own (the default show, an empty show) opens with the setup in use (persistent/apply-loaded-project). Prefs: saved, not undoable"}
-   :midi {:default {:enabled? true :devices #{} :channel-filter nil}
-          :doc "The MIDI setup saved with the show (F-2): :enabled?, the switch; :devices, the names of the inputs connected after the operator's last Connect, Auto-Connect or Disconnect; :channel-filter, nil or #{channel 0-15}. Settings writes it with the live status ([:backend :input :midi]), and :input/sync applies it at start-up and after Open (events/handlers/input.clj): the inputs named that aren't connected connect, and no input is disconnected. A show with no :midi map of its own (the default show, an empty show) opens with the setup in use (persistent/apply-loaded-project). Prefs: saved, not undoable"}
+   :midi {:default {:enabled? true :devices #{} :channel-filter nil
+                    :clock-follow? false :clock-transport? false :mmc? false :mmc-device-id nil :clock-input nil}
+          :doc "The MIDI setup saved with the show (F-2): :enabled?, the switch; :devices, the names of the inputs connected after the operator's last Connect, Auto-Connect or Disconnect; :channel-filter, nil or #{channel 0-15}; the MIDI Clock switches (protocols plan P2, events/handlers/timing.clj :timing/midi-clock-sync): :clock-follow?, the BPM follows the incoming clock (it and Link sync exclude each other), :clock-transport?, Start and Continue play and Stop stops, :mmc?, MMC Play plays and Stop and Pause stop; :mmc-device-id, the MMC device ID 0-126 this app answers besides the all-call 7F, nil for none (input.midi/mmc-device-id reads it); :clock-input, the one input MIDI Clock and MMC are taken from, nil for any. Settings writes it with the live status ([:backend :input :midi]), and :input/sync applies it at start-up and after Open (events/handlers/input.clj): the inputs named that aren't connected connect, and no input is disconnected. A show with no :midi map of its own (the default show, an empty show) opens with the setup in use (persistent/apply-loaded-project). Prefs: saved, not undoable"}
    :djlink {:default {:enabled? false :latency-ms 0}
             :doc "The CDJ network (Pro DJ Link, rekordbox plan R4, RK-11): :enabled?, the Settings switch the connection follows (events/handlers/djlink.clj, :djlink/sync at start-up and after New or Open); :latency-ms, added to a deck's position when a show follows it (-500 to 500). Prefs: saved, not undoable"}
+   :timecode {:default {:source :mtc :offset-ms 0 :freewheel-ms 500 :ltc {:device nil :channel 0} :mtc-input nil}
+              :doc "Where a show following timecode (:timeline/chase :mtc) takes it from (protocols plan P2): :source :mtc (MIDI timecode), :ltc (SMPTE LTC audio) or :artnet (Art-Net ArtTimeCode); :offset-ms, added to the timecode (-500 to 500, + runs the show earlier); :freewheel-ms, how long a lost signal is extrapolated before the show goes dark (500 to 5000); :ltc {:device :channel}, the audio input LTC is read from and its channel (0-based); :mtc-input, the MIDI input MTC is taken from, nil for any. input.timecode-hub/resolve-position reads it each tick. Prefs: saved, not undoable, kept out of the default show"}
    :input {:default {:trigger-map {} :macro-map {}}
            :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}: the control learned for each fader (plans/2026-11-18-vibe-mode/05@f4139d43), from which the render takes each fader's value at every tick (vibes.faders/fader-values)"}
    :cue {:default {:trigger-mode :default}
@@ -498,18 +504,21 @@
                             :available-devices []
                             :connected-devices #{}
                             :requests {}
-                            :channel-filter nil}
+                            :channel-filter nil
+                            :clock {:state :stopped :bpm nil :command nil}}
                      :osc {:enabled? false
                            :server-running? false
                            :listening-port nil
                            :port default-osc-port
                            :requests {}
                            :address-mappings {}}
-                     :mtc {:state :stopped :fps nil :text nil}
+                     :ltc {:devices [] :open nil :requests {} :error nil}
                      :gamepad {:enabled? true}
                      :keyboard {:enabled? true}
                      :values {}}
-           :doc "Input handling state for MIDI, OSC, and keyboard. Plain data: the MIDI inputs and the OSC server themselves belong to the device worker (laser-show.input.devices), which reports their status back as events (handlers/input.clj applies only the latest request's result). MIDI's and OSC's settings here are the live copy of the show's [:config :midi] and [:config :osc]; never saved"}
+           :doc "Input handling state for MIDI, OSC, and keyboard. Plain data: the MIDI inputs and the OSC server themselves belong to the device worker (laser-show.input.devices), which reports their status back as events (handlers/input.clj applies only the latest request's result). MIDI's and OSC's settings here are the live copy of the show's [:config :midi] and [:config :osc]; [:ltc] is the LTC audio input (events/handlers/timecode.clj: :devices [{:name :channels}] listed, :open {:device :channel} or nil, :requests, :error); [:midi :clock] is the incoming MIDI Clock from the show clock's status (input.midi-clock/mirror-status: :state, :bpm, :command [n kind]); never saved"}
+   :timecode {:default {:source :mtc :state :stopped :fps nil :text nil :level nil}
+              :doc "The timecode readout (protocols plan P2), from the show clock's status (input.timecode-hub/mirror-status): :source, the one Settings picks; :state :running, :freewheel or :stopped; :fps; :text, the timecode shown, nil when stopped; :level, LTC's signal (:none :low :ok :clip), nil for the other sources; :at-ms, when it was written. Never saved"}
    :link {:default {:carabiner-connected? false
                     :link-enabled? false
                     :sync-enabled? false

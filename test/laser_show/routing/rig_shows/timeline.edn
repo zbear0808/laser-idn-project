@@ -17,6 +17,12 @@
      {:target :auto/right}
      {:target :auto/center}],
     :show-labels? true},
+   :timecode
+   {:source :mtc,
+    :offset-ms 0,
+    :freewheel-ms 500,
+    :ltc {:device nil, :channel 0},
+    :mtc-input nil},
    :pattern-pads {},
    :cue {:trigger-mode :default},
    :vibes
@@ -30,7 +36,15 @@
      :rotation {:mode :off, :seconds 45, :pause-beats 2.0},
      :max-hold-secs 60}},
    :input {:trigger-map {}, :macro-map {}},
-   :midi {:enabled? true, :devices #{}, :channel-filter nil},
+   :midi
+   {:enabled? true,
+    :devices #{},
+    :channel-filter nil,
+    :clock-follow? false,
+    :clock-transport? false,
+    :mmc? false,
+    :mmc-device-id nil,
+    :clock-input nil},
    :idn {:host nil, :port 7255}},
   :timing {:bpm 120.0},
   :grid {:size [8 4], :column-targets {}}},

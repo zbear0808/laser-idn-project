@@ -58,6 +58,20 @@
       (- frames (* 2 (- total-min (quot total-min 10))))
       frames)))
 
+(defn next-frame
+  "The timecode one frame after t at fps, on a 24-hour clock: the frame
+   after 23:59:59 and the last frame is 00:00:00:00 (ITU-R BR.780-2 §1.1);
+   drop frames skipped at 29.97."
+  [t fps]
+  (let [day (tc->frames {:h 24 :m 0 :s 0 :f 0} fps)]
+    (frames->tc (mod (inc (tc->frames t fps)) day) fps)))
+
+(defn missing-drop-frame?
+  "Is t a drop-frame address that doesn't exist: frames 00 and 01 of a
+   minute's first second, but every tenth minute's (ITU-R BR.780-2 §1.3)?"
+  [{:keys [m s f drop?]}]
+  (boolean (and drop? (zero? (long s)) (< (long f) 2) (pos? (mod (long m) 10)))))
+
 (defn seconds->tc
   "Timecode {:h :m :s :f :drop?} of the frame containing `seconds`."
   [seconds fps]
