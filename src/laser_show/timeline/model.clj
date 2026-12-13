@@ -1296,13 +1296,14 @@
 
 (defn- edit-automation
   [cue {:keys [edits]}]
-  (reduce (fn [c e]
-            (case (:op e)
-              :set-envelope (set-envelope c e)
-              :set-automation-points (set-curve-points c e)
-              c))
-          cue
-          (when (sequential? edits) edits)))
+  (if (and (sequential? edits) (every? #(contains? #{:set-envelope :set-automation-points} (:op %)) edits))
+    (reduce (fn [c e]
+              (case (:op e)
+                :set-envelope (set-envelope c e)
+                :set-automation-points (set-curve-points c e)))
+            cue
+            edits)
+    cue))
 
 (def ^:private min-curve-length
   16.0)

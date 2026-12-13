@@ -402,3 +402,18 @@
     (is (= (assoc set-x-scale :edit :move :index 1 :point [6.0 1.0])
            (round-op (:op (gesture/update g {:x 280 :y (- (env-y 0.7) 45)} env-cue gone))))
         "an undo mid-drag closed the envelope: the drag still reads the value axis it pressed on")))
+
+(deftest a-segment-snaps-to-a-neighbours-beat-test
+  (is (= [4.0 0.0] (:by (rounded-by (:op (p3 on-c1 [200 (- line-10 8) :shortcut? true] [278 (- line-10 8)])))))
+      "its end within 5 px of point 2's beat: onto it, though the shortcut skips the grid")
+  (is (= [3.5 0.0] (:by (rounded-by (:op (p3 on-c1 [200 (- line-10 8)] [270 (- line-10 8)])))))
+      "farther than 5 px: the grid")
+  (testing "the selection's points dragged: its outermost point snaps to one outside"
+    (is (= [-4.0 0.0] (:by (rounded-by (:op (p3 {:selection #{:c1} :auto {:lanes [env-lane] :start 11.0 :end 16.0}}
+                                                [240 (env-y 0.7) :shortcut? true] [162 (env-y 0.7)]))))))))
+
+(deftest moving-selected-points-in-time-moves-the-selection-test
+  (let [auto {:selection #{:c1} :auto {:lanes [env-lane] :start 11.0 :end 16.0}}]
+    (is (= 1.0 (:move-selection (p3 auto [240 (env-y 0.7)] [260 (env-y 0.7)]))) "a point of it, a beat later")
+    (is (nil? (:move-selection (p3 auto [240 (env-y 0.7)] [240 (- (env-y 0.7) 9)]))) "only up: it stays")
+    (is (nil? (:move-selection (p3 on-c1 [240 (env-y 0.7)] [260 (env-y 0.7)]))) "a point outside any selection: none")))

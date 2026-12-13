@@ -212,7 +212,7 @@
       (and (= :automation kind) (:param item))
       (conj {:fx/type :label :style-class "tl-inspector-name" :text (:name item "Automation")}
             {:fx/type :label :id "timeline-automation-points" :style-class "tl-field-value"
-             :text (str (count (:points item)) " points · click the lane to add one, a point to remove it")})
+             :text (str (count (:points item)) " points · click the line or double-click to add one, a point to remove it; drag to select time")})
       take-label
       (conj {:fx/type :label :id "timeline-clip-take" :text take-label :style-class "tl-field-value"})
       (not= :automation kind)

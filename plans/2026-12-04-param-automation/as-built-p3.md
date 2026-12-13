@@ -57,3 +57,47 @@
 - **For the integrator:** the full gate. No editor screenshot was taken: a look at the selection band, the guide line and the hover readout in a real editor is worth one.
 - **Next is P4**, recording parameter moves.
 - Nothing needs hardware.
+
+## Fix round (the integrator's review, `review-p3-0{1,2,3}-*.md`)
+
+The branch was at `0fed16a7`, with the three reports committed.
+
+| Item | Commit | What |
+|---|---|---|
+| 1 (02 #1, blocker) | `7f8796b6` | Since `7dc0408e` a canvas passes its callbacks the value it shows, which during a drag is the last preview, and the timeline's `on-drag` applied the gesture's op to it again on every move. The press now keeps its value in drag-info (`:press-value`); each move's update and preview come from it. The other canvases on `interactive-canvas`: keyframes, curve, hue, rotate, scale and spatial build their previews from the pointer and the press; hue shift steps from the shown value on purpose. The safety editor judged a step's widening against the last preview, so a drag back from a widening one, still wider than the zone stored, was sent mid-drag; its NEW private `drag-step` judges against the zone stored. |
+| 2 (02 #2) | `b009e44d` | The curve inspector's hint: "click the line or double-click to add one, a point to remove it; drag to select time". |
+| 5 (03 #2, #4; 01 #5), 12 (03 #6, #7) | `4bced971` | NEW `automation/envelope-lane`, `lane-target`, `lane-targets`: one lane edit target from the show, used by the gesture, the hover and Delete; a span on a curve track edits every curve item it overlaps (cut to each), else the one that governs at its start. `:edit-automation` refuses a list with any other op. One `two-numbers?` for points, spans and `:by`. |
+| 3 (01 #1), 4 (03 #1), 6 (03 #3), 7 (01 #2), 8 (01 #3), 9 (01 #4), 10 (02 #3, #5, #6; 01 #6), 12 (03 #5, #8, #9) | `02ddc222` | One reader of the lanes shown (NEW `layout/shown-lanes`, `lanes-of`) for the selection's prune, select and Delete, and the canvas's Delete and Escape. `hit-test` marks `:editable?` and `:item-id` once; one index key, `:segment i` with `:near? true`; NEW `layout/in-selection?` beside `selection-band`. A press on a curve row selects its track. Segment and selection moves snap to a neighbour's beat. The selection's points moved in time take it along (NEW `:timeline/move-automation-selection`). A double-click's second press does nothing after a point edit (`:last-press-kind`). The band is drawn under the line; the readout is at the point it names, inside the canvas (NEW `draw/readout-box`); hovering a segment highlights it. |
+| 11 (02 #7) | `651ea1fe` | TestFX: the selection runs across the envelope and a curve track; one undo step per gesture, none for the selection; the drag is 9 whole pixels and the expected value comes from the lane's axis in layout. |
+| deslop | `277d6890` | `selection-span` names the row kind it clips to. |
+
+**What Live 12's manual says** ("Editing Breakpoints", read again 2026-12-12):
+- Segments: "Breakpoints and line segments will snap to time positions where neighboring breakpoints exist". Built for a segment's moving points and for the selection's block. §11 row 36 now says so.
+- The selection after a sideways move: the manual says only "all other breakpoints in the selection will follow the movement", and nothing about the selection. Built as the integrator asked: the selection moves with its points.
+- The segment highlight: the manual doesn't describe it. Built as the review saw in Live: the segment under or near the pointer is drawn bold.
+
+**Red runs, each before its fix:**
+- `a-drag-previews-its-edit-once-test`: 4 failures (a point added and dragged, a segment move, a span move, a clip move). The point move was already right, since `:move` sets the point.
+- `safety-editor-test` didn't load before `drag-step`. The old step dispatched the "back a little, still wider" case.
+- TestFX `track-curve-lane-is-lit-across-the-timeline-test` timed out on the old hint.
+- `automation-test` didn't load (no `envelope-lane`). `model-test`'s mixed-op case: 1 failure.
+- With src at `4bced971`:
+  - gesture, timeline-handlers and model tests: 12 failures (`a-lane-hidden-from-view-leaves-the-selection-test`, `a-segment-snaps-to-a-neighbours-beat-test`, `move-automation-selection-test`, `moving-selected-points-in-time-moves-the-selection-test`, the Delete fallback);
+  - `layout-test` and `canvas-input-test` didn't load (no `shown-lanes`, no `readout-box`).
+- The TestFX time-selection test covers what was built; it wasn't red first.
+
+**Green at `277d6890`:**
+- Unit, 18 namespaces in one run: 389 tests, 0 failures. They are the P3 set plus safety-editor and safety-guard. The frame goldens weren't re-recorded.
+- TestFX headless, 129 tests, 0 failures: timeline-automation, timeline-toolbar, timeline-editor, timeline-visual, timeline-record, canvas-interaction, takes and safety-editor.
+- kondo on src, test and scripts: 0 errors, 0 warnings. Reflection passed. `callgraph dead` shows nothing new.
+- A look at the lanes, rendered offscreen from my REPL:
+  - `debug-output/p3fix-band.png`: the band under the envelope's line and points and under the curve.
+  - `debug-output/p3fix-hover-near.png`: segment 0 highlighted, its readout at point 0.
+
+**Deviations:**
+- **Item 1:** the press keeps its whole value, not only its cue. The marquee's additive selection and the preview's readout came from the shown value too, and would have stacked the same way.
+- **Item 3:** every press on a curve row selects its track, including a point press. On master a point press didn't. Ableton selects the track you click in.
+- **Item 9:** the canvas records each press's kind. A double-click's second press then knows its first removed or added a point, even if the shown points have already changed.
+- **Item 12, the repaint:** with the readout anchored at its point and the highlight per segment, `:hover-draw` changes only when the point or segment under the pointer does. Moving over a lane repaints only then. No timing was measured.
+- **02 #4** (two looks for a time selection): left as it is. Blue over the orange lane reads muddy; the band stays text-primary at 0.18 with blue edges.
+- **Item 5:** `lane-targets` cuts a span to each curve item it covers. When it covers none, it edits the curve that governs at its start, over the whole span, and so extends that curve (§9.2's rule).

@@ -4,6 +4,7 @@
             [laser-show.timeline.layout :as layout]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.visual-editors.timeline.canvas-input :as input]
+            [laser-show.views.components.visual-editors.timeline.draw :as draw]
             [laser-show.views.components.visual-editors.timeline.gesture :as gesture])
   (:import [javafx.scene.input KeyCode MouseButton]))
 
@@ -152,8 +153,8 @@
 
 (defn- drag
   [[x0 y0] [x1 y1] v]
-  (let [g0 (get-in (press x0 y0 {} v) [:drag-updates :gesture])
-        g1 (get-in (input/on-drag x1 y1 v {:gesture g0 :modifiers {}}) [:drag-updates :gesture])]
+  (let [ds (:drag-updates (press x0 y0 {} v))
+        g1 (get-in (input/on-drag x1 y1 v (assoc ds :modifiers {})) [:drag-updates :gesture])]
     (input/on-release v {:gesture g1})))
 
 (deftest on-release-test
@@ -406,3 +407,85 @@
       "then the envelope")
   (is (= {:cancel-drag? true :consumed? true} (key-result KeyCode/ESCAPE {:dragging? true} (env-value :auto-selection time-selection)))
       "a drag before either"))
+
+(defn- drag-twice
+  [v [x0 y0] [x1 y1] [x2 y2]]
+  (let [ds (:drag-updates (input/on-press x0 y0 MouseButton/PRIMARY v {:modifiers {}}))
+        first-move (input/on-drag x1 y1 v (assoc ds :modifiers {}))
+        second-move (input/on-drag x2 y2 (:preview-value first-move) (merge ds (:drag-updates first-move) {:modifiers {}}))
+        straight (input/on-drag x2 y2 v (assoc ds :modifiers {}))]
+    [(:preview-value second-move) (:preview-value straight)]))
+
+(deftest a-drag-previews-its-edit-once-test
+  (let [line-y (env-y 0.625)]
+    (doseq [[why v from mid to] [["a point move" (env-value) [240 (env-y 0.7)] [250 (- (env-y 0.7) 9)] [260 (- (env-y 0.7) 18)]]
+                                 ["a point added and dragged" (env-value) [200 line-y] [200 (- line-y 9)] [200 (- line-y 18)]]
+                                 ["a segment move" (env-value) [200 (- line-y 8)] [200 (- line-y 17)] [200 (- line-y 26)]]
+                                 ["a span move" (env-value :auto-selection time-selection) [200 (- line-y 8)] [200 (- line-y 17)] [200 (- line-y 26)]]
+                                 ["a clip move" value [(x-of 1.5) main-y] [(x-of 2.5) main-y] [(x-of 3.5) main-y]]]]
+      (let [[twice once] (drag-twice v from mid to)]
+        (is (= (:cue once) (:cue twice)) (str why ": the second move's preview is one application, from the show at the press"))
+        (is (not= (:cue v) (:cue twice)) why)))))
+
+(def ^:private curve-cue
+  {:editor-type :timeline
+   :tracks [{:id :t1 :type :track :effects [{:id :e7 :effect-id :scale :enabled? true :params {:x-scale 1.0}}]}
+            {:id :t2 :type :track :curve-of {:effect :e7 :key :x-scale}}]
+   :items [{:id :a3 :type :automation :param {:effect :e7 :key :x-scale} :points [[0.0 0.0] [8.0 1.0]] :track-id :t2
+            :timeline/start 0.0 :timeline/duration 16.0}]})
+
+(defn- curve-value
+  [selection]
+  {:show-id show-id :cue curve-cue :rows (layout/rows (:tracks curve-cue) (:items curve-cue))
+   :view {:zoom 20.0 :scroll-beat 0.0 :scroll-y 0.0 :width 1000.0 :height 400.0}
+   :selection selection :cursor-beat 0.0 :snap {:enabled? true :value 1.0}})
+
+(defn- curve-y [v] (+ 76.0 (* 90.0 (- 1.0 (double v)))))
+
+(deftest a-press-on-a-curve-row-selects-its-track-test
+  (doseq [[why selection x y] [["its item's point" #{:a3} 160 (curve-y 1.0)]
+                               ["its item's body, away from the line" #{:a3} 120 (curve-y 0.1)]
+                               ["on its line" #{:a3} 120 (curve-y 0.75)]
+                               ["its background, nothing of it selected" #{} 400 (curve-y 0.1)]]]
+    (let [r (input/on-press x y MouseButton/PRIMARY (curve-value selection) {:modifiers {}})]
+      (is (= [(ev :timeline/select-track :track-id :t2)] (:dispatch r)) why)
+      (is (:drag-start r) why))))
+
+(deftest the-second-click-of-an-edit-does-nothing-test
+  (let [v (env-value)
+        first-press (env-press v 240 (env-y 0.7))
+        removed (assoc-in env-cue [:items 0 :effects 0 :automation :x-scale] [[0.0 0.55] [8.0 0.55]])
+        refreshed (env-value :cue removed
+                             :rows (layout/with-envelope-row (layout/rows (:tracks removed) (:items removed)) removed env-edit))
+        second-press (fn [v kind] (input/on-press 240 (env-y 0.7) MouseButton/PRIMARY v
+                                                  {:modifiers {:click-count 2} :last-press-kind kind}))]
+    (is (= :point (get-in first-press [:drag-updates :last-press-kind])) "a press records its kind")
+    (doseq [[why shown] [["the point still shown" v] ["the canvas already without it" refreshed]]]
+      (let [r (second-press shown :point)]
+        (is (= [] (:dispatch r)) why)
+        (is (not (:drag-start r)) (str why ": no gesture, so no point put back"))))
+    (is (:drag-start (second-press refreshed :time-select)) "a double-click on the background still adds")))
+
+(deftest hovering-a-segment-highlights-it-test
+  (let [v (env-value)
+        near (fn [x] (get (input/on-hover x (- (+ 76.0 (* 90.0 (- 1.0 (+ 0.55 (* 0.15 (/ (- (/ x 20.0) 8.0) 4.0)))))) 8) v nil) :hover-draw))
+        line (:segment (near 190))]
+    (is (= [[160.0 (env-y 0.55)] [240.0 (env-y 0.7)]] (mapv (fn [p] (mapv #(/ (Math/round (* 1e6 (double %))) 1e6) p)) line))
+        "segment 0, from point 0 to point 1")
+    (is (= [160.0 (env-y 0.55)] ((juxt :x :y) (:readout (near 190)))) "the readout sits at the point it names, point 0")
+    (is (= (near 185) (near 190)) "the same while the pointer moves along it: nothing to redraw")))
+
+(deftest a-readout-stays-on-the-canvas-test
+  (is (= [108.0 78.0] (take 2 (draw/readout-box 100 100 "X 1.00" 36 1000 400))) "above and right of its point")
+  (let [[x _ w] (draw/readout-box 990 100 "X 1.00" 36 1000 400)]
+    (is (<= (+ x w) 1000.0) "at the right edge: left of it"))
+  (is (<= 36.0 (second (draw/readout-box 100 40 "X 1.00" 36 1000 400))) "at the top: below it, under the ruler")
+  (is (<= (+ (second (draw/readout-box 100 399 "X 1.00" 36 1000 400)) 16.0) 400.0)))
+
+(deftest a-sideways-move-of-selected-points-carries-the-selection-test
+  (let [v (env-value :auto-selection {:lanes [env-lane] :start 11.0 :end 16.0})
+        ds (:drag-updates (env-press v 240 (env-y 0.7)))
+        g (get-in (input/on-drag 260 (env-y 0.7) v (assoc ds :modifiers {})) [:drag-updates :gesture])
+        [op move] (:dispatch (input/on-release v {:gesture g}))]
+    (is (= :move-span (get-in op [:op :edit])))
+    (is (= (ev :timeline/move-automation-selection :by 1.0) move))))
