@@ -12,9 +12,7 @@
             [laser-show.common.util :as u]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-store :as rig-store]
-            [laser-show.state.serialization :as ser])
-  (:import [java.io File]
-           [java.nio.file Files]))
+            [laser-show.state.serialization :as ser]))
 
 (def max-projects
   "How many shows the file keeps."
@@ -80,14 +78,10 @@
   (let [file (io/file path)
         tmp (io/file (str path "." (random-uuid) ".tmp"))]
     (try
-      (some-> (.getParentFile (.getAbsoluteFile file)) .toPath
-              (Files/createDirectories (make-array java.nio.file.attribute.FileAttribute 0)))
-      (rig-store/force-write! tmp (str header (ser/serialize {:projects projects} :pretty? true)))
-      (rig-store/move-into-place! tmp file)
+      (rig-store/write-text! file tmp (str header (ser/serialize {:projects projects} :pretty? true)) (constantly nil))
       {:at (System/currentTimeMillis)}
       (catch Exception e
         (log/warn "Could not write" (str path) "-" (ex-message e))
-        (try (Files/deleteIfExists (.toPath ^File tmp)) (catch Exception _))
         {:error (u/error-text e)}))))
 
 (defn remember!

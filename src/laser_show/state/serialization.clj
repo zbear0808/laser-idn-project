@@ -22,9 +22,10 @@
    (serialize {:type :cue :data {:name \"test\"}})
    => \"{:type :cue, :data {:name \\\"test\\\"}}\""
   [data & {:keys [pretty?]}]
-  (if pretty?
-    (with-out-str (pprint/pprint data))
-    (pr-str data)))
+  (binding [*print-length* nil *print-level* nil *print-meta* false]
+    (if pretty?
+      (with-out-str (pprint/pprint data))
+      (pr-str data))))
 
 (defn deserialize
   "The first EDN form in edn-str, ::eof when there is none. Throws on text

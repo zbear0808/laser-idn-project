@@ -520,8 +520,7 @@
             (Files/createDirectories (.getParent target) (make-array FileAttribute 0))
             (vreset! staged (staging-file target))
             (cond
-              (not (binding [*print-length* nil *print-level* nil *print-meta* false]
-                     (ser/save-to-zip! (str @staged) files (update-keys binaries ilda-files/zip-member))))
+              (not (ser/save-to-zip! (str @staged) files (update-keys binaries ilda-files/zip-member)))
               (refuse "the zip couldn't be written")
 
               (not= files (read-project (str @staged)))

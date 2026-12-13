@@ -117,8 +117,7 @@
              {:status :reset
               :notice (unreadable-notice kept nil zone)})))))))
 
-(defn force-write!
-  "Write text to file and force it to disk."
+(defn- force-write!
   [^File file ^String text]
   (with-open [channel (FileChannel/open (.toPath file)
                                         (into-array OpenOption [StandardOpenOption/CREATE
@@ -129,14 +128,26 @@
         (.write channel buffer))
       (.force channel true))))
 
-(defn move-into-place!
-  "Move from onto to in one step; where the file system has no atomic move,
-   a plain replacing one."
+(defn- move-into-place!
   [^File from ^File to]
   (try
     (Files/move (.toPath from) (.toPath to) (into-array CopyOption [StandardCopyOption/ATOMIC_MOVE]))
     (catch AtomicMoveNotSupportedException _
       (Files/move (.toPath from) (.toPath to) (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING])))))
+
+(defn write-text!
+  "Write text to file through tmp: forced to disk, then (before-move!), then
+   moved onto file in one step where the file system can; the folder is made
+   when missing. A throw deletes tmp and is thrown again, file as it was."
+  [^File file ^File tmp text before-move!]
+  (try
+    (some-> (.getParentFile (.getAbsoluteFile file)) .toPath (Files/createDirectories (make-array java.nio.file.attribute.FileAttribute 0)))
+    (force-write! tmp text)
+    (before-move!)
+    (move-into-place! tmp file)
+    (catch Exception e
+      (try (Files/deleteIfExists (.toPath tmp)) (catch Exception _))
+      (throw e))))
 
 (defn write!
   "Write doc (rig-file/rig-document) to path, never leaving half a file:
@@ -150,16 +161,12 @@
   (let [file (io/file path)
         tmp (sibling path ".tmp")]
     (try
-      (some-> (.getParentFile (.getAbsoluteFile file)) .toPath (Files/createDirectories (make-array java.nio.file.attribute.FileAttribute 0)))
-      (force-write! tmp (str header (binding [*print-length* nil *print-level* nil *print-meta* false]
-                                      (ser/serialize doc :pretty? true))))
-      (when (and (.exists file) (parse file))
-        (Files/copy (.toPath file) (.toPath (sibling path ".bak")) (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING])))
-      (move-into-place! tmp file)
+      (write-text! file tmp (str header (ser/serialize doc :pretty? true))
+                   #(when (and (.exists file) (parse file))
+                      (Files/copy (.toPath file) (.toPath (sibling path ".bak")) (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))))
       {:at (System/currentTimeMillis)}
       (catch Exception e
         (log/error e "Could not write the rig file" (str path))
-        (try (Files/deleteIfExists (.toPath tmp)) (catch Exception _))
         {:error (reason e)}))))
 
 (defonce ^{:private true}
