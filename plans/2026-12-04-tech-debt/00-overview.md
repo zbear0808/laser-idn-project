@@ -21,9 +21,9 @@ Seven read-only reviewers checked every phase against `origin/master` `e842569c`
 | 08 device sessions | partly | phase A's shape done differently by `common/worker.clj` (`fe22cae7`), so NEW `input.owner` is moot; § 1.5 deletions; 7 of 8 `link_test` sleeps | A's leftovers (consolidation 04 #17's wrappers, logs), B's rest, C (gamepad sleeps), D (blocked on G1) | rewrite A, then phase C | c |
 | 09 test suite | partly | `test-support.wait` (`517d4ba1`); `ci-macos-timing` merged whole (`52bd02ea`); several P4 items | P1's pipeline ns and UI helpers, P2's four small leftovers, P3 (36 sleeps), P4's rest, P5–P7 | finish P1 (tier 0; 02, 03, 04 and 10 wait on it) | g |
 | 10 event contracts | partly | P0 done (12 types; `d9bea624` answers 10.6) | P1 pin, P2–P4; 104 blocked types now, 31 labels to write | P1 (tests only) | b |
-| 11 subs | partly | P2 done (all 23 dead subs, `3c52f52c`…); 11.4 done | P1 chrome pins, P3 library reads, the missing `rig/output-key` pin; split still Future | P1 | e |
+| 11 subs | partly | P2 done (all 23 dead subs, `3c52f52c`…); 11.4 done; P1 chrome pins and P2's `rig/output-key` pin built (2026-12-12, `0f34d462`, `73a7b632`) | P3 library reads (refresh first: two of its subs are gone and the cache changed); split still Future | P3 | e |
 | 12 view components | **open** | P7's reflection hints; P5's keyframe half is obsolete (`4f228f76`) | P1–P7; T2 added three more toggles with the two-press bug (`header.clj:231`, `:300`, `:62`) | P2 (the toggles) with P1's kondo half | a |
-| 13 lint gates | mostly | phase 1 obsolete (comment strip `7ac93ff7`); phase 3 done (`3e04bcbf`, `a10883f1`); 13.1, 13.2 and 13.5 moot | phase 2 (11 infos now, `dev/` lint) with phase 5 folded in; phase 4's leftovers (narration, `app.clj`'s six message-only logs) | one branch for phases 2+5, then delete the plan | d |
+| 13 lint gates | **done, deleted** (2026-12-12; read it at `5dc9e198`) | everything: kondo's nine info linters at warning, `dev/` linted in its own run, the small fixes | – | – | d |
 
 **Decisions: all answered (the owner, 2026-12-12: "all ★").** Every ★ in § 5 and in each plan's Decisions section is the answer, including the visible changes 01.1–01.3 and the safety-stage yeses 05.5 and 06.2 (each commit that moves those calls carries `Safety-reviewed: owner 05.5 ★` or `06.2 ★`). The four tier-2 questions 06.1, 07.1, 08.1 and 10.1 were answered **No** on 2026-12-09 (AGENTS.md § No Users Yet): a plan's golden pins the behaviour it keeps, not compatibility. 10.7 had no ★: it stays open until 10 P2's pin, as § 5 suggests.
 
@@ -221,7 +221,7 @@ Seven read-only reviewers checked every phase against `origin/master` `e842569c`
 | 10 | [Every event classified](10-event-contracts.md) | **2** (rule 5: the show lock) | S–M | P0 dead handlers (handed over) · P1 pin · P2 classes · P3 labels (02 Q4) · P4 one table | 02 Q4; extends 0.3 | improvement-review/0.3 (built) |
 | 11 | [Subscriptions that read too much](11-subs-by-domain.md) | 1 | S × 3 | P1 chrome pins · P2 23 dead subs · P3 library reads. The file split is Future | part of 3.10 | none |
 | 12 | [Views that follow cljfx](12-view-components.md) | 1 (decision 12.1 keeps it out of rule 5) | S–M, 7 S phases | P1 gates · P2 toggles · P3 kept names · P4 timer, hints, dead code · P5 parents stop reading for children · P6 untested controls · P7 timeline, after T2 | 01 QW5, MR4 | performance-recording/T2 (P7 only) |
-| 13 | [Lint and comment gates](13-lint-gates.md) | 1 | S × 5 | 1 header gate · 2 kondo infos, `dev/` linted · 3 dead `common/` helpers · 4 small fixes · 5 last infos (blocked) | 3.9 (06 Q6 step 2); 02 Q6's `common/` part | phase 5 only: frame-copying/2; performance-recording Q1, T1 |
+| 13 | Lint and comment gates (done; `git show 5dc9e198:plans/2026-12-04-tech-debt/13-lint-gates.md`) | 1 | S × 5 | 1 header gate · 2 kondo infos, `dev/` linted · 3 dead `common/` helpers · 4 small fixes · 5 last infos (blocked) | 3.9 (06 Q6 step 2); 02 Q6's `common/` part | phase 5 only: frame-copying/2; performance-recording Q1, T1 |
 
 Every plan has its decisions, its pins and its named tests, and ends in an empty As built.
 
