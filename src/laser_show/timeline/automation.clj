@@ -132,10 +132,7 @@
       (not (identical? fxs fxs')) (assoc :effects fxs')
       (not (identical? children children')) (assoc :items children'))))
 
-(defn effects-in
-  "The effects of node, a show's item or track, and of its children (a
-   group clip's items, a folder's tracks), effect groups flattened, as
-   their own lists keep them."
+(defn- effects-in
   [node]
   (letfn [(flat [fxs] (mapcat #(cond (not (map? %)) [] (chains/group? %) (flat (:items %)) :else [%]) fxs))]
     (concat (flat (:effects node)) (mapcat effects-in (:items node)))))
@@ -549,19 +546,24 @@
   [was now]
   (filter #(not= (get was %) (get now %)) (distinct (concat (keys was) (keys now)))))
 
-(defn override-edited
-  "after, a show cue a hand edit of effect instance e made from before,
-   with each parameter of e the edit changed overridden
-   (override-on-edit): in its :params, or in a keyframe's (keyframe i's
+(defn edited-keys
+  "The parameters of effect instance e a hand edit changed between show
+   cues before and after: in its :params, or in a keyframe's (keyframe i's
    before against keyframe i's after)."
   [before after e]
   (let [fx-of (fn [cue] (u/seek #(= e (:id %)) (mapcat effects-in (concat (:items cue) (:tracks cue)))))
         was (fx-of before)
         now (fx-of after)
-        keyframes #(mapv :params (get-in % [:keyframe-modulator :keyframes]))
-        changed (concat (changed-keys (:params was) (:params now))
-                        (mapcat changed-keys (keyframes was) (keyframes now)))]
-    (override-on-edit after e changed)))
+        keyframes #(mapv :params (get-in % [:keyframe-modulator :keyframes]))]
+    (distinct (concat (changed-keys (:params was) (:params now))
+                      (mapcat changed-keys (keyframes was) (keyframes now))))))
+
+(defn override-edited
+  "after, a show cue a hand edit of effect instance e made from before,
+   with each parameter of e the edit changed (edited-keys) overridden
+   (override-on-edit)."
+  [before after e]
+  (override-on-edit after e (edited-keys before after e)))
 
 (defn re-enabled
   "cue with parameter k of effect instance e no longer overridden: its

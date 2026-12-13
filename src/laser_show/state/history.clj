@@ -500,7 +500,9 @@
                                        (extract-document-state current-state))
            history-without-tx (assoc history-state :transaction nil)]
        (if changed?
-         (push-undo-snapshot history-without-tx baseline max-depth)
+         (push-undo-snapshot history-without-tx
+                             (cond-> baseline (:recording tx) (assoc :recording (:recording tx)))
+                             max-depth)
          history-without-tx))
      history-state)))
 
@@ -564,14 +566,37 @@
 (defn abort-transaction
   "Abort id's transaction without saving it to the undo stack: {:history
    (without it) :baseline (its snapshot, to restore)}; for another press,
-   or none open, {:history history-state :baseline nil}."
+   or none open, {:history history-state :baseline nil}. :aborted-gesture
+   keeps id, so a recording drops what the press played (C-4.6)."
   [history-state id]
   (let [tx (:transaction history-state)]
     (if (and tx (some? id) (= id (:gesture-id tx)))
-      {:history (assoc history-state :transaction nil)
+      {:history (assoc history-state :transaction nil :aborted-gesture id)
        :baseline (:baseline-snapshot tx)}
       {:history history-state
        :baseline nil})))
+
+(defn recording-step
+  "history-state after a recording pass's write for session sid, one undo
+   step labelled description, as Live makes one recording one step (C-4.6):
+   the hand moves the session recorded, the steps tagged :recording sid on
+   top of the undo stack, come off it, and the step pushed is the oldest
+   of their snapshots, else the open press's baseline, else
+   before-snapshot (the document before the write). An open press stays
+   open, its baseline the document after the write (after-state), so its
+   later moves still go through and the write never seals it."
+  [history-state before-snapshot after-state description sid]
+  (let [stack (:undo-stack history-state [])
+        tagged (reverse (take-while #(= sid (:recording %)) (rseq (vec stack))))
+        tx (:transaction history-state)
+        base (or (first tagged) (:baseline-snapshot tx) before-snapshot)
+        h (-> history-state
+              (assoc :undo-stack (subvec (vec stack) 0 (- (count stack) (count tagged))))
+              (push-undo-snapshot (-> base (dissoc :recording :coalesce-key :last-touched) (assoc :description description))))]
+    (if tx
+      (assoc-in h [:transaction :baseline-snapshot]
+                (make-snapshot {:state after-state :description (:label tx) :ui-context (:ui-context (:baseline-snapshot tx))}))
+      h)))
 
 (defn pop-undo
   "Pop the top snapshot from the undo stack to restore it.

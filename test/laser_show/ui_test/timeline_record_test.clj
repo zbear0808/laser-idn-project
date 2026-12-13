@@ -593,15 +593,21 @@
 (def ^:private tr-auto-show-id #uuid "00000000-0000-4000-8000-00000000a601")
 (def ^:private tr-t1 #uuid "00000000-0000-4000-8000-00000000a6f1")
 (def ^:private tr-e8 #uuid "00000000-0000-4000-8000-00000000a6e8")
+(def ^:private tr-e1 #uuid "00000000-0000-4000-8000-00000000a6e1")
 
 (def ^:private tr-auto-show
   (model/normalize-timeline-cue
    {:name "Automation" :editor-type :timeline :timeline/length 16.0
     :tracks [{:id tr-t1 :type :track :name "Track 1"
               :effects [{:id tr-e8 :effect-id :saturation :enabled? true :params {:amount 1.0}}]}
-             {:id :curves :type :track :name "Saturation · Amount" :curve-of {:effect tr-e8 :key :amount}}]
+             {:id :curves :type :track :name "Saturation · Amount" :curve-of {:effect tr-e8 :key :amount}}
+             {:id :t2 :type :track :name "Track 2"}]
     :items [{:id :c1 :type :preset :preset-id :circle :track-id tr-t1 :enabled? true :params {}
              :timeline/start 0.0 :timeline/duration 16.0 :effects []}
+            {:id :c2 :type :preset :preset-id :circle :track-id :t2 :enabled? true :params {}
+             :timeline/start 4.0 :timeline/duration 4.0
+             :effects [{:id tr-e1 :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0 :uniform? false}
+                        :automation {:x-scale [[0.0 0.55]]}}]}
             {:id :a3 :type :automation :name "Saturation · Amount" :param {:effect tr-e8 :key :amount}
              :points [[0.0 0.25] [16.0 0.75]] :track-id :curves :timeline/start 0.0 :timeline/duration 16.0}]}))
 
@@ -611,20 +617,30 @@
 (deftest overlay-draws-a-touch-as-it-records-test
   (let [_ (show-editor/open-show! tr-auto-show-id tr-auto-show)
         sid (tr-session! tr-auto-show-id {})
-        rec (fn [points] {:session sid :key (shows/play-key tr-auto-show-id) :current 1 :state :recording :stamped-to 0
-                          :passes {1 {:start 0.5 :start-ms 0.0 :stamps {} :offsets {} :samples {}}}
-                          :param {:runs {[tr-e8 :amount] [{:from 1.0 :points points :open? true}]}}})
-        runs (fn [] (mapcat :runs (tr-shown)))]
-    (tr-tick! tr-auto-show-id 2.0 (rec [[1.0 0.25] [1.5 0.5]]))
+        rec (fn [runs] {:session sid :key (shows/play-key tr-auto-show-id) :current 1 :state :recording :stamped-to 0
+                        :passes {1 {:start 0.5 :start-ms 0.0 :stamps {} :offsets {} :samples {}}}
+                        :param {:runs runs}})
+        amount (fn [points] {[tr-e8 :amount] [{:from 1.0 :points points :open? true}]})
+        runs (fn [] (mapcat :runs (tr-shown)))
+        x (fn [beat] (layout/beat->x (:view (ui/on-fx-thread #(.getUserData ^Node (ui/query "#timeline-record-overlay")))) beat))]
+    (tr-tick! tr-auto-show-id 2.0 (rec (amount [[1.0 0.25] [1.5 0.5]])))
     (ui/wait-for! #(seq (runs)))
-    (let [[{:keys [lane param xys]}] (runs)]
+    (let [[{:keys [lane param n]}] (runs)]
       (is (= [:curves [tr-e8 :amount]] [lane param]) "on its parameter's curve track")
-      (is (= 2 (count xys))))
-    (tr-tick! tr-auto-show-id 2.5 (rec [[1.0 0.25] [1.5 0.5] [2.0 0.9]]))
-    (ui/wait-for! #(= 3 (count (:xys (first (runs))))))
-    (let [[[x0 y0] _ [x2 y2]] (:xys (first (runs)))]
+      (is (= 2 n)))
+    (tr-tick! tr-auto-show-id 2.5 (rec (amount [[1.0 0.25] [1.5 0.5] [2.0 0.9]])))
+    (ui/wait-for! #(= 3 (:n (first (runs)))))
+    (let [{[x0 y0] :from [x2 y2] :to} (first (runs))]
       (is (< x0 x2) "it grows with the samples")
-      (is (< y2 y0) "a higher value higher up"))))
+      (is (< y2 y0) "a higher value higher up"))
+    (testing "a typed value's one point is drawn, as a dot"
+      (tr-tick! tr-auto-show-id 3.0 (rec (amount [[2.5 0.4]])))
+      (ui/wait-for! #(= 1 (:n (first (runs))))))
+    (testing "on a clip's open envelope row, the move is drawn inside the clip only, as it will be written"
+      (events/write-state! assoc-in [:ui :timeline-editor tr-auto-show-id :automation-edit] {:clip-id :c2 :effect-id tr-e1 :key :x-scale})
+      (tr-tick! tr-auto-show-id 10.0 (rec {[tr-e1 :x-scale] [{:from 1.0 :points [[2.0 0.6] [10.0 0.7]] :open? true}]}))
+      (ui/wait-for! #(= [:envelope :c2 tr-e1 :x-scale] (:lane (first (runs)))))
+      (is (= [(x 4.0) (x 8.0)] (:clip (first (runs)))) "c2's span, [4, 8)"))))
 
 (deftest ^:os-specific recording-a-slider-move-writes-its-curve-test
   (let [robot (ui/robot)]
@@ -658,6 +674,6 @@
       (is (= [16.0 0.75] (peek pts)) "nor after it"))
     (is (nil? (get-in (tr-state) (conj (shows/show-path tr-auto-show-id) :tracks 0 :effects 0 :automation-off)))
         "recorded, not overridden")
-    (is (= ["Adjust Amount" "Record Automation"] (mapv :description (get-in (tr-state) [:history :undo-stack])))
-        "the press is one step, the pass that recorded it another")
+    (is (= ["Record Automation"] (mapv :description (get-in (tr-state) [:history :undo-stack])))
+        "one recording, one undo step: the press's moves are in it, as Live's")
     (is (not-any? :take-id (get-in (tr-state) (conj (shows/show-path tr-auto-show-id) :items))) "no take")))
