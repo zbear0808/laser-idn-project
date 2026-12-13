@@ -186,9 +186,9 @@
     (midi-clock/reset-decoder!)))
 
 (deftest mmc-command-test
-  (testing "plan §7.5: midi-clj's :data, the bytes after F0"
+  (testing "plan §7.5: midi-clj's :data, the bytes after F0, sent to all-call 7F"
     (doseq [[data command] [[[0x7F 0x7F 0x06 0x02 0xF7] :play]
-                            [[0x7F 0x10 0x06 0x01 0xF7] :stop]
+                            [[0x7F 0x7F 0x06 0x01 0xF7] :stop]
                             [[0x7F 0x7F 0x06 0x09 0xF7] :pause]
                             [[0x7F 0x7F 0x06 0x03 0xF7] :deferred-play]
                             [[0x7F 0x7F 0x06 0x44 0x06 0x01 0x21 0x00 0x00 0x00 0x00 0xF7] :locate]
@@ -196,9 +196,19 @@
                             [[0x7E 0x7F 0x06 0x01 0xF7] nil]
                             [[0x7F 0x7F 0x06] nil]
                             [[0x7F 0x7F 0x06 0x7E 0xF7] nil]]]
-      (is (= command (midi/mmc-command data)) (pr-str data))))
+      (is (= command (midi/mmc-command data nil)) (pr-str data))))
   (testing "signed bytes (a Java byte[]) read the same"
-    (is (= :play (midi/mmc-command (byte-array (map unchecked-byte [0x7F 0x7F 0x06 0x02 0xF7])))))))
+    (is (= :play (midi/mmc-command (byte-array (map unchecked-byte [0x7F 0x7F 0x06 0x02 0xF7])) nil)))))
+
+(deftest mmc-answers-its-own-id-and-all-call-test
+  (testing "RP-013 §2 Device Identification: a command's device_ID is its destination; 7F is all-call (Q-PR-2-f)"
+    (is (nil? (midi/mmc-command [0x7F 0x10 0x06 0x01 0xF7] nil)) "another device's command, with no ID set")
+    (is (= :stop (midi/mmc-command [0x7F 0x10 0x06 0x01 0xF7] 0x10)) "this app's configured ID")
+    (is (nil? (midi/mmc-command [0x7F 0x11 0x06 0x01 0xF7] 0x10)) "another ID")
+    (is (= :stop (midi/mmc-command [0x7F 0x7F 0x06 0x01 0xF7] 0x10)) "all-call, whatever ID is set"))
+  (testing "the saved ID is read as a whole number 0-126 (0-7E), else none: an ID out of range isn't moved onto another device's"
+    (doseq [[saved id] [[16 16] [0 0] [126 126] [16.0 16] [nil nil] [##NaN nil] [##Inf nil] ["16" nil] [1.5 nil] [-3 nil] [127 nil] [500 nil]]]
+      (is (= id (midi/mmc-device-id saved)) (pr-str saved)))))
 
 (deftest sysex-handler-passes-mmc-to-the-clock-test
   (midi-clock/reset-decoder!)
@@ -209,6 +219,13 @@
     (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x01 0x01 0x21 0 20 0 0xF7]))
     (is (= [1 :mmc-play] (:command (midi-clock/current))) "an MTC full-frame isn't MMC")
     (is (= 3620.0 (:seconds (timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)}))) "and still reaches MTC"))
+  (testing "the input's state names the configured device ID"
+    (midi-clock/reset-decoder!)
+    (let [handler (midi/create-sysex-handler "Test Device" (constantly {:enabled? true :connected-devices #{"Test Device"} :mmc-device-id 16}))]
+      (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x11 0x06 0x02 0xF7]))
+      (is (nil? (:command (midi-clock/current))) "device 0x11 isn't this app")
+      (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x10 0x06 0x02 0xF7]))
+      (is (= [1 :mmc-play] (:command (midi-clock/current))))))
   (midi-clock/reset-decoder!)
   (mtc/reset-decoder!))
 

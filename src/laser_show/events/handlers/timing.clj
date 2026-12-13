@@ -21,6 +21,7 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.helpers :as h]
             [laser-show.input.link :as link]
+            [laser-show.input.midi :as midi]
             [laser-show.routing.zone-effects :as ze]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.extractors :as ex]
@@ -140,6 +141,13 @@
   (-> state
       (follow-clock-tempo clock)
       (apply-clock-command (get-in state [:backend :input :midi :clock]) clock)))
+
+(defn- handle-timing-midi-mmc-device-id
+  [{:keys [state value]}]
+  (let [id (midi/mmc-device-id value)]
+    (if (or (nil? value) (some? id))
+      {:state (assoc-in state [:config :midi :mmc-device-id] id)}
+      {})))
 
 (defn- handle-timing-midi-clock-sync
   [{:keys [state setting enabled?]}]
@@ -355,5 +363,6 @@
     
     :timing/set-global-trigger-mode (handle-timing-set-global-trigger-mode event)
     :timing/midi-clock-sync (handle-timing-midi-clock-sync event)
+    :timing/midi-mmc-device-id (handle-timing-midi-mmc-device-id event)
     
     {}))

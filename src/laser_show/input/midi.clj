@@ -11,6 +11,7 @@
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [overtone.midi :as m]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.input.events :as input-events]
             [laser-show.input.midi-clock :as midi-clock]
             [laser-show.input.mtc :as mtc]
@@ -96,16 +97,30 @@
    0x09 :pause
    0x44 :locate})
 
+(def ^:private all-call 0x7F) ; MIDI 1.0 MIDI Machine Control: RP-013 §2 Device Identification, the all-call device_ID 7F
+
+(defn mmc-device-id
+  "The MMC device ID saved at [:config :midi :mmc-device-id], as a whole
+   number 0-126 (00-7E, RP-013 §2), or nil for none: a value that isn't
+   one is no ID, never another device's."
+  [saved]
+  (when-let [v (cue-timing/finite saved)]
+    (let [v (double v)]
+      (when (and (== v (Math/rint v)) (<= 0.0 v 126.0))
+        (long v)))))
+
 (defn mmc-command
   "The MMC command in sysex-data (midi-clj's :data: the bytes after F0,
-   7F <device> 06 <command> … F7), as a keyword (:stop :play
+   7F <device_ID> 06 <command> … F7), as a keyword (:stop :play
    :deferred-play :fast-forward :rewind :record-strobe :record-exit
-   :record-pause :pause :locate), or nil when it isn't one of those. Any
-   device ID is read: the app has none of its own."
-  [sysex-data]
+   :record-pause :pause :locate), or nil when it isn't one of those or
+   isn't addressed to this app: its device_ID is the all-call 7F or
+   device-id (mmc-device-id's; nil for none)."
+  [sysex-data device-id]
   (let [d (mapv #(bit-and (long %) 0xFF) sysex-data)]
     (when (and (>= (count d) 5)
                (= universal-real-time (d 0))
+               (or (= all-call (d 1)) (and (some? device-id) (= (long device-id) (d 1))))
                (= mmc-sub-id (d 2))
                (= 0xF7 (peek d)))
       (mmc-commands (d 3)))))
@@ -165,7 +180,7 @@
         (if (mtc/full-frame? data)
           (when (mtc-input? midi-state device-name)
             (mtc/on-sysex! data))
-          (some-> (mmc-command data) midi-clock/on-mmc!))))))
+          (some-> (mmc-command data (:mmc-device-id midi-state)) midi-clock/on-mmc!))))))
 
 (defn close-input!
   "Detaches our receiver and closes the transmitter and device of midi-in

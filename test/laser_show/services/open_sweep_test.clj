@@ -122,6 +122,7 @@
                                              model/normalize-timeline-cue)))
                (assoc-in [:config :osc :address-mappings] (select-keys osc/default-mappings ["/fader1" "/xy/1" "/grid/1/1"]))
                (assoc-in [:config :midi :channel-filter] #{0 9})
+               (assoc-in [:config :midi :mmc-device-id] 16)
                (assoc-in [:config :timecode] {:source :mtc :offset-ms 40 :freewheel-ms 1000 :ltc {:device "In" :channel 1} :mtc-input nil})
                (assoc-in [:backend :djlink :session] session))
         decks {:event/type :djlink/decks :session session :mixer? false :state st :time 0
@@ -199,7 +200,8 @@
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
                      ":osc :address-mappings" ":osc :port" ":window :width"
-                     ":timecode :offset-ms" ":timecode :freewheel-ms" ":timecode :ltc :channel"])
+                     ":timecode :offset-ms" ":timecode :freewheel-ms" ":timecode :ltc :channel"
+                     ":midi :mmc-device-id"])
             "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period, an envelope's points and a track effect's param")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))
