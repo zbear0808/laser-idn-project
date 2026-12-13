@@ -40,6 +40,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.test-support.points :as points]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.wait :as wait]
@@ -277,7 +278,7 @@
        engines
        (finally
          (se/stop-all! engines)
-         (is (empty? (dac/violations fake :commands #{0x40 0x44})))
+         (is (empty? (dac/violations fake :commands fake-dac/app-commands)))
          (dac/stop! fake))))))
 
 (deftest renders-once-per-tick-test

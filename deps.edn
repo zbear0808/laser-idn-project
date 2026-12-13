@@ -102,7 +102,7 @@
                 com.clojure-goes-fast/clj-async-profiler {:mvn/version "1.3.1"}
                 ;; The loopback IDN DAC dev/laser_show/output_watch.clj streams to (the
                 ;; sha the test aliases pin)
-                io.github.zbear0808/idn-mock-receiver {:git/sha "eb3a1aa195e819320822de7bc1b0937343a82013"}}}
+                io.github.zbear0808/idn-mock-receiver {:git/sha "67dfdc705b49a39ad9ebf6c9474ff5c0b7e3954b"}}}
 
   ;; Render validation in dev mode (laser-show.dev-config/validate-renders?):
   ;; cljfx.dev checks every render, with component stacks and the F12
@@ -197,7 +197,7 @@
                 ;; The loopback IDN DAC the output tests stream to: the same sha in every
                 ;; alias (encoder-wire-test checks), and an Oracle-change: trailer
                 ;; on a commit that moves it (AGENTS.md, Outside Oracles)
-                io.github.zbear0808/idn-mock-receiver {:git/sha "eb3a1aa195e819320822de7bc1b0937343a82013"}}
+                io.github.zbear0808/idn-mock-receiver {:git/sha "67dfdc705b49a39ad9ebf6c9474ff5c0b7e3954b"}}
    :main-opts ["-m" "laser-show.test-runner"
                "-d" "test/laser_show"
                "--skip-dir" "test/laser_show/ui_test"
@@ -224,7 +224,7 @@
                 ;; The loopback IDN DAC the output tests stream to: the same sha in every
                 ;; alias (encoder-wire-test checks), and an Oracle-change: trailer
                 ;; on a commit that moves it (AGENTS.md, Outside Oracles)
-                io.github.zbear0808/idn-mock-receiver {:git/sha "eb3a1aa195e819320822de7bc1b0937343a82013"}}
+                io.github.zbear0808/idn-mock-receiver {:git/sha "67dfdc705b49a39ad9ebf6c9474ff5c0b7e3954b"}}
    :main-opts ["-m" "laser-show.test-runner"
                "-d" "test/laser_show"
                "--skip-dir" "test/laser_show/ui_test"
@@ -249,7 +249,7 @@
                 ;; The loopback IDN DAC the output tests stream to: the same sha in every
                 ;; alias (encoder-wire-test checks), and an Oracle-change: trailer
                 ;; on a commit that moves it (AGENTS.md, Outside Oracles)
-                io.github.zbear0808/idn-mock-receiver {:git/sha "eb3a1aa195e819320822de7bc1b0937343a82013"}}
+                io.github.zbear0808/idn-mock-receiver {:git/sha "67dfdc705b49a39ad9ebf6c9474ff5c0b7e3954b"}}
    :main-opts ["-m" "laser-show.test-runner"
                "-d" "test/laser_show"
                "--skip-dir" "test/laser_show/ui_test"
@@ -319,7 +319,7 @@
                 ;; The loopback IDN DAC the output tests stream to: the same sha in every
                 ;; alias (encoder-wire-test checks), and an Oracle-change: trailer
                 ;; on a commit that moves it (AGENTS.md, Outside Oracles)
-                io.github.zbear0808/idn-mock-receiver {:git/sha "eb3a1aa195e819320822de7bc1b0937343a82013"}}
+                io.github.zbear0808/idn-mock-receiver {:git/sha "67dfdc705b49a39ad9ebf6c9474ff5c0b7e3954b"}}
    :main-opts ["-m" "laser-show.test-runner"
                "-d" "test/laser_show/ui_test"]}
 
