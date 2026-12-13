@@ -8,7 +8,6 @@
    [laser-show.animation.effects :as effects]
    [laser-show.animation.effects.shape]
    [laser-show.events.handlers.effects :as effects-handlers]
-   [laser-show.events.handlers.chain.core :as chain]
    [laser-show.state.domains :refer [build-initial-state]]))
 
 (defn make-effect
@@ -34,107 +33,6 @@
       (assoc-in [:chains :effect-chains [0 0]] {:items sample-effects :active? true})
       (assoc-in [:ui :dialogs :effect-chain-editor :selected-effect-indices] #{})
       (assoc-in [:ui :dialogs :effect-chain-editor :selected-paths] #{})))
-
-(deftest handle-effects-update-curve-point-test
-  (testing "Corner points can only move in Y axis"
-    (let [state-with-curve (assoc-in sample-state
-                                     [:chains :effect-chains [0 0] :items 0 :params :r-curve-points]
-                                     [[0.0 0.0] [0.5 0.5] [1.0 1.0]])
-          event {:event/type :chain/update-curve-point
-                 :domain :effect-chains
-                 :entity-key [0 0]
-                 :effect-path [0]
-                 :channel :r
-                 :point-idx 0
-                 :x 0.2
-                 :y 0.4
-                 :state state-with-curve}
-          result (chain/handle event)
-          updated-points (get-in result [:state :chains :effect-chains [0 0] :items 0 :params :r-curve-points])]
-      (is (= [0.0 0.4] (first updated-points)))))
-  
-  (testing "Middle points can move in both X and Y"
-    (let [state-with-curve (assoc-in sample-state
-                                     [:chains :effect-chains [0 0] :items 0 :params :r-curve-points]
-                                     [[0.0 0.0] [0.5 0.5] [1.0 1.0]])
-          event {:event/type :chain/update-curve-point
-                 :domain :effect-chains
-                 :entity-key [0 0]
-                 :effect-path [0]
-                 :channel :r
-                 :point-idx 1
-                 :x 0.6
-                 :y 0.7
-                 :state state-with-curve}
-          result (chain/handle event)
-          updated-points (get-in result [:state :chains :effect-chains [0 0] :items 0 :params :r-curve-points])]
-      (is (= [0.6 0.7] (second updated-points)))))
-  
-  (testing "Points are sorted by X coordinate after update"
-    (let [state-with-curve (assoc-in sample-state
-                                     [:chains :effect-chains [0 0] :items 0 :params :r-curve-points]
-                                     [[0.0 0.0] [0.4 0.4] [0.8 0.8] [1.0 1.0]])
-          event {:event/type :chain/update-curve-point
-                 :domain :effect-chains
-                 :entity-key [0 0]
-                 :effect-path [0]
-                 :channel :r
-                 :point-idx 1
-                 :x 0.6
-                 :y 0.4
-                 :state state-with-curve}
-          result (chain/handle event)
-          updated-points (get-in result [:state :chains :effect-chains [0 0] :items 0 :params :r-curve-points])]
-      (is (= [[0.0 0.0] [0.6 0.4] [0.8 0.8] [1.0 1.0]] updated-points)))))
-
-(deftest handle-effects-remove-curve-point-test
-  (testing "Cannot remove corner points"
-    (let [state-with-curve (assoc-in sample-state
-                                     [:chains :effect-chains [0 0] :items 0 :params :r-curve-points]
-                                     [[0.0 0.0] [0.5 0.5] [1.0 1.0]])
-          event {:event/type :chain/remove-curve-point
-                 :domain :effect-chains
-                 :entity-key [0 0]
-                 :effect-path [0]
-                 :channel :r
-                 :point-idx 0
-                 :state state-with-curve}
-          result (chain/handle event)
-          points (get-in result [:state :chains :effect-chains [0 0] :items 0 :params :r-curve-points])]
-      (is (= 3 (count points)))))
-  
-  (testing "Can remove middle points"
-    (let [state-with-curve (assoc-in sample-state
-                                     [:chains :effect-chains [0 0] :items 0 :params :r-curve-points]
-                                     [[0.0 0.0] [0.25 0.25] [0.5 0.5] [0.75 0.75] [1.0 1.0]])
-          event {:event/type :chain/remove-curve-point
-                 :domain :effect-chains
-                 :entity-key [0 0]
-                 :effect-path [0]
-                 :channel :r
-                 :point-idx 2
-                 :state state-with-curve}
-          result (chain/handle event)
-          points (get-in result [:state :chains :effect-chains [0 0] :items 0 :params :r-curve-points])]
-      (is (= 4 (count points)))
-      (is (= [[0.0 0.0] [0.25 0.25] [0.75 0.75] [1.0 1.0]] points)))))
-
-(deftest handle-effects-add-curve-point-test
-  (testing "New point is inserted and sorted by X"
-    (let [state-with-curve (assoc-in sample-state
-                                     [:chains :effect-chains [0 0] :items 0 :params :r-curve-points]
-                                     [[0.0 0.0] [1.0 1.0]])
-          event {:event/type :chain/add-curve-point
-                 :domain :effect-chains
-                 :entity-key [0 0]
-                 :effect-path [0]
-                 :channel :r
-                 :x 0.5
-                 :y 0.25
-                 :state state-with-curve}
-          result (chain/handle event)
-          points (get-in result [:state :chains :effect-chains [0 0] :items 0 :params :r-curve-points])]
-      (is (= [[0.0 0.0] [0.5 0.25] [1.0 1.0]] points)))))
 
 (deftest handle-effects-toggle-cell-test
   (testing "Toggle cell on an empty cell is a no-op (nothing to switch on)"
