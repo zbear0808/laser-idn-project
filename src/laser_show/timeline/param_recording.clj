@@ -41,16 +41,10 @@
   [fxs]
   (filter #(and (map? %) (some? (:id %)) (not (chains/group? %))) fxs))
 
-(defn- track-effects
-  [tracks]
-  (letfn [(flat [fxs] (mapcat #(cond (not (map? %)) [] (chains/group? %) (flat (:items %)) (some? (:id %)) [%] :else []) fxs))]
-    (mapcat (fn [t] (concat (flat (:effects t)) (when (model/track-group? t) (track-effects (:items t [])))))
-            tracks)))
-
 (defn- show-effects
   [cue]
   (concat (mapcat (comp top-level-effects :effects) (:items cue))
-          (track-effects (:tracks cue))))
+          (filter #(some? (:id %)) (mapcat automation/effects-in (:tracks cue)))))
 
 (defn- hand-values
   [cue]
@@ -147,15 +141,14 @@
                                    (map (fn [ek] [ek {:gesture g :from (get old ek) :new? true :u (u-of ek)}])))
                           changed)
             open? (and (some? pos) (some? start))
-            runs (:runs prec {})
             runs (if open?
-                   (as-> runs rs
+                   (as-> (:runs prec) rs
                      (reduce-kv (fn [rs ek t] (close-run (add-point rs ek pos (:u t) (:from t)) ek)) rs ended)
                      (reduce-kv (fn [rs ek t] (sampled rs ek t pos (u-of ek) start)) rs kept)
                      (reduce-kv (fn [rs ek t] (cond-> (sampled rs ek t pos (:u t) start)
                                                 (nil? (:gesture t)) (close-run ek)))
                                 rs started))
-                   runs)
+                   (:runs prec))
             touches' (into (into {} (map (fn [[ek t]] [ek (assoc t :u (u-of ek))])) kept)
                            (comp (filter (fn [[_ t]] (some? (:gesture t)))) (map (fn [[ek t]] [ek (dissoc t :new?)])))
                            started)]
@@ -188,7 +181,7 @@
                                  rs)]
                    (cond-> acc (seq rs') (assoc ek rs'))))
                {}
-               (:runs prec {}))))
+               (:runs prec))))
 
 (defn- clip-of
   [cue e]
@@ -259,12 +252,13 @@
         (reduce-kv
          (fn [[adds edits] [e k] rs]
            (let [clip (clip-of cue e)
-                 fx (if clip (u/seek #(= e (:id %)) (:effects clip)) (get owners e))
-                 spec (get (effects/number-specs (:effect-id fx)) k)
+                 fx (when clip (u/seek #(= e (:id %)) (:effects clip)))
+                 owner (get owners e)
+                 spec (get (effects/number-specs (:effect-id (if clip fx owner))) k)
                  rs (keep (fn [r] (when (seq (:points r)) (assoc r :points (replay/thin (:points r) replay/thin-epsilon)))) rs)
                  from-u (fn [r] (curves/unscaled (:from r) spec))]
              (cond
-               (or (nil? spec) (empty? rs) (nil? fx)) [adds edits]
+               (or (nil? spec) (empty? rs)) [adds edits]
 
                clip
                (let [lane (automation/envelope-lane (:id clip) e k)
@@ -272,7 +266,7 @@
                      [r & more] rs
                      first-edits (if (empty? (get-in fx [:automation k]))
                                    (let [{:keys [op origin]} (automation/lane-target cue lane nil)]
-                                     (keep identity [(drawn op (own-points (:points r) origin) window (from-u r))]))
+                                     (into [] (keep identity) [(drawn op (own-points (:points r) origin) window (from-u r))]))
                                    (run-edits cue lane (:points r) window))]
                  [adds (-> edits (into first-edits) (into (mapcat #(run-edits cue lane (:points %) window)) more))])
 
@@ -282,10 +276,10 @@
                  (let [[r & more] rs
                        clip-id (mint)
                        op {:op :set-automation-points :clip-id clip-id}]
-                   [(conj adds {:op :add-param-curve :owner-id (:track-id fx) :effect-instance-id e :param-key k
+                   [(conj adds {:op :add-param-curve :owner-id (:track-id owner) :effect-instance-id e :param-key k
                                 :value (:from r) :track-id (mint) :clip-id clip-id})
                     (-> edits
-                        (conj (drawn op (:points r) unbounded (from-u r)))
+                        (into (keep identity) [(drawn op (:points r) unbounded (from-u r))])
                         (into (keep (fn [{:keys [points]}]
                                       (run-edit op 0.0 [(nth (first points) 0) (nth (peek points) 0)] points unbounded)))
                               more))])))))

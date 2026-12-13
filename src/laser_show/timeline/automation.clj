@@ -132,7 +132,10 @@
       (not (identical? fxs fxs')) (assoc :effects fxs')
       (not (identical? children children')) (assoc :items children'))))
 
-(defn- effects-in
+(defn effects-in
+  "The effects of node, a show's item or track, and of its children (a
+   group clip's items, a folder's tracks), effect groups flattened, as
+   their own lists keep them."
   [node]
   (letfn [(flat [fxs] (mapcat #(cond (not (map? %)) [] (chains/group? %) (flat (:items %)) :else [%]) fxs))]
     (concat (flat (:effects node)) (mapcat effects-in (:items node)))))
