@@ -4,13 +4,13 @@
    (the rig file saves itself, 09), and never an engine restart. And where
    the divider below the strip is left (13): UI state, for the session."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
             [laser-show.routing.rig :as rig]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.rig-file :as rig-file]))
+            [laser-show.state.rig-file :as rig-file]
+            [laser-show.test-support.pipeline :as pipeline]))
 
 (defn- rig-state []
   (assoc (domains/build-initial-state)
@@ -20,9 +20,6 @@
 
 (defn- handle [state event]
   (:state (handlers/handle-event (assoc event :state state))))
-
-(defn- pipeline [state event]
-  (events/handle-event-pipeline (assoc event :state state)))
 
 (defn- order [state] (get-in state [:rig :order]))
 
@@ -72,20 +69,20 @@
       (is (identical? s (handle s {:event/type :rig/set-split-width :split-width bad})) (pr-str bad)))))
 
 (deftest split-width-drag-is-one-undo-step-test
-  (let [dragged (reduce (fn [s [w t]] (:state (pipeline s {:event/type :rig/set-split-width :split-width w :time t})))
+  (let [dragged (reduce (fn [s [w t]] (:state (pipeline/event-effects s {:event/type :rig/set-split-width :split-width w :time t})))
                         (history/mark-clean (rig-state))
                         [[0.7 1000] [0.65 1100] [0.6 1200] [0.55 1300]])]
     (is (= 0.55 (get-in dragged [:rig :split-width])))
     (is (= ["Change Split Width"] (mapv :description (get-in dragged [:history :undo-stack])))
         "a drag of the slider is one step")
-    (is (= 0.75 (get-in (:state (pipeline dragged {:event/type :edit/undo})) [:rig :split-width])))))
+    (is (= 0.75 (get-in (:state (pipeline/event-effects dragged {:event/type :edit/undo})) [:rig :split-width])))))
 
 (deftest reorder-is-undoable-and-saves-itself-test
   (let [clean (history/mark-clean (rig-state))
-        moved (:state (pipeline clean {:event/type :rig/move-projector :projector-id :c :target :a :side :before}))
-        nudged (:state (pipeline moved {:event/type :rig/nudge-projector :projector-id :c :delta 1}))
-        undone (:state (pipeline nudged {:event/type :edit/undo}))
-        undone-twice (:state (pipeline undone {:event/type :edit/undo}))]
+        moved (:state (pipeline/event-effects clean {:event/type :rig/move-projector :projector-id :c :target :a :side :before}))
+        nudged (:state (pipeline/event-effects moved {:event/type :rig/nudge-projector :projector-id :c :delta 1}))
+        undone (:state (pipeline/event-effects nudged {:event/type :edit/undo}))
+        undone-twice (:state (pipeline/event-effects undone {:event/type :edit/undo}))]
     (is (false? (get-in moved [:project :dirty?])) "not an unsaved change: the rig file saves itself (zones plan ZR)")
     (is (= [:a :c :b] (order nudged)))
     (is (= ["Move Projector" "Move Projector"] (mapv :description (get-in nudged [:history :undo-stack]))))
@@ -94,7 +91,7 @@
     (is (false? (get-in undone-twice [:project :dirty?])))
     (testing "the middle laser too"
       (is (= ["Change Middle Laser"]
-             (mapv :description (get-in (:state (pipeline clean {:event/type :rig/set-middle :middle :both}))
+             (mapv :description (get-in (:state (pipeline/event-effects clean {:event/type :rig/set-middle :middle :both}))
                                         [:history :undo-stack])))))))
 
 (deftest reorder-requests-no-engine-refresh-test
@@ -103,7 +100,7 @@
                    {:event/type :rig/nudge-projector :projector-id :a :delta 1}
                    {:event/type :rig/set-middle :middle :both}
                    {:event/type :rig/set-split-width :split-width 0.6}]]
-      (let [effects (pipeline streaming event)]
+      (let [effects (pipeline/event-effects streaming event)]
         (is (not= (:rig streaming) (get-in effects [:state :rig])) (str (:event/type event)))
         (is (nil? (:multi-engine/refresh effects))
             (str (:event/type event) ": the engines read the rig live, no restart"))))))
@@ -117,13 +114,13 @@
                       [:rig-ui :drop]))
         "a drop clears it")
     (is (identical? over (handle over {:event/type :rig/drag-over :projector-id :b :side :after})) "the same: no change")
-    (is (empty? (get-in (pipeline (history/mark-clean s) {:event/type :rig/drag-over :projector-id :b :side :after})
+    (is (empty? (get-in (pipeline/event-effects (history/mark-clean s) {:event/type :rig/drag-over :projector-id :b :side :after})
                         [:state :history :undo-stack]))
         "never an undo step")))
 
 (deftest divider-is-kept-for-the-session-test
   (let [s (history/mark-clean (rig-state))
-        effects (pipeline s {:event/type :rig/set-divider :position 0.42})
+        effects (pipeline/event-effects s {:event/type :rig/set-divider :position 0.42})
         moved (:state effects)]
     (is (= 0.42 (get-in moved [:rig-ui :divider])) "where the divider between the strip and the inspector was left")
     (testing "a position outside 0-1, or none, changes nothing"
@@ -155,7 +152,7 @@
 
 (deftest set-up-is-one-undo-step-test
   (let [asked (assoc-in (asking-to-set-up show-hardware) [:rig-file :path] "/tmp/never-written/rig.edn")
-        effects (pipeline asked {:event/type :rig/set-up-from-show})
+        effects (pipeline/event-effects asked {:event/type :rig/set-up-from-show})
         s (:state effects)]
     (is (= "Laser A (show)" (get-in s [:projectors :a :name])))
     (is (contains? (:projectors s) :d) "Laser D comes into the rig")
@@ -165,7 +162,7 @@
     (is (= ["Set Up Rig From Show"] (mapv :description (get-in s [:history :undo-stack]))) "one undo step")
     (is (false? (get-in s [:project :dirty?])) "the rig's: not an unsaved change")
     (is (some? (:rig/write effects)) "the rig file follows")
-    (let [undone (:state (pipeline s {:event/type :edit/undo}))]
+    (let [undone (:state (pipeline/event-effects s {:event/type :edit/undo}))]
       (is (= (:projectors asked) (:projectors undone)) "Undo takes it all back")))
   (testing "called bare, or with the question gone: nothing"
     (let [s (rig-state)]
@@ -190,7 +187,7 @@
                  (assoc-in [:projectors :a :enabled?] true)
                  (assoc-in [:projectors :a :safety] {:limit [-0.5 -0.5 0.5 0.5] :blocked []})
                  (assoc-in [:backend :streaming :running?] true))
-        run #(:state (pipeline %1 %2))
+        run #(:state (pipeline/event-effects %1 %2))
         asked (run live {:event/type :rig/set-up-from-show})
         allow (get-in asked [:ui :dialogs :confirm :confirm-event])
         limit #(get-in % [:projectors :a :safety :limit])
@@ -239,7 +236,7 @@
            (select-keys (get-in asked [:ui :dialogs :confirm]) [:open? :title :message :confirm-label :confirm-event]))
         "Use the show's… asks first")
     (testing "off the air, Replace applies: one undo step, never unsaved"
-      (let [effects (pipeline s {:event/type :rig/use-show-setup :projector-id :a})
+      (let [effects (pipeline/event-effects s {:event/type :rig/use-show-setup :projector-id :a})
             used (:state effects)]
         (is (= [-0.8 -0.8 0.8 0.8] (get-in used [:projectors :a :safety :limit])))
         (is (= ["Use Show's Setup"] (mapv :description (get-in used [:history :undo-stack]))))
@@ -257,8 +254,8 @@
                                            [:projectors :a :safety :limit]))
             ":confirmed? true alone: no permission, it asks")
         (testing "; A's zone changed while it asks: refused, with its notice"
-          (let [changed (:state (pipeline again {:event/type :projectors/add-blocked-area :projector-id :a}))
-                refused (:state (pipeline changed allow))]
+          (let [changed (:state (pipeline/event-effects again {:event/type :projectors/add-blocked-area :projector-id :a}))
+                refused (:state (pipeline/event-effects changed allow))]
             (is (= (get-in changed [:projectors :a :safety]) (get-in refused [:projectors :a :safety])))
             (is (false? (get-in refused [:ui :dialogs :confirm :open?])))
             (is (= "Safety zone changed; review the edit again" (get-in refused [:ui :notice :text])))))))
@@ -275,7 +272,7 @@
 
 (deftest report-buttons-test
   (let [s (reporting)
-        run (fn [state event] (:state (pipeline state event)))
+        run (fn [state event] (:state (pipeline/event-effects state event)))
         last-label #(:description (peek (get-in % [:history :undo-stack])))]
     (testing "Use this rig's \"Graphics\": the show's group on its lasers; the rig's"
       (let [adopted (run s {:event/type :rig/adopt-group :group-id :graphics :from :group-gfx})]
@@ -331,10 +328,10 @@
         missing #(:missing-pins (rig-file/match-report % hardware {}))
         fields (fn [st] [(get-in st [:chains :effect-chains [2 1] :items 0 :params])
                          (get-in st [:chains :effect-chains [2 1] :items 0 :keyframe-modulator :keyframes 0 :params])])
-        effects (pipeline s {:event/type :rig/repin :from :auto.laser/gone :to :auto.laser/b})
+        effects (pipeline/event-effects s {:event/type :rig/repin :from :auto.laser/gone :to :auto.laser/b})
         repinned (:state effects)
-        undone (:state (pipeline repinned {:event/type :edit/undo}))
-        redone (:state (pipeline undone {:event/type :edit/redo}))]
+        undone (:state (pipeline/event-effects repinned {:event/type :edit/undo}))
+        redone (:state (pipeline/event-effects undone {:event/type :edit/redo}))]
     (is (= [{:ref :auto.laser/gone :name "Balcony" :cues 0 :effect-cells 1}] (missing s)))
     (testing "Pin it to… B: the lane and the keyframe, in one undo step, an unsaved show edit and no rig write"
       (is (= [{:zones [:auto/even :auto.laser/b]} {:steps [[:auto/center] [:auto.laser/b] []]}] (fields repinned)))
@@ -354,7 +351,7 @@
 
 (defn- run-through
   [state event]
-  (let [effects (pipeline state event)]
+  (let [effects (pipeline/event-effects state event)]
     (if-let [next-event (:dispatch effects)]
       (run-through (or (:state effects) state) next-event)
       effects)))

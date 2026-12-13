@@ -1,30 +1,20 @@
 (ns laser-show.events.handlers.vibes-test
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
             [laser-show.events.handlers.history :as history-handlers]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.vibes.library :as library]
-            [laser-show.vibes.rotation :as rotation])
+            [laser-show.vibes.rotation :as rotation]
+            [laser-show.test-support.pipeline :as pipeline])
   (:import [javafx.scene.input MouseButton MouseEvent TouchEvent TouchPoint TouchPoint$State]))
 
 (defn- starter []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
+  (-> (vibe-starter/state)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:chains :effect-chains [0 3]] {:items [{:effect-id :scale}] :active? false})))
-
-(defn- run
-  [state event]
-  (let [effects (events/handle-event-pipeline (merge {:time 0} event {:state state}))
-        s (or (:state effects) state)]
-    (if-let [next-event (:dispatch effects)]
-      (run s next-event)
-      s)))
 
 (defn- undo-count [state] (count (get-in state [:history :undo-stack])))
 
@@ -42,7 +32,7 @@
 (deftest document-roots-stay-identical-test
   (testing "invariant 7: HIT and ACCENT leave every document root as it was"
     (reduce (fn [s event]
-              (let [s' (run s event)]
+              (let [s' (pipeline/run-event s event)]
                 (is (history/document-roots-identical? s s') (pr-str event))
                 s'))
             (-> (starter) (assoc-in [:config :vibes :settings :hit-taps-tempo?] false) (history/mark-clean))
@@ -54,7 +44,7 @@
              {:event/type :vibe/release :role :hit :input-time 2000}]))
   (testing "a tap of the tempo changes the taps, not the document"
     (let [s0 (history/mark-clean (starter))
-          s1 (run s0 {:event/type :vibe/press :role :hit :input-time 1000})]
+          s1 (pipeline/run-event s0 {:event/type :vibe/press :role :hit :input-time 1000})]
       (is (= [1000] (get-in s1 [:timing :tap :taps])) "at the press's own time")
       (is (= 0 (undo-count s1)))
       (is (false? (get-in s1 [:project :dirty?]))))))
@@ -69,7 +59,7 @@
                                ["a flash" [{:event/type :vibe/press :role :flash :input-time 1000}] true]
                                ["blackout" [{:event/type :vibe/select :vibe :vibe-2 :input-time 1000}
                                             {:event/type :vibe/press :role :blackout :input-time 1100}] false]]]
-      (let [s (reduce run s0 events)]
+      (let [s (reduce pipeline/run-event s0 events)]
         (testing what
           (is (= on? (get-in s [:chains :effect-chains [0 3] :active?])))
           (is (false? (history/undoable-changed? (doc s0) (doc s))) "not undoable")
@@ -82,13 +72,13 @@
 (defn- press-release
   [state role t]
   (-> state
-      (run {:event/type :vibe/press :role role :input-time t})
-      (run {:event/type :vibe/release :role role :input-time (+ t 50)})))
+      (pipeline/run-event {:event/type :vibe/press :role role :input-time t})
+      (pipeline/run-event {:event/type :vibe/release :role role :input-time (+ t 50)})))
 
 (defn- auto-on
   []
   (-> (starter)
-      (run {:event/type :vibe/set-auto :auto? true})
+      (pipeline/run-event {:event/type :vibe/set-auto :auto? true})
       (press-release :hit 1000)))
 
 (def ^:private arm {:event/type :vibe/arm :from :vibe-1})
@@ -96,77 +86,77 @@
 
 (defn- armed
   []
-  (run (auto-on) (assoc arm :time 46000)))
+  (pipeline/run-event (auto-on) (assoc arm :time 46000)))
 
 (deftest arm-is-idempotent-test
   (let [s0 (auto-on)
         s1 (armed)]
     (is (= [:vibe-1 :active 1000] [(rt s0 :current) (rt s0 :rotation) (rt s0 :entered-at)]))
     (is (= :armed (rt s1 :rotation)) "Shapes has had its 45 s")
-    (is (= s1 (run s1 (assoc arm :time 46100))) "the same again: unchanged")
+    (is (= s1 (pipeline/run-event s1 (assoc arm :time 46100))) "the same again: unchanged")
     (testing "a report that no longer holds changes nothing"
-      (is (= s0 (run s0 (assoc arm :time 45999))) "early")
-      (is (= s0 (run s0 (assoc arm :from :vibe-2 :time 46000))) "for a vibe that doesn't play")
-      (is (= :active (rt (-> s0 (run {:event/type :vibe/set-auto :auto? false}) (run (assoc arm :time 46000))) :rotation))
+      (is (= s0 (pipeline/run-event s0 (assoc arm :time 45999))) "early")
+      (is (= s0 (pipeline/run-event s0 (assoc arm :from :vibe-2 :time 46000))) "for a vibe that doesn't play")
+      (is (= :active (rt (-> s0 (pipeline/run-event {:event/type :vibe/set-auto :auto? false}) (pipeline/run-event (assoc arm :time 46000))) :rotation))
           "with AUTO off"))))
 
 (deftest stale-advance-is-ignored-test
   (let [s0 (armed)
-        s1 (run s0 (assoc gap :time 50000))]
+        s1 (pipeline/run-event s0 (assoc gap :time 50000))]
     (is (= [:vibe-2 :active 50000] [(rt s1 :current) (rt s1 :rotation) (rt s1 :entered-at)])
         "the next vibe, its 45 s from now")
-    (is (= s1 (run s1 (assoc gap :time 50250))) "invariant 2: the report again, its :from is stale")
+    (is (= s1 (pipeline/run-event s1 (assoc gap :time 50250))) "invariant 2: the report again, its :from is stale")
     (let [three (-> s0
                     (assoc-in [:config :vibes :library :vibe-3]
                               (assoc (get-in s0 [:config :vibes :library :vibe-2]) :id :vibe-3 :name "Build"))
                     (update-in [:config :vibes :order] conj :vibe-3))]
-      (is (= three (run three {:event/type :vibe/advance :reason :flash :from :vibe-2 :time 50000}))
+      (is (= three (pipeline/run-event three {:event/type :vibe/advance :reason :flash :from :vibe-2 :time 50000}))
           "a FLASH release's change for a vibe that no longer plays (with three vibes, its next isn't this one)"))
     (testing "the performer tapped VIBE first"
       (let [tapped (press-release s0 :vibe 49000)]
         (is (= :vibe-2 (rt tapped :current)))
-        (is (= tapped (run tapped (assoc gap :time 50000))))))
+        (is (= tapped (pipeline/run-event tapped (assoc gap :time 50000))))))
     (testing "no longer armed for a gap: a key went down, a HIT came, AUTO went off"
-      (let [held (run s0 {:event/type :vibe/press :role :accent :input-time 49000})]
-        (is (= held (run held (assoc gap :time 50000))) "ACCENT held"))
+      (let [held (pipeline/run-event s0 {:event/type :vibe/press :role :accent :input-time 49000})]
+        (is (= held (pipeline/run-event held (assoc gap :time 50000))) "ACCENT held"))
       (let [hit (press-release s0 :hit 49500)]
-        (is (= hit (run hit (assoc gap :time 50000))) "half a second after a HIT"))
-      (let [off (run s0 {:event/type :vibe/set-auto :auto? false})]
+        (is (= hit (pipeline/run-event hit (assoc gap :time 50000))) "half a second after a HIT"))
+      (let [off (pipeline/run-event s0 {:event/type :vibe/set-auto :auto? false})]
         (is (= :active (rt off :rotation)) "AUTO off calls the armed change off")
-        (is (= off (run off (assoc gap :time 50000))))))))
+        (is (= off (pipeline/run-event off (assoc gap :time 50000))))))))
 
 (deftest flash-release-while-armed-advances-test
-  (let [s1 (run (armed) {:event/type :vibe/press :role :flash :input-time 47000})]
+  (let [s1 (pipeline/run-event (armed) {:event/type :vibe/press :role :flash :input-time 47000})]
     (testing "beyond-vibe phrase_gap_waits_for_flash_release: FLASH held defers the gap"
       (is (some? (get-in s1 [:playback :active-cues [6 0]])))
       (is (nil? (rotation/due s1 60000 120.0))))
-    (let [s2 (run s1 {:event/type :vibe/release :role :flash :input-time 60000})]
+    (let [s2 (pipeline/run-event s1 {:event/type :vibe/release :role :flash :input-time 60000})]
       (is (= [:vibe-2 :active 60000] [(rt s2 :current) (rt s2 :rotation) (rt s2 :entered-at)])
           "and its release changes the vibe")
       (is (nil? (get-in s2 [:playback :active-cues [6 0]])) "the flash let go of"))
     (testing "not while HIT or ACCENT is held"
       (doseq [role [:hit :accent]]
         (let [s (-> s1
-                    (run {:event/type :vibe/press :role role :input-time 59000})
-                    (run {:event/type :vibe/release :role :flash :input-time 60000}))]
+                    (pipeline/run-event {:event/type :vibe/press :role role :input-time 59000})
+                    (pipeline/run-event {:event/type :vibe/release :role :flash :input-time 60000}))]
           (is (= [:vibe-1 :armed] [(rt s :current) (rt s :rotation)]) (str (name role) " held")))))
     (testing "nor before the vibe is armed, nor with AUTO off"
       (is (= [:vibe-1 :active] ((juxt :current :rotation) (:vibe-runtime (press-release (auto-on) :flash 5000)))))
       (is (= :vibe-1 (rt (-> s1
-                             (run {:event/type :vibe/set-auto :auto? false})
-                             (run {:event/type :vibe/release :role :flash :input-time 60000}))
+                             (pipeline/run-event {:event/type :vibe/set-auto :auto? false})
+                             (pipeline/run-event {:event/type :vibe/release :role :flash :input-time 60000}))
                          :current))))
     (testing "nor when release-all lets go of it: a stuck key mustn't change the look"
-      (is (= :vibe-1 (rt (run s1 {:event/type :vibe/release-all :input-time 60000}) :current))))
+      (is (= :vibe-1 (rt (pipeline/run-event s1 {:event/type :vibe/release-all :input-time 60000}) :current))))
     (testing "what the solo flash kept waiting doesn't start: it would end with Shapes' look at once"
       (let [s (-> (starter)
                   (assoc-in [:config :vibes :library :vibe-1 :hit] {:cells [[0 0] [1 0]] :select :sequence :mode :sustain})
-                  (run {:event/type :vibe/set-auto :auto? true})
+                  (pipeline/run-event {:event/type :vibe/set-auto :auto? true})
                   (press-release :accent 1000)
-                  (run (assoc arm :time 46000))
-                  (run {:event/type :vibe/press :role :flash :input-time 47000})
+                  (pipeline/run-event (assoc arm :time 46000))
+                  (pipeline/run-event {:event/type :vibe/press :role :flash :input-time 47000})
                   (press-release :hit 48000))
-            s' (run s {:event/type :vibe/release :role :flash :input-time 60000})]
+            s' (pipeline/run-event s {:event/type :vibe/release :role :flash :input-time 60000})]
         (is (= {:hit {:mode :sustain}} (rt s :duck)) "a :sustain HIT pressed during the solo flash")
         (is (= :vibe-2 (rt s' :current)))
         (is (nil? (rt s' :bags [:vibe-1 :hit])) "no cell of Shapes' HIT picked, to be stopped at once")
@@ -180,13 +170,13 @@
     (is (nil? (rotation/due tapped 92049 120.0)))
     (is (= {:event/type :vibe/arm :from :vibe-2} (rotation/due tapped 92050 120.0)))
     (testing "the strip's select too"
-      (let [s (run s0 {:event/type :vibe/select :vibe :vibe-2 :input-time 48000})]
+      (let [s (pipeline/run-event s0 {:event/type :vibe/select :vibe :vibe-2 :input-time 48000})]
         (is (= [:vibe-2 :active 48000] [(rt s :current) (rt s :rotation) (rt s :entered-at)]))))))
 
 (deftest unlock-restarts-the-timer-test
   (let [hold (fn [s t] (-> s
-                           (run {:event/type :vibe/press :role :vibe :input-time t})
-                           (run {:event/type :vibe/release :role :vibe :input-time (+ t 700)})))
+                           (pipeline/run-event {:event/type :vibe/press :role :vibe :input-time t})
+                           (pipeline/run-event {:event/type :vibe/release :role :vibe :input-time (+ t 700)})))
         locked (hold (armed) 47000)]
     (is (= [:vibe-1 :locked] [(rt locked :current) (rt locked :rotation)]) "a hold while armed locks")
     (is (nil? (rotation/due locked 1000000 120.0)))
@@ -197,8 +187,8 @@
 
 (deftest auto-switch-is-session-only-test
   (let [s0 (history/mark-clean (starter))
-        s1 (run s0 {:event/type :vibe/set-auto :auto? true})
-        s2 (run s1 {:event/type :vibe/set-auto :auto? false})]
+        s1 (pipeline/run-event s0 {:event/type :vibe/set-auto :auto? true})
+        s2 (pipeline/run-event s1 {:event/type :vibe/set-auto :auto? false})]
     (is (= [true false] [(rt s1 :auto?) (rt s2 :auto?)]))
     (doseq [s [s1 s2]]
       (is (history/document-roots-identical? s0 s) "invariant 4: no document root changes")
@@ -212,22 +202,22 @@
   (let [saved (fn [mode] (-> (starter)
                              (assoc-in [:config :vibes :settings :rotation :mode] mode)
                              (press-release :hit 1000)))
-        armed? #(= :armed (rt (run % (assoc arm :time 46000)) :rotation))]
+        armed? #(= :armed (rt (pipeline/run-event % (assoc arm :time 46000)) :rotation))]
     (is (= {:mode :off :seconds 45 :pause-beats 2.0} (get-in (starter) [:config :vibes :settings :rotation]))
         "a new project's: off (V4 A)")
     (is (nil? (rt (saved :off) :auto?)) "nil until the switch is used")
     (is (not (armed? (saved :off))))
     (is (armed? (saved :auto)) "a project saved with :auto")
-    (is (not (armed? (run (saved :auto) {:event/type :vibe/set-auto :auto? false}))) "the switch wins")
+    (is (not (armed? (pipeline/run-event (saved :auto) {:event/type :vibe/set-auto :auto? false}))) "the switch wins")
     (testing "turned on, the vibe's time counts from then"
-      (let [on (run (saved :off) {:event/type :vibe/set-auto :auto? true :time 20000})]
+      (let [on (pipeline/run-event (saved :off) {:event/type :vibe/set-auto :auto? true :time 20000})]
         (is (= 20000 (rt on :entered-at)))
         (is (not (armed? on)))
-        (is (= :armed (rt (run on (assoc arm :time 65000)) :rotation)))))))
+        (is (= :armed (rt (pipeline/run-event on (assoc arm :time 65000)) :rotation)))))))
 
 (deftest unblackout-restarts-the-timer-test
-  (let [dark (run (armed) {:event/type :vibe/press :role :blackout :input-time 47000})
-        back (run dark {:event/type :vibe/press :role :blackout :input-time 60000})]
+  (let [dark (pipeline/run-event (armed) {:event/type :vibe/press :role :blackout :input-time 47000})
+        back (pipeline/run-event dark {:event/type :vibe/press :role :blackout :input-time 60000})]
     (is (nil? (rotation/due dark 1000000 120.0)) "nothing changes by itself during blackout")
     (is (= [:vibe-1 :active 60000] [(rt back :current) (rt back :rotation) (rt back :entered-at)]))
     (is (nil? (rotation/due back 104999 120.0)))
@@ -236,7 +226,7 @@
 (deftest auto-advance-pulses-vibe-as-a-tap-does-test
   (let [s0 (armed)]
     (is (nil? (get-in s0 [:playback :pulses :vibe])) "the first HIT made Shapes current: no change, no pulse")
-    (is (= {:id 1} (get-in (run s0 (assoc gap :time 50000)) [:playback :pulses :vibe]))
+    (is (= {:id 1} (get-in (pipeline/run-event s0 (assoc gap :time 50000)) [:playback :pulses :vibe]))
         "a phrase gap's change, so a Fade in fades the new look in")
     (is (= {:id 1} (get-in (press-release s0 :flash 47000) [:playback :pulses :vibe])) "and a FLASH release's")))
 
@@ -252,10 +242,10 @@
   (let [times [1000 1500 1505 2000 2500 3000]
         s0 (assoc-in (starter) [:timing :bpm] 90.0)
         by-hit (reduce (fn [s t] (-> s
-                                     (run {:event/type :vibe/press :role :hit :input-time t})
-                                     (run {:event/type :vibe/release :role :hit :input-time (+ t 2)})))
+                                     (pipeline/run-event {:event/type :vibe/press :role :hit :input-time t})
+                                     (pipeline/run-event {:event/type :vibe/release :role :hit :input-time (+ t 2)})))
                        s0 times)
-        by-button (reduce #(run %1 {:event/type :timing/tap-tempo :time %2}) s0 times)]
+        by-button (reduce #(pipeline/run-event %1 {:event/type :timing/tap-tempo :time %2}) s0 times)]
     (is (= 120.0 (get-in by-hit [:timing :bpm]) (get-in by-button [:timing :bpm]))
         "invariant 6: one algorithm, which leaves out the bounce at 1505 for both")
     (is (= (get-in by-button [:timing :tap]) (get-in by-hit [:timing :tap])))))
@@ -287,7 +277,7 @@
   [state role-events]
   (reduce (fn [[s sent] [role e]]
             (if-let [event (pointer s role e)]
-              [(run s event) (conj sent [(:event/type event) role])]
+              [(pipeline/run-event s event) (conj sent [(:event/type event) role])]
               [s sent]))
           [state []]
           role-events))
@@ -351,13 +341,13 @@
 (deftest window-focus-lost-releases-pad-holds-only-test
   (let [s1 (-> (starter)
                (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
-               (run {:event/type :vibe/press :role :hit :src :pad :input-time 1000})
-               (run {:event/type :vibe/press :role :accent :input-time 1000}))
+               (pipeline/run-event {:event/type :vibe/press :role :hit :src :pad :input-time 1000})
+               (pipeline/run-event {:event/type :vibe/press :role :accent :input-time 1000}))
         hit-cell (get-in s1 [:vibe-runtime :voices :hit :cell])
         focus (fn [focused?] (handlers/handle-event {:event/type :vibe/window-focus :fx/event focused? :state s1}))]
     (is (= {:dispatch {:event/type :vibe/release-all :only :pad}} (focus false)))
     (is (= {} (focus true)) "focus coming back changes nothing")
-    (let [s2 (run s1 {:event/type :vibe/window-focus :fx/event false :input-time 2000})]
+    (let [s2 (pipeline/run-event s1 {:event/type :vibe/window-focus :fx/event false :input-time 2000})]
       (is (nil? (get-in s2 [:vibe-runtime :held :hit])) "the pointer's hold ended")
       (is (nil? (get-in s2 [:playback :active-cues hit-cell])) "held for a second: cut")
       (is (= :input (get-in s2 [:vibe-runtime :held :accent :src])) "a MIDI hold doesn't end on focus loss")
@@ -373,7 +363,7 @@
                           accent {:type :vibe :role :accent}
                           cell {:type :trigger-cue :target [0 0]}})
                (history/mark-clean))
-        s1 (run s0 {:event/type :vibe/clear-control :role :hit})]
+        s1 (pipeline/run-event s0 {:event/type :vibe/clear-control :role :hit})]
     (is (= {accent {:type :vibe :role :accent} cell {:type :trigger-cue :target [0 0]}}
            (get-in s1 [:config :input :trigger-map])))
     (is (= "Clear Control" (history/undo-label (:history s1))) "an undoable edit, labelled")
@@ -396,8 +386,8 @@
   (let [s0 (history/mark-clean (starter))]
     (doseq [[event label] edits]
       (testing (str (:event/type event))
-        (let [s1 (run s0 event)
-              s2 (run s1 {:event/type :edit/undo})]
+        (let [s1 (pipeline/run-event s0 event)
+              s2 (pipeline/run-event s1 {:event/type :edit/undo})]
           (is (not= (get-in s0 [:config :vibes]) (get-in s1 [:config :vibes])) "it edits")
           (is (= 1 (undo-count s1)))
           (is (= label (history/undo-label (:history s1))))
@@ -408,16 +398,16 @@
 (deftest selection-events-are-not-undoable-test
   (let [s0 (history/mark-clean (starter))
         s1 (-> s0
-               (run {:event/type :vibe/select-for-edit :vibe :vibe-2})
-               (run {:event/type :vibe/set-slot :slot :bed}))]
+               (pipeline/run-event {:event/type :vibe/select-for-edit :vibe :vibe-2})
+               (pipeline/run-event {:event/type :vibe/set-slot :slot :bed}))]
     (is (= {:selected :vibe-2 :slot :bed} (get-in s1 [:ui :vibes])))
     (is (= 0 (undo-count s1)))
     (is (false? (get-in s1 [:project :dirty?])))
     (is (history/document-roots-identical? s0 s1) "invariant 1: clicking around the editor makes no undo step")
     (testing "an unknown vibe or slot changes nothing"
       (is (= s1 (-> s1
-                    (run {:event/type :vibe/select-for-edit :vibe :gone})
-                    (run {:event/type :vibe/set-slot :slot :loud})))))))
+                    (pipeline/run-event {:event/type :vibe/select-for-edit :vibe :gone})
+                    (pipeline/run-event {:event/type :vibe/set-slot :slot :loud})))))))
 
 (deftest edit-events-return-state-without-arguments-test
   (testing "the history-label test calls every labelled event with none (events/history_handlers_test.clj)"
@@ -430,14 +420,14 @@
 
 (deftest picker-clicks-leave-empty-cells-out-test
   (let [s0 (starter)
-        click (fn [state type slot col row] (run state {:event/type type :vibe :vibe-1 :slot slot :col col :row row}))]
+        click (fn [state type slot col row] (pipeline/run-event state {:event/type type :vibe :vibe-1 :slot slot :col col :row row}))]
     (is (= s0 (click s0 :vibe/toggle-cell :hit 0 2)) "an empty cue cell has nothing to play")
     (is (= s0 (click s0 :vibe/toggle-cell :bed 0 2)))
     (is (= s0 (click s0 :vibe/toggle-fx :fx 5 3)) "nor an empty effect cell")
     (testing "a cell in the pool comes out, whatever it holds"
       (let [s (assoc-in s0 [:config :vibes :library :vibe-1 :hit :cells] [[0 0] [0 2]])]
         (is (= [[0 0]] (get-in (click s :vibe/toggle-cell :hit 0 2) [:config :vibes :library :vibe-1 :hit :cells])))))
-    (is (= [0 0] (get-in (run s0 {:event/type :vibe/toggle-cell :vibe :vibe-2 :slot :bed :cell [0 0]})
+    (is (= [0 0] (get-in (pipeline/run-event s0 {:event/type :vibe/toggle-cell :vibe :vibe-2 :slot :bed :cell [0 0]})
                          [:config :vibes :library :vibe-2 :bed]))
         "or given as :cell")
     (testing "an effect cell by what it stores: a disabled tree goes in, a named cell with no items doesn't (plan 11 §6)"
@@ -450,45 +440,45 @@
         (is (some #{[5 3]} (fx in)))
         (is (= s (click s :vibe/toggle-fx :fx 6 3)))
         (testing "and, its items deleted since, a click still takes it out"
-          (let [emptied (run in {:event/type :chain/set-items :domain :effect-chains :entity-key [5 3] :items []})]
+          (let [emptied (pipeline/run-event in {:event/type :chain/set-items :domain :effect-chains :entity-key [5 3] :items []})]
             (is (= [] (get-in emptied [:chains :effect-chains [5 3] :items])))
             (is (not-any? #{[5 3]} (fx (click emptied :vibe/toggle-fx :fx 5 3))))))))))
 
 (deftest new-vibes-are-selected-test
   (let [selected #(get-in % [:ui :vibes :selected])]
-    (is (= :vibe-3 (selected (run (starter) {:event/type :vibe/add}))))
-    (is (= :vibe-3 (selected (run (starter) {:event/type :vibe/duplicate :vibe :vibe-2}))))
-    (is (= :vibe-3 (selected (run (starter) {:event/type :vibe/make-from-rows}))) "the first one made")
+    (is (= :vibe-3 (selected (pipeline/run-event (starter) {:event/type :vibe/add}))))
+    (is (= :vibe-3 (selected (pipeline/run-event (starter) {:event/type :vibe/duplicate :vibe :vibe-2}))))
+    (is (= :vibe-3 (selected (pipeline/run-event (starter) {:event/type :vibe/make-from-rows}))) "the first one made")
     (testing "deleting the vibe being edited selects its neighbour"
       (is (= :vibe-2 (selected (-> (starter)
-                                   (run {:event/type :vibe/select-for-edit :vibe :vibe-1})
-                                   (run {:event/type :vibe/remove :vibe :vibe-1})))))
+                                   (pipeline/run-event {:event/type :vibe/select-for-edit :vibe :vibe-1})
+                                   (pipeline/run-event {:event/type :vibe/remove :vibe :vibe-1})))))
       (is (= :vibe-1 (selected (-> (starter)
-                                   (run {:event/type :vibe/select-for-edit :vibe :vibe-2})
-                                   (run {:event/type :vibe/remove :vibe :vibe-2})))))
+                                   (pipeline/run-event {:event/type :vibe/select-for-edit :vibe :vibe-2})
+                                   (pipeline/run-event {:event/type :vibe/remove :vibe :vibe-2})))))
       (is (= :vibe-2 (selected (-> (starter)
-                                   (run {:event/type :vibe/select-for-edit :vibe :vibe-2})
-                                   (run {:event/type :vibe/remove :vibe :vibe-1}))))
+                                   (pipeline/run-event {:event/type :vibe/select-for-edit :vibe :vibe-2})
+                                   (pipeline/run-event {:event/type :vibe/remove :vibe :vibe-1}))))
           "another vibe: the selection stays"))))
 
 (deftest editing-the-playing-vibe-plays-the-edit-test
   (let [on? #(true? (get-in % [:chains :effect-chains [0 3] :active?]))
-        s0 (run (starter) {:event/type :vibe/press :role :hit :input-time 1000})
-        s1 (run s0 {:event/type :vibe/toggle-fx :vibe :vibe-1 :slot :fx :cell [0 3]})]
+        s0 (pipeline/run-event (starter) {:event/type :vibe/press :role :hit :input-time 1000})
+        s1 (pipeline/run-event s0 {:event/type :vibe/toggle-fx :vibe :vibe-1 :slot :fx :cell [0 3]})]
     (is (= :vibe-1 (get-in s0 [:vibe-runtime :current])))
     (is (on? s1) "added to the FX set of the vibe that plays: on at once")
-    (let [s2 (run s1 {:event/type :vibe/remove :vibe :vibe-1})]
+    (let [s2 (pipeline/run-event s1 {:event/type :vibe/remove :vibe :vibe-1})]
       (is (not (on? s2)) "the vibe deleted: its look goes")
       (is (= :vibe-2 (get-in s2 [:vibe-runtime :current]))))
     (testing "an undo runs no handler: the cell stays on until the next switch"
-      (let [s2 (run s1 {:event/type :edit/undo})]
+      (let [s2 (pipeline/run-event s1 {:event/type :edit/undo})]
         (is (= [] (get-in s2 [:config :vibes :library :vibe-1 :fx])))
         (is (on? s2))
-        (is (not (on? (run s2 {:event/type :vibe/select :vibe :vibe-2}))))))))
+        (is (not (on? (pipeline/run-event s2 {:event/type :vibe/select :vibe :vibe-2}))))))))
 
 (deftest add-reaction-uses-the-first-empty-effect-cell-test
   (let [s0 (history/mark-clean (starter))
-        s1 (run s0 {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :punch-size})
+        s1 (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :punch-size})
         cell (get-in s1 [:chains :effect-chains [1 3]])
         punch {:type :envelope :active? true :source :hit :min 1.0 :max 1.25
                :attack 0.0 :release 0.5 :curve :exp :hold? false}]
@@ -499,40 +489,40 @@
     (is (uuid? (get-in cell [:items 0 :id])))
     (is (= [[1 3]] (get-in s1 [:config :vibes :library :vibe-2 :fx])))
     (testing "no such vibe or kind, or no free cell: nothing"
-      (is (= (:chains s0) (:chains (run s0 {:event/type :vibe/add-reaction :vibe :gone :kind :punch-size}))))
-      (is (= (:chains s0) (:chains (run s0 {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :nope}))))
+      (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :gone :kind :punch-size}))))
+      (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :nope}))))
       (let [full (update-in s0 [:chains :effect-chains] merge (into {} (for [c (range 8) r (range 4)] [[c r] {:items []}])))]
-        (is (= (:config full) (:config (run full {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :flip}))))))))
+        (is (= (:config full) (:config (pipeline/run-event full {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :flip}))))))))
 
 (deftest add-reaction-to-the-current-vibe-switches-it-on-test
-  (let [s0 (run (starter) {:event/type :vibe/select :vibe :vibe-1 :input-time 1000})
-        s1 (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :scatter})]
+  (let [s0 (pipeline/run-event (starter) {:event/type :vibe/select :vibe :vibe-1 :input-time 1000})
+        s1 (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :scatter})]
     (is (true? (get-in s1 [:chains :effect-chains [1 3] :active?])) "playing: on at once")
     (is (= [[1 3]] (get-in s1 [:vibe-runtime :fx-on])))
-    (is (false? (get-in (run s1 {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
+    (is (false? (get-in (pipeline/run-event s1 {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
                         [:chains :effect-chains [1 3] :active?]))
         "leaving the vibe switches it off")
     (testing "the Strobe goes into the flash FX, off until FLASH is held"
-      (let [s (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :strobe})]
+      (let [s (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :strobe})]
         (is (= [[1 3]] (get-in s [:config :vibes :library :vibe-1 :flash :fx])))
         (is (false? (get-in s [:chains :effect-chains [1 3] :active?])))
-        (is (true? (get-in (run s {:event/type :vibe/press :role :flash :input-time 1500})
+        (is (true? (get-in (pipeline/run-event s {:event/type :vibe/press :role :flash :input-time 1500})
                            [:chains :effect-chains [1 3] :active?])))))
     (testing "during blackout it waits for blackout to end"
       (let [s (-> s0
-                  (run {:event/type :vibe/press :role :blackout :input-time 1100})
-                  (run {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :flip}))]
+                  (pipeline/run-event {:event/type :vibe/press :role :blackout :input-time 1100})
+                  (pipeline/run-event {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :flip}))]
         (is (false? (get-in s [:chains :effect-chains [1 3] :active?])))
-        (is (true? (get-in (run s {:event/type :vibe/press :role :blackout :input-time 1200})
+        (is (true? (get-in (pipeline/run-event s {:event/type :vibe/press :role :blackout :input-time 1200})
                            [:chains :effect-chains [1 3] :active?])))))))
 
 (deftest add-reaction-is-one-undo-step-test
   (let [s0 (history/mark-clean (starter))
-        s1 (run s0 {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :fade-in})]
+        s1 (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :fade-in})]
     (is (= 1 (undo-count s1)))
     (is (= "Add Tap Reaction" (history/undo-label (:history s1))))
     (is (true? (get-in s1 [:project :dirty?])))
-    (let [undone (run s1 {:event/type :edit/undo})]
+    (let [undone (pipeline/run-event s1 {:event/type :edit/undo})]
       (is (nil? (get-in undone [:chains :effect-chains [1 3]])))
       (is (= [] (get-in undone [:config :vibes :library :vibe-2 :fx]))))))
 
@@ -541,10 +531,10 @@
             took the vibe that played away (an undo runs no handler), its look is left, the first vibe's entered,
             and the new reaction is on in it"
     (let [s0 (-> (starter)
-                 (run {:event/type :vibe/add})
-                 (run {:event/type :vibe/select :vibe :vibe-3 :input-time 1000})
-                 (run {:event/type :edit/undo}))
-          s1 (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :punch-size})]
+                 (pipeline/run-event {:event/type :vibe/add})
+                 (pipeline/run-event {:event/type :vibe/select :vibe :vibe-3 :input-time 1000})
+                 (pipeline/run-event {:event/type :edit/undo}))
+          s1 (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :punch-size})]
       (is (= :vibe-3 (get-in s0 [:vibe-runtime :current])))
       (is (nil? (get-in s0 [:config :vibes :library :vibe-3])))
       (is (= :vibe-1 (get-in s1 [:vibe-runtime :current])))
@@ -560,7 +550,7 @@
   [projectors]
   (-> (starter)
       (assoc :projectors projectors)
-      (run {:event/type :vibe/select :vibe :vibe-1 :input-time 1000})
+      (pipeline/run-event {:event/type :vibe/select :vibe :vibe-1 :input-time 1000})
       (history/mark-clean)))
 
 (defn- new-cell
@@ -575,7 +565,7 @@
                                                       [:zone-chase "Shapes · Zone chase" [:flash :fx] false [:lane/lasers]
                                                        :clock]]]
       (testing (name kind)
-        (let [s1 (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind kind})
+        (let [s1 (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind kind})
               cell (new-cell s1)
               fx (get-in cell [:items 0])]
           (is (= cell-name (:name cell)) "named after the vibe, in the first empty effect cell")
@@ -587,48 +577,48 @@
           (is (= 1 (undo-count s1)) "one undo step")
           (is (= "Add Tap Reaction" (history/undo-label (:history s1))))
           (is (true? (get-in s1 [:project :dirty?])))
-          (let [undone (run s1 {:event/type :edit/undo})]
+          (let [undone (pipeline/run-event s1 {:event/type :edit/undo})]
             (is (nil? (new-cell undone)) "undone: gone")
             (is (= [] (get-in undone (into [:config :vibes :library :vibe-1] slot)))))
           (testing "the show lock refuses it, as every vibe edit: only the notice changes"
             (let [locked (assoc-in s0 [:ui :show-lock?] true)
-                  s (run locked {:event/type :vibe/add-reaction :vibe :vibe-1 :kind kind})]
+                  s (pipeline/run-event locked {:event/type :vibe/add-reaction :vibe :vibe-1 :kind kind})]
               (is (= (:chains locked) (:chains s)))
               (is (= (:config locked) (:config s)))
               (is (= 0 (undo-count s)))
               (is (= :vibe/add-reaction (get-in s [:ui :show-lock-notice :event]))))))))
     (testing "the chase comes on while FLASH is held"
       (let [held (-> s0
-                     (run {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-chase})
-                     (run {:event/type :vibe/press :role :flash :input-time 1500}))]
+                     (pipeline/run-event {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-chase})
+                     (pipeline/run-event {:event/type :vibe/press :role :flash :input-time 1500}))]
         (is (true? (:active? (new-cell held))))
-        (is (false? (:active? (new-cell (run held {:event/type :vibe/release :role :flash :input-time 2500})))))))
+        (is (false? (:active? (new-cell (pipeline/run-event held {:event/type :vibe/release :role :flash :input-time 2500})))))))
     (testing "for a vibe that doesn't play: off until it does"
-      (let [s1 (run s0 {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :zone-swap})]
+      (let [s1 (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :zone-swap})]
         (is (= "Lines · Zone swap" (:name (new-cell s1))))
         (is (false? (:active? (new-cell s1))))
-        (is (true? (:active? (new-cell (run s1 {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})))))))))
+        (is (true? (:active? (new-cell (pipeline/run-event s1 {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})))))))))
 
 (deftest greyed-zone-reaction-changes-nothing-test
   (testing "§12.4: with no laser on and in All the hop and the chase have nowhere to go, so nothing is made"
     (let [s0 (playing {})]
       (doseq [kind [:zone-hop :zone-chase]]
-        (let [s1 (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind kind})]
+        (let [s1 (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind kind})]
           (is (= (:chains s0) (:chains s1)) (name kind))
           (is (= (:config s0) (:config s1)))
           (is (= 0 (undo-count s1)) "no undo step")
           (is (false? (get-in s1 [:project :dirty?])))))
       (testing "the swap and the shift take Left and Right, which every rig has"
-        (is (= "Shapes · Zone swap" (:name (new-cell (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})))))))))
+        (is (= "Shapes · Zone swap" (:name (new-cell (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})))))))))
 
 (deftest zone-reaction-that-can-reach-the-crowd-stays-off-test
   (testing "V10 A: a Zone swap whose places were edited to take in the crowd's group can reach it"
     (let [s0 (playing (assoc three-lasers :p5 {:name "Scanner" :host "10.0.0.5" :zone-groups [:crowd] :enabled? true
                                                :tags #{:crowd-scanning} :exclude-from-all? true}))
           re-entered #(-> %
-                          (run {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
-                          (run {:event/type :vibe/select :vibe :vibe-1 :input-time 3000}))
-          made (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})
+                          (pipeline/run-event {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
+                          (pipeline/run-event {:event/type :vibe/select :vibe :vibe-1 :input-time 3000}))
+          made (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})
           _ (is (true? (:active? (new-cell made))) "as made, Left and Right reach no scanner: on")
           s1 (re-entered (assoc-in made [:chains :effect-chains [1 3] :items 0 :params :zones] [:auto/left :crowd]))]
       (is (= [[1 3]] (get-in s1 [:config :vibes :library :vibe-1 :fx])) "in the FX set")
@@ -638,18 +628,18 @@
       (is (= {:why :audience-fx :cell [1 3]} (get-in (re-entered s1) [:vibe-runtime :problem]))
           "and Perform's status line, when the vibe switches its FX set on")
       (is (false? (:active? (new-cell (re-entered s1)))))
-      (is (true? (:active? (new-cell (run s1 {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true}))))
+      (is (true? (:active? (new-cell (pipeline/run-event s1 {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true}))))
           "Allow audience cells: on at once")
       (testing "the hop's Every laser can't reach the scanner, which is out of All: on"
-        (let [s (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-hop})]
+        (let [s (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-hop})]
           (is (= [:lane/lasers] (get-in (new-cell s) [:items 0 :params :zones])))
           (is (true? (:active? (new-cell s))))
           (is (nil? (get-in (re-entered s) [:vibe-runtime :problem])))))))
   (testing "a scanner left in All, the middle laser: the hop leaves it out of its places and comes on; Left and Right
             both reach it, so the swap isn't made"
     (let [s0 (playing (update three-lasers :p2 assoc :tags #{:crowd-scanning}))
-          hop (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-hop})
-          swap (run s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})]
+          hop (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-hop})
+          swap (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})]
       (is (= [:auto.laser/p1 :auto.laser/p3] (get-in (new-cell hop) [:items 0 :params :zones])))
       (is (true? (:active? (new-cell hop))))
       (is (nil? (new-cell swap)))
@@ -663,7 +653,7 @@
 
 (deftest add-master-uses-the-first-empty-effect-cell-test
   (let [s0 (history/mark-clean (starter))
-        s1 (run s0 {:event/type :vibe/add-master})
+        s1 (pipeline/run-event s0 {:event/type :vibe/add-master})
         cell (get-in s1 [:chains :effect-chains [1 3]])]
     (is (= "Master" (:name cell)) "[0 3] is taken: the next of the bottom row, as a tap reaction's")
     (is (true? (:active? cell)) "on at once: full until fader 1 moves")
@@ -675,16 +665,16 @@
     (is (= "Add Master Intensity" (history/undo-label (:history s1))))
     (is (true? (get-in s1 [:project :dirty?])))
     (testing "one Master: again, nothing"
-      (is (= (:chains s1) (:chains (run s1 {:event/type :vibe/add-master})))))
+      (is (= (:chains s1) (:chains (pipeline/run-event s1 {:event/type :vibe/add-master})))))
     (testing "no free cell: nothing"
       (let [full (full-grid s0)]
-        (is (= (:chains full) (:chains (run full {:event/type :vibe/add-master}))))))
+        (is (= (:chains full) (:chains (pipeline/run-event full {:event/type :vibe/add-master}))))))
     (testing "undone: gone"
-      (is (nil? (get-in (run s1 {:event/type :edit/undo}) [:chains :effect-chains [1 3]]))))))
+      (is (nil? (get-in (pipeline/run-event s1 {:event/type :edit/undo}) [:chains :effect-chains [1 3]]))))))
 
 (deftest add-morph-puts-the-cell-in-the-fx-set-test
   (let [s0 (history/mark-clean (starter))
-        s1 (run s0 {:event/type :vibe/add-morph :vibe :vibe-2 :kind :size})
+        s1 (pipeline/run-event s0 {:event/type :vibe/add-morph :vibe :vibe-2 :kind :size})
         cell (get-in s1 [:chains :effect-chains [1 3]])
         size (fader :slider-2 0.5 1.5 0.5)]
     (is (= "Lines · Morph: Size" (:name cell)))
@@ -697,34 +687,34 @@
     (is (= "Add Morph" (history/undo-label (:history s1))))
     (testing "Spin and Colour"
       (let [s (-> s1
-                  (run {:event/type :vibe/add-morph :vibe :vibe-2 :kind :spin})
-                  (run {:event/type :vibe/add-morph :vibe :vibe-2 :kind :colour}))]
+                  (pipeline/run-event {:event/type :vibe/add-morph :vibe :vibe-2 :kind :spin})
+                  (pipeline/run-event {:event/type :vibe/add-morph :vibe :vibe-2 :kind :colour}))]
         (is (= [[1 3] [2 3] [3 3]] (get-in s [:config :vibes :library :vibe-2 :fx])))
         (is (= [:rotation {:angle (fader :slider-2 0.0 360.0 0.0)}]
                ((juxt :effect-id :params) (get-in s [:chains :effect-chains [2 3] :items 0]))))
         (is (= [:hue-shift {:degrees (fader :slider-2 -180.0 180.0 0.5)}]
                ((juxt :effect-id :params) (get-in s [:chains :effect-chains [3 3] :items 0]))))))
     (testing "the vibe that plays: on at once (engine/reconcile), off when it is left"
-      (let [playing (run s0 {:event/type :vibe/select :vibe :vibe-1 :input-time 1000})
-            s (run playing {:event/type :vibe/add-morph :vibe :vibe-1 :kind :spin})]
+      (let [playing (pipeline/run-event s0 {:event/type :vibe/select :vibe :vibe-1 :input-time 1000})
+            s (pipeline/run-event playing {:event/type :vibe/add-morph :vibe :vibe-1 :kind :spin})]
         (is (true? (get-in s [:chains :effect-chains [1 3] :active?])))
         (is (= [[1 3]] (get-in s [:vibe-runtime :fx-on])))
-        (is (false? (get-in (run s {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
+        (is (false? (get-in (pipeline/run-event s {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
                             [:chains :effect-chains [1 3] :active?])))
         (testing "during blackout it waits for blackout to end"
           (let [dark (-> playing
-                         (run {:event/type :vibe/press :role :blackout :input-time 1100})
-                         (run {:event/type :vibe/add-morph :vibe :vibe-1 :kind :size}))]
+                         (pipeline/run-event {:event/type :vibe/press :role :blackout :input-time 1100})
+                         (pipeline/run-event {:event/type :vibe/add-morph :vibe :vibe-1 :kind :size}))]
             (is (false? (get-in dark [:chains :effect-chains [1 3] :active?])))
-            (is (true? (get-in (run dark {:event/type :vibe/press :role :blackout :input-time 1200})
+            (is (true? (get-in (pipeline/run-event dark {:event/type :vibe/press :role :blackout :input-time 1200})
                                [:chains :effect-chains [1 3] :active?])))))))
     (testing "no such vibe or kind, or no free cell: nothing"
-      (is (= (:chains s0) (:chains (run s0 {:event/type :vibe/add-morph :vibe :gone :kind :size}))))
-      (is (= (:chains s0) (:chains (run s0 {:event/type :vibe/add-morph :vibe :vibe-1 :kind :nope}))))
+      (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :vibe/add-morph :vibe :gone :kind :size}))))
+      (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :vibe/add-morph :vibe :vibe-1 :kind :nope}))))
       (let [full (full-grid s0)]
-        (is (= (:config full) (:config (run full {:event/type :vibe/add-morph :vibe :vibe-1 :kind :size}))))))
+        (is (= (:config full) (:config (pipeline/run-event full {:event/type :vibe/add-morph :vibe :vibe-1 :kind :size}))))))
     (testing "undone: the cell and its place in the FX set go"
-      (let [undone (run s1 {:event/type :edit/undo})]
+      (let [undone (pipeline/run-event s1 {:event/type :edit/undo})]
         (is (nil? (get-in undone [:chains :effect-chains [1 3]])))
         (is (= [] (get-in undone [:config :vibes :library :vibe-2 :fx])))))))
 
@@ -734,34 +724,34 @@
                (assoc-in [:config :input :macro-map] {[:midi 0 1] :slider-1 [:osc "/fader/2"] :slider-2})
                (assoc-in [:config :input :trigger-map] {hit-key {:type :vibe :role :hit}})
                (history/mark-clean))
-        s1 (run s0 {:event/type :vibe/clear-control :slot :slider-1})]
+        s1 (pipeline/run-event s0 {:event/type :vibe/clear-control :slot :slider-1})]
     (is (= {[:osc "/fader/2"] :slider-2} (get-in s1 [:config :input :macro-map])))
     (is (= {hit-key {:type :vibe :role :hit}} (get-in s1 [:config :input :trigger-map])) "the roles keep their keys")
     (is (= 1 (undo-count s1)))
     (is (= "Clear Control" (history/undo-label (:history s1))))
     (is (= {hit-key {:type :vibe :role :hit}}
-           (get-in (run s0 {:event/type :vibe/clear-control :slot :slider-2}) [:config :input :trigger-map])))
-    (is (= {} (get-in (run s0 {:event/type :vibe/clear-control :role :hit}) [:config :input :trigger-map]))
+           (get-in (pipeline/run-event s0 {:event/type :vibe/clear-control :slot :slider-2}) [:config :input :trigger-map])))
+    (is (= {} (get-in (pipeline/run-event s0 {:event/type :vibe/clear-control :role :hit}) [:config :input :trigger-map]))
         "a role's Clear as before")
     (testing "nothing learned for it: nothing, and no undo step"
-      (let [s2 (run s1 {:event/type :vibe/clear-control :slot :slider-1})]
+      (let [s2 (pipeline/run-event s1 {:event/type :vibe/clear-control :slot :slider-1})]
         (is (= (:config s1) (:config s2)))
         (is (= (undo-count s1) (undo-count s2)))))))
 
 (deftest starter-project-reactions-find-a-free-cell-test
   (let [fresh (persistent/default-show-state (domains/build-initial-state))
         master (get-in fresh [:chains :effect-chains [0 3]])
-        s1 (run fresh {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :punch-size})]
+        s1 (pipeline/run-event fresh {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :punch-size})]
     (is (= "Master" (:name master)) "a new project's Master, at [0 3]")
     (is (= "Shapes · Punch size" (get-in s1 [:chains :effect-chains [1 3] :name])) "a tap reaction: the next cell")
     (is (= master (get-in s1 [:chains :effect-chains [0 3]])) "the Master as it was")
     (testing "a Morph next, and then the reactions fill the grid from the bottom row up, around the Master"
-      (let [s2 (run s1 {:event/type :vibe/add-morph :vibe :vibe-1 :kind :size})
-            s (reduce run s2 (repeat 29 {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :flip}))]
+      (let [s2 (pipeline/run-event s1 {:event/type :vibe/add-morph :vibe :vibe-1 :kind :size})
+            s (reduce pipeline/run-event s2 (repeat 29 {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :flip}))]
         (is (= "Shapes · Morph: Size" (get-in s2 [:chains :effect-chains [2 3] :name])))
         (is (= 32 (count (get-in s [:chains :effect-chains]))) "the grid is full")
         (is (= master (get-in s [:chains :effect-chains [0 3]])))
-        (is (= (:chains s) (:chains (run s {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :flip}))) "full: nothing")))))
+        (is (= (:chains s) (:chains (pipeline/run-event s {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :flip}))) "full: nothing")))))
 
 (deftest clear-control-lets-go-of-a-held-role-test
   (testing "the key that holds HIT is cleared: its release would reach nothing, so HIT lets go now (04 §11)"
@@ -771,17 +761,17 @@
                  (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
                  (assoc-in [:config :input :trigger-map] {hit {:type :vibe :role :hit} accent {:type :vibe :role :accent}}))
           held (-> s0
-                   (run {:event/type :vibe/press :role :hit :input-time 1000})
-                   (run {:event/type :vibe/press :role :accent :input-time 1000}))
+                   (pipeline/run-event {:event/type :vibe/press :role :hit :input-time 1000})
+                   (pipeline/run-event {:event/type :vibe/press :role :accent :input-time 1000}))
           cell (rt held :voices :hit :cell)
-          s (run held {:event/type :vibe/clear-control :role :hit :time 1500})]
+          s (pipeline/run-event held {:event/type :vibe/clear-control :role :hit :time 1500})]
       (is (nil? (rt s :held :hit)))
       (is (false? (get-in s [:playback :pulses :hit :held?])) "and its pulse")
       (is (nil? (get-in s [:playback :active-cues cell])) "cut, as release-all lets go")
       (is (= {:at 1000 :src :input} (rt s :held :accent)) "ACCENT keeps its key and its hold")
       (testing "a pad's hold of HIT stays: the pad's release still comes"
-        (let [pad (run s0 {:event/type :vibe/press :role :hit :src :pad :time 1000})]
-          (is (= :pad (rt (run pad {:event/type :vibe/clear-control :role :hit}) :held :hit :src))))))))
+        (let [pad (pipeline/run-event s0 {:event/type :vibe/press :role :hit :src :pad :time 1000})]
+          (is (= :pad (rt (pipeline/run-event pad {:event/type :vibe/clear-control :role :hit}) :held :hit :src))))))))
 
 (deftest unticking-allow-audience-stops-what-plays-test
   (testing "Allow audience cells unticked: an audience cue stops at once, whichever role plays it (03 §10)"
@@ -796,23 +786,23 @@
                              :accent {:cells [[4 0]] :select :shuffle :mode :sustain :beats 2.0}
                              :flash {:cue [1 1] :fx [[0 3]] :solo? false}}))
           playing (-> s0
-                      (run {:event/type :vibe/press :role :hit :input-time 1000})
-                      (run {:event/type :vibe/release :role :hit :input-time 1050})
-                      (run {:event/type :vibe/press :role :accent :input-time 1100})
-                      (run {:event/type :vibe/release :role :accent :input-time 1150})
-                      (run {:event/type :vibe/press :role :flash :input-time 1200}))
+                      (pipeline/run-event {:event/type :vibe/press :role :hit :input-time 1000})
+                      (pipeline/run-event {:event/type :vibe/release :role :hit :input-time 1050})
+                      (pipeline/run-event {:event/type :vibe/press :role :accent :input-time 1100})
+                      (pipeline/run-event {:event/type :vibe/release :role :accent :input-time 1150})
+                      (pipeline/run-event {:event/type :vibe/press :role :flash :input-time 1200}))
           active #(set (keys (get-in % [:playback :active-cues])))]
       (is (= #{[0 1] [4 0] [1 1]} (active playing)) "HIT and the FLASH cue reach the crowd, ACCENT doesn't")
-      (let [s (run playing {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value false :time 1300})]
+      (let [s (pipeline/run-event playing {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value false :time 1300})]
         (is (= #{[4 0]} (active s)) "the two audience cues stop; ACCENT plays on")
         (is (nil? (rt s :voices :hit)))
         (is (true? (get-in s [:chains :effect-chains [0 3] :active?])) "the flash's effect cell stays on while FLASH is held")
         (is (= :input (rt s :held :flash :src)))
-        (let [let-go (run s {:event/type :vibe/release :role :flash :input-time 1400})]
+        (let [let-go (pipeline/run-event s {:event/type :vibe/release :role :flash :input-time 1400})]
           (is (false? (get-in let-go [:chains :effect-chains [0 3] :active?])) "and goes off with FLASH")
           (is (= #{[4 0]} (active let-go))))
         (testing "ticked again: nothing starts by itself, the next press may pick them"
-          (is (= #{[4 0]} (active (run s {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true})))))))))
+          (is (= #{[4 0]} (active (pipeline/run-event s {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true})))))))))
 
 (def ^:private scale-cell {:items [{:id #uuid "22000000-0000-0000-0000-0000000000a1" :effect-id :scale}] :active? false})
 (def ^:private hue-cell {:items [{:id #uuid "22000000-0000-0000-0000-0000000000b1" :effect-id :hue-shift}] :active? false})
@@ -831,7 +821,7 @@
   [state cell]
   (get-in (persistent/project-files state) ["content.edn" :chains :effect-chains cell :active?]))
 
-(defn- next-vibe [state] (run state {:event/type :vibe/select :vibe :vibe-1 :input-time 5000}))
+(defn- next-vibe [state] (pipeline/run-event state {:event/type :vibe/select :vibe :vibe-1 :input-time 5000}))
 
 (defn- lines-owns-a
   []
@@ -840,12 +830,12 @@
       (assoc-in [:chains :effect-chains [1 3]] (assoc hue-cell :active? true))
       (assoc-in [:config :vibes :library :vibe-2 :fx] [cell-a])
       (history/mark-clean)
-      (run {:event/type :vibe/select :vibe :vibe-2 :input-time 1000})))
+      (pipeline/run-event {:event/type :vibe/select :vibe :vibe-2 :input-time 1000})))
 
 (deftest undo-of-a-cell-move-returns-vibe-ownership-test
   (let [s0 (lines-owns-a)
-        moved (run s0 (move cell-a cell-b))
-        undone (run moved {:event/type :edit/undo})]
+        moved (pipeline/run-event s0 (move cell-a cell-b))
+        undone (pipeline/run-event moved {:event/type :edit/undo})]
     (is (= [#{cell-a [1 3]} [cell-a]] [(switched-on s0) (rt s0 :fx-on)]))
     (is (= [#{cell-b [1 3]} [cell-b]] [(switched-on moved) (rt moved :fx-on)]) "the vibe's switch moves with the cell")
     (is (= #{cell-a [1 3]} (switched-on undone)) "Undo: the effect is back at A, on")
@@ -860,9 +850,9 @@
       (is (= [] (rt s :fx-on))))))
 
 (deftest redo-of-a-cell-move-moves-vibe-ownership-again-test
-  (let [undone (-> (lines-owns-a) (run (move cell-a cell-b)) (run {:event/type :edit/undo}))
-        redone (run undone {:event/type :edit/redo})
-        again (run redone {:event/type :edit/undo})]
+  (let [undone (-> (lines-owns-a) (pipeline/run-event (move cell-a cell-b)) (pipeline/run-event {:event/type :edit/undo}))
+        redone (pipeline/run-event undone {:event/type :edit/redo})
+        again (pipeline/run-event redone {:event/type :edit/undo})]
     (is (= #{cell-b [1 3]} (switched-on redone)))
     (is (nil? (get-in redone [:chains :effect-chains cell-a])))
     (is (= [cell-b] (rt redone :fx-on)) "Redo: the vibe's at B")
@@ -874,9 +864,9 @@
       (is (= #{[1 3]} (switched-on (next-vibe again)))))))
 
 (deftest manual-switch-stays-manual-through-undo-test
-  (let [moved (run (lines-owns-a) (move [1 3] cell-b))
-        undone (run moved {:event/type :edit/undo})
-        redone (run undone {:event/type :edit/redo})]
+  (let [moved (pipeline/run-event (lines-owns-a) (move [1 3] cell-b))
+        undone (pipeline/run-event moved {:event/type :edit/undo})
+        redone (pipeline/run-event undone {:event/type :edit/redo})]
     (is (= [cell-a] (rt moved :fx-on)) "the vibe never switched [1 3] on")
     (doseq [[label s cell] [["Undo" undone [1 3]] ["Redo" redone cell-b]]]
       (testing label
@@ -886,10 +876,10 @@
         (is (= #{cell} (switched-on (next-vibe s))) "the next vibe leaves it on")))))
 
 (deftest undone-cell-lets-go-of-its-ownership-test
-  (let [added (run (lines-owns-a) {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :punch-size})
-        undone (run added {:event/type :edit/undo})
-        redone (run undone {:event/type :edit/redo})
-        by-hand (run redone {:event/type :effects/toggle-cell :col 2 :row 3})]
+  (let [added (pipeline/run-event (lines-owns-a) {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :punch-size})
+        undone (pipeline/run-event added {:event/type :edit/undo})
+        redone (pipeline/run-event undone {:event/type :edit/redo})
+        by-hand (pipeline/run-event redone {:event/type :effects/toggle-cell :col 2 :row 3})]
     (is (= [cell-a cell-b] (rt added :fx-on)) "Lines plays: its new reaction at B is on, the vibe's")
     (is (= [cell-a] (rt undone :fx-on)) "Undo: B is gone, and its ownership with it")
     (is (= #{cell-a [1 3]} (switched-on undone)) "nothing else is switched on")
@@ -902,16 +892,16 @@
   (let [held (-> (starter)
                  (assoc-in [:chains :effect-chains cell-a] scale-cell)
                  (assoc-in [:config :vibes :library :vibe-1 :flash :fx] [cell-a])
-                 (run {:event/type :vibe/press :role :flash :input-time 1000}))
-        moved (run held (move cell-a cell-b))
-        undone (run moved {:event/type :edit/undo})
+                 (pipeline/run-event {:event/type :vibe/press :role :flash :input-time 1000}))
+        moved (pipeline/run-event held (move cell-a cell-b))
+        undone (pipeline/run-event moved {:event/type :edit/undo})
         flash-cells #((juxt :fx :fx-on) (rt % :voices :flash))]
     (is (= [[cell-a] [cell-a]] (flash-cells held)) "FLASH held: A is on, the flash's")
     (is (= [[cell-b] [cell-b]] (flash-cells moved)))
     (is (= #{cell-a} (switched-on undone)))
     (is (= [[cell-a] [cell-a]] (flash-cells undone)) "Undo: the held flash's again")
     (is (false? (saved-on undone cell-a)))
-    (is (= #{} (switched-on (run undone {:event/type :vibe/release :role :flash :input-time 2000})))
+    (is (= #{} (switched-on (pipeline/run-event undone {:event/type :vibe/release :role :flash :input-time 2000})))
         "FLASH let go of switches it off")))
 
 (def ^:private rotation-cell {:items [{:id #uuid "22000000-0000-0000-0000-0000000000c1" :effect-id :rotation}] :active? false})
@@ -924,9 +914,9 @@
       (let [s0 (-> (lines-owns-a)
                    (assoc-in [:chains :effect-chains cell-b] (assoc rotation-cell :active? b-on?))
                    (history/mark-clean))
-            moved (run s0 (move cell-a cell-b))
-            undone (run moved {:event/type :edit/undo})
-            redone (run undone {:event/type :edit/redo})]
+            moved (pipeline/run-event s0 (move cell-a cell-b))
+            undone (pipeline/run-event moved {:event/type :edit/undo})
+            redone (pipeline/run-event undone {:event/type :edit/redo})]
         (is (= [cell-b] (rt moved :fx-on)) "the move: the vibe's switch at B, in place of B's own cell")
         (is (= (:items rotation-cell) (items-at undone cell-b)) "Undo: B's own cell is back")
         (is (= [cell-a] (rt undone :fx-on)) "A is the vibe's again, B isn't")
@@ -946,9 +936,9 @@
                (assoc-in [:chains :effect-chains cell-b] rotation-cell)
                (assoc-in [:config :vibes :library :vibe-2 :fx] [cell-b])
                (history/mark-clean)
-               (run {:event/type :vibe/select :vibe :vibe-2 :input-time 1000}))
-        moved (run s0 (move cell-a cell-b))
-        undone (run moved {:event/type :edit/undo})]
+               (pipeline/run-event {:event/type :vibe/select :vibe :vibe-2 :input-time 1000}))
+        moved (pipeline/run-event s0 (move cell-a cell-b))
+        undone (pipeline/run-event moved {:event/type :edit/undo})]
     (is (= [[cell-b] #{cell-a cell-b}] [(rt s0 :fx-on) (switched-on s0)]) "Lines switched B on; A is on by hand")
     (is (= [[] #{cell-b}] [(rt moved :fx-on) (switched-on moved)]) "A, on by hand, took B's place")
     (is (= [cell-b] (rt undone :fx-on)) "Undo: B is the vibe's again")
@@ -956,11 +946,11 @@
     (is (= [true false] [(saved-on undone cell-a) (saved-on undone cell-b)]) "Save: A's on, the vibe's off")
     (is (= #{cell-a} (switched-on (next-vibe undone))) "the next vibe switches B off and leaves A on")
     (testing "; Redo and Undo again"
-      (let [again (-> undone (run {:event/type :edit/redo}) (run {:event/type :edit/undo}))]
+      (let [again (-> undone (pipeline/run-event {:event/type :edit/redo}) (pipeline/run-event {:event/type :edit/undo}))]
         (is (= [cell-b] (rt again :fx-on)))
         (is (= #{cell-a cell-b} (switched-on again)))))
     (testing "; the look that switched B on has gone by the Undo: B comes back off, nobody's"
-      (let [undone (-> moved (next-vibe) (run {:event/type :edit/undo}))]
+      (let [undone (-> moved (next-vibe) (pipeline/run-event {:event/type :edit/undo}))]
         (is (= [] (rt undone :fx-on)))
         (is (= #{cell-a} (switched-on undone)))))))
 
@@ -969,34 +959,34 @@
                  (assoc-in [:chains :effect-chains cell-a] (assoc scale-cell :active? true))
                  (assoc-in [:chains :effect-chains cell-b] rotation-cell)
                  (assoc-in [:config :vibes :library :vibe-1 :flash :fx] [cell-b])
-                 (run {:event/type :vibe/press :role :flash :input-time 1000}))
-        moved (run held (move cell-a cell-b))
-        undone (run moved {:event/type :edit/undo})]
+                 (pipeline/run-event {:event/type :vibe/press :role :flash :input-time 1000}))
+        moved (pipeline/run-event held (move cell-a cell-b))
+        undone (pipeline/run-event moved {:event/type :edit/undo})]
     (is (= [cell-b] (rt held :voices :flash :fx-on)) "FLASH held: B on, the flash's")
     (is (= [] (rt moved :voices :flash :fx-on)))
     (is (= [cell-b] (rt undone :voices :flash :fx-on)) "Undo: the held flash's again")
     (is (= #{cell-a cell-b} (switched-on undone)))
-    (is (= #{cell-a} (switched-on (run undone {:event/type :vibe/release :role :flash :input-time 2000})))
+    (is (= #{cell-a} (switched-on (pipeline/run-event undone {:event/type :vibe/release :role :flash :input-time 2000})))
         "FLASH let go of switches B off, and leaves A on")
     (testing "; FLASH let go of before the Undo: B comes back off"
       (let [undone (-> moved
-                       (run {:event/type :vibe/release :role :flash :input-time 2000})
-                       (run {:event/type :edit/undo}))]
+                       (pipeline/run-event {:event/type :vibe/release :role :flash :input-time 2000})
+                       (pipeline/run-event {:event/type :edit/undo}))]
         (is (= #{cell-a} (switched-on undone)))))))
 
 (deftest the-vibe-s-refusal-names-the-cell-its-content-is-in-test
   (let [s0 (-> (playing (assoc three-lasers :p5 {:name "Scanner" :host "10.0.0.5" :zone-groups [:crowd] :enabled? true
                                                  :tags #{:crowd-scanning} :exclude-from-all? true}))
-               (run {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})
+               (pipeline/run-event {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})
                (assoc-in [:chains :effect-chains [1 3] :items 0 :params :zones] [:auto/left :crowd])
-               (run {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
-               (run {:event/type :vibe/select :vibe :vibe-1 :input-time 3000}))
-        moved (run s0 (move [1 3] [5 3]))]
+               (pipeline/run-event {:event/type :vibe/select :vibe :vibe-2 :input-time 2000})
+               (pipeline/run-event {:event/type :vibe/select :vibe :vibe-1 :input-time 3000}))
+        moved (pipeline/run-event s0 (move [1 3] [5 3]))]
     (is (= {:why :audience-fx :cell [1 3]} (rt s0 :problem)) "Shapes left the reaction at [1 3] off")
     (is (= {:why :audience-fx :cell [5 3]} (rt moved :problem)) "moved, the refusal names where it went")
-    (is (= {:why :audience-fx :cell [1 3]} (rt (run moved {:event/type :edit/undo}) :problem)) "and so does Undo")
-    (is (nil? (rt (run s0 {:event/type :effects/clear-cell :col 1 :row 3}) :problem)) "cleared, it goes")
-    (is (nil? (rt (run s0 (move [0 3] [1 3])) :problem)) "and so it does when another cell takes its place")))
+    (is (= {:why :audience-fx :cell [1 3]} (rt (pipeline/run-event moved {:event/type :edit/undo}) :problem)) "and so does Undo")
+    (is (nil? (rt (pipeline/run-event s0 {:event/type :effects/clear-cell :col 1 :row 3}) :problem)) "cleared, it goes")
+    (is (nil? (rt (pipeline/run-event s0 (move [0 3] [1 3])) :problem)) "and so it does when another cell takes its place")))
 
 (deftest a-key-holding-an-effect-cell-lets-go-of-it-where-it-went-test
   (let [k {:source :midi :channel 0 :note 40}
@@ -1006,18 +996,18 @@
                (assoc-in [:chains :effect-chains cell-a] scale-cell)
                (assoc-in [:config :input :trigger-map k] {:type :trigger-effect :target cell-a :behavior :momentary})
                (history/mark-clean))
-        held (run s0 (key :note-on 1000))
-        moved (run held (move cell-a cell-b))
-        let-go (fn [s] (switched-on (run s (key :note-off 2000))))]
+        held (pipeline/run-event s0 (key :note-on 1000))
+        moved (pipeline/run-event held (move cell-a cell-b))
+        let-go (fn [s] (switched-on (pipeline/run-event s (key :note-off 2000))))]
     (is (= [#{cell-a} #{cell-b}] [(switched-on held) (switched-on moved)]) "the key holds A on, then B")
     (is (= #{} (let-go moved)) "its release switches it off where it went")
     (testing "; moved back by Undo"
-      (let [undone (run moved {:event/type :edit/undo})]
+      (let [undone (pipeline/run-event moved {:event/type :edit/undo})]
         (is (= #{cell-a} (switched-on undone)))
         (is (= #{} (let-go undone)))))
     (testing "; cleared, and a cell on by hand put there since: its release leaves that one"
       (let [refilled (-> held
-                         (run {:event/type :effects/clear-cell :col 0 :row 3})
+                         (pipeline/run-event {:event/type :effects/clear-cell :col 0 :row 3})
                          (assoc-in [:chains :effect-chains cell-a] (assoc hue-cell :active? true)))]
         (is (= #{cell-a} (let-go refilled)))))
     (testing "; the key held B when A's cell took its place, and still holds it at the Undo"
@@ -1025,28 +1015,28 @@
                    (assoc-in [:chains :effect-chains cell-b] rotation-cell)
                    (assoc-in [:config :input :trigger-map k :target] cell-b)
                    (history/mark-clean))
-            undone (-> s0 (run (key :note-on 1000)) (run (move cell-a cell-b)) (run {:event/type :edit/undo}))]
+            undone (-> s0 (pipeline/run-event (key :note-on 1000)) (pipeline/run-event (move cell-a cell-b)) (pipeline/run-event {:event/type :edit/undo}))]
         (is (= #{cell-b} (switched-on undone)) "B back on, the key's")
         (is (= #{} (let-go undone)) "its release switches B off")))))
 
 (deftest an-operator-press-writes-the-look-touch-test
   (testing "04 §7.7 with the owner's #30: a FLASH or VIBE press, from a pad or an input, and a select hand a playing show's look back; HIT and ACCENT don't"
-    (let [s0 (run (starter) {:event/type :vibe/select :vibe :vibe-1})
+    (let [s0 (pipeline/run-event (starter) {:event/type :vibe/select :vibe :vibe-1})
           touch #(get-in % [:playback :requests :look-touch :id])
-          touched? (fn [state event] (not= (touch state) (touch (run state event))))]
+          touched? (fn [state event] (not= (touch state) (touch (pipeline/run-event state event))))]
       (doseq [src [:pad :input]]
         (is (touched? s0 {:event/type :vibe/press :role :flash :src src}) (str "FLASH from " src))
         (is (touched? s0 {:event/type :vibe/press :role :vibe :src src}) (str "VIBE from " src))
         (is (not (touched? s0 {:event/type :vibe/press :role :hit :src src})) (str "HIT from " src))
         (is (not (touched? s0 {:event/type :vibe/press :role :accent :src src})) (str "ACCENT from " src)))
       (is (touched? s0 {:event/type :vibe/select :vibe :vibe-2}) "a select")
-      (let [held (run s0 {:event/type :vibe/press :role :flash :src :pad :time 100})]
+      (let [held (pipeline/run-event s0 {:event/type :vibe/press :role :flash :src :pad :time 100})]
         (is (not (touched? held {:event/type :vibe/release :role :flash :src :pad :time 200})) "a release")
         (is (not (touched? held {:event/type :vibe/release-all :time 200})) "release-all")
         (is (not (touched? held {:event/type :vibe/release :role :flash :reason :watchdog :time 60000})) "the watchdog's release"))
       (is (not (touched? s0 {:event/type :vibe/advance :reason :gap :from :vibe-1 :time 50000})) "auto-advance")
       (is (not (touched? s0 {:event/type :vibe/press :role :blackout})) "BLACKOUT")
-      (let [dark (run s0 {:event/type :vibe/press :role :blackout})]
+      (let [dark (pipeline/run-event s0 {:event/type :vibe/press :role :blackout})]
         (is (not (touched? dark {:event/type :vibe/press :role :flash :src :pad})) "a press the engine ignores during BLACKOUT")
         (is (not (touched? dark {:event/type :vibe/press :role :blackout})) "BLACKOUT's release")
         (is (touched? dark {:event/type :vibe/select :vibe :vibe-2})

@@ -7,13 +7,9 @@
             [laser-show.state.rig-file :as rig-file]))
 
 (defn loaded-rig
-  "state on the rig file at path, given locked? (this window took its lock),
-   found (rig-store/read!'s {:status :doc :notice}) and modified (the file's
-   last-modified ms, nil when it isn't there). Another window's lock makes
-   the status :locked and the rig read only; a doc brings its rig, its
-   group copy joins :zone-groups and the saved baseline, and :written-at is
-   modified. Returns {:state :notice :recovered?}: recovered? (the backup's
-   rig was read) only in the window that writes the file."
+  "{:state :notice :recovered?}: state on the rig file read! found at path,
+   read only (:locked) when locked? is false; a doc brings its rig and group
+   copy, :written-at modified. recovered? only in the window that writes."
   [state {:keys [path locked? found modified]}]
   (let [{:keys [status doc notice]} found
         read-only? (not locked?)

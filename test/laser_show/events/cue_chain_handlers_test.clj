@@ -1,8 +1,4 @@
 (ns laser-show.events.cue-chain-handlers-test
-  "Tests for cue chain event handlers focusing on complex curve and spatial logic.
-   
-   Effect-level operations (curve points, spatial params) now use :chain/* events
-   from chain.clj. Cue-chain specific operations (add-preset, etc.) use :cue-chain/*."
   (:require
    [clojure.test :refer [deftest is testing]]
    [laser-show.animation.effects :as effects]
@@ -15,7 +11,8 @@
    [laser-show.events.handlers.chain.core :as chain]
    [laser-show.events.handlers.list :as list-handlers]
    [laser-show.views.components.list :as list-view]
-   [laser-show.state.domains :refer [build-initial-state]]))
+   [laser-show.state.domains :refer [build-initial-state]]
+   [laser-show.test-support.pipeline :as pipeline]))
 
 (def base-state
   "Base state using actual app initial state structure."
@@ -34,7 +31,6 @@
       (assoc-in [:cue-chain-editor :clipboard] nil)))
 
 (def sample-state-with-effect
-  "State with a cue chain item that has an RGB curves effect."
   (-> base-state
       (assoc-in [:chains :cue-chains [0 0]]
                 {:items [{:preset-id :circle
@@ -60,159 +56,48 @@
       (assoc-in [:ui :dialogs :cue-chain-editor] {:open? false :col 0 :row 0})
       (assoc-in [:cue-chain-editor :cell] [0 0])))
 
-(deftest handle-add-curve-point-basic
-  (testing "Adding curve point to middle of curve"
-    (let [event {:event/type :chain/add-curve-point
-                 :domain :cue-chains
-                 :entity-key [0 0]
-                 :effect-path [0 :effects 0]
-                 :channel :r
-                 :x 0.5
-                 :y 0.25
-                 :state sample-state-with-effect}
-          result (chain/handle event)
-          new-points (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points])]
-      (is (= 3 (count new-points)))
-      (is (= [0.0 0.0] (first new-points)))
-      (is (= [0.5 0.25] (second new-points)))
-      (is (= [1.0 1.0] (last new-points)))
-      (is (= new-points (sort-by first new-points))))))
+(def ^:private curve-homes
+  {:effect-chains {:chain {:items [{:id (random-uuid) :effect-id :rgb-curves :enabled? true :params {}}] :active? true}
+                   :effect-path [0]
+                   :params-path [:chains :effect-chains [0 0] :items 0 :params]}
+   :cue-chains {:chain {:items [{:preset-id :circle
+                                 :effects [{:id (random-uuid) :effect-id :rgb-curves :enabled? true :params {}}]}]}
+                :effect-path [0 :effects 0]
+                :params-path [:chains :cue-chains [0 0] :items 0 :effects 0 :params]}})
 
-(deftest handle-add-curve-point-sorting
-  (testing "Added curve point is sorted by x value"
-    (let [event {:event/type :chain/add-curve-point
-                 :domain :cue-chains
-                 :entity-key [0 0]
-                 :effect-path [0 :effects 0]
-                 :channel :g
-                 :x 0.8
-                 :y 0.4
-                 :state sample-state-with-effect}
-          result (chain/handle event)
-          new-points (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :g-curve-points])]
-      (is (= [[0.0 0.0] [0.8 0.4] [1.0 1.0]] new-points)))))
+(defn- curve-after
+  [domain points {:keys [channel] :as event}]
+  (let [{:keys [chain effect-path params-path]} (curve-homes domain)
+        path (conj params-path (keyword (str (name channel) "-curve-points")))
+        state (cond-> (assoc-in base-state [:chains domain [0 0]] chain)
+                points (assoc-in path points))]
+    (get-in (chain/handle (assoc event :domain domain :entity-key [0 0] :effect-path effect-path :state state))
+            (into [:state] path))))
 
-(deftest handle-add-curve-point-multiple
-  (testing "Adding multiple curve points maintains sort order"
-    (let [state1 (chain/handle {:event/type :chain/add-curve-point
-                                :domain :cue-chains
-                                :entity-key [0 0]
-                                :effect-path [0 :effects 0]
-                                :channel :b :x 0.4 :y 0.2
-                                :state sample-state-with-effect})
-          state2 (chain/handle {:event/type :chain/add-curve-point
-                                :domain :cue-chains
-                                :entity-key [0 0]
-                                :effect-path [0 :effects 0]
-                                :channel :b :x 0.2 :y 0.4
-                                :state (:state state1)})
-          final-points (get-in state2 [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :b-curve-points])]
-      (is (= [[0.0 0.0] [0.2 0.4] [0.4 0.2] [1.0 1.0]] final-points)))))
-
-(deftest handle-update-curve-point-middle
-  (testing "Updating middle curve point"
-    (let [initial-state (assoc-in sample-state-with-effect
-                                  [:chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points]
-                                  [[0.0 0.0] [0.5 0.5] [1.0 1.0]])
-          event {:event/type :chain/update-curve-point
-                 :domain :cue-chains
-                 :entity-key [0 0]
-                 :effect-path [0 :effects 0]
-                 :channel :r :point-idx 1 :x 0.55 :y 0.4
-                 :state initial-state}
-          result (chain/handle event)
-          new-points (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points])]
-      (is (= [[0.0 0.0] [0.55 0.4] [1.0 1.0]] new-points)))))
-
-(deftest handle-update-curve-point-corner-left
-  (testing "Updating left corner point only changes Y"
-    (let [initial-state (assoc-in sample-state-with-effect
-                                  [:chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points]
-                                  [[0.0 0.0] [0.5 0.5] [1.0 1.0]])
-          event {:event/type :chain/update-curve-point
-                 :domain :cue-chains
-                 :entity-key [0 0]
-                 :effect-path [0 :effects 0]
-                 :channel :r :point-idx 0 :x 0.2 :y 0.4
-                 :state initial-state}
-          result (chain/handle event)
-          new-points (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points])]
-      (is (= [0.0 0.4] (first new-points))))))
-
-(deftest handle-update-curve-point-corner-right
-  (testing "Updating right corner point only changes Y"
-    (let [initial-state (assoc-in sample-state-with-effect
-                                  [:chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points]
-                                  [[0.0 0.0] [0.5 0.5] [1.0 1.0]])
-          event {:event/type :chain/update-curve-point
-                 :domain :cue-chains
-                 :entity-key [0 0]
-                 :effect-path [0 :effects 0]
-                 :channel :r :point-idx 2 :x 0.8 :y 0.6
-                 :state initial-state}
-          result (chain/handle event)
-          new-points (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points])]
-      (is (= [1.0 0.6] (last new-points))))))
-
-(deftest handle-update-curve-point-resorting
-  (testing "Updating point X maintains sorted order"
-    (let [initial-state (assoc-in sample-state-with-effect
-                                  [:chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points]
-                                  [[0.0 0.0] [0.25 0.25] [0.5 0.5] [0.75 0.75] [1.0 1.0]])
-          event {:event/type :chain/update-curve-point
-                 :domain :cue-chains
-                 :entity-key [0 0]
-                 :effect-path [0 :effects 0]
-                 :channel :r :point-idx 1 :x 0.6 :y 0.25
-                 :state initial-state}
-          result (chain/handle event)
-          new-points (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points])]
-      (is (= [[0.0 0.0] [0.5 0.5] [0.6 0.25] [0.75 0.75] [1.0 1.0]] new-points)))))
-
-(deftest handle-remove-curve-point-middle
-  (testing "Removing middle curve point"
-    (let [initial-state (assoc-in sample-state-with-effect
-                                  [:chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points]
-                                  [[0.0 0.0] [0.25 0.25] [0.5 0.5] [0.75 0.75] [1.0 1.0]])
-          event {:event/type :chain/remove-curve-point
-                 :domain :cue-chains
-                 :entity-key [0 0]
-                 :effect-path [0 :effects 0]
-                 :channel :r :point-idx 2
-                 :state initial-state}
-          result (chain/handle event)
-          new-points (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points])]
-      (is (= [[0.0 0.0] [0.25 0.25] [0.75 0.75] [1.0 1.0]] new-points)))))
-
-(deftest handle-remove-curve-point-corner-left
-  (testing "Cannot remove left corner point"
-    (let [initial-state (assoc-in sample-state-with-effect
-                                  [:chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points]
-                                  [[0.0 0.0] [0.5 0.5] [1.0 1.0]])
-          event {:event/type :chain/remove-curve-point
-                 :domain :cue-chains
-                 :entity-key [0 0]
-                 :effect-path [0 :effects 0]
-                 :channel :r :point-idx 0
-                 :state initial-state}
-          result (chain/handle event)
-          new-points (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points])]
-      (is (= [[0.0 0.0] [0.5 0.5] [1.0 1.0]] new-points)))))
-
-(deftest handle-remove-curve-point-corner-right
-  (testing "Cannot remove right corner point"
-    (let [initial-state (assoc-in sample-state-with-effect
-                                  [:chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points]
-                                  [[0.0 0.0] [0.5 0.5] [1.0 1.0]])
-          event {:event/type :chain/remove-curve-point
-                 :domain :cue-chains
-                 :entity-key [0 0]
-                 :effect-path [0 :effects 0]
-                 :channel :r :point-idx 2
-                 :state initial-state}
-          result (chain/handle event)
-          new-points (get-in result [:state :chains :cue-chains [0 0] :items 0 :effects 0 :params :r-curve-points])]
-      (is (= [[0.0 0.0] [0.5 0.5] [1.0 1.0]] new-points)))))
+(deftest curve-point-rules-test
+  (let [three [[0.0 0.0] [0.5 0.5] [1.0 1.0]]
+        five [[0.0 0.0] [0.25 0.25] [0.5 0.5] [0.75 0.75] [1.0 1.0]]]
+    (doseq [domain [:effect-chains :cue-chains]
+            [why points event expected]
+            [["an added point goes in sorted by x" [[0.0 0.0] [1.0 1.0]]
+              {:event/type :chain/add-curve-point :channel :r :x 0.5 :y 0.25} [[0.0 0.0] [0.5 0.25] [1.0 1.0]]]
+             ["a channel with no points starts from the identity curve" nil
+              {:event/type :chain/add-curve-point :channel :g :x 0.8 :y 0.4} [[0.0 0.0] [0.8 0.4] [1.0 1.0]]]
+             ["a middle point moves in x and y" three
+              {:event/type :chain/update-curve-point :channel :r :point-idx 1 :x 0.55 :y 0.4} [[0.0 0.0] [0.55 0.4] [1.0 1.0]]]
+             ["the left corner moves only in y" three
+              {:event/type :chain/update-curve-point :channel :r :point-idx 0 :x 0.2 :y 0.4} [[0.0 0.4] [0.5 0.5] [1.0 1.0]]]
+             ["the right corner moves only in y" three
+              {:event/type :chain/update-curve-point :channel :b :point-idx 2 :x 0.8 :y 0.6} [[0.0 0.0] [0.5 0.5] [1.0 0.6]]]
+             ["a moved point is re-sorted by x" five
+              {:event/type :chain/update-curve-point :channel :r :point-idx 1 :x 0.6 :y 0.25}
+              [[0.0 0.0] [0.5 0.5] [0.6 0.25] [0.75 0.75] [1.0 1.0]]]
+             ["a middle point is removed" five
+              {:event/type :chain/remove-curve-point :channel :r :point-idx 2} [[0.0 0.0] [0.25 0.25] [0.75 0.75] [1.0 1.0]]]
+             ["the left corner stays" three {:event/type :chain/remove-curve-point :channel :r :point-idx 0} three]
+             ["the right corner stays" three {:event/type :chain/remove-curve-point :channel :r :point-idx 2} three]]]
+      (testing (str domain ": " why)
+        (is (= expected (curve-after domain points event)))))))
 
 (deftest handle-update-spatial-params-center
   (testing "Updating center point spatial parameters"
@@ -491,14 +376,6 @@
   (let [items (get-in state [:chains :cue-chains [0 0] :items])]
     (some #(when (= item-id (:id %)) (mapv :id (:effects %))) (tree-seq map? #(concat (:items %)) {:items items}))))
 
-(defn- run
-  [state event]
-  (let [effects (events/handle-event-pipeline (assoc event :state state :time 1000))
-        s (or (:state effects) state)]
-    (if-let [next-event (:dispatch effects)]
-      (run s next-event)
-      s)))
-
 (defn- item-effects-event
   [type item-id & {:as more}]
   (merge {:event/type type :component-id [:item-effects 0 0]
@@ -546,10 +423,10 @@
         (is (= {} (add with-item-effects nil)))))
     (testing "through the pipeline, as the editor sends them, behind a reorder: one undo step each"
       (let [s0 (assoc-in reordered [:list-ui [:item-effects 0 0]] {:selected-ids #{:fx-a} :last-selected-id :fx-a})
-            dropped (run s0 (item-effects-event :list/perform-drop :circle :dragging-ids #{:fx-a} :target-id :fx-b
+            dropped (pipeline/run-event s0 (item-effects-event :list/perform-drop :circle :dragging-ids #{:fx-a} :target-id :fx-b
                                                 :drop-position :after))
-            deleted (run s0 (item-effects-event :list/delete-selected :circle))
-            added (run s0 {:event/type :cue-chain/add-effect-from-bank :col 0 :row 0 :owner-id :circle :item-id :rotation})]
+            deleted (pipeline/run-event s0 (item-effects-event :list/delete-selected :circle))
+            added (pipeline/run-event s0 {:event/type :cue-chain/add-effect-from-bank :col 0 :row 0 :owner-id :circle :item-id :rotation})]
         (is (= [:fx-b :fx-a] (effects-of dropped :circle)))
         (is (= "Reorder Items" (history/undo-label (:history dropped))))
         (is (= [:fx-b] (effects-of deleted :circle)))
@@ -592,7 +469,7 @@
                (edit :chain/set-clamp-after :fx-b [0 :effects 1] :value false)]]
     (testing "each lands on its own effect, where it is now, and on nothing else: one undo step"
       (doseq [event edits]
-        (let [after (run moved event)
+        (let [after (pipeline/run-event moved event)
               id (:effect-instance-id event)]
           (is (not= (effect-of moved :circle id) (effect-of after :circle id)) (str (:event/type event) ": its effect"))
           (is (= (:chains moved) (:chains (assoc-in after (now id) (get-in moved (now id)))))
@@ -604,7 +481,7 @@
                  (history/undo-label (:history after)))
               "labelled as before"))))
     (testing "its UI mode is kept under its id, so it stays with the effect (follow-up N15)"
-      (is (= :numeric (get-in (run moved (edit :chain/set-ui-mode :fx-a [0 :effects 0] :mode :numeric))
+      (is (= :numeric (get-in (pipeline/run-event moved (edit :chain/set-ui-mode :fx-a [0 :effects 0] :mode :numeric))
                               [:ui :dialogs :cue-chain-editor :ui-modes :fx-a]))))
     (testing "once its effect is gone, or its item, or another item is named: nothing ({})"
       (let [no-a (update-in moved [:chains :cue-chains [0 0] :items 2 :effects] #(filterv (fn [e] (not= :fx-a (:id e))) %))
@@ -617,7 +494,7 @@
           (is (= {} (events/handle-event-pipeline (assoc event :state s :time 1000)))
               (str (:event/type event) ": " why)))))
     (testing "one that names no instance goes by its place, as before"
-      (is (= 0.4 (get-in (run moved {:event/type :chain/update-param :domain :cue-chains :entity-key [0 0]
+      (is (= 0.4 (get-in (pipeline/run-event moved {:event/type :chain/update-param :domain :cue-chains :entity-key [0 0]
                                      :effect-path [0 :effects 0] :param-key :amount :value 0.4})
                          [:chains :cue-chains [0 0] :items 0 :effects 0 :params :amount]))
           "Square's C, at that place"))))

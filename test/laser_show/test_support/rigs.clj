@@ -1,10 +1,7 @@
 (ns laser-show.test-support.rigs
-  "Rigs of any size for the routing's tests (zones revisions ZV4,
-   plans/2026-12-03-zones-revisions.md §7.4): rig-state's n lasers in order,
-   and shared-rig's 100 lasers in a few groups of neighbours, as a big rig
-   puts many lasers in one group (Q-ZV7), and lasers' bare ones.
-   Plain data, as routing.rig/routing-inputs reads it: no app state;
-   routing-on routes one of them."
+  "Rigs of any size for the routing's tests, as plain data
+   routing.rig/routing-inputs reads: rig-state's n lasers in order, shared-rig's
+   100 in groups of neighbours, and bare lasers; routing-on routes one."
   (:require [laser-show.routing.rig :as rig]))
 
 (defn pid
@@ -20,10 +17,9 @@
     (str "10.0." (quot i 250) "." (inc (rem i 250)))))
 
 (defn rig-state
-  "n lasers :p1 … :pn at hosts in that order, on, as {:projectors :rig
-   :zone-groups} with opts: :middle; :groups {k [group …]} (Graphics and
-   Crowd are defined); :excluded and :disabled, sets of k; :limits {k
-   [x0 y0 x1 y1]}, a safety limit."
+  "n lasers :p1 … :pn, on, as {:projectors :rig :zone-groups}; opts :middle,
+   :groups {k [group …]}, :excluded and :disabled (sets of k), :limits {k [x0 y0
+   x1 y1]}."
   [n & {:keys [middle groups excluded disabled limits]}]
   {:projectors (into {} (for [k (range 1 (inc n))]
                           [(pid k) (cond-> {:name (str "Laser " k) :host (host k) :service-id 1

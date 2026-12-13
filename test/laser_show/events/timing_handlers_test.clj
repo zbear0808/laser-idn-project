@@ -1,7 +1,4 @@
 (ns laser-show.events.timing-handlers-test
-  "Unit tests for timing event handlers.
-   
-   Tests timing/transport handlers."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.backend.output-errors :as output-errors]

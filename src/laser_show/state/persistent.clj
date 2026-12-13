@@ -1,18 +1,8 @@
 (ns laser-show.state.persistent
-  "Persistence layer for application state.
-   
-   This namespace is responsible for:
-   - Defining WHICH state is persistent (the mapping lives here), and which
-     of it is the show's and which this machine's rig's (:owner): Open and
-     New replace the show only, and the rig has a file of its own
-     (state.rig-file, state.rig-store), the zip keeping a copy of it
-   - Loading persistent state from disk on app startup
-   - Saving persistent state to disk on user request
-   - The ILDA files a show's clips play: each one's bytes in the zip as
-     ilda/<sha-256>.ild, beside the three EDN members (referenced-ilda)
-   
-   The state.core namespace is agnostic about persistence - it just holds state.
-   This namespace decides what gets saved and loaded."
+  "What of app state is saved, and which of it is the show's and which the
+   machine's rig's (:owner): Open and New replace the show only; the rig has
+   its own file (state.rig-file, rig-store) and the zip keeps a copy. Each ILDA
+   file a clip plays rides in the zip as ilda/<sha-256>.ild (referenced-ilda)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
@@ -36,10 +26,9 @@
   (str (System/getProperty "user.home") "/LaserShowProjects"))
 
 (defn default-rig-file
-  "Where this machine's rig file lives (Q-ZR-1): the JVM property
-   laser-show.rig-file when it is set, else rig.edn beside the shows in
-   default-projects-dir. The test runner sets the property to a temp folder,
-   so no test reaches the user's rig."
+  "This machine's rig file: the JVM property laser-show.rig-file when set
+   (the test runner points it at a temp folder), else rig.edn in
+   default-projects-dir."
   []
   (let [property (System/getProperty "laser-show.rig-file")]
     (if (str/blank? property)
@@ -53,12 +42,9 @@
    :content         "content.edn"})
 
 (def persistent-state-mapping
-  "{file-key {:paths [{:path :owner :keys :merge-defaults?}]}}: each
-   project zip member's paths, read from domains/document-paths.
-   
-   When loading: the value at each :path is REPLACED by the file data. Paths
-                 missing from the file are reset to their initial value.
-   When saving: without :keys the whole value, with :keys (select-keys)."
+  "{file-key {:paths [{:path :owner :keys :merge-defaults?}]}}, from
+   domains/document-paths. A load replaces each :path's value (missing: its
+   default); a save writes it whole, or only :keys."
   (reduce (fn [mapping {:keys [file] :as row}]
             (update-in mapping [file :paths] (fnil conj [])
                        (select-keys row [:path :owner :keys :merge-defaults?])))
@@ -109,20 +95,9 @@
           (throw (format-error member (conj at :show/info) "is not a map of text")))))))
 
 (defn checked-project-files
-  "files ({filename data}, as a project zip is read) when a show is in it,
-   else throws ex-info naming the member and the path in it (:member :path):
-   - content.edn must be there: a map whose :chains holds :cue-chains and
-     :effect-chains, each a map ({} for an empty grid) of [col row] integer
-     cells, each a map whose :items, when there are any, are a sequence of
-     maps. Its later paths ([:chains :shows], [:chains :projector-effects])
-     may be missing. Shows, when there are any, are
-     {uuid show} (check-shows!).
-   - project-metadata.edn and hardware.edn may be missing (their paths then
-     take their defaults), but one that is there is a map. A damaged one isn't a missing one: it fails.
-   - Every path persistent-state-mapping reads from a member is a map, or
-     isn't there.
-   Other members are not looked at. Nothing about the content beyond that
-   (how many cues, which ids, what effects) is checked here."
+  "files ({filename data}) when they hold a show, else throws ex-info
+   {:member :path}: content.edn a map whose :chains has :cue-chains and
+   :effect-chains maps of [col row] cells; every mapped path present a map."
   [files]
   (let [content (:content zip-filenames)]
     (when-not (map? files)
@@ -231,10 +206,9 @@
   (assoc runtime :activations {} :held-inputs #{}))
 
 (defn begin-document
-  "state with a new document identity: a fresh random UUID at
-   [:project :document-id] (see state.domains). The show start opens gets
-   one, and every New and Open (reset-session), so work that comes back
-   for the show that went (events.helpers/same-document?) can tell."
+  "state with a fresh [:project :document-id], so work coming back for a
+   show that went (events.helpers/same-document?) can tell. Start, New and Open
+   each begin one."
   [state]
   (assoc-in state [:project :document-id] (random-uuid)))
 
@@ -278,28 +252,9 @@
   (or (cue-timing/tempo bpm) cue-timing/default-bpm))
 
 (defn apply-loaded-project
-  "Return state with the show replaced by the loaded zip contents. This
-   machine's rig (projectors, virtual projectors, [:rig], calibration) stays
-   as it is (D-30): the zip's copy of it is only read, to match the show onto
-   this rig. The show's pins follow their units to this rig's ids
-   (rig-file/rename-pins). The rig's group copy keeps the definitions of the
-   groups its lasers are in that the incoming show doesn't define, as the
-   outgoing show and copy had them (rig-file/with-group-copy); the incoming
-   show's own win, and none goes into the incoming show.
-   
-   zip-contents is the {filename data} map from read-project. It is checked
-   first (checked-project-files): contents that aren't a show throw, and
-   replace nothing.
-   A keyframe animation's or a vibe role's setting that is missing, or
-   saved as a value no edit makes, opens as one is made (keyframes/filled,
-   library/vibe-role-defaults) before the saved baseline is taken, so the
-   show isn't \"unsaved\" right after loading. A tempo that isn't a finite
-   positive number opens as the default (opened-bpm). The show opened has a
-   new identity (reset-session).
-   The window keeps the size in use, and a show with no MIDI or OSC setup
-   of its own (no [:config :midi] or [:config :osc] map: the default show,
-   an empty show) takes the outgoing show's for that part, so opening it
-   changes nothing in the setup in use (with-setup-in-use)."
+  "state with the show replaced by zip-contents (read-project's; not a show
+   throws), clean, with a new identity, on this machine's rig (D-30): see
+   docs/CLJFX_STATE_MANAGEMENT.md § Opening a show."
   [state zip-contents zip-path]
   (let [initial (domains/build-initial-state)
         zip-contents (checked-project-files zip-contents)
@@ -326,14 +281,9 @@
   "default-show/")
 
 (defn read-default-show
-  "The default show as read-project gives a zip: {filename data}, each
-   member looked up by its name under default-show-resource with
-   resource-fn (default io/resource, which finds a checkout's file: URL and
-   the jar's jar: one alike; a jar's folder can't be listed, so the names
-   are zip-filenames'), read strictly (ser/read-edn-member) and
-   then checked (checked-project-files). A member that isn't there is left
-   out, as a zip's would be. nil when the show isn't there or doesn't read;
-   the reason is logged."
+  "The default show as read-project gives a zip, each member found under
+   default-show-resource with resource-fn (io/resource: a checkout's file or
+   the jar's), read strictly and checked. nil when it doesn't read (logged)."
   ([] (read-default-show io/resource))
   ([resource-fn]
    (try
@@ -349,10 +299,8 @@
        nil))))
 
 (def default-show
-  "The default show's contents (read-default-show), read once: the jar
-   doesn't change while the app runs. app/starter-state forces it at start,
-   before any handler reads it, so File > New reads no file. nil when it
-   couldn't be read."
+  "The default show's contents (read-default-show), read once: app start
+   forces it, so File > New reads no file. nil when unreadable."
   (delay (read-default-show)))
 
 (def default-show-unreadable-text
@@ -360,13 +308,9 @@
   "The default show couldn't be read: starting with an empty show.")
 
 (defn default-show-state
-  "state with the show replaced by contents (default-show's by default), on
-   the same rig: as Open opens a show (apply-loaded-project), with no file,
-   so Save asks where, and the groups the rig's lasers are in brought into
-   the show (rig-file/group-copy), clean. With no contents, an empty show
-   (every show path at its default but the setup in use, as Open keeps
-   it). The new show has a new identity
-   (reset-session). Runtime/backend state is kept."
+  "state with the show replaced by contents (default-show's), as Open
+   opens one, with no file and the rig's groups brought in, clean and with a
+   new identity; no contents, an empty show. Runtime state is kept."
   ([state] (default-show-state state @default-show))
   ([state contents]
    (let [initial (domains/build-initial-state)
@@ -384,11 +328,9 @@
   {:width 400.0 :height 300.0})
 
 (defn with-saved-window-size
-  "state with [:config :window]'s :width and :height as contents (a project
-   zip's {filename data}) saved them, each one that is a finite positive
-   number, and at least smallest-window's: the start opens the window at
-   the reopened show's size, which apply-loaded-project then keeps
-   (app/startup-show)."
+  "state with the :width and :height contents saved in [:config :window],
+   each a finite positive number and at least smallest-window's, so the start
+   opens at the reopened show's size."
   [state contents]
   (let [saved (get-in contents [(:project-metadata zip-filenames) :config :window])
         size (when (map? saved)
@@ -401,14 +343,9 @@
   [:window :idn :djlink :timecode :input])
 
 (defn default-show-files
-  "What laser-show.default-show/export! writes as the default show: the
-   project files of state (project-files) on an empty rig, so the show
-   carries no laser (no set-up question, no pin to rename): its hardware.edn
-   has the rig at its defaults, with no projector. machine-config-keys are at their
-   defaults, the window's too, so the exporting machine's devices, controls
-   and window size don't ship,
-   and it has no MIDI or OSC setup, so New keeps the one in use
-   (with-setup-in-use)."
+  "What default-show/export! writes: state's project files on an empty rig,
+   with machine-config-keys and the window at their defaults and no MIDI or OSC
+   setup, so New keeps the one in use."
   [state]
   (let [initial (domains/build-initial-state)]
     (project-files (-> (reduce #(assoc-in %1 [:config %2] (get-in initial [:config %2]))
@@ -438,21 +375,16 @@
       nil)))
 
 (defn read-project
-  "Read a project zip: the {filename data} of its members (zip-filenames),
-   each read strictly (ser/load-from-zip) and then
-   checked (checked-project-files). Every ILDA file its clips name
-   (referenced-ilda) must be in it, whole and with the hash it is named by
-   (ilda-files/read-members). nil when the file is missing, can't be read,
-   or holds no show this build can open; the reason is logged, once. It
-   changes nothing: opening the show is open-project."
+  "A project zip's {filename data}, each member read strictly and checked,
+   with every ILDA file its clips name whole and with its hash. nil when it
+   can't (logged once). Changes nothing: opening is open-project."
   [zip-path]
   (:files (read-project-and-ilda zip-path)))
 
 (defn open-project
-  "read-project, and each ILDA file the show's clips name put in the ILDA
-   store (ilda-files/admit!), so they play once it's open. nil, with the
-   reason logged, as read-project, or when one of those files isn't a whole
-   ILDA file."
+  "read-project, then each ILDA file the clips name put in the ILDA store
+   so they play. nil, logged, as read-project, or when one isn't a whole ILDA
+   file."
   [zip-path]
   (when-let [{:keys [files ilda]} (read-project-and-ilda zip-path)]
     (try
@@ -464,10 +396,9 @@
         nil))))
 
 (defn save-problem
-  "Why files (a project-files map) can't be saved, as the notice says it,
-   or nil: an ILDA file its clips name that this session hasn't read (a
-   clip pasted from a show opened in another run), whose bytes the zip
-   couldn't carry."
+  "Why files can't be saved, as the notice says it, or nil: an ILDA file
+   its clips name that this session hasn't read, whose bytes the zip can't
+   carry."
   [files]
   (let [refs (when (map? files) (referenced-ilda files))
         have (ilda-store/bytes-of (keys refs))
@@ -486,21 +417,9 @@
   (Files/move staged target (into-array CopyOption [StandardCopyOption/ATOMIC_MOVE])))
 
 (defn write-project!
-  "Write a project-files map (see project-files) to zip-path, without ever
-   leaving zip-path half written or unreadable:
-   1. its folder is made when it isn't there, and the zip is written to a
-      new file beside it (staging-file), every value printed in full, with
-      the bytes of each ILDA file files names (referenced-ilda, from the
-      ILDA store: a file the store doesn't have refuses the save,
-      save-problem);
-   2. that file must read back (read-project, as Open reads it) as files,
-      each of the three members equal to its value here and each ILDA file
-      with the hash it is named by: a value that doesn't print as EDN, a
-      member left out or a writer that wrote something else fails here;
-   3. it is moved onto zip-path in one step (publish-project!).
-   Returns true when zip-path holds the new show. false when any step
-   failed (logged), with zip-path as it was, or still absent. The staged
-   file is removed either way."
+  "Write files (project-files) to zip-path, never half: staged beside it,
+   read back equal (read-project), then moved on in one step. true when
+   zip-path holds the show; false (logged) with it as it was."
   [zip-path files]
   (let [staged (volatile! nil)
         refuse (fn [why]
@@ -520,8 +439,7 @@
             (Files/createDirectories (.getParent target) (make-array FileAttribute 0))
             (vreset! staged (staging-file target))
             (cond
-              (not (binding [*print-length* nil *print-level* nil *print-meta* false]
-                     (ser/save-to-zip! (str @staged) files (update-keys binaries ilda-files/zip-member))))
+              (not (ser/save-to-zip! (str @staged) files (update-keys binaries ilda-files/zip-member)))
               (refuse "the zip couldn't be written")
 
               (not= files (read-project (str @staged)))
@@ -541,11 +459,7 @@
               (log/error "Could not remove the temporary file" (str p) "-" (ex-message e)))))))))
 
 (defn get-default-project-filename
-  "Generate a default project filename with timestamp (not a full path).
-   
-   Example:
-   (get-default-project-filename)
-   => \"project-2026-01-28-014509.zip\""
+  "A default project file name, with no folder: project-yyyy-MM-dd-HHmmss.zip."
   []
   (let [timestamp (.format (java.text.SimpleDateFormat. "yyyy-MM-dd-HHmmss")
                            (java.util.Date.))]

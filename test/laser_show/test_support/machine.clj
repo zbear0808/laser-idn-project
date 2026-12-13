@@ -1,12 +1,7 @@
 (ns laser-show.test-support.machine
-  "One line about the machine a test run is on: its cores, its load and the
-   other JVMs that are busy, so a timing can say whether it ran alone
-   (AGENTS.md, Parallel Agents). The test runner prints it before a run of
-   ^:timing or ^:performance tests and after a red run.
-
-   A busy JVM is found with ps: ProcessHandle can't read another process's
-   CPU time on macOS. The load average is printed but decides nothing: on
-   macOS it reads about 4x the cores in use."
+  "One line about the machine a run is on: cores, load and the busy JVMs (found
+   with ps), so a timing says whether it ran alone. Printed before ^:timing and
+   ^:performance runs and after a red one; the load average decides nothing."
   (:require [clojure.java.shell :as sh]
             [clojure.string :as str])
   (:import [java.lang ProcessHandle]

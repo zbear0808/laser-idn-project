@@ -1,16 +1,8 @@
 (ns laser-show.renderer-wiring-test
-  "The app's renderer wiring (reactivity plan 31): app/create-app gives
-   fx/create-app options it reads. The renderer error handler gets what a
-   render throws, the app's one handler is the renderer's map event
-   handler, and with render validation (dev mode with
-   -Dlaser-show.dev.validate=true: the :dev and :dev-validate aliases, dev/
-   and the cljfx.dev jar) laser-show.dev-renderer/middleware puts cljfx.dev's
-   validation around the app's own lifecycles and changes nothing else;
-   without it nothing optional is looked up. Each test checks what its
-   JVM's mode asks for: run the namespace with :dev:dev-validate, with :dev
-   alone and without :dev. Each one
-   builds the app on a context atom of its own, so app state and a mounted
-   app are left alone."
+  "app/create-app's renderer wiring: the error handler gets a render's throw,
+   the app's one handler is the map event handler, and with render validation
+   dev-renderer/middleware wraps the lifecycles and nothing else. Run with
+   :dev:dev-validate, :dev alone and without :dev; each builds its own atom."
   (:require [cljfx.api :as fx]
             [cljfx.event-handler :as event-handler]
             [cljfx.lifecycle :as lifecycle]

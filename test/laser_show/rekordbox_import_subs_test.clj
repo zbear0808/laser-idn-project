@@ -1,5 +1,4 @@
 (ns laser-show.rekordbox-import-subs-test
-  "The import dialog's selectors (subs.clj, the rekordbox import block)."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.state.core :as state]

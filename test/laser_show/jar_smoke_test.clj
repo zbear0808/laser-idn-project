@@ -1,11 +1,7 @@
 (ns laser-show.jar-smoke-test
-  "dev/jar_smoke.clj, which CI runs on the jar it builds: loading it does
-   nothing but define, so a REPL that loads every namespace in dev/ (a first
-   tools.namespace or cider refresh) neither mounts a test app over its own
-   nor exits. Its forms are read, not run, before it is loaded, and it is
-   loaded with app/start-test! counting and throwing: a smoke run at load
-   then fails this test, and a -main run at load exits this JVM with 1, not
-   with a passing smoke's 0."
+  "dev/jar_smoke.clj, which CI runs on the built jar, only defines when
+   loaded: its forms are read first, then it is loaded with start-test! counting
+   and throwing, so a smoke run or a -main exit at load fails here."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
             [laser-show.app :as app])

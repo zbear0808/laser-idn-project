@@ -8,18 +8,9 @@
             [laser-show.idn.stream :as stream]))
 
 (defn create-engine
-  "A streaming engine for an IDN DAC at target-host (the :idn driver), not
-   started; se/create-driver-engine with the IDN config these opts make.
-
-   - frame-provider: returns the frame to send (see se/create-driver-engine)
-   - opts:
-     - :id - names the engine (default \"host:port/channel\")
-     - :fps, :scan-rate, :frame-signal - as se/create-driver-engine has them
-     - :port - UDP port (default 7255)
-     - :channel-id - IDN channel ID (0-63, default 0)
-     - :service-id - IDN service ID (0-255, default 0): the output of a
-       multi-head DAC
-     - :output-config - bit depths (default 16-bit colour, 16-bit XY)"
+  "A streaming engine for an IDN DAC at target-host, not started: opts :id,
+   :fps, :scan-rate, :frame-signal (as se/create-driver-engine), :port (7255),
+   :channel-id (0), :service-id (0) and :output-config (16-bit)."
   [target-host frame-provider & {:keys [id fps port channel-id service-id output-config
                                         scan-rate frame-signal]
                                   :or {fps se/DEFAULT_FPS

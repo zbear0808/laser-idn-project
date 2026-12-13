@@ -5,11 +5,11 @@
    (events/handle-event-pipeline) and only the effect it asks for is looked
    at: nothing here writes a file."
   (:require [clojure.test :refer [deftest is testing]]
-            [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.rig-file :as rig-file]))
+            [laser-show.state.rig-file :as rig-file]
+            [laser-show.test-support.pipeline :as pipeline]))
 
 (def ^:private rig-path
   (str (System/getProperty "java.io.tmpdir") "/rig-autosave-test/rig.edn"))
@@ -25,12 +25,9 @@
       (assoc-in [:rig-file :path] rig-path)
       (history/mark-clean)))
 
-(defn- handle [state event]
-  (events/handle-event-pipeline (assoc event :state state :time 1000)))
-
 (defn- run
   [state event]
-  (let [effects (handle state event)]
+  (let [effects (pipeline/event-effects state event)]
     (if-let [next-event (:dispatch effects)]
       (run (or (:state effects) state) next-event)
       effects)))
@@ -38,7 +35,7 @@
 (defn- write [effects] (:rig/write effects))
 
 (deftest rig-edit-requests-a-write-test
-  (let [effects (handle (rigged) {:event/type :rig/set-middle :middle :both})
+  (let [effects (pipeline/event-effects (rigged) {:event/type :rig/set-middle :middle :both})
         s (:state effects)]
     (is (= {:path rig-path :doc (rig-file/rig-document s) :seq 1} (write effects)))
     (is (= :both (get-in (write effects) [:doc :rig :middle])) "the new rig")
@@ -53,39 +50,39 @@
                      {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path [:limit 0] :value -0.5}
                      {:event/type :projectors/toggle-zone-group :projector-id :p2 :zone-group-id :crowd}
                      {:event/type :projectors/add-effect :projector-id :p1 :effect {:effect-id :rgb-curves}}]]
-        (is (some? (write (handle (rigged) event))) (str (:event/type event)))))
+        (is (some? (write (pipeline/event-effects (rigged) event))) (str (:event/type event)))))
     (testing "the next one counts on"
-      (is (= 2 (:seq (write (handle s {:event/type :rig/set-split-width :split-width 0.6}))))))))
+      (is (= 2 (:seq (write (pipeline/event-effects s {:event/type :rig/set-split-width :split-width 0.6}))))))))
 
 (deftest show-edit-requests-no-write-test
   (doseq [event [{:event/type :timing/set-bpm :bpm 128.0}
                  {:event/type :grid/clear-cell :col 0 :row 0}
                  {:event/type :ui/set-active-tab :tab-id :projectors}
                  {:event/type :zone-groups/save-edit :group-id :crowd :name "Audience" :description "" :color "#E67E22"}]]
-    (let [effects (handle (rigged) event)]
+    (let [effects (pipeline/event-effects (rigged) event)]
       (is (some? (:state effects)) (str (:event/type event)))
       (is (nil? (write effects)) (str (:event/type event) ": the show's, not the rig's"))))
   (testing "a write's own result doesn't ask for another"
-    (is (nil? (write (handle (rigged) {:event/type :rig/written :path rig-path :seq 1 :at 2000}))))))
+    (is (nil? (write (pipeline/event-effects (rigged) {:event/type :rig/written :path rig-path :seq 1 :at 2000}))))))
 
 (deftest undo-of-a-rig-edit-requests-a-write-test
-  (let [moved (:state (handle (rigged) {:event/type :rig/move-projector :projector-id :p2 :target :p1 :side :before}))
-        undone (handle moved {:event/type :edit/undo})]
+  (let [moved (:state (pipeline/event-effects (rigged) {:event/type :rig/move-projector :projector-id :p2 :target :p1 :side :before}))
+        undone (pipeline/event-effects moved {:event/type :edit/undo})]
     (is (= [:p2 :p1] (get-in moved [:rig :order])))
     (is (= [] (get-in (write undone) [:doc :rig :order])) "the file follows the undo")
-    (is (= [:p2 :p1] (get-in (write (handle (:state undone) {:event/type :edit/redo})) [:doc :rig :order])) "and the redo")))
+    (is (= [:p2 :p1] (get-in (write (pipeline/event-effects (:state undone) {:event/type :edit/redo})) [:doc :rig :order])) "and the redo")))
 
 (deftest discovery-requests-a-write-test
-  (let [effects (handle (rigged) {:event/type :projectors/scan-complete
+  (let [effects (pipeline/event-effects (rigged) {:event/type :projectors/scan-complete
                                   :devices [{:address "10.0.0.9" :host-name "dac" :unit-id "AA BB" :port 7255
                                              :services [{:service-id 1 :name "Head 1"}]}]})]
     (is (contains? (get-in (write effects) [:doc :projectors]) :projector-10-0-0-9-1) "a new laser reaches the file")
     (is (empty? (get-in effects [:state :history :undo-stack])) "with no undo step (invariant 10)")
     (testing "a scan that finds nothing new asks for nothing"
-      (is (nil? (write (handle (rigged) {:event/type :projectors/scan-complete :devices []})))))))
+      (is (nil? (write (pipeline/event-effects (rigged) {:event/type :projectors/scan-complete :devices []})))))))
 
 (deftest member-group-rename-requests-a-write-test
-  (let [effects (handle (rigged) {:event/type :zone-groups/save-edit :group-id :graphics
+  (let [effects (pipeline/event-effects (rigged) {:event/type :zone-groups/save-edit :group-id :graphics
                                   :name "Gfx" :description "" :color "#9B59B6"})]
     (is (= "Gfx" (get-in (write effects) [:doc :zone-groups :graphics :name])) "Laser L is in it: the copy follows")
     (is (= "Gfx" (get-in effects [:state :rig-file :group-copy :graphics :name])))
@@ -93,45 +90,45 @@
 
 (deftest read-only-rig-requests-no-write-test
   (let [read-only (assoc-in (rigged) [:rig-file :read-only?] true)
-        effects (handle read-only {:event/type :rig/set-middle :middle :both})]
+        effects (pipeline/event-effects read-only {:event/type :rig/set-middle :middle :both})]
     (is (= :both (get-in effects [:state :rig :middle])) "the edit still applies here")
     (is (nil? (write effects)) "but another window owns the file")
-    (is (= {:state read-only} (select-keys (handle read-only {:event/type :rig/retry-write}) [:state :rig/write]))
+    (is (= {:state read-only} (select-keys (pipeline/event-effects read-only {:event/type :rig/retry-write}) [:state :rig/write]))
         "and Retry does nothing")))
 
 (deftest no-path-requests-no-write-test
   (let [no-file (assoc-in (rigged) [:rig-file :path] nil)]
-    (is (nil? (write (handle no-file {:event/type :rig/set-middle :middle :both}))) "tests and the REPL: no rig file")
+    (is (nil? (write (pipeline/event-effects no-file {:event/type :rig/set-middle :middle :both}))) "tests and the REPL: no rig file")
     (is (= 0 (get-in (domains/build-initial-state) [:rig-file :requested])))
     (is (nil? (get-in (domains/build-initial-state) [:rig-file :path])) "none unless the app sets one")))
 
 (deftest write-failure-shows-a-notice-and-retries-test
-  (let [asked (:state (handle (rigged) {:event/type :rig/set-middle :middle :both}))
-        failed (handle asked {:event/type :rig/write-failed :path rig-path :seq 1 :error "No space left on device"})
+  (let [asked (:state (pipeline/event-effects (rigged) {:event/type :rig/set-middle :middle :both}))
+        failed (pipeline/event-effects asked {:event/type :rig/write-failed :path rig-path :seq 1 :error "No space left on device"})
         s (:state failed)]
     (is (= {:status :write-failed :error "No space left on device" :written 1}
            (select-keys (:rig-file s) [:status :error :written])))
     (is (= {:text "Rig not saved: No space left on device" :level :error} (dissoc (get-in s [:ui :notice]) :id)))
     (is (= :ui/clear-notice (get-in failed [:dispatch-later :event :event/type])))
-    (let [retried (handle s {:event/type :rig/retry-write})]
+    (let [retried (pipeline/event-effects s {:event/type :rig/retry-write})]
       (is (= {:path rig-path :doc (rig-file/rig-document s) :seq 2 :now? true} (write retried))
           "Retry: the rig as it is now, written at once")
       (testing "written: saved, at that time"
-        (let [saved (:state (handle (:state retried) {:event/type :rig/written :path rig-path :seq 2 :at 5000}))]
+        (let [saved (:state (pipeline/event-effects (:state retried) {:event/type :rig/written :path rig-path :seq 2 :at 5000}))]
           (is (= {:status :saved :error nil :written-at 5000 :written 2}
                  (select-keys (:rig-file saved) [:status :error :written-at :written])))
           (testing "and an Exit waiting for it carries on"
             (is (= {:event/type :file/exit :force? true}
-                   (:dispatch (handle (:state retried) {:event/type :rig/written :path rig-path :seq 2 :at 5000
+                   (:dispatch (pipeline/event-effects (:state retried) {:event/type :rig/written :path rig-path :seq 2 :at 5000
                                                         :then {:event/type :file/exit :force? true}}))))))))
     (testing "a result for another path (a test before, a window before) changes nothing"
-      (is (= {:state s} (handle s {:event/type :rig/written :path "/elsewhere/rig.edn" :seq 9 :at 1})))
-      (is (= {:state s} (handle s {:event/type :rig/write-failed :path "/elsewhere/rig.edn" :seq 9 :error "x"}))))))
+      (is (= {:state s} (pipeline/event-effects s {:event/type :rig/written :path "/elsewhere/rig.edn" :seq 9 :at 1})))
+      (is (= {:state s} (pipeline/event-effects s {:event/type :rig/write-failed :path "/elsewhere/rig.edn" :seq 9 :error "x"}))))))
 
 (deftest startup-notice-is-shown-test
-  (let [effects (handle (rigged) {:event/type :rig/startup-notice :text "Your rig file couldn't be read." :level :warning})]
+  (let [effects (pipeline/event-effects (rigged) {:event/type :rig/startup-notice :text "Your rig file couldn't be read." :level :warning})]
     (is (= {:text "Your rig file couldn't be read." :level :warning} (dissoc (get-in effects [:state :ui :notice]) :id)))
-    (is (= {:state (rigged)} (handle (rigged) {:event/type :rig/startup-notice})) "called bare: nothing")))
+    (is (= {:state (rigged)} (pipeline/event-effects (rigged) {:event/type :rig/startup-notice})) "called bare: nothing")))
 
 (def ^:private balcony
   {:id :group-balcony :name "Balcony" :description "House" :color "#2468AC"})
@@ -155,7 +152,7 @@
 
 (defn- steps
   [state events]
-  (rest (reductions (fn [effects event] (handle (:state effects) event)) {:state state} events)))
+  (rest (reductions (fn [effects event] (pipeline/event-effects (:state effects) event)) {:state state} events)))
 
 (def ^:private undo {:event/type :edit/undo})
 (def ^:private redo {:event/type :edit/redo})
@@ -178,17 +175,17 @@
            (:rig-groups-not-in-show (rig-file/match-report (:state undone) {} {})))
         "the report names it again")
     (testing "the removal's write result, delivered after Undo"
-      (let [late (handle (:state undone) {:event/type :rig/written :path rig-path :seq 1 :at 2000})]
+      (let [late (pipeline/event-effects (:state undone) {:event/type :rig/written :path rig-path :seq 1 :at 2000})]
         (is (= {:group-balcony balcony} (copy (:state late))) "can't change A")
         (is (nil? (write late)) "asks for no other write")
         (is (= [0 1] (stacks (:state late))) "and is no undo step")))
     (testing "an explicit Retry writes A and the membership as they are now, once"
-      (let [retried (handle (:state undone) {:event/type :rig/retry-write})]
+      (let [retried (pipeline/event-effects (:state undone) {:event/type :rig/retry-write})]
         (is (= [3 true {:group-balcony balcony} [:group-balcony]]
                ((juxt :seq :now? (comp :zone-groups :doc) (comp :zone-groups :p :projectors :doc)) (write retried))))
         (is (= 3 (get-in retried [:state :rig-file :requested])))))
     (testing "with an unsaved show edit before it, the show stays unsaved"
-      (let [edited (:state (handle (balcony-rig) {:event/type :grid/clear-cell :col 0 :row 0}))
+      (let [edited (:state (pipeline/event-effects (balcony-rig) {:event/type :grid/clear-cell :col 0 :row 0}))
             states (map :state (steps edited [remove-p undo redo]))]
         (is (true? (get-in edited [:project :dirty?])))
         (is (= [true true true] (map #(get-in % [:project :dirty?]) states)))
@@ -201,15 +198,15 @@
   (let [s0 (-> (balcony-rig)
                (assoc :virtual-projectors {:vp {:name "Balcony VP" :parent-projector-id :p :zone-groups [:group-balcony]}})
                (history/mark-clean))
-        left (:state (handle s0 {:event/type :projectors/toggle-zone-group :projector-id :p :zone-group-id :group-balcony}))
-        removed (handle left remove-p)
+        left (:state (pipeline/event-effects s0 {:event/type :projectors/toggle-zone-group :projector-id :p :zone-group-id :group-balcony}))
+        removed (pipeline/event-effects left remove-p)
         vp-groups #(get-in % [:virtual-projectors :vp :zone-groups])]
     (is (= [[] [:group-balcony]] ((juxt #(get-in % [:projectors :p :zone-groups]) vp-groups) left)))
     (is (= {:group-balcony balcony} (copy left)) "still listed, by the virtual output")
     (is (= {} (copy (:state removed)) (get-in (write removed) [:doc :zone-groups])) "its parent's removal took the last member")
     (is (nil? (vp-groups (:state removed))))
     (testing "Undo brings the virtual membership and A back together"
-      (let [undone (handle (:state removed) undo)]
+      (let [undone (pipeline/event-effects (:state removed) undo)]
         (is (= [:group-balcony] (vp-groups (:state undone))))
         (is (= {:group-balcony balcony} (copy (:state undone)) (get-in (write undone) [:doc :zone-groups])))))
     (testing "a press whose edit removes it, aborted: the same, and no undo step"
@@ -233,7 +230,7 @@
                                           {:event/type :projectors/toggle-zone-group :projector-id :p
                                            :zone-group-id :group-balcony :history/gesture-id press}
                                           {:event/type :history/commit-transaction :history/gesture-id press}])))
-        asked (handle edited undo)]
+        asked (pipeline/event-effects edited undo)]
     (is (= [{} [1 0]] [(copy edited) (stacks edited)]))
     (is (true? (get-in asked [:state :ui :dialogs :confirm :open?])) "Undo would let light reach more while it is on: it asks")
     (is (= [{} [1 0]] [(copy (:state asked)) (stacks (:state asked))]) "and neither installs A nor takes the step")
@@ -273,7 +270,7 @@
           (is (= (if (= "a rig file" mode) [1 2 3] [nil nil nil]) (map (comp :seq write) all))
               "a request only for a rig file this window may write"))))
     (testing "the report's Add on A: a show edit the rig file needn't follow"
-      (let [added (handle (balcony-rig) {:event/type :rig/add-groups-to-show :group-ids [:group-balcony]})]
+      (let [added (pipeline/event-effects (balcony-rig) {:event/type :rig/add-groups-to-show :group-ids [:group-balcony]})]
         (is (= balcony (get-in added [:state :zone-groups :group-balcony])))
         (is (true? (get-in added [:state :project :dirty?])))
         (is (nil? (write added)))
@@ -291,7 +288,7 @@
        (update :zone-groups merge groups))))
 
 (defn- open-zip [state contents]
-  (handle state {:event/type :file/project-loaded :file-path "/shows/incoming.zip" :contents contents}))
+  (pipeline/event-effects state {:event/type :file/project-loaded :file-path "/shows/incoming.zip" :contents contents}))
 
 (deftest new-and-open-start-from-the-restored-rig-test
   (let [[undone redone] (map :state (rest (steps (balcony-rig) [remove-p undo redo])))
@@ -307,8 +304,8 @@
         (is (not (contains? (get-in files ["hardware.edn" :zone-groups]) :group-balcony)))
         (is (not-any? ks [:rig-file :rig-only-group-definitions :group-copy]))))
     (testing "New after Undo brings Balcony into the new show; New after Redo doesn't"
-      (let [after-undo (handle undone {:event/type :file/new-project})
-            after-redo (handle redone {:event/type :file/new-project})]
+      (let [after-undo (pipeline/event-effects undone {:event/type :file/new-project})
+            after-redo (pipeline/event-effects redone {:event/type :file/new-project})]
         (is (= balcony (get-in after-undo [:state :zone-groups :group-balcony])))
         (is (= #{:graphics :crowd} (set (keys (get-in after-redo [:state :zone-groups])))) "the defaults only")
         (is (= [true true] [(fresh? (:state after-undo)) (fresh? (:state after-redo))]))

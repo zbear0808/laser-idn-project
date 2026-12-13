@@ -19,7 +19,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.vibes.faders :as faders]))
 
 (defn- input [type & {:as m}]
@@ -78,9 +78,7 @@
   (testing "HIT's key held, a learn for ACCENT starts, the key is let go: so is HIT (03 §10, Found, not done)"
     (let [hit-key {:source :midi :channel 0 :note 36}
           app-state #(state/get-raw-state)]
-      (state/init-state! (-> (domains/build-initial-state)
-                             (starter/apply-starter-cue-chains)
-                             (starter/apply-starter-vibes)
+      (state/init-state! (-> (vibe-starter/state)
                              (persistent/begin-document)
                              (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
                              (assoc-in [:config :input :trigger-map] {hit-key {:type :vibe :role :hit}})))
@@ -201,9 +199,7 @@
 
 (defn- with-held-roles
   [f]
-  (state/init-state! (-> (domains/build-initial-state)
-                         (starter/apply-starter-cue-chains)
-                         (starter/apply-starter-vibes)
+  (state/init-state! (-> (vibe-starter/state)
                          (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
                          (assoc-in [:config :input :trigger-map] {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}})))
   (store/clear-continuous-values!)
@@ -248,9 +244,7 @@
 
 (defn- with-held-keys
   [f]
-  (state/init-state! (-> (domains/build-initial-state)
-                         (starter/apply-starter-cue-chains)
-                         (starter/apply-starter-vibes)
+  (state/init-state! (-> (vibe-starter/state)
                          (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
                          (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[3 0]])
                          (assoc-in [:config :input :trigger-map]

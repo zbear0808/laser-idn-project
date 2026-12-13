@@ -1,15 +1,9 @@
 (ns laser-show.docs-test
-  "Checks that the files agents read still match the repo (agent practices
-   17 §5.3). Each test lists its problems as file:line: what. They fail when:
-   - a backticked or linked repo path in an instruction file is gone;
-   - a clj -M:/-T: alias in one isn't in deps.edn;
-   - an (alias/fn in a fenced Clojure block of AGENTS.md or docs/*.md doesn't
-     resolve, with alias taken from that doc's own require forms, or a
-     backticked laser-show.x/name in any of them doesn't;
-   - a plans/ link in src/, test/ or dev/ points at a deleted plan and
-     carries no @<sha> (pin it: clj -M .agents/skills/next-plan/plan_links.clj).
-   Run from the repo root. Reads files and loads the namespaces the docs
-   name; starts nothing."
+  "Checks the files agents read still match the repo: each fails listing
+   file:line: what, for a gone repo path in an instruction file, a clj alias
+   not in deps.edn, an alias/fn or laser-show.x/name in a doc that doesn't
+   resolve, or an unpinned plans/ link to a deleted plan in src/, test/ or dev/.
+   Run from the repo root; it starts nothing."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
