@@ -7,6 +7,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.types :as t]
+            [laser-show.idn.output-config :as output-config]
             [laser-show.test-support.ilda :as ilda-support]
             [laser-show.test-support.walk :as walk])
   (:import [java.nio ByteBuffer]
@@ -100,6 +101,18 @@
     (is (= [0 2 0 0 0 1 0 0] (ubytes data 24 32)) "2 records, frame 0 of 1, projector 0")
     (is (= [0x00 0x00 0x00 0x00 0x40 0x00 0x00 0x00] (ubytes data 32 40)) "blanked")
     (is (= [0x40 0x00 0xC0 0x00 0x80 0x00 0x00 0xFF] (ubytes data 40 48)) "red, the last point")))
+
+(deftest format-5-colours-are-the-wires-test
+  (let [byte-of (fn [c] (u8 (ilda/encode [[[0 0 c 0 0]]] {:format 5 :name "x"}) (+ 32 7)))]
+    (is (= 254 (byte-of 0.999)) "rounded down, as IDN sends it: never brighter")
+    (is (= 0 (byte-of 0.003)) "under one step is dark")
+    (doseq [seed (walk/seeds "ILDA_EXPORT_FUZZ" [1 2 3 4])]
+      (let [rng (SplittableRandom. (long seed))
+            cs (vec (repeatedly 200 #(.nextDouble rng)))
+            data (ilda/encode [(mapv (fn [c] [0 0 c c c]) cs)] {:format 5 :name "x"})]
+        (is (= (mapv #(output-config/normalized->output-color % output-config/BIT_DEPTH_8) cs)
+               (mapv #(u8 data (+ 32 (* 8 (long %)) 7)) (range (count cs))))
+            (str "seed " seed ": each red byte is the one an 8-bit IDN laser is sent"))))))
 
 (deftest idtf-2-3-big-endian-test
   (let [data (ilda/encode [[[(/ 258.0 32768) (/ -2.0 32768) 1 1 1]]] {:format 5 :name "x"})]
@@ -290,4 +303,4 @@
         (is (= "65536 frames are more than an ILDA file holds (65535)." (:message r)))))
     (testing "coordinates and colours past their range are clamped"
       (let [data (ilda/encode [[[1.0 -1.5 2.0 -0.5 0.5]]] {:format 5 :name "x"})]
-        (is (= [0x7F 0xFF 0x80 0x00 0x80 0x80 0x00 0xFF] (ubytes data 32 40)))))))
+        (is (= [0x7F 0xFF 0x80 0x00 0x80 0x7F 0x00 0xFF] (ubytes data 32 40)) "0.5 blue is 127, rounded down")))))
