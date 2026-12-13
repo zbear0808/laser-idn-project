@@ -25,7 +25,6 @@
    engine/release asks again (stuck?) before it lets go, so a report that
    comes late, or twice, changes nothing."
   (:require [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.triggers.janitor :as janitor]
             [laser-show.vibes.library :as library]))
 
 (def ^:private default-secs
@@ -35,6 +34,10 @@
   ^double [state]
   (* 1000.0 (double (or (cue-timing/positive (-> state :config :vibes :settings :max-hold-secs))
                         default-secs))))
+
+(defn- expired?
+  [now-ms ttl-ms last-seen-ms]
+  (and (some? last-seen-ms) (>= (- now-ms last-seen-ms) ttl-ms)))
 
 (def ^:private pulse-roles [:hit :accent :flash])
 
@@ -57,7 +60,7 @@
     (when (or vibe (any-pulse-held? state))
       (let [limit (limit-ms state)]
         (not-empty
-         (into (if (and vibe (janitor/expired? (double now-ms) limit (:at vibe)))
+         (into (if (and vibe (expired? (double now-ms) limit (:at vibe)))
                  [{:event/type :vibe/release :role :vibe :reason :watchdog}]
                  [])
                (for [role pulse-roles
@@ -77,5 +80,5 @@
     (let [{:keys [id held?]} (-> state :playback :pulses (get role))]
       (and (some? pulse) (true? held?) (= pulse id)))
     (if-let [{:keys [at]} (-> state :vibe-runtime :held (get role))]
-      (janitor/expired? (double t) (limit-ms state) at)
+      (expired? (double t) (limit-ms state) at)
       false)))
