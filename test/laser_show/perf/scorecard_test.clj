@@ -1,64 +1,8 @@
 (ns laser-show.perf.scorecard-test
-  "The allocation scorecard (agent practices review 16 §5): the bytes this
-   thread allocates per call on the hot path, a count, not a timing, against
-   the baseline in scorecard.edn next to this file. Each metric warms up for
-   3,000 calls, then averages 500, with fixed inputs at fixed times:
-
-   - chain-1fx: effects/apply-effect-chain on 1,000 points, one Intensity;
-   - chain-4fx: the same with Intensity, Scale, Rotation and Hue Shift,
-     probe v17's chain (plans/2026-11-19-zones/probes/vibe_probes_test.clj@e842569c);
-   - calibration: the same with the calibration chain a new projector
-     starts with (projector handlers' DEFAULT_PROJECTOR_EFFECTS: identity
-     RGB Curves and an identity Corner Pin), which each projector's engine
-     runs on every frame it sends (multi-engine's apply-projector-effects);
-   - encode: what an engine does to a frame before it sends it
-     (frame-rules/sanitize-frame, stream/frame->packet,
-     hello/wrap-channel-message), 1,000 points;
-   - tick: show-clock/tick! on a fake clock, four 1,000-point cues under a
-     four-effect FX set (chain-4fx's);
-   - tick-show-plain: the same tick of one show of four tracks and 200
-     clips, four playing at a time, with no takes (performance recording
-     PR-T §9, R-7); tick-show-param-curves, the same show with an envelope
-     on the clips of two tracks and a :param curve driving a third track's
-     Scale (parameter automation P1); tick-show-takes, the same show with three takes a
-     track, 600 lane items that don't play; tick-recording, the plain
-     show with a recording session open (performance recording PR-R, 02a
-     §7): a pass open, one armed track quieted, one HIT voice playing, an
-     unwritten report of 1,000 stamps resent, and fader 1 recorded and
-     moving every tick (its store write counted too); tick-show, a
-     recorded show replaying (performance recording PR-P §7.10): one
-     1,000-point clip, 64 HIT presses, a 2-effect look of two FX items and
-     both faders automated, fader 1 below 1.0 (its dimmer runs), under an
-     FX set cell in [:vibe-runtime :fx-on], so its frames take the grid
-     without it (:show-grid); tick-capture, the plain show with no
-     session and Capture's always-on log full (2,000 entries the first tick
-     has passed: the ticks between presses, R2, 02a §6);
-   - projector-frame, projector-frame-blocked, projector-frame-pin,
-     projector-frame-limit: one laser's frame of a tick, as its engine makes
-     it each frame on its streaming thread (multi-engine's projector-frame:
-     compose, fit guard, calibration chain, safety stage), 1,000 points to
-     All: with no zone and no calibration; with a limit and a blocked area
-     the frame crosses; with no zone and a Corner Pin (04 #14); with a limit
-     alone that clips the frame;
-   - ilda-decode: animation.ilda/decode-frame on ILDA's sample GHOST.ild's
-     largest frame (1,545 points), what a clip pays the first time a frame
-     plays; ilda-frame-hit: the :ilda preset's generator on a frame it has
-     kept, what it pays every tick after; tick-ilda: show-clock/tick! with
-     one cue looping GHOST.ild at 30 fps, every frame kept by then;
-   - zone-params: effects/resolve-effect-params on a Reroute of two rows
-     and an Alternate zone pattern, what the render's zone stage resolves
-     for each of a cue's zone-stage effects every tick.
-
-   The counting runs in a JVM of the test's own with escape analysis off
-   (counting-jvm-opts), so a count is what the code allocates: the same in
-   every run, whatever ran before it in the test JVM. Starting that JVM and
-   loading the app in it makes this test take about 20 s.
-
-   A metric fails above its baseline × 1.15, and below × 0.85 with the
-   number to lower the baseline to, so a gain lands in the same diff as its
-   claim. Each is printed next to its floor, the bytes its output needs. On
-   a JDK of another feature version the test is skipped with a note.
-
+  "The allocation scorecard: bytes this thread allocates per call on the hot
+   path (a count, not a timing), each metric warmed 3,000 calls then averaged
+   over 500, in a JVM of its own with escape analysis off, against
+   scorecard.edn. A metric fails above its baseline × 1.15 and below × 0.85.
    Run it alone: clj -M:<platform>:test scorecard"
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]

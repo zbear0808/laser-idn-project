@@ -9,7 +9,8 @@
    [laser-show.events.core :as events]
    [laser-show.events.handlers.ui :as ui-handlers]
    [laser-show.routing.refs :as refs]
-   [laser-show.common.util :as u]))
+   [laser-show.common.util :as u]
+   [laser-show.test-support.pipeline :as pipeline]))
 
 (def test-projector-id :proj-1)
 
@@ -368,11 +369,10 @@
   (let [asked (:state (zone-groups/handle {:event/type :zone-groups/request-remove :group-id :group-balcony
                                            :state balcony-state}))
         confirmed (ui-handlers/handle {:event/type :ui/confirm :state asked})
-        undo-depth #(count (get-in % [:history :undo-stack]))
         after (:state (events/handle-event-pipeline (assoc (:dispatch confirmed) :state (:state confirmed))))]
     (is (nil? (get-in after [:zone-groups :group-balcony])))
     (is (= :all (get-in after [:chains :cue-chains [0 0] :items 0 :target])))
-    (is (= (inc (undo-depth balcony-state)) (undo-depth after)) "one undo step")))
+    (is (= (inc (pipeline/undo-depth balcony-state)) (pipeline/undo-depth after)) "one undo step")))
 \n
 
 (deftest create-new-ids-are-unique-test
@@ -395,16 +395,12 @@
   (is (= :group (zone-groups/unique-group-id base-state "  ")))
   (is (= :group-2 (zone-groups/unique-group-id (assoc-in base-state [:zone-groups :group] {}) "!!"))))
 
-(defn- run-pipeline
-  [state event]
-  (:state (events/handle-event-pipeline (assoc event :state state :time 1000))))
-
 (deftest set-default-target-test
-  (let [s (run-pipeline (history/mark-clean base-state) {:event/type :zone-groups/set-default-target :target [:graphics :all]})]
+  (let [s (pipeline/run-event (history/mark-clean base-state) {:event/type :zone-groups/set-default-target :target [:graphics :all]})]
     (is (= [:all :graphics] (get-in s [:config :default-target])) "in normal form")
     (is (= "Change Show Target" (history/undo-label (:history s))) "an undo step")
     (is (true? (get-in s [:project :dirty?])) "unsaved")
-    (is (nil? (get-in (run-pipeline s {:event/type :zone-groups/set-default-target :target nil}) [:config :default-target]))
+    (is (nil? (get-in (pipeline/run-event s {:event/type :zone-groups/set-default-target :target nil}) [:config :default-target]))
         "none: All")
     (is (= :graphics (get-in (zone-groups/handle {:event/type :zone-groups/set-default-target :fx/event {:id :graphics} :state base-state})
                              [:state :config :default-target]))

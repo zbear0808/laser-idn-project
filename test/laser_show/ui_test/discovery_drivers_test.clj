@@ -1,17 +1,8 @@
 (ns laser-show.ui-test.discovery-drivers-test
-  "Scan finds every driver's devices (plans/2026-11-19-output-drivers@639000ae 02 §
-   D4): a driver's :discover is run by Scan, each output it finds becomes a
-   card on the rig strip, a later scan that doesn't find it says so, the
-   card menu turns on every output of its device, a discoverer that fails
-   shows a warning, and an output found this way streams through the real
-   output path.
-
-   Nothing reaches the network: IDN's discovery
-   (hello/discover-devices-with-services) and the interface list are
-   replaced for every test, and every driver with :discover is a fake that
-   returns data (with-fake-discovery checks that no other one is
-   registered). The streaming test sends only to the loopback LSPS receiver
-   (laser-show.output.lsps-receiver)."
+  "Scan finds every driver's devices: each output a card, a missed one said so, the card
+   menu turning on its device's outputs, a failing discoverer's warning, and a found
+   output streaming. Discovery is faked, and streaming goes only to the loopback LSPS
+   receiver."
   {:clj-kondo/config '{:lint-as {laser-show.output.lsps-receiver/with-receiver clojure.core/let}}}
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -29,8 +20,6 @@
   (:import [javafx.scene Node Parent]
            [javafx.scene.control Labeled]
            [javafx.scene.input KeyCode]))
-
-(defn- app-state [] (state/get-raw-state))
 
 (def ^:private idn-calls
   (atom []))
@@ -85,7 +74,7 @@
     (ui/wait-for! #(ui/enabled? "#projectors-scan-button"))
     (ui/click! robot "#projectors-scan-button")
     (ui/wait-for! #(< before (count @idn-calls)))
-    (ui/wait-for! #(and (not (get-in (app-state) [:projector-ui :scanning?]))
+    (ui/wait-for! #(and (not (get-in (state/get-raw-state) [:projector-ui :scanning?]))
                         (ui/enabled? "#projectors-scan-button")))))
 
 (defn- device [key & outputs]
@@ -94,7 +83,7 @@
 
 (defn- card [id] (str "#rig-card-" (name id)))
 
-(defn- enabled? [id] (get-in (app-state) [:projectors id :enabled?]))
+(defn- enabled? [id] (get-in (state/get-raw-state) [:projectors id :enabled?]))
 
 (defn- menu-item-text
   [selector]
@@ -115,7 +104,7 @@
     (ui/assert-text! (str "#rig-card-address-detail-" (name id)) "NV-00123")
     (is (= {:driver :acme/nova :driver-config {:serial "NV-00123" :output 0} :stable-id [:device :acme/nova "NV-00123" 0]
             :enabled? false :scan-rate 30000}
-           (select-keys (get-in (app-state) [:projectors id]) [:driver :driver-config :stable-id :enabled? :scan-rate]))
+           (select-keys (get-in (state/get-raw-state) [:projectors id]) [:driver :driver-config :stable-id :enabled? :scan-rate]))
         "a disabled projector of its driver, 01 §5.1's shape")
     (is (nil? (ui/query (str "#projector-status-" (name id)))) "found: no status line")
     (ui/assert-text! "#rig-header-count" "Tick On on a card to send it output.")
@@ -142,13 +131,13 @@
       (reset! nova-devices [])
       (scan! robot)
       (ui/assert-text! status "Not found in the last scan")
-      (is (some? (get-in (app-state) [:projectors id])) "the projector stays")
+      (is (some? (get-in (state/get-raw-state) [:projectors id])) "the projector stays")
       (is (nil? (ui/query "#projector-status-bridge")) "one added by hand is never looked for"))
     (testing "plugged in again: found, the same projector"
       (reset! nova-devices [(device "NV-1" 0)])
       (scan! robot)
       (ui/wait-for! #(nil? (ui/query status)))
-      (is (= 2 (count (:projectors (app-state))))))))
+      (is (= 2 (count (:projectors (state/get-raw-state))))))))
 
 (deftest turn-on-every-output-of-a-device-test
   (let [robot (ui/robot)]
@@ -176,9 +165,9 @@
     (reset! nova-devices [(device "NV-1" 0)])
     (scan! robot)
     (ui/assert-text! "#status-notice-text" "Zeta: libzeta not found")
-    (is (= :warning (get-in (app-state) [:ui :notice :level])))
+    (is (= :warning (get-in (state/get-raw-state) [:ui :notice :level])))
     (ui/wait-for! #(some? (ui/query (card :projector-acme-nova-NV-1-0))))
-    (is (contains? (:projectors (app-state)) :projector-acme-nova-NV-1-0) "what the others found is still added")))
+    (is (contains? (:projectors (state/get-raw-state)) :projector-acme-nova-NV-1-0) "what the others found is still added")))
 
 (defn- found-lsps
   [port]
@@ -196,13 +185,13 @@
       (scan! robot)
       (ui/wait-for! #(some? (ui/query (card id))))
       (is (= {:host "127.0.0.1" :port (:port r)}
-             (get-in (app-state) [:projectors id :driver-config]))
+             (get-in (state/get-raw-state) [:projectors id :driver-config]))
           "the receiver's exact config from :discover; the driver fills its defaults on open")
       (ui/check! robot (str "#rig-card-enable-" (name id)))
       (ui/wait-for! #(true? (enabled? id)))
       (events/write-state! assoc-in [:chains :cue-chains [7 3]] (fixtures/circle-cue 300 :zone-group-id :all))
       (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
-      (ui/wait-for! #(some? (get-in (app-state) [:playback :active-cues [7 3]])))
+      (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [7 3]])))
       (fixtures/with-clock
        (fn [_]
          (ui/click! robot "#stream-btn")

@@ -42,6 +42,12 @@ Use these in every finding:
    - a fn public only so a test or another dir can reach it;
    - a module that can't be tested through its own interface.
 
+## The call graph
+
+`scripts/callgraph.clj` builds it from clj-kondo's analysis. A node is a var (`ns/name`) or a namespace's top-level forms (`ns/<load>`), each with its file, line and origin (`:src`, `:dev` or `:test`). An edge says its from node uses its to node: `:call`, `:ref`, `:quoted` (a quoted symbol, as `requiring-resolve` takes), `:require` (a namespace loads another) or `:in-ns` (a var needs its namespace loaded, so its top-level forms run). Recursion makes cycles.
+
+The app's roots are `scripts/callgraph.edn`'s `:roots` and `:keep` vars, the public vars a `:keep-regex` matches, the top-level forms of its `:root-namespaces`, the defs a `:root-macros` call makes, and the public vars of its `:api-namespaces`; every dev or test node is a root of its origin. `dead` lists the src vars no app root reaches (`none`, or `dev-only`/`test-only` when only that origin's roots do; `direct` when no src code uses it, `transitive` when only dead src code does), then the internal ones: public fns and macros only their own namespace uses, less what `:keep-public` names (a var a macro or an `:inline` expansion calls, which the graph doesn't see). Every command but `graph` builds the graph afresh, or reads one `graph` wrote with `--graph target/callgraph/callgraph.edn`.
+
 ## Agents
 
 Use three `reviewer` agents, not review-plan's six. Give each one this file and its perspective:

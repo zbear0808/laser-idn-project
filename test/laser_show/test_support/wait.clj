@@ -14,10 +14,8 @@
 (def ^:private holds-defaults {:every-ms 5})
 
 (defn until
-  "Poll pred every every-ms (5) until it returns a truthy value, and return
-   that value. At timeout-ms (3000) it gives up: the last poll is at or
-   after the deadline, and its value (falsy) is returned. A throw from pred
-   is thrown."
+  "Polls pred every every-ms (5) and returns its first truthy value; at
+   timeout-ms (3000), the last poll's falsy value. A throw from pred is thrown."
   ([pred] (until pred {}))
   ([pred opts]
    (let [{:keys [timeout-ms every-ms]} (merge until-defaults opts)

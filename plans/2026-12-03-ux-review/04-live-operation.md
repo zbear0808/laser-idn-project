@@ -32,7 +32,7 @@ Of the earlier pain points, P1, P3, P5 and P8 are still open, and P6 is half fix
 
 Two caveats about the captures:
 - They come from a `:dev` build. The status bar's frame times are hidden in a release build (status_bar.clj:274), so some of the truncation in the screenshots won't happen there.
-- The per-laser preview panes in populated/ were set by the tour script, not by default (plans/2026-12-03-ux-review/screens/scripts/02-populate.clj:60-64).
+- The per-laser preview panes in populated/ were set by the tour script, not by default (plans/2026-12-03-ux-review/screens/scripts/02-populate.clj@0a8f7d78:60-64).
 
 **Code read:**
 - Views: toolbar, status_bar, root, and the menus in components/title_bar.clj. Components: grid_tab, grid_cell, drag_drop_cell, preview, vibe_pads, vibe_strip, slider_meters, target_control, key_triggers, keys. Tabs: grid, effects, perform.

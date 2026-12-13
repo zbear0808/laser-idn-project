@@ -1,21 +1,8 @@
 (ns laser-show.views.components.visual-editors.timeline.recording
-  "The timeline editor's Record controls and the overlay of a pass as it
-   records (performance recording PR-R, 02-record.md §4 Views):
-   record-controls, the ● button (timeline-record), Capture
-   (timeline-record-capture, R2) and Record ▸ (timeline-record-menu:
-   count-in, Overdub, Punch, Add performance tracks, and the Record and
-   Capture controls' learn items); recording-overlay, a canvas over the
-   lanes that draws the session's passes from the show clock's newest tick
-   (show-time's snapshot :recording), each until app state has written it:
-   in replace mode the quieted rows shaded, a red band over the open
-   pass's rows to the playhead, and every item the pass will write drawn
-   with the lanes' own drawing (timeline.draw), on the rows the lanes will
-   draw it on once written, the open ones growing to the playhead
-   (recording/draw-passes, pass-view-spans), and each parameter move
-   Automation Arm records on its parameter's lane (a curve track's row, or
-   the open envelope row) as it grows. The ●
-   is red while a session records and orange while the tick's session
-   counts in, lit on each beat's first half."
+  "The timeline's Record controls (●, Capture, Record ▸) and the overlay of a pass as it
+   records, drawn from the show clock's newest tick until app state has written it:
+   shaded rows, a red band to the playhead, and every item the pass will write drawn as
+   the lanes draw it. ● is red while recording, orange counting in."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.animation.show-time :as show-time]
@@ -71,11 +58,8 @@
     (clock-view/blink! node (and (number? beats) (>= (- (double beats) (Math/floor (double beats))) 0.5)))))
 
 (defn record-controls
-  "The ● Record button, Capture and the Record ▸ menu for show show-id; ●
-   and Capture in labels that say why they are disabled
-   (timeline-record-hint, timeline-record-capture-hint). With Automation
-   Arm on (header/automation-arm-toggle) ● records parameter moves, a
-   track armed or not."
+  "● Record, Capture and the Record ▸ menu for show-id, each in a label that says why it
+   is disabled; with Automation Arm on, ● records parameter moves."
   [{:keys [fx/context show-id]}]
   (let [status (fx/sub-ctx context subs/recording-status)
         armed (fx/sub-ctx context subs/armed-tracks show-id)

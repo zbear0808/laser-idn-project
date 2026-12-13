@@ -2,14 +2,13 @@
   "Smart Size: Scale around the centre of the frame's lit content rather
    than the origin."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.shape :as shape]))
 
 (defn- lit [x y] [x y 1.0 1.0 1.0])
 
 (defn- dark [x y] [x y 0.0 0.0 0.0])
-
-(defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
 
 (defn- xy-close? [expected actual]
   (and (= (count expected) (count actual))

@@ -1,21 +1,7 @@
 (ns laser-show.css.theme
-  "Core theme definitions for the laser show UI using cljfx/css.
-   
-   This namespace provides:
-   - Base color palette (raw hex values)
-   - Semantic colors (meaningful names mapped to base colors)
-   - Computed color variants (hover, active, disabled states)
-   - Base CSS classes for typography, containers, and common elements
-   - Theme URL for stylesheet loading
-   
-   Color Architecture:
-   1. base-colors     - Foundation palette, only raw hex values here
-   2. semantic-colors - Meaningful names (bg-primary, accent-success, etc.)
-   3. computed-colors - Auto-derived state variants using color utilities
-   
-   Usage:
-   Include (::css/url theme) in your scene's :stylesheets vector.
-   Access color constants directly: (::bg-primary theme)"
+  "The theme: base-colors (the only raw hex values), semantic-colors (names the views
+   use: bg-primary, accent-success …) and computed-colors (hover, active and disabled
+   variants made from them), and the base classes."
   (:require [cljfx.css :as css]
             [laser-show.css.colors :as colors]))
 
@@ -136,13 +122,8 @@
      :abstract  cat-brown}))
 
 (def theme
-  "Main application theme with colors and base styles.
-   
-   Access colors via keyword keys:
-   (::bg-primary theme) => \"#121212\"
-   
-   Load CSS via URL:
-   (::css/url theme)"
+  "The base stylesheet (.root, panels, labels, scroll panes), whose map also holds each
+   semantic colour by key: (::bg-primary theme) is \"#121212\"."
   (css/register ::theme
     (let [{:keys [bg-primary bg-surface bg-elevated bg-interactive bg-hover bg-active
                   text-primary text-secondary text-muted

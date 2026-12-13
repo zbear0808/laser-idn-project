@@ -1,46 +1,9 @@
 (ns laser-show.test-runner
-  "Entry point for the :test, :test-all, :test-timing and :test-ui aliases.
-
-   Wraps cognitect.test-runner, so -d/-n/-r/-v/-i/-e work as usual, and adds:
-
-   - name patterns: positional args select the tests whose ns/name contains
-     any of them, ignoring case, e.g. `clj -M:test-ui:win tap-tempo`
-   - --list: print the selected tests instead of running them
-   - --shard K/N: of the selected tests, run only part K of N (see shard),
-     so CI can run one suite as N jobs at the same time
-   - --skip-dir: never load the namespaces in a directory. The unit aliases
-     skip test/laser_show/ui_test, which needs the :test-ui classpath (TestFX).
-   - --times-file FILE: where each test's time goes (default
-     test-results/test-times.tsv): seconds<TAB>ns/name, slowest first, a
-     test timed from its start to the next one's, so its :each fixture
-     counts. The 5 slowest are printed after the run
-   - selecting no tests is an error instead of a silent \"Ran 0 tests\",
-     and so is an -n namespace that isn't in the -d dirs
-   - a namespace that doesn't load is reported (\"Could not load …\") and
-     fails the run, but the tests of the others still run
-   - quiet output: no \"Testing <ns>\" lines; an error's trace stops at the
-     test (trim-harness!); the logs go to a file (the test aliases'
-     test-resources/logback-test.xml), whose path is printed as
-     \"Log: …\" before and after the run, with a \">>> ns/test\" line where
-     each test starts, so a hung run's last one names the test; a failing
-     test's WARN and ERROR records are printed under its report
-     (quiet-report). The newest 20 log files are kept
-   - a Machine: line (test-support.machine) before a run of ^:timing or
-     ^:performance tests, and after a red run
-   - the rig file (state.persistent/default-rig-file) is a temp folder's,
-     unless -Dlaser-show.rig-file says otherwise, and so is the add-ons
-     folder (output.addons/addons-dir), unless -Dlaser-show.addons-dir does
-     (test-support.isolation)
-   - strict events, before any test loads (test-support.strict-events): a
-     handler's or an effect's throw, which the app shows as a notice, goes
-     on. A test that runs the event itself (event-handler, ordered-pipeline,
-     dispatch! without an app), a seeded walk's step too, gets the throw;
-     with an app mounted (the UI tests, probe-test) it reaches the agent's
-     error handler, which logs it
-
-   Directories are skipped here rather than with a default -r because
-   cognitect.test-runner ORs -n with -r, so a fixed -r would stop `-n <ns>`
-   from narrowing the run."
+  "The :test, :test-all, :test-timing and :test-ui aliases' runner, around
+   cognitect.test-runner (-d -n -r -v -i -e) with name patterns, --list,
+   --shard K/N, --skip-dir and --times-file; no tests selected or an unloadable
+   namespace fails; quiet output with the log in a file; a Machine: line; the
+   user's files isolated and strict events on before any test loads."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :as test]
@@ -135,10 +98,9 @@
     (constantly true)))
 
 (defn shard
-  "Part k of n (1-based) of tests: every nth test, from the kth. The tests
-   come sorted by namespace and line, so each part takes some of every
-   namespace and the parts take about as long as each other, however slow
-   one namespace is. Their sizes differ by one test at most."
+  "Part k of n (1-based) of tests, sorted by namespace and line: every nth
+   from the kth, so each part takes some of every namespace; sizes differ by
+   one at most."
   [tests k n]
   (into [] (comp (drop (dec k)) (take-nth n)) tests))
 

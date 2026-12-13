@@ -1,15 +1,8 @@
 (ns laser-show.views.components.target-control
-  "One Target control for every place a target is set (zones plan Z4, 06
-   §4.5, §7.1): an item, a group, a track or folder, a clip, the cue, a grid
-   column, the show, a preview cell.
-
-   menu-model is the menu as data (pure): Inherit (what the level would
-   inherit, and from where), All, the groups, then Combine (several refs as
-   one target). menu-items makes it menu items, a click continuing an event
-   template with the row's :target; target-chip is the chip that opens it,
-   and target-field the chip with \"Target:\" before it and where an
-   inherited target comes from after it. A grid column's number is one too
-   (column-target-header)."
+  "The one Target control, wherever a target is set (item, group, track, clip, cue,
+   column, show, preview cell). menu-model is the menu as data (Inherit, All, the
+   groups, Combine), menu-items its items, target-chip the chip that opens it,
+   target-field that with \"Target:\" and where an inherited target comes from."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.routing.targets :as targets]
@@ -30,17 +23,9 @@
   (into [] (comp (keep #(get-in names [:groups %])) (remove #(= :all (:id %)))) (:order names)))
 
 (defn menu-model
-  "The Target menu's rows for ctx, as data: each {:kind :text :checked?
-   :target} (:target is what a click sets), :kind one of :inherit :master
-   :ref (All) :header :group :separator :combine (its :rows, each a ref
-   ticked or not, :target the own target with it toggled). ctx: {:scope
-   :own (the level's own target; nil: it inherits) :inherited (the
-   resolution it would inherit, for Inherit's text) :names (targets/names)
-   :audience (the refs that reach the crowd)}. Scopes: :item :group :track
-   :clip :cue :column, every row; :show, no Inherit (nothing set is All);
-   :preview, Master (everything) for Inherit, no Combine; :pattern (a zone
-   pattern's places, zones plan Z5), Every laser first, then All and the
-   groups, ticked when ctx's :lane has them, no Inherit or Combine."
+  "The Target menu's rows for ctx {:scope :own :inherited :names :audience :lane}, each
+   {:kind :text :checked? :target}. :show has no Inherit, :preview has Master and no
+   Combine, :pattern Every laser first."
   [{:keys [scope own inherited names audience lane]}]
   (let [own (targets/normalize-target own)
         pattern? (= :pattern scope)
@@ -81,10 +66,8 @@
   (str (if checked? "✓ " "   ") text))
 
 (defn menu-items
-  "menu-model's rows as menu items; a click continues on-set (an event map)
-   with the row's :target. Combine is a submenu of check boxes that stays
-   open, so several refs can be ticked in a row; a tick the app refused (the
-   show lock) goes again (applied-value)."
+  "menu-model's rows as items, a click continuing on-set with :target; Combine is a
+   submenu of check boxes that stays open, and a refused tick goes again."
   [rows on-set]
   (into []
         (keep (fn [{:keys [kind text checked? target audience? rows]}]
@@ -133,13 +116,8 @@
    :audience (fx/sub-ctx context subs/vibe-audience-groups)})
 
 (defn target-chip
-  "The Target chip (06 §4.5): a menu button shaped like the timeline's zone
-   chip, saying what the target ends up as (dim, in brackets, when it is
-   inherited), its menu menu-items of the scope's rows. Props: :id :scope
-   :own (the level's own target) :inherited (what it would inherit, a
-   resolution) :on-set (an event map; a choice adds :target) :tooltip
-   :compact? (the timeline's rows: the groups' names, and a width it keeps
-   to)."
+  "The Target chip: what the target ends up as (dim and bracketed when inherited),
+   opening menu-items of its :scope; :compact? for the timeline's rows."
   [{:keys [fx/context id scope own inherited on-set tooltip compact?]}]
   (let [{:keys [names] :as ctx} (menu-context context)
         rows (menu-model (assoc ctx :scope scope :own own :inherited inherited))
@@ -181,10 +159,8 @@
          (or (targets/target-text names show-target) "All") ")")))
 
 (defn column-target-header
-  "A grid column's number, which sets the column's default target (06
-   §7.3): \"3\", \"3 · L\", \"3 · All\"; a click opens the Target menu in
-   the :column scope. Props: :col :id :width :height :font-size
-   (grid-tab's column number's)."
+  "A grid column's number (\"3\", \"3 · L\"), whose click opens the Target menu in the
+   :column scope."
   [{:keys [fx/context col id width height font-size]}]
   (let [{:keys [names] :as ctx} (menu-context context)
         own (targets/normalize-target (fx/sub-ctx context subs/column-target col))

@@ -1,12 +1,9 @@
 (ns laser-show.views.components.timecode-settings
-  "Settings' Timecode card (protocols plan P2): where a show that follows
-   timecode takes it from (MIDI timecode, SMPTE LTC from an audio input,
-   Art-Net once its node exists), the MIDI input MTC is taken from, the
-   LTC input, channel and signal, the offset and freewheel, and what the
-   timecode reads now. It shows [:config :timecode], [:backend :input :ltc]
-   and [:backend :timecode] (subs/timecode-config, ltc-devices,
-   timecode-status)."
-  (:require [cljfx.api :as fx]
+  "Settings' Timecode card: where a show that follows timecode takes it (MTC, LTC from
+   audio, Art-Net), MTC's MIDI input, LTC's input, channel and signal, offset and
+   freewheel, and what it reads now."
+  (:require [laser-show.views.components.text :as text]
+            [cljfx.api :as fx]
             [laser-show.css.core :as css]
             [laser-show.input.status :as input-status]
             [laser-show.subs :as subs]
@@ -31,12 +28,11 @@
    :address address
    :value value
    :on-change on-change
-   :desc {:fx/type :combo-box
-          :id id
-          :pref-width 240
-          :items items
-          :button-cell item-cell
-          :cell-factory {:fx/cell-type :list-cell :describe item-cell}}})
+   :desc (text/cells {:fx/type :combo-box
+                      :id id
+                      :pref-width 240
+                      :items items}
+                     item-cell)})
 
 (defn- row
   [label & children]

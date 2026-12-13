@@ -1,20 +1,15 @@
 (ns laser-show.views.whole-map-reads-test
-  "What the Perform tab's meters and zone pattern row, and a Target chip,
-   run for edits a show makes while they're on screen: a cell switched, an
-   effect's or a preset's parameter dragged, a cue renamed (follow-up N9).
-   Their views run for what they show only. The selectors under them that
-   read a whole grid ran for each such edit (the zone patterns in use, the
-   meters for a cue outside the vibe); they read it cell by cell now.
-   Mounted with views.harness on the app's cache, the selectors' bodies
-   counted around it."
+  "The Perform tab's meters and zone pattern row and a Target chip run only for what
+   they show when a show edits cells, params or names; the selectors under them read a
+   grid cell by cell."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.core :as state]
-            [laser-show.state.domains :as domains]
             [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.subs :as subs]
             [laser-show.views.components.pattern-pads :as pattern-pads]
             [laser-show.views.components.slider-meters :as slider-meters]
@@ -27,9 +22,7 @@
    #'subs/vibe-meter :vibe-meter})
 
 (def ^:private show
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
+  (-> (vibe-starter/state)
       (starter/apply-starter-effects)
       (assoc-in [:chains :cue-chains [2 0] :target] :auto/left)
       (assoc-in [:chains :effect-chains [1 0]] {:name "Size" :active? true

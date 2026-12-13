@@ -4,26 +4,9 @@
   (:require [laser-show.timeline.shows :as shows]))
 
 (defn chain-config
-  "The chain configuration of any domain: where its items, the map that
-   holds them and its editor's UI state live.
-   
-   Usage:
-   (chain-config :effect-chains [col row])
-   (chain-config :cue-chains [col row])
-   (chain-config :projector-effects projector-id)
-   
-   Parameters:
-   - domain: One of :effect-chains, :cue-chains, :projector-effects, the
-     timeline editor's :timeline-items (a timeline cue's clips) and
-     :timeline-tracks (its tracks and folders, for track effects), or
-     :cue-zone-patterns (a cue's zone patterns, zones plan Z5: the pattern
-     window edits them as a chain)
-   - entity-key: The key within the domain ([col row] or projector-id). For
-     the domains inside a cue (:timeline-items, :timeline-tracks,
-     :cue-zone-patterns) it is a playback key, a grid cell's [col row] or a
-     show's [:show id], resolved by shows/cue-path
-   
-   Returns: {:items-path :metadata-path :ui-path :domain :entity-key}"
+  "{:items-path :metadata-path :ui-path :domain :entity-key} of domain's chain
+   at entity-key: :effect-chains, :cue-chains, :projector-effects, or inside a
+   cue (:timeline-items, :timeline-tracks, :cue-zone-patterns, by playback key)."
   [domain entity-key]
   (let [base-path (case domain
                     (:timeline-items :timeline-tracks :cue-zone-patterns) (shows/cue-path entity-key)
@@ -45,19 +28,16 @@
 
 (defn show-of-edit
   "The id of the show an edit of domain's chain at entity-key is in: a
-   timeline domain's (:timeline-items, :timeline-tracks) at a show's
-   playback key; nil for a grid cell's timeline cue and every other
-   domain. Only an edit in a show overrides its automation (C-4.3)."
+   timeline domain at a show's playback key; nil otherwise. Only an edit in
+   a show overrides its automation (C-4.3)."
   [domain entity-key]
   (when (#{:timeline-items :timeline-tracks} domain)
     (shows/key-show-id entity-key)))
 
 (defn zone-pattern-items-path
-  "The one vector a step grid looks its zone pattern up in (zones plan Z6),
-   where chain-config keeps it: a cue's :zone-patterns for
-   :cue-zone-patterns (a grid cell's [col row] or a show's [:show id]), an
-   effects cell's :items for :effect-chains. nil for any other domain, or an
-   entity-key of another shape."
+  "The vector a step grid looks its zone pattern up in: a cue's
+   :zone-patterns for :cue-zone-patterns, an effects cell's :items for
+   :effect-chains; nil for any other domain or entity-key shape."
   [domain entity-key]
   (when (and (contains? #{:cue-zone-patterns :effect-chains} domain)
              (or (and (vector? entity-key)

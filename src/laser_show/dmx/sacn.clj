@@ -1,28 +1,9 @@
 (ns laser-show.dmx.sacn
-  "sACN, ANSI E1.31-2018 (ESTA, CP/2014-1009r6a), as bytes and maps. Pure:
-   the only reader of E1.31 bytes; the socket is laser-show.input.dmx-node's.
-
-   decode reads one datagram into one of:
-
-     {:op :dmx :protocol :sacn :cid #uuid \"…\" :source-name \"Desk\"
-      :priority 100 :sync-address 0 :seq 7 :preview? false
-      :terminated? false :force-sync? false :universe 1 :data <bytes>}
-     {:op :discovery :cid #uuid \"…\" :source-name \"Desk\" :page 0
-      :last-page 0 :universes [1 2]}
-     {:op :ignored :reason :sync}
-     {:op :ignored :reason :start-code :start-code 0xDD :universe 1}
-     {:op :rejected :reason :preamble}
-
-   :ignored is a valid packet the app doesn't act on: a Synchronization
-   Packet (the app does no universe synchronization) or data under an
-   alternate START Code. :rejected is a packet a receiver shall discard,
-   to be dropped and counted; its reason is :short, :preamble,
-   :post-amble, :acn-id, :vector, :pdu-length, :source-name, :priority,
-   :universe, :dmp, :slots or :universe-list.
-
-   :data holds the data slots after the START Code, 0-based (slot 1 at
-   index 0). A Stream_Terminated packet comes back as :dmx whatever its
-   START Code: its slots are to be ignored, and it is data loss."
+  "sACN, ANSI E1.31-2018, as bytes and maps. Pure: the only reader of E1.31
+   bytes. decode gives {:op :dmx|:discovery|:ignored|:rejected …}
+   (docs/DMX_ARTNET_SACN.md §2); :rejected is dropped and counted. :data is
+   the slots after the START Code, slot 1 at index 0; Stream_Terminated is
+   :dmx whatever its START Code."
   (:require [laser-show.dmx.bytes :refer [check! rejected u16be u32be u8]])
   (:import [java.nio.charset StandardCharsets]
            [java.util Arrays UUID]))
@@ -162,11 +143,9 @@
       :else (rejected :vector))))
 
 (defn decode
-  "The packet in the first len bytes of b, as a map (see the namespace doc).
-   Discards what a receiver shall discard (§5.1-§5.5, §6.5, §7.2-§7.5, §8.2)
-   and what breaks a source's SHALL (a priority past 200, a universe outside
-   1..63999, a source name without its null, more than 512 slots, a PDU
-   length that doesn't run to the packet's end)."
+  "The packet in b's first len bytes as a map, discarding what a receiver
+   shall (§5.1-§5.5, §6.5, §7.2-§7.5, §8.2) and what breaks a source's SHALL
+   (priority > 200, universe outside 1..63999, > 512 slots …)."
   [^bytes b len]
   (let [len (long len)]
     (when (> len (alength b))
@@ -219,12 +198,9 @@
   (put-u16! b offset (bit-or (bit-shift-left pdu-flags 12) (- len offset))))
 
 (defn encode-data
-  "An E1.31 Data Packet (Table 4-1) of data, 0 to 512 slots after a null
-   START Code. Every key is required: :cid a UUID, :source-name up to 63
-   UTF-8 octets, :priority 0..200, :sync-address 0..63999 (0: not
-   synchronized), :seq 0..255, :options a set of :preview, :terminated and
-   :force-sync, and :universe 1..63999. Throws on a field a source shall
-   not send."
+  "An E1.31 Data Packet (Table 4-1) of data, 0 to 512 slots. Every key is
+   required: :cid :source-name :priority :sync-address :seq :options
+   :universe. Throws on a field a source shall not send."
   ^bytes [{:keys [cid source-name priority sync-address seq options universe ^bytes data]}]
   (let [name-bytes (when (string? source-name) (.getBytes ^String source-name StandardCharsets/UTF_8))
         n (alength data)

@@ -1,37 +1,9 @@
 (ns laser-show.rekordbox.onelibrary
-  "Reads a USB stick's OneLibrary database (PIONEER/rekordbox/exportLibrary.db,
-   formerly Device Library Plus) into the library shape every rekordbox
-   reader returns (see laser-show.rekordbox.library):
-
-     {:source {:kind :usb :path \"/Volumes/DJ\" :formats #{:onelibrary}}
-      :tracks {\"t:/Contents/deadmau5/Strobe.mp3\" {:title … :master-id \"123:101\" …}}
-      :playlists [{:id 3 :name \"Gigs\" :folder? true :children […]} …]
-      :histories [{:id 1 :name \"HISTORY 001\" :tracks […]}]}
-
-   The database is SQLCipher 4 with default parameters and one published
-   key, the same on every device (plans/2026-11-25-rekordbox-cdj-sync/01@639000ae §4).
-   It is opened through the SQLCipher support in io.github.willena/sqlite-jdbc,
-   which beat-link already brings.
-
-   **The stick is never opened.** The db and its -wal and -shm are copied to
-   a temp folder, which is opened read-only and deleted afterwards. Opening
-   a WAL database writes its -shm (and a checkpoint would rewrite the db),
-   so opening the stick in place could change it.
-
-   Tables read (names from pyrekordbox's OneLibrary docs and models,
-   onelibrary-connect's schema.ts and fourfour's PIONEER.md §9): content,
-   artist, album, genre, key, playlist, playlist_content, history,
-   history_content. A missing table or column reads as nil, so an older or
-   newer schema still gives what it has.
-
-   - A track's key is \"t:\" plus content.path, the path on the stick
-     (\"/Contents/…\"). A row without a path is skipped: no player can load it.
-   - :master-id is \"masterDbId:masterContentId\", the track in the DJ's
-     desktop library.
-   - :first-beat-ms is nil: the beat grid is in the ANLZ files under :anlz,
-     read elsewhere.
-   - BPM 0 (not analysed) reads as nil. A value that doesn't parse is nil:
-     one bad row never fails the read."
+  "Reads a stick's OneLibrary database (PIONEER/rekordbox/exportLibrary.db,
+   SQLCipher 4 with its one published key) into the library shape. The stick
+   is never opened: the db and its -wal and -shm are copied to a temp folder
+   and opened read-only there. A missing table or column reads nil; a bad
+   value is nil, so one row never fails the read."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing])

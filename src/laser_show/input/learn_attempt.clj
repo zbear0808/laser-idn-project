@@ -64,11 +64,9 @@
       {:type (if (= :effects cell-mode) :trigger-effect :trigger-cue) :target [col row]})))
 
 (defn cell-behavior
-  "The behaviour the trigger editor shows for the cell target, which a
-   learn it starts binds with: the one of the learn waiting for that cell
-   (the last choice made while it waits), else the one of the cell's first
-   binding, else the editor's choice. :momentary or :follow: any behaviour
-   but :momentary follows the cue's mode, so it is :follow."
+  "The behaviour the trigger editor shows for cell target: the waiting
+   learn's, else the cell's first binding's, else the editor's choice;
+   :momentary or :follow (anything but :momentary follows)."
   [state target]
   (let [attempt (active-learn state)
         pending (when (and (binds? attempt) (= target (learn-target (:target-action attempt))))

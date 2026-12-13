@@ -31,13 +31,9 @@
       {:x (layout/beat->x view b) :y (layout/value-y view (:row g) v) :text (draw/readout-text (:spec g) v)})))
 
 (defn preview-value
-  "The canvas value to draw while gesture g is under way: the marquee and
-   the ids it covers, the scrub beat, the time selection being dragged, or
-   the show with the gesture's op
-   applied, its rows (with the open envelope's, layout/with-envelope-row)
-   and its clips selected, a dragged point's or segment's :readout {:x :y
-   :text} at the point it names, and a dragged point's :guide-beat (where
-   a line is drawn)."
+  "The canvas value while gesture g is under way: the marquee, the scrub beat, the time
+   selection, or the show with its op applied, its rows and selection, and a dragged
+   point's :readout and :guide-beat."
   [value g]
   (let [marquee (gesture/marquee-rect g)]
     (cond
@@ -76,15 +72,8 @@
        (contains? #{:point :add-point} last-press-kind)))
 
 (defn on-press
-  "A press at mx, my: the events it dispatches at once and the gesture it
-   starts. Only the primary button starts anything. A press on a take lane
-   or in a main-lane range keeps the selection, so the release can comp.
-   A press on an automation lane changes nothing until its release but the
-   track selected (a curve track's); one in an envelope row's grey part
-   does nothing at all, and no press on an envelope row selects a track.
-   The second press of a double-click whose first press removed or added
-   a point does nothing, whatever it lands on now (drag-info's
-   :last-press-kind, which every press records)."
+  "A press at mx, my: the events it sends at once and the gesture it starts (primary
+   button only). The rules by lane are in docs/VISUAL_EDITORS.md."
   [mx my button value {:keys [modifiers] :as drag-info}]
   (cond
     (not= button MouseButton/PRIMARY) nil
@@ -131,11 +120,9 @@
        :preview-value (preview-value press-value g)})))
 
 (defn on-release
-  "The release that ends a gesture: the events gesture/finish asks for.
-   A click on a take lane comps it into the main lane's range on that track,
-   and with no such range moves the cursor instead. A click on an
-   automation lane's background clears its time selection and moves the
-   cursor; a drag there selects time."
+  "The release that ends a gesture: the events gesture/finish asks for, a take lane's
+   click comping (else moving the cursor), an automation lane's clearing its time
+   selection."
   [value {:keys [gesture]}]
   (let [{:keys [show-id]} value
         {:keys [op select select-track seek select-range lane-click clip-lane-click select-automation auto-click move-selection]}
@@ -189,15 +176,9 @@
     :else "default"))
 
 (defn on-hover
-  "The clip under mx, my, the cursor its edge or body shows (in draw mode
-   a crosshair over any lane a stroke draws on), and on an editable
-   automation lane the :hover-draw of what a click there acts on: the
-   :readout {:x :y :text} of the point under the pointer, or on or near a
-   segment the one of it nearest the pointer, at that point (Ableton's
-   \"Editing Breakpoints\"), and the :segment [[x0 y0] [x1 y1]] under or
-   near the pointer, which is highlighted. Both stay as they are while the
-   pointer stays over one point or segment, so moving over it doesn't
-   redraw the lanes."
+  "The clip under mx, my, its cursor, and on an editable automation lane the :hover-draw
+   of what a click acts on (the point's or nearest segment's :readout and :segment),
+   unchanged while the pointer stays on it."
   [mx my value _]
   (let [h (hit value mx my)
         drawing? (and (:draw-mode? value)
@@ -265,14 +246,9 @@
     (when (some (layout/lanes-of (:rows value)) (:lanes sel)) sel)))
 
 (defn on-key
-  "A key on the focused canvas: the event it dispatches and whether the
-   canvas takes the key. Space plays, Escape cancels a drag, else clears
-   the time selection, else closes the open envelope, else clears the
-   selection, the arrows nudge, Delete deletes the time selection's
-   automation, else the selected clips, Enter comps a take's range, B
-   (alone) switches draw mode; with the shortcut key, D duplicates, U
-   quantizes (with Shift, its settings), E splits, Up and Down swap the
-   take, A selects what's shown."
+  "A key on the focused canvas: the event it sends and whether the canvas takes it
+   (Space plays, Escape cancels or clears, arrows nudge, Delete, Enter comps, B draw
+   mode; ⌘ with D, U, E, Up, Down, A); see docs/VISUAL_EDITORS.md."
   [^KeyCode key-code shift? value {:keys [dragging? modifiers]}]
   (let [{:keys [show-id selection cue rows cursor-beat] sel-range :range} value
         shortcut? (:shortcut? modifiers)]

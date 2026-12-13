@@ -1,12 +1,7 @@
 (ns laser-show.ui-test.shows-cdj-views-test
-  "Shows that follow the CDJs, as the views show them
-   (plans/2026-11-25-rekordbox-cdj-sync@639000ae R5): a click on the Shows
-   table's Sync segments (Off · TC · CDJ), the timeline
-   inspector's CDJ follow and Alignment row, and the now-playing bar for a
-   CDJ show with its nudges. The decks are written to [:backend :djlink] as
-   the :djlink/decks handler stores them; no clock runs. What the Sync and
-   status cells show for a state is
-   laser-show.views.components.show-table-test's."
+  "Shows that follow the CDJs in the views: the Sync segments, the inspector's CDJ
+   follow and Alignment row, and the now-playing bar's nudges; decks are written as
+   :djlink/decks stores them, no clock runs."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -14,7 +9,7 @@
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.show-editor :as show-editor]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.scene.control Control TableView]))
+  (:import [javafx.scene.control TableView]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -61,9 +56,6 @@
   (ui/wait-for! #(= (count lib) (count (item-ids)))))
 
 (defn- seg [kind id] (str "#shows-sync-" kind "-" id))
-
-(defn- tooltip-text [selector]
-  (ui/on-fx-thread #(some-> ^Control (ui/query selector) .getTooltip .getText)))
 
 (defn- drive!
   [player show-id]
@@ -180,8 +172,8 @@
     (is (not (ui/visible? "#now-playing-toggle")) "the CDJ chip stands in for ⏯")
     (doseq [id ["#now-playing-seek" "#now-playing-prev" "#now-playing-next" "#now-playing-stop"]]
       (is (not (ui/enabled? id)) (str id " is disabled")))
-    (is (= "Follows the CDJs" (tooltip-text "#now-playing-prev")))
-    (is (= "Follows the CDJs" (tooltip-text "#now-playing-next")))
+    (is (= "Follows the CDJs" (ui/tooltip-text "#now-playing-prev")))
+    (is (= "Follows the CDJs" (ui/tooltip-text "#now-playing-next")))
     (ui/assert-visible! "#now-playing-nudges")
     (ui/assert-enabled! "#now-playing-edit")
     (testing "the deck stops driving: back to nothing"

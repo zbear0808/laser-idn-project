@@ -4,7 +4,8 @@
             [laser-show.input.gamepad :as gamepad]
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]
-            [laser-show.state.core :as state]))
+            [laser-show.state.core :as state]
+            [laser-show.test-support.devices-kit :as devices-kit]))
 
 (defn- ctrl [buttons axes]
   {:buttons (merge (zipmap (keys gamepad/buttons) (repeat false)) buttons)
@@ -180,7 +181,7 @@
 
 (deftest stop-without-start-is-safe-test
   (is (nil? (gamepad/stop!)))
-  (is (false? (gamepad/running?))))
+  (is (nil? @@#'gamepad/!instance)))
 
 (deftest poll-loop-stops-and-respects-enabled-test
   (let [updates (atom 0)
@@ -213,17 +214,9 @@
         poll-loop @#'gamepad/poll-loop
         t (doto (Thread. ^Runnable #(poll-loop manager (fn [_]) (constantly true) running))
             (.setDaemon true)
-            (.start))
-        done (promise)]
-    (doto (Thread. ^Runnable
-                   (fn []
-                     (.interrupt (Thread/currentThread))
-                     (let [r (try {:value (gamepad/stop! {:thread t :manager manager :running running})}
-                                  (catch Throwable e {:thrown e}))]
-                       (deliver done (assoc r :interrupted? (Thread/interrupted))))))
-      (.start))
-    (let [r (deref done 5000 ::timed-out)]
-      (is (not= ::timed-out r))
+            (.start))]
+    (let [r (devices-kit/on-interrupted-thread #(gamepad/stop! {:thread t :manager manager :running running}) :before 5000)]
+      (is (not= :timed-out r))
       (is (nil? (:thrown r)) "stop! doesn't throw")
       (is (true? (:interrupted? r)) "and leaves the interrupt for its caller"))
     (is (not (.isAlive t)) "the poll thread ended")

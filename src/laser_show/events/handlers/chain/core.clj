@@ -1,12 +1,5 @@
 (ns laser-show.events.handlers.chain.core
-  "Core module for hierarchical chain operations.
-   
-   Contains:
-   - Main dispatch router (handle)
-   
-   Imports from:
-   - helpers: State access, path manipulation, collection operations, config
-   - params: Parameter operations, UI mode"
+  "The :chain/* router (handle), over chain.helpers and chain.params."
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
@@ -17,18 +10,9 @@
    [laser-show.timeline.shows :as shows]))
 
 (defn with-automation-override
-  "result, a handler's effects for event, with each parameter of the
-   event's effect (:effect-instance-id) that the edit changed and its show
-   automates overridden (timeline.automation/override-edited, C-4.3 of
-   docs/RECORDED_SHOWS.md: its :params value plays, its curve is kept), in
-   the same state, so in the same undo step. Only an edit in a show
-   overrides (chain-paths/show-of-edit): never a grid cell's, a timeline
-   cue's on the grid included. An edit a recording records
-   (timeline.param-recording/records?: Automation Arm on, C-4.6) overrides
-   nothing: it marks each key it changed as a hand move in the session
-   (param-recording/mark-hand-moves), which the clock's touches follow,
-   and its step is the session's (:history/recording), which the pass's
-   write folds into its own."
+  "result with each param of the event's effect that the edit changed and its
+   show automates overridden (C-4.3), in the same step; only in a show. An edit
+   a recording records instead marks its keys as hand moves (C-4.6)."
   [{:keys [domain entity-key effect-instance-id state] :as event} result]
   (let [after (:state result)
         show-id (chain-paths/show-of-edit domain entity-key)
@@ -107,13 +91,8 @@
         {}))))
 
 (defn handle
-  "Handle generic chain events that work across all chain types.
-   
-   These events use :domain and :entity-key to create a config and
-   delegate to chain-handlers functions, while their owner is there
-   (chain-helpers/for-owner); in a show, an automated parameter they
-   change is overridden (with-automation-override).
-   
-   This is the main entry point for :chain/* events from the dispatcher."
+  "Handles a :chain/* event on the chain its :domain and :entity-key name,
+   while their owner is there (for-owner); in a show, an automated param it
+   changes is overridden (with-automation-override)."
   [event]
   (with-automation-override event (chain-helpers/for-owner handle-chain-event event)))

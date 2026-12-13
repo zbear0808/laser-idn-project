@@ -1,36 +1,9 @@
 (ns laser-show.timeline.recording
-  "Recording the vibe pads into a show (performance recording PR-R,
-   plans/2026-12-02-performance-recording/02-record.md@e842569c and
-   02a-capture-path.md): the capture path, pure, for both threads.
-
-   The event side writes what happened and when. capture compares an
-   event's state before and after while a session records, and appends
-   log entries to [:recording :log], each stamped with wall-clock time:
-   presses and releases, voices starting and ending, vibe changes, BLACKOUT
-   on and off, and (while a route takes :fx) the look's cells. It also ends
-   the session when its show stops, goes, or the transport's Stop comes.
-
-   The show clock turns times into beats. clock-step, once a tick after
-   show time has stepped, finds where passes close and open (a loop's wrap,
-   a seek, a deck's jump; BLACKOUT's restart while recording resets
-   nothing, so it is none), then stamps the new entries with the show's
-   beat at their time, then reports each closed pass as one
-   :recording/pass-ended, made once and resent as the same object until
-   app state has written it.
-
-   The pass handler turns the log and the report into takes (pass-takes,
-   write-pass), one document change per pass: a voice clip for each cue a
-   press played (a deep copy of the cue at its resolved target), a press
-   item for each press and vibe change, a :blackout item for the dark, an
-   FX item for each effect cell of the look (timeline.replay/fx-items), on
-   the tracks whose input takes their role (docs/RECORDED_SHOWS.md).
-
-   While a pass records, the editor draws those items as they grow: the
-   log's from a fold that gives what pass-takes gives (draw-passes,
-   pass-view-spans), kept from tick to tick and fed only the entries the
-   clock stamped since, and the faders' curves from the pass's samples
-   (fader-spans), so a tick costs what is new and what is in view.
-   recording-spans-test checks the two against pass-takes."
+  "Recording the vibe pads into a show, pure. capture logs what each event did,
+   wall-clock stamped, into [:recording :log]; the show clock's clock-step
+   stamps entries with the show's beat, finds where passes close and reports
+   each; write-pass turns a pass into takes (pass-takes) in one change; the
+   editor draws a recording pass as it grows (draw-passes, fader-spans)."
   (:require [clojure.set :as set]
             [clojure.string :as str]
             [laser-show.animation.chains :as chains]
@@ -52,10 +25,8 @@
             [laser-show.timeline.takes :as takes]))
 
 (def roles
-  "The roles a track records, in the order Records ▸ lists them: R1's five,
-   the look (:fx, PR-P P1) and the two faders (:fader-1 and :fader-2, P2;
-   the clock samples them, fader-slots). Records ▸ alone reads it: Add
-   performance tracks makes its own five, and the presses are pulse-roles."
+  "The roles a track records, in Records ▸'s order: the five keys, the look
+   (:fx) and the two faders (:fader-1, :fader-2)."
   [:hit :accent :flash :vibe :blackout :fx :fader-1 :fader-2])
 
 (def role-names
@@ -77,13 +48,9 @@
 (def count-in-choices [0 1 2 4])
 
 (defn counting-in?
-  "Does the recording session session-id count in, by the show clock's
-   tick (snapshot, show-time's): while the tick's :recording names the
-   session, while that says :count-in; before a tick names it (Record was
-   just pressed, or no clock runs), while the session waits for its
-   count-in's beat count-in-at (its [:start :at-global-beat]). App state
-   alone can't say: the session keeps that beat after its count-in. The
-   ●, the Perform tab's ● REC and the editor's readout all read it."
+  "Does session session-id count in by the show clock's tick (snapshot):
+   while the tick's :recording says :count-in, or before a tick names it, while
+   it waits for its count-in beat count-in-at."
   [snapshot session-id count-in-at]
   (let [rec (:recording snapshot)]
     (if (and (some? session-id) (= session-id (:session rec)))
@@ -325,13 +292,9 @@
                         (assoc :capture-live (live-after live numbered))))))))))
 
 (defn capture
-  "after, the state an event left, with what it did logged (02a §2): its
-   entries appended to [:recording :log] with the next seqs and time t
-   (the input's, else the event's). While a session records, the session's
-   :live voices are kept, and its :stop set when the event ended it. With
-   no session before or after the event, the always-on log for Capture
-   (capture-always). after itself when the event changed nothing captured,
-   or a session starts, stops or is being written."
+  "after, the state an event left, with what it did appended to [:recording
+   :log] at time t: a session's live voices and :stop kept, the always-on log
+   without one. after itself when nothing captured changed."
   [before after event t]
   (let [sb (session before)
         sa (session after)]
@@ -401,10 +364,8 @@
       :else :stopped)))
 
 (defn record-reads-position?
-  "Does Record of show-id in state need where the show is from the clock,
-   the runs a capture read gives (:show-clock/read :capture?): Punch on,
-   the loop off and the show playing or paused, so that start-plan can
-   refuse when it is past the brace (punch-refusal)."
+  "Does Record of show-id need the clock's position (:show-clock/read
+   :capture?): Punch on, loop off, the show playing or paused?"
   [state show-id]
   (let [show (shows/show-at state show-id)]
     (boolean (and show (get-in state [:recording :settings :punch?])
@@ -420,21 +381,9 @@
          (layout/bar-beat-label (second brace)) ", or turn Punch off.")))
 
 (defn start-plan
-  "Record for show-id in state, at clock ({:beats :running? :now-ms}, the
-   global clock's from :show-clock/read; a capture read's, with its :runs,
-   when record-reads-position?), with opts {:input-time (the press's,
-   which dates the count-in's bar line back) :t (when Record was pressed,
-   on the wall clock; default the input's) :session-id :run :quantize
-   :master-cell}: {:state} with the session made and the show's intent
-   written as 02 §7.1 has it, or {:refusal text}. A stopped show starts at
-   the cursor's bar on the next bar line of the beat squares, after the
-   count-in; a playing one records from now; a paused one resumes; a
-   chased one waits for its deck. With Punch on, passes lie inside the
-   loop's brace, loop on or off, and with the loop off a pass punches out
-   at its end (02 §7.3); Record refuses Punch that can record nothing
-   (punch-refusal); a chased show ignores Punch, its deck deciding. In the
-   dark the show counts in and runs undrawn: Record never lights the
-   output."
+  "{:state} with a recording session made for show-id at clock, its intent
+   written, or {:refusal text}; opts {:input-time :t :session-id :run :quantize
+   :master-cell}. Record never lights the output."
   [state show-id clock {:keys [input-time t session-id run quantize master-cell]}]
   (let [show (shows/show-at state show-id)
         rts (when show (routes show (armed state show-id)))
@@ -550,15 +499,9 @@
       now)))
 
 (defn stamp
-  "{:beat :pass} of an entry at wall time t in rec (02a §3), with o the
-   wall clock less the clock's now-ms; beat nil outside every pass. The
-   log is in the order the engine played the events, so no entry goes
-   before one logged ahead of it (rec's :pass-floor, the latest pass an
-   entry went into; RECORD_FUZZ seed 34): a closing pass takes one dated
-   back into it (rule 4) only while no earlier entry went into a later
-   pass, and one dated back before the open pass began goes to its start
-   once an earlier entry is in it, not to the carry before it; else a
-   voice's end could land before its start."
+  "{:beat :pass} of an entry at wall time t in rec, o the wall clock less the
+   clock's now-ms; beat nil outside every pass. No entry goes before one
+   logged ahead of it (:pass-floor)."
   [rec t o now-ms]
   (let [m (entry-ms t o now-ms)
         floor (long (:pass-floor rec 0))
@@ -880,21 +823,9 @@
     :else :waiting))
 
 (defn clock-step
-  "[rec' reports]: the recording runtime one tick on (02a §4), rec the one
-   before (nil before the session's first tick), with state the tick's app
-   state, rt the show time runtime after this tick's step and inputs
-   {:wall-ms :now-ms :bpm :faders :live}, :live the tick's render state
-   (app state with a visual editor's drag applied), where the recorded
-   show and its session's hand marks are read. In order: the tick's
-   boundary, then the stamps of the entries logged since, then the fader
-   samples, then the parameter moves while Automation Arm is on
-   (param-recording/touch-step, :param: a pass's runs go into it as it
-   closes), then a report for each pass that closed, and every report app
-   state hasn't written yet
-   (the same objects, tick after tick, in the same list). A tick with no
-   boundary, no new entry and no new sample changes only :last, its look
-   at the show, and in the count-in :global-beats, the beats it counts. nil
-   and no reports once no session exists."
+  "[rec' reports]: the recording runtime one tick on from rec (nil at first),
+   the tick's state, runtime rt and inputs {:wall-ms :now-ms :bpm :faders
+   :live}; nil and none once no session exists. Unwritten reports resent as is."
   [rec0 state rt {:keys [wall-ms now-ms bpm faders live]}]
   (let [sess (-> state :recording :session)]
     (if (nil? sess)
@@ -945,10 +876,8 @@
         (pass-quiet sess)))))
 
 (defn recorded-run
-  "What the render gives the run of the show rec (the show clock's
-   recording runtime) records, worked out once a tick: {:key :pass
-   :automation-touch}, its pass's quiet (open-pass-quiet) while a pass is
-   open and its open touches (param-recording/touched); nil with neither."
+  "{:key :pass :automation-touch} the render gives the recorded show's run
+   this tick: its open pass's quiet and open touches; nil with neither."
   [state rec]
   (let [pass (open-pass-quiet state rec)
         touch (param-recording/touched (:param rec))]
@@ -989,14 +918,9 @@
     (assoc cap :stamps stamps :stamped-to (or (:seq (peek log)) (:stamped-to cap)))))
 
 (defn capture-step
-  "The capture runtime ((:capture show-time runtime)) one tick on, with no
-   session in state: {:stamps (sorted {seq global-beat}) :stamped-to
-   :restart-id}. Each new entry of the always-on log gets the global
-   clock's beat at its time. A restart that resets the global clock (Stop,
-   Retrigger, BLACKOUT's with no session) drops every stamp before it: they
-   are on the old count, so Capture takes nothing from before it. nil while
-   a session exists (its log is the session's). A tick with nothing new
-   returns cap itself, allocating nothing."
+  "The capture runtime {:stamps :stamped-to :restart-id} one tick on with no
+   session: each new always-on entry at the global beat, stamps before a
+   global restart dropped; nil with a session; cap itself when nothing is new."
   [cap state rt wall-ms now-ms]
   (when (nil? (-> state :recording :session))
     (let [log (-> state :recording :log)
@@ -1031,10 +955,9 @@
   (and (map? cue) (not (stage-effect-on? cue)) (not (cue-chains/timeline-cue? cue))))
 
 (defn voice-clip
-  "A voice clip of entry's cue from start to end, its own time offset beats
-   in at its start: the cue's items deep-copied, their nested windows moved
-   to its origin (start − offset), at the cue's resolved target (C-2).
-   nil for a cue a clip can't carry (copyable?)."
+  "A voice clip of entry's cue from start to end, offset beats in, its items
+   deep-copied at the cue's resolved target (C-2); nil when the cue can't be
+   carried (copyable?)."
   [entry start end offset {:keys [session pass]}]
   (let [cue (:cue entry)]
     (when (copyable? cue)
@@ -1079,18 +1002,9 @@
    :vibe vibe :vibe-name vibe-name})
 
 (defn pass-takes
-  "{:by-role {role [item …]} :carry :skipped n} for one pass (02a §5): what
-   sess carried open into it, with the report's entries stamped before it
-   (nil) applied, then its own entries in seq order, cut at its end. The
-   carry is what is still open at its end: voices, holds, the dark, the
-   look's cells. The look's cells become :fx items (timeline.replay/
-   fx-items), each from the beat of the event that switched it on (its
-   :cause's stamp, R-2) to the one that switched it off, or the pass's end,
-   at the pass's :beat-offset. The faders' samples become :automation
-   items (timeline.replay/automation-items), one per fader that moved, under
-   its role (:fader-1, :fader-2). The overlay folds the same entries
-   (sp-step) and samples (fader-spans) as the pass records: change them
-   with this, as spans-agree-with-pass-takes-test compares the two."
+  "{:by-role {role [item …]} :carry :skipped} of one pass: the carry and its
+   entries in seq order cut at its end, look cells as :fx items, fader samples
+   as :automation items. The overlay folds the same: keep the two in step."
   [sess log report]
   (let [{:keys [stamps offsets pass] [s e] :span} report
         rec {:session (:session report) :pass pass}
@@ -1246,14 +1160,9 @@
          " couldn't be copied (a zone pattern or a timeline); its presses are kept.")))
 
 (defn write-pass
-  "The pass handler's work (02 §7.2), pure: {:state :label :quantize :notice}
-   for report, or nil when it changes nothing (a report of another
-   session, one written already, or one ahead of the pass the session
-   waits for). One add-take per recorded track, in track order, then the
-   parameter moves Automation Arm recorded (the report's :param-runs,
-   param-recording/pass-writes, C-4.6), the show written once, labelled
-   \"Record Take n\", or \"Record Automation\" with no take; the session
-   carries on what is still open, or ends with the last pass."
+  "{:state :label :quantize :notice} of the pass handler for report, pure: an
+   add-take per recorded track and the parameter moves, written once; nil
+   when it changes nothing."
   [state report]
   (let [sess (session state)
         n (:pass report)
@@ -1456,14 +1365,8 @@
       lo)))
 
 (defn pass-view-spans
-  "The spans of a pass (draw-passes' :acc) in [b0 b1] beats, those still
-   open cut at end and :open?: item-like maps {:type :group|:press|:blackout|:fx
-   :role :timeline/start :timeline/duration}, a clip's :name and
-   :timeline/offset, an FX item's :name and :effects, as the pass's write
-   will make them (pass-takes); the faders' curves aren't in the fold, as
-   fader-spans gives them from the pass's samples. It looks only at the
-   spans that end near the view and the few long ones, so it costs what is
-   in view, whatever the pass's length."
+  "The spans of a pass's :acc in [b0 b1] beats, open ones cut at end, as the
+   pass's write makes them (pass-takes), faders aside; costs what is in view."
   [acc b0 b1 end]
   (let [b0 (double b0) b1 (double b1)
         margin (* 2.0 span-lag)
@@ -1514,16 +1417,9 @@
           :else (recur (inc i) (sp-step acc stamps e (get stamps (:seq e)))))))))
 
 (defn draw-passes
-  "What the timeline editor draws of a session's passes while they record
-   (02 §4's overlay): [cache' passes], passes each {:pass :start :end
-   :open? :acc} in pass order, pass-view-spans reading :acc. They are the
-   passes the show clock's recording runtime rec (the tick's) has that
-   app (app state's {:session :log :written}) hasn't written, and one the
-   clock has let go of that app hasn't shown written yet; the open one ends
-   at playhead, the show's beat at the tick. Each pass is folded entry by
-   entry as the clock stamps the log, from the session's carry or what the
-   pass before it leaves open, so a tick costs what came new; cache is the
-   last call's (nil at first)."
+  "[cache' passes] the editor draws while recording: each unwritten pass of
+   rec {:pass :start :end :open? :acc}, the open one ending at playhead,
+   folded from cache only by the entries stamped since."
   [cache {:keys [session log written]} rec playhead]
   (let [sid (:id session)]
     (if (nil? sid)
@@ -1606,15 +1502,9 @@
               :else (recur (inc i) c i i v i v i (conj! out sample)))))))))
 
 (defn fader-spans
-  "The :automation items a pass's fader samples ({slot [[beat value] …]},
-   the clock's, by beat) will make on its write (replay/automation-items),
-   as the editor's overlay draws them while the pass records: for each
-   slot whose role routes takes and whose fader moved, {:type :automation
-   :role :slot :name :timeline/start s :timeline/duration (- end s)
-   :points}, its points thinned as the write thins them (replay/thin), of
-   the samples about [b0 b1] only (samples-in-view, at zoom px a beat), so
-   a redraw costs what is in view: those of the whole pass with an
-   infinite view. end: the pass's end, or the playhead while it is open."
+  "The :automation items a pass's fader samples will make (automation-items),
+   thinned as the write thins them, of the samples about [b0 b1] at zoom:
+   what the overlay draws. end is the pass's end or the playhead."
   [samples routes s end b0 b1 zoom]
   (let [s (double s)
         len (- (double end) s)]
@@ -1632,10 +1522,8 @@
             (sort (keys automation/fader-slots))))))
 
 (defn pass-spans
-  "Every span of a pass (report's, as pass-takes gets it, with the
-   session's carry and log), cut at its end: the items its write lays, by
-   pass-view-spans' shape, the faders' curves among them (fader-spans, from
-   the report's samples)."
+  "Every span of report's pass, cut at its end, faders' curves among them:
+   the items its write lays, in pass-view-spans' shape."
   [sess log report]
   (let [[s e] (:span report)
         {:keys [acc]} (sp-fold (carry-of sess) {:start s :stamps (:stamps report) :offsets (:offsets report)}
@@ -1697,17 +1585,9 @@
 (def ^:private kept-captures 32)
 
 (defn capture-plan
-  "Capture for show-id in state (02 §15 R2), pure: {:state :label :quantize
-   :notice}, or {:refusal text}. clock is capture-clock's read at the
-   capture (time t, on the wall clock, as the log's). It takes the always-on
-   log's last phrase (since the last two bars without a press, inside the
-   capture window, not captured before) and writes it on the armed tracks
-   as one take named \"Capture\", through model/add-take: with the show
-   playing, each entry at the show's beat for its global beat, at the
-   offset between the two clocks now; with it stopped, the phrase's bar at
-   the cursor's bar, each entry keeping its place in the global bar. The
-   BPM and the transport never change. :quantize is Record Quantization's
-   op when it is on. opts {:id} names the take's :recorded :session."
+  "{:state :label :quantize :notice} of Capture for show-id at clock, or
+   {:refusal text}: the always-on log's last phrase written on the armed
+   tracks as a take \"Capture\", at the show's beats or the cursor's bar."
   [state show-id {:keys [stamps stamped-to tick-beats runs]} {:keys [t id]}]
   (let [show (shows/show-at state show-id)
         rts (when show (routes show (armed state show-id)))]

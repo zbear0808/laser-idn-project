@@ -1,20 +1,6 @@
 (ns laser-show.views.components.visual-editors.hue-shift-canvas
-  "Two-strip hue transformation canvas for hue shift visualization.
-   
-   Features:
-   - Top strip: Static input hue gradient (0° to 360°)
-   - Bottom strip: Shifted output hue gradient
-   - Drag left/right to adjust shift amount
-   - Keyboard arrow keys for fine adjustment (±1° or ±10° with Shift)
-   - Supports infinite looping in both directions
-   
-   Usage:
-   {:fx/type hue-shift-canvas
-    :fx/key [unique-id]
-    :degrees 45.0
-    :gradient-key :hsv
-    :size :compact
-    :on-degrees-change {:event/type :chain/update-param ...}}"
+  "Two hue strips, input over the shifted output, dragged left or right (looping), arrow
+   keys ±1° (±10° with Shift)."
   (:require [laser-show.animation.colors :as colors]
             [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
@@ -84,13 +70,8 @@
       (.fillText gc label-text (- (/ strip-width 2) (/ text-width 2)) label-y))))
 
 (defn hue-shift-canvas
-  "Two-strip hue transformation canvas for hue shift visualization.
-   
-   Props:
-   - :degrees - Current shift in degrees (supports infinite looping)
-   - :gradient-key - :hsv or :oklab, determines which cached gradient to use
-   - :size - :compact (no :size) or :full, its width and height (sizing/dims)
-   - :on-degrees-change - Event map to dispatch when degrees changes (nil = disabled/read-only)"
+  "The hue shift canvas at :degrees with :gradient-key :hsv or :oklab; read-only while
+   :on-degrees-change is nil."
   [{:keys [degrees gradient-key size on-degrees-change readout-key]}]
   (let [[width height] (:hue-shift-strip (sizing/dims size))]
     (ci/interactive-canvas

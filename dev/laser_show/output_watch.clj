@@ -1,22 +1,9 @@
 (ns laser-show.output-watch
-  "Watch what one projector sends, from the REPL (the app-repl skill;
-   plans/2026-12-01-agent-practices-review/10@40257272 §5.3).
-
-   watch! points one projector, or a temporary one, at a loopback fake DAC
-   that keeps only the last datagrams (idn-mock.receiver, from the
-   idn-mock-receiver library on the :dev classpath), streams for a set time
-   through the app's own Stream and Stop events, and says what arrived.
-
-   It is for an app start-test! mounted (laser-show.app/test-mode?), which
-   starts no hardware or network service. watch! refuses any other app, no
-   app at all, and an app that is streaming already.
-
-   It never scans, and never sends off loopback: while it watches, every
-   other projector is disabled and the one it watches is an IDN projector
-   at 127.0.0.1, checked against output-runtime/wanted before Stream. Its
-   writes to app state (events/write-state!) add no undo step and leave the
-   unsaved flag and the rig file alone; finally puts the projectors back as
-   they were."
+  "Watch what one projector sends, from the REPL (the app-repl skill's
+   \"Watch what a projector is sent\"): a loopback fake DAC, bounded, only on an
+   app start-test! mounted. It never scans or sends off loopback: every other
+   projector is disabled meanwhile, and its writes add no undo step, leave the
+   unsaved flag and rig file alone, and are put back after."
   (:require [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
             [laser-show.test-support.fake-dac :as fake-dac]
@@ -128,34 +115,9 @@
             :dropped dropped})))
 
 (defn watch!
-  "Stream one projector to a loopback fake DAC for ms milliseconds, and say
-   what arrived. Only for an app start-test! mounted
-   (laser-show.app/test-mode?); it throws, saying why, anywhere else.
-
-   opts:
-   - :ms - how long to stream (default 2000)
-   - :projector-id - the IDN projector to watch; meanwhile its host and port
-     point at the fake DAC. Default: a temporary projector that plays All
-   - :keep - how many datagrams the fake DAC keeps, the last ones (default
-     600: 10 s at 60 fps)
-
-   It starts the show clock if it isn't running, and then stops it after
-   (start-test! runs none). It turns streaming on
-   (:idn/start-multi-streaming), waits ms, turns it off and waits for the
-   close, then puts the projectors back. With nothing playing, frames are
-   empty: trigger a cue first.
-
-   Returns {:projector-id :ms
-            :frames - frames that arrived
-            :points - {:min :max :last} samples per frame, as sent (with the
-                      dark first sample the engine adds to a lit frame)
-            :fps - frames a second, by arrival time
-            :violations - idn-mock.wire/check on what arrived: [] when none
-            :close-arrived? - the close pair came after Stop
-            :status - the projector's last entry in [:backend :streaming
-                      :status] while it streamed
-            :dropped - datagrams the :keep cap dropped; the rest count from
-                       the first that carries a configuration}"
+  "Stream one projector (opts :projector-id, default a temporary one playing All)
+   to a loopback fake DAC for :ms (2000), keeping the last :keep datagrams (600),
+   and return what arrived; throws on any app but a start-test! one."
   ([] (watch! {}))
   ([{:keys [ms projector-id] keep-n :keep :or {ms 2000 keep-n 600}}]
    {:pre [(pos? ms) (int? keep-n) (<= 2 keep-n)]}

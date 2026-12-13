@@ -1,11 +1,6 @@
 (ns laser-show.services.frame-service-test
-  "Tests for frame service, particularly zone routing.
-   
-   These tests verify:
-   - Frames by zone and the cue destinations don't depend on what the
-     preview shows
-   - What the preview shows for a tick's rendered cues (preview-data)
-   - Per-item zone routing generates separate frames per zone"
+  "Frame service: frames by zone and cue destinations independent of the
+   preview, preview-data from a tick's cues, and per-item zone routing."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
@@ -550,7 +545,7 @@
 (deftest zone-stage-runs-each-effects-own-stage-test
   (let [P (the-circle)
         calls (atom [])
-        fake {:id :test-fake-zone-stage :name "Fake zone stage" :category :zone :timing :bpm :scope #{:global} :parameters []
+        fake {:id :test-fake-zone-stage :name "Fake zone stage" :category :zone :scope #{:global} :parameters []
               :run-zones (fn [frames params _]
                            (swap! calls conj params)
                            {:frames (update-keys frames (constantly :auto/odd)) :step nil :f (constantly :auto/odd)})

@@ -1,34 +1,9 @@
 (ns laser-show.views.components.visual-editors.keyframe-modulator-panel
-  "Panel component for keyframe modulator controls.
-   
-   Supports two types of keyframe modulators:
-   1. Time-based keyframes (default) - animate effect params over time
-   2. Spatial keyframes - modulate params based on point position
-   
-   Time-based Layout:
-   ┌─────────────────────────────────────────────────────────────────┐
-   │ KEYFRAME ANIMATION                              [Enable] Toggle │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ Period: [4.0] beats  ▼     Loop Mode: [Loop] ▼                 │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ Timeline:                                                       │
-   │ ┌─────────────────────────────────────────────────────────────┐│
-   │ │  ◆─────────────────◇─────────────────────────────────◆     ││
-   │ └─────────────────────────────────────────────────────────────┘│
-   │ Selected: Keyframe 1 @ 0%      [+ Add] [- Delete] [Copy Params]│
-   └─────────────────────────────────────────────────────────────────┘
-   
-   Spatial Layout (no enable checkbox - selecting type is activation):
-   ┌─────────────────────────────────────────────────────────────────┐
-   │ SPATIAL KEYFRAME                                                │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ Axis: [Point Index ▼]    [✓ Normalize]                          │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ Timeline Canvas                                                 │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ Selected: Keyframe 1 @ 0%   Value: [0.0]   Interp: [Linear ▼]  │
-   └─────────────────────────────────────────────────────────────────┘"
+  "The keyframe modulator panel: its driver (time, or a spatial one: point index, x, y,
+   radial), that driver's settings (period, unit, loop and restart, or edge and
+   normalize), and the keyframe timeline."
   (:require
+   [laser-show.views.components.text :as text]
    [laser-show.animation.cue-timing :as cue-timing]
    [laser-show.animation.modulators :as modulators]
    [laser-show.views.components.applied-value :as applied-value]
@@ -103,51 +78,33 @@
           {:fx/type :double-spinner-value-factory
            :min lo :max hi :amount-to-step-by 0.1 :value shown})))))
 
-(defn- driver-dropdown
-  [{:keys [driver on-driver-change enabled?]}]
+(defn- labelled-choice
+  [label id width items text-fn address value on-change]
   {:fx/type :h-box
    :alignment :center-left
    :spacing 5
-   :disable (not enabled?)
-   :children [{:fx/type :label
-               :text "Driver:"}
-              {:fx/type applied-value/applied-control
-               :property :value
-               :address [on-driver-change :driver]
-               :value driver
-               :on-change (fn [d] (when (some? d) (assoc on-driver-change :fx/event d)))
-               :desc {:fx/type :combo-box
-                      :id "keyframe-driver"
-                      :pref-width 130
-                      :items (mapv :id driver-options)
-                      :button-cell (fn [item]
-                                     {:text (driver-display-name item)})
-                      :cell-factory {:fx/cell-type :list-cell
-                                     :describe (fn [item]
-                                                 {:text (driver-display-name item)})}}}]})
+   :children (cond->> [{:fx/type applied-value/applied-control
+                        :property :value
+                        :address address
+                        :value value
+                        :on-change on-change
+                        :desc (text/cells {:fx/type :combo-box :id id :pref-width width :items items}
+                                          (fn [item] {:text (text-fn item)}))}]
+               label (into [{:fx/type :label :text label}]))})
+
+(defn- driver-dropdown
+  [{:keys [driver on-driver-change enabled?]}]
+  (assoc (labelled-choice "Driver:" "keyframe-driver" 130 (mapv :id driver-options) driver-display-name
+                          [on-driver-change :driver] driver
+                          (fn [d] (when (some? d) (assoc on-driver-change :fx/event d))))
+         :disable (not enabled?)))
 
 (defn- edge-behavior-dropdown
   [{:keys [edge-behavior on-edge-behavior-change enabled?]}]
-  {:fx/type :h-box
-   :alignment :center-left
-   :spacing 5
-   :disable (not enabled?)
-   :children [{:fx/type :label
-               :text "Edge:"}
-              {:fx/type applied-value/applied-control
-               :property :value
-               :address [on-edge-behavior-change :edge-behavior]
-               :value edge-behavior
-               :on-change (fn [b] (when (some? b) (assoc on-edge-behavior-change :fx/event b)))
-               :desc {:fx/type :combo-box
-                      :id "keyframe-edge"
-                      :pref-width 100
-                      :items (mapv :id edge-behavior-options)
-                      :button-cell (fn [item]
-                                     {:text (edge-behavior-display-name item)})
-                      :cell-factory {:fx/cell-type :list-cell
-                                     :describe (fn [item]
-                                                 {:text (edge-behavior-display-name item)})}}}]})
+  (assoc (labelled-choice "Edge:" "keyframe-edge" 100 (mapv :id edge-behavior-options) edge-behavior-display-name
+                          [on-edge-behavior-change :edge-behavior] edge-behavior
+                          (fn [b] (when (some? b) (assoc on-edge-behavior-change :fx/event b))))
+         :disable (not enabled?)))
 
 (defn- normalize-checkbox
   [{:keys [normalize? on-normalize-change enabled?]}]
@@ -239,61 +196,14 @@
                                                     :max 64.0
                                                     :amount-to-step-by 0.25}}}]}
                 
-                {:fx/type :h-box
-                 :alignment :center-left
-                 :spacing 5
-                 :children [{:fx/type applied-value/applied-control
-                             :property :value
-                             :address [on-settings-event :time-unit]
-                             :value time-unit
-                             :on-change (setting :time-unit)
-                             :desc {:fx/type :combo-box
-                                    :id "keyframe-time-unit"
-                                    :pref-width 90
-                                    :items [:beats :seconds]
-                                    :button-cell (fn [item]
-                                                   {:text (name item)})
-                                    :cell-factory {:fx/cell-type :list-cell
-                                                   :describe (fn [item]
-                                                               {:text (name item)})}}}]}
+                (labelled-choice nil "keyframe-time-unit" 90 [:beats :seconds] name
+                                 [on-settings-event :time-unit] time-unit (setting :time-unit))
                 
-                {:fx/type :h-box
-                 :alignment :center-left
-                 :spacing 5
-                 :children [{:fx/type :label
-                             :text "Loop:"}
-                            {:fx/type applied-value/applied-control
-                             :property :value
-                             :address [on-settings-event :loop-mode]
-                             :value loop-mode
-                             :on-change (setting :loop-mode)
-                             :desc {:fx/type :combo-box
-                                    :id "keyframe-loop-mode"
-                                    :pref-width 90
-                                    :items [:loop :once]
-                                    :button-cell (fn [item]
-                                                   {:text (name item)})
-                                    :cell-factory {:fx/cell-type :list-cell
-                                                   :describe (fn [item]
-                                                               {:text (name item)})}}}]}
+                (labelled-choice "Loop:" "keyframe-loop-mode" 90 [:loop :once] name
+                                 [on-settings-event :loop-mode] loop-mode (setting :loop-mode))
 
-                {:fx/type :h-box
-                 :alignment :center-left
-                 :spacing 5
-                 :children [{:fx/type :label
-                             :text "Restart on:"}
-                            {:fx/type applied-value/applied-control
-                             :property :value
-                             :address [on-settings-event :restart-on]
-                             :value restart-on
-                             :on-change (setting :restart-on)
-                             :desc {:fx/type :combo-box
-                                    :id "keyframe-restart-on"
-                                    :pref-width 150
-                                    :items choices
-                                    :button-cell (fn [item] {:text (get labels item)})
-                                    :cell-factory {:fx/cell-type :list-cell
-                                                   :describe (fn [item] {:text (get labels item)})}}}]}])
+                (labelled-choice "Restart on:" "keyframe-restart-on" 150 choices labels
+                                 [on-settings-event :restart-on] restart-on (setting :restart-on))])
      :disable (not enabled?))))
 
 (defn- spatial-driver-settings-row
@@ -377,46 +287,17 @@
                                 :address [on-set-interpolation :interpolation]
                                 :value (:interpolation selected-kf :linear)
                                 :on-change (fn [mode] (when (some? mode) (assoc on-set-interpolation :interpolation mode)))
-                                :desc {:fx/type :combo-box
-                                       :id "keyframe-interp"
-                                       :pref-width 100
-                                       :items interpolation-modes
-                                       :button-cell (fn [item] {:text (interpolation-display-name item)})
-                                       :cell-factory {:fx/cell-type :list-cell
-                                                      :describe (fn [item] {:text (interpolation-display-name item)})}}}]})]))
+                                :desc (text/cells {:fx/type :combo-box
+                                                   :id "keyframe-interp"
+                                                   :pref-width 100
+                                                   :items interpolation-modes}
+                                                  (fn [item] {:text (interpolation-display-name item)}))}]})]))
      :disable (not enabled?))))
 
 (defn keyframe-modulator-panel
-  "Panel containing timeline and keyframe controls.
-   
-   Supports unified driver-based keyframe modulation system.
-   Driver determines what drives the keyframe interpolation:
-   - :time - Time-based animation (default)
-   - :point-index, :pos-x, :pos-y, :radial - Spatial drivers
-   
-   Layout:
-   ┌─────────────────────────────────────────────────────────────────┐
-   │ KEYFRAME ANIMATION                              [Enable] Toggle │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ Driver: [Time ▼]                                                │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ Period: [4.0] [seconds▼] [loop▼]    <- Time driver settings    │
-   │   OR                                                            │
-   │ Edge: [Clamp▼] [✓] Normalize        <- Spatial driver settings │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ [Timeline visualization]                                        │
-   └─────────────────────────────────────────────────────────────────┘
-   
-   Props:
-   - :keyframe-modulator - The keyframe modulator config map (or nil if not initialized)
-   - :effect-keys - The effect its events edit, {:domain :entity-key
-     :effect-path :effect-instance-id}, and :owner-id for an owned effect:
-     they find it by its instance, where it is when they're handled
-     (follow-up N14)
-   - :param-key - Parameter key (e.g. :hue)
-   - :current-phase - Current playback position for preview (optional, time-based only)
-   - :size - :compact (no :size) or :full (sizing/dims): compact has no
-     header label, wraps the settings rows and narrows the timeline"
+  "The keyframe panel of :keyframe-modulator (nil before it is made); its events name
+   the effect by :effect-keys, so they find it where it is when handled. :size :compact
+   drops the header, wraps the rows."
   [{:keys [effect-def keyframe-modulator effect-keys param-key current-phase size]}]
   (let [dims (sizing/dims size)
         driver (:driver keyframe-modulator)

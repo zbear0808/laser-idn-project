@@ -35,37 +35,19 @@
   [state col row]
   (:has-content? (cue-chains/grid-content (get-in state [:chains :cue-chains [col row]]))))
 
-(defn- stop-chase
-  [state [col row :as cell] k]
-  (cond-> (untrigger-cue state col row)
-    (some? k) (assoc-in [:playback :chase-stopped cell] k)))
-
-(defn- chase-stopped?
-  [state cell]
-  (and (contains? (get-in state [:playback :chase-stopped]) cell)
-       (playback/chases? (get-in state [:chains :cue-chains cell]))))
-
-(defn- follow-again
-  [state cell]
-  (update-in state [:playback :chase-stopped] dissoc cell))
-
 (defn- handle-grid-trigger-cell
   [{:keys [col row state]}]
   (let [state-with-selected (assoc-in state [:grid :selected-cell] [col row])]
     (if (cue-content? state col row)
       (let [trigger-mode (resolve-trigger-mode state-with-selected col row)
-            intent (get-in state-with-selected [:playback :active-cues [col row]])
             cue-active? (contains? (get-in state-with-selected [:playback :active-cues]) [col row])]
         (log/info "Grid cell pressed:"
                   {:col col :row row
                    :trigger-mode trigger-mode
                    :cue-active? cue-active?})
         (case trigger-mode
-          :toggle (cond
-                    (:chasing? intent) {:state (stop-chase state-with-selected [col row] (:chase-id intent))}
-                    cue-active? {:state (untrigger-cue state-with-selected col row)}
-                    (chase-stopped? state [col row]) {:state (follow-again state-with-selected [col row])}
-                    :else {:state (playback/start-cue state-with-selected col row)})
+          :toggle {:state (or (h/toggle-chase state-with-selected [col row])
+                              (playback/start-cue state-with-selected col row))}
           {:state (playback/start-cue state-with-selected col row)}))
       {:state state-with-selected})))
 

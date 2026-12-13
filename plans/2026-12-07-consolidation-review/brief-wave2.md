@@ -16,7 +16,7 @@ Delete **only** those rows. Before you edit:
 
 Before each deletion:
 - Re-check its callers at HEAD. `rg` the name, and its keyword if it is an event.
-- The call-graph prototype helps: `clj -Sdeps '{:deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}} :paths ["plans/2026-12-07-consolidation-review/callgraph"]}' -M -m callgraph callers '<ns/var>'`. Its `why` command shows a path from a root.
+- The call-graph prototype helps: `clj -Sdeps '{:deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}} :paths ["plans/2026-12-07-consolidation-review/callgraph@0a8f7d78"]}' -M -m callgraph callers '<ns/var>'`. Its `why` command shows a path from a root.
 - A row whose callers changed since `998732ea` goes in your reply, not into the code.
 
 Each deletion takes its own tests. A test that still pins behaviour moves to the replacement's namespace; the area file names where. Don't delete a test that pins anything else. Commit one group per commit, with subjects like `refactor(input): delete the router's event log and switches (consolidation D1, 04 #1)`.

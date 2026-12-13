@@ -119,9 +119,19 @@
       "a (comment …) inside a fn breaks the rule too")
   (is (empty? (sc/findings "(defn f [x]\n  (comment\n    (f 1))\n  x)\n" true))))
 
+(deftest long-docstrings-are-found
+  (is (= [:long-docstring]
+         (map :kind (sc/findings "(defn f\n  \"a\n   b\n\n   c\n   d\"\n  [] nil)\n" false))))
+  (is (empty? (sc/findings "(defn f\n  \"a\n   b\n\n   c\"\n  [] nil)\n" false)) "three non-blank lines fit")
+  (is (empty? (sc/findings "(ns a\n  \"1\n   2\n   3\n   4\n   5\")\n" false)) "a namespace gets five")
+  (is (empty? (sc/findings "(def s\n  \"1\n2\n3\n4\")\n" false)) "a def's string value is no docstring")
+  (is (empty? (sc/findings "(defn f\n  \"a\n   b\n   c\n   d\"\n  [] nil)\n" false "src/laser_show/animation/safety.clj"))
+      "the safety stage's docstrings change only with the owner's yes")
+  (is (empty? (sc/findings "(defn guard-safety\n  \"a\n   b\n   c\n   d\"\n  [] nil)\n" false "src/laser_show/backend/multi_engine.clj"))))
+
 (def ^:private repo-findings
   (delay (vec (for [path (sc/source-files sc/roots)
-                    finding (sc/findings (slurp path) (contains? sc/comment-blocks-allowed path))]
+                    finding (sc/findings (slurp path) (contains? sc/comment-blocks-allowed path) path)]
                 (assoc finding :path path)))))
 
 (defn- breaks [kind]
@@ -144,3 +154,7 @@
 (deftest no-workaround-text
   (is (empty? (breaks :excuse-docstring))
       "No docstring excuses code as temporary: fix the cause instead."))
+
+(deftest short-docstrings
+  (is (empty? (breaks :long-docstring))
+      "A namespace docstring takes at most 5 non-blank lines and a var's 3; a longer contract goes to docs/."))

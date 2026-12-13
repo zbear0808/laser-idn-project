@@ -1,20 +1,14 @@
 (ns laser-show.views.components.identify-input
-  "Settings' Identify MIDI input / Identify OSC input (reactivity plan 24):
-   one row on each card. Its button waits for the next input of its source
-   (:input/midi-start-learn, :input/osc-start-learn), only while that source
-   can send one (MIDI on with an input connected, OSC on and listening);
-   while it waits it is Cancel, for the attempt it shows, beside the
-   waiting prompt. Then the card says what came in, or that nothing did.
-   Identifying binds nothing and leaves every input going where it goes."
+  "Settings' Identify MIDI input and Identify OSC input: waits for the next input of its
+   source while that source can send one (Cancel while it waits), then says what came
+   in, or that nothing did. It binds nothing."
   (:require [cljfx.api :as fx]
             [laser-show.css.core :as css]
             [laser-show.subs :as subs]))
 
 (defn input-label
-  "An identified input (its :type :source :channel :note :control :program
-   :id :path) as the user knows it: \"MIDI Ch 2 Note 60\" (channels from
-   1), \"MIDI Ch 2 Note 60 off\", \"MIDI Ch 1 CC 7\", \"MIDI Ch 1 Program
-   3\", \"OSC /1/push1\"."
+  "An identified input as the user knows it: \"MIDI Ch 2 Note 60\" (channels from 1),
+   \"MIDI Ch 1 CC 7\", \"MIDI Ch 1 Program 3\", \"OSC /1/push1\"."
   [{:keys [type source channel note control program id path]}]
   (case source
     :midi (str "MIDI Ch " (inc (or channel 0)) " "

@@ -1,12 +1,9 @@
 (ns laser-show.views.dialogs.ilda-export
-  "Export .ild (a grid cell's or a show's menu, :ilda/export): one laser's
-   frames of a cue as that laser is sent them, its calibration and safety
-   zone applied, written as an ILDA file. The operator picks the laser, the
-   format (5, true colour; 1, indexed, for older players) and how many
-   beats; Export… asks where to save it (:ilda/export-save).
-   State: [:ui :dialogs :ilda-export] {:open? :key :title :lasers :projector
-   :format :beats}."
-  (:require [cljfx.api :as fx]
+  "Export .ild: one laser's frames of a cue as it is sent them (calibration and safety
+   zone applied), in format 5 (true colour) or 1 (indexed), for so many beats; Export…
+   asks where (:ilda/export-save). State: [:ui :dialogs :ilda-export]."
+  (:require [laser-show.views.components.text :as text]
+            [cljfx.api :as fx]
             [laser-show.animation.ilda :as ilda]
             [laser-show.routing.rig :as rig]
             [laser-show.subs :as subs]
@@ -52,23 +49,19 @@
        :text (str "The file holds the frames this laser is sent, after its calibration and safety zone, at "
                   (long ilda/default-fps) " frames a second. Whatever plays it later sees only these points.")}
       (row "Laser"
-           {:fx/type :combo-box
-            :id "ilda-export-laser"
-            :items lasers
-            :value projector
-            :button-cell (fn [id] {:text (laser-name id)})
-            :cell-factory {:fx/cell-type :list-cell
-                           :describe (fn [id] {:text (laser-name id)})}
-            :on-value-changed {:event/type :ilda/export-set :field :projector :value :fx/event}})
+           (text/cells {:fx/type :combo-box
+                        :id "ilda-export-laser"
+                        :items lasers
+                        :value projector
+                        :on-value-changed {:event/type :ilda/export-set :field :projector :value :fx/event}}
+                       (fn [id] {:text (laser-name id)})))
       (row "Format"
-           {:fx/type :combo-box
-            :id "ilda-export-format"
-            :items ilda/export-formats
-            :value fmt
-            :button-cell (fn [f] {:text (get format-names f "")})
-            :cell-factory {:fx/cell-type :list-cell
-                           :describe (fn [f] {:text (get format-names f "")})}
-            :on-value-changed {:event/type :ilda/export-set :field :format :value :fx/event}})
+           (text/cells {:fx/type :combo-box
+                        :id "ilda-export-format"
+                        :items ilda/export-formats
+                        :value fmt
+                        :on-value-changed {:event/type :ilda/export-set :field :format :value :fx/event}}
+                       (fn [f] {:text (get format-names f "")})))
       (row "Beats"
            {:fx/type commit-field/commit-field
             :id "ilda-export-beats"

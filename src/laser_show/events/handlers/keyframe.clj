@@ -1,35 +1,9 @@
 (ns laser-show.events.handlers.keyframe
-  "Event handlers for keyframe modulator operations.
-   
-   Keyframe modulators allow users to define parameter values at specific
-   positions within a period, with automatic linear interpolation between
-   keyframes. Unlike per-parameter modulators, keyframe modulators control
-   all parameters of an effect at once.
-   
-   Data Model:
-   Effect instances can have an optional :keyframe-modulator property:
-   {:id #uuid \"...\"
-    :effect-id :translate
-    :params {:x 0.5 :y 0.3}  ;; Static base values
-    :keyframe-modulator {:enabled? true
-                         :driver :time
-                         :period 4.0
-                         :time-unit :beats
-                         :loop-mode :loop
-                         :edge-behavior :clamp
-                         :normalize? true
-                         :selected-keyframe 0
-                         :keyframes [{:position 0.0 :params {...}}
-                                     {:position 0.5 :params {...}}
-                                     {:position 1.0 :params {...}}]}}
-   
-   Events use :domain and :entity-key to locate the chain, and :effect-path
-   to locate the effect within that chain; a keyframe's colour edit names
-   its effect by its instance instead (:effect-instance-id, and :owner-id
-   for an effect a cue item, a clip or a track owns:
-   chain-helpers/resolve-effect-instance-path).
-   
-   DEBUG: Set log level to DEBUG for this namespace to see keyframe operations."
+  "Keyframe modulator events. An effect's :keyframe-modulator {:enabled?
+   :driver :period :time-unit :loop-mode :edge-behavior :normalize?
+   :selected-keyframe :keyframes [{:position :params}]} drives all its params
+   at once. Events find the chain by :domain :entity-key and the effect by
+   :effect-path; a colour edit names it by instance."
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.chain-paths :as chain-paths]
@@ -104,12 +78,9 @@
   (apply update-in state (get-effect-path-for-params config effect-path) f args))
 
 (defn handle-toggle-enabled
-  "Toggle the enabled state of the keyframe modulator.
-   If enabling and no keyframe modulator exists, initializes one with defaults.
-   
-   When enabling keyframes:
-   - Normalizes params (extracts static values from any modulator configs)
-   - Deactivates all per-param modulators (keyframes and modulators are mutually exclusive)"
+  "Toggles the keyframe modulator, made with defaults when enabling none;
+   enabling normalizes the params and turns off every per-param modulator
+   (the two are exclusive)."
   [state config effect-path enabled?]
   (let [current-mod (get-keyframe-modulator state config effect-path)]
     (if (and enabled? (nil? current-mod))
@@ -150,10 +121,8 @@
                                assoc :selected-keyframe keyframe-idx)))
 
 (defn handle-add-keyframe
-  "Add a new keyframe at the specified position.
-   Interpolates params from surrounding keyframes, or uses provided params.
-   New keyframes are created with :interpolation :linear by default.
-   position is 0.0-1.0; params nil interpolates from the neighbours."
+  "Adds a keyframe at position (0..1), :interpolation :linear, with params,
+   or interpolated from its neighbours when nil."
   [state config effect-path position params]
   (let [keyframe-mod (get-keyframe-modulator state config effect-path)
         keyframes (:keyframes keyframe-mod [])
@@ -274,12 +243,8 @@
       state)))
 
 (defn handle-set-interpolation
-  "Set the interpolation mode for a keyframe.
-   
-   The interpolation mode determines the curve used when interpolating
-   FROM this keyframe TO the next keyframe.
-   interpolation is :linear, :exp-decay, :exp-grow, :ease-in-out or :step.
-   Unchanged when the index is invalid."
+  "Sets a keyframe's interpolation to the next one (:linear :exp-decay
+   :exp-grow :ease-in-out :step); unchanged for an invalid index."
   [state config effect-path keyframe-idx interpolation]
   (if (keyframe-index? (get-keyframe-modulator state config effect-path) keyframe-idx)
     (-> state
@@ -389,11 +354,8 @@
   #{:keyframe/update-param :keyframe/update-spatial-params :keyframe/update-color-param})
 
 (defn handle
-  "Handle keyframe modulator events (handle-keyframe-event), while their
-   owner is there (chain-helpers/for-owner), so a late one never makes a
-   gone projector's chain again (follow-up N7). In a show, an edit of a
-   keyframe's value overrides that parameter when it is automated
-   (chain/with-automation-override)."
+  "Handles a :keyframe/* event while its owner is there (for-owner); in a
+   show, a keyframe value edit overrides its automated param."
   [event]
   (let [result (chain-helpers/for-owner handle-keyframe-event event)]
     (if (contains? value-edits (:event/type event))

@@ -1,13 +1,8 @@
 (ns laser-show.timeline.recording-property-test
-  "S-1 (00 §5, 02 §11): a voice clip draws what its cue drew, where it
-   drew it. On seeded random grid cues (presets and groups, timed children,
-   item targets, a cue target, a column default, a show default, a track
-   target, a show target, an open voice's offset), the cue rendered at its
-   own beat b gives the same {target frame} as a show holding its voice
-   clip (recording/voice-clip) rendered at start + b − offset.
-   RECORD_S1_FUZZ_SEED=<seed> for one seed, RECORD_S1_FUZZ_SEEDS=<n> for
-   seeds 1 to n; a failure prints its seed and its cue's items, shrunk
-   (test-support.walk/shrink)."
+  "S-1: a voice clip draws what its cue drew, where it drew it: on seeded
+   random cues, the cue at its own beat b renders as a show holding its voice
+   clip at start + b − offset. RECORD_S1_FUZZ_SEED=<seed> for one seed,
+   RECORD_S1_FUZZ_SEEDS=<n> for 1 to n; failures print shrunk."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.routing.targets :as targets]

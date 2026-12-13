@@ -1,18 +1,9 @@
 (ns laser-show.routing.step-grid
-  "The step grid (zones plan Z6, plans/2026-11-19-zones/08@e842569c §4, §8): a zone
-   pattern whose style is Steps. Its rows are its :zones, top to bottom, and
-   its :steps a vector with the refs lit on each step, in row order ([] is a
-   rest). Step k lights steps[k mod L] (routing.zone-remap/lit-set).
-
-   Pure: every edit takes the pattern's params and returns them, in normal
-   form (normalize): a step names only rows, each once, in row order, so no
-   step names a ref that isn't a row (08 invariant 2). An edit that can't
-   apply (a ref that is a row already, a step outside the grid) returns the
-   params as they were. A pattern of another style becomes a grid with
-   as-grid: its own style's first steps, so it plays the same for them.
-
-   A grid is found by its pattern's id (locate-pattern), wherever the
-   pattern is now among its cell's: never by the place it had."
+  "The step grid: a zone pattern of style Steps, its :zones the rows and its
+   :steps the refs lit on each step ([] a rest). Pure: each edit takes and
+   returns its params in normal form (a step names only rows, each once, in
+   row order), unchanged when it can't apply. A grid is found by its
+   pattern's id (locate-pattern)."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]
@@ -56,10 +47,8 @@
   (and (= :steps (:style params)) (pos? (length params))))
 
 (defn locate-pattern
-  "Where the zone pattern whose :id is instance-id is in owner-items (one
-   cell's vector of patterns or effects, its groups searched too:
-   chains/find-path-by-id): {:effect-path (in owner-items) :instance}, or
-   nil unless instance-id is a UUID and the item with it is a zone pattern."
+  "{:effect-path :instance} of the zone pattern with id instance-id in
+   owner-items, groups searched too; nil unless it is one."
   [owner-items instance-id]
   (when (and (uuid? instance-id) (sequential? owner-items))
     (let [items (vec owner-items)]
@@ -233,10 +222,8 @@
         (mapv #(nth rings (mod % (count rings))) (range n))))))
 
 (defn from-style
-  "params with n steps of style over its rows: Z5's lit-set (Alternate,
-   Chase, Ping-pong, Random, with the pattern's own :width, :path and
-   :seed), Center-out (center-out) or All on (every row on every step), each
-   step in row order (08 invariant 6). Any other style gives rests."
+  "params with n steps of style over its rows, each in row order: the lit
+   styles' lit-set, Center-out or All on; any other style gives rests."
   [params style n]
   (let [rs (rows params)
         n (max min-length (min max-length (long n)))]
@@ -252,10 +239,8 @@
   (if (<= (count lasers) 1) [:auto/left :auto/right] (mapv rig/laser-ref lasers)))
 
 (defn grid-rows
-  "refs as a grid's rows: Every laser (:lane/lasers) can't be a row, since
-   the number of lasers changes, so it becomes a row per laser of lasers
-   (E's ids, in rig order: :auto.laser/<id>), or Left and Right with one
-   laser or none, in its place (S-4); the others once each."
+  "refs as a grid's rows, each once: Every laser becomes a row per laser of
+   lasers (or Left and Right for one or none)."
   [refs lasers]
   (let [refs (vec (distinct (filter keyword? refs)))]
     (if-not (some #{:lane/lasers} refs)
@@ -271,15 +256,9 @@
       (filterv #(not (contains? own %)) (grid-rows refs lasers)))))
 
 (defn as-grid
-  "params as a step grid. A grid stays itself, and so does a pattern that
-   was one (its style switched since, from the Pattern chip or a pad): its
-   steps come back. Any other pattern takes its rows from its zones
-   (grid-rows, lasers the rig's lasers now) and 8 steps of its own style
-   (from-style), so it plays the same for those 8 steps at its own rate and
-   clock; a style a grid can't copy (Shift and Swap trade what's in the
-   zones, a style a modulator picks, Steps with no steps yet) starts as a
-   new grid does, Alternate. A new grid doesn't follow the pattern pads
-   (Z6-Q2 A)."
+  "params as a step grid: a grid, or one that was, keeps its steps; another
+   pattern gets rows from its zones and 8 steps of its style, so it plays the
+   same; a style a grid can't copy starts as Alternate."
   [params lasers]
   (cond
     (grid? params) (normalize params)
@@ -298,10 +277,8 @@
     {:zones (:zones p) :steps (:steps p)}))
 
 (defn paste
-  "clip (copy's) into params: the rows it lacks added at the bottom, and its
-   steps, each ref lighting where it did (rows are matched by ref, not by
-   place); the grid takes clip's length, and its other rows go dark. Nothing
-   without steps to paste."
+  "clip pasted into params: its missing rows added at the bottom, its steps
+   lighting each ref where it did, its length; the other rows go dark."
   [params {clip-rows :zones clip-steps :steps}]
   (if (and (sequential? clip-steps) (seq clip-steps))
     (let [rs (rows params)

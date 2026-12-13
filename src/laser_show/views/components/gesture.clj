@@ -1,18 +1,9 @@
 (ns laser-show.views.components.gesture
-  "A pointer press as one gesture, on the node that owns it (reactivity plan
-   16). capture! gives a press its id, a fresh UUID: the
-   :history/gesture-id its begin, its edits and its end carry, so history
-   groups exactly that press's edits into one undo step. The press ends
-   once (finish!, with a reason): on release, or when the node loses the
-   focus, its window does, the node leaves its window, or it goes
-   (wrap-owner). Its end is sent then, for the press's own id: an end or an
-   edit from an older press can't end or extend a newer one.
-
-   The capture lives in the node's properties, on the FX thread only: never
-   in app state, never in its declarative user data. It holds the press's
-   id, the immutable address read from the node when it was pressed, and
-   what the owner keeps for it (the last cell sent); no document, no
-   context, no undo baseline."
+  "A pointer press as one gesture, one undo step: capture! gives it a fresh
+   :history/gesture-id that its begin, edits and end carry. It ends once (finish!): on
+   release, focus or window loss, or the node leaving; an end or edit from an older
+   press can't touch a newer one. The capture lives in the node's properties, FX thread
+   only, never in app state."
   (:require [cljfx.api :as fx]
             [cljfx.lifecycle :as lifecycle]
             [cljfx.mutator :as mutator]
@@ -57,11 +48,9 @@
     #(run! (fn [remove!] (remove!)) removers)))
 
 (defn capture!
-  "A new press on node: its capture {:gesture-id (a fresh UUID) :address
-   address} with extra merged in, and the listeners that end it (finish!
-   with :blur, :window-blur or :detach). (on-end capture reason) is called
-   once, when it ends. A press still captured on node ends first
-   (:replaced). Returns the capture. FX thread only."
+  "A new press on node: its capture {:gesture-id :address} with extra, and the listeners
+   that end it; (on-end capture reason) is called once. A press still captured ends
+   first (:replaced). FX thread only."
   [^Node node address on-end & {:as extra}]
   (finish! node nil :replaced)
   (let [id (random-uuid)
@@ -176,21 +165,9 @@
   (.addListener (.valueProperty slider) (reify ChangeListener (changed [_ _ _ v] (slider-value! slider v)))))
 
 (defn slider
-  "A :slider whose pointer drag is one gesture, one undo step: a primary
-   press takes a press id before the first value change and begins its
-   transaction; each value change while pressed is sent with the id; the
-   press ends after the last value on release, or when the slider loses
-   the focus, its window does, it goes, or it comes to stand for another
-   control (its :label or :source-id changes). A key's change, with no
-   press, is sent as a discrete edit. The model's value coming back to the
-   slider (its :value) is never an edit, and neither is bounds clamping it
-   with no press.
-
-   Props: a :slider's, but no :on-value-changed, :on-mouse-pressed or
-   :on-mouse-released; and :gesture {:label (the undo label) :source-id
-   (the control, down to the effect it edits: the same label on another
-   effect is another control) :on-value-changed (the value event's
-   template, as cljfx would take it: the value as :fx/event)}."
+  "A :slider whose drag is one gesture, one undo step, ended by release, focus or window
+   loss, or its :gesture :label or :source-id changing; a key's change is a discrete edit,
+   the model's value coming back none. Props: docs/VISUAL_EDITORS.md § Shared components."
   [{:keys [gesture value] :as props}]
   (wrap-owner {:fx/type with-slider-props
                :props {:gesture gesture :model-value value}

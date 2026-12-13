@@ -1,14 +1,8 @@
 (ns laser-show.test-support.contact-sheet
-  "Contact sheets (agent practices 06): frames over time as one PNG, a row
-   per laser and a column per beat, drawn by services.rasterizer as the
-   preview draws a frame (views.components.preview), so no JavaFX is
-   needed. A sheet is evidence to look at, not a test: nothing compares it
-   with anything.
-
-   sheet! draws rows of frames. cue-sheet! sheets a cue as the show clock
-   plays it, from offline-render/cue-ticks, which plays it without the
-   clock: each laser as rendered and as it is sent, and after
-   its calibration when asked (follow-up #11)."
+  "Contact sheets: frames over time as one PNG, a row per laser and a column
+   per beat, drawn by services.rasterizer as the preview draws, no JavaFX
+   needed. Evidence to look at, not a test. sheet! draws rows of frames;
+   cue-sheet! sheets a cue as the show clock plays it."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [laser-show.backend.multi-engine :as me]
@@ -61,30 +55,9 @@
 (def ^:private default-cell 80)
 
 (defn sheet!
-  "Draw rows of frames to a PNG at path, making its folders, and return
-   path. rows: [{:label \"Laser 1\" :frames [frame …]} …], usually the
-   master view's row and then one per laser; a label's \\n starts a new
-   line, or in a row too short for its lines (cells under about 29 px)
-   joins them with a middle dot, \"Laser 1 · sent\". A frame is [[x y r g
-   b] …], x and y in -1..1 (+y up), r, g and b in 0..1, and nil or [] is
-   none.
-
-   Each frame gets a black cell, drawn by rasterizer/draw! as the preview
-   draws it (views.components.preview/draw-preview): each segment between
-   two drawn points in the colour of the first, a dot on each drawn point.
-   A blanked point (every channel below 1e-6) draws nothing, nor does a
-   segment to or from one, and nothing is drawn outside the cell.
-
-   opts:
-   - :columns, a label for each column (a number, a beat, is drawn as 0,
-     0.25 or 1.5); :corner, the label above the row labels;
-   - :cell, a cell's side in px (default 80); :label-width, the width of
-     the row labels' column in px (default 96).
-
-   The cells are :cell px square, 1 px apart on a grey grid, right of the
-   row labels and below an 18 px row of column labels. There are as many
-   columns as the longest row has frames, or as :columns has labels, if
-   more; a shorter row's last cells are black."
+  "Draw rows [{:label \"Laser 1\" :frames [frame …]} …] to a PNG at path, a
+   cell per frame drawn as the preview draws it; opts :columns, :corner, :cell
+   (px, 80) and :label-width (px, 96). Returns path."
   ([path rows] (sheet! path rows {}))
   ([path rows {:keys [columns corner cell label-width] :or {cell default-cell label-width 96}}]
    (let [rows (mapv #(update % :frames vec) rows)
@@ -150,63 +123,9 @@
              :frames (mapv #(stage-frame % pid stage) at)}))))
 
 (defn cue-sheet!
-  "Sheet the cue at playback key k as the show clock plays it: write a PNG
-   at path (sheet!) of what it draws at 0, ¼ … 4 beats after it starts, a
-   column per beat, and return path. The first row is the master view
-   (every zone, as the preview's Master cell shows it). Then come the
-   lasers that are on, left to right, each with a row per stage of
-   :stages, labelled with its name and the stage:
-   - :render, what it draws, composed and fitted as its engine does it,
-     before its calibration (as its preview cell shows it);
-   - :calibrated, after its projector effects (its calibration): what its
-     safety stage is given;
-   - :sent, after its safety zone: what it is sent.
-   The last two are its engine's own frames of the tick (multi-engine's
-   projector-frame).
-
-   k is a grid cell, [col row], or a show: [:show id] (shows/play-key), or
-   just its id. The cue plays alone from its top, as a press or Play starts
-   it; one that follows timecode or the CDJs as if started by hand, and no
-   laser shows the test pattern or Identify instead. Show time starts
-   fresh, as when the show clock starts, so a sheet doesn't depend on when
-   it is made; the input store (the faders) is read as it is. The frames
-   are offline-render/cue-ticks'.
-
-   opts: :state, the app state to play it in (default: the running app's,
-   state/get-raw-state); :beats, the cue's beats to show (default 0, ¼ …
-   4); :cell, a cell's side in px (default 80); :stages, each laser's rows,
-   in that order (default [:render :sent]: what the preview shows and what
-   reaches the laser, two rows a laser, which keeps a sheet short; when
-   they differ, [:render :calibrated :sent] shows the stage where the
-   difference starts, its calibration or its safety zone).
-
-   Pure but for the PNG: it dispatches no event, writes neither app state
-   nor show time, and publishes no tick, so no laser is sent anything. An
-   effect or an engine stage that fails reports it as the clock's and the
-   engines' do (backend.output-errors). In a running app a sheet runs the
-   engines' real safety stage, and its calibrated row runs it without the
-   laser's zone: a laser whose zone is failing has its error cleared for a
-   moment and reported again, with a \"recovered\" line in the log.
-
-   Before and after: when a change can alter what a laser draws
-   (animation/, routing/, services/frame_service.clj, an effect), sheet
-   the cues it touches from the same state on master (a worktree of it, or
-   before you edit) and on your branch, into debug-output/ (gitignored).
-   Read both PNGs, and name them and what changed in the as-built note. In
-   the app's REPL (the app-repl skill; the :dev alias puts test/ on the
-   classpath):
-
-     (require '[laser-show.test-support.contact-sheet :as contact-sheet])
-     (contact-sheet/cue-sheet! \"debug-output/chase-before.png\" [0 0]) ; on master
-     (contact-sheet/cue-sheet! \"debug-output/chase-after.png\" [0 0])  ; on the branch
-     (contact-sheet/cue-sheet! \"debug-output/intro.png\" [:show id] {:beats [0 1 2 3 4]})
-     (contact-sheet/cue-sheet! \"debug-output/stages.png\" [0 0] {:stages [:render :calibrated :sent]})
-
-   Without the app, pass a state, e.g. a fixture show on its rig:
-   {:state (laser-show.test-support.rig-shows/open-show \"item-zones\")}.
-   A script run with clojure.main ends with (System/exit 0): this namespace
-   loads cljfx (through state.core), which starts JavaFX, and its thread
-   keeps the JVM alive after the PNG is written."
+  "Sheet the cue at playback key k ([col row], [:show id] or an id) at path:
+   the master view, then each laser's :stages rows (:render :calibrated :sent),
+   at opts' :beats; opts :state (else the app's). Sends nothing. Returns path."
   ([path k] (cue-sheet! path k {}))
   ([path k {:keys [beats cell stages] :or {beats default-beats cell default-cell stages default-stages} :as opts}]
    (when-not (and (sequential? stages) (every? (set all-stages) stages))

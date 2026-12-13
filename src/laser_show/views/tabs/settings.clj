@@ -1,16 +1,6 @@
 (ns laser-show.views.tabs.settings
-  "Settings tab for application configuration.
-   
-   Includes:
-   - Ableton Link configuration
-   - MIDI Clock and MMC
-   - The CDJ network (Pro DJ Link)
-   - Timecode: the source a show following timecode takes it from
-   - MIDI input configuration
-   - OSC input configuration
-   - Keyboard triggers
-   - Gamepad input
-   - Add-ons (output drivers from add-on jars)"
+  "The Settings tab: Link, MIDI Clock and MMC, the CDJ network, Timecode, MIDI, OSC,
+   keyboard triggers, gamepad and add-ons."
   (:require
    [laser-show.css.core :as css]
    [laser-show.views.components.addon-settings :as addon-settings]
@@ -22,6 +12,12 @@
    [laser-show.views.components.midi-settings :as midi-settings]
    [laser-show.views.components.osc-settings :as osc-settings]
    [laser-show.views.components.timecode-settings :as timecode-settings]))
+
+(defn- group-title
+  [text]
+  {:fx/type :label
+   :text text
+   :style (str "-fx-text-fill: " (css/text-secondary) "; -fx-font-size: 12; -fx-font-weight: bold;")})
 
 (defn settings-tab
   "Complete settings tab with input configuration sections."
@@ -45,11 +41,7 @@
                                      :style (str "-fx-text-fill: " (css/text-muted) "; "
                                                  "-fx-font-size: 11;")}]}
                         
-                        {:fx/type :label
-                         :text "EXTERNAL SYNC"
-                         :style (str "-fx-text-fill: " (css/text-secondary) "; "
-                                     "-fx-font-size: 12; "
-                                     "-fx-font-weight: bold;")}
+                        (group-title "EXTERNAL SYNC")
                         
                         {:fx/type link-settings/link-settings-section}
 
@@ -59,11 +51,7 @@
 
                         {:fx/type timecode-settings/timecode-settings-section}
                         
-                        {:fx/type :label
-                         :text "INPUT DEVICES"
-                         :style (str "-fx-text-fill: " (css/text-secondary) "; "
-                                     "-fx-font-size: 12; "
-                                     "-fx-font-weight: bold;")}
+                        (group-title "INPUT DEVICES")
                         
                         {:fx/type midi-settings/midi-settings-section}
                         
@@ -73,11 +61,7 @@
 
                         {:fx/type gamepad-settings/gamepad-settings-section}
 
-                        {:fx/type :label
-                         :text "OUTPUT"
-                         :style (str "-fx-text-fill: " (css/text-secondary) "; "
-                                     "-fx-font-size: 12; "
-                                     "-fx-font-weight: bold;")}
+                        (group-title "OUTPUT")
 
                         {:fx/type addon-settings/addon-settings-section}
                         

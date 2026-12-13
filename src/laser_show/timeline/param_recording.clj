@@ -1,32 +1,9 @@
 (ns laser-show.timeline.param-recording
-  "Recording parameter moves (C-4.6 of docs/RECORDED_SHOWS.md, P4 of
-   plans/2026-12-04-param-automation): Ableton's Automation Arm, as touch.
-
-   With Automation Arm on ([:recording :settings :automation-arm?]) and a
-   session recording a show, every number parameter of the show's effects
-   records (recorded-effects): the top-level effects of its clips, on the
-   main lane or a take lane, and its tracks' and folders' effects; never a
-   zone-stage effect, which has no number spec. No track is armed for it,
-   and it adds no route: it quiets nothing and lays no take.
-
-   A touch is a hand move of one parameter (touch-step): it starts on the
-   first tick its value differs from the tick before, and lasts while the
-   history transaction open then (the press of its slider, or a visual
-   editor's drag) stays open, as Ableton's mouse touch ends on release; an
-   edit with no press (a typed value) is one tick long. While a touch is
-   open its hand value plays over the automation (touched, the render's
-   :automation-touch); once it ends the automation plays again. While a
-   pass is open each tick of a touch adds [show beat v] (v from 0 to 1 of
-   the parameter's range) to the pass's run for it, and the pass's end
-   closes them (closed-runs).
-
-   A pass writes its runs in its one document change (pass-writes): each
-   run replaces what its parameter's envelope or curve had over the run's
-   span, and nothing outside it changes; a parameter with no automation
-   yet gets its envelope or curve, which holds the value it was left at.
-
-   Pure. The show clock calls touch-step from recording/clock-step, and
-   with-automation-override asks records? before it overrides."
+  "Recording parameter moves (C-4.6 of docs/RECORDED_SHOWS.md), Automation
+   Arm as touch: while on, a hand move of a show effect's number parameter is
+   a touch, playing over its automation while open and, during a pass,
+   recording [beat v] runs that replace its envelope or curve over their spans
+   (pass-writes). Pure; the show clock runs touch-step."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.param-curves :as curves]
@@ -63,11 +40,8 @@
           (show-effects cue)))
 
 (defn recorded-effects
-  "#{effect-id} of show cue that Automation Arm records: every top-level
-   effect of every clip (main lane or take lane) and every track's and
-   folder's effect (in effect groups too) with a number parameter
-   automation can drive (animation.effects/number-specs, none for a
-   zone-stage effect)."
+  "#{effect-id} of show cue's effects Automation Arm records: every clip's
+   top-level effect and every track's and folder's, with a number parameter."
   [cue]
   (into #{} (comp (filter #(seq (effects/number-specs (:effect-id %)))) (map :id)) (show-effects cue)))
 
@@ -89,13 +63,9 @@
                 (contains? (recorded-effects (shows/show-at state show-id)) e))))
 
 (defn mark-hand-moves
-  "state with parameters ks of effect instance e marked as moved by hand
-   in its recording session ([:recording :session :hand] {[e k] {:n
-   :gesture}}): n counts the key's moves, gesture is the press the edit
-   was made in (its :history/gesture-id), nil for an edit with no press
-   (a typed value). touch-step opens a touch only on a new mark, so an
-   Undo, a Redo or keyframes switched on, which change a value with no
-   hand on it, record nothing."
+  "state with ks of effect e marked moved by hand in its session ([:recording
+   :session :hand] {[e k] {:n :gesture}}); touch-step opens a touch only on a
+   new mark, so an Undo or Redo records nothing."
   [state e ks gesture]
   (reduce (fn [s k]
             (update-in s [:recording :session :hand [e k]]
@@ -140,26 +110,9 @@
       :else (assoc runs ek (pop rs)))))
 
 (defn touch-step
-  "prec, the recording runtime's parameter part (nil at first), one tick
-   on (C-4.6, plan §7.14): cue the recorded show as the tick renders it (a
-   visual editor's drag applied), or nil while Automation Arm is off or
-   the session is asked to stop (arm-on?); hand the
-   session's hand marks (mark-hand-moves) in that state; history app
-   state's :history; pos the show beat the pass is at, and start the open
-   pass's start, both nil while no pass is open. A new hand mark opens a
-   touch of its key: kept while the press its edit was made in is open
-   (state.history/gesture-id), one tick long for an edit with no press,
-   whatever other press is open. A value that changes with no new mark (an
-   Undo, a Redo, keyframes switched on) opens none. While a pass is open,
-   every tick of a touch adds [pos v] to its run in :runs ({[effect-id
-   key] [{:from :points :open?} …]}, :from its value before the touch, v
-   from 0 to 1), a touch carried into a new pass first adds its value at
-   the pass's start, and the tick a touch ends adds its last value and
-   closes its run; a press aborted (history's :aborted-gesture, Escape)
-   drops the run it was playing instead, and an Undo of a recorded move
-   (history's :undone, state.history/pop-undo) drops its keys' runs from
-   the pass, as Live records no move you took back. With cue nil every touch ends.
-   prec itself when nothing is touched and neither cue nor hand changed."
+  "prec one tick on: a new hand mark opens a touch, kept while its press is
+   open; during a pass each touch tick adds [pos v] to its run, ended,
+   aborted or undone runs closed or dropped; prec itself when nothing moved."
   [prec cue hand history pos start]
   (let [undone (:undone history)
         prec (if (and (some? undone) (not= undone (:undone prec)))
@@ -321,16 +274,9 @@
         (assoc op :edit :draw :points (cond->> cut start? (into [[lo from-u]])))))))
 
 (defn pass-writes
-  "The model ops that write a pass's runs ({[effect-id key] [run …]},
-   closed-runs') into show cue (C-4.6, plan §7.15), each run's points
-   thinned (timeline.replay/thin at thin-epsilon): a run on an automated
-   parameter replaces its envelope's or curve's points over the run's
-   span, a run of one point adds it; the first run of one with no
-   automation draws its envelope key, or adds its curve (:add-param-curve,
-   its track and item ids from (mint), at its value before the touch) and
-   draws it, starting at that value, so it holds the value left after the
-   run. [] for nothing to write, else the curves to add and then one
-   :edit-automation of every edit."
+  "The model ops that write a pass's runs into show cue, thinned: each
+   replaces its parameter's points over its span, a new curve added first;
+   [] for nothing to write."
   [cue runs mint]
   (let [owners (model/track-effect-owners (:tracks cue))
         unbounded [0.0 Double/POSITIVE_INFINITY]

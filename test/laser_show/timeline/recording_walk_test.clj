@@ -1,38 +1,8 @@
 (ns laser-show.timeline.recording-walk-test
-  "A seeded walk of recording (02-record.md §8 R1.6): presses and releases
-   of every role from a pad or an input (latencies 0-20 ms, sometimes 300),
-   BLACKOUT and its release, VIBE taps and selects, Record (with count-in,
-   Overdub and Punch), the transport's Stop and Play, a Stop
-   binding ({:type :stop-all}), seeks, pauses and resumes, Space (which
-   may start a stopped show), the loop on and off under the playhead, arm and disarm, tempo
-   taps (TAP, and HIT with :hit-taps-tempo? on), Undo and Redo, the show
-   lock on and off, an armed track deleted and put back, and New and Open
-   (both refused while recording), Automation Arm on and off with a
-   slider's press, moves and release and a typed value on a track effect's
-   Hue, a clip effect's X scale or a folder effect's Hue, with the
-   show clock stepped by hand (show-time/step, the wall clock 10⁶ ms
-   ahead, ±1 ms of jitter) and its reports delivered 1-3 ticks late, some
-   twice. Every event goes through the real pipeline.
-   After every step: wrap-capture wrote only [:recording] (the same event
-   without it leaves the rest of the state the same: invariant 8); a
-   report handled again changes nothing, and one pass is at most one undo
-   step, after the step of another control's press it seals (1); every recorded item lies in its take's spans (2); a voice's
-   clips of one pass never overlap on a track (3); a press or a vibe change,
-   its stamp and the item and clip it wrote share one double (4); every
-   voice clip has a target (6); Record never lights the output in the dark
-   (7); no take is removed and no item of one changes by recording (9);
-   every stamp lies in its pass (12); no HIT press while a session exists
-   taps the tempo (13); one pass's takes share a name (14); with Punch,
-   every pass lies in the brace, the loop on or off (15); a pass changes
-   no :param curve and no clip envelope outside its moves' spans (a typed
-   value's one point between the points around it) (16); Capture changes
-   nothing but the document, in one undo step, removes no take and names
-   its take \"Capture\". The ledger, the beats the walk gives its own
-   presses, checks each press item of a session; a press within the
-   clock's ±1 ms of a loop's wrap may land at the loop's end or its start
-   (RECORD_FUZZ seed 61), and the ledger takes either.
-   RECORD_FUZZ_SEED=<seed> for one seed, RECORD_FUZZ_SEEDS=<n> for 1 to n;
-   a failure prints its seed and its steps, shrunk (test-support.walk)."
+  "A seeded walk of recording through the real pipeline, with the show clock
+   stepped by hand and its reports late or twice; after every step the
+   recording invariants (numbered in each check) hold. RECORD_FUZZ_SEED=<seed>
+   for one seed, RECORD_FUZZ_SEEDS=<n> for 1 to n; failures print shrunk."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.animation.effects.color]
             [laser-show.animation.param-curves :as curves]

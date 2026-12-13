@@ -1,25 +1,9 @@
 (ns laser-show.views.components.show-table
-  "The Shows tab's table (plans/2026-11-25-timeline-shows@f4086ea1 06 §4.1-§4.3), the
-   app's first TableView: one row per show, in the order, filter and
-   selection the app state holds.
-
-   - Its rows are subs/visible-show-rows, already filtered and sorted. Its
-     sort policy accepts without sorting, and a header click only reports
-     the sort JavaFX shows (on-sort → :shows/set-sort).
-   - Three extensions put the state back on the TableView, each a setter
-     run in render (cljfx's own listeners are muted then), copied from the
-     S0 probe (06 §1.3): ext-with-sort the arrow, by the state's value (the
-     third click clears JavaFX's sort order, and :sort-order would never
-     put it back); ext-with-rows the items, .set row by row when the order
-     is the same; ext-with-selection the selection, by id, after every
-     rows change (JavaFX drops a selected row whose item is replaced).
-   - JavaFX owns the selection gestures; on-selected-rows reports them.
-   - Only the cell being edited holds a text field (edit-field), its draft
-     in app state ([:ui :shows :editing]): JavaFX rebuilds the cells on any
-     items change, and a new field takes the focus back.
-   - install-table-keys! owns the keys while the table has the focus and
-     nobody types (Space, Enter, Delete, F2, ⌘E) and the slow second click
-     that starts an edit."
+  "The Shows tab's TableView of subs/visible-show-rows, filtered and sorted by the app:
+   a header click only reports the sort. ext-with-sort, ext-with-rows and
+   ext-with-selection put the state back on the table in render; only the cell being
+   edited holds a text field (its draft in [:ui :shows :editing]), and
+   install-table-keys! owns the keys while it has the focus."
   (:require [cljfx.api :as fx]
             [cljfx.ext.table-view :as fx.ext.table-view]
             [cljfx.lifecycle :as lifecycle]
@@ -382,15 +366,6 @@
     {:text nil
      :graphic {:fx/type sync-cell :show-id (:id row)}}))
 
-(def ^:private describe-title (partial text-cell :title))
-(def ^:private describe-artist (partial text-cell :artist))
-(def ^:private describe-album (partial text-cell :album))
-(def ^:private describe-bpm (partial text-cell :bpm))
-(def ^:private describe-key (partial text-cell :key))
-(def ^:private describe-genre (partial text-cell :genre))
-(def ^:private describe-tc-start (partial text-cell :tc-start))
-(def ^:private describe-tc-end (partial text-cell :tc-end))
-
 (defn- column [k text width describe & {:as more}]
   (merge {:fx/type :table-column
           :id (column-id k)
@@ -405,15 +380,15 @@
 (def ^:private columns
   [[:status (column :status "▶" 64 status-cell-desc :min-width 64 :max-width 64 :resizable false)]
    [:sync (column :sync "Sync" 112 sync-cell-desc :min-width 112 :max-width 112 :resizable false)]
-   [:title (column :title "Title" 220 describe-title :min-width 120)]
-   [:artist (column :artist "Artist" 160 describe-artist)]
-   [:album (column :album "Album" 160 describe-album)]
-   [:bpm (column :bpm "BPM" 64 describe-bpm)]
-   [:key (column :key "Key" 56 describe-key)]
-   [:genre (column :genre "Genre" 100 describe-genre)]
+   [:title (column :title "Title" 220 (partial text-cell :title) :min-width 120)]
+   [:artist (column :artist "Artist" 160 (partial text-cell :artist))]
+   [:album (column :album "Album" 160 (partial text-cell :album))]
+   [:bpm (column :bpm "BPM" 64 (partial text-cell :bpm))]
+   [:key (column :key "Key" 56 (partial text-cell :key))]
+   [:genre (column :genre "Genre" 100 (partial text-cell :genre))]
    [:duration (column :duration "Dur." 64 duration-cell)]
-   [:tc-start (column :tc-start "TC start" 110 describe-tc-start)]
-   [:tc-end (column :tc-end "TC end" 110 describe-tc-end)]])
+   [:tc-start (column :tc-start "TC start" 110 (partial text-cell :tc-start))]
+   [:tc-end (column :tc-end "TC end" 110 (partial text-cell :tc-end))]])
 
 (def column-descs
   "{ref description} of every column, for tests."

@@ -30,15 +30,8 @@
  {:id :hue-shift
   :name "Hue Shift"
   :category :color
-  :timing :static
-  :ui-hints {:renderer :hue-shift-strip
-             :default-mode :visual}
-  :parameters [{:key :degrees
-                :label "Degrees"
-                :type :float
-                :default 0.0
-                :min -180.0
-                :max 180.0}]
+  :ui-hints {:renderer :hue-shift-strip}
+  :parameters [{:key :degrees :label "Degrees" :type :float :default 0.0 :min -180.0 :max 180.0}]
   :apply-transducer hue-shift-xf})
 
 (defn- saturation-xf [time-ms bpm params ctx]
@@ -61,13 +54,7 @@
  {:id :saturation
   :name "Saturation"
   :category :color
-  :timing :static
-  :parameters [{:key :amount
-                :label "Amount"
-                :type :float
-                :default 1.0
-                :min 0.0
-                :max 2.0}]
+  :parameters [{:key :amount :label "Amount" :type :float :default 1.0 :min 0.0 :max 2.0}]
   :apply-transducer saturation-xf})
 
 (defn- color-filter-xf [time-ms bpm params ctx]
@@ -86,25 +73,9 @@
  {:id :color-filter
   :name "Color Filter"
   :category :color
-  :timing :static
-  :parameters [{:key :r-mult
-                :label "Red Multiplier"
-                :type :float
-                :default 1.0
-                :min 0.0
-                :max 2.0}
-               {:key :g-mult
-                :label "Green Multiplier"
-                :type :float
-                :default 1.0
-                :min 0.0
-                :max 2.0}
-               {:key :b-mult
-                :label "Blue Multiplier"
-                :type :float
-                :default 1.0
-                :min 0.0
-                :max 2.0}]
+  :parameters [{:key :r-mult :label "Red Multiplier" :type :float :default 1.0 :min 0.0 :max 2.0}
+               {:key :g-mult :label "Green Multiplier" :type :float :default 1.0 :min 0.0 :max 2.0}
+               {:key :b-mult :label "Blue Multiplier" :type :float :default 1.0 :min 0.0 :max 2.0}]
   :apply-transducer color-filter-xf})
 
 (defn- set-hue-xf [time-ms bpm params ctx]
@@ -127,15 +98,8 @@
  {:id :set-hue
   :name "Set Hue"
   :category :color
-  :timing :static
-  :ui-hints {:renderer :hue-slider
-             :default-mode :visual}
-  :parameters [{:key :hue
-                :label "Hue"
-                :type :float
-                :default 0.0
-                :min 0.0
-                :max 360.0}]
+  :ui-hints {:renderer :hue-slider}
+  :parameters [{:key :hue :label "Hue" :type :float :default 0.0 :min 0.0 :max 360.0}]
   :apply-transducer set-hue-xf})
 
 (defn- set-color-xf [time-ms bpm params ctx]
@@ -155,27 +119,10 @@
  {:id :set-color
   :name "Set Color"
   :category :color
-  :timing :static
-  :ui-hints {:renderer :set-color-picker
-             :default-mode :visual}
-  :parameters [{:key :red
-                :label "Red"
-                :type :float
-                :default 1.0
-                :min 0.0
-                :max 1.0}
-               {:key :green
-                :label "Green"
-                :type :float
-                :default 1.0
-                :min 0.0
-                :max 1.0}
-               {:key :blue
-                :label "Blue"
-                :type :float
-                :default 1.0
-                :min 0.0
-                :max 1.0}]
+  :ui-hints {:renderer :set-color-picker}
+  :parameters [{:key :red :label "Red" :type :float :default 1.0 :min 0.0 :max 1.0}
+               {:key :green :label "Green" :type :float :default 1.0 :min 0.0 :max 1.0}
+               {:key :blue :label "Blue" :type :float :default 1.0 :min 0.0 :max 1.0}]
   :apply-transducer set-color-xf})
 
 (defn- oklab-hue-shift-xf [time-ms bpm params ctx]
@@ -196,13 +143,6 @@
  {:id :oklab-hue-shift
   :name "Oklab Hue Shift"
   :category :color
-  :timing :static
-  :ui-hints {:renderer :oklab-hue-shift-strip
-             :default-mode :visual}
-  :parameters [{:key :degrees
-                :label "Degrees"
-                :type :float
-                :default 0.0
-                :min -180.0
-                :max 180.0}]
+  :ui-hints {:renderer :oklab-hue-shift-strip}
+  :parameters [{:key :degrees :label "Degrees" :type :float :default 0.0 :min -180.0 :max 180.0}]
   :apply-transducer oklab-hue-shift-xf})

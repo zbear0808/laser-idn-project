@@ -27,8 +27,7 @@
   :aliased-referred-var {:level :warning}
   :unresolved-excluded-var {:level :warning}
   :unused-excluded-var {:level :warning}
-  ;; One alias per namespace. kondo doesn't check that two namespaces share an
-  ;; alias: scripts/alias_sweep.clj does, and renames every use to the table's.
+  ;; One alias per namespace.
   :consistent-alias
   {:level :error
    :aliases

@@ -1,30 +1,16 @@
 (ns laser-show.routing.targets
-  "Targets (zones plan Z4, plans/2026-11-19-zones/06@e842569c §4.1, spec 01 §1, §2):
-   where content goes, and where that came from. Pure, and it requires
-   only timeline.takes, which requires nothing, so the rig, the timeline
-   and the vibes can all read a target.
-
-   A target is nil (inherit), one ref, or several refs (their union), in
-   normal form (normalize-target): nil, a keyword, or a vector of 2 or more
-   distinct keywords sorted by namespace and name. Frame keys are targets in
-   normal form.
-
-   Inheriting (spec §2, resolve-item): an item's own :target, else its
-   track's (walking up its folders, track-targets), else its parent group's
-   resolution, else the cue's fallback (cue-fallback): the cue's :target,
-   its grid column's default, the show's, All. Each resolution says where it
-   came from, {:target t :from level :via id}, for the editors' \"from
-   column 3\"."
+  "Targets: where content goes and where that came from. Pure; it requires
+   only timeline.takes. A target is nil (inherit), a ref, or a sorted vector
+   of 2 or more refs (normalize-target). An item inherits its own, its
+   track's, its group's, then the cue's, column's, show's and All
+   (resolve-item), each {:target :from :via}."
   (:require [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.timeline.takes :as takes]))
 
 (defn normalize-target
-  "A target in normal form: nil stays nil and a keyword stays itself; a
-   collection becomes its distinct keywords sorted by namespace and name (the
-   refs with no namespace first): one keyword when one is left, nil when none
-   is. Frame keys are targets in normal form, so two items with the same refs
-   in another order share a key."
+  "A target in normal form: nil, a keyword, or 2 or more distinct keywords
+   sorted by namespace and name (unnamespaced first); frame keys are these."
   [t]
   (if (or (sequential? t) (set? t))
     (let [refs (sort-by (juxt namespace name) (into [] (comp (filter keyword?) (distinct)) t))]
@@ -59,11 +45,8 @@
   {:target :all :from :default})
 
 (defn cue-fallback
-  "Spec §2's levels 4-7, worked out once per cue render: {:target :from},
-   the cue's own target (:from :cue), else the grid column's default
-   (:column, with :via col when it is given), else the show's
-   ([:config :default-target], :show), else :all (:default). Each in normal
-   form; an empty one (nil, []) is unset."
+  "{:target :from} of a cue: its own (:cue), its column's default (:column,
+   :via col), the show's (:show), else :all (:default); an empty one is unset."
   ([cue-target column-target show-target]
    (cue-fallback cue-target column-target show-target nil))
   ([cue-target column-target show-target col]
@@ -76,12 +59,8 @@
          default-resolution)))))
 
 (defn resolve-item
-  "Spec §2 for one item, group or clip: {:target t :from level :via id},
-   its own target own (:from :item); else track's ({:target :via}, what
-   track-targets gives its track: :from :track, :via the track or folder
-   that set it); else parent, its parent group's resolution as a child sees
-   it (inherited); else fallback (cue-fallback), All without one. :target is
-   in normal form, never nil."
+  "{:target :from :via} of one item: its own, its track's, its parent's as a
+   child sees it, else fallback; :target in normal form, never nil."
   [own track parent fallback]
   (if-let [t (normalize-target own)]
     {:target t :from :item}
@@ -135,11 +114,8 @@
   (atom []))
 
 (defn track-targets
-  "{track-id {:target :via}} for every track or folder whose own :target, or
-   a folder's above it, is set; :via is the one that set it. A track's
-   folders are the ones it is nested in. Worked out once per cue render
-   (it replaces the walk every item made), and kept while tracks is
-   identical?."
+  "{track-id {:target :via}} of every track or folder whose own target, or a
+   folder's above it, is set; kept while tracks is identical?."
   [tracks]
   (if (empty? tracks)
     {}
@@ -166,14 +142,9 @@
     res))
 
 (defn explain-cue
-  "How each level of cue resolves, for the editors: {:cue (cue-fallback of
-   the cue's own target, its column's col-target and the show's show-target)
-   :items {id res} (every item, group and clip, at any depth: resolve-item)
-   :tracks {id res} (a track's or folder's own target, :from :item; else its
-   folder's, :from :track :via it; else the cue's) :item-inherits and
-   :track-inherits {id res} (what each would inherit were its own target
-   cleared: what its chip's Inherit says)}. A res from a group, track or
-   folder also carries :via-name, and :via-folder? for a track."
+  "{:cue :items :tracks :item-inherits :track-inherits} of how each level of
+   cue resolves, and what each would inherit with its own target cleared:
+   what the editors' chips say."
   ([cue col-target show-target]
    (explain-cue cue col-target show-target nil))
   ([cue col-target show-target col]
@@ -212,14 +183,9 @@
                             (keys tracks-by-id))})))
 
 (defn cue-refs
-  "Every ref cue's content can draw to: the resolution (spec §2) of each of
-   its presets, at any depth, on or off and on muted tracks too, its column's
-   default col-target and the show's show-target included; not an item
-   that makes no light of its own (takes/no-light-types: a press, an FX or
-   automation item, a BLACKOUT). An :fx item's reach counts through its
-   effect cell's own refs (the grid cell :fx/cell names), not here. What
-   \"used by\" and the audience rule count. A cue with no preset draws nowhere: #{}. (routing.refs/cue-refs
-   is the refs a cue's own data names.)"
+  "Every ref cue's presets can draw to, at any depth, on or off and muted,
+   its column's and the show's defaults included; #{} without a preset. What
+   \"used by\" and the audience rule count."
   [cue col-target show-target]
   (let [fallback (cue-fallback (:target cue) col-target show-target)
         by-track (track-targets (:tracks cue))]
@@ -264,10 +230,8 @@
       (str/join " + " (map #(ref-name names %) refs)))))
 
 (defn from-text
-  "Where a resolution came from, as the chips say it: \"from column 3\",
-   \"from the cue\", \"from the show default\", \"from group Pair\", \"from
-   folder Beat\", \"from track Kick\"; nil for a level's own target and for
-   All with nothing set."
+  "Where a resolution came from, as the chips say it: \"from column 3\", \"from
+   the cue\", \"from group Pair\" …; nil for its own target and a plain All."
   [{:keys [from via via-name via-folder?]}]
   (case from
     :column (if (some? via) (str "from column " (inc (long via))) "from the column")
@@ -296,12 +260,9 @@
   (sort-by (juxt (comp boolean vector?) str) (disj (set (map normalize-target targets)) nil :all)))
 
 (defn badge
-  "A grid cell's badge (§8.5) for the targets its cue's enabled content
-   resolves to: {:text}, each target by short name (Left \"L\", Right \"R\",
-   Center \"Ctr\", \"Odd\", \"Even\", a laser by its place \"#2\", All
-   \"All\", any other group by its name cut to 5 letters \"Graph…\"), a union joined by \"+\",
-   the targets joined by \"/\" (\"L/R\", \"L+R/Graph…\"); nil when
-   everything goes to All."
+  "A grid cell's badge {:text} of the targets its enabled content resolves
+   to, by short name (\"L\", \"#2\", \"Graph…\"), a union by \"+\", targets by \"/\";
+   nil when everything goes to All."
   [names targets]
   (when-let [ts (seq (badge-targets targets))]
     {:text (str/join "/" (map #(str/join "+" (map (fn [r] (short-name names r)) (key-refs %))) ts))}))
@@ -334,11 +295,8 @@
   #{:column :show :default})
 
 (defn cell-badge
-  "The badge of cue, in grid column col (§8.5): badge's {:text} for
-   what its content resolves to (content-resolutions), with :targets (those)
-   and :inherited? (every one of them comes from the column's default or the
-   show's: the badge is dim), then also :from (\"from column 3\"). nil when
-   all of it goes to All."
+  "badge of cue in column col with :targets and :inherited? (all from the
+   column's or show's default: dim), then :from; nil when all goes to All."
   [names cue col-target show-target col]
   (let [res (content-resolutions cue col-target show-target col)
         ts (into #{} (map :target) res)]

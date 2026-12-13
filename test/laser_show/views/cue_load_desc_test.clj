@@ -1,14 +1,7 @@
 (ns laser-show.views.cue-load-desc-test
-  "What the grid cell and both editors show of a cue too heavy for a laser
-   (plans/2026-11-19-zones/05@e842569c §7, §9), as descriptions (test-support.desc),
-   given the warning the show clock writes ([:backend :streaming
-   :cue-warnings]), made by its own cue-warnings over compose's from a
-   3,000-point frame on Laser A, with the heaviest item when the frame
-   counts each item's points as an open editor's does: ⚠ on the
-   cell, the editors' line naming the laser and that item, and none of it
-   once the cue stops and the clock drops the warning. The show clock's
-   estimate reaching the cell, and Decimate's advice, are
-   laser-show.ui-test.cue-load-test's."
+  "What the grid cell and both editors show of a cue too heavy for a laser, as
+   descriptions, from the warning the show clock writes: ⚠ on the cell, the editors'
+   line naming the laser and heaviest item, none once it stops."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.rig :as rig]
             [laser-show.services.show-clock :as show-clock]

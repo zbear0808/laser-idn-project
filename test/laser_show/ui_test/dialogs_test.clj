@@ -1,11 +1,7 @@
 (ns laser-show.ui-test.dialogs-test
-  "Every dialog through the one shell (keyboard plan 02 §8): each opens
-   through its own open event with its title and closes through its
-   window's close; ⌘Z (Ctrl+Z) undoes in each editor; the timeline's Space
-   plays unless a text field takes it; the question dialogs keep Enter and
-   Escape on their default and cancel buttons; Help > About opens and
-   closes; and a style reload, and a re-registered effect once published,
-   reach a dialog that is already open."
+  "Every dialog through the one shell: opened by its event with its title, closed by its
+   window; ⌘Z undoes in each editor; Enter and Escape on the questions' buttons; About;
+   a style reload and a republished effect reach an open dialog."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
@@ -31,15 +27,13 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(defn- app-state [] (state/get-raw-state))
+(defn- dialog-open? [id] (true? (get-in (state/get-raw-state) [:ui :dialogs id :open?])))
 
-(defn- dialog-open? [id] (true? (get-in (app-state) [:ui :dialogs id :open?])))
-
-(defn- cue-name [col row] (get-in (app-state) [:chains :cue-chains [col row] :name]))
+(defn- cue-name [col row] (get-in (state/get-raw-state) [:chains :cue-chains [col row] :name]))
 
 (defn- show-name
   []
-  (get-in (app-state) (conj (shows/show-path (show-editor/dialog-show)) :name)))
+  (get-in (state/get-raw-state) (conj (shows/show-path (show-editor/dialog-show)) :name)))
 
 (defn- waited?
   [pred]
@@ -95,7 +89,7 @@
 (defn- make-dirty!
   []
   (events/dispatch! {:event/type :cue-chain/set-name :col 2 :row 0 :name "Dirty"})
-  (ui/wait-for! #(true? (get-in (app-state) [:project :dirty?]))))
+  (ui/wait-for! #(true? (get-in (state/get-raw-state) [:project :dirty?]))))
 
 (def ^:private a1-grid-target
   {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id #uuid "00000000-0000-0000-0000-00000000d1a1"})
@@ -182,7 +176,7 @@
     :title "Effects Chain"
     :focus "Close"
     :edit {:event/type :effect-chain/set-name :col 0 :row 3}
-    :value #(get-in (app-state) [:chains :effect-chains [0 3] :name])}
+    :value #(get-in (state/get-raw-state) [:chains :effect-chains [0 3] :name])}
    {:open {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}
     :title "Zone Pattern"
     :focus "#zone-pattern-close"
@@ -241,7 +235,7 @@
 (deftest timeline-space-still-toggles-play-test
   (let [robot (ui/robot)
         id (show-editor/new-show-from-cue! 0 0)
-        timing #(get-in (app-state) [:playback :active-cues (shows/play-key id)])]
+        timing #(get-in (state/get-raw-state) [:playback :active-cues (shows/play-key id)])]
     (ui/wait-for! #(some? (ui/stage-titled "Timeline Editor")))
     (ui/assert-visible! "#timeline-lanes")
     (ui/focus! robot "#timeline-readout")
@@ -304,7 +298,7 @@
           (ask! :unsaved-confirm {:event/type :file/new-project} "Unsaved changes")
           (ui/press! robot KeyCode/ESCAPE)
           (is (closed? :unsaved-confirm "Unsaved changes"))
-          (is (true? (get-in (app-state) [:project :dirty?])) "cancelled: still unsaved")
+          (is (true? (get-in (state/get-raw-state) [:project :dirty?])) "cancelled: still unsaved")
           (is (not (.exists file)))
           (ask! :unsaved-confirm {:event/type :file/new-project} "Unsaved changes")
           (ui/press! robot KeyCode/ENTER)
@@ -350,8 +344,8 @@
 (deftest a-re-registered-effect-reaches-an-open-bank-test
   (let [robot (ui/robot)
         scale (effects/get-effect :scale)
-        added #(get-in (app-state) [:chains :effect-chains [1 0] :items 0])]
-    (is (waited? #(= (:effects (registries/descriptors)) (get-in (app-state) [:backend :registries :effects])))
+        added #(get-in (state/get-raw-state) [:chains :effect-chains [1 0] :items 0])]
+    (is (waited? #(= (:effects (registries/descriptors)) (get-in (state/get-raw-state) [:backend :registries :effects])))
         "start-test! published the registries")
     (try
       (events/dispatch! {:event/type :effect-chain/open-editor :col 1 :row 0})

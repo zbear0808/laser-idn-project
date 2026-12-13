@@ -1,14 +1,8 @@
 (ns laser-show.events.handlers.addons
-  "Add-on and output driver events (plans/2026-11-19-output-drivers/00@639000ae §6).
-   Pure. Everything they write is under [:backend :output]: never saved and
-   never undone ([:backend] isn't a document root).
-
-   - :addons/loaded: what startup loaded, the drivers and add-ons as data
-   - :addons/pick-install → the file chooser → :addons/install-picked →
-     the :addons/install effect → :addons/installed or
-     :addons/install-failed: Settings → Add-ons → Install add-on…
-   - :addons/open-folder → the :system/open-folder effect, and
-     :addons/open-folder-failed when the OS can't open it"
+  "Add-on and output driver events, pure, all under [:backend :output]
+   (never saved or undone): :addons/loaded, the install chain (:addons/pick-install
+   → chooser → :addons/install effect → installed or failed) and
+   :addons/open-folder."
   (:require [clojure.string :as str]
             [laser-show.events.helpers :as h])
   (:import [java.io File]))

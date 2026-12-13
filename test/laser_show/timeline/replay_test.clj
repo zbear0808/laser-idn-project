@@ -1,13 +1,10 @@
 (ns laser-show.timeline.replay-test
-  "A recorded show's replay, the pure part
-   (plans/2026-12-02-performance-recording/04-replay-and-automation.md@e842569c §7, §8): the index, a show's presses at a
-   beat, the look, a recorded BLACKOUT, and what a pass's look changes
-   become. Fixture F is test-resources/recorded-shows/replay-show.edn.
-   REPLAY_FUZZ_SEED=<n> runs one seed of the live-stamps sweep,
-   REPLAY_FUZZ_SEEDS=<n> seeds 1 to n."
+  "A recorded show's replay, the pure part: the index, presses at a beat, the
+   look, a recorded BLACKOUT, what a pass's look changes become. Fixture:
+   test-resources/recorded-shows/replay-show.edn. REPLAY_FUZZ_SEED=<n> runs
+   one seed of the live-stamps sweep, REPLAY_FUZZ_SEEDS=<n> 1 to n."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.pprint :as pprint]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
@@ -479,7 +476,7 @@
     (let [f (io/file golden-file)]
       (if (.exists f)
         (is (= (edn/read-string (slurp f)) (golden-rows)))
-        (do (spit f (with-out-str (pprint/pprint (golden-rows))))
+        (do (spit f (str "[" (apply str (interpose "\n " (map pr-str (golden-rows)))) "]\n"))
             (is false (str "recorded " golden-file ": commit it")))))))
 
 (defn- param-curve

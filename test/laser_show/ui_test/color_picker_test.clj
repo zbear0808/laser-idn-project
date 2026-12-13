@@ -1,15 +1,8 @@
 (ns laser-show.ui-test.color-picker-test
-  "The colour pickers (views/components/parameter_controls.clj color-picker,
-   follow-up B4): a pick sends its colour as plain data, :color [red green
-   blue], read from the picker on the FX thread, never the picker or its
-   ActionEvent. The Set Color effect's picker stores it, in the selected
-   keyframe while keyframes are on, as one undo step, on the effect it
-   names by its instance, wherever that effect is when the pick is handled
-   (follow-up N2). After a pick that changed nothing it shows the colour
-   that applies again; a colour it shows while its palette or custom
-   colour dialog is open is a preview, sent only by its action and not put
-   back before it closes. A channel's modulator that is off shows as its
-   static value (N3)."
+  "The colour pickers: a pick sends :color [r g b] as plain data, stored on the effect
+   it names (in the selected keyframe while keyframes are on), one undo step; a refused
+   pick shows what applies; an open palette's colour is a preview; an off modulator
+   shows its static value."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.walk :as cwalk]
@@ -81,8 +74,6 @@
 
 (defn- effect [] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0]))
 (defn- stored [] (select-keys (:params (effect)) [:red :green :blue]))
-(defn- undo-depth [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
-
 (defn- open-set-color!
   [fx]
   (events/write-state! assoc-in [:chains :effect-chains [0 0]] {:active? false :items [fx]})
@@ -94,7 +85,7 @@
   (is (= Color/WHITE (shown (picker))))
   (let [sent (atom [])
         dispatch events/dispatch!
-        before (undo-depth)]
+        before (fixtures/undo-depth)]
     (with-redefs [events/dispatch! (fn [e] (swap! sent conj e) (dispatch e))]
       (ui/on-fx-thread #(ui/pick-color! (picker) Color/RED))
       (is (ui/wait-for! #(and (= {:red 1.0 :green 0.0 :blue 0.0} (stored)) (= Color/RED (shown (picker)))))
@@ -102,7 +93,7 @@
     (let [edits (filter :color @sent)]
       (is (= [[1.0 0.0 0.0]] (map :color edits)) "one edit, the colour as plain data")
       (is (empty? (java-objects edits)) "no JavaFX object in it"))
-    (is (= (inc before) (undo-depth)) "one undo step")
+    (is (= (inc before) (fixtures/undo-depth)) "one undo step")
     (testing "Undo shows the colour before"
       (events/dispatch! {:event/type :edit/undo})
       (is (ui/wait-for! #(and (= white (stored)) (= Color/WHITE (shown (picker)))))))))

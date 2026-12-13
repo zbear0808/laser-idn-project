@@ -1,10 +1,7 @@
 (ns laser-show.ui-test.fixtures-test
-  "with-app, which mounts every UI test's app (ui-test.fixtures): the main
-   window fits JavaFX's headless screen; an exception uncaught on the FX
-   thread or another thread fails the test it was thrown in, with that
-   test's screenshot, instead of the next one that uses a robot; and a mount
-   that throws is an error of the test it was for, which then doesn't run,
-   instead of ending the whole run."
+  "with-app: the window fits the headless screen, an uncaught exception fails the test
+   it was thrown in with its screenshot, and a mount that throws is that test's error
+   instead of ending the run."
   (:require [clojure.java.io :as io]
             [clojure.test :as test :refer [deftest is use-fixtures]]
             [laser-show.app :as app]
