@@ -409,9 +409,7 @@
   (if-not (contains? (:projectors state) projector-id)
     {:state state}
     (let [pin (rig/laser-ref projector-id)
-          cues (refs/cues-using (get-in state [:chains :cue-chains]) pin)
-          cells (refs/effect-cells-using (get-in state [:chains :effect-chains]) pin)
-          shows (refs/shows-using (get-in state [:chains :shows]) pin)
+          [cues cells shows] (zone-groups/ref-users state pin)
           pinned (zone-groups/pinned-text (count cues) (count cells) (count shows))]
       {:state (assoc-in state [:ui :dialogs :confirm]
                         (cond-> {:open? true
@@ -443,9 +441,7 @@
   [{:keys [projector-id state] :as event}]
   (if-let [p (get-in state [:projectors projector-id])]
     (let [pin (rig/laser-ref projector-id)
-          owners (zone-groups/owners-text (count (refs/cues-using (get-in state [:chains :cue-chains]) pin))
-                                          (count (refs/effect-cells-using (get-in state [:chains :effect-chains]) pin))
-                                          (count (refs/shows-using (get-in state [:chains :shows]) pin)))
+          owners (apply zone-groups/owners-text (map count (zone-groups/ref-users state pin)))
           target (zone-groups/retarget-value state pin event)
           removed (-> state
                       (refs/replace-refs {pin target})

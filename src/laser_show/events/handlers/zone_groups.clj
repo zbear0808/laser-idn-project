@@ -122,6 +122,14 @@
      (when (seq parts)
        (u/and-list parts)))))
 
+(defn ref-users
+  "[cues cells shows]: the sorted sets of grid cells, effect cells and show
+   ids whose content names ref (routing.refs' cues-using and the rest)."
+  [state ref]
+  [(refs/cues-using (get-in state [:chains :cue-chains]) ref)
+   (refs/effect-cells-using (get-in state [:chains :effect-chains]) ref)
+   (refs/shows-using (get-in state [:chains :shows]) ref)])
+
 (defn pinned-text
   "What removing or forgetting a laser says refers to it: \"2 cues are
    pinned to it.\", \"2 cues and 1 show are pinned to it.\", and with
@@ -172,9 +180,7 @@
   [{:keys [group-id state]}]
   (if (or (= :all group-id) (not (contains? (:zone-groups state) group-id)))
     {:state state}
-    (let [cues (refs/cues-using (get-in state [:chains :cue-chains]) group-id)
-          cells (refs/effect-cells-using (get-in state [:chains :effect-chains]) group-id)
-          shows (refs/shows-using (get-in state [:chains :shows]) group-id)
+    (let [[cues cells shows] (ref-users state group-id)
           cols (columns-using state group-id)
           default? (boolean (some #{group-id} (targets/target-refs (get-in state [:config :default-target]))))
           outputs (count (filter #(some #{group-id} (:zone-groups %))
@@ -210,9 +216,7 @@
   (if (or (= :all group-id) (not (contains? (:zone-groups state) group-id)))
     {:state state}
     (let [target (retarget-value state group-id event)
-          owners (owners-text (count (refs/cues-using (get-in state [:chains :cue-chains]) group-id))
-                              (count (refs/effect-cells-using (get-in state [:chains :effect-chains]) group-id))
-                              (count (refs/shows-using (get-in state [:chains :shows]) group-id)))
+          owners (apply owners-text (map count (ref-users state group-id)))
           deleted-name (rig/ref-name state group-id)
           selected (get-in state [:zone-group-ui :selected-group])
           new-state (-> state

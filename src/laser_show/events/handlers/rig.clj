@@ -15,7 +15,6 @@
             [laser-show.events.handlers.zone-groups :as zone-groups]
             [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as guard]
-            [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
             [laser-show.state.rig-file :as rig-file]))
 
@@ -239,9 +238,7 @@
   (if-not (contains? (:projectors state) projector-id)
     {:state state}
     (let [pin (rig/laser-ref projector-id)
-          cues (refs/cues-using (get-in state [:chains :cue-chains]) pin)
-          cells (refs/effect-cells-using (get-in state [:chains :effect-chains]) pin)
-          shows (refs/shows-using (get-in state [:chains :shows]) pin)
+          [cues cells shows] (zone-groups/ref-users state pin)
           pinned (zone-groups/pinned-text (count cues) (count cells) (count shows))]
       {:state (assoc-in state [:ui :dialogs :confirm]
                         (cond-> {:open? true
