@@ -1,20 +1,9 @@
 (ns laser-show.timeline.takes
-  "Takes on a timeline track (performance recording PR-T, C-1 and C-2 of
-   docs/RECORDED_SHOWS.md): span arithmetic, and the questions the render,
-   the editor and recording ask of a show's takes without editing an item:
-   whether an item plays, which take a swap picks, where a comp is
-   highlighted, which take a pass reuses, what the next take is called.
-   The edits themselves (add-take, comp, split, the take ops) are
-   laser-show.timeline.model's, which requires this.
-
-   A span is [s e], s < e, in beats; spans are in normal form when sorted,
-   disjoint, and touching spans merged. A lane item has a :take-id naming
-   a take of its own :track-id; a main-lane item has none, and a copy
-   there carries :take/source {:take-id :item-id}. An audition is
-   {track-id take-id}; a pass is what a recording pass quiets, {:tracks
-   #{…} :fx? :slots #{…} :bed? :blackout?}.
-
-   Pure, and requires nothing.")
+  "Takes on a timeline track (C-1 and C-2 of docs/RECORDED_SHOWS.md): span
+   arithmetic (spans [s e] in beats, sorted, disjoint, merged) and the
+   questions asked of a show's takes without editing an item; model makes the
+   edits. An audition is {track-id take-id}; a pass {:tracks :fx? :slots
+   :bed? :blackout?}. Pure; requires nothing.")
 
 (def no-light-types
   "Item types that make no light of their own: a press replays a pulse,
@@ -112,10 +101,8 @@
         (and blackout? (= :blackout type)))))
 
 (defn plays?
-  "Does item play: its track not in muted; on a track with an entry in
-   audition (an audible one, audible's), that take's items instead of the
-   main lane's, else the main lane's; and not quieted by pass (nil: a
-   pass quiets nothing)."
+  "Does item play: its track not in muted, its take's lane when audition has
+   an audible one for its track (else the main lane), not quieted by pass?"
   [item muted audition pass]
   (let [track (:track-id item)]
     (and (not (contains? muted track))
@@ -125,10 +112,8 @@
          (not (and pass (quiet? item pass))))))
 
 (defn audible
-  "The entries {track-id take-id} of audition whose take is on its track
-   in takes-by-track ({track-id takes}). An undo can leave an audition
-   naming a take that's gone (PR-T P-13), so every reader of one reads it
-   through this."
+  "The entries of audition whose take is still on its track in takes-by-track;
+   an undo can leave one naming a take that's gone."
   [takes-by-track audition]
   (if (empty? audition)
     {}
@@ -182,13 +167,9 @@
   (reduce + 0.0 (map (fn [[s e]] (- (double e) (double s))) (intersect regions [a b]))))
 
 (defn swap-take-id
-  "The take ⌘↓ (direction :next) or ⌘↑ (:prev) comps into range
-   {:take-id :start :end} on track-id, or nil: the next or the previous of
-   takes, skipping takes none of whose spans meets the range, with no
-   wrap. From a lane, from that lane; from the main lane (no :take-id),
-   from the take most of the range is comped from (comp-regions, the
-   upper one on a tie), or with none, the first (:next) or the last
-   (:prev) take that meets it."
+  "The take ⌘↓ (:next) or ⌘↑ (:prev) comps into range {:take-id :start :end}
+   on track-id, skipping takes that don't meet it, without wrapping; nil for
+   none."
   [takes items track-id {:keys [take-id start end]} direction]
   (let [takes (vec takes)
         meets? #(overlaps? (:spans %) [start end])
@@ -212,12 +193,8 @@
                     (range (inc (long current)) (count takes)))))))
 
 (defn reusable-take
-  "The take of track-id a pass starting at start adds to, as Live reuses
-   a lane with nothing after the punch-in (21.3): the first of takes, top
-   to bottom, that a pass made (it has :recorded) or that is empty (no
-   span and no item), with no span or item ending after start; else nil.
-   A Kept or a duplicated take has spans and no :recorded, so it is never
-   picked."
+  "The take of track-id a pass starting at start adds to: the first of takes
+   a pass made, or empty, with nothing ending after start; else nil."
   [takes items track-id start]
   (let [start (double start)]
     (some (fn [{:keys [id spans recorded] :as take}]

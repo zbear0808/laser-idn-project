@@ -1,14 +1,8 @@
 (ns laser-show.timeline.layout
-  "Pure layout for the timeline editor: one source of row positions for the
-   header column, the lanes and hit-testing, plus the viewport maths.
-   
-   Coordinates:
-   - content y: 0 = top of the first row (rows stack with :row-gap between)
-   - canvas y:  0 = top of the lane canvas; the ruler is the first
-                (:ruler-h metrics) px, lanes start below it
-   - beats map to canvas x through the viewport:
-       view = {:zoom px-per-beat :scroll-beat b :scroll-y px :width px :height px}
-     where :width/:height are the lane canvas size (ruler included)."
+  "Layout for the timeline editor, pure: one source of row positions for
+   headers, lanes and hit-testing, and the viewport maths. Content y 0 is the
+   first row's top; canvas y 0 the lane canvas's top, the ruler first; beats
+   map to canvas x by view {:zoom :scroll-beat :scroll-y :width :height}."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.param-curves :as curves]
@@ -104,23 +98,9 @@
               "Track · (effect removed)")}))
 
 (defn rows
-  "Display rows for the tracks tree, top to bottom:
-   [{:id :kind (:track | :folder | :take) :index :depth :y :h :track :color
-     :muted? :target :target-inherited? :clips :summary-clips}]
-   :index is a track or folder row's place among the track and folder rows,
-   so header ids don't shift when lanes show. :clips are a track row's
-   main-lane clips (by start). Under a leaf track whose :takes-shown? is
-   set comes a row per take, {:id [t k] :kind :take :track-id t :take-id k
-   :take take :lane j :index (the track's) :depth :y :h :color :muted?
-   :clips (that take's items)}. Folder rows carry every descendant main-lane
-   clip as :summary-clips; a collapsed folder hides its children. :target
-   is the effective target (its own, else its folder's; nil = the cue's),
-   :target-inherited? whether it isn't the row's own (zones plan Z4). A
-   curve track's row (model/curve-track?) is :automation-h tall, with its
-   :curve {:effect :key}, its :label (curve-label, \" · off\" after it
-   while :off?, the parameter overridden by hand, C-4.3) and its
-   parameter's :spec; a fader's curve track's ({:curve-of {:slot s}}) is
-   :fader? and reads \"Fader · Intensity\", its :spec 0 to 1."
+  "The display rows of the tracks tree, top to bottom: [{:id :kind (:track,
+   :folder, :take) :index :depth :y :h :color :muted? :target :clips
+   :summary-clips} …], take rows under shown takes, curve tracks' with :curve."
   ([tracks clips] (rows tracks clips metrics))
   ([tracks clips {:keys [track-h folder-h row-gap automation-h] :as mx}]
    (let [{lane-items true main-items false} (group-by #(some? (:take-id %)) clips)
@@ -193,19 +173,9 @@
   (some? (holding-row-index (rows tracks [clip]) clip)))
 
 (defn with-envelope-row
-  "rows with the envelope row of edit, {:clip-id :effect-id :key} (the
-   editor's :automation-edit), just after the row showing its clip (after
-   a track's take rows for a main-lane clip), :automation-h tall, and every
-   row below it moved down to make room. The row: {:id [:envelope c e k]
-   :kind :envelope :track-id :clip-id :effect-id :key :lit [start end] (the
-   clip's span, where its points can be edited; grey elsewhere) :index
-   :depth :y :h :clips [] :summary-clips [] :label (\"Clip · Scale · X
-   Scale\", \" · off\" after it while :off?, the key overridden by hand,
-   C-4.3) :points (its envelope, own beats) :origin (where own beat 0
-   falls) :window (timeline.automation/envelope-window) :spec :static (the
-   parameter's own value, 0 to 1)}. rows as they are without an edit, or
-   when its clip, its top-level effect, a number spec for its key or a row
-   showing the clip is missing (a collapsed folder, hidden take lanes)."
+  "rows with edit's envelope row ({:clip-id :effect-id :key}) just after its
+   clip's row and the rows below moved down; rows as they are without an
+   edit or when its clip, effect, spec or row is missing."
   [rows cue {:keys [clip-id effect-id key] :as edit}]
   (let [{:keys [clip spec] fx :effect} (when edit (automation/envelope-of cue clip-id effect-id key))
         i (when spec (holding-row-index rows clip))]
@@ -353,11 +323,9 @@
     (cue-timing/finite-in h (double lo) (double hi) default-detail-height)))
 
 (defn detail-drag-height
-  "Detail panel height while its top edge is dragged: the height at the press
-   (h0) plus how far the pointer has moved up since (screen y0 - y). Kept
-   inside detail-height-bounds, and low enough that the lane canvas (lanes-h
-   at the press) keeps min-lanes-height. A panel that already leaves less
-   than that can shrink but not grow."
+  "The detail panel's height while its top edge is dragged from screen y0 to
+   y, h0 at the press, inside detail-height-bounds and leaving the lanes
+   min-lanes-height."
   ^double [h0 y0 y lanes-h]
   (let [[lo hi] detail-height-bounds
         h0 (double h0)
@@ -418,11 +386,9 @@
 (declare bar-ticks)
 
 (defn ruler-ticks
-  "Ticks in the visible range: [{:beat :x :kind (:bar | :beat | :sub) :label}].
-   One table drives both the ruler and the grid. Bars are 1-based (4/4);
-   beat labels read bar.beat (\"5.3\").
-   With opts {:mode :time :bpm :tc-start :fps} the ticks follow show time
-   instead (see time-ticks); :bar is then a labelled time tick."
+  "[{:beat :x :kind (:bar :beat :sub) :label} …] in the visible range, for the
+   ruler and the grid: bars from 1 (4/4), beats \"5.3\"; opts {:mode :time} for
+   show time (time-ticks)."
   ([view] (ruler-ticks view nil))
   ([view {:keys [mode] :as opts}]
    (if (= mode :time)
@@ -524,10 +490,8 @@
   (lanes-of (with-envelope-row (rows (:tracks cue) (:items cue)) cue edit)))
 
 (defn selection-band
-  "[x0 x1], the canvas xs of time selection sel ({:lanes :start :end},
-   the editor's :auto-selection) on row, one of its lanes: on an envelope
-   row only over its lit span. nil when row isn't one of sel's lanes or
-   nothing of it is lit."
+  "[x0 x1], the canvas xs of time selection sel on row, on an envelope row
+   only over its lit span; nil when row isn't one of sel's lanes."
   [view row sel]
   (when-let [[a b] (selection-span row sel)]
     [(beat->x view a) (beat->x view b)]))
@@ -562,10 +526,9 @@
     (mapv (fn [p] [(beat->x view (+ origin (double (nth p 0)))) (value-y view row (nth p 1))]) pts)))
 
 (defn segment-line
-  "[[x0 y0] [x1 y1]], the canvas ends of segment i (hit-test's :segment) of
-   pts, own beat 0 at show beat origin, on automation row row: a held one
-   (i -1, or the last) running to show beat lo or hi, and with no pts the
-   line at value static from lo to hi."
+  "[[x0 y0] [x1 y1]], the canvas ends of segment i of pts (own beat 0 at
+   origin) on automation row row; a held end runs to lo or hi, and with no
+   pts the line is at static."
   [view row origin pts i [lo hi] static]
   (let [n (count pts)
         i (long i)
@@ -577,10 +540,8 @@
       :else [(xy i) (xy (inc i))])))
 
 (defn automation-points
-  "An :automation item's curve in canvas coordinates [[x y] …]: its
-   [own-beat value] :points placed at origin + beat (origin = start −
-   offset), value 0 at the clip's bottom and 1 at its top, cut to the
-   item's window (the value at each edge interpolated)."
+  "An :automation item's curve as canvas points [[x y] …], value 0 at the
+   clip's bottom and 1 at its top, cut to the item's window."
   [view row item]
   (let [[_ cy _ ch] (clip-rect view row item)
         s (double (model/clip-start item))
@@ -675,10 +636,8 @@
       :else hit)))
 
 (defn segment-point
-  "The index of the point of segment i (hit-test's :segment) of pts
-   nearest show beat beat, pts' own beat 0 falling
-   at origin: point i or point i+1, the only point beyond the first or
-   last; nil for no points."
+  "The index of the point of segment i of pts (own beat 0 at origin) nearest
+   beat; nil for no points."
   [origin pts i beat]
   (let [n (count pts)
         i (long i)]
@@ -726,32 +685,9 @@
         {:type :lane :row-idx idx :row row :beat beat})))
 
 (defn hit-test
-  "What's at canvas (x, y), topmost first:
-   {:type :loop :edge e}           the loop band (only its drawn strip)
-   {:type :end :beat b}            the end marker, within 4 px, in the ruler
-   {:type :ruler :beat b}          the rest of the ruler
-   {:type :clip :clip c :row-idx i :row r :edge e}
-                                   e is :left/:right/:center; summary bars
-                                   on folder rows are always :center, and
-                                   so is a mark (a press), hit before the
-                                   row's other clips
-   {:type :lane :row-idx i :row r :beat b}
-   {:type :envelope :row-idx i :row r :lit? :beat :value :point}
-                                   an envelope row (with-envelope-row):
-                                   :lit? inside its clip's span, :value
-                                   the value axis's at y, :point the index
-                                   of a point within :point-px there
-   {:type :empty :beat b}          below the last row
-   A hit on an automation lane where its points can be edited is
-   :editable?: an envelope row's lit span; on a curve track's row whose
-   item is the sole selection, that item's points (a press within
-   :point-px of one is that clip's hit with :point, before its edges), its
-   body (not its edges) and the row outside its items, where the curve
-   that governs there is edited; :item-id names the curve item edited.
-   Off a point there: :segment i within :point-px of the line between
-   points i and i+1 (-1 before the first, held; n-1 after the last; -1 for
-   an envelope with no points, whose line is its :static value), or
-   within :near-px with :near? true."
+  "What's at canvas (x, y), topmost first: {:type :loop|:end|:ruler|:clip
+   |:lane|:envelope|:empty …}, an editable automation hit marked :editable?
+   with :point, :segment or :near? as the pointer is near a point or line."
   [rows cue view x y selection]
   (let [{:keys [ruler-h]} metrics
         [band-y band-h] (loop-band-y)
