@@ -62,5 +62,3 @@
   "The frame interval of fps, in nanoseconds: 33333333 at 30."
   ^long [^long fps]
   (quot 1000000000 fps))
-
-(set! *unchecked-math* false)

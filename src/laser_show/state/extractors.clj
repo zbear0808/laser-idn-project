@@ -68,20 +68,8 @@
 (defn dialogs [state]
   (:dialogs (ui state)))
 
-(defn projectors
-  "Get the projectors map (projector-id -> config).
-   The :projectors domain IS the map directly (no :items nesting)."
-  [state]
-  (:projectors state))
-
-(defn projectors-items [state]
-  (projectors state))
-
 (defn- backend [state]
   (:backend state))
-
-(defn streaming-data [state]
-  (:streaming (backend state)))
 
 (defn link-data [state]
   (:link (backend state)))
