@@ -248,10 +248,13 @@
 
 (defn on-key
   "A key on the focused canvas: the event it dispatches and whether the
-   canvas takes the key. Space plays, Escape cancels a drag, else closes
-   the open envelope, else clears the selection, the arrows nudge, Delete
-   deletes, Enter comps a take's range, B (alone) switches draw mode; with the shortcut key, D duplicates, U quantizes (with Shift, its
-   settings), E splits, Up and Down swap the take, A selects what's shown."
+   canvas takes the key. Space plays, Escape cancels a drag, else clears
+   the time selection, else closes the open envelope, else clears the
+   selection, the arrows nudge, Delete deletes the time selection's
+   automation, else the selected clips, Enter comps a take's range, B
+   (alone) switches draw mode; with the shortcut key, D duplicates, U
+   quantizes (with Shift, its settings), E splits, Up and Down swap the
+   take, A selects what's shown."
   [^KeyCode key-code shift? value {:keys [dragging? modifiers]}]
   (let [{:keys [show-id selection cue rows cursor-beat] sel-range :range} value
         shortcut? (:shortcut? modifiers)]
@@ -262,6 +265,7 @@
       (= key-code KeyCode/ESCAPE)
       (cond
         dragging? {:cancel-drag? true :consumed? true}
+        (:auto-selection value) {:dispatch {:event/type :timeline/clear-automation-selection :show-id show-id} :consumed? true}
         (:automation-edit value) {:dispatch {:event/type :timeline/close-envelope :show-id show-id} :consumed? true}
         :else {:dispatch {:event/type :timeline/clear-selection :show-id show-id} :consumed? true})
 
@@ -304,7 +308,9 @@
        :consumed? true}
 
       (or (= key-code KeyCode/DELETE) (= key-code KeyCode/BACK_SPACE))
-      {:dispatch {:event/type :timeline/delete-selection :show-id show-id} :consumed? true}
+      {:dispatch {:event/type (if (:auto-selection value) :timeline/delete-automation-selection :timeline/delete-selection)
+                  :show-id show-id}
+       :consumed? true}
 
       (= key-code KeyCode/LEFT)
       {:dispatch {:event/type :timeline/nudge-selection :show-id show-id
