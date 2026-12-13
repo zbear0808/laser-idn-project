@@ -127,7 +127,7 @@
            [java.awt Desktop Desktop$Action]
            [java.io File]
            [java.net URI]
-           [java.nio.file Files OpenOption]
+           [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]
            [java.util.concurrent Executors ThreadFactory TimeUnit]))
 
@@ -644,21 +644,14 @@
                              :level :warn
                              :message (str "Couldn't read the ILDA file " what)})))
 
-(defn- write-error-sentence
-  [path ^Throwable t]
-  (if (and (instance? clojure.lang.ExceptionInfo t) (seq (ex-message t)))
-    (ex-message t)
-    (str "Couldn't write " (.getName (File. ^String path)) ": " (u/error-text t) ".")))
-
 (defn- effect-ilda-write
   [{:keys [path state export on-result]} dispatch]
   (async/submit! dispatch {:task :ilda/write
                            :on :pool
-                           :work #(let [data (offline-render/ilda-export state (assoc export :input-values (offline-render/input-values state)))]
-                                    (Files/write (.toPath (File. ^String path)) ^bytes data ^"[Ljava.nio.file.OpenOption;" (make-array OpenOption 0))
-                                    path)
+                           :work #(ilda-files/write-file! path (fn [write!]
+                                                                 (offline-render/ilda-export! state export (offline-render/input-values state) write!)))
                            :done #(assoc on-result :path %)
-                           :failed #(assoc on-result :error (write-error-sentence path %))
+                           :failed #(merge on-result (ilda-files/write-failure path %))
                            :level :warn
                            :message (str "Couldn't export the ILDA file " path)}))
 
@@ -912,9 +905,10 @@
      shipped test pattern (ilda-files/read-resource, its :resource), then dispatch
      :on-result with its result: :file, :projector and :skipped-projectors,
      or :error (later, effects pool)
-   - :ilda/write - render :export of :state (offline-render/ilda-export,
-     the faders as they are now) and write it to :path, then dispatch
-     :on-result with :path, or :error, a sentence (later, effects pool)
+   - :ilda/write - render :export of :state (offline-render/ilda-export!,
+     the faders as they are now) and write it to :path a frame at a time
+     (ilda-files/write-file!), then dispatch :on-result with :path, or
+     :error, a sentence (later, effects pool)
    - :window/set-fullscreen - set fullscreen on the main window;
      :view/fullscreen-changed comes back when it isn't what was asked
      (later, FX thread)

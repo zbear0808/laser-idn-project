@@ -3,15 +3,17 @@
    test pattern the app ships (read-resource), and the ones a show's zip
    carries (zip-member, read-members). A file read is
    indexed and put in the ILDA store (admit!), so the clips that name it
-   play; a file is never more than max-bytes long."
+   play; a file is never more than max-bytes long. And the one an export
+   writes (write-file!), whole or not at all."
   (:require [clojure.java.io :as io]
             [clojure.tools.logging :as log]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
             [laser-show.common.util :as u]
             [laser-show.state.serialization :as ser])
-  (:import [java.io File]
-           [java.nio.file Files]))
+  (:import [java.io BufferedOutputStream File OutputStream]
+           [java.nio.file CopyOption Files OpenOption Path StandardCopyOption]
+           [java.nio.file.attribute FileAttribute]))
 
 (set! *warn-on-reflection* true)
 
@@ -42,6 +44,40 @@
     (catch clojure.lang.ExceptionInfo e
       {:error (ilda/refusal-text file-name (ex-data e))})))
 
+(defn file-name
+  "The name of the file at path, without its folder: \"show.ild\"."
+  [^String path]
+  (.getName (File. path)))
+
+(defn write-file!
+  "Write the file at path by calling (write-pieces write!), which calls
+   write! with each piece of the file's bytes in order, and return path.
+   The pieces go through a buffer into a temporary file in path's folder,
+   which replaces path only once write-pieces has returned, so neither a
+   failure part way nor a crash leaves half a file: whatever write-pieces
+   throws is thrown, with path as it was and no temporary file left."
+  [^String path write-pieces]
+  (let [target (.toPath (File. path))
+        ^Path folder (or (.getParent (.toAbsolutePath target)) (.toAbsolutePath (.toPath (File. "."))))
+        temp (Files/createTempFile folder (str "." (file-name path) ".") ".part" (make-array FileAttribute 0))]
+    (try
+      (with-open [out (BufferedOutputStream. (Files/newOutputStream temp (make-array OpenOption 0)))]
+        (write-pieces (fn [^bytes piece] (.write ^OutputStream out piece))))
+      (Files/move temp target (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING StandardCopyOption/ATOMIC_MOVE]))
+      path
+      (catch Throwable t
+        (Files/deleteIfExists temp)
+        (throw t)))))
+
+(defn write-failure
+  "What a write of the file at path that threw t gives back: {:error text},
+   the text a notice shows: an ex-info's own sentence (an export's
+   refusal), else what failed."
+  [path ^Throwable t]
+  {:error (if (and (instance? clojure.lang.ExceptionInfo t) (seq (ex-message t)))
+            (ex-message t)
+            (str "Couldn't write " (file-name path) ": " (u/error-text t) "."))})
+
 (defn read-failure
   "What a read of the file or test pattern named file-name that threw t
    gives back: {:error text}, the text a notice shows."
@@ -55,7 +91,7 @@
    (longer than max-bytes, not a whole ILDA file, unreadable)."
   [^String path]
   (let [file (File. path)
-        file-name (.getName file)]
+        file-name (file-name path)]
     (try
       (if (> (.length file) (long max-bytes))
         {:error (str file-name " is larger than " (max-text) ", more than an ILDA file this app reads.")}
@@ -70,7 +106,7 @@
   [{:keys [path resource]}]
   (if (some? resource)
     (:name (ilda/test-pattern resource) resource)
-    (.getName (File. ^String path))))
+    (file-name path)))
 
 (defn read-resource
   "Import one of the test patterns the app ships (ilda/test-patterns), by
