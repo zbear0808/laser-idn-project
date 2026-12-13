@@ -26,7 +26,7 @@
         (se/start! engine)
         (Thread/sleep 100)
         (test-engines/stop! engine)
-        (is (dac/wait-for! #(= wire/cmd-close (:cmd (last (dac/messages fake)))) 1000))
+        (is (dac/wait-for! #(seq (dac/closed-senders fake)) 1000))
         (let [msgs (dac/messages fake)
               [close rt-close] (take-last 2 msgs)]
           (is (< 2 (count msgs)) "Engine should have streamed some frames")
@@ -466,8 +466,7 @@
             (se/stop-all! engines)
             (show-time/set-clock-running! false)
             (show-time/reset-runtime!)))
-        (is (dac/wait-for! #(= (count engines) (count (filter (comp #{hello/CMD_RT_CLOSE} :cmd)
-                                                              (dac/messages fake))))
+        (is (dac/wait-for! #(= (count engines) (count (dac/closed-senders fake)))
                            2000)
             "every engine sent its close pair")
         (doseq [[[fps clock?] port] (map vector cases @ports)

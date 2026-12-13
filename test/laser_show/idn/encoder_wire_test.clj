@@ -97,7 +97,7 @@
       (se/start! engine)
       (is (dac/wait-for! #(<= 20 (count (dac/frames fake))) 3000))
       (test-engines/stop! engine)
-      (is (dac/wait-for! #(= hello/CMD_RT_CLOSE (:cmd (last (dac/messages fake)))) 1000))
+      (is (dac/wait-for! #(seq (dac/closed-senders fake)) 1000))
       (is (empty? (dac/violations fake :commands fake-dac/app-commands)))
       (finally
         (test-engines/stop! engine)
