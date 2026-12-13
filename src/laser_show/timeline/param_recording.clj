@@ -44,7 +44,7 @@
 (defn- show-effects
   [cue]
   (concat (mapcat (comp top-level-effects :effects) (:items cue))
-          (filter #(some? (:id %)) (mapcat automation/effects-in (:tracks cue)))))
+          (map :effect (vals (model/track-effect-owners (:tracks cue))))))
 
 (defn- hand-values
   [cue]
@@ -70,15 +70,22 @@
   [cue]
   (into #{} (comp (filter #(seq (effects/number-specs (:effect-id %)))) (map :id)) (show-effects cue)))
 
-(defn records?
-  "Does a hand edit of effect instance e in show show-id record (and so
-   not override, C-4.3): Automation Arm on, a session recording show-id
-   that hasn't been asked to stop, and e one of recorded-effects?"
-  [state show-id e]
+(defn arm-on?
+  "Does state record parameter moves now: Automation Arm on, and a
+   recording session that hasn't been asked to stop?"
+  [state]
   (let [sess (get-in state [:recording :session])]
     (boolean (and (true? (get-in state [:recording :settings :automation-arm?]))
-                  sess (= show-id (:show-id sess)) (nil? (:stop sess))
-                  (contains? (recorded-effects (shows/show-at state show-id)) e)))))
+                  sess (nil? (:stop sess))))))
+
+(defn records?
+  "Does a hand edit of effect instance e in show show-id record (and so
+   not override, C-4.3): arm-on?, the session recording show-id, and e one
+   of recorded-effects?"
+  [state show-id e]
+  (boolean (and (arm-on? state)
+                (= show-id (get-in state [:recording :session :show-id]))
+                (contains? (recorded-effects (shows/show-at state show-id)) e))))
 
 (defn- touched-of
   [touches]
@@ -191,7 +198,7 @@
   [cue e k]
   (let [param {:effect e :key k}]
     (when (some #(and (= param (:param %)) (seq (:points %))) (:items cue))
-      (:id (u/seek #(= param (:curve-of %)) (rest (tree-seq model/track-group? #(:items % []) {:type :group :items (:tracks cue)})))))))
+      (:id (model/curve-track-of cue param)))))
 
 (defn- cut-to
   [pts lo hi]
@@ -252,9 +259,9 @@
         (reduce-kv
          (fn [[adds edits] [e k] rs]
            (let [clip (clip-of cue e)
-                 fx (when clip (u/seek #(= e (:id %)) (:effects clip)))
+                 {fx :effect env-spec :spec} (when clip (automation/envelope-of cue (:id clip) e k))
                  owner (get owners e)
-                 spec (get (effects/number-specs (:effect-id (if clip fx owner))) k)
+                 spec (if clip env-spec (model/curve-param-spec owners {:effect e :key k}))
                  rs (keep (fn [r] (when (seq (:points r)) (assoc r :points (replay/thin (:points r) replay/thin-epsilon)))) rs)
                  from-u (fn [r] (curves/unscaled (:from r) spec))]
              (cond

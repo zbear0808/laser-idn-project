@@ -826,8 +826,8 @@
           rec)))))
 
 (defn- sample-params
-  [rec state sess obs live]
-  (let [cue (when (and (true? (get-in state [:recording :settings :automation-arm?])) (nil? (:stop sess))) live)
+  [rec state obs live]
+  (let [cue (when (param-recording/arm-on? state) live)
         open (when obs (get (:passes rec) (:current rec)))
         prec (:param rec)
         prec' (param-recording/touch-step prec cue (:history state) (when open (:pos obs)) (:start open))]
@@ -907,7 +907,7 @@
             rec (cond-> rec show (re-anchor obs show bpm now-ms))
             rec (stamp-new rec (-> state :recording :log) wall-ms now-ms)
             rec (sample-faders rec state sess obs faders)
-            rec (sample-params rec state sess obs live)
+            rec (sample-params rec state obs live)
             rec (report-closed rec sess now-ms)
             rec (if (and (:stopped? rec) (nil? (:current rec)) (not (contains? (:reports rec) :ended))
                          (not-any? :closing? (vals (:passes rec)))
@@ -941,6 +941,28 @@
     (when-let [sess (session state)]
       (when (= (:id sess) (:session rec))
         (pass-quiet sess)))))
+
+(defn recorded-run
+  "What the render gives the run of the show rec (the show clock's
+   recording runtime) records, worked out once a tick: {:key :pass
+   :automation-touch}, its pass's quiet (open-pass-quiet) while a pass is
+   open and its open touches (param-recording/touched); nil with neither."
+  [state rec]
+  (let [pass (open-pass-quiet state rec)
+        touch (param-recording/touched (:param rec))]
+    (when (or pass touch)
+      {:key (:key rec) :pass pass :automation-touch touch})))
+
+(defn with-recorded-run
+  "render-ctx for the run of cell, with recorded's (recorded-run) :pass and
+   :automation-touch when cell is the recorded show's."
+  [render-ctx recorded cell]
+  (if (and recorded (= cell (:key recorded)))
+    (let [{:keys [pass automation-touch]} recorded]
+      (cond-> render-ctx
+        pass (assoc :pass pass)
+        automation-touch (assoc :automation-touch automation-touch)))
+    render-ctx))
 
 (defn- restart-id-of [state]
   (-> state :playback :requests :restart :id))
