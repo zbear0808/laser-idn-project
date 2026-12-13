@@ -5,6 +5,7 @@
    fit-guard/keep-mask); in a chain, through the chain's one-by-one fallback,
    and with a modulated target fps."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.test-support.timeline-close :refer [close?]]
             [clojure.tools.logging.test :as log-test]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.points :as points]
@@ -47,8 +48,6 @@
 (defn- tagged
   [frame]
   (into [] (map-indexed (fn [i p] (conj p i))) frame))
-
-(defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
 
 (defn- decimate
   [& {:as params}]
@@ -110,9 +109,9 @@
         "each moved 0.2 to the right")))
 
 (def ^:private failing-effects
-  [{:id :test-fails-at-point-100 :name "Test: fails at point 100" :category :shape :timing :static :parameters []
+  [{:id :test-fails-at-point-100 :name "Test: fails at point 100" :category :shape :parameters []
     :apply-transducer (fn [_ _ _ _] (map-indexed (fn [i pt] (if (= 100 i) (throw (ex-info "test: point 100" {})) pt))))}
-   {:id :test-fails-per-point :name "Test: fails per point" :category :shape :timing :static :parameters []
+   {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters []
     :apply-transducer (fn [_ _ _ _] (map (fn [_] (throw (ex-info "test: per point" {})))))}])
 
 (defn- failing [effect-id] {:id effect-id :effect-id effect-id :enabled? true :params {}})

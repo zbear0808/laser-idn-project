@@ -1,17 +1,8 @@
 (ns laser-show.animation.cue-timing
-  "Centralized timing utilities for multi-cue playback.
-   
-   This namespace provides functions for managing timing state for the multi-cue
-   playback system. Each cue has independent timing accumulators, and there's also
-   a global clock for BPM visualization. The show clock
-   (laser-show.animation.show-time) keeps these maps and calls the update
-   functions 60 times a second; app state only holds each cue's intent
-   (activate-cue, request-seek).
-   
-   Key concepts:
-   - Global clock: Independent timing for BPM visualization, never reset by cue triggers
-   - Per-cue timing: Each active cue has its own accumulated beats/ms and phase offset
-   - Phase offset decay: Gradual synchronization to global beat phase"
+  "Timing for each playing cue and the global clock: beats and ms accumulated
+   since a start, and a phase offset that glides toward the beat grid. The
+   show clock (show-time) keeps these maps and updates them 60 times a
+   second; app state holds only each cue's intent (activate-cue)."
   (:require [laser-show.common.util :as u]))
 
 (def ^:private ^:const snap-threshold
@@ -93,11 +84,9 @@
       (+ target (* diff (Math/exp (- (/ delta-beats (max 0.1 resync-rate)))))))))
 
 (defn align-global-clock-phase
-  "Set target phase offset on global clock so it smoothly glides to align
-   with the nearest integer beat boundary without visual snapping. The beat
-   is the clock's :effective-beats, or for a clock without them (a cue's
-   timing, align-cue-timing-phase) its accumulated beats plus its phase
-   offset."
+  "clock with a phase-offset target that glides it to the nearest whole beat
+   of its :effective-beats (accumulated beats plus phase offset when it has
+   none), without a jump."
   [global-clock]
   (with-aligned-target global-clock))
 
@@ -111,14 +100,9 @@
     (with-aligned-target cue-timing)))
 
 (defn update-global-clock
-  "Update global clock accumulators based on delta time with smooth phase offset decay.
-   
-   The global clock runs continuously and is only reset by the retrigger button.
-   It's used for BPM visualization and global effects. Phase offsets decay smoothly
-   toward phase-offset-target to enable tap-tempo and external sync beat alignment
-   without visual snapping.
-   
-   resync-rate: beats to reach ~63% of a phase correction."
+  "The global clock moved to current-time-ms, its phase offset decaying
+   toward its target; only the retrigger button resets it. resync-rate:
+   beats to reach ~63% of a phase correction."
   [{:keys [accumulated-beats accumulated-ms phase-offset phase-offset-target last-frame-time] :as gc}
    current-time-ms bpm resync-rate]
   (let [phase-offset' (double phase-offset)
@@ -145,28 +129,9 @@
              :effective-beats (double accumulated-beats)))))
 
 (defn update-cue-timing
-  "Update a cue's timing accumulators based on delta time.
-   Applies phase offset exponential decay toward target, with snap-to-target
-   when close enough to eliminate residual drift.
-   
-   Parameters:
-   - cue-timing: Current cue timing state map
-   - current-time-ms: Current time in milliseconds
-   - bpm: The cue's tempo (a timeline's locked tempo, else the global BPM)
-   - resync-rate: Beats to reach ~63% of phase correction (decay rate)
-   - loop-config: Map with {:enabled? :start :duration} for arrangement looping
-   - timeline-cfg: (timeline cues) {:length beats}
-   
-   Timeline cues (:timeline? true) have no phase glide (phase stays 0, so
-   accumulated = effective beats), don't move while :paused?, and without an
-   enabled loop stop at :length with :ended? true. A paused or ended one past
-   :length moves to it: the show clock passes each tick's length, so a show
-   made shorter under its playhead, by any edit, is caught here. A cue with :decay-beats
-   (vibe mode) ends with :ended? true once its accumulated beats reach them
-   while :hold? is false. A loop whose start or duration isn't a
-   finite number (finite) counts as switched off. A run that wraps into its
-   loop is marked :wrapped? true until a seek or a reset (a show's replay
-   looks back across the seam only then: timeline.replay/pulses-at)."
+  "cue-timing moved to current-time-ms at bpm, its phase glide decaying at
+   resync-rate, looping in loop-config; a timeline cue doesn't glide, holds
+   while :paused? and ends at (:length timeline-cfg). :ended? and :wrapped? mark those."
   ([ct current-time-ms bpm resync-rate loop-config]
    (update-cue-timing ct current-time-ms bpm resync-rate loop-config nil))
   ([{:keys [accumulated-beats accumulated-ms phase-offset phase-offset-target
@@ -219,15 +184,9 @@
              (or at-end? decayed?) (assoc :ended? true))))))))
 
 (defn get-cue-timing-context
-  "Build timing context map for modulator evaluation from cue timing state.
-   A timing context holds relative time only: the cue's wall-clock
-   :trigger-time stays in the timing state. Its keys:
-   - :accumulated-beats - Total beats accumulated since cue trigger
-   - :accumulated-ms - Total milliseconds since cue trigger
-   - :phase-offset - Current phase offset for beat sync
-   - :effective-beats - accumulated-beats + phase-offset
-   - :time-ms - Same as accumulated-ms
-   - :bpm - Current BPM"
+  "The timing context modulators read from a cue's timing state:
+   :accumulated-beats, :accumulated-ms (also :time-ms), :phase-offset,
+   :effective-beats (their sum) and :bpm; relative time only."
   [{:keys [accumulated-beats accumulated-ms phase-offset]} bpm]
   {:accumulated-beats accumulated-beats
    :accumulated-ms accumulated-ms
@@ -237,20 +196,8 @@
    :bpm bpm})
 
 (defn get-global-timing-context
-  "Build timing context map for global effects from global clock state.
-   
-   Unlike per-cue timing, global effects:
-   - Don't reset on cue triggers
-   - Use global clock's smooth phase offset for beat alignment
-   - Use accumulated-ms as effective elapsed time
-   
-   Its keys:
-   - :accumulated-beats - Total beats accumulated since startup/last reset
-   - :accumulated-ms - Total milliseconds since startup/last reset
-   - :phase-offset - Current smooth phase offset
-   - :effective-beats - accumulated-beats + phase-offset
-   - :time-ms - Same as accumulated-ms
-   - :bpm - Current BPM"
+  "The timing context of the global clock, as get-cue-timing-context's for a
+   cue; it isn't reset when a cue starts."
   [{:keys [accumulated-beats accumulated-ms phase-offset effective-beats]} bpm]
   {:accumulated-beats (double accumulated-beats)
    :accumulated-ms (double accumulated-ms)
@@ -260,16 +207,8 @@
    :bpm bpm})
 
 (defn create-cue-timing-state
-  "Create initial timing state for a newly triggered cue.
-   
-   The cue starts at phase 0 (beginning of animation) but will gradually drift
-   toward alignment with the global beat grid via exponential decay.
-   
-   Parameters:
-   - current-time-ms: Current time in milliseconds
-   - global-clock-beats: Current accumulated beats from global clock (for phase sync)
-   
-   Returns: Initial cue timing state map"
+  "A newly started cue's timing state at current-time-ms: at phase 0,
+   gliding toward global-clock-beats' beat phase."
   [current-time-ms global-clock-beats]
   (let [target-phase (u/mod-double (double global-clock-beats) 1.0)]
     {:trigger-time current-time-ms
@@ -320,13 +259,9 @@
       base)))
 
 (defn activate-cue
-  "Start the cue at cell as the run run-id: write its intent to
-   (:active-cues playback) and set :playing?. Timeline cues (:timeline? true)
-   say where to start (:start-beat). With :decay-beats the run ends after
-   that many beats once :hold? is false (vibe mode: a press holds it, its
-   release lets it go). With :at-global-beat G (Record's count-in) the run
-   waits for the global clock to reach G. The intent holds no position: the
-   show clock starts the run's timing at its next tick (or at G)."
+  "playback with the cue at cell started as run run-id and :playing? set;
+   opts: :start-beat, :decay-beats with :hold?, :at-global-beat (a count-in).
+   The show clock starts its timing at its next tick."
   [playback cell run-id {:keys [timeline? start-beat decay-beats hold? at-global-beat]}]
   (-> playback
       (assoc-in [:active-cues cell] (cond-> {:run run-id}
@@ -339,12 +274,9 @@
              :active-cell cell)))
 
 (defn deactivate-cue
-  "Stop the cue at cell: its intent leaves (:active-cues playback), the
-   others stay as they are. Removing the last one sets :playing? false;
-   while others remain :playing? is left as it was, so removing a cue never
-   starts a stopped transport (Stop holds the rest). If cell had the focus
-   (:active-cell) it moves to the first remaining cell, nil after the last.
-   No intent at cell: playback unchanged."
+  "playback without the cue at cell; the last one going sets :playing? false,
+   and removing a cue never starts a stopped transport. The focus moves to
+   the first remaining cell."
   [playback cell]
   (let [cues (:active-cues playback)]
     (if-not (contains? cues cell)
@@ -361,12 +293,9 @@
   (assoc intent :seek {:id id :beat (max 0.0 (double beat))}))
 
 (defn position-ids
-  "{:restart :seek}: the ids of the last requests that moved the cue at
-   cell, the transport's restart (Stop, Retrigger) and the cell's own seek,
-   each nil before the first. The show clock puts them in each end it
-   reports, from the state it stepped from; the end's handler compares them
-   with its own state's, so the end of a position that a later restart or
-   seek replaced stops nothing."
+  "{:restart :seek}, the ids of the last requests that moved the cue at cell,
+   nil before the first: an end the show clock reports carries them, so a
+   later restart or seek makes it stop nothing."
   [playback cell]
   {:restart (get-in playback [:requests :restart :id])
    :seek (get-in playback [:active-cues cell :seek :id])})

@@ -1,21 +1,8 @@
 (ns laser-show.vibes.reactions
-  "Tap reactions: effect cells that move with the presses
-   (plans/2026-11-18-vibe-mode/04-phase4-tap-reactions.md@f4139d43 §7). A reaction is
-   an ordinary effect cell whose modulators follow a role's press (the
-   :pulse types, or Restart on), made in one click from a template: in a
-   vibe's FX set (add-to-vibe, :vibe/add-reaction) or straight onto the
-   effects grid (:effects/new-reaction).
-
-   The zone reactions (vibe Phase 8b, plans/2026-11-19-zones/11@e842569c §12) are
-   zone patterns (routing.zone-patterns) that step on the press itself: Zone
-   hop and Zone chase move the All picture across every laser, Zone swap
-   and Zone shift trade what is drawn into Left and Right. A new
-   one's places keep clear of the audience (lane), and one the rig has too
-   few places for isn't made (zone-hint).
-
-   Also which cells react to which role, for the Perform pads, the Vibes
-   tab and its lint (listens-to, reactions; laser-show.vibes.library's lint
-   reads them, so this namespace reads the vibes without it)."
+  "Tap reactions: effect cells whose modulators follow a role's press, made in
+   one click from a template into a vibe's FX set or onto the effects grid;
+   the zone reactions are zone patterns that step on the press, kept clear of
+   the audience. Also which cells react to which role (listens-to, reactions)."
   (:require [clojure.string :as str]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.modulator-registry :as reg]
@@ -43,13 +30,9 @@
   (update (zone-patterns/preset-instance style :cell) :params merge press))
 
 (def templates
-  "The one-click reactions, in menu order, grouped by the role they follow:
-   {:kind :menu (its menu text) :name (the cell's) :role :effects}, and
-   :into :flash-fx for those that belong in the flash FX, on only while
-   FLASH is held. Each is identity at rest but Pump, whose menu says its rest
-   level, and Zone hop, which puts the All picture on its first laser until
-   the first HIT (the zone reactions: those holding a :zone-pattern
-   effect)."
+  "The one-click reactions in menu order: {:kind :menu :name :role :effects},
+   :into :flash-fx for flash-only ones; each is identity at rest but Pump and
+   Zone hop."
   (let [punch (envelope :hit 1.0 1.25 :release 0.5)
         swell (envelope :flash 1.0 1.4 :attack 0.5 :release 1.0 :curve :linear :hold? true)
         energy {:type :energy :active? true :source :any :min 1.0 :max 1.4 :rise 0.2 :fall 0.25}]
@@ -98,13 +81,7 @@
 
 (defn lane
   "The places a new zone reaction of kind moves pictures between on state's
-   rig, nil for a kind that isn't one: its template's, with the places that
-   can reach the audience (one of groups: vibes.library/audience-groups,
-   which this namespace can't read) left out, so a new reaction never
-   sweeps the crowd. Every laser (:lane/lasers, zones plan Z5-Q4 A) stays,
-   unless a laser in All, on or off, can reach the audience; then it is the
-   lasers that are on and in All and can't, left to right, each by its own
-   group. Left or Right goes when it reaches the audience."
+   rig, those reaching groups (the audience) left out; nil for another kind."
   [state groups kind]
   (when-let [zones (template-zones (template kind))]
     (let [inputs (rig/rig-inputs state)
@@ -119,19 +96,14 @@
             zones))))
 
 (defn places
-  "The places zones (a zone pattern's lane) reach on state's rig now, as the
-   zone stage reads them (zone-remap/lane): Every laser as the lasers that
-   are on and in All, in rig order (one alone as its two halves), a group
-   or a laser the rig knows; the rest left out. Fewer than two is Z5's
-   \"needs two places\" (zone-patterns/warnings)."
+  "The places zones reach on state's rig now, as the zone stage reads them;
+   fewer than two is a pattern that needs two."
   [state zones]
   (zone-remap/lane zones #(rig/known-ref? state %) (rig/e-order (rig/rig-inputs state))))
 
 (defn zone-hint
-  "Why the Tap reactions menus grey the reaction kind, or nil: a zone
-   reaction whose places (lane) on state's rig are fewer than two. Every
-   laser has none without a laser on and in All, and the lasers that can't
-   reach the audience may be too few. groups: as lane's."
+  "Why the menus grey reaction kind: a zone reaction with fewer than two
+   places on state's rig; nil otherwise."
   [state groups kind]
   (when-let [l (lane state groups kind)]
     (when (< (count (places state l)) 2)
@@ -140,11 +112,8 @@
         "needs two lasers in All that don't scan the audience (Projectors tab)"))))
 
 (defn reaction-cell
-  "An effect cell for the reaction kind, off, named after the vibe
-   (\"Groove · Punch size\", just the reaction's name without one); its
-   effects have no :id yet (chains/ensure-item-fields). A zone reaction's pattern
-   takes zones as its places (lane), its template's without. nil for no
-   such kind."
+  "An effect cell for reaction kind, off, named after the vibe, its zone
+   pattern over zones; nil for no such kind."
   ([kind vibe-name] (reaction-cell kind vibe-name nil))
   ([kind vibe-name zones]
    (when-let [{:keys [name effects]} (template kind)]
@@ -155,10 +124,8 @@
                    effects)})))
 
 (defn first-empty-effect-cell
-  "Where a new reaction goes: the first empty effect cell from the bottom
-   row up, each row left to right, which keeps them out of the way of the
-   cells made by hand (and after Phase 5's Master, at [0 3]). nil when the
-   grid is full."
+  "The first empty effect cell from the bottom row up, each row left to
+   right: where a new reaction goes; nil when the grid is full."
   [state]
   (let [[cols rows] (get-in state [:grid :size])
         chains (get-in state [:chains :effect-chains])]
@@ -168,14 +135,9 @@
              [col row]))))
 
 (defn add-to-vibe
-  "state with the reaction kind made for the vibe: in the first empty effect
-   cell, named after it, off, and last in its FX set (the Strobe and the
-   Zone chase in its flash FX). A zone reaction takes lane's places (groups:
-   the audience groups, vibes.library/audience-groups; #{} without), and
-   isn't made while they are too few (zone-hint). :vibe/add-reaction then
-   switches it on as every edit of the vibes does a cell new in the FX set
-   of the vibe that plays (engine/reconcile). Unchanged without the vibe,
-   the kind or a free cell."
+  "state with reaction kind made for the vibe in the first empty effect cell,
+   off, last in its FX set (or flash FX); unchanged without the vibe, kind,
+   free cell or enough places."
   ([state vibe-id kind] (add-to-vibe state vibe-id kind #{}))
   ([state vibe-id kind groups]
    (let [vibe (get-in state [:config :vibes :library vibe-id])
@@ -228,11 +190,8 @@
       (and enabled? restart-on (not= :own restart-on)) (conj restart-on))))
 
 (defn listens-to
-  "The sources any enabled effect in chain follows: a :pulse type's :source,
-   a modulator's or a time-driven keyframe animation's :restart-on, a zone
-   pattern's Step on or Restart on (#{} for none). A chain
-   is an effect cell, a cue chain (its own zone patterns too), or anything
-   holding effects."
+  "The sources any enabled effect in chain follows (#{} for none): pulse
+   sources, :restart-on, and zone patterns' Step on and Restart on."
   [chain]
   (into #{} (mapcat effect-sources) (effects-in chain)))
 
@@ -254,12 +213,8 @@
       :else (or (some-> (first (effects-in chain)) :effect-id words) ""))))
 
 (defn reactions
-  "The cells that react to each role while vibe-id plays: {role [{:grid
-   :effects|:cues :cell :name}]}, roles with none left out. In order: its FX
-   set, its flash FX, the effects grid's cells that are on (but with :own?
-   true, the vibe's own cells only, as the Vibes tab and its lint show
-   them), then the cues of its pools, flash and bed, each cell once per
-   role. {} for no such vibe."
+  "{role [{:grid :cell :name}]} of the cells reacting to each role while
+   vibe-id plays (with :own? only its own); {} for no such vibe."
   [state vibe-id & {:keys [own?]}]
   (if-let [vibe (get-in state [:config :vibes :library vibe-id])]
     (let [effect-chains (get-in state [:chains :effect-chains])

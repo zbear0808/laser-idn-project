@@ -1,32 +1,9 @@
 (ns laser-show.routing.compose
-  "What one laser draws from a tick (plans/2026-11-19-zones/01@e842569c §6, §7; 05
-   §4). Pure: the tick's cues, each its frames by key ({key frame}, one
-   render), and the tick's routing (routing.rig/routing) go in; the laser's
-   frame comes out, before its projector effects. The engines, the preview's
-   laser cells and the cue warnings compose from the same snapshot, so they
-   agree on every tick.
-
-   For laser P and one cue:
-   1. each key's entries for P are the union of its refs' entries for P
-      (routing.rig/resolve-ref-for), and a key with none is skipped;
-   2. its region is the whole laser when an entry is whole, both halves
-      (:both) when the entries hold both, else that half; a side (a :both
-      middle's) is kept only when every entry has it (contributions);
-   3. each key is one contribution, however many of its refs reach P;
-   4. contributions with identical? frames are one picture, their regions
-      merged by step 2's rule (merge-pictures);
-   5. a :both middle splits when, over the tick's cues, a picture tagged
-      :left and a different one tagged :right reach it (split-sides?);
-   6. the pictures go into the buckets :L, whole and :R, each in key order
-      (key-order), a picture on both halves into :L and into :R, so it is
-      drawn once in each (Q-Z2 B); each bucket is joined, :L and :R are
-      fitted into their halves (fit-region), and the buckets are joined
-      (build).
-   Then the cues are joined in their order (projector-frame).
-
-   A laser whose safe area is too small for halves (routing :regions nil)
-   draws its whole content only, a picture on both halves among it, once,
-   and never splits."
+  "What one laser draws from a tick, before its projector effects. Pure: the
+   tick's cues ({key frame} each) and routing go in, its frame comes out, so
+   the engines, the preview and the cue warnings agree. Each cue's pictures go
+   to the laser's left half, whole or right half, fitted into each half, then
+   the cues are joined in order (projector-frame)."
   (:require [laser-show.animation.frames :as frames]
             [laser-show.common.util :as u]
             [laser-show.routing.rig :as rig]))
@@ -37,10 +14,8 @@
     [1 "" (str ref)]))
 
 (defn key-order
-  "A frame key's place, as a tuple compare sorts: the single refs by
-   namespace and name, then vector keys, ref by ref in that same order (a
-   key that is the start of another comes first). So the order never
-   depends on the order of the keys in a cue's map."
+  "A frame key's sort tuple: single refs by namespace and name, then vector
+   keys ref by ref (a prefix first), so order never depends on a cue's map."
   [k]
   (if (vector? k)
     [1 (reduce (fn [tail r] [(ref-order r) tail]) nil (rseq k))]
@@ -57,10 +32,8 @@
       :else (compare (str a) (str b)))))
 
 (defn compare-keys
-  "(compare (key-order a) (key-order b)), without building either tuple:
-   single refs before vector keys, vector keys ref by ref, a key that is
-   the start of another first. Each laser and the preview sort every cue's
-   keys each tick."
+  "(compare (key-order a) (key-order b)) without building either tuple: every
+   laser and the preview sort each cue's keys each tick."
   ^long [a b]
   (let [va (vector? a)
         vb (vector? b)]
@@ -99,10 +72,8 @@
     (when-not more s)))
 
 (defn contributions
-  "Spec §6 steps 1-3 for one cue: for each key with entries for pid, in key
-   order, {:keys [k] :frame f :region r :side s}, r nil for the whole laser,
-   :L or :R for a half, :both for both halves. A vector key is one
-   contribution however many of its refs reach pid."
+  "[{:keys [k] :frame :region :side} …] of one cue's keys with entries for
+   pid, in key order; :region nil (whole), :L, :R or :both."
   [zone-frames routing pid]
   (->> zone-frames
        (keep (fn [[k f]]
@@ -117,10 +88,8 @@
        vec))
 
 (defn merge-pictures
-  "Spec §6 step 4: contributions whose frames are identical? are one
-   picture, with their keys together, their regions merged by step 2's rule
-   (a whole one wins; a half each, or :both, is :both) and a side only when
-   both have it. In order of each picture's first key."
+  "contribs with identical? frames merged into one picture, keys together,
+   regions merged (a whole wins; halves make :both), a side only when shared."
   [contribs]
   (reduce (fn [acc c]
             (if-let [i (u/index-where #(identical? (:frame %) (:frame c)) acc)]
@@ -143,10 +112,9 @@
     (boolean (some (fn [l] (some #(not (identical? (:frame l) (:frame %))) rights)) lefts))))
 
 (defn split-sides?
-  "Spec §6 step 5 (Z3 S-1): does pid split, its pictures tagged :left going
-   to its left half and those tagged :right to its right? True when, over
-   all of the tick's cues, a whole picture tagged :left and a different one
-   tagged :right reach it, and it has halves."
+  "Does pid split its :left and :right pictures between its halves: it has
+   halves, and over the tick's cues a whole :left picture and a different
+   :right one reach it?"
   [cues routing pid]
   (boolean (and (get-in routing [:outputs pid :regions])
                 (tagged-apart? (u/mapcatv #(pictures (:zone-frames %) routing pid) cues)))))
@@ -169,10 +137,9 @@
           pictures))
 
 (defn cue-plan
-  "Spec §6 steps 4-6 for one cue: {:L [f …] :whole [f …] :R [f …]}, each in
-   key order, a picture on both halves in :L and in :R; with split?, the
-   pictures tagged :left go to :L and :right to :R. nil when the cue
-   doesn't reach pid."
+  "{:L [f …] :whole [f …] :R [f …]} of one cue on pid, a picture on both
+   halves in :L and :R, with split? the :left and :right ones in their halves;
+   nil when the cue doesn't reach pid."
   [zone-frames routing pid split?]
   (let [ps (pictures zone-frames routing pid)]
     (when (seq ps)
@@ -216,15 +183,9 @@
   (frames/concatenate-frames (pieces plan fits)))
 
 (defn projector-frame
-  "What pid draws of the tick's cues (spec §6), before its projector
-   effects: {:frame f :regions n}, every cue's frame (build) joined in the
-   cues' order, n how many of its halves it draws (0-2). nil when nothing
-   reaches pid. When it would draw halves its safe area has no room for
-   (routing :regions nil, S-9), it draws its whole content only, a picture
-   on both halves among it, once, and says :no-room? true (with :frame []
-   when there is nothing else). Every cue's pieces are joined in one pass,
-   which is the cues' builds joined: a join of joins is the join of their
-   frames."
+  "{:frame :regions} pid draws of the tick's cues, before its projector
+   effects, :regions its halves drawn (0-2); nil when nothing reaches it. With
+   no room for halves it draws its whole content once, :no-room? true."
   [cues routing pid]
   (when-let [out (get-in routing [:outputs pid])]
     (let [per-cue (mapv #(pictures (:zone-frames %) routing pid) cues)]
@@ -276,18 +237,9 @@
       (assoc :fps (long (Math/ceil min-fps))))))
 
 (defn cue-warnings
-  "Spec §8's cue warnings: {cell {:projector :points :fps :min-fps :scan-rate
-   :item :decimate}} for each cue of the tick that a laser it reaches would
-   draw below that laser's :min-fps (its scan rate over the cue's points on
-   it, cue-points, at most its :decimate-budget: a laser with Decimate in
-   its calibration chain is counted as drawing no more, Q-D-2 B, though
-   anchors can leave more; the warning is an estimate), at its worst laser:
-   the lowest fps, ties to the lower :index, an excluded laser's (nil) last.
-   :item {:id :points} is the top-level item with the most points on that
-   laser, when the cue's frames carry :item-points (an edited cue's,
-   frame-service). :decimate, when that laser's Decimate is what keeps the
-   count (its budget under the cue's points), is what to set it to
-   ({:kpps n :fps n}, either or both: decimate-settings, Q-D-4 B)."
+  "{cell {:projector :points :fps :min-fps :scan-rate :item :decimate}} for
+   each cue a laser it reaches would draw under its :min-fps, at its worst
+   laser; an estimate, counting a Decimate's budget, with what to set it to."
   [cues routing]
   (into {}
         (keep (fn [{:keys [cell zone-frames]}]

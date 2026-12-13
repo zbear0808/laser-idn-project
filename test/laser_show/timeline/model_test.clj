@@ -327,24 +327,14 @@
                               {:id :t4 :type :track}])))
   (is (= #{:t4} (model/muted-track-ids [{:id :t4 :type :track :muted? true}]))))
 
-(defn- legacy-in-timeline-window?
-  [item current-beats]
-  (let [start (:timeline/start item)
-        duration (:timeline/duration item)]
-    (if (and (nil? start) (nil? duration))
-      true
-      (let [s (or start 0.0)]
-        (and (>= current-beats s)
-             (or (nil? duration)
-                 (< current-beats (+ s duration))))))))
-
-(deftest active-at?-matches-legacy-window-test
-  (doseq [item [{} {:timeline/start 2.0} {:timeline/duration 3.0}
-                {:timeline/start 2.0 :timeline/duration 3.0}
-                {:timeline/start 0.0 :timeline/duration 0.0625}]
+(deftest active-at?-is-the-item-window-test
+  (doseq [[item active] [[{} #{0.0 1.9 2.0 3.0 4.999 5.0 100.0}]
+                         [{:timeline/start 2.0} #{2.0 3.0 4.999 5.0 100.0}]
+                         [{:timeline/duration 3.0} #{0.0 1.9 2.0}]
+                         [{:timeline/start 2.0 :timeline/duration 3.0} #{2.0 3.0 4.999}]
+                         [{:timeline/start 0.0 :timeline/duration 0.0625} #{0.0}]]
           beats [0.0 1.9 2.0 3.0 4.999 5.0 100.0]]
-    (is (= (legacy-in-timeline-window? item beats) (model/active-at? item beats))
-        (pr-str item beats))))
+    (is (= (contains? active beats) (model/active-at? item beats)) (pr-str item beats))))
 
 (def ^:private q {:snap {:enabled? true :value 0.25}})
 

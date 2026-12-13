@@ -1,17 +1,9 @@
 (ns laser-show.timeline.automation
-  "Parameter automation (C-4 of docs/RECORDED_SHOWS.md): the points of a
-   clip effect's envelope and of a track or folder effect's :param curve,
-   what they are worth at a beat, which parameters an effect lets them
-   drive, and the point edits the editor makes.
-
-   A point is [beat v] or [beat v shape]: beat an own beat, v from 0 to 1
-   of the parameter's declared range, shape a key of
-   animation.interpolation/interpolation-fns for the segment to the next
-   point (every segment is read as linear). An envelope is {param-key points} on
-   an effect instance's :automation.
-
-   Pure. The model's normal form and ops call it; what a point is worth
-   at a beat is animation.param-curves'."
+  "Parameter automation (C-4 of docs/RECORDED_SHOWS.md): a clip effect's
+   envelope {param-key points} and a track or folder effect's :param curve,
+   each point [beat v] or [beat v shape], v 0..1 of the declared range; their
+   normal form, which parameters they drive and the editor's point edits.
+   Pure; param-curves reads them at a beat."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -70,12 +62,9 @@
         out))))
 
 (defn normal-envelope
-  "env, an effect instance's :automation, in normal form (C-4.5): each
-   keyword key's points two finite numbers and an optional known shape,
-   the value clamped to 0..1, sorted by beat (stably, so two points at one
-   beat stay a jump), what isn't a point gone; a key with none left gone;
-   nil when no key is left or env isn't a map. env itself, and each key's
-   points themselves, when nothing changes."
+  "env (an :automation) in C-4.5's normal form: finite points with a known
+   shape, v clamped to 0..1, stably sorted by beat, empty keys gone; nil when
+   none is left; env itself, and each key's points, when nothing changes."
   [env]
   (when (map? env)
     (let [out (reduce-kv (fn [acc k pts]
@@ -144,12 +133,8 @@
       (normal-key :automation-off normal-off)))
 
 (defn normal-item
-  "item, a show's item or track, with every envelope in normal form
-   (normal-envelope) and every :automation-off a set of keywords (a
-   collection's keywords, else none), on its effects, in effect groups too,
-   and its children's (a group clip's items, a folder's tracks); and a
-   :param or fader curve's :points, as normal-envelope puts a key's. item
-   itself when nothing changes."
+  "item, its effects' and children's envelopes, :automation-off sets and
+   curve :points in normal form; item itself when nothing changes."
   [item]
   (let [item' (map-effects normal-effect item)
         pts (when (or (param-curve? item) (fader-curve? item)) (:points item))
@@ -158,11 +143,9 @@
       (and (some? pts) (not (identical? pts pts'))) (assoc :points pts'))))
 
 (defn static-value
-  "The value parameter k of effect instance fx has without automation, in
-   its own units: its first keyframe's while its keyframes are on, else its
-   :params value, a modulator's static one (modulator-registry/
-   get-static-value); spec's :default when that isn't a finite number. A
-   new curve starts there, and an envelope row with no points draws it."
+  "Parameter k of effect fx's value without automation, in its own units:
+   its first keyframe's while on, else its :params (a modulator's static
+   value), else spec's :default. Where a new curve starts."
   [fx k spec]
   (let [km (:keyframe-modulator fx)
         kf (when (:enabled? km) (get-in km [:keyframes 0 :params k]))
@@ -170,11 +153,9 @@
     (or (cue-timing/finite v) (:default spec))))
 
 (defn governing
-  "Of items, curves with :timeline/start and :points (the ones without
-   points left out), the one that plays at beat by the hold rule (C-4.4):
-   the latest start at or before beat, of two with one start the later in
-   items; before every start, the earliest (of two, the first). nil for
-   none."
+  "Of items (curves with :timeline/start and :points), the one that plays at
+   beat by the hold rule (C-4.4): the latest start at or before beat (the
+   later of a tie), else the earliest. nil for none."
   [items beat]
   (let [beat (double beat)]
     (reduce (fn [best it]
@@ -197,10 +178,8 @@
     [(max 0.0 o) (+ o (double (:timeline/duration clip)))]))
 
 (defn envelope-of
-  "{:clip :effect :spec} of the envelope clip-id's effect effect-id has
-   (or can have) for key k: the show's top-level item clip-id, its
-   top-level effect effect-id, and the number spec automation drives k by
-   (animation.effects/number-specs); nil when any is missing."
+  "{:clip :effect :spec} of the envelope for key k of top-level effect
+   effect-id of show item clip-id; nil when any is missing."
   [cue clip-id effect-id k]
   (let [clip (u/seek #(= clip-id (:id %)) (:items cue))
         fx (u/seek #(= effect-id (:id %)) (:effects clip))
@@ -221,12 +200,9 @@
     (subvec lane 1)))
 
 (defn lane-target
-  "What an edit of automation lane lane (envelope-lane's id, or a curve
-   track's id) in show cue edits: {:op :origin :points :lit}, op the edit
-   op without its :edit (:set-envelope, or :set-automation-points of the
-   lane's curve item item-id), origin the show beat its own beat 0 falls
-   on, points its points, lit [start end] the show beats of the clip or
-   item. nil when the lane, its effect or the item is gone."
+  "{:op :origin :points :lit} of what an edit of automation lane lane in show
+   cue edits: its op, the show beat of own beat 0, its points and the show
+   beats it spans; nil when the lane, its effect or item is gone."
   [cue lane item-id]
   (if-let [[c e k] (envelope-lane-key lane)]
     (when-let [{:keys [clip effect]} (envelope-of cue c e k)]
@@ -239,11 +215,9 @@
        :lit [(takes/start-of item) (takes/end-of item)]})))
 
 (defn lane-targets
-  "The lane-targets a span edit of lane over show beats [start end]
-   edits, each with its :span in its own beats: an envelope's; on a curve
-   track each curve item the span overlaps, the span cut to the item; with
-   none, the curve that governs at start (C-4.4) over the whole span, which
-   an edit past its end extends. [] when there is none."
+  "The lane-targets, each with its :span in own beats, a span edit of lane
+   over show beats [start end] edits: an envelope's, each overlapped curve
+   item, else the curve governing at start; [] for none."
   [cue lane start end]
   (let [start (double start)
         end (double end)
@@ -418,30 +392,9 @@
         (into (drop-while #(<= (double (nth % 0)) hi)) pts))))
 
 (defn edit-points
-  "pts after an edit op's :edit (C-4, plan §7.6, §7.12, §7.13) inside
-   window, [lo hi] in own beats:
-   - :add its :point, after any point at its beat;
-   - :move point :index to :point, its shape kept; every point it passes
-     on the way goes (its target beat past the window's edge passes what
-     is at the edge), one at its target beat stays as a jump;
-   - :remove point :index;
-   - :draw its :points, a stroke, in place of every point from the
-     stroke's first beat to its last (what of the stroke is outside the
-     window dropped first);
-   - :replace, in :span [lo hi], the points strictly inside it by its
-     :points (those in the span; [] deletes), with a point at each edge
-     that has none holding the value it had there, unless a new point
-     there says the same; a new point at an edge the same as the point
-     already there goes in once: nothing outside the span changes;
-   - :move-span every point in :span by :by [beats value], the points
-     it passes going as a :move's do; with :edges? only those strictly
-     inside, after a jump is put at each edge (the value there twice, the
-     outer one staying), so the span moves as a block.
-   A span is cut to the window; points outside the window (hidden) never
-   move or go. Beats are clamped into the window, values into 0..1. pts
-   itself for an unknown edit, an index pts hasn't, a point that isn't
-   two finite numbers, a stroke with none inside the window, a span or
-   :by that isn't two finite numbers, or an edit that changes nothing."
+  "pts after an op's :edit (:add, :move, :remove, :draw, :replace,
+   :move-span) inside window [lo hi] own beats, beats and values clamped;
+   pts itself for an edit that can't apply or changes nothing."
   [pts {:keys [edit index point points] :as o} window]
   (let [n (count pts)
         at? (and (integer? index) (< -1 (long index) n))
@@ -464,12 +417,9 @@
     (filterv #(or (= param (:param %)) (some (fn [fx] (= e (:id fx))) (:effects %))) playing)))
 
 (defn param-value-at
-  "What the automation of parameter k of effect instance e plays at show
-   beat, 0 to 1 of its declared range, among playing (a show's playing
-   items, timeline.model/playing-items): its :param curves' by the hold
-   rule (governing, C-4.4), else the envelope of the clip that has e on
-   top and covers beat, read at that clip's own beat; nil when neither
-   does. It doesn't look at :automation-off."
+  "What automation plays for parameter k of effect e at show beat, 0..1,
+   among playing items: its :param curves by the hold rule, else the covering
+   clip's envelope at its own beat; nil for neither. Ignores :automation-off."
   [playing e k beat]
   (let [beat (double beat)
         param {:effect e :key k}
@@ -530,11 +480,9 @@
       :else (dissoc fx :automation-off))))
 
 (defn override-on-edit
-  "cue after a hand edit of parameters ks of effect instance e (C-4.3):
-   each of ks that cue automates for e (automated-keys: an envelope on e,
-   or a :param curve for it) joins the :automation-off of every effect e
-   names, so its :params value plays and its curve is kept. cue itself
-   when none is automated or all are off already."
+  "cue after a hand edit of ks of effect e (C-4.3): each key cue automates
+   for e joins :automation-off, so its :params value plays and its curve is
+   kept; cue itself when none needs to."
   [cue e ks]
   (let [automated (automated-keys (:items cue))
         ks (into #{} (filter #(contains? automated [e %])) ks)]
@@ -587,6 +535,3 @@
       (update-every-effect cue #(if (:automation-off %)
                                   (with-off % (fn [off] (into #{} (filter (fn [k] (contains? automated [(:id %) k]))) off)))
                                   %)))))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

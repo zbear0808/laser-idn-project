@@ -1,43 +1,17 @@
 (ns laser-show.animation.cue-chains
-  "Cue chain management for combining multiple presets with effects.
-   
-   A cue chain is a sequential list of presets that render one after another
-   when triggered. Each preset in the chain can:
-   - Have its own parameters (radius, size, color, etc.)
-   - Have its own effect chain
-   - Be grouped with other presets
-   - Be enabled/disabled independently
-   
-   Data Structure:
-   {:items [{:type :preset
-             :id (uuid)
-             :preset-id :circle
-             :params {:radius 0.5 :red 1.0 :green 1.0 :blue 1.0}
-             :effects []
+  "Cue chains: a cue's presets, drawn one after another, each with its own
+   :params and :effects, in groups, each enabled or not:
+   {:items [{:type :preset :id uuid :preset-id :circle :params {} :effects []
              :enabled? true}
-            {:type :group
-             :id (uuid)
-             :name \"Wave Group\"
-             :items [...]
-             :effects []
-             :enabled? true
-             :collapsed? false}]}"
+            {:type :group :id uuid :name \"…\" :items [...] :effects [] :enabled? true}]}"
   (:require
    [laser-show.animation.chains :as chains]
    [laser-show.animation.presets :as presets]))
 
 (defn create-preset-instance
-  "Create a preset instance with default params and empty effects.
-   
-   Parameters:
-   - preset-id: Keyword identifying the preset (e.g., :circle, :wave)
-   - opts: (optional) Map with :params, :effects, :enabled?
-   
-   Returns: Preset instance map
-   
-   Note: where a preset goes is its :target, else its group's, track's,
-   cue's, column's or the show's (routing.targets, zones plan Z4); a new one
-   has none, and inherits."
+  "A new instance of preset-id with its default params and no effects; opts
+   may give :params, :effects and :enabled?. It has no :target, so it goes
+   where its group, track, cue, column or show sends it."
   ([preset-id] (create-preset-instance preset-id {}))
   ([preset-id {:keys [params effects enabled?]
                :or {params {} effects [] enabled? true}}]
@@ -68,17 +42,9 @@
                     (:items cue-chain [])))))))
 
 (defn grid-content
-  "What the cue-grid cell holding cue (its cue-chain map, nil when there is
-   none) holds: {:timeline? :preset-count :first-preset-id :has-content?},
-   and :first-label when its first preset has one (presets/item-label: an
-   ILDA clip's file name, a Text item's text).
-   Its presets are the :type :preset items at the top of :items and in
-   groups' :items, in order, enabled or not; a preset's params and effects
-   aren't looked in. It has content when it is a timeline cue
-   (timeline-cue?) or holds a preset: a name, a mode or an empty group alone
-   isn't a cue. The cell's label (subs/cell-display-data) and a press of the
-   cell (handlers/grid.clj) both use it, so a press does what the cell holds
-   when it is handled, not what it showed when it was clicked."
+  "{:timeline? :preset-count :first-preset-id :has-content?} (and
+   :first-label) of a grid cell's cue, counting the :type :preset items at any
+   group depth; a timeline cue or a preset is content, a name or group isn't."
   [cue]
   (let [presets (filterv #(= :preset (:type %))
                          (tree-seq chains/group? #(:items % []) {:type :group :items (:items cue [])}))

@@ -1,6 +1,7 @@
 (ns laser-show.animation.effects-test
   "Tests for effect chain groups functionality."
   (:require [clojure.test :refer [deftest testing is]]
+            [laser-show.test-support.timeline-close :refer [close?]]
             [clojure.tools.logging.test :as log-test]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]
@@ -190,13 +191,13 @@
         (is (= frame result))))))
 
 (def ^:private test-effects
-  [{:id :test-shift-x :name "Test: shift x" :category :shape :timing :static :parameters []
+  [{:id :test-shift-x :name "Test: shift x" :category :shape :parameters []
     :apply-transducer (fn [_ _ _ _] (map (fn [pt] (t/update-point-xy pt (+ (pt t/X) 0.25) (pt t/Y)))))}
-   {:id :test-halve-red :name "Test: halve red" :category :color :timing :static :parameters []
+   {:id :test-halve-red :name "Test: halve red" :category :color :parameters []
     :apply-transducer (fn [_ _ _ _] (map (fn [pt] (assoc pt t/R (* 0.5 (pt t/R))))))}
-   {:id :test-fails-per-point :name "Test: fails per point" :category :shape :timing :static :parameters []
+   {:id :test-fails-per-point :name "Test: fails per point" :category :shape :parameters []
     :apply-transducer (fn [_ _ _ _] (map (fn [_] (throw (AssertionError. "test: per point")))))}
-   {:id :test-fails-to-build :name "Test: fails to build" :category :shape :timing :static :parameters []
+   {:id :test-fails-to-build :name "Test: fails to build" :category :shape :parameters []
     :apply-transducer (fn [_ _ _ _] (throw (ex-info "test: bad params" {})))}])
 
 (defn- call-with-test-effects
@@ -631,7 +632,6 @@
         frame [[0.1 0.2 1.0 0.5 0.0] [0.3 0.4 0.0 1.0 1.0]]]
     (is (= "Zone pattern" (:name pattern)))
     (is (= :zone (:category pattern)))
-    (is (= :bpm (:timing pattern)))
     (is (= #{:global} (:scope pattern)) "offered on the effects grid only")
     (is (effects/zone-stage-effect? pattern))
     (is (= frame (into [] ((:apply-transducer pattern) 0.0 120.0 {} {:point-count 2}) frame))
@@ -722,8 +722,6 @@
   {:keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop
                         :edge-behavior :clamp :normalize? true
                         :keyframes [{:position 0.0 :params {k v}} {:position 1.0 :params {k v}}]}})
-
-(defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
 
 (deftest automated-param-table-test
   (testing "plan §7.2: what a parameter gets"
