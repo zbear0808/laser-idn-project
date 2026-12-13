@@ -36,10 +36,13 @@
    - An effect that continues the event (:dispatch, :dispatch-n,
      :project/save's :project/mark-clean and its :on-saved, ...) runs the
      follow-up inline through run-inline, in the same turn
-   - Effects that work later on another thread (futures: scan, a learn
-     attempt's waiter (input.learn), :rig/flush's wait; the timer thread
+   - Effects that work later on another thread (the effects pool,
+     through events.effects.async: scan, :rig/flush's wait, the file
+     reads and writes, the add-on install, opening a URL or a folder; a
+     learn attempt's waiter (input.learn); the timer thread
      (events.effects.timers): :dispatch-later, the gesture alarm; the FX
-     thread: file chooser; the output runtime's status thread; the
+     thread, through events.effects.async: the file chooser, the
+     clipboard, fullscreen; the output runtime's status thread; the
      rig writer; the input device worker, input.devices, which owns the
      MIDI inputs and the OSC server; the Link thread, input.link, which
      owns the Carabiner connection; the djlink thread, input.djlink, which
@@ -99,6 +102,7 @@
             [laser-show.events.handlers.step-grid :as step-grid-handlers]
             [laser-show.events.handlers.timeline :as timeline-handlers]
             [laser-show.events.handlers.recording :as recording-handlers]
+            [laser-show.events.effects.async :as async]
             [laser-show.events.effects.timers :as timers]
             [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as guard]
@@ -290,21 +294,23 @@
 
 (defn- effect-save-state-debug
   [{:keys [dir on-result]} dispatch]
-  (future
-    (dispatch (merge on-result
-                     (try
-                       {:path (state/save-state-debug! dir)}
-                       (catch Exception e
-                         (log/warn "Could not save the state to" dir "-" (ex-message e))
-                         {:error (u/error-text e)}))))))
+  (async/submit! dispatch {:task :debug/save-state
+                           :on :pool
+                           :work #(state/save-state-debug! dir)
+                           :done #(assoc on-result :path %)
+                           :failed #(assoc on-result :error (u/error-text %))
+                           :level :warn
+                           :message (str "Could not save the state to " dir)}))
 
 (defn- effect-read-recent
   [{:keys [path on-result]} dispatch]
-  (future
-    (try
-      (dispatch (assoc on-result :shows (recent-file/shows path)))
-      (catch Exception e
-        (log/warn "Could not read the recent shows from" path "-" (ex-message e))))))
+  (async/submit! dispatch {:task :recent/read
+                           :on :pool
+                           :work #(recent-file/shows path)
+                           :done #(assoc on-result :shows %)
+                           :failed nil
+                           :level :warn
+                           :message (str "Could not read the recent shows from " path)}))
 
 (defn- carried-then
   [waiting instance]
@@ -329,13 +335,13 @@
 
 (defn- effect-rig-flush
   [{:keys [then]} dispatch]
-  (future
-    (try
-      (rig-store/flush! rig-store/flush-ms)
-      (catch Throwable t
-        (log/warn "Could not wait for the rig file:" (.getMessage t))))
-    (when then
-      (dispatch then))))
+  (async/submit! dispatch {:task :rig/flush
+                           :on :pool
+                           :work #(rig-store/flush! rig-store/flush-ms)
+                           :done (constantly then)
+                           :failed (constantly then)
+                           :level :warn
+                           :message "Could not wait for the rig file"}))
 
 (defn- put-system-clipboard-text!
   [^String text]
@@ -351,41 +357,39 @@
   (if (string? clip) clip (clipboard/->system-text clip)))
 
 (defn- effect-clipboard-write
-  [clip _dispatch]
+  [clip dispatch]
   (let [text (clipboard-text clip)]
-    (try
-      (Platform/runLater
-       (fn []
-         (try
-           (put-system-clipboard-text! text)
-           (catch Throwable t
-             (log/warn "Could not put the copy on the system clipboard:" (.getMessage t))))))
-      (catch Throwable t
-        (log/warn "Could not put the copy on the system clipboard:" (.getMessage t))))))
+    (async/submit! dispatch {:task :clipboard/write
+                             :on :fx
+                             :work #(put-system-clipboard-text! text)
+                             :done nil
+                             :failed nil
+                             :level :warn
+                             :message "Could not put the copy on the system clipboard"})))
 
 (defn- effect-clipboard-read
   [{:keys [then]} dispatch]
-  (let [read-clip #(try
-                     (clipboard/<-system-text (system-clipboard-text))
-                     (catch Throwable t
-                       (log/warn "Could not read the system clipboard:" (.getMessage t))
-                       nil))]
-    (try
-      (Platform/runLater #(dispatch (assoc then :clipboard/system (read-clip))))
-      (catch Throwable t
-        (log/warn "Could not read the system clipboard:" (.getMessage t))
-        (dispatch (assoc then :clipboard/system nil))))))
+  (async/submit! dispatch {:task :clipboard/read
+                           :on :fx
+                           :work #(clipboard/<-system-text (system-clipboard-text))
+                           :done #(assoc then :clipboard/system %)
+                           :failed (fn [_] (assoc then :clipboard/system nil))
+                           :level :warn
+                           :message "Could not read the system clipboard"}))
 
 (defn- effect-projectors-scan
   [{:keys [scan-id] :as opts} dispatch]
-  (future
-    (let [result (try (discovery/scan (dissoc opts :scan-id))
-                      (catch Exception e
-                        (log/error e "Device scan failed")
-                        {:error (ex-message e)}))]
-      (dispatch (cond-> (assoc result :event/type (if (contains? result :error)
-                                                    :projectors/scan-failed :projectors/scan-complete))
-                  scan-id (assoc :scan-id scan-id))))))
+  (let [tagged #(cond-> % scan-id (assoc :scan-id scan-id))]
+    (async/submit! dispatch {:task :projectors/scan
+                             :on :pool
+                             :work #(discovery/scan (dissoc opts :scan-id))
+                             :done (fn [result]
+                                     (tagged (assoc result :event/type (if (contains? result :error)
+                                                                         :projectors/scan-failed
+                                                                         :projectors/scan-complete))))
+                             :failed (fn [t] (tagged {:event/type :projectors/scan-failed :error (ex-message t)}))
+                             :level :error
+                             :message "Device scan failed"})))
 
 (defn- effect-link-connect
   [request dispatch]
@@ -425,19 +429,20 @@
 
 (defn- effect-addons-install
   [{:keys [file-path dir]} dispatch]
-  (future
-    (dispatch
-     (try
-       (let [{:keys [^File file replaced? descriptor]} (addons/install! file-path dir)]
-         {:event/type :addons/installed
-          :file (.getAbsolutePath file)
-          :replaced? replaced?
-          :descriptor descriptor})
-       (catch Throwable t
-         (log/warn "Could not install add-on" file-path ":" (.getMessage t))
-         {:event/type :addons/install-failed
-          :file-path file-path
-          :error (u/error-text t)})))))
+  (async/submit! dispatch {:task :addons/install
+                           :on :pool
+                           :work #(addons/install! file-path dir)
+                           :done (fn [{:keys [^File file replaced? descriptor]}]
+                                   {:event/type :addons/installed
+                                    :file (.getAbsolutePath file)
+                                    :replaced? replaced?
+                                    :descriptor descriptor})
+                           :failed (fn [t]
+                                     {:event/type :addons/install-failed
+                                      :file-path file-path
+                                      :error (u/error-text t)})
+                           :level :warn
+                           :message (str "Could not install add-on " file-path)}))
 
 (defonce ^{:private true}
   !exit-fn
@@ -450,15 +455,18 @@
     (log/warn "Exit requested, but no application is running; ignoring")))
 
 (defn- effect-system-open-url
-  [url _dispatch]
-  (future
-    (try
-      (if (and (Desktop/isDesktopSupported)
-               (.isSupported (Desktop/getDesktop) Desktop$Action/BROWSE))
-        (.browse (Desktop/getDesktop) (URI. url))
-        (log/warn "Opening URLs is not supported on this platform. URL:" url))
-      (catch Throwable t
-        (log/error "Could not open URL" url ":" (.getMessage t))))))
+  [url dispatch]
+  (async/submit! dispatch {:task :system/open-url
+                           :on :pool
+                           :work (fn []
+                                   (if (and (Desktop/isDesktopSupported)
+                                            (.isSupported (Desktop/getDesktop) Desktop$Action/BROWSE))
+                                     (.browse (Desktop/getDesktop) (URI. url))
+                                     (log/warn "Opening URLs is not supported on this platform. URL:" url)))
+                           :done nil
+                           :failed nil
+                           :level :error
+                           :message (str "Could not open URL " url)}))
 
 (defn- desktop-open!
   [^File dir]
@@ -499,20 +507,23 @@
 
 (defn- effect-system-open-folder
   [{:keys [path on-failed]} dispatch]
-  (future
-    (let [dir (io/file path)
-          {:keys [desktop-open xdg-open os]} (merge folder-opener @!folder-opener)
-          opened? (try
-                    (Files/createDirectories (.toPath dir) (make-array FileAttribute 0))
-                    (or (try-open "Desktop" desktop-open dir)
-                        (and (= :linux (os)) (try-open "xdg-open" xdg-open dir)))
-                    (catch Throwable t
-                      (log/warn "Could not make the folder" (.getAbsolutePath dir) ":" (.getMessage t))
-                      false))]
-      (when-not opened?
-        (log/info "Could not open" (.getAbsolutePath dir) "; showing its path")
-        (when on-failed
-          (dispatch (assoc on-failed :path (.getAbsolutePath dir))))))))
+  (let [dir (io/file path)
+        where (.getAbsolutePath dir)
+        {:keys [desktop-open xdg-open os]} (merge folder-opener @!folder-opener)
+        shown (when on-failed (assoc on-failed :path where))]
+    (async/submit! dispatch {:task :system/open-folder
+                             :on :pool
+                             :work (fn []
+                                     (Files/createDirectories (.toPath dir) (make-array FileAttribute 0))
+                                     (or (try-open "Desktop" desktop-open dir)
+                                         (and (= :linux (os)) (try-open "xdg-open" xdg-open dir))))
+                             :done (fn [opened?]
+                                     (when-not opened?
+                                       (log/info "Could not open" where "; showing its path")
+                                       shown))
+                             :failed (constantly shown)
+                             :level :warn
+                             :message (str "Could not make or open the folder " where)})))
 
 (def ^:private dev-reload-fns
   {:styles 'laser-show.css.reload/reload-all-styles!
@@ -548,23 +559,20 @@
 
 (defn- effect-window-set-fullscreen
   [on? dispatch]
-  (let [report! #(dispatch {:event/type :view/fullscreen-changed :fullscreen? (boolean %)})]
-    (try
-      (Platform/runLater
-       (fn []
-         (try
-           (if-let [stage (main-stage)]
-             (do (.setFullScreen stage (boolean on?))
-                 (when (not= on? (.isFullScreen stage))
-                   (report! (.isFullScreen stage))))
-             (do (log/warn "Fullscreen: no main window")
-                 (report! false)))
-            (catch Exception t
-             (log/warn "Could not change fullscreen:" (.getMessage t))
-             (report! false)))))
-      (catch IllegalStateException t
-        (log/warn "Could not change fullscreen:" (.getMessage t))
-        (report! false)))))
+  (let [report #(hash-map :event/type :view/fullscreen-changed :fullscreen? (boolean %))]
+    (async/submit! dispatch {:task :window/set-fullscreen
+                             :on :fx
+                             :work (fn []
+                                     (if-let [stage (main-stage)]
+                                       (do (.setFullScreen stage (boolean on?))
+                                           (when (not= on? (.isFullScreen stage))
+                                             (report (.isFullScreen stage))))
+                                       (do (log/warn "Fullscreen: no main window")
+                                           (report false))))
+                             :done identity
+                             :failed (fn [_] (report false))
+                             :level :warn
+                             :message "Could not change fullscreen"})))
 
 (defn- make-chooser
   [{:keys [title mode initial-directory initial-file-name extension-filters]}]
@@ -593,22 +601,15 @@
 
 (defn- effect-show-file-chooser
   [{:keys [mode on-result] :as request} dispatch]
-  (Platform/runLater
-   (fn []
-     (try
-       (let [selected-file (show-chooser (make-chooser request) mode (main-stage))
-             file-path (when selected-file
-                         (.getAbsolutePath selected-file))]
-
-         (log/debug "File chooser result:" file-path)
-
-         (when on-result
-           (dispatch (assoc on-result :file-path file-path))))
-
-       (catch Exception e
-         (log/error "Error showing file chooser:" (.getMessage e))
-         (when on-result
-           (dispatch (assoc on-result :file-path nil))))))))
+  (let [answer #(when on-result (assoc on-result :file-path %))]
+    (async/submit! dispatch {:task :fx/show-file-chooser
+                             :on :fx
+                             :work #(when-let [selected (show-chooser (make-chooser request) mode (main-stage))]
+                                      (.getAbsolutePath selected))
+                             :done answer
+                             :failed (fn [_] (answer nil))
+                             :level :error
+                             :message "Error showing file chooser"})))
 
 (defn- read-error-sentence
   [source ^Throwable t]
@@ -618,22 +619,29 @@
 
 (defn- effect-rekordbox-read
   [{:keys [source library playlist-id request-id on-result]} dispatch]
-  (future
-    (let [result (try
-                   (let [lib (or library (rekordbox-read/read-source source))]
-                     {:library (cond-> lib
-                                 (some? playlist-id) (rekordbox-read/with-analysis playlist-id))})
-                   (catch Throwable t
-                     (log/warn t "Couldn't read the rekordbox library at" (:path source))
-                     {:error (read-error-sentence source t)}))]
-      (dispatch (merge on-result {:request-id request-id :playlist-id playlist-id} result)))))
+  (let [answer #(merge on-result {:request-id request-id :playlist-id playlist-id} %)]
+    (async/submit! dispatch {:task :rekordbox/read
+                             :on :pool
+                             :work #(let [lib (or library (rekordbox-read/read-source source))]
+                                      (cond-> lib
+                                        (some? playlist-id) (rekordbox-read/with-analysis playlist-id)))
+                             :done #(answer {:library %})
+                             :failed #(answer {:error (read-error-sentence source %)})
+                             :level :warn
+                             :message (str "Couldn't read the rekordbox library at " (:path source))})))
 
 (defn- effect-ilda-read
   [{:keys [path resource on-result]} dispatch]
-  (future
-    (dispatch (merge on-result (if (some? resource)
-                                 (ilda-files/read-resource resource)
-                                 (ilda-files/read-file path))))))
+  (let [what (if (some? resource) resource path)]
+    (async/submit! dispatch {:task :ilda/read
+                             :on :pool
+                             :work #(if (some? resource)
+                                      (ilda-files/read-resource resource)
+                                      (ilda-files/read-file path))
+                             :done #(merge on-result %)
+                             :failed #(assoc on-result :error (str "Couldn't read " what ": " (u/error-text %) "."))
+                             :level :warn
+                             :message (str "Couldn't read the ILDA file " what)})))
 
 (defn- effect-output-sync
   [{:keys [projectors]} dispatch]
@@ -864,31 +872,35 @@
    - :recent/remember - put a show opened or saved first in recent.edn (inline)
    - :debug/save-state - write the state to a timestamped file in :dir
      (state/save-state-debug!), then dispatch :on-result with its :path or
-     the :error (later, future)
+     the :error (later, effects pool)
    - :recent/read - list recent.edn's shows (recent-file/shows), then
-     dispatch :on-result with :shows (later, future)
+     dispatch :on-result with :shows (later, effects pool)
    - :rig/write - hand the rig file's contents to the rig writer; :rig/written
      or :rig/write-failed comes back (later, rig-writer thread)
    - :rig/flush - wait for the rig writer to finish what it was given (at
-     most rig-store/flush-ms), then dispatch :then (later, future)
+     most rig-store/flush-ms), then dispatch :then, even when the wait
+     fails (later, effects pool)
    - :addons/install - check an add-on jar and copy it into the add-ons
      folder as <name>.jar.new; :addons/installed or :addons/install-failed
-     comes back (later, future)
+     comes back (later, effects pool)
    - :fx/show-file-chooser - show file open/save dialog, or a folder chooser
-     (:mode :directory) (later, FX thread)
+     (:mode :directory); :on-result with its :file-path, nil when cancelled
+     or when there is no FX thread (later, FX thread)
    - :rekordbox/read - read a rekordbox stick or XML (and a playlist's track
      analysis), then dispatch :on-result with :library or :error (later,
-     future)
+     effects pool)
    - :ilda/read - import an .ild file (ilda-files/read-file, its :path) or a
      shipped test pattern (ilda-files/read-resource, its :resource), then dispatch
      :on-result with its result: :file, :projector and :skipped-projectors,
-     or :error (later, future)
-   - :window/set-fullscreen - set fullscreen on the main window (FX thread)
+     or :error (later, effects pool)
+   - :window/set-fullscreen - set fullscreen on the main window;
+     :view/fullscreen-changed comes back when it isn't what was asked
+     (later, FX thread)
    - :system/exit - end the application through the fn registered with set-exit-fn!
-   - :system/open-url - open a URL in the system browser
+   - :system/open-url - open a URL in the system browser (effects pool)
    - :system/open-folder - make a folder and open it in the file manager
      (Desktop, then xdg-open on Linux); :on-failed with its :path comes back
-     when neither can (later, future)
+     when neither can (later, effects pool)
    - :dev/reload - reload :styles or :app code (dev only)
    - :dev/deliver - deliver events/flush!'s promise (:dev/flush)
    - :dev/swap-state - events/write-state!'s write: (apply swap-state! f
@@ -897,7 +909,9 @@
      clipboard (FX thread, no follow-up)
    - :clipboard/read - read the OS clipboard, then dispatch :then with
      :clipboard/system (later, FX thread)
-   - :projectors/scan - scan for IDN devices and every driver's (later, future)"
+   - :projectors/scan - scan for IDN devices and every driver's;
+     :projectors/scan-complete or :projectors/scan-failed comes back, with
+     its :scan-id, whatever the scan throws (later, effects pool)"
   (guard-all
    {:state effect-state
     :dispatch effect-dispatch
