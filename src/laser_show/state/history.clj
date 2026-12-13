@@ -609,50 +609,36 @@
                                                    :ui-context (:ui-context (:baseline-snapshot tx)) :timestamp now})))
       h)))
 
+(defn- swap-top
+  [history-state from to current-state current-ui-context cap]
+  (let [snapshot (peek (get history-state from))
+        back (cond-> (make-snapshot {:state current-state
+                                     :description (:description snapshot)
+                                     :ui-context current-ui-context})
+               (:recording snapshot) (assoc :recording (:recording snapshot)))]
+    {:history (assoc history-state
+                     from (pop (get history-state from))
+                     to (conj (cap (get history-state to [])) back)
+                     :transaction nil)
+     :snapshot snapshot}))
+
 (defn pop-undo
-  "Pop the top snapshot from the undo stack to restore it.
-   Captures current document state onto the redo stack, with the popped
-   step's :recording tag (a hand move a recording session took); such an
-   Undo sets :undone {:moves #{[effect-id key]} :n}, the moves the session
-   is to drop from its pass (C-4.6).
-   Returns {:history updated-history-state :snapshot snapshot-to-restore} or nil."
+  "The top undo snapshot to restore, the current document pushed onto redo
+   with its :recording tag; a tagged step sets :undone {:moves :n} for the
+   recording session to drop (C-4.6). {:history :snapshot}, or nil."
   [history-state current-state current-ui-context]
   (when (can-undo? history-state)
-    (let [snapshot-to-restore (peek (:undo-stack history-state))
-          undo-description (:description snapshot-to-restore)
-          tag (:recording snapshot-to-restore)
-          redo-snapshot (cond-> (make-snapshot {:state current-state
-                                                :description undo-description
-                                                :ui-context current-ui-context})
-                          tag (assoc :recording tag))
-          new-undo (pop (:undo-stack history-state))
-          new-redo (conj (:redo-stack history-state) redo-snapshot)]
-      {:history (cond-> (assoc history-state
-                               :undo-stack new-undo
-                               :redo-stack new-redo
-                               :transaction nil)
-                  tag (assoc :undone {:moves (:moves tag) :n (inc (long (get-in history-state [:undone :n] 0)))}))
-       :snapshot snapshot-to-restore})))
+    (let [{:keys [snapshot] :as popped} (swap-top history-state :undo-stack :redo-stack current-state current-ui-context identity)
+          tag (:recording snapshot)]
+      (cond-> popped
+        tag (assoc-in [:history :undone] {:moves (:moves tag) :n (inc (long (get-in history-state [:undone :n] 0)))})))))
 
 (defn pop-redo
-  "Pop the top snapshot from the redo stack to re-apply it.
-   Captures current document state onto the undo stack, with the popped
-   step's :recording tag.
-   Returns {:history updated-history-state :snapshot snapshot-to-restore} or nil."
+  "The top redo snapshot to re-apply, the current document pushed onto undo
+   (capped at max-depth) with its :recording tag. {:history :snapshot}, or nil."
   ([history-state current-state current-ui-context]
    (pop-redo history-state current-state current-ui-context default-max-depth))
   ([history-state current-state current-ui-context max-depth]
    (when (can-redo? history-state)
-     (let [snapshot-to-restore (peek (:redo-stack history-state))
-           redo-description (:description snapshot-to-restore)
-           undo-snapshot (cond-> (make-snapshot {:state current-state
-                                                 :description redo-description
-                                                 :ui-context current-ui-context})
-                           (:recording snapshot-to-restore) (assoc :recording (:recording snapshot-to-restore)))
-           new-undo (conj (cap-stack (:undo-stack history-state []) max-depth) undo-snapshot)
-           new-redo (pop (:redo-stack history-state))]
-       {:history (assoc history-state
-                        :undo-stack new-undo
-                        :redo-stack new-redo
-                        :transaction nil)
-        :snapshot snapshot-to-restore}))))
+     (swap-top history-state :redo-stack :undo-stack current-state current-ui-context
+               #(cap-stack % max-depth)))))
