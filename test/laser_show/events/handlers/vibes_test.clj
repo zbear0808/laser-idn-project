@@ -16,8 +16,6 @@
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:chains :effect-chains [0 3]] {:items [{:effect-id :scale}] :active? false})))
 
-(defn- undo-count [state] (count (get-in state [:history :undo-stack])))
-
 (deftest vibe-domain-is-routed-test
   (let [s0 (starter)
         s1 (:state (handlers/handle-event {:event/type :vibe/press :role :hit :time 1000 :state s0}))]
@@ -46,7 +44,7 @@
     (let [s0 (history/mark-clean (starter))
           s1 (pipeline/run-event s0 {:event/type :vibe/press :role :hit :input-time 1000})]
       (is (= [1000] (get-in s1 [:timing :tap :taps])) "at the press's own time")
-      (is (= 0 (undo-count s1)))
+      (is (= 0 (pipeline/undo-depth s1)))
       (is (false? (get-in s1 [:project :dirty?]))))))
 
 (deftest fx-set-switch-is-live-not-undoable-test
@@ -64,7 +62,7 @@
           (is (= on? (get-in s [:chains :effect-chains [0 3] :active?])))
           (is (false? (history/undoable-changed? (doc s0) (doc s))) "not undoable")
           (is (false? (history/persisted-changed? (doc s0) (doc s))) "not an unsaved change")
-          (is (= 0 (undo-count s)))
+          (is (= 0 (pipeline/undo-depth s)))
           (is (false? (get-in s [:project :dirty?]))))))))
 
 (defn- rt [state & ks] (get-in state (into [:vibe-runtime] ks)))
@@ -192,7 +190,7 @@
     (is (= [true false] [(rt s1 :auto?) (rt s2 :auto?)]))
     (doseq [s [s1 s2]]
       (is (history/document-roots-identical? s0 s) "invariant 4: no document root changes")
-      (is (= 0 (undo-count s)) "and there is no undo step")
+      (is (= 0 (pipeline/undo-depth s)) "and there is no undo step")
       (is (false? (get-in s [:project :dirty?]))))
     (testing "New and Open forget it: the saved :mode again"
       (is (nil? (rt (persistent/default-show-state s1) :auto?)))
@@ -389,7 +387,7 @@
         (let [s1 (pipeline/run-event s0 event)
               s2 (pipeline/run-event s1 {:event/type :edit/undo})]
           (is (not= (get-in s0 [:config :vibes]) (get-in s1 [:config :vibes])) "it edits")
-          (is (= 1 (undo-count s1)))
+          (is (= 1 (pipeline/undo-depth s1)))
           (is (= label (history/undo-label (:history s1))))
           (is (true? (get-in s1 [:project :dirty?])))
           (is (= (get-in s0 [:config :vibes]) (get-in s2 [:config :vibes])) "invariant 1: undo restores the vibes exactly")
@@ -401,7 +399,7 @@
                (pipeline/run-event {:event/type :vibe/select-for-edit :vibe :vibe-2})
                (pipeline/run-event {:event/type :vibe/set-slot :slot :bed}))]
     (is (= {:selected :vibe-2 :slot :bed} (get-in s1 [:ui :vibes])))
-    (is (= 0 (undo-count s1)))
+    (is (= 0 (pipeline/undo-depth s1)))
     (is (false? (get-in s1 [:project :dirty?])))
     (is (history/document-roots-identical? s0 s1) "invariant 1: clicking around the editor makes no undo step")
     (testing "an unknown vibe or slot changes nothing"
@@ -519,7 +517,7 @@
 (deftest add-reaction-is-one-undo-step-test
   (let [s0 (history/mark-clean (starter))
         s1 (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-2 :kind :fade-in})]
-    (is (= 1 (undo-count s1)))
+    (is (= 1 (pipeline/undo-depth s1)))
     (is (= "Add Tap Reaction" (history/undo-label (:history s1))))
     (is (true? (get-in s1 [:project :dirty?])))
     (let [undone (pipeline/run-event s1 {:event/type :edit/undo})]
@@ -574,7 +572,7 @@
           (is (= [zones step-on] [(get-in fx [:params :zones]) (get-in fx [:params :step-on])]))
           (is (= [[1 3]] (get-in s1 (into [:config :vibes :library :vibe-1] slot))) "its FX set, or its flash FX")
           (is (= on? (:active? cell)) (if on? "Shapes plays: on at once" "the chase waits for FLASH"))
-          (is (= 1 (undo-count s1)) "one undo step")
+          (is (= 1 (pipeline/undo-depth s1)) "one undo step")
           (is (= "Add Tap Reaction" (history/undo-label (:history s1))))
           (is (true? (get-in s1 [:project :dirty?])))
           (let [undone (pipeline/run-event s1 {:event/type :edit/undo})]
@@ -585,7 +583,7 @@
                   s (pipeline/run-event locked {:event/type :vibe/add-reaction :vibe :vibe-1 :kind kind})]
               (is (= (:chains locked) (:chains s)))
               (is (= (:config locked) (:config s)))
-              (is (= 0 (undo-count s)))
+              (is (= 0 (pipeline/undo-depth s)))
               (is (= :vibe/add-reaction (get-in s [:ui :show-lock-notice :event]))))))))
     (testing "the chase comes on while FLASH is held"
       (let [held (-> s0
@@ -606,7 +604,7 @@
         (let [s1 (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind kind})]
           (is (= (:chains s0) (:chains s1)) (name kind))
           (is (= (:config s0) (:config s1)))
-          (is (= 0 (undo-count s1)) "no undo step")
+          (is (= 0 (pipeline/undo-depth s1)) "no undo step")
           (is (false? (get-in s1 [:project :dirty?])))))
       (testing "the swap and the shift take Left and Right, which every rig has"
         (is (= "Shapes · Zone swap" (:name (new-cell (pipeline/run-event s0 {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :zone-swap})))))))))
@@ -661,7 +659,7 @@
            (mapv #(dissoc % :id) (:items cell))))
     (is (uuid? (get-in cell [:items 0 :id])))
     (is (= (:config s0) (:config s1)) "in no vibe: the Master is every vibe's")
-    (is (= 1 (undo-count s1)))
+    (is (= 1 (pipeline/undo-depth s1)))
     (is (= "Add Master Intensity" (history/undo-label (:history s1))))
     (is (true? (get-in s1 [:project :dirty?])))
     (testing "one Master: again, nothing"
@@ -683,7 +681,7 @@
            (mapv #(dissoc % :id) (:items cell))))
     (is (= [[1 3]] (get-in s1 [:config :vibes :library :vibe-2 :fx])))
     (is (= [] (get-in s1 [:config :vibes :library :vibe-1 :fx])))
-    (is (= 1 (undo-count s1)))
+    (is (= 1 (pipeline/undo-depth s1)))
     (is (= "Add Morph" (history/undo-label (:history s1))))
     (testing "Spin and Colour"
       (let [s (-> s1
@@ -727,7 +725,7 @@
         s1 (pipeline/run-event s0 {:event/type :vibe/clear-control :slot :slider-1})]
     (is (= {[:osc "/fader/2"] :slider-2} (get-in s1 [:config :input :macro-map])))
     (is (= {hit-key {:type :vibe :role :hit}} (get-in s1 [:config :input :trigger-map])) "the roles keep their keys")
-    (is (= 1 (undo-count s1)))
+    (is (= 1 (pipeline/undo-depth s1)))
     (is (= "Clear Control" (history/undo-label (:history s1))))
     (is (= {hit-key {:type :vibe :role :hit}}
            (get-in (pipeline/run-event s0 {:event/type :vibe/clear-control :slot :slider-2}) [:config :input :trigger-map])))
@@ -736,7 +734,7 @@
     (testing "nothing learned for it: nothing, and no undo step"
       (let [s2 (pipeline/run-event s1 {:event/type :vibe/clear-control :slot :slider-1})]
         (is (= (:config s1) (:config s2)))
-        (is (= (undo-count s1) (undo-count s2)))))))
+        (is (= (pipeline/undo-depth s1) (pipeline/undo-depth s2)))))))
 
 (deftest starter-project-reactions-find-a-free-cell-test
   (let [fresh (persistent/default-show-state (domains/build-initial-state))
@@ -842,7 +840,7 @@
     (is (nil? (get-in undone [:chains :effect-chains cell-b])))
     (is (= [cell-a] (rt undone :fx-on)) "and the vibe's again")
     (is (= [cell-a] (get-in undone [:config :vibes :library :vibe-2 :fx])))
-    (is (= [0 1] [(undo-count undone) (count (get-in undone [:history :redo-stack]))]) "only the move's step moved")
+    (is (= [0 1] [(pipeline/undo-depth undone) (count (get-in undone [:history :redo-stack]))]) "only the move's step moved")
     (is (false? (get-in undone [:project :dirty?])))
     (is (false? (saved-on undone cell-a)) "Save writes the vibe's switch off")
     (let [s (next-vibe undone)]
@@ -856,7 +854,7 @@
     (is (= #{cell-b [1 3]} (switched-on redone)))
     (is (nil? (get-in redone [:chains :effect-chains cell-a])))
     (is (= [cell-b] (rt redone :fx-on)) "Redo: the vibe's at B")
-    (is (= [1 0] [(undo-count redone) (count (get-in redone [:history :redo-stack]))]))
+    (is (= [1 0] [(pipeline/undo-depth redone) (count (get-in redone [:history :redo-stack]))]))
     (is (false? (saved-on redone cell-b)))
     (is (= #{[1 3]} (switched-on (next-vibe redone))))
     (testing "and Undo again"

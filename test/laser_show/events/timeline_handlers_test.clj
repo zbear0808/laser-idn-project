@@ -810,8 +810,7 @@
 
 (deftest drop-is-one-undo-step-test
   (let [s0 (assoc (drop-state) :history {:undo-stack [] :redo-stack [] :transaction nil})
-        pipe (fn [s event] (:state (events/handle-event-pipeline (assoc event :state s))))
-        undo-count #(count (get-in % [:history :undo-stack]))]
+        pipe (fn [s event] (:state (events/handle-event-pipeline (assoc event :state s))))]
     (doseq [[label payload [x y] changed?]
             [["Add Clip" square-payload [413 118] #(= 2 (count (:items (show-of %))))]
              ["Add Effect" scale-payload [150 81] #(= 3 (count (get-in (show-of %) [:items 0 :effects])))]
@@ -820,7 +819,7 @@
         (let [{:keys [event]} (canvas-drop s0 payload x y)
               s1 (pipe s0 event)]
           (is (changed? s1))
-          (is (= 1 (undo-count s1)) "exactly one undo entry")
+          (is (= 1 (pipeline/undo-depth s1)) "exactly one undo entry")
           (is (= label (history/undo-label (:history s1))))
           (let [s2 (pipe s1 {:event/type :edit/undo})]
             (is (= (:items (show-of s0)) (:items (show-of s2))))

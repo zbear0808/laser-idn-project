@@ -45,8 +45,6 @@
 
 (def pipeline events/handle-event-pipeline)
 
-(defn- undo-count [s] (count (get-in s [:history :undo-stack])))
-
 (defn- intent [state k] (get-in state [:playback :active-cues k]))
 
 (defn- uuids [x]
@@ -75,7 +73,7 @@
   (testing "through the pipeline: one undo step, New Show, unsaved"
     (let [s0 (history/mark-clean (base))
           s1 (pipeline/run-event s0 {:event/type :shows/create})]
-      (is (= 1 (undo-count s1)))
+      (is (= 1 (pipeline/undo-depth s1)))
       (is (= "New Show" (history/undo-label (:history s1))))
       (is (true? (get-in s1 [:project :dirty?])))
       (is (= {} (get-in (pipeline/run-event s1 {:event/type :edit/undo}) [:chains :shows]))))))
@@ -117,7 +115,7 @@
           s1 (pipeline/run-event s0 {:event/type :shows/open-editor :show-id u})]
       (is (fn? (:history/backfill result)))
       (is (= t1 (get-in s1 [:chains :shows u :items 0 :track-id])))
-      (is (= 0 (undo-count s1)))
+      (is (= 0 (pipeline/undo-depth s1)))
       (is (false? (get-in s1 [:project :dirty?])))))
   (testing "a missing show: nothing"
     (let [s (base)]
@@ -140,7 +138,7 @@
       (is (identical? show (model/normalize-timeline-cue show)))
       (is (empty? (set/intersection (uuids cell) (uuids show))) "new ids throughout"))
     (testing "one undo step, New Show from Cue"
-      (is (= 1 (undo-count s1)))
+      (is (= 1 (pipeline/undo-depth s1)))
       (is (= "New Show from Cue" (history/undo-label (:history s1))))
       (is (true? (get-in s1 [:project :dirty?])))
       (let [undone (pipeline/run-event s1 {:event/type :edit/undo})]
@@ -382,7 +380,7 @@
     (testing "a slow click on Strobe's Artist starts its edit, its draft the cell's text"
       (let [s1 (pipeline/run-event s0 {:event/type :shows/start-edit :show-id v :column :artist})]
         (is (= {:show-id v :column :artist :draft "deadmau5" :invalid? false} (editing s1)))
-        (is (= 0 (undo-count s1)))
+        (is (= 0 (pipeline/undo-depth s1)))
         (testing "a stale draft, for another cell, is ignored"
           (is (= (editing s1) (editing (pipeline/run-event s1 {:event/type :shows/edit-draft :show-id u :column :artist :text "x"}))))
           (is (= (editing s1) (editing (pipeline/run-event s1 {:event/type :shows/edit-draft :show-id v :column :title :text "x"})))))
@@ -392,7 +390,7 @@
             (let [s3 (pipeline/run-event s2 {:event/type :shows/commit-edit :show-id v :column :artist})]
               (is (= "deadmau5Z" (get-in s3 [:chains :shows v :show/info :artist])))
               (is (nil? (editing s3)))
-              (is (= 1 (undo-count s3)))
+              (is (= 1 (pipeline/undo-depth s3)))
               (is (= "Edit Show Info" (history/undo-label (:history s3))))
               (is (= #{v} (:selected (ui-shows s3))) "still selected")
               (is (= s3 (pipeline/run-event s3 {:event/type :shows/commit-edit :show-id v :column :artist}))
@@ -401,12 +399,12 @@
             (let [s3 (pipeline/run-event s2 {:event/type :shows/cancel-edit})]
               (is (nil? (editing s3)))
               (is (= (get-in s0 [:chains :shows]) (get-in s3 [:chains :shows])))
-              (is (= 0 (undo-count s3))))))
+              (is (= 0 (pipeline/undo-depth s3))))))
         (testing "a draft equal to what the cell shows: no change, no undo step"
           (let [s3 (pipeline/run-event s1 {:event/type :shows/commit-edit :show-id v :column :artist})]
             (is (nil? (editing s3)))
             (is (identical? (get-in s0 [:chains :shows]) (get-in s3 [:chains :shows])))
-            (is (= 0 (undo-count s3)))
+            (is (= 0 (pipeline/undo-depth s3)))
             (is (false? (get-in s3 [:project :dirty?])))))
         (testing "a blank artist removes it, and :show/info with it"
           (let [s3 (-> s1
@@ -423,7 +421,7 @@
         (is (= 120.0 (get-in s2 [:chains :shows v :timeline/tempo-bpm])) "unchanged")
         (is (= {:show-id v :column :bpm :draft "12x" :invalid? true :refused 1} (editing s2)))
         (is (= "'Strobe': BPM must be a number, e.g. 128" (get-in s2 [:ui :notice :text])))
-        (is (= 0 (undo-count s2)))
+        (is (= 0 (pipeline/undo-depth s2)))
         (testing "typing clears invalid; a number commits as Set Timeline Tempo"
           (let [s3 (-> s2
                        (pipeline/run-event {:event/type :shows/edit-draft :show-id v :column :bpm :text "128"})
@@ -471,7 +469,7 @@
                    (pipeline/run-event {:event/type :shows/start-edit :show-id u :column :genre}))]
         (is (= "For Lack of a Better Name" (get-in s1 [:chains :shows v :show/info :album])))
         (is (= {:show-id u :column :genre :draft "" :invalid? false} (editing s1)))
-        (is (= 1 (undo-count s1)))))
+        (is (= 1 (pipeline/undo-depth s1)))))
     (testing "F2: the first selected visible show's title"
       (is (= {:show-id v :column :title :draft "Strobe" :invalid? false}
              (editing (pipeline/run-event s0 {:event/type :shows/start-edit :from-selection true :column :title})))))
@@ -550,7 +548,7 @@
             (is (nil? (:manual (ui-shows s1))))
             (is (= #{} (:selected (ui-shows s1))))
             (is (= "Delete 2 Shows" (history/undo-label (:history s1))))
-            (is (= 1 (undo-count s1)))
+            (is (= 1 (pipeline/undo-depth s1)))
             (testing "undo brings them back"
               (is (= #{u v w x} (set (keys (get-in (pipeline/run-event s1 {:event/type :edit/undo}) [:chains :shows]))))))))))
     (testing "nothing to delete: nothing"
@@ -605,7 +603,7 @@
           s1 (:state result)]
       (is (= :mtc (chase-of s1 sb)))
       (is (not (contains? result :dispatch-later)) "no notice")
-      (is (= 1 (undo-count s1)))
+      (is (= 1 (pipeline/undo-depth s1)))
       (is (= "Sync to Timecode" (history/undo-label (:history s1))))
       (is (true? (get-in s1 [:project :dirty?])))))
   (testing "Trace 3: A on [0, 300), B [299, 600): refused, the document identical, no step"
@@ -617,7 +615,7 @@
              (select-keys (get-in s1 [:ui :notice]) [:text :level])))
       (is (= {:event {:event/type :ui/clear-notice :id (get-in s1 [:ui :notice :id])} :delay-ms 6000}
              (:dispatch-later result)))
-      (is (= 0 (undo-count s1)))
+      (is (= 0 (pipeline/undo-depth s1)))
       (is (false? (get-in s1 [:project :dirty?])))))
   (testing "none on: A [0, 300) and B [100, 400) asked together: A on, B refused, overlaps A"
     (let [s0 (tc-state {sa (tc-show "A" ca 0.0 600.0) sb (tc-show "B" cb 100.0 600.0)})
@@ -626,7 +624,7 @@
       (is (= [:mtc nil] [(chase-of s1 sa) (chase-of s1 sb)]))
       (is (= "'B' overlaps 'A' (00:00:00:00–00:05:00:00)" (get-in s1 [:ui :notice :text])))
       (is (= "Sync to Timecode" (history/undo-label (:history s1))))
-      (is (= 1 (undo-count s1)))))
+      (is (= 1 (pipeline/undo-depth s1)))))
   (testing "the table's order decides which of two goes on: B first when sorted by title, descending"
     (let [s0 (-> (tc-state {sa (tc-show "A" ca 0.0 600.0) sb (tc-show "B" cb 100.0 600.0)})
                  (assoc-in [:ui :shows :sort] {:column :title :dir :desc}))
@@ -705,7 +703,7 @@
              (select-keys notice [:text :level])))
       (is (= {:event {:event/type :ui/clear-notice :id (:id notice)} :delay-ms 6000} (:dispatch-later result))))
     (testing "one undo step, the edit's own label; unsaved"
-      (is (= 1 (undo-count s1)))
+      (is (= 1 (pipeline/undo-depth s1)))
       (is (= "Move Clip" (history/undo-label (:history s1))))
       (is (true? (get-in s1 [:project :dirty?]))))
     (testing "Trace 2: undo brings back both the clip and the timecode, and versions A again"
@@ -1032,7 +1030,7 @@
           s1 (:state result)]
       (is (= :djlink (chase-of s1 sa)))
       (is (not (contains? result :dispatch-later)) "no notice")
-      (is (= 1 (undo-count s1)))
+      (is (= 1 (pipeline/undo-depth s1)))
       (is (= "Sync to CDJ" (history/undo-label (:history s1))))
       (is (number? (get-in s1 [:playback :chase-sources :cells (shows/play-key sa)])))
       (testing "; then Timecode, then Off"
@@ -1040,7 +1038,7 @@
               s3 (:state (set-sync s2 #{sa} nil))]
           (is (= [:mtc nil] [(chase-of s2 sa) (chase-of s3 sa)]))
           (is (= ["Sync to Timecode" "Sync Off"] [(history/undo-label (:history s2)) (history/undo-label (:history s3))]))
-          (is (= 3 (undo-count s3)))
+          (is (= 3 (pipeline/undo-depth s3)))
           (is (= :djlink (chase-of (pipeline/run-event s2 {:event/type :edit/undo}) sa)) "undo goes back to CDJ")))))
   (testing "CDJ refusals: no track, no BPM, empty; no undo step"
     (let [refused (fn [show]
