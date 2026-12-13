@@ -13,8 +13,6 @@
     b))
 
 (defn- walk-channel
-  "Feeds channel 37 each value in turn, from a universe already seen at 0,
-   and gives each step's [presses releases]."
   [values]
   (:out (reduce (fn [{:keys [prev pressed out]} v]
                   (let [b (universe {37 v})
