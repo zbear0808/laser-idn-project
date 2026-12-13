@@ -1,8 +1,9 @@
 (ns laser-show.services.offline-render-test
   "A cue played alone, away from the clock (services.offline-render): the
-   ticks the contact sheet draws are its, and the faders it renders with
-   are the ones it is given, not the input store's; the .ild export is a
-   laser's frames as it is sent them."
+   faders it renders with are the ones it is given, not the input store's;
+   the .ild export is a laser's frames as it is sent them, written a frame
+   at a time. That its ticks are the clock's is
+   routing.rig-shows-test's (the-contact-sheet-plays-a-cue-as-the-show-clock-does-test)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.safety :as safety]
@@ -11,20 +12,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.input.store :as store]
             [laser-show.services.offline-render :as offline-render]
-            [laser-show.test-support.contact-sheet :as contact-sheet]
             [laser-show.test-support.rig-shows :as rig-shows]))
-
-(defn- sent [state ticks]
-  (update-vals ticks (fn [tick] (into {} (map (fn [pid] [pid (me/projector-frame pid tick)])) (keys (:projectors state))))))
-
-(deftest matches-the-contact-sheet-test
-  (let [state (rig-shows/open-show "item-zones")
-        beats [0.0 0.5 1.5]
-        ticks (offline-render/cue-ticks state [0 0] beats (offline-render/input-values state))]
-    (is (= (map double beats) (keys ticks)))
-    (is (= (sent state (contact-sheet/cue-ticks state [0 0] beats)) (sent state ticks))
-        "every laser is sent the same frame at each beat")
-    (is (some seq (mapcat vals (vals (sent state ticks)))) "and some laser draws")))
 
 (deftest input-values-are-the-callers-test
   (let [state (rig-shows/open-show "item-zones")
