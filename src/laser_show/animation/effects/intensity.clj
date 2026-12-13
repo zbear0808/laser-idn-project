@@ -19,13 +19,7 @@
  {:id :intensity
   :name "Intensity"
   :category :intensity
-  :timing :static
-  :parameters [{:key :amount
-                :label "Amount"
-                :type :float
-                :default 1.0
-                :min 0.0
-                :max 3.0}]
+  :parameters [{:key :amount :label "Amount" :type :float :default 1.0 :min 0.0 :max 3.0}]
   :apply-transducer intensity-xf})
 
 (defn- blackout-xf [time-ms bpm params ctx]
@@ -40,11 +34,7 @@
  {:id :blackout
   :name "Blackout"
   :category :intensity
-  :timing :static
-  :parameters [{:key :enabled
-                :label "Enabled"
-                :type :bool
-                :default false}]
+  :parameters [{:key :enabled :label "Enabled" :type :bool :default false}]
   :apply-transducer blackout-xf})
 
 (defn- threshold-xf [time-ms bpm params ctx]
@@ -62,13 +52,7 @@
  {:id :threshold
   :name "Threshold"
   :category :intensity
-  :timing :static
-  :parameters [{:key :threshold
-                :label "Threshold"
-                :type :float
-                :default 0.04
-                :min 0.0
-                :max 1.0}]
+  :parameters [{:key :threshold :label "Threshold" :type :float :default 0.04 :min 0.0 :max 1.0}]
   :apply-transducer threshold-xf})
 
 (defn- calculate-fade
@@ -132,38 +116,10 @@
  {:id :trace-fade
   :name "Trace Fade (Comet)"
   :category :intensity
-  :timing :bpm
-  :parameters [{:key :period
-                :label "Period"
-                :type :float
-                :default 1.0
-                :min 0.1
-                :max 10.0}
-               {:key :time-unit
-                :label "Time Unit"
-                :type :choice
-                :default :beats
-                :choices [:beats :seconds]}
-               {:key :tail-length
-                :label "Tail Length"
-                :type :float
-                :default 0.3
-                :min 0.05
-                :max 1.0}
-               {:key :min-brightness
-                :label "Min Brightness"
-                :type :float
-                :default 0.0
-                :min 0.0
-                :max 1.0}
-               {:key :wave-shape
-                :label "Fade Shape"
-                :type :choice
-                :default :exp
-                :choices [:linear :exp :smooth]}
-               {:key :direction
-                :label "Direction"
-                :type :choice
-                :default :forward
-                :choices [:forward :reverse]}]
+  :parameters [{:key :period :label "Period" :type :float :default 1.0 :min 0.1 :max 10.0}
+               {:key :time-unit :label "Time Unit" :type :choice :default :beats :choices [:beats :seconds]}
+               {:key :tail-length :label "Tail Length" :type :float :default 0.3 :min 0.05 :max 1.0}
+               {:key :min-brightness :label "Min Brightness" :type :float :default 0.0 :min 0.0 :max 1.0}
+               {:key :wave-shape :label "Fade Shape" :type :choice :default :exp :choices [:linear :exp :smooth]}
+               {:key :direction :label "Direction" :type :choice :default :forward :choices [:forward :reverse]}]
   :apply-transducer trace-fade-xf})

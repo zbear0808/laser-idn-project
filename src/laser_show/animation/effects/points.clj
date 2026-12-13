@@ -86,6 +86,5 @@
  {:id :decimate
   :name "Decimate"
   :category #{:shape :calibration}
-  :timing :static
   :parameters [kpps-param fps-param]
   :apply-transducer decimate-xf})
