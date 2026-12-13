@@ -260,7 +260,10 @@
           (ui/press! robot KeyCode/ESCAPE)
           (ui/wait-for! #(nil? (in-stage stage ".dialog-name-field"))))))))
 
-(deftest ^:flaky-windows ^:flaky-linux question-dialogs-keep-enter-and-escape-test
+(deftest ^{:os-specific true
+           :flaky-windows "Enter cancels a question here: improvement review 06 #8, item 1.11 (decision 10)"
+           :flaky-linux "Enter cancels a question here: improvement review 06 #8, item 1.11 (decision 10)"}
+  question-dialogs-keep-enter-and-escape-test
   (let [robot (ui/robot)
         ask! (fn [id open title]
                (if (fn? open) (open) (events/dispatch! open))
