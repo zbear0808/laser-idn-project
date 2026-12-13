@@ -1,21 +1,7 @@
 (ns laser-show.views.components.link-settings
-  "Ableton Link configuration UI component for the settings tab.
-   
-   Architecture:
-   - Carabiner daemon auto-connects on app startup; Connect, beside its
-     status while it isn't connected, connects it again (after a drop, or
-     with Auto-connect off)
-    - The Link button and BPM-sync checkbox are separate local switches
-   - Shows both Carabiner and Link connection status
-   
-   Provides:
-   - Dual connection status display (Carabiner + Link)
-   - Enable/disable Link sync via button
-   - Enable/disable BPM sync (Link BPM -> app BPM)
-   - Align beats with Link (the beat phase; bars aren't aligned), the
-     [:backend :link :beat-sync?] switch
-   - Auto-connect on startup toggle
-   - Latency compensation setting (how far the aligned beats run ahead)"
+  "Ableton Link's settings card: Carabiner's and Link's status (Connect while Carabiner
+   isn't), Link and BPM sync switches, Align beats (the beat phase, not bars),
+   Auto-connect, and the latency (how far aligned beats run ahead)."
   (:require [laser-show.views.components.settings-card :as settings-card]
             [cljfx.api :as fx]
             [laser-show.subs :as subs]

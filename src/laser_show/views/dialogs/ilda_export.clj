@@ -1,11 +1,7 @@
 (ns laser-show.views.dialogs.ilda-export
-  "Export .ild (a grid cell's or a show's menu, :ilda/export): one laser's
-   frames of a cue as that laser is sent them, its calibration and safety
-   zone applied, written as an ILDA file. The operator picks the laser, the
-   format (5, true colour; 1, indexed, for older players) and how many
-   beats; Export… asks where to save it (:ilda/export-save).
-   State: [:ui :dialogs :ilda-export] {:open? :key :title :lasers :projector
-   :format :beats}."
+  "Export .ild: one laser's frames of a cue as it is sent them (calibration and safety
+   zone applied), in format 5 (true colour) or 1 (indexed), for so many beats; Export…
+   asks where (:ilda/export-save). State: [:ui :dialogs :ilda-export]."
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
             [laser-show.animation.ilda :as ilda]

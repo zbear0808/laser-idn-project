@@ -1,16 +1,7 @@
 (ns laser-show.views.components.visual-editors.keyframe-timeline
-  "Canvas component for keyframe modulator timeline.
-   
-   Features:
-   - Horizontal timeline bar showing 0% to 100% of period
-   - Draggable keyframe markers (diamond shapes)
-   - Click empty space to add new keyframe
-   - Right-click to delete keyframe (except if last one)
-   - Selected keyframe is highlighted
-   - Current playback position indicator (vertical line)
-   - Hover states with position display
-   
-   Refactored to Stateless Interactive Canvas."
+  "The keyframe timeline canvas: diamonds at 0-100 % of the period to drag or select, a
+   click on empty space adds one, right-click deletes (not the last), and the playback
+   position as a line."
   (:require
    [laser-show.css.canvas :as cc]
    [laser-show.views.components.visual-editors.canvas-interaction :as ci])
@@ -150,18 +141,8 @@
                        (range (count keyframes)))))
 
 (defn keyframe-timeline
-  "Canvas component for keyframe modulator timeline.
-   
-   Props:
-   - :width - Canvas width in pixels
-   - :height - Canvas height in pixels
-   - :keyframes - Vector of {:position :params} maps
-   - :selected-idx - Index of currently selected keyframe
-   - :current-phase - Current playback position (0.0-1.0) for preview
-   - :on-select - Event template for selecting keyframe (receives :keyframe-idx)
-   - :on-add - Event template for adding keyframe (receives :position)
-   - :on-move - Event template for moving keyframe (receives :keyframe-idx :new-position)
-   - :on-delete - Event template for deleting keyframe (receives :keyframe-idx)"
+  "The keyframe timeline of :keyframes [{:position :params}]; :on-select, :on-add,
+   :on-move and :on-delete get :keyframe-idx, :position or :new-position."
   [{:keys [width height keyframes selected-idx current-phase
            on-select on-add on-move on-delete]}]
 

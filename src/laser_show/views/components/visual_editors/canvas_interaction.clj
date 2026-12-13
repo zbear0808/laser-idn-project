@@ -1,32 +1,8 @@
 (ns laser-show.views.components.visual-editors.canvas-interaction
-  "Shared canvas interaction infrastructure for visual editor canvases.
-
-   Provides `interactive-canvas` — wraps common mouse/keyboard handling,
-   drag state management, and render orchestration.
-
-   1. Canvas node is reused across renders, using :draw prop for declarative redraws.
-   2. Does NOT maintain internal value state — renders whatever :value is in props
-      (or the :preview-value of a drag in progress).
-   3. Interaction state (drag, hover, preview, the press of the drag) is
-      view-local: an atom in the Canvas userData, read and written
-      synchronously on the FX thread. It never goes through the event queue,
-      so the next mouse event always sees the previous one's state.
-   4. Mouse handlers call render! at once with the new interaction state.
-      Without :pump? they dispatch the callbacks' events at once too; with
-      it a drag's events wait for the next pulse, and a live edit
-      (events.live-edits) goes to the live store instead of the pipeline
-      until the press ends (the :pump? option). The callbacks get the shown
-      value: the drag's preview while there is one, else :value.
-   5. A drag with an undo transaction is one press (reactivity plan 16,
-      gesture/capture!): its id goes on the begin, on every event its press,
-      moves and release send, and on its commit, so they are one undo step
-      and nothing else joins it. Every end of a press goes through
-      press-end's table: release, the canvas's blur, its window's, a menu
-      and the canvas going send the last value, then commit, then settle
-      (keep showing that value until app state brings it, or settle-ns; a
-      canvas without a running pump drops it at once); Escape aborts
-      that press only; a press history has closed (:sealed) just ends.
-   6. A context menu asked for during a press ends the press first (5)."
+  "interactive-canvas: a visual editor canvas's mouse, keys and drawing, its interaction
+   state view-local (an atom in the Canvas's userData, FX thread only, never the event
+   queue). A drag is one press, one undo step (gesture/capture!). The contract,
+   including :pump? and live edits, is in docs/VISUAL_EDITORS.md."
   (:require [cljfx.api :as fx]
             [clojure.tools.logging :as log]
             [laser-show.events.core :as events]
@@ -177,12 +153,8 @@
       (clock-view/set-text! label (text-fn shown)))))
 
 (defn live-readout
-  "A label of (text-fn value), which while the canvas given readout-key
-   as its :readout-key is dragged, or settles after a drag, shows
-   (text-fn its preview) instead: the value the drag sets before app state
-   has it. It looks each pulse and formats only when what it shows
-   changed. text-fn is a var, so equal props compare equal. Other props go
-   to the label."
+  "A label of (text-fn value), or of the drag's preview while the canvas with its
+   :readout-key is dragged or settling. text-fn is a var, so equal props compare equal."
   [{:keys [readout-key value text-fn] :as props}]
   {:fx/type clock-view/ext-clock-redraw
    :redraw! #'redraw-readout!
@@ -419,123 +391,9 @@
       (.show menu canvas (.getScreenX e) (.getScreenY e)))))
 
 (defn interactive-canvas
-  "Creates an interactive canvas with standardized mouse/keyboard handling.
-   Interaction state lives in a view-local atom (see the ns docstring).
-
-   Required opts:
-     :width            - canvas width in pixels
-     :height           - canvas height in pixels
-     :value            - CURRENT value to render (passed from props)
-     :render!          - (fn [^Canvas canvas value drag-info]) draws the canvas
-
-   Mouse interaction opts (all receive the shown value: a drag's preview
-   while there is one, else :value, the props'). The drag-info
-   passed to on-press, on-drag, on-release and on-key also carries
-   :modifiers for the current event: {:shift? :shortcut? :alt?}, and a
-   mouse event's :click-count (mouse-modifiers).
-     :on-press         - (fn [mx my button value drag-info])
-                         Returns map with keys:
-                           :drag-start  - truthy to begin drag behavior
-                           :drag-id     - id of what is being dragged
-                           :dispatch    - event map or vector of event maps
-                           :drag-updates - map of extra keys to merge into drag-info
-                           :preview-value - immediate local value to render
-                           :transaction-label - undo label for the drag
-     :on-drag          - (fn [mx my value drag-info])
-                         Returns map with keys:
-                           :drag-id     - updated drag id
-                           :dispatch    - event map or vector of event maps
-                           :drag-updates - extra keys to merge into drag-info
-                           :preview-value - immediate local value to render during drag
-     :on-release       - (fn [value drag-info])
-                         Returns map with :dispatch
-     :on-hover         - (fn [mx my value drag-info])
-                         Returns map with keys:
-                           :hover-id    - id of hovered element
-                           :hover-draw  - data render! draws over the
-                                          value while the pointer stays
-                                          (drag-info's :hover-draw, gone
-                                          on a press or when it leaves)
-                           :cursor      - cursor CSS string
-     :on-context-menu  - (fn [mx my value drag-info]) for a menu asked for
-                         (right-click, Control-click on macOS)
-                         Returns nil for no menu, or a map with keys:
-                           :dispatch    - event map or vector, sent first
-                           :menu        - entries: {:id :text :event :disable?}
-                                          or :separator; each item dispatches
-                                          its :event
-                           :menu-id     - the ContextMenu's id
-                         The press the canvas began ends first (ns docstring, 5 and 6).
-
-   Keyboard interaction opts:
-     :claimed-keys     - full set of bare keys to keep (e.g. the timeline). Without a set,
-                         :on-key's :consumed? decides for arrows, Tab and Escape; it must be pure.
-     :on-key           - (fn [^KeyCode key-code shift? value drag-info])
-                         Returns map with keys:
-                           :dispatch    - event map
-                           :consumed?   - whether to consume event
-                           :drag-updates - extra keys merge
-                           :cancel-drag? - end the drag without committing:
-                                           clears the preview and aborts the
-                                           drag's press (its undo transaction)
-
-   Drag-and-drop target opts (drops from other nodes, not mouse drags on the
-   canvas; attached only when given). Each receives the DragEvent: read its
-   payload with dd/read-payload during the call, and keep only
-   plain data. The canvas accepts COPY only, and redraws only when
-   :drag-updates change the interaction state:
-     :on-drag-over     - (fn [mx my ^DragEvent e value drag-info])
-                         Returns {:accept? bool :drag-updates map}
-     :on-drag-exited   - (fn [value drag-info]) Returns {:drag-updates map}
-     :on-drag-dropped  - (fn [mx my ^DragEvent e value drag-info])
-                         Returns {:dispatch event(s) :drag-updates map}; the
-                         drop completes when :dispatch is non-nil
-
-   Optional:
-     :readout-key            - while dragged, publish the shown value under
-                               this key for a live-readout with the same
-                               :readout-key
-     :pump?                  - send a drag's :dispatch at most once per pulse:
-                               each drag's result replaces the pending one
-                               (a result without :dispatch keeps it), an
-                               AnimationTimer sends it, and release, an
-                               arrow key's edit, blur, detach and dispose
-                               send it first; Esc drops it. A moving drag
-                               renews its press (:history/keep-gesture-open)
-                               every keep-open-ns, and an Escape on-key
-                               doesn't consume cancels the drag. A live
-                               edit (events.live-edits/live-event?) goes to
-                               the live store instead of the pipeline until
-                               the press ends, and the store keeps it until
-                               the commit lands; it is live only with
-                               :history-transaction? (a gesture id). A
-                               press whose entry the render dropped is
-                               aborted. After the press the canvas and its
-                               live-readout keep showing the last value
-                               until new props bring it, or settle-ns.
-                               Without it every drag event dispatches at
-                               once. An on-drag result's
-                               :held-after becomes drag-info's :held once
-                               the pump has sent that result: the item's
-                               value as app state then holds it, for events
-                               that name an item by its value.
-     :draw-key               - data: everything render! reads but :value and
-                               the interaction state (sizes, flags, colours
-                               given as props). With it the canvas draws only
-                               when [shown value, interaction state, draw-key]
-                               changed since its last draw; without it, on
-                               every render as well as on each input.
-     :initial-drag-state     - extra keys for initial drag state map
-     :cursor                 - default cursor CSS value (default \"crosshair\")
-     :focus-traversable?     - enable focus traversal
-     :managed                - JavaFX managed flag (default true); false keeps
-                               the canvas out of its parent's layout
-     :history-transaction?   - make each drag one press, one undo step
-                               (:history/begin-transaction on press, every
-                               event of the drag tagged with the press's
-                               :history/gesture-id, commit on release).
-                               Default true. Pass false when the canvas
-                               commits one edit on release itself."
+  "A canvas drawing :value (or a drag's preview) with (render! canvas value drag-info)
+   and turning its input into events through the :on-* callbacks; its options are listed
+   in docs/VISUAL_EDITORS.md."
   [{:keys [width height value render! draw-key
            on-press on-drag on-release on-hover on-key on-context-menu
            on-drag-over on-drag-exited on-drag-dropped

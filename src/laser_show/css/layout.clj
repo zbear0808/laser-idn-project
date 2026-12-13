@@ -1,14 +1,6 @@
 (ns laser-show.css.layout
-  "Layout and container styles for the laser show UI using cljfx/css.
-   
-   Provides CSS classes for:
-   - Toolbar with transport controls (and the OUTPUT OFF and LOW FPS chips, a link)
-   - Status indicators (connection states)
-   - Panel containers
-   - A rig card's load meter and its low state
-   
-   Usage:
-   Include (::css/url layout) in your scene's :stylesheets vector."
+  "Layout styles: the toolbar (its OUTPUT OFF and LOW FPS chips), status indicators,
+   panels and a rig card's load meter."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 

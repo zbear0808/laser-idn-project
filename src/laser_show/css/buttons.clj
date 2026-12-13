@@ -1,14 +1,6 @@
 (ns laser-show.css.buttons
-  "Button styles for the laser show UI using cljfx/css.
-   
-   Provides CSS classes for:
-   - Transport buttons (play, stop, etc.)
-   - Action buttons (primary, secondary, danger, warning)
-   - Icon buttons
-   - Small utility buttons
-   
-   Usage:
-   Include (::css/url buttons) in your scene's :stylesheets vector."
+  "Button styles: transport, action (primary, secondary, danger, warning), icon and
+   small buttons."
   (:require [cljfx.css :as css]
             [laser-show.css.colors :as colors]
             [laser-show.css.theme :as theme]))

@@ -1,17 +1,8 @@
 (ns laser-show.ui-test.discovery-drivers-test
-  "Scan finds every driver's devices (plans/2026-11-19-output-drivers@639000ae 02 §
-   D4): a driver's :discover is run by Scan, each output it finds becomes a
-   card on the rig strip, a later scan that doesn't find it says so, the
-   card menu turns on every output of its device, a discoverer that fails
-   shows a warning, and an output found this way streams through the real
-   output path.
-
-   Nothing reaches the network: IDN's discovery
-   (hello/discover-devices-with-services) and the interface list are
-   replaced for every test, and every driver with :discover is a fake that
-   returns data (with-fake-discovery checks that no other one is
-   registered). The streaming test sends only to the loopback LSPS receiver
-   (laser-show.output.lsps-receiver)."
+  "Scan finds every driver's devices: each output a card, a missed one said so, the card
+   menu turning on its device's outputs, a failing discoverer's warning, and a found
+   output streaming. Discovery is faked, and streaming goes only to the loopback LSPS
+   receiver."
   {:clj-kondo/config '{:lint-as {laser-show.output.lsps-receiver/with-receiver clojure.core/let}}}
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]

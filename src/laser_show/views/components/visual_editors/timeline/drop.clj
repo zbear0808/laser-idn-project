@@ -1,10 +1,7 @@
 (ns laser-show.views.components.visual-editors.timeline.drop
-  "Where a drag from the timeline browser lands. Pure: a hit (from
-   layout/hit-test, or a track header or device chain) and the dragged bank
-   item in, the one event the drop dispatches and the preview to draw while
-   hovering out. A drop is one stateless decision, unlike the
-   press-move-release gestures in timeline.gesture.
-   See plans/2026-11-08-timeline-rework/08-drag-from-browser.md@779b0cf8 §4.4."
+  "Where a drag from the timeline browser lands. Pure: a hit and the dragged bank item
+   in, the one event the drop sends and its hover preview out; one stateless decision,
+   unlike timeline.gesture's press-move-release."
   (:require [laser-show.animation.effects :as effects]
             [laser-show.common.util :as u]
             [laser-show.timeline.model :as model]
@@ -68,13 +65,9 @@
       nil)))
 
 (defn drop-target
-  "{:event e :preview p} for dropping the bank item `payload` on `hit`, or nil
-   when it can't land there. `hit` is a layout/hit-test result with the
-   pointer's :beat (clip hits don't carry one), {:type :header :track-id id},
-   or {:type :chain :target selection-target :index i}. opts: :show-id, the
-   show's :tracks and the editor's :snap. Nothing lands on a curve track
-   (model/curve-track?) or an envelope row. Previews: {:ghost {:row-id :start
-   :length}}, {:highlight-clip id} or {:highlight-row id}. Never throws."
+  "{:event :preview} of dropping payload on hit (a layout/hit-test result with :beat, a
+   header or a chain position), or nil where it can't land (never a curve track or
+   envelope row). Never throws."
   [payload hit {:keys [show-id] :as opts}]
   (try
     (when (and (valid-payload? payload) (map? hit))

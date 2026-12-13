@@ -1,20 +1,8 @@
 (ns laser-show.views.dialogs.confirm
-  "One confirm dialog the setup screens share: deleting a zone group,
-   removing a projector, and later the safety questions.
-
-   State lives in [:ui :dialogs :confirm]:
-   {:open? :title :message :details :choice :choice-value :confirm-label
-    :danger? :confirm-event :safety-review}
-   :choice is optional, {:key :label :options [{:value :text}]}; its combo
-   keeps the picked option in :choice-value. Cancel closes the dialog; the
-   confirm button dispatches :ui/confirm, which closes it and continues with
-   :confirm-event, plus {(:key choice) choice-value} when there's a choice.
-   :confirm-event is plain data, built fresh by the handler that asks: only
-   such handlers open and fill the dialog, and the generic dialog events
-   write only :choice-value here (events/handlers/ui.clj handler-owned).
-   A safety zone's question has :safety-review {:id …}
-   (events/safety_guard.clj ask-review): Cancel, the confirm button and the
-   window's close send its :review-id, so they answer that question only."
+  "The one confirm dialog the setup screens share, its state in [:ui :dialogs :confirm].
+   Confirm dispatches :ui/confirm, which continues with :confirm-event (plain data from
+   the handler that asked) plus the :choice's value. A safety question's Cancel, confirm
+   and close send its :safety-review :review-id, so they answer that question only."
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
             [laser-show.common.util :as u]

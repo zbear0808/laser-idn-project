@@ -16,15 +16,9 @@
   13)
 
 (defn status-item
-  "A single status bar item with label and value. :id and :tooltip (text)
-   go on the value; :value-color replaces its text colour; :size is the text
-   size in px (default text-size).
-
-   When the bar is too narrow for every item, the bar's HBox shrinks every
-   item that can shrink by the same amount, so the labels and values keep
-   their width (or :value-width) and never cut off: only a value with
-   :shrink? gives way, ending in \"…\", the whole of it in its tooltip
-   (:tooltip, else the value)."
+  "A status item, label and value (:id and :tooltip on the value). When the bar is
+   narrow only a :shrink? value gives way, ending in \"…\", the whole of it in its
+   tooltip; the rest keep their width."
   [{:keys [id label value value-width monospace? alignment value-color tooltip size shrink?]
     :or {alignment :center-left size text-size}}]
   {:fx/type :h-box
@@ -78,10 +72,8 @@
 (def ^:private max-named-cues 2)
 
 (defn playing-list
-  "\"A1 circle · A2 square · ♪ One More Time · +2\": the first
-   max-named-cues of what plays, the grid cues (subs/playing-cues, in grid
-   order) by cell and by the name on their cell, then the shows
-   (subs/playing-shows) as \"♪ \" and their title, then how many more. nil
+  "\"A1 circle · A2 square · ♪ One More Time · +2\": the first max-named-cues of the
+   playing grid cues (grid order), then shows (\"♪ \" title), then how many more; nil
    when nothing plays."
   ([cues] (playing-list cues nil))
   ([cues shows]
@@ -118,10 +110,8 @@
    [:send "Send" 245]])
 
 (defn frame-stats-texts
-  "What the frame times show of stats (the show clock's :frame-stats, its
-   snapshot's): {:base :effects :total :p95 :max :send}, each formatted;
-   :send is the output's send times (every output driver's), nil when the
-   stats have none. nil without stats."
+  "{:base :effects :total :p95 :max :send} of the show clock's :frame-stats, formatted;
+   :send (every output driver's send times) nil without them; nil without stats."
   [{:keys [avg-base-us avg-effects-us avg-latency-us
            p95-latency-us max-latency-us
            avg-idn-us p95-idn-us max-idn-us]}]
@@ -153,10 +143,8 @@
         (show! item (some? text))))))
 
 (defn frame-stats-status
-  "Frame generation latency and the output's send times (every output
-   driver's), drawn from the show clock's newest tick (its :frame-stats) at
-   most every show-time/frame-stats-interval-ms, so they never go through app state. Hidden while
-   there are none, and the send times while the stats have none."
+  "Frame latency and send times drawn from the show clock's newest tick at most every
+   show-time/frame-stats-interval-ms, never app state; hidden while there are none."
   [_]
   {:fx/type clock-view/ext-clock-redraw
    :redraw! #'redraw-frame-stats!
@@ -177,16 +165,9 @@
                           frame-stat-items)}})
 
 (defn output-health-text
-  "How the output does while streaming is on, from the toolbar's connection
-   status (subs/connection-status) and each projector's output status
-   ([:backend :streaming :status :projectors]): the frame rate the projectors
-   draw (the slowest and the fastest) and how many fail, also while others
-   still start (:mixed). While none streams yet or the outputs change
-   (:starting), and while an error comes as an engine is retired
-   (:retiring?: any report can be the old engine's, so no rate is read),
-   what the toolbar says (\"Starting…\", \"Updating outputs…\", \"Updating
-   outputs… · 1 error\"). nil while streaming is off or has nothing to
-   stream, which the toolbar says."
+  "The output's health while streaming: the slowest and fastest frame rate the
+   projectors draw and how many fail; the toolbar's words while starting or updating, or
+   retiring; nil while streaming is off."
   [{:keys [running? state status-text errors retiring?]} projectors]
   (let [rates (sort (keep (fn [{s :state fps :fps}] (when (= :streaming s) fps)) (vals projectors)))
         rate (when (seq rates)

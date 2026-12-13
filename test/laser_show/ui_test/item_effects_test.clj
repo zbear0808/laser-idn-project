@@ -1,12 +1,8 @@
 (ns ^:os-specific laser-show.ui-test.item-effects-test
-  "The cue chain editor's item effects (views/dialogs/cue_chain_editor.clj,
-   follow-up N14): the selected item's effects list, the effect bank and
-   the selected effect's parameters name the item by its id and the effect
-   by its instance, never their places, so a reorder or a delete queued
-   ahead of an input (in one FX turn, before the editor renders it) can't
-   move it onto another item. A drop in the list, a bank click and a typed
-   parameter each land on their own item where it is now, one undo step
-   each, and on nothing once it is gone."
+  "The cue chain editor's item effects name the item by id and the effect by instance,
+   so a reorder or delete queued ahead of an input can't move it: a drop, a bank click
+   and a typed parameter each land on their own item, one undo step, or on nothing once
+   it is gone."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]

@@ -1,10 +1,7 @@
 (ns laser-show.ui-test.now-playing-test
-  "The Shows tab's now-playing bar (plans/2026-11-25-timeline-shows@f4086ea1 07 §4.8,
-   §8): its times follow the show clock, and the seek bar seeks once on
-   release. What the bar shows for a state (the TC chip, HELD) is
-   laser-show.views.components.now-playing-test's. app/start-test! runs no
-   show clock: these tests tick it by hand, at most 1 s apart (cue timing
-   takes a longer gap for a stall)."
+  "The now-playing bar's times follow the show clock, and its seek bar seeks once on
+   release (its states are now-playing-test's); the clock is ticked by hand, at most 1 s
+   apart."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.services.show-clock :as show-clock]

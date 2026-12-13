@@ -1,10 +1,6 @@
 (ns laser-show.views.zones-desc-test
-  "What the Target chips say for a state, as descriptions
-   (test-support.desc): where an inherited target comes from, the cue
-   editor's footer chip, and the show's default on the Zone Groups tab. A menu
-   item's event runs through the event pipeline
-   (events/handle-event-pipeline), so its undo step is the app's. Opening
-   a chip's menu and picking from it is laser-show.ui-test.zones-test's."
+  "What the Target chips say for a state, as descriptions; a menu item's event runs
+   through the event pipeline, so its undo step is the app's."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]

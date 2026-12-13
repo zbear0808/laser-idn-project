@@ -1,13 +1,8 @@
 (ns laser-show.views.components.visual-editors.timeline.browser
-  "The timeline editor's browser (right side): presets and effects.
-   
-   Click a preset: a clip at the cursor on the insert track. Click an effect:
-   it goes on the selected clip, track or folder.
-   Drag a preset into a lane: a clip at the drop beat on that row (a folder
-   row: its first track), or onto a track header: at the cursor there. Drag
-   an effect onto a clip, a lane, a track or folder header, or a position in
-   the device chain. Zone effects only go on clips. The drop targets and
-   their rules are in timeline.drop."
+  "The timeline editor's browser of presets and effects. A click puts a preset at the
+   cursor on the insert track, an effect on the selection; a drag drops a preset in a
+   lane or on a header, an effect on a clip, lane, header or the device chain (zone
+   effects only on clips): timeline.drop."
   (:require [laser-show.timeline.model :as model]
             [laser-show.views.components.effect-bank :as effect-bank]
             [laser-show.views.components.preset-bank :as preset-bank]

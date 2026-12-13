@@ -1,34 +1,9 @@
 (ns laser-show.views.components.list
-  "Self-contained hierarchical list component with drag-and-drop reordering and group support.
-   
-   This component manages its own internal UI state (selection, drag/drop) and
-   communicates changes to parents via event dispatch. This eliminates the need for
-   external event dispatchers and ensures consistent behavior across all usages.
-   
-   Features:
-   - Multi-select with Click, Ctrl+Click, Shift+Click
-   - Drag-and-drop reordering (single item or multiple selected items)
-   - Copy/paste operations with deep copy (new UUIDs) via centralized clipboard
-   - Delete with proper cleanup
-   - Groups/folders with collapse/expand, nesting up to 3 levels
-   - Renaming items and groups
-   - Keyboard shortcuts (Ctrl+C/V/X/A/G, Delete, Escape, F2)
-   
-   Event Dispatch API:
-   All item operations dispatch to :list/* event handlers in handlers/list.clj.
-   Required props:
-   - :on-change-event + :on-change-params - Event to dispatch when items change
-   - :items-path - Path to items in state (for handlers to read current items)
-   With :component-id they are the list's command address: its keys, clicks
-   and drops act on the list it shows when they come (list-address).
-   What a list copies and pastes comes from its :component-id
-   (state.clipboard/list-type).
-   
-   Public API:
-   - list-editor - Complete list editor with keyboard handling, drag-drop,
-                   multi-select, copy/paste, and grouping
-   
-   Styling is defined in laser-show.css.list."
+  "A self-contained hierarchical list: multi-select, drag and drop, copy and paste (new
+   ids), groups nested up to 3 deep, rename, keyboard shortcuts. Each edit is a :list/*
+   event with its command address (:component-id, :items-path, :on-change-event,
+   :on-change-params), so its keys, clicks and drops act on the list it shows when they
+   come (list-address)."
   (:require
    [clojure.string :as str]
    [clj-font-awesome.core :as fa]
@@ -566,45 +541,9 @@
             (.consume event))))))))
 
 (defn list-editor
-  "Complete hierarchical list editor with keyboard handling and event dispatch.
-   This is the recommended component for most use cases.
-   
-   Selection state is managed internally in [:list-ui component-id] and can be
-   read via subs/list-ui-state subscription.
-   
-   Props:
-   - :items - Vector of items (required)
-   - :component-id - Unique ID for state isolation (required)
-   
-   Label configuration (one of):
-   - :get-item-label - Custom function item -> string
-   - :item-id-key + :item-registry-fn - For registry lookup (always uses :name)
-   
-   Each label and menu function here (:get-item-label, :get-group-label,
-   :item-registry-fn, :get-context-menu, :get-group-context-menu) is a
-   top-level function, or [f & args], called (f args... item) (the
-   registry's with the item's :item-id-key value): plain data with it, never
-   a closure made in the caller's render, so the list's description stays
-   equal while its inputs do and its rows don't render again.
-   
-   Event dispatch:
-   - :on-change-event - Event type for items changed
-   - :on-change-params - Base params for change event
-   - :items-path - Direct path to items in state, or for an item's effects
-     its owner, {:domain :entity-key :owner-id}: the item by its id, which
-     the handlers find where it is when an input is handled
-     (handlers.list/with-items-path)
-   
-   UI customization:
-   - :header-label - Header text (default 'LIST')
-   - :empty-text - Empty state text
-   - :allow-groups? - Enable grouping (default true)
-   - :fallback-label - Label for unknown items (default \"Unknown\")
-   - :compact? - If true, hide toolbar/header chrome (default false)
-   - :scrollable? - If true, wrap items in ScrollPane (default true)
-   - :show-enable-toggle? - If false, rows have no enable checkbox (default true)
-   - :get-context-menu - item -> its context menu's description, or nil
-   - :get-group-context-menu - The same for a group (default :get-context-menu)"
+  "The list editor; its selection lives in [:list-ui component-id]. Every label and menu
+   fn (:get-item-label, :item-registry-fn, :get-context-menu …) is a top-level fn or [f
+   & args], never a closure, so its rows don't re-render."
   [{:keys [items component-id
            get-item-label get-group-label
            get-context-menu get-group-context-menu

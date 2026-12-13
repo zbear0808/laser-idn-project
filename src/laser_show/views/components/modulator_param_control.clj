@@ -1,36 +1,9 @@
 (ns laser-show.views.components.modulator-param-control
-  "Parameter control with modulator support.
-   
-   Allows numeric parameters to be either static values or modulator configs.
-   When a modulator is selected, displays modulator-specific parameters.
-   
-   Uses the event-template pattern for flexible event routing. Event templates
-   are maps that get merged with modulator-specific keys when controls fire events.
-   
-   Usage:
-   ```clojure
-   {:fx/type modulator-param-control
-    :param-key :x-scale
-    :param-spec {:min 0.0 :max 2.0 :default 1.0 :type :float}
-    :current-value 1.5  ; or {:type :sine :min 0.8 :max 1.2 :period 1.0}
-    :on-change-event {:event/type :chain/update-param
-                      :domain :effect-chains
-                      :entity-key [0 0]
-                      :effect-path [0]}
-    :on-text-event {:event/type :chain/update-param-from-text ...}}
-   ```
-   
-   Also provides visual-editor-modulator-header for embedding modulator controls
-   directly in single-parameter visual editors (rotation dial, hue slider, etc).
-   
-   The ∿ toggle, and a control that edits one field of a parameter's
-   modulator (its type, a field, or the static value while it is off),
-   name the effect by its instance (field-event), and a field's control
-   sends that field only: the handler edits what is stored now, where that
-   effect is now, so two edits from one render both stay (reactivity plan
-   07). :current-value is what the controls show. After a change the app
-   refused (the show lock) or that changed nothing, each control shows the
-   value that applies again (applied-value; the text fields, commit-field)."
+  "A numeric parameter as a static value or a modulator (∿), and the modulator header
+   and params the visual editors embed. Each control names the effect by its instance
+   and sends only its own field (field-event), so two edits from one render both stay;
+   after a refused change each shows the value that applies (applied-value,
+   commit-field)."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [clojure.string :as str]
@@ -62,12 +35,9 @@
       {:text (str (:icon item) " " (:name item))})))
 
 (defn modulator-choices
-  "The modulator types the dropdown offers in an editor of domain, from
-   descriptors, the types as published ({type descriptor},
-   subs/modulator-descriptors): every type but the internal ones (e.g.
-   :unified-keyframe-param), by category and name, and for calibration
-   (:projector-effects), which never sees a press, none of the :pulse ones
-   (Envelope, Step, Energy)."
+  "The modulator types the dropdown offers in domain, from the published descriptors:
+   all but the internal ones, by category and name, and for calibration
+   (:projector-effects) none of the :pulse ones."
   [descriptors domain]
   (cond->> (->> (vals descriptors)
                 (remove #(= :internal (:category %)))
@@ -289,22 +259,9 @@
    :modulated? modulated? :toggle-event toggle-event})
 
 (defn visual-editor-modulator-header
-  "Modulator toggle header for visual editors.
-  
-  This component provides a compact modulator toggle and type selector
-  that can be embedded in visual editors (rotation dial, hue slider, etc)
-  so users don't need to switch to numeric mode to enable modulation.
-  
-  Props:
-  - :param-key - Parameter key (e.g., :angle, :hue, :degrees)
-  - :param-spec - Parameter specification map with :min, :max, :default, :label
-  - :current-value - Current param value (number or modulator config map)
-  - :modulator-event-base - Base event template for modulator operations
-                            (must have :domain, :entity-key and the
-                            effect's :effect-instance-id: field-event)
-  - :size - :compact (no :size) or :full (sizing/dims): compact stacks
-    the toggle over the type selector, for the column beside a compact
-    editor's canvas"
+  "The ∿ toggle and type selector a visual editor embeds, so modulation needs no numeric
+   mode; :modulator-event-base needs :domain, :entity-key and :effect-instance-id. :size
+   :compact stacks them."
   [{:keys [param-key param-spec current-value modulator-event-base size]}]
   (let [dims (sizing/dims size)
         is-modulated? (reg/active-modulator? current-value)
@@ -329,16 +286,7 @@
                             :on-select-event set-type-event})])}))
 
 (defn visual-editor-modulator-params
-  "Modulator parameters editor for visual editors.
-  
-  Shows the modulator-specific parameters (min, max, period, etc) when
-  a visual editor's parameter has an active modulator.
-  
-  Props:
-  - :param-key - Parameter key
-  - :param-spec - Parameter specification map
-  - :current-value - Current modulator config map
-  - :modulator-event-base - Base event template for modulator operations"
+  "A visual editor's active modulator's parameters (min, max, period …)."
   [{:keys [param-key param-spec current-value modulator-event-base]}]
   (let [update-mod-param-event (field-event modulator-event-base :modulator/update-param param-key)
         retrigger-event (assoc modulator-event-base
@@ -351,26 +299,8 @@
      :param-spec param-spec}))
 
 (defn modulator-param-control
-  "Parameter control with modulator support.
-   
-   Displays either a static slider or modulator config based on current value.
-   Includes toggle button to switch between static/modulated mode.
-   
-   Props:
-   - :param-key - Parameter key (e.g., :x-scale)
-   - :param-spec - Parameter specification {:min :max :default :type :label ...}
-   - :current-value - Current value (number or modulator config map). Its
-     static value shows as the first of: the value when it is a finite number,
-     the param's :default, 0.0
-   - :on-change-event - Event template for static value changes
-   - :on-text-event - Event template for the text field, which adds
-     :param-key, :min, :max, :is-int? and the typed :text
-     (param-controls/number-field). While a modulator is off, the slider and
-     the field set its static value instead (:modulator/update-static-value)
-   - :modulator-event-base - Base event template for modulator events
-     (contains :domain, :entity-key and the effect's :effect-instance-id,
-     with :owner-id for an owned effect: field-event)
-   - :label-width - Label width"
+  "A numeric parameter's slider or its modulator's controls, with the ∿ toggle. Its
+   static value is the first of: :current-value when finite, the param's :default, 0.0."
   [{:keys [fx/context param-key param-spec current-value on-change-event on-text-event modulator-event-base label-width]}]
   (let [{:keys [min max]} param-spec
         automated (timeline-automation context modulator-event-base param-key)
@@ -482,11 +412,9 @@
   (str/join " · " (map-indexed (fn [i c] (str i " " (param-controls/choice-text param-spec c))) (:choices param-spec))))
 
 (defn modulator-choice-control
-  "A :choice that says :modulatable? (zones plan Z5): a combo box while
-   static, and ∿ to follow a modulator, whose value picks a choice by index
-   (animation.effects/choice-at): its Min and Max are indices, labelled
-   \"0 Alternate · 1 Chase …\", and a new one spans every choice. Props:
-   modulator-param-control's."
+  "A :modulatable? :choice: a combo box while static; with ∿ a modulator's value picks a
+   choice by index (animation.effects/choice-at), its Min and Max indices labelled \"0
+   Alternate · 1 Chase …\"."
   [{:keys [param-key param-spec current-value on-change-event modulator-event-base label-width]}]
   (let [modulated? (reg/active-modulator? current-value)
         inactive? (and (reg/modulated? current-value) (not modulated?))
@@ -542,13 +470,8 @@
                             :param-spec spec})])}))
 
 (defn modulatable-param-control
-  "Like param-control but with modulator support for numeric types.
-   
-   Routes to modulator-param-control for :float/:int and to
-   modulator-choice-control for a :modulatable? :choice, otherwise delegates
-   to the standard param-control from parameter-controls namespace.
-   
-   Props: same as modulator-param-control plus support for non-numeric types."
+  "param-control with modulators: modulator-param-control for :float and :int,
+   modulator-choice-control for a :modulatable? :choice, else param-control."
   [{:keys [param-spec] :as props}]
   (case (if (and (= :choice (:type param-spec)) (:modulatable? param-spec)) :modulatable-choice (:type param-spec :float))
     :modulatable-choice (assoc (dissoc props :fx/context) :fx/type modulator-choice-control)
@@ -569,16 +492,7 @@
      :label-width (:label-width props)}))
 
 (defn modulatable-param-controls-list
-  "Like param-controls-list but with modulator support.
-   
-   Props:
-   - :params-map - Map of param-key -> param-spec
-   - :current-params - Map of param-key -> current-value (can include modulator configs)
-   - :on-change-event - Event template for static value changes
-   - :on-text-event - Event template for text field changes
-   - :on-color-event - Event template for color picker changes (optional, auto-derived if not provided)
-   - :modulator-event-base - Base event template for modulator events
-   Each control's label is param-controls/default-label-width wide."
+  "param-controls-list with modulators; each label default-label-width wide."
   [{:keys [params-map current-params on-change-event on-text-event on-color-event modulator-event-base]}]
   (let [color-event (or on-color-event
                         (when on-change-event

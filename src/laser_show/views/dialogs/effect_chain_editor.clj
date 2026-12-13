@@ -1,18 +1,7 @@
 (ns laser-show.views.dialogs.effect-chain-editor
-  "Effects chain editor dialog.
-   
-   Two-column layout:
-   - Left sidebar: Current effect chain with drag-and-drop reordering
-   - Right section: Effect bank (tabbed by category) + parameter editor
-   
-   Effects are as the effect registry was last published (reactivity plan
-   17: subs/effect-descriptors), so a re-registered effect shows once it is.
-   
-   Features:
-   - Multi-select with Click, Ctrl+Click, Shift+Click
-   - Keyboard shortcuts: Ctrl+C (copy), Ctrl+V (paste), Ctrl+A (select all), Delete
-   - Drag-and-drop reordering
-   - Copy/paste across cells"
+  "The effect chain editor: the cell's chain on the left (multi-select, copy and paste,
+   drag to reorder), the effect bank and the selected effect's parameters on the right,
+   with the effects as last published (subs/effect-descriptors)."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.animation.chains :as chains]

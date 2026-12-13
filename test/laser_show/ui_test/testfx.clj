@@ -43,11 +43,8 @@
     scale))
 
 (def time-scale
-  "How many times longer than on a developer's machine a UI wait may take
-   (read-time-scale). CI sets it on its slow macOS runner. It stretches every
-   wait-for! timeout, and so every assert-*'s: a timeout is only how long to
-   wait for something that should happen, so a longer one proves the same.
-   It never changes a threshold the app itself uses."
+  "How many times longer than on a developer's machine a UI wait may take (CI sets it on
+   slow runners): it stretches every wait-for! timeout, never a threshold the app uses."
   (read-time-scale))
 
 (defn scaled-ms
@@ -274,11 +271,9 @@
                             :focus-owner (focus-owner-desc)}))))))))
 
 (defn holds-for!
-  "True when pred is truthy at every poll through ms, each after a flush of
-   JavaFX events as wait-for!'s: the last poll is at or after ms. False at
-   the first poll that sees it falsy. For a check that nothing happens over
-   a window, ms written as its cause (a timer's length plus a margin). ms
-   isn't stretched by time-scale."
+  "True when pred holds at every poll through ms (not stretched by time-scale), each
+   after a flush of JavaFX events; false at the first that fails. For \"nothing happens
+   over a window\"."
   [ms pred]
   (wait/holds-for ms #(do (sync-fx!) (binding [*synced* true] (pred))) {:every-ms 50}))
 
@@ -486,12 +481,9 @@
       (fire-slider-track! slider event-type fraction))))
 
 (defn press-node!
-  "Press the primary mouse button on the node found by selector and keep it
-   down (release-node! lets go). Headless, the press is fired at the node as a
-   real mouse's: the headless robot marks every mouse event synthesized, as
-   JavaFX marks the ones it makes from a touch, and a popup trigger, so a
-   control that takes touches as touch events (the Perform tab's pads) leaves
-   the robot's out."
+  "Presses the primary button on selector's node and holds it (release-node! lets go),
+   fired as a real mouse's, since controls that take touches leave the headless robot's
+   synthesized events out."
   [^FxRobot robot-instance ^String selector]
   (wait-for! #(some? (query selector)))
   (let [node (query selector)]
@@ -522,10 +514,8 @@
   (release-node! robot-instance selector))
 
 (defn drag-node-to!
-  "Real drag-and-drop with the mouse robot: press on the centre of source,
-   move to node-local (x, y) of target (from its top-left) and release.
-   Doesn't work headless: the headless glass platform can't run a native
-   drag-and-drop (see fire-drop!)."
+  "A real robot drag from source's centre to target's node-local (x, y). Doesn't work
+   headless (use fire-drop!)."
   [^FxRobot robot-instance ^Node source ^Node target x y]
   (.moveTo robot-instance source)
   (.press robot-instance (into-array MouseButton [MouseButton/PRIMARY]))
@@ -537,11 +527,8 @@
   robot-instance)
 
 (defn test-dragboard
-  "A Dragboard holding `content` (a ClipboardContent) that offers the
-   transfer `modes`, for synthetic drag events. An entry with a nil value
-   announces its format and hides its content, as a platform may during a
-   drag. With :put? false its setContent fails (returns false), as a
-   platform's that can't take the content. FX thread only."
+  "A Dragboard holding content offering modes, for synthetic drags; a nil entry hides
+   its content, :put? false makes setContent fail. FX thread only."
   [content modes & {:keys [put?] :or {put? true}}]
   (let [store (atom (into {} content))]
     (DragboardHelper/createDragboard
@@ -562,16 +549,9 @@
        (getDragViewOffsetY [_] 0.0)))))
 
 (defn fire-drop!
-  "Drag `content` (a ClipboardContent) over node-local (x, y) of `node` and,
-   when the node accepts and :drop? isn't false, drop it there. Fires
-   synthetic DragEvents (DRAG_ENTERED, DRAG_OVER, DRAG_DROPPED, and
-   DRAG_EXITED unless :exit? is false), because the headless glass platform
-   can't run a real drag-and-drop: its DnD clipboard throws
-   UnsupportedOperationException. The drag source isn't involved: the
-   events' gesture source is :gesture-source (default nil, a drag from
-   outside the app), and nothing ends its drag (fire-drag-done!). Each
-   call drags a board of its own. :mode is the one transfer mode the drag
-   offers (default COPY, as bank drags do). Returns {:accepted? :completed?}."
+  "Drags content over node's local (x, y) with synthetic DragEvents, since the headless
+   platform can't run a real drop, dropping it unless :drop? false; {:accepted?
+   :completed?}. :gesture-source, :mode (COPY) and :exit? as given."
   [^Node node content x y & {:keys [drop? exit? mode gesture-source]
                              :or {drop? true exit? true mode TransferMode/COPY}}]
   (let [result (run-on-fx-thread!
@@ -614,12 +594,8 @@
   (sync-fx!))
 
 (defn start-test-drag!
-  "Start a drag at node as the mouse does (fire-drag-detected!), with the
-   native start (drag-drop-cell's open-dragboard!) replaced, since the
-   headless platform's throws: how :ok (the default) gives it a
-   test-dragboard, :refuse one whose setContent fails, :throw an
-   UnsupportedOperationException. Returns how many times the native start
-   ran: 0 when node started no drag."
+  "Starts a drag at node as the mouse does, its native start replaced (:ok, :refuse or
+   :throw); how many times the native start ran."
   ([node] (start-test-drag! node :ok))
   ([node how]
    (let [starts (atom 0)]
@@ -665,13 +641,8 @@
    robot-instance))
 
 (defn fire-drag!
-  "Drag node by dx, dy from its centre with mouse events fired at it, the
-   primary button down: pressed, dragged in steps and released; with :hold?
-   true it returns before the release, as a fn to call. Headless, a robot
-   drag (drag-by!) leaves the node it pressed once the mouse does: the glass
-   robot's drag events don't carry the button, so the events after that,
-   the release too, go to the nodes under the mouse. A small handle, such as
-   a split pane's divider, needs this instead."
+  "Drags node by dx, dy with mouse events fired at it (:hold? returns before the
+   release, as a fn), for a small handle a headless robot drag would leave."
   [^Node node dx dy & {:keys [hold? steps] :or {steps drag-steps}}]
   (let [[x0 y0] (run-on-fx-thread! #(let [b (.localToScene node (.getBoundsInLocal node))]
                                       [(/ (+ (.getMinX b) (.getMaxX b)) 2)
@@ -889,11 +860,8 @@
   (sync-fx!))
 
 (defn menu-items
-  "The items of a ContextMenu, Menu or MenuButton, or of a Control's context
-   menu, as a vector: the items' own order, separators and hidden ones too. A
-   selector names the first node that matches it (query-all); nil when it
-   matches none, as while a re-render replaces it, so a wait-for! goes on
-   waiting."
+  "The items of a ContextMenu, Menu, MenuButton or a Control's context menu (separators
+   and hidden ones too); nil when selector matches nothing."
   [menu]
   (when-let [menu (if (string? menu) (first (query-all menu)) menu)]
     (run-on-fx-thread!
@@ -916,10 +884,8 @@
   (run-on-fx-thread! #(str/trim (str/replace (str (.getText item)) #"^✓ " ""))))
 
 (defn menu-item
-  "The first of menu's items (menu-items, or a vector of items) that match
-   picks: {:text t}, {:label t} or {:id id} by the item's text, menu-label
-   or id, or a fn called with the item on the FX thread. nil when none is
-   picked."
+  "The first of menu's items matching picks ({:text}, {:label}, {:id}, or a fn called on
+   the FX thread), or nil."
   ^MenuItem [menu match]
   (let [items (if (sequential? menu) menu (menu-items menu))
         match? (if (fn? match)
@@ -1019,11 +985,8 @@
   (some-> ^Node (first (query-all "#main-layout")) .getScene .getWindow))
 
 (defn set-size!
-  "Give a window this size on the FX thread, as the OS does when the user
-   resizes it, at the screen's top-left corner. The layout follows later:
-   wait for it with wait-for!. Headless, the screen is 1000×1000 and a
-   window that reaches past its last row can't be drawn (the headless
-   window's blit throws), so keep (+ y height) under 1000 there."
+  "Sizes a window on the FX thread as a user's resize does, at the screen's top-left;
+   wait for the layout. Headless keep (+ y height) under 1000."
   [^Window window width height]
   (run-on-fx-thread! #(doto window
                         (.setX 0.0)

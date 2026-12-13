@@ -1,17 +1,6 @@
 (ns laser-show.css.core
-  "Central CSS aggregation for the laser show UI.
-   
-   This namespace:
-   - Imports all CSS module namespaces
-   - Provides a single function to get all stylesheet URLs
-   - Exposes accessor functions for all theme colors
-   
-   Usage:
-   (css/all-stylesheet-urls) => vector of all CSS URLs for :stylesheets
-   
-   Access theme colors via accessor functions:
-   (css/bg-primary)      => \"#121212\"
-   (css/accent-success)  => \"#3D8B40\""
+  "Every stylesheet's URL (all-stylesheet-urls, theme first) and an accessor fn per
+   theme colour for the views: (css/bg-primary) is \"#121212\"."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]
             [laser-show.css.typography :as typography]

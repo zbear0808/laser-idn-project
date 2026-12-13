@@ -1,14 +1,8 @@
 (ns laser-show.ui-test.app-lifecycle-test
-  "The app's events and writes while it runs
-   (plans/2026-11-20-state-integrity/02-direct-state-writes.md@307e4001): every app
-   instance's events run on one thread, events/event-thread-name (W3 A),
-   tests write app state on it with events/write-state! (W5 A), the Link
-   connection comes in by event, stop! writes nothing and closes each device
-   once (W4 A), and while the app runs a direct write from another thread
-   throws (W2 A). Once stopped, an app instance's late work (an event still
-   running, a scan, a learn, the rig writer's results, Exit coming back)
-   changes nothing in the app started after it (reactivity plan 19). Only
-   an app start-test! mounted is in test mode (app/test-mode?)."
+  "The app's events and writes while it runs: one event thread per instance, tests write
+   with events/write-state!, Link comes in by event, stop! writes nothing and closes
+   each device once, and a direct write from another thread throws. A stopped instance's
+   late work changes nothing in the next."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging.test :as log-test]

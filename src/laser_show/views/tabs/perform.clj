@@ -1,16 +1,9 @@
 (ns laser-show.views.tabs.perform
-  "The Perform tab: vibe mode, made to read from two metres. The current
-   vibe's name and colour with the tempo and the beat, the vibes to jump to,
-   the five pads, where the two faders are, and whether the output and the
-   controllers are there. The preview stays beside it (views/root.clj).
-   
-   Each part subscribes to what it shows (subs.clj, Vibe mode), so a press
-   re-renders its own pad, a vibe change the strip, the header and VIBE's
-   pad, and a beat the tempo only. The banners are always there, hidden
-   while they have nothing to say, so showing one never makes new nodes of
-   the pads below it: a held pad keeps getting its release. The header
-   flashes on each vibe change, from the show clock's newest tick. The show
-   lock's switch is in the header (events/show_lock.clj)."
+  "The Perform tab: vibe mode, read from two metres: the vibe, tempo and beat, the vibes
+   to jump to, the five pads, the faders, output and controllers. Each part subscribes
+   to what it shows, so a press re-renders its own pad; the banners are always there,
+   hidden while empty, so showing one never makes new pad nodes and a held pad keeps
+   getting its release."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.subs :as subs]
@@ -83,10 +76,8 @@
                                         (range 4))}}]}))
 
 (defn rec-texts
-  "The ● REC label's two texts for the recording status
-   (subs/recording-status): :text, ● REC or ● FINISHING and the show's name (blank with no
-   recording), and :count-in-text, shown instead while a recording counts
-   in."
+  "The ● REC label's :text (● REC or ● FINISHING and the show's name, blank with none)
+   and :count-in-text, shown instead while it counts in."
   [{:keys [state name]}]
   {:text (case state
            :stopping (str "● FINISHING · " name)

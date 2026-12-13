@@ -1,10 +1,6 @@
 (ns laser-show.ui-test.grid-test
-  "Cue grid on the grid tab, and the effects grid. What a click on a cell
-   does to playback and history is
-   events.grid-handlers-test/trigger-cell-plays-the-cue-there-now-test's,
-   and which cell shows LEARN, ⚡ and which trigger items, for each binding
-   and learn,
-   views.components.grid-tab-test/cell-wrappers-rerun-only-for-changed-indicators-test's."
+  "The cue and effects grids. A click's playback and history are grid-handlers-test's;
+   which cell shows LEARN, ⚡ and which trigger items is grid-tab-test's."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.tools.logging :as log]

@@ -1,17 +1,8 @@
 (ns laser-show.views.components.visual-editors.timeline.header
-  "Track header column of the timeline editor (220 px).
-   
-   Rows come from laser-show.timeline.layout/rows, the same rows the lane
-   canvas draws, so every header is exactly as tall as its lane. The rows sit
-   in a clipped pane translated by the viewport's vertical scroll.
-   
-   Each row: colour strip, indent, folder chevron, name (double-click to
-   rename), Target chip (click for the Target menu, zones plan Z4), mute
-   toggle. Right-click for rename / mute / Target / colour / add track
-   inside / delete. Rows drag to reorder
-   through the shared list drag-and-drop (:list/perform-drop ->
-   :timeline/update-tracks). Presets and effects dragged from the browser
-   drop on a row too (bank-drop-target!, rules in timeline.drop)."
+  "The timeline's 220 px track header column, its rows layout/rows (so each is as tall
+   as its lane), scrolled with the viewport. Each row: colour, indent, chevron, name
+   (double-click renames), Target chip, mute; a right-click menu; rows drag to reorder
+   (:timeline/update-tracks), and bank items drop on them (timeline.drop)."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.events.core :as events]
@@ -273,10 +264,8 @@
    :min-width 0})
 
 (defn re-enable-button
-  "A Re-Enable Automation button: a plain :button, lit (.tl-re-enable-lit)
-   while lit?, else disabled, so a click the app refuses leaves it as the
-   state says. style-class its look (the lane's .tl-mute, the toolbar's
-   .tl-icon-button), size its icon's."
+  "A Re-Enable Automation button, lit (.tl-re-enable-lit) while lit?, else disabled, so
+   a refused click leaves it as the state says."
   [{:keys [id lit? style-class size tooltip on-action]}]
   {:fx/type :button
    :id id
@@ -289,11 +278,9 @@
    :on-action on-action})
 
 (defn automation-arm-toggle
-  "Automation Arm (#timeline-automation-arm, Ableton's Control Bar toggle,
-   P4 of plans/2026-12-04-param-automation): while it is on, Record
-   records every parameter of the show's effects a hand moves
-   (timeline.param-recording), a track armed or not. Lit red while on, as
-   ● is. Session state, kept over New and Open, never saved."
+  "Automation Arm (#timeline-automation-arm): while on, Record records every parameter
+   of the show's effects a hand moves, a track armed or not. Session state, kept over
+   New and Open, never saved."
   [{:keys [fx/context]}]
   (let [on? (boolean (:automation-arm? (fx/sub-ctx context subs/recording-settings)))]
     {:fx/type :toggle-button
@@ -515,21 +502,9 @@
      :on-action {:event/type :timeline/close-envelope :show-id show-id}}])})
 
 (defn header-column
-  "Props: :rows :view :show-id :tracks :selected-track-id :explain (how
-   the show's levels resolve: subs/target-explain) :renaming-id
-   :swap-state :on-scroll :audition (the audible one, takes/audible).
-   Track and folder rows' ids end in the row's :index, take rows' in the
-   track's :index and the lane's place. A curve track's row shows its lane
-   label (#timeline-lane-kind-<index>, \"Track · Set Hue · Hue\") for its
-   name, and no target or arm; a clip envelope's row (:kind :envelope)
-   its label (#timeline-lane-kind-envelope) and a close button
-   (#timeline-envelope-close). While a lane's parameter is overridden by
-   hand (:off?) it shows a lit Re-Enable (#timeline-lane-re-enable-<index>
-   on a curve track, #timeline-lane-re-enable on an envelope). The corner
-   beside Add track holds Automation Arm (automation-arm-toggle) and the
-   show's Re-Enable Automation (#timeline-re-enable-automation), lit while
-   any parameter is overridden, else disabled, as Ableton's Control Bar
-   holds the two side by side."
+  "The header column: track, folder and take rows (ids by :index), curve tracks' lane
+   labels, an envelope row's label and close, a lit Re-Enable on an overridden lane, and
+   Automation Arm with the show's Re-Enable Automation."
   [{:keys [fx/context rows view show-id on-scroll] :as props}]
   (let [props (assoc props
                      :takes-of (into {} (keep #(when (= :track (:kind %)) [(:id %) (get-in % [:track :takes])])) rows)

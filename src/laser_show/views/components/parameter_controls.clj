@@ -1,35 +1,8 @@
 (ns laser-show.views.components.parameter-controls
-  "Unified parameter control components for effects and presets.
-   
-   All controls use an event-template pattern for flexible event routing.
-   Event templates are maps that get merged with parameter-specific keys
-   like :param-key when the control fires an event.
-   
-   Supported parameter types:
-   - :float / :int - Numeric slider with text field
-   - :bool - Checkbox
-   - :choice - Combo box dropdown (its :labels name the choices)
-   - :ref, :ref-list - Where a zone pattern takes its picture from, and its
-     places (zones plan Z5): chips and the Target menu's rows
-   - :ref-table - A Reroute's {from to} table: a row of two place pickers
-     per entry
-   - :step-list - A step grid's steps (zones plan Z6): how many
-   - :ilda-file - The ILDA file a clip plays, as text: it is chosen when the
-     clip is imported
-   
-   Note: Color parameters are now handled as separate :red, :green, :blue floats
-   for modulator support. Use param-color-picker (or color-picker, without its
-   label) when you need a unified color picker interface that reads/writes
-   these separate RGB params; it sends the picked colour as plain data.
-   
-   Usage:
-   ```clojure
-   {:fx/type param-control
-    :param-key :x-scale
-    :param-spec {:min 0.0 :max 2.0 :default 1.0 :type :float}
-    :current-value 1.5
-    :on-change-event {:event/type :my/update-param}}
-   ```"
+  "The parameter controls of effects and presets, each sending an event template merged
+   with its :param-key: :float and :int sliders with a text field, :bool, :choice, :ref,
+   :ref-list, :ref-table, :step-list, :ilda-file and :text. A colour is three float
+   params, :red :green :blue, edited as one by param-color-picker."
   (:require [laser-show.views.components.text :as view-text]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -49,24 +22,15 @@
            [javafx.scene.paint Color]))
 
 (defn params-vector->map
-  "Convert effect/preset parameters from vector format (registry) to map format (UI).
-   
-   Registry format: [{:key :x-scale :default 1.0 :min 0.0 :max 2.0} ...]
-   UI format: {:x-scale {:key :x-scale :default 1.0 :min 0.0 :max 2.0} ...}
-   
-   This makes it easier to look up parameter specs by key in the UI.
-   Note: The :key field is preserved in the spec for convenience. An array
-   map, so the lists show the parameters in their order however many there
-   are (a zone pattern has 13)."
+  "A registry's parameter vector as an array map {key spec} (each spec keeps its :key),
+   in the vector's order however many there are."
   [params-vector]
   (apply array-map (mapcat (juxt :key identity) params-vector)))
 
 (defn number-field
-  "The text field beside a numeric parameter's slider, showing text. On
-   Enter, or when it loses focus, it dispatches event with what was typed as
-   :text (commit-field reads it on the FX thread), which the handler parses
-   and clamps (events.helpers/parse-number-text); text that sets nothing is
-   put back. Props: :id, :text, :event, :pref-width, :style."
+  "The text field beside a numeric slider: on Enter or focus loss it dispatches event
+   with the typed :text, which the handler parses and clamps; text that sets nothing is
+   put back."
   [{:keys [id text event pref-width style]}]
   {:fx/type commit-field/commit-field
    :id id
@@ -77,17 +41,9 @@
    :on-commit (fn [typed] (assoc event :text typed))})
 
 (defn slider-source-id
-  "What a parameter's slider stands for, as its press's :source-id
-   (gesture/slider): kind and key, and what its event template names: the
-   chain (:domain :entity-key, or a cue's :col :row), the effect by its
-   instance (:effect-instance-id, with :owner-id), a cue item by its
-   :item-id (the preset editor's) or a show's clip by its :show-id and
-   :clip-id (the clip inspector's), or by its place (:effect-path) for a
-   template that names neither, the keyframe it edits (:keyframe-idx) and,
-   for a modulator's field, the parameter (:param-key). Re-rendered for
-   another effect or item under the same label, the slider stands for
-   another control, so its press ends (reactivity plan 16); moved with its
-   effect, it doesn't."
+  "What a parameter's slider stands for, as its press's :source-id: kind, key and what
+   its template names (the chain, the effect by instance, item or clip, keyframe,
+   modulator field), so a slider re-rendered for another one ends its press."
   [kind k template]
   [kind k (select-keys template (if (some #(some? (get template %)) [:effect-instance-id :item-id :clip-id])
                                   [:domain :entity-key :col :row :owner-id :effect-instance-id :item-id
@@ -95,11 +51,8 @@
                                   [:domain :entity-key :effect-path :keyframe-idx :param-key]))])
 
 (def int-slider
-  "What a slider for a whole number (an :int parameter, or an :int field of
-   a modulator) adds to its props: it stops at each whole number and
-   nowhere between (no minor ticks: JavaFX's default three let it stop at
-   quarters), and an arrow key moves it by one. The handlers round what it
-   sends mid-drag as well (params/param-value)."
+  "A whole-number slider's extra props: it stops at each whole number only (no minor
+   ticks) and an arrow key moves it by one."
   {:snap-to-ticks true :major-tick-unit 1.0 :minor-tick-count 0 :block-increment 1.0})
 
 (def default-label-width
@@ -142,25 +95,9 @@
       (str d))))
 
 (defn param-slider
-  "Slider control for numeric parameters with editable text field.
-   
-   Supports both :float and :int parameter types.
-   Int parameters step by whole numbers (int-slider) and display as integers.
-   
-   A modulator map shows its static value, and a stored value that isn't a
-   finite number the param's default (static-value).
-   
-   The slider and the field show the value that applies after a change the
-   app refused (the show lock) too: applied-value, commit-field.
-   
-   Props:
-   - :param-key - Parameter key (e.g., :x-scale)
-   - :param-spec - Parameter specification {:min :max :default :type :label ...}
-   - :current-value - Current parameter value
-   - :on-change-event - Event template with :param-key and :fx/event added for slider changes
-   - :on-text-event - Event template with :param-key, :min, :max, :is-int?
-     and the typed :text added for the text field (number-field)
-   - :label-width - Label width"
+  "A numeric parameter's slider and text field (int-slider for :int): a modulator shows
+   its static value, a stored value that isn't finite the default (static-value); after
+   a refused change both show what applies."
   [{:keys [param-key param-spec current-value on-change-event on-text-event label-width]}]
   (let [{:keys [min max]} param-spec
         value (static-value param-spec current-value)
@@ -235,13 +172,8 @@
                         :text display-label}}]}))
 
 (defn color-channel
-  "A colour channel's value as the colour controls show it, 0.0-1.0: a
-   number, clamped; a modulator that is off, its static value (the :value
-   it keeps, else the middle of its range, as reg/get-static-value); one
-   that is on, the middle of its range, which it moves about, else its
-   :value; full (1.0) for nothing there or anything else.
-   
-   Example: (color-channel {:type :sine :active? false :min 0.0 :max 1.0 :value 0.25}) => 0.25"
+  "A colour channel as the colour controls show it, 0.0-1.0: a number, clamped; an off
+   modulator's static value; an on one's range middle, else its :value; else 1.0."
   ^double [v]
   (let [middle (fn [{lo :min hi :max}]
                  (when (and (number? lo) (number? hi)) (/ (+ (double lo) (double hi)) 2.0)))
@@ -266,15 +198,9 @@
       (events/dispatch! (assoc event :color [(.getRed c) (.getGreen c) (.getBlue c)])))))
 
 (defn color-picker
-  "A colour picker showing the colour of :red, :green and :blue in
-   :current-params (normalized, 0.0-1.0). The user's pick sends :event
-   with that colour as :color [red green blue] (send-picked-color!): plain
-   data, never the picker or its ActionEvent. A colour it shows while its
-   palette or custom colour dialog is open is a preview, not an edit. After
-   a pick the app refused, or that changed nothing, it shows the colour
-   that applies again (applied-value).
-   Props: :current-params, :event, and the :color-picker's own (:id,
-   :style, :pref-width)."
+  "A colour picker showing :red :green :blue of :current-params (0.0-1.0); a pick sends
+   :event with :color [r g b], plain data. An open palette's colour is a preview, not an
+   edit; after a refused pick it shows what applies."
   [{:keys [current-params event] :as props}]
   (let [{:keys [red green blue]} current-params]
     {:fx/type applied-value/applied-control
@@ -324,11 +250,9 @@
   (vec (distinct (filter keyword? (if (sequential? value) value default)))))
 
 (defn param-ref-list
-  "A zone pattern's places, in order (:ref-list): a chip per place, its ×
-   taking it out, then + ▾, the Target menu's :pattern rows (Every laser,
-   All, the groups), a click putting a place in or taking it
-   out. With :pair? (Swap) two pickers instead, the lane's first two places.
-   Props: param-control's, and :pair?."
+  "A zone pattern's places in order (:ref-list): a chip each, × taking it out, then + ▾
+   with the Target menu's :pattern rows; with :pair? (Swap) two pickers, the lane's
+   first two places."
   [{:keys [fx/context param-key param-spec current-value on-change-event label-width pair?]}]
   (let [refs (refs-of current-value (:default param-spec))
         {:keys [names] :as ctx} (target-control/menu-context context)
@@ -510,24 +434,8 @@
                 :on-commit (fn [typed] (assoc on-change-event :param-key param-key :value typed))})))
 
 (defn param-control
-  "Render appropriate control based on parameter type.
-   
-   Routes to param-slider, param-choice, or param-checkbox
-   based on the :type field in param-spec.
-   
-   Note: Color parameters are handled as separate :red, :green, :blue floats.
-   Use param-color-picker directly for a unified color picker interface.
-   
-   Props:
-   - :param-key - Parameter key
-   - :param-spec - Parameter specification with :type (:float :int :bool
-     :choice, zones plan Z5's :ref :ref-list, Z6's
-     :step-list, a Reroute's :ref-table, :ilda-file, and the Text preset's
-     :text)
-   - :current-value - Current parameter value
-   - :on-change-event - Event template for value changes
-   - :on-text-event - Event template for text field changes (slider only)
-   - :label-width - Label width"
+  "The control for the param-spec's :type: slider, choice, check box, the zone pattern
+   refs, step list, ref table, ILDA file or text."
   [{:keys [param-spec] :as props}]
   (case (:type param-spec :float)
     :choice {:fx/type param-choice
@@ -579,10 +487,8 @@
      :label-width (:label-width props)}))
 
 (defn preset-param-rows
-  "The rows of a preset's params (params-map, params-vector->map's), in
-   order: its :color-group? :red, :green and :blue as one
-   param-color-picker sent with on-color-event, every other one a
-   param-control sent with on-change-event and on-text-event."
+  "A preset's param rows in order: its :color-group? :red :green :blue as one
+   param-color-picker (on-color-event), every other a param-control."
   [params-map current-params {:keys [on-change-event on-text-event on-color-event label-width]}]
   (vec
    (for [[param-key param-spec] params-map
@@ -601,14 +507,7 @@
         :label-width label-width}))))
 
 (defn param-controls-list
-  "Render a list of parameter controls for all parameters in a params-map.
-   
-   Props:
-   - :params-map - Map of param-key -> param-spec (from params-vector->map)
-   - :current-params - Map of param-key -> current-value
-   - :on-change-event - Event template for value changes
-   - :on-text-event - Event template for text field changes
-   Each control's label is default-label-width wide."
+  "A control per parameter of params-map, each label default-label-width wide."
   [{:keys [params-map current-params on-change-event on-text-event]}]
   {:fx/type :v-box
    :spacing 6

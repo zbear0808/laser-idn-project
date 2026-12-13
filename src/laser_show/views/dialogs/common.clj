@@ -121,24 +121,9 @@
                                (.sizeToScene window)))))))))))
 
 (defn dialog-stage
-  "The window of the dialog dialog-id: shown while the dialog is open, its
-   stylesheets the main window's (they follow Reload Styles), closed by the
-   window's close through :ui/close-dialog unless :on-close-request says
-   otherwise.
-
-   Props:
-   - :dialog-id, :title, :content (the scene's root description) - required
-   - :modality - :none (default) or :application-modal; :resizable
-   - :width :height :min-width :min-height - the stage's
-   - :on-close-request - the window's close (default :ui/close-dialog)
-   - :undo-keys? - Shortcut+Z, Shift+Shortcut+Z and Shortcut+Y undo and
-     redo (default true for :none, false for a modal question)
-   - :on-key-extra - (fn [KeyEvent]) for the dialog's own keys, after undo
-     and redo; it consumes what it uses
-   - :claimed-keys - keys this editor uses anywhere in its window
-   - :fit-to-content? - after a layout change the window is sized to its
-     content again, as big as the platform's fonts and title bar need (set
-     no :width or :height then)"
+  "The window of dialog-id, shown while it is open, with the main window's stylesheets;
+   its close sends :ui/close-dialog unless :on-close-request. :undo-keys? (default for
+   :modality :none) makes ⌘Z, ⇧⌘Z, ⌘Y undo and redo."
   [{:keys [fx/context dialog-id title content modality resizable fit-to-content?
            width height min-width min-height on-close-request undo-keys? on-key-extra claimed-keys]}]
   (let [modality (or modality :none)

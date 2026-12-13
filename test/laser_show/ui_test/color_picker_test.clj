@@ -1,15 +1,8 @@
 (ns laser-show.ui-test.color-picker-test
-  "The colour pickers (views/components/parameter_controls.clj color-picker,
-   follow-up B4): a pick sends its colour as plain data, :color [red green
-   blue], read from the picker on the FX thread, never the picker or its
-   ActionEvent. The Set Color effect's picker stores it, in the selected
-   keyframe while keyframes are on, as one undo step, on the effect it
-   names by its instance, wherever that effect is when the pick is handled
-   (follow-up N2). After a pick that changed nothing it shows the colour
-   that applies again; a colour it shows while its palette or custom
-   colour dialog is open is a preview, sent only by its action and not put
-   back before it closes. A channel's modulator that is off shows as its
-   static value (N3)."
+  "The colour pickers: a pick sends :color [r g b] as plain data, stored on the effect
+   it names (in the selected keyframe while keyframes are on), one undo step; a refused
+   pick shows what applies; an open palette's colour is a preview; an off modulator
+   shows its static value."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.walk :as cwalk]

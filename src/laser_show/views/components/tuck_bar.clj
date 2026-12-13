@@ -1,22 +1,8 @@
 (ns laser-show.views.components.tuck-bar
-  "tuck-bar, a one-row :h-box that tucks the children that don't fit into an
-   overflow menu button, as a JavaFX ToolBar does, but with menu items of
-   the caller's own in place of the tucked nodes. row-plan decides, from
-   plain data; the bar only measures its children and places them.
-
-   Its :user-data says how:
-   - :tuck-order - child ids, the first to tuck first; a child not named
-     never tucks
-   - :give-first - child ids that shrink from their preferred width toward
-     their min before anything tucks
-   - :overflow-id - the id of the child MenuButton shown at the bar's right
-     end while anything is tucked
-   - :separator-class - the style class of separator children
-
-   That menu button's items whose :user-data is {:tucks id}, id a child's,
-   show while that child is tucked; the rest always show, but for separators at either end
-   or next to one another. The child whose :h-box/hgrow is :always takes the
-   spare width. The bar's -fx-spacing and padding come from its CSS."
+  "A one-row :h-box that tucks the children that don't fit into its overflow menu
+   button, whose items with :user-data {:tucks id} show while child id is tucked. Its
+   :user-data has :tuck-order, :give-first, :overflow-id and :separator-class; row-plan
+   decides from plain data, the bar measures and places."
   (:require [cljfx.composite :as composite]
             [cljfx.fx.h-box :as fx.h-box])
   (:import [javafx.event Event EventHandler]
@@ -66,18 +52,9 @@
                  order)))
 
 (defn row-plan
-  "What a tuck-bar shows. children: one map a child, {:id :role :pref :min},
-   :role :item, :separator, :spacer or :overflow, :pref already within the
-   child's min and max. A separator shows while an item after it, before the
-   next non-item, shows. gap: the space between two shown children (none
-   around the spacer). avail: the width to fill. tuck-order and give-first:
-   as the bar's :user-data has them.
-
-   The :give-first items shrink toward their :min first; when that's not
-   enough, items tuck in :tuck-order, and the overflow shows, until the row
-   fits; then any item whose :min is under its :pref shrinks, the give-first
-   ones first. Returns {:tucked #{id} :shown [bool] :widths [px] :width px},
-   :shown and :widths one a child, :width the row's."
+  "What a tuck-bar shows of children {:id :role :pref :min} in avail px with gap
+   between: :give-first items shrink first, then items tuck in :tuck-order; {:tucked
+   #{id} :shown [bool] :widths [px] :width px}."
   [{:keys [children gap avail tuck-order give-first]}]
   (let [prefs (mapv #(double (:pref %)) children)
         give (set give-first)

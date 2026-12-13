@@ -1,16 +1,8 @@
 (ns laser-show.views.components.vibe-controls
-  "The Vibes tab's Controls panel: a row for each of the five controls
-   (HIT, ACCENT, FLASH, VIBE, BLACKOUT) with the keys it answers to, Learn
-   (Cancel while it waits for a key) and Clear; and Learn all, which learns
-   the five in a row (:vibe/learn-all; handlers/input.clj begins each next
-   step's learn attempt), saying which key it waits for, and when a key
-   pressed is another control's already. Learn sends the show it is in
-   (:document-id), Cancel the attempt it shows (subs/learn-for-target).
-
-   Then the two faders (plans/2026-11-18-vibe-mode/05@f4139d43), each learned on its
-   own: a fader, a knob, a gamepad trigger or an OSC value that moves
-   (:input/start-learn with :capture :continuous); and the buttons that wire
-   them: Add master intensity, and Add Morph for the vibe edited."
+  "The Vibes tab's Controls panel: a row per control (HIT, ACCENT, FLASH, VIBE,
+   BLACKOUT) with its keys, Learn (Cancel while waiting) and Clear; Learn all, which
+   learns the five in a row; and the two faders, each learned from a fader, knob,
+   trigger or OSC value (:capture :continuous), with Add master intensity and Add Morph."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.subs :as subs]

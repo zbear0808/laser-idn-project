@@ -1,13 +1,8 @@
 (ns laser-show.views.dialogs.unsaved-confirm
-  "Asks what to do with unsaved changes before File > New, File > Open or
-   closing the app would throw them away; and, before closing the app, what
-   to do when the rig file couldn't take the last rig changes (zones plan
-   ZR, :reason :rig).
-
-   State lives in [:ui :dialogs :unsaved-confirm] ({:open? :pending :reason
-   :error}); the buttons dispatch :file/confirm-save (or, for the rig,
-   :file/confirm-retry), :file/confirm-discard and :file/confirm-cancel (see
-   laser-show.events.handlers.menu)."
+  "Asks what to do with unsaved changes before New, Open or closing, and on closing what
+   to do when the rig file couldn't take the last rig changes (:reason :rig). State:
+   [:ui :dialogs :unsaved-confirm]; the buttons send :file/confirm-save (or -retry),
+   -discard and -cancel."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.views.dialogs.common :as common]))

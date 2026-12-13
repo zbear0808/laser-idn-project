@@ -1,12 +1,8 @@
 (ns laser-show.views.components.group-matrix
-  "The group rows under the rig strip's cards (plans/2026-11-19-zones/04@e842569c §7),
-   in the strip's grid, so they scroll with the cards: All, Left, Right,
-   Center, Odd, Even, Each laser, then your groups, a mark per card
-   (zone-chips/member-mark). The automatic rows are locked. A click in the
-   All row keeps that laser out of All or puts it back; a click in one of
-   your rows puts the laser in the group or takes it out (the same event the
-   Zone Groups tab sends). A row's name opens the group in the Zone Groups
-   tab. Also the middle laser and split width settings beside them."
+  "The group rows under the rig strip's cards, in its grid: All, Left, Right, Center,
+   Odd, Even, Each laser (locked), then your groups, a mark per card. A click puts the
+   laser in a group or takes it out (in All: keeps it out); a row's name opens the group
+   in the Zone Groups tab."
   (:require [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.routing.rig :as rig]
@@ -22,10 +18,8 @@
    :none "In neither"})
 
 (defn rig-settings
-  "Middle laser (on with 3, 5, 7… lasers) and Split width (on with one
-   laser, or the middle split or in both): how wide each half a laser draws
-   is (routing.rig/region-fits). Each shows what applies after a refused
-   change too (applied-value)."
+  "Middle laser and Split width: how wide each half a laser draws is
+   (routing.rig/region-fits), showing what applies after a refused change."
   [{:keys [settings]}]
   (let [{:keys [middle split-width middle-on? split-on?]} settings]
     {:fx/type :v-box
@@ -125,10 +119,9 @@
                  locked? (conj (zone-chips/lock-graphic {:kind (:kind row)})))}))
 
 (defn rows
-  "The grid-pane descriptions of the rows under the cards, from grid row 1:
-   a row's name in column 0, card i's mark in column i + 1, then + Group.
-   matrix is subs/rig-matrix; cards subs/rig-cards (for the names), in the
-   same order."
+  "The grid-pane rows under the cards from grid row 1: a row's name in column 0, card
+   i's mark in column i + 1, then + Group. matrix is subs/rig-matrix, cards
+   subs/rig-cards, in the same order."
   [matrix cards]
   (let [names (u/map-into :id :name cards)
         first-laser (some-> (first (:columns matrix)) rig/laser-ref)

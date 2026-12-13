@@ -1,18 +1,8 @@
 (ns laser-show.views.tabs.vibes
-  "The Vibes tab: setting up vibe mode. Above, what is left to do. On the
-   left the vibes, to choose the one to edit, add one, make one per grid
-   row, reorder, duplicate or delete, and the Controls panel. On the right
-   the vibe edited: its name, colour and energy, whether it may play cues
-   that reach the audience, its slots, the options of the slot shown and,
-   for a role, its tap reactions (VIBE's beside the name), and the picker
-   that fills it; then what to fix before the show (the lint) and the rules
-   of thumb. No preview beside it (views/root.clj): the picker needs the
-   width.
-
-   Every control dispatches an event (handlers/vibes.clj, which keeps what
-   plays in step with the edits). The view keeps nothing of its own but
-   what JavaFX does: the text being typed into the name, and whether the
-   rules are open."
+  "The Vibes tab, setting up vibe mode: the to-do, the vibes list and the Controls panel
+   on the left, the vibe edited on the right (name, colour, energy, audience, slots, tap
+   reactions, the picker), then the lint. Every control dispatches an event; the view
+   keeps only the name being typed and whether the rules are open."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.common.util :as u]
@@ -145,12 +135,9 @@
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :any "HIT, ACCENT or FLASH"})
 
 (defn tap-menu-section
-  "The Tap reactions menu's part for role (a :role of reactions/templates;
-   :any is the templates that follow any of HIT, ACCENT and FLASH):
-   {:header :entries}, header the role's name, entries each template of role
-   in order as {:kind :text :hint}. text is the template's :menu, followed by
-   \" — \" and its hint when hints (kind → why it can't be added now) has one;
-   an entry with a hint is greyed out."
+  "{:header :entries} of the Tap reactions menu for role (:any: the templates that
+   follow any of HIT, ACCENT, FLASH), each {:kind :text :hint}; an entry with a hint is
+   greyed out."
   [role hints]
   {:header (role-names role)
    :entries (for [{:keys [kind menu] :as template} reactions/templates

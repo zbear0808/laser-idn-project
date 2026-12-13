@@ -1,16 +1,8 @@
 (ns laser-show.views.child-context-retention-test
-  "A view's children get their :fx/context from cljfx, never from the view
-   (reactivity plan 33). cljfx looks a function component's subscription up
-   by the description the component gets, and only then puts the child's
-   own context in. A parent's context in that description, at its top or in
-   a props map inside it, makes every parent render a new child, and keeps
-   the old context reachable from the newest cache: its state map, and its
-   cache, which reaches the one before it. A callback or a node that keeps
-   the whole props map a component got keeps its context too.
-
-   Each test mounts what it checks on a context of its own (views.harness).
-   The supplied probe's parent and child
-   (plans/probes/cljfx_reactivity_2026_11_23.clj@385b6bac) show what the checks see."
+  "A view's children get their :fx/context from cljfx, never from the view: a parent's
+   context in a child's description makes every render a new child and keeps old
+   contexts reachable, as does a callback keeping the whole props map. Each test mounts
+   on a context of its own (views.harness)."
   (:require [cljfx.api :as fx]
             [clojure.core.cache :as cache]
             [clojure.string :as str]

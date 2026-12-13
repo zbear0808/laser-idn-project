@@ -1,12 +1,7 @@
 (ns laser-show.ui-test.shows-cdj-views-test
-  "Shows that follow the CDJs, as the views show them
-   (plans/2026-11-25-rekordbox-cdj-sync@639000ae R5): a click on the Shows
-   table's Sync segments (Off · TC · CDJ), the timeline
-   inspector's CDJ follow and Alignment row, and the now-playing bar for a
-   CDJ show with its nudges. The decks are written to [:backend :djlink] as
-   the :djlink/decks handler stores them; no clock runs. What the Sync and
-   status cells show for a state is
-   laser-show.views.components.show-table-test's."
+  "Shows that follow the CDJs in the views: the Sync segments, the inspector's CDJ
+   follow and Alignment row, and the now-playing bar's nudges; decks are written as
+   :djlink/decks stores them, no clock runs."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]

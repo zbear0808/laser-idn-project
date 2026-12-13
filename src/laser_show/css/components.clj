@@ -1,15 +1,5 @@
 (ns laser-show.css.components
-  "Component styles for the laser show UI using cljfx/css.
-   
-   Provides CSS classes for:
-   - Badges (colored labels)
-   - Chips (clickable colored tags)
-   - List items (selectable rows)
-   - Cards and panels
-   - Scrollbars (modern minimal styling)
-   
-   Usage:
-   Include (::css/url components) in your scene's :stylesheets vector."
+  "Component styles: chips, list items, cards, panels and scrollbars."
   (:require [cljfx.css :as css]
             [laser-show.css.colors :as colors]
             [laser-show.css.theme :as theme]))

@@ -1,11 +1,7 @@
 (ns laser-show.views.dialogs.quantize-settings
-  "Quantize Settings (⇧⌘U in the timeline editor): the grid, Start and End,
-   and the Amount Quantize uses, edited live as session prefs at
-   [:ui :timeline-prefs :quantize]
-   (plans/2026-12-02-performance-recording/01-quantize.md@e842569c §4). Quantize applies them to the open editor's selection
-   and closes the window. Non-modal, so the keyboard's bindings and the main
-   window, BLACKOUT's included, stay live while it is open.
-   State: [:ui :dialogs :quantize-settings] {:open?}."
+  "Quantize Settings (⇧⌘U): the grid, Start and End and the Amount, live session prefs
+   at [:ui :timeline-prefs :quantize]; Quantize applies them to the editor's selection
+   and closes. Non-modal, so the keys and BLACKOUT stay live."
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
             [laser-show.subs :as subs]

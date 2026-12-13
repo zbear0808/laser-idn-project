@@ -1,14 +1,7 @@
 (ns laser-show.views.components.osc-settings
-  "OSC configuration UI component for the settings tab.
-   
-   Provides:
-   - Server start/stop: one switch, as OSC input needs the server and its
-     messages let in (:input/osc-start-server does both, on the port set
-     when it is handled)
-   - Port configuration: the field applies a port on Enter or when it loses
-     focus (commit-field)
-   - Address mappings display
-   - Identify OSC input: what a control sends (views/components/identify_input.clj)"
+  "OSC's settings card: one Start switch (the server and its messages; on the port set
+   when it is handled), the Port field (commit-field), the address mappings, and
+   Identify OSC input."
   (:require [laser-show.views.components.settings-card :as settings-card]
             [cljfx.api :as fx]
             [laser-show.subs :as subs]
@@ -56,10 +49,9 @@
                            :address address}}]})
 
 (defn osc-settings-section
-  "OSC configuration section for settings tab. The Port field shows the
-   port the next Start listens on; the status, the one the server listens
-   on, as the device worker answered (:listening-port): they differ after
-   the port is set while it listens, until a Start moves it."
+  "OSC's section. The Port field shows the port the next Start listens on; the status
+   shows the one the server listens on (:listening-port): they differ after a port
+   change while listening, until a Start."
   [{:keys [fx/context]}]
   (let [osc-config (fx/sub-ctx context subs/osc-config)
         server-running? (:server-running? osc-config false)

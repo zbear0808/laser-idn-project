@@ -1,13 +1,5 @@
 (ns laser-show.css.forms
-  "Form element styles for the laser show UI using cljfx/css.
-   
-   Provides CSS classes for:
-   - Text fields and inputs
-   - Labels
-   - Checkboxes
-   
-   Usage:
-   Include (::css/url forms) in your scene's :stylesheets vector."
+  "Form styles: text fields, labels and check boxes."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 

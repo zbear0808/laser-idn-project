@@ -1,16 +1,6 @@
 (ns laser-show.css.reload
-  "CSS stylesheet reload utilities.
-   
-   Provides functions to reload CSS stylesheets at runtime, useful for:
-   - Development hot-reload workflows
-   - Menu-driven style refresh
-   - Testing style changes without restart
-   
-   CSS namespaces are discovered dynamically from the src directory,
-   so you never need to manually update a list when adding/removing CSS files.
-   
-   Usage:
-     (reload-all-styles!)  ; Reload all CSS and trigger UI update"
+  "Reloads the CSS namespaces at runtime (the dev menu, hot reload), found from the src
+   directory, so a new CSS file needs no list."
   (:require [clojure.tools.namespace.find :as ns-find]
             [clojure.java.io :as io]
             [clojure.string :as str]))
@@ -28,20 +18,9 @@
     (conj namespaces core-ns)))
 
 (defn reload-all-styles!
-  "Reload all CSS namespace files and trigger UI re-render.
-   
-   This function:
-   1. Discovers all CSS namespaces dynamically
-   2. Reloads all CSS namespace files with :reload flag
-   3. Dispatches :dev/reloaded {:kind :styles}, whose handler bumps
-      [:styles :reload-trigger] to trigger a re-render
-   4. Returns a map indicating success/failure
-   
-   The UI will pick up new CSS URLs with updated hashes from subscriptions.
-   
-   Returns:
-   - {:success? true :reloaded-count n} on success
-   - {:success? false :error <msg>} on failure"
+  "Reloads every CSS namespace and dispatches :dev/reloaded {:kind :styles}, which
+   re-renders with the new URLs. {:success? true :reloaded-count n}, or {:success? false
+   :error msg}."
   []
   (try
     (let [namespaces (discover-css-namespaces)]

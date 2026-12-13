@@ -1,15 +1,5 @@
 (ns laser-show.css.visual-editors
-  "CSS styles for visual parameter editors (spatial canvas, curve editor, etc.).
-   
-   Provides CSS classes for:
-   - Visual editor containers (corner pin, translate, RGB curves)
-   - Hint text labels
-   - Coordinate display labels
-   - Mode selector buttons
-   - Info panels
-   
-   Usage:
-   Include (::css/url visual-editors) in your scene's :stylesheets vector."
+  "Visual parameter editor styles: containers, hints and coordinate labels."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 

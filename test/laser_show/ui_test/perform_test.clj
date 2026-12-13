@@ -1,14 +1,9 @@
 (ns laser-show.ui-test.perform-test
-  "The Perform tab: five pads played by mouse, touch or a learned control,
-   the vibe strip, the banner, learning a pad's control, a pointer's hold
-   ending when the window loses focus, the faders' meters, and safety: the
-   show lock, the NO OUTPUT banner, the audience marks and a stuck pad.
-   
-   The headless robot marks every mouse event synthesized, as JavaFX marks
-   the ones it makes from a touch, and the pads leave those out (a touch
-   counts through its touch events), so the pads are pressed with
-   ui/press-node! and ui/release-node!, which fire a real mouse's events
-   headless."
+  "The Perform tab: pads by mouse, touch or a learned control, the vibe strip, the
+   banner, learning, a hold ending on focus loss, the meters, and safety (the show lock,
+   NO OUTPUT, audience marks, a stuck pad). The pads leave out the headless robot's
+   synthesized mouse events, so they are pressed with ui/press-node! and
+   ui/release-node!."
   (:require [clojure.edn :as edn]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]

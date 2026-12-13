@@ -1,18 +1,8 @@
 (ns laser-show.views.components.effect-param-ui
-  "Shared effect parameter UI components.
-   
-   Used by both effect-chain-editor and cue-chain-editor to render
-   effect parameters with standard controls (sliders, checkboxes, etc.)
-   and custom visual editors (translate, corner-pin, RGB curves).
-   
-   Key Features:
-   - Event-template pattern for flexible event routing
-   - Support for visual/numeric mode toggle
-   - Automatic control type selection based on parameter spec
-   - Custom visual renderers for spatial and curve effects
-   - Optional modulator support for numeric parameters
-   
-   Uses parameter-controls namespace for basic control components."
+  "The effect parameter UI both chain editors use: standard controls, or a custom visual
+   editor (translate, corner pin, rotation, scale, RGB curves, zone pattern, reroute)
+   with a visual/numeric mode toggle, sending events made from the templates it is
+   given."
   (:require [laser-show.animation.modulator-registry :as reg]
             [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
@@ -27,40 +17,9 @@
   (select-keys spatial-event-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id]))
 
 (defn custom-param-renderer
-  "Renders effect parameters with custom UI and mode toggle.
-   
-   Supports custom renderers:
-   1. RGB Curves - Visual-only curve editor with R/G/B tabs
-   2. Translate (spatial-2d) - Drag point to adjust X/Y position
-   3. Corner Pin (corner-pin-2d) - Drag 4 corners for perspective mapping
-   4. Rotation (rotation-dial) - Circular dial for angle adjustment
-   5. Scale (scale-2d) - Rectangle with edge/corner handles for X/Y scaling
-   6. Zone pattern (zones plan Z5) - The rows its style uses, each with
-      its own modulator toggle, so it stays visual
-   7. Reroute - Its table, a row per entry
-   
-   Props:
-   - :effect-def - Effect definition with :ui-hints {:renderer :spatial-2d ...}
-   - :current-params - Current parameter values map
-   - :params-map - Parameter specifications map (from params-vector->map)
-   - :ui-mode - Current UI mode (:visual or :numeric)
-   - :dialog-data - Dialog state data (for curve editor channel tracking, ui-modes)
-   - :enable-modulators? - Enable modulator toggle buttons on numeric params (default false)
-   - :size - :compact (no :size) or :full, each visual editor's
-     (sizing/dims); compact also drops the mode row's label
-   
-   Event template props (for visual editors):
-   - :spatial-event-template - Base event for spatial param updates (translate, corner-pin)
-   - :spatial-event-keys - Additional keys to pass through: the effect,
-     :domain, :entity-key, :effect-path and :effect-instance-id (and
-     :owner-id), which the other visual editors' events (RGB curves,
-     scale, the resets) name it by too (effect-address)
-   
-   Event template props (for param controls):
-   - :on-change-event - Event template for param value changes
-   - :on-text-event - Event template for text field updates
-   - :on-mode-change-event - Event template for visual/numeric mode toggle
-   - :modulator-event-base - Base event template for modulator operations (domain, entity-key, effect-path)"
+  "An effect's parameters with its custom renderer (:ui-hints :renderer) and the mode
+   toggle; numeric while a modulator is active, except for the single-parameter editors.
+   :spatial-event-keys name the effect in every visual editor's event."
   [{:keys [effect-def current-params ui-mode params-map dialog-data
            spatial-event-template spatial-event-keys
            on-change-event on-text-event on-mode-change-event modulator-event-base

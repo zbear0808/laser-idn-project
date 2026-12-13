@@ -10,10 +10,8 @@
    [laser-show.views.components.grid-cell :as grid-cell]))
 
 (defn effects-tab
-  "Complete effects tab with grid.
-   Uses generic-grid-tab with effects cells. While no cell has an effect
-   (but a new project's Master: subs/effects-grid-empty?), a line says what
-   they are for and how to start one."
+  "The effects tab's grid; while no cell but a new project's Master has an effect, a
+   line says what they are for."
   [{:keys [fx/context]}]
   {:fx/type grid-tab/generic-grid-tab
    :cell-component grid-cell/effects-cell

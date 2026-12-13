@@ -1,17 +1,8 @@
 (ns laser-show.ui-test.applied-value-test
-  "The applied-value adapter (views/components/applied_value.clj, reactivity
-   plan 13) on each kind of control it takes. On a spinner, whose value
-   lives in its value factory: a step is sent once, and settle-ms after one
-   that doesn't apply the spinner shows the value that applies again; one
-   that applies stays; a later step is sent whatever earlier renders
-   showed; neither showing what applies nor a render sends anything; with a
-   new value factory it goes on working; and its listener and timer go with
-   it. Then the same refusal and the same edit that applies on a check box,
-   a radio button, a toggle button, a check and a radio menu item, a combo
-   box, a choice box, a slider, a text field and a colour picker, which
-   sends its own pick; and on a gesture/slider, which sends its own drag and
-   is held while pressed. Which views wrap which controls is
-   laser-show.views.applied-controls-test's."
+  "The applied-value adapter on each control it takes: a change sent once, the value
+   that applies shown settle-ms after a refused one, nothing sent by showing it or a
+   render; on a spinner, every other control kind and a gesture/slider. Which views wrap
+   which controls is applied-controls-test's."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]

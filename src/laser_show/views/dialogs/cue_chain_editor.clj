@@ -1,17 +1,7 @@
 (ns laser-show.views.dialogs.cue-chain-editor
-  "Cue chain editor dialog.
-   
-   Two-column layout:
-   - Left column (280px): Cue chain list (top) + Item effects list (bottom) with drag-and-drop reordering
-   - Right column: Preset bank + Preset params + Effect bank + Effect params with custom renderers
-   
-   Features:
-   - Multi-select with Click, Ctrl+Click, Shift+Click for both cue items and effects
-   - Keyboard shortcuts: Ctrl+C (copy), Ctrl+V (paste), Ctrl+A (select all), Delete
-   - Drag-and-drop reordering in both cue chain and effects
-   - Copy/paste through the one clipboard ([:ui :clipboard])
-   - Effect grouping within items
-   - Custom parameter renderers (RGB curves, spatial editors)"
+  "The cue chain editor: the cue's items and an item's effects on the left, the preset
+   and effect banks with their parameters on the right; both lists multi-select, copy
+   and paste, drag to reorder and group."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.animation.presets :as presets]

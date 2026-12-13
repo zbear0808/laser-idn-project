@@ -1,15 +1,6 @@
 (ns laser-show.views.components.visual-editors.scale-canvas
-  "Scale editor canvas with edge/corner handles.
- 
-   Features:
-   - Centered rectangle that scales from center
-   - 8 handles: 4 corners + 4 edge midpoints
-   - Uniform scale mode (external prop controls behavior)
-   - Supports negative values for mirroring
-   - Right-click to reset to default (1.0, 1.0)
-   - Keyboard arrow keys for fine adjustment
- 
-   Refactored to Stateless Interactive Canvas."
+  "The scale canvas: a rectangle scaled about its centre by 8 handles (uniform with
+   :uniform?), negative to mirror; right-click resets to 1.0, arrow keys nudge."
   (:require [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
@@ -156,19 +147,8 @@
     [new-x new-y]))
 
 (defn scale-canvas
-  "Scale editor canvas with edge/corner handles.
- 
-   Props:
-   - :width - Canvas width in pixels
-   - :height - Canvas height in pixels
-   - :margin - px between the canvas's edge and the reach of scale 2.5
-     (the base rectangle is 0.4 of that reach, at scale 1)
-   - :pick-radius - px within which a press picks a handle
-   - :x-scale - Current X scale (-5.0 to 5.0)
-   - :y-scale - Current Y scale (-5.0 to 5.0)
-   - :uniform? - When true, all handles scale both axes equally
-   - :on-scale-change - Event map to dispatch when scale changes (receives :x-scale, :y-scale)
-   - :on-reset - Event map to dispatch on right-click reset"
+  "The scale canvas at :x-scale :y-scale (-5 to 5): :margin px around the reach of scale
+   2.5, :pick-radius px to pick a handle; :on-scale-change gets :x-scale :y-scale."
   [{:keys [width height margin pick-radius x-scale y-scale uniform? on-scale-change on-reset readout-key]}]
 
   (let [cx (/ width 2.0)

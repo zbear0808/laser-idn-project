@@ -1,11 +1,7 @@
 (ns laser-show.ui-test.preset-param-editor-test
-  "The cue chain editor's preset parameters (views/components/
-   preset_param_editor.clj, follow-up N10): each edit names its item by its
-   id and the cue by its cell, never the item's place, so a reorder or a
-   delete queued ahead of it (in one FX turn, before the editor renders
-   it) can't move it onto another item. A typed value, a slider's and a
-   colour land on their own preset where it is now, and on nothing once it
-   is gone."
+  "The cue chain editor's preset parameters name the item by id and the cue by cell, so
+   a reorder or delete queued ahead can't move an edit: a typed value, a slider and a
+   colour land on their own preset, or on nothing."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
