@@ -55,9 +55,9 @@
   (cue-timing/finite-in x (double lo) (double hi) (double default)))
 
 (defn resolve-position
-  "The position a chased show follows at now-ns from config's source, with
-   :source and :level: offset -500..500 ms (else 0) added, freewheel
-   500..5000 ms (else 500), source one of sources (else :mtc)."
+  "The position a chased show follows at now-ns from config's source, with :source and
+   :level: offset -500..500 ms (else 0) added (+ runs the show earlier, never below 0),
+   freewheel 500..5000 ms (else 500), source one of sources (else :mtc)."
   [config decoders now-ns]
   (let [source (or (u/seek #{(:source config)} sources) :mtc)
         offset-s (/ (saved-ms (:offset-ms config) status/timecode-offset-range) 1000.0)

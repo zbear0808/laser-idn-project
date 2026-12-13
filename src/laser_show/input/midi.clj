@@ -144,9 +144,9 @@
     (or (nil? chosen) (= chosen device-name))))
 
 (defn create-midi-handler
-  "A handler calling dispatch-fn with each converted event. MTC goes to
-   input.mtc, Timing Clock and transport to input.midi-clock, past the
-   channel filter. get-state-fn gives :enabled? :channel-filter :connected-devices …"
+  "A handler calling dispatch-fn with each converted event; MTC goes to input.mtc, Clock
+   and transport to input.midi-clock, past the channel filter. get-state-fn gives :enabled?
+   :channel-filter :connected-devices, and :mtc-input :clock-input (nil: any) :mmc-device-id."
   [device-name dispatch-fn get-state-fn]
   (fn [msg]
     (let [midi-state (get-state-fn)]
