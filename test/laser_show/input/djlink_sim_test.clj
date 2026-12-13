@@ -90,11 +90,11 @@
 (deftest never-alongside-the-real-connection-test
   (testing "the real owner refuses a start while simulating"
     (start!)
-    (is (djlink/simulated?))
+    (is @@#'djlink/!simulated)
     (let [got (atom nil)]
       (is (false? (djlink/submit! {:op :start :session :real} #(reset! got %))))
       (is (= djlink/simulation-running (:error @got)))))
   (testing "stopping lets it start again, and says so"
     (sim/stop!)
-    (is (not (djlink/simulated?)))
+    (is (not @@#'djlink/!simulated))
     (is (= {:event/type :djlink/simulate :simulated? false} (peek @sent)))))

@@ -169,11 +169,6 @@
     (reset! !simulated (boolean on?))
     nil))
 
-(defn simulated?
-  "Do the simulated decks feed [:backend :djlink] now?"
-  []
-  @!simulated)
-
 (defn start-device-finder!
   "Start beat-link's DeviceFinder (binds UDP 50000: a BindException when
    rekordbox runs here)."
