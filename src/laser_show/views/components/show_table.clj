@@ -382,15 +382,6 @@
     {:text nil
      :graphic {:fx/type sync-cell :show-id (:id row)}}))
 
-(def ^:private describe-title (partial text-cell :title))
-(def ^:private describe-artist (partial text-cell :artist))
-(def ^:private describe-album (partial text-cell :album))
-(def ^:private describe-bpm (partial text-cell :bpm))
-(def ^:private describe-key (partial text-cell :key))
-(def ^:private describe-genre (partial text-cell :genre))
-(def ^:private describe-tc-start (partial text-cell :tc-start))
-(def ^:private describe-tc-end (partial text-cell :tc-end))
-
 (defn- column [k text width describe & {:as more}]
   (merge {:fx/type :table-column
           :id (column-id k)
@@ -405,15 +396,15 @@
 (def ^:private columns
   [[:status (column :status "▶" 64 status-cell-desc :min-width 64 :max-width 64 :resizable false)]
    [:sync (column :sync "Sync" 112 sync-cell-desc :min-width 112 :max-width 112 :resizable false)]
-   [:title (column :title "Title" 220 describe-title :min-width 120)]
-   [:artist (column :artist "Artist" 160 describe-artist)]
-   [:album (column :album "Album" 160 describe-album)]
-   [:bpm (column :bpm "BPM" 64 describe-bpm)]
-   [:key (column :key "Key" 56 describe-key)]
-   [:genre (column :genre "Genre" 100 describe-genre)]
+   [:title (column :title "Title" 220 (partial text-cell :title) :min-width 120)]
+   [:artist (column :artist "Artist" 160 (partial text-cell :artist))]
+   [:album (column :album "Album" 160 (partial text-cell :album))]
+   [:bpm (column :bpm "BPM" 64 (partial text-cell :bpm))]
+   [:key (column :key "Key" 56 (partial text-cell :key))]
+   [:genre (column :genre "Genre" 100 (partial text-cell :genre))]
    [:duration (column :duration "Dur." 64 duration-cell)]
-   [:tc-start (column :tc-start "TC start" 110 describe-tc-start)]
-   [:tc-end (column :tc-end "TC end" 110 describe-tc-end)]])
+   [:tc-start (column :tc-start "TC start" 110 (partial text-cell :tc-start))]
+   [:tc-end (column :tc-end "TC end" 110 (partial text-cell :tc-end))]])
 
 (def column-descs
   "{ref description} of every column, for tests."
