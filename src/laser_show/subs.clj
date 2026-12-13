@@ -351,6 +351,23 @@
   [context]
   (select-keys (fx/sub-val context get-in [:backend :timecode]) [:source :state :fps :text :level]))
 
+(def ^:private timecode-source-words
+  {:mtc ["MTC" "MIDI timecode"] :ltc ["LTC" "LTC"] :artnet ["Art-Net" "Art-Net timecode"]})
+
+(defn timecode-chip
+  "The timecode chip (Shows tab, timeline editor): {:state :text :tooltip},
+   its text the source's short name and the timecode (— when stopped), its
+   tooltip what the source is doing."
+  [context]
+  (let [{:keys [source state text]} (fx/sub-ctx context timecode-status)
+        [short-name long-name] (timecode-source-words source (timecode-source-words :mtc))]
+    {:state state
+     :text (str short-name " " (if (= :stopped state) "—" text))
+     :tooltip (case state
+                :running (str "Following " long-name " (Settings → Timecode)")
+                :freewheel (str long-name " dropped out: carrying on at the last speed")
+                (str "No " long-name " coming in (Settings → Timecode)"))}))
+
 (defn timecode-config
   "[:config :timecode]: the source, offset, freewheel, LTC input and
    channel, and MTC input Settings shows."

@@ -55,16 +55,12 @@
 
 (defn- mtc-chip
   [{:keys [fx/context]}]
-  (let [{:keys [state text]} (fx/sub-ctx context subs/timecode-status)]
+  (let [{:keys [state text tooltip]} (fx/sub-ctx context subs/timecode-chip)]
     {:fx/type :label
      :id "shows-mtc-chip"
      :style-class ["label" "shows-tc-chip" (str "shows-tc-" (name state))]
-     :text (str "MTC " (if (= :stopped state) "—" text))
-     :tooltip {:fx/type :tooltip
-               :text (case state
-                       :running "MIDI timecode is coming in"
-                       :freewheel "MIDI timecode dropped out: carrying on at the last speed"
-                       "No MIDI timecode coming in")}}))
+     :text text
+     :tooltip {:fx/type :tooltip :text tooltip}}))
 
 (defn- header
   [{:keys [fx/context]}]

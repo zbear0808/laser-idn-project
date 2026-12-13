@@ -272,8 +272,8 @@
              "")}))
 
 (def ^:private chase-tooltips
-  {:mtc (str "Follow MIDI timecode from the connected MIDI inputs. Beat 0 sits at "
-             "'Starts at'; the timeline plays while timecode runs inside it.")
+  {:mtc (str "Follow timecode from the source picked in Settings → Timecode (MIDI timecode or LTC). "
+             "Beat 0 sits at 'Starts at'; the timeline plays while timecode runs inside it.")
    :djlink (str "Follow the CDJ that plays this show's track (Settings → CDJ network). "
                 "Beat 0 sits at the track time under Alignment. Needs a track and a locked tempo.")})
 
