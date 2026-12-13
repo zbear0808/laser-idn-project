@@ -148,6 +148,12 @@
   (testing "internal modulator is still registered for keyframe evaluation"
     (is (reg/valid-modulator-type? :unified-keyframe-param))))
 
+(deftest per-point-modulators-are-the-compiled-ones-test
+  (is (= (set (keys mod-eval/modulator-compilers))
+         (set (filter reg/per-point? (keys mod-eval/modulator-evaluators)))))
+  (doseq [[id compile] mod-eval/modulator-compilers]
+    (is (identical? compile (reg/get-compiler id)) (str id))))
+
 (deftest decay-modulator-test
   (let [base {:type :decay :min 0.0 :max 1.0 :duration 2.0 :time-unit :beats}
         at (fn [config ctx] (mod/resolve-param config (merge {:bpm 120.0} ctx)))]
