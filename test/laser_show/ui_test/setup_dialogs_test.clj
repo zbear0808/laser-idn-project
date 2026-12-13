@@ -217,7 +217,7 @@
       (ui/wait-for! #(= "Stage right" (projector-name)))
       (ui/assert-text! "#projector-config-title" "CONFIGURE: Stage right"))))
 
-(deftest projector-port-label-shows-whole-test
+(deftest ^:os-specific projector-port-label-shows-whole-test
   (let [robot (ui/robot)]
     (with-projector!)
     (ui/click! robot "#projectors-tab")

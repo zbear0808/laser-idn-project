@@ -23,6 +23,7 @@
             [laser-show.state.rig-load :as rig-load]
             [laser-show.state.rig-store :as rig-store]
             [laser-show.events.core :as events]
+            [laser-show.events.effects.timers :as timers]
             [laser-show.events.live-edits :as live-edits]
             [laser-show.events.handlers.menu :as menu]
             [laser-show.views.root :as root]
@@ -165,7 +166,7 @@
                      (try
                        (menu/prepare-open (persistent/with-saved-window-size state contents) contents file-path)
                        (catch Exception e
-                         (log/error "Can't reopen" file-path "-" (ex-message e))
+                         (log/error e "Can't reopen" file-path)
                          nil)))
             show-name (.getName (io/file file-path))]
         (if opened
@@ -256,29 +257,29 @@
   (try
     (output-runtime/drain! 2000)
     (catch Exception e
-      (log/warn "Error stopping streaming engines:" (.getMessage e)))))
+      (log/warn e "Error stopping streaming engines"))))
 
 (defn- release-devices!
   []
   (try
     (devices/release! 1000)
     (catch Exception e
-      (log/warn "Error releasing the MIDI inputs and the OSC server:" (.getMessage e))))
+      (log/warn e "Error releasing the MIDI inputs and the OSC server")))
   (try
     (link/release! 1000)
     (catch Exception e
-      (log/warn "Error disconnecting from Carabiner:" (.getMessage e))))
+      (log/warn e "Error disconnecting from Carabiner")))
   (try
     (djlink/release! 1000)
     (catch Exception e
-      (log/warn "Error disconnecting from the CDJ network:" (.getMessage e)))))
+      (log/warn e "Error disconnecting from the CDJ network"))))
 
 (defn- stop-rig-file!
   []
   (let [done? (try
                 (rig-store/flush! rig-store/flush-ms)
                 (catch Exception e
-                  (log/warn "Error writing the rig file:" (.getMessage e))
+                  (log/warn e "Error writing the rig file")
                   false))]
     (when-not done?
       (log/warn "Letting go of the rig file's lock with its last write unfinished"))
@@ -293,7 +294,7 @@
    a learn attempt's listener and waiter (input.learn/retire!), the rig
    file (its pending change written and the write running finished, then
    its lock let go: stop-rig-file!), the open press's deadline
-   wake-up (events/dispose-gesture-alarm!) and a drag's live edits
+   wake-up (timers/dispose-gesture-alarm!) and a drag's live edits
    (events.live-edits/clear!). dispatch!
    falls back to the synchronous handler afterwards, and the write guard
    start! or start-test! installed is removed. Test mode ends first
@@ -329,7 +330,7 @@
     (events/retire!)
     (learn/retire!)
     (stop-rig-file!)
-    (events/dispose-gesture-alarm!)
+    (timers/dispose-gesture-alarm!)
     (live-edits/clear!)
     (events/set-exit-fn! nil)
     (events/set-dispatch-fn! nil)
