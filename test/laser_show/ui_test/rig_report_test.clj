@@ -14,6 +14,7 @@
             [laser-show.state.rig-store :as rig-store]
             [laser-show.test-support.files :as test-files]
             [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
   (:import [java.io File]))
@@ -30,9 +31,7 @@
 (defn- rig-path [] (str (io/file *dir* "rig.edn")))
 
 (defn- starter []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
+  (-> (vibe-starter/state)
       (starter/apply-starter-effects)
       (history/mark-clean)))
 

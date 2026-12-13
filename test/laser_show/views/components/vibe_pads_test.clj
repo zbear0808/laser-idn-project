@@ -7,6 +7,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.views.components.vibe-pads :as vibe-pads]
             [laser-show.views.harness :as harness])
   (:import [javafx.scene.control Label]))
@@ -14,9 +15,7 @@
 (def ^:private run-id #uuid "00000000-0000-0000-0000-0000000003a1")
 
 (deftest a-pad-renders-when-its-cues-label-changes-test
-  (let [state (-> (domains/build-initial-state)
-                  (starter/apply-starter-cue-chains)
-                  (starter/apply-starter-vibes)
+  (let [state (-> (vibe-starter/state)
                   (assoc-in [:playback :active-cues [0 0]] {:run run-id})
                   (assoc-in [:vibe-runtime :voices :hit] {:cell [0 0] :run run-id})
                   (assoc-in [:grid :selected-cell] [0 0]))
