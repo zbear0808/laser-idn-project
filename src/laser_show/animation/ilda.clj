@@ -274,7 +274,7 @@
   (Math/max -32768 (Math/min 32767 (Math/round (* (double v) 32768.0)))))
 
 (defn- colour-byte ^long [v]
-  (Math/round (* (Math/max 0.0 (Math/min 1.0 (double v))) 255.0)))
+  (long (* (t/clamp-unit (double v)) 255.0)))
 
 (def ^:private palette-levels [1.0 0.75 0.5 0.25])
 
@@ -283,14 +283,11 @@
              [r g b] appendix-a]
          (mapv #(long (Math/floor (* (double level) (double %)))) [r g b]))))
 
-(defn- unit-of ^double [v]
-  (Math/max 0.0 (Math/min 1.0 (double v))))
-
 (defn- no-brighter-index
   ^long [pt ^long r ^long g ^long b]
-  (let [pr (unit-of (nth pt t/R))
-        pg (unit-of (nth pt t/G))
-        pb (unit-of (nth pt t/B))]
+  (let [pr (t/clamp-unit (double (nth pt t/R)))
+        pg (t/clamp-unit (double (nth pt t/G)))
+        pb (t/clamp-unit (double (nth pt t/B)))]
     (loop [k 0
            best -1
            best-d Long/MAX_VALUE]
@@ -341,7 +338,8 @@
    point's, so the file is never brighter than the frames given; a point
    no entry is that dark for is written blanked. x and y
    are round(v × 32768), clamped to -32768..32767 (§5.2.1-5.2.2), and
-   colours round(c × 255), clamped to 0..255. A point whose colours are
+   colours c × 255 rounded down, c clamped to 0..1, as an 8-bit IDN laser
+   is sent them (never brighter). A point whose colours are
    all 0 has its blanking bit set (§5.2.4: every writer SHALL write it),
    and colour index 0 in format 1; the last point of each frame has its
    last-point bit set. Reserved bytes and status bits 0-5 are 0.
