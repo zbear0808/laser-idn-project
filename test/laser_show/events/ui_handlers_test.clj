@@ -24,59 +24,21 @@
       (assoc-in [:ui :dialogs :effect-chain-editor :col] 0)
       (assoc-in [:ui :dialogs :effect-chain-editor :row] 0)))
 
-(deftest handle-update-dialog-data-with-updates-key
-  (testing "Updates via :updates key are merged into dialog state"
-    (let [event {:event/type :ui/update-dialog-data
-                 :dialog-id :effect-chain-editor
-                 :updates {:editing-name? true :custom-value 42}
-                 :state state-with-dialog-open}
-          result (ui-handlers/handle event)]
-      (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
-      (is (= 42 (get-in result [:state :ui :dialogs :effect-chain-editor :custom-value])))
-      (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col])))
-      (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :row]))))))
-
-(deftest handle-update-dialog-data-with-tab-id
-  (testing "Tab ID sets :active-bank-tab"
-    (let [event {:event/type :ui/update-dialog-data
-                 :dialog-id :effect-chain-editor
-                 :tab-id :color
-                 :state state-with-dialog-open}
-          result (ui-handlers/handle event)]
-      (is (= :color (get-in result [:state :ui :dialogs :effect-chain-editor :active-bank-tab]))))))
-
-(deftest handle-update-dialog-data-multiple-extra-keys
-  (testing "Multiple extra keys are all merged"
-    (let [event {:event/type :ui/update-dialog-data
-                 :dialog-id :effect-chain-editor
-                 :editing-name? true
-                 :selected-item-id "item-123"
-                 :custom-mode :advanced
-                 :state state-with-dialog-open}
-          result (ui-handlers/handle event)]
-      (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
-      (is (= "item-123" (get-in result [:state :ui :dialogs :effect-chain-editor :selected-item-id])))
-      (is (= :advanced (get-in result [:state :ui :dialogs :effect-chain-editor :custom-mode]))))))
-
-(deftest handle-update-dialog-data-empty-event
-  (testing "Event with no updates does nothing"
-    (let [event {:event/type :ui/update-dialog-data
-                 :dialog-id :effect-chain-editor
-                 :state state-with-dialog-open}
-          result (ui-handlers/handle event)]
-      (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col])))
-      (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :row]))))))
-
-(deftest handle-update-dialog-data-reserved-keys-not-merged
-  (testing "Reserved keys like :state and :fx/event are not merged into dialog"
-    (let [event {:event/type :ui/update-dialog-data
-                 :dialog-id :effect-chain-editor
-                 :editing-name? true
-                 :fx/event {:some :event-data}
-                 :state state-with-dialog-open}
-          result (ui-handlers/handle event)]
-      (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
-      (is (nil? (get-in result [:state :ui :dialogs :effect-chain-editor :fx/event]))))))
+(deftest handle-update-dialog-data-test
+  (doseq [[why event dialog]
+          [["what :updates holds is merged in" {:updates {:editing-name? true :custom-value 42}}
+            {:editing-name? true :custom-value 42 :col 0 :row 0}]
+           [":tab-id sets :active-bank-tab" {:tab-id :color} {:active-bank-tab :color :col 0 :row 0}]
+           ["extra keys at the top level are merged in" {:editing-name? true :selected-item-id "item-123" :custom-mode :advanced}
+            {:editing-name? true :selected-item-id "item-123" :custom-mode :advanced}]
+           ["no updates change nothing" {} {:col 0 :row 0}]
+           ["reserved keys (:fx/event, :state) are not merged" {:editing-name? true :fx/event {:some :event-data}}
+            {:editing-name? true :fx/event nil}]]]
+    (let [after (get-in (ui-handlers/handle (merge {:event/type :ui/update-dialog-data :dialog-id :effect-chain-editor
+                                                    :state state-with-dialog-open}
+                                                   event))
+                        [:state :ui :dialogs :effect-chain-editor])]
+      (is (= dialog (zipmap (keys dialog) (map #(get after %) (keys dialog)))) why))))
 
 (deftest handle-open-dialog-basic
   (testing "Opening a dialog sets :open? to true"

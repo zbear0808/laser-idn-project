@@ -277,35 +277,11 @@
              (get-in (projector-handlers/handle {:event/type :projectors/scan-failed :error nil :state scanning})
                      [:state :ui :notice :text]))))))
 
-(deftest handle-projectors-add-manual-with-nil-host-throws-test
-  (testing "Manual projector with nil host throws exception"
-    (let [event {:event/type :projectors/add-manual
-                 :name "Invalid Projector"
-                 :host nil
-                 :port 7255
-                 :state sample-state}]
-      (is (thrown? AssertionError (projector-handlers/handle event))
-          "Should throw AssertionError for nil host"))))
-
-(deftest handle-projectors-add-manual-with-blank-host-throws-test
-  (testing "Manual projector with blank host throws exception"
-    (let [event {:event/type :projectors/add-manual
-                 :name "Invalid Projector"
-                 :host ""
-                 :port 7255
-                 :state sample-state}]
-      (is (thrown? AssertionError (projector-handlers/handle event))
-          "Should throw AssertionError for blank host"))))
-
-(deftest handle-projectors-add-manual-with-whitespace-host-throws-test
-  (testing "Manual projector with whitespace-only host throws exception"
-    (let [event {:event/type :projectors/add-manual
-                 :name "Invalid Projector"
-                 :host "   "
-                 :port 7255
-                 :state sample-state}]
-      (is (thrown? AssertionError (projector-handlers/handle event))
-          "Should throw AssertionError for whitespace-only host"))))
+(deftest handle-projectors-add-manual-without-a-host-throws-test
+  (doseq [host [nil "" "   "]]
+    (is (thrown? AssertionError (projector-handlers/handle {:event/type :projectors/add-manual :name "Invalid Projector"
+                                                             :host host :port 7255 :state sample-state}))
+        (pr-str host))))
 
 (deftest handle-scan-complete-skips-invalid-devices-test
   (is (= (:projectors sample-state)
@@ -316,35 +292,20 @@
                  [:state :projectors]))
       "a device without an address adds no laser"))
 
-(deftest handle-projectors-update-settings-with-valid-host-test
-  (testing "Updating host to valid value succeeds"
-    (let [event {:event/type :projectors/update-settings
-                 :projector-id test-projector-id
-                 :updates {:host "192.168.1.200"}
-                 :state state-with-projector}
-          result (projector-handlers/handle event)
-          updated-host (get-in result [:state :projectors test-projector-id :host])]
-      (is (= "192.168.1.200" updated-host) "Should update to new valid host"))))
-
-(deftest handle-projectors-update-settings-ignores-nil-host-test
-  (testing "A nil host is ignored; the other updates still apply"
-    (let [event {:event/type :projectors/update-settings
-                 :projector-id test-projector-id
-                 :updates {:host nil :name "Renamed"}
-                 :state state-with-projector}
-          projector (get-in (projector-handlers/handle event) [:state :projectors test-projector-id])]
-      (is (= "192.168.1.100" (:host projector)) "Host is unchanged")
-      (is (= "Renamed" (:name projector))))))
-
-(deftest handle-projectors-update-settings-ignores-blank-host-test
-  (testing "A blank host is ignored instead of throwing"
-    (doseq [blank ["" "   "]]
-      (let [event {:event/type :projectors/update-settings
-                   :projector-id test-projector-id
-                   :updates {:host blank}
-                   :state state-with-projector}]
-        (is (= "192.168.1.100"
-               (get-in (projector-handlers/handle event) [:state :projectors test-projector-id :host])))))))
+(deftest handle-projectors-update-settings-host-test
+  (doseq [[why updates expected] [["a valid host is set" {:host "192.168.1.200"} {:host "192.168.1.200"}]
+                                  ["a nil host is ignored; the other updates still apply" {:host nil :name "Renamed"}
+                                   {:host "192.168.1.100" :name "Renamed"}]
+                                  ["a blank host is ignored instead of throwing" {:host ""} {:host "192.168.1.100"}]
+                                  ["so is a whitespace one" {:host "   "} {:host "192.168.1.100"}]
+                                  ["without a host the rest applies" {:name "Updated Name" :port 7256}
+                                   {:host "192.168.1.100" :name "Updated Name" :port 7256}]]]
+    (is (= expected (select-keys (get-in (projector-handlers/handle {:event/type :projectors/update-settings
+                                                                     :projector-id test-projector-id
+                                                                     :updates updates :state state-with-projector})
+                                         [:state :projectors test-projector-id])
+                                 (keys expected)))
+        why)))
 
 (deftest handle-projectors-update-settings-validates-port-test
   (doseq [[port expected] [[7300 7300] [1 1] [65535 65535]
@@ -356,18 +317,6 @@
                    :state (assoc-in state-with-projector [:projectors test-projector-id :port] 7255)}]
         (is (= expected
                (get-in (projector-handlers/handle event) [:state :projectors test-projector-id :port])))))))
-
-(deftest handle-projectors-update-settings-without-host-succeeds-test
-  (testing "Updating other settings without touching host succeeds"
-    (let [event {:event/type :projectors/update-settings
-                 :projector-id test-projector-id
-                 :updates {:name "Updated Name" :port 7256}
-                 :state state-with-projector}
-          result (projector-handlers/handle event)
-          updated-name (get-in result [:state :projectors test-projector-id :name])
-          updated-port (get-in result [:state :projectors test-projector-id :port])]
-      (is (= "Updated Name" updated-name) "Should update name")
-      (is (= 7256 updated-port) "Should update port"))))
 
 (deftest scan-rate-is-clamped-test
   (doseq [[rate expected] [[25000 25000] [40000 40000] [500 1000] [200000 100000]
