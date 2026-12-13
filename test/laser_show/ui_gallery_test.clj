@@ -31,7 +31,7 @@
            results (atom nil)
            run @(requiring-resolve 'laser-show.probe/run)]
        (try
-         (let [code (run "the UI gallery test" #(reset! results ((gallery 'take-gallery!) (str dir) [])))
+         (let [code (run "the UI gallery test" #(reset! results ((gallery 'take-gallery!) (str dir))))
                index (slurp (io/file dir "index.md"))]
            (is (= 0 code))
            (is (= [] (vec (keep :error @results))) "no scene failed")
