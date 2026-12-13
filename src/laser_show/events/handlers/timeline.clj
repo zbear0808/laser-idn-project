@@ -117,9 +117,26 @@
       (update-in state (view-path show-id) dissoc :automation-edit)
       state)))
 
+(defn- shown-lanes
+  [state show-id cue]
+  (layout/shown-lanes cue (view-get state show-id :automation-edit)))
+
+(defn- prune-auto-selection
+  [state show-id cue]
+  (if-let [sel (view-get state show-id :auto-selection)]
+    (let [shown (shown-lanes state show-id cue)
+          lanes (filterv shown (:lanes sel))]
+      (cond
+        (= lanes (:lanes sel)) state
+        (empty? lanes) (update-in state (view-path show-id) dissoc :auto-selection)
+        :else (view-assoc state show-id :auto-selection (assoc sel :lanes lanes))))
+    state))
+
 (defn- set-selection
   [state show-id selection]
-  (keep-envelope-for (view-assoc state show-id :selection selection) show-id selection))
+  (-> (view-assoc state show-id :selection selection)
+      (keep-envelope-for show-id selection)
+      (prune-auto-selection show-id (shows/show-at state show-id))))
 
 (defn- prune-selection
   [state show-id cue]
@@ -146,7 +163,8 @@
       (not range-ok?) (update-in (view-path show-id) dissoc :range)
       (and (seq audition) (not= audition audition')) (view-assoc show-id :audition audition')
       (and edit (nil? (automation/envelope-of cue (:clip-id edit) (:effect-id edit) (:key edit))))
-      (update-in (view-path show-id) dissoc :automation-edit))))
+      (update-in (view-path show-id) dissoc :automation-edit)
+      true (prune-auto-selection show-id cue))))
 
 (defn- apply-op-to-state
   [state show-id op]
@@ -227,7 +245,38 @@
 
 (defn- handle-close-envelope
   [{:keys [show-id state]}]
-  {:state (update-in state (view-path show-id) dissoc :automation-edit)})
+  {:state (-> (update-in state (view-path show-id) dissoc :automation-edit)
+              (prune-auto-selection show-id (shows/show-at state show-id)))})
+
+(defn- handle-select-automation
+  [{:keys [show-id lanes start end snap? extend? state]}]
+  (let [cue (shows/show-at state show-id)
+        snap (if snap? #(max 0.0 (model/snap % (snap-opts state))) #(max 0.0 (double %)))
+        given {:lanes (vec (distinct lanes)) :start (snap (min (double start) (double end))) :end (snap (max (double start) (double end)))}
+        current (when extend? (view-get state show-id :auto-selection))
+        sel (if current
+              {:lanes (vec (distinct (concat (:lanes current) (:lanes given))))
+               :start (min (double (:start current)) (double (:start given)))
+               :end (max (double (:end current)) (double (:end given)))}
+              given)
+        sel (update sel :lanes (partial filterv (shown-lanes state show-id cue)))]
+    {:state (if (and (seq (:lanes sel)) (< (double (:start sel)) (double (:end sel))))
+              (view-assoc state show-id :auto-selection sel)
+              (update-in state (view-path show-id) dissoc :auto-selection))}))
+
+(defn- handle-move-automation-selection
+  [{:keys [show-id by state]}]
+  (let [sel (view-get state show-id :auto-selection)
+        by (cue-timing/finite by)]
+    {:state (if (and sel by)
+              (let [by (max (double by) (- (double (:start sel))))]
+                (view-assoc state show-id :auto-selection
+                            (assoc sel :start (+ (double (:start sel)) by) :end (+ (double (:end sel)) by))))
+              state)}))
+
+(defn- handle-clear-automation-selection
+  [{:keys [show-id state]}]
+  {:state (update-in state (view-path show-id) dissoc :auto-selection)})
 
 (defn- handle-automate-track-param
   [{:keys [show-id track-id effect-instance-id param-key state]}]
@@ -277,6 +326,19 @@
     (if (empty? selection)
       {:state state}
       (op-effects state show-id {:op :delete-clips :clip-ids selection}))))
+
+(defn- handle-delete-automation-selection
+  [{:keys [show-id state] :as event}]
+  (let [cue (shows/show-at state show-id)
+        {:keys [lanes start end]} (view-get state show-id :auto-selection)
+        edits (into []
+                    (comp (filter (shown-lanes state show-id cue))
+                          (mapcat #(automation/lane-targets cue % start end))
+                          (map (fn [{:keys [op span]}] (assoc op :edit :replace :span span :points []))))
+                    lanes)]
+    (if (seq edits)
+      (op-effects state show-id {:op :edit-automation :edits edits})
+      (handle-delete-selection event))))
 
 (defn- handle-select-track
   [{:keys [show-id track-id state]}]
@@ -781,6 +843,10 @@
 
    :timeline/edit-envelope handle-edit-envelope
    :timeline/close-envelope handle-close-envelope
+   :timeline/select-automation handle-select-automation
+   :timeline/clear-automation-selection handle-clear-automation-selection
+   :timeline/move-automation-selection handle-move-automation-selection
+   :timeline/delete-automation-selection handle-delete-automation-selection
    :timeline/automate-track-param handle-automate-track-param
    :timeline/toggle-draw-mode handle-toggle-draw-mode
 

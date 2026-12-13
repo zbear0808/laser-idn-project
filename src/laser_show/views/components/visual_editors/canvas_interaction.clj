@@ -97,6 +97,16 @@
   [^Canvas canvas]
   (some-> (interaction-atom canvas) deref))
 
+(defn mouse-modifiers
+  "What a mouse event tells a callback of its keys and clicks:
+   {:shift? :shortcut? :alt? :click-count}, :click-count 2 on a
+   double-click's second press."
+  [^MouseEvent e]
+  {:shift? (.isShiftDown e)
+   :shortcut? (.isShortcutDown e)
+   :alt? (.isAltDown e)
+   :click-count (.getClickCount e)})
+
 (defn- extract-event-info
   [^javafx.event.Event e]
   (let [canvas ^Canvas (.getSource e)
@@ -110,9 +120,7 @@
       (assoc :x (.getX ^MouseEvent e)
              :y (.getY ^MouseEvent e)
              :button (.getButton ^MouseEvent e)
-             :modifiers {:shift? (.isShiftDown ^MouseEvent e)
-                         :shortcut? (.isShortcutDown ^MouseEvent e)
-                         :alt? (.isAltDown ^MouseEvent e)})
+             :modifiers (mouse-modifiers e))
 
       (instance? KeyEvent e)
       (assoc :key-code (.getCode ^KeyEvent e)
@@ -412,7 +420,8 @@
    Mouse interaction opts (all receive the shown value: a drag's preview
    while there is one, else :value, the props'). The drag-info
    passed to on-press, on-drag, on-release and on-key also carries
-   :modifiers {:shift? :shortcut? :alt?} for the current event.
+   :modifiers for the current event: {:shift? :shortcut? :alt?}, and a
+   mouse event's :click-count (mouse-modifiers).
      :on-press         - (fn [mx my button value drag-info])
                          Returns map with keys:
                            :drag-start  - truthy to begin drag behavior
@@ -432,6 +441,10 @@
      :on-hover         - (fn [mx my value drag-info])
                          Returns map with keys:
                            :hover-id    - id of hovered element
+                           :hover-draw  - data render! draws over the
+                                          value while the pointer stays
+                                          (drag-info's :hover-draw, gone
+                                          on a press or when it leaves)
                            :cursor      - cursor CSS string
      :on-context-menu  - (fn [mx my value drag-info]) for a menu asked for
                          (right-click, Control-click on macOS)
@@ -561,7 +574,7 @@
                                    (:gesture-id (gesture/capture! canvas {:source-id (source-id canvas)}
                                                                   #(press-ended! canvas %1 %2))))
                         drag-state (or (get-drag-state canvas) drag-state)
-                        new-drag (cond-> drag-state
+                        new-drag (cond-> (assoc drag-state :hover-draw nil)
                                    (:drag-start result) (assoc :dragging? true :drag-id (:drag-id result))
                                    (contains? result :preview-value) (assoc :preview-value (:preview-value result))
                                    (:drag-updates result) (merge (:drag-updates result))
@@ -607,10 +620,10 @@
             (fn [e]
               (let [{:keys [canvas drag-state x y]} (extract-event-info e)]
                 (when-let [result (and on-hover (on-hover x y (shown drag-state) drag-state))]
-                  (let [new-hover (:hover-id result)
-                        old-hover (:hover-id drag-state)]
+                  (let [new-hover ((juxt :hover-id :hover-draw) result)
+                        old-hover ((juxt :hover-id :hover-draw) drag-state)]
                     (when (not= new-hover old-hover)
-                      (let [new-drag (assoc drag-state :hover-id new-hover)]
+                      (let [new-drag (assoc drag-state :hover-id (:hover-id result) :hover-draw (:hover-draw result))]
                         (update-drag-state! canvas new-drag)
                         (paint! canvas paint-props new-drag)))
                     (when-let [c (:cursor result)]
@@ -625,7 +638,7 @@
             :on-mouse-exited
             (fn [e]
               (let [{:keys [canvas drag-state]} (extract-event-info e)
-                    new-drag (cond-> (assoc drag-state :hover-id nil :mouse-over? false)
+                    new-drag (cond-> (assoc drag-state :hover-id nil :hover-draw nil :mouse-over? false)
                                (not (:dragging? drag-state)) (assoc :preview-value nil))]
                 (update-drag-state! canvas new-drag)
                 (paint! canvas paint-props new-drag)))

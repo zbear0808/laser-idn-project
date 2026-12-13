@@ -208,6 +208,54 @@
     (when spec
       {:clip clip :effect fx :spec spec})))
 
+(defn envelope-lane
+  "The id of the automation lane of clip clip-id's envelope for key k of
+   its effect effect-id: the editor's envelope row's id, and a time
+   selection's :lanes entry for it. A curve track's lane is its track id."
+  [clip-id effect-id k]
+  [:envelope clip-id effect-id k])
+
+(defn- envelope-lane-key
+  [lane]
+  (when (and (vector? lane) (= 4 (count lane)) (= :envelope (first lane)))
+    (subvec lane 1)))
+
+(defn lane-target
+  "What an edit of automation lane lane (envelope-lane's id, or a curve
+   track's id) in show cue edits: {:op :origin :points :lit}, op the edit
+   op without its :edit (:set-envelope, or :set-automation-points of the
+   lane's curve item item-id), origin the show beat its own beat 0 falls
+   on, points its points, lit [start end] the show beats of the clip or
+   item. nil when the lane, its effect or the item is gone."
+  [cue lane item-id]
+  (if-let [[c e k] (envelope-lane-key lane)]
+    (when-let [{:keys [clip effect]} (envelope-of cue c e k)]
+      {:op {:op :set-envelope :clip-id c :effect-instance-id e :param-key k}
+       :origin (takes/origin clip) :points (get-in effect [:automation k] [])
+       :lit [(takes/start-of clip) (takes/end-of clip)]})
+    (when-let [item (u/seek #(and (= item-id (:id %)) (= lane (:track-id %)) (seq (:points %))) (:items cue))]
+      {:op {:op :set-automation-points :clip-id item-id}
+       :origin (takes/origin item) :points (:points item)
+       :lit [(takes/start-of item) (takes/end-of item)]})))
+
+(defn lane-targets
+  "The lane-targets a span edit of lane over show beats [start end]
+   edits, each with its :span in its own beats: an envelope's; on a curve
+   track each curve item the span overlaps, the span cut to the item; with
+   none, the curve that governs at start (C-4.4) over the whole span, which
+   an edit past its end extends. [] when there is none."
+  [cue lane start end]
+  (let [start (double start)
+        end (double end)
+        own (fn [{:keys [origin] :as t} a b] (assoc t :span [(- (double a) (double origin)) (- (double b) (double origin))]))]
+    (if (envelope-lane-key lane)
+      (if-let [t (lane-target cue lane nil)] [(own t start end)] [])
+      (let [items (filterv #(and (= lane (:track-id %)) (nil? (:take-id %)) (seq (:points %))) (:items cue))
+            over (filterv #(and (< start (takes/end-of %)) (> end (takes/start-of %))) items)]
+        (if (seq over)
+          (mapv #(own (lane-target cue lane (:id %)) (max start (takes/start-of %)) (min end (takes/end-of %))) over)
+          (if-let [g (governing items start)] [(own (lane-target cue lane (:id g)) start end)] []))))))
+
 (defn curve-name
   "A curve's and its curve track's name: the effect's name and the
    parameter's label, \"Set Hue · Hue\"."
@@ -232,6 +280,10 @@
   [[b v] [lo hi]]
   [(Math/clamp (double b) (double lo) (double hi)) (Math/clamp (double v) 0.0 1.0)])
 
+(defn- beat-of
+  ^double [p]
+  (double (nth p 0)))
+
 (defn- with-point
   [pts p window]
   (let [pts (vec pts)
@@ -239,23 +291,113 @@
         i (curves/index-after pts (double b))]
     (into (conj (subvec pts 0 i) q) (subvec pts i))))
 
+(defn- crossed?
+  [p [lo hi] db [w0 w1]]
+  (let [r (beat-of p)
+        lo (double lo)
+        hi (double hi)
+        db (double db)
+        a (+ lo db)
+        b (+ hi db)]
+    (and (<= (double w0) r (double w1))
+         (or (< a r b)
+             (if (pos? db) (< hi r b) (< a r lo))))))
+
+(defn- rebuilt
+  [pts before moved after span db window]
+  (let [kept (remove #(crossed? % span db window))
+        out (vec (sort-by beat-of (concat (sequence kept before) moved (sequence kept after))))]
+    (if (= out pts) pts out)))
+
 (defn- move-point
-  [pts i p [lo hi]]
+  [pts i p window]
   (let [pts (vec pts)
         i (long i)
-        lo (if (pos? i) (max (double lo) (double (nth (nth pts (dec i)) 0))) lo)
-        hi (if (< (inc i) (count pts)) (min (double hi) (double (nth (nth pts (inc i)) 0))) hi)
-        old (nth pts i)]
-    (assoc pts i (into (point-in p [lo (max (double lo) (double hi))]) (subvec old 2)))))
+        old (nth pts i)
+        b0 (beat-of old)]
+    (rebuilt pts (subvec pts 0 i) [(into (point-in p window) (subvec (vec old) 2))] (subvec pts (inc i))
+             [b0 b0] (- (double (nth p 0)) b0) window)))
 
 (defn- without-point
   [pts i]
   (let [pts (vec pts)]
     (into (subvec pts 0 i) (subvec pts (inc (long i))))))
 
+(defn- two-numbers?
+  [p]
+  (and (vector? p) (= 2 (count p)) (curves/finite-point? p)))
+
+(defn- finite-span
+  [span [w0 w1]]
+  (when (two-numbers? span)
+    (let [[lo hi] span]
+      [(max (double lo) (double w0)) (min (double hi) (double w1))])))
+
+(defn- value-from-left
+  ^double [pts ^double beat]
+  (if-let [p (u/seek #(== beat (beat-of %)) pts)]
+    (double (nth p 1))
+    (curves/value-at pts beat)))
+
+(defn- at-beat?
+  [pts ^double beat]
+  (boolean (u/seek #(== beat (beat-of %)) pts)))
+
+(defn- span-moved
+  [pts {:keys [span by edges?]} window]
+  (let [pts (vec pts)
+        [lo hi :as span] (finite-span span window)
+        [db dv] (when (two-numbers? by) by)]
+    (if (or (nil? span) (nil? db) (> (double lo) (double hi)) (and edges? (= lo hi)) (and (zero? (double db)) (zero? (double dv))))
+      pts
+      (let [lo (double lo)
+            hi (double hi)
+            inside? (if edges? #(< lo (beat-of %) hi) #(<= lo (beat-of %) hi))
+            block (filterv inside? pts)
+            outside (remove inside? pts)
+            before (filterv #(<= (beat-of %) lo) outside)
+            after (filterv #(> (beat-of %) lo) outside)
+            shift (fn [p] (into (point-in [(+ (beat-of p) (double db)) (+ (double (nth p 1)) (double dv))] window) (subvec (vec p) 2)))]
+        (cond
+          (and (not edges?) (empty? block)) pts
+          (and edges? (empty? pts)) pts
+          edges? (let [v-lo (curves/value-at pts lo)
+                       v-hi (value-from-left pts hi)]
+                   (rebuilt pts
+                            (cond-> before (not (at-beat? pts lo)) (conj [lo v-lo]))
+                            (mapv shift (concat [[lo v-lo]] block [[hi v-hi]]))
+                            (cond->> after (not (at-beat? pts hi)) (into [[hi v-hi]]))
+                            span db window))
+          :else (rebuilt pts before (mapv shift block) after span db window))))))
+
+(defn- replaced
+  [pts {:keys [span points]} window]
+  (let [pts (vec pts)
+        [lo hi] (finite-span span window)]
+    (if (or (nil? lo) (>= (double lo) (double hi)) (not (sequential? points)) (not (every? two-numbers? points)))
+      pts
+      (let [lo (double lo)
+            hi (double hi)
+            new (->> points
+                     (filter (fn [[b]] (<= lo (double b) hi)))
+                     (map (fn [[b v]] [(double b) (Math/clamp (double v) 0.0 1.0)]))
+                     (sort-by #(nth % 0))
+                     vec)]
+        (if (empty? pts)
+          (if (empty? new) pts new)
+          (let [v-lo (curves/value-at pts lo)
+                v-hi (curves/value-at pts hi)
+                edge (fn [b v p] (when-not (or (at-beat? pts b) (= [b v] p)) [[b v]]))
+                out (-> (filterv #(<= (beat-of %) lo) pts)
+                        (into (edge lo v-lo (first new)))
+                        (into new)
+                        (into (edge hi v-hi (peek new)))
+                        (into (filter #(>= (beat-of %) hi)) pts))]
+            (if (= out pts) pts out)))))))
+
 (defn- drawn-in
   [points [lo hi]]
-  (when (and (sequential? points) (every? #(and (vector? %) (= 2 (count %)) (curves/finite-point? %)) points))
+  (when (and (sequential? points) (every? two-numbers? points))
     (->> points
          (filter (fn [[b]] (<= (double lo) (double b) (double hi))))
          (map (fn [[b v]] [(double b) (Math/clamp (double v) 0.0 1.0)]))
@@ -272,24 +414,40 @@
         (into (drop-while #(<= (double (nth % 0)) hi)) pts))))
 
 (defn edit-points
-  "pts after an edit op's :edit (C-4, plan §7.6) inside window, [lo hi] in
-   own beats: :add its :point, after any point at its beat; :move point
-   :index to :point, between its neighbours' beats, its shape kept;
-   :remove point :index; :draw its :points, a stroke, in place of every
-   point from the stroke's first beat to its last (what of the stroke is
-   outside the window dropped first). Beats are clamped into the window,
-   values into 0..1. pts itself for an unknown edit, an index pts hasn't,
-   a point that isn't two finite numbers, or a stroke with none inside the
-   window."
-  [pts {:keys [edit index point points]} window]
+  "pts after an edit op's :edit (C-4, plan §7.6, §7.12, §7.13) inside
+   window, [lo hi] in own beats:
+   - :add its :point, after any point at its beat;
+   - :move point :index to :point, its shape kept; every point it passes
+     on the way goes (its target beat past the window's edge passes what
+     is at the edge), one at its target beat stays as a jump;
+   - :remove point :index;
+   - :draw its :points, a stroke, in place of every point from the
+     stroke's first beat to its last (what of the stroke is outside the
+     window dropped first);
+   - :replace, in :span [lo hi], the points strictly inside it by its
+     :points (those in the span; [] deletes), with a point at each edge
+     that has none holding the value it had there, unless a new point
+     there says the same: nothing outside the span changes;
+   - :move-span every point in :span by :by [beats value], the points
+     it passes going as a :move's do; with :edges? only those strictly
+     inside, after a jump is put at each edge (the value there twice, the
+     outer one staying), so the span moves as a block.
+   A span is cut to the window; points outside the window (hidden) never
+   move or go. Beats are clamped into the window, values into 0..1. pts
+   itself for an unknown edit, an index pts hasn't, a point that isn't
+   two finite numbers, a stroke with none inside the window, a span or
+   :by that isn't two finite numbers, or an edit that changes nothing."
+  [pts {:keys [edit index point points] :as o} window]
   (let [n (count pts)
         at? (and (integer? index) (< -1 (long index) n))
-        point? (and (vector? point) (= 2 (count point)) (curves/finite-point? point))]
+        point? (two-numbers? point)]
     (case edit
       :add (if point? (with-point pts point window) pts)
       :move (if (and at? point?) (move-point pts index point window) pts)
       :remove (if at? (without-point pts index) pts)
       :draw (if-let [drawn (drawn-in points window)] (drawn-over (vec pts) drawn) pts)
+      :replace (replaced pts o window)
+      :move-span (span-moved pts o window)
       pts)))
 
 (defn driving
