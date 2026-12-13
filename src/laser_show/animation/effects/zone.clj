@@ -33,7 +33,6 @@
  {:id :zone-pattern
   :name "Zone pattern"
   :category :zone
-  :timing :bpm
   :scope #{:global}
   :parameters zone-patterns/pattern-parameters
   :ui-hints {:renderer :zone-pattern}
@@ -45,7 +44,6 @@
  {:id :reroute
   :name "Reroute"
   :category :zone
-  :timing :static
   :scope #{:global}
   :parameters zone-patterns/reroute-parameters
   :ui-hints {:renderer :reroute}

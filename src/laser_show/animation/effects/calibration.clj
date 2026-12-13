@@ -61,21 +61,10 @@
  {:id :rgb-curves
   :name "RGB Curves"
   :category :calibration
-  :timing :static
-  :ui-hints {:renderer :rgb-curves
-             :default-mode :visual}
-  :parameters [{:key :r-curve-points
-                :label "Red Curve"
-                :type :curve-points
-                :default curves/identity-points}
-               {:key :g-curve-points
-                :label "Green Curve"
-                :type :curve-points
-                :default curves/identity-points}
-               {:key :b-curve-points
-                :label "Blue Curve"
-                :type :curve-points
-                :default curves/identity-points}]
+  :ui-hints {:renderer :rgb-curves}
+  :parameters [{:key :r-curve-points :label "Red Curve" :type :curve-points :default curves/identity-points}
+               {:key :g-curve-points :label "Green Curve" :type :curve-points :default curves/identity-points}
+               {:key :b-curve-points :label "Blue Curve" :type :curve-points :default curves/identity-points}]
   :apply-transducer rgb-curves-xf})
 
 (defn- axis-transform-xf [time-ms bpm params ctx]
@@ -97,17 +86,7 @@
   :transforms-xy? true
   :name "Axis Transform"
   :category :calibration
-  :timing :static
-  :parameters [{:key :mirror-x?
-                :label "Mirror X"
-                :type :bool
-                :default false}
-               {:key :mirror-y?
-                :label "Mirror Y"
-                :type :bool
-                :default false}
-               {:key :swap-axes?
-                :label "Swap Axes"
-                :type :bool
-                :default false}]
+  :parameters [{:key :mirror-x? :label "Mirror X" :type :bool :default false}
+               {:key :mirror-y? :label "Mirror Y" :type :bool :default false}
+               {:key :swap-axes? :label "Swap Axes" :type :bool :default false}]
   :apply-transducer axis-transform-xf})

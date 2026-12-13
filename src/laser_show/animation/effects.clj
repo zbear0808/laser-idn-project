@@ -42,13 +42,6 @@
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
 
-(def timing-modes
-  "Supported timing modes for effects.
-   - :static - No time dependency, constant parameters
-   - :bpm - Synchronized to global BPM
-   - :seconds - Time-based but not beat-synced"
-  #{:static :bpm :seconds})
-
 (def effect-categories
   "Effect categories for organization and UI grouping.
    - :shape - Geometric transformations (scale, rotate, offset, etc.)
@@ -103,7 +96,6 @@
    {:id              :effect-id
     :name            \"Display Name\"
     :category        :shape/:color/:intensity/:calibration OR #{:shape :calibration} (set for multiple)
-    :timing          :static/:bpm/:seconds
     :parameters      [{:key :param-name
                        :label \"Param Label\"
                        :type :float/:int/:bool/:color/:choice
@@ -132,7 +124,6 @@
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
          (valid-category? (:category effect-def))
-         (contains? timing-modes (:timing effect-def))
          (vector? (:parameters effect-def))
          (fn? (:apply-transducer effect-def))]}
   (swap! !effect-registry assoc (:id effect-def)
