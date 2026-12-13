@@ -216,3 +216,8 @@ inputs      input/|handlers/input|input_mapper|triggers|trigger_|cell_trigger|ke
 preview     preview|rasterizer|clock_view|frame_concatenation|contact_sheet
 platform    everything else
 ```
+
+## Verification (2026-12-12)
+
+- `verify-a.md`: the per-feature table reproduces (71,319 / 103,070). Q01-1 b src confirmed, test overstated ~300 (`output/recording_driver`, `rig_shows_test` misfiled). Q01-2 test overstated: the replay golden (2,236) is also 07 K2-1's. Vibe mode by file confirmed, net ~3.4–4.5k src (`animation/pulses.clj` stays; the show lock is in the vibe row). Q01-10 by file 2,924 / 3,473; spill-over unverified.
+- `verify-b.md`: DMX test-only confirmed; the Art-Net TC source is not: `artnet-decoder` is called per tick (`services/show_clock.clj:252`).

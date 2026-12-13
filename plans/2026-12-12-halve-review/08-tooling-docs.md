@@ -94,3 +94,8 @@ src: 0. test: 0 (test-pyramid's test and fixture, 242, go only with Q08-5). All 
 - **Q08-5. The test-pyramid tool.** `scripts/test_pyramid.clj` with its config, test and fixture is 831 lines and is used for test-shape reviews such as this one. (a) ★ Keep it until the halve plan's test cuts land, then decide again. (b) Delete it now. (c) Keep for good. ★ because slices 06–07 lean on it.
 
 Reply all ★, or name the ids you'd change. Consolidation Q6, Q7 and Q8 are still unanswered at HEAD; Q08-3 (a) answers Q6.
+
+## Verification (2026-12-12)
+
+- F1: **confirmed** (87 files, 6,344); 3 pinned links, not 2 (`child_context_retention_test.clj:13`); ~188 mentions in plan md stay unpinned until `plan_links` widens (`verify-b.md` 1).
+- Q08-4: **confirmed** (differs at lines 157-166); deleting it breaks `renderer_wiring_test.clj:168-171`, and option (b) may stop the dev middleware loading on JavaFX 28 (`verify-b.md` 7).

@@ -138,3 +138,10 @@ Reply all ★, or name the ids you'd change.
 - **`comments_test` + `test_support/source_comments.clj`**: `:strip-comments` (`deps.edn:262`) runs the same namespace.
 - **Walk tests** (`events/trigger_walk_test.clj`, `state/history_walk_test.clj`): they're the property layer the example tests could lean on; kept, and they don't replace the examples' exact values.
 - **`renderer_wiring_test.clj`, `app_startup_test.clj`, `ui_test/app_lifecycle_test.clj`**: wiring and lifecycle only a mounted app shows.
+
+## Verification (2026-12-12)
+
+- K3-1: **overstated**, ~−50…−150 net (50 unknown-id uses, 39 bad-value with 10 assertion lines; count-built undo labels don't fit a row).
+- K3-6: **partly refuted**: 11 click→state tests (190 lines) and 12 dispatch→state (347) have no UI read, not 129 / 75; 6 of 10 sampled pin what only the mounted UI shows; cljfx event maps bypass `record-dispatches!`. A few hundred lines.
+- K3-7: 434 events and ~49 lines each **confirmed**; saving ≤ −5k, and 46 tests (1,230 lines) touch safety.
+- K3-4: **overstated**, ~−80…−120 (the 12 tests are 202 lines; 4 pin more than equality). All from `verify-c.md`.

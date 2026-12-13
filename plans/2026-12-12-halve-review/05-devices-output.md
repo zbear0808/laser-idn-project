@@ -135,3 +135,8 @@ The other route to half cuts the add-on jars (Q05-8a, −860) instead of Link an
 - **Q05-11. OSC.** (a) Remove it: −151, ~−190 elsewhere, ~−200 test. (b) ★ Keep it: phone and tablet control.
 
 Reply all ★, or name the ids you'd change.
+
+## Verification (2026-12-12)
+
+- K2-1 docstrings: **overstated**, 1,103 not 1,225 (`verify-a.md`).
+- Q05-3: DMX test-only **confirmed**; the Art-Net timecode source is wired (`timecode_hub.clj:57`, `subs.clj:349,356`, `timecode_settings.clj:17,67`, `state/domains.clj:289`, per tick from `show_clock.clj:252`): cutting it edits those files (`verify-b.md` 2).

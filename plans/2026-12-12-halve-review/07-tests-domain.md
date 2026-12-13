@@ -167,3 +167,8 @@ Reply all ★, or name the ids you'd change.
 - **08:** `test-resources/callgraph-fixture/` and `test-pyramid-fixture/` `.edn` (~50 lines) are tooling fixtures: 08's call.
 - **Safety:** nothing here moves a stage or a limit; Q07-2 is the only safety item, and K3-4 excludes `multi_engine_test`'s safety rows.
 - **60 Hz path:** no item here changes src. K2-3 F5 needs the scorecard's numbers unchanged before and after.
+
+## Verification (2026-12-12)
+
+- K2-1: replay golden **confirmed** (−2,170, read by value); the rig golden one row per line changes its shape and reader, one cue per line keeps both (~−1,100). The replay golden is also inside the recording cut: count once (`verify-b.md` 4).
+- Q07-1: **overstated** (~470) and partly refuted: the fit-guard pin checks 2,000 random frames against an independent copy and frame-copying P6 (Future) rewrites those fns; `takes_pin`'s normalize test isn't covered elsewhere. Neither is safety stage (`verify-c.md` 4).

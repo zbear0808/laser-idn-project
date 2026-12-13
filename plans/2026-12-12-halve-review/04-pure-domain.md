@@ -123,3 +123,8 @@ Reply all ★, or name the ids you'd change.
 - **Other slices:** 01 owns the feature inventory; Q04-2…Q04-12 are this slice's view of it, with in-slice numbers 01 can reuse. 07 owns the tests these cuts take; the test numbers here are "by file" so 07 doesn't double count. K2-1's script applies to 02, 03, 05.
 - **60 Hz items needing evidence:** K1-3, K2-4, K2-5, K2-6's chase loop.
 - **Counting:** per group, `git ls-files <globs> | grep -E '\.(clj|edn)$' | xargs grep -cv '^\s*$'`. Groups: recording = `timeline/{recording,takes,replay}.clj`, `events/handlers/recording.clj`, `views/components/visual_editors/timeline/recording.clj`, `test/…/timeline/{recording*,takes*,pre_takes/*,replay_test}`, `test/…/services/show_clock_replay_test.clj`, `test/…/events/recording_handlers_test.clj`, `test/…/ui_test/{timeline_record,takes}_test.clj`; vibes = `vibes/*`, `animation/pulses.clj`, `triggers/shuffle_bag.clj`, `views/tabs/vibes.clj`, `views/components/vibe_*`, `events/handlers/vibes*`, and their tests; zone patterns = `routing/{zone_patterns,zone_remap,step_grid,pad_timing}.clj`, `animation/effects/zone.clj`, every `*zone_pattern*`, `*step_grid*`, `*pattern_pads*`, `*zone_map*` in `src` and `test`; automation = `timeline/automation.clj`, `animation/param_curves.clj`, `timeline/param_readout.clj`, their tests; timeline = `timeline/*`, every `*timeline*` and `visual_editors/timeline/*`.
+
+## Verification (2026-12-12)
+
+- K2-1 docstrings: **confirmed** (2,310 / 3,091; src-wide 7,768 / 10,058; `verify-a.md`).
+- Trailing `set!` lines: **confirmed**, 34 in src, 1 in test; nothing depends on them (`verify-b.md` 5).
