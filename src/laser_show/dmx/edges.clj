@@ -1,10 +1,8 @@
 (ns laser-show.dmx.edges
-  "A universe's bytes as the input events the node dispatches: a control
-   change for each channel that moved, and a press or release when a
-   channel crosses the hysteresis (on at press-level or more, off at
-   release-level or less; Q-PR-3-b ★), sent only on the edge. Pure.
-   Channels are 1-based here and everywhere outside dmx/; byte arrays are
-   0-based, channel 1 at index 0."
+  "A universe's bytes as the node's input events: a control change per
+   channel that moved, and a press or release on the hysteresis's edges (on
+   at press-level or more, off at release-level or less). Pure. Channels
+   are 1-based outside byte arrays."
   (:require [laser-show.dmx.bytes :refer [u8]]))
 
 (def press-level
@@ -16,10 +14,9 @@
   64)
 
 (defn step
-  "{:changed [[ch value] …] :presses [ch …] :releases [ch …] :pressed
-   pressed'}, from the universe's previous bytes (nil: none yet, so every
-   channel has changed) to these, with pressed the set of channels held.
-   value is the byte over 255, 0.0 to 1.0; each list is in channel order."
+  "{:changed [[ch value] …] :presses :releases :pressed} from the previous
+   bytes (nil: all changed) to these, pressed the channels held; value is
+   0.0 to 1.0; each list in channel order."
   [prev ^bytes bytes pressed]
   (let [^bytes prev prev
         n (alength bytes)

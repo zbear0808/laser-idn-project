@@ -1,15 +1,8 @@
 (ns laser-show.rekordbox.read
-  "One entry point for every rekordbox source (plans/2026-11-25-rekordbox-cdj-sync@639000ae
-   02-phases.md R1): a mounted stick, read from whichever libraries it has
-   (export.pdb, exportLibrary.db, or both, merged), or a rekordbox XML
-   export. Returns the library shape (laser-show.rekordbox.library).
-
-   Reading blocks on the disk, so callers run it off the event and FX
-   threads (the import's :rekordbox/read effect, R2).
-
-   Track analysis (first downbeat, signature) isn't read with the library:
-   a stick has one pair of ANLZ files per track, so with-analysis reads it
-   for one playlist's tracks, the ones being imported."
+  "One entry point for every rekordbox source: a mounted stick, read from
+   whichever libraries it has (merged), or an XML export, as the library
+   shape. It blocks on the disk, so call it off the event and FX threads.
+   with-analysis reads the ANLZ files for one playlist's tracks."
   (:require [clojure.tools.logging :as log]
             [laser-show.rekordbox.library :as library]
             [laser-show.rekordbox.match :as match]
@@ -49,11 +42,9 @@
         (seq warnings) (assoc :warnings warnings)))))
 
 (defn read-source
-  "The library at source {:kind :usb|:xml :path p}. A stick with both
-   libraries is read twice and merged (library/merge-libraries); when only
-   one of the two can be read, that one is returned with :warnings
-   [sentence …]. Throws ex-info with a sentence for the user (and a
-   :reason) when nothing can be read."
+  "The library at source {:kind :usb|:xml :path p}; a stick with both
+   libraries merged, or the one readable with :warnings. Throws ex-info with
+   a sentence (and :reason) when nothing can be read."
   [{:keys [kind path]}]
   (case kind
     :usb (read-usb path)
@@ -63,11 +54,9 @@
   (distinct (:tracks (match/find-playlist library playlist-id))))
 
 (defn with-analysis
-  "library with :first-beat-ms and :signature filled in, from the stick's
-   ANLZ files (pdb/track-analysis), for the tracks of playlist-id that
-   have :anlz paths. A value the reader already has (XML's first downbeat)
-   is kept. XML libraries and tracks without analysis are returned as they
-   are. The per-beat grid isn't kept: the import needs only these two."
+  "library with :first-beat-ms and :signature from the stick's ANLZ files
+   for playlist-id's tracks with :anlz paths, keeping values it has. XML
+   libraries come back as they are."
   [library playlist-id]
   (let [root (get-in library [:source :path])]
     (if (not= :usb (get-in library [:source :kind]))
