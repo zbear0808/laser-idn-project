@@ -1,25 +1,9 @@
 (ns laser-show.backend.output-runtime
-  "Owns every streaming engine. App state never holds one.
-
-   - The registry (a runtime atom) maps projector-id to
-     {:engine :fingerprint :started-ms}. An engine goes in before its thread
-     starts and comes out only after its close pair was sent.
-   - One lifecycle thread (output-lifecycle) runs the commands submit-sync!
-     and submit-stop! queue, one at a time. A queued sync is replaced by a
-     newer one; a stop drops any queued sync.
-   - Each engine computes and sends its frames on its own streaming thread
-     (streaming-engine/start!). The lifecycle thread only starts, stops and
-     replaces engines.
-   - The status thread (output-status) asks each running engine's driver for
-     its :status (streaming-engine/poll-driver-status!), then publishes
-     pure-data status as :output/status at most every STATUS_INTERVAL_MS,
-     when it differs from what app state holds.
-   - A rig card's thumbnail reads its projector's engine's last driver
-     return itself, as pure data (thumbnail-observation), never through
-     app state.
-   - drain! closes the runtime: every engine is stopped and later submits are
-     dropped until open! (app/start!). Before the first open!/drain! the runtime
-     opens on the first submit, so tests without an app can stream."
+  "Owns every streaming engine; app state never holds one. The registry maps
+   projector-id to {:engine :fingerprint :started-ms}. The output-lifecycle
+   thread runs the queued syncs and stops one at a time (a newer sync replaces
+   a queued one); the output-status thread publishes :output/status. drain!
+   closes the runtime until open!; before either, the first submit opens it."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.fit-guard :as fit-guard]
@@ -38,27 +22,23 @@
 
 (def STUCK_MS
   "A running engine whose driver's :open has taken this long, or whose
-   streaming thread hasn't tried a frame for this long, is \"not
-   responding\": its driver is stuck in a call
-   (plans/2026-11-19-output-drivers/01@639000ae §1.4 C-5)."
+   streaming thread hasn't tried a frame for this long, is \"not responding\"
+   (docs/OUTPUT_DRIVERS.md §1.4 C-5)."
   1000)
 
 (def status-path [:backend :streaming :status])
 
 (defn fingerprint
-  "What an engine is built from. A change restarts the projector's engine;
-   names, groups, the rig's order, fit and safety settings restart nothing:
-   the routing, safety and calibration come with each tick. An IDN
-   projector has no :driver or :driver-config
-   (plans/2026-11-19-output-drivers/01@639000ae §5.5)."
+  "What an engine is built from: a change restarts the projector's engine.
+   Names, groups, rig order, fit and safety settings restart nothing (they
+   come with each tick). An IDN projector has no :driver or :driver-config."
   [projector]
   (select-keys projector [:driver :driver-config :host :port :service-id :output-config :scan-rate]))
 
 (defn wanted
   "{projector-id fingerprint} of the projectors that should stream: enabled,
-   and for IDN with a non-blank host. Any other driver's projector is wanted
-   whether or not its driver is installed (its start fails and says so). Pure:
-   it never reads the driver registry."
+   and for IDN with a non-blank host; any other driver's whether or not it is
+   installed. Pure: it never reads the driver registry."
   [projectors]
   (into {}
         (keep (fn [[id p]]
@@ -94,15 +74,9 @@
   @!registry)
 
 (defn thumbnail-observation
-  "What projector-id's rig card thumbnail may show (the painter samples it
-   on the FX thread, preview/output-thumbnail): its current engine's
-   observation of the last driver call that returned normally
-   (streaming-engine/thumbnail, pure data); :unknown while it has an engine
-   with no such record (opening, failed, closing, being replaced), is
-   wanted or a command is still pending; :off once all of that is settled.
-   Stop intent alone isn't :off while the engine is still there. Reads this
-   id's registry entry and the intent; never calls a driver, builds status
-   or hands out an engine."
+  "What projector-id's rig card thumbnail may show: its engine's last
+   normal driver return (streaming-engine/thumbnail); :unknown while an
+   engine has none or a command is pending; :off once settled. Calls no driver."
   [projector-id]
   (let [entry (get @!registry projector-id)
         {:keys [wanted busy?]} @!intent]
@@ -192,11 +166,9 @@
       (swap! !intent assoc :busy? false))))
 
 (defn stuck?
-  "Whether an engine's driver is stuck in a call at now-ns (C-5), from its
-   observation (projector-status): it runs, its streaming thread is alive,
-   and more than STUCK_MS has passed since its :open began
-   (:opening-since-ns), or, with no open under way, since it last tried a
-   frame (:last-attempt-ns)."
+  "Whether an engine's driver is stuck in a call at now-ns (C-5): it runs,
+   its thread is alive, and more than STUCK_MS has passed since its :open
+   began, or with no open under way, since it last tried a frame."
   [{:keys [stats thread running?]} now-ns]
   (let [{:keys [opening-since-ns last-attempt-ns]} stats
         since (or opening-since-ns last-attempt-ns)]
@@ -219,15 +191,9 @@
     (:no-room? fit) (assoc :no-room? true)))
 
 (defn projector-status
-  "One projector's entry in status, from its engine's observation at now-ns
-   and output-errors' snapshot (errors):
-   {:stats (streaming-engine/get-stats) :driver-status (streaming-engine/driver-status)
-    :busy? bool :running? bool :thread :none|:new|:alive|:ended}.
-   The first that holds: a safety error, a stuck driver (stuck?), an error
-   of the engine, the frame provider or the projector's effects (:busy?
-   when the engine's says the device is busy), the driver's :error level, a
-   streaming thread that ended, no frame sent yet (:starting), else
-   :streaming. The driver's :info is :driver-info in any of them."
+  "One projector's entry in status at now-ns, given output-errors' snapshot
+   errors. The first that holds: a safety error, a stuck driver, an engine
+   error, a driver :error, an ended thread, no frame yet (:starting), :streaming."
   [{:keys [stats driver-status busy? thread] :as observation} errors id now-ns]
   (let [safety-error (:message (get errors [:safety id]))
         engine-error (:message (get errors [:engine id]))
@@ -276,34 +242,8 @@
 
 (defn status
   "Pure-data status for app state, or nil when stopped with nothing running:
-   {:engines n :wanted m :pending? bool
-    :projectors {id {:state :streaming|:starting|:error :fps 59.8 :scan-limited? true
-                     :warning \"Corner Pin skipped\" :error \"…\"
-                     :low? false :load {:points-in :points :budget :min-fps :scan-rate
-                                        :est-fps :guard-fps :reduced-pct :dim-pct :regions
-                                        :effect-points}}}}
-   :fps is how many new frames the projector draws per second
-   (streaming-engine/update-stats :draw-fps); :scan-limited? is there when its
-   scan rate, not the send rate, sets that; :warning names the calibration
-   effects skipped because they fail (multi-engine report-skips!). :load is
-   what the fit guard made of its last frame (zones plan Z3: the points it
-   was asked for and sent, its budget, the fps before and after the guard,
-   what it cut and dimmed, how many halves it drew; and when its projector
-   effects changed the count, what they left, which the meter counts),
-   rounded, and :low? whether it is still below its minimum; both only while
-   a frame has one. A projector whose safety stage fails is {:state :error
-   :kind :safety :error \"Safety error: output off\" :detail <message>}; one
-   whose driver is stuck in a call (stuck?) is {:state :error :kind :stuck
-   :error \"The output driver is not responding\"}, and one whose engine
-   can't be built says why (create-engine): \"Output driver :acme/nova is
-   not installed\", \"IDN colour bit depth must be 8 or 16, not 12\". A
-   driver error that says the device is busy is {:state :error :error \"In
-   use by ShowCtl on 10.0.0.3\" :busy? true}.
-
-   A driver with :status (01 §1) adds to it: :level :error is {:state :error
-   :error message}, :warning keeps the state and adds its message to
-   :warning (after a skipped calibration effect's, joined by \"; \"), and
-   its :info is :driver-info, plain EDN, in any state."
+   {:engines n :wanted m :pending? bool :projectors {id {:state :fps
+   :scan-limited? :warning :error :kind :busy? :low? :load :driver-info}}}."
   []
   (let [registry @!registry
         {:keys [wanted failed busy?]} @!intent
@@ -409,21 +349,9 @@
               (= :interrupted first-wait))))))
 
 (defn drain!
-  "Close the runtime and stop every engine, on the calling thread: queued
-   commands are dropped, the running one gets up to timeout-ms to finish, then
-   every engine in the registry is stopped together. Later submits are dropped
-   until open!. Idempotent.
-
-   A running command that takes longer is interrupted: it waits for nothing
-   more but still closes the engines it was stopping
-   (streaming-engine/stop-all!), and gets up to CLOSE_MS for that, so they
-   are out of the registry when this returns.
-
-   An interrupt of the calling thread (before or during drain!) ends the
-   wait for the running command at once, as if timeout-ms had passed, but
-   never the closing: the flag is cleared while every engine is stopped,
-   with stop-all!'s usual joins and CLOSE_MS per close, and the intent is
-   reset; drain! then returns, without throwing, with the flag set again."
+  "Close the runtime and stop every engine on the calling thread: queued
+   commands drop, the running one gets timeout-ms, then all stop together. An
+   interrupt ends the wait, never the closing, and stays set. Idempotent."
   [timeout-ms]
   (let [{:keys [^ExecutorService executor ^ScheduledExecutorService ticker]}
         (locking lock
