@@ -14,7 +14,7 @@ Branch `protocols/p3a-codecs`, based on `protocols/plan` 89d2dd63. Plan: `03-pha
 | 7304c53b | fix(dmx): the merge never refuses a higher priority, discards a stale Stream_Terminated, and doesn't lose what it brings back (fix round) |
 | 26751115 | refactor(dmx): one dmx.bytes for the codecs' readers, rejected and check!; cite each constant (fix round) |
 | a4ea53a7 | refactor(dmx): the merge's protocol differences in one policy map; Art-Net flags a refused third source (fix round) |
-| (this round's docs commit) | docs: DMX_ARTNET_SACN.md, the contract for reading Art-Net 4 and E1.31 (fix round) |
+| 1b0db208 | docs: DMX_ARTNET_SACN.md, the contract for reading Art-Net 4 and E1.31 (fix round) |
 
 ## Fix round (integrator; reviews `review/wave1-dmx-codecs.md` and `review/wave1-quality.md`)
 
