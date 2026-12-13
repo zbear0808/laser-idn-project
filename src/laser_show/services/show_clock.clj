@@ -173,14 +173,14 @@
       [runtime false])))
 
 (defn- status-step
-  [runtime state snapshot timecode now-ms stats-due?]
+  [runtime state snapshot timecode clock now-ms stats-due?]
   (try
     (let [now-ms (double now-ms)
           held (show-time/app-status state)
           {:keys [value sent sent-at-ms]} (:status runtime)
           value (or value held)
           value' {:timecode (timecode-hub/mirror-status (:timecode value) timecode now-ms)
-                  :midi-clock (midi-clock/mirror-status (:midi-clock value) (midi-clock/current) now-ms)
+                  :midi-clock (midi-clock/mirror-status (:midi-clock value) clock now-ms)
                   :cue-warnings (if stats-due? (cue-warnings snapshot) (:cue-warnings value))
                   :automation (into {} (filter (comp seq val)) (get-in runtime [:automation :overridden]))}
           send? (and (not= value' held)
@@ -247,7 +247,9 @@
          inputs (faders/tick-inputs (store/get-all-continuous-values)
                                     (get-in state [:config :input :macro-map]))
          input-values (:input-values inputs)
-         timecode (timecode-hub/current (get-in state [:config :timecode]) {:mtc (mtc/decoder) :ltc (ltc/decoder)})
+         timecode (timecode-hub/resolve-position (get-in state [:config :timecode])
+                                                 {:mtc (mtc/decoder) :ltc (ltc/decoder) :artnet (timecode-hub/artnet-decoder)}
+                                                 now-ns)
          chase-inputs {:timecode timecode
                        :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)
                        :wall-ms wall-ms
@@ -286,7 +288,8 @@
                                              :engine-inputs (me/engine-inputs state wall-ms)
                                              :composed composed
                                              :preview (delay (frame-service/preview-data cues composed))))
-         [runtime status] (status-step runtime state snapshot timecode now-ms stats-due?)
+         [runtime status] (status-step runtime state snapshot timecode
+                                       (midi-clock/position (midi-clock/decoder) now-ns) now-ms stats-due?)
          [runtime vibe-reports] (vibe-step runtime state pulses now-ms wall-ms)]
      (reset! show-time/!runtime runtime)
      (run! events/dispatch! (cond-> (into reports vibe-reports) status (conj status)))
