@@ -5,7 +5,7 @@
 
 ## Start here
 
-The owner's lens: **a simple UX first**, with every important feature still easy to change, for a lighting or VJ user who isn't a programmer. Six read-only reviewers (main tabs ×2, menus and toolbar, editors, small dialogs, consistency across screens) and the orchestrator went through 40 headless screenshots of the app in test mode, taken by the UI gallery (`clj -M:<platform>:dev:test-ui-headless:ui-gallery`, `dev/laser_show/ui_gallery.clj` on branch `ui-gallery/tool`; `index.md` there says what each shows). They judged pixels, and read code only to name a control.
+The owner's lens: **a simple UX first**, with every important feature still easy to change, for a lighting or VJ user who isn't a programmer. Six read-only reviewers (main tabs ×2, menus and toolbar, editors, small dialogs, consistency across screens) and the orchestrator went through 40 headless screenshots of the app in test mode, taken by the UI gallery (`clj -M:<platform>:dev:test-ui-headless:ui-gallery`, `dev/laser_show/ui_gallery.clj` on branch `ui-gallery/tool`; its index.md says what each shows). They judged pixels, and read code only to name a control.
 
 Two corrections to what the reviewers reported, checked in the code:
 - The µs frame times in the status bar and the preview header, and Help's two Reload items, are dev mode only (`views/status_bar.clj:238`, `views/components/preview.clj:422`, `views/components/title_bar.clj:200`). The gallery ran with `laser-show.dev=true` then; it now runs with dev mode off. Those findings are dropped.
