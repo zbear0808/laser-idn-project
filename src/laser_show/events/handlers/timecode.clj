@@ -10,6 +10,8 @@
    with :input/ltc-list, :input/ltc-open and :input/ltc-close, each with a
    :request-id, and take only the latest request's answer
    (:timecode/ltc-listed, -opened, -closed) into [:backend :input :ltc].
+   Refresh lists the inputs and, while LTC is the source, reopens its line,
+   as :timecode/sync does: a line whose input was unplugged comes back.
    :timecode/sync (start-up, New, Open) opens the saved line when LTC is
    the source, and closes one open (or asked for) otherwise."
   (:require [laser-show.animation.cue-timing :as cue-timing]
@@ -116,7 +118,10 @@
     :timecode/set-mtc-input (if (device-name? (:device event))
                               {:state (assoc-in state [:config :timecode :mtc-input] (:device event))}
                               {})
-    :timecode/refresh-ltc (list-request state)
+    :timecode/refresh-ltc (let [{:keys [state] :as listing} (list-request state)]
+                            (if (= :ltc (:source (config state)))
+                              (merge listing (line-effects state))
+                              listing))
     :timecode/sync (if (or (= :ltc (:source (config state)))
                            (get-in state [:backend :input :ltc :open])
                            (get-in state [:backend :input :ltc :requests :line]))

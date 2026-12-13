@@ -184,11 +184,13 @@
   (let [{:keys [channels sample-rate]} line]
     (worker/daemon-thread "ltc-capture"
                           (fn []
-                            (ltc/read-loop! line
-                                            (fn [samples frames end-ns]
-                                              (ltc/on-chunk! samples frames channels channel sample-rate end-ns))
-                                            running?)
-                            (ltc/silent!)))))
+                            (try
+                              (ltc/read-loop! line
+                                              (fn [samples frames end-ns]
+                                                (ltc/on-chunk! samples frames channels channel sample-rate end-ns))
+                                              running?)
+                              (finally
+                                (if @running? (ltc/lost!) (ltc/silent!))))))))
 
 (defn- open-ltc!
   [{:keys [device channel]} generation]
