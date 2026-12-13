@@ -11,10 +11,9 @@
       (catch Throwable _ nil))))
 
 (defn emit-frame-event!
-  "Emit a FrameGenerationEvent to JFR: the show clock's call for each
-   tick's render, with :base-time-us, :effects-time-us (microseconds),
-   :effect-count and :point-count. Nothing happens when the event class
-   isn't compiled."
+  "Emit a FrameGenerationEvent to JFR for a tick's render: :base-time-us,
+   :effects-time-us, :effect-count, :point-count. Nothing when the event
+   class isn't compiled."
   [{:keys [base-time-us effects-time-us effect-count point-count]}]
   (when-let [^java.lang.reflect.Method m @frame-event-method]
     (try

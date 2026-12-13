@@ -1,17 +1,9 @@
 (ns laser-show.idn.driver
-  "The built-in :idn output driver (plans/2026-11-19-output-drivers/01@639000ae §1):
-   IDN-Stream over UDP, wrapped in IDN-Hello. It only handles the wire; the
-   streaming engine (backend/streaming_engine.clj) paces the frames, keeps
-   the stats and blanks on errors.
-
-   Supports configurable output formats:
-   - 8-bit or 16-bit color (RGB)
-   - 8-bit or 16-bit position (XY)
-
-   A session (what :open returns) holds one stream's socket, packet buffer,
-   sequence counter, config timer and resolved address. Each engine opens its
-   own, so engines streaming to services of one device never interleave
-   their sequence numbers."
+  "The built-in :idn output driver: IDN-Stream over UDP, wrapped in
+   IDN-Hello, at 8 or 16 bits for colour and position. It only handles the
+   wire; the streaming engine paces, keeps stats and blanks. Each engine opens
+   its own session (socket, buffer, sequence counter, config timer, address),
+   so engines on one device's services never interleave sequence numbers."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.timing :as timing]
             [laser-show.dev-config :as dev-config]
@@ -63,11 +55,8 @@
 
 (defn config-due?
   "Whether a frame sent at now-ns carries the configuration (Stream §2.2):
-   the session's first, and then each one by which the time since the last
-   configuration, plus the longer of one frame interval and the gap since
-   the frame before (last-send-ns), reaches CONFIG_RESEND_INTERVAL_MS, so
-   the frame after it can't come too late while frames keep their pace.
-   last-config-ns and last-send-ns are nil before the first."
+   the session's first, then each by which the time since the last one, plus
+   the longer of a frame interval and the last gap, reaches CONFIG_RESEND_INTERVAL_MS."
   [last-config-ns last-send-ns ^long now-ns ^long frame-interval-us]
   (or (nil? last-config-ns)
       (>= (+ (- now-ns (long last-config-ns))
