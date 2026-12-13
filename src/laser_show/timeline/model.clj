@@ -1,34 +1,9 @@
 (ns laser-show.timeline.model
-  "The timeline document: the single owner of the timeline invariants.
-   
-   A timeline cue is a cue chain (at [:chains :cue-chains [col row]]) with:
-   - :items   clips; every top-level clip has :timeline/start (beats >= 0),
-              :timeline/duration (>= min-clip-length) and a :track-id that
-              is a leaf track. Children of a group clip may omit timing
-              (= always on inside the parent). Windows are absolute beats.
-   - :tracks  tree of {:type :track} and {:type :group :items [...]} folders
-   - :loop    {:enabled? :start :duration} (optional)
-   - :editor-type :timeline
-   Every time, length and tempo in it is a finite number: apply-op refuses
-   an op that would write NaN or an infinity, and code that writes one of
-   them without an op keeps to it too (rekordbox.apply/track-bpm).
-   
-   Track structure:
-   {:id         UUID
-    :name       String   — user-visible label
-    :target     target   — where its clips go (zones plan Z4; optional:
-                           it inherits from its folder, then the cue)
-    :color      String   — hex colour (clip colour = track colour)
-    :muted?     Boolean  — muted track/folder (live field, not undoable)
-    :collapsed? Boolean  — folder collapsed in the editor (live field)
-    :effects    [effect] — optional chain applied to everything on the track
-                           (a folder's: to all its tracks), at timeline time
-    :record     {:input #{role}} — a leaf track's: the roles a recording
-                           pass writes onto it (docs/RECORDED_SHOWS.md C-1);
-                           the arm is session state}
-   
-   Pure: used by event handlers, views, frame-service and persistence.
-   Must not require views, events or state."
+  "The timeline document and the owner of its invariants: a cue chain with
+   :editor-type :timeline, :items (clips with a finite :timeline/start ≥ 0,
+   :timeline/duration ≥ min-clip-length and a leaf :track-id), :tracks
+   (tracks and folders) and an optional :loop; every time and tempo finite.
+   Pure; requires no views, events or state."
   (:require [clojure.string]
             [clojure.walk :as cwalk]
             [laser-show.animation.chains :as chains]
@@ -81,11 +56,8 @@
 (declare track-group?)
 
 (defn track-effect-owners
-  "{effect-instance-id {:track-id :folder? :effect-id :effect}}: the track
-   or folder each effect of tracks is on, its effect's id and the effect
-   instance itself, its disabled effects and those in effect groups too:
-   the effects a :param curve can drive (C-4.2 of
-   docs/RECORDED_SHOWS.md)."
+  "{effect-instance-id {:track-id :folder? :effect-id :effect}} of every
+   effect on tracks, disabled or in groups: what a :param curve can drive."
   [tracks]
   (letfn [(effects-of [acc owner fxs]
             (reduce (fn [acc fx]
@@ -105,10 +77,8 @@
     (walk {} tracks)))
 
 (defn curve-param-spec
-  "The number spec (animation.effects/number-specs) of param, a :param
-   curve's {:effect :key}, where owners (track-effect-owners) says the
-   effect is; nil when it isn't a track's or folder's effect, or the key
-   has no spec."
+  "The number spec of param, a :param curve's {:effect :key}, where owners
+   says the effect is; nil when it isn't a track's or has no spec."
   [owners {e :effect k :key}]
   (get (effects/number-specs (:effect-id (get owners e))) k))
 
@@ -155,12 +125,8 @@
         (every-track tracks)))
 
 (defn insert-track
-  "The leaf track new content goes to, given a candidate (e.g. the sidebar
-   selection). Returns a leaf track ID.
-   If candidate-id points to a leaf track, returns candidate-id.
-   If candidate-id points to a group folder, returns the first leaf track within that folder.
-   If candidate-id is nil, not found or a curve track, returns the first
-   leaf track in the tracks tree (first-leaf-track: never a curve track)."
+  "The leaf track new content goes to for candidate-id: itself when a leaf,
+   a folder's first leaf, else the tree's first leaf (never a curve track)."
   [tracks candidate-id]
   (if-let [candidate (when candidate-id (find-track tracks candidate-id))]
     (if (contains? (clip-track-ids tracks) candidate-id)
@@ -278,12 +244,9 @@
     (assoc item :timeline/offset (double offset))))
 
 (defn trim-start
-  "Move the clip's left edge to new-start, keeping its end fixed and its
-   content in place (Q-T3): the offset follows the edge, both ways, so
-   dragged before the content's start a clip gets a negative offset and
-   draws nothing there. Start is snapped, then clamped to [0, end -
-   min-clip-length]; an :automation item's start also stays at or after
-   its curve's own beat 0, so its curve never moves."
+  "The clip with its left edge at new-start (snapped, clamped to [0, end −
+   min-clip-length]), end and content kept: the offset follows the edge. An
+   :automation item's start stays at or after its curve's own beat 0."
   [item new-start snap-opts]
   (let [start (double (clip-start item))
         end (double (clip-end item))
@@ -364,14 +327,9 @@
        (clojure.string/join " + ")))
 
 (defn auto-initialize-tracks
-  "Generate default tracks for a CueChain that has no :tracks yet (zones
-   plan Z4): a \"Default\" folder, with no target, for the items with none
-   of their own, so they still follow the cue, its column and the show; then
-   a folder per distinct item :target, in the order the items first use
-   them. Each folder holds one track; each item goes on its target's track
-   and keeps its own target. Default comes first, even with no item on it.
-   names is {ref {:name}} for the folders' names (Z2's target-groups by id).
-   It returns cue-chain with its :tracks, and each item with its :track-id."
+  "cue-chain with default :tracks: a \"Default\" folder for the items without a
+   target, then a folder and track per distinct item target, named by names
+   ({ref {:name}}), and each item on its target's track."
   [cue-chain names]
   (let [items (:items cue-chain [])
         item-targets (mapv #(targets/normalize-target (:target %)) items)
@@ -580,24 +538,9 @@
           (seq gone-items) (assoc :items (remove-ids items gone-items)))))))
 
 (defn normalize-timeline-cue
-  "Enforce the timeline invariants on a timeline cue chain. Every top-level
-   item gets a finite start >= 0, a finite length >= min-clip-length and a
-   :track-id that is a leaf track; existing valid timing is never changed.
-   Takes (C-1 and C-2 of docs/RECORDED_SHOWS.md): only leaf tracks have :takes, each take an :id
-   unique on its track and :spans in normal form, widened last to cover its
-   items; an item's :take-id names a take of its own track, :take/source is
-   on main-lane items only and names a take of theirs, and
-   :timeline/offset is finite and not 0. Every envelope and every
-   :automation-off of an item's or a track's effects, and every :param
-   curve's points, are in C-4.5's normal form
-   (timeline.automation/normal-item), an :automation-off key nothing
-   automates any more goes (timeline.automation/without-stale-off), and a
-   curve track or :param curve that drives no parameter of a track's or
-   folder's effect goes, with its curves (C-4.2). Non-timeline cues and cues that
-   already satisfy the invariants are returned identical.
-   
-   opts :new-track-id fixes the id of the track created when items exist but
-   there's no leaf track (default: a random uuid)."
+  "A timeline cue with the invariants enforced: clip timing and tracks,
+   takes (C-1, C-2), envelopes and curves in normal form (C-4.5), stale
+   overrides and curves gone; others and valid cues identical."
   ([cue-chain] (normalize-timeline-cue cue-chain nil))
   ([cue-chain {:keys [new-track-id]}]
    (if-not (cue-chains/timeline-cue? cue-chain)
@@ -627,10 +570,8 @@
   (boolean (some #(if (track-group? %) (any-takes? (:items %)) (seq (:takes %))) tracks)))
 
 (defn playing-key
-  "What playing-items filters cue's items by, {:muted :audition :pass}:
-   the muted track ids, the entries of audition whose take exists
-   (takes/audible), and pass. With the same cue, an equal key gives an
-   equal result."
+  "{:muted :audition :pass}, what playing-items filters cue's items by; an
+   equal key gives an equal result for the same cue."
   [cue {:keys [audition pass]}]
   (let [tracks (:tracks cue)]
     {:muted (muted-track-ids tracks)
@@ -638,11 +579,9 @@
      :pass pass}))
 
 (defn playing-items
-  "The items of cue that play (C-2 of docs/RECORDED_SHOWS.md): the main
-   lanes of unmuted tracks; on a track with an audible audition
-   ({track-id take-id}), that take's items instead; minus what a recording
-   pass {:tracks :fx? :slots :bed? :blackout?} quiets. (:items cue) itself
-   when nothing is left out. The render and the replay both read it."
+  "The items of cue that play (C-2): unmuted main lanes, an audible
+   audition's take instead, minus what pass quiets; (:items cue) itself when
+   nothing is left out."
   [cue {:keys [audition pass]}]
   (let [items (:items cue [])
         tracks (:tracks cue)
@@ -670,11 +609,9 @@
                 new-cue-chains))))
 
 (defn convert-to-timeline
-  "Turn a plain cue chain (or nil for an empty cell) into a timeline cue
-   without changing what it renders: each untimed item becomes a clip over
-   [0, conversion-length), and unless the cue already has a :loop, a loop over
-   the same span is enabled. Timeline cues are returned identical. names
-   ({ref {:name}}) names the folders (auto-initialize-tracks)."
+  "A plain cue chain (nil for an empty cell) as a timeline cue rendering the
+   same: each untimed item a clip over [0, conversion-length) looping;
+   timeline cues identical."
   [cue-chain names]
   (if (cue-chains/timeline-cue? cue-chain)
     cue-chain
@@ -801,16 +738,9 @@
        (into ids (keep #(when (contains? keys (key-fn %)) (:id %))) items)))))
 
 (defn with-partners
-  "ids and the id of every top-level item of items in a group with one of
-   theirs: a press and the clips it started share a track, a lane, a start,
-   a role, a session and a pass, and an edit to one is an edit to all. With
-   the show's tracks, an FX item also joins the press that switched its cell
-   on (fx-key; its clips come with the press): both on main lanes, or on
-   take lanes whose takes carry the same session and pass, so an overdub
-   copy never joins (04 §7.8). A group needs both: two FX items that
-   merely start together (cut at one pass's start), or two presses on two
-   lanes with no FX item, are none.
-   Without tracks, no FX item joins a press on a take lane."
+  "ids and the ids of every top-level item grouped with one of them: a press
+   and the clips it started, and with tracks an FX item and the press that
+   switched its cell on. An edit to one is an edit to all."
   ([items ids] (with-partners items ids nil))
   ([items ids tracks]
    (let [ids (set ids)
@@ -903,11 +833,8 @@
   (contains? takes/mark-types (:type item)))
 
 (defn clip-to
-  "item cut to [a b): the part inside, in time, its content in place (the
-   offset follows its start), its children's windows as they were; item
-   itself when it is inside already. A mark (a press) stays whole when its
-   start is inside. nil when nothing, or a piece under min-clip-length, is
-   left."
+  "item cut to [a b), its content in place; item itself when inside already,
+   a mark whole when it starts inside; nil when under min-clip-length is left."
   [item a b]
   (let [a (double a) b (double b)
         s (double (clip-start item))
@@ -966,11 +893,9 @@
   (< (Math/abs (- (double (or a 0.0)) (double (or b 0.0)))) 1e-9))
 
 (defn backed?
-  "Is the main-lane copy still its source cut to its own window (C-2)?
-   Only then may a replace or a comp remove it without keeping it. Its
-   source must still be on its take (takes/copy-source); the two may
-   differ in their ids, lane, source and live fields, and in timing by
-   1e-9."
+  "Is the main-lane copy still its take's source cut to its own window
+   (C-2), ids, lane and live fields aside, timing to 1e-9? Only then may a
+   replace or comp remove it."
   [items copy]
   (boolean
    (when-let [src (takes/copy-source items copy)]
@@ -1034,16 +959,9 @@
       [(max 0.0 (double s)) (double e)])))
 
 (defn add-take
-  "Write a recording pass {:id :name :span [s e] :mode :replace|:overdub
-   :items :recorded :quiet} onto leaf track-id as take :id (C-3 of
-   docs/RECORDED_SHOWS.md): its items, cut to the span, on the take (a new
-   one at the bottom, or the existing take :id, which gains the span); in
-   :overdub, copies of the main lane's items there that :quiet (the pass's
-   quiet layers, its :tracks aside) let you hear; what the main lane held
-   there and no take backs (the quiet ones too, in :overdub) kept first in
-   a new Kept take just above it; then the main lane over the span cut out
-   and given a copy of each new lane item. cue itself when the track isn't
-   a leaf or the span is under min-clip-length. Normalized."
+  "cue with recording pass {:id :name :span :mode :items :recorded :quiet}
+   written onto leaf track-id as a take (C-3), what no take backs kept first,
+   the main lane over the span replaced; cue itself for a bad track or span."
   [cue track-id {:keys [id name span mode items recorded quiet]}]
   (let [[s e :as span] (finite-span span)]
     (if-not (and span (leaf? cue track-id) (>= (- (double e) (double s)) min-clip-length))
@@ -1491,25 +1409,9 @@
       (assoc lp :start (max 0.0 (- end duration)) :duration (min duration end)))))
 
 (defn loop-inside
-  "Returns cue with its switched-on loop kept inside the show, or cue
-   itself when the loop needs no change. was is the same timeline before
-   the edit that made cue (nil for a new one); comparing the two tells a
-   show made shorter from an edited loop:
-   - The show got shorter and its loop wasn't touched: a loop that passes
-     the new end ends there, unless less than min-clip-length of it would
-     be left (its start at or past the end, say); then it is switched off
-     where it is. Lengthening the show again brings neither back; Undo
-     does.
-   - The loop was edited (switched on, dragged, trimmed, set): it ends at
-     the show's end. A drag stops there, its length kept; otherwise its
-     start is kept when there is room for the shortest loop, and it slides
-     back when there isn't.
-   - A switched-on loop past the end that no edit touched (a hand-made or
-     damaged file's) comes inside the same way at the show's next edit.
-   - A show shorter than min-clip-length has room for no loop: one
-     switched on is switched off.
-   A loop that is switched off may wait past the end until it is switched
-   on again."
+  "cue with its switched-on loop inside the show, was the timeline before the
+   edit: an untouched loop past a shortened end ends there or switches off,
+   an edited one stops at the end; cue itself when nothing changes."
   [was cue]
   (let [end (double (effective-length cue))
         {:keys [start duration enabled?] :as lp} (:loop cue)
@@ -1565,14 +1467,9 @@
        (if-let [k (required-numbers (:op op))] (number? (get op k)) true)))
 
 (defn apply-op
-  "Apply one edit op to a timeline cue chain. Returns the cue normalized
-   (normalize-timeline-cue). Unknown ops and unknown ids leave it unchanged,
-   and so does an op with a number that isn't finite, a time, a length or
-   a tempo that isn't a number, or no :seconds for :set-tc-start or :ms for
-   :nudge-alignment (finite-numbers?), so every timing number in a show
-   stays finite.
-   opts: {:snap {:enabled? bool :value beats}}; an op with :snap? false
-   ignores snapping (e.g. Shift held during a drag)."
+  "A timeline cue after edit op, normalized; an unknown op or id, or a
+   number that isn't finite, leaves it unchanged. opts {:snap {:enabled?
+   :value}}; an op's :snap? false ignores snapping."
   ([cue op] (apply-op cue op nil))
   ([cue op opts]
    (if-not (finite-numbers? op)

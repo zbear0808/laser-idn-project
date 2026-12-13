@@ -18,13 +18,9 @@
   250.0)
 
 (defn switch-at
-  "The global beat a press at beats lands on, or nil for at once: within
-   window-s after a beat (or a bar, bar?) it is that one, now; otherwise the
-   next one. With no clock (clock? false: the clock thread off, or the
-   transport stopped), no tempo (bpm not a finite positive number) or no
-   beats (not a finite number), at once. The pads' callers pass ex/bpm,
-   which is always positive, so no tempo comes only from a caller that
-   passes its own bpm."
+  "The global beat a press at beats lands on (window-s after a beat or bar
+   is that one, else the next), or nil for at once: no clock, no finite
+   positive bpm or no finite beats."
   [{:keys [beats bpm bar? clock?]}]
   (let [bpm (cue-timing/tempo bpm)
         beats (cue-timing/finite beats)]
@@ -52,18 +48,9 @@
   (boolean (and (:running? clock) (:playing? clock))))
 
 (defn schedule-slot
-  "The rule for when a live switch lands (spec §9, 06 §8.4), the pattern
-   pads' (zones plan Z5): a press of value (Shift or
-   the pad's setting: bar?) on slot {:active (the value in use) :pending (a
-   switch waiting, {:id k value :at-beat :bar?}, or nil) :key k (what the
-   waiting switch names its value by: :style)}, at clock {:beats (the
-   global beats) :running? (the clock thread's) :playing? (the transport's)
-   :bpm :now-ms :input-time :id}. A waiting switch already due lands first;
-   then pressing the value in use cancels a waiting one; otherwise the press
-   lands at once (switch-at nil: no clock, or no tempo from a caller that
-   passes its own :bpm; or a beat already reached) or waits, replacing any other, named by :id (a new uuid
-   without). nil is a value like any other. Returns {:active :pending
-   :landed [v …]}: the slot after the press, and what landed, in order."
+  "{:active :pending :landed [v …]}: slot after a press of value at clock,
+   bar? waiting for the bar. A due switch lands first; pressing the active
+   value cancels a pending one; else it lands now or waits (switch-at)."
   [{:keys [active pending key]} value bar? clock]
   (let [now (double (or (:beats clock) 0.0))
         due-first? (boolean (and pending (due? (:at-beat pending) now)))

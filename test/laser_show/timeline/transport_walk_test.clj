@@ -1,42 +1,9 @@
 (ns laser-show.timeline.transport-walk-test
-  "A seeded walk of the transport (agent practices 08 §5.3): Play, Stop
-   and Retrigger; shows played, paused, stopped and seeked by hand, made
-   shorter or longer, and their loops switched on or off, dragged and
-   trimmed; grid
-   presses (a cue, one that retriggers, and an older file's grid timeline
-   that follows timecode); timecode running, stopping and jumping; a CDJ
-   playing, pausing and seeking a show that follows it, and loading a
-   track no show has; Follow Timecode and CDJ sync switched; Undo and
-   Redo; a foreign file's show, its tempo text or its loop without a start
-   (review 03 #4), played beside the others, and the timecode show's start
-   and the CDJ show's anchor made text; and the show clock's ticks
-   (show-time/step, pure) with their
-   reports, some held back and delivered late, some delivered twice. Every
-   event goes through the real pipeline, and a chase report reads the
-   clock's runtime as it is when the report is handled
-   (:show-clock/read), as the app's does. After every step:
-   - a stopped transport opens only on Play or a press, or for a chase On
-     whose episode began after the last Stop or Retrigger, while nothing
-     played or was held, with nothing held now (handlers.timing's
-     install-chase, worked out here from the walk's own record);
-   - a report for an old position (an end after its run was replaced,
-     seeked or restarted, or its cue's version changed; a chase report
-     after its key's owner or version changed) changes nothing, an end of
-     the current position takes its cue out, and any report handled again
-     at once changes nothing;
-   - Stop keeps every intent;
-   - every show's switched-on loop stays inside the show (one switched off
-     may wait past its end until it is switched on again);
-   - every playhead (show-time/positions) stays in [0, length] of its
-     timeline;
-   - at every tick, every run playing but the foreign show's moves on: a
-     malformed show stops only itself; and no follower is chased while its
-     timecode start is text (an anchor that is text reads as none,
-     timeline.model/anchor-ms);
-   - every effect an event returns is one events/effects registers (run).
-   A failure prints the seed and the steps, shrunk
-   (test-support.walk/shrink). TRANSPORT_FUZZ_SEED=<seed> for one seed,
-   TRANSPORT_FUZZ_SEEDS=<n> for seeds 1 to n."
+  "A seeded walk of the transport, shows, loops, timecode and a CDJ through
+   the real pipeline, the show clock's reports late or twice: stale reports
+   change nothing, Stop keeps intents, loops and playheads stay inside, a bad
+   show stops only itself. TRANSPORT_FUZZ_SEED=<seed> for one seed,
+   TRANSPORT_FUZZ_SEEDS=<n> for 1 to n; failures print shrunk."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]

@@ -10,10 +10,8 @@
   [(point t/X) (point t/Y) 0.0 0.0 0.0])
 
 (defn concatenate-frames
-  "Concatenate multiple frames with blanking points between them.
-   Returns a frame (vector of points) or nil. One pass: the first non-empty
-   frame starts it as it is (no copy when it is the only one), and the rest
-   go onto one transient, each after the jump into it."
+  "The frames joined into one, with a blanking jump into each after the
+   first, or nil; the only non-empty frame is returned as it is."
   [frames]
   (let [out (reduce (fn [acc frame]
                       (cond

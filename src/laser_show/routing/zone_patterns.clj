@@ -1,19 +1,9 @@
 (ns laser-show.routing.zone-patterns
-  "Zone patterns, the model (zones plan Z5, plans/2026-11-19-zones/07@e842569c §4.2,
-   §8.2, §8.6, §8.8). Pure. The stage that runs them on a cue's frames is
-   routing.zone-remap; this is what the effects, the editors, the pattern
-   pads, the show clock and the vibes know of them.
-
-   A zone pattern is one effect, :zone-pattern, for every style (so a pad
-   or a modulator can switch the style): Alternate, Chase, Ping-pong, Random,
-   Shift, Swap, and a step grid, Steps (zones plan Z6), whose places are
-   data (routing.step-grid edits them). It lives on a cue (its
-   :zone-patterns) or in an effects-grid cell.
-
-   The pattern pads switch the style of every pattern that follows them
-   (Z5-Q1 A): [:pattern-pads :style] (nil As set, :off, a rule style), live, not
-   saved (Z5-Q3 A), and a switch waits for the beat or the bar
-   (schedule-style, routing.pad-timing/schedule-slot)."
+  "Zone patterns, the model; zone-remap is their stage. Pure. One effect,
+   :zone-pattern, for every style (Alternate, Chase, Ping-pong, Random, Shift,
+   Swap, Steps), on a cue's :zone-patterns or an effects cell. The pattern
+   pads switch the style of every pattern that follows them, live and not
+   saved, on the beat or bar (schedule-style)."
   (:require [clojure.string :as str]
             [laser-show.animation.modulators :as modulators]
             [laser-show.animation.pulses :as pulses]
@@ -48,10 +38,8 @@
   (dissoc modulators/source-labels :own))
 
 (def pattern-parameters
-  "The :zone-pattern effect's parameters (07 §8.2). :style, :source and
-   :path may follow a modulator (:modulatable?: its value picks a choice by
-   index, animation.effects/choice-at). :steps is a step grid's (zones plan
-   Z6): the refs each step lights, [] a rest; the step grid window edits it."
+  "The :zone-pattern effect's parameters: :style, :source and :path may
+   follow a modulator (picking a choice by index); :steps is a step grid's."
   [{:key :style :label "Style" :type :choice :choices styles :labels style-names
     :default (:style zone-remap/pattern-defaults) :modulatable? true}
    {:key :zones :label "Places" :type :ref-list :default (:zones zone-remap/pattern-defaults)}
@@ -75,10 +63,8 @@
    {:key :follow-pads? :label "Follows the pattern pads" :type :bool :default (:follow-pads? zone-remap/pattern-defaults)}])
 
 (def presets
-  "What each style's preset sets over the defaults: its lane (07 §8.2;
-   Alternate, Shift and Swap over Left and Right); a step grid's, 8 steps
-   at 2 a beat over Left and Right, filled as Alternate, not following the
-   pads (zones plan Z6: Z6-Q1 A, Z6-Q2 A)."
+  "What each style's preset sets over the defaults; a step grid's is 8 steps
+   at 2 a beat over Left and Right, as Alternate, not following the pads."
   {:alternate {:zones [:auto/left :auto/right]}
    :chase {:zones [:lane/lasers]}
    :ping-pong {:zones [:lane/lasers]}
@@ -107,13 +93,9 @@
   [{:key :table :label "Reroute" :type :ref-table :default {} :modulatable? false}])
 
 (defn edit-table
-  "table (a Reroute's :table, {} when it isn't a map) after one edit the
-   table editor sends, read against the table as it is now: {:op :from
-   :from f :put r} moves f's row to r, keeping its to, unless r has a row;
-   {:op :to :from f :put r} sends f's row to r; {:op :remove :from f};
-   {:op :add :refs [r …]} a row from the first of refs with none onto
-   itself. Any other edit, or one about a row the table hasn't, changes
-   nothing."
+  "table (a Reroute's, {} when not a map) after one editor edit: {:op :from}
+   moves a row's from, {:op :to} its to, {:op :remove}, {:op :add :refs};
+   anything else, or a row it hasn't, changes nothing."
   [table {:keys [op from put refs]}]
   (let [table (if (map? table) table {})]
     (case op
@@ -164,11 +146,8 @@
     (targets/ref-name names ref)))
 
 (defn lane-text
-  "A pattern's lane as its style says it: Alternate \"Left ⇄ Right\" (the
-   even places ⇄ the odd ones: \"Left Center ⇄ Right Odd\"), Swap its
-   first two, a step grid its rows (\"Left Right Center\", zones plan Z6),
-   the others in order, \"Left → Right → Center\"; \"every laser\"; \"no
-   places\" for none."
+  "A pattern's lane as its style says it: \"Left ⇄ Right\", \"Left → Right →
+   Center\", a step grid's rows; \"every laser\"; \"no places\" for none."
   [style refs names]
   (let [refs (vec (distinct (filter keyword? refs)))
         say (fn [rs] (str/join " " (map #(lane-place-name names %) rs)))]
@@ -210,21 +189,16 @@
          " · " (rate-text params))))
 
 (defn reach
-  "Every ref a pattern (params) can send content to: its whole lane, over
-   the rig as it is (zone-remap/lane), Every laser being each laser in All,
-   on or off (one that is off can be turned on mid-show). A pad can switch
-   any pattern to a style that moves, so the style doesn't narrow it, and
-   :from is where a picture comes from, so it doesn't count."
+  "Every ref a pattern can send content to: its whole lane over the rig, Every
+   laser being each laser in All, on or off; neither style nor :from narrow it."
   [state params]
   (let [inputs (rig/rig-inputs state)
         lasers (u/removev #(contains? (:excluded inputs) %) (:order inputs))]
     (zone-remap/lane (:zones params) #(rig/known-ref? state %) lasers)))
 
 (defn reroute-reach
-  "Every ref a Reroute (params) can send content to: the to of each entry
-   of its :table that moves a picture (zone-remap/table-moves over every
-   ref, so a ref the stage knows but the stored groups don't still counts),
-   whether or not the cue draws into its from."
+  "Every ref a Reroute can send content to: the to of each entry of its
+   :table that moves a picture, over every ref."
   [params]
   (into [] (distinct) (vals (zone-remap/table-moves (:table params) any?))))
 
@@ -240,13 +214,8 @@
   (boolean (some #(= :zone-step (:type %)) (vals (get-in state [:config :input :trigger-map])))))
 
 (defn warnings
-  "What a pattern (params) should know, worst first, each {:level :text},
-   the text about subject (\"This pattern\"; the lint names the cell): it
-   needs two places and has fewer (error; a step grid needs one, zones plan
-   Z6); its lane names a group or laser that's gone; a place of it reaches
-   no laser (the picture vanishes on that step; not while no laser is on
-   at all, which the rig says); it steps on the Zone step key and no key is
-   learned for it. names: routing.targets/names."
+  "[{:level :text} …] a pattern should know, worst first, about subject: too
+   few places, a gone group, a place reaching no laser, an unlearned step key."
   ([state params names] (warnings state params names "This pattern"))
   ([state params names subject]
    (let [zones (filter keyword? (:zones params))
@@ -284,10 +253,8 @@
       (if one? "all of it" n))))
 
 (defn fold-text
-  "How a pattern (params) folds onto state's rig (the pattern window's ⓘ
-   line): \"This rig (3 lasers): Left is Laser 1 and the left half of Laser
-   2; Right the right half of Laser 2 and Laser 3.\"; Every laser by its
-   lasers, left to right; no laser on. names: routing.targets/names."
+  "How a pattern folds onto state's rig, the pattern window's ⓘ line: \"This
+   rig (3 lasers): Left is Laser 1 and the left half of Laser 2; …\"."
   [state params names]
   (let [e (e-lasers state)
         n (count e)

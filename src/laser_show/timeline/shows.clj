@@ -1,16 +1,8 @@
 (ns laser-show.timeline.shows
-  "The timeline show library and the key its shows play under. Pure.
-
-   Shows live at [:chains :shows] as {show-id show}: show-id a uuid, a show a
-   timeline cue map (laser-show.timeline.model) that holds no :id of its own
-   (plans/2026-11-25-timeline-shows@f4086ea1). A show plays under the playback key
-   [:show id], beside the grid's [col row] cells, in [:playback
-   :active-cues], [:playback :chase-sources :cells], [:playback
-   :chase-stopped] and the show clock's runs, chase and positions.
-
-   cue-at is the one place that says where a playback key's cue lives, and
-   key-order the one order over playback keys: plain compare throws on a
-   mix of the two shapes (it compares :show with a number)."
+  "The show library at [:chains :shows] ({uuid show}, a show a timeline cue
+   holding no :id), and the key [:show id] its shows play under beside the
+   grid's [col row]. Pure. cue-at is where a key's cue lives, key-order the
+   one order over keys (plain compare throws on the mix)."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -65,10 +57,8 @@
   (when (and (string? v) (not (str/blank? v))) v))
 
 (defn new-show
-  "An empty show named name (\"Untitled\" when blank): a timeline with no
-   clips, made as an empty grid cell's was (model/convert-to-timeline: a
-   Default folder holding one track), normalized. No :id: its id is its key
-   in the library."
+  "An empty show named name (\"Untitled\" when blank), one Default folder and
+   track, normalized; no :id (its key in the library is)."
   [{:keys [name]}]
   (assoc (model/convert-to-timeline nil {})
          :name (or (some-> (text-value name) str/trim) untitled)))
@@ -118,12 +108,8 @@
   (or (follows-mtc? cue) (follows-djlink? cue)))
 
 (defn playable-shows
-  "{(play-key id) show} for every show that follows MIDI timecode or the
-   CDJs: the cues the show clock's chase walks (show-time/chase). Only
-   followers, as playback/apply-chase and apply-djlink-chase visit every
-   entry they are given. Grid cells whose cue follows are merged in too,
-   keyed by their cell (a deck only ever drives a show, so a grid cue
-   following the CDJs never plays)."
+  "{(play-key id) show} of every show following MIDI timecode or the CDJs,
+   and grid cells whose cue follows, by cell: what the show clock chases."
   [state]
   (let [grid (reduce-kv (fn [acc cell cue] (if (chased? cue) (assoc acc cell cue) acc))
                         {}
@@ -148,11 +134,9 @@
     0.0))
 
 (defn tc-range
-  "The timecode a show plays over when it follows MTC: {:start :end :fps},
-   in plain seconds, [start, end). start is tc-start, end start plus its
-   length-beats at its locked tempo. nil without a locked tempo or a
-   tc-start, or when its length is 0. The :loop is ignored: a chased show
-   never loops."
+  "{:start :end :fps}, the timecode seconds [start, end) a show following
+   MTC plays over at its locked tempo; nil without a tempo or tc-start, or
+   length 0. Its :loop is ignored."
   [show]
   (let [bpm (locked-bpm show)
         len (length-beats show)
@@ -191,24 +175,17 @@
             {:reason :empty})))
 
 (defn timecode-problem
-  "Why show id can't follow timecode, checked against every other show that
-   follows MTC, in (str id) order: {:reason :no-bpm} without a locked tempo,
-   {:reason :bad-start} when its :timeline/tc-start is set but isn't a
-   finite number (tc-start), {:reason :empty} when its length is 0,
-   {:reason :overlap :with id2 :range (tc-range id2's show)} for the first
-   it overlaps; nil when it can (or there is no show id). Whether id itself
-   follows doesn't matter.
-   TS-6 (plans/2026-11-25-timeline-shows/07@f4086ea1 §4.4)."
+  "Why show id can't follow timecode against every other MTC show, in (str
+   id) order: {:reason :no-bpm|:bad-start|:empty} or {:reason :overlap :with
+   :range}; nil when it can."
   [shows id]
   (when-let [show (get shows id)]
     (problem-against show (by-id-str (dissoc (enabled-ranges shows) id)))))
 
 (defn invalid-timecode-ids
-  "The changed shows (ids in changed-ids) that follow MTC but break TS-6,
-   as [[id problem] …], problem as timecode-problem's. Each is checked,
-   in (str id) order, against a kept set: every unchanged show that follows,
-   plus each changed one already checked that passed. So of two changed
-   shows that overlap, only the later is reported. 07 §4.4, §7.3."
+  "[[id problem] …] of the shows in changed-ids that follow MTC and break
+   TS-6, each checked against the unchanged followers and the changed ones
+   passed already: of two that overlap only the later is reported."
   [shows changed-ids]
   (let [ranges (enabled-ranges shows)
         changed (->> (set changed-ids)
@@ -228,11 +205,8 @@
     (and (map? t) (boolean (seq t)))))
 
 (defn djlink-problem
-  "Why show can't follow the CDJs, or nil: {:reason :no-track} without a
-   :show/track (the deck finds its show by the track: rekordbox.match),
-   {:reason :no-bpm} without a locked tempo, {:reason :empty} when its
-   length is 0. It never overlaps anything: a CDJ show is picked by its
-   track, not by a timecode range."
+  "Why show can't follow the CDJs: {:reason :no-track|:no-bpm|:empty}, or
+   nil. A CDJ show never overlaps anything."
   [show]
   (cond
     (not (has-track? show)) {:reason :no-track}
@@ -241,12 +215,9 @@
     :else nil))
 
 (defn sync-problem
-  "Why show id of library ({id show}) can't take the sync sync (nil, :mtc
-   or :djlink), or nil when it can (or there is no such show): for :mtc
-   timecode-problem's (TS-6, against the other shows following timecode;
-   CDJ shows take no part), for :djlink djlink-problem's; Off is always
-   fine. global-bpm is accepted for symmetry with the table's other
-   readers and not used: both syncs need the show's own locked tempo."
+  "Why show id of library can't take sync (nil, :mtc, :djlink): an :mtc
+   timecode-problem or a :djlink djlink-problem; nil when it can. global-bpm
+   isn't used."
   ([library id sync] (sync-problem library id sync nil))
   ([library id sync _global-bpm]
    (when-let [show (get library id)]
@@ -256,11 +227,8 @@
        nil))))
 
 (defn invalid-sync-ids
-  "The changed shows (ids in changed-ids) whose sync an edit left
-   impossible, as [[id problem] …]: those following MTC as
-   invalid-timecode-ids gives them, then those following the CDJs with a
-   djlink-problem (it lost its track, its BPM or its length), in (str id)
-   order. CDJ shows never overlap (RK-8)."
+  "[[id problem] …] of the shows in changed-ids whose sync an edit left
+   impossible: MTC ones (invalid-timecode-ids), then CDJ ones, by (str id)."
   [shows changed-ids]
   (into (invalid-timecode-ids shows changed-ids)
         (keep (fn [id]
@@ -270,13 +238,8 @@
         (sort-by str (set changed-ids))))
 
 (defn invariant-violations
-  "Every breach of TS-6 among the shows that follow MTC, as [[id problem] …]
-   (problem as timecode-problem's): no locked tempo, a start that can't be
-   read, empty, or overlapping an earlier-starting one; then every show
-   following the CDJs that can't
-   (djlink-problem: no track, no locked tempo, empty), in (str id) order.
-   CDJ shows take no part in the overlap rule. [] when they all hold. For
-   tests."
+  "Every breach of TS-6 among the MTC shows, then every CDJ show that can't
+   follow, as [[id problem] …]; [] when they all hold. For tests."
   [shows]
   (let [enabled (by-id-str (filter #(follows-mtc? (val %)) shows))
         unranged (keep (fn [[id show]] (when-let [p (problem-against show nil)] [id p])) enabled)
@@ -314,10 +277,8 @@
   (or (cue-timing/tempo global-bpm) cue-timing/default-bpm))
 
 (defn duration-s
-  "How long show plays: {:seconds :approx?}. Its length
-   (model/effective-length) at its locked tempo, or at global-bpm with
-   :approx? true while it has none. A show of length 0 is 0 s at any tempo,
-   so not approximate."
+  "{:seconds :approx?} show plays for: its length at its locked tempo, or at
+   global-bpm and :approx? while it has none (0 s is exact)."
   [show global-bpm]
   (let [len (length-beats show)
         locked (locked-bpm show)]
@@ -344,10 +305,8 @@
      :problem nil}))
 
 (defn rows
-  "One row map per show in the library ({id show}), for the Shows table
-   (01 §3.1). Blank text is nil. No global BPM: an unlocked show's
-   :duration-s is nil (:approx? true), and whoever shows, filters or sorts
-   it works it out from :length-beats at the BPM it has."
+  "A row map per show of library for the Shows table, blank text nil; an
+   unlocked show's :duration-s nil (:approx? true)."
   [shows]
   (mapv (fn [[id show]] (row id show)) shows))
 
@@ -427,13 +386,9 @@
                token)))
 
 (defn filter-rows
-  "The rows that match query in scope (01 §3.4): every whitespace token of
-   it, case-insensitive. A text scope (:all, :name for the title, :artist,
-   :album, :key, :genre) finds it inside that field, :all inside any of
-   them. :bpm and :duration take n, a-b or a+ (BPM a number, duration m:ss
-   or seconds); a row with no BPM never matches :bpm, and an unlocked row's
-   duration is its length at global-bpm. A token that doesn't parse matches
-   nothing (query-problem). An empty query keeps every row."
+  "The rows matching every whitespace token of query in scope, ignoring case:
+   a text field (:all any), or :bpm and :duration ranges (n, a-b, a+); a bad
+   token matches nothing; an empty query keeps all."
   [rows query scope global-bpm]
   (let [toks (tokens query scope)]
     (if (empty? toks)
@@ -468,11 +423,8 @@
         :else (compare a b)))
 
 (defn sort-rows
-  "rows in the table's order for {:keys [column dir]} (01 §3.3): text
-   case-insensitive, numbers as numbers, TC ticked first ascending; empty
-   values last whichever the direction; ties by title (ascending, untitled
-   last), then the id's string, so the order is total. An unlocked row's
-   duration is its length at global-bpm. An unknown column sorts by title."
+  "rows sorted by {:keys [column dir]}: text without case, numbers as numbers,
+   empty values last, ties by title then id, an unknown column by title."
   [rows {:keys [column dir]} global-bpm]
   (let [column (if (contains? sort-columns column) column :title)
         desc? (= :desc dir)
@@ -495,10 +447,8 @@
     (mapv peek (sort cmp decorated))))
 
 (defn visible-ids
-  "The ids of the shows in state's library the Shows table shows, in its
-   order: filtered by [:ui :shows] :query and :scope, sorted by its :sort,
-   unlocked durations at the BPM (ex/bpm). The order subs/visible-show-rows
-   shows, for handlers (next, previous, selection)."
+  "The ids of state's shows the Shows table shows, in its order (its query,
+   scope and sort at the BPM), for the next, previous and selection handlers."
   [state]
   (let [{:keys [query scope] sort-spec :sort} (get-in state [:ui :shows])
         global-bpm (ex/bpm state)

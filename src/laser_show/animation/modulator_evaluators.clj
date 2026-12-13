@@ -1,14 +1,7 @@
 (ns laser-show.animation.modulator-evaluators
-  "Modulator evaluation implementations.
-   
-   Contains all eval-* functions for different modulator types.
-   The modulator-evaluators map is used by modulators.clj during
-   registration to look up evaluator functions.
-   
-   For runtime evaluation, use laser-show.animation.modulation/evaluate-modulator
-   which looks up evaluators via the registry (reg/get-evaluator).
-   
-   Each evaluator takes [config context] and returns a numeric value."
+  "The modulators' evaluators, each (fn [config context] value), and the
+   per-point types' compilers, each (fn [config point-count] (fn [x y idx]
+   value)); modulators registers them, modulation evaluates them."
   (:require
    [laser-show.animation.time :as time]
    [laser-show.animation.interpolation :as interp]
@@ -124,10 +117,8 @@
 (def ^:private ^:const splitmix-mul-2 (unchecked-long 0x94D049BB133111EBN))
 
 (defn hash-unit
-  "Deterministic, well-distributed hash of a long to a double in [0, 1).
-   Uses the SplitMix64 finaliser, so consecutive inputs give unrelated outputs
-   (unlike the first nextDouble of java.util.Random seeded with consecutive
-   integers, which are nearly identical)."
+  "A long hashed to a double in [0, 1) by the SplitMix64 finaliser, so
+   consecutive inputs give unrelated outputs."
   ^double [^long n]
   (let [z (unchecked-add n splitmix-gamma)
         z (unchecked-multiply (bit-xor z (unsigned-bit-shift-right z 30)) splitmix-mul-1)
@@ -186,98 +177,14 @@
         lo (double min)]
     (+ lo (* v (- (double max) lo)))))
 
-(defn- eval-point-index
-  [{:keys [min max wrap?]} {:keys [point-index point-count]}]
-  (if (and point-index point-count (pos? (double point-count)))
-    (let [t (/ (double point-index) (clojure.core/max 1.0 (dec (double point-count))))
-          range-v (- (double max) (double min))]
-      (+ (double min) (* (if wrap? (u/fmod t 1.0) t) range-v)))
-    (double min)))
-
-(defn- eval-pos-x
-  [{:keys [min max]} {:keys [x]}]
-  (if x
-    (let [t (/ (+ (double x) 1.0) 2.0)
-          range-v (- (double max) (double min))]
-      (+ (double min) (* t range-v)))
-    (double min)))
-
-(defn- eval-pos-y
-  [{:keys [min max]} {:keys [y]}]
-  (if y
-    (let [t (/ (+ (double y) 1.0) 2.0)
-          range-v (- (double max) (double min))]
-      (+ (double min) (* t range-v)))
-    (double min)))
-
-(defn- eval-radial
-  [{:keys [min max normalize?]} {:keys [x y]}]
-  (if (and x y)
-    (let [dist (Math/sqrt (+ (* (double x) (double x))
-                             (* (double y) (double y))))
-          max-dist (if normalize? (Math/sqrt 2.0) 1.0)
-          t (clojure.core/min 1.0 (/ dist max-dist))
-          range-v (- (double max) (double min))]
-      (+ (double min) (* t range-v)))
-    (double min)))
-
-(defn- eval-angle
-  [{:keys [min max]} {:keys [x y]}]
-  (if (and x y)
-    (let [raw-angle (Math/atan2 (double y) (double x))
-          normalized (if (neg? raw-angle)
-                       (+ raw-angle (* 2.0 Math/PI))
-                       raw-angle)
-          t (/ normalized (* 2.0 Math/PI))
-          range-v (- (double max) (double min))]
-      (+ (double min) (* t range-v)))
-    (double min)))
-
-(def ^:private sqrt-2 (Math/sqrt 2.0))
-
-(defn- calculate-spatial-position-for-driver
-  [driver x y point-index point-count normalize?]
-  (let [x (double x)
-        y (double y)
-        point-index (long point-index)
-        point-count (long point-count)]
-    (double
-     (case driver
-       :point-index (let [pc (double point-count)
-                          denom (- pc 1.0)]
-                      (if (<= pc 1.0)
-                        0.0
-                        (/ (double point-index) denom)))
-       :pos-x (/ (+ x 1.0) 2.0)
-       :pos-y (/ (+ y 1.0) 2.0)
-       :radial (let [dist (Math/sqrt (+ (* x x) (* y y)))
-                     max-dist (double (if normalize? sqrt-2 1.0))]
-                 (clojure.core/min 1.0 (/ dist max-dist)))
-       0.0))))
-
-(defn- calculate-interp-factor
-  ^double [before after ^double position]
-  (let [p1 (double (:position before))
-        p2 (double (:position after))
-        range-val (- p2 p1)
-        offset (- position p1)]
-    (if (zero? range-val) 0.0 (/ offset range-val))))
-
 (defn- eval-unified-keyframe-param
   [{:keys [keyframe-mod param-key]} context]
-  (let [{:keys [keyframes driver normalize?]} keyframe-mod
-        {:keys [x y point-index point-count]} context]
+  (let [{:keys [keyframes driver]} keyframe-mod]
     (if (seq keyframes)
-      (let [position (calculate-spatial-position-for-driver
-                      driver
-                      (double (or x 0.0))
-                      (double (or y 0.0))
-                      (long (or point-index 0))
-                      (long (or point-count 1))
-                      normalize?)
+      (let [position (kf/calculate-spatial-position driver context keyframe-mod)
             sorted-keyframes (vec (sort-by :position keyframes))
             [before after] (kf/find-surrounding-keyframes-clamped sorted-keyframes position)
-            t (calculate-interp-factor before after position)
+            t (kf/calculate-interp-factor before after position)
             curved-t (interp/apply-interpolation t (:interpolation before))
             v1 (get-in before [:params param-key] 0.0)
             v2 (get-in after [:params param-key] 0.0)]
@@ -286,30 +193,7 @@
           v1))
       0.0)))
 
-(def modulator-evaluators
-  "Map of modulator type keywords to their evaluation functions.
-   Each function takes [config context] and returns a value."
-  {:sine         eval-sine
-   :triangle     eval-triangle
-   :sawtooth     eval-sawtooth
-   :ease-in      (ease-evaluator :exp-grow)
-   :ease-out     (ease-evaluator :exp-decay)
-   :ease-in-out  (ease-evaluator :ease-in-out)
-   :square       eval-square
-   :decay        eval-decay
-   :random       eval-random
-   :envelope     eval-envelope
-   :step         eval-step
-   :energy       eval-energy
-   :midi         eval-midi
-   :osc          eval-osc
-   :macro        eval-macro
-   :point-index  eval-point-index
-   :pos-x        eval-pos-x
-   :pos-y        eval-pos-y
-   :radial       eval-radial
-   :angle        eval-angle
-   :unified-keyframe-param eval-unified-keyframe-param})
+(def ^:private sqrt-2 (Math/sqrt 2.0))
 
 (defn- constant-fn
   [^double v]
@@ -346,14 +230,8 @@
         (+ min-v (* t range-v))))))
 
 (defn compile-point-index
-  "Compile point index modulator to optimized per-point function.
-   Pre-computes min, max, range, and denominator for index normalization.
-   
-   Parameters:
-   - config: Modulator config map with :min, :max, :wrap? keys
-   - point-count: Total number of points in frame
-   
-   Returns: (fn [^double x ^double y ^long idx] -> double)"
+  "(fn [^double x ^double y ^long idx] value) of a point index modulator
+   (:min :max :wrap?) over point-count points."
   [config point-count]
   (let [min-v (double (:min config))
         max-v (double (:max config))
@@ -392,14 +270,8 @@
           (recur (inc i)))))))
 
 (defn compile-unified-keyframe-param
-  "Compile unified keyframe param modulator to optimized per-point function.
-   Pre-sorts keyframes, pre-computes position functions, and creates a fast lookup.
-   
-   Parameters:
-   - config: Config map with :keyframe-mod and :param-key
-   - point-count: Total number of points in frame
-   
-   Returns: (fn [^double x ^double y ^long idx] -> double)"
+  "(fn [^double x ^double y ^long idx] value) of a spatial keyframe
+   animation's :param-key over point-count points, its keyframes sorted once."
   [config point-count]
   (let [{:keys [keyframe-mod param-key]} config
         {:keys [keyframes driver normalize?]} keyframe-mod
@@ -472,11 +344,8 @@
       (constant-fn 0.0))))
 
 (def modulator-compilers
-  "Map of modulator type keywords to their compiler functions.
-   Each compiler takes [config point-count] and returns (fn [x y idx] -> value).
-   
-   Compilers are optional - not all modulator types have them.
-   Only per-point modulators benefit from compilation."
+  "{type compiler} of the per-point modulator types: each (fn [config
+   point-count] (fn [x y idx] value))."
   {:pos-x                   compile-pos-x
    :pos-y                   compile-pos-y
    :radial                  compile-radial
@@ -484,5 +353,34 @@
    :angle                   compile-angle
    :unified-keyframe-param  compile-unified-keyframe-param})
 
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)
+(defn- at-point
+  [compile needs]
+  (fn [config {:keys [x y point-index point-count] :as context}]
+    (if (every? #(get context %) needs)
+      ((compile config (or point-count 1)) (double (or x 0.0)) (double (or y 0.0)) (long (or point-index 0)))
+      (double (:min config)))))
+
+(def modulator-evaluators
+  "Map of modulator type keywords to their evaluation functions.
+   Each function takes [config context] and returns a value."
+  {:sine         eval-sine
+   :triangle     eval-triangle
+   :sawtooth     eval-sawtooth
+   :ease-in      (ease-evaluator :exp-grow)
+   :ease-out     (ease-evaluator :exp-decay)
+   :ease-in-out  (ease-evaluator :ease-in-out)
+   :square       eval-square
+   :decay        eval-decay
+   :random       eval-random
+   :envelope     eval-envelope
+   :step         eval-step
+   :energy       eval-energy
+   :midi         eval-midi
+   :osc          eval-osc
+   :macro        eval-macro
+   :point-index  (at-point compile-point-index [:point-index :point-count])
+   :pos-x        (at-point compile-pos-x [:x])
+   :pos-y        (at-point compile-pos-y [:y])
+   :radial       (at-point compile-radial [:x :y])
+   :angle        (at-point compile-angle [:x :y])
+   :unified-keyframe-param eval-unified-keyframe-param})

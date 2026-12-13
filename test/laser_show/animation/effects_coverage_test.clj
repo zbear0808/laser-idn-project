@@ -1,11 +1,7 @@
 (ns laser-show.animation.effects-coverage-test
-  "Table-driven coverage over every registered effect.
-
-   For each effect: running it with its default params must not throw, must
-   keep the point count and produce finite values. For each declared param:
-   changing it away from its default must change the output for at least one
-   candidate value. This catches param keys an effect never reads (e.g. the
-   blackout :enabled / :enabled? mismatch)."
+  "Every registered effect: under its defaults it runs, keeps the point count
+   and gives finite values; each declared param, moved off its default,
+   changes the output for some value (a param key the effect never reads)."
   (:require [clojure.test :refer [deftest testing is]]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]

@@ -1,21 +1,8 @@
 (ns laser-show.animation.colors
-  "Color utilities and point color manipulation functions.
-   
-   This module uses NORMALIZED COLOR VALUES (0.0 to 1.0) internally.
-   All color operations work with normalized floats for maximum precision.
-   
-   Provides:
-   - Normalized color constants (0.0-1.0 per channel)
-   - Conversion functions between normalized, 8-bit, and 16-bit formats (for IDN output)
-   - HSV color space conversions (using normalized values)
-   - Color manipulation functions for laser points
-   - Rainbow and gradient generators
-
-   An effect reads a point's colour with nothing boxed through the
-   per-channel HSV fns (hsv-channel, hsv-hue, hsv-saturation, hsv-value)
-   and the Oklab binding macros (let-oklab, let-oklch, let-oklab-of-oklch,
-   let-rgb-of-oklab); the vector fns are built on them, so both give the
-   same bits."
+  "Colours as normalized floats (0.0 to 1.0 per channel): constants, 8- and
+   16-bit conversions, HSV and Oklab. An effect reads a point's colour with
+   nothing boxed through the per-channel HSV fns and the let-oklab… macros;
+   the vector fns are built on them, so both give the same bits."
   (:require [laser-show.common.util :as u]))
 
 (set! *warn-on-reflection* true)
@@ -69,11 +56,8 @@
   (max r g b))
 
 (defn hsv->normalized
-  "Convert HSV to normalized RGB (0.0-1.0).
-   h: hue in degrees [0, 360]
-   s: saturation [0, 1]
-   v: value/brightness [0, 1]
-   Returns: [r g b] with values in [0.0, 1.0]"
+  "[r g b] in 0..1 of hue h in degrees (0..360), saturation s and value v
+   in 0..1."
   [h s v]
   (let [h (double h) s (double s) v (double v)]
     [(hsv-channel h s v 0) (hsv-channel h s v 1) (hsv-channel h s v 2)]))
@@ -166,12 +150,6 @@
   (let-rgb-of-oklab [[r g b'] [L a b]] [r g b']))
 
 (defn oklch->oklab
-  "Convert Oklch to Oklab.
-   L, C: Lightness and Chroma
-   h: Hue in degrees [0, 360]
-   Returns: [L a b]"
+  "[L a b] of Oklch lightness L, chroma C and hue h in degrees."
   [L C h]
   (let-oklab-of-oklch [[a b] [C h]] [L a b]))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

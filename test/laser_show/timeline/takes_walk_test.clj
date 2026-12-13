@@ -1,38 +1,8 @@
 (ns laser-show.timeline.takes-walk-test
-  "A seeded walk over a show with takes (performance recording PR-T §9,
-   plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c): 300
-   steps a seed of passes (both modes, sometimes onto a take that's there,
-   sometimes with a pass's quiet layers), comps, splits, moves between
-   lanes, nudges, trims, an effect on a copy, deletes, duplicates, take
-   edits and a track's delete, over voice clips, groups, presses, FX,
-   automation and BLACKOUT items. After every step:
-   1. the show is identical to its normalization;
-   2. R-4 on the lanes: a lane item stays one, unless the step deleted it or
-      a partner (walk-partners: the walk's own statement of the groups),
-      its take or its track, or moved it off its lane; a split's halves
-      cover its window with its origin; a deleted take's or track's items
-      are nowhere;
-   3. R-4 on the main lane: what a pass or a comp removed or cut was backed
-      before it (by the walk's own backed?, not the model's), or is in a
-      take afterwards, cut to the span, with its origin and otherwise
-      equal; with nothing unbacked to keep, no Kept take; the main lane in
-      the span holds only backed copies; everything outside the span or
-      off the track's main lane is unchanged, and a straddling item's
-      first part outside keeps its id, start and origin (C-3); an
-      overdub's take holds no copy of a layer its :quiet silenced;
-   4. S-1: no target appears that wasn't there, and a new copy's target is
-      its source's;
-   5. R-5: with presets/generate-frame stubbed, the show renders at beats
-      1, 5 and 9 as it does with its lane items and takes removed;
-   6. spans cover their items, and content-end reaches every span's end;
-   7. §7.10.6 of plans/2026-12-04-param-automation: the walk's first clips
-      carry a Scale envelope, and no step writes an envelope's points or
-      makes one: each after the step is on an item that had it before with
-      the same origin (a split's halves, a comp's copies), but for a move
-      or a duplicate, which keep only the points, so it plays at every beat
-      it still covers as it did.
-   A failure prints TAKES_FUZZ_SEED=<n> and the steps, shrunk
-   (walk/shrink). TAKES_FUZZ_SEEDS=200 before merging."
+  "A seeded walk over a show with takes: passes, comps, splits, moves, trims,
+   deletes and take edits; after every step the show is normalized and R-4,
+   R-5, S-1, span cover and envelope keeping hold (numbered in the checks).
+   TAKES_FUZZ_SEED=<n> for one seed, TAKES_FUZZ_SEEDS=<n> for 1 to n."
   (:require [clojure.test :refer [deftest is]]
             [clojure.walk :as cwalk]
             [laser-show.animation.presets :as presets]

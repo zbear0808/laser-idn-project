@@ -1,24 +1,9 @@
 (ns laser-show.animation.effects.points
-  "Effects that change how many points a frame has (plans/2026-11-19-zones/12@e842569c).
-
-   Decimate thins a frame to a target fps at a given scan rate: a frame over
-   its budget, ⌊kpps · 1000 / fps⌋ points, loses points from its lit runs,
-   spread evenly along each (fit-guard/thin), and never one the fit guard
-   keeps: a blanked point, a lit run's first or last point, a dwell point or
-   a corner (fit-guard/keep-mask). A frame of mostly such anchors can stay
-   over its budget. Unlike the guard it has no floor: the target is the
-   user's.
-
-   A corner and a run's ends are found from their neighbours, so Decimate
-   needs the whole frame: its transducer buffers the points and emits the
-   ones it keeps when the pass completes. Effects after it in a chain get the
-   thinned frame, but the frame context made for the chain, so a per-point
-   modulator after it reads the count from before. Best last in its chain:
-   fewer points, keeping blanking, corners and line ends.
-
-   chain-decimate reads the Decimate in a laser's calibration chain from its
-   params, its budget, scan rate and target, for the cue warnings
-   (routing.rig/routing)."
+  "Decimate: thins a frame to a target fps at a scan rate, a budget of
+   ⌊kpps · 1000 / fps⌋ points, never taking a point the fit guard keeps
+   (fit-guard/thin), with no floor. It buffers the whole frame; a per-point
+   modulator after it reads the count from before. chain-decimate reads a
+   laser's for the cue warnings."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -63,13 +48,9 @@
            result))))))
 
 (defn chain-decimate
-  "The Decimate of a calibration chain's items whose budget is the chain's,
-   read from its params without running the chain (Q-D-2 B, Q-D-4 B):
-   {:budget ⌊kpps · 1000 / fps⌋ :kpps :fps}, each clamped as decimate-xf
-   clamps it, a modulated one (a modulator, or the keyframes of an enabled
-   keyframe modulator) at its default. The smallest budget when the chain
-   has several, the first of those that share it. nil without an enabled one
-   (chains/flatten-chain: a disabled group's are off)."
+  "{:budget :kpps :fps} of the enabled Decimate in a calibration chain's items
+   with the smallest budget, read from its params (a modulated one at its
+   default) without running the chain; nil without one."
   [items]
   (reduce (fn [best {:keys [params keyframe-modulator]}]
             (let [params (if (:enabled? keyframe-modulator) {} params)
@@ -86,6 +67,5 @@
  {:id :decimate
   :name "Decimate"
   :category #{:shape :calibration}
-  :timing :static
   :parameters [kpps-param fps-param]
   :apply-transducer decimate-xf})

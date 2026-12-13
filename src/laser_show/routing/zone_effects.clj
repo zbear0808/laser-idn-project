@@ -29,11 +29,8 @@
     (log/info (msg-fn))))
 
 (defmacro log-once
-  "Log a message only once per playback session for the given key.
-   Each unique key can log once until reset-zone-debug! is called.
-   Neither log-key nor msg is evaluated unless routing debug is enabled,
-   so callers on the hot path can build messages with format freely.
-   Public so it can be used from frame-service for consistent debug logging."
+  "Log msg once per playback session for log-key, until reset-zone-debug!;
+   neither is evaluated unless routing debug is on."
   [log-key msg]
   `(when (routing-debug?)
      (log-once* ~log-key (fn [] ~msg))))
