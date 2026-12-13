@@ -50,7 +50,7 @@ Mechanical checks only: kondo and `laser-show.comments-test` do the rest. Run it
   grep -rhoE --exclude=reference_test.clj '\[[a-z][a-z0-9-]*\.[a-z0-9._-]+ :as [a-z0-9.-]+' src test dev | sort -u | awk '{print $1}' | uniq -c | awk '$1 > 1' | sort -rn
   ```
 
-  Give it a row: the most-used alias, unless it is ambiguous or another namespace has it; then the last segment, or the last two joined (`events.handlers.X` is `X-handlers`, `views.tabs.X` is `X-tab`). No two rows share an alias. Then `clj -Sdeps '{:deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}}}' -M scripts/alias_sweep.clj` renames every use, and refuses a table alias that two namespaces share. `reference_test.clj` is an outside oracle: the linter is off for it.
+  Give it a row: the most-used alias, unless it is ambiguous or another namespace has it; then the last segment, or the last two joined (`events.handlers.X` is `X-handlers`, `views.tabs.X` is `X-tab`). No two rows share an alias. Then rename each use kondo lists. `reference_test.clj` is an outside oracle: the linter is off for it.
 - **Printing:** `println` or `prn` in `src/`; the app logs through `clojure.tools.logging`. Output a REPL user asked for (a profiler report) can print on purpose: note it, don't flag it.
 - A rule the codebase departs from consistently is one finding, a decision (change the code or the rule), not one per site.
 - Report each as `file:line — rule — note`. Fix only when asked: the mechanical fixes in one commit, each structural one in its own.
