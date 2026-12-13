@@ -1,8 +1,7 @@
 (ns laser-show.views.components.visual-editors.timeline.recording
   "The timeline editor's Record controls and the overlay of a pass as it
    records (performance recording PR-R, 02-record.md §4 Views):
-   record-controls, the ● button (timeline-record), Automation Arm
-   (timeline-automation-arm), Capture
+   record-controls, the ● button (timeline-record), Capture
    (timeline-record-capture, R2) and Record ▸ (timeline-record-menu:
    count-in, Overdub, Punch, Add performance tracks, and the Record and
    Capture controls' learn items); recording-overlay, a canvas over the
@@ -72,11 +71,11 @@
     (clock-view/blink! node (and (number? beats) (>= (- (double beats) (Math/floor (double beats))) 0.5)))))
 
 (defn record-controls
-  "The ● Record button, Automation Arm (timeline-automation-arm: Ableton's
-   toggle beside ●, which makes a pass record parameter moves, P4 of
-   plans/2026-12-04-param-automation), Capture and the Record ▸ menu for
-   show show-id; ● and Capture in labels that say why they are disabled
-   (timeline-record-hint, timeline-record-capture-hint)."
+  "The ● Record button, Capture and the Record ▸ menu for show show-id; ●
+   and Capture in labels that say why they are disabled
+   (timeline-record-hint, timeline-record-capture-hint). With Automation
+   Arm on (header/automation-arm-toggle) ● records parameter moves, a
+   track armed or not."
   [{:keys [fx/context show-id]}]
   (let [status (fx/sub-ctx context subs/recording-status)
         armed (fx/sub-ctx context subs/armed-tracks show-id)
@@ -107,15 +106,6 @@
                     :tooltip {:fx/type :tooltip :text record-tip}
                     :user-data (select-keys status [:session-id :count-in-at])
                     :on-action {:event/type :recording/toggle :show-id show-id}}})
-      {:fx/type :toggle-button
-       :id "timeline-automation-arm"
-       :style-class ["toggle-button" "tl-toggle"]
-       :focus-traversable false
-       :min-width :use-pref-size
-       :selected (boolean automation-arm?)
-       :graphic {:fx/type fa/icon :name :bezier-curve :size 11}
-       :tooltip {:fx/type :tooltip :text (str "Automation Arm: record parameter moves" (if automation-arm? " (on)" " (off)"))}
-       :on-action {:event/type :recording/set-option :key :automation-arm? :value (not automation-arm?)}}
       (hint "timeline-record-capture-hint" capture-tip
             {:fx/type :button
              :id "timeline-record-capture"
