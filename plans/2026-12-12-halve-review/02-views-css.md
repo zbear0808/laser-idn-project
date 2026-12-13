@@ -160,3 +160,8 @@ No item touches `animation/`, `routing/` or `services/` render paths, so no cont
 - **Q02-13. Rig report and ILDA export dialogs:** (a) cut, −334 src, −306 UI tests; (b) ★ keep, they're small and finished.
 
 Reply all ★, or name the ids you'd change.
+
+## Verification (2026-12-12)
+
+- F1 dead CSS: **overstated**, ~270 not 340; `.visual-editor-reset-btn` is live (`custom_param_renderers.clj:226`); lower the colour baseline where a file reaches zero (`verify-b.md` 3).
+- F2 docstrings: **confirmed** (1,966; `verify-a.md`).

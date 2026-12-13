@@ -126,3 +126,8 @@ Counted by file (non-blank) plus `subs.clj` fns matched by name (*Ran* an awk ta
 - **Q03-5. The rig file's report.** Opening a show made on another rig shows a report and offers to import its lasers, adopt its groups or re-pin references. (a) ★ Keep the rig file, drop the report and its actions (−390 src, −600 test): the rig always wins and a show's unknown lasers draw nothing, as now when you dismiss it; no light moves. (b) Save the rig inside each show (−1,270 src, −1,900 test): safety zones would travel with a show, so it needs a safety review. (c) Keep it all.
 
 Reply all ★, or name the ids you'd change.
+
+## Verification (2026-12-12)
+
+- Q03-1 docstrings: **overstated** 8–15 % (blank lines inside docstrings were counted): src 12,921 non-blank; 5/3 cap −6,312, one line −10,364; this slice −1,698 / −2,750 (`verify-a.md`). One line conflicts with AGENTS.md's `or`-chain rule.
+- Item 5 lost-update check: confirmed it can't fire in a running app; without one (dev REPL, unit tests) it is the only race report. Net −35 (`verify-b.md` 6).
