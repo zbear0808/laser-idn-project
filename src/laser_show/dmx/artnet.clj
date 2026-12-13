@@ -81,7 +81,7 @@
         port-address (bit-or (bit-shift-left net 8) (u8 b 14))
         n (u16be b 16)]
     (cond
-      (or (> net 0x7F) (zero? port-address)) (rejected :port-address)
+      (> net 0x7F) (rejected :port-address)
       (or (zero? n) (> n max-channels)) (rejected :length)
       (> (+ dmx-header-length n) len) (rejected :short)
       :else {:op :dmx
