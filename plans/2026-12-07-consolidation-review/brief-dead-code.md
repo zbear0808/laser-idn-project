@@ -2,7 +2,7 @@
 
 **Worktree:** `/Users/zubair/Documents/github/laser-idn-worktrees/consolidation-review`, branch `consolidation-review/review`, code at `998732ea` (repo-deslop/integration). Read the code here.
 
-**The list:** `dead-vars.tsv` in this folder: 208 public vars under `src/` that no `src/` or `dev/` namespace uses, not even their own (`none`: 95, no use anywhere; `test-only`: 113, only tests use them; the last column counts test uses). It was made by `dead-vars.clj` (clj-kondo analysis of `src dev test`; re-run: `clj -Sdeps '{:deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}}}' -M plans/2026-12-07-consolidation-review/dead-vars.clj`). Vars used only inside their own namespace are **not** in it.
+**The list:** `dead-vars.tsv` in this folder: 208 public vars under `src/` that no `src/` or `dev/` namespace uses, not even their own (`none`: 95, no use anywhere; `test-only`: 113, only tests use them; the last column counts test uses). It was made by `dead-vars.clj` (clj-kondo analysis of `src dev test`; re-run: `clj -Sdeps '{:deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}}}' -M plans/2026-12-07-consolidation-review/dead-vars.clj@0a8f7d78`). Vars used only inside their own namespace are **not** in it.
 
 **The owner's question:** for each var (or cluster of vars that belong together), is it
 - **(A) an incomplete feature**: built partway, nothing wires it in yet. Name what's missing to finish it, and whether a plan, UX review or manual-check asks for it (`rg` in `plans/`, `docs/`);
