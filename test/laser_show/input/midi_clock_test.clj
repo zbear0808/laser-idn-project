@@ -54,13 +54,15 @@
 
 (deftest mmc-commands-are-numbered-with-the-clock-test
   (let [d (-> clock/initial-decoder
-              (clock/step-mmc :play 0)
-              (clock/step-mmc :pause ms)
-              (clock/step-mmc :locate (* 2 ms))
-              (clock/step-mmc :fast-forward (* 3 ms)))]
+              (clock/step-mmc :play)
+              (clock/step-mmc :pause)
+              (clock/step-mmc :locate)
+              (clock/step-mmc :fast-forward))]
     (is (= [2 :mmc-pause] (:command (clock/position d (* 3 ms))))
         "Play, then Pause; Locate and the others are ignored")
-    (is (= [3 :mmc-stop] (:command (clock/position (clock/step-mmc d :stop (* 4 ms)) (* 4 ms)))))))
+    (is (= [3 :mmc-stop] (:command (clock/position (clock/step-mmc d :stop) (* 4 ms)))))
+    (is (= [3 :mmc-play] (:command (clock/position (clock/step-mmc d :deferred-play) (* 4 ms))))
+        "RP-013 §5 03 DEFERRED PLAY: if the device does not support LOCATE, it should immediately enter playback mode")))
 
 (defn- rand-nth* [^SplittableRandom rng xs] (nth xs (.nextInt rng (count xs))))
 
@@ -87,7 +89,7 @@
                               (recur d t (inc i) (update w :seen conj (clock/position d t)))))))
               :gap (assoc w :t (+ t (* (long a) ms)) :seen (conj (:seen w) (clock/position d (+ t (* (long a) ms)))))
               :rt (let [d (clock/step d a t)] (assoc w :d d :seen (conj (:seen w) (clock/position d t))))
-              :mmc (let [d (clock/step-mmc d a t)] (assoc w :d d :seen (conj (:seen w) (clock/position d t))))))
+              :mmc (let [d (clock/step-mmc d a)] (assoc w :d d :seen (conj (:seen w) (clock/position d t))))))
           {:d clock/initial-decoder :t 0 :seen []}
           steps))
 
