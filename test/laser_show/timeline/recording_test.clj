@@ -5,16 +5,15 @@
    a 32-beat intro, a Performance folder with HIT (#{:hit}) and VIBE
    (#{:vibe :blackout}), both armed."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.effects.color]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.timeline-close :refer [close?]]
-            [laser-show.animation.effects.color]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
-            [laser-show.timeline.shows :as shows]
-            [laser-show.timeline.takes :as takes]))
+            [laser-show.timeline.shows :as shows]))
 
 (def ^:private s1 #uuid "00000000-0000-4000-8000-0000000005e1")
 (def ^:private t-intro #uuid "00000000-0000-4000-8000-0000000000f0")
