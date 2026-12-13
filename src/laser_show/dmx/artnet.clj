@@ -20,6 +20,7 @@
    :data holds the ArtDmx Length's channels, 0-based (channel 1 at index 0).
    A :timecode map without :op is the fields laser-show.input.timecode-hub
    takes; its numbers come as sent, unchecked."
+  (:require [laser-show.dmx.bytes :refer [check! rejected u16be u16le u8]])
   (:import [java.nio.charset StandardCharsets]
            [java.util Arrays]))
 
@@ -37,37 +38,21 @@
 
 (def ^:private ^:const prot-ver 14) ; Art-Net 4 ArtPoll: ProtVer current value 14; ignore a version lower than 14
 
-(def ^:private ^:const header-length 12)
+(def ^:private ^:const header-length 12) ; Art-Net 4 ArtPoll: ID, OpCode, ProtVerHi and ProtVerLo are 12 bytes
 
 (def ^:private ^:const poll-length 14) ; Art-Net 4 ArtPoll: accept a packet of 14 bytes or larger, missing fields zero
 
-(def ^:private ^:const dmx-header-length 18)
+(def ^:private ^:const dmx-header-length 18) ; Art-Net 4 ArtDmx: Data follows ID, OpCode, ProtVer, Sequence, Physical, SubUni, Net and Length, at byte 18
 
 (def ^:private ^:const max-channels 512) ; Art-Net 4 ArtDmx: Length is an even number in the range 2 to 512
 
-(def ^:private ^:const sync-length 14)
+(def ^:private ^:const sync-length 14) ; Art-Net 4 ArtSync: ID, OpCode, ProtVer, Aux1 and Aux2, 14 bytes
 
-(def ^:private ^:const time-code-length 19)
+(def ^:private ^:const time-code-length 19) ; Art-Net 4 ArtTimeCode: ID, OpCode, ProtVer, Filler1, StreamId, Frames, Seconds, Minutes, Hours and Type, 19 bytes
 
 (def ^:private ^:const trigger-length 530) ; Art-Net 4 ArtTrigger: Payload is a fixed length array of 512 bytes
 
 (def ^:private ^:const max-port-address 32767) ; Art-Net 4 Universe Addressing: Port-Address valid range is 1 to 32,767
-
-(defn- u8
-  ^long [^bytes b ^long i]
-  (bit-and (long (aget b i)) 0xFF))
-
-(defn- u16be
-  ^long [^bytes b ^long i]
-  (bit-or (bit-shift-left (u8 b i) 8) (u8 b (inc i))))
-
-(defn- u16le
-  ^long [^bytes b ^long i]
-  (bit-or (u8 b i) (bit-shift-left (u8 b (inc i)) 8)))
-
-(defn- rejected
-  [reason]
-  {:op :rejected :reason reason})
 
 (defn- art-net-id?
   [^bytes b]
@@ -148,21 +133,16 @@
             :else (read-packet b len))
           {:op :ignored :opcode opcode})))))
 
-(defn- check!
-  [ok? what value]
-  (when-not ok?
-    (throw (ex-info (str "ArtDmx can't carry " what " " (pr-str value)) {what value}))))
-
 (defn encode-dmx
   "An ArtDmx packet: port-address 1..32767, seq 0..255 (0 turns sequencing
    off), physical 0..255 and data, an even count of 2 to 512 channels.
    Throws on a field the packet can't carry."
   ^bytes [{:keys [port-address seq physical ^bytes data]}]
   (let [n (alength data)]
-    (check! (and (int? port-address) (<= 1 (long port-address) max-port-address)) :port-address port-address)
-    (check! (and (int? seq) (<= 0 (long seq) 255)) :seq seq)
-    (check! (and (int? physical) (<= 0 (long physical) 255)) :physical physical)
-    (check! (and (<= 2 n max-channels) (even? n)) :length n)
+    (check! (and (int? port-address) (<= 1 (long port-address) max-port-address)) "ArtDmx" :port-address port-address)
+    (check! (and (int? seq) (<= 0 (long seq) 255)) "ArtDmx" :seq seq)
+    (check! (and (int? physical) (<= 0 (long physical) 255)) "ArtDmx" :physical physical)
+    (check! (and (<= 2 n max-channels) (even? n)) "ArtDmx" :length n)
     (let [b (byte-array (+ dmx-header-length n))
           pa (long port-address)]
       (System/arraycopy ^bytes id-bytes 0 b 0 8)
