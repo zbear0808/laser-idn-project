@@ -127,6 +127,16 @@
               "--enable-native-access=ALL-UNNAMED"]
    :main-opts ["-m" "laser-show.probe"]}
 
+  ;; Screenshots of every tab, menu and dialog, headless, for UI design audits
+  ;; (dev/laser_show/ui_gallery.clj): into debug-output/ui-gallery with an
+  ;; index.md, or the folder named first; later arguments pick scenes by name:
+  ;;   clj -M:mac-arm:dev:test-ui-headless:ui-gallery [out-dir] [name-part ...]
+  :ui-gallery
+  {:jvm-opts ["-Djavafx.enablePreview=true"
+              "-Djavafx.suppressPreviewWarning=true"
+              "--enable-native-access=ALL-UNNAMED"]
+   :main-opts ["-m" "laser-show.ui-gallery"]}
+
 
   ;; Platform-specific JavaFX dependencies
   ;; Add ONE of these when running: clj -M:dev:laser-show:win

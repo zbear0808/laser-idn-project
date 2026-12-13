@@ -92,6 +92,19 @@ When another agent's REPL owns this worktree's `.nrepl-port`, or one look is all
 - Each probe starts a JVM and loads the app, so put everything you want to see in one script.
 - The main window is the app's own default, 1200 × 800, as a user sees it, so it reaches past the 1000 × 1000 headless screen. Going fullscreen there can throw in the headless window's blit (CI run 47019268154); the UI tests' fixture fits its window inside the screen.
 
+## Screenshots of every screen
+
+For a design audit, or to see what a change did across the UI, take the gallery: a probe that walks every main tab (empty, and with lasers and shows), the menus, and every dialog, and saves each as a PNG, with `index.md` saying what each one shows and how it was reached.
+
+```sh
+clj -M:mac-arm:dev:test-ui-headless:ui-gallery                       # every scene, into debug-output/ui-gallery
+clj -M:mac-arm:dev:test-ui-headless:ui-gallery debug-output/ui-gallery-after dialog menu   # only scenes whose name has dialog or menu
+```
+
+- It takes about 35 s, and exits 1 when a scene failed (`index.md` lists it under Failed); the others are still taken.
+- A menu is drawn over the window it opens from. A scroll pane whose content doesn't fit also gets `<file>--scroll-<n>.png`, its whole content.
+- The scenes are data, `laser-show.ui-gallery/scenes` (`dev/laser_show/ui_gallery.clj`). A new tab or registered dialog needs a scene: `laser-show.ui-gallery-test` fails until it has one.
+
 ## Evaluate code
 
 ```sh
