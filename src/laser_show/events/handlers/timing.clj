@@ -149,6 +149,12 @@
       {:state (assoc-in state [:config :midi :mmc-device-id] id)}
       {})))
 
+(defn- handle-timing-midi-clock-input
+  [{:keys [state device]}]
+  (if (or (nil? device) (string? device))
+    {:state (assoc-in state [:config :midi :clock-input] device)}
+    {}))
+
 (defn- handle-timing-midi-clock-sync
   [{:keys [state setting enabled?]}]
   (if (clock-switches setting)
@@ -364,5 +370,6 @@
     :timing/set-global-trigger-mode (handle-timing-set-global-trigger-mode event)
     :timing/midi-clock-sync (handle-timing-midi-clock-sync event)
     :timing/midi-mmc-device-id (handle-timing-midi-mmc-device-id event)
+    :timing/midi-clock-input (handle-timing-midi-clock-input event)
     
     {}))

@@ -108,6 +108,12 @@
   [command]
   (swap! !state step-mmc command))
 
+(defn decoder
+  "The decoder as the MIDI receiver thread last left it, for the show
+   clock."
+  []
+  @!state)
+
 (defn current
   "The clock's position right now (see position)."
   []

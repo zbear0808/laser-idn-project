@@ -509,3 +509,9 @@
     (testing "anything else changes nothing"
       (doseq [bad [127 -1 1.5 ##NaN "16"]]
         (is (= {} (set-id bad)) (pr-str bad))))))
+
+(deftest midi-clock-input-setting-test
+  (let [set-input #(timing/handle {:event/type :timing/midi-clock-input :device % :state (clocked {})})]
+    (is (= "Drum machine" (get-in (set-input "Drum machine") [:state :config :midi :clock-input])))
+    (is (nil? (get-in (set-input nil) [:state :config :midi :clock-input])) "nil is any input")
+    (is (= {} (set-input 7)))))
