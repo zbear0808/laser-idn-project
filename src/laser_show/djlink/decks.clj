@@ -130,9 +130,9 @@
   (and playing? (some? show-id) (:metadata? caps)))
 
 (defn driving
-  "The player whose show plays, or nil: the tempo master if it can drive,
-   else the deck on air that started playing last (on-air ignored without a
-   mixer); ties to the lower number."
+  "The player whose show plays, or nil: the tempo master if it can drive, else of the decks
+   that can drive, the one on air that started playing last (on-air ignored without a mixer);
+   ties to the lower number."
   [decks mixer?]
   (let [candidates (filter can-drive? (vals decks))]
     (if-let [master (u/seek :master? candidates)]
