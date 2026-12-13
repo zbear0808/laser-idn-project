@@ -139,7 +139,7 @@
             :let [y (layout/row-y view r)]
             :when (and (< y height) (> (+ y (:h r)) (:ruler-h m)))]
       (case (:kind r)
-        :envelope (draw/draw-envelope-row! gc view r width)
+        :envelope (draw/draw-envelope-row! gc view r width (layout/selection-band view r auto-selection))
         :folder
         (doseq [c (:summary-clips r) :when (visible? c)]
           (draw/draw-summary-bar! gc view r c (draw/summary-color (get colors (:track-id c)))))
@@ -149,6 +149,8 @@
               lane-dim? (if lane? (not= auditioned (:take-id r)) (some? auditioned))
               lane-regions (when lane? (get-in regions [track-id (:take-id r)]))
               clips (layout/clip-draw-order r selection)]
+          (when-let [band (layout/selection-band view r auto-selection)]
+            (draw/draw-selection-band! gc view r band))
           (doseq [c clips :when (visible? c)
                   :let [opts {:selected? (contains? selection (:id c))
                               :hover? (= hover-id (:id c))
@@ -166,9 +168,7 @@
           (when (:curve r)
             (draw/draw-curve-lane! gc view r selection width))
           (when (range-row? sel-range r)
-            (draw-range! gc view r sel-range))))
-      (when-let [band (layout/selection-band view r auto-selection)]
-        (draw/draw-selection-band! gc view r band)))
+            (draw-range! gc view r sel-range)))))
     (.restore gc)))
 
 (defn- draw-ruler! [^GraphicsContext gc {:keys [view cue]} ticks width]
@@ -283,9 +283,11 @@
         (.strokeLine gc x 0 x height)))
     (when-let [b (:guide-beat value)]
       (draw/draw-guide! gc (:view value) b (:ruler-h m) height))
+    (when-let [line (when-not (:dragging? drag-info) (get-in drag-info [:hover-draw :segment]))]
+      (draw/draw-segment-highlight! gc line))
     (when-let [{:keys [x y text]} (or (:readout value)
                                       (when-not (:dragging? drag-info) (get-in drag-info [:hover-draw :readout])))]
-      (draw/draw-readout! gc x y text))
+      (draw/draw-readout! gc x y text (:ruler-h m) width height))
     (when-let [[x y w h] (:marquee value)]
       (.setFill gc cc/tl-marquee-fill)
       (.fillRect gc x y w h)
