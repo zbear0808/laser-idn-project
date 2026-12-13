@@ -1,10 +1,7 @@
 (ns laser-show.logging-test
   "The app logs through logback (resources/logback.xml) on every classpath,
-   the uberjar's too. There SLF4J takes the first provider in the jar's
-   merged META-INF/services file, so a second provider on the classpath
-   decides which logger the shipped app uses (06 #2: beat-carabiner brought
-   slf4j-timbre's). The test aliases point logback at
-   test-resources/logback-test.xml instead, which logs to a file."
+   the uberjar's too, where a second SLF4J provider would decide the logger.
+   The test aliases log to a file (test-resources/logback-test.xml)."
   (:require [clojure.test :refer [deftest is]])
   (:import [ch.qos.logback.classic Logger LoggerContext]
            [ch.qos.logback.core Appender ConsoleAppender]

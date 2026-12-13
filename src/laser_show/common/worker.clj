@@ -1,16 +1,8 @@
 (ns laser-show.common.worker
-  "Named daemon threads, and the lifecycle of a worker that runs its owner's
-   requests on one executor, as small fns over the owner's runtime atom.
-
-   The runtime is {:state :idle|:open|:closed :generation n :executor}:
-   :idle until the first request starts the executor (so tests without an
-   app can use it), :open while it runs, :closed from close! until open!.
-   n counts the close!s, so a request made before one can tell (current?)
-   that what it opens is no longer wanted.
-
-   The owner keeps its lock, its executor constructor, its log text and what
-   its release closes; the fns that change the runtime are called under the
-   owner's lock."
+  "Named daemon threads, and a worker's lifecycle as fns over its owner's
+   runtime {:state :idle|:open|:closed :generation n :executor}: :idle until the
+   first request, :closed from close! until open!; n counts close!s, so an old
+   request isn't current?. The owner keeps its lock and calls these under it."
   (:require [laser-show.common.timing :as timing])
   (:import [java.util.concurrent ExecutorService ThreadFactory TimeUnit]))
 
@@ -28,11 +20,8 @@
       (daemon-thread thread-name r))))
 
 (defn join-fully
-  "Wait up to ms for thread to end, whatever this thread's interrupt
-   status: an interrupt before or during the wait doesn't cut it short (the
-   caller's release work needs the thread gone, as SDL's shutdown after the
-   gamepad poll thread does), and is set again after it. Unlike
-   streaming-engine's join-within, which ends at an interrupt."
+  "Waits up to ms for thread to end whatever the interrupt status (an
+   interrupt before or during doesn't cut it short, and is set again after)."
   [^Thread thread ms]
   (let [deadline (+ (System/nanoTime) (timing/ms->nanos (long ms)))]
     (loop [interrupted? (Thread/interrupted)]
@@ -61,10 +50,9 @@
     (and (not= :closed state) (= generation g))))
 
 (defn execute!
-  "Run (f generation executor) on the worker, with the caller's bindings, as
-   a future would have them; an :idle runtime first opens with
-   (make-executor). Under the owner's lock, once it has refused a closed
-   runtime (closed?). True."
+  "Runs (f generation executor) on the worker with the caller's bindings,
+   opening an :idle runtime with (make-executor) first. Under the owner's lock,
+   after refusing a closed one. True."
   [!runtime make-executor f]
   (when (= :idle (:state @!runtime))
     (swap! !runtime assoc :state :open :executor (make-executor)))
@@ -80,25 +68,17 @@
     (swap! !runtime assoc :state :idle)))
 
 (defn close!
-  "Drop the requests made so far and refuse later ones until open!: the
-   generation goes up, so current? is false for them. Under the owner's
-   lock, before stop! runs outside it. The runtime as it was, with the
-   executor to stop."
+  "Refuses later requests until open!, and makes earlier ones not current?:
+   the runtime as it was, with the executor to stop. Under the owner's lock."
   [!runtime]
   (let [old @!runtime]
     (reset! !runtime {:state :closed :generation (inc (:generation old))})
     old))
 
 (defn stop!
-  "Shut executor down (nil: nothing to stop): it takes no new task, and
-   the ones queued and running get timeout-ms to finish (a request queued
-   before close! finds itself not current? and does nothing); past that,
-   (on-timeout) (the owner's warning) and the thread is interrupted.
-   Interrupting the calling thread, before or during the wait, ends the
-   wait at once: the worker's thread is interrupted, with no (on-timeout)
-   (it isn't a timeout), and stop! returns without throwing, the caller's
-   interrupt flag set again, so a release! still closes what it owns and
-   its caller still sees the interrupt."
+  "Shuts executor down (nil: nothing), giving its tasks timeout-ms, then
+   (on-timeout) and an interrupt. An interrupt of the caller ends the wait at
+   once (no on-timeout), the flag set again; never throws."
   [^ExecutorService executor timeout-ms on-timeout]
   (when executor
     (.shutdown executor)

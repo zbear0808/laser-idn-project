@@ -1,15 +1,8 @@
 (ns laser-show.events.handlers.connection
-  "Event handlers for multi-projector streaming (one engine per projector).
-
-   - :idn/start-multi-streaming - streaming on (the operator's intent); queues a
-     sync of the engines with the current projectors
-   - :idn/stop-multi-streaming - streaming off; queues a stop
-   - :output/status - what is actually streaming, published by the output
-     runtime (backend/output_runtime.clj) at most 4 times a second
-
-   The engines themselves live in the output runtime, never in app state.
-   While streaming is on, projector edits that change an engine are synced by
-   the output-sync middleware (handlers/output_sync.clj).")
+  "Streaming events: :idn/start-multi-streaming and -stop (the operator's
+   intent; queue a sync or a stop of the engines) and :output/status (what
+   streams, from the output runtime, at most 4 times a second). The engines
+   live in the output runtime; output_sync.clj syncs edits while streaming.")
 
 (defn- handle-start-multi-streaming
   [{:keys [state]}]

@@ -1,21 +1,13 @@
 (ns laser-show.events.handlers.rig
-  "The rig strip's events (plans/2026-11-19-zones/04@e842569c §6): the order of the
-   projectors, the middle laser, the split width, the bar that shows where
-   a dragged card would land, and where the divider below the strip is left
-   (13). Pure. A move writes the whole effective order, so the first one
-   fixes every card's place. None of them restarts an engine: the frame
-   provider reads the rig live.
-
-   And the rig file's (09 §6): a write's result, Retry, and the startup
-   notice. The writes themselves are asked for by the pipeline
-   (handlers/rig_autosave.clj)."
+  "The rig strip's events: the order, the middle laser, the split width, the
+   drop bar and the divider. Pure; a move writes the whole order; no engine
+   restarts. And the rig file's write results, Retry and startup notice."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.rig-autosave :as rig-autosave]
             [laser-show.events.handlers.zone-groups :as zone-groups]
             [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as guard]
-            [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
             [laser-show.state.rig-file :as rig-file]))
 
@@ -239,9 +231,7 @@
   (if-not (contains? (:projectors state) projector-id)
     {:state state}
     (let [pin (rig/laser-ref projector-id)
-          cues (refs/cues-using (get-in state [:chains :cue-chains]) pin)
-          cells (refs/effect-cells-using (get-in state [:chains :effect-chains]) pin)
-          shows (refs/shows-using (get-in state [:chains :shows]) pin)
+          [cues cells shows] (zone-groups/ref-users state pin)
           pinned (zone-groups/pinned-text (count cues) (count cells) (count shows))]
       {:state (assoc-in state [:ui :dialogs :confirm]
                         (cond-> {:open? true

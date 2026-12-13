@@ -1,20 +1,8 @@
 (ns laser-show.events.handlers.input-mapper
-  "High-performance generic input mapper.
-   
-   Listens to all global input events from the generic router and:
-   1. Continuous events (MIDI CC, OSC floats) -> updates fast input store (`laser-show.input.store`);
-      MIDI's All Notes Off and All Sound Off (CC 123, 120) also let go of
-      every vibe role (:vibe/release-all) and end what MIDI keys hold
-      (:trigger/retire {:source :midi}, handlers/triggers.clj): their
-      note-offs may never come
-   2. Discrete events (Note ON, Key pressed) -> performs O(1) lookup in `[:config :input :trigger-map]`
-      and invokes the mapped action, unless it is a press marked
-      :learn-only?: one the router offered to a learn attempt that binds a
-      control (input.router, reactivity plan 24), or the keyboard's learn
-      press. That one is the learn's, whenever the learn finishes.
-   
-   State updates bypass cljfx's event queue to ensure the lowest possible latency
-   and avoid blocking the UI."
+  "The input mapper, off cljfx's queue for latency: a continuous event (MIDI
+   CC, OSC float) goes to input.store (CC 120 and 123 also release every vibe
+   role and MIDI's held triggers); a discrete one looks up [:config :input
+   :trigger-map] and runs its action, unless it is a :learn-only? press."
   (:require [clojure.tools.logging :as log]
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]
@@ -28,13 +16,9 @@
   (reset! *dispatch-fn dispatch-fn))
 
 (defn store-keys
-  "The input store keys an input event writes, for this mapper and a
-   fader's learn (input.learn, handlers/input.clj): a MIDI control change's [:midi
-   channel control]; an OSC one's [:osc path] and [:osc channel control];
-   another source's [:input path] and [source channel control] (a gamepad
-   axis is [:gamepad controller axis]); and the value an unmapped OSC
-   address carries, [:osc path]. [] for anything else: a note or a button
-   writes none."
+  "The input store keys an input event writes: a CC's [:midi ch cc], an
+   OSC value's [:osc path] and [:osc ch cc], another source's [:input path] and
+   [source ch control]; [] for a note or a button."
   [{:keys [type source channel control path value] :as event}]
   (cond
     (input-events/control-change? event)

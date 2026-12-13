@@ -1,13 +1,7 @@
 (ns laser-show.events.handlers.menu
-  "Event handlers for menu commands (File/Edit/View/Help).
-   
-   Handles:
-   - File menu: New, Open, Open Recent, Save, Save As, Exit, and Save's
-     last step, :project/mark-clean
-   - Edit menu: Undo, Redo, Copy, Paste, Clear
-   - View menu: Show Preview, Fullscreen
-   - Help menu: Documentation, About, IDN Stream Logging, Zone Routing Debug,
-     Save State Debug"
+  "Menu commands: File (New, Open, Open Recent, Save, Save As, Exit,
+   :project/mark-clean), Edit (Undo, Redo, Copy, Paste, Clear), View (Preview,
+   Fullscreen) and Help (docs, About, logging and debug)."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.keyframes :as kf]
             [laser-show.common.util :as u]
@@ -111,10 +105,9 @@
   (h/show-notice state "Stop recording first: the take isn't written yet." :warning))
 
 (defn new-project
-  "File > New's effects, once nothing waits and nothing needs asking: state
-   on the default show, whose contents (persistent/default-show's) are
-   passed in; nil contents (it couldn't be read) is an empty show, with a
-   notice saying so. The CDJ link and the timecode source sync after."
+  "File > New's effects once nothing waits or asks: state on the default
+   show from contents (nil: an empty show and a notice). The CDJ link and the
+   timecode source sync after."
   [state contents]
   (let [fresh (persistent/default-show-state state contents)]
     (assoc (if contents
@@ -182,19 +175,9 @@
   (or (some-> file-path java.io.File. .getName) "the project"))
 
 (defn prepare-open
-  "The state File > Open of contents (read-project's {filename data}) from
-   file-path gives: the show replaced by the loaded project contents
-   (persistent/apply-loaded-project, which checks them first). This
-   machine's rig, its safety zones and calibration with it, stays as it is
-   (D-30): the show's copy of a rig is only read, to match the show onto
-   this one. It is kept in [:ui :dialogs :rig-report] while the show is open
-   (rig-file): on a rig with no laser on, and a show made with lasers, it
-   opens the set-up question (Q-ZR-3); on a rig that is set up, the report,
-   when something doesn't fit (a ⚠ row: rig-file/warning-count).
-   Pure, but for the opened show's new identity (a random UUID,
-   persistent/begin-document). Throws when contents can't be opened: no show
-   in them, or data this build can't convert or report on. Save runs it on
-   what it is about to write, and discards the result."
+  "The state File > Open of contents from file-path gives
+   (apply-loaded-project), the show's rig copy kept in [:ui :dialogs :rig-report]
+   for the set-up question or the report. Throws when contents can't open."
   [state contents file-path]
   (let [loaded (persistent/apply-loaded-project state contents file-path)
         hardware (get contents (:hardware persistent/zip-filenames))

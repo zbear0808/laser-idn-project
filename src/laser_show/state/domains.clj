@@ -1,19 +1,7 @@
 (ns laser-show.state.domains
-  "State domain definitions for the laser show application.
-   
-   This file uses the defstate macro to declaratively define all state domains.
-   Each domain generates:
-   - Initial state map (e.g., timing-initial)
-   - Registration in the domain registry
-   
-   After loading this namespace, call (build-initial-state) to get the
-   complete initial state map for the application.
-   
-   State writes come from event handlers, which return {:state new-state}
-   for the event pipeline (laser-show.events.core) to write; tests and the
-   REPL use events/write-state!.
-   
-   NOTE: This is the single source of truth for ALL application state."
+  "Every app state domain, declared with defstate: each gives its initial
+   map and a registry entry; (build-initial-state) is the whole state. The
+   single source of app state; writes come from event handlers."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
             [laser-show.idn.stream :as stream]
@@ -37,15 +25,9 @@
          :doc "Tap tempo (laser-show.triggers.tap-tempo): the last 5 taps of the series (ms), the tempo they give and the last tap's time. Session only: not saved, and the BPM it sets is [:timing :bpm]"}})
 
 (defstate playback
-  "Playback control state for animation triggering.
-   
-   MULTI-CUE ARCHITECTURE:
-   - active-cues: Map of key -> intent, a key a grid cell [col row] or a
-     show [:show id] (timeline.shows/play-key); the show clock
-     (laser-show.animation.show-time) owns each cue's timing
-   - requests: one-shot transport requests the show clock applies
-   - where each cue is never reaches app state: views draw it from the show
-     clock's newest tick (show-time/latest)"
+  "Playback: :active-cues {key intent}, a key a grid cell [col row] or a
+   show [:show id]; :requests for the show clock. Where each cue is never
+   reaches app state: views draw it from show-time/latest."
   {:playing? {:default false
               :doc "The transport: whether the cues in play are drawn, not whether there are any. Play sets it, with no cue in play too; Stop clears it and keeps the cues' intents, held until Play; starting a cue sets it, and so does timecode taking a cell over while nothing held it closed (handlers/timing.clj install-chase); removing the last intent clears it, removing another leaves it as it is (cue-timing/deactivate-cue)"}
    :active-cues {:default {}
@@ -82,11 +64,8 @@
                  :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :channel :note} (channels 0-15), {:source :osc|:gamepad|:keyboard :id}. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected, MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off), and with every other on New and Open"}})
 
 (defstate recording
-  "Recording the vibe pads into a show (performance recording PR-R,
-   plans/2026-12-02-performance-recording/02-record.md@e842569c §5;
-   laser-show.timeline.recording, events/handlers/recording.clj). Session
-   only: not a document root, never saved or undone. New and Open put it
-   back to its defaults but :settings (state.persistent/reset-session)."
+  "Recording the vibe pads into a show (timeline.recording). Session only:
+   never saved or undone; New and Open reset all but :settings."
   {:settings {:default {:count-in 1 :overdub? false :punch? false :automation-arm? false}
               :doc "Record ▸'s options for the session: :count-in bars (0, 1, 2 or 4), :overdub?, :punch? (at the loop brace), :automation-arm? (Automation Arm, in the track list's corner beside Re-Enable Automation: a pass records the show's parameter moves, timeline.param-recording)"}
    :armed {:default {}
@@ -136,11 +115,8 @@
              :doc "{:role :why} of the last press that had nothing to play ({:why :no-vibes} without vibes), or of a key held too long that the watchdog let go of (:why :stuck-key), until the next good one"}})
 
 (defstate grid
-  "Cue grid state - the main trigger interface.
-   
-   NOTE: All cue content is stored in [:chains :cue-chains [col row] :items]
-   This domain only stores grid metadata (selection, size).
-   See also: defstate chains for cue-chain item storage."
+  "The cue grid's selection and size; cue content is in [:chains
+   :cue-chains]."
   {:selected-cell {:default nil
                    :doc "[col row] of selected cell for editing"}
    :size {:default [default-grid-cols default-grid-rows]
@@ -236,20 +212,9 @@
                 :doc "references to UI components for programmatic access"}})
 
 (defstate list-ui
-  "UI state for hierarchical list components (selection, drag-drop, rename).
-   
-   This domain IS the map of component-id -> component-state.
-   Component IDs are typically:
-   - [:effect-chain col row] for effect chain editor
-   - [:cue-chain col row] for cue chain editor
-   - [:item-effects col row item-path] for item effects in cue chain
-   
-   Each component instance maintains its own selection, drag, and rename state.
-   This state is separate from the actual item data (which lives in :chains domain).
-   
-   Component state structure:
-   {:selected-ids #{} :last-selected-id nil :dragging-ids nil
-    :drop-target-id nil :drop-position nil :renaming-id nil}"
+  "The hierarchical lists' UI state, {component-id {:selected-ids
+   :last-selected-id :dragging-ids :drop-target-id :drop-position
+   :renaming-id}}; the items live in :chains."
   {})
 
 (defstate project
@@ -306,65 +271,14 @@
            :doc "Vibe mode: cues grouped by feel (laser-show.vibes.library). :library {vibe-id vibe} in :order; new ids count from :next-id. :settings: a press shorter than :quick-tap-ms is a tap, a VIBE press of :lock-hold-ms or more locks, :hit-taps-tempo? (not while Link sync is on); :rotation, auto-advance (laser-show.vibes.rotation): :mode :auto or :off (the Perform tab's switch overrides it for the session), a vibe armed after :seconds, changing at a gap of :pause-beats; a role held :max-hold-secs or longer is let go of as a stuck key (laser-show.vibes.watchdog). Saved, undoable content"}})
 
 (defstate projectors
-  "Projector configurations for color calibration and routing.
-   
-   SIMPLIFIED ARCHITECTURE (v2):
-   Projectors are directly assigned to zone groups - no intermediate 'zone' abstraction.
-   
-   This domain IS the map of projector-id -> projector config.
-   UI selection state is stored in :projector-ui domain.
-   
-   NOTE: Corner-pin geometry and color curves are stored as effects in the projector
-   effect chain at [:chains :projector-effects projector-id :items]. They are applied
-   as normal effects during frame rendering in multi_engine.clj.
-   
-   Each projector entry contains:
-   - :name - User-friendly name
-   - :driver - The output driver it sends through (laser-show.output.driver),
-     set when it is created and never changed (OD-11). Absent for IDN, whose
-     connection keys are :host, :port, :service-id and :output-config
-   - :driver-config - Any other driver's settings, {key value} of its field
-     specs (e.g. LSPS {:host \"127.0.0.1\" :port 7266 :max-packet-bytes 1400});
-     kept as it is when the driver isn't installed (OD-10)
-   - :host - IP address (IDN)
-   - :port - IDN port (default 7255)
-   - :unit-id - Hardware unit ID from discovery
-   - :enabled? - Whether to send output to this projector
-   - :output-config - Bit depth settings
-   - :scan-rate - Points per second (pps) this projector draws: 25 000 for new
-     projectors, 1 000-100 000. It sets each frame's duration on the wire
-   - :fit - Its fit guard (zones plan Z3), {:min-fps :reduce-points?
-     :point-floor :dim? :dim-floor}, each optional (animation.fit-guard
-     defaults and settings): below :min-fps it draws fewer points, never
-     under :point-floor of them, then dims if :dim?, never under :dim-floor
-   - :zone-groups - Vector of custom zone group IDs this projector belongs to
-     (e.g., [:graphics]); All and the automatic groups are never listed
-   - :exclude-from-all? - true keeps it out of All and the automatic groups
-     (laser-show.routing.rig); it still plays its own group and its groups
-   - :stable-id - [:unit \"0A 1B …\" output] or [:host address output]: how a
-     scan knows it again (routing.rig/match-discovered). Another driver's:
-     [:manual driver projector-id] when added by hand (never matched by a
-     scan), [:device driver device-key output-id] when a scan found it
-     (output drivers D4)
-   - :tags - Set of optional tags (:graphics, :crowd-scanning) for categorization
-   - :status - Runtime connection status (not persisted)"
+  "{projector-id config}: :name :driver :driver-config :host :port :unit-id
+   :enabled? :output-config :scan-rate :fit :zone-groups :exclude-from-all?
+   :stable-id :tags. Calibration is effects in [:chains :projector-effects]."
   {})
 
 (defstate virtual-projectors
-  "Virtual projector configurations - alternate outputs for physical projectors.
-   
-   This domain IS the map of virtual-projector-id (UUID) -> virtual projector config.
-   Virtual projectors inherit color curves from their parent projector.
-   
-   NOTE: Corner-pin geometry is stored as an effect in the parent projector's
-   effect chain at [:chains :projector-effects parent-projector-id :items].
-   
-   Each virtual projector entry contains:
-   - :name - User-friendly name
-   - :parent-projector-id - ID of the parent physical projector
-   - :zone-groups - Vector of zone group IDs
-   - :tags - Set of optional tags
-   - :enabled? - Whether to send output to this virtual projector"
+  "{uuid virtual projector}: :name :parent-projector-id :zone-groups :tags
+   :enabled?; it takes its parent's calibration effects."
   {})
 
 (defstate projector-ui
@@ -393,25 +307,8 @@
                        :doc "Broadcast address for device discovery"}})
 
 (defstate zone-groups
-  "Zone group definitions - routing targets for cues.
-   
-   SIMPLIFIED ARCHITECTURE (v2):
-   Projectors and virtual projectors are directly assigned to zone groups.
-   No intermediate 'zone' abstraction.
-   
-   Users assign projectors to zone groups, then target cues to zone groups.
-   Zone groups have metadata: name, description, color for UI.
-   
-   This domain IS the map of zone-group-id -> group config.
-   UI selection state is stored in :zone-group-ui domain.
-   
-   These are your groups. All (:all) and the automatic groups (Left, Right,
-   Center, Odd, Even and one per laser) are built in and derived from the
-   rig (laser-show.routing.rig), never stored here.
-   
-   Default zone groups are provided:
-   - :graphics - Graphics-specific projectors (for smaller scan areas)
-   - :crowd - Audience scanning projectors"
+  "{group-id {:id :name :description :color}}: your zone groups. All and
+   the automatic groups are derived from the rig, never stored."
   {:graphics {:default {:id :graphics
                         :name "Graphics"
                         :description "Graphics-specific projectors"
@@ -424,10 +321,8 @@
            :doc "Audience scanning projectors group"}})
 
 (defstate pattern-pads
-  "The pattern pads (zones plan Z5, 07 §7.3): the style every zone pattern
-   that follows them plays. Not a document root: a switch is live, never an
-   undo step and never unsaved, and it isn't saved (Z5-Q3 A: a show opens As
-   set); Open and New reset it."
+  "The pattern pads' style for every zone pattern that follows them. Live:
+   never undone, unsaved or saved; Open and New reset it."
   {:style {:default nil
            :doc "nil As set (every pattern its own style), :off (those that follow the pads don't move), or a style (routing.zone-patterns/styles)"}
    :pending {:default nil
@@ -441,10 +336,8 @@
                     :doc "Currently selected zone group ID for editing"}})
 
 (defstate rig
-  "The rig: the projectors from left to right and how the automatic groups
-   fold over them (laser-show.routing.rig, plans/2026-11-19-zones/01@e842569c §3).
-   Saved in hardware.edn, undoable content. All and the automatic groups
-   are derived from it, never stored."
+  "The rig: the projectors left to right and how the automatic groups fold
+   over them (routing.rig). Saved in hardware.edn, undoable."
   {:order {:default []
            :doc "[projector-id …] left to right, as the user placed them; projectors not in it follow, by IP then name (rig/effective-order). Written whole by the first move"}
    :middle {:default :split
@@ -463,20 +356,9 @@
              :doc "Where the user left the divider between the strip and the inspector (0-1, the split pane's position; :rig/set-divider), for the session: New and Open keep it. nil until it is moved: the inspector gets the room its safety zone needs and the strip the rest (views/tabs/projectors.clj default-divider)"}})
 
 (defstate chains
-  "Unified chain storage for all hierarchical lists.
-   
-   SIMPLIFIED ARCHITECTURE (v2):
-   Chain types with consistent structure:
-   - :effect-chains - Effect modifiers for grid cells
-   - :cue-chains - Cue presets/groups for grid cells
-   - :projector-effects - Calibration effects for projectors (RGB curves, corner-pin)
-   - :shows - The timeline show library, {show-id show}
-   
-   Corner-pin geometry IS stored as an effect in [:chains :projector-effects projector-id :items].
-   It is applied as a normal effect during frame rendering in multi_engine.clj.
-   
-   All chains use the same structure: {:items [...] :active? bool (optional)}
-   This enables generic handlers and simplified subscriptions."
+  "Every chain, {:items [...] :active? bool}: :effect-chains and :cue-chains
+   by [col row], :projector-effects by projector (calibration), :shows the
+   timeline library {show-id show}."
   {:effect-chains {:default {}
                    :doc "Map of [col row] -> {:items [...] :active? bool}"}
    :cue-chains {:default {}
@@ -583,24 +465,9 @@
            :doc "recent.edn's shows as the File menu last read them (recent-file/shows): [{:file-path :there?} …], newest first"}})
 
 (def document-paths
-  "The show's and the rig's saved paths, in the order they are written: the
-   one place a saved path is named. state.persistent's mapping, state.rig-file's
-   rig-paths and state.history's undo document are read from it.
-   - :path, in state; :file, the project zip member that holds it
-     (persistent/zip-filenames)
-   - :owner, :show or :rig (the machine's rig: the projectors, their order
-     and calibration, D-30, which the rig file also holds)
-   - :keys, only these of it are saved (absent: all of it)
-   - :merge-defaults?, a load merges the file over the domain's defaults, so
-     a key added after the file was saved gets its default
-   - :document, what of its root the undo document holds
-     (history/extract-document-state): :whole or the keys listed; absent, it
-     is live (saved, never an undo step, never unsaved: zones plan Z4)
-   - :undo?, an edit to it is an undo step; it is unsaved too when :owner is
-     :show (the rig file saves the rig itself, zones plan ZR). Within these,
-     history keeps as code what is live or prefs: config's
-     prefs-config-keys (unsaved, not undoable), an effect cell's :active?
-     and the live-item-paths (neither)."
+  "Each saved path, in write order, the one place one is named: {:path :file
+   (zip member) :owner (:show or :rig) :keys :merge-defaults? :document (what
+   undo holds; absent: live) :undo?}."
   [{:path [:config] :file :project-metadata :owner :show :merge-defaults? true :document :whole :undo? true}
    {:path [:timing] :file :project-metadata :owner :show :keys [:bpm] :document [:bpm] :undo? false}
    {:path [:grid] :file :project-metadata :owner :show :keys [:size :column-targets]
@@ -615,10 +482,8 @@
    {:path [:chains :projector-effects] :file :content :owner :rig :document :whole :undo? true}])
 
 (defn loaded-value
-  "What a load puts at a document-paths row's path: the file's value
-   loaded, or default when the file has none. With :merge-defaults?, loaded
-   goes over default one level deep, so a key added after the file was
-   saved gets its default."
+  "What a load puts at row's path: loaded, or default when nil; with
+   :merge-defaults?, loaded merged over default one level deep."
   [row default loaded]
   (cond
     (nil? loaded) default
@@ -632,12 +497,8 @@
   (and (not (identical? a b)) (not= a b)))
 
 (defn build-initial-state
-  "Build the complete initial state map from all registered domains.
-   Call this after all defstate forms have been evaluated.
-   
-   Also includes :styles, view configuration rather than a domain: its
-   :reload-trigger, bumped by a dev style reload, makes the stylesheet
-   subscriptions re-run."
+  "The whole initial state from every registered domain, with :styles (a
+   dev style reload bumps its :reload-trigger)."
   []
   (merge
    (build-initial-state-from-domains)

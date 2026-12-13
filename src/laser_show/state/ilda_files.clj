@@ -1,10 +1,8 @@
 (ns laser-show.state.ilda-files
-  "ILDA files (.ild) read from disk: one the user imports (read-file) or a
-   test pattern the app ships (read-resource), and the ones a show's zip
-   carries (zip-member, read-members). A file read is
-   indexed and put in the ILDA store (admit!), so the clips that name it
-   play; a file is never more than max-bytes long. And the one an export
-   writes (write-file!), whole or not at all."
+  "ILDA files (.ild) on disk: one the user imports (read-file), a test
+   pattern the app ships (read-resource), those a show's zip carries
+   (zip-member, read-members), each indexed into the ILDA store (admit!) and at
+   most max-bytes; and the one an export writes whole or not at all (write-file!)."
   (:require [clojure.java.io :as io]
             [clojure.tools.logging :as log]
             [laser-show.animation.ilda :as ilda]
@@ -50,12 +48,9 @@
   (.getName (File. path)))
 
 (defn write-file!
-  "Write the file at path by calling (write-pieces write!), which calls
-   write! with each piece of the file's bytes in order, and return path.
-   The pieces go through a buffer into a temporary file in path's folder,
-   which replaces path only once write-pieces has returned, so neither a
-   failure part way nor a crash leaves half a file: whatever write-pieces
-   throws is thrown, with path as it was and no temporary file left."
+  "Writes path from (write-pieces write!), the pieces through a temp file
+   beside it that replaces path only once all are written: a throw is thrown
+   again, path as it was, no temp left. Returns path."
   [^String path write-pieces]
   (let [target (.toPath (File. path))
         ^Path folder (or (.getParent (.toAbsolutePath target)) (.toAbsolutePath (.toPath (File. "."))))
@@ -85,10 +80,8 @@
   {:error (str "Couldn't read " file-name ": " (u/error-text t) ".")})
 
 (defn read-file
-  "Import the .ild file at path (admit!): {:file {:sha :name :frames}
-   :projector :skipped-projectors}, its frames those of :projector, the
-   lowest projector number in it; or {:error text} saying why it wasn't
-   (longer than max-bytes, not a whole ILDA file, unreadable)."
+  "Imports the .ild at path: {:file {:sha :name :frames} :projector
+   :skipped-projectors} (the lowest projector's frames), or {:error text}."
   [^String path]
   (let [file (File. path)
         file-name (file-name path)]
@@ -109,10 +102,8 @@
     (file-name path)))
 
 (defn read-resource
-  "Import one of the test patterns the app ships (ilda/test-patterns), by
-   its :resource, as read-file imports a file: the same result, the file
-   named by its :name; {:error text} for a resource that isn't one, or
-   that this build doesn't have."
+  "Imports a shipped test pattern by its :resource, as read-file does,
+   named by its :name; {:error text} for one this build doesn't have."
   [resource]
   (if-let [{file-name :name} (ilda/test-pattern resource)]
     (if-let [url (io/resource resource)]

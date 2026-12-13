@@ -1,21 +1,8 @@
 (ns laser-show.events.handlers.ilda
-  "Importing an ILDA file (.ild) as a clip, from the preset bank's ILDA tab:
-   :ilda/import opens a file chooser, :ilda/chosen reads the file it gave
-   (the :ilda/read effect, off the event thread, which puts it in the ILDA
-   store), or :ilda/import-built-in one of the test patterns the app ships
-   (ilda/test-patterns, the same effect), and :ilda/imported adds an :ilda preset that plays it, by
-   dispatching the bank's own add event (:then: a cue's
-   :cue-chain/add-preset or a track's :timeline/add-preset-to-track) with
-   :item-id :ilda and the file as its :params. A file that can't be read
-   adds nothing and says why. None of them changes the show itself.
-
-   Exporting a cue as an .ild file, from a grid cell's or a show's menu:
-   :ilda/export opens the export dialog ([:ui :dialogs :ilda-export]) on
-   the cue, :ilda/export-set edits its laser, format and beats,
-   :ilda/export-save opens a Save chooser, :ilda/export-chosen renders and
-   writes the file (the :ilda/write effect, off the event thread: the
-   laser's frames as it is sent them, offline-render/ilda-export), and
-   :ilda/exported says it is written, or why not."
+  "ILDA import and export. :ilda/import (a chooser) or :ilda/import-built-in
+   reads a file (:ilda/read effect) and :ilda/imported adds an :ilda preset by
+   the bank's own add event. :ilda/export… opens the dialog, a Save chooser,
+   and renders and writes the file (:ilda/write effect). Neither edits the show."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]

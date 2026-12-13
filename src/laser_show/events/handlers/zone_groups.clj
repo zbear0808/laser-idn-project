@@ -37,12 +37,9 @@
                           :color "#808080"}))})
 
 (defn unique-group-id
-  "A new zone group's id from its name: :group- and the name in lower case,
-   with every run of characters other than a-z and 0-9 made one -
-   (\"Stage Left\" → :group-stage-left), or :group for a name with none.
-   When that id is taken, -2, -3 … is added. The group- prefix keeps it clear
-   of the built-in ids (:all :left :right :center :graphics :crowd), and it
-   doesn't depend on the time, so two creates in one millisecond differ."
+  "A new group's id from its name: :group- and the name lower-cased, each run
+   of non a-z0-9 one - (\"Stage Left\" → :group-stage-left; none: :group), then
+   -2, -3 … while taken. Clear of the built-in ids, and time-free."
   [state group-name]
   (let [slug (-> (str/lower-case (or group-name ""))
                  (str/replace #"[^a-z0-9]+" "-")
@@ -122,11 +119,18 @@
      (when (seq parts)
        (u/and-list parts)))))
 
+(defn ref-users
+  "[cues cells shows]: the sorted sets of grid cells, effect cells and show
+   ids whose content names ref (routing.refs' cues-using and the rest)."
+  [state ref]
+  [(refs/cues-using (get-in state [:chains :cue-chains]) ref)
+   (refs/effect-cells-using (get-in state [:chains :effect-chains]) ref)
+   (refs/shows-using (get-in state [:chains :shows]) ref)])
+
 (defn pinned-text
-  "What removing or forgetting a laser says refers to it: \"2 cues are
-   pinned to it.\", \"2 cues and 1 show are pinned to it.\", and with
-   effect cells \"2 cues and 1 effect cell refer to it.\" (a pattern's
-   place or source pins no cue); nil for none."
+  "What removing or forgetting a laser says pins to it: \"2 cues are pinned
+   to it.\", with effect cells \"2 cues and 1 effect cell refer to it.\"; nil for
+   none."
   ([cue-count cell-count]
    (pinned-text cue-count cell-count 0))
   ([cue-count cell-count show-count]
@@ -136,10 +140,9 @@
        (pos? n) (str (owners-text cue-count 0 show-count) (if (= 1 n) " is" " are") " pinned to it.")))))
 
 (defn replaced-text
-  "What a notice says became of the references owners (owners-text) had to
-   a group or laser that went: \"references in 2 cues now name Graphics\";
-   cleared (target nil), \"references in 2 cues cleared: targets inherit,
-   patterns drop it\" (routing.refs/replace-refs)."
+  "What a notice says became of the references owners had to a group or
+   laser that went: \"references in 2 cues now name Graphics\", or for a nil
+   target \"… cleared: targets inherit, patterns drop it\"."
   [state owners target]
   (if target
     (str "references in " owners " now name " (rig/ref-name state target))
@@ -172,9 +175,7 @@
   [{:keys [group-id state]}]
   (if (or (= :all group-id) (not (contains? (:zone-groups state) group-id)))
     {:state state}
-    (let [cues (refs/cues-using (get-in state [:chains :cue-chains]) group-id)
-          cells (refs/effect-cells-using (get-in state [:chains :effect-chains]) group-id)
-          shows (refs/shows-using (get-in state [:chains :shows]) group-id)
+    (let [[cues cells shows] (ref-users state group-id)
           cols (columns-using state group-id)
           default? (boolean (some #{group-id} (targets/target-refs (get-in state [:config :default-target]))))
           outputs (count (filter #(some #{group-id} (:zone-groups %))
@@ -193,11 +194,9 @@
                                  :choice-value :all)))})))
 
 (defn retarget-value
-  "Where the references to ref (a group or laser that goes) go:
-   :retarget-to, All when it's absent, ref itself or nothing a cue can be
-   sent to (routing.rig/known-ref?: All, an automatic group, a laser that
-   exists, a stored group); nil (Clear references: a target inherits, a
-   zone pattern drops it) for :inherit or an explicit nil."
+  "Where the references to ref (a group or laser that goes) go: :retarget-to
+   (All when absent, or when it is ref or no known ref), or nil (cleared) for
+   :inherit or an explicit nil."
   [state ref event]
   (let [target (get event :retarget-to :all)]
     (cond
@@ -210,9 +209,7 @@
   (if (or (= :all group-id) (not (contains? (:zone-groups state) group-id)))
     {:state state}
     (let [target (retarget-value state group-id event)
-          owners (owners-text (count (refs/cues-using (get-in state [:chains :cue-chains]) group-id))
-                              (count (refs/effect-cells-using (get-in state [:chains :effect-chains]) group-id))
-                              (count (refs/shows-using (get-in state [:chains :shows]) group-id)))
+          owners (apply owners-text (map count (ref-users state group-id)))
           deleted-name (rig/ref-name state group-id)
           selected (get-in state [:zone-group-ui :selected-group])
           new-state (-> state

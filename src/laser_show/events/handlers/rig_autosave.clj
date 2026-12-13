@@ -1,21 +1,9 @@
 (ns laser-show.events.handlers.rig-autosave
-  "Pipeline middleware: the rig file follows the rig (plans/2026-11-19-zones/09@e842569c
-   §4). After any event, when the rig changed (rig-file/rig-changed?: a rig
-   path, or the definition of a group the rig's lasers are in), a rig file is
-   set and it isn't read only, the effects get :rig/write {:path :doc :seq},
-   which hands the rig to the rig writer (state.rig-store/submit!). Every way
-   the rig changes is covered so: edits, undo and redo, discovery, a show's
-   set-up. A show edit never writes.
-
-   Remembering the definitions is apart from the I/O (reactivity plan 23):
-   whenever an event changes a rig path, the show's groups or the copy
-   itself, the copy ([:rig-file :group-copy]) is brought to the event's
-   final state (rig-file/with-group-copy), whether or not the file can be
-   written.
-
-   It sits outside wrap-dirty, beside the output sync, so it sees each
-   event's final state, and inside the lost-update check, so the request it
-   counts in [:rig-file] is part of the event's write."
+  "Middleware: when the rig changed (rig-file/rig-changed?), a rig file is set
+   and isn't read only, adds :rig/write {:path :doc :seq} for the rig writer,
+   so every way the rig changes is covered; a show edit never writes. The group
+   copy follows each event apart from the I/O. Outside wrap-dirty, beside the
+   output sync, so it sees the event's final state."
   (:require [laser-show.state.rig-file :as rig-file]))
 
 (defn writable?
@@ -25,10 +13,9 @@
                 (not (get-in state [:rig-file :read-only?])))))
 
 (defn write-request
-  "{:state :rig/write} to write state's rig: its document, and state with
-   the request counted ([:rig-file :requested]). opts: :then, an event to
-   continue with once the file is written; :now? to write without the half
-   second's wait."
+  "{:state :rig/write}: state's rig document, state with the request counted
+   ([:rig-file :requested]). opts :then, an event once written; :now? skips
+   the half second's wait."
   ([state] (write-request state nil))
   ([state {:keys [then now?]}]
    (let [n (inc (get-in state [:rig-file :requested]))]

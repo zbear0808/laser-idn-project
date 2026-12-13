@@ -1,13 +1,6 @@
 (ns laser-show.dev.reload
-  "App code reload utilities for rapid development iteration.
-   
-   Provides functions to reload all app code at runtime, useful for:
-   - Development hot-reload workflows
-   - Menu-driven code refresh
-   - Testing code changes without JVM restart
-   Usage:
-     (reload-app-code!)  ; Reload all code and recreate UI
-     (discover-namespaces)  ; See what namespaces will be reloaded"
+  "App code reload for development: (reload-app-code!) reloads every code
+   namespace and re-renders; (discover-namespaces) lists them."
   (:require [clojure.tools.logging :as log]
             [clojure.tools.namespace.find :as ns-find]
             [clojure.tools.namespace.dependency :as ns-dep]
@@ -55,13 +48,8 @@
          vec)))
 
 (defn discover-namespaces
-  "Discover all laser-show namespaces from the src directory.
-   
-   Returns a vector of namespace symbols in dependency order,
-   excluding state namespaces (to preserve app state during reload).
-   
-   This function dynamically scans the filesystem, so new namespaces
-   are automatically included without any manual updates."
+  "The laser-show namespaces under src, scanned now, in dependency order,
+   without the state namespaces (so app state survives a reload)."
   []
   (let [src-dir (io/file "src")]
     (->> (ns-find/find-namespaces-in-dir src-dir)
@@ -70,43 +58,9 @@
          (topo-sort-namespaces src-dir))))
 
 (defn reload-app-code!
-  "Reload all app code and trigger UI re-render.
-   
-   This function:
-   1. Discovers and reloads all code namespaces (views, events, animation, backend)
-   2. Publishes the effect and modulator registries as they are now
-      (:registries/published, laser-show.animation.registries): a reloaded
-      namespace registers its effects and modulators again
-   3. Triggers a re-render: :dev/reloaded {:kind :app} sets
-      [:ui :last-reload-timestamp]
-
-   The show clock keeps running through it: its loop calls tick! through the
-   var, so the next tick runs the reloaded code, and the output never stops.
-
-   Note: Does NOT create a new app/renderer. The existing renderer continues
-   watching the same context atom. Because views use var references
-   (e.g., {:fx/type root/root-view}), reloading namespaces updates the vars
-   and the next render will use the new functions.
-   
-   Preserves:
-   - All application state (state namespaces not reloaded)
-   - Device and network connections (IDN, MIDI, OSC, Link): their runtime
-     owners keep them
-   - The single application window
-   
-   Event handlers take effect at the next event: events.core is reloaded
-   after the handler namespaces it requires, which rebuilds its pipeline,
-   and the app's handler (events/instance-handler) calls ordered-pipeline
-   through its var.
-
-   Limitations:
-   - An effect or co-effect edited in events.core reaches the app only after
-     a remount (app/start-test!): app/create-app gives fx/create-app the
-     effects and co-effects maps by value
-   
-   Returns:
-   - {:success? true :reloaded-count n} on success
-   - {:success? false :error <msg>} on failure"
+  "Reloads every code namespace, republishes the registries and re-renders
+   (:dev/reloaded :app); state, devices, the window and the show clock keep
+   running. An edited effect map needs a remount. {:success? :reloaded-count} or {:success? false :error}."
   []
   (try
     (log/info "🔄 Reloading app code...")
