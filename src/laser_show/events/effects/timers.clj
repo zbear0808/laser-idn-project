@@ -4,9 +4,10 @@
    gesture alarm (:history/gesture-alarm) set their timers through it, and a
    test replaces it with a recorder.
 
-   A timer fires once, never before its delay, and a pending one isn't
-   cancelled when its app stops: what it dispatches then is dropped by the
-   retired app instance (events.core/instance-handler)."
+   A timer fires once, never before its delay. A pending :dispatch-later
+   isn't cancelled when its app stops: what it dispatches then is dropped by
+   the retired app instance (events.core/instance-handler). The gesture
+   alarm is cancelled (dispose-gesture-alarm!)."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.worker :as worker])
   (:import [java.util.concurrent Executors ScheduledExecutorService ScheduledFuture TimeUnit]))

@@ -60,7 +60,6 @@ Prefer these eager versions over lazy equivalents:
 **Collection operations:**
 - `u/mapv-indexed` - eager map-indexed
 - `u/keepv` - eager keep
-- `u/keepv-indexed` - eager keep-indexed  
 - `u/removev` - eager remove
 - `u/filterv-indexed` - eager filter-indexed
 - `u/removev-indexed` - eager remove-indexed

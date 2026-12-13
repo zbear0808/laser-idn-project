@@ -1,6 +1,6 @@
 # Effects out of events/core.clj: one async helper, one scheduler
 
-**Status:** Phases 1–2 built on `tech-debt/04-p1p2` (`bbd0f7a1`, `508b162f`; not yet merged); phases 3–6 open. Approved (the owner, 2026-12-12: all ★)   **Last verified against:** `d8ee4e02` (§ 1's off-thread work and timers, and phases 1–2); `70b87435` (the rest)
+**Status:** In progress (phases 1–2 built, `bbd0f7a1`, `508b162f`, merged with the tech-debt wave of 2026-12-12; phases 3–6 open; the owner answered all ★)   **Last verified against:** `d8ee4e02` (§ 1's off-thread work and timers, and phases 1–2); `70b87435` (the rest)
 **Depends on:** none   **Supersedes:** none   **Related findings:** E2, E3, E14, G5 (part); 02 #6 and #14 (02 M2 and M7, item 2.7, built here); 02 #8 (item 1.17, kept as built); 02 M1 (item 1.12, a seam)
 
 ## Start here
@@ -8,7 +8,7 @@
 - `events/core.clj` is 1,420 lines and does five jobs. This plan leaves it the pipeline, the co-effects, the app instances, the event thread's API and the one effect registry, and moves 30 of its 37 effect keys into four namespaces under `events/effects/`. On the way, every effect's off-thread work goes through one helper (named daemon threads, nothing lost), and `:dispatch-later` gets one scheduler.
 - It builds review item 2.7: 02 M7 is phase 1, and 02 M2 is phase 6 (decision 5). It keeps lane A's 1.17 as built: a throwing effect becomes a notice, and strict events rethrow in tests.
 - **Tier 1**, by path (planning guide § "How much plan"). `events/core.clj`, `app.clj` and the new files are on no tier-2 path. The effects that reach a tier-2 path (`:project/*`, `:rig/*`, `:multi-engine/*`, `:addons/install`) move with their bodies as they are. The full template is used because there are six phases on one shared file; each phase block in § 4 is that phase's brief.
-- Every decision is answered: all ★ (the owner, 2026-12-12). Phases 1 and 2 build together on one branch, `tech-debt/04-p1p2` (the wave's lane 04, `brief-wave.md`). Read first, at `d8ee4e02`: `events/core.clj:211-315` (the turn, the timers, the gesture alarm), `:337-684` (the off-thread effects), `:794-855` (`state-first`, `guard-all`) and `:857-980` (the registry); `test/laser_show/events/core_test.clj:39-91` and `:165-191`.
+- Every decision is answered: all ★ (the owner, 2026-12-12). Phases 1 and 2 are built (the scheduler, `events.effects.timers`; the async helper, `events.effects.async`, which fixed the stuck scan and the unlogged recent read). **Next is** phase 3 (desktop effects); phase 6 (follow-ups last) needs the 200-seed trigger and output walks (§ 8). Read first, at `d8ee4e02`: `events/core.clj:211-315` (the turn, the timers, the gesture alarm), `:337-684` (the off-thread effects), `:794-855` (`state-first`, `guard-all`) and `:857-980` (the registry); `test/laser_show/events/core_test.clj:39-91` and `:165-191`.
 
 ## Decisions for the owner
 
