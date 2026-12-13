@@ -174,9 +174,7 @@
    :fields [{:key :host :label "Host" :type :host :required? true}
             {:key :port :label "Port" :type :int :min 1 :max 65535 :default stream/IDN_PORT}
             {:key :service-id :label "Service" :type :int :min 0 :max 255 :default 0}]
-   :capabilities {:scan-rate {:min stream/MIN_SCAN_RATE
-                              :max stream/MAX_SCAN_RATE
-                              :default stream/DEFAULT_SCAN_RATE}
+   :capabilities {:scan-rate stream/scan-rate-capabilities
                   :max-points-per-frame nil}
    :open (fn [config ctx] (open config ctx))
    :send-frame! (fn [session frame] (send-frame! session frame))

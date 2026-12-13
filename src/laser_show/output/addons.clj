@@ -123,8 +123,15 @@
     (catch Exception e
       {:error (str "Can't read " descriptor-name " in " label ": " (ex-message e))})))
 
-(defn- descriptor-problem
-  [d label]
+(defn- bundles-problem [bundles label]
+  (case bundles
+    :clojure (str label " bundles Clojure; build it with Clojure as a provided dependency")
+    :laser-show (str label " has files under laser_show/: add-on namespaces must not start with laser-show., "
+                     "and laser-show must be a provided dependency, not bundled")
+    nil))
+
+(defn- jar-problem
+  [d bundles label]
   (let [bad (str "Bad " descriptor-name " in " label ": ")
         {:keys [id drivers platforms]} d]
     (cond
@@ -141,8 +148,9 @@
       (str bad ":platforms must be a vector of platforms")
 
       :else
-      (when-let [p (first (remove known-platform? platforms))]
-        (str "Unknown platform " (pr-str p))))))
+      (if-let [p (first (remove known-platform? platforms))]
+        (str "Unknown platform " (pr-str p))
+        (bundles-problem bundles label)))))
 
 (defn- descriptor-keys
   [d]
@@ -170,13 +178,6 @@
       (catch Exception e
         {:error (str "Can't read " label ": " (ex-message e))}))))
 
-(defn- bundles-problem [bundles label]
-  (case bundles
-    :clojure (str label " bundles Clojure; build it with Clojure as a provided dependency")
-    :laser-show (str label " has files under laser_show/: add-on namespaces must not start with laser-show., "
-                     "and laser-show must be a provided dependency, not bundled")
-    nil))
-
 (def ^:private ^URLStreamHandlerFactory uncached-jar-handlers
   (reify URLStreamHandlerFactory
     (createURLStreamHandler [_ protocol]
@@ -201,25 +202,21 @@
 
 (defn- resolve-drivers
   [syms ^ClassLoader loader]
-  (let [thread (Thread/currentThread)
-        old (.getContextClassLoader thread)]
-    (.setContextClassLoader thread loader)
-    (try
-      (with-bindings {clojure.lang.Compiler/LOADER (DynamicClassLoader. loader)}
-        (reduce (fn [acc sym]
-                  (let [ns-sym (symbol (namespace sym))]
-                    (forget-failed-load! ns-sym)
-                    (if-let [error (try (require ns-sym) nil
-                                        (catch Throwable e
-                                          (str "Could not load " ns-sym ": " (root-message e))))]
-                      (reduced {:error error})
-                      (if-let [v (find-var sym)]
-                        (update acc :drivers conj [sym @v])
-                        (reduced {:error (str "Driver var " sym " is not defined")})))))
-                {:drivers []}
-                syms))
-      (finally
-        (.setContextClassLoader thread old)))))
+  (driver/with-loader
+    {::driver/loader loader}
+    #(with-bindings {clojure.lang.Compiler/LOADER (DynamicClassLoader. loader)}
+       (reduce (fn [acc sym]
+                 (let [ns-sym (symbol (namespace sym))]
+                   (forget-failed-load! ns-sym)
+                   (if-let [error (try (require ns-sym) nil
+                                       (catch Throwable e
+                                         (str "Could not load " ns-sym ": " (root-message e))))]
+                     (reduced {:error error})
+                     (if-let [v (find-var sym)]
+                       (update acc :drivers conj [sym @v])
+                       (reduced {:error (str "Driver var " sym " is not defined")})))))
+               {:drivers []}
+               syms))))
 
 (defn- driver-problem
   [[sym d] ids-before]
@@ -301,8 +298,7 @@
         status #(merge (descriptor-keys descriptor) {:source source :state %1 :error %2})]
     (if error
       {:status {:source source :state :failed :error error}}
-      (if-let [problem (or (descriptor-problem descriptor label)
-                           (bundles-problem bundles label))]
+      (if-let [problem (jar-problem descriptor bundles label)]
         {:status (status :failed problem)}
         (cond
           (not (supports-platform? (:platforms descriptor) platform))
@@ -405,7 +401,7 @@
     (when-not (str/ends-with? (lower-name src) ".jar")
       (fail (str n " is not a .jar file")))
     (let [{:keys [descriptor bundles error]} (read-jar src)]
-      (when-let [problem (or error (descriptor-problem descriptor n) (bundles-problem bundles n))]
+      (when-let [problem (or error (jar-problem descriptor bundles n))]
         (fail problem))
       (Files/createDirectories (.toPath dir) (make-array FileAttribute 0))
       (let [target (io/file dir (str n ".new"))

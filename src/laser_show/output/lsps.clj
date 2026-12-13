@@ -222,9 +222,7 @@
    :short-name "LSPS"
    :transport :network
    :fields fields
-   :capabilities {:scan-rate {:min stream/MIN_SCAN_RATE
-                              :max stream/MAX_SCAN_RATE
-                              :default stream/DEFAULT_SCAN_RATE}
+   :capabilities {:scan-rate stream/scan-rate-capabilities
                   :max-points-per-frame MAX_POINTS}
    :open open
    :send-frame! send-frame!
