@@ -50,6 +50,17 @@
   (.setFill gc fill)
   (.fillRect gc 0 0 width height))
 
+(defn draw-axes!
+  "The two axes through x, y across the width × height canvas in axis, 1.5
+   px wide, and a 6 px dot at x, y in origin."
+  [^GraphicsContext gc width height x y ^Paint axis ^Paint origin]
+  (.setStroke gc axis)
+  (.setLineWidth gc 1.5)
+  (.strokeLine gc 0 y width y)
+  (.strokeLine gc x 0 x height)
+  (.setFill gc origin)
+  (.fillOval gc (- x 3) (- y 3) 6 6))
+
 (defn draw-handle!
   "A round handle at x, y: a glow 3 px past radius (none while glow is nil),
    the disc in fill, and its ring, ring-width wide, in ring."
