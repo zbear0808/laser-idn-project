@@ -4,7 +4,8 @@ The drawn parameter editors (translate, corner pin, rotation, scale, RGB
 curves, hue, hue shift, set colour, the keyframe timeline) are canvases
 built on `laser-show.views.components.visual-editors.canvas-interaction/interactive-canvas`,
 and sized by `laser-show.views.components.visual-editors.sizing/dims`.
-This is the contract both keep.
+This is the contract both keep, and that of the clock widgets, which redraw from the
+show clock rather than from app state (§ Clock widgets).
 
 ## Interaction state
 
@@ -153,3 +154,26 @@ automation, else the selected clips; Enter comps a take's range; B alone
 switches draw mode. With the shortcut key, D duplicates, U quantizes
 (with Shift, its settings), E splits, Up and Down swap the take, and A
 selects what's shown.
+
+## Clock widgets
+
+`laser-show.views.components.clock-view/ext-clock-redraw` wraps a desc whose
+node redraws on the FX thread from the show clock's newest tick, through an
+AnimationTimer that skips pulses while the node's window isn't showing and
+stops when the node goes:
+
+- **By default** it calls `(redraw! node snapshot user-data)` on each pulse
+  where the tick, its staleness or the node's user data changed, at most
+  every `:every-ms` if given. `snapshot` is nil before the first tick and may
+  be stale (`show-time/stale?`).
+- **`:sample-every-interval?`** (with `:every-ms`) calls it once every
+  `:every-ms` instead, with `snapshot` nil and the node's current user data,
+  for a widget that reads its own source (a rig card's thumbnail: 100 ms).
+- **`:every-pulse?`** calls it on every pulse as
+  `(redraw! node snapshot user-data pulse-ns prev)`, `prev` the snapshot
+  before `snapshot`, for a widget that draws a position at the pulse
+  (`position-at`, the timeline's playhead), which skips what it already drew.
+- A `redraw!` that throws is logged once per node, and the timer goes on.
+
+Put what the drawing needs from props in the desc's `:user-data`, and pass
+`redraw!` as a var, so a code reload takes effect.
