@@ -1,29 +1,7 @@
 (ns laser-show.views.components.tabbed-bank
-  "Generic tabbed bank component for items organized by category.
-   
-   Used for:
-   - Effect banks (shape, color, intensity categories)
-   - Preset banks (geometric, wave, beam, abstract categories)
-   
-   The component provides a tab bar at the top and a scrollable
-   flow pane showing items for the selected category.
-   
-   IMPORTANT: This component uses DATA-DRIVEN props (maps, keywords, vectors)
-   rather than function props to ensure stable prop identity for cljfx
-   memoization. Passing functions as props causes re-renders on every
-   context change because function identity changes.
-   
-   Usage:
-   ```clojure
-   {:fx/type tabbed-bank
-    :tab-definitions [{:id :shape :label \"Shape\"} ...]
-    :active-tab :shape
-    :on-tab-change {:event/type :my/tab-change}
-    :items [{:id :item-1 :name \"Item 1\"} ...]
-    :item-event-template {:event/type :my/item-click}
-    :empty-text \"No items\"
-    :hgap 4 :vgap 4 :padding 8}
-   ```"
+  "The tab bar and flow pane of items by category the effect and preset banks use. Its
+   props are data (maps, keywords, vectors), never fns, so cljfx sees equal props and
+   doesn't re-render."
   (:require [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.tabs :as tabs]
             [laser-show.css.theme :as theme])
@@ -51,37 +29,9 @@
                              (.consume e))))))
 
 (defn tabbed-bank
-  "Generic tabbed item bank with DATA-DRIVEN configuration.
-   
-   This component avoids function props to ensure stable prop identity
-   for cljfx memoization. Use :items directly or provide category filtering
-   via :items-by-category map.
-   
-   Props:
-   - :tab-definitions - Vector of {:id :label} maps for tabs
-   - :active-tab - Currently active tab ID (defaults to first tab)
-   - :on-tab-change - Event map for tab changes
-   
-   Item Display (choose one approach):
-   - :items - Direct vector of items to display (ignores tabs/categories)
-   - :items-by-category - Map of category-id -> items vector
-   
-   Items are maps with an :id and a :name, and optionally:
-   - :params - added to the item's event and drag payload (an ILDA file's
-     clip: the preset bank's ILDA tab)
-   - :key - told apart from items with the same :id
-   - :item-event-template - Event map base, will have :item-id merged
-   - :drag-kind - :preset or :effect: buttons can also be dragged (see item-button)
-   
-   Layout:
-   - :empty-text - Text shown when category is empty
-   - :hgap, :vgap - Gaps between buttons
-   - :padding - Padding around flow pane
-   - :fill? - Grow with the parent instead of the fixed 80 px height
-   - :hint, :hint-id - A line under the items (the effects grid's Zone tab
-     says what order its patterns run in), and its node's id
-   - :headers - {tab-id [desc …]}: nodes before that tab's items (the
-     preset bank's Import ILDA file… and test pattern buttons)"
+  "A tabbed item bank: :items, or :items-by-category {tab items}; each item {:id :name},
+   with :params added to its event and drag, :key to tell same ids apart; :headers puts
+   nodes before a tab's items."
  [{:keys [tab-definitions active-tab on-tab-change
           items items-by-category
           item-event-template drag-kind empty-text hgap vgap padding fill? hint hint-id headers]}]

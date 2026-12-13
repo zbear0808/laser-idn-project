@@ -1,12 +1,10 @@
 (ns laser-show.views.dialogs.rekordbox-import
-  "File → Import from rekordbox… (plans/2026-11-25-rekordbox-cdj-sync@639000ae 02
-   R2-R3): read a USB stick or an XML export, pick a playlist, a show per
-   track, and how the shows sync (timecode one hour per track or back to
-   back, follow the CDJs, or as they are), then Apply as one undo step.
-
-   State: [:ui :dialogs :rekordbox-import] (events/handlers/
-   rekordbox_import.clj); the subs/rekordbox-import-* selectors."
-  (:require [cljfx.api :as fx]
+  "File → Import from rekordbox…: read a stick or an XML export, pick a playlist, a show
+   per track and how they sync (timecode, back to back, the CDJs, or as they are), then
+   Apply as one undo step. State: [:ui :dialogs :rekordbox-import], read through the
+   subs/rekordbox-import-* selectors."
+  (:require [laser-show.views.components.text :as text]
+            [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.subs :as subs]
             [laser-show.timeline.timecode :as tc]
@@ -226,22 +224,20 @@
        :children (cond-> []
                    (= :back-to-back scheme)
                    (into [(label nil "Gap" ["label-secondary"])
-                          {:fx/type :combo-box
-                           :id "rekordbox-sync-gap"
-                           :items gaps
-                           :value gap-s
-                           :button-cell (fn [g] {:text (str g " s")})
-                           :cell-factory {:fx/cell-type :list-cell :describe (fn [g] {:text (str g " s")})}
-                           :on-value-changed {:event/type :rekordbox-import/set-timecode :key :gap-s}}])
+                          (text/cells {:fx/type :combo-box
+                                       :id "rekordbox-sync-gap"
+                                       :items gaps
+                                       :value gap-s
+                                       :on-value-changed {:event/type :rekordbox-import/set-timecode :key :gap-s}}
+                                      (fn [g] {:text (str g " s")}))])
                    timecode?
                    (into [(label nil "Frame rate" ["label-secondary"])
-                          {:fx/type :combo-box
-                           :id "rekordbox-sync-fps"
-                           :items tc/frame-rates
-                           :value fps
-                           :button-cell (fn [f] {:text (str f " fps")})
-                           :cell-factory {:fx/cell-type :list-cell :describe (fn [f] {:text (str f " fps")})}
-                           :on-value-changed {:event/type :rekordbox-import/set-timecode :key :fps}}
+                          (text/cells {:fx/type :combo-box
+                                       :id "rekordbox-sync-fps"
+                                       :items tc/frame-rates
+                                       :value fps
+                                       :on-value-changed {:event/type :rekordbox-import/set-timecode :key :fps}}
+                                      (fn [f] {:text (str f " fps")}))
                           (tip {:fx/type :button
                                 :id "rekordbox-copy-offsets"
                                 :text "Copy offset list"

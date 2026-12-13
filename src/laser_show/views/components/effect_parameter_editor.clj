@@ -1,38 +1,13 @@
 (ns laser-show.views.components.effect-parameter-editor
-  "Unified effect parameter editor component with keyframe modulator support.
-   
-   Works for both :effect-chains and :cue-chains domains.
-   
-   Features:
-   - Keyframe modulator panel integration
-   - Parameter source selection (keyframe params vs base params)
-   - Event routing (keyframe events vs standard events)
-   - Custom renderer support (RGB curves, spatial editors)
-   - Domain-aware path handling
-   
-   Usage in effect chain editor:
-   {:fx/type effect-parameter-editor
-    :domain :effect-chains
-    :entity-key [col row]
-    :effect-path [0]               ; direct path to effect in chain
-    :effect effect-instance
-    :effect-def effect-definition
-    :dialog-data dialog-data}
-   
-   Usage in cue chain editor:
-   {:fx/type effect-parameter-editor
-    :domain :cue-chains
-    :entity-key [col row]
-    :effect-path [0]               ; path within item's :effects
-    :item-path [0 :items 1]        ; path to parent item in cue chain
-    :effect effect-instance
-    :effect-def effect-definition
-    :dialog-data dialog-data}"
+  "The effect parameter editor of the effect and cue chains and the timeline: the
+   keyframe modulator panel, the parameters it edits (the keyframe's or the base ones)
+   and the events they send, by domain."
   (:require
-
    [laser-show.common.util :as u]
    [laser-show.views.components.visual-editors.keyframe-modulator-panel :as keyframe-panel]
    [laser-show.views.components.effect-param-ui :as effect-param-ui]
+   [laser-show.views.components.modulator-param-control :as mod-param]
+   [laser-show.views.components.parameter-controls :as param-controls]
    [laser-show.views.components.transform-advanced :as transform-advanced]
    [laser-show.views.components.visual-editors.sizing :as sizing]))
 
@@ -42,54 +17,10 @@
     (u/concatv item-path [:effects] effect-path)
     (vec effect-path)))
 
-(defn- custom-param-renderer-internal
-  [{:keys [base-event-params effect-def current-params
-           ui-mode params-map dialog-data keyframe-enabled? selected-kf-idx
-           on-change-event on-text-event spatial-event-template on-color-change-event
-           modulator-event-base size]}]
-  {:fx/type effect-param-ui/custom-param-renderer
-   :effect-def effect-def
-   :current-params current-params
-   :ui-mode ui-mode
-   :params-map params-map
-   :dialog-data dialog-data
-
-   :enable-modulators? (not keyframe-enabled?)
-
-   :spatial-event-template spatial-event-template
-   :spatial-event-keys (assoc base-event-params :keyframe-idx (when keyframe-enabled? selected-kf-idx))
-
-   :on-change-event on-change-event
-   :on-text-event on-text-event
-   :on-mode-change-event (assoc base-event-params :event/type :chain/set-ui-mode)
-   :modulator-event-base modulator-event-base
-   :on-color-change-event on-color-change-event
-   :size size})
-
 (defn effect-parameter-editor
-  "Unified parameter editor with keyframe support.
-   
-   Works for both effect chains and cue chains.
-   
-   Props:
-   - :domain - :effect-chains or :cue-chains (required)
-   - :entity-key - [col row] grid coordinates (required)
-   - :effect-path - Path to effect (required)
-     - For effect chains: direct path like [0]
-     - For cue chains: path within item's :effects like [0]
-   - :item-path - Path to parent item (required for cue chains only)
-   - :owner-id - The :id of the item, clip, track or folder that owns the
-     effect (cue chains and the timeline's): with the effect's own :id, how
-     each of its edits finds it where it is when it's handled (the
-     modulator's, reactivity plan 07; the colour's, N2; all, N14)
-   - :effect - The effect instance map (required)
-   - :effect-def - Effect definition from registry (required)
-   - :dialog-data - Dialog state data for UI modes, etc. (required)
-   - :current-phase - Current playback phase for timeline preview (optional)
-   - :size - :compact (no :size) or :full (sizing/dims). Compact has no
-     PARAMETERS title (its hosts name the effect: a card's header, the
-     chain's selected row) and puts the keyframe panel in the same scroll
-     pane as the parameters"
+  "An effect's parameter editor. :owner-id (the item, clip, track or folder holding the
+   effect) with the effect's :id is how each edit finds it when handled; :size :compact
+   drops the PARAMETERS title and shares one scroll pane."
   [{:keys [domain entity-key effect-path item-path owner-id
            effect effect-def dialog-data current-phase size]}]
   (let [dims (sizing/dims size)
@@ -104,7 +35,7 @@
                          (get-in keyframes [selected-kf-idx :params] {})
                          (:params effect {}))
 
-        params-map (effect-param-ui/params-vector->map (:parameters effect-def []))
+        params-map (param-controls/params-vector->map (:parameters effect-def []))
 
         ui-mode (get-in dialog-data [:ui-modes (if (some? (:id effect)) (:id effect) full-effect-path)])
 
@@ -164,22 +95,22 @@
                   :style-class "header-section"})
         params (when effect-def
                  (if (:ui-hints effect-def)
-                   {:fx/type custom-param-renderer-internal
-                    :base-event-params base-event-params
+                   {:fx/type effect-param-ui/custom-param-renderer
                     :effect-def effect-def
                     :current-params current-params
                     :ui-mode ui-mode
                     :params-map params-map
                     :dialog-data dialog-data
-                    :keyframe-enabled? keyframe-enabled?
-                    :selected-kf-idx selected-kf-idx
+                    :enable-modulators? (not keyframe-enabled?)
+                    :spatial-event-template spatial-event-template
+                    :spatial-event-keys (assoc base-event-params :keyframe-idx (when keyframe-enabled? selected-kf-idx))
                     :on-change-event on-change-event
                     :on-text-event on-text-event
-                    :on-color-change-event on-color-change-event
-                    :spatial-event-template spatial-event-template
+                    :on-mode-change-event (assoc base-event-params :event/type :chain/set-ui-mode)
                     :modulator-event-base modulator-event-base
+                    :on-color-change-event on-color-change-event
                     :size size}
-                   {:fx/type effect-param-ui/modulatable-param-controls-list
+                   {:fx/type mod-param/modulatable-param-controls-list
                     :params-map params-map
                     :current-params current-params
                     :on-change-event on-change-event

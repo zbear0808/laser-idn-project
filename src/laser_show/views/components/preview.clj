@@ -1,20 +1,9 @@
 (ns laser-show.views.components.preview
-  "Preview panel: a grid of cells, each drawing the show clock's newest tick
-   on each screen refresh (clock-view), for one target or for everything. A
-   group's cell shows what is sent to that group, as drawn; a laser's cell
-   (:auto.laser/<id>) what that laser draws, its halves fitted, before its
-   calibration (zones plan Z3). The cells' canvases are square and as big as
-   the pane lets them be. Also the rig cards' thumbnails: the frame each
-   laser's driver was passed in its last call that returned normally, after
-   calibration and safety, which says nothing of what the device drew
-   (output-thumbnail).
-
-   Features:
-   - Zone group filtering per cell (the label opens a zone picker)
-   - Layout selector in the header
-
-   LaserPoints are vectors [x y r g b] with NORMALIZED values: x, y in -1..1,
-   r, g, b in 0..1."
+  "The preview panel: a grid of square cells drawing the show clock's newest tick
+   (clock-view), each for one target: a group's cell what is sent to it, a laser's
+   (:auto.laser/<id>) what it draws before calibration, none everything. Also the rig
+   cards' thumbnails (output-thumbnail). Points are [x y r g b], x y in -1..1, r g b in
+   0..1."
   (:require [cljfx.api :as fx]
             [laser-show.animation.show-time :as show-time]
             [laser-show.animation.types :as t]
@@ -117,13 +106,9 @@
        (draw-message gc width height message)))))
 
 (defn cell-points
-  "The points a cell shows of a tick's preview ({:points :ref-frames
-   :projector-frames}, frame-service/preview-data), for its config
-   ({:target ref}):
-   - no target: every cue and zone (the master view);
-   - a laser's own ref (:auto.laser/<id>): what that laser draws, composed
-     as its engine composes it, before its calibration;
-   - any other ref: what is sent to it ([] when nothing is)."
+  "The points a cell with config {:target ref} shows of a tick's preview: everything
+   with no target, a laser's ref what it draws before its calibration, any other ref
+   what is sent to it ([] for none)."
   [preview cell]
   (let [target (:target cell)]
     (cond
@@ -179,21 +164,9 @@
   "Frame passed to the last driver call that returned normally. Device delivery is not reported.")
 
 (defn thumbnail-presentation
-  "What a rig card's thumbnail shows of observation
-   (output-runtime/thumbnail-observation) at now-ns, on the clock its
-   returns are stamped on (timing/nanotime): {:kind :caption :text :points
-   :owner}. :kind is
-   - :frame, a fresh return of a nonempty frame (an all-dark one too),
-     which is :points;
-   - :empty or :empty-retry, a fresh return of an empty frame: a regular
-     one, or the one sent to recover from an error;
-   - :stale, the last return is RETURN_FRESH_MS old or more;
-   - :unknown, an output with no return known now: opening, after an error
-     until the next return, or a stamp that is missing or in the future;
-   - :off, no output (observation :off).
-   Fresh is 0 <= now-ns - :at-ns < RETURN_FRESH_MS. :points is nil but for
-   :frame, so no other kind keeps a frame; :owner is the observation's
-   [run-token session-token], nil without one. Pure."
+  "{:kind :caption :text :points :owner} of a thumbnail observation at now-ns: :kind
+   :frame (fresh, nonempty), :empty or :empty-retry, :stale (≥ RETURN_FRESH_MS old),
+   :unknown or :off; :points only for :frame. Pure."
   [observation now-ns]
   (let [{:keys [knowledge last-ok run-token session-token]} (when (map? observation) observation)
         {:keys [frame at-ns source]} last-ok
@@ -235,14 +208,9 @@
         (.setManaged slot meter?)))))
 
 (defn output-thumbnail
-  "A rig card's thumbnail row: on a size × size canvas, the frame
-   projector-id's driver was passed in its last call that returned
-   normally, after calibration and safety (C-10), inside the grey outline
-   of its configured safety limit; beside it a one-line caption of what that
-   is (thumbnail-presentation), with meter (a description, or nil) under
-   it, hidden while the output is off. One timer samples it at most 10
-   times a second (redraw-thumbnail!), whatever the show clock does. It
-   says nothing of what the device received or drew."
+  "A rig card's thumbnail: the frame its driver was last passed in a call that returned
+   normally (after calibration and safety, C-10) in its safety outline, a caption and
+   meter, sampled at most 10 times a second."
   [{:keys [projector-id limit size meter]}]
   (let [id (name projector-id)]
     {:fx/type clock-view/ext-clock-redraw
@@ -360,11 +328,8 @@
 (def ^:private cell-border 2)
 
 (defn canvas-side
-  "Side in px of each preview cell's canvas, for a cols × rows layout in a
-   pane of width × height with label-height px for the zone label above
-   each canvas: square, as the laser's x and y span the same -1..1, and as
-   big as the pane lets every cell be. Before the pane is laid out (no
-   sizes), as if the cells shared 400×400, as they did from the config."
+  "The px side of each square preview canvas for a cols × rows layout in width × height,
+   label-height above each; as if 400×400 before layout."
   [cols rows width height label-height]
   (let [inner-w (if width (- width (* 2 grid-padding)) 400)
         inner-h (if height (- height (* 2 grid-padding)) 400)

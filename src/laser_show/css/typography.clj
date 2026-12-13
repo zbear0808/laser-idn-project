@@ -1,13 +1,5 @@
 (ns laser-show.css.typography
-  "Typography styles for the laser show UI using cljfx/css.
-   
-   Provides CSS classes for:
-   - Headers (primary, section)
-   - Labels (secondary, hint)
-   - Text variants (monospace, small, tiny)
-   
-   Usage:
-   Include (::css/url typography) in your scene's :stylesheets vector."
+  "Typography styles: headers, labels and text variants (monospace, small, tiny)."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 

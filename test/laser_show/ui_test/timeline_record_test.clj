@@ -1,13 +1,7 @@
 (ns laser-show.ui-test.timeline-record-test
-  "Record in the timeline editor (performance recording PR-R, 02-record.md
-   §8 R1.5): Add performance tracks, Arm, Record and its count-in (the ●
-   blinking with the count-in's beats), a pass written as a take, the
-   overlay drawing the pass's clips as they grow and leaving them as the
-   lanes draw them once written, ● REC on the Perform tab, learning
-   Record's control, the mark on a recorded clip that now reaches the
-   audience, F9, and Capture (R2): its button and learning its control.
-   What the disabled Record and Capture say is
-   laser-show.views.components.visual-editors.timeline.recording-test's."
+  "Record in the timeline editor: performance tracks, Arm, Record and its count-in, a
+   pass written as a take, the overlay, ● REC on Perform, learning Record and Capture,
+   the audience mark and F9 (the disabled texts are recording-test's)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]

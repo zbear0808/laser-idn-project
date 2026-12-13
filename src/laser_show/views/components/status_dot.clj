@@ -12,10 +12,8 @@
     (css/text-muted)))
 
 (defn status-indicator
-  "A circle size px across in status's colour: green while it works
-   (:online, :connected, :running), orange part of the way (:occupied,
-   :partial), red for :offline, blue on the way (:connecting, :syncing),
-   else the muted grey. With :id when given."
+  "A circle size px across in status's colour: green working, orange partway, red
+   :offline, blue on the way, else muted grey."
   [{:keys [id status size]}]
   (cond-> {:fx/type :circle
            :radius (/ size 2)

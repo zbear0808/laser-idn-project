@@ -1,16 +1,8 @@
 (ns laser-show.ui-test.fixtures
-  "Fixtures shared by the TestFX UI test namespaces. Every UI test namespace
-   uses both:
-
-     (use-fixtures :once fixtures/with-toolkit)
-     (use-fixtures :each fixtures/with-app)
-
-   with-app mounts a fresh app for each test, so any test can run on its own,
-   with its main window inside JavaFX's headless screen (headless-window).
-   On the first failure or error in a test it saves a screenshot to
-   test-results/<namespace>/<test>.png (CI uploads test-results/). What is
-   uncaught on the FX thread or another thread from the mount to the unmount
-   is an error of that test (drain-uncaught!)."
+  "The fixtures every UI test namespace uses: (use-fixtures :once fixtures/with-toolkit)
+   and (use-fixtures :each fixtures/with-app). with-app mounts a fresh app per test
+   inside the headless screen, a failure saves test-results/<ns>/<test>.png, and
+   anything uncaught from mount to unmount is that test's error."
   (:require [beat-carabiner.core :as bc]
             [clojure.string :as str]
             [clojure.test :as test]
@@ -86,11 +78,9 @@
                    (log/warn e "Could not put back the OS clipboard")))))))))
 
 (defn with-toolkit
-  "Once fixture: registers TestFX's primary stage, closes the stages after.
-   What was uncaught on the FX thread or another thread outside the
-   namespace's tests is logged rather than thrown out of this fixture, which
-   would end the whole run. In a visible run the OS clipboard is put back as
-   it was before the namespace (keeping-os-clipboard)."
+  "Once fixture: registers TestFX's primary stage and closes the stages after; what is
+   uncaught outside the tests is logged, not thrown, and a visible run puts the OS
+   clipboard back."
   [tests]
   (log-uncaught! (take-uncaught!) "before the namespace's first test")
   (ui/init-toolkit!)
@@ -149,14 +139,9 @@
       (log/error e "Could not check for uncaught exceptions after unmounting the app"))))
 
 (def headless-window
-  "The main window's size in every UI test, inside the 1000 × 1000 screen of
-   JavaFX's headless platform (HeadlessApplication). At the app's default,
-   1200 × 800 (state.domains), it opens past the screen's left edge, and a
-   frame drawn at the fullscreen size and blitted at the other throws in the
-   headless window's blit (CI run 47019268154). JavaFX centres it: views/root
-   sets no position, so it opens at (0, 67), where a fullscreen frame blitted
-   still runs past the screen's last row. A test that goes fullscreen moves
-   the window to (0, 0) first (menu-bar-test, CI run 47278644205)."
+  "The main window's size in every UI test, inside the headless platform's 1000 × 1000
+   screen: the app's 1200 × 800 opens past its left edge, and a fullscreen blit there
+   throws (a test going fullscreen moves to (0, 0) first)."
   {:width 1000 :height 800})
 
 (defn- fitted
@@ -190,23 +175,9 @@
     v))
 
 (defn with-app
-  "Each fixture: mounts the app with app/start-test! on the test starter
-   (test-support.starter/starter-state, not the default show, so its content
-   can change without moving the UI tests; no hardware or network services) and unmounts it after the test. The
-   starter state, a test's own (app/start-test!) too, has its main window
-   inside the headless screen (headless-window, fitted). No real Carabiner
-   connection can be made meanwhile (no-real-carabiner), and the rig file
-   and the add-ons folder are temp folders unless the JVM has its own
-   (isolation/isolated: the test runner's, or a REPL's -J-D flags).
-
-   What is uncaught on the FX thread or another thread from the mount to
-   the unmount is an error of the test, with its screenshot while the app is
-   mounted (uncaught-fails-the-test, report-unmount-errors!). What was
-   uncaught before the mount is logged instead, and not left for the test's
-   first robot action to throw. A mount that throws is an error of the test,
-   which then doesn't run, though fixtures listed after with-app still set
-   up and tear down around it (skip-unmounted): nothing is thrown out of
-   this fixture, which would end the whole run."
+  "Each fixture: mounts the app with start-test! on the test starter (no hardware or
+   network, temp rig and add-ons folders) and unmounts it; anything uncaught meanwhile
+   fails the test, and a mount that throws is its error, never thrown out of the fixture."
   [tests]
   (let [starter starter/starter-state
         report test/report
@@ -254,6 +225,16 @@
   (events/write-state! assoc-in [:chains :cue-chains cell] cue)
   (events/dispatch! {:event/type :grid/trigger-cell :col col :row row})
   (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues cell]))))
+
+(defn undo-depth
+  "How many steps the undo stack holds."
+  []
+  (count (get-in (state/get-raw-state) [:history :undo-stack])))
+
+(defn undo-labels
+  "The undo stack's step labels, oldest first."
+  []
+  (mapv :description (get-in (state/get-raw-state) [:history :undo-stack])))
 
 (defn record-dispatches!
   "(f) with each event it dispatches through events/dispatch! also conj'd
@@ -308,14 +289,8 @@
       (input-mapper/set-dispatch-fn! nil))))
 
 (defn with-clock
-  "Call (f at-ms) while a thread ticks the show clock every 16 ms, as the
-   real clock does: at show time t0 + @at-ms (the test moves it), or, without
-   t0, at the wall clock's time, so the clock's status (the beat, the cue
-   warnings) keeps coming. app/start-test! runs no clock. A cell draws only
-   a tick newer than STALE_MS, and an engine sends only one (else an empty
-   frame, which is then what its card's thumbnail shows), so the clock has
-   to keep ticking while a test reads them: on a loaded machine one read can
-   take longer than that (the macOS CI runner)."
+  "(f at-ms) while a thread ticks the show clock every 16 ms at t0 + @at-ms (else wall
+   time), since cells draw and engines send only ticks newer than STALE_MS."
   ([f] (with-clock nil f))
   ([t0 f]
    (let [at-ms (atom 0)

@@ -16,14 +16,12 @@
             [laser-show.views.keys :as keys])
   (:import [javafx.event Event]
            [javafx.scene Node]
-           [javafx.scene.control ButtonBase Control Labeled Menu]
+           [javafx.scene.control ButtonBase Labeled Menu]
            [javafx.scene.input KeyCode KeyEvent MouseEvent]
            [javafx.stage Stage Window WindowEvent]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
-
-(defn- app-state [] (state/get-raw-state))
 
 (def ^:private A :auto/left)
 (def ^:private B :auto/right)
@@ -34,8 +32,8 @@
 (def ^:private cell-target
   {:domain :effect-chains :entity-key [3 1] :effect-instance-id #uuid "00000000-0000-0000-0000-00000000a6b2"})
 
-(defn- cue-params [] (get-in (app-state) [:chains :cue-chains [0 0] :zone-patterns 0 :params]))
-(defn- cell-params [] (get-in (app-state) [:chains :effect-chains [3 1] :items 0 :params]))
+(defn- cue-params [] (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :zone-patterns 0 :params]))
+(defn- cell-params [] (get-in (state/get-raw-state) [:chains :effect-chains [3 1] :items 0 :params]))
 (defn- steps [] (:steps (cue-params)))
 
 (def ^:private cue-title "Step Grid — Cue A1 \"Beams\" · Zone pattern")
@@ -58,9 +56,6 @@
   (ui/wait-for! #(some? (ui/query selector)))
   (ui/on-fx-thread #(.fire ^ButtonBase (ui/query selector)))
   (ui/sync-fx!))
-
-(defn- tooltip-of [selector]
-  (ui/on-fx-thread #(some-> ^Control (ui/query selector) .getTooltip .getText)))
 
 (defn- body ^Node [] (ui/query "#step-grid-body"))
 
@@ -90,7 +85,7 @@
     (ui/on-fx-thread #(Event/fireEvent (body) (KeyEvent. KeyEvent/KEY_PRESSED "" "" code (boolean shift?) (boolean ctrl?) false (boolean meta?))))
     (ui/sync-fx!)))
 
-(defn- cursor [] (get-in (app-state) [:ui :dialogs :step-grid-editor :cursor]))
+(defn- cursor [] (get-in (state/get-raw-state) [:ui :dialogs :step-grid-editor :cursor]))
 
 (deftest opens-from-a-cue-pattern-test
   (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
@@ -103,7 +98,7 @@
     (is (= :steps (:style (cue-params))))
     (is (= (vec (take 8 (cycle [[A] [B]]))) (steps)) "8 steps at 2 a beat over Left and Right (Z6-Q1 A)")
     (is (= 2.0 (:rate (cue-params))))
-    (is (= "Edit Step Grid" (history/undo-label (:history (app-state)))))
+    (is (= "Edit Step Grid" (history/undo-label (:history (state/get-raw-state)))))
     (ui/assert-text! "#step-row-0" "Left")
     (ui/assert-text! "#step-row-1" "Right")
     (is (lit-cell? 0 0))
@@ -167,7 +162,7 @@
         q (-> (zone-patterns/preset-instance :steps :cell) (assoc :id q-id)
               (update :params merge {:zones [A B] :steps [[] [B] [] []]}))
         title "Step Grid — Effects B4 \"Run\" · Zone pattern"
-        items #(get-in (app-state) [:chains :effect-chains [3 1] :items])
+        items #(get-in (state/get-raw-state) [:chains :effect-chains [3 1] :items])
         steps-of (fn [id] (some #(when (= id (:id %)) (get-in % [:params :steps])) (items)))
         set-items! #(events/dispatch! {:event/type :chain/set-items :domain :effect-chains :entity-key [3 1] :items %})]
     (events/write-state! assoc-in [:chains :effect-chains [3 1]] {:name "Run" :active? false :items [p q]})
@@ -179,7 +174,7 @@
       (ui/wait-for! #(ui/window-showing? title))
       (ui/wait-for! #(some? (body)))
       (is (= {:domain :effect-chains :entity-key [3 1] :effect-instance-id p-id}
-             (get-in (app-state) [:ui :dialogs :step-grid-editor :target])))
+             (get-in (state/get-raw-state) [:ui :dialogs :step-grid-editor :target])))
       (ui/wait-for! #(lit-cell? 0 0))
       (is (not (lit-cell? 1 1)) "P's cells, not Q's"))
     (testing "the effects list puts Q first: the window still shows P"
@@ -217,7 +212,7 @@
     (testing "an unlit cell lights"
       (ui/wait-for! #(= [A B] (first (steps)))))
     (ui/wait-for! #(lit-cell? 1 0))
-    (is (= "Edit Step Grid" (history/undo-label (:history (app-state)))))
+    (is (= "Edit Step Grid" (history/undo-label (:history (state/get-raw-state)))))
     (is (= [1 0] (cursor)) "the cursor follows the click")
     (is (contains? (cell-classes 1 0) "step-cell-cursor"))
     (ui/click! robot "#step-cell-1-0")
@@ -229,11 +224,11 @@
   (grid-on-a1! {:zones [A B C] :steps (vec (repeat 9 []))})
   (open-grid! cue-target)
   (testing "a press on an unlit cell lights every cell the drag crosses (Z6-Q3 A)"
-    (let [depth (count (get-in (app-state) [:history :undo-stack]))]
+    (let [depth (count (get-in (state/get-raw-state) [:history :undo-stack]))]
       (ui/fire-drag! (body) (* 3 step-grid-view/cell-w) 0)
       (ui/wait-for! #(= [[] [] [] [] [B] [B] [B] [B] []] (steps)))
-      (is (= (inc depth) (count (get-in (app-state) [:history :undo-stack]))) "one drag, one undo step")
-      (is (nil? (get-in (app-state) [:history :transaction])))
+      (is (= (inc depth) (count (get-in (state/get-raw-state) [:history :undo-stack]))) "one drag, one undo step")
+      (is (nil? (get-in (state/get-raw-state) [:history :transaction])))
       (ui/wait-for! #(every? (fn [k] (lit-cell? 1 k)) [4 5 6 7]))))
   (testing "a press on a lit cell clears every cell crossed"
     (let [[x0 y0] (cell-centre 1 7)
@@ -260,9 +255,7 @@
     (testing "and ⇧⌘Z redoes it"
       (ui/wait-for! #(= [[] [A] [A] [A] [A] [A] [A] []] (steps))))))
 
-(defn- undo-count [] (count (get-in (app-state) [:history :undo-stack])))
-
-(defn- open-press [] (get-in (app-state) [:history :transaction :gesture-id]))
+(defn- open-press [] (get-in (state/get-raw-state) [:history :transaction :gesture-id]))
 
 (defn- grid-stage
   ^Stage []
@@ -301,7 +294,7 @@
     (ui/wait-for! #(= [[] [A] [A] [A] [A] [A] [] []] (steps)))
     (ui/wait-for! #(every? (fn [k] (lit-cell? 0 k)) [1 2 3 4 5]))
     (ui/wait-for! #(nil? (open-press)))
-    (is (= 1 (undo-count)) "one undo step")
+    (is (= 1 (fixtures/undo-depth)) "one undo step")
     (events/dispatch! {:event/type :edit/undo})
     (ui/wait-for! #(= (vec (repeat 8 [])) (steps)))
     (ui/wait-for! #(not (lit-cell? 0 3)))))
@@ -317,7 +310,7 @@
                   (ui/wait-for! #(some? (open-press)))
                   (open-press)))
         sealed! (fn [n]
-                  (ui/wait-for! #(and (nil? (open-press)) (= n (undo-count)))))
+                  (ui/wait-for! #(and (nil? (open-press)) (= n (fixtures/undo-depth)))))
         lit-pair? (fn [row step] (and (lit-cell? row step) (lit-cell? row (inc step))))]
     (fixtures/record-dispatches!
      sent
@@ -366,7 +359,7 @@
               (is (= new-press (open-press)) "the new press is still open")
               (fire-grid! MouseEvent/MOUSE_RELEASED (first (cell-centre 2 1)) (second (cell-centre 2 1)))
               (sealed! 6))))))
-    (is (= (vec (repeat 6 "Edit Step Grid")) (mapv :description (get-in (app-state) [:history :undo-stack])))
+    (is (= (vec (repeat 6 "Edit Step Grid")) (mapv :description (get-in (state/get-raw-state) [:history :undo-stack])))
         "six presses, six steps")
     (is (= [[A B C] [A B C] [A B] [A B] [A] [A] [] []] (steps)) "every no-release paint survived")))
 
@@ -470,10 +463,10 @@
 (deftest start-from-chase-test
   (grid-on-a1! {:zones [A B C]})
   (open-grid! cue-target)
-  (is (= "Replaces the grid with the first 8 steps of Chase over these rows" (tooltip-of "#step-grid-start-chase")))
+  (is (= "Replaces the grid with the first 8 steps of Chase over these rows" (ui/tooltip-text "#step-grid-start-chase")))
   (fire! "#step-grid-start-chase")
   (ui/wait-for! #(= [[A] [B] [C] [A] [B] [C] [A] [B]] (steps)))
-  (is (= "Edit Step Grid" (history/undo-label (:history (app-state)))))
+  (is (= "Edit Step Grid" (history/undo-label (:history (state/get-raw-state)))))
   (fire! "#step-grid-start-center-out")
   (ui/wait-for! #(= (vec (take 8 (cycle [[B] [A C]]))) (steps)))
   (fire! "#step-grid-clear")
@@ -488,11 +481,11 @@
                                     (update :params merge {:zones [C] :steps [[C] [] [C] []]}))]})
   (open-grid! cue-target)
   (testing "the tooltips name the keys as the platform writes them"
-    (is (= (str "Copy this grid (" (shortcuts/shortcut-text :c) ")") (tooltip-of "#step-grid-copy")))
-    (is (= (str "Paste the grid you copied (" (shortcuts/shortcut-text :v) ")") (tooltip-of "#step-grid-paste"))))
+    (is (= (str "Copy this grid (" (shortcuts/shortcut-text :c) ")") (ui/tooltip-text "#step-grid-copy")))
+    (is (= (str "Paste the grid you copied (" (shortcuts/shortcut-text :v) ")") (ui/tooltip-text "#step-grid-paste"))))
   (is (ui/enabled? "#step-grid-paste") "nothing copied in this app yet: a paste would read the OS clipboard (keyboard plan D13 B)")
   (fire! "#step-grid-copy")
-  (ui/wait-for! #(= :step-grid (get-in (app-state) [:ui :clipboard :type])))
+  (ui/wait-for! #(= :step-grid (get-in (state/get-raw-state) [:ui :clipboard :type])))
   (fire! "#step-grid-close")
   (open-grid! cell-target)
   (ui/wait-for! #(ui/enabled? "#step-grid-paste"))
@@ -526,8 +519,8 @@
   (is (= [] (playhead-columns)) "no playhead while the cue doesn't play")
   (events/dispatch! {:event/type :transport/play})
   (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
-  (ui/wait-for! #(some? (get-in (app-state) [:playback :active-cues [0 0]])))
-  (ui/wait-for! #(true? (get-in (app-state) [:playback :playing?])))
+  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [0 0]])))
+  (ui/wait-for! #(true? (get-in (state/get-raw-state) [:playback :playing?])))
   (fixtures/with-clock 1000000000
     (fn [at-ms]
       (let [step #(get-in (show-time/latest) [:zone-steps grid-id])]
@@ -543,7 +536,7 @@
             (ui/wait-for! #(= (str "Step " (inc (mod s1 8)) " of 8") (ui/node-text "#step-grid-now")))
             (ui/wait-for! #(= [(mod s1 8)] (playhead-columns)))))
         (testing "it reads the snapshot only: the clock writes no app state (08 invariant 7)"
-          (is (nil? (get-in (app-state) [:ui :dialogs :step-grid-editor :playhead]))))
+          (is (nil? (get-in (state/get-raw-state) [:ui :dialogs :step-grid-editor :playhead]))))
         (testing "stopped: no playhead, and it says so"
           (events/write-state! assoc-in [:playback :active-cues] {})
           (ui/wait-for! #(nil? (step)))
@@ -568,7 +561,7 @@
 (deftest ^:os-specific keys-reach-the-grid-through-its-window-test
   (let [robot (ui/robot)
         push! (partial ui/press! robot)
-        playing? #(true? (get-in (app-state) [:playback :playing?]))]
+        playing? #(true? (get-in (state/get-raw-state) [:playback :playing?]))]
     (grid-on-a1! {:steps (vec (repeat 8 []))})
     (open-grid! cue-target)
     (ui/focus! robot "#step-grid-body")

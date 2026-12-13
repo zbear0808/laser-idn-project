@@ -268,8 +268,6 @@
 
 (defn- angle [] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :params :angle]))
 
-(defn- undo-steps [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
-
 (defn- the-dial
   []
   (ui/on-fx-thread
@@ -307,7 +305,7 @@
 
 (deftest live-drag-writes-app-state-once-test
   (let [dial (open-dial!)
-        steps (undo-steps)
+        steps (fixtures/undo-depth)
         writes (atom 0)]
     (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
     (is (events/flush!))
@@ -323,13 +321,13 @@
       (fire-on! dial (at-angle dial MouseEvent/MOUSE_RELEASED 60.0))
       (ui/wait-for! #(< (Math/abs (- 60.0 (angle))) 1e-3))
       (ui/wait-for! #(empty? (live-edits/entries)))
-      (is (= (inc steps) (undo-steps)) "one undo step")
+      (is (= (inc steps) (fixtures/undo-depth)) "one undo step")
       (is (<= @writes 3) "the release's edit and its commit")
       (finally (remove-watch (state/get-context-atom) ::writes)))))
 
 (deftest esc-reverts-the-laser-test
   (let [dial (open-dial!)
-        steps (undo-steps)]
+        steps (fixtures/undo-depth)]
     (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
     (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 40.0))
     (ui/wait-for! #(some? (live-entry)))
@@ -337,7 +335,7 @@
     (is (empty? (live-edits/entries)) "the laser goes back at the next tick")
     (is (events/flush!))
     (is (== 0.0 (angle)))
-    (is (= steps (undo-steps)))))
+    (is (= steps (fixtures/undo-depth)))))
 
 (deftest closing-mid-drag-leaves-no-live-edit-test
   (let [dial (open-dial!)]
@@ -426,14 +424,14 @@
 
 (deftest a-dropped-entry-aborts-its-press-test
   (let [dial (open-dial!)
-        steps (undo-steps)]
+        steps (fixtures/undo-depth)]
     (fire-on! dial (at-angle dial MouseEvent/MOUSE_PRESSED 0.0))
     (fire-on! dial (at-angle dial MouseEvent/MOUSE_DRAGGED 40.0))
     (ui/wait-for! #(live-edits/live-entry? (first (keys (live-edits/entries)))))
     (live-edits/release! (first (keys (live-edits/entries))))
     (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:history :transaction])))
     (is (== 0.0 (angle)) "the render dropped it: so does the press")
-    (is (= steps (undo-steps)))
+    (is (= steps (fixtures/undo-depth)))
     (is (empty? (live-edits/entries)))))
 
 (deftest a-press-before-the-commit-leaves-no-entry-test

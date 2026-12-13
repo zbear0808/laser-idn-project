@@ -212,10 +212,7 @@
     (ui/wait-for! #(= while-held (behavior-shown)))
     (is (= while-held (behavior-shown)))))
 
-(defn- app-state [] (state/get-raw-state))
-(defn- attempt [] (learn-attempt/active-learn (app-state)))
-(defn- undo-count [] (count (get-in (app-state) [:history :undo-stack])))
-
+(defn- attempt [] (learn-attempt/active-learn (state/get-raw-state)))
 (defn- key-press! [id]
   (router/dispatch! {:type :trigger :source :keyboard :id id :state :pressed
                      :timestamp (System/currentTimeMillis)}))
@@ -236,7 +233,7 @@
 
 (deftest behavior-changed-while-waiting-is-the-binding-learned-test
   (let [robot (ui/robot)
-        binding #(get-in (app-state) [:config :input :trigger-map {:source :keyboard :id %}])]
+        binding #(get-in (state/get-raw-state) [:config :input :trigger-map {:source :keyboard :id %}])]
     (testing "While held chosen while the learn waits on Follow: the same attempt, and the binding is While held"
       (open-trigger-editor! 0 0 :cue)
       (ui/wait-for! #(= follow (behavior-shown)))
@@ -251,18 +248,18 @@
         (is (= waiting (:learn-id (attempt))) "the same attempt")
         (is (= waiting (router/learn-listener-id)) "with its listener")
         (ui/assert-visible! "#trigger-learning-panel")
-        (is (zero? (undo-count)) "the choice alone on a cell with no binding: no undo step")
-        (is (false? (get-in (app-state) [:project :dirty?])))
+        (is (zero? (fixtures/undo-depth)) "the choice alone on a cell with no binding: no undo step")
+        (is (false? (get-in (state/get-raw-state) [:project :dirty?])))
         (space-press!)
         (ui/wait-for! #(some? (binding :space)))
         (is (= {:type :trigger-cue :target [0 0] :behavior :momentary} (binding :space)))
         (ui/wait-for! #(nil? (attempt)))
         (is (= while-held (behavior-shown)) "shown as learned")
-        (is (= 1 (undo-count)) "the binding: one step")))
+        (is (= 1 (fixtures/undo-depth)) "the binding: one step")))
     (testing "captured first, then While held: the existing binding changes, in a step of its own"
       (events/dispatch! {:event/type :ui/open-dialog :dialog-id :trigger-editor
                          :data {:col 1 :row 0 :cell-mode :cue :behavior :follow}})
-      (ui/wait-for! #(= [1 0] ((juxt :col :row) (get-in (app-state) [:ui :dialogs :trigger-editor]))))
+      (ui/wait-for! #(= [1 0] ((juxt :col :row) (get-in (state/get-raw-state) [:ui :dialogs :trigger-editor]))))
       (ui/wait-for! #(= follow (behavior-shown)))
       (ui/click! robot "#trigger-learn-button")
       (ui/wait-for! #(= {:type :trigger-cue :target [1 0] :behavior :follow} (:target-action (attempt))))
@@ -271,11 +268,11 @@
       (ui/wait-for! #(= {:type :trigger-cue :target [1 0] :behavior :follow} (binding :b)))
       (ui/wait-for! #(nil? (attempt)))
       (is (= follow (behavior-shown)))
-      (is (= 2 (undo-count)))
+      (is (= 2 (fixtures/undo-depth)))
       (ui/select! robot "#trigger-behavior-selector" while-held)
       (ui/wait-for! #(= :momentary (:behavior (binding :b))))
       (ui/wait-for! #(= while-held (behavior-shown)))
-      (is (= 3 (undo-count)) "the choice changed a binding: a step of its own")
+      (is (= 3 (fixtures/undo-depth)) "the choice changed a binding: a step of its own")
       (is (nil? (attempt))))
     (testing "the editor closed, or on another cell, while its learn waits: the held capture binds nothing"
       (doseq [[cell key-id away!] [[[2 0] :c #(ui/click! robot "#trigger-editor-done")]
@@ -283,11 +280,11 @@
                                                                  :data {:col 4 :row 0 :cell-mode :cue}})]]]
         (with-held-captures
           (fn [release!]
-            (let [before (get-in (app-state) [:config :input])]
+            (let [before (get-in (state/get-raw-state) [:config :input])]
               (open-trigger-editor! (first cell) (second cell) :cue)
-              (ui/wait-for! #(= [(first cell) (second cell)] ((juxt :col :row) (get-in (app-state) [:ui :dialogs :trigger-editor]))))
+              (ui/wait-for! #(= [(first cell) (second cell)] ((juxt :col :row) (get-in (state/get-raw-state) [:ui :dialogs :trigger-editor]))))
               (ui/click! robot "#trigger-learn-button")
-              (ui/wait-for! #(= {:type :trigger-cue :target cell} (:target (learn-attempt/binding-attempt (app-state)))))
+              (ui/wait-for! #(= {:type :trigger-cue :target cell} (:target (learn-attempt/binding-attempt (state/get-raw-state)))))
               (ui/wait-for! #(= (:learn-id (attempt)) (router/learn-listener-id)))
               (let [held (:learn-id (attempt))]
                 (key-press! key-id)
@@ -297,5 +294,5 @@
                 (release!)
                 (ui/wait-for! #(not (contains? (learn/waiting) held)))
                 (is (events/flush!))
-                (is (= before (get-in (app-state) [:config :input])) (str "neither cell changes, " cell))
+                (is (= before (get-in (state/get-raw-state) [:config :input])) (str "neither cell changes, " cell))
                 (is (nil? (binding key-id)))))))))))

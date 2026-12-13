@@ -1,0 +1,155 @@
+# Visual editors
+
+The drawn parameter editors (translate, corner pin, rotation, scale, RGB
+curves, hue, hue shift, set colour, the keyframe timeline) are canvases
+built on `laser-show.views.components.visual-editors.canvas-interaction/interactive-canvas`,
+and sized by `laser-show.views.components.visual-editors.sizing/dims`.
+This is the contract both keep.
+
+## Interaction state
+
+- The canvas node is reused across renders and redraws from its props: it
+  keeps no value of its own, and draws `:value`, or the preview of a drag
+  in progress.
+- Interaction state (the drag, the hover, the preview, the drag's press) is
+  view-local: an atom in the Canvas's userData, read and written on the FX
+  thread only. It never goes through the event queue, so each mouse event
+  sees the state the one before it left.
+- A mouse handler calls `render!` at once with the new state. The
+  callbacks get the shown value: the drag's preview while there is one,
+  else `:value`.
+- A drag with an undo transaction is one press (`gesture/capture!`): its
+  gesture id goes on the begin, on every event the press sends, and on its
+  commit, so they are one undo step and nothing else joins it.
+- Every end of a press goes through one table (`press-end`): release, the
+  canvas's blur, its window's, a menu asked for and the canvas going send
+  the last value, then commit, then settle (show that value until app state
+  brings it, or `settle-ns`; a canvas with no running pump drops it at once).
+  Escape aborts that press only; a press history has already closed just
+  ends. A context menu asked for during a press ends the press first.
+
+## Options of interactive-canvas
+
+Required: `:width`, `:height` (px), `:value`, and `:render!`, a fn of the
+Canvas, the shown value and drag-info.
+
+Every callback gets the shown value and drag-info, which also carries the
+event's `:modifiers` (`{:shift? :shortcut? :alt?}`) and a mouse event's
+`:click-count`. A callback's result may hold `:dispatch` (an event map or a
+vector of them) and `:drag-updates` (keys merged into drag-info).
+
+| Option | Called with | Returns, besides `:dispatch` and `:drag-updates` |
+|---|---|---|
+| `:on-press` | mx my button | `:drag-start` (truthy begins a drag), `:drag-id`, `:preview-value`, `:transaction-label` (the undo label) |
+| `:on-drag` | mx my | `:drag-id`, `:preview-value`, `:held-after` |
+| `:on-release` | — | — |
+| `:on-hover` | mx my | `:hover-id`, `:hover-draw` (drawn over the value while the pointer stays), `:cursor` |
+| `:on-context-menu` | mx my | nil for no menu, or `:menu` (entries `{:id :text :event :disable?}` or `:separator`) and `:menu-id` |
+| `:on-key` | KeyCode shift? | `:consumed?`, `:cancel-drag?` (end the drag uncommitted, aborting its press) |
+| `:on-drag-over` | mx my DragEvent | `:accept?` |
+| `:on-drag-exited` | — | — |
+| `:on-drag-dropped` | mx my DragEvent | the drop completes when `:dispatch` isn't nil |
+
+- `:claimed-keys`: the bare keys the canvas keeps (the timeline's). Without
+  it, `:on-key`'s `:consumed?` decides for the arrows, Tab and Escape, so
+  `:on-key` must be pure.
+- The drop callbacks are for drags from other nodes, attached only when
+  given. Read the payload with `dd/read-payload` during the call and keep
+  only plain data. The canvas accepts COPY only.
+- `:readout-key`: while dragged, the shown value is published under it for
+  a `live-readout` with the same key.
+- `:pump?`: a drag's `:dispatch` goes at most once a pulse. Each result
+  replaces the pending one (one without `:dispatch` keeps it), an
+  AnimationTimer sends it, and release, an arrow key's edit, blur, detach
+  and dispose send it first; Escape drops it. A moving drag renews its
+  press (`:history/keep-gesture-open`) every `keep-open-ns`. A live edit
+  (`laser-show.events.live-edits/live-event?`) goes to the live store, not
+  the pipeline, until the press ends, and only with `:history-transaction?`.
+  A press whose entry the render dropped is aborted. An `:on-drag` result's
+  `:held-after` becomes drag-info's `:held` once the pump sent it, for
+  events that name an item by its value. Without `:pump?` every drag event
+  dispatches at once.
+- `:draw-key`: everything `render!` reads but the value and the interaction
+  state. With it the canvas draws only when the shown value, the
+  interaction state or the draw key changed; without it, on every render
+  too.
+- `:initial-drag-state`, `:cursor` (default crosshair),
+  `:focus-traversable?`, `:managed` (default true).
+- `:history-transaction?` (default true): each drag is one press, one undo
+  step. Pass false for a canvas that commits one edit on release itself.
+
+## Sizes
+
+`dims` of `:compact` (also for no `:size`) or `:full`:
+
+- Canvases, px: `:square` (the 2D canvases' side), `[width height]` of
+  `:hue-strip`, `:hue-shift-strip`, `:keyframe-timeline` and `:swatch`.
+  `:scale-margin` and `:curve-padding` scale with the side, so a drag maps
+  a fraction of the canvas to the same value at both sizes;
+  `:scale-pick-radius` stays at least the 8 px a hovered handle is drawn.
+- Layout, px: `:spacing` and `:padding` of an editor's rows, `:row-height`
+  of the zone pattern's rows, `:readout-gap`, `:settings-gap`,
+  `:actions-gap`; `:box-class` and `:translate-box-class`
+  (`visual-editor-compact` marks a compact editor and has no rule).
+- Flags: `:hints?` (a hint line, else the hint is the canvas's tooltip),
+  `:readouts-beside?`, `:short-labels?` (Reset, Uniform, Keyframes),
+  `:wrap-rows?`, `:titles?`, `:one-scroll?` (the keyframe panel scrolls
+  with the parameters), `:strip-readouts?`, `:canvas-labels?`.
+
+## The timeline canvas's gestures
+
+`laser-show.views.components.visual-editors.timeline.gesture` is pure:
+pointer maps `{:x :y :shift? :shortcut? :alt? :click-count}` in canvas
+pixels, view maps (a layout viewport plus `:rows`, `:selection`, `:snap`,
+`:draw-mode?` and `:auto-selection`, the time selection
+`{:lanes :start :end}`), and `layout/hit-test` results in; a gesture, its
+preview and its result out. Nothing is sent while dragging.
+
+Presses (`start`, and the canvas's `on-press`):
+
+- Only the primary button starts anything.
+- A press on a selected clip, with no modifier, keeps the selection so
+  several clips drag together; the click collapses it on release.
+- A take row's background starts a range on that lane, and so does Alt on
+  a track row's background (its main lane) or on a clip of a track or take
+  row; a folder row or a curve track's row never does. A press on a take
+  row's clip carries `:lane {:track-id :take-id}`, for its click, and a
+  press on a take lane or in a main-lane range keeps the selection, so the
+  release can comp.
+- On an automation lane (an envelope row's lit span, a curve track's row
+  outside its items while one is the sole selection, and that item's body),
+  presses follow Ableton's breakpoint editing; `:click-count` 2 is a
+  double-click:
+  - on a point, a click removes it and a drag moves it, or every point of
+    the time selection when it is in it;
+  - on the line, a click adds a point and a drag moves the point it adds;
+    a double-click on a point or the line does nothing;
+  - near the line, or with Shift on it, a click selects its span in time
+    and a drag moves it, or the time selection's block when the press is in
+    it;
+  - elsewhere a double-click adds a point; a press selects time across
+    every lane it crosses, a click clears it (Shift extends it).
+- While dragging, Shift locks the axis the pointer went further on and
+  moves the value a quarter as far; the shortcut key skips snapping; a
+  point snaps to a neighbour's beat within `:point-px`; points moved in
+  time take the time selection with them. Only an `:editable?` hit starts a
+  lane gesture. A press on an envelope row's grey part does nothing, and no
+  press on an envelope row selects a track.
+- The second press of a double-click whose first press added or removed a
+  point does nothing (drag-info's `:last-press-kind`).
+- In draw mode (B) a drag on a lane draws: the pointer's samples, a stroke
+  going back over itself overwriting what it crosses, thinned
+  (`laser-show.timeline.replay/thin`) into one `:draw` edit.
+
+Releases (`finish`, and the canvas's `on-release`): a click on a take lane
+comps it into the main lane's range on that track, or moves the cursor
+with no range; a click on an automation lane's background clears its time
+selection and moves the cursor.
+
+Keys (the canvas's `on-key`): Space plays; Escape cancels a drag, else
+clears the time selection, else closes the open envelope, else clears the
+selection; the arrows nudge; Delete deletes the time selection's
+automation, else the selected clips; Enter comps a take's range; B alone
+switches draw mode. With the shortcut key, D duplicates, U quantizes
+(with Shift, its settings), E splits, Up and Down swap the take, and A
+selects what's shown.

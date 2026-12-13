@@ -1,14 +1,7 @@
 (ns laser-show.views.chain-editor-subscriptions-test
-  "An open chain editor follows its own cell, and a list renders only the
-   rows whose item or own state changed (reactivity plan 34). Each editor
-   reads its cell through the cell-addressed selectors, so another cell's
-   edit runs no body in it. The list's label and menu functions are
-   top-level functions with plain data, so equal inputs give equal
-   descriptions. Each row gets what it shows (its item, its label, its own
-   selection, drag and rename state), keyed by its item's id: a selection,
-   an insert or a reorder runs only the rows whose item or state changed,
-   and the others keep their nodes. Mounted with views.harness, which
-   counts the bodies that ran for each render."
+  "An open chain editor follows its own cell, so another cell's edit runs no body in it,
+   and a list renders only the rows whose item or own state changed; mounted with
+   views.harness, which counts the bodies run."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]

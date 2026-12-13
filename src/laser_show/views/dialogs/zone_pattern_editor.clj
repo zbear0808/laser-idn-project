@@ -1,14 +1,8 @@
 (ns laser-show.views.dialogs.zone-pattern-editor
-  "The pattern window (zones plan Z5, 07 §7.1): \"Zone Pattern — Cue A1
-   \\\"Beams\\\"\", or \"Zone Pattern — Show \\\"Intro\\\"\", opened from a cue's
-   or a show's Pattern chip (Edit pattern…), with the dialog data {:cue-key
-   k} (its playback key, [col row] or [:show id]). It is
-   the shared effect parameter editor on the cue's pattern, the
-   :cue-zone-patterns domain (the cue's :zone-patterns), so its parameters
-   take modulators and keyframes as any effect's do, and Visual | Numeric
-   switches between the rows its style uses and the full list. Remove takes
-   the pattern away. With :effect-id :reroute in the dialog data it is the
-   cue's Reroute window (\"Reroute — Cue A1\"), from its Reroute chip."
+  "The pattern window (\"Zone Pattern — Cue A1 \"Beams\"\"), from a cue's or show's
+   Pattern chip, dialog data {:cue-key k}: the shared effect parameter editor on the
+   cue's :cue-zone-patterns, so it takes modulators and keyframes; Remove takes it away.
+   With :effect-id :reroute it is the cue's Reroute window."
   (:require [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
@@ -18,10 +12,8 @@
             [laser-show.views.dialogs.common :as common]))
 
 (defn window-title
-  "\"Zone Pattern — Cue A1 \\\"Beams\\\"\": what the window edits (\"Zone
-   Pattern\", \"Reroute\"), the cell, and the cue's name when it has one. A
-   show's key gives \"Zone Pattern — Show \\\"Intro\\\"\", its name as
-   shows/title reads it."
+  "\"Zone Pattern — Cue A1 \"Beams\"\": what it edits (\"Zone Pattern\", \"Reroute\"),
+   the cell and the cue's name; a show's key gives \"… — Show \"Intro\"\"."
   [what cue-key cue-name]
   (if (shows/play-key? cue-key)
     (str what " — Show \"" (shows/title {:name cue-name}) "\"")
