@@ -1,12 +1,4 @@
 (ns laser-show.events.projector-handlers-test
-  "Tests for complex projector handler logic.
-   
-   Tests projector operations including:
-   - Adding projectors from discovered devices
-   - Corner-pin configuration (on the projectors)
-   - Zone group assignments
-   - Virtual projector management
-   - Path-based selection with Ctrl/Shift modifiers"
   (:require
    [clojure.edn :as edn]
    [clojure.java.io :as io]

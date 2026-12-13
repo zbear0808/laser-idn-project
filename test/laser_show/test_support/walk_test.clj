@@ -1,5 +1,4 @@
 (ns laser-show.test-support.walk-test
-  "The walks' shrinker and seeds (laser-show.test-support.walk)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.walk :as walk]))
 

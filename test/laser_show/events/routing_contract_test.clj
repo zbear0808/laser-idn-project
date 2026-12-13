@@ -1,13 +1,8 @@
 (ns laser-show.events.routing-contract-test
-  "Every event type src/ sends is one a handler takes (improvement review
-   2026-12-03, 02 Q3 and 06 Q5): each {:event/type …} literal names a domain
-   handlers/handle-event routes, and is a branch of that domain. And the
-   reverse (consolidation review, 10-dead-events Q4): every branch is a
-   keyword that src/ or dev/ names somewhere other than a handler's case
-   tests, the show lock's sets and the history and show-handler tables,
-   but for b-known-unsent, the types only tests send. src/ is read with
-   tools.reader, so nothing in it is loaded or run but the handler
-   namespaces, whose routing is read from their source."
+  "Every {:event/type …} literal src/ sends names a routed domain and one of
+   its branches, and every branch is a keyword src/ or dev/ names outside the
+   handlers' own tables, but b-known-unsent. src/ is read with tools.reader;
+   only the handler namespaces load."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]

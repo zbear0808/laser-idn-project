@@ -1,5 +1,4 @@
 (ns laser-show.events.ui-handlers-test
-  "Tests for UI event handlers, particularly dialog data updates."
   (:require
    [cljfx.api :as fx]
    [clojure.test :refer [deftest is testing]]

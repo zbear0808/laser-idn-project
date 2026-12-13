@@ -1,10 +1,7 @@
 (ns laser-show.events.live-edits-test
-  "A drag's live edits (editor-fps B4): the edits a pressed canvas has
-   made that app state doesn't hold yet, applied to each tick's state for
-   the render only. render-state must give the laser exactly what the
-   release will write, refuse what the show lock refuses, and stop the
-   moment the press isn't the open one (sealed, interrupted, another
-   document)."
+  "A drag's live edits: render-state gives the laser exactly what the release
+   writes, refuses what the show lock refuses, and stops once the press isn't
+   the open one (sealed, interrupted, another document)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.events.live-edits :as live-edits]

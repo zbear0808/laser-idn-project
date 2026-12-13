@@ -1,13 +1,8 @@
 (ns laser-show.test-support.isolation
-  "Keeps tests and probes off the user's own files: the rig file
-   (state.persistent/default-rig-file, the laser-show.rig-file JVM property)
-   the add-ons folder (output.addons/addons-dir, laser-show.addons-dir) and
-   the recent shows (state.recent-file/default-path, laser-show.recent-file)
-   go to fresh temp folders, each unless its property is set already, by a
-   -J-D flag or an earlier call. The test runner's -main and laser-show.probe
-   isolate their JVM for good (isolate!). ui-test.fixtures/with-app isolates
-   each test and then clears what it set (isolated), so a REPL that runs UI
-   tests keeps its own setting."
+  "Keeps tests and probes off the user's files: the rig file, the add-ons
+   folder and the recent shows go to fresh temp folders, each unless its JVM
+   property is set already. The runner and the probe isolate for good
+   (isolate!); ui-test.fixtures each test, then clears it (isolated)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [laser-show.test-support.files :as test-files]))

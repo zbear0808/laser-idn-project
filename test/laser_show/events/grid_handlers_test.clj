@@ -1,5 +1,4 @@
 (ns laser-show.events.grid-handlers-test
-  "Tests for grid event handlers focusing on complex state transitions."
   (:require
    [cljfx.api :as fx]
    [clojure.test :refer [deftest is testing]]

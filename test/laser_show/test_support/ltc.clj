@@ -1,10 +1,7 @@
 (ns laser-show.test-support.ltc
-  "An SMPTE LTC encoder for the decoder's tests (ITU-R BR.780-2 §6): frames
-   to 16-bit PCM, biphase mark with a transition at every bit boundary and
-   one mid-bit for a 1, the sync word in bits 64-79, the polarity
-   correction bit set for an even number of zeros. Speed, polarity,
-   amplitude, DC, noise and the edges' rise time are options, so a test can
-   play it fast, slow, inverted or dirty."
+  "An SMPTE LTC encoder for the decoder's tests (ITU-R BR.780-2 §6): frames to
+   16-bit biphase-mark PCM with the sync word and polarity bit, and speed,
+   polarity, amplitude, DC, noise and rise time as options."
   (:require [laser-show.timeline.timecode :as tc])
   (:import [java.util SplittableRandom]))
 
@@ -43,13 +40,9 @@
   {:sample-rate 48000 :speed 1.0 :polarity 1 :amplitude 12000 :dc 0 :noise 0 :seed 1 :rise-us 40 :lead-ms 5 :tail-ms 5})
 
 (defn pcm
-  "Mono 16-bit PCM (a short[]) of timecodes (a seq of {:h :m :s :f}, or
-   of 80-bit codewords as codeword makes them) at fps, played back to
-   back. opts, over pcm-defaults: :sample-rate,
-   :speed (the bit rate is 80 × fps × speed), :polarity (1 or -1),
-   :amplitude, :dc, :noise (the peak of uniform noise), :seed, :rise-us
-   (ITU-R BR.780-2 §6.14.1: 40 µs), :lead-ms and :tail-ms (a steady level
-   before the first bit and after the last bit's closing transition)."
+  "Mono 16-bit PCM (short[]) of timecodes ({:h :m :s :f} or codewords) at fps,
+   back to back; opts over pcm-defaults: :sample-rate :speed :polarity :amplitude
+   :dc :noise :seed :rise-us (§6.14.1: 40 µs) :lead-ms :tail-ms."
   [timecodes fps opts]
   (let [{:keys [sample-rate speed polarity amplitude dc noise seed rise-us lead-ms tail-ms]} (merge pcm-defaults opts)
         sr (double sample-rate)

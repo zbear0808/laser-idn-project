@@ -1,8 +1,4 @@
 (ns laser-show.events.effects-handlers-test
-  "Tests for effects handler logic.
-   
-   Effect-level operations (curve points, reorder, remove) now use :chain/* events
-   from chain.clj. Effects-specific operations use :effects/*."
   (:require
    [clojure.test :refer [deftest is testing]]
    [laser-show.animation.effects :as effects]

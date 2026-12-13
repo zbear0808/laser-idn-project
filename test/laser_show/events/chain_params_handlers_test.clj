@@ -1,10 +1,7 @@
 (ns laser-show.events.chain-params-handlers-test
-  "Tests that boolean parameter edits keep `false` instead of turning it into
-   nil, that a numeric field's typed text commits only a number, that a
-   colour edit takes only a plain colour (follow-up B4), for the effect it
-   names by its instance (N2), that an :int parameter stores a whole
-   number (N1), and that a laser's calibration edits find their effect by
-   its instance (N15)."
+  "Boolean params keep false, a numeric field commits only a number, a colour
+   edit takes only a plain colour for the effect it names by instance, an :int
+   param stores a whole number, and calibration edits find their effect."
   (:require
    [clojure.test :refer [deftest is testing]]
    [laser-show.animation.effects.intensity]

@@ -1,14 +1,8 @@
 (ns laser-show.test-support.rig-shows
-  "Six shows on one rig, and how a test plays them: the fixture shows
-   (test/laser_show/routing/rig_shows/<name>.edn, each a project zip's
-   files), opened as File > Open opens them, each cue played alone and
-   looked at at beats, and its frames digested as
-   routing.rig-shows-test's golden holds them.
-
-   The rig: Laser 1, Laser 2 (in Graphics, a smaller safety zone), Laser 3
-   (in the manual Left), Laser 4 (off, in Graphics) and Crowd (excluded from
-   All, in Crowd Scanning, scanning the audience). Lasers 1-3 make All and
-   the automatic groups, Laser 2 the split middle."
+  "Six shows on one rig and how a test plays them: the fixture shows
+   (test/laser_show/routing/rig_shows/<name>.edn) opened as File > Open does,
+   each cue played alone at beats, its frames digested for rig-shows-test's
+   golden. The rig: Lasers 1-4 (4 off) and Crowd (excluded from All)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [laser-show.animation.show-time :as show-time]
@@ -102,20 +96,16 @@
     (mapv #(not-empty (preview/cell-points p %)) (get-in state [:config :preview :grid-cells]))))
 
 (defn golden-frames
-  "What the golden holds of one tick, before digest: {:lasers {pid
-   {:frame :regions}} :preview [points of each preview cell]}, each laser's
-   frame as routing.compose/projector-frame composes it, before its
+  "One tick as the golden holds it before digest: {:lasers {pid {:frame
+   :regions}} :preview [points per cell]}, each frame routing.compose's, before
    calibration."
   [state snapshot]
   {:lasers (lasers snapshot)
    :preview (preview-cells state snapshot)})
 
 (defn play
-  "The cue at playback key k of the opened state played alone, as a press
-   (a grid cell, [col row]) or the Shows tab's Play (a show, [:show id])
-   starts it, ticked every quarter beat: {beat (of-tick state snapshot)} at
-   each of beats, of-tick golden-frames unless given. digests makes what
-   the golden holds of them."
+  "The cue at play key k played alone, ticked every quarter beat: {beat
+   (of-tick state snapshot)} at each of beats (of-tick golden-frames by default)."
   ([opened k] (play opened k golden-frames))
   ([opened k of-tick]
    (state/init-state! opened)
