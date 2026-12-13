@@ -1,12 +1,7 @@
 (ns laser-show.triggers.shuffle-bag
-  "Pure shuffle bag: each cycle plays every item once, in the order a shuffle
-   fn gives the refill, and never the same item twice in a row (the refill
-   guard of beyond-vibe/src/engine/shuffle_bag.rs:23-40).
-
-   A bag is data, {:items [...] :remaining [...] :last item}: the shuffle fn
-   is passed to next, so a bag's future is a function of its state and the fns
-   it is given. seeded makes a shuffle fn from a number; the vibe engine keeps
-   :seed and :n (refills so far) beside the bag and passes (seeded (+ seed n))."
+  "A shuffle bag, pure data {:items :remaining :last}: each cycle plays every
+   item once, never the same twice in a row; the shuffle fn is passed to next,
+   and seeded makes one from a number."
   (:refer-clojure :exclude [empty? next sync])
   (:import [java.util SplittableRandom]))
 
