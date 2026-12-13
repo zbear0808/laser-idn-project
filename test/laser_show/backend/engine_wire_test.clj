@@ -2,10 +2,12 @@
   "One streaming engine with a fixed frame provider, observed on the fake DAC."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
+            [idn-mock.wire :as wire]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.test-support.engines :as test-engines]
+            [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
@@ -24,16 +26,13 @@
 
 (defn- with-fake-dac
   [f]
-  (let [fake (dac/start!)]
-    (reset! broken-on-purpose #{})
-    (try
-      (binding [*dac* fake] (f))
-      (finally
-        (run! test-engines/stop! @engines)
-        (reset! engines [])
-        (let [found (dac/violations fake :commands #{0x40 0x44} :skip @broken-on-purpose)]
-          (is (empty? found) (str "the stream breaks IDN rules: " (pr-str (take 5 found)))))
-        (dac/stop! fake)))))
+  (fake-dac/with-checked-dac broken-on-purpose
+    (fn [fake]
+      (try
+        (binding [*dac* fake] (f))
+        (finally
+          (run! test-engines/stop! @engines)
+          (reset! engines []))))))
 
 (use-fixtures :each with-fake-dac)
 
@@ -89,7 +88,7 @@
             [_ padded-tags] (stream/calculate-scwc (stream/get-tags-for-config output-config))]
         (test-engines/stop! engine)
         (is (= {:seq 1 :channel-id 5 :has-config? true :service-id 5
-                :service-mode stream/SERVICE_MODE_GRAPHIC_DISCRETE :close? false
+                :service-mode wire/mode-graphic-discrete :close? false
                 :tags padded-tags}
                (select-keys first-msg [:seq :channel-id :has-config? :service-id
                                        :service-mode :close? :tags])))))))

@@ -76,6 +76,7 @@
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.test-support.engines :as test-engines]
+            [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.events.core :as events]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]
@@ -659,7 +660,7 @@
 (defn- stream-rules
   [world]
   (for [[n fake] (map-indexed vector (:dacs world))
-        :let [found (dac/violations fake :commands #{0x40 0x44})]
+        :let [found (dac/violations fake :commands fake-dac/app-commands)]
         :when (seq found)]
     (str "the stream to fake DAC " n " breaks IDN rules: " (pr-str (take 5 found)))))
 

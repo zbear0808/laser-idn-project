@@ -1,0 +1,28 @@
+(ns laser-show.test-support.fake-dac-test
+  (:require [clojure.test :as test :refer [deftest is testing]]
+            [idn-mock.receiver :as dac]
+            [laser-show.idn.hello :as hello]
+            [laser-show.test-support.fake-dac :as fake-dac])
+  (:import [java.net DatagramPacket DatagramSocket InetAddress]))
+
+(defn- send-abort! [fake]
+  (with-open [s (DatagramSocket. 0 (InetAddress/getLoopbackAddress))]
+    (let [b (hello/create-packet-header hello/CMD_RT_ABORT 0 1)]
+      (.send s (DatagramPacket. b (alength b) (InetAddress/getLoopbackAddress) (int (:port fake)))))
+    (dac/wait-for! #(pos? @(:arrived fake)) 2000)))
+
+(defn- checked-reports [skip-rules]
+  (let [seen (atom [])
+        skip (atom #{:left-over})]
+    (binding [test/report (fn [m] (swap! seen conj (:type m)))]
+      (fake-dac/with-checked-dac skip (fn [fake]
+                                        (is (= #{} @skip) "reset for each test")
+                                        (swap! skip into skip-rules)
+                                        (send-abort! fake))))
+    @seen))
+
+(deftest with-checked-dac-fails-on-a-broken-stream-test
+  (testing "an abort is a command laser-show never sends"
+    (is (= [:pass :fail] (checked-reports #{}))))
+  (testing "the rule it breaks, skipped"
+    (is (= [:pass :pass] (checked-reports #{:hello-header})))))

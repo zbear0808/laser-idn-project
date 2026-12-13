@@ -19,6 +19,7 @@
    they were."
   (:require [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
+            [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.app :as app]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.common.timing :as timing]
@@ -131,7 +132,7 @@
                 0)
         kept (subvec kept start)]
     (merge (frame-stats (subvec msgs start))
-           {:violations (wire/check kept :commands #{0x40 0x44})
+           {:violations (wire/check kept :commands fake-dac/app-commands)
             :close-arrived? (close-pair? kept)
             :dropped dropped})))
 

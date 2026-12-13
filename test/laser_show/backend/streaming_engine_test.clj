@@ -8,63 +8,47 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.test-support.engines :as test-engines]
+            [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
-            [laser-show.idn.stream :as stream]
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd])
-  (:import [java.net DatagramPacket DatagramSocket InetAddress SocketTimeoutException URL URLClassLoader]
+  (:import [java.net DatagramSocket URL URLClassLoader]
            [java.util.concurrent.locks LockSupport]))
-
-(defn- receive-all
-  [^DatagramSocket socket timeout-ms]
-  (.setSoTimeout socket timeout-ms)
-  (loop [acc []]
-    (let [buf (byte-array 65536)
-          pkt (DatagramPacket. buf (alength buf))
-          got (try (.receive socket pkt)
-                   (java.util.Arrays/copyOf buf (.getLength pkt))
-                   (catch SocketTimeoutException _ nil))]
-      (if got (recur (conj acc got)) acc))))
-
-(defn- header [^bytes data]
-  (let [h (hello/parse-packet-header data)]
-    {:command (bit-and (:command h) 0xFF)
-     :sequence (bit-and (:sequence h) 0xFFFF)
-     :payload (:payload h)}))
 
 (deftest close-uses-engine-sequence-test
   (testing "Close packets continue the engine's own sequence and end with IDN-RT close"
-    (with-open [receiver (DatagramSocket. 0 (InetAddress/getLoopbackAddress))]
-      (let [engine (test-engines/create-engine "127.0.0.1" (fn [] (t/empty-frame))
-                                     :port (.getLocalPort receiver)
-                                     :channel-id 3)]
+    (let [fake (dac/start!)
+          engine (test-engines/create-engine "127.0.0.1" (fn [] (t/empty-frame))
+                                             :port (:port fake)
+                                             :channel-id 3)]
+      (try
         (se/start! engine)
         (Thread/sleep 100)
         (test-engines/stop! engine)
-        (let [received (receive-all receiver 300)
-              packets (mapv header received)
-              [data-msgs tail] (split-at (- (count packets) 2) packets)
-              [close-msg rt-close] tail
-              decoded-close (first (take-last 2 (wire/decode-all (map-indexed (fn [i b] {:port 1 :ns i :bytes b}) received))))]
-          (is (seq data-msgs) "Engine should have streamed some frames")
-          (is (= (range 1 (inc (count packets))) (map :sequence packets))
+        (is (dac/wait-for! #(= wire/cmd-close (:cmd (last (dac/messages fake)))) 1000))
+        (let [msgs (dac/messages fake)
+              [close rt-close] (take-last 2 msgs)]
+          (is (< 2 (count msgs)) "Engine should have streamed some frames")
+          (is (= (range 1 (inc (count msgs))) (map :seq msgs))
               "Sequence numbers count up by one, close packets included")
-          (is (= hello/CMD_RT_CHANNEL_MESSAGE (:command close-msg)))
-          (is (= {:chunk-type stream/CHUNK_TYPE_VOID :channel-id 3 :close? true}
-                 (select-keys decoded-close [:chunk-type :channel-id :close?]))
+          (is (= {:cmd wire/cmd-channel-message :chunk-type wire/chunk-void :channel-id 3 :close? true}
+                 (select-keys close [:cmd :chunk-type :channel-id :close?]))
               "Channel close flag set")
-          (is (= hello/CMD_RT_CLOSE (:command rt-close)))
-          (is (nil? (:payload rt-close)) "Graceful close is sent without payload"))))))
+          (is (= {:cmd wire/cmd-close :payload nil} (select-keys rt-close [:cmd :payload]))
+              "Graceful close is sent without payload"))
+        (finally
+          (dac/stop! fake))))))
 
 (deftest target-address-resolved-once-test
   (testing "Engine resolves its host once and reuses the address for every packet"
-    (with-open [receiver (DatagramSocket. 0 (InetAddress/getLoopbackAddress))]
-      (let [engine (test-engines/create-engine "127.0.0.1" (fn [] (t/empty-frame))
-                                     :port (.getLocalPort receiver))
-            lookups (atom 0)
-            addresses (atom #{})
-            orig-send hello/send-packet-to]
+    (let [fake (dac/start!)
+          engine (test-engines/create-engine "127.0.0.1" (fn [] (t/empty-frame))
+                                             :port (:port fake))
+          lookups (atom 0)
+          addresses (atom #{})
+          orig-send hello/send-packet-to]
+      (try
         (with-redefs [hello/send-packet (fn [& _] (swap! lookups inc))
                       hello/send-packet-to (fn [socket data address port]
                                              (swap! addresses conj (System/identityHashCode address))
@@ -74,7 +58,9 @@
           (test-engines/stop! engine))
         (is (zero? @lookups) "No per-packet host-name send path")
         (is (= 1 (count @addresses)) "Same InetAddress instance for every packet")
-        (is (>= (count (receive-all receiver 300)) 3))))))
+        (is (dac/wait-for! #(<= 3 @(:arrived fake)) 1000))
+        (finally
+          (dac/stop! fake))))))
 
 (deftest engine-creation-test
   (testing "Can create engine with frame provider"
@@ -188,10 +174,11 @@
 
 (deftest stats-keep-the-frames-fit-record-test
   (testing "zones plan Z3: the fit guard's record rides on the frame (:fit), and the stats keep the last one sent"
-    (with-open [receiver (DatagramSocket. 0 (InetAddress/getLoopbackAddress))]
-      (let [record {:points-in 3000 :points 1800 :guard-fps 13.9 :low? true}
-            frame (atom (with-meta [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]] {:fit record}))
-            engine (test-engines/create-engine "127.0.0.1" (fn [] @frame) :port (.getLocalPort receiver))]
+    (let [fake (dac/start!)
+          record {:points-in 3000 :points 1800 :guard-fps 13.9 :low? true}
+          frame (atom (with-meta [[0.0 0.0 0.0 0.0 0.0] [0.5 0.0 1.0 1.0 1.0]] {:fit record}))
+          engine (test-engines/create-engine "127.0.0.1" (fn [] @frame) :port (:port fake))]
+      (try
         (is (contains? (se/get-stats engine) :fit))
         (is (nil? (:fit (se/get-stats engine))) "none before a frame")
         (se/start! engine)
@@ -210,7 +197,9 @@
             (fn []
               (se/start! engine)
               (is (nil? (:fit (se/get-stats engine))))
-              (test-engines/stop! engine))))))))
+              (test-engines/stop! engine))))
+        (finally
+          (dac/stop! fake))))))
 
 (defn- tick-frame
   [tick]
@@ -262,7 +251,7 @@
            (test-engines/stop! engine)
            (show-time/set-clock-running! false)
            (show-time/reset-runtime!)
-           (let [found (dac/violations fake :commands #{0x40 0x44} :skip skip)]
+           (let [found (dac/violations fake :commands fake-dac/app-commands :skip skip)]
              (is (empty? found) (pr-str (take 3 found))))
            (dac/stop! fake)))))))
 
@@ -382,7 +371,7 @@
         (is (<= 15 (count fs) 32) (str (count fs) " frames in 500 ms at its own 60 fps")))
       (finally
         (test-engines/stop! engine)
-        (is (empty? (dac/violations fake :commands #{0x40 0x44})))
+        (is (empty? (dac/violations fake :commands fake-dac/app-commands)))
         (dac/stop! fake)))))
 
 (deftest engine-paces-itself-while-no-clock-runs-test
@@ -495,7 +484,7 @@
           (is (and (<= 2 (count steady)) (every? #(<= (- pace 15.0) % (+ pace 30.0)) steady))
               (str label ": every " pace " ms once the ticks are gone, not "
                    (vec (distinct (map #(Math/round (double %)) steady))))))
-        (let [found (dac/violations fake :commands #{0x40 0x44})]
+        (let [found (dac/violations fake :commands fake-dac/app-commands)]
           (is (empty? found) (pr-str (take 5 found))))
         (dac/stop! fake)))))
 
@@ -532,7 +521,7 @@
           (test-engines/stop! engine)
           (show-time/set-clock-running! false)
           (show-time/reset-runtime!)
-          (let [found (dac/violations fake :commands #{0x40 0x44})]
+          (let [found (dac/violations fake :commands fake-dac/app-commands)]
             (is (empty? found) (pr-str (take 5 found))))
           (dac/stop! fake))))))
 
