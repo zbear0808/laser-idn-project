@@ -4,7 +4,9 @@
 
      clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir]
 
-   On the app laser-show.probe mounts, with the show clock running so the
+   On the app laser-show.probe mounts, with dev mode off (the alias's
+   laser-show.dev=false, so no frame times or Reload items) and the show
+   clock running so the
    preview draws, each of `scenes` starts from a snapshot of app state (the
    starter show, or it with two lasers and two shows), gets to its screen
    through the app's events and plorer's helpers, and saves <file>.png. A
