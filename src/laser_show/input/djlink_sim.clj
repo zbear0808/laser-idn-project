@@ -36,11 +36,6 @@
 
 (defn- now-ms [] (System/currentTimeMillis))
 
-(defn running?
-  "Do simulated decks run?"
-  []
-  (some? @!sim))
-
 (defn- send!
   []
   (let [{:keys [session dispatch snapshot sent]} @!sim
@@ -64,7 +59,6 @@
                        :dispatch dispatch
                        :snapshot (cond-> decks/empty-snapshot mixer? decks/step-mixer)
                        :sent nil
-                       :caps {}
                        :tracks {}})
          (dispatch {:event/type :djlink/simulate :simulated? true :session session})
          (send!))))
@@ -131,7 +125,7 @@
   (start!)
   (let [caps (merge {:precise? false :metadata? false :beats? false} (or caps default-caps))]
     (locking lock
-      (swap! !sim #(-> % (assoc-in [:caps player] caps) (update-in [:tracks player] (fnil inc 0))))
+      (swap! !sim update-in [:tracks player] (fnil inc 0))
       (place! player caps (some? track))
       (change! (fn [snapshot]
                  (cond-> (-> snapshot
@@ -149,19 +143,6 @@
   [player]
   (djlink/remove-position! player)
   (change! #(decks/step-device-lost % player)))
-
-(defn- caps-of [player]
-  (get-in @!sim [:caps player] default-caps))
-
-(defn load-track!
-  "Load track ({:title :artist :duration-ms :signature}, nil to eject) on
-   player, with bpm: paused at 0 ms. nil."
-  ([player track] (load-track! player track nil))
-  ([player track bpm]
-   (locking lock
-     (swap! !sim update-in [:tracks player] (fnil inc 0))
-     (place! player (caps-of player) (some? track))
-     (change! #(with-track % player track bpm (caps-of player) (get-in @!sim [:tracks player]))))))
 
 (defn play!
   "player plays from where it is. nil."
@@ -187,12 +168,6 @@
   (move! player #(assoc % :pitch (double pitch)))
   nil)
 
-(defn set-reverse!
-  "player plays backwards (true) or forwards. nil."
-  [player reverse?]
-  (move! player #(assoc % :reverse? (boolean reverse?)))
-  nil)
-
 (defn set-master!
   "player becomes the tempo master (nil: none is). nil."
   [player]
@@ -210,8 +185,3 @@
   "A simulated DJM on the network (on air counts) or not. nil."
   [on?]
   (change! #(assoc % :mixer? (boolean on?))))
-
-(defn decks
-  "The simulated decks now, as the app gets them: {player deck}."
-  []
-  (some-> @!sim :snapshot (decks/decks (djlink/positions))))
