@@ -5,9 +5,11 @@
    MMC (Play plays, Stop and Pause stop), all off by default, and what the
    clock reads now (subs/midi-clock-settings)."
   (:require [cljfx.api :as fx]
+            [clojure.string :as str]
             [laser-show.css.core :as css]
             [laser-show.subs :as subs]
-            [laser-show.views.components.applied-value :as applied-value]))
+            [laser-show.views.components.applied-value :as applied-value]
+            [laser-show.views.components.commit-field :as commit-field]))
 
 (defn- readout-text
   [{:keys [state bpm]}]
@@ -71,4 +73,22 @@
                  :text "MIDI Machine Control (Play, Stop, Pause)"
                  :setting :mmc?
                  :value (:mmc? switches)
-                 :tooltip "MMC Play plays, Stop and Pause stop. Locate is ignored."}]}))
+                 :tooltip "MMC Play and Deferred Play play, Stop and Pause stop. Locate is ignored."}
+                {:fx/type :h-box
+                 :spacing 8
+                 :alignment :center-left
+                 :children [{:fx/type :label
+                             :text "MMC device ID:"
+                             :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                            {:fx/type commit-field/commit-field
+                             :id "midi-mmc-device-id-field"
+                             :text (str (:mmc-device-id switches))
+                             :pref-width 60
+                             :on-commit (fn [typed]
+                                          (if (str/blank? typed)
+                                            {:event/type :timing/midi-mmc-device-id :value nil}
+                                            (when-let [id (commit-field/parse-whole typed)]
+                                              {:event/type :timing/midi-mmc-device-id :value id})))}
+                            {:fx/type :label
+                             :text "0-126; blank: only all-call (127) commands"
+                             :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 10;")}]}]}))

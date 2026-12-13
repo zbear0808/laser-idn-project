@@ -499,3 +499,13 @@
                            (assoc-in [:vibe-runtime :blackout?] true))]
       (doseq [kind [:stop :mmc-stop :mmc-pause]]
         (is (false? (get-in (clock-status playing-dark {:state :running :command [1 kind]}) [:playback :playing?])) (name kind))))))
+
+(deftest mmc-device-id-setting-test
+  (let [set-id #(timing/handle {:event/type :timing/midi-mmc-device-id :value % :state (clocked {})})]
+    (testing "Q-PR-2-f: an ID 0-126, or none (all-call 7F only)"
+      (is (= 16 (get-in (set-id 16) [:state :config :midi :mmc-device-id])))
+      (is (= 0 (get-in (set-id 0) [:state :config :midi :mmc-device-id])))
+      (is (nil? (get-in (set-id nil) [:state :config :midi :mmc-device-id]))))
+    (testing "anything else changes nothing"
+      (doseq [bad [127 -1 1.5 ##NaN "16"]]
+        (is (= {} (set-id bad)) (pr-str bad))))))

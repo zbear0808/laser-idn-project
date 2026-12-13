@@ -98,7 +98,8 @@
   (let [midi-state #(let [state (state/get-raw-state)]
                       (assoc (get-in state (status/midi-path))
                              :connected-devices (if (registered? input-name token) #{input-name} #{})
-                             :mtc-input (get-in state [:config :timecode :mtc-input])))]
+                             :mtc-input (get-in state [:config :timecode :mtc-input])
+                             :mmc-device-id (midi/mmc-device-id (get-in state [:config :midi :mmc-device-id]))))]
     [(midi/create-midi-handler input-name #(router/dispatch! %) midi-state)
      (midi/create-sysex-handler input-name midi-state)]))
 
