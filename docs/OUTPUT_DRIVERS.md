@@ -333,6 +333,25 @@ An illustrative driver for a made-up USB DAC (`acme.nova.sdk` stands for your de
 
 The built-in LSPS driver, `laser-show.output.lsps`, is a complete working example over UDP.
 
+### 1.14 The projector config
+
+App state's `:projectors` (`state/domains.clj`) maps projector-id to its config. Calibration (corner pin, colour curves) isn't here: it is effects in `[:chains :projector-effects id :items]`, applied in `multi_engine.clj`.
+
+| Key | What it is |
+|---|---|
+| `:name` | the card's title |
+| `:driver` | the output driver it sends through, set when it is created and never changed (OD-11); absent for IDN |
+| `:driver-config` | any other driver's settings, `{key value}` of its field specs (LSPS `{:host "127.0.0.1" :port 7266 :max-packet-bytes 1400}`), kept as it is while the driver isn't installed (OD-10) |
+| `:host`, `:port`, `:unit-id`, `:output-config` | IDN's connection: the address, the port (default 7255), the unit id from discovery, the bit depths |
+| `:enabled?` | whether output goes to it |
+| `:scan-rate` | the points per second it draws, 1 000 to 100 000 (25 000 for a new projector); it sets each frame's duration on the wire |
+| `:fit` | its fit guard, `{:min-fps :reduce-points? :point-floor :dim? :dim-floor}`, each optional (`animation.fit-guard`): below `:min-fps` it draws fewer points, never under `:point-floor` of them, then dims if `:dim?`, never under `:dim-floor` |
+| `:zone-groups` | the custom zone groups it is in (`[:graphics]`); All and the automatic groups are never listed |
+| `:exclude-from-all?` | true keeps it out of All and the automatic groups (`routing.rig`); it still plays its own group and its groups |
+| `:stable-id` | how a scan knows it again (`routing.rig/match-discovered`): IDN's `[:unit "0A 1B …" output]` or `[:host address output]`; another driver's `[:device driver device-key output-id]` from a scan, or `[:manual driver projector-id]` added by hand, never matched (§ 1.12) |
+| `:tags` | a set of tags such as `:graphics` and `:crowd-scanning` |
+| `:status` | runtime connection status, never saved |
+
 ---
 
 ## 2. The point encoder

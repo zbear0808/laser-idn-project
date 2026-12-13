@@ -271,9 +271,9 @@
            :doc "Vibe mode: cues grouped by feel (laser-show.vibes.library). :library {vibe-id vibe} in :order; new ids count from :next-id. :settings: a press shorter than :quick-tap-ms is a tap, a VIBE press of :lock-hold-ms or more locks, :hit-taps-tempo? (not while Link sync is on); :rotation, auto-advance (laser-show.vibes.rotation): :mode :auto or :off (the Perform tab's switch overrides it for the session), a vibe armed after :seconds, changing at a gap of :pause-beats; a role held :max-hold-secs or longer is let go of as a stuck key (laser-show.vibes.watchdog). Saved, undoable content"}})
 
 (defstate projectors
-  "{projector-id config}: :name :driver :driver-config :host :port :unit-id
-   :enabled? :output-config :scan-rate :fit :zone-groups :exclude-from-all?
-   :stable-id :tags. Calibration is effects in [:chains :projector-effects]."
+  "{projector-id config}: :name :driver :driver-config :host :port :unit-id :enabled?
+   :output-config :scan-rate :fit :zone-groups :exclude-from-all? :stable-id :tags :status,
+   each as docs/OUTPUT_DRIVERS.md § 1.14 says. Calibration is in [:chains :projector-effects]."
   {})
 
 (defstate virtual-projectors
