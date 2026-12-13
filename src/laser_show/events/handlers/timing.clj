@@ -126,7 +126,7 @@
              (not= command (:command old-clock))
              (true? (get-in state [:config :midi (command-switch kind)])))
       (case kind
-        (:start :continue :mmc-play) (if playing?
+        (:start :continue :mmc-play) (if (or playing? (true? (get-in state [:vibe-runtime :blackout?])))
                                        state
                                        (cond-> (:state (handle-transport-play {:state state}))
                                          (= :start kind) (request :align)))
