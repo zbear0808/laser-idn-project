@@ -1,0 +1,356 @@
+(ns laser-show.ui-gallery
+  "Headless screenshots of every tab, menu and dialog, for UI audits:
+   clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir]. Each of
+   `scenes` starts from a state snapshot, reaches its screen through the app's
+   events, and saves <file>.png (and <file>--scroll-<n>.png for content that
+   doesn't fit) with an index.md, into debug-output/ui-gallery by default."
+  (:require [cljfx.plorer :as p]
+            [clojure.java.io :as io]
+            [clojure.string :as str]
+            [laser-show.common.timing :as timing]
+            [laser-show.css.core :as css]
+            [laser-show.events.core :as events]
+            [laser-show.probe :as probe]
+            [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.services.show-clock :as show-clock]
+            [laser-show.views.root :as root])
+  (:import [java.awt Color Graphics2D]
+           [java.awt.image BufferedImage]
+           [java.io File]
+           [javafx.geometry Bounds]
+           [javafx.scene.control ScrollPane Tooltip]
+           [javafx.stage PopupWindow Stage Window]
+           [javax.imageio ImageIO]))
+
+(def ^:private settle-ms 400)
+
+(def ^:private overflow-px 40)
+
+(defn- helper-fn
+  [sym]
+  (fn [& args] (apply (probe/helper sym) args)))
+
+(def ^:private main-window (helper-fn 'main-window))
+(def ^:private click! (helper-fn 'click!))
+(def ^:private right-click! (helper-fn 'right-click!))
+(def ^:private choose! (helper-fn 'choose!))
+(def ^:private wait-for (helper-fn 'wait-for))
+(def ^:private app-state (helper-fn 'state))
+
+(defn- pause!
+  [ms]
+  (timing/park-until (+ (System/nanoTime) (* 1000000 (long ms))) (constantly true)))
+
+(defn- dispatch!
+  [event]
+  (events/dispatch! event)
+  (events/flush!))
+
+(defn- popups
+  []
+  (filterv #(and (instance? PopupWindow %) (not (instance? Tooltip %))) (p/all Window)))
+
+(defn- dialogs
+  []
+  (let [main (main-window)]
+    (filterv #(and (instance? Stage %) (not (identical? main %))) (p/all Window))))
+
+(defn- the-one
+  [windows]
+  (wait-for #(let [ws (windows)] (when (= 1 (count ws)) (first ws))) 5000))
+
+(defn- the-dialog [] (the-one dialogs))
+
+(defn- the-popup [] (the-one popups))
+
+(defn- close-popups!
+  []
+  (when (seq (popups))
+    (p/key-tap! (main-window) :escape)
+    (wait-for #(empty? (popups)) 2000)))
+
+(defn- reset-app!
+  [snapshot]
+  (close-popups!)
+  (events/write-state! (constantly snapshot))
+  (wait-for #(empty? (dialogs)) 5000)
+  (events/flush!))
+
+(defn- tab!
+  [id]
+  (dispatch! {:event/type :ui/set-active-tab :tab-id id}))
+
+(defn- play-a1!
+  []
+  (dispatch! {:event/type :grid/trigger-cell :col 0 :row 0}))
+
+(def ^:private a1-pattern-id #uuid "00000000-0000-0000-0000-00000000a1a1")
+
+(defn- with-a1-pattern
+  [state]
+  (-> state
+      (assoc-in [:chains :cue-chains [0 0] :name] "Intro")
+      (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
+                [(assoc (zone-patterns/preset-instance :steps :cue) :id a1-pattern-id)])))
+
+(defn- laser-id
+  [name]
+  (some (fn [[id p]] (when (= name (:name p)) id)) (app-state [:projectors])))
+
+(defn- populate!
+  []
+  (doseq [[name host] [["Laser A" "10.0.0.1"] ["Laser B" "10.0.0.2"]]]
+    (dispatch! {:event/type :projectors/add-manual :name name :host host :port 7255})
+    (wait-for #(laser-id name)))
+  (events/write-state! assoc-in [:projectors (laser-id "Laser A") :safety]
+                       {:limit [-0.8 -0.6 0.8 0.9] :blocked [[-0.3 -0.6 0.3 -0.2]]})
+  (doseq [col [0 1]]
+    (dispatch! {:event/type :shows/new-from-cue :col col :row 0})
+    (the-dialog)
+    (events/write-state! assoc-in [:ui :dialogs :timeline-cue-editor :open?] false)
+    (wait-for #(empty? (dialogs)) 5000))
+  (events/write-state! assoc-in [:project :dirty?] false))
+
+(def ^:private rig-report-show
+  {:open? false :mode :report :file "friday.zip" :hardware {} :chains {} :pins {}})
+
+(defn- select-laser!
+  [name]
+  (events/write-state! assoc-in [:projector-ui :active-projector] (some-> name laser-id)))
+
+(def scenes
+  "The screens, in order: :file, :about (index.md), :from (:starter or
+   :populated), :tab, :setup, :shot (:main, :popup or :dialog), and the
+   :dialog-id of the root/dialog-registry entry a dialog scene opens."
+  (mapv
+   #(merge {:from :starter} %)
+   [{:file "tab-grid" :shot :main :tab :grid :setup play-a1! :about "The cue grid, A1 playing so the preview draws"}
+    {:file "tab-vibes" :shot :main :tab :vibes :about "The starter vibes, Shapes being edited"}
+    {:file "tab-vibes-new" :shot :main :tab :vibes :setup #(dispatch! {:event/type :vibe/add})
+     :about "A new, empty vibe being edited, with its checklist's warnings"}
+    {:file "tab-perform" :shot :main :tab :perform :setup play-a1! :about "The vibes' five keys and faders, A1 playing"}
+    {:file "tab-shows-empty" :shot :main :tab :shows :about "The Shows library with no shows"}
+    {:file "tab-effects" :shot :main :tab :effects :about "The effects grid, the starter chain in D1"}
+    {:file "tab-projectors-empty" :shot :main :tab :projectors :about "The rig with no projectors"}
+    {:file "tab-zones" :shot :main :tab :zones :about "The starter zone groups, no lasers"}
+    {:file "tab-settings" :shot :main :tab :settings :about "Link, CDJ, MIDI, OSC, keyboard, gamepad and add-ons"}
+    {:file "tab-projectors" :shot :main :tab :projectors :from :populated :setup #(select-laser! "Laser A")
+     :about "Two lasers, Laser A selected, with its safety zone and a blocked area"}
+    {:file "tab-projectors-none-selected" :shot :main :tab :projectors :from :populated :setup #(select-laser! nil)
+     :about "Two lasers, neither selected: the rig strip alone"}
+    {:file "tab-shows" :shot :main :tab :shows :from :populated :about "Two shows, made from cues A1 and B1"}
+    {:file "tab-zones-lasers" :shot :main :tab :zones :from :populated :about "The zone groups with two lasers"}
+    {:file "menu-file" :shot :popup :setup #(click! "#file-menu") :about "File menu"}
+    {:file "menu-edit" :shot :popup :setup #(click! "#edit-menu") :about "Edit menu"}
+    {:file "menu-transport" :shot :popup :setup #(click! "#transport-menu") :about "Transport menu"}
+    {:file "menu-view" :shot :popup :setup #(click! "#view-menu") :about "View menu"}
+    {:file "menu-help" :shot :popup :setup #(click! "#help-menu") :about "Help menu"}
+    {:file "menu-grid-cue-cell" :shot :popup :tab :grid :setup #(right-click! "#grid-cell-0-0")
+     :about "Right-click on cue A1"}
+    {:file "menu-grid-empty-cell" :shot :popup :tab :grid :setup #(right-click! "#grid-cell-2-1")
+     :about "Right-click on the empty cell B3"}
+    {:file "menu-grid-column" :shot :popup :tab :grid :setup #(click! "#grid-column-number-0")
+     :about "The menu under column 1's number"}
+    {:file "menu-trigger-mode" :shot :popup :setup #(click! "#trigger-mode-selector")
+     :about "The toolbar's trigger mode list"}
+    {:file "dialog-effect-chain-editor" :shot :dialog :dialog-id :effect-chain-editor
+     :setup #(dispatch! {:event/type :effect-chain/open-editor :col 0 :row 3})
+     :about "Effects Chain editor: D1's chain, Master"}
+    {:file "dialog-cue-chain-editor" :shot :dialog :dialog-id :cue-chain-editor
+     :setup #(dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
+     :about "Cue Chain editor: cue A1 \"Intro\""}
+    {:file "dialog-cue-chain-editor-new" :shot :dialog :tab :grid
+     :setup #(do (right-click! "#grid-cell-2-1") (choose! "Create Cue"))
+     :about "Cue Chain editor after Create Cue on the empty cell B3"}
+    {:file "dialog-timeline-cue-editor" :shot :dialog :dialog-id :timeline-cue-editor
+     :setup #(dispatch! {:event/type :shows/new-from-cue :col 1 :row 0})
+     :about "Timeline editor: a new show made from cue B1"}
+    {:file "dialog-quantize-settings" :shot :dialog :dialog-id :quantize-settings
+     :setup #(dispatch! {:event/type :timeline/open-quantize-settings})
+     :about "The timeline's Quantize Settings"}
+    {:file "dialog-zone-pattern-editor" :shot :dialog :dialog-id :zone-pattern-editor
+     :setup #(dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
+     :about "Zone Pattern editor: A1's pattern"}
+    {:file "dialog-step-grid-editor" :shot :dialog :dialog-id :step-grid-editor
+     :setup #(dispatch! {:event/type :step-grid/open
+                         :target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id a1-pattern-id}})
+     :about "Step Grid editor: A1's zone pattern"}
+    {:file "dialog-add-projector-manual" :shot :dialog :dialog-id :add-projector-manual
+     :setup #(dispatch! {:event/type :ui/open-dialog :dialog-id :add-projector-manual})
+     :about "Add Projector by its address"}
+    {:file "dialog-zone-group-editor" :shot :dialog :dialog-id :zone-group-editor
+     :setup #(dispatch! {:event/type :zone-groups/add})
+     :about "New Zone Group"}
+    {:file "dialog-trigger-editor" :shot :dialog :dialog-id :trigger-editor
+     :setup #(dispatch! {:event/type :ui/open-dialog :dialog-id :trigger-editor :data {:col 0 :row 0 :cell-mode :cue}})
+     :about "Controls: the learned controls of cue A1"}
+    {:file "dialog-unsaved-confirm" :shot :dialog :dialog-id :unsaved-confirm
+     :setup #(do (dispatch! {:event/type :cue-chain/set-name :col 2 :row 0 :name "Dirty"})
+                 (dispatch! {:event/type :file/new-project}))
+     :about "Unsaved changes, after File > New"}
+    {:file "dialog-rig-report" :shot :dialog :dialog-id :rig-report
+     :setup #(do (events/write-state! assoc-in [:ui :dialogs :rig-report] rig-report-show)
+                 (dispatch! {:event/type :rig/open-report}))
+     :about "Rig report: what an opened show file needs of this rig"}
+    {:file "dialog-confirm" :shot :dialog :dialog-id :confirm
+     :setup #(events/write-state! assoc-in [:ui :dialogs :confirm]
+                                  {:open? true :title "Remove Intro?" :message "It goes from the grid."
+                                   :confirm-event {:event/type :cue-chain/set-name :col 0 :row 0 :name "Gone"}})
+     :about "The shared confirmation, asking to remove a cue"}
+    {:file "dialog-rekordbox-import" :shot :dialog :dialog-id :rekordbox-import
+     :setup #(dispatch! {:event/type :rekordbox-import/open})
+     :about "Import from rekordbox, no stick or export found"}
+    {:file "dialog-ilda-export" :shot :dialog :dialog-id :ilda-export :from :populated
+     :setup #(dispatch! {:event/type :ilda/export :key [0 0]})
+     :about "Export cue A1 as an .ild file"}
+    {:file "dialog-about" :shot :dialog :dialog-id :about
+     :setup #(dispatch! {:event/type :help/about})
+     :about "Help > About"}]))
+
+(def ^:private areas
+  {:main "Main window" :popup "Menus" :dialog "Dialogs"})
+
+(defn uncovered
+  "What no scene shows: {:tabs ids :dialogs ids}, the root/main-tabs and
+   root/dialog-registry entries without a scene."
+  []
+  (let [tabs (set (keep #(when (= :main (:shot %)) (:tab %)) scenes))
+        dialog-ids (set (keep :dialog-id scenes))]
+    {:tabs (remove tabs (map :id root/main-tabs))
+     :dialogs (remove dialog-ids (map first root/dialog-registry))}))
+
+(defn- read-png
+  ^BufferedImage [path]
+  (let [f (io/file path)]
+    (try (ImageIO/read f) (finally (.delete f)))))
+
+(defn- node-image
+  ^BufferedImage [el]
+  (read-png (p/screenshot! el)))
+
+(defn- compose
+  ^BufferedImage [layers]
+  (let [w (apply max (map (fn [[^BufferedImage i x]] (+ x (.getWidth i))) layers))
+        h (apply max (map (fn [[^BufferedImage i _ y]] (+ y (.getHeight i))) layers))
+        out (BufferedImage. w h BufferedImage/TYPE_INT_RGB)
+        g ^Graphics2D (.createGraphics out)]
+    (.setColor g (Color/decode (css/bg-primary)))
+    (.fillRect g 0 0 w h)
+    (doseq [[^BufferedImage i x y] layers]
+      (.drawImage g i (int x) (int y) nil))
+    (.dispose g)
+    out))
+
+(defn- screen-origin
+  [window]
+  (let [{wx :x wy :y scene :scene} (p/props window :only [:x :y :scene])
+        {sx :x sy :y} (p/props scene :only [:x :y])]
+    [(+ wx sx) (+ wy sy)]))
+
+(defn- popup-over-window
+  ^BufferedImage [owner popup]
+  (let [root (:root (p/props (:scene (p/props popup :only [:scene])) :only [:root]))
+        ^Bounds in-scene (:bounds-in-parent (p/props root :only [:bounds-in-parent]))
+        [ox oy] (screen-origin owner)
+        [px py] (screen-origin popup)]
+    (compose [[(node-image owner) 0 0]
+              [(node-image root) (- (+ px (.getMinX in-scene)) ox) (- (+ py (.getMinY in-scene)) oy)]])))
+
+(defn- overflows?
+  [{:keys [content viewport-bounds]}]
+  (when content
+    (let [^Bounds view viewport-bounds
+          ^Bounds bounds (:layout-bounds (p/props content :only [:layout-bounds]))]
+      (or (> (.getHeight bounds) (+ overflow-px (.getHeight view)))
+          (> (.getWidth bounds) (+ overflow-px (.getWidth view)))))))
+
+(defn- overflowing-contents
+  [window]
+  (->> (p/all window ScrollPane)
+       (map #(p/props % :only [:visible :content :viewport-bounds]))
+       (filter #(and (:visible %) (overflows? %)))
+       (map :content)))
+
+(defn- shoot!
+  [{:keys [file shot dialog-id]} ^File out-dir]
+  (when dialog-id
+    (wait-for #(app-state [:ui :dialogs dialog-id :open?])))
+  (let [main (main-window)
+        save! (fn [name image] (ImageIO/write ^BufferedImage image "png" (io/file out-dir (str name ".png"))) name)]
+    (if (= :popup shot)
+      (do (save! file (popup-over-window main (the-popup))) [])
+      (let [window (if (= :dialog shot) (the-dialog) main)]
+        (save! file (node-image window))
+        (vec (map-indexed #(save! (str file "--scroll-" (inc %1)) (compose [[(node-image %2) 0 0]]))
+                          (overflowing-contents window)))))))
+
+(defn- take-scene!
+  [snapshots out-dir {:keys [file from tab setup] :as scene}]
+  (try
+    (reset-app! (snapshots from))
+    (when tab (tab! tab))
+    (when setup (setup))
+    (events/flush!)
+    (pause! settle-ms)
+    (let [scrolls (shoot! scene out-dir)]
+      (println "Took" file)
+      (assoc scene :scrolls scrolls))
+    (catch Throwable t
+      (println "Failed" file ":" (str t))
+      (assoc scene :error (str t)))))
+
+(defn- index-md
+  [results]
+  (let [failed (filter :error results)]
+    (str/join
+     "\n"
+     (concat
+      ["# UI gallery" ""
+       (str "Taken by `clj -M:<platform>:dev:test-ui-headless:ui-gallery` (dev/laser_show/ui_gallery.clj): the app in test mode, headless, with no devices; the show clock"
+            " runs. Menus are drawn over the window they open from. A `--scroll-<n>` file is the whole content"
+            " of a scroll pane on that screen that doesn't fit.")
+       ""]
+      (mapcat (fn [rows]
+                (concat [(str "## " (areas (:shot (first rows)))) "" "| File | What it shows |" "|---|---|"]
+                        (for [{:keys [file about scrolls]} rows]
+                          (str "| `" file ".png`" (apply str (map #(str "<br>`" % ".png`") scrolls))
+                               " | " about " |"))
+                        [""]))
+              (partition-by :shot (remove :error results)))
+      (when (seq failed)
+        (concat ["## Failed" ""] (for [{:keys [file error]} failed] (str "- `" file "`: " error)) [""]))))))
+
+(defn- clear-pngs!
+  [^File dir]
+  (doseq [^File f (.listFiles dir)
+          :when (str/ends-with? (.getName f) ".png")]
+    (.delete f)))
+
+(defn take-gallery!
+  "Take every scene into out-dir, on the app the probe mounted, and write
+   index.md. Returns the scenes, each with its :scrolls or its :error."
+  [out-dir]
+  (let [dir (io/file out-dir)]
+    (.mkdirs dir)
+    (clear-pngs! dir)
+    (show-clock/start!)
+    (events/write-state! with-a1-pattern)
+    (let [starter (app-state)
+          snapshots {:starter starter :populated (do (populate!) (app-state))}
+          results (mapv #(take-scene! snapshots dir %) scenes)]
+      (reset-app! starter)
+      (spit (io/file dir "index.md") (index-md results))
+      (println "Gallery:" (count (remove :error results)) "of" (count results) "screens in"
+               (str (.getAbsoluteFile dir) "/index.md"))
+      results)))
+
+(defn -main
+  "Take the gallery into out-dir (debug-output/ui-gallery when none is
+   named), then exit 0 when every scene was taken, else 1."
+  ([] (-main "debug-output/ui-gallery"))
+  ([out-dir]
+   (let [results (atom nil)
+         code (probe/run "the UI gallery" #(reset! results (take-gallery! out-dir)))]
+     (flush)
+     (shutdown-agents)
+     (System/exit (if (and (zero? code) (not-any? :error @results)) 0 1)))))

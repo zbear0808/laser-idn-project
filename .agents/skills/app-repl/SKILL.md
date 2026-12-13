@@ -92,6 +92,16 @@ When another agent's REPL owns this worktree's `.nrepl-port`, or one look is all
 - Each probe starts a JVM and loads the app, so put everything you want to see in one script.
 - The main window is the app's own default, 1200 × 800, as a user sees it, so it reaches past the 1000 × 1000 headless screen. Going fullscreen there can throw in the headless window's blit (CI run 47019268154); the UI tests' fixture fits its window inside the screen.
 
+## Screenshots of every screen
+
+For a design audit, or to see a change across the UI, take the gallery: every main tab (empty, and with lasers and shows), the menus and every dialog, as PNGs in `debug-output/ui-gallery` (or the folder named), with an index.md saying what each shows. It exits 1 when a scene failed.
+
+```sh
+clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir]
+```
+
+The scenes are data, `laser-show.ui-gallery/scenes` (`dev/laser_show/ui_gallery.clj`); `laser-show.ui-gallery-test` fails when a main tab or registered dialog has none.
+
 ## Evaluate code
 
 ```sh
