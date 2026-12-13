@@ -5,6 +5,7 @@
    report! logs a WARN with the stack the first time a key fails, then at most
    once every 10 s per key: with the stack again if the message changed, else
    with how often it failed meanwhile. ok! clears a key and logs its recovery.
+   Inside without-reports (an .ild export's render) both do nothing.
 
    Keys: [:engine id], [:provider projector-id], [:projector-effects
    projector-id], [:calibration projector-id] (a calibration effect was
@@ -33,6 +34,20 @@
 (def ^:const LOG_INTERVAL_MS 10000)
 
 (defonce ^:private errors (atom {}))
+
+(def ^:dynamic *reporting?*
+  "False on a thread rendering away from the live output (an .ild export,
+   without-reports): report!, ok! and forget! change nothing there, so the
+   render neither clears a live laser's failing key nor shows its own
+   failures as the live laser's. failing? and snapshot still read the live
+   map."
+  true)
+
+(defmacro without-reports
+  "Run body with report!, ok! and forget! doing nothing on this thread
+   (*reporting?* false)."
+  [& body]
+  `(binding [*reporting?* false] ~@body))
 
 (defn- now-ms [] (System/currentTimeMillis))
 
@@ -70,22 +85,23 @@
   "Record a failure of key: a Throwable, or a message string. Logs at most
    once per 10 s per key."
   [key e]
-  (let [now (now-ms)
-        message (message e)
-        entry (get (swap! errors update key record now message) key)]
-    (case (:log entry)
-      :stack (if (string? e)
-               (log/warn (str "Output error " (pr-str key) ":") message)
-               (log/warn e (str "Output error " (pr-str key) ":") message))
-      :count (log/warn (format "Output error %s still failing: %d times in the last %d s (%s)"
-                               (pr-str key) (:since-log entry)
-                               (quot (:log-interval-ms entry) 1000) message))
-      nil)))
+  (when *reporting?*
+    (let [now (now-ms)
+          message (message e)
+          entry (get (swap! errors update key record now message) key)]
+      (case (:log entry)
+        :stack (if (string? e)
+                 (log/warn (str "Output error " (pr-str key) ":") message)
+                 (log/warn e (str "Output error " (pr-str key) ":") message))
+        :count (log/warn (format "Output error %s still failing: %d times in the last %d s (%s)"
+                                 (pr-str key) (:since-log entry)
+                                 (quot (:log-interval-ms entry) 1000) message))
+        nil))))
 
 (defn ok!
   "Key worked. If it was failing, clear it and log the recovery."
   [key]
-  (when (contains? @errors key)
+  (when (and *reporting?* (contains? @errors key))
     (let [[old _] (swap-vals! errors dissoc key)]
       (when-let [entry (get old key)]
         (log/info (format "Output error %s recovered after %d %s"
@@ -97,7 +113,7 @@
    isn't its any more (a streaming engine's next run takes [:engine id]
    over). Nothing for a key that isn't failing."
   [key]
-  (when (contains? @errors key)
+  (when (and *reporting?* (contains? @errors key))
     (swap! errors dissoc key))
   nil)
 

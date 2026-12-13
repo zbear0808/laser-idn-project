@@ -10,13 +10,15 @@
    - ilda-export! renders a cue for a laser at ilda/default-fps and writes
      it as an .ild file, a frame at a time (animation.ilda).
 
-   Pure but for the input store's read and what a laser's stages report to
-   backend.output-errors: nothing is published, dispatched or written."
+   Pure but for the input store's read and, outside ilda-export!, what a
+   laser's stages report to backend.output-errors: nothing is published,
+   dispatched or written."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
+            [laser-show.backend.output-errors :as output-errors]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.input.store :as store]
             [laser-show.routing.rig :as rig]
@@ -190,7 +192,10 @@
    imported again, with inputs (an input-values read) for the faders, in
    format (5 or 1) under name (ilda/encode's opts). Only the frame being
    written is kept, so a long cue costs no more memory than a short one;
-   together the pieces are ilda/encode's bytes of the same frames. Throws
+   together the pieces are ilda/encode's bytes of the same frames. The
+   render reports nothing to backend.output-errors (without-reports): a
+   stage that fails gives a dark frame, as on the wire, but the live
+   lasers' error status is left as it is. Throws
    ex-info with a sentence when the file can't be written:
    ilda/too-many-frames' and a bad format before rendering anything, and
    cue-ticks' when there's no cue at key; a render that throws throws
@@ -201,8 +206,9 @@
         encoding (select-keys opts [:format :name])
         i (volatile! 0)]
     (write! (ilda/file-start encoding n))
-    (play! state k frame-at inputs
-           (fn [_ tick]
-             (write! (ilda/frame-section encoding n @i (sent-frame projector tick)))
-             (vswap! i inc)))
+    (output-errors/without-reports
+     (play! state k frame-at inputs
+            (fn [_ tick]
+              (write! (ilda/frame-section encoding n @i (sent-frame projector tick)))
+              (vswap! i inc))))
     (write! (ilda/file-end encoding n))))

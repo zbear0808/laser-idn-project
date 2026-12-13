@@ -5,8 +5,10 @@
    laser's frames as it is sent them."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.ilda :as ilda]
+            [laser-show.animation.safety :as safety]
             [laser-show.animation.types :as t]
             [laser-show.backend.multi-engine :as me]
+            [laser-show.backend.output-errors :as output-errors]
             [laser-show.input.store :as store]
             [laser-show.services.offline-render :as offline-render]
             [laser-show.test-support.contact-sheet :as contact-sheet]
@@ -111,3 +113,22 @@
     (is (= (concat [0] (range 1 241) [240]) (map first @seen))
         "16 beats at 120 BPM, 240 frames: the start, then each frame's section as soon as it's rendered, then the end")
     (is (= [0 32] [(second (first @seen)) (second (last @seen))]) "format 5 starts with no palette; the end is one header")))
+
+(deftest ilda-export-leaves-the-live-error-status-alone-test
+  (let [state (export-state)
+        export! #(offline-render/ilda-export! state export-opts {} (fn [_]))]
+    (try
+      (output-errors/clear!)
+      (output-errors/report! [:safety :p2] "the live laser's zone is failing")
+      (export!)
+      (is (= "the live laser's zone is failing" (get-in (output-errors/snapshot) [[:safety :p2] :message]))
+          "the export's frames working don't clear the live laser's error")
+      (output-errors/clear!)
+      (with-redefs [safety/apply-safety (fn [& _] (throw (ex-info "zone broke in the export" {})))]
+        (export!))
+      (is (= {} (output-errors/snapshot)) "nor does the export's failure show on the live laser")
+      (testing "outside an export, reports still count"
+        (output-errors/report! [:safety :p2] "live")
+        (is (contains? (output-errors/snapshot) [:safety :p2])))
+      (finally
+        (output-errors/clear!)))))
