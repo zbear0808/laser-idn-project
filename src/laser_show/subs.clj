@@ -351,6 +351,24 @@
   [context]
   (select-keys (fx/sub-val context get-in [:backend :timecode]) [:source :state :fps :text :level]))
 
+(defn timecode-config
+  "[:config :timecode]: the source, offset, freewheel, LTC input and
+   channel, and MTC input Settings shows."
+  [context]
+  (fx/sub-val context get-in [:config :timecode]))
+
+(defn ltc-devices
+  "The LTC audio input's status, [:backend :input :ltc]: {:devices
+   [{:name :channels}] :open {:device :channel} :error}."
+  [context]
+  (select-keys (fx/sub-val context get-in [:backend :input :ltc]) [:devices :open :error]))
+
+(defn midi-input-names
+  "The MIDI inputs listed and connected, by name, sorted."
+  [context]
+  (let [{:keys [available-devices connected-devices]} (fx/sub-val context get-in [:backend :input :midi])]
+    (vec (sort (distinct (concat available-devices connected-devices))))))
+
 (defn midi-clock-settings
   "The MIDI Clock card: the three switches of [:config :midi]
    (:clock-follow? :clock-transport? :mmc?) and the incoming clock

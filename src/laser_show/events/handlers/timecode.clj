@@ -1,7 +1,8 @@
 (ns laser-show.events.handlers.timecode
   "The timecode settings (protocols plan P2): which source a show that
    follows timecode takes it from ([:config :timecode]: MIDI timecode, LTC
-   or Art-Net), its offset and freewheel, the audio input and channel LTC
+   or Art-Net; picking LTC also lists the audio inputs), its offset and
+   freewheel, the audio input and channel LTC
    is read from, and the MIDI input MTC is taken from. Saved with the show
    as prefs; input.timecode-hub reads it each tick.
 
@@ -46,14 +47,21 @@
       {:state state :input/ltc-open (assoc line :request-id id)}
       {:state state :input/ltc-close {:request-id id}})))
 
+(defn- list-request
+  [state]
+  (let [[state id] (request state :list)]
+    {:state state :input/ltc-list {:request-id id}}))
+
 (defn- handle-set-source
   [{:keys [state source]}]
   (if (some #{source} timecode-hub/sources)
     (let [was (:source (config state))
           state (assoc-in state [:config :timecode :source] source)]
-      (if (or (= :ltc source) (= :ltc was))
-        (line-effects state)
-        {:state state}))
+      (cond
+        (= :ltc source) (let [{:keys [state] :as listing} (list-request state)]
+                          (merge listing (line-effects state)))
+        (= :ltc was) (line-effects state)
+        :else {:state state}))
     {}))
 
 (defn- with-ltc
@@ -107,8 +115,7 @@
     :timecode/set-mtc-input (if (or (nil? (:device event)) (string? (:device event)))
                               {:state (assoc-in state [:config :timecode :mtc-input] (:device event))}
                               {})
-    :timecode/refresh-ltc (let [[state id] (request state :list)]
-                            {:state state :input/ltc-list {:request-id id}})
+    :timecode/refresh-ltc (list-request state)
     :timecode/sync (if (or (= :ltc (:source (config state)))
                            (get-in state [:backend :input :ltc :open])
                            (get-in state [:backend :input :ltc :requests :line]))

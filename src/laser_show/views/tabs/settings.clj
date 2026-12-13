@@ -5,6 +5,7 @@
    - Ableton Link configuration
    - MIDI Clock and MMC
    - The CDJ network (Pro DJ Link)
+   - Timecode: the source a show following timecode takes it from
    - MIDI input configuration
    - OSC input configuration
    - Keyboard triggers
@@ -19,7 +20,8 @@
    [laser-show.views.components.link-settings :as link-settings]
    [laser-show.views.components.midi-clock-settings :as midi-clock-settings]
    [laser-show.views.components.midi-settings :as midi-settings]
-   [laser-show.views.components.osc-settings :as osc-settings]))
+   [laser-show.views.components.osc-settings :as osc-settings]
+   [laser-show.views.components.timecode-settings :as timecode-settings]))
 
 (defn settings-tab
   "Complete settings tab with input configuration sections."
@@ -54,6 +56,8 @@
                         {:fx/type midi-clock-settings/midi-clock-settings-section}
 
                         {:fx/type djlink-settings/djlink-settings-section}
+
+                        {:fx/type timecode-settings/timecode-settings-section}
                         
                         {:fx/type :label
                          :text "INPUT DEVICES"
