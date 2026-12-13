@@ -1,5 +1,4 @@
 (ns laser-show.events.handlers.grid-trigger-test
-  "Unit tests for grid and effects cell triggers, movement, and cleanup."
   (:require [clojure.test :refer [deftest testing is]]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.events.handlers.effects :as effects-handlers]

@@ -1,11 +1,7 @@
 (ns laser-show.test-support.pipeline
-  "An event as the event agent runs it, for tests of state maps: run-event
-   runs events/handle-event-pipeline on a state, follows the :dispatch and
-   :dispatch-n it returns as the agent does inline (events/core.clj
-   run-inline), and refuses an effect events/effects doesn't register, as
-   cljfx's wrap-effects would. No other effect runs. undo-depth and
-   undo-labels read a state's undo stack
-   (plans/2026-12-04-tech-debt/09-test-suite.md P1)."
+  "An event as the event agent runs it: run-event runs handle-event-pipeline,
+   follows :dispatch and :dispatch-n inline and refuses an unregistered effect;
+   no other effect runs. undo-depth and undo-labels read the undo stack."
   (:require [laser-show.events.core :as events]))
 
 (def ^:private defaults {:time 1000})
@@ -27,16 +23,9 @@
      (check-effects! event (events/handle-event-pipeline (merge {:time time} event {:state state}))))))
 
 (defn run-event
-  "The state event leaves on state, as the agent runs it: its :state, then
-   the :dispatch, then each of :dispatch-n in order, each on what the one
-   before left, and theirs in turn. event runs at its own :time, else at
-   opts :time (1000), and every follow-up at that same time, whatever
-   :time it carries, as the app's co-effect overwrites it. A nil
-   follow-up throws, as the app fails on one. With :clock, (fn [read-request]
-   clock), a :show-clock/read goes on as events/effects' does: its
-   :on-read with :clock (clock read-request), unless that is nil; without
-   it, a read isn't followed. No other effect runs, and one events/effects
-   doesn't register throws (event-effects)."
+  "The state event leaves, as the agent runs it: :state, then :dispatch, then
+   each :dispatch-n, at event's :time (else opts :time, 1000) for all. A nil
+   follow-up throws; opts :clock answers :show-clock/read."
   ([state event] (run-event state event {}))
   ([state event opts]
    (let [{:keys [clock] :as opts} (merge defaults opts)

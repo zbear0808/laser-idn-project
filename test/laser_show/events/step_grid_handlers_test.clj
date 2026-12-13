@@ -1,13 +1,8 @@
 (ns laser-show.events.step-grid-handlers-test
-  "The step grid's events (zones plan Z6, 08 §6): each edit reads and writes
-   the zone pattern the window shows, found by its id where it is now in its
-   cell (reactivity plan 05), a cue's or an effects cell's alike, as one
-   undo step \"Edit Step Grid\" (a drag too), and does nothing while the
-   pattern's keyframes are on (08 invariant 9), once the window shows
-   another, or once the pattern is gone. A drag is one press, by its id: its
-   step ends with it, with its window's close, or with any other undoable
-   edit, and nothing of an ended press reaches a later one (reactivity plan
-   16). Every event runs through the real pipeline, as the agent runs it."
+  "The step grid's events through the real pipeline: each edit finds the
+   window's pattern by id where it is now, is one \"Edit Step Grid\" step (a drag
+   too), and does nothing with keyframes on, another pattern shown or it gone.
+   A drag is one press by its id; nothing of an ended press reaches a later one."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.chains :as chains]

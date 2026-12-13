@@ -1,8 +1,4 @@
 (ns laser-show.events.cue-chain-handlers-test
-  "Tests for cue chain event handlers focusing on complex curve and spatial logic.
-   
-   Effect-level operations (curve points, spatial params) now use :chain/* events
-   from chain.clj. Cue-chain specific operations (add-preset, etc.) use :cue-chain/*."
   (:require
    [clojure.test :refer [deftest is testing]]
    [laser-show.animation.effects :as effects]

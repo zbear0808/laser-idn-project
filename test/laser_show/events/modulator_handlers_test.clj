@@ -1,14 +1,8 @@
 (ns laser-show.events.modulator-handlers-test
-  "Tests for modulator event handlers.
-   
-   Tests the modulator toggle, type selection, and sub-parameter update
-   handlers. A field edit names its effect by its instance and changes that
-   field only, of the parameter as it is stored when the edit is handled, so
-   two edits from one render both stay; one for an effect that is gone, or
-   a parameter of another kind or mode, does nothing (reactivity plan 07).
-   The toggle names its effect by its instance too (follow-up B6). And a
-   modulator that is off keeps only a number typed into its parameter's
-   field, through Save and Open."
+  "Modulator events: toggle, type and field edits name their effect by
+   instance and change their own field of the param as stored now, so two edits
+   of one render both stay; a gone effect or another kind does nothing. An off
+   modulator keeps only a typed number, through Save and Open."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.points]

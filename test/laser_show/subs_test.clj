@@ -1,5 +1,4 @@
 (ns laser-show.subs-test
-  "Subscription tests run against a real cljfx context (no FX toolkit needed)."
   (:require
    [cljfx.api :as fx]
    [clojure.core.cache :as cache]

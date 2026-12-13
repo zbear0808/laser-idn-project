@@ -1,8 +1,4 @@
 (ns laser-show.events.list-handlers-test
-  "Unit tests for list event handlers.
-   
-   Tests the hierarchical list UI state management including
-   selection, drag-drop, and rename operations."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.events.core :as events]

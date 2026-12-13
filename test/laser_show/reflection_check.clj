@@ -1,17 +1,8 @@
 (ns laser-show.reflection-check
-  "Loads every src/ namespace with *warn-on-reflection* on, and fails on:
-
-   - any reflection or case performance warning in the output path (hot);
-   - any boxed-math warning (only files that opt in to *unchecked-math*
-     :warn-on-boxed print them);
-   - any other file with more warnings than its count in baseline-file;
-   - any file with fewer: the commit that hinted it lowers its count, and a
-     file with none has no entry (an entry of 0 fails too);
-   - a namespace that doesn't load (then its file's count isn't checked).
-
-   Counts only go down. Run it with a platform alias, e.g.
-   clj -M:mac-arm:reflection (agent practices 04 §5). It is not a test: the
-   test runner skips it."
+  "Loads every src/ namespace with *warn-on-reflection* on and fails on a
+   reflection or case warning in the output path, any boxed-math warning, a
+   file over or under its baseline-file count (counts only go down), or a
+   namespace that won't load. clj -M:<platform>:reflection; not a test."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]))

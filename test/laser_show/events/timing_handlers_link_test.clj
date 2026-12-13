@@ -1,5 +1,4 @@
 (ns laser-show.events.timing-handlers-link-test
-  "Tests for Link-related timing event handlers."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.events.handlers.timing :as timing]))
 

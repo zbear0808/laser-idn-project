@@ -1,30 +1,9 @@
 (ns laser-show.state.history-walk-test
-  "Undo and Redo as a round trip (agent practices 08 §5.2): rounds of k
-   random undoable edits through the real pipeline, each with a payload
-   made from the state it lands on (cue cells, effect cells, projectors and
-   their groups, the rig, zone groups, shows and
-   their timelines, vibes, and a press's gesture of slider edits), then k
-   undos and k redos. The world has a rig file and a group only the rig's
-   copy defines, that a projector and a virtual projector are in.
-   - After the k undos the document (history/extract-document-state) and
-     the rig's group copy ([:rig-file :group-copy]) are as before the
-     edits, and so is the undo stack; after the k redos, as after the
-     edits, and the redo stack is empty.
-   - An edit that changes undoable content is one undo step and empties
-     the redo stack; one that changes none (a value it already has) is
-     none. A gesture is one step.
-   - An event that isn't undoable leaves the undo and redo stacks alone:
-     ones that change nothing of the document go between the edits and
-     between the undos, ones that change its live parts or prefs (the
-     BPM, an effect cell's switch, a track's mute, a pref) between rounds.
-   - After every step, the unsaved flag is the saved document's
-     (history/persisted-changed?).
-   - Every effect an event returns is one events/effects registers
-     (test-support.pipeline/run-event).
-   Effect cells' :active? is live, so the comparisons leave it out. A
-   failure prints the seed and the steps, shrunk
-   (test-support.walk/shrink). UNDO_FUZZ_SEED=<seed> for one seed,
-   UNDO_FUZZ_SEEDS=<n> for seeds 1 to n."
+  "Undo and Redo as a round trip: rounds of k random undoable edits through
+   the pipeline, then k undos (document, group copy and undo stack as before)
+   and k redos (as after, redo empty). An edit is one step or none, a gesture
+   one; non-undoable events leave the stacks; the unsaved flag always matches.
+   UNDO_FUZZ_SEED=<seed>, UNDO_FUZZ_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.state.domains :as domains]
