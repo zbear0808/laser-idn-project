@@ -149,7 +149,11 @@
     :title "About Laser Show"}
    {:id :rekordbox-import
     :open {:event/type :rekordbox-import/open}
-    :title "Import from rekordbox"}])
+    :title "Import from rekordbox"}
+   {:id :ilda-export
+    :before #(events/write-state! assoc :projectors {:p1 {:name "Laser 1" :host "10.0.0.1" :service-id 0 :enabled? true}})
+    :open {:event/type :ilda/export :key [0 0]}
+    :title "Export ILDA File"}])
 
 (deftest each-dialog-opens-with-its-expected-title-test
   (a1-pattern!)

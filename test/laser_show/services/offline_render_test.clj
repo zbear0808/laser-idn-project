@@ -1,0 +1,88 @@
+(ns laser-show.services.offline-render-test
+  "A cue played alone, away from the clock (services.offline-render): the
+   ticks the contact sheet draws are its, and the faders it renders with
+   are the ones it is given, not the input store's; the .ild export is a
+   laser's frames as it is sent them."
+  (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.ilda :as ilda]
+            [laser-show.animation.types :as t]
+            [laser-show.backend.multi-engine :as me]
+            [laser-show.input.store :as store]
+            [laser-show.services.offline-render :as offline-render]
+            [laser-show.test-support.contact-sheet :as contact-sheet]
+            [laser-show.test-support.rig-shows :as rig-shows]))
+
+(defn- sent [state ticks]
+  (update-vals ticks (fn [tick] (into {} (map (fn [pid] [pid (me/projector-frame pid tick)])) (keys (:projectors state))))))
+
+(deftest matches-the-contact-sheet-test
+  (let [state (rig-shows/open-show "item-zones")
+        beats [0.0 0.5 1.5]
+        ticks (offline-render/cue-ticks state [0 0] beats (offline-render/input-values state))]
+    (is (= (map double beats) (keys ticks)))
+    (is (= (sent state (contact-sheet/cue-ticks state [0 0] beats)) (sent state ticks))
+        "every laser is sent the same frame at each beat")
+    (is (some seq (mapcat vals (vals (sent state ticks)))) "and some laser draws")))
+
+(deftest input-values-are-the-callers-test
+  (let [state (rig-shows/open-show "item-zones")
+        given {[:macro :slider-1] 0.25}]
+    (with-redefs [store/get-all-continuous-values (constantly {[:midi 0 7] 1.0})]
+      (let [ticks (offline-render/cue-ticks state [0 0] [0.0 1.0] given)]
+        (is (every? #(= given (get-in % [:projector-ctx :input-values])) (vals ticks))
+            "each tick renders with the values given, not the store's")))
+    (testing "input-values reads the store once, each fader through the macro map"
+      (with-redefs [store/get-all-continuous-values (constantly {[:midi 0 7] 0.5})]
+        (is (= 0.5 (get (offline-render/input-values (assoc-in state [:config :input :macro-map] {[:midi 0 7] :slider-1}))
+                        [:macro :slider-1])))))))
+
+(deftest says-what-is-missing-test
+  (let [state (rig-shows/open-show "item-zones")]
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"No cue at" (offline-render/cue-ticks state [9 9] [0.0] {})))
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"beats" (offline-render/cue-ticks state [0 0] [] {})))
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"beats" (offline-render/cue-ticks state [0 0] [-1.0] {})))))
+
+(deftest sent-frames-are-what-the-driver-is-sent-test
+  (let [lit [0.5 0.5 1.0 1.0 1.0]
+        sent (fn [frame] (with-redefs [me/projector-frame (fn [_ _] frame)] (first (offline-render/sent-frames :p [{}]))))]
+    (is (= [[0.5 0.5 0.0 0.0 0.0] lit] (sent [lit])) "one lit point: a dark copy first, as the sanitizer sends it")
+    (is (= [[0.0 0.0 0.0 0.0 0.0] [0.0 0.0 1.0 1.0 1.0]] (sent [[##NaN 0.0 1.0 1.0 1.0] [0.0 0.0 1.0 1.0 1.0]]))
+        "a point that isn't finite is dropped")
+    (let [cut (sent (vec (repeat 70000 lit)))]
+      (is (= ilda/max-points (count cut)) "cut to an ILDA frame's 65,535 points")
+      (is (t/blanked? (peek cut)) "ending dark"))
+    (is (= [[0.0 0.0 0.0 0.0 0.0]] (sent nil)) "nothing drawn: one blanked point, an ILDA frame's least")
+    (is (= [[0.0 0.0 0.0 0.0 0.0]] (sent [])) "a stage that failed dark: the same")))
+
+(deftest frame-beats-test
+  (let [state (assoc-in (rig-shows/open-show "item-zones") [:timing :bpm] 120.0)]
+    (is (= 60 (count (offline-render/frame-beats state [0 0] 4.0 30.0))) "4 beats at 120 BPM: 2 s, 60 frames at 30 a second")
+    (is (= [0.0 (/ 1.0 15.0)] (take 2 (offline-render/frame-beats state [0 0] 4.0 30.0))))
+    (is (= [0.0] (offline-render/frame-beats state [0 0] 0.001 30.0)) "at least one")))
+
+(defn- first-sent [tick]
+  (first (offline-render/sent-frames :p2 [tick])))
+
+(defn- export-of [state opts]
+  (offline-render/ilda-export state (merge {:key [0 0] :projector :p2 :length 2.0 :format 5 :name "Zones" :input-values {}} opts)))
+
+(deftest ilda-export-is-the-laser-as-it-is-sent-test
+  (let [state (assoc-in (rig-shows/open-show "item-zones") [:timing :bpm] 120.0)
+        data (export-of state {})
+        {:keys [frames]} (ilda/index data)
+        points (mapcat #(ilda/decode-frame data %) frames)
+        [x0 y0 x1 y1] (get-in state [:projectors :p2 :safety :limit])
+        tick (val (first (offline-render/cue-ticks state [0 0] [0.0] {})))]
+    (is (= 30 (count frames)) "2 beats at 120 BPM, at 30 frames a second")
+    (is (some (complement t/blanked?) points) "it draws")
+    (is (every? (fn [[x y :as p]] (or (t/blanked? p) (and (<= (- x0 1e-4) x (+ x1 1e-4)) (<= (- y0 1e-4) y (+ y1 1e-4))))) points)
+        "every lit point inside the laser's safety limit")
+    (is (= (count (first-sent tick)) (:records (first frames))) "the first frame is the engine's, sanitized")
+    (testing "format 1 has the palette first and as many frames"
+      (is (= 30 (count (:frames (ilda/index (export-of state {:format 1})))))))
+    (testing "too many frames are refused before any is rendered"
+      (let [rendered (atom 0)]
+        (with-redefs [offline-render/cue-ticks (fn [& _] (swap! rendered inc) {})]
+          (is (thrown-with-msg? clojure.lang.ExceptionInfo #"245760 frames are more than an ILDA file holds \(65535\)\."
+                                (export-of (assoc-in state [:timing :bpm] 30.0) {:length 4096.0}))))
+        (is (zero? @rendered))))))

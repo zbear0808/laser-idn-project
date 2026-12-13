@@ -8,7 +8,8 @@
    - frame-index picks the frame a timing context shows, from the clock
      alone, so a restart, a seek or a replay needs no player state;
    - ilda-frame, the preset's timed generator, returns that frame, decoded
-     once and then kept (laser-show.animation.ilda-store).
+     once and then kept (laser-show.animation.ilda-store);
+   - encode writes frames as a file, format 5 or 1, as the export does.
 
    Pure, but for that store."
   (:require [laser-show.animation.cue-timing :as cue-timing]
@@ -168,7 +169,7 @@
    dropped, and colours are c / 255, true colour in the file's blue, green,
    red order (§5.1.4-5.1.5). A record whose status has its blanking bit set
    is a blanked point whatever its colour (§5.2.4), and an indexed colour
-   past its palette's end is dark."
+   past its palette's end is dark. encode writes what this reads."
   [^bytes data {:keys [offset records format palette]}]
   (let [buf (ByteBuffer/wrap data)
         fmt (long format)
@@ -194,6 +195,191 @@
                                               (unit (u8 buf (+ status-byte 3)))
                                               (unit (u8 buf (+ status-byte 2)))
                                               (unit (u8 buf (+ status-byte 1))))))))))))
+
+;; IDTF §4.2.5: the company name, eight ASCII characters
+(def ^:private company "LaserSho")
+
+;; IDTF §4.2.4-4.2.5: a name field is eight bytes
+(def ^:private name-bytes 8)
+
+(def max-points
+  "The most points an .ild frame holds: IDTF §4.2.6 and Figure 1, a
+   section's records are 1 to 65535, and 0 ends the file."
+  65535)
+
+(def max-export-frames
+  "The most frames encode writes: IDTF §4.2.8, total frames 1 to 65535."
+  65535)
+
+;; IDTF §5.2.4: the status code's bits
+(def ^:private ^:const last-point-bit 0x80)
+(def ^:private ^:const blanking-bit 0x40)
+
+(def export-formats
+  "The formats encode writes, the default first: 5, 2D true colour, and 1,
+   2D indexed."
+  [5 1])
+
+(defn too-many-frames
+  "The ex-info encode throws for n frames when n is more than
+   max-export-frames, else nil."
+  [n]
+  (when (> (long n) (long max-export-frames))
+    (ex-info (str n " frames are more than an ILDA file holds (" max-export-frames ").")
+             {:reason :too-many-frames :frames n})))
+
+(defn- check-frames [frames fmt]
+  (when-not (some #{fmt} export-formats)
+    (throw (ex-info (str "ILDA format " fmt " isn't one export writes (5 and 1).") {:reason :format :format fmt})))
+  (when (empty? frames)
+    (throw (ex-info "There are no frames to write." {:reason :no-frames})))
+  (when-let [e (too-many-frames (count frames))]
+    (throw e))
+  (doseq [[i frame] (map-indexed vector frames)]
+    (let [points (count frame)]
+      (cond
+        (zero? points)
+        (throw (ex-info (str "Frame " i " has no points: an ILDA frame has at least one.") {:reason :empty-frame :frame i}))
+
+        (> points (long max-points))
+        (throw (ex-info (str "Frame " i " has " points " points, more than an ILDA frame holds (" max-points ").")
+                        {:reason :too-many-points :frame i :points points}))
+
+        (not-every? (fn [pt] (and (vector? pt) (= 5 (count pt)) (every? #(some? (cue-timing/finite %)) pt))) frame)
+        (throw (ex-info (str "Frame " i " has a point that isn't five finite numbers.") {:reason :not-finite :frame i}))))))
+
+(defn- name-field
+  ^bytes [^String text]
+  (let [ascii (filter #(<= 0x20 (int %) 0x7E) text)
+        out (byte-array name-bytes)]
+    (doseq [[i c] (map-indexed vector (take name-bytes ascii))]
+      (aset out (int i) (unchecked-byte (int c))))
+    out))
+
+(defn- put-header!
+  [^ByteBuffer buf fmt ^bytes title records number total]
+  (doto buf
+    (.put (.getBytes "ILDA" "US-ASCII"))
+    (.put (byte-array 3))
+    (.put (unchecked-byte (long fmt)))
+    (.put title)
+    (.put (.getBytes ^String company "US-ASCII"))
+    (.putShort (unchecked-short (long records)))
+    (.putShort (unchecked-short (long number)))
+    (.putShort (unchecked-short (long total)))
+    (.put (byte 0))
+    (.put (byte 0))))
+
+(defn- coord ^long [v]
+  (Math/max -32768 (Math/min 32767 (Math/round (* (double v) 32768.0)))))
+
+(defn- colour-byte ^long [v]
+  (Math/round (* (Math/max 0.0 (Math/min 1.0 (double v))) 255.0)))
+
+(def ^:private palette-levels [1.0 0.75 0.5 0.25])
+
+(def ^:private export-palette
+  (vec (for [level palette-levels
+             [r g b] appendix-a]
+         (mapv #(long (Math/floor (* (double level) (double %)))) [r g b]))))
+
+(defn- unit-of ^double [v]
+  (Math/max 0.0 (Math/min 1.0 (double v))))
+
+(defn- no-brighter-index
+  ^long [pt ^long r ^long g ^long b]
+  (let [pr (unit-of (nth pt t/R))
+        pg (unit-of (nth pt t/G))
+        pb (unit-of (nth pt t/B))]
+    (loop [k 0
+           best -1
+           best-d Long/MAX_VALUE]
+      (if (== k (count export-palette))
+        best
+        (let [[er eg eb] (nth export-palette k)
+              er (long er) eg (long eg) eb (long eb)]
+          (if (and (<= (unit er) pr) (<= (unit eg) pg) (<= (unit eb) pb))
+            (let [dr (- r er) dg (- g eg) db (- b eb)
+                  d (+ (* dr dr) (* dg dg) (* db db))]
+              (if (< d best-d)
+                (recur (inc k) k d)
+                (recur (inc k) best best-d)))
+            (recur (inc k) best best-d)))))))
+
+(defn- put-point!
+  [^ByteBuffer buf ^long fmt pt last?]
+  (let [r (colour-byte (nth pt t/R))
+        g (colour-byte (nth pt t/G))
+        b (colour-byte (nth pt t/B))
+        lit? (not (and (zero? r) (zero? g) (zero? b)))
+        index (if (and lit? (== fmt 1)) (no-brighter-index pt r g b) -1)
+        dark? (or (not lit?) (and (== fmt 1) (neg? index)))
+        status (bit-or (if last? last-point-bit 0) (if dark? blanking-bit 0))]
+    (.putShort buf (unchecked-short (coord (nth pt t/X))))
+    (.putShort buf (unchecked-short (coord (nth pt t/Y))))
+    (.put buf (unchecked-byte status))
+    (if (== fmt 1)
+      (.put buf (unchecked-byte (if dark? 0 index)))
+      (doto buf
+        (.put (unchecked-byte b))
+        (.put (unchecked-byte g))
+        (.put (unchecked-byte r))))))
+
+(defn encode
+  "frames, LaserFrames in order, as an .ild file's bytes (IDTF rev 011): a
+   section per frame, named name (its printable ASCII, cut to eight
+   characters, zero-padded, §4.2.4) by company \"LaserSho\", numbered from 0
+   with the total in each (§4.2.7-4.2.8), projector 0 (§4.2.9), then the
+   end-of-file header, a header of the same format with no records (§3.1).
+
+   opts :format is 5 (2D true colour, §5.1.5) or 1 (2D indexed, §5.1.2).
+   Format 1 has a format 2 section first that sets a palette of 256
+   entries (§3.4, §4.2.6): Appendix A's 64 colours (standard-palette) at
+   1, 3/4, 1/2 and 1/4 of their brightness, rounded down, in that order,
+   so entry i's hue is Appendix A's i mod 64. Each point's colour is the
+   nearest entry none of whose red, green and blue is brighter than the
+   point's, so the file is never brighter than the frames given; a point
+   no entry is that dark for is written blanked. x and y
+   are round(v × 32768), clamped to -32768..32767 (§5.2.1-5.2.2), and
+   colours round(c × 255), clamped to 0..255. A point whose colours are
+   all 0 has its blanking bit set (§5.2.4: every writer SHALL write it),
+   and colour index 0 in format 1; the last point of each frame has its
+   last-point bit set. Reserved bytes and status bits 0-5 are 0.
+
+   Writes the points as given: sanitizing and cutting frames is the
+   caller's. Throws ex-info with a sentence and {:reason} when frames
+   can't be written as they are: :format, :no-frames, :too-many-frames
+   (more than max-export-frames), and with :frame, :empty-frame (no
+   points: a section with no records ends the file), :too-many-points
+   (more than max-points) or :not-finite (a point that isn't five finite
+   numbers). Pure."
+  ^bytes [frames {fmt :format cue-name :name}]
+  (check-frames frames fmt)
+  (let [fmt (long fmt)
+        indexed? (== fmt 1)
+        n (count frames)
+        record (long (get record-bytes fmt))
+        header (long header-bytes)
+        palette-size (if indexed? (+ header (* 3 (count export-palette))) 0)
+        size (+ palette-size
+                (long (reduce (fn [^long acc frame] (+ acc header (* record (count frame)))) 0 frames))
+                header)
+        buf (ByteBuffer/allocate size)
+        title (name-field cue-name)]
+    (when indexed?
+      (put-header! buf 2 title (count export-palette) 0 0)
+      (doseq [[r g b] export-palette]
+        (doto buf
+          (.put (unchecked-byte (long r)))
+          (.put (unchecked-byte (long g)))
+          (.put (unchecked-byte (long b))))))
+    (doseq [[i frame] (map-indexed vector frames)]
+      (let [last-k (dec (count frame))]
+        (put-header! buf fmt title (count frame) i n)
+        (doseq [[k pt] (map-indexed vector frame)]
+          (put-point! buf fmt pt (== (long k) last-k)))))
+    (put-header! buf fmt title 0 0 n)
+    (.array buf)))
 
 (defn- fps-of ^double [params]
   (let [[lo hi] fps-range]
