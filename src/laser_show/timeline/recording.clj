@@ -68,8 +68,10 @@
 (def ^:private slot-roles (set/map-invert fader-slots))
 
 (def default-settings
-  "[:recording :settings]: count-in bars (0, 1, 2 or 4), Overdub, Punch."
-  {:count-in 1 :overdub? false :punch? false})
+  "[:recording :settings]: count-in bars (0, 1, 2 or 4), Overdub, Punch,
+   and Automation Arm (P4 of plans/2026-12-04-param-automation: a pass
+   records the show's parameter moves too, timeline.param-recording)."
+  {:count-in 1 :overdub? false :punch? false :automation-arm? false})
 
 (def count-in-choices [0 1 2 4])
 
@@ -362,12 +364,12 @@
       locked)))
 
 (defn- refusal
-  [state show show-id rts]
+  [state show show-id rts arm?]
   (let [off (off-tempo state show)]
     (cond
       (some-> (session state) :stop) "Finishing the last take."
       (nil? show) "Open a show in the timeline editor to record."
-      (empty? rts) "Arm a track to record (Record ▸ Add performance tracks)."
+      (and (empty? rts) (not arm?)) "Arm a track or turn on Automation Arm to record (Record ▸ Add performance tracks)."
       (and off (not (playback/chases? show)))
       (format "This show's tempo is locked at %.1f BPM and the BPM is %.1f. Match them to record." off (ex/bpm state))
       (stage-effect-on? show) "This show moves its pictures with a zone pattern or a Reroute, so it can't be recorded into."
@@ -447,7 +449,7 @@
                    :stopped raw-cursor
                    (:playing :paused) (cue-timing/finite (get-in clock [:runs (:run intent) :accumulated-beats]))
                    nil)]
-    (if-let [why (or (refusal state show show-id rts)
+    (if-let [why (or (refusal state show show-id rts (:automation-arm? settings))
                      (when (and (:punch? settings) (not chased?)) (punch-refusal brace loop-on? position)))]
       {:refusal why}
       (let [bpm (ex/bpm state)

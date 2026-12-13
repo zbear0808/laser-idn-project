@@ -123,7 +123,7 @@
   [{:keys [state key value]}]
   (let [v (case key
             :count-in (when (some #{value} recording/count-in-choices) value)
-            (:overdub? :punch?) (boolean value)
+            (:overdub? :punch? :automation-arm?) (boolean value)
             nil)]
     {:state (if (some? v) (assoc-in state [:recording :settings key] v) state)}))
 

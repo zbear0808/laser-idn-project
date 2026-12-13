@@ -836,6 +836,17 @@
                             (- (+ (:accumulated-beats timing) (:phase-offset timing)) (* 0.002 (- (:now w) (:start-ms p))))))
                1e-3))))))
 
+(deftest record-with-only-automation-arm-test
+  (let [bare (assoc-in (a-world) [:recording :armed s1] #{})]
+    (is (= "Arm a track or turn on Automation Arm to record (Record ▸ Add performance tracks)."
+           (:refusal (recording/start-plan bare s1 {:beats 63.4 :running? false :now-ms 100000} {:input-time 100000})))
+        "nothing armed and the arm off: nothing to record")
+    (let [sess (get-in (recording/start-plan (assoc-in bare [:recording :settings :automation-arm?] true) s1
+                                             {:beats 63.4 :running? false :now-ms 100000} {:input-time 100000})
+                       [:state :recording :session])]
+      (is (some? sess) "with Automation Arm on, Record records automation only, as Ableton does with no track armed")
+      (is (= {} (:routes sess)) "it adds no route"))))
+
 (deftest fader-samples-test
   (let [w0 (-> (c-world (-> (a-world)
                             (assoc-in [:chains :effect-chains [0 3]] {:items [] :active? false})

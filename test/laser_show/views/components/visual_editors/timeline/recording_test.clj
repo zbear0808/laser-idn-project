@@ -28,8 +28,24 @@
     (testing "nothing armed: a disabled control shows no tooltip, so their wrappers say why"
       (is (true? (:disable (desc/by-id tree "timeline-record"))))
       (is (true? (:disable (desc/by-id tree "timeline-record-capture"))))
-      (is (= "Arm a track to record (Record ▸ Add performance tracks)" (desc/tooltip tree "timeline-record-hint")))
+      (is (= "Arm a track or turn on Automation Arm to record (Record ▸ Add performance tracks)" (desc/tooltip tree "timeline-record-hint")))
       (is (= "Arm a track to capture into (Record ▸ Add performance tracks)" (desc/tooltip tree "timeline-record-capture-hint"))))
+    (testing "Automation Arm beside ●: on with nothing armed, ● records parameter moves, and Capture still needs a track"
+      (let [arm (desc/by-id tree "timeline-automation-arm")
+            off-tip (desc/tooltip tree "timeline-automation-arm")
+            on (desc/run s0 (:on-action arm))
+            tree (record-controls on show-id)]
+        (is (false? (:selected arm)))
+        (is (= "Automation Arm: record parameter moves (off)" off-tip))
+        (is (true? (get-in on [:recording :settings :automation-arm?])))
+        (is (true? (:selected (desc/by-id tree "timeline-automation-arm"))))
+        (is (= "Automation Arm: record parameter moves (on)" (desc/tooltip tree "timeline-automation-arm")))
+        (is (not (:disable (desc/by-id tree "timeline-record"))))
+        (is (= "Record parameter moves (F9)" (desc/tooltip tree "timeline-record-hint")))
+        (is (true? (:disable (desc/by-id tree "timeline-record-capture"))))
+        (let [armed (desc/run on (:on-action (desc/by-id tree "timeline-record-add-tracks")))]
+          (is (= "Record the armed tracks and parameter moves (F9)"
+                 (desc/tooltip (record-controls armed show-id) "timeline-record-hint"))))))
     (testing "while the last take is written"
       (let [armed (desc/run s0 (:on-action (desc/by-id tree "timeline-record-add-tracks")))
             tree (record-controls (stopping armed show-id) show-id)]
