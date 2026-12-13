@@ -5,12 +5,13 @@
    value. Full-frame SysEx messages (F0 7F <dev> 01 01 hh mm ss ff F7) locate
    to a time without playing.
 
-   The decoder is pure (step-quarter-frame, step-full-frame, position) and
-   testable without MIDI hardware. The runtime atom below is written from
+   The decoder is pure (step-quarter-frame, step-full-frame) and testable
+   without MIDI hardware; laser-show.input.timecode-hub reads its position. The runtime atom below is written from
    the MIDI receiver thread and read by the show clock. MTC never goes
    through the event queue or the cljfx context: it's 100+ messages a second.
    All connected, enabled MIDI inputs feed this one decoder."
-  (:require [laser-show.timeline.timecode :as tc]))
+  (:require [laser-show.input.timecode-hub :as hub]
+            [laser-show.timeline.timecode :as tc]))
 
 (def rate-codes
   "MTC rate code (bits 5-6 of the hours byte) -> frames per second."
@@ -20,7 +21,7 @@
   {:pieces [nil nil nil nil nil nil nil nil]
    :last-piece nil
    :run 0
-   :last-qf-ns nil
+   :heard-ns nil
    :synced? false
    :tc nil
    :fps nil
@@ -29,13 +30,8 @@
    :anchor-ns nil
    :located-ns nil})
 
-(def ^:private running-ms
-  100.0)
-
-(def ^:private default-freewheel-ms 500.0)
-
 (def ^:private resync-ns
-  (long (* default-freewheel-ms 1e6)))
+  500000000)
 
 (defn- assemble
   [pieces]
@@ -52,13 +48,6 @@
   [t fps n]
   (+ (tc/tc->seconds t fps) (/ (double n) (double fps))))
 
-(defn- stopped-seconds
-  [{:keys [anchor-seconds anchor-ns last-qf-ns direction]}]
-  (when anchor-seconds
-    (let [run-ns (max 0.0 (- (double (or last-qf-ns 0)) (double anchor-ns)))]
-      (max 0.0 (+ (double anchor-seconds)
-                  (* (if (= :reverse direction) -1.0 1.0) (/ run-ns 1e9)))))))
-
 (defn step-quarter-frame
   "Apply a quarter-frame data byte (0nnn dddd: piece n, value d) received
    at now-ns.
@@ -72,8 +61,8 @@
   (let [b (long qf-byte)
         piece (bit-and (bit-shift-right b 4) 7)
         value (bit-and b 0x0F)
-        {:keys [last-piece run last-qf-ns direction]} decoder
-        gap? (or (nil? last-qf-ns) (> (- (long now-ns) (long last-qf-ns)) resync-ns))
+        {:keys [last-piece run heard-ns direction]} decoder
+        gap? (or (nil? heard-ns) (> (- (long now-ns) (long heard-ns)) resync-ns))
         dir (cond
               (or gap? (nil? last-piece)) direction
               (= piece (mod (inc (long last-piece)) 8)) :forward
@@ -89,10 +78,10 @@
                          :last-piece piece
                          :run run
                          :direction (or dir direction)
-                         :last-qf-ns now-ns)
+                         :heard-ns now-ns)
             (and gap? (:synced? decoder))
             (assoc :synced? false
-                   :anchor-seconds (stopped-seconds decoder)
+                   :anchor-seconds (hub/stopped-seconds decoder)
                    :anchor-ns now-ns))
         complete? (and (>= (long run) 8)
                        (= piece (if (= :reverse (:direction d)) 0 7)))]
@@ -139,50 +128,6 @@
              :anchor-ns now-ns
              :located-ns now-ns))))
 
-(defn position
-  "Where timecode is at now-ns: {:state :seconds :fps :tc}.
-   :state is :running (a quarter-frame within 100 ms), :freewheel (up to
-   freewheel-ms, default 500, still extrapolating at nominal speed) or
-   :stopped. :seconds is nil until a full sequence or a full-frame arrived;
-   when stopped it's where timecode stopped (or was located to)."
-  [{:keys [synced? last-qf-ns anchor-ns anchor-seconds direction fps] :as decoder} now-ns
-   {:keys [freewheel-ms] :or {freewheel-ms default-freewheel-ms}}]
-  (let [age-ms (when last-qf-ns (/ (- (double now-ns) (double last-qf-ns)) 1e6))
-        state (cond
-                (or (not synced?) (nil? age-ms)) :stopped
-                (< age-ms running-ms) :running
-                (< age-ms (double freewheel-ms)) :freewheel
-                :else :stopped)
-        seconds (cond
-                  (nil? anchor-seconds) nil
-                  (not synced?) (double anchor-seconds)
-                  (= :stopped state) (stopped-seconds decoder)
-                  :else (max 0.0 (+ (double anchor-seconds)
-                                    (* (if (= :reverse direction) -1.0 1.0)
-                                       (/ (- (double now-ns) (double anchor-ns)) 1e9)))))]
-    {:state state
-     :seconds seconds
-     :fps fps
-     :tc (when seconds (tc/seconds->tc seconds fps))}))
-
-(defn- status
-  [{:keys [state fps tc]}]
-  {:state state
-   :fps fps
-   :text (when (and tc (not= :stopped state)) (tc/format-tc tc))})
-
-(defn mirror-status
-  "The status map to store, given the stored one (or nil). Returns `old`
-   itself when nothing needs writing."
-  [old pos now-ms]
-  (let [new (status pos)]
-    (cond
-      (= (dissoc old :at-ms) new) old
-      (or (not= (:state old) (:state new))
-          (not= (:fps old) (:fps new))
-          (>= (- (long now-ms) (long (:at-ms old 0))) 100)) (assoc new :at-ms now-ms)
-      :else old)))
-
 (defonce ^:private !state (atom initial-decoder))
 
 (defn on-quarter-frame!
@@ -196,10 +141,11 @@
   (when (full-frame? sysex-data)
     (swap! !state step-full-frame sysex-data (System/nanoTime))))
 
-(defn current
-  "Position right now (see position)."
+(defn decoder
+  "The decoder as the MIDI receiver thread last left it, for
+   laser-show.input.timecode-hub."
   []
-  (position @!state (System/nanoTime) nil))
+  @!state)
 
 (defn reset-decoder!
   "Forget everything received (tests)."

@@ -259,7 +259,7 @@
 
 (defn- mtc-rate-warning
   [{:keys [fx/context fps]}]
-  (let [incoming (:fps (fx/sub-ctx context subs/mtc-status))
+  (let [incoming (:fps (fx/sub-ctx context subs/timecode-status))
         mismatch? (and incoming (not (== (double incoming) (double fps))))]
     {:fx/type :label
      :id "timeline-mtc-rate-warning"
@@ -272,8 +272,8 @@
              "")}))
 
 (def ^:private chase-tooltips
-  {:mtc (str "Follow MIDI timecode from the connected MIDI inputs. Beat 0 sits at "
-             "'Starts at'; the timeline plays while timecode runs inside it.")
+  {:mtc (str "Follow timecode from the source picked in Settings → Timecode (MIDI timecode or LTC). "
+             "Beat 0 sits at 'Starts at'; the timeline plays while timecode runs inside it.")
    :djlink (str "Follow the CDJ that plays this show's track (Settings → CDJ network). "
                 "Beat 0 sits at the track time under Alignment. Needs a track and a locked tempo.")})
 

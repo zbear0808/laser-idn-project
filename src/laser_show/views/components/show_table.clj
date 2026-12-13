@@ -357,7 +357,7 @@
 
 (def ^:private sync-tooltips
   {nil "Off: plays by hand"
-   :mtc "TC: follows MIDI timecode from its TC start"
+   :mtc "TC: follows timecode (the source in Settings → Timecode) from its TC start"
    :djlink "CDJ: follows the CDJ that plays its track (Settings → CDJ network)"})
 
 (defn- sync-cell

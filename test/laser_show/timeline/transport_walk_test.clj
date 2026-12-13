@@ -136,7 +136,7 @@
 
 (defn- inputs
   [{:keys [state mtc deck]} now]
-  {:mtc mtc
+  {:timecode mtc
    :djlink (show-time/djlink-inputs state (if deck {1 deck} {}) (now-ns now))})
 
 (defn- sig

@@ -868,6 +868,10 @@
      disconnect one (or all), start or stop the OSC server, on the device
      worker (input.devices); its result comes back (later, input-devices
      thread)
+   - :input/ltc-list, :input/ltc-open, :input/ltc-close - list the audio
+     inputs, open one for LTC ({:device :channel}) or close it, on the
+     same worker; :timecode/ltc-listed, -opened, -closed come back (later,
+     input-devices thread)
    - :djlink/start, :djlink/stop - connect to the CDJ network (beat-link) or
      disconnect, on the djlink worker (input.djlink); :djlink/status and
      :djlink/decks come back (later, djlink thread)
@@ -942,6 +946,9 @@
     :input/midi-disconnect (device-request :midi/disconnect)
     :input/osc-start (device-request :osc/start)
     :input/osc-stop (device-request :osc/stop)
+    :input/ltc-list (device-request :ltc/list)
+    :input/ltc-open (device-request :ltc/open)
+    :input/ltc-close (device-request :ltc/close)
     :djlink/start (djlink-request :start)
     :djlink/stop (djlink-request :stop)
     :multi-engine/start effect-output-sync
