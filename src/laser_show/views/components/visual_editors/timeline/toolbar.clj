@@ -136,7 +136,7 @@
 
 (defn- mtc-chip
   [{:keys [fx/context]}]
-  (let [{:keys [state text]} (fx/sub-ctx context subs/mtc-status)]
+  (let [{:keys [state text]} (fx/sub-ctx context subs/timecode-status)]
     {:fx/type :label
      :id "timeline-mtc-chip"
      :style-class ["label" "tl-mtc-chip" (str "tl-mtc-" (name state))]

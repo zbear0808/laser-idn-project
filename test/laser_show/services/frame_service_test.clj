@@ -829,7 +829,7 @@
                          prepare))
   (show-time/reset-runtime!)
   (try
-    (with-redefs [timecode-hub/current (constantly {:state :stopped})
+    (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})
                   events/dispatch! (fn [_])]
       (doseq [id (keys shows)]
         (state/swap-state! update :playback cue-timing/activate-cue (shows/play-key id) (random-uuid)

@@ -15,6 +15,12 @@
     {:target :auto/right}
     {:target :auto/center}],
    :show-labels? true},
+  :timecode
+  {:source :mtc,
+   :offset-ms 0,
+   :freewheel-ms 500,
+   :ltc {:device nil, :channel 0},
+   :mtc-input nil},
   :pattern-pads {},
   :cue {:trigger-mode :default},
   :vibes

@@ -761,7 +761,7 @@
     (isolation/with-system-properties {"laser-show.dev" "true"}
       (fn []
         (doseq [[path value] [[[:backend :streaming :cue-warnings] {[0 0] {:points 3000}}]
-                              [[:backend :input :mtc] {:state :running :fps 25 :text "00:00:01:00"}]
+                              [[:backend :timecode] {:state :running :fps 25 :text "00:00:01:00"}]
                               [[:timing :global-clock] {:accumulated-beats 4.0}]
                               [[:playback :positions] {[0 0] 2.5}]
                               [[:backend :streaming :current-frame] {:points []}]]]

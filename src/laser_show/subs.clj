@@ -344,11 +344,12 @@
       #{}
       (audience-clip-ids (audience-slice context) items))))
 
-(defn mtc-status
-  "Incoming MIDI timecode for the UI: {:state (:running | :freewheel | :stopped)
-   :fps :text}. From the show clock's status, at most 10 times a second."
+(defn timecode-status
+  "Incoming timecode for the UI: {:source (:mtc | :ltc | :artnet) :state
+   (:running | :freewheel | :stopped) :fps :text :level}. From the show
+   clock's status, at most 10 times a second."
   [context]
-  (select-keys (fx/sub-val context get-in [:backend :input :mtc]) [:state :fps :text]))
+  (select-keys (fx/sub-val context get-in [:backend :timecode]) [:source :state :fps :text :level]))
 
 (defn- active-cue? [state cell]
   (contains? (ex/active-cues state) cell))

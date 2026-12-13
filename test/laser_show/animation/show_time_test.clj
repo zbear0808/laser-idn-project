@@ -55,7 +55,7 @@
 
 (defn- step
   ([runtime now-ms] (step runtime now-ms nil))
-  ([runtime now-ms mtc-pos] (show-time/step runtime (state/get-raw-state) {:mtc mtc-pos} now-ms)))
+  ([runtime now-ms mtc-pos] (show-time/step runtime (state/get-raw-state) {:timecode mtc-pos} now-ms)))
 
 (defn- run-at
   [runtime & now-mss]
@@ -928,7 +928,7 @@
     (is (= [true {B b C nil} C] (transport)) "C:k1, B:b")
     (testing "a snapshot that lost C's cue but kept its marker: the Off for that marker"
       (is (= [(off-report C nil [:chase k1])]
-             (:reports (show-time/step rt1 (update-in playing [:chains :cue-chains] dissoc C) {:mtc (mtc-at 100)} 100.0)))))
+             (:reports (show-time/step rt1 (update-in playing [:chains :cue-chains] dissoc C) {:timecode (mtc-at 100)} 100.0)))))
     (testing "clearing C instead: no C position, nothing drawn there, no Off"
       (state/swap-state! (constantly playing))
       (handle! {:event/type :grid/clear-cell :col 2 :row 0})
@@ -1427,7 +1427,7 @@
 (defn- cdj-inputs
   ([positions] (cdj-inputs positions nil))
   ([positions mtc-pos]
-   {:mtc mtc-pos :djlink (show-time/djlink-inputs (state/get-raw-state) positions t-ns)}))
+   {:timecode mtc-pos :djlink (show-time/djlink-inputs (state/get-raw-state) positions t-ns)}))
 
 (defn- step-cdj [rt now-ms inputs]
   (show-time/step rt (state/get-raw-state) inputs now-ms))
@@ -1500,7 +1500,7 @@
         (is (= #{S1} (set (keys (:chase rt'))))))))
   (testing "a CDJ show isn't moved by timecode, nor a timecode show by a deck"
     (init! {} {da (cdj-show strobe) u1 follower})
-    (is (= {} (:chase (:runtime (step-cdj (:runtime start) 70.0 {:mtc (running 3700.0) :djlink nil})))))))
+    (is (= {} (:chase (:runtime (step-cdj (:runtime start) 70.0 {:timecode (running 3700.0) :djlink nil})))))))
 
 (deftest driving-deck-switch-test
   (init! {} {da (cdj-show strobe) db (cdj-show opus)})

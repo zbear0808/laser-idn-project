@@ -55,7 +55,7 @@
 
 (use-fixtures :each (fn [f]
                       (output-errors/clear!)
-                      (try (with-redefs [timecode-hub/current (constantly {:state :stopped})]
+                      (try (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
                              (f))
                            (finally
                              (store/clear-continuous-values!)
