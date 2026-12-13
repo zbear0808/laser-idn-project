@@ -114,3 +114,19 @@ The merge and edges commits left `comments-test` red (private docstrings on test
 1. **E1.31-2025:** sign in at tsp.esta.org (free, an email) and drop the PDF into `specs/`, so a lane can check it against 2018 before the node ships? Until then the codecs follow 2018.
 2. **Art-Net Port-Address 0:** refuse it, as the spec's "valid range 1 – 32,767" reads (the current build), or accept it as merely "deprecated"? Refusing means a desk left on 0:0:0 sends nothing the app hears.
 3. **Art-Net data-loss timeout:** keep 2.5 s, which goes dark on a node that re-sends every 4 s as Art-Net 4 allows, or use more than 4 s for Art-Net only?
+
+## Fix round 2 (the owner's answers, 2026-12-12 round 2)
+
+| Decision | What changed | Test, red then green |
+|---|---|---|
+| Q-PR-3-j: Art-Net loss timeout 10 s | `laser-show.dmx.merge/artnet-loss-timeout-ms` is 10000, citing Art-Net 4 Data Merging. It is the Art-Net policy's loss and drop timeout, replacing the separate 10 s hold. sACN keeps 2.5 s. Still dark on loss. | `merge-test/data-loss-after-2500ms-test`: a source re-sending every 4 s stays live; lost at 10 s, not 9,999 ms |
+| Q-PR-3-k: Port-Address 0 read, never sent | decode reads it; the merge takes `[:artnet 0]`; `encode-dmx` still refuses 0 | `artnet-test/port-address-range-test`; merge-test's Port-Address 0 case |
+| Q-PR-3-l: E1.31-2018 | none | none |
+
+The encoder already refused 0 (`art-dmx-encode-fields-test`); `port-address-range-test` now pins it too.
+
+Runs:
+- Red: `-n laser-show.dmx.merge-test -n laser-show.dmx.artnet-test` gave 4 failures. Green after: 20 tests.
+- `docs/DMX_ARTNET_SACN.md`: the three questions are now decided (§5), with their reasons.
+
+Questions for the owner 2 and 3 above are answered: Port-Address 0 is accepted, and the Art-Net timeout is 10 s. Question 1 is deferred: stay on 2018.
