@@ -180,7 +180,7 @@
 
 (deftest stop-without-start-is-safe-test
   (is (nil? (gamepad/stop!)))
-  (is (false? (gamepad/running?))))
+  (is (nil? @@#'gamepad/!instance)))
 
 (deftest poll-loop-stops-and-respects-enabled-test
   (let [updates (atom 0)

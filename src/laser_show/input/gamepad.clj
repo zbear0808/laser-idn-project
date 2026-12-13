@@ -186,8 +186,3 @@
      (catch Throwable t
        (log/error "Gamepad input unavailable:" (.getMessage t))
        nil))))
-
-(defn running?
-  "True if a polling thread started by start! is alive."
-  []
-  (boolean (when-let [^Thread t (:thread @!instance)] (.isAlive t))))
