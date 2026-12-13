@@ -187,25 +187,41 @@
 
 (deftest mmc-command-test
   (testing "plan §7.5: midi-clj's :data, the bytes after F0, sent to all-call 7F"
-    (doseq [[data command] [[[0x7F 0x7F 0x06 0x02 0xF7] :play]
-                            [[0x7F 0x7F 0x06 0x01 0xF7] :stop]
-                            [[0x7F 0x7F 0x06 0x09 0xF7] :pause]
-                            [[0x7F 0x7F 0x06 0x03 0xF7] :deferred-play]
-                            [[0x7F 0x7F 0x06 0x44 0x06 0x01 0x21 0x00 0x00 0x00 0x00 0xF7] :locate]
-                            [[0x7F 0x7F 0x01 0x01 0x21 0 20 0 0xF7] nil]
-                            [[0x7E 0x7F 0x06 0x01 0xF7] nil]
-                            [[0x7F 0x7F 0x06] nil]
-                            [[0x7F 0x7F 0x06 0x7E 0xF7] nil]]]
-      (is (= command (midi/mmc-command data nil)) (pr-str data))))
+    (doseq [[data commands] [[[0x7F 0x7F 0x06 0x02 0xF7] [:play]]
+                             [[0x7F 0x7F 0x06 0x01 0xF7] [:stop]]
+                             [[0x7F 0x7F 0x06 0x09 0xF7] [:pause]]
+                             [[0x7F 0x7F 0x06 0x03 0xF7] [:deferred-play]]
+                             [[0x7F 0x7F 0x06 0x44 0x06 0x01 0x21 0x00 0x00 0x00 0x00 0xF7] [:locate]]
+                             [[0x7F 0x7F 0x01 0x01 0x21 0 20 0 0xF7] nil]
+                             [[0x7E 0x7F 0x06 0x01 0xF7] nil]
+                             [[0x7F 0x7F 0x06] nil]
+                             [[0x7F 0x7F 0x06 0x7E 0xF7] []]]]
+      (is (= commands (midi/mmc-commands data nil)) (pr-str data))))
   (testing "signed bytes (a Java byte[]) read the same"
-    (is (= :play (midi/mmc-command (byte-array (map unchecked-byte [0x7F 0x7F 0x06 0x02 0xF7])) nil)))))
+    (is (= [:play] (midi/mmc-commands (byte-array (map unchecked-byte [0x7F 0x7F 0x06 0x02 0xF7])) nil)))))
+
+(deftest mmc-command-string-is-read-whole-test
+  (testing "RP-013 §2 Command Message Syntax: <command string> ::= <command> | <command string> <command>; §5 02 PLAY's example <RECORD EXIT> <PLAY>"
+    (is (= [:record-exit :play] (midi/mmc-commands [0x7F 0x7F 0x06 0x07 0x02 0xF7] nil))))
+  (testing "RP-013 §2 Data Lengths: 40-77 carry a <count> and that many bytes, 01-3F and 78-7F none"
+    (is (= [:locate :deferred-play]
+           (midi/mmc-commands [0x7F 0x7F 0x06 0x44 0x06 0x01 0x21 0x00 0x00 0x00 0x00 0x03 0xF7] nil)))
+    (is (= [:stop :play] (midi/mmc-commands [0x7F 0x7F 0x06 0x01 0x7C 0x02 0xF7] nil)) "a handshake (7C) has no data")
+    (is (= [:play] (midi/mmc-commands [0x7F 0x7F 0x06 0x4F 0x02 0x01 0x09 0x02 0xF7] nil)) "an unknown variable command is skipped by its count"))
+  (testing "00 extends a code; the extended command keeps its class's length, and isn't one of ours"
+    (is (= [:play] (midi/mmc-commands [0x7F 0x7F 0x06 0x00 0x45 0x01 0x02 0x02 0xF7] nil)))
+    (is (= [:stop] (midi/mmc-commands [0x7F 0x7F 0x06 0x00 0x01 0x01 0xF7] nil))))
+  (testing "RP-013 §2 Data Lengths: a receiver must be able to tell each length; a count past F7, or a status byte inside, drops the whole message"
+    (is (nil? (midi/mmc-commands [0x7F 0x7F 0x06 0x02 0x44 0x06 0x01 0xF7] nil)))
+    (is (nil? (midi/mmc-commands [0x7F 0x7F 0x06 0x02 0x90 0x01 0xF7] nil)))
+    (is (nil? (midi/mmc-commands [0x7F 0x7F 0x06 0x02 0x00 0xF7] nil)) "a lone extension prefix")))
 
 (deftest mmc-answers-its-own-id-and-all-call-test
   (testing "RP-013 §2 Device Identification: a command's device_ID is its destination; 7F is all-call (Q-PR-2-f)"
-    (is (nil? (midi/mmc-command [0x7F 0x10 0x06 0x01 0xF7] nil)) "another device's command, with no ID set")
-    (is (= :stop (midi/mmc-command [0x7F 0x10 0x06 0x01 0xF7] 0x10)) "this app's configured ID")
-    (is (nil? (midi/mmc-command [0x7F 0x11 0x06 0x01 0xF7] 0x10)) "another ID")
-    (is (= :stop (midi/mmc-command [0x7F 0x7F 0x06 0x01 0xF7] 0x10)) "all-call, whatever ID is set"))
+    (is (nil? (midi/mmc-commands [0x7F 0x10 0x06 0x01 0xF7] nil)) "another device's command, with no ID set")
+    (is (= [:stop] (midi/mmc-commands [0x7F 0x10 0x06 0x01 0xF7] 0x10)) "this app's configured ID")
+    (is (nil? (midi/mmc-commands [0x7F 0x11 0x06 0x01 0xF7] 0x10)) "another ID")
+    (is (= [:stop] (midi/mmc-commands [0x7F 0x7F 0x06 0x01 0xF7] 0x10)) "all-call, whatever ID is set"))
   (testing "the saved ID is read as a whole number 0-126 (0-7E), else none: an ID out of range isn't moved onto another device's"
     (doseq [[saved id] [[16 16] [0 0] [126 126] [16.0 16] [nil nil] [##NaN nil] [##Inf nil] ["16" nil] [1.5 nil] [-3 nil] [127 nil] [500 nil]]]
       (is (= id (midi/mmc-device-id saved)) (pr-str saved)))))
@@ -216,8 +232,12 @@
   (let [handler (midi/create-sysex-handler "Test Device" (constantly {:enabled? true :connected-devices #{"Test Device"}}))]
     (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x06 0x02 0xF7]))
     (is (= [1 :mmc-play] (:command (midi-clock/current))))
+    (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x06 0x07 0x09 0xF7]))
+    (is (= [2 :mmc-pause] (:command (midi-clock/current))) "each command in the string, in order")
+    (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x06 0x03 0xF7]))
+    (is (= [3 :mmc-play] (:command (midi-clock/current))) "RP-013 §5 03 DEFERRED PLAY: with no LOCATE running, it plays")
     (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x01 0x01 0x21 0 20 0 0xF7]))
-    (is (= [1 :mmc-play] (:command (midi-clock/current))) "an MTC full-frame isn't MMC")
+    (is (= [3 :mmc-play] (:command (midi-clock/current))) "an MTC full-frame isn't MMC")
     (is (= 3620.0 (:seconds (timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)}))) "and still reaches MTC"))
   (testing "the input's state names the configured device ID"
     (midi-clock/reset-decoder!)
