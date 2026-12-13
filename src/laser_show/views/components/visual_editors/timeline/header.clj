@@ -150,24 +150,29 @@
               (conj {:fx/type :separator-menu-item}
                     (delete-item show-id r)))}))
 
+(defn- rename-field
+  [id text swap-state commit!]
+  {:fx/type :text-field
+   :id id
+   :text text
+   :style-class ["text-field" "tl-header-name-input"]
+   :h-box/hgrow :always
+   :on-action (fn [^javafx.event.ActionEvent e]
+                (commit! (.getText ^javafx.scene.control.TextField (.getSource e)))
+                (swap-state assoc :renaming-id nil))
+   :on-key-pressed (fn [^KeyEvent e]
+                     (when (= KeyCode/ESCAPE (.getCode e))
+                       (.consume e)
+                       (swap-state assoc :renaming-id nil)))})
+
 (defn- name-node [{:keys [show-id renaming-id swap-state]} r]
   (let [track (:track r)
         folder? (= :folder (:kind r))]
     (if (= renaming-id (:id r))
-      {:fx/type :text-field
-       :id "timeline-track-rename"
-       :text (:name track "")
-       :style-class ["text-field" "tl-header-name-input"]
-       :h-box/hgrow :always
-       :on-action (fn [^javafx.event.ActionEvent e]
-                    (let [text (.getText ^javafx.scene.control.TextField (.getSource e))]
+      (rename-field "timeline-track-rename" (:name track "") swap-state
+                    (fn [text]
                       (when (seq text)
-                        (apply-op! show-id {:op :rename-track :track-id (:id r) :name text}))
-                      (swap-state assoc :renaming-id nil)))
-       :on-key-pressed (fn [^KeyEvent e]
-                         (when (= KeyCode/ESCAPE (.getCode e))
-                           (.consume e)
-                           (swap-state assoc :renaming-id nil)))}
+                        (apply-op! show-id {:op :rename-track :track-id (:id r) :name text}))))
       {:fx/type :label
        :text (cond-> (:name track (if folder? "Folder" "Track"))
                folder? (#(.toUpperCase ^String %)))
@@ -397,20 +402,10 @@
 (defn- take-name-node
   [{:keys [show-id renaming-id swap-state]} r label]
   (if (= renaming-id (:id r))
-    {:fx/type :text-field
-     :id "timeline-take-rename"
-     :text (or (get-in r [:take :name]) label)
-     :style-class ["text-field" "tl-header-name-input"]
-     :h-box/hgrow :always
-     :on-action (fn [^javafx.event.ActionEvent e]
-                  (let [text (.getText ^javafx.scene.control.TextField (.getSource e))]
+    (rename-field "timeline-take-rename" (or (get-in r [:take :name]) label) swap-state
+                  (fn [text]
                     (events/dispatch! (op-event show-id {:op :rename-take :track-id (:track-id r)
-                                                         :take-id (:take-id r) :name text}))
-                    (swap-state assoc :renaming-id nil)))
-     :on-key-pressed (fn [^KeyEvent e]
-                       (when (= KeyCode/ESCAPE (.getCode e))
-                         (.consume e)
-                         (swap-state assoc :renaming-id nil)))}
+                                                         :take-id (:take-id r) :name text}))))
     {:fx/type :label
      :text label
      :style-class (cond-> ["tl-header-name" "tl-header-name-take"]
