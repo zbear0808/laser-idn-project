@@ -1,6 +1,6 @@
 # Parameter automation: draw a curve for an effect's parameter in a show (PA)
 
-**Status:** In progress (P1 landed `fe57ab99`, P2 landed `c6216c48`; P3–P7 re-planned 2026-12-12 for Ableton parity, §11; Q3–Q5 open, §9.1)   **Last verified against:** `80bead59`
+**Status:** In progress (P1 landed `fe57ab99`, P2 landed `c6216c48`; P3–P8 planned 2026-12-12 for Ableton parity, §11; no questions open)   **Last verified against:** `80bead59`
 **Depends on:** none (performance-recording P2's `:automation` item is on master)   **Supersedes:** none   **Related findings:** `00-audit.md` (audit-01 R1–R10, M1–M7; audit-02 R1–R17; audit-03 R1–R8, M1–M10; all mapped in §9.3); consolidation-review 13 #10 (this plan no longer names `quantize-items`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. Short names (`c1`, `e1`, `t1`, `a3`) stand for uuids. "Own beat" is a clip's `beat − :timeline/start + :timeline/offset` (`playback/clip-timing-ctx`, `timeline/playback.clj:52-74`).
@@ -20,16 +20,17 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 
 **Phases (vertical slices):** after P1 the owner draws breakpoint curves on a clip effect and a track effect. P2 adds the follow-through rules, lane reuse, draw mode, the driven indicator, override and Re-Enable, and drawn fader curves. The rest is re-planned for parity with Ableton Live 12 (the owner, 2026-12-12: "if you aren't sure about what to include or what UI to add, lean towards what Ableton already does for this feature; don't add much extra stuff unless we already talked about it; and don't leave out any core Ableton automation features"). §11 lists every core Ableton feature and where it is.
 - **P3, Ableton's breakpoint editing.** Click on the line adds a point, double-click anywhere adds one, a drag on the lane's background selects time (on several lanes at once), a drag from a point moves every selected point, a drag near a line moves that segment, Delete removes what's selected, Shift is fine and locks an axis, Cmd/Ctrl skips the snap, and a point shows its value under the pointer.
-- **P4, recording parameter moves.** Arm a track with Records ▸ Parameters (Q5 ★a), press ●, and move a slider: the move becomes the curve (Ableton's Automation Arm, as touch: it writes while you hold the control and lets go when you do).
+- **P4, recording parameter moves.** Turn on Automation Arm beside ●, press ●, and move any effect's slider in the show: the move becomes its curve or envelope (Ableton's Automation Arm, as touch: it writes while you hold the control and lets go when you do). No track needs arming; nothing is quieted and no take is laid.
 - **P5, the envelope commands.** Right-click a point for Edit Value…, the lane for Add Value…, a selection for Simplify Envelope, Cut, Copy, Paste and Duplicate (onto another parameter too), and the lane header for Delete Automation and Clear All Automation.
-- **P6, curves, shapes and transforms.** Alt-drag a segment to curve it (Q3 ★a), Insert Shape (sine, triangle, saw, inverse saw, square, the ramps, ADSR) over a selection, and the stretch and skew handles round a selection.
+- **P6, curves, shapes and transforms.** Alt-drag a segment to curve it, Insert Shape (sine, triangle, saw, inverse saw, square, the ramps, ADSR) over a selection, and the stretch and skew handles round a selection.
 - **P7, the lanes and the drawing grid.** Automation Mode (A) shows and hides every lane, a track folds its lanes, − hides one lane, the lane header's device and parameter choosers (with Show Automated Parameters Only) switch what a lane shows, draw mode draws steps as wide as the grid (freehand with Cmd/Ctrl or the snap off), and holding B draws for one stroke.
+- **P8, Modulation envelopes on clips.** Switch a clip's envelope row to Modulation and draw: the parameter moves relative to its value (a level scales, a centred parameter swings like Pan, the rest add like Transposition), on the clip's own effects or its track's, over whatever the static value, a track curve or ∿ gives.
 
 **P2 is done** on `param-automation/p2`, from master `60f1626e`: the split `bb693b93`, orphans `d57bf48e`, lane reuse `0268f92b`, draw mode `da228866`, indicator `b6b01184`, override and Re-Enable `03e0c58e` and `6b1e7011`, fader curves `f36971bc`, the takes walk `cfaf1629`. Its tests, frames, what the zone maps removal changed under it, and its deviations are in `as-built-p2.md`; it merges through the integrator, who also runs `TAKES_FUZZ_SEEDS=200`.
 
 **P1 is done** (landed as `fe57ab99`): pins `71c4d7b2`, C-4 `c0e6e65d`, engine `616cf164` and `5c746112`, ops `1b8c8a39`, rows and drawing `cf1a4e9d`, gestures `2e73e340` and `b47d249b`, menu and handlers `c7fea49f`, TestFX `45b00b2b` and `e977c992`, deslop `67ad94b7`. What it built, its tests, speed, frames and deviations are in `as-built-p1.md`.
 
-**Next is P3**, on branch `param-automation/p3` from master at or after `80bead59`: read §1.8 (what P1 and P2 built, as the editor is now), §9.2's gesture table, then §4 P3, §7.11–7.13 and §8 P3. Q3–Q5 (§9.1) block P4 and P6 only, not P3. §1.1–§1.7 describe the code before P1 (at `c41d81cb`); their line numbers are history.
+**Next is P3**, on branch `param-automation/p3` from master at or after `80bead59`: read §1.8 (what P1 and P2 built, as the editor is now), §9.2's gesture table, then §4 P3, §7.11–7.13 and §8 P3. Q3–Q5 were decided on 2026-12-12 under the owner's rule (§9.1); no question is open. §1.1–§1.7 describe the code before P1 (at `c41d81cb`); their line numbers are history.
 
 ## 1. Current behaviour (file:line)
 
@@ -64,7 +65,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 - **A hand edit.** A slider press is one history transaction: `slider-press!` (`views/components/gesture.clj:114`) begins it, the release commits it, and `history/gesture-id` (`state/history.clj:482`) names the open one. A visual editor's drag reaches app state only at its release (`events/live_edits.clj:1-20`), but every tick's render state has it. Every effect-parameter edit comes from the UI (`:chain/update-param`, e.g. `effect_parameter_editor.clj:121`); no MIDI or OSC control drives one.
 - **While recording**, a hand edit of an automated parameter overrides it (`with-automation-override`, `events/handlers/chain/core.clj:18`), and nothing records it.
 
-**1.10 An earlier answer on arming.** Performance recording's Q-P5: "Automation Arm: A, as recommended: per track, as you arm any track (PR-R's model). Not taken: B, one global Automation Arm button, as in Ableton (25.1)" (`plans/2026-12-02-performance-recording/04-replay-and-automation.md@e842569c` §13). It armed the faders; Q5 (§9.1) asks whether parameters follow it.
+**1.10 An earlier answer on arming.** Performance recording's Q-P5: "Automation Arm: A, as recommended: per track, as you arm any track (PR-R's model). Not taken: B, one global Automation Arm button, as in Ableton (25.1)" (`plans/2026-12-02-performance-recording/04-replay-and-automation.md@e842569c` §13). It armed the faders, and still does; parameters take Ableton's one Automation Arm instead (Q5 = b, §9.1).
 
 ## 2. Root cause
 
@@ -98,7 +99,7 @@ Every time-varying value lives inside the effect and runs on the cue's loop cloc
 | `state.clipboard` (`state/clipboard.clj:31`, `payload` `:148`, `accepts?` `:176`), `:clipboard/write` (`events/core.clj:401`) | P5: a NEW `:automation` clip type; no new effect |
 | `views/dialogs/quantize_settings.clj`, root's dialog table (`views/root.clj:185`) | P5: the pattern for the Edit Value dialog |
 | `replay/thin`, `thin-epsilon` (`replay.clj:422`, `:439`) | P5 Simplify (moved below `animation/` first, §4 P5); P4 thins a recorded touch as a fader's samples are |
-| `recording/roles` (`recording.clj:53`), `routes` (`:118`), `boundary` (`:647`), `sample-faders` (`:798`), `close-samples` (`:787`), `pass-report` (`:822`), `write-pass` (`:1204`) | P4: Records ▸ Parameters is a role; touches are sampled where faders are, per pass, and written in the pass's one document change, so Punch, the loop's passes, count-in, Stop and undo work as they do for faders |
+| `recording/roles` (`recording.clj:53`), `routes` (`:118`), `boundary` (`:647`), `sample-faders` (`:798`), `close-samples` (`:787`), `pass-report` (`:822`), `write-pass` (`:1204`) | P4: Automation Arm is one more Record option beside them and adds no role; touches are sampled where faders are, per pass, and written in the pass's one document change, so Punch, the loop's passes, count-in, Stop and undo work as they do for faders |
 | `history/gesture-id` (`state/history.clj:482`), `live-edits/tick-state` (`events/live_edits.clj:112`) | P4: a touch lasts as long as the press's transaction; the values come from the tick's render state, so a visual editor's drag records as it moves |
 | `with-automation-override` (`chain/core.clj:18`), `chain-paths/show-of-edit` (`animation/chain_paths.clj:46`) | P4: the one place that decides "override" or "record" |
 | `effects/automated` (`effects.clj:184`) | P4: a touched key plays its hand value, as an `:automation-off` key does |
@@ -225,26 +226,28 @@ Every time-varying value lives inside the effect and runs on the cue's loop cloc
 - `laser-show.css.canvas` (existing): NEW `tl-auto-selection` (selection colour at 0.25, from the theme maps).
 - `laser-show.events.handlers.timeline` (existing): NEW `:timeline/select-automation`, `:timeline/clear-automation-selection`, `:timeline/delete-automation-selection` (§6). `handle-select-items` (`:253`) keeps `:auto-selection` only while its lanes are still shown; `prune-selection` (`:108`) drops a gone lane; `handle-close-envelope` (`:228`) drops the envelope row's lane.
 
-**P4: recording parameter moves (Automation Arm, as touch)** (§7.14–7.15; written for Q5 ★a, §9.1)
+**P4: recording parameter moves (Ableton's Automation Arm, as touch)** (§7.14–7.15; Q5 = b, §9.1)
 - `laser-show.timeline.param-recording` (**NEW**, §3):
-  - `recorded-effects [cue routes]` returns `#{effect-id}`: the effects of each track armed with `:params`, of each folder holding one, and the top-level effects of every clip (main lane or take lane) on such a track; never a zone-stage effect (`effects/zone-effect?`, `effects.clj:75`).
-  - `records? [state show-id e]`: a session records `show-id`, has no `:stop`, and `e` is in its `recorded-effects`.
-  - `touch-step [prec cue history pos open?]` returns the recording runtime's param part one tick on (§7.14): it compares the number params (`effects/number-specs` `:160`) of `cue`'s recorded effects with the last tick's, opens a touch on a change, keeps it while the history transaction open at its start stays open, and, while a pass is `open?`, adds `[pos v]` (v 0..1, `param-curves/unscaled`) to that pass's run.
+  - `recorded-effects [cue]` returns `#{effect-id}`: every top-level effect of every clip in the show (main lane or take lane) and every track's and folder's effect; never a zone-stage effect (`effects/zone-effect?`, `effects.clj:75`), and only its number parameters (`effects/number-specs` `:160`). No track is armed for it: Ableton's Automation Arm records every control of the Set.
+  - `records? [state show-id e]`: Automation Arm is on (`[:recording :settings :automation-arm?]`), a session records `show-id`, it has no `:stop`, and `e` is in `recorded-effects`.
+  - `touch-step [prec cue history pos open?]` returns the recording runtime's param part one tick on (§7.14): it compares the number params of `cue`'s recorded effects with the last tick's, opens a touch on a change, keeps it while the history transaction open at its start stays open, and, while a pass is `open?`, adds `[pos v]` (v 0..1, `param-curves/unscaled`) to that pass's run. With the arm off it opens nothing and ends every open touch.
   - `touched [prec]` returns `{e #{k}}` of the open touches.
   - `pass-writes [cue runs]` returns the `:edit-automation` edits of a pass's runs (§7.15), thinned with `thin` at `thin-epsilon`.
 - `laser-show.timeline.recording` (existing):
-  - `roles` (`:53`) and `role-names` (`:60`) gain `:params` "Parameters", so Records ▸ lists it (`records-menu`, `header.clj:52`).
-  - `pass-quiet` (`:131`) leaves a track whose only role is `:params` out of `:tracks`: you hear the clips whose effects you move.
-  - `clock-step` (`:866`) runs `param-recording/touch-step` after `sample-faders`, with its inputs' NEW `:live` cue; `close-pass` (`:593`) closes the open runs at the pass's end; `pass-report` (`:822`) sends `:param-runs`.
+  - `default-settings` (`:70`) gains `:automation-arm? false`.
+  - `refusal` (`:364`): "Arm a track to record" only when no track is armed **and** Automation Arm is off. With the arm on and nothing armed, Record records automation only (Ableton records automation with no track armed).
+  - `clock-step` (`:866`) runs `param-recording/touch-step` after `sample-faders`, with its inputs' NEW `:live` cue and the tick state's `:automation-arm?`; `close-pass` (`:593`) closes the open runs at the pass's end; `pass-report` (`:822`) sends `:param-runs`.
   - `write-pass` (`:1204`) applies `pass-writes` to the show after `lay-takes`, in the same document change; its label is "Record Take n" with a take, NEW "Record Automation" without one.
+  - Unchanged on purpose: `roles` (`:53`), `routes` (`:118`), `pass-quiet` (`:131`) and `lay-takes` (`:1159`). Automation adds no role and no route, so it quiets nothing and lays no take; the faders keep their per-track roles (Q-P5).
+- `laser-show.events.handlers.recording` (existing): `handle-set-option` (`:122`) takes `:automation-arm?` (a boolean), as it takes `:overdub?`.
+- `laser-show.state.domains` (existing, `:89`): the `:settings` default and doc gain `:automation-arm?`. Session state kept over New and Open with the other Record options (`state/persistent.clj:247-248`), never saved in a project. (Whether Live saves Automation Arm with the Set is *unverified*; the other Record options here aren't saved, and an arm that came back on with a show could write by surprise.)
+- `views/.../timeline/recording.clj` (existing): `record-controls` (`:69`) gains NEW `#timeline-automation-arm`, a toggle beside ● and Capture (Ableton's Automation Arm beside the record button), tooltip "Automation Arm: record parameter moves"; ● is enabled with the arm on and no armed track (`:99`), and its tooltip says what it will record. `recording-overlay` (`:254`) draws each open run on its parameter's lane (a curve row, or the open envelope row) as it records, as `pass-samples` (`:227`) draws a fader's.
 - `laser-show.animation.show-time` (existing): `step` (`:495`) passes its inputs' NEW `:live` to `clock-step` (`:546`).
 - `laser-show.services.show-clock` (existing): `tick!` (`:230`) makes `live` (`live-state`, `:221`) before `show-time/step` (it reads only state and wall time) and passes the recorded show's cue from it as `:live`; `render` (`:115`) gives the recorded show's run NEW `:automation-touch (param-recording/touched rec)`, beside `:pass` (`:123-130`).
 - `laser-show.services.frame-service` (existing): `cue-render` (`:341`) puts the run's `:automation-touch` on the ctx beside `:param-automation` (`:376`); `apply-show-look` (`:408`) gets neither.
 - `laser-show.animation.effects` (existing): `automated` (`:184`) skips a key in `(get (:automation-touch timing-ctx) (:id instance))` as it skips `:automation-off`. No change when the ctx has none.
 - `laser-show.events.handlers.chain.core` (existing): `with-automation-override` (`:18`) overrides nothing for an effect `param-recording/records?` names: the touch plays it, and the pass writes it.
-- `views/.../timeline/recording.clj` (existing): `recording-overlay` (`:254`) draws each open run on its parameter's lane (a curve row, or the open envelope row) as it records, as `pass-samples` (`:227`) draws a fader's.
-- `docs/RECORDED_SHOWS.md` (existing): C-1's inputs gain `:params`; C-4 gains C-4.6 "Recorded parameter moves" (§7.14–7.15).
-- `laser-show.state.domains` (existing, `:89`): the `:session` doc names `:params` among the roles. No new key.
+- `docs/RECORDED_SHOWS.md` (existing): C-4 gains C-4.6 "Recorded parameter moves" (§7.14–7.15).
 
 **P5: the envelope commands** (§7.16–7.17)
 - `laser-show.animation.param-curves` (existing): `thin`, `thin-run` and `thin-epsilon` move here from `timeline.replay` (`replay.clj:390-441`), so `automation` can simplify without requiring `replay` (a cycle). Callers: `gesture.clj:216-220`, `replay.clj:444`, `recording.clj` (`fader-spans`, `:1557`). A pure move (rule 12): `replay-test/thin-test` (`replay_test.clj:364`), `thin-keeps-every-sample-within-epsilon-test` (`:397`) and `replay-golden-test` pin it. NEW `simplify-epsilon` 0.01.
@@ -256,7 +259,7 @@ Every time-varying value lives inside the effect and runs on the cue's loop cloc
 - `views/.../timeline/header.clj` (existing): `envelope-header-row` (`:479`) gains a context menu (Delete Automation, Clear Automation of This Clip, Clear Automation of <effect>); `curve-context-menu` (`:112`) gains Delete Automation, Clear Automation of <track>, Clear Automation of <effect>.
 - `laser-show.events.handlers.timeline` (existing): NEW `:timeline/copy-automation`, `:timeline/cut-automation`, `:timeline/paste-automation`, `:timeline/duplicate-automation`, `:timeline/open-automation-value`, `:timeline/apply-automation-value`, `:timeline/close-automation-value` (§6).
 
-**P6: curved segments, shapes, stretch and skew** (§7.18–7.20; the curve for Q3 ★a)
+**P6: curved segments, shapes, stretch and skew** (§7.18–7.20; Q3 = a)
 - `laser-show.animation.param-curves` (existing): `value-at` (`:34`) reads a point's third element `c` (−1..1) as the curvature of the segment after it: `v0 + (v1 − v0)·t^(4^c)`; a straight segment costs what it does now (no `Math/pow`). `docs/RECORDED_SHOWS.md` C-4.1 says so.
 - `laser-show.timeline.automation` (existing): `normal-point` (`:49`) keeps a finite third element clamped to −1..1, drops 0 and a keyword. `edit-points` gains `:curve {:index i :c c}` (nil straightens), `:shape {:span :shape}` (§7.19, through `:replace`) and `:transform {:span :from [v-lo v-hi] :to {:handle …}}` (§7.20).
 - `laser-show.timeline.layout` (existing): NEW `transform-handles [view row sel]`, the eight handles of the time selection on a row; `hit-test` gives `{:type :handle :handle :top|:bottom|:left|:right|:top-left|…}` over one.
@@ -277,6 +280,36 @@ Every time-varying value lives inside the effect and runs on the cue's loop cloc
 - `laser-show.events.handlers.timeline` (existing): NEW `:timeline/toggle-automation-mode` and `:timeline/set-automated-only`; `handle-edit-envelope` (`:220`) and `handle-automate-track-param` (`:232`) turn Automation Mode on and show a hidden or folded lane.
 - `laser-show.subs` (existing): `timeline-ui` (`:212`) carries the new UI keys; NEW `lane-choices [context show-id lane]` for the choosers.
 
+**P8: Modulation envelopes on clips** (§7.23–7.24; Q4 = Ableton's Automation / Modulation choice, §9.1)
+- `docs/RECORDED_SHOWS.md` (existing): NEW C-4.7 "Modulation" (§7.24's shapes and the rule per kind, §7.23).
+- `laser-show.animation.effects.color` and `.intensity` (existing): the parameters that are a level (a gain or a colour amount that dims to nothing at 0) declare NEW `:modulation :scale` in their spec: Intensity's `:amount` (`effects/intensity.clj:23`), Saturation's `:amount` (`effects/color.clj:65`), Color filter's `:r-mult`, `:g-mult`, `:b-mult` (`:90-107`), Set color's `:red`, `:green`, `:blue` (`:161-178`). No other spec changes; the effects pin (`effects-pin-test`) stays green, since nothing reads the key but the hook.
+- `laser-show.animation.param-curves` (existing):
+  - NEW `modulation-kind [spec]`: `:scale` when the spec says so; `:pan` for a range symmetric about 0 (`:min` = −`:max`); `:add` otherwise (§7.23).
+  - NEW `modulated ^double [x m spec]`: base value `x` (in the parameter's units) modulated by `m` (0..1) by its kind, clamped to `[:min :max]`, rounded for `:int`. No allocation.
+  - NEW `modulated-config [cfg m spec]`: a modulator config's numeric `:min` and `:max` each through `modulated`, so ∿ rides the envelope; a config without both is left as it is.
+  - NEW `neutral [spec]`: the envelope value that changes nothing, 1.0 for `:scale`, 0.5 otherwise.
+- `laser-show.animation.effects` (existing): `automated` (`:184`) applies modulation last, after the absolute value (envelope, track curve, touch or `:automation-off`): the instance's own `:modulation {k pts}` at `:clip-own-beats`, and `(get-in timing-ctx [:param-modulation (:id instance)])` (a clip modulating its track's effect). `:automation-off` never stops a modulation. Its early return also checks `:modulation`, so R-1 holds; zone-stage effects stay out (no number specs).
+- `laser-show.timeline.automation` (existing):
+  - `normal-effect` (`:140`) puts an effect's `:modulation` in normal form as `:automation` is (`normal-envelope` `:72`); `normal-item` (`:146`) does the same for a clip's item-level `:modulation {effect-id {k pts}}`.
+  - `automated-keys` (`:322`) is unchanged: a modulation envelope is not automation, so `override-on-edit` (`:369`) never overrides for it (Ableton: "modulation envelopes can only influence this defined value"). NEW `modulated-keys [items]` for the menu's dots.
+  - `edit-points` (`:274`) and every P3–P6 edit work on a modulation lane as they do on an automation lane; a modulation edit re-enables nothing.
+  - `value-text` (`:217`) gains the modulation text: "80 %" for `:scale`, "+50 %" (of the half range) for `:pan` and `:add`.
+  - NEW `modulated-value-at [playing e k beat]`, the readout's value with the modulation applied.
+- `laser-show.timeline.model` (existing):
+  - `:set-envelope` (`set-envelope` `:1264`) takes a required NEW `:mode` (`:automation` or `:modulation`); every dispatcher passes it (`point-target`, `gesture.clj:61`; P3–P6's edits). `:modulation` on the clip's own effect writes that effect's `:modulation`; on an effect of the clip's track it writes the clip's item-level `:modulation {e {k pts}}`.
+  - NEW `modulation-target [cue clip-id e k]` returns `{:clip :effect :spec :on :clip|:track}`: a top-level effect of the clip, or an effect of the clip's own track (`track-effect-owners` `:83`), with a number spec.
+  - `normalize-timeline-cue` (`:581`) drops an item-level `:modulation` entry whose effect isn't on the clip's own track any more (moved to another track, or the effect removed), as `drop-orphan-curves` (`:556`) drops a curve.
+- `laser-show.timeline.replay` (existing): NEW `modulation-index [cue playing]` returns `{[e k] [clip …]}` of the playing clips whose item-level `:modulation` names an effect of their track, or nil; NEW `modulation-values-at [midx beat]` returns `{e {k m}}` from the clip that covers the window beat (of two, the later start, then the later in show order), read at its own beat. A beat no clip covers gives nothing: the track effect plays unmodulated.
+- `laser-show.animation.show-time` (existing): `index-replays` (`:407`) stores NEW `:modulation` beside `:params`; `active-runs` (`:606`) carries it when non-nil.
+- `laser-show.services.frame-service` (existing): `cue-render` (`:341`) puts `:param-modulation` on the ctx beside `:param-automation` (`:376`); `apply-show-look` (`:408`) gets neither.
+- `laser-show.timeline.layout` (existing): `with-envelope-row` (`:194`) reads the edit's NEW `:mode`; a modulation row has the id `[:envelope c e k :modulation]`, `:mode :modulation`, its `:points` from `modulation-target`, `:static` the kind's neutral value, and a label "Clip · Modulation · Scale · X Scale" ("Clip · Modulation · Track Set Hue · Hue" for a track effect).
+- `views/.../timeline/draw.clj` (existing): `draw-envelope-row!` (`:211`) draws a modulation envelope in NEW `cc/tl-mod-curve` (Ableton's blue; automation keeps `cc/tl-curve`), centred: a `cc/tl-mod-centre` line at 0.5 for `:pan` and `:add`, the 100 % line at the top for `:scale`; with no points, the dashed line at the neutral value.
+- `views/.../timeline/header.clj` (existing): `envelope-header-row` (`:479`) gains NEW `#timeline-envelope-mode-automation` and `#timeline-envelope-mode-modulation`, a toggle pair under the choosers (Ableton's Automation and Modulation toggles). In Modulation mode the P7 device chooser lists the clip's effects and then its track's ("Track: Set Hue"), as Ableton's lists the track's devices; in Automation mode, the clip's only (a track effect's automation is its curve track).
+- `views/.../timeline/device_chain.clj` (existing): the Automate menu (`automate-menu` `:48`) marks a modulated parameter with NEW `.tl-mod-dot` (blue) beside the automation ●, as Ableton's blue and red LEDs.
+- `laser-show.css.canvas` and `css/timeline.clj` (existing): NEW `tl-mod-curve`, `tl-mod-centre` and `.tl-mod-dot`, from the theme's blue in `theme/semantic-colors`.
+- `laser-show.events.handlers.timeline` (existing): NEW `:timeline/set-envelope-mode {:show-id :mode}` sets `:automation-edit`'s `:mode`; `handle-edit-envelope` (`:220`) takes a `:mode` (the Automate menu gives `:automation`); `keep-envelope-for` (`:113`) and `prune-selection` (`:108`) check the target with `modulation-target` in Modulation mode.
+- `laser-show.subs` (existing): NEW `modulated-params [context show-id]`; `param-automation-readout` (`:312`) uses `modulated-value-at`, so the ● readout shows the value that plays.
+
 ## 5. State placement
 
 | Key / path | Lives in | Written by | Undo/dirty? |
@@ -294,18 +327,24 @@ Every time-varying value lives inside the effect and runs on the cue's loop cloc
 | `:draw-mode?` (P2, **NEW**) | UI state, `[:ui :timeline-editor show-id :draw-mode?]` | NEW `:timeline/toggle-draw-mode` | no |
 | `:auto-selection {:lanes [lane-id …] :start :end}` (P3, **NEW**) | UI state, `[:ui :timeline-editor show-id :auto-selection]`; read by `editor-body` through `subs/timeline-ui` (`subs.clj:212`) into the canvas value | `:timeline/select-automation`; cleared by `:timeline/clear-automation-selection`, Escape, a background click, `prune-selection` (a gone lane), `:timeline/close-envelope` (the envelope's lane) | no |
 | a hover readout, a dragged point's guide line (P3) | the canvas's drag state (`:preview-value`) | canvas | no |
-| `:params` in a track's `[:record :input]` (P4, **NEW** role) | document (C-1, `:set-track-input` `model.clj:1401`) | `:recording/set-input` (`events/handlers/recording.clj:95`) | yes, as any input |
+| `:automation-arm?` (P4, **NEW**, default false) | session state `[:recording :settings :automation-arm?]` (`state/domains.clj:89`), kept over New and Open like the other Record options (`state/persistent.clj:247-248`), never saved; read by `record-controls` through `subs/recording-settings` (`subs.clj:263`) and by the show clock from the tick's state | `:recording/set-option {:key :automation-arm?}` (`handle-set-option`, `events/handlers/recording.clj:122`) | no |
 | `:touches {[e k] {:gesture g}}`, `:last {[e k] v}`, a pass's `:param-runs {[e k] [[[b v] …] …]}` (P4, **NEW**) | runtime atom `show-time/!runtime` `:recording` | the show clock thread (`clock-step` → `param-recording/touch-step`) | no |
 | `:param-runs` in `:recording/pass-ended` (P4, **NEW**) | the report event | the show clock (`pass-report`) | no; `write-pass` writes the points in the pass's step |
 | `:automation-touch {e #{k}}` on a show's ctx (P4, **NEW**) | per tick, never stored | `render` → `cue-render` | no |
 | recorded points (P4) | document, an envelope key or a `:param` curve's `:points` (C-4.6) | `write-pass` (`:recording/pass-ended`) | yes: in the pass's one step |
 | `{:type :automation …}` clip (P5, **NEW** type) | UI state `[:ui :clipboard]` (`state/clipboard.clj`), and the OS clipboard through `:clipboard/write` | `:timeline/copy-automation`, `:timeline/cut-automation` | no (cut's delete is a step) |
 | `[:ui :dialogs :automation-value] {:open? :show-id :edit :text :spec}` (P5, **NEW**) | UI state; read by the NEW dialog through `fx/sub-val` | `:timeline/open-automation-value`; cleared by `:timeline/close-automation-value` and `:timeline/apply-automation-value` | no; applying is one step |
-| a point's curvature, its third element (P6, Q3 ★a) | document | the `:curve`, `:shape` and `:transform` edits | yes |
+| a point's curvature, its third element (P6, Q3 = a) | document | the `:curve`, `:shape` and `:transform` edits | yes |
 | `:automation-shown?` (P7, **NEW**, default true) | UI state, view path | `:timeline/toggle-automation-mode`; set by `:timeline/edit-envelope` and `:timeline/automate-track-param` | no |
 | `:automated-only?` (P7, **NEW**) | UI state, view path | `:timeline/set-automated-only` | no |
 | `:automation-folded?` on a track or folder, `:lane-hidden?` on a curve track (P7, **NEW**) | document `:tracks` (saved, as `:collapsed?` is) | `:set-automation-folded`, `:set-lane-hidden`; Automate unhides | yes |
 | B held (P7) | the canvas's drag state | canvas | no |
+| `:modulation {k pts}` on a clip's effect instance (P8, **NEW**) | document, as `:automation` | `:set-envelope {:mode :modulation}` via `:timeline/apply-op` | yes |
+| `:modulation {e {k pts}}` on a clip item, e an effect of the clip's track (P8, **NEW**) | document | the same op, on a track effect | yes |
+| `:mode` in `:automation-edit` (P8, **NEW**) | UI state, view path; read by `editor-body` through `subs/timeline-ui` | `:timeline/set-envelope-mode`, `:timeline/edit-envelope` | no |
+| `:modulation` (modulation index) in `[:replay show-key]` (P8, **NEW**) | runtime atom `show-time/!runtime` | the show clock thread (`index-replays`) | no |
+| `:param-modulation {e {k m}}` on a show's ctx (P8, **NEW**) | per tick, never stored | `cue-render` | no |
+| `:modulation :scale` on a parameter spec (P8, **NEW**) | code: the effect registry (`register-effect!`, its `::number-specs` cache) | the effect definitions | no |
 
 ## 6. Events and effects
 
@@ -329,7 +368,7 @@ Every time-varying value lives inside the effect and runs on the cue's loop cloc
 | `:timeline/clear-automation-selection {:show-id}` (P3) | **NEW** | `on-press` on a lane's background, `on-key` Escape (`:210`) | yes |
 | `:timeline/delete-automation-selection {:show-id}` (P3) | **NEW** | `on-key` Delete/Backspace (`:254`) with a time selection; the P5 menu's Delete | yes: one `:edit-automation` of `:replace` with no points |
 | `:timeline/apply-op {:op :edit-automation :edits […]}` (P3) | op **NEW** | `on-release` after a multi-point, segment or multi-lane move; the P3–P6 handlers | yes |
-| `:recording/set-input {:role :params}` (P4) | event yes (`events/handlers/recording.clj:95`), role **NEW** | Records ▸ Parameters (`header.clj:52`) | yes |
+| `:recording/set-option {:key :automation-arm? :value b}` (P4) | event yes (`events/handlers/recording.clj:122`), key **NEW** | `#timeline-automation-arm` (`record-controls`, `views/.../timeline/recording.clj:69`) | yes |
 | `:recording/pass-ended` with `:param-runs` (P4) | yes (`:159`), key **NEW** | the show clock (`show-time/step` reports) | yes |
 | `:chain/*`, `:modulator/*`, `:keyframe/*` value writes while recording (P4) | yes (`chain/core.clj:18`) | the device card | yes; no override for a recorded effect |
 | `:timeline/copy-automation`, `:timeline/cut-automation`, `:timeline/paste-automation`, `:timeline/duplicate-automation {:show-id}` (P5) | **NEW** | `on-key` (shortcut and C, X, V, D with a time selection), the automation menu | yes; copy and cut return `:clipboard/write` (exists, `events/core.clj:401`) |
@@ -339,6 +378,9 @@ Every time-varying value lives inside the effect and runs on the cue's loop cloc
 | `:timeline/toggle-automation-mode`, `:timeline/set-automated-only` (P7) | **NEW** | `#timeline-automation-mode`, A on the canvas; the choosers' last item | yes |
 | `:timeline/apply-op {:op :set-automation-folded}`, `{:op :set-lane-hidden}` (P7) | ops **NEW** | the fold and − buttons (`header.clj:292`) | yes |
 | `:timeline/edit-envelope`, `:timeline/automate-track-param` from a chooser (P7) | yes (`timeline.clj:220`, `:232`) | `#timeline-lane-device`, `#timeline-lane-param` (and `-<index>`) | yes; they also show the lane |
+| `:timeline/set-envelope-mode {:show-id :mode}` (P8) | **NEW** | `#timeline-envelope-mode-automation`, `#timeline-envelope-mode-modulation` (`envelope-header-row`, `header.clj:479`) | yes |
+| `:timeline/apply-op {:op :set-envelope :mode :modulation …}` (P8) | `:mode` **NEW** (required on every `:set-envelope`) | `on-release` after a point gesture on a modulation row; P3–P6's edits | yes; re-enables nothing |
+| `:timeline/edit-envelope {… :mode}` (P8) | yes (`timeline.clj:220`), `:mode` **NEW** | the Automate menu (`:automation`), the P7 choosers in either mode | yes |
 
 No new effects (side effects): P5's copy uses the existing `:clipboard/write`. The model mints ids, as `:add-clip` does (`model.clj:1183-1190`); P4's write mints a new curve's track and item ids in `write-pass`, as `lay-takes` mints take ids. The show lock refuses none of these, as it refuses no clip edit today (§1.7). That's a decision (§9.2), not a guard.
 
@@ -573,7 +615,7 @@ Invariants (P3): one gesture is one op and one undo step; a point never leaves 0
 
 ### 7.14 A touch, tick by tick (P4, `param-recording-test/touch-samples-test`, `touch-ends-on-release-test`)
 
-Show: t1 armed with `#{:params}`; t1's e7 Set Hue (0..360) with a3 `[[0 0] [32 1]]` on t2; c1 on t1 [8, 16) with §7.11's envelope. Pass 1 open from beat 0.
+Show: Automation Arm on, no track armed (Record records automation only); t1's e7 Set Hue (0..360) with a3 `[[0 0] [32 1]]` on t2; c1 on t1 [8, 16) with §7.11's envelope. Pass 1 open from beat 0.
 
 | tick at beat | e7's `:hue` in the render state | press open | `:touches` | run | hue plays |
 |---|---|---|---|---|---|
@@ -587,8 +629,12 @@ Show: t1 armed with `#{:params}`; t1's e7 Set Hue (0..360) with a3 `[[0 0] [32 1
 |---|---|---|
 | a visual editor's drag of e1's X scale, beats 10–12 | each tick, from the render state's live edit | e1's envelope, own 2..4 |
 | 270 typed in e7's field at beat 20 (no press) | one sample `[20 .75]` | `:add [20 .75]` (*unverified* in Ableton) |
-| t1 not armed for Parameters | nothing | nothing; the edit overrides (P2.5) |
-| folder F's effect, F holding armed t1 | as t1's | F's curve |
+| Automation Arm off (recording or not) | nothing | nothing; the edit overrides (P2.5) |
+| the arm switched off mid-touch | the touch ends on that tick | what it held up to then |
+| Automation Arm on, t3 armed with `#{:fader-1}` too | the touch, and fader 1 by its role (Q-P5) | the curve, and fader 1's take on t3; one step "Record Take 1" |
+| Automation Arm on, nothing armed, Overdub off | the touch | the curve only: nothing is quieted and no take is laid ("Record Automation") |
+| folder F's effect | as any effect | F's curve |
+| a take lane's clip's effect | as any clip effect | its envelope |
 | count-in, or Punch on with brace [8, 16] and a touch at 4–6 | the touch plays its value, no pass is open | nothing |
 | loop [0, 8], a touch from 6 held past the wrap to 1 | pass 1 [6, 8], pass 2 [0, 1] | each in its own pass's step |
 | Stop at 5.5 while touching | the pass closes at 5.5 | [4.5, 5.5] |
@@ -607,7 +653,7 @@ Show: t1 armed with `#{:params}`; t1's e7 Set Hue (0..360) with a3 `[[0 0] [32 1
 | a pass with a take too | the edits join `lay-takes`' document change | one step, "Record Take 2" |
 | a pass with only runs | the edits alone | one step, "Record Automation" |
 
-Invariants (P4): nothing outside a run's span changes; only an open pass writes; one pass is one undo step; a recorded effect is never overridden while its session records; no zone-stage effect and no grid edit is ever sampled; the safety stage is untouched; the fader roles record as before.
+Invariants (P4): nothing outside a run's span changes; only an open pass writes; one pass is one undo step; with Automation Arm on, a recorded effect is never overridden while its session records; Automation Arm adds no route, so it quiets nothing and lays no take; no zone-stage effect and no grid edit is ever sampled; the safety stage is untouched; the fader roles record as before.
 
 ### 7.16 The automation menu and Edit Value (P5, `canvas-input-test/automation-menu-items-test`, `timeline-handlers-test/edit-value-moves-selected-points-relatively-test`)
 
@@ -655,7 +701,7 @@ Invariants (P4): nothing outside a run's span changes; only an open pass writes;
 | `:clear-automation {:effect-instance-id e1}` | every key of e1 |
 | any of these | the dropped keys leave `:automation-off` too (normal form, C-4.5) |
 
-### 7.18 Curved segments (P6, Q3 ★a; `param-curves-test/curved-segment-value-at-test`, `gesture-test/alt-drag-curves-a-segment-test`)
+### 7.18 Curved segments (P6, Q3 = a; `param-curves-test/curved-segment-value-at-test`, `gesture-test/alt-drag-curves-a-segment-test`)
 
 `[[0 0 c] [4 1]]` at beat 2 (t = 0.5), value `t^(4^c)`:
 
@@ -734,6 +780,64 @@ Lane t2, snap on at 1 beat.
 | Shift, pressed at 0.5 in [8, 9), dragged up 40 px | that step at 0.5 + ¼·(40/90) = 0.611 |
 | B held, a stroke, B released | one stroke drawn; draw mode off again |
 | B tapped | toggles, as P2 |
+
+### 7.23 How a modulation envelope moves its parameter (P8, `param-curves-test/modulation-kinds-table-test`, `effects-test/modulation-rides-the-automated-value-test`)
+
+Ableton's clip-envelope chapter gives a rule per kind of control and says device controls change "relative to their current setting" (Clip Envelopes, "Modulating Device Controls"). Each parameter here takes the rule of the Ableton control it is most like. `b` is the value the parameter has without the modulation: its envelope's or track curve's (the absolute automation), else its static value, keyframe or ∿ (`:automation-off` included); `m` is the envelope's 0..1; `half` is `(max − min)/2`.
+
+| kind | parameters here | Ableton's rule (Clip Envelopes) | value | neutral `m` |
+|---|---|---|---|---|
+| `:scale` | declared: Intensity `:amount` 0..3; Saturation `:amount` 0..2; Color filter `:r-mult` `:g-mult` `:b-mult` 0..2; Set color `:red` `:green` `:blue` 0..1 | Clip Gain, Track Volume and Sends: "a relative percentage of the … slider's current value", which "can never exceed" it "but can drag the audible volume down to silence" ("Muting or Attenuating Notes", "Modulating Mixer Volumes and Sends") | `b · m` | 1.0 (100 %, the lane's top) |
+| `:pan` | a range symmetric about 0: X and Y scale −5..5, Translate −2..2, Rotation −360..360, Corner pin, Lens distortion's k1 and k2, both Hue shifts ±180 | Pan: "the pan knob's position determines the intensity of the modulation": from the centre it reaches both ends, at an end it does nothing ("Modulating Pan") | `b + (2m − 1)·(half − |b − centre|)` | 0.5 (centred) |
+| `:add` | the rest: Set Hue 0..360, Decimate's kpps 1..100 and fps 5..120, Threshold, Trace fade's period, tail and min brightness | Transposition: "the output of the transposition envelope is simply added to the Transpose control's value … clipped to stay in the available range" ("Changing Pitch and Tuning per Note") | `clamp(b + (2m − 1)·half)`, rounded for `:int` | 0.5 (centred) |
+
+| parameter, `b` | `m` | gets |
+|---|---|---|
+| Intensity `:amount`, 2.0 | 0.5 | 1.0 |
+| Intensity `:amount`, 2.0 | 1.0 | 2.0 (never more than its value) |
+| X scale, 0.0 | 1.0 | 5.0 |
+| X scale, 0.0 | 0.25 | −2.5 |
+| X scale, 2.5 | 1.0 | 5.0 |
+| X scale, 2.5 | 0.0 | 0.0 |
+| X scale, 5.0 | any | 5.0 (at an end, no effect) |
+| X scale, its envelope gives 2.0 | 0.25 | 0.5 (2.0 − 0.5·3.0): modulation rides the automation |
+| X scale overridden (`:automation-off`), `:params` 1.0 | 0.75 | 3.0 (1.0 + 0.5·4.0): an override never stops modulation |
+| X scale, ∿ `{:type :sine :min 0.5 :max 2.0}` | 0.75 | `{:type :sine :min 2.75 :max 3.5}` |
+| Set Hue, 300 | 0.75 | 360 (300 + 90, clipped) |
+| Set Hue on track effect e7, its curve a3 gives 180, c1 modulating it | 0.25 | 90 |
+| kpps, 25 | 0.6 | 35 (25 + 0.2·49.5 = 34.9, rounded, a long) |
+| a zone-stage effect (Reroute) | any | unchanged: never modulated |
+
+### 7.24 Modulation's shapes, lane and edits (P8, `automation-test/modulation-normal-form-test`, `model-test/set-envelope-modulation-op-test`, `replay-test/modulation-index-test`, `layout-test/modulation-row-is-centred-test`)
+
+```edn
+;; C-4.7 a clip that modulates its own effect and its track's
+{:id c1 :type :preset :track-id t1 :timeline/start 8.0 :timeline/duration 8.0
+ :effects [{:id e1 :effect-id :scale :params {:x-scale 1.0}
+            :automation {:x-scale [[0.0 0.55] [8.0 0.55]]}
+            :modulation {:x-scale [[0.0 0.5] [4.0 0.75] [8.0 0.5]]}}]
+ :modulation {e7 {:hue [[0.0 0.5] [8.0 0.25]]}}}
+```
+
+- One parameter can have both an automation and a modulation envelope (Ableton's red and blue LEDs on one control), so they are two sibling maps rather than a `:mode` on one.
+- The effect's `:modulation` rides every clip op with it (`fresh-ids`), as `:automation` does. The item's `:modulation` is keyed by an effect of the clip's own track, which no clip op renames; it plays only while the clip covers the beat, read at the clip's own beat.
+
+| action | result |
+|---|---|
+| Automate ▾ X Scale on c1's card | the envelope row in Automation mode (P1) |
+| `#timeline-envelope-mode-modulation` | the same row shows e1's `:modulation :x-scale`, blue, the 0.5 centre line drawn |
+| the device chooser, Modulation mode | Scale ●, then "Track: Set Hue" |
+| pick "Track: Set Hue", Hue | the row edits c1's `:modulation {e7 {:hue …}}` |
+| click at beat 10 | `{:op :set-envelope :clip-id c1 :effect-instance-id e7 :param-key :hue :mode :modulation :edit :add :point [2.0 0.4]}` |
+| a new modulation key, no points yet | a dashed line at the neutral value (1.0 for `:scale`, 0.5 otherwise); opening writes nothing |
+| drag e1's X Scale slider, X modulated but not automated | no override: the base moves and the modulation rides it |
+| drag it while X is also automated | the automation is overridden (P2.5); the modulation stays |
+| record with Automation Arm on (P4) | automation is written, never modulation |
+| duplicate c1 | e1′ keeps its `:modulation`; the copy's item `:modulation` still names e7 |
+| move c1 to t3 | `{e7 …}` goes (e7 isn't on t3); e1's stays; undo brings both back |
+| c1 and c5 on t1 both modulate e7's Hue at beat 12 | the later start plays |
+| the readout on e7's Hue at beat 12 | the modulated value, "● 90" |
+| hover a point on a modulation lane | "Hue −50 %"; on a `:scale` lane "Amount 80 %" |
 
 ## 8. Tests (named test vars + fixtures)
 
@@ -832,13 +936,14 @@ Lane t2, snap on at 1 beat.
 - Lint, reflection; the frames goldens unchanged (no per-frame code changes).
 
 **P4** (recording parameter moves):
-- NEW `laser-show.timeline.param-recording-test`: `recorded-effects-test` (an armed track's, its clips', a folder's; never a zone-stage one), `touch-samples-test` and `touch-ends-on-release-test` (§7.14's tick table, fed render-state cues and history maps by hand), `a-discrete-edit-writes-one-point-test`, `punch-and-count-in-write-nothing-test`, `pass-writes-table-test` (§7.15).
-- `recording-test`: `write-pass-writes-param-curves-test` (the labels, one step, the new curve's ids), `loop-passes-write-their-touches-test`, `a-params-only-track-is-never-quiet-test` (`pass-quiet`), `records-menu-lists-parameters-test`.
+- NEW `laser-show.timeline.param-recording-test`: `recorded-effects-test` (every clip's top-level effects, main lane and take lanes, every track's and folder's; never a zone-stage one), `nothing-records-with-the-arm-off-test`, `turning-the-arm-off-ends-a-touch-test`, `touch-samples-test` and `touch-ends-on-release-test` (§7.14's tick table, fed render-state cues and history maps by hand), `a-discrete-edit-writes-one-point-test`, `punch-and-count-in-write-nothing-test`, `pass-writes-table-test` (§7.15).
+- `recording-test`: `write-pass-writes-param-curves-test` (the labels, one step, the new curve's ids), `loop-passes-write-their-touches-test`, `automation-arm-quiets-nothing-and-lays-no-take-test` (`pass-quiet`, `lay-takes`), `record-with-only-automation-arm-test` (`refusal`: no armed track, the arm on), `faders-still-record-by-their-roles-test`.
+- `recording-handlers-test/automation-arm-option-test` (`handle-set-option`: a boolean, session state, kept over New and Open, never in `content.edn`).
 - `recording-walk-test/recording-walk-test` (`recording_walk_test.clj:567`) gains a touch step; the integrator runs its 200-seed sweep.
 - `effects-test/touched-key-plays-its-hand-value-test`; `frame-service-test/automation-touch-reaches-the-render-test`; `chain-params-handlers-test/a-recorded-effect-is-not-overridden-test`, and `timeline-handlers-test/grid-edits-never-override-test` stays green.
 - `show-clock-test/the-live-edit-is-sampled-test` (a visual editor's live entry reaches `clock-step`).
-- `persistent-test/recorded-show-round-trips-test` with a `:params` input in `recorded-show.edn`; the open sweep.
-- TestFX `timeline-record-test/recording-a-slider-move-writes-its-curve-test` (`^:os-specific`): arm t1 with Records ▸ Parameters, record, drag e7's Hue slider, stop, `ui/wait-for!` on a3's points and the undo label.
+- `persistent-test`: `[:recording :settings :automation-arm?]` isn't saved (the existing settings checks gain the key).
+- TestFX `timeline-record-test/recording-a-slider-move-writes-its-curve-test` (`^:os-specific`): turn on `#timeline-automation-arm` with no track armed, press ●, drag e7's Hue slider, stop, `ui/wait-for!` on a3's points and the undo label "Record Automation". `timeline-toolbar-test/timeline-toolbar-fits-the-default-editor-test` stays green with the new toggle (the P2 integration's lesson: run it on Linux's fonts in CI).
 - Scorecard: `:tick-recording` and `:tick-show-param-curves` stay inside their bands (the hook adds one map lookup when a ctx has `:automation-touch`); the frames goldens unchanged.
 
 **P5** (the envelope commands):
@@ -864,6 +969,19 @@ Lane t2, snap on at 1 beat.
 - `gesture-test/draw-mode-steps-follow-the-grid-test`, `shortcut-draws-freehand-test` (§7.22); `canvas-input-test/holding-b-draws-for-one-press-test`, `a-toggles-automation-mode-test`.
 - TestFX `timeline-automation-test/lane-choosers-switch-the-parameter-test` and `fold-and-hide-lanes-test` (`^:os-specific`); `timeline-toolbar-test/timeline-toolbar-fits-the-default-editor-test` stays green (nothing joins the toolbar).
 
+**P8** (Modulation envelopes on clips):
+- `param-curves-test`: `modulation-kinds-table-test` (§7.23, through `modulated`), `modulation-kind-test` (declared `:scale`, symmetric `:pan`, the rest `:add`, for every registered effect's number params), `modulated-config-test`.
+- `effects-test`: `modulation-rides-the-automated-value-test`, `overridden-key-keeps-its-modulation-test`, `zone-stage-effects-are-never-modulated-test`, `no-modulation-leaves-the-params-as-they-are-test` (R-1).
+- `automation-test`: `modulation-normal-form-test`, `a-modulated-param-is-never-overridden-test` (`override-on-edit`).
+- `model-test`: `set-envelope-modulation-op-test` (own effect, track effect, a foreign effect refused), `moving-a-clip-drops-modulation-of-its-old-tracks-effects-test`.
+- `replay-test/modulation-index-test` (nil with none; the later start wins; uncovered beats give nothing); `frame-service-test/a-clip-modulates-its-tracks-effect-test`.
+- `layout-test/modulation-row-is-centred-test`; `timeline-handlers-test/set-envelope-mode-test`; `subs-test/modulated-params-test`.
+- `takes-walk-test/envelopes-ride-with-their-clips-test` also checks an effect's `:modulation`; the integrator runs `TAKES_FUZZ_SEEDS=200`.
+- `persistent-test/recorded-show-round-trips-test` with C-4.7 in `recorded-show.edn`; the open sweep makes its points bad.
+- Frames: the goldens unchanged (they hold no modulation), and a NEW row in `automated-frames-golden.edn` for c1's modulation, recorded in the commit that adds it; contact sheets before and after.
+- Scorecard: `:chain-1fx`, `:tick-show-plain` and `:tick-show-param-curves` inside their bands (the hook adds one map lookup).
+- TestFX `timeline-automation-test/modulation-toggle-draws-a-modulation-envelope-test` (`^:os-specific`): open c1's envelope, click `#timeline-envelope-mode-modulation`, add a point, `ui/wait-for!` on e1's `:modulation`; pick the track's Set Hue in the device chooser and add one there.
+
 ## 9. Questions, settled decisions, out of scope
 
 ### 9.1 The owner's answers (2026-12-10)
@@ -871,21 +989,12 @@ Lane t2, snap on at 1 beat.
 - **Q1, dragging the slider of an automated parameter: c, Ableton's override and Re-Enable.** The owner's words: "if you edit it, it then disables the automation and treats that modulated param as a static constant, but it doesn't get rid of the automation track, just disables it, so it can be easily re-enabled later." Built in step P2.5 (§4 P2, §7.1a). The options not taken were (a) the slider edits the static value, which looks broken while automated; (b) the slider writes a point at the editor cursor; and (d) the slider is disabled while automated.
 - **Q2, should the show lock refuse timeline edits: a, leave it.** Curve edits behave like clip edits under the lock. Whether the lock should refuse timeline edits at all (today it refuses undo, so an accidental edit can't be undone) is tracked outside this plan.
 
-**Open (2026-12-12), from the Ableton parity pass (§11).** Each conflicts with an earlier answer or is a choice Ableton doesn't settle.
+**Decided 2026-12-12 under the owner's rule** ("lean towards what Ableton already does; don't leave out any core Ableton automation features; don't add much extra stuff unless we already talked about it"), without asking:
+- **Q3, curved segments: a, Ableton's Alt-drag bend,** stored as a curvature number from −1 to 1 in a point's third element (§7.18); it replaces D9's named shapes. Built in P6.
+- **Q4, clip Modulation envelopes: Ableton's Automation / Modulation choice** on a clip's envelopes, each kind of parameter following the Ableton control it is like (§7.23). Built in P8.
+- **Q5, arming parameter recording: b, Ableton's one Automation Arm button** beside the record controls, for every automatable parameter of the show's clips, tracks and folders; no per-track input. The faders keep their per-track roles (Q-P5). Built in P4.
 
-- **Q3 ★a, how a curved segment is stored and made** (blocks P6). Ableton bends a segment by Alt-dragging it, by any amount, and Alt with a double-click straightens it ("Editing Breakpoints"). The audit's D9 instead kept a named shape (`:ease-in-out`, `:step` …) in a point's third element, because Alt starts a range on clip rows; P3 gives Alt back to curving on automation lanes only (§9.2), so that reason is gone.
-  - **a ★** Ableton's bend: the third element becomes a curvature number from −1 to 1 (§7.18), made by Alt-dragging a segment; named shapes go (nothing writes one yet). About 80 lines. Recommended: it is Ableton's gesture, and one number covers every bend.
-  - **b** D9 as written: named shapes from a segment's right-click menu, no Alt gesture. About 60 lines; not Ableton's.
-  - **c** both: a name or a number. About 110 lines and two readers.
-- **Q4 ★a, clip Modulation envelopes** (blocks nothing). In Ableton an Arrangement clip's envelopes only *modulate* (scale a parameter relative to its value), and its absolute automation lives on the track; a Session clip can have both, picked by a toggle ("Clip Envelopes", "Mixer and Device Clip Envelopes"). Here a clip effect is the clip's own device, so its envelope is that device's absolute automation (D1), and D2 put relative modes off.
-  - **a ★** leave Modulation out for now (Future, §9.4): clip envelopes stay absolute. Recommended: it adds a second envelope kind on every parameter, and nothing asked for a clip to scale its track's effect yet.
-  - **b** a later phase P8 (about 400 lines): an Automation/Modulation toggle on the envelope row; a modulation envelope scales its parameter's value (from the track curve, the static value or the modulator) and can also act on its track's effects.
-- **Q5 ★a, how parameter recording is armed** (blocks P4). Ableton has one Automation Arm button: with it on, every control you move while recording becomes automation ("Recording Automation in Arrangement View"). Your Q-P5 (performance recording) armed the faders per track instead, through the same Arm (§1.10).
-  - **a ★** per track, as Q-P5: a NEW Records ▸ Parameters input; arming that track records its own effects, its clips' effects, and the effects of the folders it is in. About 450 lines. Recommended: one Arm for everything a track records, as you chose for the faders, and the Records menu already shows it.
-  - **b** Ableton's one Automation Arm button beside ●, for every parameter of the show; the faders stay per track. About 430 lines; two ways to arm.
-  - **c** b, and the faders move to it too (reverses Q-P5). About 500 lines.
-
-Reply all ★, or name the ids you'd change.
+No questions are open.
 
 ### 9.2 Settled here (reason)
 
@@ -906,7 +1015,7 @@ Reply all ★, or name the ids you'd change.
 
 | Input | Clip rows (unchanged) | Automation lanes (P3 on) | Why |
 |---|---|---|---|
-| Alt (Option) | starts a range on a track or take row (`gesture.clj:134-135`) | on a segment, drag bends it (P6, Q3 ★a); Alt and a double-click straightens it; never a range | Ableton's curve gesture; a range means comping, and a curve row has no takes |
+| Alt (Option) | starts a range on a track or take row (`gesture.clj:134-135`) | on a segment, drag bends it (P6, Q3 = a); Alt and a double-click straightens it; never a range | Ableton's curve gesture; a range means comping, and a curve row has no takes |
 | Shift | no snap (`gesture.clj:69`) | ¼ vertical, and the move locks to the axis it went further on; Shift-click selects a segment, or extends a time selection | Ableton's "Editing Breakpoints": Shift is fine and axis-lock, and extends a selection |
 | the shortcut (Cmd on macOS, Ctrl elsewhere) | toggles a clip in the selection | skips the snap while dragging; in draw mode, draws freehand (P7) | Ableton's snap bypass is Cmd on macOS; its Windows key, Alt, is taken by the bend here, so Ctrl stands in |
 | right-click | the clip menu (`canvas_input.clj:153`) | the automation menu (§7.16), with the clip menu's Split and Delete after it on a curve item | Ableton's envelope commands are in the lane's context menu |
@@ -925,6 +1034,12 @@ Reply all ★, or name the ids you'd change.
 - **A touch is the press's transaction** (P4): it starts at the first tick its value differs, and ends on the tick the press that was open then is not, as Ableton's mouse touch ends on release. A text field has no press, so it writes one point.
 - **Automation Mode starts on** (P7). Ableton starts with it off, but here curve tracks are the only place a track curve shows, so a show opened from disk would hide its curves with no sign; Automate turns it on, as Ableton's Show Automation does.
 - **Clear All Automation of a track** clears its effects' curves only; its clips' envelopes are the clips' own devices' (D1).
+- **Automation Arm is session state** (P4), kept over New and Open with the other Record options and never saved: an arm that came back on with a show could write into it by surprise. Whether Live saves it with the Set is *unverified*.
+- **Automation Arm adds no route** (P4): it quiets nothing and lays no take, so arming only it records only automation, and overdub and replace treat it alike.
+- **Modulation is two sibling maps** (P8), `:automation` and `:modulation`, not a `:mode` on one envelope: Ableton lets one control have both (its red and blue LEDs).
+- **A clip modulates its own effects and its own track's** (P8), as Ableton's device chooser lists the clip's track's devices; never a folder's, as a clip in Ableton modulates no group track's devices.
+- **Modulation never overrides and is never recorded** (P8): Ableton's modulation "can only influence" the defined value, so moving the control moves the base; Automation Arm writes automation.
+- **The rule per kind** (P8) is read from the spec: a declared `:modulation :scale` (the levels), else a symmetric range (`:pan`), else `:add` (§7.23), so a new effect gets a rule without a list to keep.
 
 ### 9.3 Audit risks → where handled
 
@@ -955,17 +1070,20 @@ Reply all ★, or name the ids you'd change.
   - Preset (generator) params: the frame cache is *unverified*.
   - Zone-stage effects: safety stage, owner's yes.
   - BPM and FX items: FX ids are grid copies.
-  - Ableton offset mode (`:mode :offset`, D2's later option), and clip Modulation envelopes (Q4 ★a).
+  - D2's offset of a modulator's centre for automation: P8's modulation envelopes give Ableton's relative mode on clips instead, and a track curve stays absolute, as Ableton's track automation is.
   - Bake ∿ or keyframes into a curve (the old P3): Ableton has no such command, and P4 records a curve from a move.
   - The latch recording of a MIDI controller: no MIDI or OSC control drives an effect parameter (§1.9).
-- **Now planned (were out of scope):** recording param moves (P4), copy and paste between curves (P5), a point selection (P3's time selection, Ableton's way). The owner's rule of 2026-12-12 asks for every core Ableton feature.
+- **Now planned (were out of scope):** recording param moves (P4), copy and paste between curves (P5), a point selection (P3's time selection, Ableton's way), clip Modulation envelopes (P8). The owner's rule of 2026-12-12 asks for every core Ableton feature.
 - **Alternatives considered:**
   - One `:automation` item type for clips too, with a partner rule (the old plan): it fails audit-02 R1–R5, and the fixes cost about 150–250 lines.
   - Ableton lanes folded under every track: as above, and it doesn't fix clip copies.
   - Native-unit values: every reader would need the effect registry (D4).
   - An Automate button per row: unreachable in Visual and keyframe modes (D5).
-  - Alt-drag bend: Alt starts a range on clip rows (`gesture.clj:134-135`); P3 keeps it there and gives Alt to the bend on automation lanes only (Q3).
+  - Alt-drag bend: Alt starts a range on clip rows (`gesture.clj:134-135`); P3 keeps it there and gives Alt to the bend on automation lanes only (Q3 = a).
   - A point selection separate from the time selection: Ableton selects points by selecting time, and one selection serves Delete, the clipboard, Simplify, shapes and the handles.
+  - A per-track Records ▸ Parameters input for parameter recording (Q5 a): the Q-P5 model, but Ableton arms automation with one button, and a per-track arm can't reach a folder's effects.
+  - Automation Arm in the track list's corner beside Re-Enable: Ableton puts it beside the record button; it moves there only if `timeline-toolbar-fits-the-default-editor-test` can't be kept green.
+  - Named segment shapes from a menu (Q3 b): not Ableton's gesture.
   - Sampling touches on the event thread (in `wrap-capture`): a visual editor's drag reaches app state only at its release (§1.9), so its move would be one step; the clock sees it every tick.
   - Writing `:automation-off` during a touch and clearing it at the release: the release has no event of its own that may write the show (the commit is history-excluded), and the curve would stay off until the pass's end.
 - **Replace or refactor (rule 12):** refactor in place. `finite-point?` moves to the NEW namespace with its six callers updated in the same commit. P5 moves `thin` below `animation/` with its three callers (pinned by `thin-test`, `thin-keeps-every-sample-within-epsilon-test` and `replay-golden-test`). Every other change extends an existing function.
@@ -979,20 +1097,21 @@ One agent, phases in order: they share `model.clj`, `layout.clj`, `canvas_input.
 | P1 (steps: 1.1 pins → 1.2 C-4 → 1.3 engine → 1.4 ops → 1.5 rows and draw → 1.6 gestures → 1.7 menu and handlers → 1.8 TestFX) | `param-automation/p1` | C-4; `timeline/automation.clj` (NEW); `effects.clj`, `playback.clj`, `replay.clj`, `show_time.clj`, `frame_service.clj`, `model.clj`, `layout.clj`, `recording.clj` (the move only); `timeline/{draw,canvas_input,gesture,drop,header,device_chain,inspector}.clj`, `timeline_editor.clj`, `css/canvas.clj`, `css/timeline.clj`, `events/handlers/timeline.clj`, `subs.clj`; fixtures and the frames golden | §8 P1.1 and P1 | L (about 700 src lines) | the owner says go |
 | P2 (steps: 2.0 the automation maths below effects (review-p1-04 #5) → 2.1 orphans → 2.2 lane reuse → 2.3 draw mode → 2.4 indicator and dimmed ∿ → 2.5 override and Re-Enable → 2.6 drawn fader curves) | `param-automation/p2` | `automation.clj`, `model.clj` normalize and ops, `canvas_input.clj`, `toolbar.clj`, `header.clj`, `device_chain.clj`, `effect_parameter_editor.clj`, `effect_param_ui.clj`, `modulator_param_control.clj`, `events/handlers/chain/core.clj`, `events/handlers/modulator.clj`, `css/canvas.clj`, `takes_walk_test.clj`, C-4.3 | §8 P2 | M (about 480) | P1 |
 | P3 (steps: 3.1 `:replace`, `:move-span` and the crossing rule in `edit-points`, `:edit-automation` → 3.2 segment hits and the time selection's state → 3.3 gestures and modifiers → 3.4 click count, double-click, hover readout, guide line → 3.5 Delete and Escape → 3.6 TestFX) | `param-automation/p3` | `automation.clj` (`edit-points`), `model.clj` (the new op and labels), `layout.clj`, `gesture.clj`, `canvas_input.clj`, `canvas_interaction.clj` (click count, hover preview), `draw.clj`, `css/canvas.clj`, `events/handlers/timeline.clj`, `timeline_editor.clj` (the canvas value) | §8 P3 | M (about 530) | P2 |
-| P4 (steps: 4.1 the `:params` role and `pass-quiet` → 4.2 `param-recording` touch-step and runs → 4.3 the clock and render plumbing, the hook's touch set → 4.4 no override while recorded → 4.5 `pass-writes` in `write-pass` → 4.6 the overlay, C-1 and C-4.6, TestFX) | `param-automation/p4` | `timeline/param_recording.clj` (NEW), `recording.clj`, `show_time.clj`, `show_clock.clj`, `frame_service.clj`, `effects.clj` (`automated`), `events/handlers/chain/core.clj`, `views/.../timeline/recording.clj`, `docs/RECORDED_SHOWS.md`, `recording_walk_test.clj`, `recorded-show.edn` | §8 P4 | M (about 450) | P3 (Q5 answered) |
+| P4 (steps: 4.1 the Automation Arm setting, its toggle and `refusal` → 4.2 `param-recording` touch-step and runs → 4.3 the clock and render plumbing, the hook's touch set → 4.4 no override while recorded → 4.5 `pass-writes` in `write-pass` → 4.6 the overlay, C-4.6, TestFX) | `param-automation/p4` | `timeline/param_recording.clj` (NEW), `recording.clj` (`default-settings`, `refusal`, `clock-step`, `close-pass`, `pass-report`, `write-pass`), `events/handlers/recording.clj` (`handle-set-option`), `state/domains.clj`, `show_time.clj`, `show_clock.clj`, `frame_service.clj`, `effects.clj` (`automated`), `events/handlers/chain/core.clj`, `views/.../timeline/recording.clj` (`record-controls`, the overlay), `docs/RECORDED_SHOWS.md`, `recording_walk_test.clj` | §8 P4 | M (about 430) | P3 |
 | P5 (steps: 5.1 `thin` below `animation/` → 5.2 the edits and ops (Simplify, values, Delete and Clear Automation) → 5.3 the automation menu → 5.4 the Edit Value dialog → 5.5 the clipboard type and its events → 5.6 header menus and keys → 5.7 TestFX) | `param-automation/p5` | `param_curves.clj`, `replay.clj`, `automation.clj`, `model.clj`, `state/clipboard.clj`, `canvas_input.clj`, `views/dialogs/automation_value.clj` (NEW), `root.clj`, `header.clj`, `events/handlers/timeline.clj` | §8 P5 | M (about 500) | P4 |
-| P6 (steps: 6.1 curvature in `value-at` and normal form, the golden row → 6.2 Alt bend → 6.3 Insert Shape → 6.4 the handles and their transforms → 6.5 drawing, contact sheets) | `param-automation/p6` | `param_curves.clj`, `automation.clj`, `layout.clj`, `gesture.clj`, `canvas_input.clj`, `draw.clj`, C-4.1, `recorded-show.edn`, `automated-frames-golden.edn` | §8 P6 | M (about 500) | P5 (Q3 answered) |
+| P6 (steps: 6.1 curvature in `value-at` and normal form, the golden row → 6.2 Alt bend → 6.3 Insert Shape → 6.4 the handles and their transforms → 6.5 drawing, contact sheets) | `param-automation/p6` | `param_curves.clj`, `automation.clj`, `layout.clj`, `gesture.clj`, `canvas_input.clj`, `draw.clj`, C-4.1, `recorded-show.edn`, `automated-frames-golden.edn` | §8 P6 | M (about 500) | P5 |
 | P7 (steps: 7.1 Automation Mode → 7.2 fold and hide → 7.3 the choosers and Show Automated Parameters Only → 7.4 draw steps on the grid → 7.5 key release and held B → 7.6 TestFX) | `param-automation/p7` | `layout.clj` (`rows`), `model.clj` (two ops), `header.clj`, `gesture.clj` (`draw-step`), `canvas_interaction.clj` (`:on-key-released`), `canvas_input.clj`, `timeline_editor.clj`, `events/handlers/timeline.clj`, `subs.clj`, `css/timeline.clj` | §8 P7 | M (about 420) | P6 |
+| P8 (steps: 8.1 C-4.7, the `:scale` specs, `modulation-kind` and `modulated` → 8.2 the hook, the modulation index and `cue-render` → 8.3 normal form, `:set-envelope :mode`, `modulation-target`, the orphan rule → 8.4 the mode toggle, the row, the blue lane and dot, the chooser's track effects → 8.5 the readout → 8.6 the golden row, contact sheets, TestFX) | `param-automation/p8` | `docs/RECORDED_SHOWS.md`, `effects/color.clj`, `effects/intensity.clj`, `param_curves.clj`, `effects.clj` (`automated`), `automation.clj`, `model.clj`, `replay.clj`, `show_time.clj`, `frame_service.clj`, `layout.clj`, `draw.clj`, `header.clj`, `device_chain.clj`, `gesture.clj` (`point-target`'s `:mode`), `css/canvas.clj`, `css/timeline.clj`, `events/handlers/timeline.clj`, `subs.clj`, `recorded-show.edn`, `automated-frames-golden.edn`, `takes_walk_test.clj` | §8 P8 | M (about 450) | P7 |
 
-When P7 lands the plan is done: mark it, pin its links (`plan_links.clj`, planning guide rule 11), and delete it.
+When P8 lands the plan is done: mark it, pin its links (`plan_links.clj`, planning guide rule 11), and delete it.
 
 ## 11. Ableton parity
 
-Every core automation feature of Ableton Live 12's manual, checked 2026-12-12 in [Automation and Editing Envelopes](https://www.ableton.com/en/manual/automation-and-editing-envelopes/) (sections: Recording in Arrangement, Recording in Session, Deleting, Overriding, Drawing and Editing, Drawing Envelopes, Editing Breakpoints, Stretching and Skewing, Simplifying, Inserting Shapes, Locking, Edit Menu Commands, Tempo), [Clip Envelopes](https://www.ableton.com/en/live-manual/12/clip-envelopes/) and the editing grid of [Arrangement View](https://www.ableton.com/en/live-manual/12/arrangement-view/). **Done** names its commit; **P3–P7** is where it is planned; **left out** gives its reason. Counts: 11 done, 39 planned (5 of them partly done), 9 left out.
+Every core automation feature of Ableton Live 12's manual, checked 2026-12-12 in [Automation and Editing Envelopes](https://www.ableton.com/en/manual/automation-and-editing-envelopes/) (sections: Recording in Arrangement, Recording in Session, Deleting, Overriding, Drawing and Editing, Drawing Envelopes, Editing Breakpoints, Stretching and Skewing, Simplifying, Inserting Shapes, Locking, Edit Menu Commands, Tempo), [Clip Envelopes](https://www.ableton.com/en/live-manual/12/clip-envelopes/) and the editing grid of [Arrangement View](https://www.ableton.com/en/live-manual/12/arrangement-view/). **Done** names its commit; **P3–P8** is where it is planned; **left out** gives its reason. Counts: 11 done, 40 planned (5 of them partly done), 8 left out.
 
 | # | Ableton (manual section) | Here | Status |
 |---|---|---|---|
-| 1 | Automation Arm: moves of any control while recording become automation (Recording in Arrangement) | Records ▸ Parameters per track (Q5 ★a); the faders already record per track (PR-P Q-P5, `recording/roles` `recording.clj:53`) | P4 |
+| 1 | Automation Arm: moves of any control while recording become automation (Recording in Arrangement) | one `#timeline-automation-arm` beside ● for every effect parameter (Q5 = b); the faders keep their per-track roles (PR-P Q-P5, `recording/roles` `recording.clj:53`) | P4 |
 | 2 | A control with no automation gets an envelope when recorded (Recording in Arrangement) | `pass-writes` makes the curve or the envelope key | P4 |
 | 3 | Touch: a mouse move writes until you let go (Session Automation Recording Modes) | a touch is the press's transaction (§9.2) | P4 |
 | 4 | Latch for a MIDI controller, until the loop's end (Session Automation Recording Modes) | no MIDI or OSC control drives an effect parameter (§1.9) | left out: doesn't exist here |
@@ -1030,7 +1149,7 @@ Every core automation feature of Ableton Live 12's manual, checked 2026-12-12 in
 | 36 | Snap to a neighbour's time; dragging over a neighbour removes it (Editing Breakpoints) | P1 clamps (`move-point` `automation.clj:242`); P3 removes | P3 |
 | 37 | Shift restricts a drag to one axis (Editing Breakpoints) | §7.12 | P3 |
 | 38 | Shift drags a value finer (Editing Breakpoints) | ¼ (`gesture.clj:203`, P1 `2e73e340`) | done |
-| 39 | Alt (Option) drags a segment into a curve; Alt and a double-click straightens it (Editing Breakpoints) | §7.18 | P6 (Q3) |
+| 39 | Alt (Option) drags a segment into a curve; Alt and a double-click straightens it (Editing Breakpoints) | §7.18 (Q3 = a) | P6 |
 | 40 | A drag in the background defines a time selection (Editing Breakpoints) | `:auto-selection`, across lanes | P3 |
 | 41 | The top and bottom handles stretch values; Shift fine; snaps; clips beyond the bounds (Stretching and Skewing) | §7.20 | P6 |
 | 42 | The left and right handles stretch time; points run over go; Shift moves them; Alt/Cmd skips the snap (Stretching and Skewing) | §7.20 | P6 |
@@ -1045,8 +1164,8 @@ Every core automation feature of Ableton Live 12's manual, checked 2026-12-12 in
 | 51 | Edits on the clip track take the clip's envelopes along (Edit Menu Commands) | `chains/fresh-ids` copies an envelope with its clip (P1 `616cf164`, `1b8c8a39`; the takes walk, P2 `cfaf1629`) | done |
 | 52 | Paste onto another parameter (Edit Menu Commands) | §7.17 | P5 |
 | 53 | Tempo automation and its value range boxes (Editing the Tempo Automation) | BPM isn't automatable (§9.4) | left out: owner (D6) |
-| 54 | The Clip View's Envelopes tab: Device and Control choosers with LEDs (Clip Envelopes) | the envelope row's header (row 16) | P7 |
-| 55 | Automation and Modulation envelopes for a clip, red and blue LEDs (Mixer and Device Clip Envelopes) | clip envelopes are absolute (D1, D2) | left out: Q4 ★a |
+| 54 | The Clip View's Envelopes tab: Device and Control choosers with LEDs, the track's devices listed (Clip Envelopes) | the envelope row's header (row 16); in Modulation mode its track's effects too (P8) | P7, P8 |
+| 55 | Automation and Modulation envelopes for a clip, red and blue LEDs (Mixer and Device Clip Envelopes) | the envelope row's Automation / Modulation toggle, a blue modulation lane and dot, Ableton's rule per kind (§7.23; Q4) | P8 |
 | 56 | Clear Envelope (Clip Envelopes) | Delete Automation on the envelope row | P5 |
 | 57 | Unlinking an envelope from its clip: its own loop, region and start marker (Unlinking Clip Envelopes) | a clip here has no loop of its own: its own beat runs straight from its offset (`clip-timing-ctx`, `playback.clj:52`) | left out: doesn't exist here |
 | 58 | Audio and MIDI clip envelopes (transposition, gain, sample offset, MIDI controllers), warp-linked envelopes, MIDI Envelope Auto-Reset (Clip Envelopes) | there are no audio or MIDI clips | left out: doesn't exist here |
