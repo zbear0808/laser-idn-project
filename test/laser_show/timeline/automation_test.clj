@@ -6,6 +6,7 @@
    AUTOMATION_FUZZ_SEED=<seed> runs one seed of the normal-form property,
    AUTOMATION_FUZZ_SEEDS=<n> seeds 1 to n."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.shape]
@@ -18,8 +19,6 @@
   (:import [java.util SplittableRandom]))
 
 (def ^:private env-pts [[0.0 0.55] [4.0 0.7] [8.0 0.55]])
-
-(defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
 
 (deftest normal-envelope-test
   (doseq [[in out] [[{:x-scale [[4.0 0.7] [0.0 0.55]]} {:x-scale [[0.0 0.55] [4.0 0.7]]}]

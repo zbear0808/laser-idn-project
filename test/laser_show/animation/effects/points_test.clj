@@ -5,6 +5,7 @@
    fit-guard/keep-mask); in a chain, through the chain's one-by-one fallback,
    and with a modulated target fps."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.test-support.timeline-close :refer [close?]]
             [clojure.tools.logging.test :as log-test]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.points :as points]
@@ -47,8 +48,6 @@
 (defn- tagged
   [frame]
   (into [] (map-indexed (fn [i p] (conj p i))) frame))
-
-(defn- close? [a b] (< (Math/abs (- (double a) (double b))) 1e-9))
 
 (defn- decimate
   [& {:as params}]
