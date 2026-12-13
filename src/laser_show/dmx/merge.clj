@@ -134,28 +134,55 @@
       :else (let [u (assoc universe :sources sources :exceeded? false)]
               (-> r (assoc-in [:state :universes k] u) (assoc-in [:universe-bytes k] (merged k u)))))))
 
+(defn- room-for
+  [universe packet]
+  (let [sources (:sources universe)
+        p (long (:priority packet))
+        at-or-above (count (filter #(>= (long (:priority (val %))) p) sources))]
+    (cond
+      (< (count sources) max-sacn-sources) universe
+      (>= at-or-above max-sacn-sources) nil
+      :else (let [lowest (first (sort-by (juxt (comp :priority val) (comp :last-ms val) key) sources))]
+              (update universe :sources dissoc (key lowest))))))
+
 (defn- accept
   [r k universe sk packet now-ms]
   (let [sources (:sources universe)
         known (get sources sk)
-        full? (>= (count sources) (long (if (= (first k) :sacn) max-sacn-sources artnet-max-sources)))]
-    (cond
-      (and known (= (first k) :sacn) (not (sacn/in-sequence? (:seq known) (:seq packet)))) r
-      (and (not known) full?) (if (= (first k) :sacn) (assoc-in r [:state :universes k :exceeded?] true) r)
-      :else (let [u (assoc-in universe [:sources sk] (source-entry packet now-ms))]
-              (-> r (assoc-in [:state :universes k] u) (assoc-in [:universe-bytes k] (merged k u)))))))
+        sacn? (= (first k) :sacn)
+        universe (cond
+                   known universe
+                   sacn? (room-for universe packet)
+                   (< (count sources) artnet-max-sources) universe)]
+    (if (nil? universe)
+      (if sacn? (assoc-in r [:state :universes k :exceeded?] true) r)
+      (let [u (assoc-in universe [:sources sk] (source-entry packet now-ms))]
+        (-> r (assoc-in [:state :universes k] u) (assoc-in [:universe-bytes k] (merged k u)))))))
+
+(defn- out-of-sequence?
+  [universe sk packet]
+  (when-let [known (get-in universe [:sources sk])]
+    (and (= :sacn (:protocol packet)) (not (sacn/in-sequence? (:seq known) (:seq packet))))))
+
+(defn- back-from-lost
+  [r]
+  (update r :lost (fn [lost] (filterv #(not (contains? (:universe-bytes r) %)) lost))))
 
 (defn step
   "Expires the state to now-ms, then folds in one decoded packet: a :dmx
    map from laser-show.dmx.sacn or laser-show.dmx.artnet, an Art-Net one
-   with the sender's address as :from. Any other packet only expires."
+   with the sender's address as :from. Any other packet only expires.
+   Expiry comes first: a universe it loses that the packet brings back is
+   in :universe-bytes and not in :lost."
   [state packet now-ms]
   (let [r (expire state now-ms)]
-    (if (or (not= :dmx (:op packet)) (:preview? packet))
+    (if (not= :dmx (:op packet))
       r
       (let [k (universe-key packet)
             universe (get-in r [:state :universes k] (new-universe k))
             sk (source-key packet)]
-        (if (:terminated? packet)
-          (terminate r k universe sk)
-          (accept r k universe sk packet now-ms))))))
+        (cond
+          (out-of-sequence? universe sk packet) r
+          (:terminated? packet) (terminate r k universe sk)
+          (:preview? packet) r
+          :else (back-from-lost (accept r k universe sk packet now-ms)))))))

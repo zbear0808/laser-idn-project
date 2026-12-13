@@ -202,10 +202,11 @@
 (defn in-sequence?
   "False when a packet with sequence number next, after one with last, is
    out of sequence and to be discarded (§6.7.2): -20 < next - last <= 0 in
-   signed 8-bit arithmetic."
+   signed 8-bit arithmetic. True when last is nil: no packet came before."
   [last next]
-  (let [d (long (unchecked-byte (- (long next) (long last))))]
-    (not (and (<= d 0) (> d -20)))))
+  (or (nil? last)
+      (let [d (long (unchecked-byte (- (long next) (long last))))]
+        (not (and (<= d 0) (> d -20))))))
 
 (defn multicast-group
   "The IPv4 multicast address of a universe (§9.3.1), as text: 239.255,
