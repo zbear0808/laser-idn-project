@@ -114,13 +114,13 @@
   "File > New's effects, once nothing waits and nothing needs asking: state
    on the default show, whose contents (persistent/default-show's) are
    passed in; nil contents (it couldn't be read) is an empty show, with a
-   notice saying so. The CDJ link syncs after."
+   notice saying so. The CDJ link and the timecode source sync after."
   [state contents]
   (let [fresh (persistent/default-show-state state contents)]
     (assoc (if contents
              {:state fresh}
              (h/show-notice fresh persistent/default-show-unreadable-text :error))
-           :dispatch {:event/type :djlink/sync})))
+           :dispatch-n [{:event/type :djlink/sync} {:event/type :timecode/sync}])))
 
 (defn- handle-file-new-project
   [{:keys [state] :as event}]
@@ -226,7 +226,8 @@
                         nil))]
       (do (log/info "Project loaded:" file-path)
           (h/remember-recent {:state opened
-                              :dispatch-n [{:event/type :djlink/sync} {:event/type :input/sync :opened? true}]}
+                              :dispatch-n [{:event/type :djlink/sync} {:event/type :input/sync :opened? true}
+                                           {:event/type :timecode/sync :opened? true}]}
                              state file-path))
       {:dispatch {:event/type :file/project-load-failed :file-path file-path}})))
 
