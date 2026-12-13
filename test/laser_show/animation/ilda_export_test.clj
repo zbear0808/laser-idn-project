@@ -6,9 +6,11 @@
    named after its clause."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.ilda :as ilda]
-            [laser-show.test-support.ilda :as ilda-support])
+            [laser-show.animation.types :as t]
+            [laser-show.test-support.ilda :as ilda-support]
+            [laser-show.test-support.walk :as walk])
   (:import [java.nio ByteBuffer]
-           [java.util Arrays]))
+           [java.util Arrays SplittableRandom]))
 
 (defn- u8 ^long [^bytes data ^long at]
   (bit-and (long (aget data at)) 0xFF))
@@ -58,3 +60,193 @@
       (is (= (count theirs) (count mine)))
       (is (every? true? (map (fn [t m] (Arrays/equals (with-spec-status (records-of data t)) (records-of ours m)))
                              theirs mine))))))
+
+(defn- header [^bytes data ^long at]
+  (let [buf (ByteBuffer/wrap data)]
+    {:magic (String. data (int at) 4 "US-ASCII")
+     :reserved [(u8 data (+ at 4)) (u8 data (+ at 5)) (u8 data (+ at 6)) (u8 data (+ at 31))]
+     :format (u8 data (+ at 7))
+     :name (Arrays/copyOfRange data (int (+ at 8)) (int (+ at 16)))
+     :company (String. data (int (+ at 16)) 8 "US-ASCII")
+     :records (bit-and (long (.getShort buf (int (+ at 24)))) 0xFFFF)
+     :number (bit-and (long (.getShort buf (int (+ at 26)))) 0xFFFF)
+     :total (bit-and (long (.getShort buf (int (+ at 28)))) 0xFFFF)
+     :projector (u8 data (+ at 30))}))
+
+(defn- headers [^bytes data]
+  (loop [at 0
+         acc []]
+    (let [{:keys [format records] :as h} (header data at)]
+      (if (zero? (long records))
+        (conj acc (assoc h :at at))
+        (recur (+ at 32 (* (long records) (long ({1 6 2 3 5 8} format)))) (conj acc (assoc h :at at)))))))
+
+(defn- ubytes [^bytes data from to]
+  (mapv #(u8 data %) (range from to)))
+
+(defn- refusal [frames opts]
+  (try
+    (ilda/encode frames opts)
+    nil
+    (catch clojure.lang.ExceptionInfo e
+      (assoc (ex-data e) :message (ex-message e)))))
+
+(deftest format-5-bytes-test
+  (let [data (ilda/encode [[[0 0 0 0 0] [0.5 -0.5 1 0 0]]] {:format 5 :name "Chase"})]
+    (is (= (+ 32 16 32) (alength data)) "one section, two records, then the end-of-file header")
+    (is (= [0x49 0x4C 0x44 0x41 0 0 0 5] (ubytes data 0 8)))
+    (is (= (mapv int "Chase\u0000\u0000\u0000") (ubytes data 8 16)))
+    (is (= (mapv int "LaserSho") (ubytes data 16 24)))
+    (is (= [0 2 0 0 0 1 0 0] (ubytes data 24 32)) "2 records, frame 0 of 1, projector 0")
+    (is (= [0x00 0x00 0x00 0x00 0x40 0x00 0x00 0x00] (ubytes data 32 40)) "blanked")
+    (is (= [0x40 0x00 0xC0 0x00 0x80 0x00 0x00 0xFF] (ubytes data 40 48)) "red, the last point")))
+
+(deftest idtf-2-3-big-endian-test
+  (let [data (ilda/encode [[[(/ 258.0 32768) (/ -2.0 32768) 1 1 1]]] {:format 5 :name "x"})]
+    (is (= [0x01 0x02 0xFF 0xFE] (ubytes data 32 36)) "most significant byte first")
+    (is (= [0 1] (ubytes data 24 26)))))
+
+(deftest idtf-3-1-end-of-file-header-test
+  (doseq [fmt [1 5]]
+    (let [data (ilda/encode [[[0 0 1 1 1]] [[0 0 0 1 0]]] {:format fmt :name "x"})
+          hs (headers data)
+          end (peek hs)]
+      (is (= (alength data) (+ 32 (long (:at end)))) "the file ends with it")
+      (is (= {:magic "ILDA" :format fmt :records 0} (select-keys end [:magic :format :records]))
+          "a frame format code and no records")
+      (is (= 2 (count (:frames (ilda/index data))))))))
+
+(deftest idtf-4-2-2-reserved-bytes-are-zero-test
+  (doseq [fmt [1 5]
+          h (headers (ilda/encode [[[0 0 1 1 1]] [[0.1 0.1 0 0 0]]] {:format fmt :name "x"}))]
+    (is (= [0 0 0 0] (:reserved h)))))
+
+(deftest idtf-4-2-4-name-is-eight-ascii-characters-test
+  (let [name-of #(:name (first (headers (ilda/encode [[[0 0 1 1 1]]] {:format 5 :name %}))))]
+    (is (= (mapv int "Intro ch") (vec (name-of "Intro chase"))) "cut to eight")
+    (is (= (mapv int "Ab\u0000\u0000\u0000\u0000\u0000\u0000") (vec (name-of "Ab"))) "zero-padded")
+    (is (= (mapv int "Caf Chas") (vec (name-of "Café Chase"))) "printable ASCII only")
+    (is (every? zero? (name-of "")))))
+
+(deftest idtf-4-2-5-company-name-test
+  (is (every? #(= "LaserSho" (:company %)) (headers (ilda/encode [[[0 0 1 1 1]]] {:format 1 :name "x"})))))
+
+(deftest idtf-4-2-6-palette-records-2-to-256-test
+  (let [palette (first (headers (ilda/encode [[[0 0 1 1 1]]] {:format 1 :name "x"})))]
+    (is (= 2 (:format palette)))
+    (is (<= 2 (long (:records palette)) 256))))
+
+(deftest idtf-4-2-7-and-4-2-8-numbers-and-totals-test
+  (let [frames (vec (repeat 3 [[0 0 1 1 1]]))]
+    (testing "format 5: frames numbered from 0, each with the total"
+      (is (= [[0 3] [1 3] [2 3]] (mapv (juxt :number :total) (butlast (headers (ilda/encode frames {:format 5 :name "x"})))))))
+    (testing "format 1: the palette's total frames SHALL be 0"
+      (let [[palette & more] (headers (ilda/encode frames {:format 1 :name "x"}))]
+        (is (= [2 0 0] ((juxt :format :number :total) palette)))
+        (is (= [[0 3] [1 3] [2 3]] (mapv (juxt :number :total) (butlast more))))))))
+
+(deftest idtf-4-2-9-projector-0-test
+  (is (every? #(zero? (long (:projector %))) (headers (ilda/encode [[[0 0 1 1 1]]] {:format 1 :name "x"})))))
+
+(defn- statuses [^bytes data fmt]
+  (let [{:keys [frames]} (ilda/index data)
+        size (long ({1 6 5 8} fmt))]
+    (mapv (fn [{:keys [offset records]}]
+            (mapv #(u8 data (+ (long offset) (* size (long %)) 4)) (range records)))
+          frames)))
+
+(deftest idtf-5-2-4-status-code-test
+  (doseq [fmt [1 5]]
+    (testing (str "format " fmt)
+      (let [data (ilda/encode [[[0 0 0 0 0] [0.5 0.5 1 1 1] [0.2 0.2 0.001 0 0] [0 0 0.5 0 0]]
+                               [[0 0 0 1 0]]]
+                              {:format fmt :name "x"})
+            [first-frame second-frame] (statuses data fmt)]
+        (is (= [0x40 0x00 0x40 0x80] first-frame)
+            "last-point bit on the last point only; the blanking bit on each point whose colours write as 0")
+        (is (= [0x80] second-frame) "a one-point frame's point is its last")
+        (is (every? #(zero? (bit-and (long %) 0x3F)) (concat first-frame second-frame)) "bits 0-5 SHALL be 0")))))
+
+(defn- appendix-a-table []
+  (->> (slurp "docs/ILDA_IDTF14_rev011.md")
+       (re-seq #"(?m)^\| (\d+) \| (\d+) \| (\d+) \| (\d+) \|")
+       (mapv (fn [[_ k r g b]] [(parse-long k) [(parse-long r) (parse-long g) (parse-long b)]]))))
+
+(deftest appendix-a-palette-test
+  (let [table (appendix-a-table)
+        data (ilda/encode [[[0 0 1 1 1]]] {:format 1 :name "x"})
+        palette (first (headers data))]
+    (is (= (range 64) (map first table)) "Table 1, read from the spec's transcription")
+    (is (= 64 (:records palette)))
+    (is (= (mapcat second table) (ubytes data 32 (+ 32 (* 3 64)))) "the palette section is Table 1, red, green, blue")))
+
+(deftest format-1-palette-test
+  (let [table (appendix-a-table)
+        colour (fn [[r g b]] [0 0 (/ r 255.0) (/ g 255.0) (/ b 255.0)])
+        data (ilda/encode [(mapv (comp colour second) table)] {:format 1 :name "x"})
+        {[frame] :frames} (ilda/index data)
+        at (+ 32 (* 3 64) 32)]
+    (is (= 1 (:format frame)))
+    (is (= (range 64) (mapv #(u8 data (+ at (* 6 (long %)) 5)) (range 64))) "each palette colour is its own index")
+    (testing "a colour off the palette is its nearest entry"
+      (let [one (fn [pt] (let [d (ilda/encode [[pt]] {:format 1 :name "x"})] (u8 d (+ at 5))))]
+        (is (= 0 (one [0 0 0.98 0.01 0.0])) "nearly red")
+        (is (= 56 (one [0 0 0.99 0.99 0.98])) "nearly white")
+        (is (= 40 (one [0 0 0.0 0.02 0.9])) "nearly blue")))))
+
+(defn- random-frame [^SplittableRandom rng]
+  (vec (repeatedly (inc (.nextInt rng 50))
+                   (fn []
+                     (let [c #(if (zero? (.nextInt rng 4)) 0.0 (+ (/ 1.0 255) (* (- 1.0 (/ 1.0 255)) (.nextDouble rng))))]
+                       [(- (* 2.0 (.nextDouble rng)) 1.0) (- (* 2.0 (.nextDouble rng)) 1.0) (c) (c) (c)])))))
+
+(deftest round-trip-test
+  (doseq [seed (walk/seeds "ILDA_EXPORT_FUZZ" [1 2 3 4])]
+    (let [rng (SplittableRandom. (long seed))
+          frames (vec (repeatedly (inc (.nextInt rng 20)) #(random-frame rng)))]
+      (testing (str "seed " seed)
+        (testing "format 5: x and y within 1/32768, colours within 1/255, dark stays dark"
+          (let [data (ilda/encode frames {:format 5 :name "x"})
+                back (decoded data)]
+            (is (= (count frames) (count back)))
+            (is (every? true?
+                        (map (fn [f b]
+                               (and (= (count f) (count b))
+                                    (every? true?
+                                            (map (fn [[x y r g bl :as p] [x' y' r' g' b' :as q]]
+                                                   (and (<= (Math/abs (- (double x) (double x'))) (/ 1.0 32768))
+                                                        (<= (Math/abs (- (double y) (double y'))) (/ 1.0 32768))
+                                                        (every? #(<= (Math/abs (double %)) (/ 1.0 255))
+                                                                [(- r r') (- g g') (- bl b')])
+                                                        (= (t/blanked? p) (t/blanked? q))))
+                                                 f b))))
+                             frames back)))))
+        (testing "format 1: the same points, each a palette colour, dark stays dark"
+          (let [data (ilda/encode frames {:format 1 :name "x"})
+                back (decoded data)
+                palette (set ilda/standard-palette)]
+            (is (= (map count frames) (map count back)))
+            (is (every? (fn [[_ _ r g b :as q]] (or (t/blanked? q) (contains? palette [r g b]))) (apply concat back)))
+            (is (= (map #(map t/blanked? %) frames) (map #(map t/blanked? %) back)))))))))
+
+(deftest limits-test
+  (let [lit [0 0 1 1 1]]
+    (is (= :format (:reason (refusal [[lit]] {:format 4 :name "x"}))) "format 4 and 0 aren't written")
+    (is (= :format (:reason (refusal [[lit]] {:format 2 :name "x"}))))
+    (is (= :no-frames (:reason (refusal [] {:format 5 :name "x"}))) "IDTF §4.2.8: at least one frame")
+    (is (= {:reason :empty-frame :frame 1} (select-keys (refusal [[lit] []] {:format 5 :name "x"}) [:reason :frame]))
+        "IDTF §4.2.6: a section with no records ends the file")
+    (is (= {:reason :not-finite :frame 0} (select-keys (refusal [[[##NaN 0 1 1 1] lit]] {:format 5 :name "x"}) [:reason :frame])))
+    (is (= :not-finite (:reason (refusal [[[0 0 ##Inf 1 1]]] {:format 1 :name "x"}))))
+    (is (= :not-finite (:reason (refusal [[[0 0 1 1]]] {:format 5 :name "x"}))) "four numbers aren't a point")
+    (testing "IDTF §4.2.6: at most 65535 points a frame"
+      (is (= 65535 (:records (first (headers (ilda/encode [(vec (repeat 65535 lit))] {:format 5 :name "x"}))))))
+      (is (= {:reason :too-many-points :frame 0 :points 65536}
+             (select-keys (refusal [(vec (repeat 65536 lit))] {:format 5 :name "x"}) [:reason :frame :points]))))
+    (testing "IDTF §4.2.8: at most 65535 frames, refused with a sentence, never cut"
+      (let [r (refusal (vec (repeat 65536 [lit])) {:format 5 :name "x"})]
+        (is (= :too-many-frames (:reason r)))
+        (is (= "65536 frames are more than an ILDA file holds (65535)." (:message r)))))
+    (testing "coordinates and colours past their range are clamped"
+      (let [data (ilda/encode [[[1.0 -1.5 2.0 -0.5 0.5]]] {:format 5 :name "x"})]
+        (is (= [0x7F 0xFF 0x80 0x00 0x80 0x80 0x00 0xFF] (ubytes data 32 40)))))))
