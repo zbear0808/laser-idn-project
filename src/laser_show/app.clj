@@ -241,6 +241,8 @@
 
   (events/dispatch! {:event/type :input/sync})
 
+  (events/dispatch! {:event/type :timecode/sync})
+
   (log/info "Starting automatic device discovery...")
   (events/dispatch! {:event/type :projectors/scan-network})
 
