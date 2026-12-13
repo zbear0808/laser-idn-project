@@ -9,7 +9,8 @@
      focus (commit-field)
    - Address mappings display
    - Identify OSC input: what a control sends (views/components/identify_input.clj)"
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.views.components.settings-card :as settings-card]
+            [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.css.core :as css]
             [laser-show.views.components.commit-field :as commit-field]
@@ -65,25 +66,9 @@
         port (:port osc-config 9000)
         listening-port (:listening-port osc-config)
         address-mappings (:address-mappings osc-config {})]
-    {:fx/type :v-box
-     :id "osc-settings"
-     :spacing 12
-     :style (str "-fx-background-color: " (css/bg-primary) "; "
-                 "-fx-padding: 16; "
-                 "-fx-background-radius: 8; "
-                 "-fx-border-color: " (css/border) "; "
-                 "-fx-border-radius: 8; "
-                 "-fx-border-width: 1;")
-     :children
-     [{:fx/type :h-box
-       :spacing 8
-       :alignment :center-left
-       :children [{:fx/type :label
-                   :text "OSC Configuration"
-                   :style (str "-fx-font-size: 16; -fx-font-weight: bold; "
-                               "-fx-text-fill: " (css/text-primary) ";")}]}
-      
-      {:fx/type :v-box
+    (settings-card/card {:id "osc-settings"} "OSC Configuration"
+     []
+     [{:fx/type :v-box
        :spacing 8
        :children [{:fx/type :label
                    :text "Server"
@@ -177,4 +162,4 @@
                                            :text "No mappings configured.\nClick 'Load Defaults' for TouchOSC-style mappings."
                                            :style (str "-fx-text-fill: " (css/text-muted) "; "
                                                        "-fx-font-style: italic; "
-                                                       "-fx-padding: 8;")}])}}]}]}))
+                                                       "-fx-padding: 8;")}])}}]}])))

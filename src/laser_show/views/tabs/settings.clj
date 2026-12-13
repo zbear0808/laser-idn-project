@@ -23,6 +23,12 @@
    [laser-show.views.components.osc-settings :as osc-settings]
    [laser-show.views.components.timecode-settings :as timecode-settings]))
 
+(defn- group-title
+  [text]
+  {:fx/type :label
+   :text text
+   :style (str "-fx-text-fill: " (css/text-secondary) "; -fx-font-size: 12; -fx-font-weight: bold;")})
+
 (defn settings-tab
   "Complete settings tab with input configuration sections."
   [{:keys [fx/context]}]
@@ -45,11 +51,7 @@
                                      :style (str "-fx-text-fill: " (css/text-muted) "; "
                                                  "-fx-font-size: 11;")}]}
                         
-                        {:fx/type :label
-                         :text "EXTERNAL SYNC"
-                         :style (str "-fx-text-fill: " (css/text-secondary) "; "
-                                     "-fx-font-size: 12; "
-                                     "-fx-font-weight: bold;")}
+                        (group-title "EXTERNAL SYNC")
                         
                         {:fx/type link-settings/link-settings-section}
 
@@ -59,11 +61,7 @@
 
                         {:fx/type timecode-settings/timecode-settings-section}
                         
-                        {:fx/type :label
-                         :text "INPUT DEVICES"
-                         :style (str "-fx-text-fill: " (css/text-secondary) "; "
-                                     "-fx-font-size: 12; "
-                                     "-fx-font-weight: bold;")}
+                        (group-title "INPUT DEVICES")
                         
                         {:fx/type midi-settings/midi-settings-section}
                         
@@ -73,11 +71,7 @@
 
                         {:fx/type gamepad-settings/gamepad-settings-section}
 
-                        {:fx/type :label
-                         :text "OUTPUT"
-                         :style (str "-fx-text-fill: " (css/text-secondary) "; "
-                                     "-fx-font-size: 12; "
-                                     "-fx-font-weight: bold;")}
+                        (group-title "OUTPUT")
 
                         {:fx/type addon-settings/addon-settings-section}
                         

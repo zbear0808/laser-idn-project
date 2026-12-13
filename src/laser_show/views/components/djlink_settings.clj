@@ -4,7 +4,8 @@
    network, and the latency setting. The connection is
    laser-show.input.djlink's; this shows [:config :djlink] and
    [:backend :djlink] through subs/djlink-status and subs/djlink-decks."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.views.components.settings-card :as settings-card]
+            [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.subs :as subs]
@@ -104,50 +105,32 @@
   "The CDJ network (Pro DJ Link) section of the Settings tab."
   [{:keys [fx/context]}]
   (let [{:keys [enabled? error warning simulated?] :as status} (fx/sub-ctx context subs/djlink-status)]
-    {:fx/type :v-box
-     :id "djlink-settings"
-     :spacing 12
-     :style (str "-fx-background-color: " (css/bg-primary) "; "
-                 "-fx-padding: 16; "
-                 "-fx-background-radius: 8; "
-                 "-fx-border-color: " (css/border) "; "
-                 "-fx-border-radius: 8; "
-                 "-fx-border-width: 1;")
-     :children
-     (filterv some?
-              [{:fx/type :h-box
-                :spacing 8
-                :alignment :center-left
-                :children [{:fx/type :label
-                            :text "CDJ network (Pro DJ Link)"
-                            :style (str "-fx-font-size: 16; -fx-font-weight: bold; "
-                                        "-fx-text-fill: " (css/text-primary) ";")}
-                           {:fx/type :region :h-box/hgrow :always}
-                           {:fx/type applied-value/applied-control
-                            :property :selected
-                            :address [:config :djlink :enabled?]
-                            :value (boolean enabled?)
-                            :on-change (fn [on?] {:event/type :djlink/set-enabled :enabled? on?})
-                            :desc {:fx/type :check-box
-                                   :id "djlink-enabled"
-                                   :text "Connect"
-                                   :style (str "-fx-text-fill: " (css/text-primary) ";")
-                                   :tooltip {:fx/type :tooltip
-                                             :text "Join the CDJs' network to see their decks. Needs a wired connection, and rekordbox closed on this computer."}}}]}
-               {:fx/type :h-box
-                :spacing 8
-                :alignment :center-left
-                :children [{:fx/type :circle
-                            :radius 5
-                            :fill (status-color status)}
-                           {:fx/type :label
-                            :id "djlink-status"
-                            :text (status-text status)
-                            :style (str "-fx-text-fill: " (css/text-primary) ";")}]}
-               (note "djlink-error" error (css/red))
-               (note "djlink-warning" warning (css/orange))
-               (when simulated?
-                 (note "djlink-simulated" "These decks are simulated (laser-show.input.djlink-sim): the CDJ network stays off until they stop." (css/text-muted)))
-               {:fx/type deck-table}
-               {:fx/type latency-row
-                :latency-ms (:latency-ms status)}])}))
+    (settings-card/card {:id "djlink-settings"} "CDJ network (Pro DJ Link)"
+     [{:fx/type applied-value/applied-control
+       :property :selected
+       :address [:config :djlink :enabled?]
+       :value (boolean enabled?)
+       :on-change (fn [on?] {:event/type :djlink/set-enabled :enabled? on?})
+       :desc {:fx/type :check-box
+              :id "djlink-enabled"
+              :text "Connect"
+              :style (str "-fx-text-fill: " (css/text-primary) ";")
+              :tooltip {:fx/type :tooltip
+                        :text "Join the CDJs' network to see their decks. Needs a wired connection, and rekordbox closed on this computer."}}}]
+     [{:fx/type :h-box
+       :spacing 8
+       :alignment :center-left
+       :children [{:fx/type :circle
+                   :radius 5
+                   :fill (status-color status)}
+                  {:fx/type :label
+                   :id "djlink-status"
+                   :text (status-text status)
+                   :style (str "-fx-text-fill: " (css/text-primary) ";")}]}
+      (note "djlink-error" error (css/red))
+      (note "djlink-warning" warning (css/orange))
+      (when simulated?
+        (note "djlink-simulated" "These decks are simulated (laser-show.input.djlink-sim): the CDJ network stays off until they stop." (css/text-muted)))
+      {:fx/type deck-table}
+      {:fx/type latency-row
+       :latency-ms (:latency-ms status)}])))
