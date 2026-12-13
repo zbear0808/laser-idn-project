@@ -1,6 +1,6 @@
 # Phase P5: Shared Frame Rasterizer, NDI® Out & CITP (PINF/MSEX)
 
-**Status:** Proposed (2026-12-09; audited 2026-12-09; reconciled 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** e8e8c886
+**Status:** Ready (owner answered all ★ 2026-12-12, with "abide strictly by the specifications" (§7.7); 2026-12-09; audited 2026-12-09; reconciled 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** e8e8c886
 **Depends on:** 2026-12-04-tech-debt/08-device-sessions/A (order only), 2026-12-09-protocols/03-phase-p3-dmx-artnet-sacn (P5c only: after `p3b`, order only)   **Supersedes:** none   **Related findings:** none
 
 Paths are under `src/laser_show/` unless they start with `test/`, `plans/` or `docs/`. **NEW** marks what doesn't exist yet. "NDI® is a registered trademark of Vizrt NDI AB."
