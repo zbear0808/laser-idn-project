@@ -1,19 +1,9 @@
 (ns laser-show.output.driver
-  "The output driver registry (plans/2026-11-19-output-drivers/01@639000ae §1): a
-   driver is a plain map of data and functions that sends a frame to one
-   kind of device. Each projector names its driver (:driver, absent = :idn: rig/driver-id).
-
-   - The registry is a runtime atom {driver-id driver}. The built-ins
-     register when their namespace loads, add-ons at startup. A reload of
-     this namespace keeps it, the built-ins put back by id.
-   - descriptors is the pure-data copy app state holds
-     ([:backend :output :drivers], :addons/loaded), so handlers, subs and
-     views never see a function.
-   - projector-config gives the config a projector's driver opens with.
-   - coerce-field and coerce-config check what is typed into a driver's
-     fields (01 §5.4); summary is the line a card shows. All pure, over
-     descriptors.
-   - The built-in drivers are registered at the end of this namespace."
+  "The output driver registry (docs/OUTPUT_DRIVERS.md §1): a runtime atom
+   {driver-id driver}, a driver a map of data and fns that sends frames to
+   one kind of device. The built-ins register at the end of this namespace,
+   add-ons at startup. descriptors is the fn-free copy app state holds; the
+   field coercion and summaries are pure, over descriptors."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
@@ -151,10 +141,9 @@
     (:short-name driver) (assoc :short-name (:short-name driver))))
 
 (defn descriptors
-  "{id {:id :name :transport :fields :capabilities :discover? :addon}} of
-   every registered driver, and :short-name when the driver has one: no
-   functions, so it can go into app state. :addon is the add-on that brought
-   the driver (its ::addon), nil for a built-in."
+  "{id {:id :name :short-name :transport :fields :capabilities :discover?
+   :addon}} of every registered driver, without fns, for app state. :addon
+   is the add-on that brought it, nil for a built-in."
   []
   (update-vals @!drivers descriptor))
 
@@ -166,10 +155,9 @@
         fields))
 
 (defn stored-config
-  "projector's :driver-config when it is a map, else {}: none, or one that
-   isn't a map, as a hand-edited rig file can give, which projector-config
-   refuses. So its card and its settings still show, and an edit of one of
-   its fields writes a fresh map."
+  "projector's :driver-config when it is a map, else {} (a hand-edited rig
+   file can give anything), so its card and settings still show and an edit
+   writes a fresh map."
   [projector]
   (let [config (:driver-config projector)]
     (if (map? config) config {})))
@@ -193,14 +181,9 @@
                                                  (idn-bit-depth "XY" (depth :xy-bit-depth))))}))
 
 (defn projector-config
-  "[driver-id config] for projector (01 §5.2). IDN's config comes from the
-   projector's own keys and needs no registered driver; any other driver's
-   is its :driver-config (none: {}) over its field defaults. Throws an
-   ex-info with :driver for a projector whose config can't be built:
-   \"Output driver :acme/nova is not installed\" for a driver the registry
-   doesn't have (OD-10), \"Output driver :acme/nova's settings must be a
-   map, not 5\" for a :driver-config that isn't one, \"IDN colour bit depth
-   must be 8 or 16, not 12\" (or XY) for an IDN depth it can't send."
+  "[driver-id config] for projector: IDN's from its own keys, any other's
+   its :driver-config over its field defaults. Throws an ex-info with :driver
+   when it can't be built (driver not installed, settings not a map, bad depth)."
   [projector]
   (let [id (rig/driver-id projector)
         driver (when-not (= :idn id) (lookup id))
@@ -219,12 +202,9 @@
       [id (merge (field-defaults (:fields driver)) driver-config)])))
 
 (defn frame-limit
-  "The most points a frame sent through driver, opened with config, may
-   have (C-12), or nil for no limit. IDN's is what fits one message with its
-   configuration (Stream §2.1); any other driver's is
-   its :capabilities :max-points-per-frame when that is a positive number,
-   rounded down and at least 2 (a frame's fewest points, C-1); anything else
-   is no limit."
+  "The most points a frame sent through driver with config may have (C-12),
+   or nil for none: IDN's is what fits one message with its configuration;
+   another's its :max-points-per-frame when positive, at least 2."
   [driver config]
   (if (= :idn (:id driver))
     (stream/max-points-per-message (:output-config config) true)
@@ -267,11 +247,9 @@
     :else {:error (str label " must be on or off")}))
 
 (defn coerce-field
-  "What input (typed text, or a value) is for the field spec (01 §5.4):
-   {:ok v} or {:error text}. A blank input is {:error \"Host is required\"}
-   for a :required? field, else {:ok nil} (unset: its :default applies).
-   :host and :string are trimmed; :int is a whole number in :min–:max;
-   :choice one of its :options' values; :boolean true or false."
+  "What input (typed text or a value) is for the field spec: {:ok v} or
+   {:error text}. Blank is an error for a :required? field, else {:ok nil};
+   :host and :string trim, :int is whole in :min–:max, :choice in :options."
   [{:keys [type label required?] :as spec} input]
   (if (and (blank-input? input) (not (boolean? input)))
     (if required? {:error (str label " is required")} {:ok nil})
@@ -283,10 +261,9 @@
       {:error (str label " has an unknown type")})))
 
 (defn coerce-config
-  "What inputs ({key typed-text-or-value}) give for fields: {:config {key v}
-   :errors {key text}}. A field with no input (or a blank one) takes its
-   :default; one that is :required? without a default is an error. Keys no
-   field has are left out."
+  "What inputs {key text-or-value} give for fields: {:config {key v}
+   :errors {key text}}. A missing or blank input takes its :default, an
+   error if :required? without one; keys no field has are left out."
   [fields inputs]
   (reduce (fn [acc {:keys [key] :as spec}]
             (let [input (get inputs key)
@@ -305,10 +282,9 @@
   (or (:short-name descriptor) (:name descriptor) (subs (str id) 1)))
 
 (defn default-projector-name
-  "What an unnamed projector of driver id is called when it is added:
-   display-name and the first number from 1 that no projector in projectors
-   ({id projector}) is named (\"LSPS 1\", \"LSPS 2\" …), so its card doesn't
-   repeat its settings."
+  "The name an unnamed projector of driver id gets when added: its display
+   name and the first number from 1 no projector in projectors is named
+   (\"LSPS 1\", \"LSPS 2\" …)."
   [projectors descriptor id]
   (let [base (display-name descriptor id)
         taken (into #{} (keep :name) (vals projectors))]
@@ -328,10 +304,9 @@
             (recur more (conj out v))))))))
 
 (defn summary-parts
-  "[name details] of summary: for IDN [its address nil], for any other
-   driver [its display name, its :summary? fields as one line, or nil
-   without any], for one that isn't installed [\"acme/nova\" \"not
-   installed\"]. A card shows them on two lines."
+  "[name details] of summary, the card's two lines: IDN [address nil];
+   another driver [display name, its :summary? fields or nil]; one not
+   installed [\"acme/nova\" \"not installed\"]."
   [projector descriptors]
   (let [id (rig/driver-id projector)]
     (if (= :idn id)
@@ -344,11 +319,9 @@
         [(display-name nil id) "not installed"]))))
 
 (defn summary
-  "One line for projector on a card or in the projector settings: for IDN,
-   its address (\"10.0.0.7 #1\"); for any other driver, its name
-   and the :summary? fields (\"LSPS · 127.0.0.1:7266\"), the field defaults
-   filled in; for one whose driver isn't installed (not in descriptors),
-   \"acme/nova · not installed\"."
+  "One line for projector on a card: IDN's address (\"10.0.0.7 #1\"),
+   another driver's name and :summary? fields (\"LSPS · 127.0.0.1:7266\"),
+   or \"acme/nova · not installed\"."
   [projector descriptors]
   (str/join " · " (remove nil? (summary-parts projector descriptors))))
 
@@ -403,13 +376,9 @@
     :else ::drop))
 
 (defn sanitize-status
-  "What a driver's :status returned, as plain data for app state:
-   {:level :ok|:warning|:error :message \"…\" :info {…}} with only the
-   keys that are valid. :level must be one of the three; :message a
-   non-blank string (cut to MAX_STATUS_STRING); :info a map, made plain
-   EDN by dropping anything that isn't (functions, atoms, objects, sets,
-   lists, NaN, symbol keys …). nil when nothing valid is left, or when it
-   isn't a map."
+  "A driver's :status result as plain data, {:level :ok|:warning|:error
+   :message :info} with only the valid keys (:message cut to
+   MAX_STATUS_STRING, :info plain EDN), or nil when nothing valid is left."
   [status]
   (when (map? status)
     (let [{:keys [level message info]} status

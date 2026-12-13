@@ -1,25 +1,8 @@
 (ns laser-show.dmx.artnet
-  "Art-Net 4's packets as bytes and maps (Artistic Licence, Art-Net 4,
-   Document Revision 1.4dp, 23/10/2025, art-net.org.uk/downloads/art-net.pdf).
-   Pure: the only reader of Art-Net bytes; the socket is
-   laser-show.input.dmx-node's.
-
-   decode reads one datagram into one of:
-
-     {:op :dmx :protocol :artnet :port-address 1 :seq 0 :physical 0 :data <bytes>}
-     {:op :poll :flags 2 :diag-priority 16 :targeted? false :target-top 0
-      :target-bottom 0 :esta-man 0 :oem 0}
-     {:op :timecode :stream-id 0 :frames 10 :seconds 3 :minutes 2 :hours 1 :type 1}
-     {:op :sync}
-     {:op :trigger :oem 0xFFFF :key 1 :sub-key 5}
-     {:op :ignored :opcode 0x5100}
-     {:op :rejected :reason :short}
-
-   :ignored is Art-Net, but no packet the app reads; :rejected is no valid
-   Art-Net packet, to be dropped and counted. A :rejected reason is :short, :id, :prot-ver, :length or :port-address.
-   :data holds the ArtDmx Length's channels, 0-based (channel 1 at index 0).
-   A :timecode map without :op is the fields laser-show.input.timecode-hub
-   takes; its numbers come as sent, unchecked."
+  "Art-Net 4's packets as bytes and maps (Document Revision 1.4dp). Pure:
+   the only reader of Art-Net bytes. decode gives {:op :dmx|:poll|:timecode
+   |:sync|:trigger|:ignored|:rejected …} (docs/DMX_ARTNET_SACN.md §2);
+   :rejected is dropped and counted. :data is 0-based, channel 1 at index 0."
   (:require [laser-show.dmx.bytes :refer [check! rejected u16be u16le u8]])
   (:import [java.nio.charset StandardCharsets]
            [java.util Arrays]))

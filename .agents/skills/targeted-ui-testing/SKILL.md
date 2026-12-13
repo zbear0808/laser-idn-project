@@ -67,7 +67,17 @@ Use the [project's reactive state rules](../../../docs/CLJFX_STATE_MANAGEMENT.md
 
 ## Frames
 
-A test checks frames by numbers; a picture shows which laser draws what, and when. A change to `src/laser_show/animation/`, `routing/`, `services/frame_service.clj` or an effect: sheet a cue before (on master) and after with `laser-show.test-support.contact-sheet/cue-sheet!` (its docstring says how), read both PNGs, and name them in the as-built note, with what changed between them. A sheet is evidence for the reader, not a test.
+A test checks frames by numbers; a picture shows which laser draws what, and when. A change to `src/laser_show/animation/`, `routing/`, `services/frame_service.clj` or an effect: sheet the cues it touches from the same state on master (a worktree of it, or before you edit) and on your branch with `laser-show.test-support.contact-sheet/cue-sheet!`, into `debug-output/` (gitignored), read both PNGs, and name them in the as-built note, with what changed between them. A sheet is evidence for the reader, not a test. In the app's REPL (the `app-repl` skill; the `:dev` alias puts `test/` on the classpath):
+
+```clojure
+(require '[laser-show.test-support.contact-sheet :as contact-sheet])
+(contact-sheet/cue-sheet! "debug-output/chase-before.png" [0 0])
+(contact-sheet/cue-sheet! "debug-output/chase-after.png" [0 0])
+(contact-sheet/cue-sheet! "debug-output/intro.png" [:show id] {:beats [0 1 2 3 4]})
+(contact-sheet/cue-sheet! "debug-output/stages.png" [0 0] {:stages [:render :calibrated :sent]})
+```
+
+The first sheet is made on master, the second on the branch. Without the app, pass a state, such as a fixture show on its rig: `{:state (laser-show.test-support.rig-shows/open-show "item-zones")}`. A script run with `clojure.main` ends with `(System/exit 0)`: the namespace loads cljfx, which starts JavaFX, and its thread keeps the JVM alive after the PNG is written.
 
 By default each laser that's on gets two rows under the master view, labelled with its name and the stage: `render`, what its preview cell shows (composed and fitted, before its calibration), and `sent`, what the laser is sent (after its calibration and its safety zone). Two rows a laser keep a sheet short. A third stage, `calibrated`, is the frame after its projector effects, as its safety stage gets it. The calibrated and sent rows are the engine's own frames (`projector-frame` in `backend/multi_engine.clj`).
 

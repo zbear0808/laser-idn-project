@@ -124,18 +124,8 @@
                      (range (count control-points))))
 
 (defn curve-canvas
-  "Canvas component for editing 1D brightness transfer curves.
-   
-   Props:
-   - :width - Canvas width in pixels
-   - :height - Canvas height in pixels
-   - :padding - px from the canvas's edge to the curve's 0 and 1
-   - :labels? - Draw the 0.0 and 1.0 axis labels in the padding
-   - :color - Color for curve and points (e.g., \"#FF5555\" for red)
-   - :control-points - Vector of [x y] pairs (must be sorted by x)
-   - :on-add-point - Event map to dispatch when adding a point
-   - :on-update-point - Event map for point updates
-   - :on-remove-point - Event map for point removal"
+  "A curve canvas editing :control-points [[x y] …], sorted by x, sending :on-add-point,
+   :on-update-point and :on-remove-point."
   [{:keys [width height padding labels? color control-points on-add-point on-update-point on-remove-point]}]
   (ci/interactive-canvas
    {:width width

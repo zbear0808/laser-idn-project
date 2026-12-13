@@ -92,18 +92,14 @@
      :children [{:fx/type :label
                  :text "Trigger:"
                  :style-class "label-secondary"}
-                {:fx/type :combo-box
-                 :id "trigger-mode-selector"
-                 :value current-option
-                 :pref-width 90
-                 :focus-traversable false
-                 :items trigger-mode-options
-                 :button-cell (fn [mode]
-                                {:text (or (:name mode) "Default")})
-                 :cell-factory {:fx/cell-type :list-cell
-                                :describe (fn [mode]
-                                            {:text (or (:name mode) "Default")})}
-                 :on-value-changed {:event/type :timing/set-global-trigger-mode}}]}))
+                (text/cells {:fx/type :combo-box
+                             :id "trigger-mode-selector"
+                             :value current-option
+                             :pref-width 90
+                             :focus-traversable false
+                             :items trigger-mode-options
+                             :on-value-changed {:event/type :timing/set-global-trigger-mode}}
+                            (fn [mode] {:text (or (:name mode) "Default")}))]}))
 
 (defn parse-bpm
   "The BPM typed into the BPM field, or nil unless it is a finite tempo
@@ -180,11 +176,9 @@
               {:fx/type tap-tempo-button}]})
 
 (defn link-button
-  "What the toolbar's Link button shows and does for subs/link-status:
-   :event connects Carabiner while it isn't connected (one click, as
-   Settings' Connect), then enables Link, then toggles whether the app
-   follows its tempo; :disable? while that connect waits; :active? while
-   the app follows Link's tempo; and its :tooltip."
+  "The toolbar's Link button for subs/link-status: :event connects Carabiner, then
+   enables Link, then toggles tempo follow; :disable? while connecting, :active? while
+   following, :tooltip."
   [{:keys [carabiner-connected? connecting link-enabled? sync-enabled? link-bpm link-peers]}]
   {:tooltip (cond
               (and (not carabiner-connected?) connecting) "Connecting to Carabiner…"

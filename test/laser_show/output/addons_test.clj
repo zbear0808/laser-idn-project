@@ -1,18 +1,9 @@
 (ns laser-show.output.addons-test
-  "Loading output drivers from add-on jars (plans/2026-11-19-output-drivers/01@639000ae
-   §4, 02 § D3): the descriptor, the checks and their statuses, all or
-   nothing per add-on, the classloaders, installing over a loaded jar, and
-   the cross-platform rules (01 §4.4), which run on macOS, Windows and Linux
-   in CI.
-
-   The jars are built from test-resources/addons by jar-builder, each with
-   namespaces of its own (see test-resources/addons/README.md). Every test
-   loads with :classpath-loader nil (no classpath descriptors) and a
-   :platform passed in, so it runs the same on every OS, and with a temp
-   :dir; laser-show.addons-dir points at a temp folder too, so no test reads
-   or makes the real ~/LaserShowProjects/addons. Afterwards every
-   add-on driver is unregistered and its classloader closed, as quitting
-   would."
+  "Loading output drivers from add-on jars (docs/OUTPUT_DRIVERS.md §4): the
+   descriptor checks and statuses, all or nothing per add-on, classloaders,
+   installing over a loaded jar, and the cross-platform rules. Jars are
+   built from test-resources/addons; every test uses a temp :dir and a given
+   :platform, and unloads its add-ons after."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]

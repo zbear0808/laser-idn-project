@@ -1,10 +1,7 @@
 (ns laser-show.routing.rig-test
-  "The rig as data (plans/2026-11-19-zones/04@e842569c §4, spec 01 §3): the order of
-   the projectors, the automatic groups folded from it, the refs that reach
-   each projector, stable identity and the scan's matching; and the routing
-   each tick carries (05 §4, spec 01 §5): every ref's lasers, halves and
-   sides, each laser's scan rate, fit settings and the boxes its halves fit
-   into, worked out again only when the rig or a group changes."
+  "The rig as data: projector order, the automatic groups, the refs reaching
+   each projector, stable identity and scan matching, and the routing each
+   tick carries, worked out again only when the rig or a group changes."
   (:require [clojure.edn :as edn]
             [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]

@@ -1,15 +1,8 @@
 (ns laser-show.backend.output-thumbnail-test
-  "What a rig card's thumbnail may claim (reactivity plan 18): each engine
-   keeps the frame of its last driver call that returned normally, and when
-   it returned (streaming-engine/thumbnail), owned by the run and session
-   that made the call; output-runtime/thumbnail-observation reads it by
-   projector id. The same runs own the errors its status shows (follow-up
-   B10): a stopped run's late call reports nothing for the run after it.
-   Through the real registry, sanitizer, streaming loop and
-   error branch, with a recording driver whose sends the test holds and
-   releases, a scripted provider, a frame signal released by hand and a fake
-   observation clock (timing/nanotime). A return says that the call
-   returned: nothing here is a device, a socket or light."
+  "What a rig card's thumbnail may claim: each engine keeps its last
+   normal driver return, owned by the run and session that made it, and a
+   stopped run's late call reports nothing for the next. Through the real
+   registry and streaming loop, with a held recording driver and a fake clock."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]

@@ -1,36 +1,9 @@
 (ns laser-show.state.core
-  "Unified state management with macro-based domain definitions.
-   
-   This module provides:
-   - A single cljfx context atom for all application state
-   - The `defstate` macro for declarative state domain definitions
-   - Context-aware state updates that preserve memoization cache
-   - Low-level write primitives, which only the event pipeline calls while
-     an app runs (guard-writes!)
-   - Epochs: each init-state! makes a context of a new epoch, which every
-     write after it keeps; swap-state-in-epoch! writes only into one, so an
-     app's event can't write into the context of the app started after it
-   
-   For READ operations:
-   - Backend/services: Use extractors directly with get-raw-state (thread-safe, no memoization)
-   - Callbacks (a key, a click, a drop): get-raw-state when the input comes
-   - UI components: Use laser-show.subs on the component's own :fx/context
-     (memoized, context-based subscriptions); a snapshot is no render
-     dependency
-   - A root context from the atom (a swap's or a watch's old and new):
-     root-context->snapshot
-   
-   Usage:
-   1. Initialize with (init-state!), once at start-up
-   2. Write via event handlers: they return {:state new-state}, and the event
-      pipeline (laser-show.events.core) writes it on the event thread. While
-      an app runs, a write fn called off that thread is refused (see
-      guard-writes!). Tests and the REPL use events/write-state!
-   3. Read in backend: (ex/bpm (state/get-raw-state))
-   4. Read in UI: (fx/sub-ctx context subs/bpm)
-   
-   Debug:
-   - (save-state-debug! dir) - Save full state to timestamped EDN file in dir"
+  "App state: one cljfx context atom, the defstate macro, and the write
+   primitives only the event pipeline calls while an app runs (guard-writes!).
+   Each init-state! starts an epoch, so an old app's event can't write the new
+   app's context. Reads: get-raw-state with extractors, or laser-show.subs in
+   a view; see docs/CLJFX_STATE_MANAGEMENT.md."
   (:require [cljfx.api :as fx]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
@@ -52,24 +25,9 @@
   (atom {}))
 
 (def cache-factory
-  "The context's subscription cache: state.subscription-cache's two
-   generations of 4096 entries, so it holds 4096 to 8192 (it replaced
-   core.cache's LRU of 4096, whose use order cost a priority map update on
-   every hit and miss: editor-fps findings, cause 2). A render looks up
-   every subscription and function component on screen (its working set);
-   a cache that drops part of it each render runs those view bodies again
-   for any change (reactivity plan 36: at 512 entries, 226 on the starter
-   Grid, 370 with both chain editors open). Working sets of the starter
-   show, in entries: Grid 817, Vibes 602, Perform 296, Grid and both
-   editors 977; a cue in every cell and longer chains in both editors,
-   1036. Each is under half a generation, so a change no view reads runs
-   no view body, and a cell's rename only that cell's two. The rest holds
-   descriptions no view uses any more (a grid cell's: about 16 KB), never
-   an earlier context's cache; after a scripted editing session it retained
-   8 to 10 MB, against the LRU's 6 MB (the editor-fps plan's M6,
-   2026-12-11; a longer session is unmeasured). ui-test
-   cache-working-set-test keeps the Grid and both editors within half a
-   generation."
+  "The context's subscription cache: two generations of 4096 entries
+   (state.subscription-cache), sized over the busiest screen's working set;
+   see docs/CLJFX_STATE_MANAGEMENT.md, Cache size."
   subscription-cache/factory)
 
 (defn get-context-atom
@@ -78,17 +36,9 @@
   *context)
 
 (defn root-context->snapshot
-  "The app map root-context holds: root-context being a root context from
-   the context atom (its value, an atomic swap's old or new value, a
-   watch's old or new), not a component's :fx/context. It only converts:
-   it doesn't read the atom, subscribe or touch the subscription cache, and
-   it returns the map itself, not a copy. nil for nil.
-
-   The one place that knows how cljfx 1.10.6 (the deps.edn pin) keeps the
-   map, which cljfx calls private. Any other non-nil value (an app map given
-   by mistake, a context of a cljfx that keeps it differently) throws
-   instead of reading as nil or {}; state.core-test checks the adapter
-   against cljfx's own fx/sub-val."
+  "The app map a root context (the atom's value, a swap's or a watch's old
+   or new) holds, the map itself; nil for nil. The one place that knows how
+   cljfx 1.10.6 keeps it: anything else non-nil throws."
   [root-context]
   (when (some? root-context)
     (let [m (when (map? root-context) (:cljfx.context/m root-context))]
@@ -100,14 +50,9 @@
                         {:given (type root-context)}))))))
 
 (defn get-raw-state
-  "One current app map: the context atom read once, its map
-   (root-context->snapshot). No subscription and no cache access, so it is
-   for code that decides when to sample: an event's :state co-effect, the
-   show clock's tick, a callback when its input comes, the REPL. A view
-   subscribes through the :fx/context it is given instead (laser-show.subs):
-   this is no render dependency.
-   
-   Returns nil if context not initialized."
+  "The current app map, the atom read once: no subscription or cache, so
+   for code that decides when to sample (a co-effect, the show clock, a
+   callback, the REPL), never a view. nil before init-state!."
   []
   (root-context->snapshot @*context))
 
@@ -116,13 +61,9 @@
   (atom nil))
 
 (defn guard-writes!
-  "Installs the write guard, or removes it with nil. While a guard is set,
-   every write fn below first calls its (allowed?). When that is false the
-   write is refused: with :strict? it throws ex-info (with :thread), otherwise
-   it is logged at ERROR with a stack trace and done anyway.
-
-   laser-show.app installs {:allowed? events/on-event-thread?} while an app
-   runs, so only the event pipeline writes app state then."
+  "Installs the write guard {:allowed? :strict?}, or removes it with nil.
+   A refused write throws ex-info with :thread when :strict?, else is logged at
+   ERROR and done. The app installs {:allowed? events/on-event-thread?}."
   [guard]
   (reset! !write-guard guard))
 
@@ -144,21 +85,15 @@
     (throw (ex-info "State not initialized. Call init-state! first." {}))))
 
 (defn swap-state!
-  "Update state to (apply f state args), preserving context memoization.
-   
-   Example:
-   (swap-state! assoc-in [:timing :bpm] 140.0)
-   (swap-state! update-in [:playback :active-cues] dissoc [0 0])"
+  "state set to (apply f state args), keeping the context's cache, e.g.
+   (swap-state! assoc-in [:timing :bpm] 140.0)."
   [f & args]
   (check-write!)
   (swap! *context successor #(apply f % args)))
 
 (defn reset-state-vals!
-  "Replaces the state with new-state, keeping the context wrapper for
-   memoization, and returns [old-state new-state], with old-state the
-   map it replaced: taken from the old root the atomic swap returned, never
-   from reading the atom again, which can already hold a later write. The
-   dev lost-update check compares it to the event's snapshot by identity."
+  "Replaces the state with new-state, keeping the context: [old-state
+   new-state], old-state from the swap itself, never a second read."
   [new-state]
   (check-write!)
   (let [[old-ctx _] (swap-vals! *context successor (constantly new-state))]
@@ -171,11 +106,9 @@
   (::epoch @*context))
 
 (defn swap-state-in-epoch!
-  "Like swap-state!, but only while the context is still the one init-state!
-   made at epoch (see epoch): [old-state new-state], or nil, writing
-   nothing, once another init-state! replaced it. The check and the write
-   are one atomic step, so a re-initialization can't come between them (the
-   app's events write so: events.core effect-state)."
+  "swap-state! only while the context is init-state!'s of epoch:
+   [old-state new-state], or nil, writing nothing, after another init-state!.
+   Check and write are one atomic step."
   [epoch f & args]
   (check-write!)
   (loop []
@@ -187,13 +120,8 @@
             (recur)))))))
 
 (defn init-state!
-  "Initialize the state atom with the given initial state.
-   
-   This creates a cljfx context wrapping the state with cache-factory's
-   cache.
-   Call this once at application startup before mounting the renderer.
-   Each call starts a new epoch (see epoch): a write computed for the
-   context before it can be told apart (swap-state-in-epoch!)."
+  "Initializes the atom with a context of initial-state on cache-factory,
+   in a new epoch (swap-state-in-epoch!). Once at start-up, before mounting."
   [initial-state]
   (check-write!)
   (reset! *context (assoc (fx/create-context initial-state cache-factory) ::epoch (swap! !epochs inc)))
@@ -209,35 +137,9 @@
   @*domain-registry)
 
 (defmacro defstate
-  "Define a state domain declaratively.
-   
-   This macro:
-   1. Registers the domain in the domain registry
-   2. Defines a var with the initial state for this domain
-   
-   State writes come from event handlers, which return {:state new-state}
-   for the event pipeline to write; tests and the REPL use
-   laser-show.events.core/write-state!. The write fns here (swap-state!,
-   reset-state-vals!, ...) are the pipeline's primitives.
-   
-   State reads should use:
-   - extractors directly with get-raw-state for backend/services (thread-safe, no memoization)
-   - subs namespace for UI components (memoized, context-based)
-   
-   field-specs is {field-name {:default value :doc \"description\"}}.
-   
-   Example:
-   (defstate timing
-     \"Timing and BPM management.\"
-     {:bpm {:default 120.0 :doc \"Beats per minute\"}
-      :tap {:default nil :doc \"The tap tempo series\"}})
-   
-   Generates:
-   - timing-initial (var with initial state map)
-   - Domain registration for build-initial-state-from-domains
-   
-   Usage, in a handler:
-   {:state (assoc-in state [:timing :bpm] 140.0)}"
+  "(defstate name \"doc\" {field {:default v :doc \"…\"}}): registers the
+   domain for build-initial-state-from-domains and defines name-initial, its
+   initial map. State reads and writes go as the namespace docstring says."
   [domain-name docstring field-specs]
   (let [domain-kw (keyword domain-name)
         initial-var-name (symbol (str domain-name "-initial"))
@@ -257,13 +159,9 @@
   (DateTimeFormatter/ofPattern "yyyy-MM-dd'T'HHmmss"))
 
 (defn save-state-debug!
-  "Write the current state, pretty-printed, to
-   state-debug-<timestamp>.edn in dir, made when it isn't there. Returns the
-   file's absolute path; throws when it can't be written.
-
-   Example:
-     (save-state-debug! \"/home/me/LaserShowProjects/debug-output\")
-     ;; => \"/home/me/LaserShowProjects/debug-output/state-debug-2026-02-01T041817.edn\""
+  "Writes the current state, pretty-printed, to
+   state-debug-<timestamp>.edn in dir (made when missing): its absolute path;
+   throws when it can't."
   [dir]
   (let [state (get-raw-state)
         timestamp (.format (LocalDateTime/now) timestamp-formatter)

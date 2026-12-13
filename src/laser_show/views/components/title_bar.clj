@@ -1,13 +1,6 @@
 (ns laser-show.views.components.title-bar
-  "Application header component using javafx preview feature HeaderBar
-   
-   This namespace provides:
-   1. HeaderBar lifecycle - JavaFX 26 component for title bar integration
-   2. Menu definitions - File, Edit, Transport, View, Help menus
-   3. header-view - The assembled header component for the app
-   
-   Usage:
-   {:fx/type header/header-view}"
+  "The app's header (JavaFX's HeaderBar) with its File, Edit, Transport, View and Help
+   menus: header-view."
   (:require [cljfx.api :as fx]
             [cljfx.composite :as composite]
             [cljfx.lifecycle :as lifecycle]
@@ -38,13 +31,7 @@
                           lifecycle/dynamic)}))
 
 (def header-bar-lifecycle
-  "Cljfx lifecycle for HeaderBar.
-   
-   Use this as the :fx/type value:
-   {:fx/type header/header-bar-lifecycle
-    :left {...}
-    :center {...}
-    :right {...}}"
+  "The cljfx lifecycle of a HeaderBar, with :left :center :right."
   (composite/describe HeaderBar
     :ctor []
     :props header-bar-props))
@@ -324,13 +311,8 @@
      :style-class "window-title"}))
 
 (defn header-view
-  "Application header component.
-   
-   Uses JavaFX 28 HeaderBar to integrate the menu bar into the window title bar.
-   Requires :style :extended on the Stage for proper title bar integration.
-   
-   Props:
-   - :fx/context - cljfx context (passed automatically by renderer)"
+  "The app's header: the menu bar in the window's title bar (JavaFX's HeaderBar), which
+   needs the Stage's :style :extended."
   [{:keys [fx/context]}]
   {:fx/type header-bar-lifecycle
    :style-class "header-bar"

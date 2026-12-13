@@ -1,5 +1,4 @@
 (ns laser-show.events.ui-handlers-test
-  "Tests for UI event handlers, particularly dialog data updates."
   (:require
    [cljfx.api :as fx]
    [clojure.test :refer [deftest is testing]]
@@ -10,7 +9,8 @@
    [laser-show.state.domains :refer [build-initial-state]]
    [laser-show.state.history :as history]
    [laser-show.state.persistent :as persistent]
-   [laser-show.subs :as subs]))
+   [laser-show.subs :as subs]
+   [laser-show.test-support.pipeline :as pipeline]))
 
 (def base-state
   "Base state using actual app initial state structure."
@@ -23,69 +23,21 @@
       (assoc-in [:ui :dialogs :effect-chain-editor :col] 0)
       (assoc-in [:ui :dialogs :effect-chain-editor :row] 0)))
 
-(deftest handle-update-dialog-data-with-updates-key
-  (testing "Updates via :updates key are merged into dialog state"
-    (let [event {:event/type :ui/update-dialog-data
-                 :dialog-id :effect-chain-editor
-                 :updates {:editing-name? true :custom-value 42}
-                 :state state-with-dialog-open}
-          result (ui-handlers/handle event)]
-      (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
-      (is (= 42 (get-in result [:state :ui :dialogs :effect-chain-editor :custom-value])))
-      (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col])))
-      (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :row]))))))
-
-(deftest handle-update-dialog-data-with-tab-id
-  (testing "Tab ID sets :active-bank-tab"
-    (let [event {:event/type :ui/update-dialog-data
-                 :dialog-id :effect-chain-editor
-                 :tab-id :color
-                 :state state-with-dialog-open}
-          result (ui-handlers/handle event)]
-      (is (= :color (get-in result [:state :ui :dialogs :effect-chain-editor :active-bank-tab]))))))
-
-(deftest handle-update-dialog-data-with-extra-keys
-  (testing "Extra keys at top level are merged into dialog state (bug fix)"
-    (let [event {:event/type :ui/update-dialog-data
-                 :dialog-id :effect-chain-editor
-                 :editing-name? true
-                 :state state-with-dialog-open}
-          result (ui-handlers/handle event)]
-      (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
-      (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col]))))))
-
-(deftest handle-update-dialog-data-multiple-extra-keys
-  (testing "Multiple extra keys are all merged"
-    (let [event {:event/type :ui/update-dialog-data
-                 :dialog-id :effect-chain-editor
-                 :editing-name? true
-                 :selected-item-id "item-123"
-                 :custom-mode :advanced
-                 :state state-with-dialog-open}
-          result (ui-handlers/handle event)]
-      (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
-      (is (= "item-123" (get-in result [:state :ui :dialogs :effect-chain-editor :selected-item-id])))
-      (is (= :advanced (get-in result [:state :ui :dialogs :effect-chain-editor :custom-mode]))))))
-
-(deftest handle-update-dialog-data-empty-event
-  (testing "Event with no updates does nothing"
-    (let [event {:event/type :ui/update-dialog-data
-                 :dialog-id :effect-chain-editor
-                 :state state-with-dialog-open}
-          result (ui-handlers/handle event)]
-      (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col])))
-      (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :row]))))))
-
-(deftest handle-update-dialog-data-reserved-keys-not-merged
-  (testing "Reserved keys like :state and :fx/event are not merged into dialog"
-    (let [event {:event/type :ui/update-dialog-data
-                 :dialog-id :effect-chain-editor
-                 :editing-name? true
-                 :fx/event {:some :event-data}
-                 :state state-with-dialog-open}
-          result (ui-handlers/handle event)]
-      (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
-      (is (nil? (get-in result [:state :ui :dialogs :effect-chain-editor :fx/event]))))))
+(deftest handle-update-dialog-data-test
+  (doseq [[why event dialog]
+          [["what :updates holds is merged in" {:updates {:editing-name? true :custom-value 42}}
+            {:editing-name? true :custom-value 42 :col 0 :row 0}]
+           [":tab-id sets :active-bank-tab" {:tab-id :color} {:active-bank-tab :color :col 0 :row 0}]
+           ["extra keys at the top level are merged in" {:editing-name? true :selected-item-id "item-123" :custom-mode :advanced}
+            {:editing-name? true :selected-item-id "item-123" :custom-mode :advanced}]
+           ["no updates change nothing" {} {:col 0 :row 0}]
+           ["reserved keys (:fx/event, :state) are not merged" {:editing-name? true :fx/event {:some :event-data}}
+            {:editing-name? true :fx/event nil}]]]
+    (let [after (get-in (ui-handlers/handle (merge {:event/type :ui/update-dialog-data :dialog-id :effect-chain-editor
+                                                    :state state-with-dialog-open}
+                                                   event))
+                        [:state :ui :dialogs :effect-chain-editor])]
+      (is (= dialog (zipmap (keys dialog) (map #(get after %) (keys dialog)))) why))))
 
 (deftest handle-open-dialog-basic
   (testing "Opening a dialog sets :open? to true"
@@ -97,12 +49,6 @@
       (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :open?])))
       (is (= 1 (get-in result [:state :ui :dialogs :effect-chain-editor :col])))
       (is (= 2 (get-in result [:state :ui :dialogs :effect-chain-editor :row]))))))
-
-(defn- run-turn
-  [state event]
-  (let [{new-state :state next-event :dispatch} (events/handle-event-pipeline (assoc event :state state))
-        state (or new-state state)]
-    (if next-event (recur state next-event) state)))
 
 (deftest open-dialog-clears-editing-name-test
   (let [u #uuid "00000000-0000-0000-0000-0000000005c1"
@@ -128,14 +74,14 @@
       (testing (str id (if open? " switching cells mid-rename" " reopening after a mid-rename close"))
         (let [path [:ui :dialogs id]
               prior (assoc-in {:open? open? :col col :row row :editing-name? true} modes-at modes)
-              after (run-turn (assoc-in clean path prior) {:event/type event :col 1 :row 0})]
+              after (pipeline/run-event (assoc-in clean path prior) {:event/type event :col 1 :row 0})]
           (check id after {:col 1 :row 0} modes-at true))))
     (doseq [[open? from] [[false u] [true u2]]]
       (testing (str ":timeline-cue-editor" (if open? " switching shows mid-rename" " reopening after a mid-rename close"))
         (let [modes-at [:effect-ui :items :ui-modes]
               path [:ui :dialogs :timeline-cue-editor]
               prior (assoc-in {:open? open? :show-id from :editing-name? true} modes-at modes)
-              after (run-turn (assoc-in clean path prior) {:event/type :shows/open-editor :show-id u})]
+              after (pipeline/run-event (assoc-in clean path prior) {:event/type :shows/open-editor :show-id u})]
           (check :timeline-cue-editor after {:show-id u} modes-at (= from u)))))))
 
 (deftest handle-close-dialog-basic
@@ -152,7 +98,7 @@
         typed {:open? true :driver :lsps :name "Stage left" :host "10.0.0.9" :port "7300"
                :driver-config {:host "127.0.0.1"}}
         typing (assoc-in base-state path typed)
-        handle #(run-turn typing {:event/type % :dialog-id :add-projector-manual})]
+        handle #(pipeline/run-event typing {:event/type % :dialog-id :add-projector-manual})]
     (is (= typed (get-in (handle :ui/open-dialog) path)) "Add Manual while already open keeps the draft")
     (is (= {:open? false} (get-in (handle :ui/close-dialog) path)) "closing discards the draft")))
 
@@ -262,39 +208,39 @@
 (deftest a-forged-safety-question-widens-no-zone-test
   (doseq [forgery (a-forgeries :confirm a-forged-question)]
     (testing (str (:event/type forgery) (when (:updates forgery) " with :updates"))
-      (let [forged (run-turn a-streaming forgery)
-            allowed (run-turn forged {:event/type :ui/confirm :review-id 777})]
+      (let [forged (pipeline/run-event a-streaming forgery)
+            allowed (pipeline/run-event forged {:event/type :ui/confirm :review-id 777})]
         (is (= (get-in a-streaming [:ui :dialogs :confirm]) (get-in forged [:ui :dialogs :confirm]))
             "nothing is written into the question")
         (is (= {:limit [-0.5 -0.5 0.5 0.5] :blocked []} (a-zone allowed))
             "and an Allow nobody answered widens no zone"))))
   (testing "a real question's intent can't be swapped for another"
-    (let [asked (run-turn a-streaming {:event/type :projectors/set-safety-coordinate :projector-id :p1
+    (let [asked (pipeline/run-event a-streaming {:event/type :projectors/set-safety-coordinate :projector-id :p1
                                        :path [:limit 0] :value -0.6})
           id (get-in asked [:ui :dialogs :confirm :safety-review :id])]
       (is (some? id) "widening a live laser's zone asks first")
       (doseq [forgery (a-forgeries :confirm {:safety-review (assoc (get-in a-forged-question [:safety-review]) :id id)
                                              :confirm-event {:event/type :projectors/reset-safety :review-id id :confirmed? true}})]
-        (let [allowed (run-turn (run-turn asked forgery) {:event/type :ui/confirm :review-id id})]
+        (let [allowed (pipeline/run-event (pipeline/run-event asked forgery) {:event/type :ui/confirm :review-id id})]
           (is (= {:limit [-0.6 -0.5 0.5 0.5] :blocked []} (a-zone allowed))
               (str (:event/type forgery) ": its Allow gives what it asked about, and only that"))))))
   (testing "the question its handler asks still widens on its Allow"
-    (let [asked (run-turn a-streaming {:event/type :projectors/reset-safety :projector-id :p1})
+    (let [asked (pipeline/run-event a-streaming {:event/type :projectors/reset-safety :projector-id :p1})
           id (get-in asked [:ui :dialogs :confirm :safety-review :id])]
       (is (= {:limit [-0.5 -0.5 0.5 0.5] :blocked []} (a-zone asked)) "it asks, nothing written yet")
-      (is (= {:limit [-1.0 -1.0 1.0 1.0] :blocked []} (a-zone (run-turn asked {:event/type :ui/confirm :review-id id}))))))
+      (is (= {:limit [-1.0 -1.0 1.0 1.0] :blocked []} (a-zone (pipeline/run-event asked {:event/type :ui/confirm :review-id id}))))))
   (testing "a forged rig report brings in no laser"
     (let [report {:open? true :mode :report :file "forged.zip" :chains {} :pins {}
                   :hardware {:projectors {:p9 {:name "Forged" :host "10.0.0.9" :enabled? true :stable-id [:host "10.0.0.9" 0]}}}}]
       (doseq [forgery (a-forgeries :rig-report report)]
-        (let [imported (run-turn (run-turn a-streaming forgery) {:event/type :rig/import-new-lasers})]
+        (let [imported (pipeline/run-event (pipeline/run-event a-streaming forgery) {:event/type :rig/import-new-lasers})]
           (is (= (:projectors a-streaming) (:projectors imported)) (str (:event/type forgery))))))))
 
 (defn- a-asked
   []
-  (-> (run-turn a-streaming {:event/type :projectors/reset-safety :projector-id :p1})
+  (-> (pipeline/run-event a-streaming {:event/type :projectors/reset-safety :projector-id :p1})
       (assoc-in [:project :dirty?] true)
-      (run-turn {:event/type :file/new-project})
+      (pipeline/run-event {:event/type :file/new-project})
       (assoc-in [:ui :dialogs :rig-report] {:open? true :mode :report :file "friday.zip" :chains {} :pins {}
                                             :hardware {:projectors {}}})))
 
@@ -307,7 +253,7 @@
             forgery (conj (a-forgeries dialog-id forged-data)
                           {:event/type :ui/update-dialog-data :dialog-id dialog-id :tab-id :forged})]
       (testing (str dialog-id " " (:event/type forgery) (when (:updates forgery) " with :updates"))
-        (let [after (get-in (run-turn asked forgery) [:ui :dialogs dialog-id])
+        (let [after (get-in (pipeline/run-event asked forgery) [:ui :dialogs dialog-id])
               before (get-in asked [:ui :dialogs dialog-id])]
           (if (and (= :confirm dialog-id) (= :ui/update-dialog-data (:event/type forgery)) (not (:tab-id forgery)))
             (is (= (assoc before :choice-value :left) after) "only the choice's value")
@@ -315,13 +261,13 @@
     (testing "a closed question isn't opened again, with what it held before"
       (doseq [dialog-id [:confirm :unsaved-confirm :rig-report]]
         (let [closed (assoc-in asked [:ui :dialogs dialog-id :open?] false)]
-          (is (false? (get-in (run-turn closed {:event/type :ui/open-dialog :dialog-id dialog-id}) [:ui :dialogs dialog-id :open?]))
+          (is (false? (get-in (pipeline/run-event closed {:event/type :ui/open-dialog :dialog-id dialog-id}) [:ui :dialogs dialog-id :open?]))
               (str dialog-id)))))
     (testing "a forged :pending isn't what Don't Save goes on with"
       (let [clean (history/mark-clean base-state)]
         (doseq [forgery (a-forgeries :unsaved-confirm {:open? true :pending {:event/type :file/exit}})]
           (is (nil? (:dispatch (events/handle-event-pipeline {:event/type :file/confirm-discard
-                                                              :state (run-turn clean forgery)})))
+                                                              :state (pipeline/run-event clean forgery)})))
               (str (:event/type forgery))))))
     (testing "the confirm's choice is what its combo picks"
       (let [choosing (assoc-in base-state [:ui :dialogs :confirm]
@@ -330,7 +276,7 @@
                                 :choice {:key :retarget-to :label "Send its cues to:"
                                          :options [{:value :all :text "All"} {:value :left :text "Left"}]}
                                 :choice-value :all})
-            picked (run-turn choosing {:event/type :ui/update-dialog-data :dialog-id :confirm
+            picked (pipeline/run-event choosing {:event/type :ui/update-dialog-data :dialog-id :confirm
                                        :updates {:choice-value :fx/event} :fx/event :left})]
         (is (= :left (get-in picked [:ui :dialogs :confirm :choice-value])))
         (is (= {:event/type :zone-groups/remove :group-id :group-balcony :retarget-to :left}
@@ -340,7 +286,7 @@
                                             :review-id (get-in asked [:ui :dialogs :confirm :safety-review :id])}]
                                  [:unsaved-confirm {:event/type :file/confirm-cancel}]
                                  [:rig-report {:event/type :ui/close-dialog :dialog-id :rig-report}]]]
-        (is (false? (get-in (run-turn asked close) [:ui :dialogs dialog-id :open?])) (str dialog-id))))))
+        (is (false? (get-in (pipeline/run-event asked close) [:ui :dialogs dialog-id :open?])) (str dialog-id))))))
 
 (deftest update-dialog-data-writes-no-co-effects-test
   (let [dialog (fn [state] (get-in state [:ui :dialogs :cue-chain-editor]))

@@ -1,38 +1,9 @@
 (ns laser-show.events.handlers.input
-  "Event handlers for input device management (MIDI, OSC, Keyboard).
-   
-   Handles:
-   - MIDI device discovery, connection, and configuration
-   - OSC server management and address mappings
-   - Gamepad and keyboard input switches
-   - Input learning and bindings: one learn attempt at a time, its
-     identity (:learn-id) and data in [:ui :input-learn] (begin-learn,
-     wrap-learn-lifetime; laser-show.input.learn runs its
-     listener and waiter)
-   
-   The MIDI inputs and the OSC server belong to the device worker
-   (laser-show.input.devices): a Refresh, Connect, Disconnect, Start Server
-   or Stop Server here is a request to it, a registered effect with an id
-   of its own, the latest of its kind ([:backend :input :midi :requests],
-   [:backend :input :osc :requests]). Its result comes back as an event with
-   that id, plain data, and changes the status only while it answers the
-   latest request: an earlier one's, coming late, changes nothing.
-
-   The show keeps the setup (F-2): each Settings change writes the live
-   status and the show's [:config :midi] or [:config :osc] both, and the
-   inputs connected after the operator's Connect, Auto-Connect or
-   Disconnect (a request with :save?, which its result echoes) become the
-   saved :devices; a result that comes back after a New or an Open (the
-   request is stamped for its show, h/for-document) saves nothing.
-   :input/sync (at start-up, and after Open) applies the saved setup to
-   the live one: the switch, the channel filter, the OSC port and
-   mappings, the saved inputs that aren't connected yet connected, the
-   server started when the show has it on. It never disconnects an input
-   or stops a running server, and after Open (:opened?) it never turns the
-   MIDI switch off: what the operator has running stays. A saved
-   value Settings couldn't have made is left out. It asks the worker for
-   nothing when there is nothing to connect or start, and its results
-   save nothing, so an input missing at start-up stays saved."
+  "Input device events (MIDI, OSC, gamepad, keyboard) and learning: one
+   learn attempt at a time in [:ui :input-learn]. A device action is a request
+   to input.devices with an id; only the latest's result counts. The show keeps
+   the setup (F-2): Settings writes the live status and [:config :midi|:osc];
+   :input/sync applies the saved setup, never disconnecting or stopping."
   (:require [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.input-mapper :as input-mapper]
@@ -300,11 +271,9 @@
     (= :settings (:owner request)) (update-in [:ui :input-learn :settings] dissoc (:source request))))
 
 (defn start
-  "Effects of a view's Start of request ({:owner :capture :target-action
-   ...}), sent with the show it was in (:document-id) and given a
-   :fresh-learn-id: the attempt it begins supersedes whatever waited. {}
-   for a Start that names no show, or one that isn't open now: it
-   supersedes nothing."
+  "The effects of a view's Start of request {:owner :capture :target-action
+   …}, stamped with its show and a :fresh-learn-id: it supersedes what waited.
+   {} when the show it names isn't open now."
   [{:keys [state fresh-learn-id document-id]} request]
   (if (and (some? fresh-learn-id) (some? document-id) (= document-id (h/document-id state)))
     {:state (begin-learn state (assoc request :document-id document-id) fresh-learn-id)}
@@ -466,15 +435,9 @@
     (not= (:document-id attempt) (h/document-id after))))
 
 (defn wrap-learn-lifetime
-  "Middleware (events/core.clj's pipeline): after the handler, an attempt
-   whose owner went (invalidated?: New and Open, closing or retargeting its
-   editor, leaving Settings, its source off) is over in the same state.
-   Then, when the active attempt isn't the one before (another :learn-id,
-   or none), the effects get :input/sync-learn {:retire (the id before)
-   :arm (the active one's :learn-id :document-id :capture :source, or
-   nil)}, which runs right after :state (events/core.clj): the router's
-   learn slot follows. An attempt whose id stays (a behaviour chosen while
-   it waits) keeps its listener, its deadline and its fader's first values."
+  "Middleware: ends an attempt whose owner went (invalidated?), then, when
+   the active attempt changed, adds :input/sync-learn {:retire :arm} (run
+   right after :state) so the router's learn slot follows it."
   [handler]
   (fn [{before :state :as event}]
     (let [effects (handler event)

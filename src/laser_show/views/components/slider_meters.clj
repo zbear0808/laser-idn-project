@@ -1,13 +1,8 @@
 (ns laser-show.views.components.slider-meters
-  "The Perform tab's two meters, under the pads: where the faders are, 1
-   Intensity and 2 Morph (plans/2026-11-18-vibe-mode/05@f4139d43). Each draws its
-   fader from the show clock's newest tick (the snapshot's :faders, the
-   values the render used: the control learned for each fader now,
-   vibes.faders/fader-values) on each screen refresh
-   (clock-view/ext-clock-redraw), so a fader never goes through app state:
-   a bar and a percentage, \"–\" until the fader first moves or while no
-   control is learned for it, and \"not wired\" (dimmed) while nothing the
-   vibe that plays plays follows it (subs/vibe-meter)."
+  "The Perform tab's Intensity and Morph meters, drawn from the show clock's newest tick
+   (the snapshot's :faders) on each screen refresh, never app state: a bar and a
+   percentage, \"–\" before the fader moves or while nothing is learned, \"not wired\"
+   while the playing vibe follows neither."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.views.components.clock-view :as clock-view])
@@ -17,13 +12,9 @@
 (defn- percent [value] (str (Math/round (* 100.0 (double value))) " %"))
 
 (defn meter-text
-  "What a meter says: \"Intensity 45 %\", \"Intensity –\" before the
-   fader's first value, then \" · show 80 %\" while a playing show's curve
-   drives the slot (show-value, performance recording 04 §7.6: the curve
-   itself; for fader 1 that is the show's own dimmer, under the live
-   Master, while its content's Faders read the lower of it and the live
-   value), then
-   \" · not wired\" while nothing follows it."
+  "\"Intensity 45 %\", \"Intensity –\" before the first value, then \" · show 80 %\"
+   while a playing show's curve drives the slot, then \" · not wired\" while nothing
+   follows it."
   ([label value wired?] (meter-text label value wired? nil))
   ([label value wired? show-value]
    (str label " " (if value (percent value) "–")

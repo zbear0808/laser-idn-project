@@ -1,51 +1,9 @@
 (ns test-pyramid
-  "Where the test pyramid stands on its head, from clj-kondo's analysis and
-  the call graph (scripts/callgraph.clj). Run from the repo root:
-
-    clj -M:test-pyramid tests  [--times PATH] [--format text|edn] [--limit 20] [--all]
-    clj -M:test-pyramid impure [--times PATH] [--format text|edn] [--limit 20] [--all]
-    clj -M:test-pyramid leads  [--times PATH] [--format text|edn] [--limit 20]
-    clj -M:test-pyramid why 'laser-show.backend.output-runtime/engine-status'
-    clj -M:test-pyramid check
-
-  A src var is impure when it has a marker (the config's :impure table; a
-  use of a def that holds an atom or another :mutable value; that def
-  itself; a fn name ending in !), or calls an impure src var. A test's
-  machinery is the config's :machinery markers in the test, the test
-  helpers it reaches and its namespace's fixtures. A test reaches the src
-  vars it and its helpers call, and what they call in turn, stopping at
-  :reach-stops (the event pipeline, the app and each domain's handle,
-  which reach everything). A test with no machinery covers only what it
-  reaches within :unit-depth calls of a fn.
-
-  tests: each deftest with machinery, by its seconds times the share of
-  what it reaches that is pure (event types it names count as pure: their
-  handlers are), so a slow test that mostly reaches pure fns comes first.
-  Its leads are the pure fns it reaches that no test calls directly and
-  no test without machinery covers.
-
-  impure: each src fn with markers, by how much of it is logic (its lines
-  and pure callees over its marker lines and impure callees), weighted by
-  its markers' kinds, times 1 + the seconds of the unmarked machinery
-  tests that reach it over :slow-scale, and halved when a test calls it
-  directly.
-
-  leads: each pure src fn that only machinery tests reach (none calls it
-  directly, and no test without machinery covers it), by its lines times
-  those tests' seconds: logic that only long tests cover.
-
-  why: a var's own markers, or the shortest call path to a var with some.
-
-  check: the config's names that the tree no longer defines.
-
-  --times is a TSV (seconds, a tab, ns/test) or a folder of them, such as
-  CI's test-times-* artifacts, where a test's time is its slowest; default
-  test-results/test-times.tsv. Rows the config's :dont-flag names (the
-  safety stage, the IDN oracles, ^:timing tests) are left out, and with
-  --all shown with the reason; a test the config's :marks name
-  (^:os-specific) is shown, with its mark in a column. --limit 0 shows every row.
-  --config names the config (scripts/test_pyramid.edn). The output is
-  sorted: the same tree and inputs give the same bytes."
+  "Where the test pyramid stands on its head, from clj-kondo's analysis and the
+  call graph (scripts/callgraph.clj): clj -M:test-pyramid tests|impure|leads|why|check
+  [--times PATH] [--format text|edn] [--limit 20] [--all] [--config PATH].
+  The test-pyramid skill says what each command ranks and how it scores; the
+  same tree and inputs give the same bytes."
   (:require [callgraph :as cg]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -53,10 +11,8 @@
   (:import [java.io File]))
 
 (defn read-config
-  "The config at path: :callgraph (the call graph's config, from the
-  root), :fn-definers, :mutable, the :impure and :machinery marker tables,
-  :local-mutation, :kind-weights, :bang-kind, :slow-scale, :marks,
-  :observers, :reach-stops, :unit-depth and :dont-flag."
+  "The config at path (scripts/test_pyramid.edn): the call graph's config, the
+  :impure and :machinery marker tables, the weights and :dont-flag."
   [path]
   (edn/read-string (slurp path)))
 
@@ -90,12 +46,9 @@
         (sort-by key (:methods table))))
 
 (defn marker-sites
-  "The sites in analysis a that table marks, as maps of :at (the node that
-  holds the site, by user and held-by), :kind, :what and :line. A var's
-  entry (its own, else its namespace's) is a kind, or a map of arity to
-  kind; a class's is a kind, or a
-  map of method name (\"*\" for any other) to kind; :methods maps a regex
-  of an instance method's name to a kind."
+  "The sites in analysis a that table marks, as maps of :at (the node holding
+  the site), :kind, :what and :line. An entry is a kind, or a map of arity (a
+  var's) or method name (a class's, \"*\" for any other) to kind."
   [a table user held-by]
   (concat
    (for [u (:var-usages a)
@@ -201,15 +154,9 @@
       (set (keys dist)))))
 
 (defn model
-  "What the commands read, for the repo at root under config, with times
-  (by read-times): the :graph; :markers, each src var's own markers;
-  :impure, the src vars that are; :tests, each deftest with machinery as
-  a map of :test, :file, :line, :secs, :machinery and :fixtures (marker
-  sites), :calls (the src vars it and its helpers call), :reach, :near
-  (what its calls reach within :unit-depth calls of a fn; a def on the
-  way costs none), :events, :mark and :dont-flag; :unit-reach, the :near of the
-  tests with no machinery; and :test-callers, each var's count of direct
-  test callers."
+  "What the commands read for the repo at root under config and times: the
+  :graph, each src var's :markers, the :impure set, the machinery :tests with
+  what each reaches, the :unit-reach of the rest, and :test-callers."
   [root config times]
   (let [[cg-config a] (analyse root config)
         g (cg/graph root cg-config a)
@@ -280,14 +227,9 @@
   (vec (sort-by str (filter #(lead? m %) reach))))
 
 (defn test-rows
-  "The machinery tests of model m, slowest that mostly reach pure fns
-  first: :score (seconds times the pure share of what it reaches and the
-  event types it names), :secs, :test, :file, :line, :machinery and
-  :fixtures (kind to count), :calls and :reach (pure and impure counts),
-  :events, :leads (the pure fns it reaches that no test calls directly
-  and no test without machinery covers), :mark (the reason of the first
-  of the config's :marks its metadata or its namespace's has: shown, not
-  hidden) and :dont-flag."
+  "The machinery tests of model m as rows, highest :score first: seconds times
+  the pure share of what each reaches, with its machinery, reach, events and
+  :leads (pure fns only machinery tests cover)."
   [m]
   (let [impure (:impure m)]
     (->> (for [{:keys [secs reach events calls] :as t} (:tests m)
@@ -308,17 +250,9 @@
     (or (get-in df [:src-vars id]) (get-in df [:src-files file]))))
 
 (defn impure-rows
-  "The src fns of model m with markers (a name ending in ! alone isn't
-  one here) but those the :impure table names, best candidates first: :score is (lines + 3 × pure callees)
-  / (marker lines + impure callees), times its heaviest marker kind's
-  weight (the config's :kind-weights), times 1 + :slow-secs / the
-  config's :slow-scale, and halved when a test calls it directly. Each row also has :var, :file,
-  :line, :lines, :markers (kind to count), :sites (each
-  marker's [line kind what]), :pure-callees, :impure-callees, :tests (its
-  direct test callers), :tested-pure (its pure callees a test calls),
-  :slow-secs and :slow-tests (the machinery tests that reach it, but
-  marked ones: a mark is a judgement call, and its time is its slowest
-  OS's) and :dont-flag."
+  "The src fns of model m with markers (but those :impure names) as rows,
+  highest :score first: logic over impurity, weighted by marker kind and by
+  the seconds of the unmarked machinery tests that reach it."
   [m]
   (let [{:keys [graph defs markers impure src-adj fn-like? config test-callers]} m
         cover (slow-cover (remove :mark (:tests m)))]
@@ -348,10 +282,8 @@
          (sort-by (juxt (comp - :score) (comp str :var))))))
 
 (defn lead-rows
-  "The pure src fns of model m that no test calls directly and no test
-  without machinery covers, but machinery tests reach: :score (its lines
-  times :secs, those tests' seconds), :var, :file, :line, :lines, :tests
-  (how many reach it) and :slowest (the slowest of them)."
+  "The pure src fns of model m only machinery tests reach, as rows, highest
+  :score (lines times those tests' seconds) first, with :tests and :slowest."
   [m]
   (let [{:keys [graph defs]} m
         secs-of (into {} (map (juxt :test :secs)) (:tests m))]
@@ -377,10 +309,8 @@
                         [:through (cg/path src-adj [id] target) (markers target)]))))
 
 (defn stale-config
-  "The names in model m's config that the tree doesn't define, sorted: a
-  var or namespace counts when its namespace's first segment is one of
-  the tree's (so a library's names are left alone), and a file under
-  :dont-flag :src-files when the graph has no node in it."
+  "The names in model m's config the tree doesn't define, sorted: only names
+  under the tree's own first segments, and :dont-flag :src-files with no node."
   [m]
   (let [{:keys [graph config]} m
         nodes (:nodes graph)

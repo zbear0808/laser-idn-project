@@ -1,31 +1,9 @@
 (ns laser-show.routing.rig
-  "The rig as data: the projectors from left to right, and the groups that
-   come from that order (plans/2026-11-19-zones/01@e842569c §3, 04 §4). Pure.
-
-   Refs (spec 01 §1):
-   - :all, every enabled projector that isn't set to :exclude-from-all?;
-   - :auto/left :auto/right :auto/center :auto/odd :auto/even, folded from E,
-     the enabled projectors in rig order without the excluded ones (D-33);
-   - :auto.laser/<id>, one projector, for every enabled one, excluded or not;
-   - a custom group id (:graphics, :crowd, ...), the projectors that list it
-     in their :zone-groups.
-   All and the automatic groups are derived: never saved, never listed in a
-   projector's :zone-groups.
-
-   An entry of a group is [projector-id region side]: region nil (the whole
-   laser), :L or :R (a half); side nil, or :left/:right for a :both middle.
-   The engines compose from them (routing/compose.clj), halves and all.
-
-   Identity (D-23): a projector is known by its :stable-id, [:unit \"0A 1B …\"
-   output] when the device reports a usable unit id, else [:host address
-   output]. The :projectors keys stay as they are (04 S-7).
-
-   The routing (05 §4, spec 01 §5): routing works out, from the rig, the
-   projectors and the groups, every ref's entries, and each laser's scan
-   rate, fit settings and the boxes its halves fit into. The show clock
-   keeps it (cached-routing) and puts it in each tick's snapshot.
-   Everything reads a ref's entries through resolve-ref, or one laser's of
-   them through resolve-ref-for."
+  "The rig as data: projectors left to right and the refs they make (:all,
+   :auto/left … :auto/even, :auto.laser/<id>, custom groups), each ref's
+   entries [projector-id region side]. Pure. routing works them out with each
+   laser's scan rate, fit and halves, once per change (cached-routing);
+   everything reads entries through resolve-ref and resolve-ref-for."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects.points :as points]
@@ -186,12 +164,9 @@
       (when (and (= :device kind) (= driver d) (some? k) (some? o)) [d k o]))))
 
 (defn identity-label
-  "\"Unit 0A 1B 2C 3D … · output 1\", or \"IP 10.0.0.5 · output 1 (the device
-   sends no unit id)\"; why (\", so a new address …\") is added inside the
-   parentheses. Another driver's projector added by hand ([:manual …]):
-   \"Added by hand: a scan doesn't look for it\"; one a driver's scan found
-   ([:device driver key output], output drivers D4): \"Device NV-00123 ·
-   output 0\"."
+  "How a projector's stable id reads: \"Unit 0A 1B … · output 1\", \"IP 10.0.0.5
+   · output 1 (the device sends no unit id)\", \"Added by hand: …\" or \"Device
+   NV-00123 · output 0\"; why goes inside the parentheses."
   ([p] (identity-label p nil))
   ([p why]
    (let [[kind v s o] (or (:stable-id p) (stable-id p))]
@@ -315,10 +290,9 @@
                :auto/even even}))))
 
 (defn auto-groups
-  "{ref [[projector-id region side] …]}: the five folded groups (spec 01 §3:
-   halves for one laser and for the :split middle, the side tag for :both;
-   empty with no laser in E), and :auto.laser/<id> for every enabled laser,
-   excluded or not."
+  "{ref [[projector-id region side] …]}: the five folded groups (halves for
+   one laser and the split middle) and :auto.laser/<id> for every enabled
+   laser, excluded or not."
   [inputs]
   (into (fold (e-order inputs) (:middle inputs))
         (comp (filter (:enabled inputs))
@@ -344,12 +318,9 @@
   0.05)
 
 (defn region-fits
-  "Spec 01 §7: where each half of a laser draws, from the bounding box of its
-   safety limit [x0 y0 x1 y1] and the split width w: {:L [cx cy s] :R [cx cy
-   s]}, a point (x, y) of a half's picture going to (cx + s·x, cy + s·y). :L
-   spans the box's left w of the width and :R its right w; s is half of the
-   smaller of a half's width and the box's height, so shapes keep their
-   aspect. nil for a box under 0.05 wide or high (S-9)."
+  "{:L [cx cy s] :R [cx cy s]}: each half of a laser within its safety
+   limit's box [x0 y0 x1 y1] at split width w, keeping aspect; nil for a box
+   under 0.05 wide or high."
   [limit w]
   (when (and (sequential? limit) (= 4 (count limit)) (every? number? limit))
     (let [[a b c d] (map double limit)
@@ -366,11 +337,9 @@
 (def ^:private routing-keys [:rig :projectors :zone-groups :projector-effects :drivers])
 
 (defn routing-inputs
-  "What the routing is worked out from, slices of one tick's app state:
-   {:rig :projectors :zone-groups :projector-effects (the lasers'
-   calibration chains, for their Decimate budgets) :drivers (the output
-   drivers' descriptors, [:backend :output :drivers], for the range each
-   laser's scan rate is kept in)}. Their identity is cached-routing's key."
+  "The slices of a tick's app state routing reads: {:rig :projectors
+   :zone-groups :projector-effects :drivers}; their identity is
+   cached-routing's key."
   [state]
   {:rig (:rig state)
    :projectors (:projectors state)
@@ -391,25 +360,9 @@
     (catch Exception _ nil)))
 
 (defn routing
-  "The routing (spec 01 §5): {:refs {ref [[projector-id region side] …]}
-   :by-laser {ref {projector-id [entry …]}} :outputs {projector-id {:index
-   :scan-rate :fit :regions :decimate-budget :decimate-kpps
-   :decimate-fps}}}. :refs is ref-entries: every ref the rig knows.
-   :by-laser is :refs by laser, each ref's entries for each laser in
-   their order, which resolve-ref-for reads, so composing a laser's frame
-   doesn't scan every laser's entries (plans/2026-12-04-frame-copying).
-   :outputs has every enabled laser, excluded ones too: :index its place in
-   E (nil when excluded from All), :scan-rate lowered to its driver's
-   maximum as its engine's is (output.scan-rate/of-projector, the
-   descriptor from :drivers; a rate under the driver's minimum stays,
-   decision 32), :fit its fit-guard/settings, :regions the region-fits of
-   its safety
-   limit, and, only while its calibration chain has an enabled Decimate,
-   that Decimate's (points/chain-decimate): :decimate-budget, the most
-   points the cue warnings count a cue at on it (zones plan 12, Q-D-2 B),
-   which also has the load meter count what the laser draws (Q-D-3 B); and
-   its scan rate and target fps, :decimate-kpps and :decimate-fps, which
-   the warnings' advice reads (Q-D-4 B). Pure."
+  "{:refs {ref [entry …]} :by-laser {ref {pid [entry …]}} :outputs {pid
+   {:index :scan-rate :fit :regions :decimate-budget :decimate-kpps
+   :decimate-fps}}} of every enabled laser, scan rates capped as engines cap them."
   [{:keys [rig projectors zone-groups projector-effects drivers]}]
   (let [inputs (rig-inputs {:rig rig :projectors projectors :zone-groups zone-groups})
         index (zipmap (e-order inputs) (range))
@@ -438,10 +391,8 @@
   (get (:refs routing) ref []))
 
 (defn resolve-ref-for
-  "resolve-ref's entries for projector pid alone, in their order: the way
-   to read one laser's. From the routing's :by-laser, so a laser's lookup
-   doesn't scan every laser's; a routing without it (one made by hand) has
-   its entries filtered."
+  "resolve-ref's entries for projector pid alone, in order, from the
+   routing's :by-laser when it has it."
   [routing ref pid]
   (if-let [by-laser (:by-laser routing)]
     (get (get by-laser ref) pid [])
@@ -475,12 +426,9 @@
   (atom nil))
 
 (defn refs-for
-  "The refs that reach projector id, in join order: :all unless it is
-   excluded; its stored custom groups, in their order; the automatic groups
-   it is in (Left, Right, Center, Odd, Even, then its own). A half counts as
-   the whole laser. nil for an unknown or disabled
-   projector. The same value (identical?) while [:projectors] and [:rig]
-   are."
+  "The refs that reach projector id, in join order: :all unless excluded,
+   its custom groups, its automatic ones; nil when unknown or disabled.
+   identical? while [:projectors] and [:rig] are."
   [state id]
   (let [projectors (:projectors state)
         rig (:rig state)
@@ -509,12 +457,9 @@
         (:projectors state)))
 
 (defn target-groups
-  "Everything a cue can be sent to, in the pickers' order: All; Left, Right,
-   Center, Odd, Even; each laser's own group, in rig order (\"(off)\" while
-   it is off: it reaches nothing then); then your groups by name. Each is
-   {:id :name :color :description :kind}, :kind one of :all :auto :laser
-   :custom; a laser's also has :projector-id. state needs :projectors,
-   :rig and :zone-groups."
+  "Everything a cue can be sent to, in the pickers' order, each {:id :name
+   :color :description :kind} (:all :auto :laser :custom), a laser's with
+   :projector-id. state needs :projectors, :rig and :zone-groups."
   [state]
   (let [projectors (:projectors state)
         derived (for [ref (cons :all auto-refs)]
@@ -537,12 +482,9 @@
   (case region :L :left-half :R :right-half :whole))
 
 (defn ref-marks
-  "{projector-id mark} for ref (or :each-laser, every laser's own group at
-   once) over the rig's projectors (inputs, and groups: their auto-groups),
-   as zone-chips/member-mark shows them: :whole :left-half :right-half for
-   All and the automatic groups (:not-in when not in one, :excluded for a
-   laser excluded from All, :off for one that is off); :member :not-member
-   for your groups, whatever the laser's state."
+  "{projector-id mark} of ref (or :each-laser) over the rig: :whole,
+   :left-half, :right-half, :not-in, :excluded or :off for automatic refs,
+   :member or :not-member for your groups."
   [inputs groups ref]
   (let [{:keys [order enabled excluded member-of]} inputs
         lacking (fn [id] (cond (not (contains? enabled id)) :off
@@ -564,10 +506,8 @@
           order)))
 
 (defn matrix
-  "The rows under the rig strip's cards: {:columns [projector-id …] (rig
-   order) :rows [{:id :name :color :kind :cells {projector-id mark}}]}, the
-   rows All, Left, Right, Center, Odd, Even, Each laser (:each-laser), then
-   your groups by name. state needs :projectors, :rig and :zone-groups."
+  "{:columns [pid …] :rows [{:id :name :color :kind :cells}]}, the rows
+   under the rig strip: All, the automatic groups, each laser, your groups."
   [state]
   (let [inputs (rig-inputs state)
         groups (auto-groups inputs)
@@ -586,10 +526,8 @@
   (str/replace (str text) #"[^A-Za-z0-9-]" "-"))
 
 (defn projector-id
-  "A new projector's id, from its host and service id, every character of
-   the host outside [A-Za-z0-9-] made -, so that a show or rig file holding
-   it reads back: :projector-10-0-0-5-1, and for the IPv6 host fe80::1 and
-   no service id :projector-fe80--1-0."
+  "A new projector's id from its host and service id, characters outside
+   [A-Za-z0-9-] made -: :projector-10-0-0-5-1."
   [host service-id]
   (keyword (str "projector-" (id-safe host) "-" (output-number service-id))))
 
@@ -603,10 +541,8 @@
   ([taken host service-id] (unique-projector-id taken (projector-id host service-id))))
 
 (defn driver-projector-id
-  "A new projector's id for output-id of another driver's device
-   (plans/2026-11-19-output-drivers/01@639000ae §5.3): \"projector-\", the driver's
-   namespace and name, the device key and the output, joined by -, every
-   character outside [A-Za-z0-9-] made -: :projector-acme-nova-NV-00123-0."
+  "A new projector's id for output-id of another driver's device, characters
+   outside [A-Za-z0-9-] made -: :projector-acme-nova-NV-00123-0."
   [driver device-key output-id]
   (keyword (id-safe (str/join "-" (remove nil? ["projector" (namespace driver) (name driver) device-key output-id])))))
 
@@ -618,11 +554,9 @@
   (if (idn? p) (stable-id p) (manual-stable-id (:driver p) id)))
 
 (defn settled-ids
-  "{id stable-id} of the saved projectors: each its :stable-id, or own-id.
-   When two share one (two lasers added by hand at one address), the
-   enabled one keeps it (otherwise the smaller id; a [:manual …] one, the
-   projector it names) and the others fall back to [:host address s], or
-   for another driver than IDN to their own manual-stable-id."
+  "{id stable-id} of the saved projectors; when two share one, the enabled
+   (else the smaller id) keeps it and the others fall back to their host's
+   or manual stable id."
   [projectors]
   (let [own (into {} (map (fn [[id p]] [id (or (:stable-id p) (own-id id p))])) projectors)
         fallback (fn [id p] (if (idn? p) (host-id p) (manual-stable-id (:driver p) id)))]
@@ -669,26 +603,9 @@
             (update :new conj {:id id :device d :output o :stable-id sid}))))))
 
 (defn match-discovered
-  "Match a scan's devices to the saved projectors by stable id:
-   1. each output gets a stable id; devices of one scan that report the same
-      usable unit id are matched by IP this time, with a notice;
-   2. a projector with that stable id moves when its host differs (host and
-      port, nothing else);
-   3. otherwise a projector whose stable id is [:host address s] upgrades to
-      the unit identity (a laser added by hand, then found by a scan); one
-      added by hand with no service id matches a device with one output or
-      none;
-   4. otherwise the output is new, with a free id (unique-projector-id);
-   5. two saved projectors with one stable id: see settled-ids.
-   Another driver's device (:driver, :device-key, :outputs; output drivers
-   D4, 01 §5.3): each output's stable id is [:device driver key output-id];
-   a projector that has it moves when the output's :driver-config differs,
-   and anything else is new (driver-projector-id, made unique). An IDN device without an :address is
-   dropped.
-   Returns {:moves {id {:host :port} or {:driver-config}} :upgrades {id
-   stable-id} (every identity to write: step 3's, and saved projectors whose
-   settled id isn't stored yet) :new [{:id :device :service :stable-id} or
-   {:id :device :output :stable-id}] :notices [text]}."
+  "{:moves :upgrades :new [{:id :device …}] :notices} matching a scan's
+   devices to the saved projectors by stable id, a host-only one upgrading
+   to the unit's; a new output gets a unique id."
   [projectors devices]
   (let [projectors (or projectors {})
         driver-devices (remove idn? devices)

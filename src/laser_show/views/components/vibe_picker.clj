@@ -1,15 +1,8 @@
 (ns laser-show.views.components.vibe-picker
-  "The Vibes tab's picker: the cue grid (HIT, ACCENT, the FLASH cue, the
-   BED) or the effects grid (the FX set, the FLASH effects) for the vibe
-   edited and its slot (subs/vibe-edit-target). A click puts a cell in the
-   slot or takes it out (:vibe/toggle-cell, :vibe/toggle-fx). A cell in is
-   blue, as a playing cue is on the grid, and its marks say its place in a
-   pool, its other roles in the vibe, the other vibes it is in (a dot in
-   each one's colour) and why the vibe never plays it.
-
-   The cells are the grid's own (grid-cell/generic-grid-cell, laid out by
-   grid-tab), with no menu and no drag; the marks lie on top and don't take
-   the mouse, nor any room: a picker cell is as big as a grid cell."
+  "The Vibes tab's picker: the cue or effects grid for the vibe edited and its slot
+   (subs/vibe-edit-target); a click puts a cell in or takes it out. A cell in is blue,
+   and its marks (which take no mouse or room) say its pool place, other roles, other
+   vibes and why it never plays."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.subs :as subs]

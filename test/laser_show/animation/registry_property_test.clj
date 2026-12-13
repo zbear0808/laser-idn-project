@@ -1,28 +1,9 @@
 (ns laser-show.animation.registry-property-test
-  "Every registered effect, preset and modulator, given random in-range
-   parameters on random frames and times (agent practices 08 §5.4), with no
-   test of its own: what the app registers is what is checked
-   (services.frame-service loads every effect namespace), so a new effect,
-   preset or modulator is covered once it is registered.
-   - An effect's output is finite, its colours in [0, 1] and its points in
-     [-1, 1]; it keeps the point count, and a point that came in blanked
-     stays dark (the output runtime plan's probe p9: RGB curves lit blanked
-     points). The same for a chain of one to three effects, some parameters
-     following a modulator (its own parameters in range, so it can take the
-     effect's past the effect's range), run as the render runs it
-     (effects/apply-effect-chain), with no effect in it failing.
-   - A preset's frame has points, finite and in range; drawn black, every
-     point is dark.
-   - A modulator's value is finite and between its :min and :max; a
-     per-point one gives the same value compiled as interpreted.
-   - A parameter following a modulator is read by its effect inside the
-     :min and :max the effect declares for it, however far past them the
-     modulator goes.
-   What is exempt, and why, is in the tables below. A failure prints the
-   seed, the input, and the input shrunk (test-support.walk/shrink): the
-   frame's points, then the parameters, each cut kept while it still fails.
-   EFFECT_FUZZ_SEED=<seed> for one seed, EFFECT_FUZZ_SEEDS=<n> for seeds 1
-   to n."
+  "Every registered effect, preset and modulator on random in-range params,
+   frames and times: outputs finite and in range, point counts kept, blanked
+   points dark, modulated params inside their declared ranges, per-point
+   modulators the same compiled as interpreted. Exemptions are in the tables.
+   EFFECT_FUZZ_SEED=<seed> for one seed, EFFECT_FUZZ_SEEDS=<n> for 1 to n."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]

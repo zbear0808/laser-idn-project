@@ -1,34 +1,9 @@
 (ns laser-show.views.components.drag-drop-cell
-  "Reusable drag-and-drop cell behavior.
-   
-   Provides handler-creating functions for drag source and target behavior.
-   Used by grid cells and effects cells.
-   
-   Usage:
-   Create handlers with make-drag-* functions and pass them as inline props:
-   
-   {:fx/type :stack-pane
-    :on-drag-detected (dd/make-drag-detected-handler
-                        {:drag-type :grid-cell :col 0 :row 0 :has-content? true})
-    :on-drag-done (dd/make-drag-done-handler)
-    :on-drag-over (dd/make-drag-over-handler {:drag-type :grid-cell})
-    :on-drag-dropped (dd/make-drag-dropped-handler
-                       {:drag-type :grid-cell :col 0 :row 0
-                        :on-drop {:event/type :grid/move-cell}})}
-   
-   These handlers are re-created on each render, so they always have current values.
-   
-   The payload travels under an app-private DataFormat (one per drag type), so
-   text or files dragged in from other applications are never parsed or accepted.
-   start-drag!, end-drag!, read-payload and has-payload? do this for any drag
-   type and payload map (the timeline browser's :bank-item drags use them
-   directly).
-   
-   A platform may announce the format and hide its content until the drop.
-   read-payload then reads the drag from the node that started it: each
-   Scene keeps the one drag started in it (FX thread only), until the
-   source's drag-done (end-drag!), the scene's next start, the source
-   leaving the scene, or the scene leaving or hiding its window."
+  "Drag and drop for grid and effects cells: make-drag-* handlers, rebuilt each render.
+   The payload travels under an app-private DataFormat per drag type, so nothing dragged
+   in from another app is read. Where a platform hides the content until the drop,
+   read-payload reads the drag its scene started (FX thread only), kept until the
+   source's drag-done."
   (:require [clojure.edn :as edn]
             [clojure.tools.logging :as log]
             [laser-show.events.core :as events])
@@ -128,13 +103,9 @@
   (.startDragAndDrop source (into-array TransferMode modes)))
 
 (defn start-drag!
-  "Start a drag-and-drop from `source` (call it from a drag-detected handler)
-   offering the transfer `modes`, with `payload` as its content. Returns the
-   Dragboard, or nil when the platform can't start the drag or take the
-   content. An earlier drag of the source's scene ends first; a drag that
-   starts becomes the scene's active one, which read-payload reads while a
-   platform hides the content. Call end-drag! from the source's drag-done
-   handler."
+  "Starts a drag from source offering modes, with payload; the Dragboard, or nil when
+   the platform refuses. It becomes the scene's active drag (any earlier one ends); end
+   it with end-drag! on drag-done."
   ^Dragboard [^Node source drag-type payload modes]
   (when-let [scene (.getScene source)]
     (retire-drag! scene (active-drag scene))
@@ -178,12 +149,8 @@
         entry))))
 
 (defn payload-of
-  "The payload of `drag-type` a board's content under the type's format
-   gives when it passes `valid?`, else nil. A string is the payload, parsed
-   (nil when malformed or invalid), and any other value is none. Only
-   hidden content (nil), as a platform may hide it before the drop, reads
-   origin-entry: the drag the event's gesture source started, while it is
-   still its scene's active drag (start-drag!), or nil."
+  "The payload of drag-type a board holds, when valid?, else nil; hidden content (nil)
+   reads the scene's active drag started by the event's source."
   [content origin-entry drag-type valid?]
   (cond
     (string? content) (parse-drag-payload content drag-type valid?)
@@ -200,14 +167,8 @@
         (payload-of content (origin-drag (.getGestureSource e) drag-type) drag-type valid?)))))
 
 (defn make-drag-detected-handler
-  "Create a drag-detected handler function.
-   
-   Props:
-   - drag-type: keyword like :grid-cell or :effects-cell
-   - col, row: cell coordinates
-   - has-content?: whether cell has draggable content
-   
-   Returns a function suitable for :on-drag-detected"
+  "A drag-detected handler for a cell of drag-type at col, row, which starts a drag when
+   has-content?."
   [{:keys [drag-type col row has-content?]}]
   (fn [^MouseEvent e]
     (when has-content?
@@ -219,21 +180,13 @@
   (.consume e))
 
 (defn make-drag-done-handler
-  "Create the drag-done handler of the node a drag starts from (the same
-   node as its drag-detected handler): it ends that node's drag, however
-   it ended, the node empty by then or not. The same function each time.
-   
-   Returns a function suitable for :on-drag-done"
+  "The drag-done handler of the node a drag starts from: it ends that node's drag
+   however it ended. The same fn each time."
   []
   drag-done)
 
 (defn make-drag-over-handler
-  "Create a drag-over handler function.
-   
-   Props:
-   - drag-type: keyword to match against (only accepts drags of this type)
-   
-   Returns a function suitable for :on-drag-over"
+  "A drag-over handler that accepts only drags of drag-type."
   [{:keys [drag-type]}]
   (fn [^DragEvent e]
     (when (has-payload? (.getDragboard e) drag-type)
@@ -241,15 +194,8 @@
     (.consume e)))
 
 (defn make-drag-dropped-handler
-  "Create a drag-dropped handler function.
-   
-   Props:
-   - drag-type: keyword to match against
-   - col, row: cell coordinates
-   - on-drop: event map to dispatch on successful drop
-             Will be augmented with :from-col, :from-row, :to-col, :to-row
-   
-   Returns a function suitable for :on-drag-dropped"
+  "A drag-dropped handler for the cell at col, row: dispatches on-drop with :from-col
+   :from-row :to-col :to-row for a drag of drag-type."
   [{:keys [drag-type col row on-drop]}]
   (fn [^DragEvent e]
     (when-let [data (read-payload e drag-type cell-coords?)]

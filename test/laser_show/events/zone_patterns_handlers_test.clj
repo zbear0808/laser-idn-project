@@ -9,7 +9,8 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
-            [laser-show.test-support.starter :as starter]))
+            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.pipeline :as pipeline]))
 
 (defn- fresh
   []
@@ -19,14 +20,6 @@
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:playback :playing?] true)
       (history/mark-clean)))
-
-(defn- run
-  [state event]
-  (let [effects (events/handle-event-pipeline (assoc event :state state :time 1000))
-        s (or (:state effects) state)]
-    (if-let [next-event (:dispatch effects)]
-      (run s next-event)
-      s)))
 
 (defn- patterns [state col row] (get-in state [:chains :cue-chains [col row] :zone-patterns]))
 
@@ -38,7 +31,7 @@
 (defn- pads [state] (select-keys (:pattern-pads state) [:style :pending]))
 
 (deftest set-cue-pattern-adds-a-preset-test
-  (let [s (run (fresh) {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
+  (let [s (pipeline/run-event (fresh) {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
         [p :as ps] (patterns s 0 0)]
     (is (= 1 (count ps)) "a cue keeps one pattern (v1)")
     (is (= (:params (zone-patterns/preset-instance :alternate :cue)) (:params p)) "the style's preset, on the cue's clock")
@@ -48,19 +41,19 @@
     (is (= "Change Zone Pattern" (history/undo-label (:history s))) "an undo step")
     (is (true? (get-in s [:project :dirty?])) "unsaved")
     (testing "None takes it away"
-      (is (nil? (patterns (run s {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style nil}) 0 0))))
+      (is (nil? (patterns (pipeline/run-event s {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style nil}) 0 0))))
     (testing "an empty cell has no cue to give one to; a style that isn't one changes nothing"
       (let [s0 (fresh)]
-        (is (= (:chains s0) (:chains (run s0 {:event/type :zone-patterns/set-cue-pattern :cue-key [7 3] :style :chase}))))
-        (is (= (:chains s0) (:chains (run s0 {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :spin}))))))))
+        (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :zone-patterns/set-cue-pattern :cue-key [7 3] :style :chase}))))
+        (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :spin}))))))))
 
 (deftest set-cue-pattern-keeps-zones-test
   (let [s (-> (fresh)
-              (run {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
+              (pipeline/run-event {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
               (assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :zones] [:auto/left :auto/center])
               (assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :rate] 2.0))
         before (first (patterns s 0 0))
-        after (first (patterns (run s {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase}) 0 0))]
+        after (first (patterns (pipeline/run-event s {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase}) 0 0))]
     (is (= :chase (get-in after [:params :style])) "the style changes")
     (is (= (dissoc (:params before) :style) (dissoc (:params after) :style)) "the zones, the rate and the rest stay, as a pad switches it")
     (is (= (:id before) (:id after)) "the same pattern")))
@@ -68,44 +61,44 @@
 (deftest set-cue-pattern-edits-the-zone-pattern-not-item-0-test
   (let [other {:id :o :effect-id :test-other-stage :enabled? true :params {:keep 1}}
         with-other (fn [s] (assoc-in s [:chains :cue-chains [0 0] :zone-patterns] [other]))
-        added (run (with-other (fresh)) {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
+        added (pipeline/run-event (with-other (fresh)) {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
         [o p :as ps] (patterns added 0 0)]
     (is (= 2 (count ps)) "a pattern joins the other stage effect")
     (is (= other o) "which stays as it was")
     (is (= :zone-pattern (:effect-id p)))
     (testing "a second pick changes that pattern's style"
-      (let [[o2 p2 :as ps2] (patterns (run added {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase}) 0 0)]
+      (let [[o2 p2 :as ps2] (patterns (pipeline/run-event added {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase}) 0 0)]
         (is (= 2 (count ps2)))
         (is (= other o2))
         (is (= (:id p) (:id p2)))
         (is (= :chase (get-in p2 [:params :style])))))
     (testing "None takes the pattern away and leaves the other"
-      (is (= [other] (patterns (run added {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style nil}) 0 0))))))
+      (is (= [other] (patterns (pipeline/run-event added {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style nil}) 0 0))))))
 
 (deftest set-cue-pattern-on-a-show-test
   (let [u #uuid "6f1c0000-0000-0000-0000-000000000001"
         u2 #uuid "6f1c0000-0000-0000-0000-000000000002"
         s0 (history/mark-clean (assoc-in (fresh) [:chains :shows u] {:editor-type :timeline :items [] :name "Intro"}))
-        s (run s0 {:event/type :zone-patterns/set-cue-pattern :cue-key [:show u] :style :chase})
+        s (pipeline/run-event s0 {:event/type :zone-patterns/set-cue-pattern :cue-key [:show u] :style :chase})
         [p :as ps] (get-in s [:chains :shows u :zone-patterns])]
     (is (= 1 (count ps)) "the show gets the style's preset")
     (is (= (:params (zone-patterns/preset-instance :chase :cue)) (:params p)))
     (is (= (:chains s0) (update-in (:chains s) [:shows u] dissoc :zone-patterns)) "only the show changes, never a grid cell")
     (is (= "Change Zone Pattern" (history/undo-label (:history s))))
-    (is (= :alternate (get-in (run s {:event/type :zone-patterns/set-cue-pattern :cue-key [:show u] :style :alternate})
+    (is (= :alternate (get-in (pipeline/run-event s {:event/type :zone-patterns/set-cue-pattern :cue-key [:show u] :style :alternate})
                               [:chains :shows u :zone-patterns 0 :params :style]))
         "a style on a show with one changes the style only")
-    (is (nil? (get-in (run s {:event/type :zone-patterns/set-cue-pattern :cue-key [:show u] :style nil}) [:chains :shows u :zone-patterns]))
+    (is (nil? (get-in (pipeline/run-event s {:event/type :zone-patterns/set-cue-pattern :cue-key [:show u] :style nil}) [:chains :shows u :zone-patterns]))
         "None takes it away")
     (testing "a show that isn't there changes nothing, and is not made"
-      (let [after (run s0 {:event/type :zone-patterns/set-cue-pattern :cue-key [:show u2] :style :chase})]
+      (let [after (pipeline/run-event s0 {:event/type :zone-patterns/set-cue-pattern :cue-key [:show u2] :style :chase})]
         (is (= (:chains s0) (:chains after)))
         (is (not (contains? (get-in after [:chains :shows]) u2)))))
     (testing "an event that names no cue changes nothing"
-      (is (= (:chains s0) (:chains (run s0 {:event/type :zone-patterns/set-cue-pattern :style :chase})))))))
+      (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :zone-patterns/set-cue-pattern :style :chase})))))))
 
 (deftest new-cell-test
-  (let [s (run (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :chase})
+  (let [s (pipeline/run-event (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :chase})
         cell (get-in s [:chains :effect-chains [2 1]])
         [fx] (:items cell)]
     (is (= (:params (zone-patterns/preset-instance :chase :cell)) (:params fx)) "the style's preset, counting the show's beats")
@@ -115,15 +108,15 @@
     (is (true? (get-in s [:ui :dialogs :effect-chain-editor :open?])) "its editor opens")
     (is (= [2 1] ((juxt :col :row) (get-in s [:ui :dialogs :effect-chain-editor]))))
     (testing "a style that is none: nothing"
-      (is (nil? (get-in (run (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :no-such-style})
+      (is (nil? (get-in (pipeline/run-event (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :no-such-style})
                         [:chains :effect-chains [2 1]]))))
     (testing "a cell that has effects is left as it is (the Master at [0 3])"
       (let [s0 (fresh)]
         (is (= (get-in s0 [:chains :effect-chains [0 3]])
-               (get-in (run s0 {:event/type :zone-patterns/new-cell :col 0 :row 3 :style :chase}) [:chains :effect-chains [0 3]])))))))
+               (get-in (pipeline/run-event s0 {:event/type :zone-patterns/new-cell :col 0 :row 3 :style :chase}) [:chains :effect-chains [0 3]])))))))
 
 (deftest add-cue-reroute-test
-  (let [s (run (fresh) {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]})
+  (let [s (pipeline/run-event (fresh) {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]})
         [rr :as ps] (patterns s 0 0)]
     (is (= 1 (count ps)))
     (is (= :reroute (:effect-id rr)))
@@ -134,36 +127,36 @@
     (is (true? (get-in s [:project :dirty?])))
     (is (= {:open? true :cue-key [0 0] :effect-id :reroute} (get-in s [:ui :dialogs :zone-pattern-editor])) "the effect window opens on it")
     (testing "a cue that has one: it opens, and none is added"
-      (let [s2 (run (assoc-in s [:ui :dialogs :zone-pattern-editor :open?] false) {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]})]
+      (let [s2 (pipeline/run-event (assoc-in s [:ui :dialogs :zone-pattern-editor :open?] false) {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]})]
         (is (= ps (patterns s2 0 0)))
         (is (true? (get-in s2 [:ui :dialogs :zone-pattern-editor :open?])))))
     (testing "a Reroute goes after the cue's pattern, and a pattern picked later goes before it"
       (let [pattern-first (-> (fresh)
-                              (run {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
-                              (run {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]}))
-            reroute-first (run s {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})]
+                              (pipeline/run-event {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
+                              (pipeline/run-event {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]}))
+            reroute-first (pipeline/run-event s {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})]
         (is (= [:zone-pattern :reroute] (mapv :effect-id (patterns pattern-first 0 0))))
         (is (= [:zone-pattern :reroute] (mapv :effect-id (patterns reroute-first 0 0))))
-        (is (= [:reroute] (mapv :effect-id (patterns (run reroute-first {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style nil}) 0 0)))
+        (is (= [:reroute] (mapv :effect-id (patterns (pipeline/run-event reroute-first {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style nil}) 0 0)))
             "None takes the pattern, not the Reroute")))
     (testing "remove takes it away, and leaves the pattern"
-      (let [both (run s {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
-            after (run both {:event/type :zone-patterns/remove-cue-reroute :cue-key [0 0]})]
+      (let [both (pipeline/run-event s {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
+            after (pipeline/run-event both {:event/type :zone-patterns/remove-cue-reroute :cue-key [0 0]})]
         (is (= [:zone-pattern] (mapv :effect-id (patterns after 0 0))))
         (is (= "Remove Reroute" (history/undo-label (:history after))))
-        (is (nil? (patterns (run s {:event/type :zone-patterns/remove-cue-reroute :cue-key [0 0]}) 0 0)) "the last one: the key goes")))
+        (is (nil? (patterns (pipeline/run-event s {:event/type :zone-patterns/remove-cue-reroute :cue-key [0 0]}) 0 0)) "the last one: the key goes")))
     (testing "on a show"
       (let [u #uuid "6f1c0000-0000-0000-0000-000000000003"
             s0 (assoc-in (fresh) [:chains :shows u] {:editor-type :timeline :items [] :name "Intro"})]
-        (is (= [:reroute] (mapv :effect-id (get-in (run s0 {:event/type :zone-patterns/add-cue-reroute :cue-key [:show u]}) [:chains :shows u :zone-patterns]))))))
+        (is (= [:reroute] (mapv :effect-id (get-in (pipeline/run-event s0 {:event/type :zone-patterns/add-cue-reroute :cue-key [:show u]}) [:chains :shows u :zone-patterns]))))))
     (testing "no cue there, or none named: nothing"
       (let [s0 (fresh)]
-        (is (= (:chains s0) (:chains (run s0 {:event/type :zone-patterns/add-cue-reroute :cue-key [7 3]}))))
-        (is (= (:chains s0) (:chains (run s0 {:event/type :zone-patterns/add-cue-reroute}))))
-        (is (not (get-in (run s0 {:event/type :zone-patterns/add-cue-reroute :cue-key [7 3]}) [:ui :dialogs :zone-pattern-editor :open?])))))))
+        (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :zone-patterns/add-cue-reroute :cue-key [7 3]}))))
+        (is (= (:chains s0) (:chains (pipeline/run-event s0 {:event/type :zone-patterns/add-cue-reroute}))))
+        (is (not (get-in (pipeline/run-event s0 {:event/type :zone-patterns/add-cue-reroute :cue-key [7 3]}) [:ui :dialogs :zone-pattern-editor :open?])))))))
 
 (deftest new-reroute-cell-test
-  (let [s (run (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :reroute})
+  (let [s (pipeline/run-event (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :reroute})
         cell (get-in s [:chains :effect-chains [2 1]])
         [fx] (:items cell)]
     (is (= :reroute (:effect-id fx)))
@@ -220,7 +213,7 @@
                            ["waiting" {:event/type :pattern-pads/schedule :pad :chase :clock (clock 16.5)}]
                            ["a due commit" {:event/type :show-clock/pattern-due :id :x :style :off}]]]
       (testing label
-        (let [s (run (assoc-in s0 [:pattern-pads :pending] (when (= "a due commit" label) {:id :x :style :off :at-beat 1.0 :bar? false}))
+        (let [s (pipeline/run-event (assoc-in s0 [:pattern-pads :pending] (when (= "a due commit" label) {:id :x :style :off :at-beat 1.0 :bar? false}))
                      event)]
           (is (not= (pads s0) (pads s)))
           (is (empty? (get-in s [:history :undo-stack])) "no undo step")
@@ -228,24 +221,24 @@
     (testing "the clock's report lands it only while it is the one waiting"
       (let [w (schedule s0 :off (clock 16.5))
             id (get-in w [:pattern-pads :pending :id])]
-        (is (= {:style :off :pending nil} (pads (run w {:event/type :show-clock/pattern-due :id id :style :off}))))
-        (is (= (pads w) (pads (run w {:event/type :show-clock/pattern-due :id :older :style :chase}))) "one replaced since: nothing")))))
+        (is (= {:style :off :pending nil} (pads (pipeline/run-event w {:event/type :show-clock/pattern-due :id id :style :off}))))
+        (is (= (pads w) (pads (pipeline/run-event w {:event/type :show-clock/pattern-due :id :older :style :chase}))) "one replaced since: nothing")))))
 
 (deftest step-pulses-and-blackout-ignores-test
-  (let [s (run (fresh) {:event/type :pattern-pads/step :src :pad})]
+  (let [s (pipeline/run-event (fresh) {:event/type :pattern-pads/step :src :pad})]
     (is (= {:id 1} (get-in s [:playback :pulses :zone-step])) "a press of the Zone step key, as a cue start pulses :cue")
-    (is (= {:id 2} (get-in (run s {:event/type :pattern-pads/step :src :input :input-time 5}) [:playback :pulses :zone-step])))
+    (is (= {:id 2} (get-in (pipeline/run-event s {:event/type :pattern-pads/step :src :input :input-time 5}) [:playback :pulses :zone-step])))
     (is (empty? (get-in s [:history :undo-stack])) "a press, no edit")
     (is (false? (get-in s [:project :dirty?]))))
   (testing "during blackout no press pulses (vibe Phase 4's invariant 9)"
     (let [dark (assoc-in (fresh) [:vibe-runtime :blackout?] true)]
-      (is (= (:playback dark) (:playback (run dark {:event/type :pattern-pads/step})))))))
+      (is (= (:playback dark) (:playback (pipeline/run-event dark {:event/type :pattern-pads/step})))))))
 
 (deftest stop-commits-the-pending-switch-test
   (let [w (schedule (fresh) :off (clock 16.5))]
     (doseq [type [:transport/stop :transport/retrigger]]
-      (is (= {:style :off :pending nil} (pads (run w {:event/type type}))) (str type ": the beat it waits for belongs to the old count")))
-    (is (= {:style nil :pending nil} (pads (run (fresh) {:event/type :transport/stop}))) "nothing waiting: As set stays")))
+      (is (= {:style :off :pending nil} (pads (pipeline/run-event w {:event/type type}))) (str type ": the beat it waits for belongs to the old count")))
+    (is (= {:style nil :pending nil} (pads (pipeline/run-event (fresh) {:event/type :transport/stop}))) "nothing waiting: As set stays")))
 
 (deftest pad-pointer-and-settings-test
   (let [mouse (fn [shift?] (javafx.scene.input.MouseEvent. javafx.scene.input.MouseEvent/MOUSE_PRESSED 1.0 1.0 1.0 1.0
@@ -259,31 +252,31 @@
     (is (= {:event/type :pattern-pads/step :src :pad}
            (:dispatch (zone-patterns-handlers/handle {:event/type :pattern-pads/pointer :pad :step :fx/event (mouse false) :state (fresh)})))
         "STEP's press presses the Zone step key: at once, no beat to wait for"))
-  (let [s (run (fresh) {:event/type :pattern-pads/set-pad-bar :pad :random :bar? true})]
+  (let [s (pipeline/run-event (fresh) {:event/type :pattern-pads/set-pad-bar :pad :random :bar? true})]
     (is (= {:random {:bar? true}} (get-in s [:config :pattern-pads])))
     (is (= "Change Pad Timing" (history/undo-label (:history s))))
-    (is (= {} (get-in (run s {:event/type :pattern-pads/set-pad-bar :pad :random :bar? false}) [:config :pattern-pads]))))
+    (is (= {} (get-in (pipeline/run-event s {:event/type :pattern-pads/set-pad-bar :pad :random :bar? false}) [:config :pattern-pads]))))
   (let [k1 {:source :midi :channel 0 :note 40}
         k2 {:source :midi :channel 0 :note 41}
         s (-> (fresh)
               (assoc-in [:config :input :trigger-map k1] {:type :pattern-pad :target :chase})
               (assoc-in [:config :input :trigger-map k2] {:type :zone-step})
               (history/mark-clean))]
-    (is (= {k2 {:type :zone-step}} (get-in (run s {:event/type :pattern-pads/clear-control :pad :chase}) [:config :input :trigger-map]))
+    (is (= {k2 {:type :zone-step}} (get-in (pipeline/run-event s {:event/type :pattern-pads/clear-control :pad :chase}) [:config :input :trigger-map]))
         "its key goes, STEP's stays")
-    (is (= {k1 {:type :pattern-pad :target :chase}} (get-in (run s {:event/type :pattern-pads/clear-control :pad :step}) [:config :input :trigger-map]))
+    (is (= {k1 {:type :pattern-pad :target :chase}} (get-in (pipeline/run-event s {:event/type :pattern-pads/clear-control :pad :step}) [:config :input :trigger-map]))
         "STEP's control")
-    (is (= "Clear Control" (history/undo-label (:history (run s {:event/type :pattern-pads/clear-control :pad :chase})))))))
+    (is (= "Clear Control" (history/undo-label (:history (pipeline/run-event s {:event/type :pattern-pads/clear-control :pad :chase})))))))
 
 (deftest cue-pattern-domain-edits-params-test
-  (let [s (run (fresh) {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase})
-        edited (run s {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0]
+  (let [s (pipeline/run-event (fresh) {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase})
+        edited (pipeline/run-event s {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0]
                        :effect-path [0] :param-key :rate :value 2.0})]
     (is (= 2.0 (get-in (patterns edited 0 0) [0 :params :rate])) "params, modulators and keyframes edit it with no new event")
     (is (= (get-in (patterns s 0 0) [0 :params :zones]) (get-in (patterns edited 0 0) [0 :params :zones])))
     (is (seq (get-in edited [:history :undo-stack])) "an undo step")
     (testing "a modulator on its Offset"
-      (let [m (run s {:event/type :modulator/toggle :domain :cue-zone-patterns :entity-key [0 0]
+      (let [m (pipeline/run-event s {:event/type :modulator/toggle :domain :cue-zone-patterns :entity-key [0 0]
                       :effect-instance-id (:id (first (patterns s 0 0)))
                       :param-key :offset :param-spec {:min -64.0 :max 64.0} :fx/event true})]
         (is (= :sine (get-in (patterns m 0 0) [0 :params :offset :type])))))
@@ -291,8 +284,8 @@
       (is (= (get-in s [:chains :cue-chains [0 0] :items]) (get-in edited [:chains :cue-chains [0 0] :items]))))))
 
 (deftest edit-ref-table-reads-the-current-table-test
-  (let [s (run (fresh) {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]})
-        edit (fn [state e] (run state {:event/type :chain/edit-ref-table :domain :cue-zone-patterns :entity-key [0 0]
+  (let [s (pipeline/run-event (fresh) {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]})
+        edit (fn [state e] (pipeline/run-event state {:event/type :chain/edit-ref-table :domain :cue-zone-patterns :entity-key [0 0]
                                        :effect-path [0] :param-key :table :edit e}))
         table #(get-in (patterns % 0 0) [0 :params :table])
         added (-> s

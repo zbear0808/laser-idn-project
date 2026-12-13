@@ -1,10 +1,7 @@
 (ns laser-show.dmx.merge-test
-  "Merging a universe's sources: sACN by ANSI E1.31-2018 §6.2.3 (highest
-   priority, then HTP, the app's choice, which §6.2.3.2 leaves open) and
-   §6.7.1 (data loss), Art-Net by Art-Net 4's Data Merging (HTP of the first
-   two sources, a failed one held 10 seconds). Packets are decoded maps, as
-   laser-show.dmx.sacn and laser-show.dmx.artnet return them; an Art-Net one
-   carries the sender's address the node adds as :from."
+  "Merging a universe's sources: sACN by E1.31-2018 §6.2.3 (highest priority,
+   then HTP) and §6.7.1 (data loss), Art-Net by Art-Net 4's Data Merging (HTP
+   of the first two, a failed one held 10 s), from decoded packet maps."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.dmx.merge :as merge]))
 

@@ -1,19 +1,6 @@
 (ns laser-show.css.grid-cells
-  "Grid cell styles for the laser show UI using cljfx/css.
-   
-   Provides CSS classes for:
-   - Cue grid cells with various states (empty, content, active, held)
-   - Effect grid cells (off like a cue cell with content, on like a playing one)
-   - Active state (blue)
-   - State-based background colors (no inline styles needed!)
-   
-   CSS Best Practices:
-   - All colors defined via CSS classes, not inline styles
-   - State classes can be combined: 'grid-cell grid-cell-active'
-   - Cell type variants: 'grid-cell grid-cell-effects grid-cell-content'
-   
-   Usage:
-   Include (::css/url grid-cells) in your scene's :stylesheets vector."
+  "Grid cell styles: cue and effect cells by state (empty, content, active, held),
+   combined as classes ('grid-cell grid-cell-active'), never inline."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 

@@ -1,11 +1,8 @@
 (ns laser-show.probe-test
-  "dev/laser_show/probe.clj, the app-repl skill's one-shot probe: it keeps
-   the rig file and the add-ons folder in temp folders, runs its script on
-   an app start-test! mounted, with plorer's helpers and the main window up,
-   and its exit code says whether that threw. run-script is -main without
-   System/exit. dev/ is on the classpath only with the :dev alias, so CI
-   runs this namespace in a :dev step too (build-and-test.yml); without it,
-   each test checks only that this JVM isn't in dev mode."
+  "dev/laser_show/probe.clj: it isolates the rig file and add-ons, runs its
+   script on a start-test! app with plorer's helpers, and exits by whether that
+   threw. dev/ needs :dev (CI's :dev step); without it each test checks the JVM
+   isn't in dev mode."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]

@@ -1,25 +1,8 @@
 (ns laser-show.views.components.visual-editors.custom-param-renderers
-  "Custom parameter renderers for effects with specialized UI needs.
-   
-   Provides visual editors for effects like:
-   - Translate: 2D point dragging for X/Y position
-   - Corner Pin: 4-corner quadrilateral manipulation
-   - Rotation: Circular dial for angle adjustment
-   - Scale: Rectangle with edge/corner handles for X/Y scaling
-   - RGB Curves: Photoshop-style curve editor for color channel adjustment
-   - Hue Slider: Horizontal gradient for hue selection
-   
-   All visual editors use the event-template pattern:
-   - :event-template - Base event map that will be augmented with parameter values
-   - :current-params - Current parameter values for the effect
-   - :reset-event - (where applicable) Event for resetting to defaults
-   
-   Single-parameter visual editors (rotation, hue, hue-shift) support optional
-   modulator toggle to enable animation without switching to numeric mode.
-
-   Each editor takes :size, :compact (no :size) or :full (sizing/dims):
-   compact draws a smaller canvas, drops the hint line, and puts a 2D
-   canvas's readouts and buttons beside it."
+  "The visual editors of effects with their own UI: translate, corner pin, rotation,
+   scale, RGB curves, hue, hue shift, set colour. Each sends its :event-template with
+   the values; the single-value ones have a ∿ toggle. :size :compact draws smaller,
+   drops the hint and puts readouts beside."
   (:require [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.effects.shape :as shape]
             [laser-show.animation.modulator-registry :as reg]
@@ -112,15 +95,31 @@
 
 (defn- shift-text [degrees] (format "Shift: %.1f°" (double degrees)))
 
+(defn- modulator-parts
+  [{:keys [param-key label text-fn value static size readout-key
+           enable-modulator? param-spec modulator-event-base]}]
+  (let [modulated? (reg/active-modulator? value)
+        mod-props {:param-key param-key
+                   :param-spec param-spec
+                   :current-value value
+                   :modulator-event-base modulator-event-base}]
+    {:modulated? modulated?
+     :header (when (and enable-modulator? modulator-event-base)
+               (assoc mod-props :fx/type mod-param/visual-editor-modulator-header :size size))
+     :params (when modulated?
+               (assoc mod-props :fx/type mod-param/visual-editor-modulator-params))
+     :readout (if modulated?
+                {:fx/type :label
+                 :text (str label ": (modulated)")
+                 :style-class ["text-monospace"]}
+                {:fx/type ci/live-readout
+                 :readout-key readout-key
+                 :value (double static)
+                 :text-fn text-fn
+                 :style-class ["text-monospace"]})}))
+
 (defn translate-visual-editor
-  "Visual editor for translate effect - single draggable center point.
-   
-   Props:
-   - :current-params - Current parameter values {:x ... :y ...}
-   - :event-template - Base event map for on-point-drag (will add :param-map)
-   - :param-specs - Parameter specifications: the canvas spans :x's and :y's ranges
-   - :fx-key - Unique key for spatial canvas
-   - :size - :compact (no :size) or :full (sizing/dims)"
+  "Translate's editor: one point to drag, on a canvas spanning :x's and :y's ranges."
   [{:keys [current-params param-specs event-template fx-key size]}]
   {:pre [(some? event-template)]}
   (let [dims (sizing/dims size)
@@ -166,18 +165,8 @@
               [(readout-row dims readouts)]))))))
 
 (defn corner-pin-visual-editor
-  "Visual editor for corner pin effect - 4 draggable corners.
-   
-   Props:
-   - :current-params - Current parameter values {:tl-x :tl-y :tr-x ...}
-   - :event-template - Base event map for on-point-drag (will add :param-map)
-   - :reset-event - (optional) Event to dispatch on reset button click
-   - :param-specs - (optional) Parameter specifications: the canvas spans
-     :tl-x's and :tl-y's ranges, else -1 to 1
-   - :fx-key - Unique key for spatial canvas
-   - :hint-text - How to use it, in the host's words: the hint line above
-     the canvas, or its tooltip where the size has no hint line
-   - :size - :compact (no :size) or :full (sizing/dims)"
+  "Corner pin's editor: four corners to drag, on a canvas spanning :tl-x's and :tl-y's
+   ranges (else -1 to 1); :hint-text is the host's hint line or tooltip."
   [{:keys [current-params param-specs event-template reset-event fx-key hint-text size]}]
   {:pre [(some? event-template) (string? hint-text)]}
   (let [dims (sizing/dims size)
@@ -255,49 +244,20 @@
                reset-button]))))))
 
 (defn rotate-visual-editor
-  "Visual editor for rotation effect - circular dial.
-  
-  Props:
-  - :current-params - Current parameter values {:angle ...}
-  - :event-template - Base event map for on-angle-change (will add :param-key :value)
-  - :reset-event - Event to dispatch on right-click reset
-  - :fx-key - Unique key for canvas
-  - :param-spec - Parameter spec for :angle (used by modulator)
-  - :size - :compact (no :size) or :full (sizing/dims)
-  
-  Modulator support (optional):
-  - :enable-modulator? - Show modulator toggle button
-  - :modulator-event-base - Base event for modulator operations"
+  "Rotation's dial editor; right-click sends :reset-event."
   [{:keys [current-params event-template reset-event fx-key size
            enable-modulator? param-spec modulator-event-base]}]
   {:pre [(some? event-template) (some? reset-event)]}
   (let [dims (sizing/dims size)
         angle-value (get current-params :angle 0.0)
-        is-modulated? (reg/active-modulator? angle-value)
         static-angle (param-controls/static-value param-spec angle-value)
         hint "Drag dial to adjust rotation • Right-click to reset"
-        header (when (and enable-modulator? modulator-event-base)
-                 {:fx/type mod-param/visual-editor-modulator-header
-                  :param-key :angle
-                  :param-spec param-spec
-                  :current-value angle-value
-                  :modulator-event-base modulator-event-base
-                  :size size})
-        readout (if is-modulated?
-                  {:fx/type :label
-                   :text "Angle: (modulated)"
-                   :style-class ["text-monospace"]}
-                  {:fx/type ci/live-readout
-                   :readout-key (readout-key event-template fx-key)
-                   :value (double static-angle)
-                   :text-fn #'angle-text
-                   :style-class ["text-monospace"]})
-        params (when is-modulated?
-                 {:fx/type mod-param/visual-editor-modulator-params
-                  :param-key :angle
-                  :param-spec param-spec
-                  :current-value angle-value
-                  :modulator-event-base modulator-event-base})
+        {:keys [modulated? header params readout]}
+        (modulator-parts {:param-key :angle :label "Angle" :text-fn #'angle-text
+                          :value angle-value :static static-angle :size size
+                          :readout-key (readout-key event-template fx-key)
+                          :enable-modulator? enable-modulator? :param-spec param-spec
+                          :modulator-event-base modulator-event-base})
         canvas {:fx/type rotate-canvas/rotate-canvas
                 :fx/key fx-key
                 :width (:square dims)
@@ -305,30 +265,22 @@
                 :labels? (:canvas-labels? dims)
                 :angle static-angle
                 :readout-key (readout-key event-template fx-key)
-                :on-angle-change (when-not is-modulated? event-template)
-                :on-reset (when-not is-modulated? reset-event)}]
+                :on-angle-change (when-not modulated? event-template)
+                :on-reset (when-not modulated? reset-event)}]
     (editor-box
      dims (:box-class dims)
      (if (:readouts-beside? dims)
        (conj (canvas-and-readouts dims (with-hint dims hint canvas) [header readout]) params)
        [header
         params
-        (when-not is-modulated?
+        (when-not modulated?
           (hint-line dims hint "visual-editor-hint"))
         canvas
         (readout-row dims [readout])]))))
 
 (defn scale-visual-editor
-  "Visual editor for scale effect - centered rectangle with handles.
-  
-  Props:
-  - :current-params - Current parameter values {:x-scale :y-scale :uniform? ...}
-  - :param-specs - The scale effect's parameters: a stored scale that
-    isn't a finite number shows its :default
-  - :event-template - Base event map for on-scale-change
-  - :reset-event - Event to dispatch on right-click reset
-  - :fx-key - Unique key for canvas
-  - :size - :compact (no :size) or :full (sizing/dims)"
+  "Scale's editor: a rectangle with handles; a stored scale that isn't finite shows its
+   :default."
   [{:keys [current-params param-specs event-template reset-event fx-key size]}]
   {:pre [(some? event-template) (some? reset-event)]}
   (let [dims (sizing/dims size)
@@ -423,15 +375,8 @@
       (hint-line dims hint "visual-editor-hint")])))
 
 (defn rgb-curves-visual-editor
-  "Visual editor for RGB curves effect with tabbed R/G/B interface.
-    
-    Props:
-    - :current-params - Current parameter values
-    - :event-template - Base event map containing :domain, :entity-key,
-      :effect-path and the effect's :effect-instance-id
-    - :dialog-data - Dialog state containing UI modes and active channel:
-      the effect's, under its id (events.handlers.chain.params/ui-mode-key)
-    - :size - :compact (no :size) or :full (sizing/dims)"
+  "RGB curves' editor with R/G/B tabs; :dialog-data holds the effect's active channel
+   under its id (events.handlers.chain.params/ui-mode-key)."
   [{:keys [current-params event-template dialog-data size]}]
   (let [{:keys [effect-path effect-instance-id]} event-template
 
@@ -465,108 +410,55 @@
                  :size size}]}))
 
 (defn hue-visual-editor
-  "Visual editor for set-hue effect - horizontal gradient slider.
-   
-   Shows a horizontal bar with the full hue spectrum from 0° to 360°.
-   Dragging adjusts the hue value in real-time.
-   
-   Props:
-   - :current-params - Current parameter values {:hue ...}
-   - :event-template - Base event for on-drag (will add :param-key :value)
-   - :fx-key - Unique key for canvas (should NOT include current value)
-   - :param-spec - Parameter spec for :hue (used by modulator)
-   - :size - :compact (no :size) or :full (sizing/dims)
-   
-   Modulator support (optional):
-   - :enable-modulator? - Show modulator toggle button
-   - :modulator-event-base - Base event for modulator operations"
+  "Set hue's editor: a 0°-360° gradient strip to drag."
   [{:keys [current-params event-template fx-key size
            enable-modulator? param-spec modulator-event-base]}]
   (let [dims (sizing/dims size)
         hue-value (get current-params :hue 0.0)
-        is-modulated? (reg/active-modulator? hue-value)
         static-hue (param-controls/static-value param-spec hue-value)
-        hint "Drag to select hue"]
+        hint "Drag to select hue"
+        {:keys [modulated? header params readout]}
+        (modulator-parts {:param-key :hue :label "Hue" :text-fn #'hue-text
+                          :value hue-value :static static-hue :size size
+                          :readout-key (readout-key event-template fx-key)
+                          :enable-modulator? enable-modulator? :param-spec param-spec
+                          :modulator-event-base modulator-event-base})]
     (editor-box
      dims (:box-class dims)
-     [(when (and enable-modulator? modulator-event-base)
-        {:fx/type mod-param/visual-editor-modulator-header
-         :param-key :hue
-         :param-spec param-spec
-         :current-value hue-value
-         :modulator-event-base modulator-event-base
-         :size size})
-
-      (when is-modulated?
-        {:fx/type mod-param/visual-editor-modulator-params
-         :param-key :hue
-         :param-spec param-spec
-         :current-value hue-value
-         :modulator-event-base modulator-event-base})
-
-      (when-not is-modulated?
+     [header
+      params
+      (when-not modulated?
         (hint-line dims hint "visual-editor-hint"))
-
       (with-hint dims hint
         {:fx/type hue-canvas/hue-canvas
          :fx/key fx-key
          :hue static-hue
          :size size
          :readout-key (readout-key event-template fx-key)
-         :on-hue-change (when-not is-modulated? event-template)})
-
-      (when (or (:strip-readouts? dims) is-modulated?)
-        (readout-row dims [(if is-modulated?
-                             {:fx/type :label
-                              :text "Hue: (modulated)"
-                              :style-class ["text-monospace"]}
-                             {:fx/type ci/live-readout
-                              :readout-key (readout-key event-template fx-key)
-                              :value (double static-hue)
-                              :text-fn #'hue-text
-                              :style-class ["text-monospace"]})]))])))
+         :on-hue-change (when-not modulated? event-template)})
+      (when (or (:strip-readouts? dims) modulated?)
+        (readout-row dims [readout]))])))
 
 (defn hue-shift-strip-visual-editor
-  "Visual editor for hue shift effect - shows input/output hue transformation.
-   
-   Displays two horizontal strips:
-   - Top: Static input hue spectrum (0° to 360°)
-   - Bottom: Shifted output hue spectrum
-   
-   Drag left/right to adjust the shift amount (-180° to +180°).
-   
-   Props:
-   - :current-params - Current parameter values {:degrees ...}
-   - :event-template - Base event for on-drag (will add :param-key :value)
-   - :color-fn - Function (degrees -> Color) for rendering the hue gradient strips
-   - :gradient-key - Which cached gradient to use (:hsv or :oklab)
-   - :fx-key - Unique key for canvas (should NOT include current value)
-   - :param-spec - Parameter spec for :degrees (used by modulator)
-   - :size - :compact (no :size) or :full (sizing/dims)
-   
-   Modulator support (optional):
-   - :enable-modulator? - Show modulator toggle button
-   - :modulator-event-base - Base event for modulator operations"
+  "Hue shift's editor: the input hue strip over the shifted output strip; a drag left or
+   right shifts -180° to +180°."
   [{:keys [current-params event-template color-fn gradient-key fx-key size
            enable-modulator? param-spec modulator-event-base]}]
   (let [dims (sizing/dims size)
         degrees-value (get current-params :degrees 0.0)
-        is-modulated? (reg/active-modulator? degrees-value)
         static-degrees (param-controls/static-value param-spec degrees-value)
-        hint "Drag left/right to shift hue"]
+        hint "Drag left/right to shift hue"
+        {:keys [modulated? header params readout]}
+        (modulator-parts {:param-key :degrees :label "Shift" :text-fn #'shift-text
+                          :value degrees-value :static static-degrees :size size
+                          :readout-key (readout-key event-template fx-key)
+                          :enable-modulator? enable-modulator? :param-spec param-spec
+                          :modulator-event-base modulator-event-base})]
     (editor-box
      dims (:box-class dims)
-     [(when (and enable-modulator? modulator-event-base)
-        {:fx/type mod-param/visual-editor-modulator-header
-         :param-key :degrees
-         :param-spec param-spec
-         :current-value degrees-value
-         :modulator-event-base modulator-event-base
-         :size size})
-
-      (when-not is-modulated?
+     [header
+      (when-not modulated?
         (hint-line dims hint "visual-editor-hint"))
-
       (with-hint dims hint
         {:fx/type hue-shift-canvas/hue-shift-canvas
          :fx/key fx-key
@@ -575,46 +467,19 @@
          :gradient-key gradient-key
          :size size
          :readout-key (readout-key event-template fx-key)
-         :on-degrees-change (when-not is-modulated? event-template)})
-
-      (when is-modulated?
-        {:fx/type mod-param/visual-editor-modulator-params
-         :param-key :degrees
-         :param-spec param-spec
-         :current-value degrees-value
-         :modulator-event-base modulator-event-base})
-
-      (when (or (:strip-readouts? dims) is-modulated?)
-        (readout-row dims [(if is-modulated?
-                             {:fx/type :label
-                              :text "Shift: (modulated)"
-                              :style-class ["text-monospace"]}
-                             {:fx/type ci/live-readout
-                              :readout-key (readout-key event-template fx-key)
-                              :value (double static-degrees)
-                              :text-fn #'shift-text
-                              :style-class ["text-monospace"]})]))])))
+         :on-degrees-change (when-not modulated? event-template)})
+      params
+      (when (or (:strip-readouts? dims) modulated?)
+        (readout-row dims [readout]))])))
 
 (defn- channel-text
   [letter value v]
   (str (format "%s: %.0f%%" letter (* value 100.0)) (when (reg/active-modulator? v) " ∿")))
 
 (defn set-color-picker-visual-editor
-  "Visual editor for set-color effect - color picker with preview swatch.
-  
-  Presents the three separate :red, :green, :blue parameters as a unified
-  color picker interface (param-controls/color-picker). A picked color is
-  sent as event-template with :color [red green blue], one edit of all
-  three channels. The swatch, its labels and the picker show each channel
-  as param-controls/color-channel does, whatever it holds (a number, or a
-  modulator that is off or on): rendering never throws.
-  
-  Props:
-  - :current-params - Current parameter values {:red :green :blue ...}
-  - :event-template - Base event for the color change (gets :color)
-  - :fx-key - Unique key for color picker
-  - :size - :compact (no :size) or :full (sizing/dims): compact puts the picker
-    beside the swatch"
+  "Set colour's editor: its :red :green :blue as one colour picker and swatch, a pick
+   sending :event-template with :color [r g b]; each channel shows as
+   param-controls/color-channel has it, so rendering never throws."
   [{:keys [current-params event-template fx-key size]}]
   (let [dims (sizing/dims size)
         [swatch-w swatch-h] (:swatch dims)

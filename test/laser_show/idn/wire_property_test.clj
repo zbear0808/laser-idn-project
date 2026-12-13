@@ -1,23 +1,8 @@
 (ns laser-show.idn.wire-property-test
-  "IDN wire round trip (agent practices 08 §5.1). Random frames of 0 to 7,000
-   points, in every output config, from timestamps near 2^32 and sequence
-   numbers near 2^16, go out through stream/frame->packet-with-config and
-   stream/frame->packet, wrapped as the driver sends them, and come back
-   through the fake DAC, idn-mock-receiver's decoder, which reads with its
-   own literal words (its idn-mock.reference-test checks it against other
-   people's IDN traffic). For every
-   case and config:
-   - the stream keeps the rules (idn-mock.wire/check)
-   - no message is over 0xFF00 octets (Stream §2.1)
-   - a message holds its frame's points, cut to as many as fit one message:
-     stream/max-points-per-message, and then one more would not have fitted
-   - its timestamp is the frame's mod 2^32 and its duration the frame's
-   - -1.0 and 1.0 reach the ends of the signed range, 0.0 and 1.0 those of
-     the colour range, and so does anything past them
-   - every value is within one step of its input, and a larger input never
-     gives a smaller value (quantization is monotonic)
-   A failure prints the seed, the case and what broke. One seed:
-   IDN_FUZZ_SEED=<seed>; seeds 1 to n: IDN_FUZZ_SEEDS=<n>."
+  "IDN wire round trip: random frames of 0 to 7,000 points in every output
+   config, near the timestamp and sequence wraps, decoded by idn-mock-receiver,
+   keep the stream rules, the size limit, the cut, the times, the range ends
+   and monotonic quantization. IDN_FUZZ_SEED=<n>, IDN_FUZZ_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [idn-mock.wire :as wire]

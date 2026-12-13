@@ -1,13 +1,8 @@
 (ns laser-show.events.handlers.output-sync
-  "Pipeline middleware: keeps the streaming engines in step with the projectors.
-
-   After any event, while streaming is on, if what the engines are built from
-   (output-runtime/wanted: the enabled projectors' host, port, service, output
-   config and scan rate) differs between the event's state and the new state,
-   the effects get :multi-engine/refresh {:projectors <new projectors>}. Every
-   edit path is covered this way (settings, Add Manual, enable toggles, undo,
-   New, Open) without each handler asking for it. Names and zone groups aren't
-   part of it: the frame provider reads them live."
+  "Middleware: while streaming, when what the engines are built from
+   (output-runtime/wanted) differs between the event's state and the new one,
+   adds :multi-engine/refresh {:projectors …}, so every edit path (undo, New,
+   Open included) is covered. Names and groups are read live."
   (:require [laser-show.backend.output-runtime :as output-runtime]))
 
 (defn- sync-needed?

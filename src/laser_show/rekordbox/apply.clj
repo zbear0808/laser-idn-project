@@ -21,13 +21,9 @@
   (some-> (cue-timing/tempo (:bpm track)) model/clamp-tempo))
 
 (defn anchor-ms
-  "Track time of show beat 0, in ms (RK-5, Q-3), first that applies:
-   1. the show's own :show/anchor-ms (a re-import keeps it, nudges too);
-   2. its :timeline/tc-start minus the whole hour, so an alignment typed
-      by hand is kept (3600.12 → 120.0);
-   3. the track's first downbeat, :first-beat-ms;
-   4. 0.
-   show is nil for a new show. A value that isn't a finite number is skipped."
+  "Track time of show beat 0 in ms, the first that applies: the show's
+   :show/anchor-ms, its :timeline/tc-start less the whole hour, the track's
+   :first-beat-ms, 0. show is nil for a new show; a non-finite value is skipped."
   [show track]
   (if-let [anchor (cue-timing/finite (:show/anchor-ms show))]
     anchor
@@ -56,11 +52,9 @@
       {:show-bpm s :track-bpm t})))
 
 (defn new-show
-  "An empty show for a track (Q-4), made as the Shows tab's New Show makes
-   one (shows/new-show: a Default folder holding one track to put clips
-   on), with the track's title as its name (else the file's, else
-   \"Untitled\"), its info, BPM, identity, the first downbeat as its anchor
-   and the track's length in beats."
+  "An empty show for track, made as the Shows tab's New Show makes one,
+   named by the track's title (else the file's, else \"Untitled\"), with its
+   info, BPM, identity, anchor and length in beats."
   [track]
   (let [anchor (anchor-ms nil track)
         bpm (track-bpm track)
@@ -134,11 +128,9 @@
   "Needs a track. Import it from rekordbox first.")
 
 (defn follow-djlink
-  "The shows rows chose (rows with :choice {:show-id k}, k in shows) that
-   can follow the CDJs (RK-8): {:followers [k …] :refused [{:index
-   :reason}]}. A show must pass the Shows library's own rule
-   (shows/djlink-problem: a :show/track, a locked BPM, a length); a second
-   row with the same show is refused as rtc/assign does. In row order."
+  "{:followers [k …] :refused [{:index :reason}]}: the shows rows chose that
+   can follow the CDJs (shows/djlink-problem), a second row with the same
+   show refused, in row order."
   [rows shows]
   (:out (reduce (fn [{:keys [seen] :as acc} row]
                   (let [k (get-in row [:choice :show-id])
@@ -165,24 +157,9 @@
     (assoc (follow-djlink rows shows) :assignments {})
     (rtc/assign rows shows timecode)))
 (defn apply-import
-  "Apply the dialog's rows to shows ({show-key show}). Each row's :choice:
-   - {:show-id k}  update that show (update-show); a show already chosen
-                   by an earlier row, or not in shows, skips the row
-   - :new          add (new-show track) under (new-key-fn n), n counting
-                   the shows created so far from 0
-   - :skip or nil  nothing
-   opts: {:new-key-fn (fn [n] key)
-          :timecode {:scheme :hour-per-track|:back-to-back|:djlink|:none
-                     :gap-s :fps}}.
-   With a timecode scheme, the assigned shows get :timeline/tc-start,
-   :timeline/chase :mtc and :timeline/tc-fps (rekordbox.timecode/assign).
-   With :djlink, the shows that can follow the CDJs (follow-djlink) get
-   :timeline/chase :djlink, their timecode start kept.
-   
-   Returns {:shows shows' :created [key …] :counts {:matched :created :skipped}
-            :rows rows-with-resolved-choices
-            :timecode {:assignments :refused (:followers with :djlink)}}.
-   For a preview, call it with a :new-key-fn of placeholder keys."
+  "Apply the dialog's rows to shows: each :choice {:show-id k} updates,
+   :new adds under (new-key-fn n), :skip or nil does nothing; opts :timecode
+   assigns starts. {:shows :created :counts :rows :timecode}."
   [shows rows {:keys [new-key-fn timecode]}]
   (let [{:keys [shows created counts rows]} (apply-rows shows rows new-key-fn)
         tc-result (sync-result rows shows timecode)

@@ -1,71 +1,9 @@
 (ns laser-show.backend.output-runtime-walk-test
-  "A seeded walk of lifecycle steps and driver faults through the real output
-   runtime (plans/2026-12-01-agent-practices-review/09@40257272 §5). Two projectors
-   stream through recording drivers (laser-show.output.recording-driver) and
-   one through IDN to fake DACs on loopback. Each walk picks from its seed
-   each projector's frame rate (60, 10, 3 or 1 fps: its engines' :fps) and
-   whether a show clock ticks every 16 ms at first, publishing what the
-   show clock would for one cue, a lit line to All, so each projector draws
-   light while it ticks; without one, the engines pace themselves and draw
-   nothing. The steps: Stream, Stop, enable or disable a projector;
-   move the IDN projector's port to the other fake DAC, or change a
-   recording driver's Port; set the IDN projector's colour depth to 12,
-   which IDN can't send, or back to 8; make the next open fail (plainly or
-   busy) or block (giving up once cancelled, or not); make the next send
-   throw (plainly, {:reopen? true} or {:busy? true}) or block (then return,
-   or throw one of those: an error that comes late when the engine was
-   stopped meanwhile); block the next close; drain! (giving the command
-   running 0 ms to 2 s, on a thread interrupted before it or 10 ms into
-   it, or not, as a stop or the shutdown hook can be) and open! again with
-   streaming off, as an app restart does; pause the clock's ticks for 50-230 ms, under
-   show-time/STALE_MS, so the engines it paces send the newest frame again;
-   stop the clock if it runs, or start it, so the engines go from one pace
-   to the other mid-stream
-   (plans/2026-12-02-idn-conformance/00-overview.md@40257272, Round 3); wait.
-   Each step comes 0-200 ms after the one before, so most land while the
-   runtime is still busy with earlier ones.
-
-   A wait, and a colour depth step, let the runtime settle (settle!):
-   nothing queued or running, no injected block left, the threads of the
-   engines out of the registry ended, and every one-shot fault recovered
-   from, so each wanted projector streams, or says why it can't be built.
-   Then it checks 09 §5's invariants on what settled, never on rates
-   (check):
-   1. streaming off: the registry is empty, nothing is sent for 300 ms, and
-      every IDN sender has sent its close pair;
-   2. streaming on: the registry holds exactly the wanted projectors whose
-      engine can be built, each with one running engine built from its
-      fingerprint and config, and each streams, sending light within
-      B_LIGHT_MS while the clock ticks; one that can't be built (at a
-      colour depth of 12) has no engine and its status says why, and the
-      others start all the same (04 #6); no other engine runs;
-   3. a session is closed at most once (once unless it is a running
-      engine's) and gets nothing after its :close! or a :reopen? error
-      (C-3, C-4, C-8);
-   4. each driver call runs on the thread C-7 names, so none on
-      output-lifecycle, and app state holds no thread, socket or engine;
-   5. :streaming only for a running engine whose live thread opened a
-      session and tried a frame within STUCK_MS; an engine's error, and its
-      end, are reported only by the projector's engine in the registry, on
-      its own thread (checked as they are reported);
-   7. after a send that threw an error without :reopen?, the session's next
-      send is [] (C-2), unless the session ended first;
-   8. no frame a driver gets is longer than its :max-points-per-frame, and
-      one cut to it ends dark (C-12): :b's is B_MAX_POINTS, under the lit
-      line's 51 points, so each of its lit frames is cut (checked as each is
-      sent).
-   At every step too: no engine starts while another of its projector runs
-   (Phase 4 invariant 1), and drain! leaves the registry empty and nothing
-   wanted, never throws, and leaves its thread's interrupt flag set when it
-   was interrupted. At the end,
-   what reached the fake DACs, lit frames too, keeps the IDN stream rules
-   (idn-mock.wire/check), among them the configuration at most 250 ms from
-   the last (Stream §2.2), at every frame rate. Invariant 6, how long Stop and
-   drain! take, is output-runtime-walk-timing-test (^:timing).
-
-   A failure prints the seed, the frame rates and clock it picked, the steps
-   up to it, what failed and what the runtime held. To run one seed:
-   OUTPUT_WALK_SEED=<seed>; seeds 1 to n: OUTPUT_WALK_SEEDS=<n>."
+  "A seeded walk of lifecycle steps and driver faults (Stream, Stop, enable,
+   port and depth edits, failing or blocking opens, sends and closes, drain!
+   on an interrupted thread, clock pauses) through the real output runtime,
+   to recording drivers and fake IDN DACs. After each settle it checks its
+   invariants (inv 1-8 in a failure). OUTPUT_WALK_SEED=<n>, OUTPUT_WALK_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [idn-mock.receiver :as dac]
@@ -75,6 +13,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.test-support.devices-kit :as devices-kit]
             [laser-show.test-support.engines :as test-engines]
             [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.events.core :as events]
@@ -354,29 +293,6 @@
 (defn- dispatch! [event]
   (events/event-handler event))
 
-(defn- drain-on-a-thread!
-  [timeout-ms interrupt]
-  (let [entered? (atom false)
-        sent? (atom (not= :during interrupt))
-        result (atom nil)
-        t (Thread. ^Runnable
-                   (fn []
-                     (when (= :before interrupt) (.interrupt (Thread/currentThread)))
-                     (reset! entered? true)
-                     (let [threw (try (output-runtime/drain! timeout-ms) nil
-                                      (catch Throwable e e))]
-                       (while (not @sent?) (Thread/onSpinWait))
-                       (reset! result {:threw threw :flag? (Thread/interrupted)})))
-                   "walk-drain")]
-    (.start t)
-    (when (= :during interrupt)
-      (while (not @entered?) (Thread/onSpinWait))
-      (Thread/sleep 10)
-      (.interrupt t)
-      (reset! sent? true))
-    (.join t 15000)
-    @result))
-
 (defn- run-step!
   [world {:keys [step id kind ms timeout-ms interrupt] :as s}]
   (case step
@@ -398,15 +314,15 @@
     :block-send (swap! (:faults world) assoc [id :send-block] (select-keys s [:ms :then]))
     :block-close (swap! (:faults world) assoc [id :close-block] ms)
     :drain (let [t0 (System/nanoTime)
-                 {:keys [threw flag?] :as result} (drain-on-a-thread! timeout-ms interrupt)]
+                 {:keys [thrown interrupted?] :as result} (devices-kit/on-interrupted-thread #(output-runtime/drain! timeout-ms) interrupt 15000)]
              (let [took (/ (- (System/nanoTime) t0) 1e6)
                    limit (+ timeout-ms se/STOP_JOIN_MS (* 3 se/CLOSE_MS) 300)]
                (when (and (:timing? world) (> took limit))
                  (problem! world (str "inv 6: drain! " timeout-ms " took " (long took) " ms"))))
              (cond
-               (nil? result) (problem! world "drain! did not return within 15 s")
-               threw (problem! world (str "drain! threw " threw))
-               (and interrupt (not flag?)) (problem! world (str "drain! interrupted " (name interrupt) " lost the interrupt")))
+               (= :timed-out result) (problem! world "drain! did not return within 15 s")
+               thrown (problem! world (str "drain! threw " thrown))
+               (and interrupt (not interrupted?)) (problem! world (str "drain! interrupted " (name interrupt) " lost the interrupt")))
              (when (seq (output-runtime/registry))
                (problem! world (str "drain! left " (vec (keys (output-runtime/registry))) " in the registry")))
              (when-let [wanted (:wanted (output-runtime/status))]
@@ -549,13 +465,6 @@
            :when (not= closes (if (= s current) 0 1))]
        (str "inv 3: " id "'s session " s (when (= s current) ", the running one,") " was closed " closes " times")))))
 
-(defn- live-objects
-  []
-  (filter #(or (instance? Thread %)
-               (instance? DatagramSocket %)
-               (and (map? %) (contains? % :frame-provider)))
-          (tree-seq coll? seq (state/get-raw-state))))
-
 (defn- check-threads
   [world]
   (concat
@@ -565,7 +474,7 @@
                wrong (distinct (remove (fn [[kind thread]] (= (where kind) thread)) @(:threads rec)))]
          :when (seq wrong)]
      (str "inv 4: " id "'s driver was called " (vec wrong) " (C-7)"))
-   (when (seq (live-objects))
+   (when (seq (devices-kit/live-objects))
      ["inv 4: app state holds a thread, socket or engine"])))
 
 (defn- check-status

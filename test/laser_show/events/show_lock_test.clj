@@ -15,13 +15,12 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.test-support.starter :as starter]))
+            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]))
 
 (defn- starter
   []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
+  (-> (vibe-starter/state)
       (starter/apply-starter-effects)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)

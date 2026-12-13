@@ -1,10 +1,7 @@
 (ns ^:os-specific laser-show.ui-test.ilda-export-test
-  "Export .ild from a grid cell's menu: the export dialog picks the laser,
-   the format and the beats, and Export… writes the laser's frames where
-   the Save chooser says; a show's row in the Shows tab opens it on the
-   show (events.ilda-handlers-test checks the chain's
-   events, and services.offline-render-test what the file holds). Files and
-   a Save chooser: os-specific."
+  "Export .ild from a grid cell's menu or a show's row: the dialog picks the laser,
+   format and beats, and Export… writes where the Save chooser says (the events are
+   ilda-handlers-test's, the file offline-render-test's)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.ilda :as ilda]
             [laser-show.app :as app]

@@ -1,24 +1,8 @@
 (ns laser-show.services.open-sweep-test
   "Every number a saved show holds, one per path shape, made ##NaN, ##Inf,
-   text or nil, then opened as Open opens it (persistent/apply-loaded-project)
-   and played on the show clock, its MIDI and OSC setup applied
-   (:input/sync). A hand-edited or foreign file can hold any
-   of them, and the clock's contract is that a bad value costs at most its
-   own cue: no tick nor :input/sync may throw, and nothing that darkens every laser
-   ([:show-clock], [:routing]) or stops the status and the stuck-key
-   watchdog may fail. The fixture is the starter show, the replay fixture's
-   show (press, FX, BLACKOUT and automation items), the recorded-show
-   fixture's (takes and their spans, lane items, main-lane copies, offsets,
-   a clip effect's automation envelope and a track effect's :param curve),
-   a show following timecode (with a timecode offset and freewheel) and one
-   following a CDJ, all chasing, a cue
-   with a zone pattern and a Reroute, a cue and a show clip playing an ILDA
-   file, and an effect cell with a zone pattern and a Reroute (their tables
-   naming a group that's gone, a number and text), on a 3-laser
-   rig: a saved field the fixture doesn't hold isn't swept. A zone pattern
-   that fails is skipped, which costs only its cue, but a bad
-   rate, offset, width or seed is read as its default, so the sweep fails
-   on its error too."
+   text or nil, opened as Open opens it and played on the show clock: no
+   tick nor :input/sync may throw, and nothing that darkens every laser or
+   stops the status may fail. A saved field the fixture doesn't hold isn't swept."
   (:require [clojure.edn :as edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]

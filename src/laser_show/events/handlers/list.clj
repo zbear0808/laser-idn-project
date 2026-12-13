@@ -1,15 +1,7 @@
 (ns laser-show.events.handlers.list
-  "Event handlers for hierarchical list UI state.
-   
-   These handlers manage selection, drag-drop, rename state, and item operations
-   for all hierarchical list components (effect chains, cue chains, item effects).
-   
-   State is stored directly in [:list-ui component-id]
-   
-   Item operations (delete, copy, paste, group, etc.) read items from state
-   using :items-path to avoid stale closure issues. An item effects list's
-   :items-path names its item by its id instead of its place
-   (with-items-path, follow-up N14)."
+  "Hierarchical list events: selection, drag and drop, rename and item
+   operations, in [:list-ui component-id]. Item operations read the items from
+   state by :items-path (an item effects list names its item by id)."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.item-tree :as item-tree]

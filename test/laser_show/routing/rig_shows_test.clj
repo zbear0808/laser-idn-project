@@ -1,23 +1,11 @@
 (ns laser-show.routing.rig-shows-test
-  "Six shows on one rig route as recorded (zones plan Z4, 06 §9, 00 R-2,
-   spec 01 invariant 3). Each show (test-support.rig-shows) opened on the
-   rig through apply-loaded-project, the way File > Open does; each cue
-   played alone and looked at at beats 0, 1.5 and 7.25. What every laser
-   draws of it (routing.compose/projector-frame, the frame its engine
-   composes before its calibration) and what every preview cell shows must
-   be what golden.edn holds: record-golden! wrote it, each frame's numbers
-   hashed in steps of 1/65536; never write it again to make this test
-   pass. When a cue's frames differ, a
-   contact sheet of what it draws now, and what each laser is sent, goes to
-   test-results/rig-shows/<show>-<col>-<row>.png, named in the failure.
-
-   services.offline-render/cue-ticks (the contact sheet's and the export's) plays every
-   cue the same way without the show clock, and must see the same frames,
-   and send each laser the same frame through its calibration and safety
-   zone."
+  "Six shows opened on one rig as File > Open does, each cue played alone at
+   beats 0, 1.5 and 7.25: what every laser composes and every preview cell
+   shows is what golden.edn holds (to 1/65536; never rewrite it to pass), and
+   offline-render/cue-ticks sees the same. A mismatch writes a contact sheet to
+   test-results/rig-shows/<show>-<col>-<row>.png."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.pprint :as pprint]
             [clojure.test :refer [deftest is testing]]
             [laser-show.backend.multi-engine :as me]
             [laser-show.routing.rig :as rig]
@@ -51,9 +39,20 @@
 
 (def ^:private golden-file "test/laser_show/routing/rig_shows/golden.edn")
 
+(defn- golden-text
+  [routes]
+  (str "{"
+       (apply str (interpose "\n "
+                             (for [[show cues] routes]
+                               (str (pr-str show) "\n {"
+                                    (apply str (interpose "\n  " (for [[cell beats] cues]
+                                                                   (str (pr-str cell) " " (pr-str beats)))))
+                                    "}"))))
+       "}\n"))
+
 (defn record-golden!
-  "Write golden.edn from today's routing, when a change means the shows to
-   route otherwise."
+  "Write golden.edn from today's routing, one cue per line, when a change
+   means the shows to route otherwise."
   []
   (with-open [w (io/writer golden-file)]
     (binding [*out* w
@@ -61,7 +60,7 @@
       (println ";; What every laser drew and every preview cell showed of each fixture show's")
       (println ";; cues (laser-show.routing.rig-shows-test/record-golden!),")
       (println ";; each frame's numbers hashed in steps of 1/65536 (digest).")
-      (pprint/pprint (routes)))))
+      (print (golden-text (routes))))))
 
 (defn- golden []
   (edn/read-string (slurp (io/resource "laser_show/routing/rig_shows/golden.edn"))))

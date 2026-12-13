@@ -1,16 +1,14 @@
 (ns laser-show.events.live-edits-test
-  "A drag's live edits (editor-fps B4): the edits a pressed canvas has
-   made that app state doesn't hold yet, applied to each tick's state for
-   the render only. render-state must give the laser exactly what the
-   release will write, refuse what the show lock refuses, and stop the
-   moment the press isn't the open one (sealed, interrupted, another
-   document)."
+  "A drag's live edits: render-state gives the laser exactly what the release
+   writes, refuses what the show lock refuses, and stops once the press isn't
+   the open one (sealed, interrupted, another document)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.events.live-edits :as live-edits]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.state.history :as history]))
+            [laser-show.state.history :as history]
+            [laser-show.test-support.pipeline :as pipeline]))
 
 (use-fixtures :each (fn [f] (live-edits/clear!) (try (f) (finally (live-edits/clear!)))))
 
@@ -43,14 +41,10 @@
       (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
       (history/mark-clean)))
 
-(defn- pipeline-state
-  [state event]
-  (or (:state (events/handle-event-pipeline (merge {:time 1000} event {:state state}))) state))
-
 (defn- pressed
   ([] (pressed (base-state)))
   ([state]
-   (pipeline-state state {:event/type :history/begin-transaction :label "Canvas Edit" :source-id [:canvas :c1]
+   (pipeline/run-event state {:event/type :history/begin-transaction :label "Canvas Edit" :source-id [:canvas :c1]
                           :history/gesture-id press :time 1000})))
 
 (defn- tagged [event] (assoc event :history/gesture-id press :interaction/type :drag))
@@ -78,7 +72,7 @@
     (doseq [event drag-events]
       (testing (str (:event/type event) ": the laser sees what the release will write")
         (let [{rendered :state} (live-edits/render-state s {[:canvas :c1] (entry [event] 1)} 1000)
-              committed (pipeline-state s event)]
+              committed (pipeline/run-event s event)]
           (is (not= (doc-of s) (doc-of rendered)) "it changes what renders")
           (is (= (doc-of committed) (doc-of rendered))))))
     (testing "a spatial polygon drag's four events, in order"
@@ -87,7 +81,7 @@
                                          :x % :y % :param-map {:center {:x :x :y :y}}))
                          [0.1 0.2 0.3 0.4])
             {rendered :state} (live-edits/render-state s {[:canvas :c1] (entry events 1)} 1000)]
-        (is (= (doc-of (reduce pipeline-state s events)) (doc-of rendered)))))))
+        (is (= (doc-of (reduce pipeline/run-event s events)) (doc-of rendered)))))))
 
 (deftest no-entries-is-identity-test
   (let [s (pressed)]
@@ -104,7 +98,7 @@
     (testing "with it, the edit the lock refuses renders as app state holds it, as its release would leave it"
       (let [s (assoc-in (pressed) [:ui :show-lock?] true)]
         (is (= 1.0 (rate (render s))))
-        (is (= 1.0 (rate (pipeline-state s pattern-edit))))))
+        (is (= 1.0 (rate (pipeline/run-event s pattern-edit))))))
     (testing "an effect edit the lock lets through renders"
       (let [s (assoc-in (pressed) [:ui :show-lock?] true)
             {rendered :state} (live-edits/render-state s {[:canvas :c1] (entry [(first drag-events)] 1)} 1000)]
@@ -117,7 +111,7 @@
       (is (not (live-edits/live? s (get e [:canvas :c1]) (+ 1000 history/stale-transaction-ms))))
       (is (= (doc-of s) (doc-of (:state (live-edits/render-state s e (+ 1000 history/stale-transaction-ms)))))))
     (testing "sealed by the gesture alarm: not live"
-      (let [sealed (pipeline-state s {:event/type :history/gesture-timeout :history/gesture-id press
+      (let [sealed (pipeline/run-event s {:event/type :history/gesture-timeout :history/gesture-id press
                                       :time (+ 1000 history/stale-transaction-ms)})]
         (is (nil? (history/gesture-id (:history sealed))))
         (is (= (doc-of sealed) (doc-of (:state (live-edits/render-state sealed e 2000)))))))))
@@ -125,7 +119,7 @@
 (deftest interrupted-press-is-not-live-test
   (testing "another undoable edit seals the press: from then on the live edit renders nothing"
     (let [s (pressed)
-          interrupted (pipeline-state s {:event/type :chain/update-param :domain :effect-chains :entity-key [0 0]
+          interrupted (pipeline/run-event s {:event/type :chain/update-param :domain :effect-chains :entity-key [0 0]
                                          :effect-path [3] :param-key :x :value 0.9})
           e {[:canvas :c1] (entry [(first drag-events)] 1)}]
       (is (not (live-edits/live? interrupted (get e [:canvas :c1]) 2000)))
@@ -185,8 +179,8 @@
   (let [s (pressed)
         turn (first drag-events)
         e {[:canvas :c1] (entry [turn] 1)}
-        released (pipeline-state s turn)
-        committed (pipeline-state released {:event/type :history/commit-transaction :source-id [:canvas :c1]
+        released (pipeline/run-event s turn)
+        committed (pipeline/run-event released {:event/type :history/commit-transaction :source-id [:canvas :c1]
                                             :history/gesture-id press})
         angle #(get-in % [:chains :effect-chains [0 0] :items 0 :params :angle])]
     (testing "a tick after the release's edit lands, before its commit: the entry still applies, and changes nothing"

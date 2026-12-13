@@ -1,17 +1,9 @@
 (ns laser-show.probe
-  "A one-shot headless probe of the app, for agents that share a worktree,
-   where only one of them can own its nREPL (the app-repl skill). From the
-   repo root, in a JVM of its own:
-
-     clj -M:<platform>:dev:test-ui-headless:probe path/to/script.clj
-
-   It isolates the rig file and the add-ons folder (test-support.isolation),
-   mounts the app with start-test! (no scan, device, input or show clock),
-   loads plorer's helpers (.agents/skills/plorer/helpers.clj) into user,
-   waits for the main window, and loads the script in user, where it calls
-   the helpers as a REPL would. Then it stops the app, and the JVM exits 0,
-   or 1 with the trace. (laser-show.probe/shot! \"name\") saves a screenshot
-   into the probe's temp folder and prints its path."
+  "A one-shot headless probe of the app, in a JVM of its own, for agents that
+   share a worktree (the app-repl skill's \"A one-shot probe, no REPL\"):
+   clj -M:<platform>:dev:test-ui-headless:probe path/to/script.clj loads the
+   script into user with plorer's helpers, on an isolated start-test! app, then
+   exits 0, or 1 with the trace."
   (:require [clojure.main :as main]
             [laser-show.app :as app]
             [laser-show.test-support.isolation :as isolation])

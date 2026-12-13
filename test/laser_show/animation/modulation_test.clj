@@ -12,21 +12,18 @@
             [laser-show.animation.registries :as registries]
             [laser-show.timeline.playback :as playback]))
 
-(defn approx=
-  "Check if two numbers are approximately equal within tolerance."
+(defn- approx=
   ([a b] (approx= a b 0.01))
   ([a b tolerance]
    (< (Math/abs (- a b)) tolerance)))
 
-(defn make-test-context
-  "A modulation context time-ms into its cue at bpm (mod/make-context)."
+(defn- make-test-context
   [time-ms bpm]
   (mod/make-context {:time-ms time-ms :bpm bpm
                      :accumulated-beats (/ (* (double time-ms) (double bpm)) 60000.0)
                      :accumulated-ms (double time-ms)}))
 
-(defn make-point-context
-  "make-test-context at a point."
+(defn- make-point-context
   [time-ms bpm x y point-index point-count]
   (assoc (make-test-context time-ms bpm)
          :x x :y y :point-index point-index :point-count point-count))
@@ -62,16 +59,6 @@
           (is (>= value 0.5) (str "Value " value " below min at t=" t))
           (is (<= value 1.5) (str "Value " value " above max at t=" t)))))))
 
-(deftest sine-mod-period-test
-  (testing "Sine modulator completes one cycle per beat"
-    (let [bpm 120
-          ms-per-beat (/ 60000 bpm)
-          config {:type :sine :min 0.0 :max 1.0 :period 1.0}]
-      (is (approx= 1.0 (mod/resolve-param config (make-test-context 0 bpm)) 0.05))
-      (is (approx= 0.5 (mod/resolve-param config (make-test-context (* 0.25 ms-per-beat) bpm)) 0.05))
-      (is (approx= 0.0 (mod/resolve-param config (make-test-context (* 0.5 ms-per-beat) bpm)) 0.05))
-      (is (approx= 0.5 (mod/resolve-param config (make-test-context (* 0.75 ms-per-beat) bpm)) 0.05)))))
-
 (deftest sine-mod-period-speed-test
   (testing "Period controls cycle speed"
     (let [bpm 120
@@ -82,33 +69,31 @@
           val-half-quarter (mod/resolve-param config-half-beat (make-test-context (* 0.25 ms-per-beat) bpm))]
       (is (approx= val-1-half val-half-quarter 0.05)))))
 
-(deftest sine-mod-phase-offset-test
-  (testing "Phase offset shifts the waveform"
-    (let [bpm 120
-          config-no-offset {:type :sine :min 0.0 :max 1.0 :period 1.0 :phase 0.0}
-          config-quarter-offset {:type :sine :min 0.0 :max 1.0 :period 1.0 :phase 0.25}]
-      (is (approx= 1.0 (mod/resolve-param config-no-offset (make-test-context 0 bpm)) 0.05))
-      (is (approx= 0.5 (mod/resolve-param config-quarter-offset (make-test-context 0 bpm)) 0.05)))))
-
-(deftest square-mod-values-test
-  (testing "Square modulator alternates between min and max"
-    (let [bpm 120
-          ms-per-beat (/ 60000 bpm)
-          config {:type :square :min 0.0 :max 1.0 :period 1.0 :duty-cycle 0.5}]
-      (is (= 1.0 (mod/resolve-param config (make-test-context 0 bpm))))
-      (is (= 1.0 (mod/resolve-param config (make-test-context (* 0.25 ms-per-beat) bpm))))
-      (is (= 0.0 (mod/resolve-param config (make-test-context (* 0.5 ms-per-beat) bpm))))
-      (is (= 0.0 (mod/resolve-param config (make-test-context (* 0.75 ms-per-beat) bpm)))))))
-
-(deftest square-mod-duty-cycle-test
-  (testing "Duty cycle controls on/off ratio"
-    (let [bpm 120
-          ms-per-beat (/ 60000 bpm)
-          config {:type :square :min 0.0 :max 1.0 :period 1.0 :duty-cycle 0.25}]
-      (is (= 1.0 (mod/resolve-param config (make-test-context 0 bpm))))
-      (is (= 1.0 (mod/resolve-param config (make-test-context (* 0.1 ms-per-beat) bpm))))
-      (is (= 0.0 (mod/resolve-param config (make-test-context (* 0.3 ms-per-beat) bpm))))
-      (is (= 0.0 (mod/resolve-param config (make-test-context (* 0.75 ms-per-beat) bpm)))))))
+(deftest waves-at-a-beat-test
+  (let [saw {:type :sawtooth :min 0.0 :max 1.0 :period 1.0}
+        once (fn [m] (assoc m :loop-mode :once))]
+    (doseq [[config rows] [[{:type :sine :min 0.0 :max 1.0 :period 1.0}
+                            [[0 1.0 0.05] [0.25 0.5 0.05] [0.5 0.0 0.05] [0.75 0.5 0.05] [2 1.0 0.05]]]
+                           [{:type :sine :min 0.0 :max 1.0 :period 1.0 :phase 0.25} [[0 0.5 0.05]]]
+                           [{:type :square :min 0.0 :max 1.0 :period 1.0 :duty-cycle 0.5}
+                            [[0 1.0 0.0] [0.25 1.0 0.0] [0.5 0.0 0.0] [0.75 0.0 0.0]]]
+                           [{:type :square :min 0.0 :max 1.0 :period 1.0 :duty-cycle 0.25}
+                            [[0 1.0 0.0] [0.1 1.0 0.0] [0.3 0.0 0.0] [0.75 0.0 0.0]]]
+                           [saw [[0 1.0 0.05] [0.5 0.5 0.05]]]
+                           [(once {:type :sine :min 0.0 :max 1.0 :period 1.0})
+                            [[0 1.0 0.05] [0.5 0.0 0.05] [1 1.0 0.05] [5 1.0 0.05]]]
+                           [(once {:type :triangle :min 0.0 :max 1.0 :period 1.0}) [[0 1.0 0.05] [1 1.0 0.05] [5 1.0 0.05]]]
+                           [(once saw) [[0 1.0 0.05] [0.5 0.5 0.1] [1 0.0 0.05] [5 0.0 0.05]]]
+                           [(once {:type :square :min 0.0 :max 1.0 :period 1.0 :duty-cycle 0.5})
+                            [[0 1.0 0.0] [0.6 0.0 0.0] [1 0.0 0.0] [5 0.0 0.0]]]
+                           [(once (assoc saw :period 2.0)) [[1 0.5 0.1] [2 0.0 0.05]]]
+                           [(once (assoc saw :once-periods 3.0)) [[1 0.0 0.05] [2 0.0 0.05] [3 0.0 0.05] [5 0.0 0.05]]]
+                           [(once (assoc saw :once-periods 0.5)) [[0.25 0.75 0.1] [0.5 0.5 0.1] [2 0.5 0.1]]]
+                           [(once {:type :sine :min 0.0 :max 1.0 :period 1.0 :once-periods 2.0})
+                            [[0 1.0 0.05] [1 1.0 0.05] [2 1.0 0.05] [5 1.0 0.05]]]]
+            [beats expected tolerance] rows
+            :let [v (mod/resolve-param config (make-test-context (* 500.0 beats) 120))]]
+      (is (<= (Math/abs (- (double expected) (double v))) tolerance) (pr-str config beats v)))))
 
 (deftest triangle-mod-range-test
   (testing "Triangle modulator stays within bounds"
@@ -117,14 +102,6 @@
         (let [value (mod/resolve-param config (make-test-context t 120))]
           (is (>= value 0.0))
           (is (<= value 1.0)))))))
-
-(deftest sawtooth-mod-ramp-test
-  (testing "Sawtooth ramps from max to min (starts at peak for visual intuition)"
-    (let [bpm 120
-          ms-per-beat (/ 60000 bpm)
-          config {:type :sawtooth :min 0.0 :max 1.0 :period 1.0}]
-      (is (approx= 1.0 (mod/resolve-param config (make-test-context 0 bpm)) 0.05))
-      (is (approx= 0.5 (mod/resolve-param config (make-test-context (* 0.5 ms-per-beat) bpm)) 0.05)))))
 
 (deftest seconds-time-unit-loop-mode-test
   (testing "loop-mode :seconds ignores BPM and uses real elapsed time"
@@ -147,6 +124,12 @@
     (is (= #{:pulse} (set (map #(:category (reg/get-modulator %)) [:envelope :step :energy])))))
   (testing "internal modulator is still registered for keyframe evaluation"
     (is (reg/valid-modulator-type? :unified-keyframe-param))))
+
+(deftest per-point-modulators-are-the-compiled-ones-test
+  (is (= (set (keys mod-eval/modulator-compilers))
+         (set (filter reg/per-point? (keys mod-eval/modulator-evaluators)))))
+  (doseq [[id compile] mod-eval/modulator-compilers]
+    (is (identical? compile (reg/get-compiler id)) (str id))))
 
 (deftest decay-modulator-test
   (let [base {:type :decay :min 0.0 :max 1.0 :duration 2.0 :time-unit :beats}
@@ -277,6 +260,33 @@
       
       (is (approx= 100.0 (mod/resolve-param config (make-point-context 0 120 0.0 0.0 99 100)))))))
 
+(deftest compiled-per-point-modulators-at-their-edges-test
+  (let [kfs [{:position 0.0 :params {:a -1.0}}
+             {:position 0.6 :params {:a 0.8} :interpolation :exp-decay}
+             {:position 0.6 :params {:a 0.2} :interpolation :step}
+             {:position 1.0 :params {:a 2.0} :interpolation :exp-grow}]
+        unit {:min 0.0 :max 1.0}
+        wrap {:min -1.0 :max 3.0 :wrap? true}
+        point-index mod-eval/compile-point-index
+        keyframe (fn [driver pc]
+                   (mod-eval/compile-unified-keyframe-param {:param-key :a :keyframe-mod {:driver driver :keyframes kfs}} pc))]
+    (doseq [[what f x idx expected]
+            [["point index, no points" (point-index unit 0) 0.0 0 0.0]
+             ["point index, one point" (point-index unit 1) 0.0 0 0.0]
+             ["point index, the last of two" (point-index unit 2) 0.0 1 1.0]
+             ["wrapped point index, no points" (point-index wrap 0) 0.0 0 -1.0]
+             ["wrapped point index, one point" (point-index wrap 1) 0.0 0 -1.0]
+             ["wrapped point index, the last of two wraps to :min" (point-index wrap 2) 0.0 1 -1.0]
+             ["keyframes by point index, no points" (keyframe :point-index 0) 0.0 0 -1.0]
+             ["keyframes by point index, one point" (keyframe :point-index 1) 0.0 0 -1.0]
+             ["keyframes by point index, the first of two" (keyframe :point-index 2) 0.0 0 -1.0]
+             ["keyframes by point index, the last of two" (keyframe :point-index 2) 0.0 1 2.0]
+             ["keyframes between the first two" (keyframe :pos-x 2) 0.0 0 0.5]
+             ["two keyframes at one position: the later, a :step" (keyframe :pos-x 2) 0.2 0 0.2]
+             ["after them, the :step holds" (keyframe :pos-x 2) 0.6 0 0.2]
+             ["an unknown driver is at the first keyframe" (keyframe :nonesuch 2) 0.5 1 -1.0]]]
+      (is (approx= expected (f x 0.0 idx) 1e-12) what))))
+
 (deftest angle-mod-test
   (testing "Angle modulator maps point angle to range"
     (let [config {:type :angle :min 0.0 :max 360.0}]
@@ -299,32 +309,6 @@
       (is (= 0.0 (mod/resolve-param {:type :pos-y :min 0.0 :max 100.0} context)))
       (is (= 0.0 (mod/resolve-param {:type :point-index :min 0.0 :max 100.0} context))))))
 
-(defn make-once-mode-context
-  "make-test-context for a cue started at trigger-time."
-  [time-ms bpm trigger-time]
-  (make-test-context (- time-ms trigger-time) bpm))
-
-(deftest sine-once-mode-test
-  (testing "Sine modulator in once mode holds at max after one period"
-    (let [bpm 120
-          ms-per-beat (/ 60000 bpm)
-          config {:type :sine :min 0.0 :max 1.0 :period 1.0 :loop-mode :once}
-          trigger-time 0]
-      (is (approx= 1.0 (mod/resolve-param config (make-once-mode-context 0 bpm trigger-time)) 0.05))
-      (is (approx= 0.0 (mod/resolve-param config (make-once-mode-context (* 0.5 ms-per-beat) bpm trigger-time)) 0.05))
-      (is (approx= 1.0 (mod/resolve-param config (make-once-mode-context ms-per-beat bpm trigger-time)) 0.05))
-      (is (approx= 1.0 (mod/resolve-param config (make-once-mode-context (* 5 ms-per-beat) bpm trigger-time)) 0.05)))))
-
-(deftest triangle-once-mode-test
-  (testing "Triangle modulator in once mode holds at max after one period"
-    (let [bpm 120
-          ms-per-beat (/ 60000 bpm)
-          config {:type :triangle :min 0.0 :max 1.0 :period 1.0 :loop-mode :once}
-          trigger-time 0]
-      (is (approx= 1.0 (mod/resolve-param config (make-once-mode-context 0 bpm trigger-time)) 0.05))
-      (is (approx= 1.0 (mod/resolve-param config (make-once-mode-context ms-per-beat bpm trigger-time)) 0.05))
-      (is (approx= 1.0 (mod/resolve-param config (make-once-mode-context (* 5 ms-per-beat) bpm trigger-time)) 0.05)))))
-
 (deftest ease-modulators-test
   (let [ms-per-beat 500.0
         at (fn [config beats] (mod/resolve-param config (make-test-context (* beats ms-per-beat) 120)))
@@ -343,7 +327,7 @@
     (testing "once mode rises once and holds at Max"
       (doseq [type [:ease-in :ease-out :ease-in-out]]
         (let [config (assoc (ease type) :loop-mode :once)
-              once #(mod/resolve-param config (make-once-mode-context (* % ms-per-beat) 120 0))]
+              once #(mod/resolve-param config (make-test-context (* % ms-per-beat) 120))]
           (is (approx= 1.0 (once 0.0) 1e-9) (str type " at the start"))
           (is (approx= 3.0 (once 1.0) 1e-9) (str type " at the end"))
           (is (approx= 3.0 (once 5.0) 1e-9) (str type " holds")))))
@@ -351,113 +335,36 @@
       (is (approx= 3.0 (at {:type :ease-in-out :min 3.0 :max 1.0 :period 1.0} 0.0) 1e-9))
       (is (approx= 2.0 (at {:type :ease-in-out :min 3.0 :max 1.0 :period 1.0} 0.5) 1e-9)))))
 
-(deftest sawtooth-once-mode-test
-  (testing "Sawtooth modulator in once mode holds at min after one period"
-    (let [bpm 120
-          ms-per-beat (/ 60000 bpm)
-          config {:type :sawtooth :min 0.0 :max 1.0 :period 1.0 :loop-mode :once}
-          trigger-time 0]
-      (is (approx= 1.0 (mod/resolve-param config (make-once-mode-context 0 bpm trigger-time)) 0.05))
-      (is (approx= 0.5 (mod/resolve-param config (make-once-mode-context (* 0.5 ms-per-beat) bpm trigger-time)) 0.1))
-      (is (approx= 0.0 (mod/resolve-param config (make-once-mode-context ms-per-beat bpm trigger-time)) 0.05))
-      (is (approx= 0.0 (mod/resolve-param config (make-once-mode-context (* 5 ms-per-beat) bpm trigger-time)) 0.05)))))
-
-(deftest square-once-mode-test
-  (testing "Square modulator in once mode holds at min after one period"
-    (let [bpm 120
-          ms-per-beat (/ 60000 bpm)
-          config {:type :square :min 0.0 :max 1.0 :period 1.0 :duty-cycle 0.5 :loop-mode :once}
-          trigger-time 0]
-      (is (= 1.0 (mod/resolve-param config (make-once-mode-context 0 bpm trigger-time))))
-      (is (= 0.0 (mod/resolve-param config (make-once-mode-context (* 0.6 ms-per-beat) bpm trigger-time))))
-      (is (= 0.0 (mod/resolve-param config (make-once-mode-context ms-per-beat bpm trigger-time))))
-      (is (= 0.0 (mod/resolve-param config (make-once-mode-context (* 5 ms-per-beat) bpm trigger-time)))))))
-
 (deftest random-once-mode-test
   (testing "Random modulator in once mode holds consistent value after one period"
     (let [bpm 120
           ms-per-beat (/ 60000 bpm)
           config {:type :random :min 0.0 :max 1.0 :period 1.0 :loop-mode :once}
-          trigger-time 0
-          val-after-period (mod/resolve-param config (make-once-mode-context (* 1.5 ms-per-beat) bpm trigger-time))
-          val-well-after (mod/resolve-param config (make-once-mode-context (* 5 ms-per-beat) bpm trigger-time))]
+          val-after-period (mod/resolve-param config (make-test-context (* 1.5 ms-per-beat) bpm))
+          val-well-after (mod/resolve-param config (make-test-context (* 5 ms-per-beat) bpm))]
       (is (>= val-after-period 0.0))
       (is (<= val-after-period 1.0))
       (is (= val-after-period val-well-after)))))
-
-(deftest loop-mode-default-test
-  (testing "Loop mode defaults to :loop (continues oscillating)"
-    (let [bpm 120
-          ms-per-beat (/ 60000 bpm)
-          config {:type :sine :min 0.0 :max 1.0 :period 1.0}
-          val-at-0 (mod/resolve-param config (make-test-context 0 bpm))
-          val-at-2beats (mod/resolve-param config (make-test-context (* 2 ms-per-beat) bpm))]
-      (is (approx= 1.0 val-at-0 0.05))
-      (is (approx= 1.0 val-at-2beats 0.05)))))
-
-(deftest once-mode-with-different-periods-test
-  (testing "Once mode respects period setting"
-    (let [bpm 120
-          ms-per-beat (/ 60000 bpm)
-          config {:type :sawtooth :min 0.0 :max 1.0 :period 2.0 :loop-mode :once}
-          trigger-time 0]
-      (is (approx= 0.5 (mod/resolve-param config (make-once-mode-context ms-per-beat bpm trigger-time)) 0.1))
-      (is (approx= 0.0 (mod/resolve-param config (make-once-mode-context (* 2 ms-per-beat) bpm trigger-time)) 0.05)))))
-
-(deftest once-periods-test
-  (testing "Once mode with once-periods runs for multiple periods before holding"
-    (let [bpm 120
-          ms-per-beat (/ 60000 bpm)
-          config {:type :sawtooth :min 0.0 :max 1.0 :period 1.0 :loop-mode :once :once-periods 3.0}
-          trigger-time 0]
-      (is (approx= 0.0 (mod/resolve-param config (make-once-mode-context ms-per-beat bpm trigger-time)) 0.05))
-      (is (approx= 0.0 (mod/resolve-param config (make-once-mode-context (* 2 ms-per-beat) bpm trigger-time)) 0.05))
-      (is (approx= 0.0 (mod/resolve-param config (make-once-mode-context (* 3 ms-per-beat) bpm trigger-time)) 0.05))
-      (is (approx= 0.0 (mod/resolve-param config (make-once-mode-context (* 5 ms-per-beat) bpm trigger-time)) 0.05)))))
-
-(deftest once-periods-partial-test
-  (testing "Once mode with partial once-periods (less than 1 period)"
-    (let [bpm 120
-          ms-per-beat (/ 60000 bpm)
-          config {:type :sawtooth :min 0.0 :max 1.0 :period 1.0 :loop-mode :once :once-periods 0.5}
-          trigger-time 0]
-      (is (approx= 0.75 (mod/resolve-param config (make-once-mode-context (* 0.25 ms-per-beat) bpm trigger-time)) 0.1))
-      (is (approx= 0.5 (mod/resolve-param config (make-once-mode-context (* 0.5 ms-per-beat) bpm trigger-time)) 0.1))
-      (is (approx= 0.5 (mod/resolve-param config (make-once-mode-context (* 2 ms-per-beat) bpm trigger-time)) 0.1)))))
-
-(deftest once-periods-sine-test
-  (testing "Sine once mode with multiple periods"
-    (let [bpm 120
-          ms-per-beat (/ 60000 bpm)
-          config {:type :sine :min 0.0 :max 1.0 :period 1.0 :loop-mode :once :once-periods 2.0}
-          trigger-time 0]
-      (is (approx= 1.0 (mod/resolve-param config (make-once-mode-context 0 bpm trigger-time)) 0.05))
-      (is (approx= 1.0 (mod/resolve-param config (make-once-mode-context ms-per-beat bpm trigger-time)) 0.05))
-      (is (approx= 1.0 (mod/resolve-param config (make-once-mode-context (* 2 ms-per-beat) bpm trigger-time)) 0.05))
-      (is (approx= 1.0 (mod/resolve-param config (make-once-mode-context (* 5 ms-per-beat) bpm trigger-time)) 0.05)))))
 
 (deftest once-periods-fractional-holds-at-position-test
   (testing "Once mode with fractional periods holds at the exact final position"
     (let [bpm 120
           ms-per-beat (/ 60000 bpm)]
       (let [config {:type :sine :min 0.0 :max 1.0 :period 1.0 :loop-mode :once :once-periods 1.5}
-            trigger-time 0
-            final-val (mod/resolve-param config (make-once-mode-context (* 1.5 ms-per-beat) bpm trigger-time))
-            held-val (mod/resolve-param config (make-once-mode-context (* 5 ms-per-beat) bpm trigger-time))]
+            final-val (mod/resolve-param config (make-test-context (* 1.5 ms-per-beat) bpm))
+            held-val (mod/resolve-param config (make-test-context (* 5 ms-per-beat) bpm))]
         (is (approx= 0.0 final-val 0.05))
         (is (approx= final-val held-val 0.01) "Should hold at exact final position"))
       
       (let [config {:type :sawtooth :min 0.0 :max 1.0 :period 1.0 :loop-mode :once :once-periods 1.25}
-            trigger-time 0
-            final-val (mod/resolve-param config (make-once-mode-context (* 1.25 ms-per-beat) bpm trigger-time))
-            held-val (mod/resolve-param config (make-once-mode-context (* 5 ms-per-beat) bpm trigger-time))]
+            final-val (mod/resolve-param config (make-test-context (* 1.25 ms-per-beat) bpm))
+            held-val (mod/resolve-param config (make-test-context (* 5 ms-per-beat) bpm))]
         (is (approx= 0.75 final-val 0.1))
         (is (approx= final-val held-val 0.01) "Should hold at exact final position"))
       
       (let [config {:type :square :min 0.0 :max 1.0 :period 1.0 :duty-cycle 0.5 :loop-mode :once :once-periods 1.25}
-            trigger-time 0
-            final-val (mod/resolve-param config (make-once-mode-context (* 1.25 ms-per-beat) bpm trigger-time))
-            held-val (mod/resolve-param config (make-once-mode-context (* 5 ms-per-beat) bpm trigger-time))]
+            final-val (mod/resolve-param config (make-test-context (* 1.25 ms-per-beat) bpm))
+            held-val (mod/resolve-param config (make-test-context (* 5 ms-per-beat) bpm))]
         (is (= 1.0 final-val))
         (is (= final-val held-val) "Should hold at exact final position")))))
 
@@ -683,10 +590,10 @@
                        :time-unit :beats}
           bpm 120
           ms-per-beat (/ 60000 bpm)]
-      (let [ctx (make-once-mode-context (* 1.25 ms-per-beat) bpm 0)
+      (let [ctx (make-test-context (* 1.25 ms-per-beat) bpm)
             result-loop (kf/eval-keyframe config-loop ctx)]
         (is (approx= 0.5 (:scale result-loop) 0.1)))
-      (let [ctx-once (make-once-mode-context (* 0.5 ms-per-beat) bpm 0)
+      (let [ctx-once (make-test-context (* 0.5 ms-per-beat) bpm)
             result-once (kf/eval-keyframe config-once ctx-once)]
         (is (approx= 1.0 (:scale result-once) 0.1))))))
 

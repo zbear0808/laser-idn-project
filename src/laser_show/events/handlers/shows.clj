@@ -1,27 +1,9 @@
 (ns laser-show.events.handlers.shows
-  "Event handlers for the timeline show library (plans/2026-11-25-timeline-shows@f4086ea1).
-
-   Handles:
-   - Library edits: a new show, a new show copied from a grid cue
-   - Opening the timeline editor on a show
-   - Playing by hand (:shows/play, :shows/stop: one show at a time, TS-9)
-   - A trigger's toggle (:shows/toggle-run: a pad starts or stops its own
-     show as a grid press does, TS-11)
-   - A show's sync (:shows/set-sync: Off, Timecode or CDJ; rekordbox plan
-     R5)
-   - The Shows table (S3): metadata, tempo and TC start edits, the one
-     edit field, Duplicate, Delete, and the table's search, sort and
-     selection; :from-row and :from-selection name shows as the table
-     shows them (target-ids)
-
-   State paths:
-   - Shows: [:chains :shows show-id] (shows/show-path)
-   - Their playback: [:playback :active-cues [:show show-id]] (shows/play-key)
-   - Tab state: [:ui :shows] (:query, :scope, :sort, :selected, :editing,
-     :manual)
-
-   A handler that names no show, or a show that isn't there, returns
-   {:state state}: nothing changes."
+  "The timeline show library's events: new shows (one copied from a cue),
+   opening the editor, playing by hand (one at a time, TS-9), a trigger's
+   toggle (TS-11), a show's sync (Off, Timecode, CDJ) and the Shows table
+   (edits, Duplicate, Delete, search, sort, selection). Shows at [:chains
+   :shows id], tab state at [:ui :shows]; a missing show changes nothing."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.chains :as chains]
@@ -41,20 +23,6 @@
 
 (defn- stop-show [state k]
   (update state :playback cue-timing/deactivate-cue k))
-
-(defn- stop-chase
-  [state k chase-id]
-  (cond-> (stop-show state k)
-    (some? chase-id) (assoc-in [:playback :chase-stopped k] chase-id)))
-
-(defn- chase-stopped?
-  [state k]
-  (and (contains? (get-in state [:playback :chase-stopped]) k)
-       (playback/chases? (shows/cue-at state k))))
-
-(defn- follow-again
-  [state k]
-  (update-in state [:playback :chase-stopped] dissoc k))
 
 (defn- handle-create
   [{:keys [title state]}]
@@ -122,15 +90,12 @@
 (defn- handle-toggle-run
   [{:keys [show-id state]}]
   (if-let [show (shows/show-at state show-id)]
-    (let [k (shows/play-key show-id)
-          intent (get-in state [:playback :active-cues k])]
-      {:state (cond
-                (:chasing? intent) (stop-chase state k (:chase-id intent))
-                (some? intent) (stop-show state k)
-                (chase-stopped? state k) (follow-again state k)
-                (playback/chases? show) state
-                :else (-> (start-show state k)
-                          (update-in [:playback :pulses :cue :id] (fnil inc 0))))})
+    (let [k (shows/play-key show-id)]
+      {:state (or (h/toggle-chase state k)
+                  (if (playback/chases? show)
+                    state
+                    (-> (start-show state k)
+                        (update-in [:playback :pulses :cue :id] (fnil inc 0)))))})
     {:state state}))
 
 (defn- by-hand-refusal

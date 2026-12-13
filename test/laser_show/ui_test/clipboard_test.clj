@@ -1,14 +1,7 @@
 (ns ^:os-specific laser-show.ui-test.clipboard-test
-  "One clipboard (keyboard plan Phase 4, Step 4a): copy writes [:ui :clipboard]
-   in its handler's state and puts the clip's EDN on the OS clipboard; paste
-   reads the slot, and the OS clipboard only while the slot is empty. Each
-   test names the probe it comes from
-   (plans/2026-11-13-keyboard-focus-window-lifecycle/probes/keyboard_probes_test.clj@aa01c324)
-   and what that probe printed before Step 4a.
-
-   The OS clipboard here is the headless platform's. Each test starts from a
-   text it sets; in a visible run fixtures/with-toolkit puts back all that
-   was on the Mac's pasteboard before, images included."
+  "One clipboard: copy writes [:ui :clipboard] and the clip's EDN to the OS clipboard;
+   paste reads the slot, and the OS clipboard only while it is empty. The OS clipboard
+   is the headless platform's; a visible run puts the Mac's pasteboard back."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
@@ -434,8 +427,6 @@
       (ui/click! robot item-fx-paste)
       (ui/wait-for! #(= fx-cell (mapv :effect-id (item-fx)))))))
 
-(defn- undo-labels [] (mapv :description (get-in (raw) [:history :undo-stack])))
-
 (deftest cut-then-paste-restores-the-items-test
   (let [robot (ui/robot)
         cut "#list-editor-cue-chain-0-0 #chain-cut-selection"]
@@ -462,15 +453,15 @@
     (set-os-text! "")
     (open-cue-editor!)
     (add-cue-items! [:square])
-    (let [before (undo-labels)]
+    (let [before (fixtures/undo-labels)]
       (select-cue-item! robot 1)
       (shortcut! robot KeyCode/X)
       (ui/wait-for! #(= [:circle] (mapv :preset-id (cue-items))))
       (flush!)
-      (is (= (conj before "Cut Item(s)") (undo-labels)) "one undo step, named for the cut")
+      (is (= (conj before "Cut Item(s)") (fixtures/undo-labels)) "one undo step, named for the cut")
       (events/dispatch! {:event/type :edit/undo})
       (ui/wait-for! #(= [:circle :square] (mapv :preset-id (cue-items))))
-      (is (= before (undo-labels)) "one undo brings the item back")
+      (is (= before (fixtures/undo-labels)) "one undo brings the item back")
       (is (= [:square] (mapv :preset-id (:items (slot)))) "and the clip stays"))))
 
 (deftest step-grid-paste-follows-the-one-clipboard-test

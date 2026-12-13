@@ -4,7 +4,8 @@
    why, and each add-on's drivers), what Install add-on… copied in since
    (it loads at the next start), Install add-on… and Open add-ons folder.
    Add-ons load only at startup, so nothing here loads or unloads one."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.views.components.settings-card :as settings-card]
+            [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.subs :as subs]))
@@ -61,36 +62,18 @@
         rows (fx/sub-ctx context subs/addon-rows)
         pending (fx/sub-ctx context subs/pending-install-rows)
         muted (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 11;")]
-    {:fx/type :v-box
-     :id "addons-section"
-     :spacing 12
-     :style (str "-fx-background-color: " (css/bg-primary) "; "
-                 "-fx-padding: 16; "
-                 "-fx-background-radius: 8; "
-                 "-fx-border-color: " (css/border) "; "
-                 "-fx-border-radius: 8; "
-                 "-fx-border-width: 1;")
-     :children
-     [{:fx/type :h-box
-       :spacing 8
-       :alignment :center-left
-       :children [{:fx/type :label
-                   :text "Add-ons"
-                   :style (str "-fx-font-size: 16; -fx-font-weight: bold; "
-                               "-fx-text-fill: " (css/text-primary) ";")}
-                  {:fx/type :region :h-box/hgrow :always}
-                  {:fx/type :button
-                   :id "addons-install-button"
-                   :text "Install add-on…"
-                   :style-class ["button-primary"]
-                   :on-action {:event/type :addons/pick-install}}
-                  {:fx/type :button
-                   :id "addons-open-folder-button"
-                   :text "Open add-ons folder"
-                   :style-class ["button-secondary"]
-                   :on-action {:event/type :addons/open-folder}}]}
-
-      {:fx/type :v-box
+    (settings-card/card {:id "addons-section"} "Add-ons"
+     [{:fx/type :button
+       :id "addons-install-button"
+       :text "Install add-on…"
+       :style-class ["button-primary"]
+       :on-action {:event/type :addons/pick-install}}
+      {:fx/type :button
+       :id "addons-open-folder-button"
+       :text "Open add-ons folder"
+       :style-class ["button-secondary"]
+       :on-action {:event/type :addons/open-folder}}]
+     [{:fx/type :v-box
        :spacing 2
        :children [{:fx/type :label
                    :text "Output drivers from add-on jars in this folder load when Laser Show starts."
@@ -124,4 +107,4 @@
        :id "addons-remove-hint"
        :text "To remove an add-on, quit Laser Show and delete its file from the folder."
        :wrap-text true
-       :style muted}]}))
+       :style muted}])))

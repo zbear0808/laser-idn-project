@@ -1,28 +1,8 @@
 (ns laser-show.rekordbox.xml
-  "Reads a rekordbox XML export (File → Export Collection in xml format)
-   into the library shape every rekordbox reader returns (see
-   laser-show.rekordbox.library):
-
-     {:source {:kind :xml :path \"…\" :formats #{:xml}}
-      :tracks {\"x:/Users/dj/Music/Strobe.mp3\" {:title … :first-beat-ms 120.0 …}}
-      :playlists [{:id 1 :name \"Gigs\" :folder? true :children […]} …]
-      :histories []}
-
-   Spec: https://cdn.rekordbox.com/files/20200410160904/xml_format_list.pdf
-   and https://pyrekordbox.readthedocs.io/en/latest/formats/xml.html.
-
-   - A track's key is \"x:\" plus its decoded Location: the laptop path,
-     e.g. \"x:/Users/dj/Music/Strobe.mp3\" or \"x:C:/Music/Strobe.mp3\".
-     XML has no USB path, ISRC, signature or analysis files: those are nil.
-   - :master-id is \"xml:\" plus the TrackID (the desktop library's ID).
-   - :first-beat-ms comes from the TEMPO beat grid (first-downbeat-ms).
-   - Playlist ids are numbered in document order; XML has none of its own.
-   - A track without a Location is skipped, and a value that doesn't parse
-     is nil: one bad track never fails the read.
-
-   Read with StAX, so a 20 000-track collection isn't held as a DOM. A
-   DOCTYPE is refused outright: rekordbox never writes one, and refusing it
-   rules out external entities and entity expansion."
+  "Reads a rekordbox XML export into the library shape with StAX, refusing
+   any DOCTYPE. A track's key is \"x:\" + its decoded Location, :master-id
+   \"xml:\" + its TrackID, :first-beat-ms from its TEMPO grid. A track
+   without a Location is skipped; a bad value is nil."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing])
   (:import [java.io File FileInputStream InputStream]
@@ -52,10 +32,9 @@
   (Math/round (* 1000.0 (double s))))
 
 (defn location->path
-  "The file path of a TRACK Location URL, percent-decoded as UTF-8:
-   \"file://localhost/Users/dj/A%20b.mp3\" → \"/Users/dj/A b.mp3\",
-   \"file://localhost/C:/Music/x.mp3\" → \"C:/Music/x.mp3\". A literal \"+\"
-   stays a plus. nil for a blank Location."
+  "The file path of a TRACK Location URL, percent-decoded as UTF-8
+   (\"file://localhost/Users/dj/A%20b.mp3\" → \"/Users/dj/A b.mp3\"); \"+\"
+   stays. nil for a blank Location."
   [location]
   (when-let [loc (blank->nil location)]
     (let [raw (str/replace-first loc #"^file://(localhost)?" "")
@@ -75,14 +54,9 @@
     (if (and n (pos? n)) n 4)))
 
 (defn first-downbeat-ms
-  "Track time in ms of the first beat with beat-in-bar 1, from a track's
-   TEMPO sections [{:inizio s :bpm :metro \"4/4\" :battito 1..n}].
-
-   A section starts on a beat: Inizio is its time and Battito its place in
-   the bar. With Battito b in an n-beat bar, the next downbeat is
-   (mod (- (inc n) b) n) beats later at the section's Bpm (4/4: b 2 → 3
-   beats, 3 → 2, 4 → 1). If the next section starts first, that section
-   decides. nil when there are no sections."
+  "Track ms of the first beat with beat-in-bar 1 from TEMPO sections
+   [{:inizio :bpm :metro :battito}]: the next downbeat after the first
+   section's start, unless the next section starts first. nil with none."
   [tempos]
   (let [sections (->> tempos (filter :inizio) (sort-by :inizio) vec)]
     (some (fn [[{:keys [inizio bpm metro battito]} next-section]]

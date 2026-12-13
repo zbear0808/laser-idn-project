@@ -1,31 +1,9 @@
 (ns laser-show.views.components.applied-value
-  "A native control that shows the value that applies, after an edit the
-   app refused too (plans/2026-11-23-cljfx-reactivity/13@385b6bac). JavaFX changes a
-   check box, a radio button, a check menu item, a combo box, a slider, a
-   spinner or a text field as it is used, before the app decides. An edit
-   that applies renders its own value; one the app refuses (the show lock)
-   changes nothing, so the description stays the one before and cljfx sets
-   nothing back: the control would go on showing a value that doesn't
-   apply.
-
-   applied-control sends each change once, as the event its :on-change
-   makes of the new value; a control that sends its own (a gesture/slider,
-   whose drag is one press; a colour picker, its pick) has no :on-change.
-   settle-ms after the newest change (one timer per control, started again
-   by each, and again while a press holds the control or a colour picker's
-   popup is open), if the control is still bound to the same
-   :address, still shows that change and what applies (:value, from the
-   view's subscription) isn't it, it shows what applies. The timer is no
-   answer: a value that applies later is rendered when it comes, and wins.
-   Bound to another address (the inspector shows another laser), it shows
-   that one's value at once. Setting itself back is no edit: it sends
-   nothing, so it can't toggle, warn or start another wait; neither does a
-   value cljfx renders.
-
-   The address, the value and :on-change are the control's :user-data,
-   which each render updates; its listener reads them when the input
-   arrives. The listener and the timer belong to the instance (a node, or
-   a check menu item, never its popup's skin): they go when it does."
+  "A native control that shows the value that applies, even after an edit the app
+   refused (the show lock), which renders nothing new. applied-control sends each change
+   once (:on-change), then settle-ms after the newest one shows what applies if the
+   control still shows its own change; setting itself back sends nothing. Its listener
+   reads :user-data, updated by each render."
   (:require [cljfx.api :as fx]
             [cljfx.lifecycle :as lifecycle]
             [cljfx.mutator :as mutator]
@@ -177,27 +155,9 @@
    {:address (prop/make (mutator/setter rebound!) lifecycle/scalar)}))
 
 (defn applied-control
-  "The native control desc, showing value and sending what its user
-   changes (see the namespace). Props:
-   - :desc - the control's description, without its value, a listener of
-     it or :user-data, which applied-control owns (a spinner's value is its
-     :value-factory's :value)
-   - :property - its value: :selected (a check box, toggle or radio button,
-     check or radio menu item), :value (a combo box, choice box, color
-     picker, slider or spinner) or :text (a text field)
-   - :address - what the value is of, the entity and the field or role:
-     [:projector :a :enabled?]
-   - :value - what applies there (the view's subscription)
-   - :on-change - (fn [v]) of the control's new value, plain data: the
-     event to send, or nil when the change is no edit (it then shows what
-     applies at once). Leave it out for a control that sends its own edits
-     (gesture/slider: :desc {:fx/type gesture/slider …}, whose :value is the
-     model's; a colour picker, which sends its pick on its action:
-     parameter-controls/color-picker): applied-control then only shows what
-     applies after them
-
-   Layout props (:grid-pane/row, :h-box/hgrow …) and :fx/key go with it,
-   as with any component."
+  "The native control :desc showing :value (its :property, at :address) and sending
+   (:on-change v) of what its user changes, nil for no edit; without :on-change (a
+   gesture/slider, a colour picker) it only shows what applies."
   [{:keys [desc property address value on-change]}]
   (let [value (rendered property value)]
     {:fx/type fx/ext-on-instance-lifecycle

@@ -5,10 +5,10 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
-            [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.pipeline :as pipeline]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]))
 
@@ -17,9 +17,7 @@
 (def ^:private t-vibe #uuid "00000000-0000-4000-8000-0000000000a2")
 
 (defn- rh-world []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
+  (-> (vibe-starter/state)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
       (assoc-in [:chains :shows s1]
@@ -48,8 +46,6 @@
 
 (defn- intent [state] (get-in state [:playback :active-cues [:show s1]]))
 (defn- notice [state] (get-in state [:ui :notice :text]))
-(defn- undo-labels [state] (mapv :description (get-in state [:history :undo-stack])))
-
 (defn- record [state & [clock]] (rh-run state {:event/type :recording/toggle} 100000 (or clock stopped-clock)))
 
 (deftest record-start-plan-test
@@ -223,7 +219,7 @@
 (deftest pass-ended-is-one-undo-step-test
   (let [[s report] (hit-pass)
         written (rh-run s report)]
-    (is (= ["Record Take 1"] (undo-labels written)) "one step, the pass handler's label")
+    (is (= ["Record Take 1"] (pipeline/undo-labels written)) "one step, the pass handler's label")
     (is (true? (get-in written [:project :dirty?])))
     (let [undone (get-in (rh-run written {:event/type :edit/undo}) [:chains :shows s1])
           bare (fn [show] (update show :tracks (fn [ts] (mapv #(dissoc % :takes-shown?) ts))))]
@@ -234,7 +230,7 @@
   (let [[s report] (hit-pass)
         once (rh-run s report)]
     (is (identical? (:chains once) (:chains (rh-run once report))))
-    (is (= (undo-labels once) (undo-labels (rh-run once report))))))
+    (is (= (pipeline/undo-labels once) (pipeline/undo-labels (rh-run once report))))))
 
 (deftest stale-session-report-changes-nothing-test
   (let [[s report] (hit-pass)]
@@ -253,14 +249,14 @@
         s (rh-run bound {:event/type :trigger/input :input-event {:type :trigger :source :osc :id :record :timestamp 100000}}
                   100000 {:beats 0.0 :running? false})]
     (is (some? (get-in s [:recording :session])) "Record from the binding")
-    (is (empty? (undo-labels s)) "its own event gets no undo step (:source-trigger)")
+    (is (empty? (pipeline/undo-labels s)) "its own event gets no undo step (:source-trigger)")
     (let [s (-> s
                 (rh-run {:event/type :vibe/press :role :hit :input-time 100500} 100500 stopped-clock)
                 (rh-run {:event/type :vibe/release :role :hit :input-time 100550} 100550 stopped-clock))
           sess (get-in s [:recording :session])
           report {:event/type :recording/pass-ended :session (:id sess) :show-id s1 :pass 1 :span [8.0 12.0] :ended :stop
                   :last? true :stamps (into {} (map (fn [e] [(:seq e) 9.0])) (get-in s [:recording :log])) :offsets {}}]
-      (is (= ["Record Take 1"] (undo-labels (rh-run s report))) "but the pass does"))))
+      (is (= ["Record Take 1"] (pipeline/undo-labels (rh-run s report))) "but the pass does"))))
 
 (deftest record-while-show-locked-test
   (let [locked (assoc-in (rh-world) [:ui :show-lock?] true)
@@ -274,7 +270,7 @@
                         :stamps (into {} (map (fn [e] [(:seq e) 9.0])) (get-in s [:recording :log])))
           written (rh-run s report)]
       (is (seq (:takes (model/find-track (get-in written [:chains :shows s1 :tracks]) t-hit))) "the pass is written")
-      (is (= ["Record Take 1"] (undo-labels written)))
+      (is (= ["Record Take 1"] (pipeline/undo-labels written)))
       (is (= (get-in written [:chains :shows s1]) (get-in (rh-run written {:event/type :edit/undo}) [:chains :shows s1]))
           "and Undo is refused while the lock is on")
       (is (some #(= "Kept 1" (:name %)) (:takes (model/find-track (get-in written [:chains :shows s1 :tracks]) t-vibe)))
@@ -291,7 +287,7 @@
     (is (false? (get-in (rh-run s {:event/type :recording/set-option :key :automation-arm? :value nil})
                         [:recording :settings :automation-arm?]))
         "a boolean")
-    (is (empty? (undo-labels s)) "no undo step")
+    (is (empty? (pipeline/undo-labels s)) "no undo step")
     (is (false? (boolean (get-in s [:project :dirty?]))) "not an unsaved change")
     (is (true? (get-in (rh-run s {:event/type :file/new-project :force? true}) [:recording :settings :automation-arm?]))
         "New keeps it")
@@ -344,10 +340,10 @@
               (rh-begin rh-press) (rh-run (rh-amount-edit 1.8 rh-press)) (rh-commit rh-press))]
     (is (= {:gesture rh-press} (dissoc (get-in s [:recording :session :hand [rh-sat :amount]]) :n))
         "the session marks the hand move, with the press it was made in")
-    (is (= 2 (count (undo-labels s))) "each hand edit a step while the pass runs")
+    (is (= 2 (count (pipeline/undo-labels s))) "each hand edit a step while the pass runs")
     (let [written (rh-run s (rh-amount-report s true))
           back (rh-run written {:event/type :edit/undo})]
-      (is (= ["Record Automation"] (undo-labels written)) "one recording, one undo step, as Live's")
+      (is (= ["Record Automation"] (pipeline/undo-labels written)) "one recording, one undo step, as Live's")
       (is (= 1.0 (rh-amount back)) "Undo takes back the hand moves")
       (is (not-any? :param (get-in back [:chains :shows s1 :items])) "and the curve the pass wrote"))))
 
@@ -356,10 +352,10 @@
               (rh-begin rh-press) (rh-run (rh-amount-edit 1.5 rh-press)))
         written (rh-run s (rh-amount-report s false))]
     (is (= rh-press (get-in written [:history :transaction :gesture-id])) "the write doesn't seal the press")
-    (is (= ["Record Automation"] (undo-labels written)) "its moves so far are in the pass's step")
+    (is (= ["Record Automation"] (pipeline/undo-labels written)) "its moves so far are in the pass's step")
     (let [after (-> written (rh-run (rh-amount-edit 1.8 rh-press)) (rh-commit rh-press))]
       (is (= 1.8 (rh-amount after)) "the press's later moves still go through")
-      (is (= ["Record Automation" "Adjust Amount"] (undo-labels after)))
+      (is (= ["Record Automation" "Adjust Amount"] (pipeline/undo-labels after)))
       (is (= 1.5 (rh-amount (rh-run after {:event/type :edit/undo}))) "its step starts after the write"))))
 
 (def ^:private rh-drag #uuid "00000000-0000-4000-8000-0000000004da")
@@ -395,19 +391,19 @@
                 :stamps (into {} (map (fn [e] [(:seq e) 9.0])) (get-in s [:recording :log]))}]
     (testing "a clip drag held across the write, the clip not moved yet (the canvas moves it at release)"
       (let [written (rh-run s report)]
-        (is (= ["Record Take 1"] (undo-labels written)) "the Record step alone")
+        (is (= ["Record Take 1"] (pipeline/undo-labels written)) "the Record step alone")
         (is (= rh-drag (get-in written [:history :transaction :gesture-id])) "the press stays open")
         (is (= 20.0 (rh-other-start (rh-run written {:event/type :history/abort-transaction :history/gesture-id rh-drag})))
             "Escape: the clip where the drag started, the take kept")
         (let [released (-> written rh-move (rh-run {:event/type :history/commit-transaction :history/gesture-id rh-drag}))
               undo #(rh-run % {:event/type :edit/undo})]
-          (is (= ["Record Take 1" "Move Clip"] (undo-labels released)))
+          (is (= ["Record Take 1" "Move Clip"] (pipeline/undo-labels released)))
           (is (= [20.0 true] ((juxt rh-other-start rh-taken?) (undo released))) "Undo the move: the take stays")
           (is (= [20.0 false] ((juxt rh-other-start rh-taken?) (undo (undo released)))) "Undo Record: the document before the write"))))
     (testing "the press moved the document before the write: that half is its own step, under the Record step"
       (let [written (rh-run (rh-move s) report)
             undo #(rh-run % {:event/type :edit/undo})]
-        (is (= ["Move Clip" "Record Take 1"] (undo-labels written)))
+        (is (= ["Move Clip" "Record Take 1"] (pipeline/undo-labels written)))
         (is (= [21.0 false] ((juxt rh-other-start rh-taken?) (undo written))) "Undo Record takes back the write alone")
         (is (= 21.0 (rh-other-start (rh-run written {:event/type :history/abort-transaction :history/gesture-id rh-drag})))
             "Escape returns to just after the write")))))
@@ -415,7 +411,7 @@
 (deftest arm-is-session-state-test
   (let [s (rh-run (rh-world) {:event/type :recording/arm :show-id s1 :track-id t-hit :armed? false})]
     (is (= #{t-vibe} (get-in s [:recording :armed s1])))
-    (is (empty? (undo-labels s)))
+    (is (empty? (pipeline/undo-labels s)))
     (is (false? (boolean (get-in s [:project :dirty?]))) "not an unsaved change")
     (is (= {} (get-in (rh-run s {:event/type :file/new-project :force? true}) [:recording :armed])) "New clears it")
     (testing "New keeps the options"
@@ -432,7 +428,7 @@
 (deftest set-input-is-one-undo-step-test
   (let [s (rh-run (rh-world) {:event/type :recording/set-input :show-id s1 :track-id t-hit :role :accent :on? true})]
     (is (= #{:hit :accent} (get-in (model/find-track (get-in s [:chains :shows s1 :tracks]) t-hit) [:record :input])))
-    (is (= ["Set Track Input"] (undo-labels s)))
+    (is (= ["Set Track Input"] (pipeline/undo-labels s)))
     (let [off (-> s
                   (rh-run {:event/type :recording/set-input :show-id s1 :track-id t-hit :role :accent :on? false})
                   (rh-run {:event/type :recording/set-input :show-id s1 :track-id t-hit :role :hit :on? false}))]
@@ -446,7 +442,7 @@
     (is (= [["HIT" #{:hit}] ["ACCENT" #{:accent}] ["FLASH" #{:flash}] ["VIBE" #{:vibe}] ["BLACKOUT" #{:blackout}]]
            (mapv (juxt :name (comp :input :record)) (:items folder))))
     (is (= (set (map :id (:items folder))) (get-in s [:recording :armed s1])) "all armed")
-    (is (= ["Add Performance Tracks"] (undo-labels s)) "one undo step")
+    (is (= ["Add Performance Tracks"] (pipeline/undo-labels s)) "one undo step")
     (is (= ["#E67E22" "#9B59B6" "#D9B84A" "#2EAD8F" "#D9577A"] (mapv :color (:items folder)))
         "each role its own palette colour (02 §0's HIT orange), not the next ones after the show's two tracks")))
 
@@ -454,7 +450,7 @@
   (let [bound (-> (rh-world) (assoc-in [:config :input :trigger-map {:source :osc :id :record}] {:type :record}) history/mark-clean)
         s (rh-run bound {:event/type :recording/clear-control})]
     (is (empty? (get-in s [:config :input :trigger-map])))
-    (is (= ["Clear Record Control"] (undo-labels s)))
+    (is (= ["Clear Record Control"] (pipeline/undo-labels s)))
     (is (= {{:source :osc :id :record} {:type :record}}
            (get-in (rh-run (assoc-in bound [:ui :show-lock?] true) {:event/type :recording/clear-control}) [:config :input :trigger-map]))
         "refused under the lock")))
@@ -509,7 +505,7 @@
         report (update report :stamps update-vals (constantly 9.1))
         written (rh-run s report)
         hit-lane (filter #(and (= t-hit (:track-id %)) (:take-id %)) (get-in written [:chains :shows s1 :items]))]
-    (is (= ["Record Take 1" "Record Quantization"] (undo-labels written))
+    (is (= ["Record Take 1" "Record Quantization"] (pipeline/undo-labels written))
         "the show lock lets :timeline/apply-op through (only Undo is refused): its own step after the take")
     (is (seq hit-lane))
     (is (every? #(= 9.0 (:timeline/start %)) hit-lane) "9.1 on the 1/16 grid")))
@@ -547,7 +543,7 @@
         before (first sc)
         s (capture! sc 102000)]
     (is (= [9.5 11.0] (lane-presses s)) "global 41.5 and 43.0, their bar 40 at the cursor's bar 8")
-    (is (= ["Capture"] (undo-labels s)))
+    (is (= ["Capture"] (pipeline/undo-labels s)))
     (is (= (:playback before) (:playback s)) "the show isn't started: Capture lights nothing")
     (is (= (:vibe-runtime before) (:vibe-runtime s)))
     (is (= (:timing before) (:timing s)) "nor changes the BPM")
@@ -588,7 +584,7 @@
         s (capture! sc 102000)]
     (is (= "Nothing to capture yet: play the pads, then Capture." (notice s)))
     (is (= (get-in (first sc) [:chains :shows s1]) (get-in s [:chains :shows s1])))
-    (is (empty? (undo-labels s)))))
+    (is (empty? (pipeline/undo-labels s)))))
 
 (deftest capture-the-windows-end-test
   (let [sc (cap-play (rh-world) (cap-taps 100750))
@@ -605,7 +601,7 @@
                          (assoc-in [:ui :show-lock?] true))
                      (cap-taps 100750 101500))
         s (capture! sc 102000)]
-    (is (= ["Capture" "Record Quantization"] (undo-labels s)) "Record Quantization as its own step, the lock on")
+    (is (= ["Capture" "Record Quantization"] (pipeline/undo-labels s)) "Record Quantization as its own step, the lock on")
     (is (= [10.0 11.0] (lane-presses s)) "9.5 to the beat grid (a half goes up)")))
 
 (deftest capture-from-a-learned-control-test
@@ -616,7 +612,7 @@
         s (capture! [(or (:state effects) (first sc)) (second sc)] 102000 (:dispatch effects) {})]
     (is (= :recording/capture (:event/type (:dispatch effects))))
     (is (= [9.5 11.0] (lane-presses s)) "the editor's show")
-    (is (= ["Capture"] (undo-labels s)) "its continuation is a new event, so it gets its undo step")))
+    (is (= ["Capture"] (pipeline/undo-labels s)) "its continuation is a new event, so it gets its undo step")))
 
 (deftest capture-refused-while-recording-test
   (let [[state cap] (cap-play (rh-world) (cap-taps 100750))
@@ -629,7 +625,7 @@
                       (assoc-in [:config :input :trigger-map {:source :osc :id :record}] {:type :record}))
                   {:event/type :recording/clear-control :action :capture})]
     (is (= {{:source :osc :id :record} {:type :record}} (get-in s [:config :input :trigger-map])))
-    (is (= ["Clear Capture Control"] (undo-labels s)))))
+    (is (= ["Clear Capture Control"] (pipeline/undo-labels s)))))
 
 (defn- rh-with-show
   [state]

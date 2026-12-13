@@ -1,19 +1,8 @@
 (ns laser-show.animation.chains
-  "Generic chain management for hierarchical item lists with groups.
-   
-   Supports both effect chains and cue chains (preset chains). Chains are
-   vectors of items where each item can be either:
-   
-   1. A leaf item (effect, preset, etc.) - any map without :type :group
-   2. A group - {:type :group :items [...] :enabled? bool :name \"...\" ...}
-   
-   Groups can be nested up to `max-nesting-depth` levels deep.
-   
-   Key concepts:
-   - Items are identified by UUID in their :id field
-   - Paths are vectors like [0], [1 :items 0], [1 :items 2 :items 0]
-   - Items can be enabled/disabled via :enabled? field (default: true)
-   - Flattening respects enabled? at all levels"
+  "Chains: vectors of items, each a leaf (any map without :type :group) or a
+   group {:type :group :items [...] :enabled? bool}, nested up to
+   max-nesting-depth. Items are identified by their :id uuid; paths look like
+   [1 :items 0]; a disabled item or group is skipped when flattened."
   (:require [clojure.walk :as cwalk]))
 
 (defn group?
@@ -56,12 +45,8 @@
           items))
 
 (defn flatten-chain
-  "Flatten a nested chain into a vector of leaf items for processing.
-   Respects enabled? flags at both item and group level.
-   Groups with enabled?=false have all their items skipped.
-   
-   This is used at processing time to get the linear list of items to
-   process: per frame per chain, so it is eager."
+  "The chain's enabled leaf items, in order, skipping every item of a
+   disabled group. Eager: it runs per frame per chain."
   [items]
   (persistent! (conj-leaves! (transient []) items)))
 
@@ -113,14 +98,8 @@
     items)))
 
 (defn collect-descendant-ids
-  "Collect all descendant IDs from a group's children recursively.
-  Does NOT include the group's own ID, only its descendants.
-  Returns nil if item is not a group.
-  
-  Parameters:
-  - group: A group item (must have :type :group)
-  
-  Returns: Set of UUIDs of all descendants, or nil if not a group"
+  "The set of ids of every item under group, at any depth (not the group's
+   own); nil when item isn't a group."
   [group]
   (when (group? group)
     (reduce
@@ -144,13 +123,9 @@
    items))
 
 (defn stored-effect-content
-  "What an effects cell's saved items store, on or off: {:has-content?
-   :leaves}. :has-content? is true when items holds anything, a group (even
-   an empty one) or an effect: a cell with no items is empty, whatever its
-   name or switch. :leaves are its effects, the maps with an :effect-id, in
-   document order and as stored, enabled or not, in enabled groups or not;
-   only groups' :items are looked in, never an effect's params. What plays
-   is flatten-chain's, which leaves out what is disabled."
+  "{:has-content? :leaves} of an effects cell's saved items: content when it
+   holds anything (an empty group counts), and every :effect-id map in groups'
+   :items, in order, enabled or not. What plays is flatten-chain's."
   [items]
   (letfn [(leaves [items]
             (mapcat #(cond
@@ -161,11 +136,7 @@
      :leaves (vec (leaves items))}))
 
 (defn create-group
-  "Create a new group with the given items.
-   
-   Parameters:
-   - items: Vector of items to include in group
-   - opts: (optional) Map with :name, :enabled?, :collapsed?"
+  "A new group of items; opts may give :name, :enabled? and :collapsed?."
   ([items] (create-group items {}))
   ([items {:keys [name enabled? collapsed?]
            :or {name "New Group" enabled? true collapsed? false}}]
@@ -178,27 +149,16 @@
 
 (defn ensure-item-fields
   "item with an :id (a new uuid) and :enabled? true when it has none: what
-   adding an effect, a preset or another item to a chain gives it.
-
-   Example:
-   (ensure-item-fields {:effect-id :scale})
-   => {:effect-id :scale :id #uuid \"...\" :enabled? true}"
+   adding an item to a chain gives it."
   [item]
   (cond-> item
     (not (contains? item :id)) (assoc :id (random-uuid))
     (not (contains? item :enabled?)) (assoc :enabled? true)))
 
 (defn fresh-ids
-  "x with a new uuid for every uuid that is the :id of a map inside it, at
-   any depth, wherever that uuid appears in x: so a clip's :track-id follows
-   its track, and a uuid not defined inside x (a track the clip isn't
-   copied with) stays. What a paste or a duplicate gives the things it
-   copies (keyboard plan Phase 4, Step 4b). x itself when nothing in it has
-   a uuid :id.
-
-   Example:
-   (fresh-ids {:tracks [{:id t1}] :items [{:id c1 :track-id t1 :effects [{:id e1}]}]})
-   => {:tracks [{:id T1}] :items [{:id C1 :track-id T1 :effects [{:id E1}]}]}"
+  "x with a new uuid for every uuid that is the :id of a map inside it,
+   wherever that uuid appears in x (a clip's :track-id follows its track); a
+   uuid not defined inside x stays. x itself when nothing in it has one."
   [x]
   (let [renames (reduce (fn [m node]
                           (let [id (when (map? node) (:id node))]
@@ -216,11 +176,8 @@
   (cond-> item (not (uuid? (:id item))) (assoc :id (random-uuid))))
 
 (defn deep-copy-item
-  "Deep copy an item: new UUIDs for it and everything inside it (children,
-   effects, any inner :id), references among them kept (fresh-ids). This
-   is essential for paste operations to avoid ID collisions.
-   
-   Returns: New item with fresh UUIDs at all levels"
+  "item with new uuids for it and everything inside it, references among
+   them kept (fresh-ids): what a paste gives."
   [item]
   (fresh-ids (with-uuid item)))
 
