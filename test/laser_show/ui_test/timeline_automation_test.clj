@@ -125,6 +125,8 @@
         "a curve track's menu: no rename, target, records or take lanes")
     (ui/wait-for! #(= #{(:id (curve-item))} (view-state :selection)))
     (is (= [[0.0 0.0]] (:points (curve-item))))
+    (ui/assert-text! "#timeline-automation-points"
+                     "1 points · click the line or double-click to add one, a point to remove it; drag to select time")
     (click-canvas! robot (canvas-x 8.0) (row-value-y :curve 0.0))
     (ui/wait-for! #(= 2 (count (:points (curve-item)))))
     (is (= [8.0 0.0] (second (:points (curve-item)))) "added at beat 8, on its line")
@@ -256,8 +258,17 @@
     (ui/press! robot KeyCode/B)
     (ui/wait-for! #(false? (view-state :draw-mode?)))))
 
+(def ^:private t2 #uuid "00000000-0000-4000-8000-00000000a5f2")
+(def ^:private a3 #uuid "00000000-0000-4000-8000-00000000a5a3")
+
 (def ^:private enveloped-show
-  (assoc-in automation-show [:items 0 :effects 0 :automation] {:x-scale [[0.0 0.55] [4.0 0.7] [8.0 0.55]]}))
+  (model/normalize-timeline-cue
+   (-> automation-show
+       (assoc-in [:items 0 :effects 0 :automation] {:x-scale [[0.0 0.55] [4.0 0.7] [8.0 0.55]]})
+       (update :tracks conj {:id t2 :type :track :name "Set Hue · Hue" :curve-of {:effect e7 :key :hue}})
+       (update :items conj {:id a3 :type :automation :name "Set Hue · Hue" :param {:effect e7 :key :hue}
+                            :points [[0.0 0.2] [12.0 0.2] [14.0 0.4] [32.0 0.2]] :track-id t2
+                            :timeline/start 0.0 :timeline/duration 32.0}))))
 
 (defn- close-points? [want got]
   (and (= (count want) (count got))
@@ -268,6 +279,7 @@
 (deftest time-selection-moves-its-points-test
   (let [robot (ui/robot)
         env #(get-in (first (:items (show))) [:effects 0 :automation :x-scale])
+        curve #(:points (some (fn [it] (when (= a3 (:id it)) it)) (:items (show))))
         lane [:envelope c1 e1 :x-scale]]
     (show-editor/open-show! show-id enveloped-show)
     (wide-automation-editor!)
@@ -275,18 +287,26 @@
     (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
     (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})))
     (ui/wait-for! #(some? (ui/query "#timeline-lane-kind-envelope")))
-    (ui/drag-by! robot "#timeline-canvas" (canvas-x 11.0) (row-value-y :envelope 0.1)
-                 (- (canvas-x 16.0) (canvas-x 11.0)) 0 {:steps 5})
-    (ui/wait-for! #(= {:lanes [lane] :start 11.0 :end 16.0} (view-state :auto-selection)))
-    (is (close-points? [[0.0 0.55] [4.0 0.7] [8.0 0.55]] (env)) "a time selection changes no point")
-    (ui/drag-by! robot "#timeline-canvas" (canvas-x 12.0) (row-value-y :envelope 0.7)
-                 0 (- (row-value-y :envelope 0.8) (row-value-y :envelope 0.7)) {:steps 3})
-    (ui/wait-for! #(close-points? [[0.0 0.55] [4.0 0.8] [8.0 0.65]] (env)))
-    (is (= #{c1} (view-state :selection)) "the clip stays selected, its envelope open")
-    (ui/focus! robot "#timeline-canvas")
-    (ui/press! robot KeyCode/DELETE)
-    (ui/wait-for! #(close-points? [[0.0 0.55] [3.0 0.7375] [8.0 0.65]] (env)))
-    (is (some? (first (:items (show)))) "Delete took the selection's automation, not the clip")
+    (let [axis (- (row-value-y :envelope 0.0) (row-value-y :envelope 1.0))
+          dv (/ 9.0 axis)
+          before (undo-steps)]
+      (ui/drag-by! robot "#timeline-canvas" (canvas-x 11.0) (row-value-y :envelope 0.1)
+                   (- (canvas-x 16.0) (canvas-x 11.0)) (- (row-value-y :curve 0.9) (row-value-y :envelope 0.1)) {:steps 5})
+      (ui/wait-for! #(= {:lanes [lane t2] :start 11.0 :end 16.0} (view-state :auto-selection)))
+      (is (close-points? [[0.0 0.55] [4.0 0.7] [8.0 0.55]] (env)) "a time selection changes no point")
+      (is (= before (undo-steps)) "and is no undo step")
+      (ui/drag-by! robot "#timeline-canvas" (canvas-x 12.0) (row-value-y :envelope 0.7) 0 -9 {:steps 9})
+      (ui/wait-for! #(close-points? [[0.0 0.55] [4.0 (+ 0.7 dv)] [8.0 (+ 0.55 dv)]] (env)))
+      (ui/wait-for! #(close-points? [[0.0 0.2] [12.0 (+ 0.2 dv)] [14.0 (+ 0.4 dv)] [32.0 0.2]] (curve)))
+      (is (= (inc before) (undo-steps)) "both lanes' points moved in one undo step")
+      (is (= #{c1} (view-state :selection)) "the clip stays selected, its envelope open")
+      (ui/focus! robot "#timeline-canvas")
+      (ui/press! robot KeyCode/DELETE)
+      (ui/wait-for! #(= 3 (count (env))))
+      (ui/wait-for! #(not-any? (fn [[b]] (< 11.0 (double b) 16.0)) (curve)))
+      (is (= [0.0 3.0 8.0] (mapv first (env))) "the envelope's points in the selection went, an edge point at its start")
+      (is (= (+ 2 before) (undo-steps)) "Delete on both lanes is one undo step")
+      (is (some? (first (:items (show)))) "Delete took the selection's automation, not the clip"))
     (ui/press! robot KeyCode/ESCAPE)
     (ui/wait-for! #(nil? (view-state :auto-selection)))
     (is (some? (view-state :automation-edit)) "Escape cleared the time selection first")))

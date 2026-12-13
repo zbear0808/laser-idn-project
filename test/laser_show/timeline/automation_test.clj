@@ -373,3 +373,32 @@
         edited (assoc-in cue [:items 0 :items 0 :effects 0 :params :x-scale] 2.0)]
     (is (= #{[:ce :x-scale]} (automation/automated-keys (:items cue))) "a child's envelope plays (C-4.2), so it counts")
     (is (= #{[:ce :x-scale]} (off-of (automation/override-edited cue edited :ce))))))
+
+(def ^:private lane-cue
+  {:editor-type :timeline
+   :tracks [{:id :t1 :type :track :effects [{:id :e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}]}
+            {:id :t2 :type :track :curve-of {:effect :e7 :key :hue}}]
+   :items [{:id :c1 :type :preset :preset-id :circle :track-id :t1 :timeline/start 8.0 :timeline/duration 8.0
+            :effects [{:id :e1 :effect-id :scale :enabled? true :params {:x-scale 1.0} :automation {:x-scale env-pts}}]}
+           {:id :a1 :type :automation :param {:effect :e7 :key :hue} :points [[0.0 0.2]] :track-id :t2
+            :timeline/start 0.0 :timeline/duration 8.0}
+           {:id :a2 :type :automation :param {:effect :e7 :key :hue} :points [[0.0 0.6]] :track-id :t2
+            :timeline/start 12.0 :timeline/duration 8.0}]})
+
+(deftest lane-targets-test
+  (let [env (automation/envelope-lane :c1 :e1 :x-scale)]
+    (is (= [:envelope :c1 :e1 :x-scale] env))
+    (is (= {:op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale}
+            :origin 8.0 :points env-pts :lit [8.0 16.0]}
+           (automation/lane-target lane-cue env nil)))
+    (is (= {:op {:op :set-automation-points :clip-id :a2} :origin 12.0 :points [[0.0 0.6]] :lit [12.0 20.0]}
+           (automation/lane-target lane-cue :t2 :a2)))
+    (is (nil? (automation/lane-target lane-cue :t2 :c1)) "not an item of that lane")
+    (is (nil? (automation/lane-target lane-cue (automation/envelope-lane :c1 :gone :x-scale) nil)))
+    (is (= [[0.0 4.0]] (mapv :span (automation/lane-targets lane-cue env 8.0 12.0))) "an envelope's span, own beats")
+    (testing "a curve track: every item the span covers, its span cut to the item"
+      (is (= [[:a1 [6.0 8.0]] [:a2 [0.0 2.0]]]
+             (mapv (juxt (comp :clip-id :op) :span) (automation/lane-targets lane-cue :t2 6.0 14.0))))
+      (is (= [[:a1 [9.0 11.0]]] (mapv (juxt (comp :clip-id :op) :span) (automation/lane-targets lane-cue :t2 9.0 11.0)))
+          "none covered: the curve that governs at its start, over all of it")
+      (is (= [] (automation/lane-targets lane-cue :t1 9.0 11.0)) "no curve there"))))

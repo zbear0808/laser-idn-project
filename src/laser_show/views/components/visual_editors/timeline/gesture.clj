@@ -27,12 +27,10 @@
    Hits:         layout/hit-test results."
   (:refer-clojure :exclude [update])
   (:require [laser-show.animation.param-curves :as curves]
-            [laser-show.common.util :as u]
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.replay :as replay]
-            [laser-show.timeline.takes :as takes]))
+            [laser-show.timeline.replay :as replay]))
 
 (def drag-threshold-px
   "Movement below this is a click, not a drag."
@@ -57,40 +55,19 @@
            :take-id (when lane? (:take-id row))
            :anchor (max 0.0 (layout/x->beat view (:x pointer))))))
 
-(defn- point-target
-  [row item]
-  (if (= :envelope (:kind row))
-    {:op {:op :set-envelope :clip-id (:clip-id row) :effect-instance-id (:effect-id row) :param-key (:key row)}
-     :origin (double (:origin row)) :points (:points row) :lit (:lit row)}
-    {:op {:op :set-automation-points :clip-id (:id item)}
-     :origin (takes/origin item) :points (:points item)
-     :lit [(double (model/clip-start item)) (double (model/clip-end item))]}))
-
 (defn- lane-target
-  [row beat]
-  (if (= :envelope (:kind row))
-    (point-target row nil)
-    (when-let [item (automation/governing (:clips row) beat)]
-      (point-target row item))))
+  [cue row hit]
+  (automation/lane-target cue (layout/lane-id row) (:item-id hit)))
 
 (defn- snapped
   [view beat no-snap?]
   (if no-snap? (double beat) (model/snap beat (:snap view))))
 
-(defn- in-selection?
-  [view row beat]
-  (let [{:keys [lanes start end]} (:auto-selection view)]
-    (boolean (and (some #{(layout/lane-id row)} lanes) (<= (double start) (double beat) (double end))))))
-
 (defn- selection-targets
-  [view]
-  (let [{:keys [lanes start end]} (:auto-selection view)]
-    (into []
-          (keep (fn [lane]
-                  (when-let [row (u/seek #(= lane (layout/lane-id %)) (:rows view))]
-                    (when-let [{:keys [origin] :as t} (lane-target row start)]
-                      (assoc t :span [(- (double start) (double origin)) (- (double end) (double origin))])))))
-          lanes)))
+  [cue view]
+  (let [{:keys [lanes start end]} (:auto-selection view)
+        shown (layout/lanes-of (:rows view))]
+    (into [] (comp (filter shown) (mapcat #(automation/lane-targets cue % start end))) lanes)))
 
 (defn- axis-px
   [row]
@@ -99,39 +76,49 @@
 (defn- lane-common
   [base row target view]
   (assoc base :spec (:spec row) :target (:op target) :curve-origin (double (:origin target))
-         :axis (axis-px row) :zoom (double (:zoom view))))
-
-(defn- draw-start
-  [base hit row item {:keys [y shortcut?]} view]
-  (let [{:keys [op origin] :as target} (point-target row item)
-        i (:point hit)
-        b0 (- (layout/x->beat view (:x (:origin base))) origin)
-        common (assoc (lane-common base row target view)
-                      :row row :last-beat b0 :samples (sorted-map b0 (layout/y-value view row y)))]
-    (if (some? i)
-      (assoc common :kind :point :op (assoc op :edit :remove :index i))
-      (assoc common :kind :add-point
-             :op (assoc op :edit :add :point [(- (snapped view (:beat hit) shortcut?) origin) (layout/y-value view row y)])))))
+         :axis (axis-px row) :zoom (double (:zoom view)) :row row))
 
 (defn- show-beats
   [origin pts]
   (mapv #(+ (double origin) (double (nth % 0))) pts))
 
-(defn- point-press
-  [base hit row item view]
-  (let [{:keys [op origin points] :as target} (point-target row item)
+(defn- split-beats
+  [origin pts lo hi]
+  (let [beats (show-beats origin pts)]
+    [(filterv #(<= (double lo) (double %) (double hi)) beats)
+     (filterv #(not (<= (double lo) (double %) (double hi))) beats)]))
+
+(defn- draw-start
+  [base hit cue row {:keys [y shortcut?]} view]
+  (let [{:keys [op origin] :as target} (lane-target cue row hit)
         i (:point hit)
+        b0 (- (layout/x->beat view (:x (:origin base))) origin)
+        common (assoc (lane-common base row target view)
+                      :last-beat b0 :samples (sorted-map b0 (layout/y-value view row y)))]
+    (if (some? i)
+      (assoc common :kind :point :op (assoc op :edit :remove :index i))
+      (assoc common :kind :add-point
+             :op (assoc op :edit :add :point [(- (snapped view (:beat hit) shortcut?) origin) (layout/y-value view row y)])))))
+
+(defn- point-press
+  [base hit cue row view]
+  (let [{:keys [op origin points] :as target} (lane-target cue row hit)
+        i (long (:point hit))
         [b v] (nth points i)
-        beat (+ (double origin) (double b))]
-    (cond-> (assoc (lane-common base row target view)
-                   :kind :point :index i :point [beat (double v)] :value (double v)
-                   :others (show-beats origin (into (subvec (vec points) 0 i) (subvec (vec points) (inc (long i)))))
-                   :op (assoc op :edit :remove :index i))
-      (in-selection? view row beat) (assoc :span-targets (selection-targets view) :anchor beat :edges? false))))
+        beat (+ (double origin) (double b))
+        sel (:auto-selection view)
+        g (assoc (lane-common base row target view)
+                 :kind :point :index i :point [beat (double v)] :value (double v)
+                 :op (assoc op :edit :remove :index i))]
+    (if (layout/in-selection? row sel beat)
+      (let [[inside outside] (split-beats origin points (:start sel) (:end sel))]
+        (assoc g :span-targets (selection-targets cue view) :anchor beat :edges? false :carries-selection? true
+               :ends [(apply min inside) (apply max inside)] :others outside))
+      (assoc g :others (show-beats origin (into (subvec (vec points) 0 i) (subvec (vec points) (inc i))))))))
 
 (defn- add-press
-  [base row item beat v view]
-  (let [{:keys [op origin points] :as target} (point-target row item)]
+  [base hit cue row beat v view]
+  (let [{:keys [op origin points] :as target} (lane-target cue row hit)]
     (assoc (lane-common base row target view)
            :kind :add-point :point [(double beat) (double v)] :value (double v)
            :others (show-beats origin points)
@@ -147,24 +134,31 @@
      (if (>= (inc i) n) (double (second lit)) (at (inc i)))]))
 
 (defn- segment-press
-  [base hit row item {:keys [x]} view]
-  (let [{:keys [origin points] :as target} (point-target row item)
-        i (long (or (:segment hit) (:near-segment hit)))
+  [base hit cue row {:keys [x]} view]
+  (let [{:keys [origin points] :as target} (lane-target cue row hit)
+        i (long (:segment hit))
         n (count points)
         beat (layout/x->beat view x)
         [s0 s1] (segment-span target i)
+        sel (:auto-selection view)
         own (when (pos? n) (mapv #(double (nth (nth points %) 0)) [(max 0 i) (min (inc i) (dec n))]))
         nearest (layout/segment-point origin points i beat)
-        common (assoc (lane-common base row target view)
-                      :kind :segment
-                      :selects {:lanes [(layout/lane-id row)] :start (max 0.0 (double s0)) :end (double s1)}
-                      :value (when nearest (double (nth (nth points nearest) 1))))]
+        common (cond-> (assoc (lane-common base row target view)
+                              :kind :segment
+                              :selects {:lanes [(layout/lane-id row)] :start (max 0.0 (double s0)) :end (double s1)})
+                 nearest (assoc :value (double (nth (nth points nearest) 1))
+                                :value-beat (+ (double origin) (double (nth (nth points nearest) 0)))))]
     (cond
-      (in-selection? view row beat)
-      (assoc common :span-targets (selection-targets view) :anchor (double (:start (:auto-selection view))) :edges? true)
+      (layout/in-selection? row sel beat)
+      (let [{:keys [start end]} sel]
+        (assoc common :span-targets (selection-targets cue view) :anchor (double start) :edges? true
+               :carries-selection? true :ends [(double start) (double end)]
+               :others (second (split-beats origin points start end))))
 
       own
-      (assoc common :span-targets [(assoc target :span own)] :anchor (+ (double origin) (double (first own))) :edges? false)
+      (let [[lo hi] (mapv #(+ (double origin) (double %)) own)]
+        (assoc common :span-targets [(assoc target :span own)] :anchor lo :edges? false
+               :ends [lo hi] :others (second (split-beats origin points lo hi))))
 
       :else common)))
 
@@ -177,28 +171,22 @@
          :clear-selection? clear-selection?))
 
 (defn- lane-start
-  [base hit row item {:keys [shift? click-count] :as pointer} view]
+  [base hit cue row {:keys [shift? click-count] :as pointer} view]
   (let [double? (and (some? click-count) (>= (long click-count) 2))
-        beat (layout/x->beat view (:x pointer))]
+        beat (layout/x->beat view (:x pointer))
+        on-line? (and (some? (:segment hit)) (not (:near? hit)) (not shift?))]
     (cond
-      (:draw-mode? view) (draw-start base hit row item pointer view)
-      (some? (:point hit)) (when-not double? (point-press base hit row item view))
-      (and (some? (:segment hit)) (not shift?))
+      (:draw-mode? view) (draw-start base hit cue row pointer view)
+      (some? (:point hit)) (when-not double? (point-press base hit cue row view))
+      on-line?
       (when-not double?
-        (let [{:keys [origin points]} (point-target row item)
+        (let [{:keys [origin points]} (lane-target cue row hit)
               b (snapped view beat (:shortcut? pointer))
               v (if (seq points) (curves/value-at points (- b (double origin))) (:static row))]
-          (add-press base row item b v view)))
-      double? (add-press base row item (snapped view beat (:shortcut? pointer)) (layout/y-value view row (:y pointer)) view)
-      (or (some? (:near-segment hit)) (some? (:segment hit))) (segment-press base hit row item pointer view)
+          (add-press base hit cue row b v view)))
+      double? (add-press base hit cue row (snapped view beat (:shortcut? pointer)) (layout/y-value view row (:y pointer)) view)
+      (some? (:segment hit)) (segment-press base hit cue row pointer view)
       :else (time-select-start base hit row view false))))
-
-(defn- curve-lane-item
-  [hit selection]
-  (let [row (:row hit)]
-    (when (and (= :lane (:type hit)) (:curve row) (= 1 (count selection))
-               (some #(contains? selection (:id %)) (:clips row)))
-      (or (:curve-item hit) (automation/governing (:clips row) (:beat hit))))))
 
 (defn start
   "Begin a gesture for a press. hit is the layout/hit-test result.
@@ -231,25 +219,22 @@
      and a click clearing it (with Shift, extending it to there).
    A curve track's row with no such item takes :time-select too.
    Dragging, Shift locks the axis the pointer went further on and moves
-   the value a quarter as far; the shortcut skips the snap; a point snaps
-   to a neighbour's beat within :point-px."
+   the value a quarter as far; the shortcut skips the grid's snap; a point,
+   or the first or last point of what a span move moves, snaps to a
+   neighbour's beat within :point-px; the time selection's points moved in
+   time take the selection with them (finish's :move-selection). Only an
+   :editable? hit (layout/hit-test) starts a lane gesture."
   [hit {:keys [shift? shortcut? alt?] :as pointer} cue view]
   (let [base {:origin (select-keys pointer [:x :y]) :pointer pointer}
         selection (:selection view)
         row (:row hit)
         row-kind (:kind row)]
     (cond
+      (:editable? hit)
+      (lane-start base hit cue row pointer view)
+
       (= :envelope (:type hit))
-      (when (:lit? hit) (lane-start base hit row nil pointer view))
-
-      (and (= :clip (:type hit)) (some? (:point hit)))
-      (lane-start base hit row (:clip hit) pointer view)
-
-      (curve-lane-item hit selection)
-      (lane-start base hit row (curve-lane-item hit selection) pointer view)
-
-      (and (= :clip (:type hit)) (= :center (:edge hit)) (:curve row) (= #{(:id (:clip hit))} selection))
-      (lane-start base hit row (:clip hit) pointer view)
+      nil
 
       (and (= :lane (:type hit)) (:curve row))
       (time-select-start base hit row view (not (or shift? shortcut?)))
@@ -343,10 +328,22 @@
                     targets)]
     (if (= 1 (count edits)) (first edits) {:op :edit-automation :edits edits})))
 
+(defn- span-db
+  [g view raw shortcut?]
+  (let [raw (double raw)
+        reach (/ (double (:point-px layout/metrics)) (double (:zoom g)))
+        near (for [e (:ends g) o (:others g)
+                   :let [d (- (double o) (+ (double e) raw))]
+                   :when (<= (Math/abs d) reach)]
+               d)
+        a (double (:anchor g))]
+    (if (seq near)
+      (+ raw (double (apply min-key #(Math/abs (double %)) near)))
+      (- (snapped view (+ a raw) shortcut?) a))))
+
 (defn- span-step
   [g pointer view db dv]
-  (let [a (double (:anchor g))
-        db (- (snapped view (+ a (double db)) (:shortcut? pointer)) a)]
+  (let [db (span-db g view db (:shortcut? pointer))]
     [db (span-op (:span-targets g) [db dv] (:edges? g))]))
 
 (defn- point-step
@@ -356,7 +353,7 @@
         v' (Math/clamp (+ (double v) (double dv)) 0.0 1.0)]
     (if (:span-targets g)
       (let [[db op] (span-step g pointer view db dv)]
-        (assoc g :value v' :guide-beat (+ (double b) (double db)) :op op))
+        (assoc g :value v' :db db :guide-beat (+ (double b) (double db)) :op op))
       (let [beat (moved-beat g view (+ (double b) (double db)) (:shortcut? pointer))
             p [(- beat (double (:curve-origin g))) v']]
         (assoc g :value v' :guide-beat beat
@@ -368,9 +365,10 @@
   [g pointer view]
   (let [[db dv] (lane-delta g pointer)]
     (if (:span-targets g)
-      (let [[_ op] (span-step g pointer view db dv)]
-        (cond-> (assoc g :op op)
-          (:value g) (assoc :shown-value (Math/clamp (+ (double (:value g)) (double dv)) 0.0 1.0))))
+      (let [[db op] (span-step g pointer view db dv)]
+        (cond-> (assoc g :op op :db db)
+          (:value g) (assoc :shown-value (Math/clamp (+ (double (:value g)) (double dv)) 0.0 1.0)
+                            :shown-beat (+ (double (:value-beat g)) (double db)))))
       (assoc g :op nil))))
 
 (defn- time-select-step
@@ -398,8 +396,8 @@
 
 (defn update
   "Follow the pointer. Sets :moved? once past the drag threshold and :op to
-   the edit releasing now would commit. Shift held = no snapping, but on
-   an automation lane (start's docstring)."
+   the edit releasing now would commit. Shift held means no snapping, but
+   on an automation lane, where start's docstring says what it does."
   [gesture {:keys [x shift?] :as pointer} _cue view]
   (when gesture
     (if (= :scrub (:kind gesture))
@@ -451,6 +449,8 @@
    {:clip-lane-click {:track-id :take-id}} (with any :select) for one on
    its clip, {:select-automation {:lanes :start :end :snap? :extend?}} for
    a time selection made, a segment clicked or a Shift-click on a lane,
+   :move-selection beats beside the :op of a drag that moved the time
+   selection's points in time (the selection goes with them),
    {:auto-click {:beat :clear-selection?}} for a click on a lane's
    background, or nil for nothing to do."
   [gesture]
@@ -469,12 +469,16 @@
 
         :else nil)
 
+      (and (#{:point :add-point :segment} (:kind gesture)) (:moved? gesture) (:op gesture))
+      (cond-> {:op (:op gesture)}
+        (and (:carries-selection? gesture) (not (zero? (double (:db gesture)))))
+        (assoc :move-selection (:db gesture)))
+
       (#{:point :add-point} (:kind gesture))
       (when-let [op (:op gesture)] {:op op})
 
       (= :segment (:kind gesture))
-      (if (:moved? gesture)
-        (when-let [op (:op gesture)] {:op op})
+      (when-not (:moved? gesture)
         {:select-automation (assoc (:selects gesture) :snap? false)})
 
       (= :time-select (:kind gesture))

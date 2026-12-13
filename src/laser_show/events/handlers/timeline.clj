@@ -117,22 +117,15 @@
       (update-in state (view-path show-id) dissoc :automation-edit)
       state)))
 
-(defn- envelope-lane?
-  [lane]
-  (and (vector? lane) (= :envelope (first lane))))
-
-(defn- lane-shown?
-  [state show-id cue lane]
-  (if (envelope-lane? lane)
-    (let [[_ c e k] lane]
-      (and (= {:clip-id c :effect-id e :key k} (view-get state show-id :automation-edit))
-           (some? (automation/envelope-of cue c e k))))
-    (model/curve-track? (model/find-track (:tracks cue) lane))))
+(defn- shown-lanes
+  [state show-id cue]
+  (layout/shown-lanes cue (view-get state show-id :automation-edit)))
 
 (defn- prune-auto-selection
   [state show-id cue]
   (if-let [sel (view-get state show-id :auto-selection)]
-    (let [lanes (filterv #(lane-shown? state show-id cue %) (:lanes sel))]
+    (let [shown (shown-lanes state show-id cue)
+          lanes (filterv shown (:lanes sel))]
       (cond
         (= lanes (:lanes sel)) state
         (empty? lanes) (update-in state (view-path show-id) dissoc :auto-selection)
@@ -266,32 +259,20 @@
                :start (min (double (:start current)) (double (:start given)))
                :end (max (double (:end current)) (double (:end given)))}
               given)
-        sel (update sel :lanes (fn [ls] (filterv #(lane-shown? state show-id cue %) ls)))]
+        sel (update sel :lanes (partial filterv (shown-lanes state show-id cue)))]
     {:state (if (and (seq (:lanes sel)) (< (double (:start sel)) (double (:end sel))))
               (view-assoc state show-id :auto-selection sel)
               (update-in state (view-path show-id) dissoc :auto-selection))}))
 
-(defn- lane-delete
-  [cue lane start end]
-  (if (envelope-lane? lane)
-    (let [[_ c e k] lane]
-      (when-let [{:keys [clip]} (automation/envelope-of cue c e k)]
-        (let [o (takes/origin clip)]
-          {:op :set-envelope :clip-id c :effect-instance-id e :param-key k
-           :edit :replace :span [(- (double start) o) (- (double end) o)] :points []})))
-    (when-let [item (automation/governing (filterv #(and (= lane (:track-id %)) (nil? (:take-id %))) (:items cue)) start)]
-      (let [o (takes/origin item)]
-        {:op :set-automation-points :clip-id (:id item)
-         :edit :replace :span [(- (double start) o) (- (double end) o)] :points []}))))
-
-(defn- handle-delete-automation-selection
-  [{:keys [show-id state]}]
-  (let [cue (shows/show-at state show-id)
-        {:keys [lanes start end]} (view-get state show-id :auto-selection)
-        edits (into [] (keep #(lane-delete cue % start end)) lanes)]
-    (if (seq edits)
-      (op-effects state show-id {:op :edit-automation :edits edits})
-      {:state state})))
+(defn- handle-move-automation-selection
+  [{:keys [show-id by state]}]
+  (let [sel (view-get state show-id :auto-selection)
+        by (cue-timing/finite by)]
+    {:state (if (and sel by)
+              (let [by (max (double by) (- (double (:start sel))))]
+                (view-assoc state show-id :auto-selection
+                            (assoc sel :start (+ (double (:start sel)) by) :end (+ (double (:end sel)) by))))
+              state)}))
 
 (defn- handle-clear-automation-selection
   [{:keys [show-id state]}]
@@ -345,6 +326,19 @@
     (if (empty? selection)
       {:state state}
       (op-effects state show-id {:op :delete-clips :clip-ids selection}))))
+
+(defn- handle-delete-automation-selection
+  [{:keys [show-id state] :as event}]
+  (let [cue (shows/show-at state show-id)
+        {:keys [lanes start end]} (view-get state show-id :auto-selection)
+        edits (into []
+                    (comp (filter (shown-lanes state show-id cue))
+                          (mapcat #(automation/lane-targets cue % start end))
+                          (map (fn [{:keys [op span]}] (assoc op :edit :replace :span span :points []))))
+                    lanes)]
+    (if (seq edits)
+      (op-effects state show-id {:op :edit-automation :edits edits})
+      (handle-delete-selection event))))
 
 (defn- handle-select-track
   [{:keys [show-id track-id state]}]
@@ -851,6 +845,7 @@
    :timeline/close-envelope handle-close-envelope
    :timeline/select-automation handle-select-automation
    :timeline/clear-automation-selection handle-clear-automation-selection
+   :timeline/move-automation-selection handle-move-automation-selection
    :timeline/delete-automation-selection handle-delete-automation-selection
    :timeline/automate-track-param handle-automate-track-param
    :timeline/toggle-draw-mode handle-toggle-draw-mode

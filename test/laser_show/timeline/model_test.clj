@@ -1750,6 +1750,8 @@
     (is (identical? cue (model/apply-op cue (assoc op :edits []))) "no edit: no change")
     (is (identical? cue (model/apply-op cue (assoc op :edits [{:op :delete-clips :clip-ids #{pa-c1}}])))
         "only the two point ops")
+    (is (identical? cue (model/apply-op cue (update op :edits conj {:op :delete-clips :clip-ids #{pa-c1}})))
+        "one other op among them refuses the whole edit")
     (is (contains? model/op-types :edit-automation))))
 
 (defn- add-curve [cue & {:as more}]
