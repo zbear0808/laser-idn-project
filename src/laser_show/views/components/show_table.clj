@@ -97,7 +97,7 @@
 (defn- apply-selection!
   [^TableView table {:keys [ids]}]
   (let [sm (.getSelectionModel table)
-        idx (u/keepv-indexed (fn [i r] (when (contains? ids (:id r)) i)) (.getItems table))]
+        idx (into [] (keep-indexed (fn [i r] (when (contains? ids (:id r)) i))) (.getItems table))]
     (when-not (= (set idx) (set (.getSelectedIndices sm)))
       (.clearSelection sm)
       (when (seq idx)
