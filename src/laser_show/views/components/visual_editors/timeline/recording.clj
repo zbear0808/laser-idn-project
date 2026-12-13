@@ -1,7 +1,8 @@
 (ns laser-show.views.components.visual-editors.timeline.recording
   "The timeline editor's Record controls and the overlay of a pass as it
    records (performance recording PR-R, 02-record.md §4 Views):
-   record-controls, the ● button (timeline-record), Capture
+   record-controls, the ● button (timeline-record), Automation Arm
+   (timeline-automation-arm), Capture
    (timeline-record-capture, R2) and Record ▸ (timeline-record-menu:
    count-in, Overdub, Punch, Add performance tracks, and the Record and
    Capture controls' learn items); recording-overlay, a canvas over the
@@ -31,12 +32,14 @@
            [javafx.scene Node]
            [javafx.scene.canvas Canvas GraphicsContext]))
 
-(defn- record-tooltip [status armed show-id]
+(defn- record-tooltip [status armed show-id arm?]
   (cond
     (= :stopping (:state status)) "Finishing the last take"
     (and status (not= show-id (:show-id status))) (str "Recording '" (:name status) "': Record stops it (F9)")
     status "Stop recording (F9)"
-    (empty? armed) "Arm a track to record (Record ▸ Add performance tracks)"
+    (and (empty? armed) arm?) "Record parameter moves (F9)"
+    (empty? armed) "Arm a track or turn on Automation Arm to record (Record ▸ Add performance tracks)"
+    arm? "Record the armed tracks and parameter moves (F9)"
     :else "Record the armed tracks (F9)"))
 
 (defn- capture-tooltip
@@ -67,13 +70,15 @@
     (clock-view/blink! node (and (number? beats) (>= (- (double beats) (Math/floor (double beats))) 0.5)))))
 
 (defn record-controls
-  "The ● Record button, Capture and the Record ▸ menu for show show-id; the
-   two buttons in labels that say why they are disabled
+  "The ● Record button, Automation Arm (timeline-automation-arm: Ableton's
+   toggle beside ●, which makes a pass record parameter moves, P4 of
+   plans/2026-12-04-param-automation), Capture and the Record ▸ menu for
+   show show-id; ● and Capture in labels that say why they are disabled
    (timeline-record-hint, timeline-record-capture-hint)."
   [{:keys [fx/context show-id]}]
   (let [status (fx/sub-ctx context subs/recording-status)
         armed (fx/sub-ctx context subs/armed-tracks show-id)
-        {:keys [count-in overdub? punch?]} (fx/sub-ctx context subs/recording-settings)
+        {:keys [count-in overdub? punch? automation-arm?]} (fx/sub-ctx context subs/recording-settings)
         learn-items (fn [id-prefix noun target clear]
                       (trigger-bank/learn-menu-items
                        context
@@ -81,7 +86,7 @@
                         :bindings (fx/sub-ctx context trigger-bank/target-bindings target)
                         :clear clear}))
         recording-here? (= show-id (:show-id status))
-        record-tip (record-tooltip status armed show-id)
+        record-tip (record-tooltip status armed show-id automation-arm?)
         capture-tip (capture-tooltip status armed)]
     {:fx/type :h-box
      :alignment :center-left
@@ -96,10 +101,19 @@
                                    (= :recording (:state status)) (conj "tl-record-on"))
                     :focus-traversable false
                     :text "●"
-                    :disable (or (= :stopping (:state status)) (and (nil? status) (empty? armed)))
+                    :disable (or (= :stopping (:state status)) (and (nil? status) (empty? armed) (not automation-arm?)))
                     :tooltip {:fx/type :tooltip :text record-tip}
                     :user-data (select-keys status [:session-id :count-in-at])
                     :on-action {:event/type :recording/toggle :show-id show-id}}})
+      {:fx/type :toggle-button
+       :id "timeline-automation-arm"
+       :style-class ["toggle-button" "tl-toggle"]
+       :focus-traversable false
+       :min-width :use-pref-size
+       :selected (boolean automation-arm?)
+       :graphic {:fx/type fa/icon :name :bezier-curve :size 11}
+       :tooltip {:fx/type :tooltip :text (str "Automation Arm: record parameter moves" (if automation-arm? " (on)" " (off)"))}
+       :on-action {:event/type :recording/set-option :key :automation-arm? :value (not automation-arm?)}}
       (hint "timeline-record-capture-hint" capture-tip
             {:fx/type :button
              :id "timeline-record-capture"
