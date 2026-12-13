@@ -1,6 +1,6 @@
 # Laser & Lighting Protocols Plan (Art-Net, DMX, sACN, SMPTE, MIDI, CITP, OSC, ILDA, NDI, GDTF)
 
-**Status:** Proposed (2026-12-09; audited and reconciled 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** e8e8c886
+**Status:** Ready (owner answered all ★ 2026-12-12, with "abide strictly by the specifications" (§7.7); 2026-12-09; audited and reconciled 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** e8e8c886
 **Depends on:** 2026-12-04-tech-debt/08-device-sessions/A, 2026-12-04-tech-debt/03-input-mapper/P2, 2026-12-03-controls-map, 2026-12-03-dark-means-dark   **Supersedes:** none   **Related findings:** 13-features-registries #4 (F-5, built: `63d229e6`), ux-review 03-timeline-and-sync, ux-review 06-input-mapping IN-7 (§5 feature 5)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/`, `.clj-kondo/` or `plans/`.
@@ -137,7 +137,7 @@ This is the one list the owner answers: 31 decisions, deduplicated across the si
 - **Q-PR-5-c — What does an NDI or CITP stream show?** *(blocks P5b step 5, P5c step 11)* ★ **A** what the preview cells show (before calibration and the safety zone) · B what each laser was last sent. Detail: [05](05-phase-p5-raster-ndi-citp.md).
 - **Q-PR-5-e — Which cues a desk sees over CITP, and their numbers?** *(blocks P5c step 10)* ★ **A** one MSEX library of the grid's cells, numbered row-major from 1 as P3b's cue slot channel · B the grid and the Shows library. Detail: [05](05-phase-p5-raster-ndi-citp.md).
 
-Reply all ★, or name the ids you'd change.
+**Answered 2026-12-12:** the owner took every ★ ("i trust your recommendations"), the four safety-stage ones included, so each commit that builds `Q-PR-0-b`, `Q-PR-7`, `Q-PR-3-g` or `Q-PR-1-e` carries `Safety-reviewed: owner took Q-PR-… ★ 2026-12-12`. The owner added one rule for everything new: abide strictly by the specifications (§7.7).
 
 ---
 
@@ -233,7 +233,13 @@ Names and dispatchers are in each phase file.
 3. **Bad values.** Every number from OSC, DMX, Art-Net, sACN, LTC, a `.gdtf` file, a CITP packet or a saved setting is read with `cue-timing/finite` / `finite-in` or clamped as a byte (0..255, 0..65535) before it reaches the input store or app state.
 4. **Threads.** Continuous values (DMX channels, OSC floats, MIDI CCs, MIDI Clock) go to the input store or a lock-free decoder, never the event agent. The DMX node dispatches only the channels that changed; whether a full-universe crossfade (512 channels at 44 Hz) needs one store `swap!` per packet instead of one per channel is *unverified*: P3a-4 measures it with the allocation scorecard, and the batch writer `store/set-continuous-values!` (built for `Q-PR-3-g` anyway) takes the packet path only if the numbers say so. The show clock (60 Hz) only reads; sockets, audio and rasterizing run on their own workers.
 5. **Lifecycles.** Each new service (MIDI out, OSC client, LTC, DMX node, CITP, NDI) opens on its worker, closes once on stop and on quit, survives an unplug and reconnects, never opens under `start-test!`, and gets a seeded walk of start/stop/fault steps (AGENTS.md § Seeded walks). None of them goes through `backend/output_runtime.clj` (`Q-PR-1` ★), so `output-runtime-walk-test` doesn't cover them.
-6. **Reflection.** Per-packet and per-tick code in `services/`, `backend/`, `output/`, `routing/`, `animation/`, `input/` and the new `dmx/`, `citp/`, `ndi/` directories is type-hinted; the baseline never goes up.
+7. **Specifications, strictly (owner, 2026-12-12).** Every new wire or file format follows its specification exactly, not a library's or a blog's reading of it:
+   - **Read the spec itself** before writing a codec, and name its edition: Art-Net 4 (Artistic Licence, the revision read), ANSI E1.31-2018 (the current ESTA edition checked first; P3a-1), ILDA IDTF rev. 011 (2014), SMPTE ST 12-1 (where paywalled: EBU Tech 3097 and libltc as the stated secondary source), MIDI 1.0 Detailed Specification with the MMC and MTC RP, OSC 1.0, CITP/MSEX 1.2 (and the PINF/MSEX versions negotiated), DIN SPEC 15800:2022-02 (GDTF 1.2), the NDI SDK documentation. Keep the PDF or URL and edition in the phase's contract doc.
+   - **Each constant cites its section** in the one comment AGENTS.md allows (`; Art-Net 4 §ArtDmx: Length SHALL be even, 2..512`).
+   - **Every SHALL/MUST the app is subject to gets a test**, named after the clause; a SHOULD we don't follow is written down in the contract doc with the reason. Received data that breaks a MUST is dropped and counted, never "fixed up".
+   - **Outside oracles** (§8) pin every encoder; where the spec prints an example packet or table, that example is a test.
+   - **Ambiguity stops the step:** where the spec is silent or two editions disagree, write the case in the contract doc and pick the conservative reading (refuse, or go dark); don't invent behaviour. A spec the lane can't obtain is a stop and report, not a guess.
+8. **Reflection.** Per-packet and per-tick code in `services/`, `backend/`, `output/`, `routing/`, `animation/`, `input/` and the new `dmx/`, `citp/`, `ndi/` directories is type-hinted; the baseline never goes up.
 
 ## 8. Tests (overview)
 

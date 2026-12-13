@@ -1,6 +1,6 @@
 # Phase P1: MIDI and OSC feedback, OSC address patterns, `.ild` export
 
-**Status:** Proposed (2026-12-09; audited 2026-12-09; reconciled 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** e8e8c886
+**Status:** Ready (owner answered all ★ 2026-12-12, with "abide strictly by the specifications" (§7.7); 2026-12-09; audited 2026-12-09; reconciled 2026-12-10, `audit/round-2-reconcile.md`)   **Last verified against:** e8e8c886
 **Depends on:** 2026-12-04-tech-debt/08 (phase A, `input.owner`: soft, see §10), 2026-12-03-controls-map   **Supersedes:** none   **Related findings:** ux-review 06 IN-7 and §5 feature 5 (`plans/2026-12-03-ux-review/06-input-mapping.md:132-136`, `:299-308`, Q7 `:345`); ux-review overview row 13 (`00-overview.md:78`); ILDA import plan §9 (export left out: `git show ea98ff56:plans/2026-12-07-ilda-import.md`, line 320)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `docs/` or `plans/`. Library lines are from the jars in `~/.m2` (`overtone/midi-clj 0.5.0`, `overtone/osc-clj 0.9.0`, `deps.edn:18-19`).
