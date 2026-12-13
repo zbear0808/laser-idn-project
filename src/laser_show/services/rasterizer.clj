@@ -1,17 +1,18 @@
 (ns laser-show.services.rasterizer
   "Frames drawn into pictures, off the FX thread: one Java2D drawer of
-   [x y r g b] frames, by the preview's rules (views.components.preview),
-   for the contact sheet and for whatever sends the view as video.
+   [x y r g b] frames, drawing the points and segments the preview draws
+   (views.components.preview), for the contact sheet and for whatever
+   sends the view as video.
 
    A canvas is a reusable ARGB image. draw! clears it to opaque black and
    draws a frame on it: each segment between two drawn points in the colour
-   of the first, then a dot on each drawn point. A point is drawn when its
-   x, y and colour are finite numbers and a channel is at least 1e-6; a
+   of the first, then a dot on each drawn point (animation.types/drawn?); a
    segment to or from any other point is left out. x runs -1..1 across the
    width and y -1..1 up the height, a channel is clamped to 0..1, and
    anything past the canvas's edge is clipped, as the preview clips it.
    Lines are antialiased, max(1.5, side / 40) px wide for the shorter
-   side, and a dot is 1.5 times that across.
+   side, and a dot is 1.5 times that across: the contact sheet's widths,
+   not the preview's fixed 2 px line and 4 px dot.
 
    A canvas belongs to one thread at a time."
   (:require [laser-show.animation.types :as t])
@@ -41,29 +42,29 @@
      :pixels (.getData ^DataBufferInt (.getDataBuffer ^WritableRaster raster))
      :rgb rgb}))
 
-(defn- value
-  ^double [p ^long i]
-  (let [v (nth p i nil)]
-    (if (number? v) (double v) Double/NaN)))
-
-(defn- drawn?
-  [p]
-  (let [r (value p t/R) g (value p t/G) b (value p t/B)]
-    (and (Double/isFinite (value p t/X)) (Double/isFinite (value p t/Y))
-         (Double/isFinite r) (Double/isFinite g) (Double/isFinite b)
-         (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6)))))
-
-(defn- clamp01 ^double [^double v]
-  (Math/clamp v 0.0 1.0))
+(defn- unit ^double [p ^long i]
+  (t/clamp-unit (t/channel p i)))
 
 (defn- color-of ^Color [p]
-  (Color. (float (clamp01 (value p t/R))) (float (clamp01 (value p t/G))) (float (clamp01 (value p t/B)))))
+  (Color. (float (unit p t/R)) (float (unit p t/G)) (float (unit p t/B))))
+
+(defn- same-colour?
+  [p q]
+  (and (some? q)
+       (== (unit p t/R) (unit q t/R)) (== (unit p t/G) (unit q t/G)) (== (unit p t/B) (unit q t/B))))
+
+(defn- colour!
+  [^Graphics2D g p set-by]
+  (if (same-colour? p set-by)
+    set-by
+    (do (.setColor g (color-of p))
+        p)))
 
 (defn- px-x ^double [p ^double w]
-  (* (+ (value p t/X) 1.0) 0.5 w))
+  (* (+ (t/channel p t/X) 1.0) 0.5 w))
 
 (defn- px-y ^double [p ^double h]
-  (* (- 1.0 (value p t/Y)) 0.5 h))
+  (* (- 1.0 (t/channel p t/Y)) 0.5 h))
 
 (defn- paint!
   [^Graphics2D g points ^double w ^double h]
@@ -76,19 +77,26 @@
     (.setRenderingHint g RenderingHints/KEY_ANTIALIASING RenderingHints/VALUE_ANTIALIAS_ON)
     (.setRenderingHint g RenderingHints/KEY_STROKE_CONTROL RenderingHints/VALUE_STROKE_PURE)
     (.setStroke g (BasicStroke. (float width) BasicStroke/CAP_ROUND BasicStroke/JOIN_ROUND))
-    (dotimes [i (dec n)]
-      (let [p (nth points i)
-            q (nth points (inc i))]
-        (when (and (drawn? p) (drawn? q))
-          (.setColor g (color-of p))
-          (.setLine line (px-x p w) (px-y p h) (px-x q w) (px-y q h))
-          (.draw g line))))
-    (dotimes [i n]
-      (let [p (nth points i)]
-        (when (drawn? p)
-          (.setColor g (color-of p))
-          (.setFrame oval (- (px-x p w) (/ dot 2.0)) (- (px-y p h) (/ dot 2.0)) dot dot)
-          (.fill g oval))))))
+    (let [set-by (loop [i 0 set-by nil]
+                   (if (< i (dec n))
+                     (let [p (nth points i)
+                           q (nth points (inc i))]
+                       (if (and (t/drawn? p) (t/drawn? q))
+                         (let [set-by (colour! g p set-by)]
+                           (.setLine line (px-x p w) (px-y p h) (px-x q w) (px-y q h))
+                           (.draw g line)
+                           (recur (inc i) set-by))
+                         (recur (inc i) set-by)))
+                     set-by))]
+      (loop [i 0 set-by set-by]
+        (when (< i n)
+          (let [p (nth points i)]
+            (if (t/drawn? p)
+              (let [set-by (colour! g p set-by)]
+                (.setFrame oval (- (px-x p w) (/ dot 2.0)) (- (px-y p h) (/ dot 2.0)) dot dot)
+                (.fill g oval)
+                (recur (inc i) set-by))
+              (recur (inc i) set-by))))))))
 
 (defn draw!
   "Clear canvas to opaque black and draw frame on it, [[x y r g b] …] or

@@ -131,6 +131,26 @@
              (>= (double (point G)) epsilon)
              (>= (double (point B)) epsilon)))))
 
+(defn channel
+  "Value i of point p (X…B) as a double, read as a drawing reads a point
+   that may be bad: NaN where p has no number (nil, text, a short point)."
+  ^double [p ^long i]
+  (let [v (nth p i nil)]
+    (if (number? v) (double v) Double/NaN)))
+
+(defn drawn?
+  "Whether the preview and services.rasterizer draw point p: its x, y and
+   colour are finite numbers (channel), and a channel is at least 1e-6.
+   A segment is drawn only between two drawn points. A point past -1..1
+   is drawn, clipped at the canvas's edge; a colour past 0..1 is clamped
+   when drawn. Stricter than (not (blanked? p)), which takes a NaN channel
+   for dark beside a lit one."
+  [p]
+  (let [r (channel p R) g (channel p G) b (channel p B)]
+    (and (Double/isFinite (channel p X)) (Double/isFinite (channel p Y))
+         (Double/isFinite r) (Double/isFinite g) (Double/isFinite b)
+         (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6)))))
+
 (defn update-point-xy
   "Replace XY without losing the point's colour. Finite coordinates are
    clamped by default. An unchecked transform leaves them for later stages;
