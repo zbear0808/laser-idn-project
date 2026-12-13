@@ -15,7 +15,6 @@
    failed; a failed scene doesn't stop the others."
   (:require [cljfx.plorer :as p]
             [clojure.java.io :as io]
-            [clojure.java.shell :as shell]
             [clojure.string :as str]
             [laser-show.common.timing :as timing]
             [laser-show.css.core :as css]
@@ -33,6 +32,8 @@
            [javax.imageio ImageIO]))
 
 (def ^:private settle-ms 400)
+
+(def ^:private overflow-px 40)
 
 (defn- helper-fn
   [sym]
@@ -101,16 +102,17 @@
       (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
                 [(assoc (zone-patterns/preset-instance :steps :cue) :id a1-pattern-id)])))
 
-(def ^:private lasers
-  (let [laser {:port 7255 :service-id 1 :enabled? true :zone-groups [] :exclude-from-all? false
-               :output-config {:color-bit-depth 8 :xy-bit-depth 16}}]
-    {:laser-a (assoc laser :name "Laser A" :host "10.0.0.1"
-                     :safety {:limit [-0.8 -0.6 0.8 0.9] :blocked [[-0.3 -0.6 0.3 -0.2]]})
-     :laser-b (assoc laser :name "Laser B" :host "10.0.0.2")}))
+(defn- laser-id
+  [name]
+  (some (fn [[id p]] (when (= name (:name p)) id)) (app-state [:projectors])))
 
 (defn- populate!
   []
-  (events/write-state! assoc :projectors lasers)
+  (doseq [[name host] [["Laser A" "10.0.0.1"] ["Laser B" "10.0.0.2"]]]
+    (dispatch! {:event/type :projectors/add-manual :name name :host host :port 7255})
+    (wait-for #(laser-id name)))
+  (events/write-state! assoc-in [:projectors (laser-id "Laser A") :safety]
+                       {:limit [-0.8 -0.6 0.8 0.9] :blocked [[-0.3 -0.6 0.3 -0.2]]})
   (doseq [col [0 1]]
     (dispatch! {:event/type :shows/new-from-cue :col col :row 0})
     (the-dialog)
@@ -122,8 +124,8 @@
   {:open? false :mode :report :file "friday.zip" :hardware {} :chains {} :pins {}})
 
 (defn- select-laser!
-  [id]
-  (events/write-state! assoc-in [:projector-ui :active-projector] id))
+  [name]
+  (events/write-state! assoc-in [:projector-ui :active-projector] (some-> name laser-id)))
 
 (defn- first-chain-item!
   [dialog]
@@ -149,7 +151,7 @@
     {:file "tab-projectors-empty" :shot :main :tab :projectors :about "The rig with no projectors"}
     {:file "tab-zones" :shot :main :tab :zones :about "The starter zone groups, no lasers"}
     {:file "tab-settings" :shot :main :tab :settings :about "Link, CDJ, MIDI, OSC, keyboard, gamepad and add-ons"}
-    {:file "tab-projectors" :shot :main :tab :projectors :from :populated :setup #(select-laser! :laser-a)
+    {:file "tab-projectors" :shot :main :tab :projectors :from :populated :setup #(select-laser! "Laser A")
      :about "Two lasers, Laser A selected, with its safety zone and a blocked area"}
     {:file "tab-projectors-none-selected" :shot :main :tab :projectors :from :populated :setup #(select-laser! nil)
      :about "Two lasers, neither selected: the rig strip alone"}
@@ -284,8 +286,8 @@
   (when content
     (let [^Bounds view viewport-bounds
           ^Bounds bounds (:layout-bounds (p/props content :only [:layout-bounds]))]
-      (or (> (.getHeight bounds) (+ 40 (.getHeight view)))
-          (> (.getWidth bounds) (+ 40 (.getWidth view)))))))
+      (or (> (.getHeight bounds) (+ overflow-px (.getHeight view)))
+          (> (.getWidth bounds) (+ overflow-px (.getWidth view)))))))
 
 (defn- overflowing-contents
   [window]
@@ -295,7 +297,9 @@
        (map :content)))
 
 (defn- shoot!
-  [{:keys [file shot]} ^File out-dir]
+  [{:keys [file shot dialog-id]} ^File out-dir]
+  (when dialog-id
+    (wait-for #(app-state [:ui :dialogs dialog-id :open?])))
   (let [main (main-window)
         save! (fn [name image] (ImageIO/write ^BufferedImage image "png" (io/file out-dir (str name ".png"))) name)]
     (if (= :popup shot)
@@ -320,10 +324,6 @@
       (println "Failed" file ":" (str t))
       (assoc scene :error (str t)))))
 
-(defn- git-head
-  []
-  (str/trim (:out (shell/sh "git" "rev-parse" "--short" "HEAD"))))
-
 (defn- index-md
   [results]
   (let [failed (filter :error results)]
@@ -331,8 +331,7 @@
      "\n"
      (concat
       ["# UI gallery" ""
-       (str "Taken at commit " (git-head) " by `clj -M:<platform>:dev:test-ui-headless:ui-gallery`"
-            " (dev/laser_show/ui_gallery.clj): the app in test mode, headless, with no devices; the show clock"
+       (str "Taken by `clj -M:<platform>:dev:test-ui-headless:ui-gallery` (dev/laser_show/ui_gallery.clj): the app in test mode, headless, with no devices; the show clock"
             " runs. Menus are drawn over the window they open from. A `--scroll-<n>` file is the whole content"
             " of a scroll pane on that screen that doesn't fit.")
        ""]

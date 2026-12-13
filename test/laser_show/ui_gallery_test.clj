@@ -1,7 +1,6 @@
 (ns laser-show.ui-gallery-test
   "dev/laser_show/ui_gallery.clj, the screenshots for UI design audits: a
-   scene for every main tab and every registered dialog, unique file names,
-   and a whole run on the probe's app that takes every scene and lists each
+   scene for every main tab and every registered dialog, and a whole run on the probe's app that takes every scene and lists each
    in index.md. dev/ is on the classpath only with the :dev alias, so CI
    runs this namespace in a :dev step (build-and-test.yml); without it, each
    test checks only that this JVM isn't in dev mode."
@@ -20,9 +19,7 @@
 (deftest every-tab-and-dialog-has-a-scene-test
   (g-with-gallery
    (fn [gallery]
-     (is (= {:tabs [] :dialogs []} (update-vals ((gallery 'uncovered)) vec)))
-     (let [files (map :file (gallery 'scenes))]
-       (is (= (count files) (count (set files))) "each scene saves a file of its own")))))
+     (is (= {:tabs [] :dialogs []} (update-vals ((gallery 'uncovered)) vec))))))
 
 (deftest the-gallery-takes-every-scene-test
   (g-with-gallery

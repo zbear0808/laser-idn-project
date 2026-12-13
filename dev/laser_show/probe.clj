@@ -81,9 +81,7 @@
       (app/stop!))))
 
 (defn run-script
-  "Probe with the script at path, as -main does, and return its exit code:
-   0 when it ran, 1 when it, or the start before it, threw (with the trace
-   on *err*). The app is stopped after, either way."
+  "run, with the script at path loaded in user: -main without System/exit."
   [path]
   (run path #(load-in-user path)))
 
