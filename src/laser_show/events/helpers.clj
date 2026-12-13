@@ -193,8 +193,8 @@
   [state k]
   (let [intent (get-in state [:playback :active-cues k])]
     (cond
-      (:chasing? intent) (cond-> (update state :playback cue-timing/deactivate-cue k)
-                           (some? (:chase-id intent)) (assoc-in [:playback :chase-stopped k] (:chase-id intent)))
-      (contains? (get-in state [:playback :active-cues]) k) (update state :playback cue-timing/deactivate-cue k)
+      (contains? (get-in state [:playback :active-cues]) k)
+      (cond-> (update state :playback cue-timing/deactivate-cue k)
+        (and (:chasing? intent) (some? (:chase-id intent))) (assoc-in [:playback :chase-stopped k] (:chase-id intent)))
       (and (contains? (get-in state [:playback :chase-stopped]) k)
            (playback/chases? (shows/cue-at state k))) (update-in state [:playback :chase-stopped] dissoc k))))

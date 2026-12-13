@@ -1,11 +1,8 @@
 (ns laser-show.test-support.source-comments
-  "AGENTS.md's comment rule, as code.
-   Clojure source keeps no `;` comment except one citing a spec for a value,
-   no private var has a docstring, and `(comment …)` blocks live only in
-   dev/user.clj. `strip` rewrites a file's text to follow the rule, `findings`
-   lists where a file breaks it, and `same-code?` checks that a rewrite left
-   the code the reader sees alone. Run as `clj -M:strip-comments [--check]
-   <paths…>`."
+  "AGENTS.md's comment rule, as code: no `;` comment but one citing a spec for a value, no
+   private docstring, `(comment …)` only in dev/user.clj, docstrings capped. `strip` rewrites a
+   file to follow it, `findings` lists where one breaks it, `same-code?` checks a rewrite left
+   the code alone. Run as `clj -M:strip-comments [--check] <paths…>`."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [rewrite-clj.node :as n]
@@ -294,10 +291,9 @@
           locs))
 
 (defn strip
-  "The text of a source file with the rule applied: comments that don't cite
-   a spec removed with the lines they leave empty, private docstrings removed,
-   top-level `(comment …)` blocks removed unless `keep-blocks?`, and no more
-   than one blank line in a row."
+  "A source file's text with the rule applied: comments that don't cite a spec and the lines
+   they empty, private docstrings, and top-level `(comment …)` blocks unless `keep-blocks?`
+   removed, with no more than one blank line in a row."
   [^String s keep-blocks?]
   (let [starts (line-starts s)
         all (locs s)
@@ -316,10 +312,9 @@
 (defn- row-of [loc] (first (z/position loc)))
 
 (defn findings
-  "Where the text of a source file breaks the rule, as maps of :kind
-   (:comment, :private-docstring, :comment-block, :excuse-docstring or
-   :long-docstring), :line and :text. `path` names the file for the
-   safety stage's exemption from the docstring cap."
+  "Where a source file's text breaks the rule, as {:kind :line :text}, :kind one of :comment
+   :private-docstring :comment-block :excuse-docstring :long-docstring. `path` names the file
+   for the safety stage's exemption from the docstring cap."
   ([^String s keep-blocks?] (findings s keep-blocks? nil))
   ([^String s keep-blocks? path]
    (let [all (locs s)

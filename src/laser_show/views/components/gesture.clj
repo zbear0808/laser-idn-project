@@ -166,8 +166,8 @@
 
 (defn slider
   "A :slider whose drag is one gesture, one undo step, ended by release, focus or window
-   loss, or its :gesture :label or :source-id changing; a key's change is a discrete
-   edit, and the model's value coming back never is."
+   loss, or its :gesture :label or :source-id changing; a key's change is a discrete edit,
+   the model's value coming back none. Props: docs/VISUAL_EDITORS.md § Shared components."
   [{:keys [gesture value] :as props}]
   (wrap-owner {:fx/type with-slider-props
                :props {:gesture gesture :model-value value}

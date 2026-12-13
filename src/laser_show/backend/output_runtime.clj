@@ -1,9 +1,9 @@
 (ns laser-show.backend.output-runtime
-  "Owns every streaming engine; app state never holds one. The registry maps
-   projector-id to {:engine :fingerprint :started-ms}. The output-lifecycle
-   thread runs the queued syncs and stops one at a time (a newer sync replaces
-   a queued one); the output-status thread publishes :output/status. drain!
-   closes the runtime until open!; before either, the first submit opens it."
+  "Owns every streaming engine; app state never holds one. The registry maps projector-id
+   to {:engine :fingerprint :started-ms}; an engine enters before its thread starts and
+   leaves after its close pair is sent. The output-lifecycle thread runs queued syncs and
+   stops one at a time (a newer sync replaces a queued one, a stop drops it); output-status
+   publishes :output/status. drain! closes it until open!; before either, a submit opens it."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.fit-guard :as fit-guard]
@@ -241,9 +241,9 @@
   (projector-status (observe e) errors id (System/nanoTime)))
 
 (defn status
-  "Pure-data status for app state, or nil when stopped with nothing running:
-   {:engines n :wanted m :pending? bool :projectors {id {:state :fps
-   :scan-limited? :warning :error :kind :busy? :low? :load :driver-info}}}."
+  "Pure-data status, or nil when stopped with nothing running: {:engines :wanted :pending?
+   :projectors {id {:state :fps :scan-limited? :warning :error :kind :busy? :low? :load
+   :driver-info}}}; :fps counts frames drawn, not sent; :kind :safety|:stuck; :busy? device in use."
   []
   (let [registry @!registry
         {:keys [wanted failed busy?]} @!intent

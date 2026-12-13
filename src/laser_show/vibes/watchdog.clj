@@ -1,8 +1,9 @@
 (ns laser-show.vibes.watchdog
-  "The stuck-key guard: a role held :max-hold-secs or longer is let go of as
-   if released. HIT, ACCENT and FLASH are timed by their pulses' age on the
-   show clock, VIBE by its hold's :at on the wall clock. Pure: the show clock
-   asks due each tick; engine/release asks stuck? before it lets go."
+  "The stuck-key guard: a role held :max-hold-secs or longer is let go of as if released.
+   HIT, ACCENT and FLASH are timed by their pulses' age on the show clock, which never times
+   a press held across a clock restart and drops tick gaps over 1 s; VIBE by its hold's :at
+   on the wall clock. Pure: the show clock asks due each tick; engine/release asks stuck?
+   before it lets go."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.vibes.library :as library]))
 

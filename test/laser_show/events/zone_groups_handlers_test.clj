@@ -369,11 +369,10 @@
   (let [asked (:state (zone-groups/handle {:event/type :zone-groups/request-remove :group-id :group-balcony
                                            :state balcony-state}))
         confirmed (ui-handlers/handle {:event/type :ui/confirm :state asked})
-        undo-depth #(count (get-in % [:history :undo-stack]))
         after (:state (events/handle-event-pipeline (assoc (:dispatch confirmed) :state (:state confirmed))))]
     (is (nil? (get-in after [:zone-groups :group-balcony])))
     (is (= :all (get-in after [:chains :cue-chains [0 0] :items 0 :target])))
-    (is (= (inc (undo-depth balcony-state)) (undo-depth after)) "one undo step")))
+    (is (= (inc (pipeline/undo-depth balcony-state)) (pipeline/undo-depth after)) "one undo step")))
 \n
 
 (deftest create-new-ids-are-unique-test

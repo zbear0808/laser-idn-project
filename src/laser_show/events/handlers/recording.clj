@@ -11,9 +11,9 @@
             [laser-show.vibes.faders :as faders]))
 
 (defn wrap-capture
-  "Middleware between wrap-normalize-timelines and wrap-history: logs what
-   the event did (state before and after, normalized) into the session's log,
-   or Capture's with none. No change, no session: two identical? checks."
+  "Middleware between wrap-normalize-timelines and wrap-history: logs the event's state before
+   and after, normalized (normalizing can drop a chase marker the session's end must see), into
+   the session's log, or Capture's with none. No change, no session: two identical? checks."
   [handler]
   (fn [event]
     (let [effects (handler event)

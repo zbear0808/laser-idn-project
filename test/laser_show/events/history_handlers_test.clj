@@ -34,8 +34,6 @@
 
 (def pipeline events/handle-event-pipeline)
 
-(defn- undo-count [s] (count (get-in s [:history :undo-stack])))
-
 (def edit-size {:event/type :chain/update-param
                 :domain :cue-chains :entity-key [0 0] :effect-path [0]
                 :param-key :size :value 2.0})
@@ -89,10 +87,10 @@
           _ (is (some? (get-in s1 [:history :transaction])))
           s2 (pipeline/run-event s1 (member press-g 1.5))
           s3 (pipeline/run-event s2 (member press-g 2.0))
-          _ (is (= 0 (undo-count s3)) "no snapshots while the transaction is open")
+          _ (is (= 0 (pipeline/undo-depth s3)) "no snapshots while the transaction is open")
           s4 (pipeline/run-event s3 (commit press-g))]
       (is (nil? (get-in s4 [:history :transaction])))
-      (is (= 1 (undo-count s4)))
+      (is (= 1 (pipeline/undo-depth s4)))
       (is (= "Adjust Size" (history/undo-label (:history s4))))
       (let [s5 (pipeline/run-event s4 {:event/type :edit/undo})]
         (is (= 1.0 (size-of s5)) "undo restores the value from before the drag")
@@ -114,27 +112,27 @@
   (testing "runtime events such as selection do not push undo snapshots"
     (let [s1 (pipeline/run-event (test-state) {:event/type :ui/set-active-tab :tab-id :effects})]
       (is (= :effects (get-in s1 [:ui :active-tab])))
-      (is (= 0 (undo-count s1))))))
+      (is (= 0 (pipeline/undo-depth s1))))))
 
 (deftest bpm-changes-are-not-undoable-test
   (let [s0 (clean-state)
         s1 (pipeline/run-event s0 {:event/type :timing/set-bpm :bpm 128.0})]
     (is (= 128.0 (get-in s1 [:timing :bpm])))
-    (is (= 0 (undo-count s1)))
+    (is (= 0 (pipeline/undo-depth s1)))
     (is (false? (get-in s1 [:project :dirty?])) "BPM is live: not an unsaved change")
     (testing "a slider transaction with only a BPM change creates no step"
       (let [s (-> s0
                   (pipeline/run-event {:event/type :history/begin-transaction :label "x" :source-id :bpm :history/gesture-id press-g})
                   (pipeline/run-event {:event/type :timing/set-bpm :bpm 140.0})
                   (pipeline/run-event {:event/type :history/commit-transaction :source-id :bpm :history/gesture-id press-g}))]
-        (is (= 0 (undo-count s)))
+        (is (= 0 (pipeline/undo-depth s)))
         (is (nil? (get-in s [:history :transaction])))))))
 
 (deftest effect-toggle-is-not-undoable-test
   (let [s0 (clean-state)
         s1 (pipeline/run-event s0 {:event/type :effects/toggle-cell :col 1 :row 0})]
     (is (true? (get-in s1 [:chains :effect-chains [1 0] :active?])))
-    (is (= 0 (undo-count s1)))
+    (is (= 0 (pipeline/undo-depth s1)))
     (is (false? (get-in s1 [:project :dirty?])))
     (testing "undoing a later content edit keeps the effect on"
       (let [s3 (-> s1 (pipeline/run-event edit-size) (pipeline/run-event {:event/type :edit/undo}))]
@@ -153,7 +151,7 @@
 (deftest preview-change-is-dirty-but-not-undoable-test
   (let [s1 (pipeline/run-event (clean-state) {:event/type :preview/set-grid-layout :fx/event "3x3"})]
     (is (= [3 3] (get-in s1 [:config :preview :grid-layout])))
-    (is (= 0 (undo-count s1)))
+    (is (= 0 (pipeline/undo-depth s1)))
     (is (true? (get-in s1 [:project :dirty?])))
     (testing "undo of a later edit keeps the preview layout"
       (let [s (-> s1 (pipeline/run-event edit-size) (pipeline/run-event {:event/type :edit/undo}))]
@@ -162,9 +160,9 @@
 (deftest trigger-originated-events-skip-history-test
   (let [s1 (pipeline/run-event (clean-state) (assoc edit-size :source-trigger {:type :trigger-cue}))]
     (is (= 2.0 (size-of s1)))
-    (is (= 0 (undo-count s1)))
+    (is (= 0 (pipeline/undo-depth s1)))
     (testing ":history/skip? on the event also skips"
-      (is (= 0 (undo-count (pipeline/run-event (clean-state) (assoc edit-size :history/skip? true))))))))
+      (is (= 0 (pipeline/undo-depth (pipeline/run-event (clean-state) (assoc edit-size :history/skip? true))))))))
 
 (deftest undo-to-saved-state-is-clean-test
   (let [s1 (pipeline/run-event (clean-state) edit-size)]
@@ -185,7 +183,7 @@
   (let [devices [{:address "10.0.0.5" :host-name "dac" :unit-id "u1" :port 7255 :services []}]
         s1 (pipeline/run-event (clean-state) {:event/type :projectors/scan-complete :devices devices})]
     (is (seq (:projectors s1)) "projectors were auto-created")
-    (is (= 0 (undo-count s1)))
+    (is (= 0 (pipeline/undo-depth s1)))
     (is (false? (get-in s1 [:project :dirty?])) "discovery doesn't make a clean project unsaved")
     (testing "on a dirty project, the project stays dirty"
       (let [s (-> (clean-state) (pipeline/run-event edit-size) (pipeline/run-event {:event/type :projectors/scan-complete :devices devices}))]
@@ -213,7 +211,7 @@
             group-id (:id (first (get-in grouped [:chains :cue-chains [0 0] :items])))
             collapsed (pipeline/run-event grouped (list-event :list/toggle-collapse :item-id group-id))]
         (is (true? (get-in collapsed [:chains :cue-chains [0 0] :items 0 :collapsed?])))
-        (is (= (undo-count grouped) (undo-count collapsed)))))))
+        (is (= (pipeline/undo-depth grouped) (pipeline/undo-depth collapsed)))))))
 
 (deftest coalesced-events-form-one-undo-step-test
   (let [nudge (assoc edit-size :history/coalesce-key [:nudge])
@@ -221,7 +219,7 @@
               (pipeline/run-event (assoc nudge :value 1.5 :time 1000))
               (pipeline/run-event (assoc nudge :value 2.0 :time 1200))
               (pipeline/run-event (assoc nudge :value 2.5 :time 1400)))]
-    (is (= 1 (undo-count s)))
+    (is (= 1 (pipeline/undo-depth s)))
     (is (= 1.0 (size-of (pipeline/run-event s {:event/type :edit/undo}))))))
 
 (deftest undo-emits-engine-refresh-when-projectors-change-test
@@ -347,7 +345,7 @@
     (let [s (-> (clean-state) (pipeline/run-event (begin press-g)) (pipeline/run-event (member press-g 2.0))
                 (pipeline/run-event (member press-g 1.0)) (pipeline/run-event (commit press-g)))]
       (is (false? (get-in s [:project :dirty?])))
-      (is (= 0 (undo-count s)))))
+      (is (= 0 (pipeline/undo-depth s)))))
   (testing "dirty -> drag back to the saved value -> commit is clean"
     (let [s (-> (clean-state) (pipeline/run-event (assoc edit-size :value 3.0)) (pipeline/run-event (begin press-g))
                 (pipeline/run-event (member press-g 1.0)) (pipeline/run-event (commit press-g)))]
@@ -359,7 +357,7 @@
                   (pipeline/run-event (clean-state) (begin press-g t0))
                   (range 1 100))
         s (pipeline/run-event s (commit press-g (+ t0 100000)))]
-    (is (= 1 (undo-count s)) "a 100 s drag with activity is one step")))
+    (is (= 1 (pipeline/undo-depth s)) "a 100 s drag with activity is one step")))
 
 (deftest stale-transaction-auto-commits-after-inactivity-test
   (let [t0 1000000
@@ -368,7 +366,7 @@
               (pipeline/run-event (member press-g 2.0 (+ t0 10))))
         s (pipeline/run-event s {:event/type :grid/clear-cell :col 0 :row 0 :time (+ t0 history/stale-transaction-ms 100)})]
     (is (nil? (get-in s [:history :transaction])))
-    (is (= 2 (undo-count s)) "the stale drag, then the clear as its own step")))
+    (is (= 2 (pipeline/undo-depth s)) "the stale drag, then the clear as its own step")))
 
 (defn- beat-report
   [beat t]
@@ -383,20 +381,20 @@
         (is (= "00:00:03:00" (get-in s [:backend :timecode :text])) "the status still shows")
         (is (= 0 (get-in s [:history :transaction :last-activity])) "the last activity is the press's own")
         (is (= press-g (history/gesture-id (:history s))) "still open")
-        (is (= 0 (undo-count s)))
+        (is (= 0 (pipeline/undo-depth s)))
         (let [due (pipeline/run-event s (beat-report 0 60000))]
           (is (nil? (get-in due [:history :transaction])) "at 60,000 ms the press's step is sealed")
-          (is (= 1 (undo-count due)))
+          (is (= 1 (pipeline/undo-depth due)))
           (is (= "00:00:00:00" (get-in due [:backend :timecode :text])) "and the report applied"))))
     (testing "an event that returns no state at the deadline still publishes the seal"
       (let [effects (pipeline {:event/type :ui/clear-notice :id (random-uuid) :state begun :time 60000})]
         (is (nil? (get-in effects [:state :history :transaction])))
-        (is (= 1 (undo-count (:state effects))))
+        (is (= 1 (pipeline/undo-depth (:state effects))))
         (is (= {:cancel-id press-g} (:history/gesture-alarm effects)) "and its wake-up is cancelled")))
     (testing "the press's wake-up with nothing else happening seals it"
       (let [effects (pipeline {:event/type :history/gesture-timeout :history/gesture-id press-g :state begun :time 60000})]
         (is (nil? (get-in effects [:state :history :transaction])))
-        (is (= 1 (undo-count (:state effects))))
+        (is (= 1 (pipeline/undo-depth (:state effects))))
         (is (= 2.0 (size-of (:state effects))) "the value it set stays")))
     (testing "an early wake-up after the press's own change waits the rest of its time, writing nothing"
       (let [later (pipeline/run-event begun (member press-g 2.5 50000))
@@ -404,7 +402,7 @@
         (is (= 50000 (get-in later [:history :transaction :last-activity])))
         (is (= {:history/gesture-alarm {:arm {:gesture-id press-g :delay-ms 50000}}} effects))
         (let [held (-> later (pipeline/run-event (member press-g 3.0 100000)) (pipeline/run-event (commit press-g 100001)))]
-          (is (= 1 (undo-count held)) "every value of the press is one step")
+          (is (= 1 (pipeline/undo-depth held)) "every value of the press is one step")
           (is (= 1.0 (size-of (pipeline/run-event held {:event/type :edit/undo})))))))
     (testing "a wake-up for an older press while H is held does nothing"
       (let [h (pipeline/run-event begun (begin press-h 1000))]
@@ -420,7 +418,7 @@
              (:history/gesture-alarm (pipeline (assoc (begin press-h 10) :state begun))))))
     (testing "a drag moved back to its saved value is no step, and the project is clean"
       (let [s (-> begun (pipeline/run-event (member press-g 1.0 10)) (pipeline/run-event (commit press-g 20)))]
-        (is (= 0 (undo-count s)))
+        (is (= 0 (pipeline/undo-depth s)))
         (is (false? (get-in s [:project :dirty?])))))))
 
 (deftest scan-backfill-survives-undo-and-redo-test
@@ -446,7 +444,7 @@
       (is (= :timeline (:editor-type show)))
       (is (= (get-in (clean-state) [:chains :cue-chains]) (get-in s [:chains :cue-chains])))
       (is (= [true id] ((juxt :open? :show-id) (get-in s [:ui :dialogs :timeline-cue-editor]))))
-      (is (= 1 (undo-count s)))
+      (is (= 1 (pipeline/undo-depth s)))
       (is (= "New Show from Cue" (history/undo-label (:history s))))
       (is (true? (get-in s [:project :dirty?])))))
   (testing "opening a normalized show doesn't touch the document"
@@ -454,7 +452,7 @@
           id (first (keys (get-in s0 [:chains :shows])))
           s1 (pipeline/run-event s0 {:event/type :shows/open-editor :show-id id})]
       (is (identical? (get-in s0 [:chains :shows]) (get-in s1 [:chains :shows])))
-      (is (= (undo-count s0) (undo-count s1)))))
+      (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s1)))))
   (testing "a show that skipped normalization is normalized on open as a backfill"
     (let [raw (-> (clean-state)
                   (assoc-in [:chains :shows timeline-u] {:editor-type :timeline
@@ -463,7 +461,7 @@
           s0 (pipeline/run-event raw edit-size)
           s1 (pipeline/run-event s0 {:event/type :shows/open-editor :show-id timeline-u})
           s2 (pipeline/run-event s1 {:event/type :edit/undo})]
-      (is (= (undo-count s0) (undo-count s1)) "opening adds no step")
+      (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s1)) "opening adds no step")
       (is (some? (get-in s2 [:chains :shows timeline-u :items 0 :timeline/start]))
           "undoing an earlier edit keeps the filled-in fields")
       (is (seq (get-in s2 [:chains :shows timeline-u :tracks])))
@@ -473,7 +471,7 @@
   (let [s0 (-> (clean-state)
                (update-in [:chains :cue-chains [0 0]] model/convert-to-timeline {})
                history/mark-clean)
-        steps (undo-count s0)
+        steps (pipeline/undo-depth s0)
         s1 (pipeline/run-event s0 {:event/type :cue-chain/add-preset :col 0 :row 0 :preset-id :circle})
         items (get-in s1 [:chains :cue-chains [0 0] :items])
         leaf-ids (model/leaf-track-ids (get-in s1 [:chains :cue-chains [0 0] :tracks]))]
@@ -481,12 +479,12 @@
     (is (every? #(number? (:timeline/start %)) items))
     (is (every? #(number? (:timeline/duration %)) items))
     (is (every? #(contains? leaf-ids (:track-id %)) items))
-    (is (= (inc steps) (undo-count s1)) "one undo entry for the add, normalization included")))
+    (is (= (inc steps) (pipeline/undo-depth s1)) "one undo entry for the add, normalization included")))
 
 (deftest empty-effect-cell-toggle-is-a-no-op-test
   (let [s (pipeline/run-event (clean-state) {:event/type :effects/toggle-cell :col 5 :row 3})]
     (is (nil? (get-in s [:chains :effect-chains [5 3]])))
-    (is (= 0 (undo-count s)))
+    (is (= 0 (pipeline/undo-depth s)))
     (is (false? (get-in s [:project :dirty?])))))
 
 (deftest moved-effect-cell-keeps-on-state-after-undo-test
@@ -522,9 +520,9 @@
       (let [s0 (seeded {:name "Old" :items []})
             reacted (pipeline/run-event s0 reaction)
             patterned (pipeline/run-event s0 pattern)]
-        (is (= ["Step colour" 1] [(:name (cell reacted [2 1])) (undo-count reacted)]))
+        (is (= ["Step colour" 1] [(:name (cell reacted [2 1])) (pipeline/undo-depth reacted)]))
         (is (not (get-in reacted [:ui :dialogs :effect-chain-editor :open?])))
-        (is (= [:zone-pattern 1] [(get-in (cell patterned [2 1]) [:items 0 :effect-id]) (undo-count patterned)]))
+        (is (= [:zone-pattern 1] [(get-in (cell patterned [2 1]) [:items 0 :effect-id]) (pipeline/undo-depth patterned)]))
         (is (true? (get-in patterned [:ui :dialogs :effect-chain-editor :open?])))))
     (testing "a move takes the whole stored tree, its ids and the vibe that names it, in one step"
       (let [fx #(get-in % [:config :vibes :library :vibe-1 :fx])
@@ -536,7 +534,7 @@
             move {:event/type :effects/move-cell :from-col 2 :from-row 1 :to-col 3 :to-row 1}
             moved (pipeline/run-event s0 move)
             undone (pipeline/run-event moved {:event/type :edit/undo})]
-        (is (= [nil tree [[3 1]] 1] [(cell moved [2 1]) (cell moved [3 1]) (fx moved) (undo-count moved)]))
+        (is (= [nil tree [[3 1]] 1] [(cell moved [2 1]) (cell moved [3 1]) (fx moved) (pipeline/undo-depth moved)]))
         (is (= [tree nil [[2 1]]] [(cell undone [2 1]) (cell undone [3 1]) (fx undone)]) "Undo puts both back")
         (is (false? (get-in undone [:project :dirty?])) "the saved show again")
         (testing "; its source emptied before the drop, it moves nothing"
@@ -563,10 +561,10 @@
         undone (cond-> (pipeline/run-event toggled {:event/type :edit/undo})
                  dispatch-later (pipeline/run-event (:event dispatch-later)))]
     (is (= after (get-in toggled path)) "the stored modulator is active as soon as keyframes are off")
-    (is (= 1 (undo-count toggled)))
+    (is (= 1 (pipeline/undo-depth toggled)))
     (is (= "Toggle Modulation" (history/undo-label (:history toggled))))
     (is (= before (get-in undone path)) "no late write reactivates modulation after Undo")
-    (is (zero? (undo-count undone)))
+    (is (zero? (pipeline/undo-depth undone)))
     (is (= "Toggle Modulation" (history/redo-label (:history undone))))
     (is (= after (get-in (pipeline/run-event undone {:event/type :edit/redo}) path)))))
 
@@ -594,7 +592,7 @@
               undone (pipeline/run-event typed {:event/type :edit/undo})
               refused (pipeline/run-event undone (assoc event :text "abc"))]
           (is (= 0.42 (read typed)))
-          (is (= 1 (undo-count typed)) "one undo step")
+          (is (= 1 (pipeline/undo-depth typed)) "one undo step")
           (is (true? (get-in typed [:project :dirty?])))
           (is (= (read initial) (read undone)) "Undo takes back the typed number")
           (is (false? (get-in undone [:project :dirty?])))
@@ -614,7 +612,7 @@
         undo-max (pipeline/run-event edited {:event/type :edit/undo})
         undo-min (pipeline/run-event undo-max {:event/type :edit/undo})]
     (is (= (assoc triangle :min 0.3 :max 0.9) (amount edited)))
-    (is (= 2 (undo-count edited)) "two edits, two steps")
+    (is (= 2 (pipeline/undo-depth edited)) "two edits, two steps")
     (is (true? (get-in edited [:project :dirty?])))
     (is (= (assoc triangle :min 0.3) (amount undo-max)) "Undo takes back Max; Min stays")
     (is (= (history/extract-document-state initial) (history/extract-document-state undo-min))
@@ -636,7 +634,7 @@
                                    {:event/type :history/commit-transaction :source-id [:modulator-slider :min]
                                     :history/gesture-id press-g}])]
         (is (= (assoc triangle :min 0.35) (amount s)))
-        (is (= 1 (undo-count s)))
+        (is (= 1 (pipeline/undo-depth s)))
         (is (nil? (get-in s [:history :transaction])))
         (is (= "Adjust Min" (history/undo-label (:history s))))
         (is (= triangle (amount (pipeline/run-event s {:event/type :edit/undo}))))
@@ -647,7 +645,7 @@
                                        {:event/type :history/commit-transaction :source-id [:modulator-slider :min]
                                         :history/gesture-id press-g}])]
             (is (= (assoc triangle :min 0.25 :max 0.9) (amount s)) "the press's later change does nothing")
-            (is (= 2 (undo-count s)))))))))
+            (is (= 2 (pipeline/undo-depth s)))))))))
 
 (deftest timeline-nudge-coalesces-test
   (let [base (assoc-in (timeline-state) [:ui :timeline-editor timeline-u :selection] #{item-id})
@@ -658,7 +656,7 @@
            (:coalesce-key (peek (get-in nudged [:state :history :undo-stack]))))
         "coalesced by show")
     (is (= 3.0 (get-in s [:chains :shows timeline-u :items 0 :timeline/start])))
-    (is (= 1 (undo-count s)))))
+    (is (= 1 (pipeline/undo-depth s)))))
 
 (deftest learned-binding-is-undoable-and-unsaved-test
   (let [target {:type :trigger-cue :target [0 0]}
@@ -669,7 +667,7 @@
         capture {:event/type :input/learn-captured :input-event input :document-id doc
                  :learn-id (get-in learning [:ui :input-learn :active :learn-id])}
         s (pipeline/run-event learning capture)]
-    (is (zero? (undo-count learning)) "starting a learn is no undo step")
+    (is (zero? (pipeline/undo-depth learning)) "starting a learn is no undo step")
     (is (false? (get-in learning [:project :dirty?])))
     (is (= target (get-in s [:config :input :trigger-map {:source :midi :channel 0 :note 60}])))
     (is (nil? (get-in s [:ui :input-learn :active])))
@@ -697,7 +695,7 @@
       (let [cancelled (pipeline/run-event learning {:event/type :input/cancel-learn :learn-id (:learn-id capture) :document-id doc})
             s (pipeline/run-event cancelled capture)]
         (is (empty? (get-in s [:config :input :trigger-map])))
-        (is (zero? (undo-count s)))))))
+        (is (zero? (pipeline/undo-depth s)))))))
 
 (deftest live-events-keep-the-dirty-flag-test
   (let [dirty (pipeline/run-event (clean-state) edit-size)]
@@ -726,7 +724,7 @@
     (testing "a press after Clear: nothing starts, nothing is recorded"
       (let [cleared (pipeline/run-event (clean-state) {:event/type :grid/clear-cell :col 0 :row 0})
             pressed (pipeline/run-event cleared {:event/type :grid/trigger-cell :col 0 :row 0})]
-        (is (= 1 (undo-count cleared)))
+        (is (= 1 (pipeline/undo-depth cleared)))
         (is (true? (get-in cleared [:project :dirty?])))
         (is (= [0 0] (get-in pressed [:grid :selected-cell])))
         (is (= (:playback cleared) (:playback pressed)))
@@ -746,7 +744,7 @@
   (let [s0 (timeline-state)
         s1 (pipeline/run-event s0 {:event/type :timeline/apply-op :show-id timeline-u :op {:op :set-track-muted :track-id :t1 :muted? true}})]
     (is (true? (get-in s1 [:chains :shows timeline-u :tracks 0 :items 0 :muted?])))
-    (is (= (undo-count s0) (undo-count s1)))
+    (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s1)))
     (is (false? (get-in s1 [:project :dirty?])))))
 
 (deftest folder-collapse-is-not-undoable-test
@@ -755,7 +753,7 @@
         s1 (pipeline/run-event s0 {:event/type :timeline/update-tracks :show-id timeline-u
                     :items (assoc-in tracks [0 :collapsed?] true)})]
     (is (true? (get-in s1 [:chains :shows timeline-u :tracks 0 :collapsed?])))
-    (is (= (undo-count s0) (undo-count s1)))
+    (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s1)))
     (is (false? (get-in s1 [:project :dirty?])))))
 
 (deftest undo-does-not-unmute-test
@@ -773,7 +771,7 @@
         s1 (pipeline/run-event s0 {:event/type :timeline/apply-op :show-id timeline-u
                     :op {:op :move-clips :clip-ids #{item-id} :delta 2.0}})]
     (is (== 2.0 (get-in s1 [:chains :shows timeline-u :items 0 :timeline/start])))
-    (is (= (inc (undo-count s0)) (undo-count s1)))
+    (is (= (inc (pipeline/undo-depth s0)) (pipeline/undo-depth s1)))
     (is (= "Move Clip" (history/undo-label (:history s1))))
     (is (== 0.0 (get-in (pipeline/run-event s1 {:event/type :edit/undo}) [:chains :shows timeline-u :items 0 :timeline/start])))))
 
@@ -784,7 +782,7 @@
                           {:event/type :timeline/toggle-play :show-id timeline-u}
                           {:event/type :timeline/stop :show-id timeline-u}
                           {:event/type :timeline/set-ruler-mode :mode :time}])]
-    (is (= (undo-count s0) (undo-count s)))
+    (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s)))
     (is (false? (get-in s [:project :dirty?])))))
 
 (deftest timeline-pref-events-create-no-undo-test
@@ -795,14 +793,14 @@
       (let [s0 (timeline-state)
             s (reduce pipeline/run-event s0 pref-events)]
         (is (= 420.0 (get-in s [:ui :timeline-prefs :detail-height])))
-        (is (= (undo-count s0) (undo-count s)))
+        (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s)))
         (is (false? (get-in s [:project :dirty?])))))
     (testing "a dirty project stays dirty"
       (let [s0 (pipeline/run-event (timeline-state) {:event/type :timeline/apply-op :show-id timeline-u
                                       :op {:op :move-clips :clip-ids #{item-id} :delta 2.0}})
             s (reduce pipeline/run-event s0 pref-events)]
         (is (true? (get-in s0 [:project :dirty?])))
-        (is (= (undo-count s0) (undo-count s)))
+        (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s)))
         (is (true? (get-in s [:project :dirty?])))))))
 
 (deftest undo-that-grows-a-live-zone-asks-test
@@ -851,7 +849,7 @@
             stale (pipeline/run-event tightened allow)]
         (is (= [-0.2 -0.5 0.5 0.5] (zone tightened)) "the tighter zone applies while it asks")
         (is (= [-0.2 -0.5 0.5 0.5] (zone stale)))
-        (is (= (undo-count tightened) (undo-count stale)) "no step taken back")
+        (is (= (pipeline/undo-depth tightened) (pipeline/undo-depth stale)) "no step taken back")
         (is (= {:open? false} (question stale)))
         (is (= changed (get-in stale [:ui :notice :text])))))
     (testing "another edit while it asks: the Allow would take back that one instead, so it takes back none"
@@ -965,7 +963,7 @@
                           {:event/type :shows/previous}
                           {:event/type :shows/stop}])]
     (is (= timeline-u (get-in s [:ui :shows :manual])))
-    (is (= (undo-count s0) (undo-count s)))
+    (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s)))
     (is (false? (get-in s [:project :dirty?])))))
 
 (deftest keep-gesture-open-renews-the-deadline-test
@@ -974,7 +972,7 @@
     (testing "the open press's: its deadline moves to stale-transaction-ms from then, with no undo step and no edit"
       (is (= 50000 (get-in kept [:history :transaction :last-activity])))
       (is (= (+ 50000 history/stale-transaction-ms) (history/transaction-deadline (:history kept))))
-      (is (= 0 (undo-count kept)))
+      (is (= 0 (pipeline/undo-depth kept)))
       (is (= (size-of begun) (size-of kept)))
       (is (= (get-in begun [:project :dirty?]) (get-in kept [:project :dirty?]))))
     (testing "so its wake-up at the old deadline doesn't seal it"

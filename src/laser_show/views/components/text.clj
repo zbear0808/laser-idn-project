@@ -1,5 +1,6 @@
 (ns laser-show.views.components.text
-  "Text the views share for ids and numbers."
+  "Text the views share: ids, refs, counts and whole numbers as text, a label hidden while
+   it has none (optional-label), and a combo-box's cells (cells)."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]))
 

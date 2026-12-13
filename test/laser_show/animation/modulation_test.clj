@@ -260,6 +260,33 @@
       
       (is (approx= 100.0 (mod/resolve-param config (make-point-context 0 120 0.0 0.0 99 100)))))))
 
+(deftest compiled-per-point-modulators-at-their-edges-test
+  (let [kfs [{:position 0.0 :params {:a -1.0}}
+             {:position 0.6 :params {:a 0.8} :interpolation :exp-decay}
+             {:position 0.6 :params {:a 0.2} :interpolation :step}
+             {:position 1.0 :params {:a 2.0} :interpolation :exp-grow}]
+        unit {:min 0.0 :max 1.0}
+        wrap {:min -1.0 :max 3.0 :wrap? true}
+        point-index mod-eval/compile-point-index
+        keyframe (fn [driver pc]
+                   (mod-eval/compile-unified-keyframe-param {:param-key :a :keyframe-mod {:driver driver :keyframes kfs}} pc))]
+    (doseq [[what f x idx expected]
+            [["point index, no points" (point-index unit 0) 0.0 0 0.0]
+             ["point index, one point" (point-index unit 1) 0.0 0 0.0]
+             ["point index, the last of two" (point-index unit 2) 0.0 1 1.0]
+             ["wrapped point index, no points" (point-index wrap 0) 0.0 0 -1.0]
+             ["wrapped point index, one point" (point-index wrap 1) 0.0 0 -1.0]
+             ["wrapped point index, the last of two wraps to :min" (point-index wrap 2) 0.0 1 -1.0]
+             ["keyframes by point index, no points" (keyframe :point-index 0) 0.0 0 -1.0]
+             ["keyframes by point index, one point" (keyframe :point-index 1) 0.0 0 -1.0]
+             ["keyframes by point index, the first of two" (keyframe :point-index 2) 0.0 0 -1.0]
+             ["keyframes by point index, the last of two" (keyframe :point-index 2) 0.0 1 2.0]
+             ["keyframes between the first two" (keyframe :pos-x 2) 0.0 0 0.5]
+             ["two keyframes at one position: the later, a :step" (keyframe :pos-x 2) 0.2 0 0.2]
+             ["after them, the :step holds" (keyframe :pos-x 2) 0.6 0 0.2]
+             ["an unknown driver is at the first keyframe" (keyframe :nonesuch 2) 0.5 1 -1.0]]]
+      (is (approx= expected (f x 0.0 idx) 1e-12) what))))
+
 (deftest angle-mod-test
   (testing "Angle modulator maps point angle to range"
     (let [config {:type :angle :min 0.0 :max 360.0}]

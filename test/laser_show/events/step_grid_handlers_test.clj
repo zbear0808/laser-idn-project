@@ -84,15 +84,13 @@
 
 (defn- steps-at [state target] (:steps (params-at state target)))
 
-(defn- undo-depth [state] (count (get-in state [:history :undo-stack])))
-
 (defn- undo-label [state] (history/undo-label (:history state)))
 
 (deftest toggle-is-one-undo-step-test
   (let [s0 (open (with-grids) cue-target)
         s (pipeline/run-event s0 {:event/type :step-grid/toggle :target cue-target :row A :step 1})]
     (is (= [[] [A] [] []] (steps-at s cue-target)))
-    (is (= 1 (undo-depth s)))
+    (is (= 1 (pipeline/undo-depth s)))
     (is (= "Edit Step Grid" (undo-label s)))
     (is (true? (get-in s [:project :dirty?])) "unsaved")
     (is (= [[] [] [] []] (steps-at (pipeline/run-event s {:event/type :edit/undo}) cue-target)) "undo puts it back")
@@ -103,11 +101,11 @@
                   (pipeline/run-event {:event/type :step-grid/cursor :target cue-target :row 1 :step 3})
                   (pipeline/run-event {:event/type :step-grid/toggle :target cue-target}))]
         (is (= [[] [] [] [B]] (steps-at s cue-target)))
-        (is (= 1 (undo-depth s)) "opening a grid and moving the cursor are no undo steps")))
+        (is (= 1 (pipeline/undo-depth s)) "opening a grid and moving the cursor are no undo steps")))
     (testing "outside the grid: nothing, and no undo step"
       (let [s (pipeline/run-event s0 {:event/type :step-grid/toggle :target cue-target :row A :step 9})]
         (is (= (steps-at s0 cue-target) (steps-at s cue-target)))
-        (is (= 0 (undo-depth s)))))))
+        (is (= 0 (pipeline/undo-depth s)))))))
 
 (deftest drag-paint-is-one-undo-step-test
   (let [s0 (open (with-grids (vec (repeat 8 []))) cue-target)
@@ -123,7 +121,7 @@
       (is (= {} (pipeline/event-effects pressed (stroke :step-grid/paint-start cue-target g1 [0 1])))))
     (let [released (release dragged cue-target g1)]
       (is (nil? (get-in released [:history :transaction])))
-      (is (= 1 (undo-depth released)) "one drag, one undo step")
+      (is (= 1 (pipeline/undo-depth released)) "one drag, one undo step")
       (is (= "Edit Step Grid" (undo-label released)))
       (is (true? (get-in released [:project :dirty?])))
       (is (= (vec (repeat 8 [])) (steps-at (pipeline/run-event released {:event/type :edit/undo}) cue-target)) "undo reverts the whole drag")
@@ -134,7 +132,7 @@
                           (drag-to cue-target g2 [0 4])
                           (release cue-target g2))]
           (is (= [[] [A] [] [] [] [A] [] []] (steps-at cleared cue-target)))
-          (is (= 2 (undo-depth cleared))))))
+          (is (= 2 (pipeline/undo-depth cleared))))))
     (testing "a press outside the grid paints nothing (the body sends none: it only presses a cell)"
       (is (= {} (pipeline/event-effects s0 (stroke :step-grid/paint-start cue-target g1 [0 8]))) "past step 8")
       (is (= {} (pipeline/event-effects s0 (stroke :step-grid/paint-start cue-target g1 [3 1]))) "below the rows"))
@@ -188,7 +186,7 @@
                    {:event/type :step-grid/rotate :by 1}]]
       (let [s (pipeline/run-event s0 (assoc event :target cue-target))]
         (is (= (params-at s0 cue-target) (params-at s cue-target)) (str (:event/type event) ": nothing"))
-        (is (= 0 (undo-depth s)))))
+        (is (= 0 (pipeline/undo-depth s)))))
     (testing "nor by a drag"
       (let [s (-> s0 (press cue-target g1 [0 1]) (release cue-target g1))]
         (is (= (params-at s0 cue-target) (params-at s cue-target)))
@@ -221,19 +219,19 @@
         "of its own style's first 8 steps, so it plays the same for them")
     (is (= [1.5 :cue] [(:rate p) (:clock p)]) "at its own rate, on its own clock")
     (is (false? (:follow-pads? p)) "a grid doesn't follow the pads (Z6-Q2 A)")
-    (is (= 1 (undo-depth s)))
+    (is (= 1 (pipeline/undo-depth s)))
     (is (= "Edit Step Grid" (undo-label s)))
     (testing "opening a grid again changes nothing"
       (let [again (pipeline/run-event (pipeline/run-event s {:event/type :ui/close-dialog :dialog-id :step-grid-editor}) {:event/type :step-grid/open :target alt-target})]
         (is (= p (params-at again alt-target)))
-        (is (= 1 (undo-depth again)))))
+        (is (= 1 (pipeline/undo-depth again)))))
     (testing "an Open for a pattern that has gone opens nothing, and leaves the one in its place alone"
       (let [q (assoc (zone-patterns/preset-instance :chase :cue) :id #uuid "00000000-0000-0000-0000-0000000006d5")
             s1 (-> s0 (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [q]) (history/mark-clean))
             s (pipeline/run-event s1 {:event/type :step-grid/open :target alt-target})]
         (is (= [q] (get-in s [:chains :cue-chains [0 0] :zone-patterns])) "Q is made no grid")
         (is (not (get-in s [:ui :dialogs :step-grid-editor :open?])))
-        (is (= 0 (undo-depth s)))))
+        (is (= 0 (pipeline/undo-depth s)))))
     (testing "a cue with no pattern gets a new grid when its chip asks for its first: 8 steps at 2 a beat over A and B (Z6-Q1 A)"
       (let [empty-cue (-> (fresh) (assoc-in [:chains :cue-chains [1 0] :zone-patterns] []) (history/mark-clean))
             first-grid {:event/type :step-grid/open :target {:domain :cue-zone-patterns :entity-key [1 0]} :create-first? true}
@@ -246,7 +244,7 @@
         (is (= {:open? true :target target :cursor [0 0]}
                (select-keys (get-in s [:ui :dialogs :step-grid-editor]) [:open? :target :cursor]))
             "the window names the pattern put in")
-        (is (= 1 (undo-depth s)) "one undo step")
+        (is (= 1 (pipeline/undo-depth s)) "one undo step")
         (is (= "Edit Step Grid" (undo-label s)))
         (let [undone (pipeline/run-event s {:event/type :edit/undo})
               redone (pipeline/run-event undone {:event/type :edit/redo})]
@@ -261,7 +259,7 @@
               (let [again (pipeline/run-event state first-grid)]
                 (is (= (:chains state) (:chains again)) why)
                 (is (= (get-in state [:ui :dialogs :step-grid-editor]) (get-in again [:ui :dialogs :step-grid-editor])) why)
-                (is (= (undo-depth state) (undo-depth again)) why)))))
+                (is (= (pipeline/undo-depth state) (pipeline/undo-depth again)) why)))))
         (testing "a cue with only a Reroute gets one too, before the Reroute"
           (let [rr {:id #uuid "00000000-0000-0000-0000-0000000006d7" :effect-id :reroute :enabled? true :params {:table {}}}
                 s (pipeline/run-event (assoc-in empty-cue [:chains :cue-chains [1 0] :zone-patterns] [rr]) first-grid)
@@ -279,7 +277,7 @@
             (let [s (pipeline/run-event state event)]
               (is (= (:chains state) (:chains s)) why)
               (is (not (get-in s [:ui :dialogs :step-grid-editor :open?])) why)
-              (is (= 0 (undo-depth s)) why))))))
+              (is (= 0 (pipeline/undo-depth s)) why))))))
     (testing "Every laser becomes a row per laser, and the window says which (S-4, zone maps removal Q5 A)"
       (let [chase-id #uuid "00000000-0000-0000-0000-0000000006e5"
             target (assoc cue-target :effect-instance-id chase-id)
@@ -326,7 +324,7 @@
         s0 (pipeline/run-event (grids) {:event/type :step-grid/set-length :target cue-target :n 16})
         s (pipeline/run-event s0 {:event/type :step-grid/start-from :target cue-target :style :chase})]
     (is (= (vec (take 16 (cycle [[A] [B] [C]]))) (steps-at s cue-target)) "the grid's length of Chase over its rows")
-    (is (= (inc (undo-depth s0)) (undo-depth s)))
+    (is (= (inc (pipeline/undo-depth s0)) (pipeline/undo-depth s)))
     (is (= "Edit Step Grid" (undo-label s)))
     (is (= (steps-at s0 cue-target) (steps-at (pipeline/run-event s {:event/type :edit/undo}) cue-target)))
     (is (= [[B] [A C] [B] [A C]] (steps-at (pipeline/run-event (grids) {:event/type :step-grid/start-from :target cue-target :style :center-out}) cue-target)))
@@ -345,13 +343,13 @@
            (get-in copied [:ui :clipboard]))
         "Copy: the rows and the steps, in the one clipboard (keyboard plan Step 4a)")
     (is (= (get-in copied [:ui :clipboard]) (:clipboard/write copy-effects)) "and on the OS clipboard")
-    (is (= 0 (undo-depth copied)) "copying is no edit")
+    (is (= 0 (pipeline/undo-depth copied)) "copying is no edit")
     (is (= (:chains s0) (:chains copied)))
     (let [pasted (-> copied (open cue-target) (pipeline/run-event {:event/type :step-grid/paste :target cue-target}))
           p (params-at pasted cue-target)]
       (is (= [A B C :graphics] (:zones p)) "its rows, then the ones it lacked")
       (is (= [[C] [A C] [] [] [A]] (:steps p)) "each ref where it was: rows matched by ref")
-      (is (= 1 (undo-depth pasted)))
+      (is (= 1 (pipeline/undo-depth pasted)))
       (is (= "Edit Step Grid" (undo-label pasted))))
     (is (= (params-at s0 cue-target) (params-at (-> s0 (open cue-target) (pipeline/run-event {:event/type :step-grid/paste :target cue-target})) cue-target))
         "nothing copied: nothing pasted")))
@@ -378,7 +376,7 @@
                (open cue-target))
         s (pipeline/run-event s0 {:event/type :step-grid/paste :target cue-target})]
     (is (= (params-at s0 cue-target) (params-at s cue-target)))
-    (is (= 0 (undo-depth s)))
+    (is (= 0 (pipeline/undo-depth s)))
     (is (nil? (get-in s [:ui :notice])) "the Paste button was off: no notice")))
 
 (deftest cursor-moves-and-stays-in-the-grid-test
@@ -393,7 +391,7 @@
     (is (= [0 3] (at (pipeline/run-event s0 {:event/type :step-grid/cursor :target cue-target :to :last}))) "End")
     (is (= [0 0] (at (pipeline/run-event (move s0 [0 2]) {:event/type :step-grid/cursor :target cue-target :to :first}))) "Home")
     (is (= [2 1] (at (pipeline/run-event s0 {:event/type :step-grid/cursor :target cue-target :row 2 :step 1}))) "a click")
-    (is (= 0 (undo-depth (move s0 [0 1]))) "UI only")
+    (is (= 0 (pipeline/undo-depth (move s0 [0 1]))) "UI only")
     (testing "only the window's grid's keys move it: none without a target, or with another"
       (is (= [0 0] (at (pipeline/run-event s0 {:event/type :step-grid/cursor :move [0 1]}))))
       (is (= [0 0] (at (pipeline/run-event s0 {:event/type :step-grid/cursor :target cell-target :move [0 1]})))))
@@ -451,7 +449,7 @@
             q (instance-at s0 q-target)]
         (testing "example 2: P goes into a group behind Q; the keys and the toolbar still edit P"
           (let [moved (set-items s0 domain [q {:type :group :id G :items [p]}])
-                depth (undo-depth moved)
+                depth (pipeline/undo-depth moved)
                 s (-> moved
                       (pipeline/run-event {:event/type :step-grid/cursor :target p-target :move [0 1]})
                       (pipeline/run-event {:event/type :step-grid/toggle :target p-target}))]
@@ -459,14 +457,14 @@
             (is (= [0 1] (get-in s [:ui :dialogs :step-grid-editor :cursor])))
             (is (= [[] [A]] (steps-at s p-target)))
             (is (= q (get-in (vec (owner-items s q-target)) [0])) "Q, in P's old place, as it was")
-            (is (= (inc depth) (undo-depth s)) "one undo step")
+            (is (= (inc depth) (pipeline/undo-depth s)) "one undo step")
             (is (= {:zones [A B C] :steps [[] [A]]}
                    (get-in (pipeline/run-event s {:event/type :step-grid/copy :target p-target}) [:ui :clipboard :grid]))
                 "Copy takes P's grid")
             (let [rated (pipeline/run-event s (rate-edit s p-target 3.0))]
               (is (= 3.0 (:rate (params-at rated p-target))) "a Rate change edits P")
               (is (= q (instance-at rated q-target)) "and only P")
-              (is (= (inc (undo-depth s)) (undo-depth rated))))
+              (is (= (inc (pipeline/undo-depth s)) (pipeline/undo-depth rated))))
             (let [lengthened (pipeline/run-event s {:event/type :step-grid/set-length :target p-target :n 4})]
               (is (= [[] [A] [] []] (steps-at lengthened p-target)) "the toolbar's own edits too")
               (is (= q (instance-at lengthened q-target))))))
@@ -496,7 +494,7 @@
             (is (= [[A] [A] [A]] (steps-at released p-target)))
             (is (= q (instance-at released q-target)))
             (is (nil? (get-in released [:history :transaction])))
-            (is (= (inc (undo-depth moved)) (undo-depth released)))
+            (is (= (inc (pipeline/undo-depth moved)) (pipeline/undo-depth released)))
             (is (= [[] [] []] (steps-at undone p-target)) "undo: P's three rests")
             (is (= [Q P] (mapv :id (owner-items undone p-target))) "and the reorder stays")))
         (testing "P removed between the press and the drag: the drag paints nothing, Q in its place neither"
@@ -576,7 +574,7 @@
                            after (pipeline/run-event before reply)]
                        (is (= (:chains before) (:chains after)) why)
                        (is (nil? (get-in after [:ui :clipboard])) (str why ": the clip isn't kept"))
-                       (is (= (undo-depth before) (undo-depth after)) (str why ": no undo step"))
+                       (is (= (pipeline/undo-depth before) (pipeline/undo-depth after)) (str why ": no undo step"))
                        (is (= (get-in before [:project :dirty?]) (get-in after [:project :dirty?])) why)
                        (is (nil? (get-in after [:ui :notice])) (str why ": no notice"))
                        (is (not-any? #{:clipboard/read :clipboard/write} (keys effects)) (str why ": no clipboard effect"))))]
@@ -587,7 +585,7 @@
         (is (= [[A]] (steps-at s p-target)))
         (is (= q (instance-at s q-target)) "Q as it was")
         (is (= clip (get-in s [:ui :clipboard])) "the slot keeps the clip it read")
-        (is (= (inc (undo-depth moved)) (undo-depth s)))))
+        (is (= (inc (pipeline/undo-depth moved)) (pipeline/undo-depth s)))))
     (testing "the window shows Q by the time the reply comes: neither grid nor clipboard changes"
       (unchanged? "retargeted" (open (set-items s0 domain [q p]) q-target)))
     (testing "example 5: P gone from its cell, into another: neither Q nor that P changes"

@@ -545,7 +545,7 @@
 (deftest zone-stage-runs-each-effects-own-stage-test
   (let [P (the-circle)
         calls (atom [])
-        fake {:id :test-fake-zone-stage :name "Fake zone stage" :category :zone :timing :bpm :scope #{:global} :parameters []
+        fake {:id :test-fake-zone-stage :name "Fake zone stage" :category :zone :scope #{:global} :parameters []
               :run-zones (fn [frames params _]
                            (swap! calls conj params)
                            {:frames (update-keys frames (constantly :auto/odd)) :step nil :f (constantly :auto/odd)})

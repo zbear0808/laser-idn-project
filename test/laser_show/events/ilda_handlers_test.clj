@@ -11,6 +11,7 @@
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.test-support.files :as test-files]
             [laser-show.test-support.ilda :as ilda-support]
+            [laser-show.test-support.pipeline :as pipeline]
             [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.timeline.model :as model]))
 
@@ -90,15 +91,13 @@
       (recur state dispatch)
       (assoc fx :state state))))
 
-(defn- undo-depth [s] (count (get-in s [:history :undo-stack])))
-
 (deftest import-is-one-undo-step-test
   (let [result (ilda-read-result "test-resources/ilda-files/GHOST.ild")
         s0 (domains/build-initial-state)
         imported (events/handle-event-pipeline (assoc result :state s0))]
-    (is (= (undo-depth s0) (undo-depth (:state imported))) "the import writes nothing itself")
+    (is (= (pipeline/undo-depth s0) (pipeline/undo-depth (:state imported))) "the import writes nothing itself")
     (let [s1 (:state (ilda-pipeline s0 result))]
-      (is (= 1 (- (undo-depth s1) (undo-depth s0))) "the add it dispatches is one step")
+      (is (= 1 (- (pipeline/undo-depth s1) (pipeline/undo-depth s0))) "the add it dispatches is one step")
       (is (= "Add Preset" (history/undo-label (:history s1))))
       (is (= [:ilda] (mapv :preset-id (get-in s1 [:chains :cue-chains [1 2] :items])))))))
 

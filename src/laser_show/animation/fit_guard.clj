@@ -196,9 +196,9 @@
           frame)))
 
 (defn guard
-  "{:frame :fit} of one laser's frame at scan-rate (pts/s) with settings:
-   thinned to the budget with :reduce-points?, then dimmed with :dim? while
-   under :min-fps. A frame with no lit point is :dark? and left as it is."
+  "{:frame :fit} of frame at scan-rate (pts/s): thinned to the budget (:reduce-points?), dimmed
+   (:dim?) under :min-fps; a :dark? frame (no lit point) stays. :fit is {:points-in :points
+   :budget :min-fps :scan-rate :est-fps :guard-fps :reduced-pct :dim-pct}, fps nil if no points."
   [frame scan-rate settings]
   (let [{:keys [min-fps reduce-points? dim? dim-floor]} settings
         r (double scan-rate)
@@ -255,9 +255,9 @@
   1.0)
 
 (defn smooth
-  "The newest record with :est-fps and :guard-fps averaged over about 10
-   frames after prev, and :low? with 1 fps of hysteresis; a :dark? record
-   leaves them as they were. nil for no record."
+  "The newest record with :est-fps and :guard-fps averaged over about 10 frames after prev
+   (:samples counts them), and :low? with 1 fps of hysteresis; a :dark? record leaves them
+   as they were. nil for no record."
   [prev record]
   (when record
     (let [samples (long (or (:samples prev) 0))

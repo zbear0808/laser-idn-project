@@ -4,7 +4,9 @@ The drawn parameter editors (translate, corner pin, rotation, scale, RGB
 curves, hue, hue shift, set colour, the keyframe timeline) are canvases
 built on `laser-show.views.components.visual-editors.canvas-interaction/interactive-canvas`,
 and sized by `laser-show.views.components.visual-editors.sizing/dims`.
-This is the contract both keep.
+This is the contract both keep, with that of the clock widgets, which redraw from the
+show clock rather than from app state (§ Clock widgets), and the props of the
+shared components the editors sit in (§ Shared components).
 
 ## Interaction state
 
@@ -153,3 +155,70 @@ automation, else the selected clips; Enter comps a take's range; B alone
 switches draw mode. With the shortcut key, D duplicates, U quantizes
 (with Shift, its settings), E splits, Up and Down swap the take, and A
 selects what's shown.
+
+## Clock widgets
+
+`laser-show.views.components.clock-view/ext-clock-redraw` wraps a desc whose
+node redraws on the FX thread from the show clock's newest tick, through an
+AnimationTimer that skips pulses while the node's window isn't showing and
+stops when the node goes:
+
+- **By default** it calls `(redraw! node snapshot user-data)` on each pulse
+  where the tick, its staleness or the node's user data changed, at most
+  every `:every-ms` if given. `snapshot` is nil before the first tick and may
+  be stale (`show-time/stale?`).
+- **`:sample-every-interval?`** (with `:every-ms`) calls it once every
+  `:every-ms` instead, with `snapshot` nil and the node's current user data,
+  for a widget that reads its own source (a rig card's thumbnail: 100 ms).
+- **`:every-pulse?`** calls it on every pulse as
+  `(redraw! node snapshot user-data pulse-ns prev)`, `prev` the snapshot
+  before `snapshot`, for a widget that draws a position at the pulse
+  (`position-at`, the timeline's playhead), which skips what it already drew.
+- A `redraw!` that throws is logged once per node, and the timer goes on.
+
+Put what the drawing needs from props in the desc's `:user-data`, and pass
+`redraw!` as a var, so a code reload takes effect.
+
+## Shared components
+
+**`laser-show.views.dialogs.common/dialog-stage`**, a dialog's window:
+
+- `:dialog-id`, `:title` and `:content` (the scene's root) are required.
+- `:modality` is `:none` (the default) or `:application-modal`; `:resizable`,
+  `:width`, `:height`, `:min-width` and `:min-height` are the stage's.
+- `:on-close-request` is the window's close, `:ui/close-dialog` by default.
+- `:undo-keys?`: Shortcut+Z, Shift+Shortcut+Z and Shortcut+Y undo and redo
+  (default true for `:none`, false for a modal question).
+- `:on-key-extra`, `(fn [KeyEvent])`, runs for the dialog's own keys after undo
+  and redo, and consumes what it uses.
+- `:claimed-keys`: the keys the editor uses anywhere in its window, which key
+  triggers leave to it (a non-modal window only).
+- `:fit-to-content?` sizes the window to its content again after each layout
+  change, as big as the platform's fonts and title bar need: set no `:width`
+  or `:height` with it.
+
+**`laser-show.views.components.list/list-editor`**, the hierarchical list:
+
+- `:items` and `:component-id` are required; the selection lives in
+  `[:list-ui component-id]` (`subs/list-ui-state`).
+- The label: `:get-item-label` (item → string), or `:item-id-key` with
+  `:item-registry-fn` (the registry entry's `:name`); `:fallback-label`
+  ("Unknown") for an item it doesn't know.
+- `:get-item-label`, `:get-group-label`, `:item-registry-fn`,
+  `:get-context-menu` and `:get-group-context-menu` (default
+  `:get-context-menu`) are each a top-level fn, or `[f & args]`, called
+  `(f args… item)`: never a closure made in the caller's render, so the
+  list's desc stays equal while its inputs do and its rows don't render again.
+- Changes go out as `:on-change-event` with `:on-change-params`. `:items-path`
+  is the items' path in state or, for an item's effects, its owner
+  `{:domain :entity-key :owner-id}`, found where it is when an input is
+  handled (`handlers.list/with-items-path`).
+- `:header-label` ("LIST"), `:empty-text` ("No items"), `:allow-groups?`
+  (true), `:compact?` (false: no toolbar or header), `:scrollable?` (true: in
+  a ScrollPane), `:show-enable-toggle?` (true: a checkbox per row).
+
+**`laser-show.views.components.gesture/slider`** takes a `:slider`'s props but
+`:on-value-changed`, `:on-mouse-pressed` and `:on-mouse-released`, and
+`:gesture {:label :source-id :on-value-changed}`: the undo label; the control,
+down to the effect it edits (the same label on another effect is another
+control); and the value event's template, the value as `:fx/event`.
