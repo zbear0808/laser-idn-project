@@ -9,6 +9,7 @@
             [laser-show.idn.output-config :as output-config]
             [laser-show.animation.types :as t]
             [laser-show.test-support.engines :as test-engines]
+            [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.test-support.idn-datagrams :as idn-datagrams])
   (:import [java.nio ByteBuffer ByteOrder]))
 
@@ -422,7 +423,7 @@
       (se/start! engine)
       (is (dac/wait-for! #(<= 6 (count (dac/frames fake))) 5000))
       (test-engines/stop! engine)
-      (is (empty? (dac/violations fake :commands #{0x40 0x44})))
+      (is (empty? (dac/violations fake :commands fake-dac/app-commands)))
       (dac/frames fake)
       (finally
         (test-engines/stop! engine)

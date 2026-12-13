@@ -2,10 +2,12 @@
   "One streaming engine with a fixed frame provider, observed on the fake DAC."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [idn-mock.receiver :as dac]
+            [idn-mock.wire :as wire]
             [laser-show.backend.multi-engine :as me]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.test-support.engines :as test-engines]
+            [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
@@ -24,16 +26,13 @@
 
 (defn- with-fake-dac
   [f]
-  (let [fake (dac/start!)]
-    (reset! broken-on-purpose #{})
-    (try
-      (binding [*dac* fake] (f))
-      (finally
-        (run! test-engines/stop! @engines)
-        (reset! engines [])
-        (let [found (dac/violations fake :commands #{0x40 0x44} :skip @broken-on-purpose)]
-          (is (empty? found) (str "the stream breaks IDN rules: " (pr-str (take 5 found)))))
-        (dac/stop! fake)))))
+  (fake-dac/with-checked-dac broken-on-purpose
+    (fn [fake]
+      (try
+        (binding [*dac* fake] (f))
+        (finally
+          (run! test-engines/stop! @engines)
+          (reset! engines []))))))
 
 (use-fixtures :each with-fake-dac)
 
@@ -61,18 +60,11 @@
    [0.5 0.5 0.999 0.999 0.999]
    [1.0 1.0 1.0 1.0 1.0]])
 
-(defn- close-pair? [[close rt-close]]
-  (and (= hello/CMD_RT_CHANNEL_MESSAGE (:cmd close))
-       (= stream/CHUNK_TYPE_VOID (:chunk-type close))
-       (:close? close)
-       (= hello/CMD_RT_CLOSE (:cmd rt-close))
-       (nil? (:payload rt-close))))
-
 (deftest sequence-counts-up-including-close-test
   (let [engine (start-engine! (constantly frame))]
     (is (wait-for-frames! 5))
     (test-engines/stop! engine)
-    (is (dac/wait-for! #(close-pair? (take-last 2 (dac/messages *dac*))) 1000))
+    (is (dac/wait-for! #(seq (dac/closed-senders *dac*)) 1000))
     (let [msgs (dac/messages *dac*)]
       (is (= (range 1 (inc (count msgs))) (map :seq msgs))
           "1, 2, 3, … with no gaps, close packets included")
@@ -89,7 +81,7 @@
             [_ padded-tags] (stream/calculate-scwc (stream/get-tags-for-config output-config))]
         (test-engines/stop! engine)
         (is (= {:seq 1 :channel-id 5 :has-config? true :service-id 5
-                :service-mode stream/SERVICE_MODE_GRAPHIC_DISCRETE :close? false
+                :service-mode wire/mode-graphic-discrete :close? false
                 :tags padded-tags}
                (select-keys first-msg [:seq :channel-id :has-config? :service-id
                                        :service-mode :close? :tags])))))))
@@ -149,9 +141,11 @@
   (let [engine (start-engine! (constantly frame) :channel-id 2 :service-id 2)]
     (is (wait-for-frames! 3))
     (test-engines/stop! engine)
-    (is (dac/wait-for! #(close-pair? (take-last 2 (dac/messages *dac*))) 1000))
-    (let [[close] (take-last 2 (dac/messages *dac*))]
-      (is (= 2 (:channel-id close))))
+    (is (dac/wait-for! #(seq (dac/closed-senders *dac*)) 1000))
+    (let [[close rt-close] (take-last 2 (dac/messages *dac*))]
+      (is (= {:cmd wire/cmd-channel-message :chunk-type wire/chunk-void :close? true :channel-id 2}
+             (select-keys close [:cmd :chunk-type :close? :channel-id])))
+      (is (= {:cmd wire/cmd-close :payload nil} (select-keys rt-close [:cmd :payload]))))
     (is (dac/quiet? *dac* 300) "nothing arrives after the close pair")
     (is (not (se/running? engine)))))
 
@@ -257,7 +251,7 @@
         port (port-of engine)]
     (is (wait-for-frames! 20))
     (test-engines/stop! engine)
-    (is (dac/wait-for! #(close-pair? (take-last 2 (dac/messages *dac*))) 1000))
+    (is (dac/wait-for! #(seq (dac/closed-senders *dac*)) 1000))
     (let [ts (timestamps-of port (dac/messages *dac*))]
       (is (< 20 (count ts)))
       (is (apply < ts) "strictly increasing, the close message included")

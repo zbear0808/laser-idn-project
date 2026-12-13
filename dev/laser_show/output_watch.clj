@@ -19,11 +19,11 @@
    they were."
   (:require [idn-mock.receiver :as dac]
             [idn-mock.wire :as wire]
+            [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.app :as app]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.common.timing :as timing]
             [laser-show.events.core :as events]
-            [laser-show.idn.hello :as hello]
             [laser-show.idn.stream :as stream]
             [laser-show.routing.rig :as rig]
             [laser-show.services.show-clock :as show-clock]
@@ -94,19 +94,11 @@
               (recur seen))
           seen)))))
 
-(defn- close-pair?
-  [datagrams]
-  (let [[close rt-close] (wire/decode-all (take-last 2 datagrams))]
-    (boolean (and (= hello/CMD_RT_CHANNEL_MESSAGE (:cmd close))
-                  (= stream/CHUNK_TYPE_VOID (:chunk-type close))
-                  (:close? close)
-                  (= hello/CMD_RT_CLOSE (:cmd rt-close))))))
-
 (defn- stop-streaming!
   [id fake]
   (events/dispatch! {:event/type :idn/stop-multi-streaming})
   (dac/wait-for! #(not (contains? (output-runtime/registry) id)) 3000)
-  (dac/wait-for! #(close-pair? @(:received fake)) 1000))
+  (dac/wait-for! #(seq (dac/closed-senders fake)) 1000))
 
 (defn- round1 [x]
   (/ (Math/round (* 10.0 (double x))) 10.0))
@@ -131,8 +123,8 @@
                 0)
         kept (subvec kept start)]
     (merge (frame-stats (subvec msgs start))
-           {:violations (wire/check kept :commands #{0x40 0x44})
-            :close-arrived? (close-pair? kept)
+           {:violations (wire/check kept :commands fake-dac/app-commands)
+            :close-arrived? (boolean (seq (dac/closed-senders fake)))
             :dropped dropped})))
 
 (defn watch!
