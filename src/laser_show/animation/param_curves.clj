@@ -1,11 +1,8 @@
 (ns laser-show.animation.param-curves
-  "The points of a parameter automation curve (C-4 of
-   docs/RECORDED_SHOWS.md), what they are worth at a beat, and the values
-   they stand for: a point is [beat v] or [beat v shape], v from 0 to 1 of
-   the parameter's declared range. animation.effects reads them every frame,
-   and timeline.automation edits them.
-
-   Pure, and no allocation on the per-frame path (value-at)."
+  "A parameter automation curve's points (C-4 of docs/RECORDED_SHOWS.md),
+   [beat v] or [beat v shape], v from 0 to 1 of the parameter's declared
+   range: what they are worth at a beat and the values they stand for. Pure,
+   and value-at allocates nothing: effects read it every frame."
   (:require [laser-show.animation.cue-timing :as cue-timing]))
 
 (set! *warn-on-reflection* true)
@@ -32,10 +29,9 @@
       lo)))
 
 (defn value-at
-  "What pts (in normal form, at least one point) are worth at beat:
-   linear between points, the first value before the first point and the
-   last after the last (C-4.3); at a jump (two points at one beat), the
-   later one. Nothing is allocated."
+  "What pts (normal form, at least one point) are worth at beat: linear
+   between points, held past the ends, the later point at a jump (C-4.3).
+   Allocates nothing."
   ^double [pts ^double beat]
   (let [n (count pts)
         k (index-after pts beat)]
@@ -67,10 +63,8 @@
     (if (pos? span) (Math/clamp (/ (- (double x) lo) span) 0.0 1.0) 0.0)))
 
 (defn param-specs
-  "{key spec} of the parameters of effect-def (a registered effect or its
-   descriptor) a curve can drive by type (C-4.2): :float or :int with a
-   number :min and :max. animation.effects/number-specs and
-   automatable-params also leave out the zone stage's effects."
+  "{key spec} of effect-def's parameters a curve can drive (C-4.2): :float or
+   :int with a number :min and :max."
   [effect-def]
   (into {}
         (keep (fn [{:keys [key type min max] :as spec}]

@@ -1,14 +1,7 @@
 (ns laser-show.animation.modulator-evaluators
-  "Modulator evaluation implementations.
-   
-   Contains all eval-* functions for different modulator types.
-   The modulator-evaluators map is used by modulators.clj during
-   registration to look up evaluator functions.
-   
-   For runtime evaluation, use laser-show.animation.modulation/evaluate-modulator
-   which looks up evaluators via the registry (reg/get-evaluator).
-   
-   Each evaluator takes [config context] and returns a numeric value."
+  "The modulators' evaluators, each (fn [config context] value), and the
+   per-point types' compilers, each (fn [config point-count] (fn [x y idx]
+   value)); modulators registers them, modulation evaluates them."
   (:require
    [laser-show.animation.time :as time]
    [laser-show.animation.interpolation :as interp]
@@ -124,10 +117,8 @@
 (def ^:private ^:const splitmix-mul-2 (unchecked-long 0x94D049BB133111EBN))
 
 (defn hash-unit
-  "Deterministic, well-distributed hash of a long to a double in [0, 1).
-   Uses the SplitMix64 finaliser, so consecutive inputs give unrelated outputs
-   (unlike the first nextDouble of java.util.Random seeded with consecutive
-   integers, which are nearly identical)."
+  "A long hashed to a double in [0, 1) by the SplitMix64 finaliser, so
+   consecutive inputs give unrelated outputs."
   ^double [^long n]
   (let [z (unchecked-add n splitmix-gamma)
         z (unchecked-multiply (bit-xor z (unsigned-bit-shift-right z 30)) splitmix-mul-1)
@@ -239,14 +230,8 @@
         (+ min-v (* t range-v))))))
 
 (defn compile-point-index
-  "Compile point index modulator to optimized per-point function.
-   Pre-computes min, max, range, and denominator for index normalization.
-   
-   Parameters:
-   - config: Modulator config map with :min, :max, :wrap? keys
-   - point-count: Total number of points in frame
-   
-   Returns: (fn [^double x ^double y ^long idx] -> double)"
+  "(fn [^double x ^double y ^long idx] value) of a point index modulator
+   (:min :max :wrap?) over point-count points."
   [config point-count]
   (let [min-v (double (:min config))
         max-v (double (:max config))
@@ -285,14 +270,8 @@
           (recur (inc i)))))))
 
 (defn compile-unified-keyframe-param
-  "Compile unified keyframe param modulator to optimized per-point function.
-   Pre-sorts keyframes, pre-computes position functions, and creates a fast lookup.
-   
-   Parameters:
-   - config: Config map with :keyframe-mod and :param-key
-   - point-count: Total number of points in frame
-   
-   Returns: (fn [^double x ^double y ^long idx] -> double)"
+  "(fn [^double x ^double y ^long idx] value) of a spatial keyframe
+   animation's :param-key over point-count points, its keyframes sorted once."
   [config point-count]
   (let [{:keys [keyframe-mod param-key]} config
         {:keys [keyframes driver normalize?]} keyframe-mod
@@ -365,11 +344,8 @@
       (constant-fn 0.0))))
 
 (def modulator-compilers
-  "Map of modulator type keywords to their compiler functions.
-   Each compiler takes [config point-count] and returns (fn [x y idx] -> value).
-   
-   Compilers are optional - not all modulator types have them.
-   Only per-point modulators benefit from compilation."
+  "{type compiler} of the per-point modulator types: each (fn [config
+   point-count] (fn [x y idx] value))."
   {:pos-x                   compile-pos-x
    :pos-y                   compile-pos-y
    :radial                  compile-radial

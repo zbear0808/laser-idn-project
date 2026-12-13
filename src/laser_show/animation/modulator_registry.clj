@@ -1,13 +1,6 @@
 (ns laser-show.animation.modulator-registry
-  "Central registry for modulator type definitions.
-   
-   This namespace is the foundation for all modulator definitions:
-   - Registry atom holds all registered modulator types
-   - Registration function with validation
-   - Accessor functions for querying modulator metadata
-   - Helper functions for working with modulated values
-   
-   This file has NO dependencies on other modulator files."
+  "The registry of modulator types, their compilers and the readers of
+   modulated values; it requires no other modulator namespace."
   (:require [laser-show.common.util :as u]))
 
 (set! *warn-on-reflection* true)
@@ -36,13 +29,8 @@
   (atom {}))
 
 (def valid-categories
-  "Set of valid modulator categories.
-   
-   - :wave      - Wave-based oscillators (sine, triangle, sawtooth, square, random)
-   - :special   - Per-point/position based (pos-x, pos-y, radial, point-index)
-   - :external  - External input (midi, osc, and macro: a fader, whichever control is learned for it)
-   - :pulse     - Follow a press (envelope, step, energy): plans/2026-11-18-vibe-mode/04@f4139d43
-   - :internal  - Internal helpers (e.g. :unified-keyframe-param) - not exposed in UI"
+  "The modulator categories: :wave, :special (per point), :external (MIDI,
+   OSC, a fader), :pulse (follows a press) and :internal (not in the UI)."
   #{:wave
     :special
     :external
@@ -54,26 +42,9 @@
   (u/filter-vals (u/map-into :key :default params) some?))
 
 (defn register-modulator!
-  "Register a modulator type in the global registry, with its parameters'
-   defaults cached in its metadata (get-defaults), which neither = nor
-   registries/descriptor sees.
-   
-   Required keys:
-   - :id        - Keyword identifier (e.g., :sine)
-   - :name      - Display name string
-   - :icon      - Icon string for UI (emoji/text), OR
-   - :icon-name - FontAwesome icon keyword (e.g., :wave-sine), stored as data for UI rendering
-   - :category  - One of valid-categories
-   - :evaluator - Evaluation function (fn [config context] -> value)
-   - :params    - Vector of parameter definition maps
-   
-   Optional keys:
-   - :icon-style   - FontAwesome style keyword (:solid or :regular, default :solid)
-   - :per-point?   - Boolean (default false)
-   - :retrigger?   - Boolean (default false)
-   - :description  - String description
-   
-   Returns the registered modulator map."
+  "Register modulator {:id :name :icon|:icon-name :category :evaluator :params},
+   optional :icon-style (:solid) :per-point? :retrigger? :description, its
+   param defaults cached in its metadata, which = doesn't see; returns it."
   [{:keys [id name icon icon-name icon-style category evaluator params
            per-point? retrigger?]
     :or {per-point? false
@@ -147,14 +118,8 @@
        (keyword? (:type value))))
 
 (defn get-static-value
-  "Get static value from a potentially modulated value.
-   
-   For modulated values:
-   - First checks for :value field (set when slider moved while inactive)
-   - Falls back to mid-point of min/max
-   - Returns default if no value can be determined
-   
-   For static values, returns the value itself (or default if nil)."
+  "value's static value: a modulator's :value, else the midpoint of its
+   :min and :max, else default, else 0.0; any other value as it is."
   [value default]
   (if (modulated? value)
     (let [{:keys [min max value]} value]
@@ -173,14 +138,8 @@
        (get value :active? true)))
 
 (defn register-compiler!
-  "Register a compiler function for a modulator type.
-   Compilers are optional - if not registered, the interpreter path is used.
-   
-   Parameters:
-   - mod-type: Keyword modulator type (e.g., :pos-x)
-   - compiler-fn: Function (fn [config point-count] -> (fn [x y idx] -> value))
-   
-   Returns: The registered compiler function"
+  "Register compiler-fn, (fn [config point-count] (fn [x y idx] value)), for
+   mod-type, and return it."
   [mod-type compiler-fn]
   {:pre [(keyword? mod-type) (fn? compiler-fn)]}
   (swap! !compilers assoc mod-type compiler-fn)

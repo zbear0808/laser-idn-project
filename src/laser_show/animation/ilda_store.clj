@@ -1,17 +1,9 @@
 (ns laser-show.animation.ilda-store
-  "The ILDA files this session has read, imported or opened in a show, by
-   the SHA-256 of their bytes (hex): each file's name, bytes, index
-   (laser-show.animation.ilda/index) and the frames decoded so far. A
-   document names a file by its hash only, and nothing but decoded frames
-   ever leaves the store, so undo, redo and paste always find the bytes they
-   name. Effects put files in (the import's read, a show's open, I/O on
-   their side); the render reads them, on the show clock's thread.
-
-   Decoded frames are kept per file, each frame in its slot, so a playing
-   clip decodes a frame once and then reads the same vector every tick.
-   Together they stay under decoded-point-budget points: a decode that would
-   pass it first clears every other file's frames, and then, when the one
-   file's would still pass it, that file's other frames."
+  "The ILDA files this session has read, by the SHA-256 hex of their bytes:
+   name, bytes, index and frames decoded so far, so undo, redo and paste always
+   find the bytes a document names. Effects put files in; the render reads
+   them on the show clock's thread. Decoded frames stay under
+   decoded-point-budget points."
   (:import [java.security MessageDigest]
            [java.util HexFormat]
            [java.util.concurrent.atomic AtomicLong AtomicReferenceArray]))
@@ -77,12 +69,9 @@
   (> (+ (decoded-total m) n) (long decoded-point-budget)))
 
 (defn remember!
-  "Keep frame (frame i of the file with sha, as decoded) and return the
-   frame the store keeps: frame, or the one a decode that raced it kept
-   first. When keeping it would pass decoded-point-budget, every other
-   file's frames are cleared first, and then, if it still would, this
-   file's other frames. A sha the store hasn't read keeps nothing and
-   returns frame."
+  "Keep frame i of the file with sha and return the frame kept (one a racing
+   decode kept first wins), clearing other frames to stay under
+   decoded-point-budget; a sha not read keeps nothing and returns frame."
   [sha i frame]
   (let [m @files]
     (if-let [{:keys [^AtomicReferenceArray decoded ^AtomicLong decoded-points] :as f} (get m sha)]

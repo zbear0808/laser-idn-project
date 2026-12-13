@@ -274,13 +274,8 @@
          t/make-frame)))
 
 (defn beam-fan-frame
-  "Generate discrete beam points in a horizontal fan pattern.
-   Points snake left-to-right then back for seamless looping.
-   Blanking points separate each beam position.
-   Params: :num-points (8), :repeats-per-beam (1), :red (1.0), :green (1.0), :blue (1.0)
-   
-   The :repeats-per-beam parameter controls brightness by repeating visible points.
-   Higher values = more repeated points = brighter beams relative to other cues."
+  "A horizontal fan of :num-points beams, snaking left to right and back, each
+   repeated :repeats-per-beam times (brighter), blanked between."
   [{:keys [num-points repeats-per-beam red green blue]
     :or {num-points 8 repeats-per-beam 1 red 1.0 green 1.0 blue 1.0}}]
   (let [r (double red)
