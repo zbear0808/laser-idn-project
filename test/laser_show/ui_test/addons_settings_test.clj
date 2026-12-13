@@ -1,18 +1,8 @@
 (ns ^:os-specific laser-show.ui-test.addons-settings-test
-  "Settings → Add-ons (plans/2026-11-19-output-drivers/02@639000ae § D3): what loaded
-   from the add-ons folder at startup, Install add-on… and Open add-ons
-   folder; app/start! loading the add-ons before the startup scan; and an
-   add-on's driver added in Add Manual (its Type combo and driver fields)
-   and streaming from the UI through the real output path.
-
-   The jars are real ones, built by laser-show.output.jar-builder from
-   test-resources/addons into a temp add-ons folder, and the app is started
-   on that folder (app/start-test!'s :addons-dir), as a Mac on Apple Silicon
-   (:addons-platform), so every test runs the same on every OS. No real
-   file chooser or file manager opens: the chooser effect and the folder
-   opener's platform calls are stubbed. Nothing reaches
-   ~/LaserShowProjects: the test runner points laser-show.addons-dir and
-   laser-show.rig-file at temp folders."
+  "Settings → Add-ons: what loaded at startup, Install add-on… and Open add-ons folder,
+   add-ons loaded before the startup scan, and an add-on's driver added in Add Manual
+   streaming through the real output path. The jars are built from test-resources/addons
+   into a temp folder, as a Mac on Apple Silicon; no chooser or file manager opens."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]

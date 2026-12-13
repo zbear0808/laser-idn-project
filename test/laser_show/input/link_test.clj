@@ -13,6 +13,7 @@
             [laser-show.input.link :as link]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.devices-kit :as devices-kit]
             [laser-show.test-support.wait :as wait]))
 
 (deftest test-bpm-changed
@@ -476,24 +477,13 @@
       (let [asked (count (:received @server))]
         (is (wait/holds-for 250 #(= asked (count (:received @server)))) "and no check runs after it")))))
 
-(defn- input-clock-on-interrupted-thread
-  [f]
-  (let [done (promise)]
-    (doto (Thread. ^Runnable
-                   (fn []
-                     (.interrupt (Thread/currentThread))
-                     (let [r (try {:value (f)} (catch Throwable e {:thrown e}))]
-                       (deliver done (assoc r :interrupted? (Thread/interrupted))))))
-      (.start))
-    (deref done 5000 ::timed-out)))
-
 (deftest release-on-an-interrupted-thread-still-closes-everything-test
   (testing "with a beat check waiting on Carabiner's answer, the thread that releases is interrupted"
     (with-link-beats {:ahead 0.0 :hold? true}
       (fn [{:keys [server carabiner]}]
         (is (wait/until #(seq (:received @server))) "a check's query, its answer held")
-        (let [r (input-clock-on-interrupted-thread #(link/release! 1000))]
-          (is (not= ::timed-out r))
+        (let [r (devices-kit/on-interrupted-thread #(link/release! 1000) :before 5000)]
+          (is (not= :timed-out r))
           (is (nil? (:thrown r)) "release! doesn't throw")
           (is (true? (:interrupted? r)) "and leaves the interrupt for its caller"))
         (is (= [1 1 1] (mapv (partial calls carabiner) [:remove-closed-listener :remove-listener :disconnect]))

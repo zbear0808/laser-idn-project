@@ -1,31 +1,9 @@
 (ns laser-show.events.handlers.modulator
-  "Event handlers for modulator parameter operations.
-   
-   Handles modulator toggle, type selection, and sub-parameter updates.
-   The toggle updates the parameter and its effect's keyframe mode together.
-   
-   Event Types:
-   - :modulator/toggle - Toggle between static value and modulator
-   - :modulator/set-type - Change an active modulator's type
-   - :modulator/update-param - Update one field of an active modulator
-   - :modulator/update-static-value - Set the static value of a modulator
-     that is off (a number, or a modulatable choice's choice)
-   
-   All events have:
-   - :domain - The chain domain (:effect-chains, :cue-chains, :projector-effects,
-     the timeline's :timeline-items and :timeline-tracks, :cue-zone-patterns)
-   - :entity-key - The entity key within the domain
-   - :param-key - The parameter being modulated
-   
-   The toggle and the three field edits (set-type, update-param,
-   update-static-value) name their effect by its instance, not by its
-   place: :effect-instance-id, and :owner-id for an effect a cue item, a
-   clip, a track or a folder owns (chain-helpers/resolve-effect-instance-path).
-   Each reads the parameter as it is stored now where that effect is now, and
-   the field edits change their own field only, so two edits from one render
-   both stay (reactivity plan 07). An effect that is gone, or no change, does
-   nothing ({}); nor, for a field edit, do keyframes on, a stored value of
-   another kind or mode, or invalid input."
+  "Modulator events: :modulator/toggle, set-type, update-param and
+   update-static-value, each with :domain :entity-key :param-key and naming its
+   effect by instance, reading the param as stored now. A field edit changes
+   its own field only, so two edits of one render both stay; a gone effect,
+   keyframes on, another kind or bad input do nothing ({})."
   (:require
    [clojure.edn :as edn]
    [clojure.string :as str]
@@ -208,9 +186,7 @@
       {})))
 
 (defn handle
-  "Main dispatcher for modulator events (handle-modulator-event), while
-   their owner is there (chain-helpers/for-owner), whatever is still stored
-   under a gone projector's id (follow-up N7); in a show, the parameter
-   it changes is overridden when automated (chain/with-automation-override)."
+  "Handles a :modulator/* event while its owner is there (for-owner); in a
+   show, the param it changes is overridden when automated."
   [event]
   (chain/with-automation-override event (chain-helpers/for-owner handle-modulator-event event)))

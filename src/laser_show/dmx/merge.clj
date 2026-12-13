@@ -1,46 +1,9 @@
 (ns laser-show.dmx.merge
-  "One universe's bytes from all its sources, and when a universe is lost.
-   Pure: the node folds each decoded packet in with step, and calls expire
-   when no packet comes. What differs between the protocols is one policy
-   each (policies); the rest is shared.
-
-   - sACN (ANSI E1.31-2018 §6.2.3): the highest priority's data is
-     definitive; sources at that priority merge slot by slot, the highest
-     level taking precedence (HTP, the app's choice: §6.2.3.2 leaves it
-     open). Up to max-sacn-sources per universe. A new source is refused,
-     and the universe flagged :exceeded?, only when that many sources at
-     or above its priority are there; else the lowest priority's oldest
-     source (then the smallest CID) is let go to make room, so a higher
-     priority is never refused. A packet out of sequence (§6.7.2, per
-     source and universe) is discarded first, Stream_Terminated with it;
-     one with Preview_Data (§6.2.6) is not used. A source is lost after
-     E131_NETWORK_DATA_LOSS_TIMEOUT without a packet, or at once on
-     Stream_Terminated, Preview_Data set or not (§6.7.1).
-   - Art-Net (Art-Net 4, Data Merging): a source is an address and a
-     Physical port (:from, which the node adds, and :physical); the first
-     two merge HTP and any more are refused, the universe flagged
-     :exceeded?. A source silent for artnet-loss-timeout-ms, 10 s, has
-     failed and leaves the merge (ArtDmx: an unchanging input may re-send
-     only every 4 s). Sequence numbers aren't used to re-order.
-
-   A universe is lost when none of its sources has sent within its
-   protocol's loss timeout, or its last sACN source terminated: it comes
-   back in :lost and leaves the state. Its last bytes are not held: the
-   app goes dark (Q-PR-3-g).
-
-   The state:
-
-     {:universes {[:sacn 1] {:sources {cid {:data <bytes> :priority 100
-                                            :seq 7 :source-name \"Desk\"
-                                            :last-ms 1000}}
-                             :exceeded? false}
-                  [:artnet 1] {:sources {[\"10.0.0.1\" 0] {:data <bytes>
-                                                           :last-ms 1000}}
-                               :exceeded? false}}}
-
-   step and expire give {:state :universe-bytes {[:sacn 1] <512 bytes>}
-   :lost [[:sacn 2]]}: the merged bytes of each universe whose sources
-   changed, slot 1 at index 0, a slot no source sent at 0."
+  "One universe's bytes from all its sources, and when it is lost. Pure:
+   step folds in a decoded packet, expire runs when none comes. sACN merges
+   HTP at the highest priority, Art-Net its first two sources HTP
+   (docs/DMX_ARTNET_SACN.md §3). Both give {:state :universe-bytes {univ
+   <512 bytes>} :lost [univ …]}; a lost universe goes dark."
   (:require [laser-show.dmx.bytes :as dmx-bytes]
             [laser-show.dmx.sacn :as sacn]))
 
@@ -175,11 +138,9 @@
   (update r :lost (fn [lost] (filterv #(not (contains? (:universe-bytes r) %)) lost))))
 
 (defn step
-  "Expires the state to now-ms, then folds in one decoded packet: a :dmx
-   map from laser-show.dmx.sacn or laser-show.dmx.artnet, an Art-Net one
-   with the sender's address as :from. Any other packet only expires.
-   Expiry comes first: a universe it loses that the packet brings back is
-   in :universe-bytes and not in :lost."
+  "Expire the state to now-ms, then fold in one decoded :dmx packet (an
+   Art-Net one with :from); any other only expires. A universe the packet
+   brings back is in :universe-bytes, not :lost."
   [state packet now-ms]
   (let [r (expire state now-ms)]
     (if (not= :dmx (:op packet))

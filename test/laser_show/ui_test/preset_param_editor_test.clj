@@ -1,11 +1,7 @@
 (ns laser-show.ui-test.preset-param-editor-test
-  "The cue chain editor's preset parameters (views/components/
-   preset_param_editor.clj, follow-up N10): each edit names its item by its
-   id and the cue by its cell, never the item's place, so a reorder or a
-   delete queued ahead of it (in one FX turn, before the editor renders
-   it) can't move it onto another item. A typed value, a slider's and a
-   colour land on their own preset where it is now, and on nothing once it
-   is gone."
+  "The cue chain editor's preset parameters name the item by id and the cue by cell, so
+   a reorder or delete queued ahead can't move an edit: a typed value, a slider and a
+   colour land on their own preset, or on nothing."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
@@ -25,8 +21,6 @@
 (defn- items [] (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items]))
 (defn- params-of [id] (:params (some #(when (= id (:id %)) %) (items))))
 (defn- colour-of [id] (select-keys (params-of id) [:red :green :blue]))
-(defn- undo-depth [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
-
 (defn- open-on-circle!
   []
   (let [circle (random-uuid)
@@ -75,13 +69,13 @@
   (let [[_circle square] (open-on-circle!)
         [_ s] (items)
         field (ui/first-node "#param-radius-field")
-        before (undo-depth)]
+        before (fixtures/undo-depth)]
     (ui/on-fx-thread #(do (fixtures/set-cue-items! [s])
                           (ui/fill-node! field "0.3")))
     (is (ui/wait-for! #(= [square] (mapv :id (items)))))
     (is (events/flush!))
     (is (= [s] (items)) "Square, in Circle's place, exactly as it was")
-    (is (= (inc before) (undo-depth)) "the delete's undo step, and no other")))
+    (is (= (inc before) (fixtures/undo-depth)) "the delete's undo step, and no other")))
 
 (deftest ilda-import-test
   (let [path (.getAbsolutePath (File. "test-resources/ilda-files/GHOST.ild"))
@@ -124,11 +118,11 @@
       (ui/assert-text! "#param-text-text" "LASER"))
     (testing "typed text and Enter set it, as one undo step, and the cell says it"
       (let [id (:id (first (items)))
-            before (undo-depth)]
+            before (fixtures/undo-depth)]
         (ui/type! robot "#param-text-text" "DROP")
         (ui/press! robot KeyCode/ENTER)
         (is (ui/wait-for! #(= "DROP" (:text (params-of id)))))
-        (is (ui/wait-for! #(= (inc before) (undo-depth))))
+        (is (ui/wait-for! #(= (inc before) (fixtures/undo-depth))))
         (is (ui/wait-for! #(some #{"“DROP”"} (map (fn [l] (.getText ^Labeled l)) (ui/query-all "#grid-cell-0-0 .grid-cell-label"))))
             "the grid cell says it")))))
 

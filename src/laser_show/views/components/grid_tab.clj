@@ -1,18 +1,6 @@
 (ns laser-show.views.components.grid-tab
-  "Generic grid tab component for cell-based grids.
-   
-   Used for both the Cue Grid and Effects Grid tabs.
-   Provides consistent grid layout with header, row labels, and cell components.
-   The cells grow with the space the tab gives them, and so do their labels,
-   the column numbers and the row letters (cell-size, label-size).
-   
-   Usage:
-   ```clojure
-   {:fx/type generic-grid-tab
-    :cell-component grid-cell/grid-cell
-    :header-text \"Cue Grid\"
-    :hint-text \"Click: play or stop · Double-click or right-click: edit\"}
-   ```"
+  "The cue and effects grid tabs' layout: header, row letters and cells, which grow with
+   the tab, their labels too (cell-size, label-size)."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.css.core :as css]
@@ -34,10 +22,8 @@
 (def ^:private min-cell [64 48])
 
 (defn cell-size
-  "[width height] of each cell of a cols × rows grid in an area of width ×
-   height, row letters and column numbers included: the columns share the
-   width; the rows share the height, but a cell is never taller than wide,
-   nor smaller than 64×48. [80 60] before the area is laid out (no sizes)."
+  "[width height] of each cell of a cols × rows grid in width × height, its labels
+   included: never taller than wide, nor under 64×48; [80 60] before layout."
   [cols rows width height]
   (if (and width height)
     (let [[min-w min-h] min-cell
@@ -95,12 +81,8 @@
                     :font-size font-size}))}))
 
 (defn grid-header
-  "Header above the grid with column numbers, each as wide as its column.
-   
-   Props:
-   - :size, :font-size - The cells' [width height], and their labels' size
-   - :column-component - Optional component in each number's place, with the
-     same id and size (props :col :id :width :height :font-size)"
+  "The column numbers over the grid, each as wide as its column, or :column-component in
+   each number's place."
   [{:keys [fx/context size font-size column-component]}]
   (let [[cols _] (fx/sub-ctx context subs/grid-size)
         [w _] size]
@@ -128,11 +110,7 @@
                       :style (font-style font-size)})))}))
 
 (defn grid-with-labels
-  "Grid with row labels on the left, each as high as its row.
-   
-   Props:
-   - :cell-component - Component to render for each cell
-   - :size, :font-size - Each cell's [width height], and its label's size"
+  "The grid with its row letters, each as high as its row."
   [{:keys [fx/context cell-component size font-size]}]
   (let [[_cols rows] (fx/sub-ctx context subs/grid-size)
         [_ h] size]
@@ -176,17 +154,7 @@
                  :font-size font-size}]}))
 
 (defn generic-grid-tab
-  "Complete grid tab with header, hint text, and cell grid.
-   
-   Props:
-   - :cell-component - Component to render for each cell
-   - :header-text - Header text for the tab
-   - :hint-text - Hint text below the header
-   - :empty-hint - Optional line under the hint (nil: none), e.g. for an
-     empty grid
-   - :column-component - Optional component for the column numbers
-     (grid-header)
-   - :header-extra - Optional node right of the header text"
+  "A grid tab: its header, hint, :empty-hint line and cells."
   [{:keys [fx/context cell-component column-component header-text hint-text empty-hint header-extra]}]
   {:fx/type :v-box
    :style (str "-fx-background-color: " (css/bg-primary) ";")

@@ -1,21 +1,9 @@
 (ns laser-show.timeline.replay
-  "A recorded show's replay (performance recording PR-P,
-   plans/2026-12-02-performance-recording/04-replay-and-automation.md@e842569c),
-   pure: every query a show's replay needs, so that neither show time nor
-   the pulses know item types.
-
-   - index: what a show replays, from the items that play
-     (model/playing-items), built only when the show changes;
-   - pulses-at: the show's own presses at a beat, shaped as pulses/view,
-     a function of the beat (a seek gives what playing to it gives);
-   - look?, look-at, look-ctx: the show's recorded look (its FX items), on
-     its own frames only;
-   - dark?: a recorded BLACKOUT, which only takes the show's own light away;
-   - look-effects, fx-items: what a pass's look changes become (04 §7.8);
-   - automation-at: the show's fader curves at a beat (P2, 04 §7.6), and
-     thin, automation-items: what a pass's fader samples become.
-
-   The saved shapes are docs/RECORDED_SHOWS.md's C-2."
+  "A recorded show's replay, pure: every query it needs, so neither show time
+   nor the pulses know item types. index (built when the show changes),
+   pulses-at, the look, dark?, automation-at, and what a pass's look and
+   fader samples become (fx-items, automation-items). Shapes:
+   docs/RECORDED_SHOWS.md C-2."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -145,14 +133,9 @@
     (update-vals (group-by :slot entries) #(vec (sort-by (juxt :start :order) %)))))
 
 (defn index
-  "The replay index of cue (04 §7.2) from playing, the items of it that play
-   (model/playing-items), or nil when it replays nothing (nothing recorded: R-6).
-   {:presses {source {:starts :ends :wrap-ends :holds}} :looks [{:start :end
-   :cell :offset :effects :order}] :blackouts [[s e] …] :automation {slot
-   [{:start :end :offset :xs :vs}]} :slots #{slot} :look? :bed?}: no
-   :vibe press with :pulse? false; each FX item's :effects through
-   effects/point-effects and without a Master again, so an edit that put a
-   zone pattern or a Master in one plays its other point effects only."
+  "The replay index of cue from its playing items, {:presses :looks
+   :blackouts :automation :slots :look? :bed?}, or nil when it replays
+   nothing."
   [cue playing]
   (let [lp (model/loop-of cue)
         by-role (group-by :role (filter pulses? playing))
@@ -253,12 +236,9 @@
          :recent recent}))))
 
 (defn pulses-at
-  "The show's own view at its beat (04 §7.3), shaped as pulses/view: for
-   each source with a press that counts, {:count :beats :ms :held?
-   :since-release :recent}, and :any from HIT, ACCENT and FLASH. :ms at the
-   show's tempo bpm. Once the run has wrapped (wrapped?, while loop is on),
-   only presses inside the loop count, those after the beat one loop length
-   older. {} for a nil index."
+  "The show's own pulse view at its beat (pulses/view's shape), :ms at bpm;
+   once wrapped with loop on, only presses inside the loop count. {} for a
+   nil index."
   [index beat {:keys [bpm wrapped? loop]}]
   (let [presses (:presses index)]
     (if (empty? presses)
@@ -280,11 +260,8 @@
   (boolean (:look? index)))
 
 (defn look-at
-  "The show's look chains at its window beat: [{:offset :effects :cells}
-   …], the FX items that play there, one per cell (the later start wins; of
-   two with one start, the later in the show's items), but a cell in
-   live-cells (it applies live on the show's frames: a cell applies at most
-   once), grouped by :fx/beat-offset. nil when none."
+  "[{:offset :effects :cells} …], the show's look at its window beat: one FX
+   item per cell (the later start wins), not cells in live-cells; nil for none."
   [index beat live-cells]
   (let [beat (double beat)
         winners (reduce (fn [acc {:keys [start end cell] :as l}]
@@ -337,11 +314,9 @@
                 v1)))))
 
 (defn automation-at
-  "{slot v} of the show's fader curves at its window beat (04 §7.6): each
-   slot a playing :automation item covers there, at the item's own beat
-   (beat − start + offset); of two, the later start wins, and of two with
-   one start, the later in the show's items. A slot none covers is absent:
-   it follows the live fader. {} for a nil index."
+  "{slot v} of the show's fader curves at its window beat, each at its item's
+   own beat, the later start winning; a slot not covered follows the live
+   fader. {} for a nil index."
   [index beat]
   (let [beat (double beat)]
     (reduce-kv (fn [acc slot entries]
@@ -356,13 +331,8 @@
                (:automation index))))
 
 (defn param-index
-  "The param index of cue (C-4.4 of docs/RECORDED_SHOWS.md) from playing,
-   the items of it that play (model/playing-items): {[effect-id key]
-   [curve …]}, each (effect, key) a track or folder effect of cue drives
-   (model/track-effect-owners) through a number spec, and its playing
-   :param curves with points, in show order. nil when none: the replay
-   index (index) is apart, so a show that only drives parameters still has
-   none."
+  "{[effect-id key] [curve …]} of cue's playing :param curves for its track
+   and folder effects' number params, in show order (C-4.4); nil for none."
   [cue playing]
   (let [owners (model/track-effect-owners (:tracks cue))]
     (when (seq owners)
@@ -373,11 +343,8 @@
         (not-empty (update-vals (group-by #(vector (get-in % [:param :effect]) (get-in % [:param :key])) driving) vec))))))
 
 (defn param-values-at
-  "{effect-id {key v}} of a param index (param-index) at the show's window
-   beat, v from 0 to 1: each (effect, key)'s governing curve there
-   (timeline.automation/governing, the hold rule) read at its own beat
-   (beat − start + offset) with animation.param-curves/value-at, which holds
-   a curve's last value past its end. {} for a nil index."
+  "{effect-id {key v}}, v 0..1, of a param index at the show's window beat:
+   each key's governing curve at its own beat (held past its end); {} for nil."
   [pidx beat]
   (let [beat (double beat)]
     (reduce-kv (fn [acc [e k] curves]
@@ -419,11 +386,8 @@
         (into [] (keep-indexed (fn [i p] (when (aget keep? (long i)) p))) pts)))))
 
 (defn thin
-  "samples ([beat value], ascending) thinned to the points a straight line
-   through them needs (04 §7.6): the first and the last, and every sample
-   a line between kept ones misses by more than epsilon in value at its
-   beat (Ramer–Douglas–Peucker on the vertical distance), in chunks of
-   thin-chunk samples whose ends are kept, so it stays linear."
+  "samples ([beat value], ascending) thinned to the points a line needs within
+   epsilon (Ramer–Douglas–Peucker on value, in chunks with their ends kept)."
   [samples epsilon]
   (let [pts (vec samples)
         n (count pts)]
@@ -441,11 +405,9 @@
   0.004)
 
 (defn automation-items
-  "The :automation items of a pass's fader samples (04 §7.8): samples
-   {slot [[show beat value] …]}, opts {:span [s e] :session :pass}. One
-   item per slot whose fader moved, over the span, its points the samples
-   (finite ones, by beat) thinned (thin), each beat less s. Fresh ids; a slot that never moved
-   makes none."
+  "One :automation item per moved fader of samples {slot [[beat v] …]} over
+   opts' :span, its finite points thinned and made relative to its start;
+   opts {:span :session :pass}. Fresh ids."
   [samples {:keys [span session pass]}]
   (let [[s e] span
         s (double s) len (- (double e) s)]
@@ -476,12 +438,8 @@
     (if (not-empty vibe-name) (str vibe-name " · " n) n)))
 
 (defn fx-items
-  "The FX items of a pass's look changes (04 §7.8): changes in beat order,
-   each {:beat :on {cell {:name :items}} :off #{cell} :by :vibe :vibe-name}
-   (:by :set by default); a cell is on from the change that switched it on
-   to the one that switched it off, or the span's end. Each takes the :vibe
-   and :vibe-name of the change that switched it on. Fresh ids, by start; a
-   cell whose look-effects is nil makes none."
+  "The FX items of a pass's look changes (beat order, {:beat :on :off :by
+   :vibe :vibe-name}): each cell from on to off or the span's end. Fresh ids."
   [changes {:keys [span beat-offset session pass]}]
   (let [[_ e] span
         close (fn [acc cell end]
@@ -510,6 +468,3 @@
                      :timeline/start (double start) :timeline/duration (- (double end) (double start))
                      :recorded {:vibe vibe :by by :session session :pass pass}})))
           (sort-by (juxt :start :order) (:done acc)))))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

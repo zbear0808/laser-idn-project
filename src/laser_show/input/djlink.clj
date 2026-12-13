@@ -1,43 +1,9 @@
 (ns laser-show.input.djlink
-  "Owns the connection to the CDJ network (Pro DJ Link) through beat-link
-   (rekordbox plan R4, RK-1, RK-12), as input.devices owns the MIDI inputs
-   and the OSC server. App state never holds a beat-link object, only plain
-   status and decks ([:backend :djlink]), which come back as events.
-
-   - One worker thread (djlink) runs the requests submit! queues, one at a
-     time: :start brings beat-link's finders up (DeviceFinder, a wait of up
-     to device-wait-ms for a device, VirtualCdj on a player number from 5
-     up, then BeatFinder, MetadataFinder, CrateDigger, BeatGridFinder,
-     WaveformFinder with details, SignatureFinder and TimeFinder, in Beat
-     Link Trigger's order) and :stop takes them down in reverse. The
-     djlink handlers (events/handlers/djlink.clj) make them with the
-     :djlink/start and :djlink/stop effects, each with the :session the
-     handler made for that connection.
-   - What goes wrong is a sentence for Settings (error-sentence): rekordbox
-     on this computer (a BindException on port 50000), no CDJs within
-     device-wait-ms, VirtualCdj not joining. More than one network
-     interface seeing the players is a warning.
-   - beat-link's listeners run on its network threads or the AWT event
-     thread. They never touch app state or JavaFX: the TrackPositionListener
-     of each player 1-6 writes !positions (positions, read by the show clock
-     in R5) and nothing else; the device, status, beat, metadata and
-     signature listeners fold what they hear into a runtime snapshot
-     (laser-show.djlink.decks). Every coalesce-ms the worker sends
-     :djlink/decks and :djlink/status {:devices} from it, only when they
-     changed: at most 4 times a second.
-   - Every event carries the :session of the :start it answers, through the
-     dispatch fn of the effect that asked, so a stopped app's is dropped and
-     the handlers ignore a connection they turned off.
-   - release! (app/stop!) stops everything, once, and drops requests until
-     open! (app/start!, start-test!). Before the first release! the worker
-     starts with the first request, so tests without an app can use it.
-   - While the simulated decks run (laser-show.input.djlink-sim,
-     set-simulated!) a :start is refused: only one of them feeds
-     [:backend :djlink].
-
-   Every beat-link class is touched in this namespace only, and every call
-   into beat-link goes through the seam below (start-device-finder! …
-   stop-finders!), which tests stub with with-redefs."
+  "Owns the CDJ network (Pro DJ Link) connection through beat-link; app
+   state holds only plain status and decks ([:backend :djlink]), sent as
+   events at most 4 times a second. One worker thread (djlink) runs :start
+   and :stop; beat-link's listeners write only !positions and a runtime
+   snapshot. Every beat-link call goes through the seam tests stub."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.common.timing :as timing]
@@ -169,11 +135,6 @@
     (reset! !simulated (boolean on?))
     nil))
 
-(defn simulated?
-  "Do the simulated decks feed [:backend :djlink] now?"
-  []
-  @!simulated)
-
 (defn start-device-finder!
   "Start beat-link's DeviceFinder (binds UDP 50000: a BindException when
    rekordbox runs here)."
@@ -201,9 +162,8 @@
 
 (defn start-finders!
   "Start the finders after the VirtualCdj, in Beat Link Trigger's order.
-   MetadataFinder starts passive (metadata from CrateDigger's copy of the
-   stick's export.pdb), then asks the players' dbservers too unless one of
-   them takes only three clients, as Beat Link Trigger does."
+   MetadataFinder starts passive, then asks the players' dbservers too unless
+   one takes only three clients."
   []
   (.start (BeatFinder/getInstance))
   (doto (MetadataFinder/getInstance) (.setPassive true) (.start))
@@ -360,11 +320,9 @@
                     players)})
 
 (defn changes
-  "[events now]: the events to send, given what was sent last (sent,
-   {:decks :mixer? :devices} or nil) and the snapshot and positions now:
-   :djlink/status {:devices} when the devices changed, :djlink/decks
-   {:decks :mixer?} when the decks or the mixer did; now is what to
-   remember as sent. A position moving changes no deck."
+  "[events now]: the events to send given what was sent last and the
+   snapshot and positions now (:djlink/status when the devices changed,
+   :djlink/decks when decks or mixer did), and what to remember as sent."
   [sent snapshot positions]
   (let [now {:decks (decks/decks snapshot positions)
              :mixer? (boolean (:mixer? snapshot))
@@ -493,10 +451,9 @@
         (log/error t "CDJ network request failed:" (:op request))))))
 
 (defn submit!
-  "Queue request for the djlink thread: {:op :start|:stop :session s}.
-   dispatch gets its :djlink/status (and, online, the coalescer's events).
-   A :start while the simulated decks run is refused with a status. False
-   (logged) after release!, until open!."
+  "Queue request {:op :start|:stop :session s} for the djlink thread;
+   dispatch gets its :djlink/status. A :start while the simulated decks run
+   is refused. False (logged) after release!, until open!."
   [{:keys [op session] :as request} dispatch]
   (locking lock
     (cond
@@ -526,10 +483,9 @@
     (worker/open! !runtime)))
 
 (defn release!
-  "Stop beat-link, once, on this thread, whatever app state says
-   (app/stop!): the requests not yet run are dropped, the one running gets
-   up to timeout-ms to finish (a start it makes then undoes itself), and
-   later requests are dropped until open!. Sends nothing. Idempotent; nil."
+  "Stop beat-link, once, on this thread: queued requests drop, the running
+   one gets timeout-ms (a start it makes then undoes itself), later ones
+   drop until open!. Sends nothing. Idempotent; nil."
   [timeout-ms]
   (let [{:keys [executor]}
         (locking lock

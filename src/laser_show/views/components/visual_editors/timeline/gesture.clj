@@ -1,30 +1,9 @@
 (ns laser-show.views.components.visual-editors.timeline.gesture
-  "Pure gesture state machine for the timeline canvas, so drag logic can be
-   tested without JavaFX.
-   
-   A gesture starts on mouse press over a clip, a clip edge, the loop brace or
-   an empty lane, follows the pointer, and on release yields at most one edit
-   op (see laser-show.timeline.model/apply-op) and/or a selection change.
-   Nothing is dispatched while dragging: the canvas renders (preview cue
-   gesture) instead.
-   
-   Take lanes, ranges and comping follow
-   plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c §8.10.
-   Automation lanes (C-4 of docs/RECORDED_SHOWS.md) follow Ableton's
-   breakpoint editing, plans/2026-12-04-param-automation/00-overview.md
-   §7.12, as start's docstring says; a press on an envelope row's
-   grey part starts nothing. In draw mode (the view's :draw-mode?) a drag
-   on a lane draws instead (§4 P2): the pointer's samples, a stroke going
-   back over itself overwriting what it crosses, thinned
-   (timeline.replay/thin) into one :draw edit.
-   
-   Pointer maps: {:x :y :shift? :shortcut? :alt? :click-count} in canvas
-                 pixels.
-   View maps:    a layout viewport ({:zoom :scroll-beat :scroll-y ...}) plus
-                 :rows (layout/rows), :selection, :snap (the editor's
-                 {:enabled? :value}), :draw-mode? and :auto-selection (the
-                 time selection, {:lanes :start :end}).
-   Hits:         layout/hit-test results."
+  "The timeline canvas's gestures as a pure state machine: a press over a clip, an edge,
+   the loop brace or a lane starts one, the pointer moves it, and its release yields at
+   most one edit op (timeline.model/apply-op) or a selection change, nothing sent while
+   dragging. The rules for automation lanes, take lanes and draw mode are in
+   docs/VISUAL_EDITORS.md."
   (:refer-clojure :exclude [update])
   (:require [laser-show.animation.param-curves :as curves]
             [laser-show.timeline.automation :as automation]
@@ -189,41 +168,9 @@
       :else (time-select-start base hit row view false))))
 
 (defn start
-  "Begin a gesture for a press. hit is the layout/hit-test result.
-   Returns a gesture, or nil when the press doesn't start one.
-   
-   Pressing a clip that's already selected (no modifiers) keeps the selection
-   so several clips can be dragged; the click collapses it on release.
-   Otherwise :press-select is the selection to apply right away.
-   
-   A take row's background starts a range on that lane, and so does Alt on
-   a track row's background (its main lane) or on a clip of a track or
-   take row (that row's lane); a folder row or a curve track's row never
-   does. A press on a take row's clip carries :lane {:track-id :take-id},
-   for its click.
-
-   On an automation lane (an envelope row's lit span, a curve track's row
-   outside its items while one of them is the sole selection, and that
-   item's body; plan §7.12) a press follows Ableton's breakpoint editing
-   (pointer :click-count 2 is a double-click):
-   - on a point, :point: a click removes it, a drag moves it, or every
-     point of the time selection (the view's :auto-selection) when it is
-     in it;
-   - on the line, :add-point: a click adds a point there, a drag moves
-     the point it adds; a double-click on a point or the line, nothing;
-   - near the line, or Shift on it, :segment: a click selects its span in
-     time, a drag moves it, or the time selection's block when the press
-     is in it (a jump put at each edge);
-   - elsewhere, a double-click adds a point at the pointer; a press
-     starts :time-select, a drag selecting time on every lane it crosses
-     and a click clearing it (with Shift, extending it to there).
-   A curve track's row with no such item takes :time-select too.
-   Dragging, Shift locks the axis the pointer went further on and moves
-   the value a quarter as far; the shortcut skips the grid's snap; a point,
-   or the first or last point of what a span move moves, snaps to a
-   neighbour's beat within :point-px; the time selection's points moved in
-   time take the selection with them (finish's :move-selection). Only an
-   :editable? hit (layout/hit-test) starts a lane gesture."
+  "The gesture a press on hit starts, or nil. A press on a selected clip keeps the
+   selection for a multi-drag; otherwise :press-select applies at once. Automation lane
+   and take lane rules: docs/VISUAL_EDITORS.md."
   [hit {:keys [shift? shortcut? alt?] :as pointer} cue view]
   (let [base {:origin (select-keys pointer [:x :y]) :pointer pointer}
         selection (:selection view)
@@ -442,17 +389,9 @@
           g))))))
 
 (defn finish
-  "End the gesture on release. Returns {:op op} for an edit, {:select {...}}
-   for a selection change, {:seek beat} for a scrub, {:select-range {:track-id
-   :take-id :start :end :snap?}} for a range dragged, {:lane-click {:track-id
-   :take-id :beat}} for a click on a take row's background,
-   {:clip-lane-click {:track-id :take-id}} (with any :select) for one on
-   its clip, {:select-automation {:lanes :start :end :snap? :extend?}} for
-   a time selection made, a segment clicked or a Shift-click on a lane,
-   :move-selection beats beside the :op of a drag that moved the time
-   selection's points in time (the selection goes with them),
-   {:auto-click {:beat :clear-selection?}} for a click on a lane's
-   background, or nil for nothing to do."
+  "The gesture's result on release: {:op}, {:select}, {:seek}, {:select-range},
+   {:lane-click}, {:clip-lane-click}, {:select-automation}, {:auto-click}, with
+   :move-selection beside a moved selection's op; nil for nothing."
   [gesture]
   (when gesture
     (cond

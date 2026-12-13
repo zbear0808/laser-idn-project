@@ -19,9 +19,7 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(defn- app-state [] (state/get-raw-state))
-
-(defn- cue [col row] (get-in (app-state) [:chains :cue-chains [col row]]))
+(defn- cue [col row] (get-in (state/get-raw-state) [:chains :cue-chains [col row]]))
 
 (defn- combine-boxes
   [selector]
@@ -36,9 +34,6 @@
     (when box
       (ui/on-fx-thread #(.fire ^CheckBox box))
       (ui/sync-fx!))))
-
-(defn- tooltip-of [selector]
-  (ui/on-fx-thread #(some-> ^Control (ui/query selector) .getTooltip .getText)))
 
 (defn- item-target [] (get-in (cue 0 0) [:items 0 :target]))
 
@@ -143,7 +138,7 @@
 
 (def ^:private show-id #uuid "6f1c0000-0000-4000-8000-0000000000a1")
 
-(defn- show [] (get-in (app-state) (shows/show-path show-id)))
+(defn- show [] (get-in (state/get-raw-state) (shows/show-path show-id)))
 
 (defn- track-target [id]
   (:target (some #(when (= id (:id %)) %) (tree-seq map? :items {:items (:tracks (show))}))))
@@ -191,7 +186,7 @@
     (ui/wait-for! #(= :auto/left (track-target :kick)))
     (ui/assert-text! "#target-chip-track" "Left")
     (ui/assert-text! "#timeline-track-target-1" "Left")
-    (is (= "Change Track Target" (history/undo-label (:history (app-state))))))
+    (is (= "Change Track Target" (history/undo-label (:history (state/get-raw-state))))))
   (testing "the inspector: a clip inherits its track's"
     (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids #{:c1} :mode :replace})
     (ui/wait-for! #(= "CLIP" (ui/node-text "#timeline-inspector-title")))
@@ -201,7 +196,7 @@
     (ui/pick-menu-item! (ui/query "#target-chip-clip") "Graphics")
     (ui/wait-for! #(= :graphics (clip-target :c1)))
     (ui/assert-text! "#target-chip-clip" "Graphics")
-    (is (= "Change Clip Target" (history/undo-label (:history (app-state)))))))
+    (is (= "Change Clip Target" (history/undo-label (:history (state/get-raw-state)))))))
 
 (defn- cell-tooltip
   [col row]
@@ -225,12 +220,12 @@
     (is (nil? (ui/query "#grid-cell-badge-1-0")) "All: no badge"))
   (testing "a column's number sets its default"
     (ui/assert-text! "#grid-column-number-1" "2")
-    (is (= "Column 2: no default (cues use the show default: All)" (tooltip-of "#grid-column-number-1")))
+    (is (= "Column 2: no default (cues use the show default: All)" (ui/tooltip-text "#grid-column-number-1")))
     (ui/pick-menu-item! (ui/query "#grid-column-number-1") "Right")
-    (ui/wait-for! #(= :auto/right (get-in (app-state) [:grid :column-targets 1])))
+    (ui/wait-for! #(= :auto/right (get-in (state/get-raw-state) [:grid :column-targets 1])))
     (ui/assert-text! "#grid-column-number-1" "2 · R")
-    (is (= "Column 2: cues here without a target of their own use Right" (tooltip-of "#grid-column-number-1")))
-    (is (= "Change Column Target" (history/undo-label (:history (app-state))))))
+    (is (= "Column 2: cues here without a target of their own use Right" (ui/tooltip-text "#grid-column-number-1")))
+    (is (= "Change Column Target" (history/undo-label (:history (state/get-raw-state))))))
   (testing "the cue there inherits it: its badge is dim, and its tooltip says from where"
     (ui/wait-for! #(some? (ui/query "#grid-cell-badge-1-0")))
     (is (= ["R"] (ui/texts "#grid-cell-badge-1-0 .label")))
@@ -238,13 +233,13 @@
     (is (= "Right · from column 2" (cell-tooltip 1 0))))
   (testing "another group"
     (ui/pick-menu-item! (ui/query "#grid-column-number-1") "Left")
-    (ui/wait-for! #(= :auto/left (get-in (app-state) [:grid :column-targets 1])))
+    (ui/wait-for! #(= :auto/left (get-in (state/get-raw-state) [:grid :column-targets 1])))
     (ui/assert-text! "#grid-column-number-1" "2 · L")
     (ui/wait-for! #(= ["L"] (ui/texts "#grid-cell-badge-1-0 .label")))
     (is (= "Left · from column 2" (cell-tooltip 1 0))))
   (testing "Inherit takes it away"
     (ui/pick-menu-item! (ui/query "#grid-column-number-1") "Inherit (All)")
-    (ui/wait-for! #(not (contains? (get-in (app-state) [:grid :column-targets]) 1)))
+    (ui/wait-for! #(not (contains? (get-in (state/get-raw-state) [:grid :column-targets]) 1)))
     (ui/assert-text! "#grid-column-number-1" "2")
     (ui/wait-for! #(nil? (ui/query "#grid-cell-badge-1-0")))))
 
@@ -253,7 +248,7 @@
     (ui/on-fx-thread #(.isSelected box))))
 
 (deftest locked-combine-shows-applied-targets-test
-  (let [undo-depth #(count (get-in (app-state) [:history :undo-stack]))]
+  (let [undo-depth #(count (get-in (state/get-raw-state) [:history :undo-stack]))]
     (fixtures/open-cue-editor! 0 0)
     (tick! "#target-chip-item" "Left")
     (ui/wait-for! #(= :auto/left (item-target)))
@@ -286,6 +281,6 @@
   (ui/wait-for! #(ui/visible? "#target-chip-show"))
   (ui/assert-text! "#target-chip-show" "All")
   (ui/pick-menu-item! (ui/query "#target-chip-show") "Left")
-  (ui/wait-for! #(= :auto/left (get-in (app-state) [:config :default-target])))
+  (ui/wait-for! #(= :auto/left (get-in (state/get-raw-state) [:config :default-target])))
   (ui/assert-text! "#target-chip-show" "Left")
-  (is (= "Change Show Target" (history/undo-label (:history (app-state))))))
+  (is (= "Change Show Target" (history/undo-label (:history (state/get-raw-state))))))

@@ -1,21 +1,9 @@
 (ns laser-show.state.subscription-cache
-  "The app's subscription cache (state.core/cache-factory), which cljfx's
-   context keeps every subscription and function component in: two
-   generations of entries, young and old. An entry goes into young; once
-   young holds generation-size entries it becomes old, and the old old
-   generation is dropped, so the cache holds between generation-size and
-   twice that (after a scripted editing session 8 to 10 MB, against
-   core.cache's LRU's 6 MB: the editor-fps plan's M6; a longer session is
-   unmeasured). An entry found only in old is copied into young when it is
-   hit, so what renders keep using outlives every rotation.
-
-   A render looks up, and after any write misses, every entry on screen
-   (its working set). While a render's misses, working set and new
-   descriptions together, are at most half a generation, a rotation never
-   drops an entry the next render uses (subscription-cache-test). Unlike an
-   LRU it keeps no use order: a hit in young returns the cache itself and a
-   miss is one map assoc, where core.cache's LRU also updates a priority map
-   on each (editor-fps findings, cause 2)."
+  "The subscription cache cljfx's context keeps every sub and component in:
+   two generations of generation-size entries. A full young becomes old and the
+   old old goes; a hit only in old is copied to young, so what renders use
+   outlives a rotation. No use order: a young hit returns the cache, a miss is
+   one assoc. See docs/CLJFX_STATE_MANAGEMENT.md, Cache size."
   (:require [clojure.core.cache :as cache]))
 
 (declare ->TwoGenerationCache)

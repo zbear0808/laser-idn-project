@@ -19,12 +19,9 @@
   {:event/type :shows/set-sync :show-ids #{show-id} :sync sync})
 
 (defn sync-segments
-  "Three toggle buttons, one per sync, the show's own selected. Each shows
-   what applies (applied-value): a choice :shows/set-sync refuses (no
-   track, no BPM, an overlap) unselects itself, and a click on the one
-   already selected is no edit. Props: :show-id :sync, :ids and :texts
-   {sync string}, :tooltips {sync string} (optional), :style-class (the
-   buttons')."
+  "One toggle button per sync, the show's own selected, each showing what applies: a
+   choice :shows/set-sync refuses unselects itself, and a click on the selected one is
+   no edit."
   [{:keys [show-id sync ids texts tooltips style-class]}]
   {:fx/type :h-box
    :children (mapv (fn [s]

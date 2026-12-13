@@ -1,17 +1,9 @@
 (ns laser-show.animation.fonts.hershey-simplex
-  "The Hershey Simplex Roman font as data, for laser text
-   (laser-show.animation.text): one stroke per line of each letter, so the
-   beam draws a letter once.
-
-   The Hershey Fonts were originally created by Dr. A. V. Hershey while
-   working at the U. S. National Bureau of Standards.
-   The format of the Font data in this distribution was originally created
-   by James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA
-   01821 (mit-eddie!ci-dandelion!hurt).
-
-   Converted from futural.jhf (github.com/kamalmostafa/hershey-fonts) into
-   glyphs: x from the glyph's left edge, y up from the baseline, in font
-   units.")
+  "The Hershey Simplex Roman font as data for laser text: one stroke per
+   line of each letter. The Hershey Fonts were created by Dr. A. V. Hershey at
+   the U. S. National Bureau of Standards; this format by James Hurt,
+   Cognition, Inc. Converted from futural.jhf (github.com/kamalmostafa/
+   hershey-fonts): x from the glyph's left edge, y up from the baseline.")
 
 (def cap-height
   "The height of a capital letter in font units: A, H and I rise from the

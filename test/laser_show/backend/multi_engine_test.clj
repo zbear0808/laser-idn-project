@@ -437,11 +437,9 @@
     (is (zero? @ex-count) "Idle frames should not build exceptions")))
 
 (def ^:private failing-calibration-effects
-  [{:id :test-calibration-fails-per-point :name "Test: corner pin fails" :category :calibration
-    :timing :static :parameters []
+  [{:id :test-calibration-fails-per-point :name "Test: corner pin fails" :category :calibration :parameters []
     :apply-transducer (fn [_ _ _ _] (map (fn [_] (throw (ex-info "test: corner pin failed" {})))))}
-   {:id :test-calibration-fails-to-build :name "Test: bad calibration" :category :calibration
-    :timing :static :parameters []
+   {:id :test-calibration-fails-to-build :name "Test: bad calibration" :category :calibration :parameters []
     :apply-transducer (fn [_ _ _ _] (throw (ex-info "test: bad calibration params" {})))}])
 
 (deftest failing-calibration-effect-skips-only-itself-test

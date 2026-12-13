@@ -1,36 +1,7 @@
 (ns laser-show.events.handlers.history
-  "Event handlers for undo, redo, and transaction lifecycle management,
-   plus the two pipeline middlewares:
-   - wrap-history: pushes undo snapshots for undoable document edits
-   - wrap-dirty: derives [:project :dirty?] from the saved baseline
-   
-   History meta keys (consumed here, never passed on to cljfx effects):
-   - :history/skip?         (event or effects) never push an undo snapshot
-   - :history/coalesce-key  (event or effects) merge bursts into one undo step
-   - :history/description   (event or effects) undo label
-   - :history/backfill      (effects) (fn [document] document) for content that
-                            isn't a user edit; applied to all snapshots and the
-                            saved baseline, so it's never undone or 'unsaved'
-   - :history/recording     (effects) {:session id :moves #{[effect-id key]}}:
-                            the edit is a hand move a recording session
-                            records, its step (or its press's) tagged so the
-                            pass's write folds it in, and an Undo of it drops
-                            those moves from the pass
-   - :history/recording-write (effects) the session's id on a pass's write:
-                            one step with the session's tagged steps under it
-                            (state.history/recording-step), an open press
-                            kept open
-   Events dispatched by triggers (:source-trigger set) are always skipped.
-
-   Gestures (reactivity plan 16): a press owns the one open transaction by
-   its :history/gesture-id, a fresh UUID its control makes. Its begin, its
-   members (each undoable edit of the drag), its end and its abort carry
-   it; it is routing data, never a cljfx effect. Only an undoable change
-   from the open press extends it. Any other undoable edit interrupts it:
-   the press's step is sealed against the document before that edit, which
-   then gets its own step, and the press's later events do nothing. Undo,
-   Redo, Close and the deadline (stale-transaction-ms after its last
-   change, a :history/gesture-alarm wake-up) seal it too."
+  "Undo, redo and transaction events, and two middlewares: wrap-history
+   (snapshots for undoable edits) and wrap-dirty ([:project :dirty?]). The
+   meta keys and gesture rules: docs/CLJFX_STATE_MANAGEMENT.md § Undo history."
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -94,10 +65,8 @@
       :else {:history/gesture-alarm {:arm {:gesture-id id :delay-ms (- (history/transaction-deadline h) now)}}})))
 
 (defn handle-keep-gesture-open
-  "The open press's activity while its drag moves and none of its edits
-   reach app state (a canvas's pulse pump, its live values): its deadline
-   moves to stale-transaction-ms from now, with no undo step. Any other
-   press's: {}."
+  "The open press's activity while none of its edits reach app state: its
+   deadline moves to stale-transaction-ms from now, no step. Another press: {}."
   [{:keys [state time] id :history/gesture-id}]
   (let [h (:history state)]
     (if (and (some? id) (= id (history/gesture-id h)))
@@ -414,22 +383,9 @@
       (assoc effects :state (assoc new-state :history (push-step (:history new-state) state type description coalesce-key now recording))))))
 
 (defn wrap-history
-  "Middleware that wraps handle-event to intercept state modifications. The
-   handler runs once; its result already holds the show lock's refusal and
-   the timeline invariants. For an undoable change it pushes the
-   pre-action snapshot on the undo stack, with gestures (see the ns doc):
-   - first, an open press that is due is sealed against the document as it
-     is (and published, whatever the handler returns);
-   - an event tagged with a press (:history/gesture-id) that isn't the open
-     one does nothing: its handler doesn't run. A begin
-     (gesture-begin-events) brings its own new id;
-   - the open press's own undoable change extends its transaction (no step);
-     any other undoable change seals it first, then is a step of its own;
-     a change that isn't undoable (a beat, the UI, the live state) touches
-     neither;
-   - the wake-ups follow the open press (:history/gesture-alarm).
-   :history/backfill (effects) is applied to all snapshots here and passed on
-   to wrap-dirty for the saved baseline."
+  "Pushes the pre-action snapshot for an undoable change, with gestures: a
+   due press sealed first; another press's tagged event does nothing; the open
+   press extends its transaction, any other change seals it."
   [handler]
   (fn [event]
     (let [now (or (:time event) (System/currentTimeMillis))

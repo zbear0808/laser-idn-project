@@ -1,20 +1,9 @@
 (ns laser-show.animation.pulses
-  "Pulses: presses as effects see them (plans/2026-11-18-vibe-mode/04@f4139d43).
-
-   App state counts presses at [:playback :pulses] {source {:id n :held?}}:
-   each HIT, ACCENT and FLASH press, held until its release (the vibe
-   engine), each vibe change (:vibe), each cue start (:cue,
-   timeline.playback/start-cue) and each press of the Zone step key (:zone-step, zones
-   plan Z5, :pattern-pads/step). The show clock stamps them (stamp) on a clock of its own,
-   the pulse clock, which Stop, Retrigger, a tap's beat alignment and a Link
-   shift never move (show-time), and every cue's and the effects grid's
-   render sees their ages (view). Calibration never does.
-
-   What follows a press, all pure:
-   - Restart on (rebase): a time-based modulator counts from its source's
-     newest press instead of from its cue's start;
-   - the Envelope (envelope), Step (step-value) and Energy (energy)
-     modulators, which read their source's press from the view."
+  "Pulses: presses as effects see them. App state counts them at
+   [:playback :pulses] {source {:id n :held?}}; the show clock stamps them on
+   its pulse clock, which no Stop or tempo shift moves, and every cue's render
+   sees their ages (view). rebase (Restart on), envelope, step-value and
+   energy follow them. Pure."
   (:require [laser-show.animation.time :as time]
             [laser-show.common.util :as u]))
 
@@ -22,11 +11,9 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (def sources
-  "What a reaction can follow: a role's press (:hit :accent :flash), one of
-   the three (:any), a vibe change (:vibe), any cue start (:cue), or a press
-   of the Zone step key (:zone-step, zones plan Z5: the STEP pad and its
-   learned key, which do nothing else). :zone-step has no release, as :vibe
-   and :cue, and isn't one of :any's."
+  "What a reaction can follow: :hit, :accent, :flash, :any (of those three),
+   :vibe (a change), :cue (any start) and :zone-step (the Zone step key);
+   the last three have no release."
   [:hit :accent :flash :vibe :any :cue :zone-step])
 
 (def ^:private any-of
@@ -64,12 +51,9 @@
     :else stamp))
 
 (defn stamp
-  "The stamps after a tick, from app-pulses ([:playback :pulses]) at
-   pulse-clock now: a source whose :id moved had that many presses since the
-   last tick (at least one: the ids start again with a new project), stamped
-   now, so :count grows by as many and :recent gets as many entries; a press
-   held at the last tick and let go since is stamped let go now. A source app
-   state no longer has is forgotten."
+  "The stamps after a tick at pulse-clock now from app-pulses: each source's
+   presses since the last tick stamped now (:count, :recent), a held press let
+   go stamped let go; a source app state no longer has forgotten."
   [stamps app-pulses pulse-clock]
   (let [beat (double (:accumulated-beats pulse-clock))
         ms (double (:accumulated-ms pulse-clock))]
@@ -106,13 +90,9 @@
       (dissoc view :any))))
 
 (defn view
-  "What effects see of stamps at pulse-clock now: for each source pressed
-   at least once, {:count :beats :ms :held? :since-release :recent}, the
-   newest press's age in beats and ms of the pulse clock, how long ago it
-   was let go (nil while held, and for :vibe and :cue, which have no
-   release), and the ages of the newest presses, newest first. :any is HIT,
-   ACCENT and FLASH together: their counts summed, the newest press's ages,
-   their :recent merged."
+  "{source {:count :beats :ms :held? :since-release :recent}} of stamps at
+   pulse-clock now: the newest press's ages, newest first in :recent; :any
+   joins HIT, ACCENT and FLASH."
   [stamps pulse-clock]
   (let [beat (double (:accumulated-beats pulse-clock))
         ms (double (:accumulated-ms pulse-clock))
@@ -140,11 +120,9 @@
          :recent (merge-recent (:recent live) (:recent show))))
 
 (defn join-views
-  "A show's own view (timeline.replay/pulses-at) joined with the live one,
-   for that show's frames only (04 §7.4): per source, the newer press's
-   ages, the counts added, the recent ages merged (the newest max-recent);
-   a source in one alone as it is there; :any made again from the joined
-   HIT, ACCENT and FLASH. live itself when show is empty."
+  "A show's replayed view joined with live, for that show's frames: per
+   source the newer press, the counts added, :recent merged; live itself
+   when show is empty."
   [live show]
   (if (empty? show)
     live
@@ -160,12 +138,9 @@
   1.0e9)
 
 (defn rebase
-  "The context a modulator that restarts on source sees: the time since the
-   source's newest press as its beats (:accumulated-beats,
-   :effective-beats) and ms (:accumulated-ms, :time-ms), no phase glide, and
-   the press count as :pulse-count. Before the first press a looping one
-   (loop?) runs as it would without Restart on, and a once-mode one or a
-   Decay is done: at rest."
+  "The context a modulator restarting on source sees: the time since its
+   newest press as beats and ms, no phase glide, the count as :pulse-count;
+   before the first press a looping one runs as without, a once one rests."
   [context source loop?]
   (if-let [{:keys [count beats ms]} (get (:pulses context) source)]
     (assoc context
@@ -180,12 +155,9 @@
              :phase-offset 0.0 :pulse-count 0))))
 
 (defn envelope
-  "An Envelope's value: :min at rest; a press ramps it to :max over :attack
-   beats, holds it there while the key is down if :hold?, then brings it
-   back to :min over :release beats along :curve (time/decay-curve-factor).
-   The release starts when the attack ends or, if held longer, when the key
-   is let go; for a source with no release (:vibe, :cue) or without :hold?,
-   when the attack ends. :max may be below :min, a dip (Fade in)."
+  "An Envelope's value: :min at rest, a press ramps to :max over :attack beats,
+   holds while down if :hold? (a source with a release), then falls back over
+   :release beats along :curve. :max may be below :min."
   ^double [{:keys [min max attack release curve hold?]} pulse]
   (let [lo (double min)
         hi (double max)]
@@ -205,10 +177,9 @@
 (def ^:private ^:const phi 0.6180339887)
 
 (defn step-index
-  "Which of n positions a Step is at after count presses (0 before the
-   first), in order :up (the default), :down, :ping-pong or :scatter: a
-   golden-ratio walk from the middle that never gives the same position twice
-   in a row with 3 or more (with 2, as :up). With one position, always it."
+  "Which of n positions a Step is at after count presses, in order :up,
+   :down, :ping-pong or :scatter (a golden-ratio walk that never repeats a
+   position with 3 or more)."
   ^long [order n count]
   (let [n (long n)
         k (long count)]
@@ -248,14 +219,9 @@
     0.0))
 
 (defn step-value
-  "A Step's value: the position step-index gives for the press count, among
-   the palette's :values in the order typed, when there are any, else :steps
-   even steps from :min to :max. With :glide it moves there from the last
-   position over that many beats (smoothstep), and with :wrap? the shorter
-   way round its circle: from :min to :max, or 360 from :min for a palette
-   (hues, from 0). A glide round that passes an end of the circle carries on
-   from its other end, so the Step stays inside its own range, and the
-   parameter it drives isn't held at its declared end."
+  "A Step's value at its press count: among the palette's :values, else :steps
+   even steps from :min to :max; :glide moves there over beats, :wrap? the
+   shorter way round its circle, always inside its own range."
   ^double [{:keys [order glide wrap? values min max] :as config} pulse]
   (let [n (position-count config)
         k (long (or (:count pulse) 0))
@@ -277,10 +243,8 @@
       to)))
 
 (defn energy
-  "Energy's value from its source's recent presses, oldest first: each adds
-   :rise and it falls by :fall a beat, between 0 and 1, then it falls since
-   the newest; :min at 0, :max at 1. Faster taps push it higher, and it
-   settles back to :min when they stop."
+  "Energy's value from its source's recent presses: each adds :rise, it falls
+   by :fall a beat, between 0 (:min) and 1 (:max)."
   ^double [{:keys [min max rise fall]} pulse]
   (let [lo (double min)
         hi (double max)
@@ -298,6 +262,3 @@
                             (recur (Math/clamp (+ (clojure.core/max 0.0 (- e (* fall (- prev a)))) rise) 0.0 1.0) a (next s)))
                           (clojure.core/max 0.0 (- e (* fall prev))))))]
         (+ lo (* e (- hi lo)))))))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

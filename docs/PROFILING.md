@@ -38,20 +38,11 @@ Call clj-async-profiler directly. `user` wraps only its web UI: `(profiler-ui 80
 (fp/get-recent-stats 100)   ; Last 100 frames: average, min, max and p95 render times, and the IDN send times; nil before the first frame
 ```
 
-### JFR Profiling (timeline & spike detection)
+### JFR Profiling (timeline)
 
-Requires one-time setup: `clj -T:build compile-java`
+Requires one-time setup: `clj -T:build compile-java`. The show clock then emits a `laser_show.FrameGeneration` event for each tick (`laser-show.profiling.jfr-profiler/emit-frame-event!`).
 
-```clojure
-(require '[laser-show.profiling.jfr-profiler :as jfr])
-(jfr/start-recording!)                  ; Record the last 5 minutes
-(jfr/start-spike-detection! 5000)       ; Alert on frames >5ms
-(jfr/spike-auto-dump! 10000)            ; Save the recording the moment a frame takes >10ms
-(jfr/stop-spike-detection!)             ; Stop the alerts or the auto-save
-(jfr/dump-recording! "my-recording.jfr") ; Save the recording now
-```
-
-`jfr/dump-recording!` saves the recording `jfr/start-recording!` began, under `./profiling-results/jfr/`. The `:jfr` alias's JVM-wide recording is a separate one: open it in JDK Mission Control, or save it with `jcmd <pid> JFR.dump name=continuous filename=<file>.jfr`.
+Start the app with the `:jfr` alias for a JVM-wide recording, or start one with `jcmd <pid> JFR.start`. Save it with `jcmd <pid> JFR.dump name=continuous filename=<file>.jfr`.
 
 Open `.jfr` files with [JDK Mission Control](https://jdk.java.net/jmc/).
 
@@ -66,7 +57,6 @@ Before changing per-frame code, read the `clojure-practice` skill's "Code on the
 ## Output Locations
 
 - Flamegraphs: `./profiling-results/clj-async-profiler/results/`
-- JFR recordings: `./profiling-results/jfr/`
 
 ## Further Reading
 

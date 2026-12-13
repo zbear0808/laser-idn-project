@@ -1,16 +1,8 @@
 (ns laser-show.vibes.rotation
-  "Auto-advance (plans/2026-11-18-vibe-mode/06@f4139d43; beyond-vibe's three-state
-   rotation, engine/mod.rs): while auto is on, the vibe that plays is
-   :active for :seconds, then :armed, and changes to the next of :order at
-   the first phrase gap (no key down, and no HIT for :pause-beats beats) or
-   when FLASH is let go (vibes.engine). A VIBE hold locks it, and nothing
-   changes by itself during blackout or with one vibe.
-
-   Pure. The show clock asks due on every tick (services/show_clock.clj) and
-   sends what it returns as an event, at most every report-interval-ms
-   (show-time/due-reports); engine/arm and engine/advance ask again before
-   they act, so a report that comes late, or twice, changes nothing. Times
-   are app state's: wall-clock ms."
+  "Auto-advance: while on, the vibe that plays is :active for :seconds, then
+   :armed, and moves to the next at a phrase gap or a FLASH release; a VIBE
+   hold locks it. Pure: the show clock asks due each tick and reports it at
+   most every report-interval-ms; the engine asks again before it acts."
   (:require [laser-show.vibes.library :as library]))
 
 (def ^:private defaults (get-in library/empty-library [:settings :rotation]))
@@ -63,11 +55,9 @@
        (not (key-down? state))))
 
 (defn due
-  "What the show clock tells app state at now-ms, at bpm: nil, or
-   {:event/type :vibe/arm :from id} once the vibe id has played its :seconds,
-   or, armed, {:event/type :vibe/advance :reason :gap :from id} once no key is
-   down and HIT hasn't been pressed for :pause-beats beats. Allocates nothing
-   when nothing is due."
+  "nil, or the show clock's {:event/type :vibe/arm :from id} once the vibe
+   has played its :seconds, or armed, :vibe/advance :reason :gap at a phrase
+   gap. Allocates nothing when nothing is due."
   [state now-ms bpm]
   (when (turning? state)
     (let [{:keys [current entered-at rotation last-hit-at]} (:vibe-runtime state)

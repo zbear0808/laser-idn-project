@@ -1,37 +1,15 @@
 (ns laser-show.state.history-walk-test
-  "Undo and Redo as a round trip (agent practices 08 §5.2): rounds of k
-   random undoable edits through the real pipeline, each with a payload
-   made from the state it lands on (cue cells, effect cells, projectors and
-   their groups, the rig, zone groups, shows and
-   their timelines, vibes, and a press's gesture of slider edits), then k
-   undos and k redos. The world has a rig file and a group only the rig's
-   copy defines, that a projector and a virtual projector are in.
-   - After the k undos the document (history/extract-document-state) and
-     the rig's group copy ([:rig-file :group-copy]) are as before the
-     edits, and so is the undo stack; after the k redos, as after the
-     edits, and the redo stack is empty.
-   - An edit that changes undoable content is one undo step and empties
-     the redo stack; one that changes none (a value it already has) is
-     none. A gesture is one step.
-   - An event that isn't undoable leaves the undo and redo stacks alone:
-     ones that change nothing of the document go between the edits and
-     between the undos, ones that change its live parts or prefs (the
-     BPM, an effect cell's switch, a track's mute, a pref) between rounds.
-   - After every step, the unsaved flag is the saved document's
-     (history/persisted-changed?).
-   - Every effect an event returns is one events/effects registers (run).
-   Effect cells' :active? is live, so the comparisons leave it out. A
-   failure prints the seed and the steps, shrunk
-   (test-support.walk/shrink). UNDO_FUZZ_SEED=<seed> for one seed,
-   UNDO_FUZZ_SEEDS=<n> for seeds 1 to n."
+  "Undo and Redo as a round trip: rounds of k random undoable edits through
+   the pipeline, then k undos (document, group copy and undo stack as before)
+   and k redos (as after, redo empty). An edit is one step or none, a gesture
+   one; non-undoable events leave the stacks; the unsaved flag always matches.
+   UNDO_FUZZ_SEED=<seed>, UNDO_FUZZ_SEEDS=<n>."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
-            [laser-show.events.core :as events]
-            [laser-show.events.handlers.timing :as timing]
-            [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.rig-file :as rig-file]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.pipeline :as pipeline]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.test-support.walk :as walk])
   (:import [java.util SplittableRandom UUID]))
 
@@ -45,18 +23,11 @@
 (def ^:private balcony
   {:id :group-balcony :name "Balcony" :description "House" :color "#2468AC"})
 
-(defn- run
-  [state event t]
-  (let [effects (events/handle-event-pipeline (assoc event :state state :time t))
-        s (or (:state effects) state)]
-    (when-let [k (first (remove #(contains? events/effects %) (keys effects)))]
-      (throw (ex-info (str (:event/type event) " returned " k ", an effect events/effects doesn't register") {:effect k})))
-    (reduce #(run %1 %2 t) s (concat (some-> (:dispatch effects) vector) (:dispatch-n effects)))))
+(defn- run [state event t]
+  (pipeline/run-event state event {:time t}))
 
 (defn- world-state []
-  (let [s (-> (domains/build-initial-state)
-              (starter/apply-starter-cue-chains)
-              (starter/apply-starter-vibes)
+  (let [s (-> (vibe-starter/state)
               (assoc-in [:timing :bpm] 120.0)
               (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-0000000fa11d")
               (assoc :projectors {:p1 {:name "Laser L" :host "10.0.0.1" :port 7255 :enabled? true
@@ -77,16 +48,6 @@
     (-> s
         (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
         (history/mark-clean))))
-
-(deftest every-effect-key-is-registered-test
-  (let [handle timing/handle]
-    (with-redefs [timing/handle (fn [event]
-                                  (cond-> (handle event)
-                                    (= :timing/set-bpm (:event/type event)) (assoc :a-walk/unregistered true)))]
-      (is (thrown-with-msg? clojure.lang.ExceptionInfo #":timing/set-bpm returned :a-walk/unregistered"
-                            (run (world-state) {:event/type :timing/set-bpm :bpm 99.0} 1)))))
-  (is (= 99.0 (get-in (run (world-state) {:event/type :timing/set-bpm :bpm 99.0} 1) [:timing :bpm]))
-      "the registered ones pass"))
 
 (defn- one-of [^SplittableRandom rng xs] (when (seq xs) (nth (vec xs) (.nextInt rng (count xs)))))
 

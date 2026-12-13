@@ -10,7 +10,8 @@
             [laser-show.events.core :as events]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.shows :as shows]))
+            [laser-show.timeline.shows :as shows]
+            [laser-show.test-support.pipeline :as pipeline]))
 
 (def item-id #uuid "11111111-1111-1111-1111-111111111111")
 
@@ -32,16 +33,6 @@
 (defn clean-state [] (history/mark-clean (test-state)))
 
 (def pipeline events/handle-event-pipeline)
-
-(defn- run
-  [state event]
-  (let [effects (pipeline (assoc event :state state))
-        s (or (:state effects) state)]
-    (if-let [next-event (:dispatch effects)]
-      (run s next-event)
-      s)))
-
-(defn- undo-count [s] (count (get-in s [:history :undo-stack])))
 
 (def edit-size {:event/type :chain/update-param
                 :domain :cue-chains :entity-key [0 0] :effect-path [0]
@@ -92,110 +83,110 @@
 
 (deftest continuous-transaction-lifecycle-test
   (testing "a press's begin and end group its own changes into one undo step"
-    (let [s1 (run (test-state) (begin press-g))
+    (let [s1 (pipeline/run-event (test-state) (begin press-g))
           _ (is (some? (get-in s1 [:history :transaction])))
-          s2 (run s1 (member press-g 1.5))
-          s3 (run s2 (member press-g 2.0))
-          _ (is (= 0 (undo-count s3)) "no snapshots while the transaction is open")
-          s4 (run s3 (commit press-g))]
+          s2 (pipeline/run-event s1 (member press-g 1.5))
+          s3 (pipeline/run-event s2 (member press-g 2.0))
+          _ (is (= 0 (pipeline/undo-depth s3)) "no snapshots while the transaction is open")
+          s4 (pipeline/run-event s3 (commit press-g))]
       (is (nil? (get-in s4 [:history :transaction])))
-      (is (= 1 (undo-count s4)))
+      (is (= 1 (pipeline/undo-depth s4)))
       (is (= "Adjust Size" (history/undo-label (:history s4))))
-      (let [s5 (run s4 {:event/type :edit/undo})]
+      (let [s5 (pipeline/run-event s4 {:event/type :edit/undo})]
         (is (= 1.0 (size-of s5)) "undo restores the value from before the drag")
         (is (true? (history/can-redo? (:history s5))))))))
 
 (deftest continuous-transaction-abort-test
   (testing "abort-transaction reverts document back to baseline snapshot"
-    (let [s1 (run (test-state) (begin press-g))
-          s2 (run s1 (member press-g 2.0))
-          s3 (run s2 {:event/type :history/abort-transaction :history/gesture-id press-g})]
+    (let [s1 (pipeline/run-event (test-state) (begin press-g))
+          s2 (pipeline/run-event s1 (member press-g 2.0))
+          s3 (pipeline/run-event s2 {:event/type :history/abort-transaction :history/gesture-id press-g})]
       (is (= 2.0 (size-of s2)))
       (is (nil? (get-in s3 [:history :transaction])))
       (is (= 1.0 (size-of s3)))
       (is (false? (history/can-undo? (:history s3))))
       (testing "another press's abort does nothing"
-        (is (= s2 (run s2 {:event/type :history/abort-transaction :history/gesture-id press-h})))))))
+        (is (= s2 (pipeline/run-event s2 {:event/type :history/abort-transaction :history/gesture-id press-h})))))))
 
 (deftest runtime-events-do-not-trigger-history-test
   (testing "runtime events such as selection do not push undo snapshots"
-    (let [s1 (run (test-state) {:event/type :ui/set-active-tab :tab-id :effects})]
+    (let [s1 (pipeline/run-event (test-state) {:event/type :ui/set-active-tab :tab-id :effects})]
       (is (= :effects (get-in s1 [:ui :active-tab])))
-      (is (= 0 (undo-count s1))))))
+      (is (= 0 (pipeline/undo-depth s1))))))
 
 (deftest bpm-changes-are-not-undoable-test
   (let [s0 (clean-state)
-        s1 (run s0 {:event/type :timing/set-bpm :bpm 128.0})]
+        s1 (pipeline/run-event s0 {:event/type :timing/set-bpm :bpm 128.0})]
     (is (= 128.0 (get-in s1 [:timing :bpm])))
-    (is (= 0 (undo-count s1)))
+    (is (= 0 (pipeline/undo-depth s1)))
     (is (false? (get-in s1 [:project :dirty?])) "BPM is live: not an unsaved change")
     (testing "a slider transaction with only a BPM change creates no step"
       (let [s (-> s0
-                  (run {:event/type :history/begin-transaction :label "x" :source-id :bpm :history/gesture-id press-g})
-                  (run {:event/type :timing/set-bpm :bpm 140.0})
-                  (run {:event/type :history/commit-transaction :source-id :bpm :history/gesture-id press-g}))]
-        (is (= 0 (undo-count s)))
+                  (pipeline/run-event {:event/type :history/begin-transaction :label "x" :source-id :bpm :history/gesture-id press-g})
+                  (pipeline/run-event {:event/type :timing/set-bpm :bpm 140.0})
+                  (pipeline/run-event {:event/type :history/commit-transaction :source-id :bpm :history/gesture-id press-g}))]
+        (is (= 0 (pipeline/undo-depth s)))
         (is (nil? (get-in s [:history :transaction])))))))
 
 (deftest effect-toggle-is-not-undoable-test
   (let [s0 (clean-state)
-        s1 (run s0 {:event/type :effects/toggle-cell :col 1 :row 0})]
+        s1 (pipeline/run-event s0 {:event/type :effects/toggle-cell :col 1 :row 0})]
     (is (true? (get-in s1 [:chains :effect-chains [1 0] :active?])))
-    (is (= 0 (undo-count s1)))
+    (is (= 0 (pipeline/undo-depth s1)))
     (is (false? (get-in s1 [:project :dirty?])))
     (testing "undoing a later content edit keeps the effect on"
-      (let [s3 (-> s1 (run edit-size) (run {:event/type :edit/undo}))]
+      (let [s3 (-> s1 (pipeline/run-event edit-size) (pipeline/run-event {:event/type :edit/undo}))]
         (is (= 1.0 (size-of s3)))
         (is (true? (get-in s3 [:chains :effect-chains [1 0] :active?])))))
     (testing "undoing an edit made before the toggle keeps the effect on, and BPM"
       (let [s (-> s0
-                  (run edit-size)
-                  (run {:event/type :effects/toggle-cell :col 1 :row 0})
-                  (run {:event/type :timing/set-bpm :bpm 99.0})
-                  (run {:event/type :edit/undo}))]
+                  (pipeline/run-event edit-size)
+                  (pipeline/run-event {:event/type :effects/toggle-cell :col 1 :row 0})
+                  (pipeline/run-event {:event/type :timing/set-bpm :bpm 99.0})
+                  (pipeline/run-event {:event/type :edit/undo}))]
         (is (= 1.0 (size-of s)))
         (is (true? (get-in s [:chains :effect-chains [1 0] :active?])))
         (is (= 99.0 (get-in s [:timing :bpm])))))))
 
 (deftest preview-change-is-dirty-but-not-undoable-test
-  (let [s1 (run (clean-state) {:event/type :preview/set-grid-layout :fx/event "3x3"})]
+  (let [s1 (pipeline/run-event (clean-state) {:event/type :preview/set-grid-layout :fx/event "3x3"})]
     (is (= [3 3] (get-in s1 [:config :preview :grid-layout])))
-    (is (= 0 (undo-count s1)))
+    (is (= 0 (pipeline/undo-depth s1)))
     (is (true? (get-in s1 [:project :dirty?])))
     (testing "undo of a later edit keeps the preview layout"
-      (let [s (-> s1 (run edit-size) (run {:event/type :edit/undo}))]
+      (let [s (-> s1 (pipeline/run-event edit-size) (pipeline/run-event {:event/type :edit/undo}))]
         (is (= [3 3] (get-in s [:config :preview :grid-layout])))))))
 
 (deftest trigger-originated-events-skip-history-test
-  (let [s1 (run (clean-state) (assoc edit-size :source-trigger {:type :trigger-cue}))]
+  (let [s1 (pipeline/run-event (clean-state) (assoc edit-size :source-trigger {:type :trigger-cue}))]
     (is (= 2.0 (size-of s1)))
-    (is (= 0 (undo-count s1)))
+    (is (= 0 (pipeline/undo-depth s1)))
     (testing ":history/skip? on the event also skips"
-      (is (= 0 (undo-count (run (clean-state) (assoc edit-size :history/skip? true))))))))
+      (is (= 0 (pipeline/undo-depth (pipeline/run-event (clean-state) (assoc edit-size :history/skip? true))))))))
 
 (deftest undo-to-saved-state-is-clean-test
-  (let [s1 (run (clean-state) edit-size)]
+  (let [s1 (pipeline/run-event (clean-state) edit-size)]
     (is (true? (get-in s1 [:project :dirty?])))
-    (let [s2 (run s1 {:event/type :edit/undo})]
+    (let [s2 (pipeline/run-event s1 {:event/type :edit/undo})]
       (is (false? (get-in s2 [:project :dirty?])) "back to the saved version")
-      (is (true? (get-in (run s2 {:event/type :edit/redo}) [:project :dirty?]))))))
+      (is (true? (get-in (pipeline/run-event s2 {:event/type :edit/redo}) [:project :dirty?]))))))
 
 (deftest save-and-load-set-the-baseline-test
-  (let [edited (run (clean-state) edit-size)
+  (let [edited (pipeline/run-event (clean-state) edit-size)
         saved (persistent/mark-saved edited "x.zip" 0)]
     (is (false? (get-in saved [:project :dirty?])))
-    (is (true? (get-in (run saved {:event/type :edit/undo}) [:project :dirty?]))
+    (is (true? (get-in (pipeline/run-event saved {:event/type :edit/undo}) [:project :dirty?]))
         "undo after saving moves away from the saved version"))
-  (is (false? (get-in (persistent/default-show-state (run (clean-state) edit-size)) [:project :dirty?]))))
+  (is (false? (get-in (persistent/default-show-state (pipeline/run-event (clean-state) edit-size)) [:project :dirty?]))))
 
 (deftest scan-complete-backfills-clean-project-test
   (let [devices [{:address "10.0.0.5" :host-name "dac" :unit-id "u1" :port 7255 :services []}]
-        s1 (run (clean-state) {:event/type :projectors/scan-complete :devices devices})]
+        s1 (pipeline/run-event (clean-state) {:event/type :projectors/scan-complete :devices devices})]
     (is (seq (:projectors s1)) "projectors were auto-created")
-    (is (= 0 (undo-count s1)))
+    (is (= 0 (pipeline/undo-depth s1)))
     (is (false? (get-in s1 [:project :dirty?])) "discovery doesn't make a clean project unsaved")
     (testing "on a dirty project, the project stays dirty"
-      (let [s (-> (clean-state) (run edit-size) (run {:event/type :projectors/scan-complete :devices devices}))]
+      (let [s (-> (clean-state) (pipeline/run-event edit-size) (pipeline/run-event {:event/type :projectors/scan-complete :devices devices}))]
         (is (true? (get-in s [:project :dirty?])))))))
 
 (deftest list-operation-labels-test
@@ -210,49 +201,49 @@
                              :on-change-event :chain/set-items
                              :on-change-params {:domain :cue-chains :entity-key [0 0]}}
                             extra))
-        label-after #(history/undo-label (:history (run base %)))]
+        label-after #(history/undo-label (:history (pipeline/run-event base %)))]
     (is (= "Delete Item(s)" (label-after (list-event :list/delete-selected))))
     (is (= "Group Items" (label-after (list-event :list/group-selected))))
     (is (= "Rename Item" (label-after (list-event :list/commit-rename :new-name "x"))))
     (is (= "Enable/Disable Item" (label-after (list-event :list/set-enabled :enabled? false))))
     (testing "collapse is view state: no undo step"
-      (let [grouped (run base (list-event :list/group-selected))
+      (let [grouped (pipeline/run-event base (list-event :list/group-selected))
             group-id (:id (first (get-in grouped [:chains :cue-chains [0 0] :items])))
-            collapsed (run grouped (list-event :list/toggle-collapse :item-id group-id))]
+            collapsed (pipeline/run-event grouped (list-event :list/toggle-collapse :item-id group-id))]
         (is (true? (get-in collapsed [:chains :cue-chains [0 0] :items 0 :collapsed?])))
-        (is (= (undo-count grouped) (undo-count collapsed)))))))
+        (is (= (pipeline/undo-depth grouped) (pipeline/undo-depth collapsed)))))))
 
 (deftest coalesced-events-form-one-undo-step-test
   (let [nudge (assoc edit-size :history/coalesce-key [:nudge])
         s (-> (test-state)
-              (run (assoc nudge :value 1.5 :time 1000))
-              (run (assoc nudge :value 2.0 :time 1200))
-              (run (assoc nudge :value 2.5 :time 1400)))]
-    (is (= 1 (undo-count s)))
-    (is (= 1.0 (size-of (run s {:event/type :edit/undo}))))))
+              (pipeline/run-event (assoc nudge :value 1.5 :time 1000))
+              (pipeline/run-event (assoc nudge :value 2.0 :time 1200))
+              (pipeline/run-event (assoc nudge :value 2.5 :time 1400)))]
+    (is (= 1 (pipeline/undo-depth s)))
+    (is (= 1.0 (size-of (pipeline/run-event s {:event/type :edit/undo}))))))
 
 (deftest undo-emits-engine-refresh-when-projectors-change-test
   (let [streaming (assoc-in (test-state) [:backend :streaming :running?] true)
-        s1 (run streaming {:event/type :projectors/add-manual :name "P" :host "10.0.0.9" :port 7255})
+        s1 (pipeline/run-event streaming {:event/type :projectors/add-manual :name "P" :host "10.0.0.9" :port 7255})
         effects (pipeline {:event/type :edit/undo :state s1})]
     (is (seq (:projectors s1)))
     (is (= {} (get-in effects [:multi-engine/refresh :projectors]))
         "the output-sync middleware sees the restored projectors")
     (testing "no refresh when only content changed"
-      (let [s (run streaming edit-size)]
+      (let [s (pipeline/run-event streaming edit-size)]
         (is (nil? (:multi-engine/refresh (pipeline {:event/type :edit/undo :state s}))))))
     (testing "no refresh while not streaming"
-      (let [s (run (test-state) {:event/type :projectors/add-manual :name "P" :host "10.0.0.9" :port 7255})]
+      (let [s (pipeline/run-event (test-state) {:event/type :projectors/add-manual :name "P" :host "10.0.0.9" :port 7255})]
         (is (nil? (:multi-engine/refresh (pipeline {:event/type :edit/undo :state s}))))))))
 
 (deftest undo-prunes-active-cues-for-removed-cells-test
   (let [s0 (test-state)
         s1 (-> s0
-               (run {:event/type :chain/set-items :domain :cue-chains :entity-key [3 3]
+               (pipeline/run-event {:event/type :chain/set-items :domain :cue-chains :entity-key [3 3]
                      :items [{:id #uuid "44444444-4444-4444-4444-444444444444" :type :preset}]})
                (assoc-in [:playback :active-cues [3 3]] {:trigger-time 1})
                (assoc-in [:playback :active-cues [0 0]] {:trigger-time 1}))
-        s2 (run s1 {:event/type :edit/undo})]
+        s2 (pipeline/run-event s1 {:event/type :edit/undo})]
     (is (nil? (get-in s2 [:chains :cue-chains [3 3]])))
     (is (= #{[0 0]} (set (keys (get-in s2 [:playback :active-cues])))))))
 
@@ -272,17 +263,17 @@
 (deftest undo-removing-show-stops-it-test
   (testing "the undo takes the show away: its key goes, the grid cue plays on"
     (let [s0 (play (test-state) [0 0])
-          s1 (run s0 {:event/type :shows/create :title "Added"})
+          s1 (pipeline/run-event s0 {:event/type :shows/create :title "Added"})
           id (first (get-in s1 [:ui :shows :selected]))
-          s2 (run (play s1 (shows/play-key id)) {:event/type :edit/undo})]
+          s2 (pipeline/run-event (play s1 (shows/play-key id)) {:event/type :edit/undo})]
       (is (some? (get-in s1 [:chains :shows id])))
       (is (not (contains? (get-in s2 [:chains :shows]) id)))
       (is (= #{[0 0]} (set (keys (get-in s2 [:playback :active-cues])))))
       (is (true? (get-in s2 [:playback :playing?])))))
   (testing "the show was the only cue: the transport stops"
-    (let [s1 (run (test-state) {:event/type :shows/create :title "Added"})
+    (let [s1 (pipeline/run-event (test-state) {:event/type :shows/create :title "Added"})
           id (first (get-in s1 [:ui :shows :selected]))
-          s2 (run (play s1 (shows/play-key id)) {:event/type :edit/undo})]
+          s2 (pipeline/run-event (play s1 (shows/play-key id)) {:event/type :edit/undo})]
       (is (= {} (get-in s2 [:playback :active-cues])))
       (is (false? (get-in s2 [:playback :playing?]))))))
 
@@ -291,8 +282,8 @@
                (assoc-in [:chains :shows show-u] a-show)
                (play (shows/play-key show-u)))
         intent (get-in s0 [:playback :active-cues (shows/play-key show-u)])
-        s1 (run s0 edit-size)
-        s2 (run s1 {:event/type :edit/undo})]
+        s1 (pipeline/run-event s0 edit-size)
+        s2 (pipeline/run-event s1 {:event/type :edit/undo})]
     (is (= 1.0 (size-of s2)) "the grid edit was undone")
     (is (= intent (get-in s2 [:playback :active-cues (shows/play-key show-u)])))))
 
@@ -318,9 +309,9 @@
   []
   (let [s (-> (test-state)
               (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zone-patterns/preset-instance :steps :cue) :id grid-id)])
-              (run {:event/type :step-grid/open :target grid-target :editor-id grid-session}))
+              (pipeline/run-event {:event/type :step-grid/open :target grid-target :editor-id grid-session}))
         press {:editor-id grid-session :target grid-target :history/gesture-id press-g}
-        pressed (run s (assoc press :event/type :step-grid/paint-start :row 0 :step 0))]
+        pressed (pipeline/run-event s (assoc press :event/type :step-grid/paint-start :row 0 :step 0))]
     {:step-grid/paint-start (assoc press :state s :row 0 :step 1)
      :step-grid/paint (assoc press :state pressed :row 0 :step 2)
      :modulator/toggle (assoc grid-target :state s :param-key :offset :param-spec {:min -64.0 :max 64.0} :fx/event true)}))
@@ -351,31 +342,31 @@
 
 (deftest drag-back-to-saved-value-is-clean-test
   (testing "clean -> drag away and back -> commit is clean"
-    (let [s (-> (clean-state) (run (begin press-g)) (run (member press-g 2.0))
-                (run (member press-g 1.0)) (run (commit press-g)))]
+    (let [s (-> (clean-state) (pipeline/run-event (begin press-g)) (pipeline/run-event (member press-g 2.0))
+                (pipeline/run-event (member press-g 1.0)) (pipeline/run-event (commit press-g)))]
       (is (false? (get-in s [:project :dirty?])))
-      (is (= 0 (undo-count s)))))
+      (is (= 0 (pipeline/undo-depth s)))))
   (testing "dirty -> drag back to the saved value -> commit is clean"
-    (let [s (-> (clean-state) (run (assoc edit-size :value 3.0)) (run (begin press-g))
-                (run (member press-g 1.0)) (run (commit press-g)))]
+    (let [s (-> (clean-state) (pipeline/run-event (assoc edit-size :value 3.0)) (pipeline/run-event (begin press-g))
+                (pipeline/run-event (member press-g 1.0)) (pipeline/run-event (commit press-g)))]
       (is (false? (get-in s [:project :dirty?]))))))
 
 (deftest long-drag-stays-one-step-test
   (let [t0 1000000
-        s (reduce (fn [s n] (run s (member press-g (+ 1.0 (* n 0.01)) (+ t0 (* n 1000)))))
-                  (run (clean-state) (begin press-g t0))
+        s (reduce (fn [s n] (pipeline/run-event s (member press-g (+ 1.0 (* n 0.01)) (+ t0 (* n 1000)))))
+                  (pipeline/run-event (clean-state) (begin press-g t0))
                   (range 1 100))
-        s (run s (commit press-g (+ t0 100000)))]
-    (is (= 1 (undo-count s)) "a 100 s drag with activity is one step")))
+        s (pipeline/run-event s (commit press-g (+ t0 100000)))]
+    (is (= 1 (pipeline/undo-depth s)) "a 100 s drag with activity is one step")))
 
 (deftest stale-transaction-auto-commits-after-inactivity-test
   (let [t0 1000000
         s (-> (clean-state)
-              (run (begin press-g t0))
-              (run (member press-g 2.0 (+ t0 10))))
-        s (run s {:event/type :grid/clear-cell :col 0 :row 0 :time (+ t0 history/stale-transaction-ms 100)})]
+              (pipeline/run-event (begin press-g t0))
+              (pipeline/run-event (member press-g 2.0 (+ t0 10))))
+        s (pipeline/run-event s {:event/type :grid/clear-cell :col 0 :row 0 :time (+ t0 history/stale-transaction-ms 100)})]
     (is (nil? (get-in s [:history :transaction])))
-    (is (= 2 (undo-count s)) "the stale drag, then the clear as its own step")))
+    (is (= 2 (pipeline/undo-depth s)) "the stale drag, then the clear as its own step")))
 
 (defn- beat-report
   [beat t]
@@ -383,38 +374,38 @@
    :status {:timecode {:state :running :fps 25 :text (str "00:00:0" beat ":00")} :cue-warnings nil}})
 
 (deftest only-owned-undoable-changes-renew-the-deadline-test
-  (let [begun (-> (clean-state) (run (begin press-g 0)) (run (member press-g 2.0 0)))
-        beats (fn [s from to] (reduce (fn [s t] (run s (beat-report (mod (quot t 500) 4) t))) s (range from to 500)))]
+  (let [begun (-> (clean-state) (pipeline/run-event (begin press-g 0)) (pipeline/run-event (member press-g 2.0 0)))
+        beats (fn [s from to] (reduce (fn [s t] (pipeline/run-event s (beat-report (mod (quot t 500) 4) t))) s (range from to 500)))]
     (testing "beats until 59,999 ms: status updates, the press's activity doesn't"
-      (let [s (-> begun (beats 500 60000) (run (beat-report 3 59999)))]
+      (let [s (-> begun (beats 500 60000) (pipeline/run-event (beat-report 3 59999)))]
         (is (= "00:00:03:00" (get-in s [:backend :timecode :text])) "the status still shows")
         (is (= 0 (get-in s [:history :transaction :last-activity])) "the last activity is the press's own")
         (is (= press-g (history/gesture-id (:history s))) "still open")
-        (is (= 0 (undo-count s)))
-        (let [due (run s (beat-report 0 60000))]
+        (is (= 0 (pipeline/undo-depth s)))
+        (let [due (pipeline/run-event s (beat-report 0 60000))]
           (is (nil? (get-in due [:history :transaction])) "at 60,000 ms the press's step is sealed")
-          (is (= 1 (undo-count due)))
+          (is (= 1 (pipeline/undo-depth due)))
           (is (= "00:00:00:00" (get-in due [:backend :timecode :text])) "and the report applied"))))
     (testing "an event that returns no state at the deadline still publishes the seal"
       (let [effects (pipeline {:event/type :ui/clear-notice :id (random-uuid) :state begun :time 60000})]
         (is (nil? (get-in effects [:state :history :transaction])))
-        (is (= 1 (undo-count (:state effects))))
+        (is (= 1 (pipeline/undo-depth (:state effects))))
         (is (= {:cancel-id press-g} (:history/gesture-alarm effects)) "and its wake-up is cancelled")))
     (testing "the press's wake-up with nothing else happening seals it"
       (let [effects (pipeline {:event/type :history/gesture-timeout :history/gesture-id press-g :state begun :time 60000})]
         (is (nil? (get-in effects [:state :history :transaction])))
-        (is (= 1 (undo-count (:state effects))))
+        (is (= 1 (pipeline/undo-depth (:state effects))))
         (is (= 2.0 (size-of (:state effects))) "the value it set stays")))
     (testing "an early wake-up after the press's own change waits the rest of its time, writing nothing"
-      (let [later (run begun (member press-g 2.5 50000))
+      (let [later (pipeline/run-event begun (member press-g 2.5 50000))
             effects (pipeline {:event/type :history/gesture-timeout :history/gesture-id press-g :state later :time 60000})]
         (is (= 50000 (get-in later [:history :transaction :last-activity])))
         (is (= {:history/gesture-alarm {:arm {:gesture-id press-g :delay-ms 50000}}} effects))
-        (let [held (-> later (run (member press-g 3.0 100000)) (run (commit press-g 100001)))]
-          (is (= 1 (undo-count held)) "every value of the press is one step")
-          (is (= 1.0 (size-of (run held {:event/type :edit/undo})))))))
+        (let [held (-> later (pipeline/run-event (member press-g 3.0 100000)) (pipeline/run-event (commit press-g 100001)))]
+          (is (= 1 (pipeline/undo-depth held)) "every value of the press is one step")
+          (is (= 1.0 (size-of (pipeline/run-event held {:event/type :edit/undo})))))))
     (testing "a wake-up for an older press while H is held does nothing"
-      (let [h (run begun (begin press-h 1000))]
+      (let [h (pipeline/run-event begun (begin press-h 1000))]
         (is (= press-h (history/gesture-id (:history h))) "H's begin sealed G")
         (is (= {} (pipeline {:event/type :history/gesture-timeout :history/gesture-id press-g :state h :time 60000})))
         (is (= {} (pipeline (assoc (member press-g 9.0 2000) :state h))) "nor an old press's edit")
@@ -426,21 +417,21 @@
       (is (= {:cancel-id press-g :arm {:gesture-id press-h :delay-ms history/stale-transaction-ms}}
              (:history/gesture-alarm (pipeline (assoc (begin press-h 10) :state begun))))))
     (testing "a drag moved back to its saved value is no step, and the project is clean"
-      (let [s (-> begun (run (member press-g 1.0 10)) (run (commit press-g 20)))]
-        (is (= 0 (undo-count s)))
+      (let [s (-> begun (pipeline/run-event (member press-g 1.0 10)) (pipeline/run-event (commit press-g 20)))]
+        (is (= 0 (pipeline/undo-depth s)))
         (is (false? (get-in s [:project :dirty?])))))))
 
 (deftest scan-backfill-survives-undo-and-redo-test
   (testing "edit -> undo -> scan -> redo keeps the projectors"
-    (let [s (-> (clean-state) (run edit-size) (run {:event/type :edit/undo}) (run scan)
-                (run {:event/type :edit/redo}))]
+    (let [s (-> (clean-state) (pipeline/run-event edit-size) (pipeline/run-event {:event/type :edit/undo}) (pipeline/run-event scan)
+                (pipeline/run-event {:event/type :edit/redo}))]
       (is (seq (:projectors s)))
       (is (= 2.0 (size-of s)))))
   (testing "edit -> save -> scan -> undo -> redo keeps projectors, and is clean back at the saved version"
-    (let [saved (persistent/mark-saved (run (clean-state) edit-size) "x.zip" 0)
-          scanned (run saved scan)
-          undone (run scanned {:event/type :edit/undo})
-          redone (run undone {:event/type :edit/redo})]
+    (let [saved (persistent/mark-saved (pipeline/run-event (clean-state) edit-size) "x.zip" 0)
+          scanned (pipeline/run-event saved scan)
+          undone (pipeline/run-event scanned {:event/type :edit/undo})
+          redone (pipeline/run-event undone {:event/type :edit/redo})]
       (is (false? (get-in scanned [:project :dirty?])))
       (is (seq (:projectors undone)))
       (is (true? (get-in undone [:project :dirty?])))
@@ -448,29 +439,29 @@
 
 (deftest timeline-editor-open-classification-test
   (testing "a new show from a cue is an undoable edit; the cue stays"
-    (let [s (run (clean-state) {:event/type :shows/new-from-cue :col 0 :row 0})
+    (let [s (pipeline/run-event (clean-state) {:event/type :shows/new-from-cue :col 0 :row 0})
           [id show] (first (get-in s [:chains :shows]))]
       (is (= :timeline (:editor-type show)))
       (is (= (get-in (clean-state) [:chains :cue-chains]) (get-in s [:chains :cue-chains])))
       (is (= [true id] ((juxt :open? :show-id) (get-in s [:ui :dialogs :timeline-cue-editor]))))
-      (is (= 1 (undo-count s)))
+      (is (= 1 (pipeline/undo-depth s)))
       (is (= "New Show from Cue" (history/undo-label (:history s))))
       (is (true? (get-in s [:project :dirty?])))))
   (testing "opening a normalized show doesn't touch the document"
-    (let [s0 (run (clean-state) {:event/type :shows/new-from-cue :col 0 :row 0})
+    (let [s0 (pipeline/run-event (clean-state) {:event/type :shows/new-from-cue :col 0 :row 0})
           id (first (keys (get-in s0 [:chains :shows])))
-          s1 (run s0 {:event/type :shows/open-editor :show-id id})]
+          s1 (pipeline/run-event s0 {:event/type :shows/open-editor :show-id id})]
       (is (identical? (get-in s0 [:chains :shows]) (get-in s1 [:chains :shows])))
-      (is (= (undo-count s0) (undo-count s1)))))
+      (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s1)))))
   (testing "a show that skipped normalization is normalized on open as a backfill"
     (let [raw (-> (clean-state)
                   (assoc-in [:chains :shows timeline-u] {:editor-type :timeline
                                                           :items (get-in (clean-state) [:chains :cue-chains [0 0] :items])})
                   history/mark-clean)
-          s0 (run raw edit-size)
-          s1 (run s0 {:event/type :shows/open-editor :show-id timeline-u})
-          s2 (run s1 {:event/type :edit/undo})]
-      (is (= (undo-count s0) (undo-count s1)) "opening adds no step")
+          s0 (pipeline/run-event raw edit-size)
+          s1 (pipeline/run-event s0 {:event/type :shows/open-editor :show-id timeline-u})
+          s2 (pipeline/run-event s1 {:event/type :edit/undo})]
+      (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s1)) "opening adds no step")
       (is (some? (get-in s2 [:chains :shows timeline-u :items 0 :timeline/start]))
           "undoing an earlier edit keeps the filled-in fields")
       (is (seq (get-in s2 [:chains :shows timeline-u :tracks])))
@@ -480,28 +471,28 @@
   (let [s0 (-> (clean-state)
                (update-in [:chains :cue-chains [0 0]] model/convert-to-timeline {})
                history/mark-clean)
-        steps (undo-count s0)
-        s1 (run s0 {:event/type :cue-chain/add-preset :col 0 :row 0 :preset-id :circle})
+        steps (pipeline/undo-depth s0)
+        s1 (pipeline/run-event s0 {:event/type :cue-chain/add-preset :col 0 :row 0 :preset-id :circle})
         items (get-in s1 [:chains :cue-chains [0 0] :items])
         leaf-ids (model/leaf-track-ids (get-in s1 [:chains :cue-chains [0 0] :tracks]))]
     (is (= 2 (count items)))
     (is (every? #(number? (:timeline/start %)) items))
     (is (every? #(number? (:timeline/duration %)) items))
     (is (every? #(contains? leaf-ids (:track-id %)) items))
-    (is (= (inc steps) (undo-count s1)) "one undo entry for the add, normalization included")))
+    (is (= (inc steps) (pipeline/undo-depth s1)) "one undo entry for the add, normalization included")))
 
 (deftest empty-effect-cell-toggle-is-a-no-op-test
-  (let [s (run (clean-state) {:event/type :effects/toggle-cell :col 5 :row 3})]
+  (let [s (pipeline/run-event (clean-state) {:event/type :effects/toggle-cell :col 5 :row 3})]
     (is (nil? (get-in s [:chains :effect-chains [5 3]])))
-    (is (= 0 (undo-count s)))
+    (is (= 0 (pipeline/undo-depth s)))
     (is (false? (get-in s [:project :dirty?])))))
 
 (deftest moved-effect-cell-keeps-on-state-after-undo-test
   (let [s (-> (clean-state)
               (assoc-in [:chains :effect-chains [1 0] :items] [{:id #uuid "66666666-6666-6666-6666-666666666666" :effect-id :scale}])
-              (run {:event/type :effects/move-cell :from-col 1 :from-row 0 :to-col 2 :to-row 0})
-              (run {:event/type :effects/toggle-cell :col 2 :row 0})
-              (run {:event/type :edit/undo}))]
+              (pipeline/run-event {:event/type :effects/move-cell :from-col 1 :from-row 0 :to-col 2 :to-row 0})
+              (pipeline/run-event {:event/type :effects/toggle-cell :col 2 :row 0})
+              (pipeline/run-event {:event/type :edit/undo}))]
     (is (some? (get-in s [:chains :effect-chains [1 0]])))
     (is (true? (get-in s [:chains :effect-chains [1 0] :active?])))))
 
@@ -524,14 +515,14 @@
     (testing "both New menus, chosen while [2 1] was empty, find a disabled tree there: nothing happens"
       (let [s0 (seeded tree)]
         (doseq [intent [reaction pattern]]
-          (is (= (kept s0) (kept (run s0 intent))) (str (:event/type intent))))))
+          (is (= (kept s0) (kept (pipeline/run-event s0 intent))) (str (:event/type intent))))))
     (testing "a named cell with no items is empty: each creates, in one step, and only the pattern opens its editor"
       (let [s0 (seeded {:name "Old" :items []})
-            reacted (run s0 reaction)
-            patterned (run s0 pattern)]
-        (is (= ["Step colour" 1] [(:name (cell reacted [2 1])) (undo-count reacted)]))
+            reacted (pipeline/run-event s0 reaction)
+            patterned (pipeline/run-event s0 pattern)]
+        (is (= ["Step colour" 1] [(:name (cell reacted [2 1])) (pipeline/undo-depth reacted)]))
         (is (not (get-in reacted [:ui :dialogs :effect-chain-editor :open?])))
-        (is (= [:zone-pattern 1] [(get-in (cell patterned [2 1]) [:items 0 :effect-id]) (undo-count patterned)]))
+        (is (= [:zone-pattern 1] [(get-in (cell patterned [2 1]) [:items 0 :effect-id]) (pipeline/undo-depth patterned)]))
         (is (true? (get-in patterned [:ui :dialogs :effect-chain-editor :open?])))))
     (testing "a move takes the whole stored tree, its ids and the vibe that names it, in one step"
       (let [fx #(get-in % [:config :vibes :library :vibe-1 :fx])
@@ -541,14 +532,14 @@
                    (assoc-in [:config :vibes :library :vibe-1 :fx] [[2 1]])
                    (history/mark-clean))
             move {:event/type :effects/move-cell :from-col 2 :from-row 1 :to-col 3 :to-row 1}
-            moved (run s0 move)
-            undone (run moved {:event/type :edit/undo})]
-        (is (= [nil tree [[3 1]] 1] [(cell moved [2 1]) (cell moved [3 1]) (fx moved) (undo-count moved)]))
+            moved (pipeline/run-event s0 move)
+            undone (pipeline/run-event moved {:event/type :edit/undo})]
+        (is (= [nil tree [[3 1]] 1] [(cell moved [2 1]) (cell moved [3 1]) (fx moved) (pipeline/undo-depth moved)]))
         (is (= [tree nil [[2 1]]] [(cell undone [2 1]) (cell undone [3 1]) (fx undone)]) "Undo puts both back")
         (is (false? (get-in undone [:project :dirty?])) "the saved show again")
         (testing "; its source emptied before the drop, it moves nothing"
-          (let [emptied (run s0 {:event/type :chain/set-items :domain :effect-chains :entity-key [2 1] :items []})
-                dropped (run emptied move)]
+          (let [emptied (pipeline/run-event s0 {:event/type :chain/set-items :domain :effect-chains :entity-key [2 1] :items []})
+                dropped (pipeline/run-event emptied move)]
             (is (= [] (:items (cell emptied [2 1]))))
             (is (= (kept emptied) (kept dropped)))
             (is (= (fx emptied) (fx dropped)) "the vibe still names [2 1]")))))))
@@ -566,16 +557,16 @@
         (pipeline {:event/type :modulator/toggle :state initial :domain :effect-chains :entity-key [1 0]
                    :effect-instance-id item-id :param-key :amount :param-spec {:min 0.0 :max 1.0}
                    :current-value 0.3 :fx/event true})
-        toggled (cond-> (or state initial) dispatch (run dispatch))
-        undone (cond-> (run toggled {:event/type :edit/undo})
-                 dispatch-later (run (:event dispatch-later)))]
+        toggled (cond-> (or state initial) dispatch (pipeline/run-event dispatch))
+        undone (cond-> (pipeline/run-event toggled {:event/type :edit/undo})
+                 dispatch-later (pipeline/run-event (:event dispatch-later)))]
     (is (= after (get-in toggled path)) "the stored modulator is active as soon as keyframes are off")
-    (is (= 1 (undo-count toggled)))
+    (is (= 1 (pipeline/undo-depth toggled)))
     (is (= "Toggle Modulation" (history/undo-label (:history toggled))))
     (is (= before (get-in undone path)) "no late write reactivates modulation after Undo")
-    (is (zero? (undo-count undone)))
+    (is (zero? (pipeline/undo-depth undone)))
     (is (= "Toggle Modulation" (history/redo-label (:history undone))))
-    (is (= after (get-in (run undone {:event/type :edit/redo}) path)))))
+    (is (= after (get-in (pipeline/run-event undone {:event/type :edit/redo}) path)))))
 
 (deftest typed-number-is-one-undo-step-test
   (let [path [:chains :effect-chains [1 0] :items 0]
@@ -597,16 +588,16 @@
       (testing what
         (let [initial (history/mark-clean (assoc-in (test-state) path (cond-> (assoc effect :params params)
                                                                          kf (assoc :keyframe-modulator kf))))
-              typed (run initial (assoc event :text "0.42"))
-              undone (run typed {:event/type :edit/undo})
-              refused (run undone (assoc event :text "abc"))]
+              typed (pipeline/run-event initial (assoc event :text "0.42"))
+              undone (pipeline/run-event typed {:event/type :edit/undo})
+              refused (pipeline/run-event undone (assoc event :text "abc"))]
           (is (= 0.42 (read typed)))
-          (is (= 1 (undo-count typed)) "one undo step")
+          (is (= 1 (pipeline/undo-depth typed)) "one undo step")
           (is (true? (get-in typed [:project :dirty?])))
           (is (= (read initial) (read undone)) "Undo takes back the typed number")
           (is (false? (get-in undone [:project :dirty?])))
           (is (= (:history undone) (:history refused)) "text that isn't a number adds no step and keeps Redo")
-          (is (= 0.42 (read (run refused {:event/type :edit/redo})))))))))
+          (is (= 0.42 (read (pipeline/run-event refused {:event/type :edit/redo})))))))))
 
 (deftest modulator-field-undo-boundaries-test
   (let [path [:chains :effect-chains [1 0] :items 0]
@@ -617,100 +608,100 @@
         field (fn [k v] {:event/type :modulator/update-param :domain :effect-chains :entity-key [1 0]
                          :effect-instance-id id :param-key :amount :mod-param-key k :fx/event v})
         amount #(get-in % (conj path :params :amount))
-        edited (-> initial (run (field :min 0.3)) (run (field :max 0.9)))
-        undo-max (run edited {:event/type :edit/undo})
-        undo-min (run undo-max {:event/type :edit/undo})]
+        edited (-> initial (pipeline/run-event (field :min 0.3)) (pipeline/run-event (field :max 0.9)))
+        undo-max (pipeline/run-event edited {:event/type :edit/undo})
+        undo-min (pipeline/run-event undo-max {:event/type :edit/undo})]
     (is (= (assoc triangle :min 0.3 :max 0.9) (amount edited)))
-    (is (= 2 (undo-count edited)) "two edits, two steps")
+    (is (= 2 (pipeline/undo-depth edited)) "two edits, two steps")
     (is (true? (get-in edited [:project :dirty?])))
     (is (= (assoc triangle :min 0.3) (amount undo-max)) "Undo takes back Max; Min stays")
     (is (= (history/extract-document-state initial) (history/extract-document-state undo-min))
         "Undo again: the saved show")
     (is (false? (get-in undo-min [:project :dirty?])))
     (testing "an edit that changes nothing between Undo and Redo keeps Redo"
-      (let [ignored (reduce run undo-min [(field :min 0.2)
+      (let [ignored (reduce pipeline/run-event undo-min [(field :min 0.2)
                                           (field :duty-cycle 0.3)
                                           (assoc (field :max 0.9) :effect-instance-id #uuid "99999999-9999-9999-9999-999999999999")])
-            redone (-> ignored (run {:event/type :edit/redo}) (run {:event/type :edit/redo}))]
+            redone (-> ignored (pipeline/run-event {:event/type :edit/redo}) (pipeline/run-event {:event/type :edit/redo}))]
         (is (= undo-min ignored))
         (is (= (assoc triangle :min 0.3 :max 0.9) (amount redone)) "Redo puts both back")
         (is (true? (get-in redone [:project :dirty?])))))
     (testing "Min's changes inside one press and release are one step: each carries the press's id"
       (let [press #(assoc (field :min %) :history/gesture-id press-g)
-            s (reduce run initial [{:event/type :history/begin-transaction :label "Adjust Min" :source-id [:modulator-slider :min]
+            s (reduce pipeline/run-event initial [{:event/type :history/begin-transaction :label "Adjust Min" :source-id [:modulator-slider :min]
                                     :history/gesture-id press-g}
                                    (press 0.25) (press 0.3) (press 0.35)
                                    {:event/type :history/commit-transaction :source-id [:modulator-slider :min]
                                     :history/gesture-id press-g}])]
         (is (= (assoc triangle :min 0.35) (amount s)))
-        (is (= 1 (undo-count s)))
+        (is (= 1 (pipeline/undo-depth s)))
         (is (nil? (get-in s [:history :transaction])))
         (is (= "Adjust Min" (history/undo-label (:history s))))
-        (is (= triangle (amount (run s {:event/type :edit/undo}))))
+        (is (= triangle (amount (pipeline/run-event s {:event/type :edit/undo}))))
         (testing "and the Max set meanwhile, with no press, is a step of its own"
-          (let [s (reduce run initial [{:event/type :history/begin-transaction :label "Adjust Min" :source-id [:modulator-slider :min]
+          (let [s (reduce pipeline/run-event initial [{:event/type :history/begin-transaction :label "Adjust Min" :source-id [:modulator-slider :min]
                                         :history/gesture-id press-g}
                                        (press 0.25) (field :max 0.9) (press 0.3)
                                        {:event/type :history/commit-transaction :source-id [:modulator-slider :min]
                                         :history/gesture-id press-g}])]
             (is (= (assoc triangle :min 0.25 :max 0.9) (amount s)) "the press's later change does nothing")
-            (is (= 2 (undo-count s)))))))))
+            (is (= 2 (pipeline/undo-depth s)))))))))
 
 (deftest timeline-nudge-coalesces-test
   (let [base (assoc-in (timeline-state) [:ui :timeline-editor timeline-u :selection] #{item-id})
         nudge {:event/type :timeline/nudge-selection :show-id timeline-u :delta-beats 1.0}
         nudged (pipeline (assoc nudge :state base :time 1000))
-        s (-> base (run (assoc nudge :time 1000)) (run (assoc nudge :time 1300)) (run (assoc nudge :time 1600)))]
+        s (-> base (pipeline/run-event (assoc nudge :time 1000)) (pipeline/run-event (assoc nudge :time 1300)) (pipeline/run-event (assoc nudge :time 1600)))]
     (is (= [:timeline/nudge-selection timeline-u]
            (:coalesce-key (peek (get-in nudged [:state :history :undo-stack]))))
         "coalesced by show")
     (is (= 3.0 (get-in s [:chains :shows timeline-u :items 0 :timeline/start])))
-    (is (= 1 (undo-count s)))))
+    (is (= 1 (pipeline/undo-depth s)))))
 
 (deftest learned-binding-is-undoable-and-unsaved-test
   (let [target {:type :trigger-cue :target [0 0]}
         input {:type :note-on :source :midi :channel 0 :note 60 :velocity 1.0}
         s0 (persistent/begin-document (clean-state))
         doc (get-in s0 [:project :document-id])
-        learning (run s0 {:event/type :input/start-learn :target-action target :document-id doc})
+        learning (pipeline/run-event s0 {:event/type :input/start-learn :target-action target :document-id doc})
         capture {:event/type :input/learn-captured :input-event input :document-id doc
                  :learn-id (get-in learning [:ui :input-learn :active :learn-id])}
-        s (run learning capture)]
-    (is (zero? (undo-count learning)) "starting a learn is no undo step")
+        s (pipeline/run-event learning capture)]
+    (is (zero? (pipeline/undo-depth learning)) "starting a learn is no undo step")
     (is (false? (get-in learning [:project :dirty?])))
     (is (= target (get-in s [:config :input :trigger-map {:source :midi :channel 0 :note 60}])))
     (is (nil? (get-in s [:ui :input-learn :active])))
     (is (true? (get-in s [:project :dirty?])))
     (is (= "Learn Control" (history/undo-label (:history s))))
     (testing "Clear Control, as the menu item says, takes it off"
-      (let [cleared (run s {:event/type :input/clear-cell-triggers :target-action target})]
+      (let [cleared (pipeline/run-event s {:event/type :input/clear-cell-triggers :target-action target})]
         (is (empty? (get-in cleared [:config :input :trigger-map])))
         (is (= "Clear Control" (history/undo-label (:history cleared))))))
     (testing "Remove Control, as the dialog's row takes one off"
-      (let [removed (run s {:event/type :input/remove-trigger :trigger-key {:source :midi :channel 0 :note 60}})]
+      (let [removed (pipeline/run-event s {:event/type :input/remove-trigger :trigger-key {:source :midi :channel 0 :note 60}})]
         (is (empty? (get-in removed [:config :input :trigger-map])))
         (is (= "Remove Control" (history/undo-label (:history removed))))))
     (testing "Change Control Behavior, as the dialog's Behavior picker changes the binding"
       (let [editing (assoc-in s [:ui :dialogs :trigger-editor] {:open? true :col 0 :row 0 :cell-mode :cue})
-            changed (run editing {:event/type :input/update-cell-trigger-action :target-action target
+            changed (pipeline/run-event editing {:event/type :input/update-cell-trigger-action :target-action target
                                   :document-id doc :fx/event :momentary})]
         (is (= :momentary (get-in changed [:config :input :trigger-map {:source :midi :channel 0 :note 60} :behavior])))
         (is (= "Change Control Behavior" (history/undo-label (:history changed))))))
     (testing "Undo takes the binding back, and leaves no learn waiting"
-      (let [undone (run s {:event/type :edit/undo})]
+      (let [undone (pipeline/run-event s {:event/type :edit/undo})]
         (is (empty? (get-in undone [:config :input :trigger-map])))
         (is (nil? (get-in undone [:ui :input-learn :active])))))
     (testing "a capture after learn was cancelled is ignored"
-      (let [cancelled (run learning {:event/type :input/cancel-learn :learn-id (:learn-id capture) :document-id doc})
-            s (run cancelled capture)]
+      (let [cancelled (pipeline/run-event learning {:event/type :input/cancel-learn :learn-id (:learn-id capture) :document-id doc})
+            s (pipeline/run-event cancelled capture)]
         (is (empty? (get-in s [:config :input :trigger-map])))
-        (is (zero? (undo-count s)))))))
+        (is (zero? (pipeline/undo-depth s)))))))
 
 (deftest live-events-keep-the-dirty-flag-test
-  (let [dirty (run (clean-state) edit-size)]
-    (is (true? (get-in (run dirty {:event/type :timing/set-bpm :bpm 90.0}) [:project :dirty?])))
-    (is (true? (get-in (run dirty {:event/type :effects/toggle-cell :col 1 :row 0}) [:project :dirty?])))
-    (is (false? (get-in (run (clean-state) {:event/type :effects/toggle-cell :col 1 :row 0}) [:project :dirty?])))))
+  (let [dirty (pipeline/run-event (clean-state) edit-size)]
+    (is (true? (get-in (pipeline/run-event dirty {:event/type :timing/set-bpm :bpm 90.0}) [:project :dirty?])))
+    (is (true? (get-in (pipeline/run-event dirty {:event/type :effects/toggle-cell :col 1 :row 0}) [:project :dirty?])))
+    (is (false? (get-in (pipeline/run-event (clean-state) {:event/type :effects/toggle-cell :col 1 :row 0}) [:project :dirty?])))))
 
 (deftest grid-press-keeps-document-history-test
   (let [kept (fn [s0 s]
@@ -720,20 +711,20 @@
                    "undo and redo")
                (is (= (get-in s0 [:project :dirty?]) (get-in s [:project :dirty?])) "unsaved or not"))]
     (doseq [[label s0] [["clean" (clean-state)]
-                        ["unsaved, after an edit" (run (clean-state) edit-size)]]]
+                        ["unsaved, after an edit" (pipeline/run-event (clean-state) edit-size)]]]
       (testing label
-        (let [started (run s0 {:event/type :grid/trigger-cell :col 0 :row 0})
-              stopped (run started {:event/type :grid/trigger-cell :col 0 :row 0})
-              selected (run stopped {:event/type :grid/trigger-cell :col 1 :row 0})]
+        (let [started (pipeline/run-event s0 {:event/type :grid/trigger-cell :col 0 :row 0})
+              stopped (pipeline/run-event started {:event/type :grid/trigger-cell :col 0 :row 0})
+              selected (pipeline/run-event stopped {:event/type :grid/trigger-cell :col 1 :row 0})]
           (is (some? (get-in started [:playback :active-cues [0 0]])))
           (is (nil? (get-in stopped [:playback :active-cues [0 0]])))
           (is (= [1 0] (get-in selected [:grid :selected-cell])) "an empty neighbour, selected")
           (doseq [s [started stopped selected]]
             (kept s0 s)))))
     (testing "a press after Clear: nothing starts, nothing is recorded"
-      (let [cleared (run (clean-state) {:event/type :grid/clear-cell :col 0 :row 0})
-            pressed (run cleared {:event/type :grid/trigger-cell :col 0 :row 0})]
-        (is (= 1 (undo-count cleared)))
+      (let [cleared (pipeline/run-event (clean-state) {:event/type :grid/clear-cell :col 0 :row 0})
+            pressed (pipeline/run-event cleared {:event/type :grid/trigger-cell :col 0 :row 0})]
+        (is (= 1 (pipeline/undo-depth cleared)))
         (is (true? (get-in cleared [:project :dirty?])))
         (is (= [0 0] (get-in pressed [:grid :selected-cell])))
         (is (= (:playback cleared) (:playback pressed)))
@@ -751,47 +742,47 @@
 
 (deftest track-mute-is-not-undoable-test
   (let [s0 (timeline-state)
-        s1 (run s0 {:event/type :timeline/apply-op :show-id timeline-u :op {:op :set-track-muted :track-id :t1 :muted? true}})]
+        s1 (pipeline/run-event s0 {:event/type :timeline/apply-op :show-id timeline-u :op {:op :set-track-muted :track-id :t1 :muted? true}})]
     (is (true? (get-in s1 [:chains :shows timeline-u :tracks 0 :items 0 :muted?])))
-    (is (= (undo-count s0) (undo-count s1)))
+    (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s1)))
     (is (false? (get-in s1 [:project :dirty?])))))
 
 (deftest folder-collapse-is-not-undoable-test
   (let [s0 (timeline-state)
         tracks (get-in s0 [:chains :shows timeline-u :tracks])
-        s1 (run s0 {:event/type :timeline/update-tracks :show-id timeline-u
+        s1 (pipeline/run-event s0 {:event/type :timeline/update-tracks :show-id timeline-u
                     :items (assoc-in tracks [0 :collapsed?] true)})]
     (is (true? (get-in s1 [:chains :shows timeline-u :tracks 0 :collapsed?])))
-    (is (= (undo-count s0) (undo-count s1)))
+    (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s1)))
     (is (false? (get-in s1 [:project :dirty?])))))
 
 (deftest undo-does-not-unmute-test
   (let [s0 (timeline-state)
-        s1 (run s0 {:event/type :timeline/apply-op :show-id timeline-u :op {:op :set-track-muted :track-id :t1 :muted? true}})
-        s2 (run s1 {:event/type :timeline/apply-op :show-id timeline-u
+        s1 (pipeline/run-event s0 {:event/type :timeline/apply-op :show-id timeline-u :op {:op :set-track-muted :track-id :t1 :muted? true}})
+        s2 (pipeline/run-event s1 {:event/type :timeline/apply-op :show-id timeline-u
                     :op {:op :move-clips :clip-ids #{item-id} :delta 8.0}})
-        s3 (run s2 {:event/type :edit/undo})]
+        s3 (pipeline/run-event s2 {:event/type :edit/undo})]
     (is (== 8.0 (get-in s2 [:chains :shows timeline-u :items 0 :timeline/start])))
     (is (== 0.0 (get-in s3 [:chains :shows timeline-u :items 0 :timeline/start])) "the move is undone")
     (is (true? (get-in s3 [:chains :shows timeline-u :tracks 0 :items 0 :muted?])) "the mute stays")))
 
 (deftest apply-op-single-undo-entry-test
   (let [s0 (timeline-state)
-        s1 (run s0 {:event/type :timeline/apply-op :show-id timeline-u
+        s1 (pipeline/run-event s0 {:event/type :timeline/apply-op :show-id timeline-u
                     :op {:op :move-clips :clip-ids #{item-id} :delta 2.0}})]
     (is (== 2.0 (get-in s1 [:chains :shows timeline-u :items 0 :timeline/start])))
-    (is (= (inc (undo-count s0)) (undo-count s1)))
+    (is (= (inc (pipeline/undo-depth s0)) (pipeline/undo-depth s1)))
     (is (= "Move Clip" (history/undo-label (:history s1))))
-    (is (== 0.0 (get-in (run s1 {:event/type :edit/undo}) [:chains :shows timeline-u :items 0 :timeline/start])))))
+    (is (== 0.0 (get-in (pipeline/run-event s1 {:event/type :edit/undo}) [:chains :shows timeline-u :items 0 :timeline/start])))))
 
 (deftest transport-events-create-no-undo-test
   (let [s0 (timeline-state)
-        s (reduce run s0 [{:event/type :timeline/play :show-id timeline-u}
+        s (reduce pipeline/run-event s0 [{:event/type :timeline/play :show-id timeline-u}
                           {:event/type :timeline/seek :show-id timeline-u :beat 2.0}
                           {:event/type :timeline/toggle-play :show-id timeline-u}
                           {:event/type :timeline/stop :show-id timeline-u}
                           {:event/type :timeline/set-ruler-mode :mode :time}])]
-    (is (= (undo-count s0) (undo-count s)))
+    (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s)))
     (is (false? (get-in s [:project :dirty?])))))
 
 (deftest timeline-pref-events-create-no-undo-test
@@ -800,16 +791,16 @@
                      {:event/type :timeline/toggle-add-panel}]]
     (testing "a clean project stays clean, with no undo entry"
       (let [s0 (timeline-state)
-            s (reduce run s0 pref-events)]
+            s (reduce pipeline/run-event s0 pref-events)]
         (is (= 420.0 (get-in s [:ui :timeline-prefs :detail-height])))
-        (is (= (undo-count s0) (undo-count s)))
+        (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s)))
         (is (false? (get-in s [:project :dirty?])))))
     (testing "a dirty project stays dirty"
-      (let [s0 (run (timeline-state) {:event/type :timeline/apply-op :show-id timeline-u
+      (let [s0 (pipeline/run-event (timeline-state) {:event/type :timeline/apply-op :show-id timeline-u
                                       :op {:op :move-clips :clip-ids #{item-id} :delta 2.0}})
-            s (reduce run s0 pref-events)]
+            s (reduce pipeline/run-event s0 pref-events)]
         (is (true? (get-in s0 [:project :dirty?])))
-        (is (= (undo-count s0) (undo-count s)))
+        (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s)))
         (is (true? (get-in s [:project :dirty?])))))))
 
 (deftest undo-that-grows-a-live-zone-asks-test
@@ -817,7 +808,7 @@
                  (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :enabled? true
                                               :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                  (assoc-in [:backend :streaming :running?] true))
-        shrunk (run live {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path [:limit 0] :value -0.3})
+        shrunk (pipeline/run-event live {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path [:limit 0] :value -0.3})
         zone #(get-in % [:projectors :p1 :safety :limit])]
     (is (= [-0.3 -0.5 0.5 0.5] (zone shrunk)) "shrinking applied at once")
     (let [asked (pipeline {:event/type :edit/undo :state shrunk})]
@@ -827,22 +818,22 @@
              (get-in asked [:state :ui :dialogs :confirm :message])))
       (is (= "Undo" (get-in asked [:state :ui :dialogs :confirm :confirm-label])))
       (testing "a confirmed Undo restores"
-        (let [undone (run (:state asked) {:event/type :ui/confirm
+        (let [undone (pipeline/run-event (:state asked) {:event/type :ui/confirm
                                           :review-id (get-in asked [:state :ui :dialogs :confirm :safety-review :id])})]
           (is (= [-0.5 -0.5 0.5 0.5] (zone undone)))
           (testing "and Redo, which shrinks it again, doesn't ask"
-            (is (= [-0.3 -0.5 0.5 0.5] (zone (run undone {:event/type :edit/redo}))))))))
+            (is (= [-0.3 -0.5 0.5 0.5] (zone (pipeline/run-event undone {:event/type :edit/redo}))))))))
     (testing "a laser that isn't outputting just restores"
       (let [off (assoc-in shrunk [:backend :streaming :running?] false)]
-        (is (= [-0.5 -0.5 0.5 0.5] (zone (run off {:event/type :edit/undo}))))))))
+        (is (= [-0.5 -0.5 0.5 0.5] (zone (pipeline/run-event off {:event/type :edit/undo}))))))))
 
 (deftest undo-allow-gives-only-what-it-asked-test
   (let [live (-> (test-state)
                  (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :enabled? true
                                               :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                  (assoc-in [:backend :streaming :running?] true))
-        shrunk (run live {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path [:limit 0] :value -0.3})
-        asked (run shrunk {:event/type :edit/undo})
+        shrunk (pipeline/run-event live {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path [:limit 0] :value -0.3})
+        asked (pipeline/run-event shrunk {:event/type :edit/undo})
         id (get-in asked [:ui :dialogs :confirm :safety-review :id])
         allow {:event/type :ui/confirm :review-id id}
         zone #(get-in % [:projectors :p1 :safety :limit])
@@ -854,49 +845,49 @@
            (:safety-review (question asked))))
     (is (= {:event/type :edit/undo :review-id id :confirmed? true} (:confirm-event (question asked))))
     (testing "a tighter zone while it asks, then the Allow: nothing is undone, and it says so"
-      (let [tightened (run asked {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path [:limit 0] :value -0.2})
-            stale (run tightened allow)]
+      (let [tightened (pipeline/run-event asked {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path [:limit 0] :value -0.2})
+            stale (pipeline/run-event tightened allow)]
         (is (= [-0.2 -0.5 0.5 0.5] (zone tightened)) "the tighter zone applies while it asks")
         (is (= [-0.2 -0.5 0.5 0.5] (zone stale)))
-        (is (= (undo-count tightened) (undo-count stale)) "no step taken back")
+        (is (= (pipeline/undo-depth tightened) (pipeline/undo-depth stale)) "no step taken back")
         (is (= {:open? false} (question stale)))
         (is (= changed (get-in stale [:ui :notice :text])))))
     (testing "another edit while it asks: the Allow would take back that one instead, so it takes back none"
-      (let [renamed (run asked {:event/type :projectors/update-settings :projector-id :p1 :updates {:name "Stage L"}})
-            stale (run renamed allow)]
+      (let [renamed (pipeline/run-event asked {:event/type :projectors/update-settings :projector-id :p1 :updates {:name "Stage L"}})
+            stale (pipeline/run-event renamed allow)]
         (is (= ["Stage L" [-0.3 -0.5 0.5 0.5]] [(get-in stale [:projectors :p1 :name]) (zone stale)]))
         (is (= {:open? false} (question stale)))
         (is (= changed (get-in stale [:ui :notice :text])))))
     (testing "a bare :confirmed? is no permission: it asks"
-      (let [s (run shrunk {:event/type :edit/undo :confirmed? true})]
+      (let [s (pipeline/run-event shrunk {:event/type :edit/undo :confirmed? true})]
         (is (= [-0.3 -0.5 0.5 0.5] (zone s)))
         (is (true? (:open? (question s))))))
     (testing "Cancel, or the old answer again, takes back nothing"
-      (let [cancelled (run asked {:event/type :ui/close-dialog :dialog-id :confirm :review-id id})]
+      (let [cancelled (pipeline/run-event asked {:event/type :ui/close-dialog :dialog-id :confirm :review-id id})]
         (is (= {:open? false} (question cancelled)))
-        (is (= cancelled (run cancelled allow)))
-        (is (= cancelled (run cancelled {:event/type :edit/undo :review-id id :confirmed? true})))))
+        (is (= cancelled (pipeline/run-event cancelled allow)))
+        (is (= cancelled (pipeline/run-event cancelled {:event/type :edit/undo :review-id id :confirmed? true})))))
     (testing "the lock on between the question and the Allow: refused, and the question closed"
-      (let [locked (run (assoc-in asked [:ui :show-lock?] true) allow)]
+      (let [locked (pipeline/run-event (assoc-in asked [:ui :show-lock?] true) allow)]
         (is (= [-0.3 -0.5 0.5 0.5] (zone locked)))
         (is (= {:open? false} (question locked)))
         (is (= "Undo refused" (get-in locked [:ui :show-lock-notice :text])))))
     (testing "nothing changed: its Allow restores"
-      (let [undone (run asked allow)]
+      (let [undone (pipeline/run-event asked allow)]
         (is (= [-0.5 -0.5 0.5 0.5] (zone undone)))
         (is (= {:open? false} (question undone)))))
     (testing "Redo asks the same way"
-      (let [widened (run (assoc-in live [:backend :streaming :running?] false)
+      (let [widened (pipeline/run-event (assoc-in live [:backend :streaming :running?] false)
                          {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path [:limit 0] :value -0.8})
-            undone (run widened {:event/type :edit/undo})
-            asked-redo (run (assoc-in undone [:backend :streaming :running?] true) {:event/type :edit/redo})
+            undone (pipeline/run-event widened {:event/type :edit/undo})
+            asked-redo (pipeline/run-event (assoc-in undone [:backend :streaming :running?] true) {:event/type :edit/redo})
             redo-id (get-in asked-redo [:ui :dialogs :confirm :safety-review :id])
-            tightened (run asked-redo {:event/type :projectors/set-safety-coordinate :projector-id :p1
+            tightened (pipeline/run-event asked-redo {:event/type :projectors/set-safety-coordinate :projector-id :p1
                                        :path [:limit 1] :value -0.4})]
         (is (= [-0.5 -0.5 0.5 0.5] (zone asked-redo)) "it asks first")
         (is (= {:event/type :edit/redo} (get-in asked-redo [:ui :dialogs :confirm :safety-review :intent])))
-        (is (= [-0.8 -0.5 0.5 0.5] (zone (run asked-redo {:event/type :ui/confirm :review-id redo-id}))) "its Allow redoes")
-        (is (= [-0.5 -0.4 0.5 0.5] (zone (run tightened {:event/type :ui/confirm :review-id redo-id})))
+        (is (= [-0.8 -0.5 0.5 0.5] (zone (pipeline/run-event asked-redo {:event/type :ui/confirm :review-id redo-id}))) "its Allow redoes")
+        (is (= [-0.5 -0.4 0.5 0.5] (zone (pipeline/run-event tightened {:event/type :ui/confirm :review-id redo-id})))
             "after a change to the zone, nothing")))))
 
 (deftest safety-events-have-undo-labels-test
@@ -922,8 +913,8 @@
         redo #(get-in % [:history :redo-stack])
         x0 (coord [:limit 0] -0.4)
         y1 (coord [:limit 3] 0.3)
-        s1 (run s0 x0)
-        s2 (run s1 y1)]
+        s1 (pipeline/run-event s0 x0)
+        s2 (pipeline/run-event s1 y1)]
     (testing "two edits, two steps"
       (is (= {:limit [-0.4 -0.5 0.5 0.3] :blocked []} (zone s2)))
       (is (= ["Change Safety Zone" "Change Safety Zone"] (labels s2)))
@@ -934,19 +925,19 @@
         (is (= {:limit [-0.4 -0.5 0.5 0.3] :blocked []} (get-in effects [:rig/write :doc :projectors :p1 :safety])))
         (is (not (contains? effects :multi-engine/refresh)))))
     (testing "the value it has again: no step"
-      (is (= (labels s2) (labels (run s2 y1)))))
-    (let [undone (run s2 {:event/type :edit/undo})]
+      (is (= (labels s2) (labels (pipeline/run-event s2 y1)))))
+    (let [undone (pipeline/run-event s2 {:event/type :edit/undo})]
       (testing "Undo takes back the second only, and Redo puts it back"
         (is (= {:limit [-0.4 -0.5 0.5 0.5] :blocked []} (zone undone)))
         (is (= ["Change Safety Zone"] (labels undone)))
-        (is (= (zone s2) (zone (run undone {:event/type :edit/redo})))))
+        (is (= (zone s2) (zone (pipeline/run-event undone {:event/type :edit/redo})))))
       (testing "asking, Cancel, a refused edit, an invalid one and one that changes nothing keep Redo"
-        (let [asked (run (live undone) (coord [:limit 2] 0.75))
-              cancelled (run asked {:event/type :ui/close-dialog :dialog-id :confirm
+        (let [asked (pipeline/run-event (live undone) (coord [:limit 2] 0.75))
+              cancelled (pipeline/run-event asked {:event/type :ui/close-dialog :dialog-id :confirm
                                     :review-id (get-in asked [:ui :dialogs :confirm :safety-review :id])})
-              refused (run (assoc-in cancelled [:ui :show-lock?] true) (coord [:limit 2] 0.75))
-              same (run cancelled x0)
-              invalid (run cancelled (coord [:limit 0] 3.0))]
+              refused (pipeline/run-event (assoc-in cancelled [:ui :show-lock?] true) (coord [:limit 2] 0.75))
+              same (pipeline/run-event cancelled x0)
+              invalid (pipeline/run-event cancelled (coord [:limit 0] 3.0))]
           (is (true? (get-in asked [:ui :dialogs :confirm :open?])))
           (is (= "Larger safety zone refused" (get-in refused [:ui :show-lock-notice :text])))
           (doseq [[label s] [["asked" asked] ["cancelled" cancelled] ["refused" refused] ["the same" same] ["invalid" invalid]]]
@@ -954,17 +945,17 @@
             (is (= (labels undone) (labels s)) label)
             (is (= (zone undone) (zone s)) label)
             (is (false? (get-in s [:project :dirty?])) label))
-          (is (= (zone s2) (zone (run same {:event/type :edit/redo}))) "Redo still puts the second edit back"))))
+          (is (= (zone s2) (zone (pipeline/run-event same {:event/type :edit/redo}))) "Redo still puts the second edit back"))))
     (testing "Reset is one step"
-      (let [reset (run s2 {:event/type :projectors/reset-safety :projector-id :p1})]
+      (let [reset (pipeline/run-event s2 {:event/type :projectors/reset-safety :projector-id :p1})]
         (is (= {:limit [-1.0 -1.0 1.0 1.0] :blocked []} (zone reset)))
         (is (= ["Change Safety Zone" "Change Safety Zone" "Reset Safety Zone"] (labels reset)))
         (is (false? (get-in reset [:project :dirty?])))
-        (is (= (zone s2) (zone (run reset {:event/type :edit/undo}))))))))
+        (is (= (zone s2) (zone (pipeline/run-event reset {:event/type :edit/undo}))))))))
 
 (deftest shows-transport-creates-no-undo-test
   (let [s0 (timeline-state)
-        s (reduce run s0 [{:event/type :shows/play :show-id timeline-u}
+        s (reduce pipeline/run-event s0 [{:event/type :shows/play :show-id timeline-u}
                           {:event/type :shows/seek :show-id timeline-u :beat 2.0}
                           {:event/type :shows/toggle-play}
                           {:event/type :shows/toggle-play}
@@ -972,20 +963,20 @@
                           {:event/type :shows/previous}
                           {:event/type :shows/stop}])]
     (is (= timeline-u (get-in s [:ui :shows :manual])))
-    (is (= (undo-count s0) (undo-count s)))
+    (is (= (pipeline/undo-depth s0) (pipeline/undo-depth s)))
     (is (false? (get-in s [:project :dirty?])))))
 
 (deftest keep-gesture-open-renews-the-deadline-test
-  (let [begun (-> (clean-state) (run (begin press-g 0)) (run (member press-g 2.0 0)))
-        kept (run begun {:event/type :history/keep-gesture-open :history/gesture-id press-g :time 50000})]
+  (let [begun (-> (clean-state) (pipeline/run-event (begin press-g 0)) (pipeline/run-event (member press-g 2.0 0)))
+        kept (pipeline/run-event begun {:event/type :history/keep-gesture-open :history/gesture-id press-g :time 50000})]
     (testing "the open press's: its deadline moves to stale-transaction-ms from then, with no undo step and no edit"
       (is (= 50000 (get-in kept [:history :transaction :last-activity])))
       (is (= (+ 50000 history/stale-transaction-ms) (history/transaction-deadline (:history kept))))
-      (is (= 0 (undo-count kept)))
+      (is (= 0 (pipeline/undo-depth kept)))
       (is (= (size-of begun) (size-of kept)))
       (is (= (get-in begun [:project :dirty?]) (get-in kept [:project :dirty?]))))
     (testing "so its wake-up at the old deadline doesn't seal it"
-      (is (= press-g (history/gesture-id (:history (run kept {:event/type :history/gesture-timeout
+      (is (= press-g (history/gesture-id (:history (pipeline/run-event kept {:event/type :history/gesture-timeout
                                                                 :history/gesture-id press-g :time 60000}))))))
     (testing "another press's changes nothing"
-      (is (= begun (run begun {:event/type :history/keep-gesture-open :history/gesture-id press-h :time 50000}))))))
+      (is (= begun (pipeline/run-event begun {:event/type :history/keep-gesture-open :history/gesture-id press-h :time 50000}))))))

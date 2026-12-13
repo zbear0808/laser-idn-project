@@ -1,10 +1,6 @@
 (ns laser-show.views.published-effects-test
-  "The editors show an effect's definition as :registries/published last put
-   it in app state (reactivity plan 17, follow-up R1). They read the effect
-   registry itself while rendering, which no subscription sees: an open
-   editor kept a re-registered effect's old name, parameters and hints until
-   something else made it render. Mounted with views.harness, on a context
-   whose state has the registries published, as app/start! publishes them."
+  "The editors show an effect's definition as :registries/published last put it in app
+   state, so an open editor shows a re-registered effect at once."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.calibration]

@@ -1,16 +1,8 @@
 (ns laser-show.views.components.vibe-controls
-  "The Vibes tab's Controls panel: a row for each of the five controls
-   (HIT, ACCENT, FLASH, VIBE, BLACKOUT) with the keys it answers to, Learn
-   (Cancel while it waits for a key) and Clear; and Learn all, which learns
-   the five in a row (:vibe/learn-all; handlers/input.clj begins each next
-   step's learn attempt), saying which key it waits for, and when a key
-   pressed is another control's already. Learn sends the show it is in
-   (:document-id), Cancel the attempt it shows (subs/learn-for-target).
-
-   Then the two faders (plans/2026-11-18-vibe-mode/05@f4139d43), each learned on its
-   own: a fader, a knob, a gamepad trigger or an OSC value that moves
-   (:input/start-learn with :capture :continuous); and the buttons that wire
-   them: Add master intensity, and Add Morph for the vibe edited."
+  "The Vibes tab's Controls panel: a row per control (HIT, ACCENT, FLASH, VIBE,
+   BLACKOUT) with its keys, Learn (Cancel while waiting) and Clear; Learn all, which
+   learns the five in a row; and the two faders, each learned from a fader, knob,
+   trigger or OSC value (:capture :continuous), with Add master intensity and Add Morph."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.subs :as subs]
@@ -18,45 +10,50 @@
             [laser-show.vibes.library :as library]
             [laser-show.views.components.trigger-bank :as trigger-bank]))
 
+(defn- learn-row
+  [{:keys [id style-class label keys-text learning? learn start clear bindings]}]
+  {:fx/type :h-box
+   :id id
+   :style-class style-class
+   :spacing 6
+   :alignment :center-left
+   :children [{:fx/type :label
+               :style-class "vibe-control-role"
+               :min-width 72
+               :text label}
+              {:fx/type :label
+               :id (str id "-keys")
+               :style-class (cond-> ["vibe-control-keys"] learning? (conj "vibe-control-waiting"))
+               :max-width Double/MAX_VALUE
+               :h-box/hgrow :always
+               :text keys-text}
+              {:fx/type :button
+               :id (str id "-learn")
+               :style-class "button-secondary"
+               :focus-traversable false
+               :text (if learning? "Cancel" "Learn")
+               :on-action (if learning? (merge {:event/type :input/cancel-learn} learn) start)}
+              {:fx/type :button
+               :id (str id "-clear")
+               :style-class "button-secondary"
+               :focus-traversable false
+               :text "Clear"
+               :disable (empty? bindings)
+               :on-action clear}]})
+
 (defn- control-row
   [{:keys [fx/context role]}]
-  (let [{:keys [label bindings learning?]} (fx/sub-ctx context subs/vibe-control role)
-        learn (fx/sub-ctx context subs/learn-for-target {:type :vibe :role role})
-        document-id (fx/sub-ctx context subs/document-id)
-        id (str "vibe-control-" (name role))]
-    {:fx/type :h-box
-     :id id
-     :style-class "vibe-control"
-     :spacing 6
-     :alignment :center-left
-     :children [{:fx/type :label
-                 :style-class "vibe-control-role"
-                 :min-width 72
-                 :text label}
-                {:fx/type :label
-                 :id (str id "-keys")
-                 :style-class (cond-> ["vibe-control-keys"] learning? (conj "vibe-control-waiting"))
-                 :max-width Double/MAX_VALUE
-                 :h-box/hgrow :always
-                 :text (if learning?
-                         "Press a key…"
-                         (trigger-bank/bindings-text bindings "Not learned"))}
-                {:fx/type :button
-                 :id (str id "-learn")
-                 :style-class "button-secondary"
-                 :focus-traversable false
-                 :text (if learning? "Cancel" "Learn")
-                 :on-action (if learning?
-                              (merge {:event/type :input/cancel-learn} learn)
-                              {:event/type :input/start-learn :target-action {:type :vibe :role role}
-                               :document-id document-id})}
-                {:fx/type :button
-                 :id (str id "-clear")
-                 :style-class "button-secondary"
-                 :focus-traversable false
-                 :text "Clear"
-                 :disable (empty? bindings)
-                 :on-action {:event/type :vibe/clear-control :role role}}]}))
+  (let [{:keys [label bindings learning?]} (fx/sub-ctx context subs/vibe-control role)]
+    (learn-row {:id (str "vibe-control-" (name role))
+                :style-class "vibe-control"
+                :label label
+                :keys-text (if learning? "Press a key…" (trigger-bank/bindings-text bindings "Not learned"))
+                :learning? learning?
+                :learn (fx/sub-ctx context subs/learn-for-target {:type :vibe :role role})
+                :start {:event/type :input/start-learn :target-action {:type :vibe :role role}
+                        :document-id (fx/sub-ctx context subs/document-id)}
+                :clear {:event/type :vibe/clear-control :role role}
+                :bindings bindings})))
 
 (defn- role-name [role]
   (str/upper-case (name role)))
@@ -97,44 +94,20 @@
 
 (defn- fader-row
   [{:keys [fx/context slot]}]
-  (let [{:keys [label bindings learning?]} (fx/sub-ctx context subs/vibe-fader-control slot)
-        learn (fx/sub-ctx context subs/learn-for-target {:type :macro :slot slot})
-        document-id (fx/sub-ctx context subs/document-id)
-        id (str "vibe-control-" (name slot))]
-    {:fx/type :h-box
-     :id id
-     :style-class "vibe-fader"
-     :spacing 6
-     :alignment :center-left
-     :children [{:fx/type :label
-                 :style-class "vibe-control-role"
-                 :min-width 72
-                 :text label}
-                {:fx/type :label
-                 :id (str id "-keys")
-                 :style-class (cond-> ["vibe-control-keys"] learning? (conj "vibe-control-waiting"))
-                 :max-width Double/MAX_VALUE
-                 :h-box/hgrow :always
-                 :text (cond
-                         learning? "Move a fader…"
-                         (seq bindings) (str/join " · " (map trigger-bank/fader-label bindings))
-                         :else "Not learned")}
-                {:fx/type :button
-                 :id (str id "-learn")
-                 :style-class "button-secondary"
-                 :focus-traversable false
-                 :text (if learning? "Cancel" "Learn")
-                 :on-action (if learning?
-                              (merge {:event/type :input/cancel-learn} learn)
-                              {:event/type :input/start-learn :target-action {:type :macro :slot slot} :capture :continuous
-                               :document-id document-id})}
-                {:fx/type :button
-                 :id (str id "-clear")
-                 :style-class "button-secondary"
-                 :focus-traversable false
-                 :text "Clear"
-                 :disable (empty? bindings)
-                 :on-action {:event/type :vibe/clear-control :slot slot}}]}))
+  (let [{:keys [label bindings learning?]} (fx/sub-ctx context subs/vibe-fader-control slot)]
+    (learn-row {:id (str "vibe-control-" (name slot))
+                :style-class "vibe-fader"
+                :label label
+                :keys-text (cond
+                             learning? "Move a fader…"
+                             (seq bindings) (str/join " · " (map trigger-bank/fader-label bindings))
+                             :else "Not learned")
+                :learning? learning?
+                :learn (fx/sub-ctx context subs/learn-for-target {:type :macro :slot slot})
+                :start {:event/type :input/start-learn :target-action {:type :macro :slot slot} :capture :continuous
+                        :document-id (fx/sub-ctx context subs/document-id)}
+                :clear {:event/type :vibe/clear-control :slot slot}
+                :bindings bindings})))
 
 (defn- fader-buttons
   [{:keys [fx/context]}]

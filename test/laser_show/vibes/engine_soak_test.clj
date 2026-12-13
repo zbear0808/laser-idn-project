@@ -1,12 +1,7 @@
 (ns laser-show.vibes.engine-soak-test
-  "The fuzz's walk (laser-show.vibes.engine-fuzz-test) for long: 200,000
-   events by default, about half an hour (VIBE_SOAK_EVENTS=<n> for another
-   number, VIBE_SOAK_SEED=<seed> for another walk). Every step's invariants,
-   as the fuzz checks them, and two of its own
-   (plans/2026-11-18-vibe-mode/07@f4139d43 §8): what vibe mode keeps stays bounded,
-   and the last 1,000 presses cost no more than 3 times the first 1,000 (no
-   growth). Tagged ^:performance, so only the timing alias runs it:
-   clj -M:mac-arm:test-timing soak"
+  "The fuzz's walk for 200,000 events (VIBE_SOAK_EVENTS, VIBE_SOAK_SEED):
+   every invariant, bounded memory, and the last 1,000 presses no more than 3
+   times as costly as the first. ^:performance: clj -M:<platform>:test-timing soak."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.events.core :as events]
             [laser-show.vibes.engine-fuzz-test :as fuzz])

@@ -1,33 +1,14 @@
 (ns laser-show.views.components.preset-param-editor
-  "Preset parameter editor component for the cue chain editor.
-   
-   Shows parameter controls for the selected preset based on its type.
-   Parameters can be:
-   - Float: Slider + text field
-   - Int: Slider with integer values
-   - Color: Color picker
-   - Choice: Combo box
-   
-   Uses the shared parameter-controls namespace for rendering controls.
-   Its updates are :cue-chain/update-preset-param, -param-from-text and
-   :cue-chain/update-preset-color, naming the item by its :id (follow-up
-   N10)."
+  "The cue chain editor's preset parameters (the shared parameter controls), sent as
+   :cue-chain/update-preset-param, -param-from-text and :cue-chain/update-preset-color
+   by the item's :id."
   (:require [laser-show.views.components.parameter-controls :as param-controls]
             [laser-show.animation.presets :as presets]))
 
 (defn preset-param-editor
-  "Parameter editor for the selected preset instance.
-   Shows controls for all parameters defined in the preset's spec. It never
-   gets shorter than its rows: in the cue chain editor, what is below it (an
-   effect's parameters, which scroll) gives way first.
-   
-   Its edits name the item by its :id and the cue by its cell, never the
-   item's place (follow-up N10, as R2's Target choice): the handlers find
-   the item where it is when they run, and do nothing once it is gone.
-   
-   Props:
-   - :cell - [col row] of cell being edited
-   - :preset-instance - The preset instance data {:id :preset-id :params {...} ...}"
+  "The selected preset's parameters, never shorter than its rows. Its edits name the
+   item by :id and the cue by its :cell, so a handler finds the item where it is then,
+   and does nothing once it is gone."
   [{:keys [cell preset-instance]}]
   (let [preset-id (:preset-id preset-instance)
         preset-def (presets/presets-by-id preset-id)

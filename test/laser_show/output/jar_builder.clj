@@ -1,12 +1,7 @@
 (ns laser-show.output.jar-builder
-  "Builds add-on jars for the loader's tests from the fixtures in
-   test-resources/addons (see its README.md), with java.util.jar.
-
-   - build! makes a jar from a fixture: the sample's files with the
-     fixture's own on top, the placeholder namespace root
-     laser-show-test-addon renamed to one of its own for each jar, so no two
-     jars share a namespace.
-   - write-jar! makes a jar from a map of entries."
+  "Builds add-on jars for the loader's tests from test-resources/addons with
+   java.util.jar: build! from a fixture, its namespace root renamed per jar
+   so no two share one; write-jar! from a map of entries."
   (:require [clojure.java.io :as io]
             [clojure.string :as str])
   (:import [java.io File]
@@ -54,16 +49,9 @@
   (or (str/ends-with? entry ".clj") (str/ends-with? entry ".edn")))
 
 (defn build!
-  "Build the fixture (\"sample\", \"udp\" …) into dir as a jar: the sample's
-   files with the fixture's on top, its namespaces renamed to a root of
-   their own. Returns {:file File :ns-root \"laser-show-test-addon-7\"}.
-
-   opts:
-   - :file-name   the jar's name (default \"<fixture>.jar\")
-   - :descriptor  laser-show-addon.edn's text, instead of the fixture's
-   - :replace     {from to} replaced in every text file, after the renaming
-   - :without     entry names to leave out
-   - :extra       {entry content} to add, as write-jar! takes them"
+  "Build fixture into dir as a jar, its namespaces renamed to their own root:
+   {:file :ns-root}. opts: :file-name, :descriptor (its text), :replace
+   {from to}, :without (entry names), :extra {entry content}."
   [dir fixture & {:keys [file-name descriptor replace without extra]}]
   (let [n (swap! !builds inc)
         ns-root (str placeholder "-" n)

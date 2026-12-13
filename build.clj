@@ -18,12 +18,8 @@
   (b/delete {:path "target"}))
 
 (defn compile-java
-  "Compile Java JFR event classes for development.
-   
-   Run with: clj -T:build compile-java
-   
-   This compiles the Java source files in java/ to classes/ which is on
-   the classpath. Required for JFR custom events to work during dev."
+  "Compile java/'s JFR event classes into the classes dir on the dev
+   classpath: clj -T:build compile-java."
   [_]
   (println "Compiling Java JFR event classes...")
   (let [java-src "java"
@@ -44,17 +40,9 @@
   (println "✅ Cleaned Java classes"))
 
 (defn uber
-  "Build an uberjar with platform-specific JavaFX dependencies.
-   
-   Usage:
-     clj -T:build uber :platform :win      ; Windows
-     clj -T:build uber :platform :mac      ; macOS Intel (x86_64)
-     clj -T:build uber :platform :mac-arm  ; macOS Apple Silicon (ARM64)
-     clj -T:build uber :platform :linux    ; Linux
-   
-   The :platform parameter is REQUIRED because JavaFX is platform-specific.
-   This builds a standalone JAR with all dependencies including JavaFX
-   (version pinned by the platform alias in deps.edn)."
+  "Build the uberjar with platform's JavaFX (required: :win, :mac, :mac-arm or
+   :linux, the version pinned by deps.edn's alias for it):
+   clj -T:build uber :platform :mac-arm."
   [{:keys [platform]}]
   (when-not platform
     (throw (ex-info "Platform is required. Use :platform :win, :mac, :mac-arm, or :linux" {})))

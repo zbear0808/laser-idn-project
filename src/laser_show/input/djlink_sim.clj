@@ -1,24 +1,9 @@
 (ns laser-show.input.djlink-sim
-  "Simulated CDJs, for development and tests without hardware (rekordbox
-   plan R4, RK-15). Each simulated deck writes the same !positions entries
-   (input.djlink/put-position!) and its changes go out as the same
-   :djlink/status and :djlink/decks events (input.djlink/changes) as the
-   real listeners', with whatever capabilities it is given, so the Settings
-   table, the deck rule and (in R5) the show follow can be tried at home.
-
-   While it runs, [:backend :djlink :simulated?] is true and the real
-   connection stays off: starting it refuses while beat-link runs
-   (input.djlink/set-simulated! throws), and the real owner refuses a
-   :start until stop!. Events go through events/dispatch! unless start!
-   is given another :dispatch; each change is sent at once (no coalescer).
-
-   From the REPL (dev/user.clj):
-
-     (sim/add-deck! 1 {:track {:title \"Strobe\" :artist \"deadmau5\" :duration-ms 637000}
-                       :bpm 128.0})
-     (sim/add-deck! 2 {:model \"CDJ-2000NXS2\" :caps {:precise? false :metadata? true :beats? true}})
-     (sim/play! 1) (sim/set-master! 1) (sim/set-pitch! 1 1.06) (sim/seek! 1 60000)
-     (sim/stop!)"
+  "Simulated CDJs for development and tests without hardware: each deck
+   writes the same !positions and :djlink/status and :djlink/decks events as
+   the real listeners. While it runs the real connection stays off. From the
+   REPL: (sim/add-deck! 1 {:track {:title \"Strobe\"} :bpm 128.0})
+   (sim/play! 1) (sim/set-pitch! 1 1.06) (sim/stop!)"
   (:require [laser-show.common.timing :as timing]
             [laser-show.djlink.decks :as decks]
             [laser-show.events.core :as events]
@@ -35,11 +20,6 @@
 (defonce ^:private lock (Object.))
 
 (defn- now-ms [] (System/currentTimeMillis))
-
-(defn running?
-  "Do simulated decks run?"
-  []
-  (some? @!sim))
 
 (defn- send!
   []
@@ -64,7 +44,6 @@
                        :dispatch dispatch
                        :snapshot (cond-> decks/empty-snapshot mixer? decks/step-mixer)
                        :sent nil
-                       :caps {}
                        :tracks {}})
          (dispatch {:event/type :djlink/simulate :simulated? true :session session})
          (send!))))
@@ -119,19 +98,14 @@
     (djlink/remove-position! player)))
 
 (defn add-deck!
-  "Add (or replace) simulated deck player, starting the simulation if it
-   doesn't run. opts:
-   - :model, its device name (default \"CDJ-3000\"; never branched on)
-   - :caps {:precise? :metadata? :beats?} (default-caps): what it sends
-   - :track {:title :artist :duration-ms :signature}, loaded (nil: empty)
-   - :bpm, the track's tempo
-   - :on-air?, :master?
-   nil."
+  "Add or replace simulated deck player, starting the simulation. opts:
+   :model (\"CDJ-3000\"), :caps {:precise? :metadata? :beats?} (default-caps),
+   :track {:title :artist :duration-ms :signature}, :bpm, :on-air?, :master?. nil."
   [player {:keys [model caps track bpm on-air? master?] :or {model "CDJ-3000"}}]
   (start!)
   (let [caps (merge {:precise? false :metadata? false :beats? false} (or caps default-caps))]
     (locking lock
-      (swap! !sim #(-> % (assoc-in [:caps player] caps) (update-in [:tracks player] (fnil inc 0))))
+      (swap! !sim update-in [:tracks player] (fnil inc 0))
       (place! player caps (some? track))
       (change! (fn [snapshot]
                  (cond-> (-> snapshot
@@ -149,19 +123,6 @@
   [player]
   (djlink/remove-position! player)
   (change! #(decks/step-device-lost % player)))
-
-(defn- caps-of [player]
-  (get-in @!sim [:caps player] default-caps))
-
-(defn load-track!
-  "Load track ({:title :artist :duration-ms :signature}, nil to eject) on
-   player, with bpm: paused at 0 ms. nil."
-  ([player track] (load-track! player track nil))
-  ([player track bpm]
-   (locking lock
-     (swap! !sim update-in [:tracks player] (fnil inc 0))
-     (place! player (caps-of player) (some? track))
-     (change! #(with-track % player track bpm (caps-of player) (get-in @!sim [:tracks player]))))))
 
 (defn play!
   "player plays from where it is. nil."
@@ -187,12 +148,6 @@
   (move! player #(assoc % :pitch (double pitch)))
   nil)
 
-(defn set-reverse!
-  "player plays backwards (true) or forwards. nil."
-  [player reverse?]
-  (move! player #(assoc % :reverse? (boolean reverse?)))
-  nil)
-
 (defn set-master!
   "player becomes the tempo master (nil: none is). nil."
   [player]
@@ -210,8 +165,3 @@
   "A simulated DJM on the network (on air counts) or not. nil."
   [on?]
   (change! #(assoc % :mixer? (boolean on?))))
-
-(defn decks
-  "The simulated decks now, as the app gets them: {player deck}."
-  []
-  (some-> @!sim :snapshot (decks/decks (djlink/positions))))

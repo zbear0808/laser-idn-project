@@ -1,12 +1,8 @@
 (ns laser-show.animation.test-pattern
-  "The test pattern a projector shows while it is calibrated or identified
-   (zones plan Z1, 03 §4). Pure: frames from numbers.
-
-   Two layers. The content layer (a grid and a small circle) goes through the
-   projector's calibration effects, so the corner pin shows. The safety
-   layer (the limit's outline and a dashed outline just outside each blocked
-   area) is drawn in output space, after them, so it shows where the limit
-   really is. Both then go through the safety stage."
+  "The test pattern a projector shows while calibrated or identified. Pure.
+   A content layer (grid and circle) goes through its calibration effects; a
+   safety layer (the limit's outline, dashes outside each blocked area) is
+   drawn in output space after them. Both then go through the safety stage."
   (:require [laser-show.animation.safety :as safety]))
 
 (def ^:const identify-ms

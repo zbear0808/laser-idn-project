@@ -39,19 +39,8 @@
   {:event/type :ui/update-dialog-data :dialog-id dialog-id :editing-name? true})
 
 (defn inline-edit-text
-  "Inline editable text component for dialog headers.
-   
-   Uses double-click to enter edit mode (like list item rename).
-   
-   Props:
-   - :dialog-id - The dialog whose :editing-name? a double-click sets and a
-     cancel clears
-   - :value - Current text value (string or nil)
-   - :placeholder - Text shown when value is empty/nil
-   - :editing? - Whether edit mode is active
-   - :on-commit - Event map dispatched when editing completes, receives :name key
-   - :id - optional, the label's id
-   - :context-menu - optional, the label's context menu"
+  "A dialog header's text that a double-click makes editable; :on-commit gets :name, and
+   cancel clears the dialog's :editing-name?."
   [{:keys [id dialog-id value placeholder editing? on-commit context-menu]}]
   (let [on-start-edit (start-edit dialog-id)
         on-cancel {:event/type :ui/update-dialog-data :dialog-id dialog-id :editing-name? false}]

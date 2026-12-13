@@ -1,12 +1,8 @@
 (ns laser-show.triggers.tap-tempo
-  "Pure tap tempo from timestamped taps: the one algorithm for the TAP
-   button, a bound tap-tempo key and HIT (events/handlers/timing.clj), as
-   beyond-vibe proved it (engine/tap_tempo.rs). A tap closer than
-   :debounce-ms to the last one is a bounce and changes nothing; a gap longer
-   than :reset-ms starts a new series and keeps the tempo until the series has
-   an interval; the tempo is the median of the intervals of the last
-   :max-taps taps, clamped to :min-bpm-:max-bpm, so one missed or doubled tap
-   doesn't move it.")
+  "Tap tempo from timestamped taps, the one algorithm for TAP, a tap key and
+   HIT. Pure. A tap under :debounce-ms is a bounce; a gap over :reset-ms
+   starts a series; the tempo is the median interval of the last :max-taps,
+   clamped to :min-bpm..:max-bpm.")
 
 (def default-options {:debounce-ms 100 :reset-ms 1500 :max-taps 5 :min-bpm 40.0 :max-bpm 300.0})
 

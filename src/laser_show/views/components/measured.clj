@@ -24,10 +24,9 @@
    :desc (merge desc state)})
 
 (defn measured
-  "desc, given :width and :height: the size of the region it describes, as
-   its parent lays it out (none before the first layout). That size has to
-   come from the parent (a grow constraint, a min size of its own), not from
-   what desc puts in the region, or each would keep resizing the other."
+  "desc given :width and :height: the region's size as its parent lays it out (none
+   before then). The size must come from the parent, not from desc's content, or each
+   would keep resizing the other."
   [{:keys [desc]}]
   {:fx/type fx/ext-state
    :initial-state {}

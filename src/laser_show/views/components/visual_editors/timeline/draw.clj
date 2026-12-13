@@ -1,16 +1,8 @@
 (ns laser-show.views.components.visual-editors.timeline.draw
-  "How the timeline editor draws a lane's items on a canvas: a clip (its
-   body, comp regions, name, effect count, an automation item's curve and a
-   recorded clip's audience corner), a mark (a press), a recorded BLACKOUT,
-   the hatch where a row's clips overlap, the outline of a selected or
-   hovered item, a folder's summary bars, and the automation lanes: a clip
-   envelope's row, lit over its clip and grey elsewhere, a curve track's
-   held lines, their point handles, a time selection's band, a dragged
-   point's guide line and a point's readout. The lane canvas
-   (timeline-editor's draw-clips!) and the record overlay (the editor's
-   visual-editors.timeline.recording/recording-overlay, a pass's items as
-   it records) both draw with these, so a recorded item looks the same
-   before its pass is written and after."
+  "How the timeline draws a lane's items on a canvas: clips, marks, recorded BLACKOUTs,
+   overlaps, outlines, folder bars and the automation lanes. The lane canvas and the
+   record overlay both draw with these, so a recorded item looks the same before its
+   pass is written and after."
   (:require [laser-show.animation.presets :as presets]
             [laser-show.css.canvas :as cc]
             [laser-show.timeline.automation :as automation]
@@ -57,11 +49,9 @@
                (.strokeRect gc (crisp x) (crisp y) (dec w) (dec h)))))
 
 (defn draw-clip!
-  "A clip's body, its comp regions (regions, [[a b] …] beats) bright, its
-   name; the part before its origin (a negative offset) hollow, as it
-   draws nothing there; an :automation item's curve over it, its body
-   fainter on a curve track's lit row, the curve dashed and grey while the
-   row is :off? (its parameter overridden by hand)."
+  "A clip's body, its comp regions bright, its name; before its origin hollow; an
+   :automation item's curve over it, dashed and grey while its row is :off? (overridden
+   by hand)."
   [^GraphicsContext gc view r clip {:keys [dimmed? color audience? regions] :as opts}]
   (let [[x y w h] (layout/clip-rect view r clip)
         ^Color base (if color (cc/color color) cc/tl-text-muted)
@@ -225,15 +215,9 @@
     (.strokeLine gc (crisp x1) y (crisp x1) (+ y h))))
 
 (defn draw-envelope-row!
-  "A clip envelope's row (layout/with-envelope-row) across width: grey and
-   hatched outside its clip's span, where nothing can be edited; lit inside
-   it, its edges marked. The envelope is drawn across the row, held past
-   its first and last points, bright inside the span and dim outside;
-   points inside the clip's window get handles, hidden ones a dim dot.
-   With no envelope yet, a dashed line at the parameter's own value. While
-   the row is :off? (the key overridden by hand) the lit span is dimmed
-   and the envelope dashed and grey. band, a time selection's [x0 x1]
-   (layout/selection-band) or nil, goes under the envelope."
+  "A clip envelope's row across width: grey and hatched outside its clip, lit inside,
+   the envelope dim outside; a dashed line at the parameter's value with none yet;
+   dimmed while :off?. band (or nil) goes under it."
   [^GraphicsContext gc view row width band]
   (let [y (layout/row-y view row)
         h (double (:h row))
@@ -288,11 +272,9 @@
         (recur more (max covered (double (model/clip-end it))) (cond-> gaps (> s covered) (conj [covered s])))))))
 
 (defn draw-curve-lane!
-  "A curve track's row (layout/rows' :curve) over its items: dashed, the
-   value each stretch no item covers gets from the curve that governs
-   there (timeline.automation/governing, the hold rule), but on a fader's
-   lane (:fader?), where the live fader plays there; and handles on the
-   points of the item that is the sole selection."
+  "A curve track's row over its items: dashed, what each stretch no item covers gets
+   from the governing curve (timeline.automation/governing), or on a :fader? lane the
+   live fader; handles on the sole selection's points."
   [^GraphicsContext gc view row selection width]
   (let [items (filterv #(seq (:points %)) (:clips row))]
     (when (seq items)
@@ -326,10 +308,8 @@
   (str (:label spec) " " (automation/value-text v spec)))
 
 (defn readout-box
-  "[x y w h] of the box a readout of text at canvas x, y (the point it
-   names) is drawn in: above and right of the point, on the other side of
-   it where that would leave the lanes, top (the ruler's bottom) to height
-   and 0 to width."
+  "[x y w h] of a readout's box for text at canvas x, y: above and right of the point,
+   flipped where that would leave the lanes (top to height, 0 to width)."
   [x y text top width height]
   (let [w (+ 8.0 (* 6.5 (count text)))
         h 16.0

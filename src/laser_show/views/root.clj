@@ -1,21 +1,7 @@
 (ns laser-show.views.root
-  "Root view component for the laser show application.
-   
-   This is the top-level component that:
-   - Creates the main window (Stage)
-   - Sets up the layout structure
-   - Mounts open dialogs in registry order
-   - Applies theming via fx/ext-set-env
-   
-   Component Hierarchy:
-   root-view
-   ├── toolbar
-   ├── tab-bar
-   ├── main-content (split-pane)
-   │   ├── tab-content (grid/vibes/perform/shows/effects/projectors/zone-groups/settings)
-   │   └── preview-panel
-   ├── status-bar
-   └── dialogs (via fx/ext-many)"
+  "The root view: the main window, its layout (toolbar, tabs, the tab content beside the
+   preview, status bar), the open dialogs in registry order, and the theme through
+   fx/ext-set-env."
   (:require
    [cljfx.api :as fx]
    [laser-show.common.util :as u]
@@ -154,10 +140,8 @@
                                          :fullscreen? (boolean on?)}))))))
 
 (defn main-layout
-  "Main application layout with HeaderBar in title bar area. It takes the
-   focus when it is shown, so the window starts with it off the BPM field:
-   the toolbar's and tab bar's buttons don't take it (keyboard plan 03,
-   D6 A), and Space, R and Delete must reach the Transport and Edit menus."
+  "The main layout under the HeaderBar. It takes the focus when shown, so the window
+   starts off the BPM field and Space, R and Delete reach the menus."
   [{:keys [fx/context]}]
   {:fx/type fx/ext-on-instance-lifecycle
    :on-created (fn [^javafx.scene.Node node]

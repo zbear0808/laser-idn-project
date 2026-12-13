@@ -1,14 +1,9 @@
 (ns laser-show.views.components.vibe-rotation
-  "The Perform tab's auto-advance (plans/2026-11-18-vibe-mode/06@f4139d43): the AUTO
-   switch, the session's choice over the saved :mode (:vibe/set-auto), and,
-   while the vibe can change by itself, how long it has played of its time,
-   \"ACTIVE 0:31 / 0:45\", then \"ARMED → next: Build\", pulsing twice a
-   second, until a phrase gap or a FLASH release changes it. Hidden while
-   auto is off, locked, in blackout or with one vibe.
-
-   The countdown draws itself on the show clock's ticks (clock-view) from
-   the wall clock, which app state's times are on, and sets its text only
-   when the second changes."
+  "The Perform tab's auto-advance: the AUTO switch (the session's choice over the saved
+   :mode) and, while the vibe can change by itself, \"ACTIVE 0:31 / 0:45\" then \"ARMED
+   → next: Build\"; hidden while off, locked, in blackout or with one vibe. The
+   countdown draws itself on the show clock's ticks from the wall clock, setting its
+   text only when the second changes."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.views.components.clock-view :as clock-view])

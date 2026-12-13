@@ -1,25 +1,9 @@
 (ns laser-show.test-support.desc
-  "View descriptions as data, with no JavaFX: render calls each function
-   component on a real context (fx/create-context) and puts what it returns
-   in its place, through the props that hold descriptions (:children,
-   :content, :graphic, :tooltip, :context-menu, :items and the like), so a
-   test reads a label's text, a tooltip or a control's :disable from the
-   tree, and finds a control by its :id.
-
-   A lifecycle that isn't a function (fx/ext-on-instance-lifecycle,
-   fx/ext-let-refs, an ext made with fx/make-ext-with-props, a composite
-   such as views.components.tuck-bar …) stays in the tree as it is, and
-   none of its callbacks runs: only the descriptions it holds, its :desc,
-   its :refs and the props above, are rendered. Nothing cljfx calls later
-   with arguments of its own is called either: a cell factory's :describe,
-   an ext-instance-factory's :create, an :on-… handler. An ext-get-env
-   stays as it is, its :desc unrendered, since the environment is the
-   mounted tree's. An fx/ext-state's :desc renders as it first does: its
-   :state the :initial-state, its :swap-state doing nothing.
-
-   Each expanded description carries the ones it was made from (without
-   their context), innermost first, as its ::from metadata, which
-   components reads."
+  "View descriptions as data, no JavaFX: render calls each function component
+   on a real context and puts what it returns in its place through the props
+   that hold descriptions, so a test reads text, tooltips and :disable and finds
+   controls by :id. A lifecycle that isn't a function stays as it is, none of
+   its callbacks run; each expansion keeps its sources as ::from metadata."
   (:require [cljfx.api :as fx]
             [laser-show.animation.effects.calibration]
             [laser-show.animation.effects.color]
@@ -45,11 +29,9 @@
   (fx/create-context state state/cache-factory))
 
 (defn run
-  "state after each of events and the events their handlers :dispatch or
-   :dispatch-n, as the handlers return it (no pipeline: no show lock,
-   history or other effects). One of the handler runners tech-debt/09 P1's
-   test-support.pipeline/run-event replaces
-   (plans/2026-12-04-tech-debt/09-test-suite.md)."
+  "state after each of events and what their handlers :dispatch or
+   :dispatch-n, as the handlers return it: no pipeline, no show lock, history
+   or other effects."
   [state & events]
   (reduce (fn [s e]
             (let [{s' :state :keys [dispatch dispatch-n]} (handlers/handle-event (assoc e :state s))

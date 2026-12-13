@@ -1,13 +1,8 @@
 (ns laser-show.test-support.contact-sheet-test
-  "The contact sheet (agent practices 06 §5): sheet! puts each frame in its
-   cell, where its docstring says the cells are, and draws it as the
-   preview does: a lit segment in the colour of its first point, nothing
-   for a blanked move, nothing outside the cell. cue-sheet! sheets a cue of
-   a fixture show, each laser as rendered and as it is sent, and after its
-   calibration when asked (follow-up #11; routing.rig-shows-test also
-   checks that cue-ticks sees the show clock's frames and makes the
-   engines' sent ones), and writes nothing else: no event, no app state,
-   no show time, no tick."
+  "The contact sheet: sheet! draws each frame in its cell as the preview does
+   (lit segments in their first point's colour, nothing for a blank or outside
+   the cell); cue-sheet! sheets a fixture cue as rendered, sent and calibrated,
+   writing no event, state, show time or tick."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]

@@ -1,10 +1,7 @@
 (ns laser-show.routing.scale-test
-  "From 1 to over 100 lasers (zones revisions ZV4,
-   plans/2026-12-03-zones-revisions.md §7.4, Q1, Q-ZV7): the fold,
-   composition and the cue warnings hold at 1, 2, 3, 8, 24 and 100 lasers;
-   on a 100-laser rig whose lasers share a few groups, each group reaches
-   its lasers, whole. composition-holds-from-1-to-100-lasers-test is seeded:
-   ZONES_FUZZ_SEED=<n> runs one seed, ZONES_FUZZ_SEEDS=<n> seeds 1 to n."
+  "From 1 to 100 lasers: the fold, composition and cue warnings hold at 1, 2,
+   3, 8, 24 and 100, and on a 100-laser rig each shared group reaches its
+   lasers whole. ZONES_FUZZ_SEED=<n> runs one seed, ZONES_FUZZ_SEEDS=<n> 1 to n."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.frames :as frames]
             [laser-show.routing.compose :as compose]

@@ -1,34 +1,9 @@
 (ns callgraph
-  "A var call graph of the repo, built from clj-kondo's analysis, and small
-  analyses over it. Run from the repo root:
-
-    clj -M:callgraph graph [--out target/callgraph] [--dot]
-    clj -M:callgraph dead
-    clj -M:callgraph why 'laser-show.animation.colors/oklab->rgb'
-    clj -M:callgraph callers 'laser-show.input.router/register-global-handler!' [--depth 1] [--dot]
-    clj -M:callgraph callees 'laser-show.app/start!' [--depth 2] [--dot]
-    clj -M:callgraph ns-single
-
-  Every command but graph builds the graph afresh, or reads the one graph
-  wrote with --graph target/callgraph/callgraph.edn. --config names the
-  config (scripts/callgraph.edn). Quote vars in the shell.
-
-  A node is a var (ns/name) or a namespace's top-level forms (ns/<load>),
-  each with its file, line and origin (:src, :dev or :test). An edge says
-  its from node uses its to node: :call, :ref, :quoted (a quoted symbol, as
-  requiring-resolve takes), :require (a namespace loads another), or
-  :in-ns (a var needs its namespace loaded, so its top-level forms run).
-  The graph is directed but not acyclic: recursion makes cycles.
-
-  The app's roots are the config's :roots and :keep vars, the public vars
-  whose ns/name a :keep-regex matches, the top-level forms of its
-  :root-namespaces, the defs a :root-macros call makes, and the
-  public vars of its :api-namespaces. Every node from dev or test is a root
-  of its origin.
-
-  dead lists the src vars no app root reaches, then the internal ones: the
-  public fns and macros only their own namespace uses, which could be
-  private."
+  "A var call graph of the repo from clj-kondo's analysis, and analyses over it:
+  clj -M:callgraph graph [--out DIR] [--dot] | dead | why VAR | callers VAR
+  [--depth n] [--dot] | callees VAR [--depth n] [--dot] | ns-single, with
+  --config (scripts/callgraph.edn) and --graph FILE. Quote vars in the shell.
+  What a node, an edge and a root are: the architecture-review skill."
   (:require [clj-kondo.core :as kondo]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -36,12 +11,9 @@
   (:import [java.io File Writer]))
 
 (defn read-config
-  "The config at path: :paths maps each linted path to its origin, then
-  :config-dir, :roots, :root-namespaces, :root-macros, :api-namespaces,
-  :keep, each kept var with the reason it stays, :keep-regex, each
-  pattern over ns/name with the reason its public vars stay, and
-  :keep-public, each pattern over ns/name with the reason its vars stay
-  public though only their own namespace uses them."
+  "The config at path: :paths (each linted path's origin), :config-dir, the
+  roots (:roots, :root-namespaces, :root-macros, :api-namespaces), and :keep,
+  :keep-regex and :keep-public, each with the reason it stays."
   [path]
   (edn/read-string (slurp path)))
 
@@ -132,11 +104,9 @@
           (or (held-by u) (load-id (:from u))))))))
 
 (defn graph
-  "The graph of analysis a, made of the files under root: :nodes by id,
-  :edges sorted by from and to, each with its kinds, origin and sites
-  (file and line), and :roots: the config's :roots (:main), the app's
-  (:app, :main among them) and each origin's but src. A use's from node
-  is user-of's."
+  "The graph of analysis a over the files under root: :nodes by id, :edges
+  sorted by from and to (kinds, origin, sites), and :roots: :main (the
+  config's :roots), :app and each origin's but src."
   [root config a]
   (let [rel #(relative root %)
         origin #(origin-of (:paths config) (rel %))
@@ -254,10 +224,8 @@
   (concat [:main :app] (sort (disj (set (keys (:roots g))) :main :app))))
 
 (defn why
-  "How target is reached: [class path], with class the first of :main (the
-  config's :roots, -main), :app (every app root), :dev and :test whose roots
-  reach it, and path the shortest from one of them; nil when nothing
-  reaches it."
+  "How target is reached: [class path], class the first of :main, :app, :dev
+  and :test whose roots reach it, path the shortest from one; nil when none."
   [g target]
   (let [adj (adjacency g all-kinds)]
     (some (fn [c] (some->> (path adj (get-in g [:roots c]) target) (vector c)))
@@ -268,11 +236,9 @@
       (= '-main (:name n))))
 
 (defn dead
-  "The src vars the app's roots don't reach, in file order, as maps of :var,
-  :file, :line, :class (none, or dev-only or test-only when only that
-  origin's roots reach it), :how (direct when no src code uses it,
-  transitive when only dead src code does) and :test-callers. Records'
-  vars and -main are left out."
+  "The src vars no app root reaches, in file order, as maps of :var, :file,
+  :line, :class (none, dev-only, test-only), :how (direct, transitive) and
+  :test-callers; records' vars and -main are left out."
   [g]
   (let [nodes (:nodes g)
         adj (adjacency g all-kinds)
@@ -290,11 +256,9 @@
        :test-callers (count (filter #(= :test (origin-of-node %)) callers))})))
 
 (defn internal
-  "The src fns and macros the app reaches that are public but used only in
-  their own namespace, in file order, as maps of :var, :file, :line, :class
-  internal, :how own-ns and :test-callers 0. The app's roots are left out,
-  and so is a var a pattern in the config's :keep-public matches: one a
-  macro or an :inline expansion calls, which the graph doesn't see."
+  "The public src fns and macros the app reaches that only their own namespace
+  uses, in file order, as dead's maps (:class internal, :how own-ns); roots and
+  what :keep-public matches are left out."
   [config g]
   (let [nodes (:nodes g)
         app (reach (adjacency g all-kinds) (get-in g [:roots :app]))

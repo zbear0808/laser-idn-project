@@ -1,11 +1,4 @@
 (ns laser-show.animation.colors-test
-  "Tests for color utilities and conversions.
-   
-   Tests cover:
-   - Normalized color conversions (0.0-1.0 <-> 8-bit <-> 16-bit)
-   - HSV color space conversions
-   - Rainbow generation
-   - Round-trip precision"
   (:require [clojure.test :refer [deftest testing is]]
             [laser-show.animation.colors :as colors]))
 

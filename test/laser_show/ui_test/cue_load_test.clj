@@ -1,11 +1,7 @@
 (ns laser-show.ui-test.cue-load-test
-  "A cue too heavy for a laser (plans/2026-11-19-zones/05@e842569c §7, §9), from the
-   show clock's estimate to the screen: ⚠ on its cell while it plays, its
-   tooltip naming the laser, and, with a laser's Decimate, the advice in
-   the tooltip and the editor's line. Nothing streams: the warnings are the
-   show clock's estimate from each laser's scan rate, the clock ticked from
-   the test (fixtures/with-clock). What the cell and both editors show for
-   a warning is laser-show.views.cue-load-desc-test's."
+  "A cue too heavy for a laser, from the show clock's estimate to the screen: ⚠ on its
+   cell, the tooltip naming the laser, and Decimate's advice; the clock ticked from the
+   test, nothing streams."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]

@@ -1,12 +1,8 @@
 (ns laser-show.events.effects.timers
-  "The one scheduler of the effects: schedule! runs a task once, after its
-   delay, on one daemon thread, laser-show-timers. :dispatch-later and the
-   gesture alarm (:history/gesture-alarm) set their timers through it, and a
-   test replaces it with a recorder.
-
-   A timer fires once, never before its delay. A pending :dispatch-later
-   isn't cancelled when its app stops: what it dispatches then is dropped by
-   the retired app instance (events.core/instance-handler). The gesture
+  "The one scheduler of the effects: schedule! runs a task once, never
+   before its delay, on the daemon thread laser-show-timers (a test replaces
+   it). :dispatch-later and the gesture alarm use it. A pending :dispatch-later
+   outlives its app (the retired instance drops what it sends); the gesture
    alarm is cancelled (dispose-gesture-alarm!)."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.worker :as worker])
@@ -34,10 +30,9 @@
     #(.cancel pending false)))
 
 (defn effect-dispatch-later
-  "The :dispatch-later effect: value is {:event e :delay-ms ms}, or a vector
-   of them; each event is dispatched once through dispatch, ms from now, on
-   the timer thread. An entry whose :delay-ms isn't a number throws here, on
-   the calling thread, before any timer is set."
+  "The :dispatch-later effect: {:event e :delay-ms ms}, or a vector of them,
+   each dispatched once ms from now on the timer thread. A :delay-ms that isn't
+   a number throws here, before any timer is set."
   [value dispatch]
   (let [entries (if (map? value) [value] value)]
     (doseq [{:keys [delay-ms] :as entry} entries]
@@ -51,11 +46,9 @@
   (atom nil))
 
 (defn effect-gesture-alarm
-  "The :history/gesture-alarm effect: cancel the open press's wake-up when
-   :cancel-id names its gesture, and with :arm {:gesture-id :delay-ms} set
-   the next one, in its place; when it fires it dispatches
-   :history/gesture-timeout with that :history/gesture-id. One wake-up at a
-   time: one that was replaced or cancelled sends nothing."
+  "The :history/gesture-alarm effect: cancels the open press's wake-up when
+   :cancel-id names it and, with :arm {:gesture-id :delay-ms}, sets the next,
+   which dispatches :history/gesture-timeout. One at a time."
   [{:keys [cancel-id arm]} dispatch]
   (when (some? cancel-id)
     (let [[old _] (swap-vals! !gesture-alarm #(if (= cancel-id (:gesture-id %)) nil %))]

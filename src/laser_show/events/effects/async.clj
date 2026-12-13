@@ -59,18 +59,9 @@
     event))
 
 (defn submit!
-  "Run task's (work) off the event thread, then dispatch (done its-value),
-   or, when work throws t, log t at :level with :message and dispatch
-   (failed t); a nil event, or a nil :done or :failed, dispatches nothing.
-   task is {:task kw :on :pool|:fx :work f :done f :failed f :level kw
-   :message text}, :task naming it in the log.
-   - :on :pool: on a daemon thread of the effects pool, laser-show-effects,
-     with the caller's bindings. Returns the Future of the event
-     dispatched; when :done, :failed or dispatch throws, that is logged at
-     ERROR and the Future holds the throw.
-   - :on :fx: on the FX thread, without the caller's bindings. Returns nil.
-     When the FX thread won't take it (no JavaFX toolkit), :failed gets
-     that throw here, on the calling thread."
+  "Runs task {:task :on :work :done :failed :level :message} off the event
+   thread, then dispatches (done value), or logs a throw at :level and
+   dispatches (failed t); nil dispatches nothing. :pool returns the Future."
   [dispatch {:keys [on] :as task}]
   (case on
     :pool (.submit ^ExecutorService @pool ^Callable (bound-fn* #(result (run-task dispatch task))))

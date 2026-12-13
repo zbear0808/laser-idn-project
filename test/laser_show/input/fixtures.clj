@@ -1,11 +1,8 @@
 (ns laser-show.input.fixtures
-  "Real-shaped input messages, built with the same library code that
-   produces them at runtime (overtone/midi-clj and overtone/osc-clj), a
-   fake MIDI input device shaped like the ones javax.sound.midi gives, and
-   Carabiner stood in for behind beat-carabiner's functions (with-carabiner)
-   and on a loopback port of the test's own, for the Link owner's query
-   connections (with-phase-server). app-dispatcher dispatches through a
-   fresh event instance, as the app's own dispatch does."
+  "Real-shaped input messages built with midi-clj and osc-clj, a fake
+   javax.sound.midi input device, and Carabiner stood in for behind
+   beat-carabiner's fns (with-carabiner) and on a loopback port
+   (with-phase-server). app-dispatcher dispatches through a fresh event instance."
   (:require [beat-carabiner.core :as bc]
             [cljfx.api :as fx]
             [cljfx.event-handler :as event-handler]
@@ -88,13 +85,9 @@
            :src-port 9001)))
 
 (defn midi-source
-  "A MIDI input as overtone.midi/midi-sources lists it ({:name :description
-   :vendor :version :sources :sinks :info :device}, typed :midi-device), on
-   a fake javax.sound.midi device. Like a real port, each getTransmitter
-   opens a new transmitter, and every one of them hands what the device
-   sends (send-midi!) to its receiver. calls gets what is done to the
-   device: :open, :get-transmitter, [:set-receiver r] (nil detaches),
-   :close-transmitter and :close-device."
+  "A MIDI input as overtone.midi/midi-sources lists it, on a fake device
+   whose every transmitter hands send-midi!'s messages to its receiver.
+   calls gets :open, :get-transmitter, [:set-receiver r], :close-transmitter, :close-device."
   ([device-name] (midi-source device-name (atom [])))
   ([device-name calls]
    (let [open? (atom false)
@@ -144,22 +137,9 @@
       (.send r msg -1))))
 
 (defn with-carabiner
-  "(f carabiner) with beat-carabiner's connection to Carabiner stood in for
-   (no socket, no daemon, nothing started): carabiner is an atom
-   {:connected? :status :status-listeners :disconnection-listeners :calls}.
-   bc/connect connects (fails with :refuse?), bc/active? and bc/state read
-   it (:status, :link-bpm :link-peers, as given; a :port only when :status
-   gives one, e.g. with-phase-server's, so otherwise the Link owner opens
-   no query connection), bc/disconnect disconnects
-   and, as beat-carabiner's read loop does then, tells the disconnection
-   listeners left (unexpected? false), and the listeners' add and remove
-   fns keep them. bc/beat-at-time, which would move the Link session's beat
-   grid, only records its call and returns nil, as beat-carabiner's does.
-   :calls records each call, in order: :connect :disconnect :add-listener
-   :remove-listener :add-closed-listener :remove-closed-listener
-   :beat-at-time. What f leaves connected is released
-   (input.link/release!) while it stands in, and the Link owner opened
-   again."
+  "(f carabiner) with beat-carabiner's connection stood in for, carabiner an
+   atom {:connected? :status :status-listeners :disconnection-listeners
+   :calls}; what f leaves connected is released, and the Link owner reopened."
   ([f] (with-carabiner {} f))
   ([{:keys [refuse? status]} f]
    (let [carabiner (atom {:connected? false
@@ -208,11 +188,9 @@
       (listener status))))
 
 (defn drop-carabiner!
-  "What beat-carabiner's read loop does when the connection to Carabiner
-   ends without a disconnect: not connected any more, then each
-   disconnection listener hears unexpected? (true, the default: Carabiner
-   quit or closed it; false: beat-carabiner's own check found no status
-   within a second of the connect)."
+  "What beat-carabiner's read loop does when the connection ends without
+   a disconnect: not connected, then each disconnection listener hears
+   unexpected? (default true)."
   ([carabiner] (drop-carabiner! carabiner true))
   ([carabiner unexpected?]
    (swap! carabiner assoc :connected? false)
@@ -249,16 +227,9 @@
       (try (.close socket) (catch Exception _ nil)))))
 
 (defn with-phase-server
-  "(f server) with a stand-in for Carabiner's own port, for the Link
-   owner's query connections: an in-process server socket on the loopback
-   address (port 0: any free one; give it to with-carabiner as :status
-   {:port}). It greets each client with a status line, as Carabiner does,
-   keeps each line a client sends, in order, in :received, and answers
-   phase-at-time t q with phase-at-time { :when t :quantum q :phase
-   ((:phase-at @server) t) }, a status line before it in the same write,
-   once :hold (a promise, when set) is delivered. server is an atom {:port
-   :received :phase-at :hold :clients (accepted) :closed (connections seen
-   to end)}. Every socket is closed after f."
+  "(f server) with a loopback stand-in for Carabiner's port that greets,
+   records :received lines and answers phase-at-time from :phase-at once
+   :hold is delivered; server an atom {:port :received :phase-at :hold :clients :closed}."
   [f]
   (let [listening (ServerSocket. 0 50 (InetAddress/getLoopbackAddress))
         server (atom {:port (.getLocalPort listening) :received [] :phase-at (constantly 0.0)

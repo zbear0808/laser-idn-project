@@ -1,18 +1,5 @@
 (ns laser-show.views.components.visual-editors.hue-canvas
-  "Horizontal gradient canvas for hue selection (0-360°).
-   
-   Features:
-   - Horizontal hue gradient strip from 0° to 360°
-   - Draggable indicator showing current hue value
-   - Click anywhere to jump to that hue
-   - Keyboard arrow keys for fine adjustment (±1° or ±10° with Shift)
-   
-   Usage:
-   {:fx/type hue-canvas
-    :fx/key [unique-id]
-    :hue 180.0
-    :size :compact
-    :on-hue-change {:event/type :chain/update-param ...}}"
+  "A 0°-360° hue gradient to drag or click, arrow keys ±1° (±10° with Shift)."
   (:require [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci]
@@ -87,12 +74,7 @@
       (min 360.0)))
 
 (defn hue-canvas
-  "Horizontal gradient canvas for hue selection.
-   
-   Props:
-   - :hue - Current hue in degrees (0 to 360)
-   - :size - :compact (no :size) or :full, its width and height (sizing/dims)
-   - :on-hue-change - Event map to dispatch when hue changes (nil = disabled/read-only)"
+  "The hue canvas at :hue degrees; read-only while :on-hue-change is nil."
   [{:keys [hue size on-hue-change readout-key]}]
   (let [[width height] (:hue-strip (sizing/dims size))]
     (ci/interactive-canvas

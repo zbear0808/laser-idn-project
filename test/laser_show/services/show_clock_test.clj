@@ -43,6 +43,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.devices-kit :as devices-kit]
             [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.test-support.points :as points]
             [laser-show.test-support.starter :as starter]
@@ -129,25 +130,14 @@
   ^Thread []
   (:thread @@#'show-clock/!loop))
 
-(defn- input-clock-on-interrupted-thread
-  [f]
-  (let [done (promise)]
-    (doto (Thread. ^Runnable
-                   (fn []
-                     (.interrupt (Thread/currentThread))
-                     (let [r (try {:value (f)} (catch Throwable e {:thrown e}))]
-                       (deliver done (assoc r :interrupted? (Thread/interrupted))))))
-      (.start))
-    (deref done 5000 ::timed-out)))
-
 (deftest stop-on-an-interrupted-thread-still-stops-test
   (let [ticked (promise)]
     (with-redefs [show-clock/tick! (fn [_] (deliver ticked true) (Thread/sleep 50))]
       (show-clock/start!)
       (is (deref ticked 2000 false))
       (let [t (input-clock-thread)
-            r (input-clock-on-interrupted-thread show-clock/stop!)]
-        (is (not= ::timed-out r))
+            r (devices-kit/on-interrupted-thread show-clock/stop! :before 5000)]
+        (is (not= :timed-out r))
         (is (nil? (:thrown r)) "stop! doesn't throw")
         (is (true? (:interrupted? r)) "and leaves the interrupt for its caller")
         (is (not (show-clock/running?)) "the clock is stopped")

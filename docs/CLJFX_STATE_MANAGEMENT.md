@@ -24,9 +24,91 @@ The app owns **one atom containing a cljfx context**. [`fx/create-app` in `app.c
 
 The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `subs/bpm` reads through the supplied context; committing text produces `{:event/type :timing/set-bpm :bpm new-bpm}`; [the handler](../src/laser_show/events/handlers/timing.clj#L40-L43) updates the current state. See the pinned [cljfx 1.10.6 subscription docs](https://github.com/cljfx/cljfx/blob/1.10.6/README.md#subscriptions-and-contexts) and [event-handling example](https://github.com/cljfx/cljfx/blob/1.10.6/examples/e18_pure_event_handling.clj).
 
+## The event pipeline
+
+[`events/core.clj`](../src/laser_show/events/core.clj) runs every event, on one thread (`laser-show-events`, the cljfx agent), one at a time:
+
+1. A view or a service dispatches an event map; `dispatch!` queues it and returns.
+2. The co-effects put `:state` and `:time` on it; the pure handler (`handlers/handle-event`, wrapped by the middlewares `handle-event-pipeline` lists) returns effects.
+3. The effects run: `:state` first (`ordered-pipeline`), then the learn slot's exchange (`:input/sync-learn`), then the rest in the map's order. The atom's watch re-renders on the FX thread.
+
+**Inline and later effects.** An effect that continues the event (`:dispatch`, `:dispatch-n`, `:show-clock/read`, a save's `:project/mark-clean`, a load's `:on-loaded`) runs its follow-up in the same turn (`run-inline`). The effects marked *event thread* below do their work there, synchronously. Every other effect does only its side effect on its own thread and sends its reply back through the dispatch fn it was given, which queues it behind the current event:
+
+| Effect | Runs on | Payload | Reply |
+|---|---|---|---|
+| `:state` | event thread, first | the new state | none |
+| `:dispatch`, `:dispatch-n` | event thread, inline | an event, or a vector of them, run in order | the events, this turn |
+| `:show-clock/read` | event thread, inline | `{:on-read e}`, with `:chase-cell` or `:capture?` | `:on-read` with `:clock`: `{:beats :running? :now-ms}`, `{:chase-id}` for `:chase-cell`, the recording clock for `:capture?` |
+| `:input/sync-learn` | event thread, right after `:state` | the learn slot's change (`input.learn/sync!`) | its waiter dispatches the capture or the attempt's end (a future) |
+| `:project/save` | event thread, inline | `{:file-path :files :on-saved :on-failed}` | `:project/mark-clean` (`:then` is `:on-saved`), or `:on-failed` with `:file-path` and `save-problem`'s `:reason` |
+| `:project/load` | event thread, inline | `{:file-path :on-loaded :on-failed}` | `:on-loaded` with `:file-path :contents`, or `:on-failed` with `:file-path` |
+| `:recent/remember` | event thread | `{:path :file-path}`: put a show first in recent.edn | none |
+| `:output/write-status` | event thread | the output status, stored at `output-runtime/status-path` | none |
+| `:output/error` | event thread | `{:key :message}`; `:message nil` clears it | none |
+| `:system/exit`, `:dev/reload`, `:dev/deliver` | event thread | none; `:styles` or `:app`; `events/flush!`'s promise | none |
+| `:dev/swap-state` | event thread, after this turn's `:state` | `{:f :args}` (`events/write-state!`) | none |
+| `:recent/read` | effects pool (`events.effects.async`) | `{:path :on-result}` | `:on-result` with `:shows` |
+| `:debug/save-state` | effects pool | `{:dir :on-result}` | `:on-result` with `:path`, or `:error` |
+| `:rekordbox/read` | effects pool | `{:source :library :playlist-id :request-id :on-result}` | `:on-result` with `:request-id :playlist-id` and `:library`, or `:error` |
+| `:ilda/read` | effects pool | `{:path}` or `{:resource}`, and `:on-result` | `:on-result` with `:file :projector :skipped-projectors`, or `:error` |
+| `:ilda/write` | effects pool | `{:path :state :export :on-result}`, rendered with the faders as they are now | `:on-result` with `:path`, or `:error`, a sentence |
+| `:rig/flush` | effects pool | `{:then}`: wait at most `rig-store/flush-ms` for the rig writer | `:then`, even when the wait fails |
+| `:addons/install` | effects pool | `{:file-path :dir}`, copied in as `<name>.jar.new` | `:addons/installed` `{:file :replaced? :descriptor}`, or `:addons/install-failed` `{:file-path :error}` |
+| `:projectors/scan` | effects pool | discovery's options and `:scan-id` | `:projectors/scan-complete` or `:projectors/scan-failed`, with its `:scan-id` whatever the scan throws |
+| `:system/open-url` | effects pool | a URL | none |
+| `:system/open-folder` | effects pool | `{:path :on-failed}`: make the folder and open it | `:on-failed` with the absolute `:path` when neither Desktop nor xdg-open (Linux) can |
+| `:fx/show-file-chooser` | FX thread (through `events.effects.async`) | `{:mode :title :initial-directory :initial-file-name :extension-filters :on-result}`, `:mode` `:save` or `:directory` (else open) | `:on-result` with `:file-path`, nil on cancel or with no FX thread |
+| `:clipboard/write` | FX thread | a clip's EDN, or a string as it is | none |
+| `:clipboard/read` | FX thread | `{:then}` | `:then` with `:clipboard/system` (nil when it fails) |
+| `:window/set-fullscreen` | FX thread | true or false | `:view/fullscreen-changed` `{:fullscreen?}` when it isn't what was asked |
+| `:dispatch-later` | timer thread (`events.effects.timers`) | `{:event :delay-ms}` or a vector of them | each event once, after its delay |
+| `:history/gesture-alarm` | timer thread | `{:cancel-id :arm {:gesture-id :delay-ms}}` | `:history/gesture-timeout` |
+| `:input/midi-*`, `:input/osc-*`, `:input/ltc-*` | input-devices worker (`input.devices`) | the request; `:input/ltc-open` `{:device :channel}` | its result; `:timecode/ltc-listed`, `-opened`, `-closed` for LTC |
+| `:link/connect` | Link thread (`input.link`) | the request | `:timing/carabiner-connected` (false at once when it can't start), the status reports, the beat corrections (`:timing/align-to-link-beat`) |
+| `:djlink/start`, `:djlink/stop` | djlink worker (`input.djlink`) | the request | `:djlink/status`, `:djlink/decks` |
+| `:rig/write` | the rig writer | `{:path :doc :seq :then :now?}` | `:rig/written` `{:path :seq :at}` (with `:then`), or `:rig/write-failed` `{:path :seq :error}` |
+| `:multi-engine/start`, `:multi-engine/refresh`, `:multi-engine/stop` | queued on the output runtime's thread | `{:projectors …}`; none for a stop | `:output/status`, later, from the output-status thread |
+
+Nothing on the event thread may block waiting for an event it dispatched: that event only runs after the current one.
+
+**Failures.** A handler or middleware that throws is logged and its event says so on the status bar (`with-handler-errors`); an effect that throws is logged and said there, and the event's other effects still run (`guard-all`), except `:state`, `:dev/swap-state`, `:dispatch` and `:dispatch-n`, whose throws go on uncaught. Under strict events (`strict-events?`, which the test runner turns on) both throws go on to whoever runs the event.
+
+**App instances.** Each mounted app is an instance (`new-instance!`). Once `app/stop!` retires it, its late events are dropped as they come, an effect of one of its events still running does nothing, and it never writes into the context of the app started after it (`state/swap-state-in-epoch!`).
+
+**Without an app** (tests, the REPL), `event-handler` and `dispatch!` run everything synchronously on the calling thread, and later callbacks on theirs.
+
+## Undo history
+
+[`handlers/history.clj`](../src/laser_show/events/handlers/history.clj)'s `wrap-history` pushes an undo snapshot for each undoable document edit and `wrap-dirty` derives `[:project :dirty?]` from the saved baseline; [`state/history.clj`](../src/laser_show/state/history.clj) is the pure side. A handler steers them with meta keys, which never reach cljfx as effects:
+
+| Key | On | Does |
+|---|---|---|
+| `:history/skip?` | event or effects | never push a snapshot |
+| `:history/coalesce-key` | event or effects | merge a burst into one step |
+| `:history/description` | event or effects | the undo label |
+| `:history/backfill` | effects | `(fn [document] document)` for content that isn't a user edit, applied to every snapshot and the saved baseline, so it is never undone or unsaved |
+| `:history/recording` | effects | `{:session id :moves #{[effect-id key]}}`: a hand move a recording session records; its step is tagged so the pass's write folds it in, and an Undo of it drops those moves from the pass |
+| `:history/recording-write` | effects | the session's id on a pass's write: one step with the session's tagged steps under it, an open press kept open |
+
+An event a trigger dispatched (`:source-trigger`) is never an undo step.
+
+**Gestures.** A press owns the one open transaction by its `:history/gesture-id`, a fresh UUID its control makes; its begin, its edits, its end and its abort carry it. Only an undoable change from the open press extends it. Any other undoable edit interrupts it: the press's step is sealed against the document before that edit, which then gets its own step, and the press's later events do nothing. Undo, Redo, Close and the deadline (`stale-transaction-ms` after its last change, through a `:history/gesture-alarm` wake-up) seal it too.
+
+## Opening a show
+
+[`persistent/apply-loaded-project`](../src/laser_show/state/persistent.clj) replaces the show with a project zip's contents, after `checked-project-files` has refused anything that isn't a show. What it keeps and fills in:
+
+- **The rig stays:** this machine's projectors, virtual projectors, `[:rig]` and calibration stay as they are (D-30). The zip's copy of the rig is only read, to match the show onto this rig, and the show's pins follow their units to this rig's ids (`rig-file/rename-pins`).
+- **The group copy:** the rig's copy keeps the definitions of the groups its lasers are in that the incoming show doesn't define, as they were; the incoming show's own definitions win, and none goes into the show (`rig-file/with-group-copy`).
+- **Clean on open:** a keyframe animation's or a vibe role's setting that is missing or no edit could make opens as one is made (`keyframes/filled`, `library/vibe-role-defaults`) before the saved baseline is taken, and a tempo that isn't a finite positive number opens as the default (`opened-bpm`), so the show isn't unsaved right after it opens. It gets a new document identity (`reset-session`).
+- **The setup in use:** the window keeps its size, and a show with no `[:config :midi]` or `[:config :osc]` of its own (the default show, an empty one) takes the outgoing show's (`with-setup-in-use`).
+
 ## Table of Contents
 
 - [Reactive state in this app](#reactive-state-in-this-app)
+- [The event pipeline](#the-event-pipeline)
+- [Undo history](#undo-history)
+- [Opening a show](#opening-a-show)
 - [Overview: Atoms vs Contexts](#overview-atoms-vs-contexts)
 - [Regular Atoms](#regular-atoms)
 - [Contexts](#contexts)

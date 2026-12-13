@@ -1,20 +1,9 @@
 (ns laser-show.rekordbox.timecode
-  "Timecode slots for an imported set list (RK-7). Pure.
-   
-   Each show chosen by a row gets tc-start = slot + anchor-ms/1000, so a
-   timecode generator's \"track starts at the slot\" lands on beat 0 at the
-   track's first downbeat:
-   - :hour-per-track  track n (its set-list position, index + 1) at n:00:00:00
-   - :back-to-back    the first at 01:00:00:00, each next one at the previous
-                      show's end plus the gap, rounded up to a whole minute
-   - :none            nothing
-   A row is refused, with a sentence, when its show has no locked BPM or no
-   length, when it would start or run past 24:00:00:00, or when it would
-   overlap another show (timeline-shows TS-6: half-open [start, end) ranges
-   in plain seconds, 1 µs tolerance, no loop, no 24 h wrap). The ranges, the
-   overlap test and a show's own refusal are timeline.shows' (tc-range,
-   tc-overlap?, timecode-problem), so the import and the Shows tab's TC
-   column refuse the same shows."
+  "Timecode slots for an imported set list. Pure. A chosen show gets
+   tc-start = slot + anchor-ms/1000, the slots :hour-per-track (n:00:00:00),
+   :back-to-back (from 01:00:00:00, gap and whole minutes) or :none. A row
+   is refused, with a sentence, as timeline.shows refuses it: no locked BPM
+   or length, past 24:00:00:00, or an overlap."
   (:require [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.timeline.model :as model]
@@ -116,12 +105,9 @@
                 cands)))
 
 (defn assign
-  "Timecode starts for the shows rows chose (rows with :choice
-   {:show-id k}, k in shows; any other row is left out). opts:
-   {:scheme :hour-per-track|:back-to-back|:none :gap-s seconds :fps one of
-   tc/frame-rates}, as the import dialog holds them.
-   Returns {:assignments {show-key tc-start-seconds}
-            :refused [{:index :reason} …]}, refusals in row order."
+  "Timecode starts for the shows rows chose, by opts {:scheme :gap-s :fps}:
+   {:assignments {show-key tc-start-seconds} :refused [{:index :reason} …]},
+   refusals in row order."
   [rows shows {:keys [scheme gap-s fps]}]
   (if-not (#{:hour-per-track :back-to-back} scheme)
     {:assignments {} :refused []}

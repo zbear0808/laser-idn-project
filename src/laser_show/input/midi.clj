@@ -1,13 +1,7 @@
 (ns laser-show.input.midi
-  "MIDI input handler using overtone/midi-clj.
-   Converts MIDI messages to standardized input events.
-   
-   It also lists the inputs, builds the handlers a connected input hands
-   its messages to, and opens and closes an input's port (open-input!,
-   close-input!): laser-show.input.devices, which owns every port, calls
-   those on its worker thread. App state ([:backend :input :midi]) holds
-   plain data only (the switch, the channel filter, the inputs' status),
-   which the input handlers (events/handlers/input.clj) change."
+  "MIDI input through overtone/midi-clj: lists the inputs, converts messages
+   to input events, and opens and closes ports for input.devices, which owns
+   them and calls these on its worker thread. App state holds plain data only."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [overtone.midi :as m]
@@ -19,10 +13,8 @@
   (:import [javax.sound.midi MidiDevice Transmitter]))
 
 (defn list-devices
-  "Returns a list of available MIDI input devices (overtone.midi/midi-sources:
-   {:name :description :vendor :version :info :device …}, :device the
-   javax.sound.midi device). Enumerating them can take a while: the device
-   worker (input.devices) calls this."
+  "The MIDI input devices (overtone.midi/midi-sources, :device the
+   javax.sound.midi device). Slow: the device worker calls it."
   []
   (try
     (m/midi-sources)
@@ -132,15 +124,9 @@
           (recur (inc i) false out))))))
 
 (defn mmc-commands
-  "The MMC commands in sysex-data (midi-clj's :data: the bytes after F0,
-   7F <device_ID> 06 <command string> F7), in order, each as a keyword
-   (:stop :play :deferred-play :fast-forward :rewind :record-strobe
-   :record-exit :record-pause :pause :locate); a command that isn't one
-   of those, or an extended one (00 …), is skipped by its length (RP-013
-   §2 Data Lengths). nil when it isn't an MMC command message, isn't
-   addressed to this app (its device_ID is neither the all-call 7F nor
-   device-id, mmc-device-id's or nil), or a length runs past F7 or a
-   status byte is inside it: the whole message is dropped."
+  "The MMC commands in sysex-data, in order, as keywords (:stop :play …
+   :locate), unknown ones skipped by length (RP-013 §2). nil when it isn't
+   an MMC message for the all-call 7F or device-id, or is malformed."
   [sysex-data device-id]
   (let [d (mapv #(bit-and (long %) 0xFF) sysex-data)]
     (when (and (>= (count d) 4)
@@ -158,21 +144,9 @@
     (or (nil? chosen) (= chosen device-name))))
 
 (defn create-midi-handler
-  "Creates a handler function for MIDI messages.
-   
-   MTC quarter-frames go straight to the timecode decoder (laser-show.input.mtc),
-   and Timing Clock, Start, Continue and Stop to the clock decoder
-   (laser-show.input.midi-clock): they ignore the channel filter (system
-   messages have no channel; midi-clj gives them the status byte's low
-   nibble) and never become trigger events.
-   
-   It calls dispatch-fn with each converted event. get-state-fn gives the
-   MIDI state: :enabled? and :channel-filter, :connected-devices, which
-   has device-name only while this handler's connection is the live one
-   (input.devices' fn says so), :mtc-input, the one input MTC is taken
-   from ([:config :timecode :mtc-input]), and :clock-input, the one MIDI
-   Clock and MMC are taken from ([:config :midi :clock-input]), each nil
-   for any; and :mmc-device-id (mmc-device-id)."
+  "A handler calling dispatch-fn with each converted event; MTC goes to input.mtc, Clock
+   and transport to input.midi-clock, past the channel filter. get-state-fn gives :enabled?
+   :channel-filter :connected-devices, and :mtc-input :clock-input (nil: any) :mmc-device-id."
   [device-name dispatch-fn get-state-fn]
   (fn [msg]
     (let [midi-state (get-state-fn)]
@@ -227,14 +201,9 @@
   midi-in)
 
 (defn open-input!
-  "Opens source (an input as list-devices lists it) for reading: its device
-   opened if it isn't yet, a transmitter of its own, and on that a receiver
-   handing short messages to on-short and SysEx to on-sysex
-   (overtone.midi/midi-handle-events). Every call opens another transmitter,
-   so another delivery of each message: the device worker opens a device
-   once. Returns source with :transmitter and :receiver, a midi-in for
-   close-input!. Throws when the port won't open, having closed what it
-   opened."
+  "Open source for reading, with a transmitter of its own and a receiver
+   handing messages to on-short and on-sysex: source with :transmitter and
+   :receiver. Throws when the port won't open, closing what it opened."
   [{:keys [^MidiDevice device] :as source} on-short on-sysex]
   (let [transmitter (try
                       (when-not (.isOpen device)

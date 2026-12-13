@@ -79,9 +79,7 @@
 
 (defn seconds->tc-ceil
   "Timecode {:h :m :s :f :drop?} of the first frame boundary at or after
-   `seconds`, less 1 µs (the overlap rule's slack): a range's end, so a
-   start typed as the end shown never overlaps it
-   (plans/2026-11-25-timeline-shows/07@f4086ea1 §4.3)."
+   seconds, less 1 µs: a range's end, so a start typed as it never overlaps."
   [seconds fps]
   (frames->tc (long (Math/ceil (* (max 0.0 (- (double seconds) 1e-6)) (double fps)))) fps))
 
@@ -104,10 +102,8 @@
         tc))))
 
 (defn tc-start
-  "show's timecode start, :timeline/tc-start, in seconds as a double: 0.0
-   when it has none (missing or nil), nil when it is set but isn't a finite
-   number. nil is no timecode start: the show has no timecode range
-   (shows/tc-range) and never chases."
+  "show's :timeline/tc-start in seconds: 0.0 when it has none, nil when it
+   isn't a finite number (no timecode range: it never chases)."
   [show]
   (let [v (:timeline/tc-start show)]
     (if (nil? v)
@@ -115,11 +111,9 @@
       (some-> (cue-timing/finite v) double))))
 
 (defn show-seconds
-  "Show time at a timeline beat: :timeline/tc-start + the beats at the cue's
-   tempo, a fallback chain: its locked tempo (:timeline/tempo-bpm) when
-   usable (cue-timing/tempo), else global-bpm, an estimate, so :approx? is
-   true. A start that is missing or isn't a finite number counts from 0,
-   where tc-start reads it as no start."
+  "Show time at a timeline beat: tc-start plus the beats at the show's locked
+   tempo, else global-bpm (an estimate, :approx? true); a bad start counts
+   from 0."
   [cue beats global-bpm]
   (let [locked (cue-timing/tempo (:timeline/tempo-bpm cue))
         bpm (or locked global-bpm)]

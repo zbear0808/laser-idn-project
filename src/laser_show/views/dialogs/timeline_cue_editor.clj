@@ -1,13 +1,7 @@
 (ns laser-show.views.dialogs.timeline-cue-editor
-  "The timeline editor dialog: the editor of one library show
-   (plans/2026-11-25-timeline-shows/05-editor-rekey.md@f4086ea1 §4.3).
-
-   The dialog's data names the show by :show-id. Provides:
-   - Timeline view for sequencing items with start/duration
-   - The show's Target (zones plan Z4) and its zone pattern (Z5)
-   - Editable show name
-   - A placeholder while the show isn't in the library (an undo took it
-     away; a redo brings the editor back)"
+  "The editor of one library show, named by the dialog's :show-id: its timeline, Target,
+   zone pattern and name; a placeholder while the show isn't in the library (an undo
+   took it)."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.events.core :as events]

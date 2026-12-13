@@ -1,5 +1,4 @@
 (ns laser-show.events.handlers.grid-trigger-test
-  "Unit tests for grid and effects cell triggers, movement, and cleanup."
   (:require [clojure.test :refer [deftest testing is]]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.events.handlers.effects :as effects-handlers]
@@ -7,6 +6,7 @@
             [laser-show.input.events :as input-events]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.vibes.engine :as engine]))
 
 (def ^:private P {:type :preset :preset-id :circle})
@@ -191,9 +191,7 @@
       (is (nil? (get-in st [:config :input :trigger-map trigger-key]))))))
 
 (defn- starter-vibes []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)))
+  (vibe-starter/state))
 
 (defn- vibe [state id & ks] (get-in state (into [:config :vibes :library id] ks)))
 

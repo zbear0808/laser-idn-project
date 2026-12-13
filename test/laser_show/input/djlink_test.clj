@@ -6,7 +6,8 @@
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.djlink.decks :as decks]
             [laser-show.input.djlink :as djlink]
-            [laser-show.input.djlink-fixtures :as fx])
+            [laser-show.input.djlink-fixtures :as fx]
+            [laser-show.test-support.devices-kit :as devices-kit])
   (:import [java.net BindException]
            [java.util.concurrent CountDownLatch]))
 
@@ -122,17 +123,6 @@
         (is (eventually? #(some #{:s2} (map :session (statuses sent)))))
         (is (= 1 (stops)) "a stop with nothing running stops nothing")))))
 
-(defn- input-clock-on-interrupted-thread
-  [f]
-  (let [done (promise)]
-    (doto (Thread. ^Runnable
-                   (fn []
-                     (.interrupt (Thread/currentThread))
-                     (let [r (try {:value (f)} (catch Throwable e {:thrown e}))]
-                       (deliver done (assoc r :interrupted? (Thread/interrupted))))))
-      (.start))
-    (deref done 5000 ::timed-out)))
-
 (deftest release-on-an-interrupted-thread-still-shuts-down-test
   (let [calls (atom [])
         [sent dispatch] (recorder)
@@ -144,8 +134,8 @@
         (djlink/submit! {:op :start :session :s1} dispatch)
         (is (eventually? #(online? sent :s1)))
         (djlink/put-position! 1 (fx/position :ms 100))
-        (let [r (input-clock-on-interrupted-thread #(djlink/release! 2000))]
-          (is (not= ::timed-out r))
+        (let [r (devices-kit/on-interrupted-thread #(djlink/release! 2000) :before 5000)]
+          (is (not= :timed-out r))
           (is (nil? (:thrown r)) "release! doesn't throw")
           (is (true? (:interrupted? r)) "and leaves the interrupt for its caller"))
         (is (= [true] @seen-interrupt) "the listeners are removed with the flag set")

@@ -12,10 +12,8 @@
    [laser-show.views.components.target-control :as target-control]))
 
 (defn grid-tab
-  "Complete grid tab with header and grid.
-   Uses generic-grid-tab with cue grid cells; a column's number sets its
-   default target, and the pattern pads sit right of the title (zones plan
-   Z5)."
+  "The cue grid tab: a column's number sets its default target, the pattern pads sit
+   right of the title."
   [{:keys [fx/context]}]
   {:fx/type grid-tab/generic-grid-tab
    :cell-component grid-cell/grid-cell

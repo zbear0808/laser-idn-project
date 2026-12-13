@@ -1,16 +1,7 @@
 (ns laser-show.app
-  "Main application entry point for the laser show GUI.
-   
-   This module:
-   - Initializes the state system
-   - Creates the cljfx application using fx/create-app
-   - Provides start/stop functions for the app lifecycle
-   - Integrates cljfx dev tools in development mode
-   
-   Usage:
-   (start!)  - Start the application
-   (stop!)   - Stop the application
-   (-main)   - Main entry point"
+  "The app's entry point and lifecycle: start! (the full app), start-test!
+   (the UI with no devices or services) and stop!, each making or retiring the
+   cljfx app, the state and its services. -main starts it."
   (:require [cljfx.api :as fx]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -148,14 +139,9 @@
     loaded))
 
 (defn startup-show
-  "The show start opens on state (the default show on this machine's rig):
-   the first show in recent.edn at recent-path, opened as File > Open opens
-   it (menu/prepare-open: this rig stays, its rig report as Open gives it),
-   and the window at the size it saved (persistent/with-saved-window-size),
-   else state as it is. [:recent :path] is set either way, so what is
-   opened or saved next is remembered. {:state :reopened? :notice}: the
-   notice, when the show recent.edn names couldn't be opened, says so; the
-   file keeps it, so a drive not plugged in this time works next time."
+  "{:state :reopened? :notice}: state on the first show recent.edn names,
+   opened as File > Open opens it, at its saved window size, else as it is,
+   with [:recent :path] set either way; :notice when that show couldn't open."
   [state recent-path]
   (let [state (assoc-in state [:recent :path] recent-path)
         file-path (first (:projects (recent-file/read-file recent-path)))]
@@ -186,16 +172,9 @@
     (events/dispatch! {:event/type :rig/retry-write})))
 
 (defn start!
-  "Start the laser show application.
-   
-   Initializes state on this machine's rig (its file, ~/LaserShowProjects/rig.edn),
-   on the show last opened or saved (~/LaserShowProjects/recent.edn,
-   startup-show), else the default show,
-   loads the add-on jars (~/LaserShowProjects/addons) before the output
-   runtime opens, creates renderer, and mounts the UI.
-   Auto-scans for IDN devices on startup, matched against the loaded rig,
-   and applies the show's MIDI and OSC setup (:input/sync).
-   Returns the app instance. Test mode ends first (test-mode?)."
+  "Starts the app: state on this machine's rig and the show last opened (else
+   the default show), add-ons loaded before the output runtime, the UI mounted,
+   a scan and :input/sync. Returns the app instance; ends test mode first."
   []
   (reset! *test-mode false)
   (timbre/merge-config!
@@ -263,18 +242,13 @@
 
 (defn- release-devices!
   []
-  (try
-    (devices/release! 1000)
-    (catch Exception e
-      (log/warn e "Error releasing the MIDI inputs and the OSC server")))
-  (try
-    (link/release! 1000)
-    (catch Exception e
-      (log/warn e "Error disconnecting from Carabiner")))
-  (try
-    (djlink/release! 1000)
-    (catch Exception e
-      (log/warn e "Error disconnecting from the CDJ network"))))
+  (doseq [[release! failed] [[devices/release! "Error releasing the MIDI inputs and the OSC server"]
+                             [link/release! "Error disconnecting from Carabiner"]
+                             [djlink/release! "Error disconnecting from the CDJ network"]]]
+    (try
+      (release! 1000)
+      (catch Exception e
+        (log/warn e failed)))))
 
 (defn- stop-rig-file!
   []
@@ -288,34 +262,9 @@
     (rig-store/unlock!)))
 
 (defn stop!
-  "Stop the mounted cljfx application and release application-owned services:
-   the UI, the show clock, the input mapper, the gamepad poller, the
-   streaming engines (the output runtime is drained), the add-ons' drivers
-   (unregistered, their jars closed), input devices, the Carabiner link,
-   the CDJ network (input.djlink/release!),
-   a learn attempt's listener and waiter (input.learn/retire!), the rig
-   file (its pending change written and the write running finished, then
-   its lock let go: stop-rig-file!), the open press's deadline
-   wake-up (timers/dispose-gesture-alarm!) and a drag's live edits
-   (events.live-edits/clear!). dispatch!
-   falls back to the synchronous handler afterwards, and the write guard
-   start! or start-test! installed is removed. Test mode ends first
-   (test-mode?).
-
-   It writes nothing to app state. The devices are closed after the events
-   already queued have run (within 1 s; on the event thread, as on Quit, it
-   can't wait for them and doesn't), and only by the call that claimed the
-   app, so each is closed once: the MIDI inputs and the OSC server by their
-   owner (input.devices/release!, which takes no request until the next
-   start), the Carabiner connection by its own (input.link/release!,
-   likewise). Then the app instance
-   is retired (events/retire!), before the rig file's last write: what
-   comes back to it later (that write's result, Exit after its wait for the
-   rig, a scan, a learn, an event still running) is dropped, so it can't
-   change an app started after it.
-
-   This is intentionally idempotent so UI fixtures can safely call it from
-   `finally` blocks after a failed startup or test."
+  "Stops the app and every service it owns (UI, clock, inputs, engines, add-ons,
+   devices, Link, CDJs, learn, rig file, alarm, live edits), retiring the
+   instance before the rig's last write. Writes no state; idempotent."
   []
   (reset! *test-mode false)
   (let [[app] (reset-vals! *app nil)]
@@ -349,31 +298,9 @@
     (System/exit 0)))
 
 (defn start-test!
-  "Mount the application UI without starting hardware or background services.
-
-   This is intended for TestFX and other UI integration tests. The supplied
-   state is isolated at the cljfx context level, while the normal event
-   handler and production root view remain in use. No show clock runs: tests
-   tick it by hand (show-clock/tick!), and show time starts from nothing.
-
-   While it runs, a write to app state from any thread but the event thread
-   throws (state/guard-writes!): tests write with events/write-state!.
-
-   No rig file is read or written unless the state names one in
-   [:rig-file :path] (a test's temp folder): then it is locked, read and
-   saved as app/start! does with the real one, so no test reaches the user's
-   ~/LaserShowProjects/rig.edn.
-
-   No add-on is loaded unless opts has :addons-dir (a test's temp folder):
-   then its jars load as app/start! loads the real folder's, before the
-   output runtime opens, for :addons-platform ({:os :arch}, default this
-   machine's) and without classpath descriptors. Either way :addons/loaded
-   says which folder Settings → Add-ons shows and installs into: that one,
-   else output.addons/addons-dir (a temp folder in tests, test_runner.clj).
-   :registries/published puts the effects and modulators in app state, as
-   app/start! does. initial-state nil is the default show (starter-state).
-
-   Once the app is mounted, test-mode? is true, until start! or stop!."
+  "Mounts the UI with no hardware, network or show clock, writes off the event
+   thread throwing; a rig file or add-ons only when state names [:rig-file
+   :path] or opts :addons-dir (a temp folder). nil state: the default show."
   ([]
    (start-test! (starter-state)))
   ([initial-state]
@@ -403,10 +330,8 @@
        app))))
 
 (defn test-mode?
-  "Whether the app running now is one start-test! mounted, which starts no
-   hardware, network or background service. True from the end of
-   start-test! until start! or stop! begins; false before any start. A
-   flag of this namespace, not app state."
+  "Is the app running now one start-test! mounted? True from its end until
+   start! or stop! begins; a flag of this namespace."
   []
   @*test-mode)
 

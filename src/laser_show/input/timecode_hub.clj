@@ -1,13 +1,9 @@
 (ns laser-show.input.timecode-hub
-  "The one place a timecode position comes from. Each source (MIDI
-   timecode, SMPTE LTC, Art-Net timecode) keeps a decoder whose anchor model is shared: a
-   decoder is synced once it has a full time value, :anchor-seconds is the
-   time at :anchor-ns (System/nanoTime), and :heard-ns is when the last
-   frame or quarter-frame arrived. position reads any of them the same way,
-   and status and mirror-status make the throttled readout app state
-   holds. The Art-Net source's decoder lives here (on-artnet-tc!, called by
-   the Art-Net node's receive thread); MTC's and LTC's live in input.mtc and
-   input.ltc, whose receiver threads step them."
+  "The one place a timecode position comes from. Each source (MTC, LTC,
+   Art-Net) keeps a decoder with one anchor model: synced at a full time
+   value, :anchor-seconds at :anchor-ns, :heard-ns the last arrival.
+   position reads them all alike. The Art-Net decoder lives here; MTC's and
+   LTC's in input.mtc and input.ltc."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.input.status :as status]
@@ -26,11 +22,9 @@
                   (* (if (= :reverse direction) -1.0 1.0) (/ run-ns 1e9)))))))
 
 (defn position
-  "Where decoder's timecode is at now-ns: {:state :seconds :fps :tc}.
-   :state is :running (heard within 100 ms), :freewheel (up to
-   freewheel-ms, still extrapolating at nominal speed) or :stopped.
-   :seconds is nil until a full time value arrived; when stopped it's
-   where timecode stopped (or was located to)."
+  "Where decoder is at now-ns: {:state :running (heard within 100 ms)
+   |:freewheel|:stopped :seconds :fps :tc}; :seconds nil before a full value,
+   where it stopped once stopped."
   [{:keys [synced? heard-ns anchor-ns anchor-seconds direction fps] :as decoder} now-ns
    {:keys [freewheel-ms]}]
   (let [age-ms (when heard-ns (/ (- (double now-ns) (double heard-ns)) 1e6))
@@ -61,14 +55,9 @@
   (cue-timing/finite-in x (double lo) (double hi) (double default)))
 
 (defn resolve-position
-  "The position a chased show follows at now-ns: the source config
-   ([:config :timecode]) picks, read from its decoder in decoders
-   ({source decoder}), with the offset added (+ runs the show earlier,
-   never below 0). A source with no decoder is stopped with no position.
-   The saved numbers are read here, against their ranges
-   (input.status/timecode-offset-range, -500..500 ms, else 0;
-   timecode-freewheel-range, 500..5000 ms, else 500); :source one of
-   sources (else :mtc). Adds :source, and the decoder's :level."
+  "The position a chased show follows at now-ns from config's source, with :source and
+   :level: offset -500..500 ms (else 0) added (+ runs the show earlier, never below 0),
+   freewheel 500..5000 ms (else 500), source one of sources (else :mtc)."
   [config decoders now-ns]
   (let [source (or (u/seek #{(:source config)} sources) :mtc)
         offset-s (/ (saved-ms (:offset-ms config) status/timecode-offset-range) 1000.0)
@@ -125,14 +114,9 @@
           [t fps])))))
 
 (defn step-artnet
-  "The Art-Net timecode decoder after one ArtTimeCode's fields
-   ({:stream-id :frames :seconds :minutes :hours :type}, as
-   dmx.artnet/decode gives them) received at now-ns. Each packet is the
-   frame at its arrival (+0). Stream 0, the master, only; a field out of
-   its range (frames for the Type's rate, hours 0-23, Type 0-3), or a
-   drop-frame address that doesn't exist, is dropped and counted
-   (:dropped). A packet one frame after the last, within 250 ms, runs; any
-   other locates, stopped there."
+  "The Art-Net decoder after one ArtTimeCode at now-ns: stream 0 only; an
+   out-of-range field is dropped and counted; a packet one frame after the
+   last within 250 ms runs, any other locates, stopped."
   [decoder fields now-ns]
   (if (not= artnet-master (:stream-id fields))
     decoder

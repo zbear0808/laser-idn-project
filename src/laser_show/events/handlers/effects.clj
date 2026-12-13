@@ -1,21 +1,7 @@
 (ns laser-show.events.handlers.effects
-  "Event handlers for effect chain cell-level operations.
-   
-   This file handles cell-level operations only:
-   - toggle-cell: Turn a cell on/off
-   - clear-cell: Clear all effects from a cell
-   - copy-cell/paste-cell: Cell clipboard operations
-   - move-cell: Move a cell between positions
-   - new-reaction: Make an empty cell a tap reaction (vibes.reactions)
-   
-   Effect-level operations are :chain/* events (events/handlers/chain/core.clj):
-   - The effects list's edits: add, remove, reorder, set-enabled (:chain/set-items)
-   - Parameter updates (update-param, update-param-from-text)
-   - Spatial and curve editing
-   - UI mode switching
-   
-   UI components should use :chain/* events with {:domain :effect-chains}
-   for all effect-level operations."
+  "Effects grid cell events (:effects/*): toggle, clear, copy, paste and
+   move a cell, and make an empty one a tap reaction. Effect-level edits are
+   :chain/* events with {:domain :effect-chains}."
  (:require [laser-show.animation.chains :as chains]
            [laser-show.animation.effects :as effects]
            [laser-show.events.helpers :as h]
@@ -125,15 +111,7 @@
     {:state state}))
 
 (defn handle
-  "Dispatch effects events to their handlers.
-   
-   Accepts events with :event/type in the :effects/* namespace.
-   
-   Effect-level operations are :chain/* events instead:
-   - Adding/removing/reordering effects
-   - Parameter updates
-   - Curve and spatial editing
-   - UI mode switching"
+  "Handles an :effects/* event; effect-level edits are :chain/* events."
   [{:keys [event/type] :as event}]
   (case type
     :effects/toggle-cell (handle-effects-toggle-cell event)

@@ -1,25 +1,9 @@
 (ns laser-show.events.handlers.triggers
-  "Internal trigger orchestration.
-
-   Trigger inputs are resolved here and then translated into the existing
-   domain events so all input sources share the same playback behavior.
-   Vibe mode's role bindings become :vibe/* events (handlers/vibes.clj), a
-   pattern pad's a :pattern-pads/press and the Zone step key's a :pattern-pads/step
-   (handlers/zone_patterns.clj).
-
-   A press keeps what it played as its key's activation, for every source:
-   [:trigger-runtime :activations], by the key as bindings/lookup-key names
-   it (MIDI {:source :channel :note}, OSC, gamepad and keyboard {:source
-   :id}). The key's release ends that, whatever the key is bound to by then, and a
-   release with none (a learn caught the press, it played nothing, or it
-   was retired) ends nothing. A source that can't send its releases any
-   more retires its keys' activations (:trigger/retire): a MIDI input
-   disconnected or MIDI switched off, the OSC server stopped, moved to
-   another port or OSC switched off (handlers/input.clj), and MIDI's All
-   Notes Off, which says every key is up (handlers/input_mapper.clj). The
-   keyboard's and the gamepad's releases still come when they are switched
-   off or lose their window or controller, and New or Open forgets every
-   activation (state.persistent/reset-session)."
+  "Trigger inputs resolved and translated into the domain events (vibe roles
+   → :vibe/*, pattern pads → :pattern-pads/*). A press keeps what it played as
+   its key's activation in [:trigger-runtime :activations]; the key's release
+   ends that. A source that can't send releases any more retires its keys'
+   (:trigger/retire); New and Open forget every one."
   (:require [laser-show.common.util :as u]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
@@ -139,15 +123,8 @@
 
 (defn handle-input
   "A press plays what its key is bound to now and keeps it as the key's
-   activation; the key's release ends that, whatever the key is bound to by
-   then, and with no activation ends nothing (bindings/bound?). A press of a
-   key whose activation still holds what it started (still-holds?: a press
-   again with no release between, a repeat) plays nothing, and the release
-   ends the first press's action. Any other press plays as a new one: after
-   a press that held nothing (a toggled cue, a tap), or one whose hold ended
-   without its release (the watchdog let go of the role, a click stopped
-   the cell, BLACKOUT went on), whose stale activation the new one
-   replaces."
+   activation; its release ends that. A press whose activation still holds (a
+   repeat) plays nothing; any other plays as new, replacing a stale one."
   [{:keys [state input-event]}]
   (let [key (bindings/lookup-key input-event)
         held (some->> key (bindings/activation state))]

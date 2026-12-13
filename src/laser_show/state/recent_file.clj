@@ -12,9 +12,7 @@
             [laser-show.common.util :as u]
             [laser-show.state.persistent :as persistent]
             [laser-show.state.rig-store :as rig-store]
-            [laser-show.state.serialization :as ser])
-  (:import [java.io File]
-           [java.nio.file Files]))
+            [laser-show.state.serialization :as ser]))
 
 (def max-projects
   "How many shows the file keeps."
@@ -71,23 +69,17 @@
     (into [p] (comp (remove #{p}) (take (dec max-projects))) projects)))
 
 (defn write!
-  "Write projects to path, never leaving half a file: to a temp file of
-   its own beside it (<name>.<uuid>.tmp, so two windows saving at once
-   don't share one), forced to disk, then moved onto path (rig-store's
-   writers). The folder is made
-   when it isn't there. {:at ms}, or {:error message} with path as it was."
+  "Writes projects to path through a temp file of its own (<name>.<uuid>.tmp,
+   so two windows never share one; rig-store/write-text!). {:at ms}, or
+   {:error message} with path as it was."
   [path projects]
   (let [file (io/file path)
         tmp (io/file (str path "." (random-uuid) ".tmp"))]
     (try
-      (some-> (.getParentFile (.getAbsoluteFile file)) .toPath
-              (Files/createDirectories (make-array java.nio.file.attribute.FileAttribute 0)))
-      (rig-store/force-write! tmp (str header (ser/serialize {:projects projects} :pretty? true)))
-      (rig-store/move-into-place! tmp file)
+      (rig-store/write-text! file tmp (str header (ser/serialize {:projects projects} :pretty? true)) (constantly nil))
       {:at (System/currentTimeMillis)}
       (catch Exception e
         (log/warn "Could not write" (str path) "-" (ex-message e))
-        (try (Files/deleteIfExists (.toPath ^File tmp)) (catch Exception _))
         {:error (u/error-text e)}))))
 
 (defn remember!

@@ -24,6 +24,7 @@
             [laser-show.test-support.files :as test-files]
             [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.timeline.model :as model]
             [laser-show.vibes.engine :as engine]
             [clojure.java.io :as io])
@@ -151,71 +152,51 @@
         (is (contains? (get-in data [:chains :effect-chains]) [0 0]))
         (is (= 1 (count (get-in data [:chains :effect-chains [0 0] :items]))))))))
 
-(deftest test-load-project
-  (testing "Load project restores the show from zip; this machine's rig stays as it is"
-    (save! (test-state) test-project-file)
-    
-    (let [initial (domains/build-initial-state)]
-      
-      (is (= 120.0 (get-in initial [:timing :bpm])))
-      (let [initial-cue (get-in initial [:chains :cue-chains [0 0]])]
-        (is (not= :test-preset (get-in initial-cue [:items 0 :preset-id]))))
-      
-      (let [loaded (open initial test-project-file)]
-        (is loaded)
-        
-        (testing "BPM is restored"
-          (is (= 140.0 (get-in loaded [:timing :bpm]))))
-        
-        (testing "Grid size is restored"
-          (is (= [8 4] (get-in loaded [:grid :size]))))
-        
-        (testing "Cue chains are restored"
-          (let [cue-chain (get-in loaded [:chains :cue-chains [0 0] :items])]
-            (is (= 1 (count cue-chain)))
-            (is (= :test-preset (get-in cue-chain [0 :preset-id])))))
-        
-        (testing "Effect chains are restored"
-          (let [effect-chain (get-in loaded [:chains :effect-chains [0 0] :items])]
-            (is (= 1 (count effect-chain)))
-            (is (= :test-effect (get-in effect-chain [0 :effect-id])))))
-        
-        (testing "Projectors are the rig's, not the show's: this machine had none"
-          (is (= {} (get-in loaded [:projectors]))))))
-
-    (testing "the zip still holds the projectors, as a copy"
-      (let [projector (get-in (ser/load-from-zip test-project-file) ["hardware.edn" :projectors :test-proj])]
-        (is (= "Test Projector" (:name projector)))
-        (is (= "192.168.1.100" (:host projector)))
-        (is (= [] (:zone-groups projector)))))))
-
-(deftest test-round-trip
-  (testing "Save and load preserves the show with zip format, and leaves the rig"
-    (let [state (test-state)
-          original-bpm (get-in state [:timing :bpm])
-          original-cues (get-in state [:chains :cue-chains [0 0] :items])
-          original-effects (get-in state [:chains :effect-chains [0 0] :items])
-          original-projector (get-in state [:projectors :test-proj])
-          
-          _ (save! state test-project-file)
-          loaded (open (domains/build-initial-state) test-project-file)]
-      
-      (is (= original-bpm (get-in loaded [:timing :bpm])))
-      (is (= original-cues (get-in loaded [:chains :cue-chains [0 0] :items])))
-      (is (= original-effects (get-in loaded [:chains :effect-chains [0 0] :items])))
-      (is (nil? (get-in loaded [:projectors :test-proj])) "the rig the load found: none")
-      (is (= original-projector (get-in (ser/load-from-zip test-project-file) ["hardware.edn" :projectors :test-proj]))
-          "and the zip's copy of the projector, as it was"))))
-
-(deftest timecode-config-round-trips-test
+(deftest a-filled-show-round-trips-test
   (let [tc {:source :ltc :offset-ms -40 :freewheel-ms 2000 :ltc {:device "USB Audio" :channel 1} :mtc-input "IAC"}
-        state (assoc-in (test-state) [:config :timecode] tc)]
-    (save! state test-project-file)
-    (is (= tc (get-in (open (domains/build-initial-state) test-project-file) [:config :timecode]))
-        "saved with the show")
-    (is (= (get-in (domains/build-initial-state) [:config :timecode])
-           (get-in (persistent/default-show-files state) ["project-metadata.edn" :config :timecode]))
-        "the machine's choice never ships in the default show")))
+        macros {[:midi 0 7] :slider-1 [:osc "/fader/2"] :slider-2 [:gamepad 0 :trigger-left] :slider-2}
+        pattern {:id #uuid "00000000-0000-0000-0000-0000000000a1" :effect-id :zone-pattern :enabled? true
+                 :params {:style :alternate :zones [:auto/left :auto/right] :source :auto :from :all :rate 1.0 :offset 0.0
+                          :step-on :hit :clock :cue :follow-pads? true :restart-on :own :path :loop :width 1 :seed 0}}
+        cell-pattern (assoc (zone-patterns/preset-instance :chase :cell) :id #uuid "00000000-0000-0000-0000-0000000000c1")
+        saved (-> (test-state)
+                  (starter/apply-starter-vibes)
+                  (starter/apply-starter-effects)
+                  (assoc-in [:config :vibes :settings :quick-tap-ms] 120)
+                  (assoc-in [:config :vibes :library :vibe-2 :hit :mode] :sustain)
+                  (assoc-in [:config :timecode] tc)
+                  (assoc-in [:config :input :macro-map] macros)
+                  (assoc-in [:grid :column-targets] {0 :auto/left 2 [:auto/right :graphics]})
+                  (assoc-in [:config :default-target] :auto/center)
+                  (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [pattern])
+                  (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [cell-pattern]})
+                  (assoc-in [:config :pattern-pads] {:random {:bar? true}}))
+        _ (is (save! saved test-project-file))
+        loaded (open (domains/build-initial-state) test-project-file)]
+    (doseq [path [[:timing :bpm] [:grid :size] [:grid :column-targets] [:config :default-target] [:config :timecode]
+                  [:config :vibes] [:config :input :macro-map] [:config :pattern-pads]
+                  [:chains :cue-chains [0 0]] [:chains :effect-chains]]]
+      (is (= (get-in saved path) (get-in loaded path)) (pr-str path)))
+    (is (false? (get-in loaded [:project :dirty?])))
+    (is (= {} (:projectors loaded)) "the rig the load found: none")
+    (is (= (get-in saved [:projectors :test-proj]) (get-in (ser/load-from-zip test-project-file) ["hardware.edn" :projectors :test-proj]))
+        "and the zip's copy of the projector, as it was")))
+
+(deftest the-machines-timecode-never-ships-in-the-default-show-test
+  (is (= (get-in (domains/build-initial-state) [:config :timecode])
+         (get-in (persistent/default-show-files (assoc-in (test-state) [:config :timecode] {:source :ltc}))
+                 ["project-metadata.edn" :config :timecode]))))
+
+(deftest a-file-without-targets-has-none-test
+  (let [show (-> (domains/build-initial-state)
+                 (assoc-in [:grid :column-targets] {0 :auto/left})
+                 (assoc-in [:config :default-target] :auto/center))
+        without (-> (persistent/project-files show)
+                    (update-in ["project-metadata.edn" :grid] dissoc :column-targets)
+                    (update-in ["project-metadata.edn" :config] dissoc :default-target))
+        loaded (persistent/apply-loaded-project show without "without.zip")]
+    (is (= {} (get-in loaded [:grid :column-targets])))
+    (is (nil? (get-in loaded [:config :default-target])))))
 
 (deftest a-saved-bpm-that-is-not-a-finite-positive-number-opens-as-the-default-test
   (let [files (persistent/project-files (test-state))
@@ -420,20 +401,7 @@
                (get-in (persistent/default-show-state (update busy :ui dissoc :shows)) [:ui :shows])))))))
 
 (defn- with-starter-vibes []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)))
-
-(deftest vibes-survive-save-and-load-test
-  (let [saved (-> (with-starter-vibes)
-                  (assoc-in [:config :vibes :settings :quick-tap-ms] 120)
-                  (assoc-in [:config :vibes :library :vibe-2 :hit :mode] :sustain))]
-    (is (persistent/write-project! test-project-file (persistent/project-files saved)))
-    (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
-                                                  (persistent/read-project test-project-file)
-                                                  test-project-file)]
-      (is (= (get-in saved [:config :vibes]) (get-in loaded [:config :vibes])))
-      (is (false? (get-in loaded [:project :dirty?]))))))
+  (vibe-starter/state))
 
 (deftest a-file-without-vibes-gets-the-default-vibes-test
   (let [files (update-in (persistent/project-files (domains/build-initial-state))
@@ -488,19 +456,6 @@
     (is (= ["Master" true] ((juxt :name :active?) (get-in fresh [:chains :effect-chains [0 3]]))))
     (is (= {} (get-in fresh [:config :input :macro-map])) "no fader learned yet")
     (is (false? (get-in fresh [:project :dirty?])))))
-
-(deftest macro-map-survives-save-and-load-test
-  (let [m {[:midi 0 7] :slider-1 [:osc "/fader/2"] :slider-2 [:gamepad 0 :trigger-left] :slider-2}
-        saved (-> (with-starter-vibes)
-                  (starter/apply-starter-effects)
-                  (assoc-in [:config :input :macro-map] m))]
-    (is (persistent/write-project! test-project-file (persistent/project-files saved)))
-    (let [loaded (persistent/apply-loaded-project (domains/build-initial-state)
-                                                  (persistent/read-project test-project-file)
-                                                  test-project-file)]
-      (is (= m (get-in loaded [:config :input :macro-map])))
-      (is (= (get-in saved [:chains :effect-chains]) (get-in loaded [:chains :effect-chains])) "the Master too")
-      (is (false? (get-in loaded [:project :dirty?]))))))
 
 (deftest session-reset-clears-the-vibes-tab-selection-test
   (testing "the Vibes tab's selection names the old project's vibes: New and Open reset it with the rest of the session (03 §10)"
@@ -669,42 +624,6 @@
                                               (rig-file/pin-map (domains/build-initial-state) hardware))]
         (is (= nova-laser (get-in hardware [:projectors :projector-acme-nova-NV-00123-0])))
         (is (= nova-laser (get-in set-up [:projectors :projector-acme-nova-NV-00123-0])))))))
-
-(deftest targets-survive-save-and-load-test
-  (testing "zones plan Z4: the grid's column defaults and the show's"
-    (let [show (-> (domains/build-initial-state)
-                   (assoc-in [:grid :column-targets] {0 :auto/left 2 [:auto/right :graphics]})
-                   (assoc-in [:config :default-target] :auto/center))
-          files (persistent/project-files show)
-          loaded (persistent/apply-loaded-project (domains/build-initial-state) files "zones.zip")]
-      (is (= {0 :auto/left 2 [:auto/right :graphics]} (get-in files ["project-metadata.edn" :grid :column-targets])))
-      (is (= {0 :auto/left 2 [:auto/right :graphics]} (get-in loaded [:grid :column-targets])))
-      (is (= :auto/center (get-in loaded [:config :default-target])))
-      (is (false? (get-in loaded [:project :dirty?])))
-      (testing "a file without them: none"
-        (let [without (-> files
-                          (update-in ["project-metadata.edn" :grid] dissoc :column-targets)
-                          (update-in ["project-metadata.edn" :config] dissoc :default-target))
-              loaded (persistent/apply-loaded-project show without "without.zip")]
-          (is (= {} (get-in loaded [:grid :column-targets])))
-          (is (nil? (get-in loaded [:config :default-target]))))))))
-
-(deftest cue-patterns-survive-save-and-load-test
-  (let [pattern {:id #uuid "00000000-0000-0000-0000-0000000000a1" :effect-id :zone-pattern :enabled? true
-                 :params {:style :alternate :zones [:auto/left :auto/right] :source :auto :from :all :rate 1.0 :offset 0.0
-                          :step-on :hit :clock :cue :follow-pads? true :restart-on :own :path :loop :width 1 :seed 0}}
-        cell-pattern (assoc (zone-patterns/preset-instance :chase :cell) :id #uuid "00000000-0000-0000-0000-0000000000c1")
-        show (-> (domains/build-initial-state)
-                 (starter/apply-starter-cue-chains)
-                 (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [pattern])
-                 (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [cell-pattern]})
-                 (assoc-in [:config :pattern-pads] {:random {:bar? true}}))
-        files (persistent/project-files show)
-        loaded (persistent/apply-loaded-project (domains/build-initial-state) files "z5.zip")]
-    (is (= [pattern] (get-in loaded [:chains :cue-chains [0 0] :zone-patterns])) "with the cue")
-    (is (= [cell-pattern] (get-in loaded [:chains :effect-chains [2 1] :items])))
-    (is (= {:random {:bar? true}} (get-in loaded [:config :pattern-pads])) "a pad's setting is the show's")
-    (is (false? (get-in loaded [:project :dirty?])))))
 
 (defn- pinned-patterns
   [pin]
