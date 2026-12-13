@@ -126,7 +126,7 @@
                            (get-in state [:backend :input :ltc :open])
                            (get-in state [:backend :input :ltc :requests :line]))
                      (line-effects state)
-                     {:state state})
+                     {})
     :timecode/ltc-listed (handle-ltc-listed event)
     :timecode/ltc-opened (handle-ltc-opened event)
     :timecode/ltc-closed (handle-ltc-closed event)
