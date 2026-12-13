@@ -1,6 +1,6 @@
 # Parameter automation: draw a curve for an effect's parameter in a show (PA)
 
-**Status:** In progress (P1 landed `fe57ab99`, P2 landed `c6216c48`, P3 done on `param-automation/p3` at `d36838c1`, not merged; P4–P8 planned 2026-12-12 for Ableton parity, §11; no questions open)   **Last verified against:** `80bead59`
+**Status:** In progress (P1 landed `fe57ab99`, P2 landed `c6216c48`, P3 done on `param-automation/p3`, its fix round at `277d6890`, not merged; P4–P8 planned 2026-12-12 for Ableton parity, §11; no questions open)   **Last verified against:** `80bead59`
 **Depends on:** none (performance-recording P2's `:automation` item is on master)   **Supersedes:** none   **Related findings:** `00-audit.md` (audit-01 R1–R10, M1–M7; audit-02 R1–R17; audit-03 R1–R8, M1–M10; all mapped in §9.3); consolidation-review 13 #10 (this plan no longer names `quantize-items`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. Short names (`c1`, `e1`, `t1`, `a3`) stand for uuids. "Own beat" is a clip's `beat − :timeline/start + :timeline/offset` (`playback/clip-timing-ctx`, `timeline/playback.clj:52-74`).
@@ -26,7 +26,7 @@ Paths are under `src/laser_show/` unless they start with `test/`, `test-resource
 - **P7, the lanes and the drawing grid.** Automation Mode (A) shows and hides every lane, a track folds its lanes, − hides one lane, the lane header's device and parameter choosers (with Show Automated Parameters Only) switch what a lane shows, draw mode draws steps as wide as the grid (freehand with Cmd/Ctrl or the snap off), and holding B draws for one stroke.
 - **P8, Modulation envelopes on clips.** Switch a clip's envelope row to Modulation and draw: the parameter moves relative to its value (a level scales, a centred parameter swings like Pan, the rest add like Transposition), on the clip's own effects or its track's, over whatever the static value, a track curve or ∿ gives.
 
-**P3 is done** on `param-automation/p3`, from `b123255f`: `:replace`, `:move-span`, the crossing rule and `:edit-automation` `fce96347`, segment hits and the time selection's state `b513f575`, the gestures `c2b4352b`, double-click, hover readout, guide line and band `078996d7`, Delete and Escape `8b66efec`, TestFX `02f7607a`, deslop `d36838c1`. Its tests, what Ableton's manual settled and its deviations are in `as-built-p3.md`; it merges through the integrator.
+**P3 is done** on `param-automation/p3`, from `b123255f`: `:replace`, `:move-span`, the crossing rule and `:edit-automation` `fce96347`, segment hits and the time selection's state `b513f575`, the gestures `c2b4352b`, double-click, hover readout, guide line and band `078996d7`, Delete and Escape `8b66efec`, TestFX `02f7607a`, deslop `d36838c1`; the integrator's fix round `7f8796b6`…`277d6890`. Its tests, what Ableton's manual settled and its deviations are in `as-built-p3.md`; it merges through the integrator.
 
 **P2 is done** on `param-automation/p2`, from master `60f1626e`: the split `bb693b93`, orphans `d57bf48e`, lane reuse `0268f92b`, draw mode `da228866`, indicator `b6b01184`, override and Re-Enable `03e0c58e` and `6b1e7011`, fader curves `f36971bc`, the takes walk `cfaf1629`. Its tests, frames, what the zone maps removal changed under it, and its deviations are in `as-built-p2.md`; it merges through the integrator, who also runs `TAKES_FUZZ_SEEDS=200`.
 
@@ -1148,7 +1148,7 @@ Every core automation feature of Ableton Live 12's manual, checked 2026-12-12 in
 | 33 | Edit Value (selected points move relatively) and Add Value (Editing Breakpoints) | the dialog (§7.16) | P5 |
 | 34 | Select a segment (near it, or Shift on it), drag it; in a time selection, edges inserted and the block moves (Editing Breakpoints) | `:move-span` (§7.12, P3 `fce96347`, `c2b4352b`) | done |
 | 35 | Snap to the grid; Alt (Win) / Cmd (Mac) bypasses it (Editing Breakpoints; Using the Editing Grid) | `model/snap` (P1); the shortcut bypasses it on lanes (§9.2, P3 `c2b4352b`) | done |
-| 36 | Snap to a neighbour's time; dragging over a neighbour removes it (Editing Breakpoints) | a point snaps within 5 px (P3 `c2b4352b`); the crossing rule (`fce96347`) | done |
+| 36 | Snap to a neighbour's time; dragging over a neighbour removes it (Editing Breakpoints) | a point snaps within 5 px (P3 `c2b4352b`), a segment or the selection's points too (`02ddc222`); the crossing rule (`fce96347`) | done |
 | 37 | Shift restricts a drag to one axis (Editing Breakpoints) | §7.12 (P3 `c2b4352b`) | done |
 | 38 | Shift drags a value finer (Editing Breakpoints) | ¼ (`gesture.clj:203`, P1 `2e73e340`) | done |
 | 39 | Alt (Option) drags a segment into a curve; Alt and a double-click straightens it (Editing Breakpoints) | §7.18 (Q3 = a) | P6 |
