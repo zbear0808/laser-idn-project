@@ -63,6 +63,9 @@
       (is (= 7 (ch (run [[(sacn cid-a 100 10 200) 0] [(sacn cid-a 100 9 5) 10] [(sacn cid-a 100 11 7) 20]])
                    [:sacn 1] 1))
           "the next in-sequence packet")))
+  (testing "§6.7.2: sequences are evaluated separately for each universe"
+    (let [r (run [[(sacn cid-a 100 10 200) 0] [(assoc (sacn cid-a 100 9 5) :universe 2) 10]])]
+      (is (= 5 (ch r [:sacn 2] 1)))))
   (testing "sequences are kept per source"
     (is (= 10 (ch (run [[(sacn cid-a 100 10 200) 0] [(sacn cid-b 150 9 10) 10]]) [:sacn 1] 1)))))
 
@@ -82,6 +85,7 @@
   (testing "Data Merging: any additional source is ignored"
     (let [r (run [[(artnet "10.0.0.1" 200) 0] [(artnet "10.0.0.2" 10) 10] [(artnet "10.0.0.3" 255) 20]])]
       (is (= {} (:universe-bytes r)))
+      (is (true? (get-in r [:state :universes [:artnet 1] :exceeded?])) "and the universe is flagged, as sACN's is")
       (is (= 200 (ch (merge/step (:state r) (artnet "10.0.0.1" 200) 30) [:artnet 1] 1)))))
   (testing "Data Merging: the same address with another Physical is another source"
     (let [r (run [[(artnet "10.0.0.1" 200) 0] [(assoc (artnet "10.0.0.1" 10) :physical 1) 10]
@@ -127,6 +131,13 @@
     (is (= [[:artnet 1]] (:lost (run [[(artnet "10.0.0.1" 200) 0] [nil 2500]]))))
     (is (= [[:artnet 1]] (:lost (run [[(artnet "10.0.0.1" 200) 0] [(artnet "10.0.0.2" 10) 1000] [nil 3500]]))))
     (is (= [] (:lost (run [[(artnet "10.0.0.1" 200) 0] [(artnet "10.0.0.2" 10) 1000] [nil 3499]])))))
+  (testing "a packet that brings a universe back in the step that lost it: in :universe-bytes, not :lost"
+    (let [r (run [[(sacn cid-a 100 0 200) 0] [(sacn cid-a 100 1 5) 3000]])]
+      (is (= [] (:lost r)))
+      (is (= 5 (ch r [:sacn 1] 1))))
+    (let [r (run [[(sacn cid-a 100 0 200) 0] [(assoc (sacn cid-a 100 0 7) :universe 2) 0]
+                  [(sacn cid-a 100 1 5) 3000]])]
+      (is (= [[:sacn 2]] (:lost r)) "another universe lost in the same step still is")))
   (testing "a lost universe starts again with its next packet"
     (is (= 5 (ch (run [[(sacn cid-a 100 0 200) 0] [nil 2500] [(sacn cid-a 100 0 5) 2600]]) [:sacn 1] 1)))))
 
@@ -141,6 +152,13 @@
                   [(assoc (sacn cid-a 100 1 255) :terminated? true) 10]])]
       (is (= [] (:lost r)))
       (is (= 10 (ch r [:sacn 1] 1)))))
+  (testing "§6.7.2: an out-of-sequence Stream_Terminated packet is discarded like any other"
+    (let [r (run [[(sacn cid-a 100 10 200) 0] [(assoc (sacn cid-a 100 9 255) :terminated? true) 10]])]
+      (is (= [] (:lost r)))
+      (is (= 200 (ch (merge/step (:state r) (sacn cid-a 100 11 200) 20) [:sacn 1] 1)))))
+  (testing "§6.2.6: a packet with Stream_Terminated is data loss even with Preview_Data set"
+    (is (= [[:sacn 1]] (:lost (run [[(sacn cid-a 100 0 200) 0]
+                                    [(assoc (sacn cid-a 100 1 255) :terminated? true :preview? true) 10]])))))
   (testing "a terminated stream the merge never saw changes nothing"
     (let [r (run [[(assoc (sacn cid-a 100 1 255) :terminated? true) 10]])]
       (is (= [] (:lost r)))
@@ -155,7 +173,26 @@
       (is (true? (get-in r [:state :universes [:sacn 1] :exceeded?])))
       (testing "until a source leaves"
         (let [r2 (merge/step (:state r) (assoc (sacn (first cids) 100 1 1) :terminated? true) 1)]
-          (is (false? (get-in r2 [:state :universes [:sacn 1] :exceeded?]))))))))
+          (is (false? (get-in r2 [:state :universes [:sacn 1] :exceeded?])))))))
+  (testing "§6.2.3: a higher priority is never refused because lower priorities fill the universe"
+    (let [cids (map #(java.util.UUID. 0 (long %)) (range merge/max-sacn-sources))
+          full (reduce (fn [{:keys [state]} c] (merge/step state (sacn c 50 0 1) 0)) {:state merge/empty-state} cids)
+          r (merge/step (:state full) (sacn cid-b 200 0 9) 10)
+          sources (get-in r [:state :universes [:sacn 1] :sources])]
+      (is (= 9 (ch r [:sacn 1] 1)))
+      (is (= merge/max-sacn-sources (count sources)) "a lower priority's source is let go to make room")
+      (is (contains? sources cid-b))
+      (is (not (contains? sources (java.util.UUID. 0 0))) "the one let go is the lowest priority's oldest, then its smallest CID")
+      (testing "and a source at that lower priority, now untracked, is refused"
+        (let [r2 (merge/step (:state r) (sacn (java.util.UUID. 0 0) 50 1 1) 20)]
+          (is (= {} (:universe-bytes r2)))
+          (is (true? (get-in r2 [:state :universes [:sacn 1] :exceeded?])))))))
+  (testing "sources at or above the new priority fill the universe: it is refused"
+    (let [cids (map #(java.util.UUID. 0 (long %)) (range merge/max-sacn-sources))
+          full (reduce (fn [{:keys [state]} c] (merge/step state (sacn c 200 0 1) 0)) {:state merge/empty-state} cids)
+          r (merge/step (:state full) (sacn cid-b 100 0 9) 10)]
+      (is (= {} (:universe-bytes r)))
+      (is (not (contains? (get-in r [:state :universes [:sacn 1] :sources]) cid-b))))))
 
 (deftest other-ops-pass-through-test
   (testing "a packet that isn't universe data only expires"

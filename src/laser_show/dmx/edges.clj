@@ -4,7 +4,8 @@
    channel crosses the hysteresis (on at press-level or more, off at
    release-level or less; Q-PR-3-b ★), sent only on the edge. Pure.
    Channels are 1-based here and everywhere outside dmx/; byte arrays are
-   0-based, channel 1 at index 0.")
+   0-based, channel 1 at index 0."
+  (:require [laser-show.dmx.bytes :refer [u8]]))
 
 (def press-level
   "A channel at this byte value or more is pressed."
@@ -30,17 +31,19 @@
          :presses (persistent! presses)
          :releases (persistent! releases)
          :pressed (persistent! held)}
-        (let [v (bit-and (long (aget bytes i)) 0xFF)
+        (let [v (u8 bytes i)
               ch (inc i)
-              moved? (or (nil? prev) (not= v (bit-and (long (aget prev i)) 0xFF)))
-              held? (contains? held ch)]
+              moved? (or (nil? prev) (not= v (u8 prev i)))
+              held? (contains? held ch)
+              press? (and (not held?) (>= v press))
+              release? (and held? (<= v release))]
           (recur (inc i)
                  (if moved? (conj! changed [ch (/ (double v) 255.0)]) changed)
-                 (if (and (not held?) (>= v press)) (conj! presses ch) presses)
-                 (if (and held? (<= v release)) (conj! releases ch) releases)
+                 (if press? (conj! presses ch) presses)
+                 (if release? (conj! releases ch) releases)
                  (cond
-                   (and (not held?) (>= v press)) (conj! held ch)
-                   (and held? (<= v release)) (disj! held ch)
+                   press? (conj! held ch)
+                   release? (disj! held ch)
                    :else held)))))))
 
 (defn release-all
