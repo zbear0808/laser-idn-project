@@ -13,14 +13,8 @@
            [java.nio.charset CharacterCodingException CodingErrorAction StandardCharsets]))
 
 (defn serialize
-  "Serialize Clojure data to EDN string.
-   
-   Options:
-   - :pretty? - Pretty print with newlines
-   
-   Example:
-   (serialize {:type :cue :data {:name \"test\"}})
-   => \"{:type :cue, :data {:name \\\"test\\\"}}\""
+  "data as an EDN string, printed in full (no length, level or meta);
+   pprinted with :pretty?."
   [data & {:keys [pretty?]}]
   (binding [*print-length* nil *print-level* nil *print-meta* false]
     (if pretty?
@@ -28,26 +22,14 @@
       (pr-str data))))
 
 (defn deserialize
-  "The first EDN form in edn-str, ::eof when there is none. Throws on text
-   that isn't EDN.
-
-   Example:
-   (deserialize \"{:type :cue}\")
-   => {:type :cue}"
+  "The first EDN form in edn-str, ::eof for none; throws on text that
+   isn't EDN."
   [edn-str]
   (edn/read-string {:eof ::eof} edn-str))
 
 (defn save-to-zip!
-  "Save multiple files to a zip archive, in a folder that exists: files
-   {filename data}, each data written as pretty-printed EDN, and binaries
-   {filename bytes}, each written as it is. True on success, false on
-   failure (logged).
-   
-   Example:
-   (save-to-zip! \"project.zip\"
-                 {\"metadata.edn\" {:config {...}}
-                  \"hardware.edn\" {:projectors {...}}}
-                 {})"
+  "Writes a zip at zip-path, in a folder that exists: files {name data}
+   as pretty EDN, binaries {name bytes} as they are. true, or false (logged)."
   [zip-path files binaries]
   (try
     (with-open [file-out (io/output-stream zip-path)
@@ -82,10 +64,9 @@
   (Object.))
 
 (defn read-edn-member
-  "The EDN form that the member entry-name's bytes are: UTF-8 text with
-   exactly one form, then nothing but whitespace and comments. The standard
-   tags (#inst, #uuid) read; any other tag, an empty member, a form cut short
-   or a second form throws, naming entry-name."
+  "The one EDN form a member's bytes hold (UTF-8, then only whitespace and
+   comments; #inst and #uuid read); any other tag, an empty member, a cut form
+   or a second one throws, naming entry-name."
   [entry-name bytes]
   (let [reader (PushbackReader. (StringReader. (utf-8-text bytes)))
         read-next #(edn/read {:eof end-of-text} reader)
@@ -141,11 +122,9 @@
                       t)))))
 
 (defn member-bytes
-  "{name bytes} of the members of the zip at zip-path named in names, each
-   read to its end with the size and CRC-32 the zip records. A name the zip
-   doesn't hold is left out. Throws ex-info naming the :entry when a member
-   can't be read whole, or its zip says it is more than max-bytes long (or
-   doesn't say), before it is read."
+  "{name bytes} of the zip's members in names (one it lacks left out), each
+   read whole against its recorded size and CRC-32; throws ex-info {:entry}
+   for one that can't be, or that is (or may be) over max-bytes."
   [zip-path names max-bytes]
   (with-open [zip (ZipFile. (io/file zip-path))]
     (into {}
@@ -160,17 +139,8 @@
           names)))
 
 (defn load-from-zip
-  "Read a project zip (state.persistent/read-project): the zip by its
-   central directory, and each member named in :filenames (every member
-   when it is nil) read to its end, with the size and CRC-32 the zip
-   records, as exactly one EDN form (read-edn-member). A member that isn't,
-   a name the zip holds twice, or a file that isn't a whole zip throws
-   ex-info: its :zip-path, and its :entry when one member is the reason.
-   Never a partial map, and nothing in place of a member that can't be
-   read. Other members (folders, a thumbnail) aren't read at all.
-
-   Example:
-   (load-from-zip \"project.zip\")
-   => {\"metadata.edn\" {:config {...}}, \"hardware.edn\" {:projectors {...}}}"
+  "A project zip's {name form}, each member of :filenames (nil: all) read
+   whole with its size and CRC-32 as one EDN form (read-edn-member). Anything
+   else throws ex-info {:zip-path :entry}; never a partial map."
   [zip-path & {:keys [filenames]}]
   (load-strict zip-path filenames))

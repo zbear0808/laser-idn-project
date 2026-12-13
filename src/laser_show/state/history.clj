@@ -1,30 +1,8 @@
 (ns laser-show.state.history
-  "Pure state history management for undo/redo.
-   
-   This module handles:
-   - Extracting document-only subtrees from global state
-   - The document policy: which document data is undoable, which only marks
-     the project unsaved, and which is live (neither)
-   - Capturing immutable snapshots: the document, and beside it the
-     definitions of the groups only the rig's copy defines that its
-     membership lists (:rig-only-group-definitions, reactivity plan 23),
-     and who owns the effect cells that are on (:effect-owners,
-     vibes.refs/fx-owners, follow-up B8)
-   - Pushing/popping undo and redo stacks
-   - Gesture transactions (press -> continuous drag -> release): one open
-     whole-document baseline at a time, owned by one press, its
-     :gesture-id (reactivity plan 16)
-   - Restoring snapshots while keeping live state and preferences, the rig's
-     group copy with the restored membership (restore-snapshot)
-   - Deriving the unsaved-changes flag by comparing against the saved document
-   
-   Document policy (see plans/2026-11-08-undo-history-boundary.md@779b0cf8):
-   state.domains/document-paths says, path by path, what the document holds,
-   what is undoable and what is unsaved. Kept here as code: config's
-   prefs-config-keys (saved and unsaved, not undoable), and what is live
-   (neither): an effect cell's :active? and the item fields in
-   live-item-paths. A domain document-paths doesn't name, such as
-   [:pattern-pads], is not in the document."
+  "Undo and redo, pure: the document (state.domains/document-paths says what
+   is undoable, unsaved or live), snapshots, the stacks, gesture transactions
+   (one open baseline, owned by one press's :gesture-id), restores that keep
+   live state and prefs, and the unsaved flag against the saved document."
   (:require [clojure.walk :as cwalk]
             [laser-show.common.util :as u]
             [laser-show.state.domains :as domains]
@@ -44,10 +22,9 @@
   1000)
 
 (def stale-transaction-ms
-  "A gesture's deadline: an open transaction with no activity from its own
-   press for this long is sealed (guards against a missed mouse-up disabling
-   undo). The event pipeline arms a wake-up for it (:history/gesture-alarm),
-   so it is sealed even while nothing else happens."
+  "A gesture's deadline: an open transaction with no activity from its
+   press for this long is sealed (a missed mouse-up); the pipeline arms
+   :history/gesture-alarm for it."
   60000)
 
 (def prefs-config-keys
@@ -70,10 +47,8 @@
         domains/document-paths))
 
 (defn extract-document-state
-  "The document of state: each root domains/document-paths gives a
-   :document, whole or the keys it lists (a key or a root that isn't there
-   is nil). Excludes all runtime data (playback, streaming engines, IDN
-   discovery, transient UI, history)."
+  "The document of state: each document-paths root's :document, whole or
+   the keys it lists (missing: nil). No runtime data."
   [state]
   (into {}
         (map (fn [root]
@@ -287,13 +262,9 @@
                   (:active? restored-entry)))))
 
 (defn effect-cell-sources
-  "{restored cell -> cell of state} for restoring document-state into state
-   (restore-document): for each restored effect cell, the current one whose
-   on/off it takes (effect-source). A restored cell without one comes back
-   off, or with its own on/off when a move had replaced it
-   (replaced-effect-cells), and isn't a key. Live state that names effect
-   cells uses it to follow them as their on/off does
-   (vibes.refs/restore-fx)."
+  "{restored cell -> cell of state}: for each effect cell of
+   document-state, the current one whose on/off it takes (effect-source); one
+   without comes back off, or its own way when a move replaced it."
   [state document-state]
   (let [current-cells (get-in state [:chains :effect-chains])
         restored-cells (get-in document-state [:chains :effect-chains])]
@@ -304,12 +275,9 @@
           restored-cells)))
 
 (defn replaced-effect-cells
-  "The restored effect cells of document-state a move had replaced in
-   state (replaced?): the restore puts their own content back, which is
-   nowhere in state, in place of another restored cell's. Each comes back
-   on or off as document-state has it (restore-document); live state gives
-   it back to what owned it then (vibes.refs/restore-fx, with the step's
-   :effect-owners)."
+  "The effect cells of document-state a move had replaced in state: the
+   restore puts their content back on or off as the snapshot has it, and live
+   state returns them to their owner (vibes.refs/restore-fx)."
   [state document-state]
   (let [current-cells (get-in state [:chains :effect-chains])
         restored-cells (get-in document-state [:chains :effect-chains])]
@@ -336,10 +304,9 @@
    restored-chains))
 
 (defn restore-document
-  "Restore the undoable content of a document snapshot into state.
-   Keeps current live state (BPM, effect cell :active?, live item fields)
-   and config prefs. Runtime systems are untouched. Does not set :dirty?; that is
-   derived by the event pipeline."
+  "state with the undoable content of document-state restored, keeping live
+   state (BPM, effect cells' :active?, live item fields), config prefs and
+   runtime. :dirty? is the pipeline's to derive."
   [state document-state]
   (let [{:keys [config grid projectors virtual-projectors zone-groups rig chains]} document-state
         current-config (:config state)
@@ -356,12 +323,9 @@
         (assoc :chains (graft-live-chains (:chains state) chains)))))
 
 (defn restore-snapshot
-  "Restore snapshot into state: its document (restore-document), and the
-   rig's copy of the groups its lasers are in ([:rig-file :group-copy])
-   brought to the restored membership with the definitions the snapshot
-   kept (:rig-only-group-definitions) as its fallback, so the last member of
-   a group only the rig defines comes back with the definition. No other
-   [:rig-file] field changes, and the copy keeps its map when it is equal."
+  "state with snapshot's document restored and the rig's group copy brought
+   to its membership, the snapshot's :rig-only-group-definitions the fallback.
+   No other [:rig-file] field changes."
   [state snapshot]
   (rig-file/with-group-copy (restore-document state (:document-state snapshot))
                             (:rig-only-group-definitions snapshot)))
@@ -393,10 +357,9 @@
       (assoc-in [:project :dirty?] false)))
 
 (defn derive-dirty
-  "Return the :dirty? flag for new-state.
-   With a saved baseline: true when the persisted document differs from it.
-   Without one (bare states in tests): the flag already on new-state, or
-   changed by this event."
+  "new-state's :dirty?: whether the persisted document differs from the
+   saved baseline; without one (bare test states), the flag on new-state or
+   one this event changed."
   [old-state new-state]
   (if-let [baseline (get-in new-state [:project :saved-document])]
     (persisted-changed? baseline (extract-document-state new-state))
@@ -410,13 +373,9 @@
   (apply dissoc (rig-file/group-copy state) (keys (:zone-groups state))))
 
 (defn make-snapshot
-  "Create a HistorySnapshot map from current state: its document and, beside
-   it, :rig-only-group-definitions (rig-only-definitions), what a restore of
-   its membership needs (restore-snapshot), and :effect-owners
-   (vibes.refs/fx-owners), who owns the effect cells that are on, which a
-   restore gives a cell a move had replaced back to (replaced-effect-cells).
-   Neither the document nor the saved baseline holds them. A step given no
-   description is default-description's."
+  "A snapshot of state: its document, :rig-only-group-definitions and
+   :effect-owners (what a restore needs, restore-snapshot), :description
+   (default-description's when none), :ui-context and :timestamp."
   [{:keys [state description ui-context timestamp]}]
   (let [document-state (extract-document-state state)
         rig-only-group-definitions (rig-only-definitions state)
@@ -434,13 +393,9 @@
     stack))
 
 (defn push-undo-snapshot
-  "Pushes a snapshot onto the undo stack and clears the redo stack.
-   Enforces max-depth limit.
-   
-   With opts {:coalesce-key k :now ms}: if the top undo entry has the same
-   :coalesce-key, was pushed or touched less than coalesce-window-ms ago, and
-   redo is empty, the push is merged into it (the top entry keeps its older
-   baseline). Used for bursts like arrow-key nudges."
+  "history-state with snapshot pushed onto undo (capped at max-depth) and
+   redo cleared; with {:coalesce-key :now} merged into a top entry of the same
+   key within coalesce-window-ms while redo is empty."
   ([history-state snapshot]
    (push-undo-snapshot history-state snapshot default-max-depth))
   ([history-state snapshot max-depth]
@@ -485,12 +440,9 @@
   (get-in history-state [:transaction :gesture-id]))
 
 (defn commit-transaction
-  "Seal the open transaction, whichever press it is: compare the current
-   undoable content with its baseline snapshot, push the baseline onto the
-   undo stack if they differ, and clear the transaction. A net-zero
-   gesture leaves no step and keeps redo. For an interruption (another
-   undoable edit, expiry, Close, Undo); a press's own end goes through
-   finish-transaction, which needs its id."
+  "Seals the open transaction: its baseline pushed when the undoable content
+   changed (a net-zero gesture leaves no step and keeps redo). For an
+   interruption; a press's own end is finish-transaction."
   ([history-state current-state]
    (commit-transaction history-state current-state default-max-depth))
   ([history-state current-state max-depth]
@@ -516,11 +468,9 @@
     history-state))
 
 (defn begin-transaction
-  "A press's transaction, gesture-id (a fresh UUID, the press's own) its
-   owner: a baseline document snapshot of the current state, taken at now.
-   source-id describes the control, not the press. The same press again is
-   inert; another press seals the open transaction first, even on the same
-   control. Without a UUID nothing begins."
+  "A transaction owned by gesture-id (a fresh UUID, the press's): a baseline
+   snapshot at now. The same press again is inert; another press seals the
+   open one first. No UUID, nothing begins."
   [history-state current-state {:keys [label gesture-id source-id ui-context now]}]
   (let [open-tx (:transaction history-state)
         now (or now (System/currentTimeMillis))]
@@ -565,10 +515,9 @@
     history-state))
 
 (defn abort-transaction
-  "Abort id's transaction without saving it to the undo stack: {:history
-   (without it) :baseline (its snapshot, to restore)}; for another press,
-   or none open, {:history history-state :baseline nil}. :aborted-gesture
-   keeps id, so a recording drops what the press played (C-4.6)."
+  "{:history :baseline}: id's transaction dropped and its snapshot to
+   restore, :aborted-gesture kept (C-4.6); for another press or none, the
+   history as it was and nil."
   [history-state id]
   (let [tx (:transaction history-state)]
     (if (and tx (some? id) (= id (:gesture-id tx)))
@@ -582,17 +531,9 @@
   (= sid (get-in tagged [:recording :session])))
 
 (defn recording-step
-  "history-state after a recording pass's write for session sid, one undo
-   step labelled description, as Live makes one recording one step (C-4.6),
-   at now. The session's hand moves, the steps tagged {:recording
-   {:session sid}} on top of the undo stack, come off it, and the step is
-   pushed from the oldest of their snapshots, else from the session's open
-   press's baseline (a recorded parameter's press), else from
-   before-snapshot, the document before the write (before-state). Any
-   other open press (a clip's drag, a grid slider) is sealed as its own
-   step first and nothing under it is folded. An open press stays open,
-   its baseline the document after the write (after-state), so its later
-   moves still go through, and Escape returns to just after the write."
+  "history-state after recording session sid's write, one undo step
+   labelled description (C-4.6): the session's tagged hand moves folded into
+   it; another open press sealed first, the session's own left open."
   [history-state before-snapshot before-state after-state description sid now]
   (let [tx (:transaction history-state)
         own? (and tx (sessions? sid tx))

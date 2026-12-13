@@ -1,20 +1,9 @@
 (ns laser-show.state.rig-store
-  "The rig file on disk (plans/2026-11-19-zones/09@e842569c §4, §7), I/O at the edge:
-   state.rig-file is the pure side.
-
-   - read! at startup: whatever the file holds, the app starts. One that
-     can't be read is kept aside as rig-unreadable-<time>.edn and the backup
-     is used, or an empty rig, with a notice that says which.
-   - write!: the temp file is written and forced to disk, the file before it
-     becomes rig.edn.bak (only one that reads), then the temp file is moved
-     onto rig.edn in one step, so a crash never leaves half a file.
-   - lock!: one window at a time writes the rig (rig.edn.lock, held for the
-     session; the OS lets go of it if the app dies). Another window uses the
-     rig read only.
-   - The writer: one daemon thread, rig-writer. submit! keeps only the newest
-     rig, with what waited for one it replaced, and writes it write-delay-ms
-     after the last submit; flush! writes the pending one now and waits for
-     the one running (Exit, app/stop!, and a shutdown hook)."
+  "The rig file on disk; state.rig-file is the pure side. read! always
+   starts the app (an unreadable file kept aside, the backup or an empty rig
+   used); write! never leaves half a file; lock! lets one window write; one
+   rig-writer thread writes the newest submitted rig write-delay-ms after the
+   last submit, and flush! now (Exit, stop!, a shutdown hook)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -89,17 +78,9 @@
            (if kept-text " and the rig starts empty." " The rig starts empty.")))))
 
 (defn read!
-  "Read the rig file at path: {:status :doc :notice}.
-   - :missing, no doc: there is none (never written, or deleted to start
-     over: a rig.edn.bak left behind is not used);
-   - :ok with its doc;
-   - :recovered with the backup's doc and a notice: the file couldn't be read
-     or isn't shaped like a rig, so it was kept aside (keep-aside!) and
-     rig.edn.bak is in use;
-   - :reset with a notice and no doc: the same, with no backup that reads.
-   opts: :read-only? (another window has the file: one that can't be read
-   is left where it is); :now (ms, the time in the kept file's name) and
-   :zone (for the times), for tests."
+  "The rig file at path: {:status :doc :notice}, :status :missing, :ok,
+   :recovered (unreadable: kept aside, rig.edn.bak used) or :reset (no backup
+   reads). opts :read-only? leaves an unreadable file; :now and :zone for tests."
   ([path] (read! path {}))
   ([path {:keys [now zone read-only?] :or {now (System/currentTimeMillis) zone (ZoneId/systemDefault)}}]
    (let [file (io/file path)]
@@ -150,13 +131,9 @@
       (throw e))))
 
 (defn write!
-  "Write doc (rig-file/rig-document) to path, never leaving half a file:
-   1. the header and doc go to rig.edn.tmp, forced to disk;
-   2. the current rig.edn, if it reads, is copied to rig.edn.bak;
-   3. rig.edn.tmp is moved onto rig.edn (atomically where it can be).
-   The folder is made when it isn't there. Returns {:at ms}, or {:error
-   reason} with the file and its backup as they were (a failed move leaves
-   the backup a copy of the file)."
+  "Writes doc to path through rig.edn.tmp (write-text!), a file that reads
+   copied to rig.edn.bak first. {:at ms}, or {:error reason} with the file and
+   backup as they were."
   [path doc]
   (let [file (io/file path)
         tmp (sibling path ".tmp")]
@@ -181,10 +158,9 @@
   (str (.normalize (.toAbsolutePath (.toPath (sibling path ".lock"))))))
 
 (defn try-lock
-  "Take the lock on path's rig.edn.lock: a key for release!, or nil when
-   another window holds it, in this process or another. One taken in this
-   process is refused without opening the file again, so the OS's lock is
-   never let go of by closing a second channel."
+  "Takes path's rig.edn.lock: a key for release!, or nil while another
+   window holds it; one held in this process is refused without reopening the
+   file, so the OS lock is never let go."
   [path]
   (let [k (lock-key path)]
     (locking !held
@@ -211,10 +187,9 @@
     nil))
 
 (defn lock!
-  "Take path's lock for the session: true, or false when another window has
-   the rig (it is then read only, Q-ZR-4). A lock file that can't be made
-   (no folder, no permission) doesn't stop the app: true, this window writes
-   the rig, and a write that fails says why."
+  "Takes path's lock for the session: true, or false when another window
+   has the rig (read only, Q-ZR-4). A lock file that can't be made doesn't stop
+   the app: true."
   [path]
   (try
     (if-let [k (try-lock path)]
@@ -262,16 +237,9 @@
                (log/error t "The rig writer's result could not be reported")))))))
 
 (defn submit!
-  "Keep doc as the rig to write to path, in place of one not written yet,
-   and write it delay-ms (write-delay-ms) after the last submit, on the
-   rig-writer thread. on-result gets {:at ms} or {:error reason} there; a
-   superseded rig's never does. then, when given, is what waits for this
-   rig to be written (Exit's Try again), which on-result gets as the
-   result's :then. A rig that takes the place of one with a then takes the
-   then over too, unless it has its own, so what waited goes on once the
-   newer rig is written; only one is ever kept. The rig is kept before its
-   write is scheduled, so a write due at once (delay-ms 0) that starts
-   straight away finds it."
+  "Keeps doc as the rig to write to path, replacing one not written, and
+   writes it delay-ms after the last submit on rig-writer; on-result gets {:at}
+   or {:error} (with then as :then), a superseded rig's never."
   ([path doc on-result] (submit! path doc on-result write-delay-ms))
   ([path doc on-result delay-ms] (submit! path doc on-result delay-ms nil))
   ([path doc on-result delay-ms then]
@@ -288,13 +256,9 @@
            (swap! !pending #(cond-> % (= n (:n %)) (assoc :task task)))))))))
 
 (defn flush!
-  "Write the pending rig now, and wait up to timeout-ms until the writer has
-   finished every rig submitted before this call: the pending one, and the
-   one it may be writing already (it has one thread, so the task flush!
-   gives it runs after that one). Their results are reported before it
-   returns. True when they are done (at once when nothing was ever
-   submitted), false when that took longer (logged) or the thread was
-   interrupted (its flag kept set). Not for the rig-writer thread itself."
+  "Writes the pending rig now and waits up to timeout-ms for every rig
+   submitted before: true when done, false when late (logged) or interrupted
+   (flag kept). Not from rig-writer itself."
   [timeout-ms]
   (if-not (realized? !writer)
     true
