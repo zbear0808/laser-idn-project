@@ -1225,9 +1225,11 @@
   "The pass handler's work (02 §7.2), pure: {:state :label :quantize :notice}
    for report, or nil when it changes nothing (a report of another
    session, one written already, or one ahead of the pass the session
-   waits for). One add-take per recorded track, in track order, the show
-   written once; the session carries on what is still open, or ends with
-   the last pass."
+   waits for). One add-take per recorded track, in track order, then the
+   parameter moves Automation Arm recorded (the report's :param-runs,
+   param-recording/pass-writes, C-4.6), the show written once, labelled
+   \"Record Take n\", or \"Record Automation\" with no take; the session
+   carries on what is still open, or ends with the last pass."
   [state report]
   (let [sess (session state)
         n (:pass report)
@@ -1243,7 +1245,12 @@
                        {:mode (:mode sess) :quiet (pass-quiet sess)
                         :recorded {:session (:id sess) :pass n :ended (:ended report)}
                         :plan-of #(take-plan %1 %2 s)})
-            changed? (and show' (not (identical? show show')) (seq order))
+            took? (boolean (and show' (not (identical? show show')) (seq order)))
+            laid (if took? show' show)
+            ops (when laid (param-recording/pass-writes laid (:param-runs report) random-uuid))
+            written-show (reduce model/apply-op laid ops)
+            wrote? (boolean (and (seq ops) (not= laid written-show)))
+            changed? (or took? wrote?)
             stamped (set (keys (:stamps report)))
             rec' (-> (:recording state)
                      (update :written (fnil conj #{}) [(:id sess) n])
@@ -1252,11 +1259,11 @@
                    (assoc rec' :session nil :log [] :written #{} :capture-live nil)
                    (update rec' :session merge carry {:next-pass (inc (long n))}))
             state' (cond-> (assoc state :recording rec')
-                     changed? (assoc-in show-path show'))
-            take-name (when changed? (:name (get plan (first order))))]
+                     changed? (assoc-in show-path written-show))]
         {:state state'
-         :label (when changed? (str "Record " take-name))
-         :quantize (when (and changed? (number? (:quantize sess)))
+         :label (cond took? (str "Record " (:name (get plan (first order))))
+                      wrote? "Record Automation")
+         :quantize (when (and took? (number? (:quantize sess)))
                      (quantize-op show' per-track (:quantize sess) [s e] (:loop? report)))
          :notice (not-empty (str/join " " (remove nil? [(when (seq dropped)
                                                           (str "Recorded nothing for " (str/join ", " (map #(role-names % (name %)) dropped))
