@@ -150,7 +150,15 @@
 
 (declare show-frame)
 
-(defn- projector-frame
+(defn projector-frame
+  "Laser projector-id's frame of snapshot, a tick the show clock published
+   (show-time/latest) or one offline-render/cue-ticks made: nil when the
+   tick's :engine-inputs don't have the laser; dark ([]) under BLACKOUT
+   with a test pattern, or between Identify's flashes; its test pattern
+   while it calibrates or is identified; else, while the tick plays, its
+   composed frame through its calibration and then its safety zone
+   (guard-safety: [] when that fails), or nil when it composes nothing. What its engine sends, before its
+   driver's sanitizer."
   [projector-id snapshot]
   (let [inputs (:engine-inputs snapshot)]
     (when (contains? (:projectors inputs) projector-id)
