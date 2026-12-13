@@ -52,6 +52,11 @@
           (is (= [255 0 0] [a g b]) (str "column " x ": opaque, and only red"))
           (is (<= 128 r) (str "column " x ": the lit segment's red"))))
       (is (> 32 (second (argb c 0 2))) "the unlit segment from x = -1 draws nothing: only the dot's antialiased edge")))
+  (testing "no segment from a lit point to a blanked one, though it would take the lit one's colour"
+    (let [c (drawn 8 8 [[-0.5 0 1 1 1] [0.5 0 0 0 0]])]
+      (is (<= 128 (second (argb c 2 4))) "the lit point's dot")
+      (is (= black (pixel c 4 4)) "nothing at the segment's midpoint")
+      (is (= black (pixel c 4 3)))))
   (testing "a segment takes the colour of its first point, not its second"
     (let [c (drawn 8 8 [[-0.5 0 0 1 0] [0.5 0 1 0 0]])
           [_ r g _] (argb c 3 4)]
