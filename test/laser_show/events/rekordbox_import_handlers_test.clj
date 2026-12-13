@@ -53,8 +53,6 @@
         s (step (:state r) {:event/type :rekordbox-import/read-result :request-id id :library @library})]
     (step s {:event/type :rekordbox-import/select-playlist :playlist-id (playlist-id title)})))
 
-(defn- undo-count [s] (count (get-in s [:history :undo-stack])))
-
 (deftest default-is-closed-test
   (is (= rekordbox-import-handlers/closed (get-in (domains/build-initial-state) rekordbox-import-handlers/dialog-path))))
 
@@ -151,7 +149,7 @@
       (is (< (Math/abs (- 3600.12 (get-in library [u :timeline/tc-start]))) 1e-9))
       (is (= :mtc (get-in library [u :timeline/chase])))
       (is (= [] (shows/invariant-violations library))))
-    (is (= 1 (undo-count s1)))
+    (is (= 1 (pipeline/undo-depth s1)))
     (is (= "Import Set List" (history/undo-label (:history s1))))
     (is (true? (get-in s1 [:project :dirty?])))
     (is (= "Matched 1, created 2, skipped 0." (get-in s1 [:ui :notice :text])))
@@ -171,7 +169,7 @@
   (let [s0 (assoc-in (opened-on-xml (base) "Friday") [:ui :show-lock?] true)
         s1 (pipeline/run-event s0 {:event/type :rekordbox-import/apply})]
     (is (= {} (get-in s1 [:chains :shows])))
-    (is (= 0 (undo-count s1)))
+    (is (= 0 (pipeline/undo-depth s1)))
     (is (true? (:open? (dialog s1))) "the dialog stays, to apply once unlocked")
     (is (= "Show lock is on: Import Set List refused. Unlock it on the Perform tab"
            (get-in s1 [:ui :notice :text])))
