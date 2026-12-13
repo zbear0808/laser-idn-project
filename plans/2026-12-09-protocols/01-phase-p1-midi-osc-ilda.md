@@ -170,7 +170,7 @@ Offsets are 0-based (the spec counts from 1).
 | 30 | projector 0 (§4.2.9) |
 | 31 | 0 (reserved) |
 
-Format 5 record: x, y as signed 16-bit big-endian (`round(v × 32768)` clamped to −32768..32767), status, blue, green, red. Status bit 7 (last point) on the frame's last point only; bit 6 (blanking) on every point with r = g = b = 0 (§5.2.4: every writer SHALL write it). The file ends with a header whose records field is 0 (§3.1).
+Format 5 record: x, y as signed 16-bit big-endian (`round(v × 32768)` clamped to −32768..32767), status, blue, green, red. Status bit 7 (last point) on the frame's last point only; bit 6 (blanking) on every point with r = g = b = 0 (§5.2.4: every writer SHALL write it). The file ends with a header whose records field is 0 (§3.1). Format 1 (as built): a format 2 section first with 256 entries, Appendix A's 64 colours at 1, 3/4, 1/2 and 1/4 brightness, rounded down (entry i's hue is Appendix A's i mod 64); each point takes the nearest entry none of whose r, g, b is brighter than its own, and is blanked when none is, so the file is never brighter than what the laser is sent.
 
 | Frame in | Records out |
 |---|---|

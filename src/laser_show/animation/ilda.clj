@@ -276,31 +276,50 @@
 (defn- colour-byte ^long [v]
   (Math/round (* (Math/max 0.0 (Math/min 1.0 (double v))) 255.0)))
 
-(defn- nearest-index ^long [^long r ^long g ^long b]
-  (loop [k 0
-         best 0
-         best-d Long/MAX_VALUE]
-    (if (== k (count appendix-a))
-      best
-      (let [[pr pg pb] (nth appendix-a k)
-            dr (- r (long pr)) dg (- g (long pg)) db (- b (long pb))
-            d (+ (* dr dr) (* dg dg) (* db db))]
-        (if (< d best-d)
-          (recur (inc k) k d)
-          (recur (inc k) best best-d))))))
+(def ^:private palette-levels [1.0 0.75 0.5 0.25])
+
+(def ^:private export-palette
+  (vec (for [level palette-levels
+             [r g b] appendix-a]
+         (mapv #(long (Math/floor (* (double level) (double %)))) [r g b]))))
+
+(defn- unit-of ^double [v]
+  (Math/max 0.0 (Math/min 1.0 (double v))))
+
+(defn- no-brighter-index
+  ^long [pt ^long r ^long g ^long b]
+  (let [pr (unit-of (nth pt t/R))
+        pg (unit-of (nth pt t/G))
+        pb (unit-of (nth pt t/B))]
+    (loop [k 0
+           best -1
+           best-d Long/MAX_VALUE]
+      (if (== k (count export-palette))
+        best
+        (let [[er eg eb] (nth export-palette k)
+              er (long er) eg (long eg) eb (long eb)]
+          (if (and (<= (unit er) pr) (<= (unit eg) pg) (<= (unit eb) pb))
+            (let [dr (- r er) dg (- g eg) db (- b eb)
+                  d (+ (* dr dr) (* dg dg) (* db db))]
+              (if (< d best-d)
+                (recur (inc k) k d)
+                (recur (inc k) best best-d)))
+            (recur (inc k) best best-d)))))))
 
 (defn- put-point!
   [^ByteBuffer buf ^long fmt pt last?]
   (let [r (colour-byte (nth pt t/R))
         g (colour-byte (nth pt t/G))
         b (colour-byte (nth pt t/B))
-        dark? (and (zero? r) (zero? g) (zero? b))
+        lit? (not (and (zero? r) (zero? g) (zero? b)))
+        index (if (and lit? (== fmt 1)) (no-brighter-index pt r g b) -1)
+        dark? (or (not lit?) (and (== fmt 1) (neg? index)))
         status (bit-or (if last? last-point-bit 0) (if dark? blanking-bit 0))]
     (.putShort buf (unchecked-short (coord (nth pt t/X))))
     (.putShort buf (unchecked-short (coord (nth pt t/Y))))
     (.put buf (unchecked-byte status))
     (if (== fmt 1)
-      (.put buf (unchecked-byte (if dark? 0 (nearest-index r g b))))
+      (.put buf (unchecked-byte (if dark? 0 index)))
       (doto buf
         (.put (unchecked-byte b))
         (.put (unchecked-byte g))
@@ -313,9 +332,14 @@
    with the total in each (§4.2.7-4.2.8), projector 0 (§4.2.9), then the
    end-of-file header, a header of the same format with no records (§3.1).
 
-   opts :format is 5 (2D true colour, §5.1.5) or 1 (2D indexed, §5.1.2):
-   format 1 has a format 2 section first that sets Appendix A's palette
-   (standard-palette, §3.4), and each colour is its nearest entry. x and y
+   opts :format is 5 (2D true colour, §5.1.5) or 1 (2D indexed, §5.1.2).
+   Format 1 has a format 2 section first that sets a palette of 256
+   entries (§3.4, §4.2.6): Appendix A's 64 colours (standard-palette) at
+   1, 3/4, 1/2 and 1/4 of their brightness, rounded down, in that order,
+   so entry i's hue is Appendix A's i mod 64. Each point's colour is the
+   nearest entry none of whose red, green and blue is brighter than the
+   point's, so the file is never brighter than the frames given; a point
+   no entry is that dark for is written blanked. x and y
    are round(v × 32768), clamped to -32768..32767 (§5.2.1-5.2.2), and
    colours round(c × 255), clamped to 0..255. A point whose colours are
    all 0 has its blanking bit set (§5.2.4: every writer SHALL write it),
@@ -336,15 +360,15 @@
         n (count frames)
         record (long (get record-bytes fmt))
         header (long header-bytes)
-        palette-size (if indexed? (+ header (* 3 (count appendix-a))) 0)
+        palette-size (if indexed? (+ header (* 3 (count export-palette))) 0)
         size (+ palette-size
                 (long (reduce (fn [^long acc frame] (+ acc header (* record (count frame)))) 0 frames))
                 header)
         buf (ByteBuffer/allocate size)
         title (name-field cue-name)]
     (when indexed?
-      (put-header! buf 2 title (count appendix-a) 0 0)
-      (doseq [[r g b] appendix-a]
+      (put-header! buf 2 title (count export-palette) 0 0)
+      (doseq [[r g b] export-palette]
         (doto buf
           (.put (unchecked-byte (long r)))
           (.put (unchecked-byte (long g)))
