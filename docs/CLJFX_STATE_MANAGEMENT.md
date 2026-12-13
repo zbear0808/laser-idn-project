@@ -32,18 +32,46 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 2. The co-effects put `:state` and `:time` on it; the pure handler (`handlers/handle-event`, wrapped by the middlewares `handle-event-pipeline` lists) returns effects.
 3. The effects run: `:state` first (`ordered-pipeline`), then the learn slot's exchange (`:input/sync-learn`), then the rest in the map's order. The atom's watch re-renders on the FX thread.
 
-**Inline and later effects.** An effect that continues the event (`:dispatch`, `:dispatch-n`, a save's `:project/mark-clean`, `:show-clock/read`) runs its follow-up in the same turn (`run-inline`). Every other effect does only its side effect on its own thread and sends the result back through the dispatch fn it was given, which queues it behind the current event:
+**Inline and later effects.** An effect that continues the event (`:dispatch`, `:dispatch-n`, `:show-clock/read`, a save's `:project/mark-clean`, a load's `:on-loaded`) runs its follow-up in the same turn (`run-inline`). The effects marked *event thread* below do their work there, synchronously. Every other effect does only its side effect on its own thread and sends its reply back through the dispatch fn it was given, which queues it behind the current event:
 
-| Thread | Effects |
-|---|---|
-| effects pool (`events.effects.async`) | `:projectors/scan`, `:rig/flush`'s wait, file reads and writes (`:recent/read`, `:debug/save-state`, `:rekordbox/read`, `:ilda/read`, `:ilda/write`), `:addons/install`, `:system/open-url`, `:system/open-folder` |
-| FX thread (through `events.effects.async`) | `:fx/show-file-chooser`, `:clipboard/write`, `:clipboard/read`, `:window/set-fullscreen` |
-| timer thread (`events.effects.timers`) | `:dispatch-later`, `:history/gesture-alarm` |
-| device and network workers | `:input/midi-*`, `:input/osc-*`, `:input/ltc-*` (input.devices); `:link/connect` (input.link); `:djlink/start`, `:djlink/stop` (input.djlink); `:rig/write` (the rig writer); `:multi-engine/*` (queued on the output runtime's thread) |
+| Effect | Runs on | Payload | Reply |
+|---|---|---|---|
+| `:state` | event thread, first | the new state | none |
+| `:dispatch`, `:dispatch-n` | event thread, inline | an event, or a vector of them, run in order | the events, this turn |
+| `:show-clock/read` | event thread, inline | `{:on-read e}`, with `:chase-cell` or `:capture?` | `:on-read` with `:clock`: `{:beats :running? :now-ms}`, `{:chase-id}` for `:chase-cell`, the recording clock for `:capture?` |
+| `:input/sync-learn` | event thread, right after `:state` | the learn slot's change (`input.learn/sync!`) | its waiter dispatches the capture or the attempt's end (a future) |
+| `:project/save` | event thread, inline | `{:file-path :files :on-saved :on-failed}` | `:project/mark-clean` (`:then` is `:on-saved`), or `:on-failed` with `:file-path` and `save-problem`'s `:reason` |
+| `:project/load` | event thread, inline | `{:file-path :on-loaded :on-failed}` | `:on-loaded` with `:file-path :contents`, or `:on-failed` with `:file-path` |
+| `:recent/remember` | event thread | `{:path :file-path}`: put a show first in recent.edn | none |
+| `:output/write-status` | event thread | the output status, stored at `output-runtime/status-path` | none |
+| `:output/error` | event thread | `{:key :message}`; `:message nil` clears it | none |
+| `:system/exit`, `:dev/reload`, `:dev/deliver` | event thread | none; `:styles` or `:app`; `events/flush!`'s promise | none |
+| `:dev/swap-state` | event thread, after this turn's `:state` | `{:f :args}` (`events/write-state!`) | none |
+| `:recent/read` | effects pool (`events.effects.async`) | `{:path :on-result}` | `:on-result` with `:shows` |
+| `:debug/save-state` | effects pool | `{:dir :on-result}` | `:on-result` with `:path`, or `:error` |
+| `:rekordbox/read` | effects pool | `{:source :library :playlist-id :request-id :on-result}` | `:on-result` with `:request-id :playlist-id` and `:library`, or `:error` |
+| `:ilda/read` | effects pool | `{:path}` or `{:resource}`, and `:on-result` | `:on-result` with `:file :projector :skipped-projectors`, or `:error` |
+| `:ilda/write` | effects pool | `{:path :state :export :on-result}`, rendered with the faders as they are now | `:on-result` with `:path`, or `:error`, a sentence |
+| `:rig/flush` | effects pool | `{:then}`: wait at most `rig-store/flush-ms` for the rig writer | `:then`, even when the wait fails |
+| `:addons/install` | effects pool | `{:file-path :dir}`, copied in as `<name>.jar.new` | `:addons/installed` `{:file :replaced? :descriptor}`, or `:addons/install-failed` `{:file-path :error}` |
+| `:projectors/scan` | effects pool | discovery's options and `:scan-id` | `:projectors/scan-complete` or `:projectors/scan-failed`, with its `:scan-id` whatever the scan throws |
+| `:system/open-url` | effects pool | a URL | none |
+| `:system/open-folder` | effects pool | `{:path :on-failed}`: make the folder and open it | `:on-failed` with the absolute `:path` when neither Desktop nor xdg-open (Linux) can |
+| `:fx/show-file-chooser` | FX thread (through `events.effects.async`) | `{:mode :title :initial-directory :initial-file-name :extension-filters :on-result}`, `:mode` `:save` or `:directory` (else open) | `:on-result` with `:file-path`, nil on cancel or with no FX thread |
+| `:clipboard/write` | FX thread | a clip's EDN, or a string as it is | none |
+| `:clipboard/read` | FX thread | `{:then}` | `:then` with `:clipboard/system` (nil when it fails) |
+| `:window/set-fullscreen` | FX thread | true or false | `:view/fullscreen-changed` `{:fullscreen?}` when it isn't what was asked |
+| `:dispatch-later` | timer thread (`events.effects.timers`) | `{:event :delay-ms}` or a vector of them | each event once, after its delay |
+| `:history/gesture-alarm` | timer thread | `{:cancel-id :arm {:gesture-id :delay-ms}}` | `:history/gesture-timeout` |
+| `:input/midi-*`, `:input/osc-*`, `:input/ltc-*` | input-devices worker (`input.devices`) | the request; `:input/ltc-open` `{:device :channel}` | its result; `:timecode/ltc-listed`, `-opened`, `-closed` for LTC |
+| `:link/connect` | Link thread (`input.link`) | the request | `:timing/carabiner-connected` (false at once when it can't start), the status reports, the beat corrections (`:timing/align-to-link-beat`) |
+| `:djlink/start`, `:djlink/stop` | djlink worker (`input.djlink`) | the request | `:djlink/status`, `:djlink/decks` |
+| `:rig/write` | the rig writer | `{:path :doc :seq :then :now?}` | `:rig/written` `{:path :seq :at}` (with `:then`), or `:rig/write-failed` `{:path :seq :error}` |
+| `:multi-engine/start`, `:multi-engine/refresh`, `:multi-engine/stop` | queued on the output runtime's thread | `{:projectors …}`; none for a stop | `:output/status`, later, from the output-status thread |
 
 Nothing on the event thread may block waiting for an event it dispatched: that event only runs after the current one.
 
-**Failures.** A handler or middleware that throws is logged and its event says so on the status bar (`with-handler-errors`); an effect that throws is logged and said there, and the event's other effects still run (`guard-all`). Under strict events (`strict-events?`, which the test runner turns on) both throws go on to whoever runs the event.
+**Failures.** A handler or middleware that throws is logged and its event says so on the status bar (`with-handler-errors`); an effect that throws is logged and said there, and the event's other effects still run (`guard-all`), except `:state`, `:dev/swap-state`, `:dispatch` and `:dispatch-n`, whose throws go on uncaught. Under strict events (`strict-events?`, which the test runner turns on) both throws go on to whoever runs the event.
 
 **App instances.** Each mounted app is an instance (`new-instance!`). Once `app/stop!` retires it, its late events are dropped as they come, an effect of one of its events still running does nothing, and it never writes into the context of the app started after it (`state/swap-state-in-epoch!`).
 
