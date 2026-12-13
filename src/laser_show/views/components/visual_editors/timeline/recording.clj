@@ -134,12 +134,12 @@
                       :id "timeline-record-overdub"
                       :text "Overdub (keep what the tracks have)"
                       :selected (boolean overdub?)
-                      :on-action {:event/type :recording/set-option :key :overdub? :value (not overdub?)}}
+                      :on-action {:event/type :recording/set-option :key :overdub? :toggle? true}}
                      {:fx/type :check-menu-item
                       :id "timeline-record-punch"
                       :text "Punch in and out at the loop"
                       :selected (boolean punch?)
-                      :on-action {:event/type :recording/set-option :key :punch? :value (not punch?)}}
+                      :on-action {:event/type :recording/set-option :key :punch? :toggle? true}}
                      {:fx/type :separator-menu-item}
                      {:fx/type :menu-item
                       :id "timeline-record-add-tracks"
@@ -197,20 +197,50 @@
               (draw/draw-clip! gc view row span opts)))
           (draw/draw-overlaps! gc view row mine))))))
 
+(defn- draw-run!
+  [^GraphicsContext gc view row points width]
+  (let [n (count points)
+        xs (double-array n)
+        ys (double-array n)
+        y (layout/row-y view row)
+        h (double (:h row))
+        [ls le] (when (= :envelope (:kind row)) (:lit row))
+        c0 (if ls (max 0.0 (double (layout/beat->x view ls))) 0.0)
+        c1 (if le (min (double width) (double (layout/beat->x view le))) (double width))]
+    (dotimes [i n]
+      (let [p (nth points i)]
+        (aset xs i (double (layout/beat->x view (nth p 0))))
+        (aset ys i (layout/value-y view row (nth p 1)))))
+    (when (< c0 c1)
+      (.save gc)
+      (.beginPath gc)
+      (.rect gc c0 y (- c1 c0) h)
+      (.clip gc)
+      (let [x0 (aget xs 0)
+            x1 (aget xs (dec n))]
+        (.setFill gc cc/tl-record-cover)
+        (.fillRect gc x0 y (- x1 x0) h)
+        (.setFill gc cc/tl-record-band)
+        (.fillRect gc x0 y (- x1 x0) h))
+      (if (= 1 n)
+        (do (.setFill gc cc/tl-record-run)
+            (.fillOval gc (- (aget xs 0) 3.0) (- (aget ys 0) 3.0) 6.0 6.0))
+        (do (.setStroke gc cc/tl-record-run)
+            (.setLineWidth gc 1.5)
+            (.strokePolyline gc xs ys n)))
+      (.restore gc))
+    {:lane (:id row) :n n :clip [c0 c1]
+     :from [(aget xs 0) (aget ys 0)] :to [(aget xs (dec n)) (aget ys (dec n))]}))
+
 (defn- draw-runs!
-  [^GraphicsContext gc view lanes runs]
-  (.setStroke gc cc/tl-curve)
-  (.setLineWidth gc 1.5)
+  [^GraphicsContext gc view lanes runs width]
   (into []
         (for [[ek rs] runs
               :let [row (get lanes ek)]
               :when row
               {:keys [points]} rs
               :when (seq points)]
-          (let [xs (mapv #(layout/beat->x view (nth % 0)) points)
-                ys (mapv #(layout/value-y view row (nth % 1)) points)]
-            (.strokePolyline gc (double-array xs) (double-array ys) (count points))
-            {:lane (:id row) :param ek :xys (mapv vector xs ys)}))))
+          (assoc (draw-run! gc view row points width) :param ek))))
 
 (defn- draw-passes!
   [^Canvas canvas {:keys [view targets mode session lanes]} passes samples runs]
@@ -240,25 +270,18 @@
                                                     (recording/fader-spans (get samples pass) (:routes session) start end
                                                                            b0 b1 (:zoom view))))]
                            (doseq [t targets] (draw-target! gc view t spans height))
-                           {:pass pass :spans spans :runs (draw-runs! gc view lanes (get runs pass))}))
+                           {:pass pass :spans spans :runs (draw-runs! gc view lanes (get runs pass) width)}))
                        passes)]
        (.put (.getProperties canvas) ::shown shown))
      (finally (.restore gc)))))
 
-(defn- pass-samples
-  [rec passes known]
+(defn- pass-values
+  [rec passes known open k]
   (into {}
         (map (fn [{:keys [pass]}]
-               [pass (or (get-in rec [:passes pass :samples]) (get-in rec [:reports pass :samples]) (get known pass))]))
-        passes))
-
-(defn- pass-runs
-  [rec passes known]
-  (into {}
-        (map (fn [{:keys [pass]}]
-               [pass (if (= pass (:current rec))
-                       (get-in rec [:param :runs])
-                       (or (get-in rec [:passes pass :param-runs]) (get-in rec [:reports pass :param-runs]) (get known pass)))]))
+               [pass (or (if (= pass (:current rec)) (open rec) (get-in rec [:passes pass k]))
+                         (get-in rec [:reports pass k])
+                         (get known pass))]))
         passes))
 
 (defn- redraw-pass!
@@ -274,8 +297,8 @@
                              (recording/draw-passes (.get props ::cache) data rec playhead)
                              [nil []])
             mine (when (= (:id session) (:session rec)) rec)
-            samples (pass-samples mine passes (.get props ::samples))
-            runs (pass-runs mine passes (.get props ::runs))]
+            samples (pass-values mine passes (.get props ::samples) #(get-in % [:passes (:current %) :samples]) :samples)
+            runs (pass-values mine passes (.get props ::runs) #(get-in % [:param :runs]) :param-runs)]
         (.put props ::cache cache)
         (.put props ::samples samples)
         (.put props ::runs runs)
@@ -286,12 +309,7 @@
 
 (defn- run-lanes
   [rows]
-  (into {}
-        (keep (fn [r]
-                (cond
-                  (get-in r [:curve :effect]) [[(get-in r [:curve :effect]) (get-in r [:curve :key])] r]
-                  (= :envelope (:kind r)) [[(:effect-id r) (:key r)] r])))
-        rows))
+  (into {} (keep (fn [r] (when-let [ek (layout/row-param r)] [ek r]))) rows))
 
 (defn recording-overlay
   "The canvas over the lanes that draws the passes of show-id as they
