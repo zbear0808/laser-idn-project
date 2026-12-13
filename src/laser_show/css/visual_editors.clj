@@ -17,7 +17,7 @@
   "Visual editor styles for the application."
   (css/register ::visual-editors
     (let [{:keys [bg-primary bg-elevated bg-interactive bg-hover
-                  text-primary text-secondary text-muted
+                  text-secondary text-muted
                   selection-bg]} theme/semantic-colors]
       
       {
@@ -25,11 +25,6 @@
        {:-fx-background-color bg-primary
         :-fx-background-radius 4}
        
-       ".visual-editor-padded"
-       {:-fx-background-color bg-primary
-        :-fx-background-radius 4
-        :-fx-padding 8}
-
        ".visual-editor-hint"
        {:-fx-text-fill text-muted
         :-fx-font-size 10
@@ -104,16 +99,6 @@
        {:-fx-text-fill "#909090"
         :-fx-font-size 9}
 
-       ".rotation-dial-value"
-       {:-fx-text-fill text-primary
-        :-fx-font-size 11
-        :-fx-font-family "'Consolas', monospace"}
-
-       ".scale-value-label"
-       {:-fx-text-fill text-primary
-        :-fx-font-size 10
-        :-fx-font-family "'Consolas', monospace"}
-       
        ".scale-uniform-checkbox"
        {:-fx-text-fill text-secondary
         :-fx-font-size 10}

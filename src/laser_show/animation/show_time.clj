@@ -40,16 +40,17 @@
    auto-advance's arm and advance and a stuck key's release
    (laser-show.vibes.rotation and .watchdog, with their own memory,
    :vibe-sent),
-   and what views show a few times a second, the beat square, the stats, the
-   MTC text and the cue warnings (:show-clock/status, on status-paths). Positions never reach
-   app state: views that move every frame draw the newest snapshot
-   (views/components/clock_view.clj)."
+   and what views show a few times a second, the MTC text, the cue warnings
+   and the overridden automation (:show-clock/status, on status-paths).
+   Positions, the beat in the bar and the frame stats never reach app
+   state: views that move every frame or every beat draw the newest
+   snapshot (views/components/clock_view.clj)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.pulses :as pulses]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.common.timing :as timing]
             [laser-show.common.util :as u]
-            [laser-show.routing.zone-maps :as zone-maps]
+            [laser-show.routing.pad-timing :as pad-timing]
             [laser-show.state.extractors :as ex]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
@@ -87,9 +88,9 @@
                  :sent {report now-ms} :vibe-sent {report now-ms} :status {…}
                  :recording (recording/clock-step's runtime: the session's passes,
                  stamps and reports, nil without a session)
-                 :replay {show-key {:cue :playing :owner :pass-n :index}} (index-replays:
-                 each playing show's replay index, timeline.replay/index, and what it
-                 was built from)
+                 :replay {show-key {:cue :playing :owner :pass-n :index :params}} (index-replays:
+                 each playing show's replay index, timeline.replay/index, its param
+                 index, timeline.replay/param-index, and what they were built from)
                  :automation {:refs {show-key {slot v}} :overridden {show-key
                  #{:look slot}}} (what an operator's input or a fader move
                  handed back to the live vibe and faders, and where each fader
@@ -104,9 +105,7 @@
   "Where app state holds the show clock's status, which :show-clock/status
    writes: what views show a few times a second. :cue-warnings are the
    playing cues too heavy for a laser (routing.compose/cue-warnings)."
-  {:beat-index [:timing :beat-index]
-   :frame-stats [:backend :streaming :frame-stats]
-   :mtc [:backend :input :mtc]
+  {:mtc [:backend :input :mtc]
    :cue-warnings [:backend :streaming :cue-warnings]
    :automation [:playback :automation]})
 
@@ -114,6 +113,12 @@
   "The show clock's status as app state holds it."
   [state]
   (update-vals status-paths #(get-in state %)))
+
+(def frame-stats-interval-ms
+  "The show clock recomputes the frame stats (its snapshot's :frame-stats)
+   at most this often, and the views that show them redraw at most this
+   often."
+  250)
 
 (def report-interval-ms
   "The same report, or status, goes back to app state at most this often
@@ -364,13 +369,10 @@
 (defn- pending-reports
   [runtime state failed-before]
   (let [intents (ex/active-cues state)
-        pending (get-in state [:zone-map :pending])
         style-pending (get-in state [:pattern-pads :pending])
         beats (effective-beats (:global runtime))]
     (concat
-     (when (and pending (number? (:at-beat pending)) (zone-maps/due? (:at-beat pending) beats))
-       [{:event/type :show-clock/zone-map-due :id (:id pending) :map (:map pending)}])
-     (when (and style-pending (number? (:at-beat style-pending)) (zone-maps/due? (:at-beat style-pending) beats))
+     (when (and style-pending (number? (:at-beat style-pending)) (pad-timing/due? (:at-beat style-pending) beats))
        [{:event/type :show-clock/pattern-due :id (:id style-pending) :style (:style style-pending)}])
      (for [[run-id run] (:runs runtime)
            :when (and (:ended? run) (= run-id (get-in intents [(:cell run) :run])))]
@@ -419,8 +421,10 @@
                                    (if (and (= owner (:owner was)) (= pass-n (:pass-n was)))
                                      was
                                      (assoc was :owner owner :pass-n pass-n))
-                                   {:cue cue :playing pk :owner owner :pass-n pass-n
-                                    :index (when cue (replay/index cue (model/playing-items cue opts)))}))))
+                                   (let [playing (when cue (model/playing-items cue opts))]
+                                     {:cue cue :playing pk :owner owner :pass-n pass-n
+                                      :index (when cue (replay/index cue playing))
+                                      :params (when cue (replay/param-index cue playing))})))))
                 {}
                 (show-owners runtime))
         overridden (get-in runtime [:automation :overridden])
@@ -604,8 +608,10 @@
    playback key and :cue-chain the cue it plays (shows/cue-at), in the order
    of app state's intents, and on a show that replays something :replay
    {:index :overridden} (index-replays; what an operator's input handed
-   back). Runs the clock hasn't started yet, ended runs and chains without
-   items are left out, and so is the live bed's run while a playing show
+   back), on one whose :param curves drive its track and folder effects
+   :params, their param index (timeline.replay/param-index). Runs the
+   clock hasn't started yet, ended runs and chains without items are left
+   out, and so is the live bed's run while a playing show
    plays a recorded bed and no operator's input handed it back (R-8, Q-R10
    A: the run keeps its position, so the bed comes back in time). A chased
    cue takes its intent's place, or goes last (in shows/key-order) while
@@ -618,10 +624,10 @@
          entry (fn [k run-id timing]
                  (let [chain (shows/cue-at state k)]
                    (when (and timing (not (:ended? timing)) (seq (:items chain)))
-                     (if-let [index (get-in replay [k :index])]
-                       {:cell k :run run-id :cue-chain chain :cue-timing timing
-                        :replay {:index index :overridden (get overridden k #{})}}
-                       {:cell k :run run-id :cue-chain chain :cue-timing timing}))))
+                     (let [{:keys [index params]} (get replay k)]
+                       (cond-> {:cell k :run run-id :cue-chain chain :cue-timing timing}
+                         index (assoc :replay {:index index :overridden (get overridden k #{})})
+                         params (assoc :params params))))))
          from-intents (u/keepv (fn [[k intent]]
                                  (cond
                                    (:chasing? intent) (entry k nil (get chase k))

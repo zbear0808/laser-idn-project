@@ -77,11 +77,8 @@
         (update :projectors strip)
         (update :virtual-projectors strip))))
 
-(defn plural [n one many]
+(defn- plural [n one many]
   (str n " " (if (= 1 n) one many)))
-
-(defn- group-name [state group-id]
-  (rig/ref-name state group-id))
 
 (defn cue-list-text
   "The cues as their cells and names, \"A1 Intro · C2 Drop\": at most six, then
@@ -95,12 +92,7 @@
     (str/join " · " (cond-> (mapv label shown)
                       (pos? more) (conj (str "and " more " more"))))))
 
-(defn retarget-options
-  "Where the references to a group or laser that goes (ref) can go: every
-   target the pickers list (routing.rig/target-groups: All first, the
-   automatic groups, each laser, your groups by name), and Clear references
-   (a target inherits, a zone pattern drops it: :inherit). Never ref
-   itself."
+(defn- retarget-options
   [state ref]
   (-> (into []
             (comp (remove #(= ref (:id %)))
@@ -153,52 +145,28 @@
     (str "references in " owners " now name " (rig/ref-name state target))
     (str "references in " owners " cleared: targets inherit, patterns drop it")))
 
-(defn columns-using
-  "The grid columns whose default target names ref (zones plan Z4), in
-   order."
+(defn- columns-using
   [state ref]
   (sort (keep (fn [[col t]] (when (some #{ref} (targets/target-refs t)) col))
               (get-in state [:grid :column-targets]))))
 
-(defn maps-using
-  "The names of your zone maps with a lane, an override or a Past the
-   lanes that names ref (zones plan Z4, zones revisions ZV2), by name."
-  [state ref]
-  (sort (keep (fn [[_ m]] (when (some #{ref} (concat (:lanes m) (vals (:overrides m)) [(:past-lanes m)])) (:name m)))
-              (:zone-maps state))))
-
-(defn uses-text
-  "What a delete's question says uses a group: \"3 cues, 1 effect cell,
-   1 show, column 3, the show default, the map Crowd sweep and 2 projectors
-   use it.\", \"1 cue uses it.\", \"Nothing uses it.\" (cues, effect cells
-   whose zone patterns name it, shows, the columns using it, whether the
-   show default does, the names of the zone maps using it, how many outputs
-   are in it)."
-  ([cue-count cols default? outputs]
-   (uses-text cue-count 0 0 cols default? [] outputs))
-  ([cue-count cols default? maps outputs]
-   (uses-text cue-count 0 0 cols default? maps outputs))
-  ([cue-count cell-count cols default? maps outputs]
-   (uses-text cue-count cell-count 0 cols default? maps outputs))
-  ([cue-count cell-count show-count cols default? maps outputs]
-   (let [parts (cond-> []
-                 (pos? cue-count) (conj (plural cue-count "cue" "cues"))
-                 (pos? cell-count) (conj (plural cell-count "effect cell" "effect cells"))
-                 (pos? show-count) (conj (plural show-count "show" "shows"))
-                 (seq cols) (conj (if (next cols)
-                                    (str "columns " (u/and-list (map #(str (inc %)) cols)))
-                                    (str "column " (inc (first cols)))))
-                 default? (conj "the show default")
-                 (seq maps) (conj (if (next maps)
-                                    (str "the maps " (u/and-list maps))
-                                    (str "the map " (first maps))))
-                 (pos? outputs) (conj (plural outputs "projector" "projectors")))
-         one? (and (= 1 (count parts))
-                   (or (= 1 cue-count) (= 1 cell-count) (= 1 show-count) (= 1 (count cols)) default? (= 1 (count maps)) (= 1 outputs)))]
-     (if (empty? parts)
-       "Nothing uses it."
-       (let [text (u/and-list parts)]
-         (str (str/upper-case (subs text 0 1)) (subs text 1) (if one? " uses it." " use it.")))))))
+(defn- uses-text
+  [cue-count cell-count show-count cols default? outputs]
+  (let [parts (cond-> []
+                (pos? cue-count) (conj (plural cue-count "cue" "cues"))
+                (pos? cell-count) (conj (plural cell-count "effect cell" "effect cells"))
+                (pos? show-count) (conj (plural show-count "show" "shows"))
+                (seq cols) (conj (if (next cols)
+                                   (str "columns " (u/and-list (map #(str (inc %)) cols)))
+                                   (str "column " (inc (first cols)))))
+                default? (conj "the show default")
+                (pos? outputs) (conj (plural outputs "projector" "projectors")))
+        one? (and (= 1 (count parts))
+                  (or (= 1 cue-count) (= 1 cell-count) (= 1 show-count) (= 1 (count cols)) default? (= 1 outputs)))]
+    (if (empty? parts)
+      "Nothing uses it."
+      (let [text (u/and-list parts)]
+        (str (str/upper-case (subs text 0 1)) (subs text 1) (if one? " uses it." " use it."))))))
 
 (defn- handle-zone-groups-request-remove
   [{:keys [group-id state]}]
@@ -209,19 +177,18 @@
           shows (refs/shows-using (get-in state [:chains :shows]) group-id)
           cols (columns-using state group-id)
           default? (boolean (some #{group-id} (targets/target-refs (get-in state [:config :default-target]))))
-          maps (maps-using state group-id)
           outputs (count (filter #(some #{group-id} (:zone-groups %))
                                  (concat (vals (:projectors state)) (vals (:virtual-projectors state)))))
-          message (uses-text (count cues) (count cells) (count shows) cols default? maps outputs)]
+          message (uses-text (count cues) (count cells) (count shows) cols default? outputs)]
       {:state (assoc-in state [:ui :dialogs :confirm]
                         (cond-> {:open? true
-                                 :title (str "Delete \"" (group-name state group-id) "\"?")
+                                 :title (str "Delete \"" (rig/ref-name state group-id) "\"?")
                                  :message message
                                  :confirm-label "Delete group"
                                  :danger? true
                                  :confirm-event {:event/type :zone-groups/remove :group-id group-id}}
                           (seq cues) (assoc :details (cue-list-text state cues))
-                          (or (seq cues) (seq cells) (seq shows) (seq cols) default? (seq maps))
+                          (or (seq cues) (seq cells) (seq shows) (seq cols) default?)
                           (assoc :choice (retarget-choice state group-id)
                                  :choice-value :all)))})))
 
@@ -246,7 +213,7 @@
           owners (owners-text (count (refs/cues-using (get-in state [:chains :cue-chains]) group-id))
                               (count (refs/effect-cells-using (get-in state [:chains :effect-chains]) group-id))
                               (count (refs/shows-using (get-in state [:chains :shows]) group-id)))
-          deleted-name (group-name state group-id)
+          deleted-name (rig/ref-name state group-id)
           selected (get-in state [:zone-group-ui :selected-group])
           new-state (-> state
                         (strip-membership group-id)
@@ -286,6 +253,10 @@
   [{:keys [color state]}]
   {:state (assoc-in state [:ui :dialogs :zone-group-editor :color] color)})
 
+(defn- handle-set-default-target
+  [{:keys [state] :as event}]
+  {:state (assoc-in state [:config :default-target] (h/chosen-target event))})
+
 (defn handle
   "Dispatch zone-group events to their handlers.
    
@@ -301,4 +272,5 @@
     :zone-groups/edit (handle-zone-groups-edit event)
     :zone-groups/save-edit (handle-zone-groups-save-edit event)
     :zone-groups/set-editor-color (handle-zone-groups-set-editor-color event)
+    :zone-groups/set-default-target (handle-set-default-target event)
     {}))

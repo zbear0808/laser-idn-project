@@ -34,7 +34,8 @@
    [laser-show.animation.types :as t]
    [laser-show.common.util :as u]
    [laser-show.animation.keyframes :as kf]
-   [laser-show.backend.output-errors :as output-errors])
+   [laser-show.backend.output-errors :as output-errors]
+   [laser-show.animation.param-curves :as curves])
   (:import
    [clojure.lang AFn Fn IFn IFn$DDLD IFn$LOO]))
 
@@ -71,9 +72,31 @@
   [effect-def]
   (u/map-into :key :default (:parameters effect-def)))
 
+(defn zone-effect?
+  "Is effect-def, a registered effect or a descriptor (registries, without
+   its functions), of :category :zone, a zone-stage effect's (vibe Phase 8)?
+   Read from data, so a bank item or a descriptor answers too."
+  [effect-def]
+  (let [c (:category effect-def)]
+    (or (= :zone c) (and (set? c) (contains? c :zone)))))
+
+(defn automatable-params
+  "[{:key :label}] of the parameters of effect-def (a registered effect or
+   its descriptor) that automation can drive (animation.param-curves/
+   param-specs), in its parameters' order: what its Automate menu offers;
+   [] for a zone-effect?."
+  [effect-def]
+  (let [specs (if (zone-effect? effect-def) {} (curves/param-specs effect-def))]
+    (into []
+          (keep (fn [{:keys [key label]}]
+                  (when (contains? specs key) {:key key :label label})))
+          (:parameters effect-def))))
+
 (defn register-effect!
   "Register an effect definition in the global registry, with its
-   default-params cached in its metadata (get-default-params), which
+   default-params, the specs automation can drive (number-specs) and the
+   keys of its :modulatable? false parameters cached in its metadata
+   (get-default-params, number-specs, resolve-effect-params), which
    neither = nor registries/descriptor sees.
    
    Effect definition structure:
@@ -95,15 +118,16 @@
    Optional keys, kept and read elsewhere:
    - :transforms-xy? true: the effect supports the instance option :clamp-after?
      (absent or true: bound XY immediately; false: defer until the chain ends)
-   - :hidden? true: registered (an old show's effect still reads) but offered
-     nowhere (zones plan Z4's Zone Selector)
    - :scope: where the effect banks offer it, a set of :item and :global
      (absent means both); a zone-stage effect is :global (vibe Phase 8)
-   - :apply-zones (fn [frames params ctx] frames'): a zone-stage effect that
-     moves a cue's frames between places (routing.zone-remap, zones plan Z5);
-     its :apply-transducer is identity
-   - :select-map (fn [params pulses beats maps] map-id): a zone-stage effect
-     the show clock asks for the zone map (the Map cycle, zones plan Z5)"
+   - :run-zones (fn [frames params ctx] {:frames :step :f}): a zone-stage
+     effect that moves a cue's frames between places (routing.zone-remap,
+     zones plan Z5), run by the render's zone stage; its :apply-transducer is
+     identity. :frames, the frames after it; :step, the step it is at (nil:
+     none to report); :f its key fn (nil: no key changed)
+   - :reach (fn [state params] refs): a zone-stage effect's, every ref it can
+     send pictures to over the rig in state, whatever its style or step now
+     (the vibes' audience rule, vibes.library/audience-cue?)"
   [effect-def]
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
@@ -111,7 +135,11 @@
          (contains? timing-modes (:timing effect-def))
          (vector? (:parameters effect-def))
          (fn? (:apply-transducer effect-def))]}
-  (swap! !effect-registry assoc (:id effect-def) (vary-meta effect-def assoc ::defaults (default-params effect-def)))
+  (swap! !effect-registry assoc (:id effect-def)
+         (vary-meta effect-def assoc
+                    ::defaults (default-params effect-def)
+                    ::number-specs (if (zone-effect? effect-def) {} (curves/param-specs effect-def))
+                    ::fixed-keys (into [] (comp (filter #(false? (:modulatable? %))) (map :key)) (:parameters effect-def))))
   effect-def)
 
 (defn get-effect
@@ -129,6 +157,13 @@
   [effect-id]
   (::defaults (meta (get-effect effect-id))))
 
+(defn number-specs
+  "A registered effect's {key spec} that automation can drive, as cached
+   when it was registered (animation.param-curves/param-specs, {} for a
+   zone-effect?); nil for an id not registered."
+  [effect-id]
+  (::number-specs (meta (get-effect effect-id))))
+
 (defn merge-with-defaults
   "Merge provided params with defaults for an effect."
   [effect-id params]
@@ -145,6 +180,26 @@
                 :else ps)))
           params
           (:parameters effect-def)))
+
+(defn- automated
+  [user-params instance effect-def timing-ctx]
+  (let [env (:automation instance)
+        own (when env (:clip-own-beats timing-ctx))
+        track (when-let [pa (:param-automation timing-ctx)] (get pa (:id instance)))]
+    (if (and (nil? own) (nil? track))
+      user-params
+      (let [specs (::number-specs (meta effect-def))
+            off (:automation-off instance)
+            drive (fn [ps k v]
+                    (if-let [spec (when-not (contains? off k) (get specs k))]
+                      (assoc ps k (curves/scaled v spec))
+                      ps))
+            ps (if (some? own)
+                 (reduce-kv (fn [ps k pts]
+                              (if (pos? (count pts)) (drive ps k (curves/value-at pts (double own))) ps))
+                            user-params env)
+                 user-params)]
+        (if track (reduce-kv drive ps track) ps)))))
 
 (defn- extract-keyframe-param-keys
   [keyframe-mod]
@@ -293,6 +348,13 @@
    synthetic per-point modulator configs, which make-param-resolver
    evaluates at each point, choices and flags as plain values.
 
+   A clip effect's envelope (its :automation, C-4 of docs/RECORDED_SHOWS.md)
+   read at the timing context's :clip-own-beats, and a track or folder
+   effect's curves at :param-automation {instance-id {key v}}, set the
+   parameters they drive, over its params, modulators and keyframes; a key
+   in its :automation-off keeps its own. Without either the params are
+   passed on as they are.
+
    What a modulator or a keyframe animation gives a parameter stays inside
    the :min and :max the effect declares for it (in-declared-ranges). A
    parameter that is NaN is reported (report-nan-param!). One whose params
@@ -317,6 +379,7 @@
                               spatial-driver? (create-spatial-keyframe-params keyframe-mod effect-def)
                               keyframe-enabled? (kf/eval-keyframe keyframe-mod (mod-context frame-ctx time-ms bpm))
                               :else (:params effect-instance))
+                user-params (automated user-params effect-instance effect-def (:timing-ctx frame-ctx))
                 merged-params (merge-with-defaults effect-id (in-declared-ranges user-params effect-def keyframe-enabled?))]
             (xf-fn time-ms bpm merged-params
                    (cond-> frame-ctx
@@ -540,10 +603,9 @@
 
 (defn zone-stage-effect?
   "Is effect-def (a registered effect) a zone-stage one: it moves frames
-   between places (:apply-zones) or picks the zone map (:select-map), and
-   never touches a point?"
+   between places (:run-zones), and never touches a point?"
   [effect-def]
-  (boolean (or (:apply-zones effect-def) (:select-map effect-def))))
+  (boolean (:run-zones effect-def)))
 
 (defn- zone-stage?
   [fx]
@@ -577,8 +639,10 @@
    modulator resolved once (resolve-params-global), what a modulator or the
    keyframes give a parameter inside its declared range
    (in-declared-ranges); then each :modulatable? choice a modulator gave a
-   number picks its choice by index (choice-at). For a zone-stage effect,
-   which no transducer reads (vibe Phase 8)."
+   number picks its choice by index (choice-at). A parameter that says
+   :modulatable? false (a Reroute's table) is the instance's own, or its
+   default, as it is: no modulator and no keyframe reads it. For a
+   zone-stage effect, which no transducer reads (vibe Phase 8)."
   [effect-instance timing-ctx]
   (let [effect-id (:effect-id effect-instance)
         effect-def (get-effect effect-id)
@@ -587,8 +651,11 @@
         user-params (if keyframes?
                       (kf/eval-keyframe km (mod-context timing-ctx (:time-ms timing-ctx) (:bpm timing-ctx)))
                       (:params effect-instance))
-        resolved (resolve-params-global (merge-with-defaults effect-id (in-declared-ranges user-params effect-def keyframes?))
-                                        (:time-ms timing-ctx) (:bpm timing-ctx) timing-ctx)]
+        fixed (::fixed-keys (meta effect-def))
+        own (merge (select-keys (get-default-params effect-id) fixed) (select-keys (:params effect-instance) fixed))
+        resolved (merge (resolve-params-global (merge-with-defaults effect-id (in-declared-ranges (apply dissoc user-params fixed) effect-def keyframes?))
+                                               (:time-ms timing-ctx) (:bpm timing-ctx) timing-ctx)
+                        own)]
     (reduce (fn [params {:keys [key type choices modulatable?]}]
               (let [v (get params key)]
                 (if (and modulatable? (= :choice type) (number? v))

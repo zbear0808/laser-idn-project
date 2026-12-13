@@ -3,10 +3,15 @@
 
    The helpers deliberately query the JavaFX scene graph instead of caching
    nodes, so every assertion observes the current cljfx render."
-  (:require [clojure.test :refer [is]])
+  (:require [clojure.string :as str]
+            [clojure.test :refer [is]]
+            [laser-show.test-support.wait :as wait]
+            [laser-show.views.components.drag-drop-cell :as dd])
   (:import [javafx.application Platform]
+           [javafx.css PseudoClass]
            [javafx.scene Node]
-           [javafx.scene.control CheckBox ComboBox Control Labeled ScrollPane Slider TextInputControl ToggleButton]
+           [javafx.scene.control Button CheckBox ColorPicker ComboBox ContextMenu Control Labeled Menu MenuButton MenuItem ScrollPane Slider
+            TextInputControl ToggleButton]
            [javafx.scene SnapshotParameters]
            [javafx.scene.image PixelFormat]
            [javafx.event ActionEvent Event]
@@ -122,6 +127,12 @@
                  []))
              (Window/getWindows)))))
 
+(defn first-node
+  "The first node that matches selector across active windows (query-all),
+   where query looks in the topmost window only."
+  ^Node [selector]
+  (first (query-all selector)))
+
 (defn window-titles
   "Return titles for currently showing JavaFX windows."
   []
@@ -131,6 +142,21 @@
               (when (instance? javafx.stage.Stage window)
                 (.getTitle ^javafx.stage.Stage window))))
           (Window/getWindows))))
+
+(defn window-showing?
+  "Whether a showing window's title is title."
+  [title]
+  (boolean (some #{title} (window-titles))))
+
+(defn stage-titled
+  "The first showing Stage whose title starts with prefix, or nil."
+  ^Stage [^String prefix]
+  (run-on-fx-thread!
+   #(some (fn [^Window w]
+            (when (and (instance? Stage w) (.isShowing w)
+                       (some-> (.getTitle ^Stage w) (.startsWith prefix)))
+              w))
+          (vec (Window/getWindows)))))
 
 (defn visible?
   [selector]
@@ -148,6 +174,21 @@
   [selector style-class]
   (boolean (some #(contains? (set (.getStyleClass ^Node %)) style-class)
                  (query-all selector))))
+
+(defn pseudo-class?
+  "Whether the node query finds for selector is in the CSS pseudo-class
+   named pseudo-class."
+  [selector pseudo-class]
+  (let [node (query selector)]
+    (run-on-fx-thread! #(boolean (some-> node .getPseudoClassStates
+                                         (.contains (PseudoClass/getPseudoClass pseudo-class)))))))
+
+(defn texts
+  "The text of each Labeled node that matches selector (query-all), in
+   order, leaving out a node without one."
+  [selector]
+  (let [nodes (query-all selector)]
+    (run-on-fx-thread! #(into [] (keep (fn [n] (when (instance? Labeled n) (.getText ^Labeled n)))) nodes))))
 
 (defn selected?
   [selector]
@@ -231,6 +272,15 @@
                             :time-scale time-scale
                             :windows (window-titles)
                             :focus-owner (focus-owner-desc)}))))))))
+
+(defn holds-for!
+  "True when pred is truthy at every poll through ms, each after a flush of
+   JavaFX events as wait-for!'s: the last poll is at or after ms. False at
+   the first poll that sees it falsy. For a check that nothing happens over
+   a window, ms written as its cause (a timer's length plus a margin). ms
+   isn't stretched by time-scale."
+  [ms pred]
+  (wait/holds-for ms #(do (sync-fx!) (binding [*synced* true] (pred))) {:every-ms 50}))
 
 (defn scroll-into-view!
   "Scroll each ScrollPane around the node found by selector so that the
@@ -563,6 +613,26 @@
                                          false false false false true false false false false false nil))))
   (sync-fx!))
 
+(defn start-test-drag!
+  "Start a drag at node as the mouse does (fire-drag-detected!), with the
+   native start (drag-drop-cell's open-dragboard!) replaced, since the
+   headless platform's throws: how :ok (the default) gives it a
+   test-dragboard, :refuse one whose setContent fails, :throw an
+   UnsupportedOperationException. Returns how many times the native start
+   ran: 0 when node started no drag."
+  ([node] (start-test-drag! node :ok))
+  ([node how]
+   (let [starts (atom 0)]
+     (with-redefs-fn {#'dd/open-dragboard!
+                      (fn [_ modes]
+                        (swap! starts inc)
+                        (case how
+                          :ok (test-dragboard {} modes)
+                          :refuse (test-dragboard {} modes :put? false)
+                          :throw (throw (UnsupportedOperationException. "no drag-and-drop here"))))}
+       #(fire-drag-detected! node))
+     @starts)))
+
 (defn fire-drag-done!
   "The end of the drag node started, as the platform reports it to the
    source: DRAG_DONE with transfer `mode`, what the target accepted, or nil
@@ -703,6 +773,13 @@
   (sync-fx!)
   robot-instance)
 
+(defn pick-color!
+  "Set picker to color and fire its action, as picking a colour from it
+   does. Call it on the FX thread."
+  [^ColorPicker picker ^Color color]
+  (.setValue picker color)
+  (.fireEvent picker (ActionEvent.)))
+
 (defn slide!
   [^FxRobot robot-instance selector value]
   (.interact robot-instance
@@ -721,9 +798,10 @@
   robot-instance)
 
 (defn press!
-  "Press a JavaFX key through TestFX."
-  [^FxRobot robot-instance ^KeyCode key]
-  (.push robot-instance (into-array KeyCode [key]))
+  "Press a JavaFX key through TestFX, or a chord: the keys pressed in order,
+   then released in reverse."
+  [^FxRobot robot-instance & keys]
+  (.push robot-instance ^"[Ljavafx.scene.input.KeyCode;" (into-array KeyCode keys))
   (sync-fx!)
   robot-instance)
 
@@ -736,6 +814,13 @@
                  (Event/fireEvent (query selector) (ActionEvent.)))))
   (sync-fx!)
   robot-instance)
+
+(defn tooltip-text
+  "The text of the tooltip on the node query finds for selector, or nil."
+  [selector]
+  (let [node (query selector)]
+    (run-on-fx-thread! #(when (instance? Control node)
+                          (some-> (.getTooltip ^Control node) .getText)))))
 
 (defn node-text
   "Return text for standard JavaFX labels and text inputs."
@@ -775,7 +860,105 @@
   (is (= expected (count (query-all selector)))))
 
 (defn assert-no-node! [selector]
+  (wait-for! #(empty? (query-all selector)))
   (is (empty? (query-all selector))))
+
+(defn bank-button
+  "The first effect-bank button (.bank-item-btn) whose text is text, or nil."
+  ^Button [text]
+  (let [nodes (query-all ".bank-item-btn")]
+    (run-on-fx-thread! #(some (fn [n] (when (and (instance? Button n) (= text (.getText ^Button n))) n)) nodes))))
+
+(defn showing-context-menu
+  "The ContextMenu showing now, or the showing one whose id is id; nil when
+   none is."
+  (^ContextMenu [] (showing-context-menu nil))
+  (^ContextMenu [id]
+   (run-on-fx-thread!
+    #(some (fn [^Window w]
+             (when (and (instance? ContextMenu w) (.isShowing w)
+                        (or (nil? id) (= id (.getId ^ContextMenu w))))
+               w))
+           (vec (Window/getWindows))))))
+
+(defn hide-context-menus!
+  "Hide every ContextMenu window, the MenuButtons' popups among them."
+  []
+  (run-on-fx-thread! #(doseq [w (vec (Window/getWindows))]
+                        (when (instance? ContextMenu w) (.hide ^ContextMenu w))))
+  (sync-fx!))
+
+(defn menu-items
+  "The items of a ContextMenu, Menu or MenuButton, or of a Control's context
+   menu, as a vector: the items' own order, separators and hidden ones too. A
+   selector names the first node that matches it (query-all); nil when it
+   matches none, as while a re-render replaces it, so a wait-for! goes on
+   waiting."
+  [menu]
+  (when-let [menu (if (string? menu) (first (query-all menu)) menu)]
+    (run-on-fx-thread!
+     #(vec (condp instance? menu
+             ContextMenu (.getItems ^ContextMenu menu)
+             Menu (.getItems ^Menu menu)
+             MenuButton (.getItems ^MenuButton menu)
+             Control (some-> (.getContextMenu ^Control menu) .getItems))))))
+
+(defn menu-texts
+  "The text of each of menu's items (menu-items) that has one."
+  [menu]
+  (let [items (menu-items menu)]
+    (run-on-fx-thread! #(into [] (keep (fn [^MenuItem item] (.getText item))) items))))
+
+(defn menu-label
+  "An item's text as a menu shows its name: trimmed, without the \"✓ \" a
+   ticked item starts with, \"\" for none."
+  [^MenuItem item]
+  (run-on-fx-thread! #(str/trim (str/replace (str (.getText item)) #"^✓ " ""))))
+
+(defn menu-item
+  "The first of menu's items (menu-items, or a vector of items) that match
+   picks: {:text t}, {:label t} or {:id id} by the item's text, menu-label
+   or id, or a fn called with the item on the FX thread. nil when none is
+   picked."
+  ^MenuItem [menu match]
+  (let [items (if (sequential? menu) menu (menu-items menu))
+        match? (if (fn? match)
+                 match
+                 (let [[k v] (first match)]
+                   (case k
+                     :text #(= v (.getText ^MenuItem %))
+                     :label #(= v (menu-label %))
+                     :id #(= v (.getId ^MenuItem %)))))]
+    (run-on-fx-thread! #(some (fn [item] (when (match? item) item)) items))))
+
+(defn fire-menu-item!
+  "Fire the item of menu that matches (menu-item), as a click on it does,
+   and flush the render; a ContextMenu given as menu is hidden first. The
+   item fired, or nil when none matches."
+  ^MenuItem [menu match]
+  (when-let [^MenuItem item (menu-item menu match)]
+    (run-on-fx-thread! #(do (when (instance? ContextMenu menu) (.hide ^ContextMenu menu))
+                            (.fire item)))
+    (sync-fx!)
+    item))
+
+(defn pick-menu-item!
+  "Fire the item of menu whose menu-label is label (fire-menu-item!), and
+   assert that there was one: the failure lists the labels there are."
+  [menu label]
+  (let [items (if (sequential? menu) menu (menu-items menu))]
+    (is (some? (fire-menu-item! items {:label label}))
+        (str "an item " (pr-str label) " in " (mapv menu-label items)))))
+
+(defn fire-context-menu-item!
+  "Wait for a ContextMenu to show, then fire its item that matches
+   (fire-menu-item!). Throws when none does."
+  [match]
+  (wait-for! #(some? (showing-context-menu)))
+  (let [menu (showing-context-menu)]
+    (or (fire-menu-item! menu match)
+        (throw (ex-info (str "No item " (pr-str match) " in the context menu")
+                        {:match match :texts (menu-texts menu)})))))
 
 (defn screenshot!
   "Capture a node matching selector, or the first active scene root, to PNG."

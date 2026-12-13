@@ -14,7 +14,7 @@ Today the next cue start undoes a Stop or a BLACKOUT: one grid click, key, pad o
 
 Nothing is built. **Next is P1**, the pin (§8). Read 01-contract.md §1 first: each row there is one test.
 
-**The Tier 2 question.** Must files, add-ons or bridges made before this change still work? ★ **Yes, and they do.** No saved shape changes. One saved meaning does: an old file's `{:type :blackout}` binding (`events/handlers/triggers.clj:173`) turns BLACKOUT on instead of stopping (row R17). Add-ons only get frames (`laser-show.output.api`), so none of them sees the transport.
+**Tier 2, saved files and add-ons.** Nothing made before has to keep working (AGENTS.md § No Users Yet), and no saved shape or saved meaning changes here. (Row R17 was a saved `{:type :blackout}` binding; legacy-removal Q5 A deleted that binding type, since no UI made one, so R17 now only pins `{:type :stop-all}`.) Add-ons only get frames (`laser-show.output.api`), so none of them sees the transport.
 
 ### Decisions for the owner
 
@@ -44,7 +44,7 @@ Commits that land an answered decision carry `Safety-reviewed: <decision n, answ
 | Esc | a hidden Transport item, enabled only while playing (`title_bar.clj:156-163`) | `:transport/stop` | as ■ | until the next start |
 | BLACKOUT pad | Perform only (`views/components/vibe_pads.clj:22-24`, `:87-90`), or a learned key or note (`events/handlers/triggers.clj:120-134`) | `:vibe/press :role :blackout` → `toggle-blackout` (`vibes/engine.clj:471-490`, `:506`) | on: the vibe's voices and FX cells off, the holds cleared, `:blackout? true`, `:transport/stop` dispatched. A second press: the bed and FX set back, `:transport/play` dispatched | against the vibe keys only (`engine.clj:507`) |
 | "Stop" text button | toolbar, far right (`toolbar.clj:305-315`) | `:idn/stop-multi-streaming` (`events/handlers/connection.clj:22-26`) | every engine stopped and its driver session closed, for IDN the close pair (`backend/streaming_engine.clj:805-816`); nothing asks | yes; Stream starts the engines again ("Starting…") |
-| Saved `{:type :blackout}` / `{:type :stop-all}` | an old trigger map; no UI makes them | `:transport/stop` (`triggers.clj:172-173`) | as ■ | as ■ |
+| Saved `{:type :stop-all}` | a trigger map; no UI makes it | `:transport/stop` (`triggers.clj:172-173`) | as ■ | as ■ |
 | SHOW LOCK | Perform header | — | refuses none of these (`events/show_lock.clj:9-11`, `:34-108`) | — |
 
 ### 1.2 Every start reopens the transport (LV-1)
@@ -234,7 +234,7 @@ The whole table, with EDN before and after for each row, is 01-contract.md. Here
 
 ### 7.2 Invariants (each is a test, §8)
 1. While `[:vibe-runtime :blackout?]` is true, `[:playback :playing?]` is false after every event.
-2. Only a release of a hold that began while BLACKOUT was on, `restore-hold-ms` or more after its press, turns BLACKOUT off (and File → Open and New no longer do). Esc, the menu, `:vibe/blackout-on` and a saved `{:type :blackout}` only turn it on.
+2. Only a release of a hold that began while BLACKOUT was on, `restore-hold-ms` or more after its press, turns BLACKOUT off (and File → Open and New no longer do). Esc, the menu and `:vibe/blackout-on` only turn it on.
 3. A start that opens a stopped transport leaves only its own intent; timecode may install markers after it.
 4. A start during BLACKOUT changes `:active-cues`, never `:playing?`.
 5. Stop keeps every intent (the walk's rule today, kept).

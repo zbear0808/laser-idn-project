@@ -36,10 +36,14 @@
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.common.util :as u]
+            [laser-show.routing.pad-timing :as pad-timing]
             [laser-show.routing.targets :as targets]
             [laser-show.state.extractors :as ex]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.editor-defaults :as editor-defaults]
+            [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.replay :as replay]
@@ -107,8 +111,7 @@
   (filterv model/leaf-track?
            (rest (tree-seq #(model/track-group? %) #(:items % []) {:type :group :items tracks}))))
 
-(defn armed
-  "The armed track ids of show-id in state ([:recording :armed])."
+(defn- armed
   [state show-id]
   (get-in state [:recording :armed show-id] #{}))
 
@@ -125,12 +128,7 @@
 (defn- routed-tracks [routes]
   (into #{} cat (vals routes)))
 
-(defn pass-quiet
-  "What a session's pass quiets in its show while it is open (02 §11): in
-   replace mode the main lanes of the tracks it records; in either mode the
-   show's own layers of what it records: bed clips (a route takes :vibe),
-   :blackout items (:blackout), FX items (:fx) and a slot's curve (a
-   fader). nil when it quiets nothing."
+(defn- pass-quiet
   [{:keys [routes mode]}]
   (let [q {:tracks (if (= :overdub mode) #{} (routed-tracks routes))
            :fx? (contains? routes :fx)
@@ -166,9 +164,7 @@
                                                     (get-in state [:config :default-target])))}
       mode (assoc :mode mode))))
 
-(defn live-voices
-  "{run entry} of the voices playing in state (their cue still plays their
-   run), as voice-start entries without a seq."
+(defn- live-voices
   [state]
   (into {}
         (keep (fn [[v {:keys [cell run] :as voice}]]
@@ -176,18 +172,14 @@
                   [run (voice-entry state v voice)])))
         (get-in state [:vibe-runtime :voices])))
 
-(defn look-set
-  "{cell :set|:flash}: the effect cells the vibe engine switched on that
-   are on (P1's look)."
+(defn- look-set
   [state]
   (let [vr (:vibe-runtime state)
         on? #(true? (get-in state [:chains :effect-chains % :active?]))]
     (merge (into {} (comp (filter on?) (map #(vector % :flash))) (get-in vr [:voices :flash :fx-on]))
            (into {} (comp (filter on?) (map #(vector % :set))) (:fx-on vr)))))
 
-(defn look-entries
-  "{cell {:by :chain :vibe :vibe-name}}: the look in state as a pass
-   carries it open (look-set, each cell's chain as it is now)."
+(defn- look-entries
   [state]
   (let [current (get-in state [:vibe-runtime :current])]
     (into {}
@@ -207,11 +199,7 @@
   (let [a (get-in before path) b (get-in after path)]
     (and (some? b) (not= a b))))
 
-(defn capture-entries
-  "The log entries of one event, without :seq and :t, in the order they
-   are numbered: presses, the vibe change, releases, BLACKOUT, voice ends,
-   voice starts, look cells off and on (02a §2). live is the session's
-   {run cell}; look? whether a route takes :fx."
+(defn- capture-entries
   [before after event live look?]
   (let [pb (:playback before) pa (:playback after)
         vb (:vibe-runtime before) va (:vibe-runtime after)
@@ -362,9 +350,9 @@
                                   (assoc-in [:session :live] (live-after (:live sa) numbered)))))
               why (assoc-in [:recording :session :stop] {:t t :why why}))))))))
 
-(defn- bar-floor ^double [x] (* 4.0 (Math/floor (/ (double x) 4.0))))
+(defn- bar-floor ^double [x] (* cue-timing/beats-per-bar (Math/floor (/ (double x) cue-timing/beats-per-bar))))
 
-(defn- zone-pattern-on? [show]
+(defn- stage-effect-on? [show]
   (boolean (some chains/item-enabled? (:zone-patterns show))))
 
 (defn- off-tempo
@@ -382,31 +370,20 @@
       (empty? rts) "Arm a track to record (Record ▸ Add performance tracks)."
       (and off (not (playback/chases? show)))
       (format "This show's tempo is locked at %.1f BPM and the BPM is %.1f. Match them to record." off (ex/bpm state))
-      (zone-pattern-on? show) "This show moves its pictures with a zone pattern, so it can't be recorded into."
+      (stage-effect-on? show) "This show moves its pictures with a zone pattern or a Reroute, so it can't be recorded into."
       :else (when-not show-id "Open a show in the timeline editor to record."))))
 
-(defn count-in-beat
-  "G, the global beat a stopped show starts on (02 §7.1): the next bar
-   line of the beat squares after g (the press's beats, backed off to its
-   input's time), or that bar line itself when the press came just after
-   it, then 4 × n bars; nil without a running clock (at once)."
+(defn- count-in-beat
   [g bpm running? n]
   (when (and running? (number? g))
-    (let [line (or (when-let [bpm (cue-timing/tempo bpm)]
-                     (let [t (/ (double g) 4.0)
-                           window (/ (* 0.05 (double bpm)) 60.0 4.0)
-                           fraction (- t (Math/floor t))]
-                       (when (> fraction window) (* 4.0 (Math/ceil t)))))
+    (let [line (or (pad-timing/switch-at {:beats g :bpm bpm :bar? true :clock? true})
                    (bar-floor g))]
-      (+ (double line) (* 4.0 (double (or n 0)))))))
+      (+ (double line) (* cue-timing/beats-per-bar (double (or n 0)))))))
 
-(defn- zone-maps-press-beats
-  [{:keys [beats now-ms]} input-time bpm]
-  (when (number? beats)
-    (if (and (number? input-time) (number? now-ms))
-      (let [age (max 0.0 (min max-age-ms (- (double now-ms) (double input-time))))]
-        (- (double beats) (/ (* (double bpm) age) 60000.0)))
-      (double beats))))
+(defn- press-beats
+  [clock input-time bpm]
+  (when (number? (:beats clock))
+    (pad-timing/press-beats (assoc clock :input-time input-time) bpm)))
 
 (defn- record-mode
   [state show k]
@@ -431,19 +408,13 @@
                   (nil? (model/loop-of show))
                   (#{:playing :paused} (record-mode state show (shows/play-key show-id)))))))
 
-(defn- ruler-label
-  [beat]
-  (let [b (long (Math/floor (+ (double beat) 1e-9)))
-        in-bar (inc (mod b 4))]
-    (if (= 1 in-bar) (str (inc (quot b 4))) (str (inc (quot b 4)) "." in-bar))))
-
 (defn- punch-refusal
   [brace loop-on? position]
   (cond
     (nil? brace) "Punch records only inside the loop brace, and this show has none: set the loop, or turn Punch off."
     (and (not loop-on?) (number? position) (>= (double position) (double (second brace))))
     (str "Punch records only inside the loop brace, and playback is past it: move the cursor before bar "
-         (ruler-label (second brace)) ", or turn Punch off.")))
+         (layout/bar-beat-label (second brace)) ", or turn Punch off.")))
 
 (defn start-plan
   "Record for show-id in state, at clock ({:beats :running? :now-ms}, the
@@ -485,7 +456,7 @@
             cursor (if (and loop-on? (or (< raw-cursor (first brace)) (>= raw-cursor (second brace))))
                      (first brace)
                      raw-cursor)
-            g (zone-maps-press-beats clock input-time bpm)
+            g (press-beats clock input-time bpm)
             G (when (= :stopped mode) (count-in-beat g bpm (:running? clock) (:count-in settings)))
             run (or run (random-uuid))
             session {:id (or session-id (random-uuid)) :show-id show-id :key k
@@ -883,7 +854,7 @@
    count-in ends: the beat it is in, counted down to the bar line G."
   [left]
   (let [beats (max 1 (long (Math/ceil (double left))))]
-    (str "-" (quot (dec beats) 4) "." (inc (mod (dec beats) 4)))))
+    (str "-" (quot (dec beats) cue-timing/beats-per-bar) "." (inc (mod (dec beats) cue-timing/beats-per-bar)))))
 
 (defn- live-state
   [rec sess obs]
@@ -1013,7 +984,7 @@
 
 (defn- copyable?
   [cue]
-  (and (map? cue) (not (zone-pattern-on? cue)) (not (cue-chains/timeline-cue? cue))))
+  (and (map? cue) (not (stage-effect-on? cue)) (not (cue-chains/timeline-cue? cue))))
 
 (defn voice-clip
   "A voice clip of entry's cue from start to end, its own time offset beats
@@ -1557,13 +1528,13 @@
   [samples b0 b1 zoom]
   (let [b0 (double b0) b1 (double b1) zoom (double zoom)]
     (if-not (and (Double/isFinite b0) (Double/isFinite b1) (pos? zoom))
-      (filterv model/finite-point? samples)
+      (filterv curves/finite-point? samples)
       (let [to (min (count samples) (inc (first-sample-at samples b1)))]
         (loop [i (max 0 (dec (first-sample-at samples b0))) col 0 c0 -1 lo -1 lov 0.0 hi -1 hiv 0.0 c1 -1
                out (transient [])]
           (let [end? (>= i to)
                 sample (when-not end? (nth samples i))
-                ok? (boolean (and sample (model/finite-point? sample)))
+                ok? (boolean (and sample (curves/finite-point? sample)))
                 b (if ok? (double (nth sample 0)) 0.0)
                 v (if ok? (double (nth sample 1)) 0.0)
                 inside? (and ok? (>= b b0) (< b b1))
@@ -1603,11 +1574,11 @@
                     (let [role (slot-roles slot)
                           raw (get samples slot)]
                       (when (and (contains? routes role) (pos? len)
-                                 (replay/moved? (filter model/finite-point? raw)))
-                        {:type :automation :role role :slot slot :name (replay/fader-slots slot)
+                                 (replay/moved? (filter curves/finite-point? raw)))
+                        {:type :automation :role role :slot slot :name (automation/fader-slots slot)
                          :timeline/start s :timeline/duration len
                          :points (replay/curve-points (replay/thin (samples-in-view raw b0 b1 zoom) curve-epsilon) s len)}))))
-            (sort (keys replay/fader-slots))))))
+            (sort (keys automation/fader-slots))))))
 
 (defn pass-spans
   "Every span of a pass (report's, as pass-takes gets it, with the
@@ -1636,7 +1607,7 @@
       "This show follows the CDJs or timecode, so Capture can't place what you played: record it instead."
       off
       (format "This show's tempo is locked at %.1f BPM and the BPM is %.1f. Match them to capture." off bpm)
-      (zone-pattern-on? show) "This show moves its pictures with a zone pattern, so it can't be captured into.")))
+      (stage-effect-on? show) "This show moves its pictures with a zone pattern or a Reroute, so it can't be captured into.")))
 
 (defn- press-intervals
   [es stamps now-beat]

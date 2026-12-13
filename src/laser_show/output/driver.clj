@@ -1,11 +1,11 @@
 (ns laser-show.output.driver
   "The output driver registry (plans/2026-11-19-output-drivers/01@639000ae §1): a
    driver is a plain map of data and functions that sends a frame to one
-   kind of device. Each projector names its driver (:driver, absent = :idn).
+   kind of device. Each projector names its driver (:driver, absent = :idn: rig/driver-id).
 
    - The registry is a runtime atom {driver-id driver}. The built-ins
      register when their namespace loads, add-ons at startup. A reload of
-     this namespace starts it empty.
+     this namespace keeps it, the built-ins put back by id.
    - descriptors is the pure-data copy app state holds
      ([:backend :output :drivers], :addons/loaded), so handlers, subs and
      views never see a function.
@@ -20,7 +20,6 @@
             [laser-show.idn.driver :as idn-driver]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]
-            [laser-show.output.api :as api]
             [laser-show.output.lsps :as lsps]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.rig :as rig]))
@@ -32,7 +31,7 @@
   #{:host :string :int :choice :boolean})
 
 (def ^:private required-keys
-  [:id :name :api :transport :fields :open :send-frame! :close!])
+  [:id :name :transport :fields :open :send-frame! :close!])
 
 (def ^:private required-fns
   [:open :send-frame! :close!])
@@ -40,7 +39,7 @@
 (def ^:private optional-fns
   [:ready? :on-error :discover :describe :status])
 
-(def ^:private !drivers
+(defonce ^:private !drivers
   (atom {}))
 
 (defn- field-problems
@@ -87,9 +86,6 @@
                                            (not (str/blank? (:short-name driver))))))
         (conj ":short-name must be a non-blank string")
 
-        (and (has? :api) (not= api/api-version (:api driver)))
-        (conj (str ":api must be " api/api-version))
-
         (and (has? :transport) (not (contains? transports (:transport driver))))
         (conj ":transport must be one of :network :usb :other")
 
@@ -109,20 +105,24 @@
     (and (map? driver) (keyword? (:id driver)) (not (qualified-keyword? (:id driver))))
     (conj "add-on driver ids must be qualified keywords")))
 
+(defn- valid!
+  [driver]
+  (when-let [problems (seq (validate driver))]
+    (throw (ex-info (str "Invalid output driver " (pr-str (:id driver)))
+                    {:driver (:id driver) :problems problems})))
+  driver)
+
 (defn register!
   "Add driver to the registry. Throws an ex-info with :problems when it is
    invalid or its id is taken. Returns driver."
   [driver]
-  (let [problems (validate driver)]
-    (when (seq problems)
-      (throw (ex-info (str "Invalid output driver " (pr-str (:id driver)))
-                      {:driver (:id driver) :problems problems})))
-    (let [id (:id driver)
-          [old _] (swap-vals! !drivers #(if (contains? % id) % (assoc % id driver)))]
-      (when (contains? old id)
-        (let [problem (str "Driver id " id " is already taken")]
-          (throw (ex-info problem {:driver id :problems [problem]}))))
-      driver)))
+  (valid! driver)
+  (let [id (:id driver)
+        [old _] (swap-vals! !drivers #(if (contains? % id) % (assoc % id driver)))]
+    (when (contains? old id)
+      (let [problem (str "Driver id " id " is already taken")]
+        (throw (ex-info problem {:driver id :problems [problem]}))))
+    driver))
 
 (defn unregister!
   "Take the driver with id out of the registry (for tests)."
@@ -165,11 +165,6 @@
                    (when (contains? spec :default) [key (:default spec)])))
         fields))
 
-(defn projector-driver-id
-  "The id of the driver projector uses: its :driver, :idn without one."
-  [projector]
-  (:driver projector :idn))
-
 (defn stored-config
   "projector's :driver-config when it is a map, else {}: none, or one that
    isn't a map, as a hand-edited rig file can give, which projector-config
@@ -192,8 +187,6 @@
      :port (or (:port projector) stream/IDN_PORT)
      :service-id service-id
      :channel-id service-id
-     :target-mtu idn-driver/DEFAULT_TARGET_MTU
-     :fragmentation-enabled? false
      :output-config (let [cfg (:output-config projector)
                           depth (fn [k] (or (get cfg k) (get output-config/standard-config k)))]
                       (output-config/make-config (idn-bit-depth "colour" (depth :color-bit-depth))
@@ -209,7 +202,7 @@
    map, not 5\" for a :driver-config that isn't one, \"IDN colour bit depth
    must be 8 or 16, not 12\" (or XY) for an IDN depth it can't send."
   [projector]
-  (let [id (projector-driver-id projector)
+  (let [id (rig/driver-id projector)
         driver (when-not (= :idn id) (lookup id))
         driver-config (:driver-config projector)]
     (cond
@@ -228,14 +221,13 @@
 (defn frame-limit
   "The most points a frame sent through driver, opened with config, may
    have (C-12), or nil for no limit. IDN's is what fits one message with its
-   configuration (Stream §2.1), unless it fragments; any other driver's is
+   configuration (Stream §2.1); any other driver's is
    its :capabilities :max-points-per-frame when that is a positive number,
    rounded down and at least 2 (a frame's fewest points, C-1); anything else
    is no limit."
   [driver config]
   (if (= :idn (:id driver))
-    (when-not (:fragmentation-enabled? config)
-      (stream/max-points-per-message (:output-config config) true))
+    (stream/max-points-per-message (:output-config config) true)
     (when-let [n (cue-timing/finite (get-in driver [:capabilities :max-points-per-frame]))]
       (when (pos? (double n))
         (max 2 (long (Math/min (Math/floor (double n)) (double Integer/MAX_VALUE))))))))
@@ -308,10 +300,7 @@
           {:config {} :errors {}}
           fields))
 
-(defn display-name
-  "What a projector card calls driver id: the descriptor's :short-name, else
-   its :name; for a driver that isn't installed, its id without the colon
-   (\"acme/nova\")."
+(defn- display-name
   [descriptor id]
   (or (:short-name descriptor) (:name descriptor) (subs (str id) 1)))
 
@@ -344,7 +333,7 @@
    without any], for one that isn't installed [\"acme/nova\" \"not
    installed\"]. A card shows them on two lines."
   [projector descriptors]
-  (let [id (projector-driver-id projector)]
+  (let [id (rig/driver-id projector)]
     (if (= :idn id)
       (let [{:keys [host service-id]} projector
             n (rig/output-number service-id)]
@@ -446,6 +435,5 @@
           (.setContextClassLoader thread old))))
     (f)))
 
-(register! idn-driver/driver)
-
-(register! lsps/driver)
+(doseq [built-in [idn-driver/driver lsps/driver]]
+  (swap! !drivers assoc (:id built-in) (valid! built-in)))

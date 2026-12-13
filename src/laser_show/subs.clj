@@ -45,13 +45,13 @@
             [laser-show.input.learn-attempt :as learn-attempt]
             [laser-show.output.driver :as driver]
             [laser-show.rekordbox.apply :as rk-apply]
-            [laser-show.routing.refs :as refs]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.step-grid :as step-grid]
             [laser-show.routing.targets :as targets]
-            [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.editor-defaults :as editor-defaults]
+            [laser-show.timeline.layout :as layout]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.timecode :as tc]
@@ -63,30 +63,21 @@
 (defn playing? [context]
   (fx/sub-val context ex/playing?))
 
-(defn beat-index
-  "The beat in the bar, 0-3 (0 is the downbeat), from the show clock's
-   global clock, which runs whether or not cues play. It changes on each
-   beat only (:show-clock/status)."
-  [context]
-  (fx/sub-val context ex/beat-index))
-
 (defn grid-size [context]
   (fx/sub-val context ex/grid-size))
 
-(defn selected-grid-cell
-  "Get the currently selected grid cell coordinates [col row] or nil."
+(defn- selected-grid-cell
   [context]
   (fx/sub-val context get-in [:grid :selected-cell]))
 
-(defn selected-effects-cell
-  "Get the currently selected effects cell coordinates [col row] or nil."
+(defn- selected-effects-cell
   [context]
   (fx/sub-val context get-in [:effects :selected-cell]))
 
 (defn active-tab [context]
   (fx/sub-val context ex/active-tab))
 
-(defn clipboard [context]
+(defn- clipboard [context]
   (fx/sub-val context ex/clipboard))
 
 (defn can-paste?
@@ -178,12 +169,7 @@
   [context target]
   (some? (fx/sub-ctx context learn-for-target target)))
 
-(defn cell-selected?
-  "Is [col row] its grid's selected cell: the cue grid's
-   (selected-grid-cell) for action-type :trigger-cue, the effects grid's
-   (selected-effects-cell) for :trigger-effect? true or false, false while
-   none is. The cells' display data read this, not the selection, so a
-   move rebuilds only the old cell's and the new one's."
+(defn- cell-selected?
   [context action-type col row]
   (= [col row] (case action-type
                  :trigger-cue (fx/sub-ctx context selected-grid-cell)
@@ -284,7 +270,7 @@
   (filterv #(and (= :group (:type %)) (false? (get-in % [:recorded :allow-audience?]))) items))
 
 (def ^:private audience-keys
-  [:projectors :virtual-projectors :zone-groups :rig :zones :zone-maps :zone-map :grid :config])
+  [:projectors :virtual-projectors :zone-groups :rig :grid :config])
 
 (defn- audience-slice [context]
   (into {} (map (fn [k] [k (fx/sub-val context k)])) audience-keys))
@@ -301,6 +287,50 @@
         (into #{}
               (keep #(when (library/audience-cue? state (or (get-in % [:recorded :cell]) [0 0]) {:items [%]} groups) (:id %)))
               clips)))))
+
+(defn automated-params
+  "#{[effect-id key]} show show-id automates (timeline.automation/
+   automated-keys): the dots of the device cards' Automate menus."
+  [context show-id]
+  (automation/automated-keys (fx/sub-val context get-in [:chains :shows show-id :items])))
+
+(defn overridden-params
+  "#{[effect-id key]} show show-id has overridden by hand (C-4.3,
+   timeline.automation/off-keys): what Re-Enable Automation turns back on."
+  [context show-id]
+  (automation/off-keys (fx/sub-ctx context show-cue show-id)))
+
+(defn param-automation
+  "How show show-id's automation drives parameter k of effect instance
+   effect-id: :on, :off (overridden by a hand edit, C-4.3 of
+   docs/RECORDED_SHOWS.md, timeline.automation/off-keys), or nil when
+   nothing automates it. A card's ∿ and readout show it."
+  [context show-id effect-id k]
+  (when (contains? (fx/sub-ctx context automated-params show-id) [effect-id k])
+    (if (contains? (fx/sub-ctx context overridden-params show-id) [effect-id k]) :off :on)))
+
+(defn param-automation-readout
+  "What a card's readout of parameter k of effect instance effect-id in
+   show show-id draws from (visual-editors.timeline.param-readout):
+   {:cue :playing :play-key}, :playing the show's playing items that drive
+   it (model/playing-items with the editor's audition, then
+   timeline.automation/driving). Worked out again only when the show or
+   its audition changes."
+  [context show-id effect-id k]
+  (let [cue (fx/sub-ctx context show-cue show-id)
+        audition (fx/sub-val context get-in [:ui :timeline-editor show-id :audition])]
+    {:cue cue
+     :playing (automation/driving (model/playing-items cue {:audition audition}) effect-id k)
+     :play-key (shows/play-key show-id)}))
+
+(defn clip-row-shown?
+  "Does the editor show a row for top-level clip clip-id of show show-id
+   (timeline.layout/clip-shown?): its Automate items are disabled while it
+   is hidden. Worked out again only when the show changes."
+  [context show-id clip-id]
+  (let [show (fx/sub-ctx context show-cue show-id)]
+    (boolean (when-let [clip (u/seek #(= clip-id (:id %)) (:items show))]
+               (layout/clip-shown? (:tracks show) clip)))))
 
 (defn recorded-audience-clips
   "The ids of show show-id's recorded voice clips whose vibe didn't allow
@@ -323,10 +353,7 @@
 (defn- active-cue? [state cell]
   (contains? (ex/active-cues state) cell))
 
-(defn cue-cell-active?
-  "True if the cue at [col row] is playing.
-   Returns a boolean, so changes inside the cues' intents in active-cues (a
-   pause, a seek) don't invalidate subscribers."
+(defn- cue-cell-active?
   [context col row]
   (fx/sub-val context active-cue? [col row]))
 
@@ -388,10 +415,7 @@
   (let [cue (fx/sub-ctx context cue-cell-chain col row)]
     (assoc (cue-chains/grid-content cue) :name (:name cue))))
 
-(defn active-cue-cells
-  "The playback keys with an intent ([:playback :active-cues]): grid cells
-   and shows' keys (timeline.shows), as a set. A pause,
-   a seek or a new run inside an intent leaves it equal."
+(defn- active-cue-cells
   [context]
   (set (keys (fx/sub-val context ex/active-cues))))
 
@@ -441,8 +465,7 @@
                             (not (and (= 1 (count leaves))
                                       (faders/master-only?
                                        {:items (fx/sub-val context get-in [:chains :effect-chains [col row] :items])})))))
-     :zone-pattern? (contains? ids :zone-pattern)
-     :map-cycle? (contains? ids :zone-map-cycle)}))
+     :zone-pattern? (contains? ids :zone-pattern)}))
 
 (defn- some-effect-cell?
   [context k]
@@ -539,15 +562,14 @@
   "What an effect bank of scope offers (:item, a cue's items and the
    timeline's; :global, the effects grid's), by tab: {category [descriptor
    …]} from effect-descriptors. An effect is in each of its categories but
-   :calibration (projector-only); a :hidden? one (the Zone Selector, zones
-   plan Z4) is in none. A re-registered effect shows as it is now once it is
-   published."
+   :calibration (projector-only). A re-registered effect shows as it is now
+   once it is published."
   [context scope]
   (reduce (fn [acc d]
             (let [cat (:category d)]
               (reduce #(update %1 %2 (fnil conj []) d) acc (disj (if (set? cat) cat #{cat}) :calibration))))
           {}
-          (filter #(offered? scope %) (remove :hidden? (vals (fx/sub-ctx context effect-descriptors))))))
+          (filter #(offered? scope %) (vals (fx/sub-ctx context effect-descriptors)))))
 
 (defn project-status
   "Get current project status.
@@ -605,7 +627,7 @@
          (keep (fn [[id {:keys [low? load]}]]
                  (when (and low? load)
                    {:id id
-                    :name (rig/projector-name {:projectors projectors} id)
+                    :name (rig/display-name (get projectors id) id)
                     :fps (:guard-fps load)
                     :min-fps (:min-fps load)
                     :reduced-pct (:reduced-pct load)})))
@@ -633,7 +655,7 @@
   (when-let [w (fx/sub-val context get-in [:backend :streaming :cue-warnings k])]
     (let [chain (fx/sub-val context get-in (shows/cue-path k))
           item (when-let [id (get-in w [:item :id])] (item-name chain id))]
-      (cond-> (assoc w :laser (rig/projector-name {:projectors (fx/sub-val context :projectors)} (:projector w)))
+      (cond-> (assoc w :laser (rig/display-name (get (fx/sub-val context :projectors) (:projector w)) (:projector w)))
         item (assoc :item-name item)))))
 
 (defn cue-warning
@@ -673,7 +695,7 @@
         errors (if running?
                  (vec (for [[id {:keys [state error]}] (sort-by key projectors)
                             :when (= :error state)]
-                        (str (or (get-in names [id :name]) (name id)) ": " error)))
+                        (str (rig/display-name (get names id) id) ": " error)))
                  [])
         retiring? (> (count projectors) wanted)
         settled? (and (some? status) (not pending?) (= wanted (count projectors)))
@@ -756,9 +778,7 @@
                  (cons {:id ::history :name "History" :depth 0 :folder? true :heading? true}
                        (map #(entry [:history (:id %)] % 1) histories))))))
 
-(defn rekordbox-import-preview
-  "What Apply would do now (rekordbox.apply/preview): the resolved rows,
-   :counts, and :timecode {:assignments :refused :followers}."
+(defn- rekordbox-import-preview
   [context]
   (let [{:keys [rows timecode]} (fx/sub-ctx context rekordbox-import)]
     (rk-apply/preview (fx/sub-val context get-in [:chains :shows]) rows timecode)))
@@ -849,29 +869,19 @@
      :can-apply? (and (seq rows) (not reading?))
      :offsets? (boolean (seq (:assignments tcr)))}))
 
-(defn frame-stats
-  "Get frame rendering statistics, from the show clock's status (at most 4
-   updates a second).
-   
-   Depends on: streaming-data from backend domain"
-  [context]
-  (:frame-stats (fx/sub-val context ex/streaming-data)))
-
 (defn preview-grid-layout
   "[cols rows]."
   [context]
   (get-in (fx/sub-val context :config) [:preview :grid-layout]))
 
-(defn preview-grid-cells
+(defn- preview-grid-cells
   [context]
   (get-in (fx/sub-val context :config) [:preview :grid-cells]))
 
 (defn preview-cell-config
-  "A grid cell's config by index: {:target ref} (nil: the master view).
-   An old cell, {:zone-group-id x}, reads as {:target x} (zones plan Z3)."
+  "A grid cell's config by index: {:target ref} (nil: the master view)."
   [context cell-index]
-  (let [cell (get (fx/sub-ctx context preview-grid-cells) cell-index)]
-    {:target (if (contains? cell :target) (:target cell) (:zone-group-id cell))}))
+  {:target (:target (get (fx/sub-ctx context preview-grid-cells) cell-index))})
 
 (defn preview-show-labels?
   "Get whether to show zone labels on preview cells."
@@ -893,9 +903,7 @@
          (mapv (fn [[id config]] (assoc config :id id)))
          (sort-by (fn [proj] [(rig/output-number (:service-id proj))])))))
 
-(defn active-projector-id
-  "Get the ID of the currently selected projector.
-   Depends on: projector-ui domain"
+(defn- active-projector-id
   [context]
   (:active-projector (fx/sub-val context :projector-ui)))
 
@@ -910,9 +918,7 @@
     (when projector
       (assoc projector :id active-id))))
 
-(defn discovered-devices
-  "Get the devices from the last scan.
-   Depends on: projector-ui domain"
+(defn- discovered-devices
   [context]
   (:discovered-devices (fx/sub-val context :projector-ui) []))
 
@@ -922,10 +928,7 @@
   [context]
   (:scanning? (fx/sub-val context :projector-ui) false))
 
-(defn driver-descriptors
-  "{driver-id descriptor} of every registered output driver
-   (laser-show.output.driver/descriptors, written by :addons/loaded).
-   Depends on: backend domain"
+(defn- driver-descriptors
   [context]
   (fx/sub-val context get-in [:backend :output :drivers]))
 
@@ -952,8 +955,8 @@
    what the projector is called without a name,
    driver/default-projector-name)}."
   [context]
-  (let [{:keys [driver driver-config host]} (fx/sub-ctx context dialog-data :add-projector-manual)
-        id (or driver :idn)]
+  (let [{:keys [driver-config host] :as data} (fx/sub-ctx context dialog-data :add-projector-manual)
+        id (rig/driver-id data)]
     (if (= :idn id)
       {:driver :idn :can-add? (not (str/blank? (str host)))}
       (let [descriptor (fx/sub-ctx context driver-descriptor id)
@@ -977,7 +980,7 @@
    (driver/summary)}, or nil for an unknown projector."
   [context projector-id]
   (when-let [p (fx/sub-val context get-in [:projectors projector-id])]
-    (let [id (driver/projector-driver-id p)
+    (let [id (rig/driver-id p)
           descriptors (fx/sub-ctx context driver-descriptors)
           d (get descriptors id)]
       {:driver id
@@ -1128,9 +1131,7 @@
         :drop-position nil
         :renaming-id nil}))
 
-(defn virtual-projectors-list
-  "Get all virtual projectors as a flat list.
-   Depends on: virtual-projectors domain (which IS the map of vp-id -> config)"
+(defn- virtual-projectors-list
   [context]
   (let [items (fx/sub-val context :virtual-projectors)]
     (mapv (fn [[id config]] (assoc config :id id)) items)))
@@ -1141,10 +1142,7 @@
   [context]
   (:selected-group (fx/sub-val context :zone-group-ui)))
 
-(defn ref-reach
-  "{ref n}: how many lasers each ref the rig knows reaches (routing.rig/
-   ref-entries: All, the automatic groups, each laser's that is on, your
-   groups' members that are on)."
+(defn- ref-reach
   [context]
   (let [entries (rig/ref-entries (rig/rig-inputs {:projectors (fx/sub-val context :projectors)
                                                   :rig (fx/sub-val context :rig)
@@ -1165,43 +1163,10 @@
   [context]
   (u/map-into :id (fx/sub-ctx context target-groups)))
 
-(defn zone-labels
-  "{zone \"text\"}: the zones' labels."
-  [context]
-  (fx/sub-val context get-in [:zones :labels]))
-
 (defn names-ctx
-  "What the Target texts read (routing.targets/names): the target groups
-   and the zones' labels."
+  "What the Target texts read (routing.targets/names): the target groups."
   [context]
-  (targets/names (fx/sub-ctx context target-groups) (fx/sub-ctx context zone-labels)))
-
-(defn zone-maps-list
-  "Every map: the built-ins, then yours by name (routing.zone-maps/all-maps)."
-  [context]
-  (zone-maps/all-maps {:zone-maps (fx/sub-val context :zone-maps)}))
-
-(defn- each-laser-lanes
-  [context]
-  (rig/each-laser-lanes {:projectors (fx/sub-val context :projectors) :rig (fx/sub-val context :rig)}))
-
-(defn zone-map
-  "The map id names (a built-in or yours), or nil; Each laser with the
-   lanes the rig gives it (each-laser-lanes), so its texts name lasers."
-  [context id]
-  (let [m (zone-maps/map-by-id {:zone-maps (fx/sub-val context :zone-maps)} id)]
-    (if (:each-laser? m)
-      (assoc m :lanes (fx/sub-ctx context each-laser-lanes))
-      m)))
-
-(defn active-zone-map
-  "The manual map (06 SQ-7): [:zone-map :active] as the UI shows it, Left
-   / Right for an id that is no map. A state fact, not the map a tick
-   routes by: a due switch or a running Map cycle's pick comes first
-   (routing.zone-maps/effective-map-id)."
-  [context]
-  (fx/sub-ctx context zone-map (:id (zone-maps/map-or-default {:zone-maps (fx/sub-val context :zone-maps)}
-                                                              (fx/sub-val context get-in [:zone-map :active])))))
+  (targets/names (fx/sub-ctx context target-groups)))
 
 (defn column-target
   "Column col's default target, or nil."
@@ -1215,8 +1180,7 @@
 
 (defn effect-ref-inputs
   "The effect cells' chains as their stored references read them
-   (routing.refs/chain-ref-usage: the rig report; the zone catalogue reads
-   them cell by cell, effect-cell-zone-refs): {cell {:items items}} for
+   (routing.refs/chain-ref-usage: the rig report): {cell {:items items}} for
    each cell with items, so switching a cell on or off leaves it equal."
   [context]
   (into {}
@@ -1225,50 +1189,15 @@
                   [cell {:items (:items chain)}])))
         (fx/sub-val context get-in [:chains :effect-chains])))
 
-(defn- cue-zone-refs
-  [context col row]
-  (let [cue (fx/sub-ctx context cue-cell-chain col row)]
-    (when (map? cue)
-      (into #{} (filter targets/zone-ref?) (refs/cue-refs cue)))))
+(defn- key-column [k]
+  (when-not (shows/play-key? k) (first k)))
 
-(defn- show-zone-refs
-  [context id]
-  (let [show (fx/sub-ctx context show-cue id)]
-    (when (map? show)
-      (into #{} (filter targets/zone-ref?) (refs/cue-refs show)))))
-
-(defn- effect-cell-zone-refs
-  [context col row]
-  (let [items (fx/sub-val context get-in [:chains :effect-chains [col row] :items])]
-    (when (seq items)
-      (into #{} (filter targets/zone-ref?) (keys (refs/chain-ref-usage nil {[col row] {:items items}}))))))
-
-(defn zones-in-use
-  "Every zone the show names (Z4-Q1): in a cue or a library show
-   (routing.refs/cue-refs, its zone patterns too), in an effect cell's zone patterns (a place, a source
-   or a lit step, a keyframe's too, the pattern on or off), a column's
-   default and the show's, sorted. Not a zone a label, a map's override or
-   the preview alone names. Each cue's and cell's part is its own
-   (cue-zone-refs, effect-cell-zone-refs: routing.refs/chain-ref-usage's
-   refs, cell by cell), so an edit that names no new zone runs it not
-   again (follow-up N9)."
-  [context]
-  (let [refs (concat (mapcat (fn [[col row]] (fx/sub-ctx context cue-zone-refs col row)) (fx/sub-ctx context cue-cells))
-                     (mapcat #(fx/sub-ctx context show-zone-refs %) (fx/sub-ctx context show-ids))
-                     (mapcat (fn [[col row]] (fx/sub-ctx context effect-cell-zone-refs col row)) (fx/sub-ctx context effect-cells))
-                     (mapcat targets/target-refs (vals (fx/sub-val context get-in [:grid :column-targets])))
-                     (targets/target-refs (fx/sub-ctx context default-target)))]
-    (vec (sort-by targets/zone-index (into #{} (filter targets/zone-ref?) refs)))))
-
-(defn zones-in-use?
-  "Does the show draw into a zone anywhere (the map pads show, Z4-Q1 A)?"
-  [context]
-  (boolean (seq (fx/sub-ctx context zones-in-use))))
+(defn- key-column-target [context k]
+  (when-let [col (key-column k)]
+    (fx/sub-ctx context column-target col)))
 
 (defn cell-target-badge
-  "The badge of the cue at [col row] (routing.targets/cell-badge), or nil.
-   It never reads the zone map: a switch leaves it as it is (06 invariant
-   14)."
+  "The badge of the cue at [col row] (routing.targets/cell-badge), or nil."
   [context col row]
   (when-let [cue (fx/sub-val context get-in [:chains :cue-chains [col row]])]
     (targets/cell-badge (fx/sub-ctx context names-ctx) cue
@@ -1277,156 +1206,63 @@
                         col)))
 
 (defn cell-target-tooltip
-  "The badge's line in its cell's tooltip, or nil. Only a badge with a zone
-   reads the map in use: its line names their lanes."
+  "The badge's line in its cell's tooltip, or nil."
   [context col row]
   (when-let [badge (fx/sub-ctx context cell-target-badge col row)]
-    (let [zone-map (when (:zones badge) (fx/sub-ctx context active-zone-map))]
-      (targets/cell-badge-tooltip (fx/sub-ctx context names-ctx) zone-map (:name zone-map) badge))))
+    (targets/cell-badge-tooltip (fx/sub-ctx context names-ctx) badge)))
 
-(defn map-pad-ids
-  "The maps the pads show, in order (zone-maps-list): the built-ins, then
-   yours."
-  [context]
-  (mapv :id (fx/sub-ctx context zone-maps-list)))
+(defn- pad-switch
+  [context config-key id pending match?]
+  {:pending (when match? (if (:bar? pending) :bar :beat))
+   :bar? (true? (fx/sub-val context get-in [:config config-key id :bar?]))})
 
-(defn map-pad-bindings
-  "The trigger-map keys learned for map id's pad, in a stable order."
-  [context id]
-  (->> (fx/sub-val context get-in [:config :input :trigger-map])
-       (keep (fn [[k action]] (when (and (= :zone-map (:type action)) (= id (:target action))) k)))
-       (sort-by pr-str)
-       vec))
-
-(defn- effect-cell-active-cycles
-  [context col row]
-  (zone-patterns/active-cycles {:chains {:effect-chains {[col row] (fx/sub-ctx context effect-cell-chain col row)}}}))
-
-(defn- active-map-cycles
-  [context]
-  (into []
-        (mapcat (fn [[col row]] (fx/sub-ctx context effect-cell-active-cycles col row)))
-        (sort-by (fn [[col row]] [row col]) (fx/sub-ctx context effect-cells))))
-
-(defn map-cycle-running?
-  "Is a Map cycle enabled and unpaused (zones plan Z5): an enabled Map
-   cycle in a cell that is on (active-map-cycles), and no switch that
-   landed paused it? A state fact: it says nothing of the map a tick picks,
-   which can be none."
-  [context]
-  (and (boolean (seq (fx/sub-ctx context active-map-cycles)))
-       (not (fx/sub-val context get-in [:zone-map :cycle-paused?]))))
-
-(defn manual-map-marker-id
-  "The map the Manual mark is on, the map editor's list's and the pads'
-   alike: the manual map's id (active-zone-map), or nil while a Map cycle
-   runs (map-cycle-running?). nil means no manual mark, not no map routed."
-  [context]
-  (when-not (fx/sub-ctx context map-cycle-running?)
-    (:id (fx/sub-ctx context active-zone-map))))
-
-(defn map-pad
-  "One zone map pad, its booleans and keys only (06 §4.5): {:id :name
-   :active? (the Manual mark is on it, manual-map-marker-id: on none while
-   a Map cycle runs, zones plan Z5) :pending (nil, or :beat or :bar while
-   a switch to it waits) :bar? (its Switch on the bar) :learning?
-   :bindings}."
-  [context id]
-  (let [pending (fx/sub-val context get-in [:zone-map :pending])
-        marker (fx/sub-ctx context manual-map-marker-id)]
-    {:id id
-     :name (:name (fx/sub-ctx context zone-map id))
-     :active? (and (some? marker) (= id marker))
-     :pending (when (= id (:map pending)) (if (:bar? pending) :bar :beat))
-     :bar? (true? (fx/sub-val context get-in [:config :zone-map-pads id :bar?]))
-     :learning? (learning? context {:type :zone-map :target id})
-     :bindings (fx/sub-ctx context map-pad-bindings id)}))
-
-(defn- cue-draw-refs
-  [context col row]
-  (when-let [cue (fx/sub-ctx context cue-cell-chain col row)]
-    (targets/cue-refs cue (fx/sub-ctx context column-target col) (fx/sub-ctx context default-target))))
-
-(defn- show-draw-refs
-  [context id]
-  (let [show (fx/sub-ctx context show-cue id)]
-    (when (map? show)
-      (targets/cue-refs show nil (fx/sub-ctx context default-target)))))
+(defn- draw-refs
+  [context k]
+  (let [cue (fx/sub-val context get-in (shows/cue-path k))]
+    (when (map? cue)
+      (targets/cue-refs cue (key-column-target context k) (fx/sub-ctx context default-target)))))
 
 (defn- cue-ref-sets
   [context]
-  (into [] (keep (fn [[col row]] (fx/sub-ctx context cue-draw-refs col row))) (fx/sub-ctx context cue-cells)))
+  (into [] (keep #(fx/sub-ctx context draw-refs %)) (fx/sub-ctx context cue-cells)))
 
 (defn- show-ref-sets
   [context]
-  (into [] (keep #(fx/sub-ctx context show-draw-refs %)) (fx/sub-ctx context show-ids)))
+  (into [] (keep #(fx/sub-ctx context draw-refs (shows/play-key %))) (fx/sub-ctx context show-ids)))
 
 (defn ref-usage
-  "Who uses ref, through the map in use (06 §8.7): {:direct :through
-   :zones}, cues and shows, and :shows {:direct :through} when any of them
-   is a show (routing.zone-maps/usage)."
+  "Who draws to ref (06 §8.7): {:cues (the grid's cues with ref among
+   their refs, targets/cue-refs) :shows (the library's shows)}."
   [context ref]
-  (zone-maps/usage (fx/sub-ctx context active-zone-map) (fx/sub-ctx context cue-ref-sets)
-                   (fx/sub-ctx context show-ref-sets) ref))
+  (let [users (fn [ref-sets] (count (filter #(contains? % ref) ref-sets)))]
+    {:cues (users (fx/sub-ctx context cue-ref-sets))
+     :shows (users (fx/sub-ctx context show-ref-sets))}))
 
-(defn map-zones
-  "The zones the Zone Groups tab lists, for their labels and in the map
-   editor: A and B, and every zone the show uses, in order."
-  [context]
-  (vec (sort-by targets/zone-index (into #{:zone/a :zone/b} (fx/sub-ctx context zones-in-use)))))
-
-(defn selected-zone-map-id
-  "The map the map editor shows, and its Use now chooses: the one selected
-   while it is there, else the manual map (active-zone-map). Selecting one
-   switches nothing."
-  [context]
-  (let [id (fx/sub-val context get-in [:ui :zone-maps :selected])]
-    (if (and id (fx/sub-ctx context zone-map id))
-      id
-      (:id (fx/sub-ctx context active-zone-map)))))
-
-(defn editor-map-switch
-  "What the map editor says of how the map is chosen, editing map id
-   (plans/2026-11-23-cljfx-reactivity/29@385b6bac): {:mode (:manual while the
-   Manual mark shows, manual-map-marker-id; :cycle while a Map cycle runs)
-   :manual-name (the manual map's, active-zone-map) :queued? (a switch
-   waits: [:zone-map :pending], CYCLE's too) :can-use-now? (would Use now
-   change anything: id is a map, and a Map cycle runs, a switch waits, or
-   the stored manual id isn't id, a dangling one too)}. State facts only:
-   never the map a tick routed by, which it can't know."
-  [context id]
-  (let [cycle? (nil? (fx/sub-ctx context manual-map-marker-id))
-        queued? (some? (fx/sub-val context get-in [:zone-map :pending]))]
-    {:mode (if cycle? :cycle :manual)
-     :manual-name (:name (fx/sub-ctx context active-zone-map))
-     :queued? queued?
-     :can-use-now? (boolean (and (fx/sub-ctx context zone-map id)
-                                 (or cycle? queued? (not= id (fx/sub-val context get-in [:zone-map :active])))))}))
-
-(defn cue-target-explain
-  "How each level of the cue at [col row] resolves, its column's and the
-   show's defaults included (routing.targets/explain-cue)."
-  [context col row]
-  (targets/explain-cue (fx/sub-ctx context cue-cell-chain col row)
-                       (fx/sub-ctx context column-target col)
+(defn target-explain
+  "How each level of the cue under playback key k (a grid cell's [col row]
+   or a show's [:show id]) resolves (routing.targets/explain-cue), the
+   show's default included, and a grid cue's column's: a show has no grid
+   column, so no column level."
+  [context k]
+  (targets/explain-cue (fx/sub-val context get-in (shows/cue-path k))
+                       (key-column-target context k)
                        (fx/sub-ctx context default-target)
-                       col))
+                       (key-column k)))
 
-(defn show-target-explain
-  "How each level of show show-id resolves (routing.targets/explain-cue),
-   the show default included. A show has no grid column, so no column
-   level."
-  [context show-id]
-  (targets/explain-cue (fx/sub-ctx context show-cue show-id)
-                       nil
-                       (fx/sub-ctx context default-target)))
+(defn cue-stage-effect
+  "The first effect-id (:zone-pattern, :reroute) among the :zone-patterns of
+   the cue playing under playback key k (a grid cell's [col row] or a
+   show's [:show id]), and where: {:effect-path [i] :effect fx}, or nil."
+  [context k effect-id]
+  (let [items (fx/sub-val context get-in (conj (shows/cue-path k) :zone-patterns))]
+    (when-let [i (zone-patterns/stage-index items effect-id)]
+      {:effect-path [i] :effect (nth items i)})))
 
 (defn cue-zone-pattern
-  "The zone pattern of the cue playing under playback key k (a grid cell's
-   [col row] or a show's [:show id]): the first of its :zone-patterns (v1
-   edits one), or nil."
+  "The zone pattern of the cue playing under playback key k: the first
+   :zone-pattern of its :zone-patterns (v1 edits one), or nil."
   [context k]
-  (first (fx/sub-val context get-in (conj (shows/cue-path k) :zone-patterns))))
+  (:effect (fx/sub-ctx context cue-stage-effect k :zone-pattern)))
 
 (defn zone-pattern-at
   "The effect at effect-path of domain's entity (:cue-zone-patterns, a
@@ -1441,64 +1277,47 @@
 
 (defn pattern-world
   "What a pattern's lane and warnings read of the show
-   (routing.zone-patterns): the rig, the groups, the maps and the map in
-   use, the keys learned. Its fold line reads less: pattern-fold-world."
+   (routing.zone-patterns): the rig, the groups, the keys learned. Its
+   fold line reads less: pattern-fold-world."
   [context]
   {:projectors (fx/sub-val context :projectors)
    :rig (fx/sub-val context :rig)
    :zone-groups (fx/sub-val context :zone-groups)
-   :zone-maps (fx/sub-val context :zone-maps)
-   :zone-map (fx/sub-val context :zone-map)
    :config {:input {:trigger-map (fx/sub-val context get-in [:config :input :trigger-map])}}})
 
 (def ^:private fold-projector-keys
   [:name :host :service-id :enabled? :exclude-from-all? :zone-groups])
 
-(defn- fold-map-id
-  [state]
-  (zone-maps/effective-map-id state 0.0 nil))
-
-(defn pattern-fold-world
-  "What a pattern's fold line reads of the show (routing.zone-patterns/
-   fold-text), as a state: the projectors' names, order, switches and
-   groups (fold-projector-keys); the rig's order and middle laser; the
-   groups' names; and the map the line says (fold-map-id: a switch due by
-   beat 0, else the manual map, Left / Right for one that is gone) as
-   [:zone-map :active], with its name, lanes, overrides and Past the lanes
-   when it is yours. Not the keys learned, the zones' labels, a Map cycle,
-   nor what else a projector or a map holds."
+(defn- pattern-fold-world
   [context]
-  (let [map-id (fx/sub-val context fold-map-id)]
-    {:projectors (update-vals (fx/sub-val context :projectors) #(select-keys % fold-projector-keys))
-     :rig (select-keys (fx/sub-val context :rig) [:order :middle])
-     :zone-groups (update-vals (fx/sub-val context :zone-groups) #(select-keys % [:name]))
-     :zone-maps (if (zone-maps/built-in? map-id)
-                  {}
-                  {map-id (select-keys (fx/sub-ctx context zone-map map-id) [:name :lanes :overrides :past-lanes])})
-     :zone-map {:active map-id}}))
+  {:projectors (update-vals (fx/sub-val context :projectors) #(select-keys % fold-projector-keys))
+   :rig (select-keys (fx/sub-val context :rig) [:order :middle])
+   :zone-groups (update-vals (fx/sub-val context :zone-groups) #(select-keys % [:name]))})
 
 (defn- fold-names
   [context]
-  (targets/names (rig/target-groups (fx/sub-ctx context pattern-fold-world)) (fx/sub-ctx context zone-labels)))
+  (targets/names (rig/target-groups (fx/sub-ctx context pattern-fold-world))))
 
 (defn pattern-fold
-  "How a pattern whose lane is zones folds onto this rig under the map in
-   use, the ⓘ line of the pattern window and of the step grid window
-   (routing.zone-patterns/fold-text, which reads a pattern's lane alone).
-   zones: the lane as the window shows it, in order. Keyed by it, over
-   pattern-fold-world and fold-names: the pattern's rate or steps and a
-   key learned leave the line be; a zone's name changes it (zones
-   revisions ZV3)."
+  "How a pattern's lane folds onto this rig, the ⓘ line of the pattern
+   window and of the step grid window (routing.zone-patterns/fold-text,
+   which reads a pattern's lane alone). zones: the lane as the window shows
+   it, in order. Keyed by it, over pattern-fold-world and fold-names: the
+   pattern's rate or steps and a key learned leave the line be; a group's
+   name changes it."
   [context zones]
   (zone-patterns/fold-text (fx/sub-ctx context pattern-fold-world) {:zones zones} (fx/sub-ctx context fold-names)))
 
+(defn- holds-a-zone-pattern? [items]
+  (some? (zone-patterns/stage-index items :zone-pattern)))
+
 (defn- cue-has-zone-patterns?
   [context col row]
-  (boolean (seq (fx/sub-val context get-in [:chains :cue-chains [col row] :zone-patterns]))))
+  (holds-a-zone-pattern? (fx/sub-val context get-in [:chains :cue-chains [col row] :zone-patterns])))
 
 (defn- show-has-zone-patterns?
   [context id]
-  (boolean (seq (fx/sub-val context get-in [:chains :shows id :zone-patterns]))))
+  (holds-a-zone-pattern? (fx/sub-val context get-in [:chains :shows id :zone-patterns])))
 
 (defn zone-patterns-in-use?
   "Does the show have a zone pattern anywhere, on or off: on a cue or a
@@ -1513,22 +1332,7 @@
        (some #(fx/sub-ctx context show-has-zone-patterns? %) (fx/sub-ctx context show-ids))
        (some-effect-cell? context :zone-pattern?))))
 
-(defn- map-cycles?
-  [context]
-  (some-effect-cell? context :map-cycle?))
-
-(defn zone-map-pads-shown?
-  "Do the zone map pads show: while the show draws into a zone (Z4-Q1 A),
-   or has a zone pattern or a Map cycle anywhere (zones plan Z5), which
-   move pictures between zones or pick the map."
-  [context]
-  (boolean (or (fx/sub-ctx context zones-in-use?)
-               (fx/sub-ctx context zone-patterns-in-use?)
-               (fx/sub-ctx context map-cycles?))))
-
-(defn pattern-pad-bindings
-  "The trigger-map keys learned for pattern pad pad (:step: the Zone step
-   key's), in a stable order."
+(defn- pattern-pad-bindings
   [context pad]
   (->> (fx/sub-val context get-in [:config :input :trigger-map])
        (keep (fn [[k action]]
@@ -1546,14 +1350,13 @@
    the bar) :learning? :bindings}."
   [context pad]
   (let [{:keys [style pending]} (fx/sub-val context :pattern-pads)]
-    {:id pad
-     :name (zone-patterns/pad-name pad)
-     :active? (= pad (zone-patterns/style-pad style))
-     :pending (when (and pending (= pad (zone-patterns/style-pad (:style pending))))
-                (if (:bar? pending) :bar :beat))
-     :bar? (true? (fx/sub-val context get-in [:config :pattern-pads pad :bar?]))
-     :learning? (learning? context {:type :pattern-pad :target pad})
-     :bindings (fx/sub-ctx context pattern-pad-bindings pad)}))
+    (into {:id pad
+           :name (zone-patterns/pad-name pad)
+           :active? (= pad (zone-patterns/style-pad style))
+           :learning? (learning? context {:type :pattern-pad :target pad})
+           :bindings (fx/sub-ctx context pattern-pad-bindings pad)}
+          (pad-switch context :pattern-pads pad pending
+                      (and pending (= pad (zone-patterns/style-pad (:style pending))))))))
 
 (defn step-pad
   "STEP (07 §7.3): {:bindings (the Zone step key's) :learning?}; the count
@@ -1562,67 +1365,12 @@
   {:bindings (fx/sub-ctx context pattern-pad-bindings :step)
    :learning? (learning? context {:type :zone-step})})
 
-(defn map-cycle-state
-  "The CYCLE pad (07 §7.4): {:on? (a Map cycle cell is on) :running? (it
-   picks the map: on, and no map pad's press paused it) :paused? :pending
-   (nil, or :beat or :bar while CYCLE waits) :bar? :learning? :bindings
-   :maps (the running cycle's maps by name) :description (what it does,
-   routing.zone-patterns/describe-cycle)}. The cycles from
-   active-map-cycles, the maps' names from [:zone-maps]."
-  [context]
-  (let [cycles (fx/sub-ctx context active-map-cycles)
-        state {:zone-maps (fx/sub-val context :zone-maps)}
-        on? (boolean (seq cycles))
-        paused? (true? (fx/sub-val context get-in [:zone-map :cycle-paused?]))
-        pending (fx/sub-val context get-in [:zone-map :pending])
-        running-cycle (peek cycles)]
-    {:on? on?
-     :running? (and on? (not paused?))
-     :paused? (and on? paused?)
-     :pending (when (= :cycle (:map pending)) (if (:bar? pending) :bar :beat))
-     :bar? (true? (fx/sub-val context get-in [:config :zone-map-pads :cycle :bar?]))
-     :learning? (learning? context {:type :zone-map :target :cycle})
-     :bindings (fx/sub-ctx context map-pad-bindings :cycle)
-     :maps (if running-cycle
-             (into [] (keep #(:name (zone-maps/map-by-id state %))) (:maps (:params running-cycle)))
-             [])
-     :description (when running-cycle (zone-patterns/describe-cycle (:params running-cycle) state))}))
-
-(defn- grid-row-text
-  [names zone-map ref]
-  (if (targets/zone-ref? ref)
-    (targets/target-text names zone-map ref)
-    (targets/ref-name names ref)))
-
-(defn- lane-note
-  [names zone-map rows]
-  (let [zones (filter targets/zone-ref? rows)
-        shared (when-not (= :map/unison (:id zone-map))
-                 (->> zones
-                      (group-by #(targets/zone-lane zone-map %))
-                      (filter (fn [[lane zs]] (and lane (next zs))))
-                      (sort-by (comp targets/zone-index first second))))
-        nowhere (sort-by targets/zone-index (filter #(targets/goes-nowhere? zone-map %) zones))
-        parts (concat (for [[lane zs] shared]
-                        (str (u/and-list (map #(targets/zone-name names %) zs))
-                             (if (next (next zs)) " all go to " " both go to ")
-                             (targets/ref-name names lane)))
-                      (when (seq nowhere)
-                        [(str (u/and-list (map #(targets/zone-name names %) nowhere)) (if (next nowhere) " go nowhere" " goes nowhere"))]))]
-    (when (seq parts)
-      (str (str/join "; " parts) " under " (:name zone-map) "."))))
-
 (defn- every-laser-note
-  [names zones]
-  (let [said (mapv #(targets/zone-name names %) zones)
-        idx (mapv targets/zone-index zones)
-        run? (and (< 2 (count zones)) (= idx (vec (range (first idx) (inc (peek idx)))))
-                  (every? #(str/blank? (get-in names [:labels %])) zones))]
-    (str "Every laser can't be a row, because the number of lasers changes. It became zones "
-         (if run? (str (first said) "–" (peek said)) (u/and-list said))
-         (if (= :zone/a (first zones))
-           ": the Each laser map sends each to a laser, left to right, or pick another that sends them where you want."
-           ": pick a zone map that sends them where you want."))))
+  [names rows]
+  (str "Every laser can't be a row, because the number of lasers changes. It became a row for "
+       (if (every? #{:auto/left :auto/right} rows) "each half: " "each laser: ")
+       (u/and-list (map #(targets/ref-name names %) rows))
+       "."))
 
 (defn step-grid
   "The step grid window's grid at target ({:domain :entity-key
@@ -1632,20 +1380,20 @@
    with that id: {:id (the pattern's, for the playhead) :params
    (the grid as it shows, routing.step-grid/as-grid: a pattern that isn't
    one yet shows the grid it becomes) :grid? (it is one already) :rows
-   [{:ref :text}] (each row and where it goes under the map in use) :lit
-   (each step's refs, as sets) :length :cursor [row step] :keyframes? (its
+   [{:ref :text}] (each row and its name) :next-row (what + Row adds,
+   routing.step-grid/next-row; nil when every one is a row) :lit (each
+   step's refs, as sets) :length :cursor [row step] :keyframes? (its
    keyframes are on: the grid is greyed out) :locked? (the show lock is on)
-   :lane-note (S-5, lane-note) :every-laser-note (S-4, once it became
-   zones)}."
+   :every-laser-note (S-4, once it became rows)}."
   [context {:keys [domain entity-key effect-instance-id] :as target}]
   (let [items-path (chain-paths/zone-pattern-items-path domain entity-key)
         fx (when items-path
              (:instance (step-grid/locate-pattern (fx/sub-val context get-in items-path) effect-instance-id)))]
     (when fx
       (let [world (fx/sub-ctx context pattern-world)
-            params (step-grid/as-grid (:params fx) (count (rig/e-order (rig/rig-inputs world))))
+            lasers (rig/e-order (rig/rig-inputs world))
+            params (step-grid/as-grid (:params fx) lasers)
             names (fx/sub-ctx context names-ctx)
-            zone-map (fx/sub-ctx context active-zone-map)
             rows (step-grid/rows params)
             len (step-grid/length params)
             dialog (fx/sub-ctx context dialog-data :step-grid-editor)
@@ -1653,21 +1401,21 @@
         {:id (:id fx)
          :params params
          :grid? (step-grid/grid? (:params fx))
-         :rows (mapv (fn [ref] {:ref ref :text (grid-row-text names zone-map ref)}) rows)
+         :rows (mapv (fn [ref] {:ref ref :text (targets/ref-name names ref)}) rows)
+         :next-row (step-grid/next-row params lasers)
          :lit (mapv set (:steps params))
          :length len
          :cursor (step-grid/fit-cursor params cursor)
          :keyframes? (true? (get-in fx [:keyframe-modulator :enabled?]))
          :locked? (true? (fx/sub-val context get-in [:ui :show-lock?]))
-         :lane-note (lane-note names zone-map rows)
          :every-laser-note (when (and (= target (:target dialog)) (seq (:every-laser dialog)))
                              (every-laser-note names (:every-laser dialog)))}))))
 
 (defn- found-outputs
   [devices]
-  (into #{} (mapcat (fn [{:keys [driver address services device-key outputs]}]
+  (into #{} (mapcat (fn [{:keys [driver address services device-key outputs] :as device}]
                       (cond
-                        (not= :idn (or driver :idn)) (map (fn [o] [driver device-key (:output-id o)]) outputs)
+                        (not (rig/idn? device)) (map (fn [o] [driver device-key (:output-id o)]) outputs)
                         (seq services) (map (fn [s] [address (rig/output-number (:service-id s))]) services)
                         :else [[address 0]])))
         devices))
@@ -1688,7 +1436,7 @@
    :device-key (another driver's device's key, for its card menu; nil for
    IDN and one added by hand)
    :identifiable? (it can be reached to Identify: IDN with a host, or any
-   other driver) :limit (its safety limit as safety/normalize reads it, nil
+   other driver) :limit (its safety limit as safety/readable reads it, nil
    when it can't, for the thumbnail's outline)}."
   [context]
   (let [projectors (fx/sub-val context :projectors)
@@ -1701,13 +1449,13 @@
         devices (frequencies (keep #(some-> (rig/output-key %) pop) (vals projectors)))]
     (mapv (fn [id]
             (let [{:keys [host service-id tags] :as p} (get projectors id)
-                  driver-id (driver/projector-driver-id p)
+                  driver-id (rig/driver-id p)
                   idn (= :idn driver-id)
                   output (rig/output-key p)
                   looked-for? (or idn (and output (get-in descriptors [driver-id :discover?])))]
               {:id id
                :position (position id)
-               :name (rig/projector-name {:projectors projectors} id)
+               :name (rig/display-name (get projectors id) id)
                :host host
                :service-id service-id
                :driver driver-id
@@ -1723,7 +1471,7 @@
                :multi-output? (< 1 (get devices (some-> output pop) 0))
                :device-key (when-not idn (second output))
                :identifiable? (or (not idn) (not (str/blank? (str host))))
-               :limit (try (:limit (safety/normalize (:safety p))) (catch Exception _ nil))}))
+               :limit (:limit (safety/readable (:safety p)))}))
           (:order inputs))))
 
 (defn rig-matrix
@@ -1749,8 +1497,8 @@
      :middle-on? middle-on?
      :split-on? (or (= 1 n) (and middle-on? (contains? #{:split :both} middle)))
      :middle-name (when middle-on?
-                    (rig/projector-name {:projectors (fx/sub-val context :projectors)}
-                                        (nth (rig/e-order inputs) (quot n 2))))}))
+                    (let [id (nth (rig/e-order inputs) (quot n 2))]
+                      (rig/display-name (get (fx/sub-val context :projectors) id) id)))}))
 
 (defn zone-groups-tab-list
   "The tab's list: target-groups (All, the automatic groups, each laser,
@@ -1777,7 +1525,7 @@
         position (zipmap (rig/e-order inputs) (iterate inc 1))]
     {:lasers (mapv (fn [id]
                      {:id id
-                      :name (rig/projector-name {:projectors projectors} id)
+                      :name (rig/display-name (get projectors id) id)
                       :position (position id)
                       :mark (get marks id)
                       :enabled? (contains? (:enabled inputs) id)
@@ -1956,8 +1704,7 @@
   [_context]
   (dev-config/dev-mode?))
 
-(defn vibe-config
-  "[:config :vibes]: the vibes, their order and settings (vibes.library)."
+(defn- vibe-config
   [context]
   (fx/sub-val context get-in [:config :vibes]))
 
@@ -1970,15 +1717,13 @@
 (defn- next-vibe-id [state]
   (library/next-id state (library/current-id state)))
 
-(defn vibe-next-id
-  "The vibe a VIBE tap goes to; nil without vibes or with one."
+(defn- vibe-next-id
   [context]
   (let [next-id (fx/sub-val context next-vibe-id)]
     (when (not= next-id (fx/sub-ctx context vibe-current-id))
       next-id)))
 
-(defn vibe-blackout?
-  "Is BLACKOUT on?"
+(defn- vibe-blackout?
   [context]
   (boolean (fx/sub-val context get-in [:vibe-runtime :blackout?])))
 
@@ -2040,8 +1785,7 @@
 (def ^:private vibe-role-labels
   {:hit "HIT" :accent "ACCENT" :flash "FLASH" :vibe "VIBE" :blackout "BLACKOUT"})
 
-(defn vibe-role-bindings
-  "The trigger-map keys of the controls bound to role, in a stable order."
+(defn- vibe-role-bindings
   [context role]
   (->> (fx/sub-ctx context input-trigger-map)
        (keep (fn [[k action]] (when (library/binds-role? action role) k)))
@@ -2082,8 +1826,7 @@
 
 (defn vibe-audience-groups
   "The refs that reach the audience (vibes.library/audience-groups), from
-   audience-rig-inputs alone: a zone map or a default changing leaves them
-   be."
+   audience-rig-inputs alone: a default changing leaves them be."
   [context]
   (library/audience-groups (fx/sub-ctx context audience-rig-inputs)))
 
@@ -2091,15 +1834,13 @@
   "What the audience rule reads besides the cue or effect cell it asks
    about (vibes.library/audience-cue?, unplayable, playable-cells,
    audience-fx?), as a state: audience-rig-inputs, the group definitions
-   (a zone pattern's lane drops a group that isn't one, zones plan Z5), the
-   zone maps, and the column defaults and the show's (zones plan Z4). The
-   pads and the picker add the chains they ask about, so they re-run when
-   one of these changes, and only then: not for the map in use or the show
-   clock's status."
+   (a zone pattern's lane drops a group that isn't one, zones plan Z5), and
+   the column defaults and the show's (zones plan Z4). The pads and the
+   picker add the chains they ask about, so they re-run when one of these
+   changes, and only then: not for the show clock's status."
   [context]
   (assoc (fx/sub-ctx context audience-rig-inputs)
          :zone-groups (fx/sub-val context :zone-groups)
-         :zone-maps (fx/sub-val context :zone-maps)
          :grid {:column-targets (fx/sub-val context get-in [:grid :column-targets])}
          :config {:default-target (fx/sub-val context get-in [:config :default-target])}))
 
@@ -2215,18 +1956,6 @@
   [context grid col row]
   (fx/sub-ctx context indexed-cell-vibes grid col row))
 
-(defn map-warnings
-  "What the map editor says of map id (routing.zone-maps/map-warnings): its
-   empty lanes, the ones with no projector or that reach the audience, the
-   zones the show uses that go nowhere past its lanes, its Past the lanes
-   as a lane, the overrides to a group that's gone."
-  [context id]
-  (when-let [m (fx/sub-ctx context zone-map id)]
-    (zone-maps/map-warnings m {:names (fx/sub-ctx context names-ctx)
-                               :in-use (fx/sub-ctx context zones-in-use)
-                               :reach (fx/sub-ctx context ref-reach)
-                               :audience (fx/sub-ctx context vibe-audience-groups)})))
-
 (defn- edited-allows-audience? [state]
   (boolean (:allow-audience? (library/vibe state (library/edited-id state)))))
 
@@ -2288,7 +2017,7 @@
     (when (and (= :audience-fx why) cell)
       (let [[col row] cell
             kinds (set (map :effect-id (chains/flatten-chain (:items (fx/sub-ctx context effect-cell-chain col row)))))]
-        (str (u/cell-label col row) (if (contains? kinds :zone-pattern) " (Zone pattern)" " (Map cycle)")
+        (str (u/cell-label col row) (when (contains? kinds :zone-pattern) " (Zone pattern)")
              " can reach the crowd: tick Allow audience cells in this vibe")))))
 
 (defn vibe-pick-label
@@ -2317,33 +2046,18 @@
       (contains? vibe :flash) (assoc :flash (select-keys (:flash vibe) [:cue :fx])))
     vibe))
 
-(defn lint-vibes
-  "The vibes as their lint, checklist and tap reactions read them: :order
-   as it is, a repeat too, and every vibe of the library (lint-vibe), one
-   :order leaves out too. Not a vibe's colour, energy or play options, nor
-   the vibe settings."
+(defn- lint-vibes
   [context]
   (let [{:keys [order library]} (fx/sub-ctx context vibe-config)]
     {:order order
      :library (some-> library (update-vals lint-vibe))}))
 
-(defn vibe-fx-content
-  "The effects cell at [col row] as a vibe's lint and tap reactions read
-   it: its chain without its live switch (:active?, its own, not a
-   modulator's), nil without one. Switching the cell on or off leaves it
-   equal."
+(defn- vibe-fx-content
   [context col row]
   (let [chain (fx/sub-ctx context effect-cell-chain col row)]
     (if (map? chain) (dissoc chain :active?) chain)))
 
-(defn vibe-owned-chains
-  "The chains of the cells the vibe with vibe-id names, as its lint and its
-   own tap reactions (vibes.reactions/reactions :own?) read them:
-   {:cue-chains {cell cue} (its pools', FLASH cue's and BED's,
-   cue-cell-chain: an empty cell's reads as one without items)
-   :effect-chains {cell chain} (its FX set's and FLASH effects',
-   vibe-fx-content)}. Follows those cells alone: a cell it doesn't name,
-   or one of its effect cells switched on or off, leaves it equal."
+(defn- vibe-owned-chains
   [context vibe-id]
   (let [vibe (fx/sub-val context library/vibe vibe-id)
         cells (fn [slots] (into [] (comp (mapcat #(library/slot-cells vibe %)) (distinct)) slots))]
@@ -2361,9 +2075,7 @@
                   :input {:trigger-map (fx/sub-ctx context input-trigger-map)})
           (assoc :chains (reduce (fn [chains id] (merge-with merge chains (fx/sub-ctx context vibe-owned-chains id)))
                                  {:cue-chains {} :effect-chains {}}
-                                 (keys (:library vibes)))
-                 :zone-map {:active (fx/sub-val context get-in [:zone-map :active])}
-                 :zones {:labels (fx/sub-ctx context zone-labels)})))))
+                                 (keys (:library vibes))))))))
 
 (defn vibe-lint
   "What to fix before the show, worst first (vibes.library/lint of
@@ -2448,9 +2160,7 @@
 
 (def ^:private meter-labels {:slider-1 "Intensity" :slider-2 "Morph"})
 
-(defn vibe-fader-bindings
-  "The input store keys of the controls learned for the fader slot
-   ([:config :input :macro-map]), in a stable order."
+(defn- vibe-fader-bindings
   [context slot]
   (->> (fx/sub-val context get-in [:config :input :macro-map])
        (keep (fn [[k s]] (when (= slot s) k)))

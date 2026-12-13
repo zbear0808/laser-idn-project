@@ -32,10 +32,10 @@
    Debug:
    - (save-state-debug! dir) - Save full state to timestamped EDN file in dir"
   (:require [cljfx.api :as fx]
-            [clojure.core.cache :as cache]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
-            [clojure.tools.logging :as log])
+            [clojure.tools.logging :as log]
+            [laser-show.state.subscription-cache :as subscription-cache])
   (:import [java.time LocalDateTime]
            [java.time.format DateTimeFormatter]))
 
@@ -52,19 +52,25 @@
   (atom {}))
 
 (def cache-factory
-  "LRU cache factory for context memoization, 4096 entries (reactivity
-   plan 36). A render looks up every subscription and function component
-   on screen (its working set); an LRU smaller than that evicts it all each
-   render, so any change runs every view body (at 512: 226 on the starter
+  "The context's subscription cache: state.subscription-cache's two
+   generations of 4096 entries, so it holds 4096 to 8192 (it replaced
+   core.cache's LRU of 4096, whose use order cost a priority map update on
+   every hit and miss: editor-fps findings, cause 2). A render looks up
+   every subscription and function component on screen (its working set);
+   a cache that drops part of it each render runs those view bodies again
+   for any change (reactivity plan 36: at 512 entries, 226 on the starter
    Grid, 370 with both chain editors open). Working sets of the starter
    show, in entries: Grid 817, Vibes 602, Perform 296, Grid and both
    editors 977; a cue in every cell and longer chains in both editors,
-   1036. At 4096, the first power of two at least twice that, a change no
-   view reads runs no view body, and a cell's rename only that cell's two.
-   The rest holds descriptions no view uses any more (a grid cell's: about
-   16 KB), never an earlier context's cache. ui-test cache-working-set-test
-   keeps the Grid and both editors under half of it."
-  #(cache/lru-cache-factory % :threshold 4096))
+   1036. Each is under half a generation, so a change no view reads runs
+   no view body, and a cell's rename only that cell's two. The rest holds
+   descriptions no view uses any more (a grid cell's: about 16 KB), never
+   an earlier context's cache; after a scripted editing session it retained
+   8 to 10 MB, against the LRU's 6 MB (the editor-fps plan's M6,
+   2026-12-11; a longer session is unmeasured). ui-test
+   cache-working-set-test keeps the Grid and both editors within half a
+   generation."
+  subscription-cache/factory)
 
 (defn get-context-atom
   "Get the raw context atom (for fx/create-app and fx/mount-renderer)."
@@ -138,11 +144,7 @@
     (throw (ex-info "State not initialized. Call init-state! first." {}))))
 
 (defn swap-state!
-  "Update state using a function, preserving context memoization.
-   
-   Parameters:
-   - f: Function that takes current state and returns new state
-   - args: Additional arguments passed to f
+  "Update state to (apply f state args), preserving context memoization.
    
    Example:
    (swap-state! assoc-in [:timing :bpm] 140.0)
@@ -187,10 +189,8 @@
 (defn init-state!
   "Initialize the state atom with the given initial state.
    
-   Parameters:
-   - initial-state: Map containing all application state
-   
-   This creates a cljfx context wrapping the state with an LRU cache.
+   This creates a cljfx context wrapping the state with cache-factory's
+   cache.
    Call this once at application startup before mounting the renderer.
    Each call starts a new epoch (see epoch): a write computed for the
    context before it can be told apart (swap-state-in-epoch!)."
@@ -224,16 +224,13 @@
    - extractors directly with get-raw-state for backend/services (thread-safe, no memoization)
    - subs namespace for UI components (memoized, context-based)
    
-   Parameters:
-   - domain-name: Symbol naming the domain (e.g., timing)
-   - docstring: Documentation for this domain
-   - field-specs: Map of field-name -> {:default value :doc \"description\"}
+   field-specs is {field-name {:default value :doc \"description\"}}.
    
    Example:
    (defstate timing
      \"Timing and BPM management.\"
      {:bpm {:default 120.0 :doc \"Beats per minute\"}
-      :beat-index {:default 0 :doc \"The beat in the bar\"}})
+      :tap {:default nil :doc \"The tap tempo series\"}})
    
    Generates:
    - timing-initial (var with initial state map)

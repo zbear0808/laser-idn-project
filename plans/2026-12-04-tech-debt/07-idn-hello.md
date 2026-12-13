@@ -9,7 +9,7 @@ Tier 2 by the planning guide's path rule 2: IDN is a wire format. P1 and P2 are 
 
 "All ★" is a complete answer.
 
-1. **The tier-2 question: must DACs that worked before this change still work?** ★ Yes. Every datagram the app sends keeps its bytes, pinned by a golden recorded on today's code (§ 7.1). P3 sends more of the same scan request (one per network), and no new kind. `laser-show.idn.reference-test`, `test-resources/idn-reference/` and the idn-mock-receiver pin stay untouched, so no commit needs `Oracle-change:`.
+1. **What the DACs are sent.** The tier-2 question is answered No (the owner, 2026-12-09; AGENTS.md § No Users Yet): no DAC that worked before has to keep working, but the IDN spec and its oracles still bind. ★ Every datagram the app sends keeps its bytes, as the behaviour these refactors keep, pinned by a golden recorded on today's code (§ 7.1). P3 sends more of the same scan request (one per network), and no new kind. `laser-show.idn.reference-test`, `test-resources/idn-reference/` and the idn-mock-receiver pin stay untouched, so no commit needs `Oracle-change:`.
 2. **Where Hello's network code goes (P2).** ★ `laser-show.idn.hello` keeps the packets, where the reference test calls them. **NEW** `laser-show.idn.udp` takes the four socket calls the driver and discovery use, and **NEW** `laser-show.idn.discovery` takes the scan. idn-mock-receiver's interop test (`interop/idn_mock/laser_show_test.clj` in that repo, not on this classpath) calls `hello/discover-devices-with-services`, so it follows in its own repo: one require, and P3's arguments. *Otherwise:* see § 9.
 3. **The integration suite (P1).** ★ Delete `test/integration/`, the `:test-integration` alias, its CI step and the three doc lines that name it. `:test-all` keeps its idn-mock-receiver line and drops `test/integration`, so it then runs what `:test` runs. *Otherwise:* keep the alias for a real loopback test. That test needs the receiver in the alias's deps, which means a `deps.edn` line naming idn-mock-receiver, and CI reads that as moving the oracle (`commit-trailers.yml:86-92`). *Or* delete `:test-all` too: that needs the same trailer, and `encoder-wire-test/one-receiver-in-every-alias-test` expects five aliases (`encoder_wire_test.clj:106-112`).
 4. **`MAX_FRAGMENTS_PER_FRAME` (P1).** ★ Delete it and `fragment-count`'s cap. Stream rev 002 §2.1 sets no limit and the split never applied it, so no byte changes. *Otherwise:* apply the cap in the split. That cuts a frame past 256 fragments after the safety stage, which drops the stage's dark hold (04 #1). It would be tier 2 safety work, needing your yes and `Safety-reviewed:`.
@@ -102,7 +102,7 @@ Tier 2 by the planning guide's path rule 2: IDN is a wire format. P1 and P2 are 
 | a session's `:sequence-counter` (`idn/driver.clj:94`, `:183-187`) | the only counter left |
 | `dev-config/idn-stream-logging?` (`dev_config.clj:24-28`); the packet's sequence number (`idn/driver.clj:222`) | the log checks the flag first, then throttles on the sequence number: no counter, and no shared helper from tech-debt/06 |
 | `stream-at!`'s fake clock (`driver_test.clj:19-41`); `receive-all` (`streaming_engine_test.clj:17-27`) | the golden's sessions |
-| `legacy-shows-test/record-golden!` (`legacy_shows_test.clj:202-217`) | how the golden is written, once |
+| `rig-shows-test/record-golden!` (`test/laser_show/routing/rig_shows_test.clj`) | how the golden is written, once |
 | the redefined replies of `hello_test.clj:181-188` | P3's scripted replies |
 | `broadcast-addresses` and the `:broadcast-addresses` opts (`output/discovery.clj:50-57`, `:185-186`) | P3's addresses |
 | `timing/nanotime` (`common/timing.clj:9`) | P3's clock, which tests redefine |
@@ -295,7 +295,7 @@ The fixtures are a loopback `DatagramSocket` on port 0 and a redefined `timing/n
 **Replace or refactor (rule 12).**
 - P1 only deletes.
 - P2 moves bodies unchanged: a refactor in place, with § 1's callers.
-- P3 replaces `discover-devices` and `enumerate-device-services`. The seam is narrow: one caller (`output/discovery.clj:80`) plus the library's interop test. The moved malformed-replies test and the golden's request bytes pass on the old code first. No saved file, add-on API or driver map changes, so the persistent, migration, legacy-show and add-on tests aren't at risk.
+- P3 replaces `discover-devices` and `enumerate-device-services`. The seam is narrow: one caller (`output/discovery.clj:80`) plus the library's interop test. The moved malformed-replies test and the golden's request bytes pass on the old code first. No saved file, add-on API or driver map changes, so the persistent, rig-shows and add-on tests aren't at risk.
 
 **D2's other homes, rejected.**
 - Sockets kept in `hello`: the codec keeps `java.net` and logging.

@@ -2,6 +2,13 @@
 
 Clojure 1.12 desktop app that drives laser projectors over ILDA Digital Network (IDN, UDP) and add-on output drivers. The UI is **cljfx** (functional JavaFX) with a re-frame-like event loop. This file is an index: one line per rule, with the detail in the doc or skill it names. Short paths such as `backend/streaming_engine.clj` are under `src/laser_show/`.
 
+## No Users Yet: No Backward Compatibility
+
+The app is still in development and has no users (the owner, 2026-12-09). Nothing made by an earlier build of this app has to keep working: saved shows, settings, rig files and bindings, add-ons and LSPS bridges, the bytes a DAC was sent, or what the CDJ network saw.
+- Change a format, API or wire layout outright, and delete the old reader. Add no migrations, legacy-file fixtures, compatibility shims, deprecated aliases, an add-on API version number, or LSPS version bumps. Delete an old migration or legacy test when it gets in the way.
+- Don't ask the owner whether old files, add-ons, DACs or bridges must still work: the answer is no.
+- What still binds: the outside specs and oracles (IDN, Pro DJ Link, beat-link's API, the rekordbox files we only read; § Outside Oracles), and the safety stage (§ Safety Stage). A golden recorded before a refactor is still a good pin for behaviour you mean to keep, but it isn't a promise to the past: when a change means to alter the output, change the golden with it.
+
 ## Architecture
 
 ### Core Data Flow
@@ -13,8 +20,8 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | Path | Purpose |
 |------|---------|
 | `app.clj` | Entry point: `start!` (the full app), `start-test!` (the UI with no devices), `stop!` |
-| `state/` | App state: `core.clj` (context atom), `extractors.clj` (pure queries), `history.clj` (undo), `persistent.clj`, `rig_file.clj` and `migration.clj` (saved files), `ilda_files.clj` (ILDA files read from disk) |
-| `events/` | `core.clj` (the pipeline, effects, co-effects), `handlers/` (pure handlers, routed by domain in `handlers.clj`), `safety_guard.clj` and `show_lock.clj` (refuse unsafe or locked edits) |
+| `state/` | App state: `core.clj` (context atom), `extractors.clj` (pure queries), `history.clj` (undo), `persistent.clj` and `rig_file.clj` (saved files), `ilda_files.clj` (ILDA files read from disk) |
+| `events/` | `core.clj` (the pipeline, effects, co-effects), `effects/` (`async.clj`: off-thread work; `timers.clj`: the one scheduler), `handlers/` (pure handlers, routed by domain in `handlers.clj`), `safety_guard.clj` and `show_lock.clj` (refuse unsafe or locked edits) |
 | `subs.clj` | Memoized subscriptions for the UI (`fx/sub-val`, `fx/sub-ctx`) |
 | `views/` | cljfx components: `root.clj`, `tabs/`, `dialogs/`, `components/` |
 | `css/` | CSS in Clojure (cljfx/css): colours in `theme.clj`, accessors in `core.clj` |
@@ -25,7 +32,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `services/` | `show_clock.clj` (the 60 Hz thread that owns show time), `frame_service.clj` (renders cues into frames, and the preview's data) |
 | `backend/` | `output_runtime.clj` (owns every engine), `streaming_engine.clj` (a thread per projector, sending through its output driver), `multi_engine.clj` (each projector's frame, ending in the safety stage) |
 | `output/` | Output drivers: the registry (`driver.clj`), the add-on API (`api.clj`) and loader (`addons.clj`), LSPS, discovery |
-| `idn/` | The built-in IDN driver: Hello, Stream encoding, fragmentation, bit depths, the frame sanitizer (`frame_rules.clj`) |
+| `idn/` | The built-in IDN driver: Hello, Stream encoding, bit depths, the frame sanitizer (`frame_rules.clj`) |
 | `input/` | Keyboard, MIDI, OSC, gamepad, Link, MIDI timecode and Pro DJ Link; the input router, learn, the store for continuous values |
 | `djlink/` | CDJ decks as plain data. Pure |
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
@@ -58,7 +65,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 
 ## Conventions
 
-- **kondo bans** (errors whose message names the replacement): `fx/on-fx-thread` (from an effect, call `Platform/runLater` and dispatch the result); `Thread/sleep` (a thread waits with `common.timing`'s `park-until`; a delayed event is `:dispatch-later`; the device pollers' exemptions are in `.clj-kondo/config.edn`); blocking or mutating calls in `events/handlers/` (return a registered effect); `Platform/runLater` outside views, `events.core` and `app`; `KeyCode/CONTROL` in tests (use `SHORTCUT`).
+- **kondo bans** (errors whose message names the replacement): `fx/on-fx-thread` (from an effect, run the work with `events.effects.async/submit!` `:on :fx` and dispatch the result); `Thread/sleep` (a thread waits with `common.timing`'s `park-until`; a delayed event is `:dispatch-later`; the device pollers' exemptions are in `.clj-kondo/config.edn`); blocking or mutating calls in `events/handlers/` (return a registered effect); `Platform/runLater` outside views and `events.effects.async`; `future` in `events.core` and `events/effects/` (use `submit!`); `KeyCode/CONTROL` in tests (use `SHORTCUT`).
 - **Stale closures** (`docs/STALE_CLOSURES.md`): an event map carries a stable target id and typed input, and the handler reads the current `:state`; a queued map can carry a stale value just like a closure. A native listener installed once reads its target from the node's `:user-data` when the input comes.
   ```clojure
   :on-created (fn [node] (.setOnKeyPressed node (fn [_] (do-something items))))  ; ❌ items is stale
@@ -67,7 +74,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 - **Colours:** the `laser-show.css.core` accessors in views, `theme/semantic-colors` in CSS modules; never a hex literal (`docs/CSS_COLOR_SYSTEM.md`).
 - **Points:** a LaserPoint is `[x y r g b]`, x and y in -1..1, colours in 0..1. The output driver converts them for the wire (`docs/OUTPUT_DRIVERS.md` §2).
 - **Comments:** none. Clojure code (`src/`, `test/`, `dev/`, `build.clj`, `.clj-kondo/hooks/`, `test-resources/addons/`, `scripts/`, `test-resources/callgraph-fixture/`, `test-resources/test-pyramid-fixture/`, the skills' scripts) has no `;` comment, except one on a value that comes from a spec, citing it by name and section: `; IDN-Stream §2.1: Total Size SHALL be 0x0008 to 0xFF00`. Only public vars and namespaces get docstrings, and no private var has one, as a string or as `:doc` metadata. `(comment …)` blocks live only in `dev/user.clj`. A header over a block of spec constants may cite their section (`;; IDN-Stream §2.1: chunk types`). No comment or docstring talks about a workaround, a TODO or a temporary fix: it invites the next one. Fix the cause, or track it in a plan that names the `file:line`. `laser-show.comments-test` fails on each of these, and `clj -M:strip-comments <paths>` removes them (it refuses a file whose code would read differently after). When behaviour changes, fix or delete the docstrings about it in the same commit.
-- **Defaults, not `or`:** don't default a function's argument with `:or`, or a binding with `(or x default)`. A value that may be the caller's or may be a fallback acts like hidden state: the reader can't tell where it came from, and two sites drift to different defaults. Make the argument required, or give the default once where the data is made: a constructor, `state/domains.clj`, a migration, or the one reader where a value enters from a file or device (`(or (cue-timing/finite x) default)`). `or` stays for a real fallback chain (the cue's value, then the show's), named in the docstring of the public fn it serves. Clean up old ones in code you touch (`deslop` skill).
+- **Defaults, not `or`:** don't default a function's argument with `:or`, or a binding with `(or x default)`. A value that may be the caller's or may be a fallback acts like hidden state: the reader can't tell where it came from, and two sites drift to different defaults. Make the argument required, or give the default once where the data is made: a constructor, `state/domains.clj`, or the one reader where a value enters from a file or device (`(or (cue-timing/finite x) default)`). `or` stays for a real fallback chain (the cue's value, then the show's), named in the docstring of the public fn it serves. Clean up old ones in code you touch (`deslop` skill).
 - **File names:** the namespace `laser-show.css.grid-cells` is `src/laser_show/css/grid_cells.clj`.
 
 ## Development Commands
@@ -77,6 +84,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 ```bash
 clj -M:<platform>:dev:laser-show      # the full app, which scans the network and opens devices: ask first
 clj -M:kondo --lint src test scripts --parallel --fail-level warning   # lint, as CI runs it
+clj -M:kondo --lint dev --parallel --fail-level warning   # and dev/, in a run of its own, as CI does
 clj -M:callgraph dead                 # the var call graph (scripts/callgraph.clj): also graph, why, callers, callees, ns-single
 clj -M:<platform>:reflection          # reflection check
 

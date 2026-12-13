@@ -23,7 +23,7 @@
 
 (def ^:private presets [:circle :square :triangle :star :horizontal-line])
 
-(def ^:private zone-targets [nil nil :zone/a :zone/b [:zone/a :zone/b] :all])
+(def ^:private zone-targets [nil nil :auto/left :auto/right [:auto/left :auto/right] :all])
 
 (defn- pick [^SplittableRandom rnd xs] (nth xs (.nextInt rnd (count xs))))
 

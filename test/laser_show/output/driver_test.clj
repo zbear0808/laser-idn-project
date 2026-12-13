@@ -16,7 +16,6 @@
   ([overrides]
    (merge {:id :test/stream
            :name "Test point stream"
-           :api 1
            :transport :network
            :fields [{:key :host :label "Host" :type :host :required? true}
                     {:key :port :label "Port" :type :int :min 1 :max 65535 :default 7266}
@@ -37,14 +36,13 @@
 
 (deftest validate-reports-missing-keys-test
   (is (= [] (driver/validate (test-driver))) "the test driver is valid")
-  (is (= ["missing :id" "missing :name" "missing :api" "missing :transport" "missing :fields"
+  (is (= ["missing :id" "missing :name" "missing :transport" "missing :fields"
           "missing :open" "missing :send-frame!" "missing :close!"]
          (driver/validate {}))
       "every required key, in the contract's order")
   (is (= ["missing :send-frame!"] (driver/validate (dissoc (test-driver) :send-frame!))))
   (is (= ["a driver must be a map"] (driver/validate nil)))
   (testing "the values of the keys that are there"
-    (is (= [":api must be 1"] (driver/validate (test-driver {:api 2}))))
     (is (= [":transport must be one of :network :usb :other"] (driver/validate (test-driver {:transport :serial}))))
     (is (= [":id must be a keyword"] (driver/validate (test-driver {:id "nova"}))))
     (is (= [":name must be a string"] (driver/validate (test-driver {:name nil}))))
@@ -145,23 +143,19 @@
       (is (= expected (driver/frame-limit (test-driver {:capabilities {:max-points-per-frame limit}}) {}))
           (pr-str limit)))
     (is (nil? (driver/frame-limit (test-driver) {})) "no :capabilities, no limit"))
-  (testing "IDN's: one message with its configuration (Stream §2.1), at the projector's bit depths; none while it fragments"
+  (testing "IDN's: one message with its configuration (Stream §2.1), at the projector's bit depths"
     (doseq [[colour xy expected] [[16 16 6524] [8 16 8156]]]
       (let [[_ config] (driver/projector-config {:host "10.0.0.5" :output-config {:color-bit-depth colour :xy-bit-depth xy}})]
-        (is (= expected (driver/frame-limit idn-driver/driver config)) (str colour "-bit colour, " xy "-bit XY"))))
-    (let [[_ config] (driver/projector-config {:host "10.0.0.5"})]
-      (is (nil? (driver/frame-limit idn-driver/driver (assoc config :fragmentation-enabled? true)))))))
+        (is (= expected (driver/frame-limit idn-driver/driver config)) (str colour "-bit colour, " xy "-bit XY"))))))
 
 (deftest projector-config-test
   (testing "IDN (01 §5.2), even with no :idn driver registered"
     (with-redefs [driver/lookup (constantly nil)]
       (is (= [:idn {:host "10.0.0.5" :port 7255 :service-id 1 :channel-id 1
-                    :target-mtu 1400 :fragmentation-enabled? false
                     :output-config (output-config/make-config 8 16)}]
              (driver/projector-config {:host "10.0.0.5" :port 7255 :service-id 1
                                        :output-config {:color-bit-depth 8 :xy-bit-depth 16}})))
       (is (= [:idn {:host "10.0.0.5" :port 7255 :service-id 0 :channel-id 0
-                    :target-mtu 1400 :fragmentation-enabled? false
                     :output-config output-config/standard-config}]
              (driver/projector-config {:host "10.0.0.5"})))
       (is (= :idn (first (driver/projector-config {:driver :idn :host "10.0.0.5"}))) "a :driver :idn is the same")
@@ -193,9 +187,7 @@
   (let [error (try (driver/projector-config {:driver :acme/nova :driver-config {:serial "NV-00123"}}) nil
                    (catch clojure.lang.ExceptionInfo e e))]
     (is (= "Output driver :acme/nova is not installed" (ex-message error)))
-    (is (= {:driver :acme/nova} (ex-data error))))
-  (is (= :acme/nova (driver/projector-driver-id {:driver :acme/nova})))
-  (is (= :idn (driver/projector-driver-id {:host "10.0.0.5"}))))
+    (is (= {:driver :acme/nova} (ex-data error)))))
 
 (deftest config-that-cant-be-built-says-why-test
   (let [error-of #(try (driver/projector-config %) nil (catch clojure.lang.ExceptionInfo e e))]
@@ -287,6 +279,15 @@
   (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Driver id :idn is already taken"
                         (driver/register! (assoc idn-driver/driver :name "Another IDN")))
       "nothing can replace it"))
+
+(deftest reload-keeps-addon-drivers-test
+  (testing "a dev reload of the registry's namespace keeps an add-on's driver, and the built-ins"
+    (let [mine (driver/lookup :test/stream)]
+      (is (some? mine))
+      (require 'laser-show.output.driver :reload)
+      (is (identical? mine (driver/lookup :test/stream)))
+      (is (identical? idn-driver/driver (driver/lookup :idn)))
+      (is (some? (driver/lookup :lsps))))))
 
 (def ^:private port-spec {:key :port :label "Port" :type :int :min 1 :max 65535 :default 7266 :summary? true})
 (def ^:private host-spec {:key :host :label "Host" :type :host :required? true :summary? true})

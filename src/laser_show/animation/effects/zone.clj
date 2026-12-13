@@ -1,25 +1,23 @@
 (ns laser-show.animation.effects.zone
   "The zone category: effects that decide where content goes, never what a
-   point is.
+   point is. Where an item goes is its Target (routing.targets).
 
-   - The Zone Selector, as old shows have it. Where content goes is its
-     Target since zones plan Z4 (routing.targets): loading or pasting an old
-     cue turns its first enabled top-level selector's :target-zone into the
-     item's :target, and loading or pasting anything takes every selector
-     out of cue and effect chains (state.migration). The id stays registered,
-     hidden and with no parameters, so the bank offers it nowhere and an
-     old effect still reads, a selector left in another chain passes points
-     through, and nothing reads its :target-zone but migration.
-   - Zone pattern and Map cycle (zones plan Z5, 07 §4.3), offered on the
-     effects grid (:scope #{:global}): a pattern moves a cue's pictures
-     between places on the beat or on a press (routing.zone-remap, its
-     :apply-zones; a cue keeps its own in :zone-patterns), and a Map cycle
-     picks the zone map (routing.zone-patterns/cycle-pick, its :select-map,
-     which the show clock asks). As point effects they are identity: the
-     render runs the stage before the point effects, and no transducer reads
-     their parameters (routing.zone-patterns has them). A zone pattern can be
-     a step grid (zones plan Z6): its style Steps, its :steps the refs each
-     step lights."
+   Zone pattern (zones plan Z5, 07 §4.3), offered on the effects grid
+   (:scope #{:global}): it moves a cue's pictures between places on the
+   beat or on a press (routing.zone-remap/run-pattern, its :run-zones; a cue keeps
+   its own in :zone-patterns). As a point effect it is identity: the
+   render runs the stage before the point effects, and no transducer reads
+   its parameters (routing.zone-patterns has them). A zone pattern can be
+   a step grid (zones plan Z6): its style Steps, its :steps the refs each
+   step lights.
+
+   Reroute, offered there too and on a cue: a {from to} table of refs
+   (:table, a :ref-table, never modulated or keyframed) that moves each
+   frame drawn into a from to its to, by the frame's literal key
+   (routing.zone-remap/run-reroute). It has no step.
+
+   Each says where it can send pictures, :reach (animation.effects/
+   register-effect!): zone-patterns/reach and zone-patterns/reroute-reach."
   (:require [laser-show.animation.effects :as effects]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.routing.zone-remap :as zone-remap]))
@@ -32,15 +30,6 @@
   identity)
 
 (effects/register-effect!
- {:id :zone-selector
-  :name "Zone Selector"
-  :category :zone
-  :hidden? true
-  :timing :bpm
-  :parameters []
-  :apply-transducer no-point-xf})
-
-(effects/register-effect!
  {:id :zone-pattern
   :name "Zone pattern"
   :category :zone
@@ -48,16 +37,18 @@
   :scope #{:global}
   :parameters zone-patterns/pattern-parameters
   :ui-hints {:renderer :zone-pattern}
-  :apply-zones zone-remap/apply-pattern
+  :run-zones zone-remap/run-pattern
+  :reach zone-patterns/reach
   :apply-transducer no-point-xf})
 
 (effects/register-effect!
- {:id :zone-map-cycle
-  :name "Map cycle"
+ {:id :reroute
+  :name "Reroute"
   :category :zone
-  :timing :bpm
+  :timing :static
   :scope #{:global}
-  :parameters zone-patterns/cycle-parameters
-  :ui-hints {:renderer :map-cycle}
-  :select-map zone-patterns/cycle-pick
+  :parameters zone-patterns/reroute-parameters
+  :ui-hints {:renderer :reroute}
+  :run-zones zone-remap/run-reroute
+  :reach (fn [_state params] (zone-patterns/reroute-reach params))
   :apply-transducer no-point-xf})

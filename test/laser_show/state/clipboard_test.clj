@@ -49,14 +49,14 @@
         "no :params nil on a group, and its effects as copy keeps them")))
 
 (deftest grid-clip-shapes-test
-  (is (= {:type :step-grid :grid {:zones [:zone/a] :steps [[:zone/a] []]} :copied-at 9}
-         (clipboard/grid-clip {:zones [:zone/a] :steps [[:zone/a] []]} 9))))
+  (is (= {:type :step-grid :grid {:zones [:auto/left] :steps [[:auto/left] []]} :copied-at 9}
+         (clipboard/grid-clip {:zones [:auto/left] :steps [[:auto/left] []]} 9))))
 
 (deftest system-text-round-trip-test
   (doseq [clip [(clipboard/list-clip :cue-chain-items [item] 1)
                 (clipboard/list-clip :item-effects [effect] 2)
-                (clipboard/cell-clip :cue-chain {:items [item] :target :zone/a} 3)
-                (clipboard/grid-clip {:zones [:zone/a :zone/b] :steps [[:zone/a] [:zone/b]]} 4)]]
+                (clipboard/cell-clip :cue-chain {:items [item] :target :auto/left} 3)
+                (clipboard/grid-clip {:zones [:auto/left :auto/right] :steps [[:auto/left] [:auto/right]]} 4)]]
     (let [text (clipboard/->system-text clip)]
       (is (not (str/includes? text "\n")) "one line of EDN")
       (is (= clip (clipboard/<-system-text text)) (str "the clip back, uuids included: " (:type clip))))))
@@ -66,46 +66,18 @@
         clip (clipboard/list-clip :item-effects [(assoc effect :keyframe-modulator km)] 2)]
     (is (= (merge kf/default-config km)
            (get-in (clipboard/<-system-text (clipboard/->system-text clip)) [:effects 0 :keyframe-modulator]))
-        "a clip an older build copied gets the keyframe settings it didn't save, as an opened show does")))
+        "a clip missing keyframe settings gets them, as an opened show does")))
 
 (deftest system-text-ignores-foreign-text-test
   (doseq [text ["hello" "" "   " "{:a 1}" "{:type :no-such-type :items []}" "[1 2]" "{:type"
                 "{:type :timeline-tracks :items []}" "{:type :effect-chain :effects []}" "{:type :effect :effect-id :scale}"
-                "{:type :cue-chain-items #no/such-tag 1}" "{:type :cue-chain :data {:items 5}}" nil]]
+                "{:type :cue-chain-items #no/such-tag 1}" "{:type :cue-chain :data {:items 5}}"
+                "{:type :cue-chain :data {:tracks 5}}" "{:type :cue-chain :data 5}" "{:type :cue-chain-items :items 5}"
+                "{:type :cue-chain-items :items [1]}" "{:type :item-effects :effects 5}" "{:type :item-effects :effects [:a]}"
+                "{:type :effects-cell :data {:items 5}}" "{:type :effects-cell :data [1]}" nil]]
     (is (nil? (clipboard/<-system-text text)) (pr-str (some-> text (subs 0 (min 40 (count text)))))))
   (testing "a text of 5,000,001 characters isn't read at all"
     (is (nil? (clipboard/<-system-text (str "{" (apply str (repeat 5000000 " "))))))))
-
-(deftest an-older-builds-clip-reads-in-z4s-form-test
-  (let [selector {:id #uuid "00000000-0000-0000-0000-0000000000e1" :effect-id :zone-selector :enabled? true
-                  :params {:target-zone :crowd}}
-        hue {:id #uuid "00000000-0000-0000-0000-0000000000e2" :effect-id :hue-shift :enabled? true :params {}}
-        group {:id #uuid "00000000-0000-0000-0000-0000000000e3" :type :group :name "G" :items [selector hue]}
-        read #(clipboard/<-system-text (pr-str (assoc % :copied-at 1)))
-        ids #(mapv :id %)]
-    (testing "a cue cell: its destination zone and its items' selectors become targets (migration/cue-z4)"
-      (let [cell (:data (read {:type :cue-chain
-                               :data {:destination-zone {:zone-group-id :graphics}
-                                      :items [(assoc item :effects [selector hue])]}}))]
-        (is (= :graphics (:target cell)))
-        (is (not (contains? cell :destination-zone)))
-        (is (= :crowd (get-in cell [:items 0 :target])))
-        (is (= [(:id hue)] (ids (get-in cell [:items 0 :effects]))))))
-    (testing "cue items: a :zone-group-id becomes a :target (migration/items-z4)"
-      (let [items (:items (read {:type :cue-chain-items :items [(assoc item :zone-group-id :left)]}))]
-        (is (= :left (get-in items [0 :target])))
-        (is (not (contains? (first items) :zone-group-id)))))
-    (testing "effects, and an effects cell's: no selector, inside groups too (migration/effects-z4)"
-      (doseq [effects [(:effects (read {:type :item-effects :effects [selector hue group]}))
-                       (get-in (read {:type :effects-cell :data {:items [selector hue group] :active? true}}) [:data :items])]]
-        (is (= [(:id hue) (:id group)] (ids effects)))
-        (is (= [(:id hue)] (ids (:items (second effects)))))))
-    (testing "a clip of selectors alone offers no Paste"
-      (let [cell-clip (read {:type :effects-cell :data {:items [selector]}})
-            list-clip (read {:type :item-effects :effects [selector]})]
-        (is (false? (clipboard/accepts? cell-clip :effects-cell)))
-        (is (false? (clipboard/accepts? cell-clip :item-effects)))
-        (is (false? (clipboard/accepts? list-clip :item-effects)))))))
 
 (deftest list-type-test
   (testing "04 §7: each list's type comes from its component id"
@@ -125,7 +97,7 @@
         tracks {:type :timeline-tracks :items [{:id :t1 :type :track}] :copied-at 1}
         cue-cell (clipboard/cell-clip :cue-chain {:items [item]} 1)
         fx-cell (clipboard/cell-clip :effects-cell {:items [effect] :active? true} 1)
-        grid (clipboard/grid-clip {:zones [:zone/a] :steps [[:zone/a]]} 1)
+        grid (clipboard/grid-clip {:zones [:auto/left] :steps [[:auto/left]]} 1)
         clips [cue-items item-effects effect-chain one-effect tracks cue-cell fx-cell grid]
         takes (fn [target] (set (map :type (filter #(clipboard/accepts? % target) clips))))]
     (testing "04 §7, second table: a list its own kind, a cell its own"
@@ -143,7 +115,7 @@
       (is (= [item] (clipboard/payload cue-items :cue-chain-items)))
       (is (= [effect] (clipboard/payload item-effects :item-effects)))
       (is (= {:items [item]} (clipboard/payload cue-cell :cue-chain)))
-      (is (= {:zones [:zone/a] :steps [[:zone/a]]} (clipboard/payload grid :step-grid)))
+      (is (= {:zones [:auto/left] :steps [[:auto/left]]} (clipboard/payload grid :step-grid)))
       (is (nil? (clipboard/payload cue-items :item-effects)))
       (is (nil? (clipboard/payload item-effects :cue-chain-items))))
     (testing "D9 A's two conversions: a cue cell's items into a cue list, an effects cell's effects into an effect list"
@@ -189,14 +161,15 @@
         "a copy made while the read was out wins")
     (is (identical? empty-state (clipboard/adopt empty-state nil)) "nothing read: nothing changes")))
 
-(deftest pasted-cue-keeps-its-zone-places-test
-  (testing "zones revisions ZV3 (Q-ZV6 A, §7.3): copied where zone A is Beams, pasted where it is Fans"
-    (let [cue {:items [(assoc item :target :zone/a)] :target [:zone/a :zone/b]}
+
+(deftest pasted-cue-keeps-its-refs-test
+  (testing "Q-ZV6 A: copied where group :beams is Beams, pasted where it is Fans: the ref travels, never the name"
+    (let [cue {:items [(assoc item :target :beams)] :target [:beams :auto/left]}
           text (clipboard/->system-text (clipboard/cell-clip :cue-chain cue 5))
           pasted (clipboard/payload (clipboard/<-system-text text) :cue-chain)
-          here (targets/names [] {:zone/a "Fans"})]
-      (is (= :zone/a (get-in pasted [:items 0 :target])) "the place, not the name, travels")
-      (is (= [:zone/a :zone/b] (:target pasted)))
+          here (targets/names [{:id :beams :name "Fans" :kind :custom} {:id :auto/left :name "Left" :kind :auto}])]
+      (is (= :beams (get-in pasted [:items 0 :target])))
+      (is (= [:beams :auto/left] (:target pasted)))
       (is (not (str/includes? text "Beams")) "no name goes with it")
-      (is (= "Fans" (targets/ref-name here (get-in pasted [:items 0 :target]))) "it reads as this show names zone A")
-      (is (= ["Fans" "B"] (mapv #(targets/ref-name here %) (targets/target-refs (:target pasted))))))))
+      (is (= "Fans" (targets/ref-name here (get-in pasted [:items 0 :target]))) "it reads as this show names it")
+      (is (= ["Fans" "Left"] (mapv #(targets/ref-name here %) (targets/target-refs (:target pasted))))))))

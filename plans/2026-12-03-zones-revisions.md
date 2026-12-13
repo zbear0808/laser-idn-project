@@ -9,7 +9,7 @@ Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. `0
 
 **This plan is tier 2.** ZV2 changes where light goes (routing: it only takes light away) and what the vibes' audience rule counts, and it adds one field to saved zone maps. Truly free zone ids (not chosen, §10) would change every saved zone reference.
 
-**The tier-2 question:** "Must files, add-ons or bridges made before this change still work?" The owner answered it on 2026-12-03, for other work, and the answer holds here: "don't worry about older builds, i don't care abt backward compatibility". So there is no file version. Shows saved since Z4 must still open, and §5.1 says what each kind looks like afterwards.
+**Old files:** nothing made by an earlier build has to keep working (AGENTS.md § No Users Yet; the owner, 2026-12-03: "don't worry about older builds, i don't care abt backward compatibility"). So there is no file version and no migration. §5.1 says what each kind of show looks like afterwards, as a pin of the behaviour kept, not a promise to old files.
 
 **The contract:** the EDN in §5 and §7, and the pin that ZV0 commits before anything changes: shows saved since Z4, and what every laser draws of them at `426648c2`. No version.
 
@@ -269,11 +269,11 @@ Branch `zones-revisions/review`, from ZV4's tip (`8b3f8bac`), after two reviews 
 | `[:zone-map :active] :map/each-laser` | ZV4 | saved with the show, live (`persistent.clj:76`; `01:93`) | the map pads and Use now, as today | no / no |
 
 ### 5.1 What a show saved since Z4 looks like afterwards
-Nothing is migrated: a show saved at or before `426648c2` opens with its data as saved, not unsaved, with no notice (`zone-shows-open-as-saved-test`).
+No show is converted: a show opens with its data as saved, not unsaved, with no notice (`zone-shows-open-as-saved-test`).
 
 | The show has… | After |
 |---|---|
-| no zones (the legacy fixtures) | the same (`legacy-shows-test`) |
+| no zones (the rig shows) | the same (`rig-shows-test`) |
 | a target or step that names both halves of a laser (one laser, or the split middle) | ZV1: drawn in each half, 2P + 2 points |
 | zones past the lanes of the map in use (C or later under Left / Right or Odd / Even) | ZV2: dark under that map; the map editor, the chips and the menu, the timeline's chips, the pattern window and the vibe lint say so |
 | one of your maps with fewer lanes than the zones it is used with | ZV2: those zones dark unless an override sends them; setting Past the lanes sends the rest |
@@ -281,8 +281,6 @@ Nothing is migrated: a show saved at or before `426648c2` opens with its data as
 | a Shift over A–D (a pattern, or a Zone shift reaction) | ZV2: kept as saved, so C and D are dark half its steps under 2-lane maps, warned; only new ones start on A–B |
 | a step grid with rows C or later | ZV2: those rows silent under 2-lane maps |
 | zone labels | ZV3: read as names, "Beams"; two zones that share one read "Beams (A)", "Beams (B)" until one is renamed |
-
-A show saved by this build may hold `:past-lanes` (ZV2) and `:map/each-laser` (ZV4). An older build ignores the first and opens the second as Left / Right (`zone_maps.clj:104`); the owner doesn't need older builds to work.
 
 ## 6. Events and effects
 
@@ -423,7 +421,7 @@ The shared rig (Q-ZV7: "most of them would have the same 'zone'"): 100 lasers, F
 
 ## 8. Tests and fixtures
 
-Each phase's named tests are in §4. The fixtures are ZV0's (`test/laser_show/routing/zone_shows/`), the legacy shows' (`test/laser_show/routing/legacy_shows/`, unchanged), NEW `laser-show.test-support.rigs` (ZV4), and the UI fixtures `with-toolkit` (once) and `with-app` (each) (`test/laser_show/ui_test/fixtures.clj:19, :58`). The seeded tests use fixed default seeds, with `ZONES_FUZZ_SEED` and `ZONES_FUZZ_SEEDS`, and get a 200-seed sweep before merging. The `^:performance` probe runs only through `:test-timing`, when no lane is running.
+Each phase's named tests are in §4. The fixtures are ZV0's (`test/laser_show/routing/zone_shows/`), the rig shows' (`test/laser_show/routing/rig_shows/`, unchanged), NEW `laser-show.test-support.rigs` (ZV4), and the UI fixtures `with-toolkit` (once) and `with-app` (each) (`test/laser_show/ui_test/fixtures.clj:19, :58`). The seeded tests use fixed default seeds, with `ZONES_FUZZ_SEED` and `ZONES_FUZZ_SEEDS`, and get a 200-seed sweep before merging. The `^:performance` probe runs only through `:test-timing`, when no lane is running.
 
 ## 9. Questions for the owner
 
@@ -456,7 +454,7 @@ Each phase's named tests are in §4. The fixtures are ZV0's (`test/laser_show/ro
 
 **Q-ZV6 · What a free name is.** **Answered A.**
 - **A ★** A name shown in place of the letters. The zone stays `:zone/a` underneath and keeps its place, so the first zone is still lane 1. Names are unique in a show. A cue pasted into another project keeps its places: zone A there, by that show's name. No saved-format change.
-- **B** Truly free zones, with ids of their own and an order you edit: a saved-format change and a migration, 3–5 days (§10).
+- **B** Truly free zones, with ids of their own and an order you edit: a saved-format change with no migration (AGENTS.md § No Users Yet), about 2–4 days (§10; *unverified* estimate).
 - **C** As A, but a pasted cue matches zones by name, making a zone when the other show has none of that name.
 
 **Q-ZV7 · From 1 to over 100 lasers on screen.** **Answered: none of these** (2026-12-03): "don't worry abt a nice ui for 100 projectors, since most of them would have the same 'zone'". The layouts weren't given, so ZV4's shared rig is front, middle and back groups of neighbours (§7.4). Please also tell us the layouts you run (a line on a truss, sides + center, front and back, audience scanners): they set ZV4's test rigs' groups, and which built-in maps come after Each laser.
@@ -466,7 +464,7 @@ Each phase's named tests are in §4. The fixtures are ZV0's (`test/laser_show/ro
 
 ## 10. Out of scope / alternatives considered
 
-- **Truly free zone ids** (Q-ZV6 B), 3–5 days. Zones would get ids of their own and a stored order (NEW `[:zones :order]` and `[:zones :names]`), with a migration of every `:zone/<letters>` in the ref places (`refs.clj:5-21`), the history's zones root (`history.clj:90, :392`), every use of the place (§1.3) and a rule for pasting between shows. A letters-only name would read as a place (`targets.clj:60-63`), so the ids need a digit or a hyphen. Not chosen: positions still pick lanes, so names over letters give what Q-Z6 B asks for.
+- **Truly free zone ids** (Q-ZV6 B), about 2–4 days (*unverified*). Zones would get ids of their own and a stored order (NEW `[:zones :order]` and `[:zones :names]`). The saved shape changes outright, with no migration (AGENTS.md § No Users Yet): every `:zone/<letters>` in the ref places (`refs.clj:5-21`), the history's zones root (`history.clj:90, :392`), every use of the place (§1.3), and a rule for pasting between shows. A letters-only name would read as a place (`targets.clj:60-63`), so the ids need a digit or a hyphen. Not chosen: positions still pick lanes, so names over letters give what Q-Z6 B asks for.
 - **Unison by its id** (Q-ZV1 B), **converting wrapped zones on open** (Q-ZV2 B) and **a per-show wrap flag** (Q-ZV2 C): see §9.
 - **Two contributions for a both-halves key**, instead of one with `:both`: the same frames, but "each key once" could no longer count keys. **Dropping a `:both` picture on a laser with no room for halves**, as half-only content is dropped: a tiny safe area would go dark where it drew before, so it is drawn whole instead.
 - **Each laser through positional refs** (NEW `:auto.place/<k>`): Pin (`targets.clj:120-125`) would save them into shows. Its lanes are each laser's own ref instead.
@@ -480,8 +478,8 @@ Each phase's named tests are in §4. The fixtures are ZV0's (`test/laser_show/ro
 
 | Lane | Branch | Owns (files, interfaces) | Focused tests | Merges after |
 |---|---|---|---|---|
-| ZV0 | `zones-revisions/zv0` | `test/laser_show/routing/zone_shows/`, `zone_shows_test.clj`; two `defn-` in `legacy_shows_test.clj` | `zone-shows-test`, `legacy-shows-test` | – |
-| ZV1 | `zones-revisions/zv1` | `routing/compose.clj`; `map-frames-once`'s docstring; ZV1's tests in `compose_test.clj` | `compose-test`, `zone-shows-test`, `legacy-shows-test` | ZV0 |
+| ZV0 | `zones-revisions/zv0` | `test/laser_show/routing/zone_shows/`, `zone_shows_test.clj`; two `defn-` in `rig_shows_test.clj` | `zone-shows-test`, `rig-shows-test` | – |
+| ZV1 | `zones-revisions/zv1` | `routing/compose.clj`; `map-frames-once`'s docstring; ZV1's tests in `compose_test.clj` | `compose-test`, `zone-shows-test`, `rig-shows-test` | ZV0 |
 | ZV2 | `zones-revisions/zv2` | `zone-lane`, `pin`, `goes-nowhere?` (`targets.clj`); `zone_maps.clj`; `rig/routing`; `refs.clj`; `zone_patterns.clj`; `events/handlers/zone_maps.clj`; `show_lock.clj`; the history labels; `lane-note`, `map-warnings` (`subs.clj`); `zone_maps_panel.clj`; `step_grid_editor.clj`; the `:past-lanes` scope and compact chip (`target_control.clj`); `nowhere-rows` (`vibes/library.clj`) | ZV2's (§4) | ZV0 |
 | ZV3 | `zones-revisions/zv3` | the names in `targets.clj`; the display sites of §1.3; `handle-set-label` | ZV3's (§4) | ZV2 |
 | ZV4a | `zones-revisions/zv4` | `test_support/rigs.clj`, `scale_test.clj`, `scale_timing_test.clj` | ZV4's (§4) | ZV1 (its scale test checks ZV1's rule) |

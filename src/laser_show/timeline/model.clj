@@ -34,9 +34,12 @@
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.effects :as effects]
             [laser-show.animation.item-tree :as item-tree]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.takes :as takes]
             [laser-show.timeline.timecode :as tc]))
@@ -51,16 +54,9 @@
   (nth track-palette (mod (long n) (count track-palette))))
 
 (defn create-track
-  "Create a new track.
-   
-   Parameters:
-   - opts map with:
-     :target — optional (routing.targets): where its clips go. Without it
-               the track inherits from its folder, or the cue.
-     :name   — optional, defaults to \"Track\"
-     :color  — optional hex color string
-   
-   Returns: Track map with fresh UUID."
+  "A new track, with a fresh UUID. Without a :target (routing.targets: where
+   its clips go) it inherits its folder's, or the cue's; :name defaults to
+   \"Track\"; :color is a hex string."
   [{:keys [target name color]}]
   (u/assoc-some
    {:id (random-uuid)
@@ -82,6 +78,39 @@
   [tracks]
   (some? (some #(or (seq (:effects %)) (track-effects? (:items %))) tracks)))
 
+(declare track-group?)
+
+(defn track-effect-owners
+  "{effect-instance-id {:track-id :folder? :effect-id}}: the track or
+   folder each effect of tracks is on, and its effect's id, its disabled
+   effects and those in effect groups too: the effects a :param curve can
+   drive (C-4.2 of docs/RECORDED_SHOWS.md)."
+  [tracks]
+  (letfn [(effects-of [acc owner fxs]
+            (reduce (fn [acc fx]
+                      (cond
+                        (chains/group? fx) (effects-of acc owner (:items fx))
+                        (some? (:id fx)) (assoc acc (:id fx) (assoc owner :effect-id (:effect-id fx)))
+                        :else acc))
+                    acc
+                    fxs))
+          (walk [acc level]
+            (reduce (fn [acc t]
+                      (let [folder? (track-group? t)
+                            acc (effects-of acc {:track-id (:id t) :folder? folder?} (:effects t))]
+                        (if folder? (walk acc (:items t [])) acc)))
+                    acc
+                    level))]
+    (walk {} tracks)))
+
+(defn curve-param-spec
+  "The number spec (animation.effects/number-specs) of param, a :param
+   curve's {:effect :key}, where owners (track-effect-owners) says the
+   effect is; nil when it isn't a track's or folder's effect, or the key
+   has no spec."
+  [owners {e :effect k :key}]
+  (get (effects/number-specs (:effect-id (get owners e))) k))
+
 (defn track-group?
   "Returns true if the track is a group/folder."
   [track]
@@ -93,25 +122,47 @@
   [track]
   (not (track-group? track)))
 
+(defn curve-track?
+  "Is track a curve track, which holds the :param curves of one effect's
+   parameter, {:curve-of {:effect :key}} (C-4.2), or the drawn curves of
+   a fader, {:curve-of {:slot s}} (C-2), and no clip?"
+  [track]
+  (some? (:curve-of track)))
+
 (defn first-leaf-track
-  "Find the first track that is a leaf (not a group) by traversing
-   the tracks tree recursively (depth-first). Returns the track or nil."
+  "Find the first track that is a leaf (not a group), and not a curve
+   track, by traversing the tracks tree recursively (depth-first). Returns
+   the track or nil."
   [tracks]
   (some (fn [track]
-          (if (track-group? track)
-            (first-leaf-track (:items track []))
-            track))
+          (cond
+            (track-group? track) (first-leaf-track (:items track []))
+            (curve-track? track) nil
+            :else track))
         tracks))
+
+(defn- every-track
+  [tracks]
+  (rest (tree-seq (fn [t] (and (map? t) (track-group? t))) #(:items % []) {:type :group :items tracks})))
+
+(defn clip-track-ids
+  "Set of ids of the tracks a clip, a take or a recording pass can go on:
+   the leaf tracks that aren't curve tracks (curve-track?)."
+  [tracks]
+  (into #{}
+        (comp (filter #(and (leaf-track? %) (not (curve-track? %)))) (map :id))
+        (every-track tracks)))
 
 (defn insert-track
   "The leaf track new content goes to, given a candidate (e.g. the sidebar
    selection). Returns a leaf track ID.
    If candidate-id points to a leaf track, returns candidate-id.
    If candidate-id points to a group folder, returns the first leaf track within that folder.
-   If candidate-id is nil or not found, returns the first leaf track in the tracks tree."
+   If candidate-id is nil, not found or a curve track, returns the first
+   leaf track in the tracks tree (first-leaf-track: never a curve track)."
   [tracks candidate-id]
   (if-let [candidate (when candidate-id (find-track tracks candidate-id))]
-    (if (leaf-track? candidate)
+    (if (contains? (clip-track-ids tracks) candidate-id)
       candidate-id
       (or (:id (first-leaf-track (:items candidate [])))
           (:id (first-leaf-track tracks))))
@@ -272,6 +323,17 @@
   (when (:enabled? (:loop show))
     (loop-brace show)))
 
+(defn window-beat
+  "Where show plays at beats: inside its switched-on loop, beats past its
+   end wrap back into it; beats as they are without one. The frames, the
+   param index and a card's readout all read the show here."
+  ^double [beats show]
+  (let [beats (double beats)]
+    (if-let [[s e] (loop-of show)]
+      (let [s (double s) e (double e)]
+        (if (>= beats e) (+ s (u/mod-double (- beats s) (- e s))) beats))
+      beats)))
+
 (defn- loop->clip [{:keys [start duration]}]
   {:timeline/start (double (or start 0.0)) :timeline/duration (double (or duration default-clip-length))})
 
@@ -296,8 +358,8 @@
 (defn- target-name
   [names t]
   (->> (targets/target-refs t)
-       (sort-by (fn [r] (if-let [i (targets/zone-index r)] [0 i ""] [1 0 (str r)])))
-       (map #(or (targets/zone-letter %) (get-in names [% :name]) (clojure.core/name %)))
+       (sort-by str)
+       (map #(or (get-in names [% :name]) (clojure.core/name %)))
        (clojure.string/join " + ")))
 
 (defn auto-initialize-tracks
@@ -307,12 +369,8 @@
    a folder per distinct item :target, in the order the items first use
    them. Each folder holds one track; each item goes on its target's track
    and keeps its own target. Default comes first, even with no item on it.
-   
-   Parameters:
-   - cue-chain: The cue chain map (:items, :target)
-   - names: {ref {:name}} for the folders' names (Z2's target-groups by id)
-   
-   Returns: Updated cue-chain with structured :tracks and items having :track-id."
+   names is {ref {:name}} for the folders' names (Z2's target-groups by id).
+   It returns cue-chain with its :tracks, and each item with its :track-id."
   [cue-chain names]
   (let [items (:items cue-chain [])
         item-targets (mapv #(targets/normalize-target (:target %)) items)
@@ -340,20 +398,6 @@
       coll
       out)))
 
-(defn- migrate-track-enabled
-  [tracks]
-  (mapv-identical
-   (fn [t]
-     (let [t' (if (contains? t :enabled?)
-                (cond-> (dissoc t :enabled?)
-                  (false? (:enabled? t)) (assoc :muted? true))
-                t)]
-       (if (and (track-group? t') (seq (:items t')))
-         (let [children (migrate-track-enabled (:items t'))]
-           (if (identical? children (:items t')) t' (assoc t' :items children)))
-         t')))
-   tracks))
-
 (defn- timed-children-span
   [group]
   (let [timed (filter #(and (number? (clip-start %)) (number? (clip-length %))) (:items group []))]
@@ -364,7 +408,8 @@
 
 (defn- normalize-item
   [item leaf-ids default-track-id]
-  (let [start (clip-start item)
+  (let [item (automation/normal-item item)
+        start (clip-start item)
         length (clip-length item)
         [span-start span-length] (when (and (nil? start) (nil? length) (chains/group? item))
                                    (timed-children-span item))
@@ -506,16 +551,48 @@
       (walk tracks))
     tracks))
 
+(declare remove-ids)
+
+(defn- drop-orphan-curves
+  [cue]
+  (let [tracks (:tracks cue [])
+        items (:items cue [])
+        curves (filter curve-track? (every-track tracks))]
+    (if (and (empty? curves) (not-any? automation/param-curve? items))
+      cue
+      (let [owners (track-effect-owners tracks)
+            orphan? (fn [{e :effect s :slot :as param}]
+                      (if (some? s)
+                        (not (contains? automation/fader-slots s))
+                        (let [owner (get owners e)]
+                          (or (nil? owner)
+                              (and (some? (effects/get-effect (:effect-id owner)))
+                                   (nil? (curve-param-spec owners param)))))))
+            gone-tracks (into #{} (comp (filter #(orphan? (:curve-of %))) (map :id)) curves)
+            gone-items (into #{}
+                             (comp (filter #(or (contains? gone-tracks (:track-id %))
+                                                (and (automation/param-curve? %) (orphan? (:param %)))))
+                                   (map :id))
+                             items)]
+        (cond-> cue
+          (seq gone-tracks) (assoc :tracks (remove-ids tracks gone-tracks))
+          (seq gone-items) (assoc :items (remove-ids items gone-items)))))))
+
 (defn normalize-timeline-cue
   "Enforce the timeline invariants on a timeline cue chain. Every top-level
-   item gets a finite start >= 0, a finite length >= min-clip-length and a :track-id
-   that is a leaf track; existing valid timing is never changed. Legacy track
-   :enabled? is migrated to :muted?. Takes (C-1 and C-2 of
-   docs/RECORDED_SHOWS.md): only leaf tracks have :takes, each take an :id
+   item gets a finite start >= 0, a finite length >= min-clip-length and a
+   :track-id that is a leaf track; existing valid timing is never changed.
+   Takes (C-1 and C-2 of docs/RECORDED_SHOWS.md): only leaf tracks have :takes, each take an :id
    unique on its track and :spans in normal form, widened last to cover its
    items; an item's :take-id names a take of its own track, :take/source is
    on main-lane items only and names a take of theirs, and
-   :timeline/offset is finite and not 0. Non-timeline cues and cues that
+   :timeline/offset is finite and not 0. Every envelope and every
+   :automation-off of an item's or a track's effects, and every :param
+   curve's points, are in C-4.5's normal form
+   (timeline.automation/normal-item), an :automation-off key nothing
+   automates any more goes (timeline.automation/without-stale-off), and a
+   curve track or :param curve that drives no parameter of a track's or
+   folder's effect goes, with its curves (C-4.2). Non-timeline cues and cues that
    already satisfy the invariants are returned identical.
    
    opts :new-track-id fixes the id of the track created when items exist but
@@ -524,9 +601,10 @@
   ([cue-chain {:keys [new-track-id]}]
    (if-not (cue-chains/timeline-cue? cue-chain)
      cue-chain
-     (let [items (:items cue-chain [])
+     (let [cue-chain (drop-orphan-curves cue-chain)
+           items (:items cue-chain [])
            tracks0 (:tracks cue-chain [])
-           tracks1 (normalize-track-takes (migrate-track-enabled tracks0))
+           tracks1 (mapv-identical automation/normal-item (normalize-track-takes tracks0))
            tracks2 (if (or (empty? items) (first-leaf-track tracks1))
                      tracks1
                      (conj (vec tracks1)
@@ -538,9 +616,10 @@
            take-ids (update-vals by-track #(into #{} (map :id) %))
            items' (mapv-identical #(normalize-take-keys (normalize-item % leaf-ids default-id) take-ids) items)
            tracks3 (if (empty? by-track) tracks2 (widen-spans tracks2 items' by-track))]
-       (cond-> cue-chain
-         (not (identical? tracks0 tracks3)) (assoc :tracks tracks3)
-         (not (identical? items items')) (assoc :items items'))))))
+       (automation/without-stale-off
+        (cond-> cue-chain
+          (not (identical? tracks0 tracks3)) (assoc :tracks tracks3)
+          (not (identical? items items')) (assoc :items items')))))))
 
 (defn- any-takes?
   [tracks]
@@ -629,15 +708,6 @@
    beats (0 for an empty cue): a show's length counts its takes (Q-T4)."
   [cue]
   (spans-end (reduce max 0.0 (keep clip-end (:items cue))) (:tracks cue)))
-
-(defn finite-point?
-  "Is p a [beat value] point of an :automation item's :points (or a
-   recorded sample) of two finite numbers? A ##NaN would skip the dimmer
-   (NaN < 1.0 is false) and reach the show's content."
-  [p]
-  (and (sequential? p)
-       (let [[b v] p]
-         (boolean (and (cue-timing/finite b) (cue-timing/finite v))))))
 
 (defn effective-length
   "Where the timeline ends: :timeline/length when set, else the last clip end."
@@ -762,7 +832,9 @@
                              earliest)
             target (snap (if (some? start) (double start) (+ anchor-start (double delta))) snap-opts)
             applied (max (- earliest) (- target anchor-start))
-            leaf? (and to-track (contains? (leaf-track-ids (:tracks cue [])) to-track))
+            clip-tracks (clip-track-ids (:tracks cue))
+            leaf? (and to-track (contains? clip-tracks to-track)
+                       (every? #(contains? clip-tracks (:track-id %)) clips))
             lane (when (and leaf? (some? to-take)
                             (some #(= to-take (:id %)) (:takes (find-track (:tracks cue []) to-track))))
                    to-take)
@@ -953,7 +1025,7 @@
                                              :spans (vec pieces)}))))))
 
 (defn- leaf? [cue track-id]
-  (contains? (leaf-track-ids (:tracks cue [])) track-id))
+  (contains? (clip-track-ids (:tracks cue)) track-id))
 
 (defn- finite-span [[s e :as span]]
   (let [s (cue-timing/finite s) e (cue-timing/finite e)]
@@ -1007,13 +1079,7 @@
         (normalize-timeline-cue
          (lay-down with-take track-id k [[s e]] lane-items (if overdub? (complement heard?) (constantly true)) before))))))
 
-(defn comp-take
-  "Comp take take-id of leaf track-id onto its main lane over range [a b]
-   (nil: the whole take), where the take's spans meet it: what the main
-   lane held there and no take backs is kept first in a new Kept take just
-   above it; then the main lane there is cut out and given a copy of the
-   take's items. Normalized; cue itself when the take isn't on the track
-   or covers nothing of the range."
+(defn- comp-take
   [cue track-id take-id range]
   (let [take (when (leaf? cue track-id)
                (u/seek #(= take-id (:id %)) (:takes (find-track (:tracks cue []) track-id))))
@@ -1159,6 +1225,7 @@
   (let [g #(update % :effects (fn [fx] (f (vec fx))))]
     (cond
       clip-id (update cue :items update-items-by-id #{clip-id} g)
+      (curve-track? (find-track (:tracks cue) track-id)) cue
       track-id (update-track cue track-id g)
       :else cue)))
 
@@ -1190,6 +1257,88 @@
       cue
       (cond-> (assoc cue :show/anchor-ms (+ anchor d))
         (some? tc) (assoc :timeline/tc-start (+ (double tc) (/ d 1000.0)))))))
+
+(defn- top-level-clip [cue id]
+  (u/seek #(= id (:id %)) (:items cue)))
+
+(defn- set-envelope
+  [cue {:keys [clip-id effect-instance-id param-key] :as o}]
+  (let [{clip :clip fx :effect :as found} (automation/envelope-of cue clip-id effect-instance-id param-key)]
+    (if-not found
+      cue
+      (let [pts (get-in fx [:automation param-key])
+            pts' (automation/edit-points pts o (automation/envelope-window clip))]
+        (if (identical? pts pts')
+          cue
+          (-> cue
+              (update :items update-items-by-id #{clip-id}
+                      (fn [c] (update c :effects (fn [fxs] (mapv #(cond-> % (= effect-instance-id (:id %))
+                                                                     (assoc-in [:automation param-key] pts'))
+                                                                 fxs)))))
+              (automation/re-enabled effect-instance-id param-key)))))))
+
+(defn- set-curve-points
+  [cue {:keys [clip-id] :as o}]
+  (let [item (top-level-clip cue clip-id)
+        pts (:points item)
+        pts' (when (or (automation/param-curve? item) (automation/fader-curve? item))
+               (automation/edit-points pts o [0.0 Double/POSITIVE_INFINITY]))]
+    (if (or (nil? pts') (identical? pts pts') (empty? pts'))
+      cue
+      (-> cue
+          (update :items update-items-by-id #{clip-id}
+                  (fn [it]
+                    (assoc it
+                           :points pts'
+                           :timeline/duration (max (double (:timeline/duration it))
+                                                   (- (double (nth (peek pts') 0)) (takes/clip-offset it))))))
+          (cond-> (automation/param-curve? item) (automation/re-enabled (get-in item [:param :effect]) (get-in item [:param :key])))))))
+
+(def ^:private min-curve-length
+  16.0)
+
+(defn- curve-track-of
+  [cue curve-of]
+  (u/seek #(= curve-of (:curve-of %)) (every-track (:tracks cue))))
+
+(defn- with-curve-track
+  [cue track-id curve-of after-id item]
+  (let [reused (:id (curve-track-of cue curve-of))
+        track-id (or reused track-id)
+        length (max min-curve-length (double (effective-length cue)))]
+    (-> (if reused
+          cue
+          (-> (add-track cue {:track-id track-id :name (:name item)})
+              (update-track track-id #(assoc % :curve-of curve-of))
+              (update :tracks item-tree/move-items #{track-id} after-id :after)))
+        (update :items (fnil conj [])
+                (assoc item :track-id track-id :timeline/start 0.0 :timeline/duration length)))))
+
+(defn- add-param-curve
+  [cue {:keys [owner-id effect-instance-id param-key value track-id clip-id]}]
+  (let [owners (track-effect-owners (:tracks cue))
+        owner (get owners effect-instance-id)
+        param {:effect effect-instance-id :key param-key}
+        spec (curve-param-spec owners param)]
+    (if (or (nil? spec) (not= owner-id (:track-id owner)) (nil? (cue-timing/finite value))
+            (nil? track-id) (nil? clip-id) (some #(= param (:param %)) (:items cue)))
+      cue
+      (let [name (automation/curve-name (:name (effects/get-effect (:effect-id owner))) (:label spec))]
+        (with-curve-track cue track-id param owner-id
+          {:id clip-id :type :automation :name name :param param
+           :points [[0.0 (curves/unscaled value spec)]]})))))
+
+(defn- add-fader-curve
+  [cue {:keys [track-id slot] :as o}]
+  (let [curve-of {:slot slot}
+        held (:id (curve-track-of cue curve-of))]
+    (if (or (not (contains? automation/fader-slots slot))
+            (not (contains? (clip-track-ids (:tracks cue)) track-id))
+            (and held (some #(= held (:track-id %)) (:items cue))))
+      cue
+      (with-curve-track cue (or (:curve-track-id o) (random-uuid)) curve-of track-id
+        {:id (or (:clip-id o) (random-uuid)) :type :automation :name (automation/fader-slots slot) :slot slot
+         :points [[0.0 (automation/fader-start slot)]]}))))
 
 (defn- edit-loop [cue f]
   (update cue :loop #(f (or % empty-loop))))
@@ -1229,7 +1378,9 @@
     :set-effect-enabled (update-effects cue o #(update-items-by-id % #{(:effect-instance-id o)}
                                                                  (fn [fx] (assoc fx :enabled? (boolean (:enabled? o))))))
     :move-effect (update-effects cue o #(move-effect % (:effect-instance-id o) (:to o)))
-    :set-clip-track (if (contains? (leaf-track-ids (:tracks cue [])) (:track-id o))
+    :set-clip-track (if (let [clip-tracks (clip-track-ids (:tracks cue))]
+                          (and (contains? clip-tracks (:track-id o))
+                               (contains? clip-tracks (:track-id (top-level-clip cue (:clip-id o))))))
                       (let [moved (grouped #{(:clip-id o)} (:items cue []) group-key)]
                         (update cue :items update-items-by-id moved
                                 #(-> % (assoc :track-id (:track-id o)) (dissoc :take-id))))
@@ -1247,7 +1398,7 @@
     :set-track-color (update-track cue (:track-id o) #(assoc % :color (:color o)))
     :set-track-muted (update-track cue (:track-id o) #(if (:muted? o) (assoc % :muted? true) (dissoc % :muted?)))
     :set-collapsed (update-track cue (:track-id o) #(assoc % :collapsed? (boolean (:collapsed? o))))
-    :set-track-input (if (contains? (leaf-track-ids (:tracks cue [])) (:track-id o))
+    :set-track-input (if (leaf? cue (:track-id o))
                        (update-track cue (:track-id o) #(if (seq (:roles o))
                                                           (assoc-in % [:record :input] (set (:roles o)))
                                                           (dissoc % :record)))
@@ -1271,6 +1422,12 @@
                  (dissoc cue :timeline/chase))
     :nudge-alignment (nudge-alignment cue (:ms o))
     :set-cue-target (if-let [t (:target o)] (assoc cue :target t) (dissoc cue :target))
+    :set-envelope (set-envelope cue o)
+    :set-automation-points (set-curve-points cue o)
+    :add-param-curve (add-param-curve cue o)
+    :re-enable-automation (automation/re-enabled cue (:effect-instance-id o) (:param-key o))
+    :re-enable-all-automation (automation/all-re-enabled cue)
+    :add-fader-curve (add-fader-curve cue o)
     cue))
 
 (def op-types
@@ -1283,7 +1440,9 @@
     :set-chase :set-effect-enabled :move-effect :nudge-alignment :set-cue-target
     :quantize
     :add-take :split-clips :comp :rename-take :delete-take :delete-takes :move-take :insert-take
-    :duplicate-take :show-takes :set-track-input})
+    :duplicate-take :show-takes :set-track-input
+    :set-envelope :set-automation-points :add-param-curve :re-enable-automation :re-enable-all-automation
+    :add-fader-curve})
 
 (defn- within-end
   [{:keys [start duration] :as lp} end moved?]
@@ -1307,8 +1466,8 @@
      the show's end. A drag stops there, its length kept; otherwise its
      start is kept when there is room for the shortest loop, and it slides
      back when there isn't.
-   - A switched-on loop past the end that no edit touched (an old file's)
-     comes inside the same way at the show's next edit.
+   - A switched-on loop past the end that no edit touched (a hand-made or
+     damaged file's) comes inside the same way at the show's next edit.
    - A show shorter than min-clip-length has room for no loop: one
      switched on is switched off.
    A loop that is switched off may wait past the end until it is switched
@@ -1434,4 +1593,13 @@
     :set-cue-target "Change Show Target"
     (:set-tc-start :set-tc-fps) "Set Timecode"
     :nudge-alignment "Nudge Alignment"
+    (:set-envelope :set-automation-points) (case (:edit o)
+                                             :add "Add Automation Point"
+                                             :move "Move Automation Point"
+                                             :remove "Delete Automation Point"
+                                             :draw "Draw Automation"
+                                             "Edit Automation")
+    :add-param-curve "Automate Parameter"
+    (:re-enable-automation :re-enable-all-automation) "Re-Enable Automation"
+    :add-fader-curve "Add Fader Curve"
     "Edit Timeline"))

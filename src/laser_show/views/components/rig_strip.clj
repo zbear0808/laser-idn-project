@@ -15,6 +15,7 @@
    it is; no device reports what it drew), a load meter and what the fit
    guard did; below its minimum fps the card turns amber."
   (:require [cljfx.api :as fx]
+            [laser-show.common.util :as u]
             [laser-show.css.core :as css]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
@@ -305,11 +306,8 @@
 
 (defn- focus-strip!
   [^Node node]
-  (loop [^Node n node]
-    (when n
-      (if (= "rig-strip" (.getId n))
-        (.requestFocus n)
-        (recur (.getParent n))))))
+  (when-let [^Node n (u/seek #(= "rig-strip" (.getId ^Node %)) (keys/lineage node))]
+    (.requestFocus n)))
 
 (defn- rig-card
   [{:keys [fx/context card drop-mark outputting?]}]
@@ -371,9 +369,7 @@
                            :children (filterv some? (card-sections card))}
                           (bar :after)]}}))
 
-(defn neighbour
-  "The card next to selected, delta (-1 or 1) away in ids, or nil at an end;
-   with nothing selected, the first card (→) or the last (←)."
+(defn- neighbour
   [ids selected delta]
   (let [i (.indexOf ^java.util.List ids selected)]
     (cond

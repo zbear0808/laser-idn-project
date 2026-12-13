@@ -55,7 +55,7 @@
         y-sign (if (neg? y-scale) -1 1)]
     (u/map-into
      :id
-     (fn [{:keys [id pos-fn]}]
+     (fn [{:keys [pos-fn]}]
        (let [[wx wy] (pos-fn (* x-sign x-half) (* y-sign y-half))
              [px py] (world-to-canvas wx wy cx cy)]
          {:x px :y py}))
@@ -170,16 +170,19 @@
    Props:
    - :width - Canvas width in pixels
    - :height - Canvas height in pixels
+   - :margin - px between the canvas's edge and the reach of scale 2.5
+     (the base rectangle is 0.4 of that reach, at scale 1)
+   - :pick-radius - px within which a press picks a handle
    - :x-scale - Current X scale (-5.0 to 5.0)
    - :y-scale - Current Y scale (-5.0 to 5.0)
    - :uniform? - When true, all handles scale both axes equally
    - :on-scale-change - Event map to dispatch when scale changes (receives :x-scale, :y-scale)
    - :on-reset - Event map to dispatch on right-click reset"
-  [{:keys [width height x-scale y-scale uniform? on-scale-change on-reset]}]
+  [{:keys [width height margin pick-radius x-scale y-scale uniform? on-scale-change on-reset readout-key]}]
 
   (let [cx (/ width 2.0)
         cy (/ height 2.0)
-        max-size (- (min cx cy) 30)
+        max-size (- (min cx cy) margin)
         base-size base-rect-size
         fine-step 0.05
         coarse-step 0.25]
@@ -187,6 +190,9 @@
      {:width  width
       :height height
       :value {:x x-scale :y y-scale}
+      :pump? true
+      :readout-key readout-key
+      :draw-key [width height margin]
       :cursor "crosshair"
 
       :render!
@@ -213,7 +219,7 @@
           (= button MouseButton/PRIMARY)
           (let [{:keys [x y]} state
                 handle-positions (calculate-handle-positions x y cx cy base-size max-size)
-                hit-handle (find-closest-handle mx my handle-positions 15)]
+                hit-handle (find-closest-handle mx my handle-positions pick-radius)]
             (when hit-handle
               {:drag-start true
                :drag-id hit-handle}))))
@@ -224,7 +230,8 @@
               handle-id (:drag-id drag-info)
               [new-x new-y] (calculate-new-scale handle-id mx my cx cy
                                                  base-size max-size x y uniform?)]
-          {:dispatch (when on-scale-change
+          {:preview-value {:x new-x :y new-y}
+           :dispatch (when on-scale-change
                        (assoc on-scale-change
                               :x-scale new-x
                               :y-scale new-y))}))
@@ -233,7 +240,7 @@
       (fn [mx my state _drag-info]
         (let [{:keys [x y]} state
               handle-positions (calculate-handle-positions x y cx cy base-size max-size)
-              hit-handle (find-closest-handle mx my handle-positions 15)]
+              hit-handle (find-closest-handle mx my handle-positions pick-radius)]
           {:hover-id hit-handle
            :cursor (if hit-handle "hand" "crosshair")}))
 

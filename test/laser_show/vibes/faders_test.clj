@@ -3,10 +3,14 @@
    and whether a vibe wires a fader (plans/2026-11-18-vibe-mode/05@f4139d43 §7)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.color]
+            [laser-show.animation.effects.intensity]
+            [laser-show.animation.effects.shape]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
-            [laser-show.vibes.faders :as faders]))
+            [laser-show.vibes.faders :as faders]
+            [laser-show.vibes.library :as library]))
 
 (defn- starter []
   (starter/apply-starter-effects (vibe-starter/state)))
@@ -97,6 +101,16 @@
       (is (not (wired? (assoc-in s [:chains :effect-chains [0 3] :active?] false) :vibe-1 :slider-1)))
       (is (not (wired? (update-in s [:chains :effect-chains] dissoc [0 3]) :vibe-1 :slider-1))))))
 
+(deftest slot-wired-by-every-cue-slot-test
+  (let [size-effects (:items (faders/morph-cell :size "Lines"))
+        s (-> (starter)
+              (assoc-in [:config :vibes :library :vibe-1] (library/new-vibe :vibe-1 1 "Solo"))
+              (assoc-in [:chains :cue-chains [5 0] :items 0 :effects] size-effects))]
+    (is (not (faders/slot-wired? s :vibe-1 :slider-2)) "a vibe that names no cue")
+    (doseq [slot library/cue-slots]
+      (is (faders/slot-wired? (update-in s [:config :vibes] library/toggle-cell :vibe-1 slot [5 0]) :vibe-1 :slider-2)
+          (str "its " slot)))))
+
 (deftest fader-values-follow-the-bindings-test
   (let [values {[:midi 0 7] 0.3 [:midi 0 9] 0.0 [:osc "/f"] 0.8}]
     (is (= {:slider-1 0.3} (faders/fader-values values {[:midi 0 7] :slider-1})))
@@ -105,7 +119,7 @@
     (is (= {} (faders/fader-values values {[:midi 0 5] :slider-1}))
         "learned on a control that hasn't moved: no value yet, so its Faders sit at their :default")
     (is (= {} (faders/fader-values values {})) "nothing learned")
-    (is (= {} (faders/fader-values values nil)) "a project from before the faders")
+    (is (= {} (faders/fader-values values nil)) "no fader map")
     (testing "with-faders: the render's input values, each fader's at [:macro slot] and no other, whatever the store holds"
       (is (= (assoc values [:macro :slider-1] 0.3) (faders/with-faders values {[:midi 0 7] :slider-1})))
       (let [stale (assoc values [:macro :slider-1] 0.0 [:macro :slider-2] 0.0)]
@@ -126,7 +140,7 @@
            (faders/tick-inputs {[:midi 0 7] 0.0} {[:midi 0 7] :slider-1}))
         "a fader at 0 is a level")
     (let [values {[:midi 0 7] 0.3}]
-      (is (identical? values (:input-values (faders/tick-inputs values nil))) "a project from before the faders: the same map")
+      (is (identical? values (:input-values (faders/tick-inputs values nil))) "no fader map: the same map")
       (is (= (faders/with-faders values {[:midi 0 7] :slider-1})
              (:input-values (faders/tick-inputs values {[:midi 0 7] :slider-1})))
           "with-faders is its :input-values"))))

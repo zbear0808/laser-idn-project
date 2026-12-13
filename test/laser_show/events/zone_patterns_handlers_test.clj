@@ -57,13 +57,30 @@
 (deftest set-cue-pattern-keeps-zones-test
   (let [s (-> (fresh)
               (run {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
-              (assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :zones] [:zone/a :zone/c])
+              (assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :zones] [:auto/left :auto/center])
               (assoc-in [:chains :cue-chains [0 0] :zone-patterns 0 :params :rate] 2.0))
         before (first (patterns s 0 0))
         after (first (patterns (run s {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase}) 0 0))]
     (is (= :chase (get-in after [:params :style])) "the style changes")
     (is (= (dissoc (:params before) :style) (dissoc (:params after) :style)) "the zones, the rate and the rest stay, as a pad switches it")
     (is (= (:id before) (:id after)) "the same pattern")))
+
+(deftest set-cue-pattern-edits-the-zone-pattern-not-item-0-test
+  (let [other {:id :o :effect-id :test-other-stage :enabled? true :params {:keep 1}}
+        with-other (fn [s] (assoc-in s [:chains :cue-chains [0 0] :zone-patterns] [other]))
+        added (run (with-other (fresh)) {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
+        [o p :as ps] (patterns added 0 0)]
+    (is (= 2 (count ps)) "a pattern joins the other stage effect")
+    (is (= other o) "which stays as it was")
+    (is (= :zone-pattern (:effect-id p)))
+    (testing "a second pick changes that pattern's style"
+      (let [[o2 p2 :as ps2] (patterns (run added {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase}) 0 0)]
+        (is (= 2 (count ps2)))
+        (is (= other o2))
+        (is (= (:id p) (:id p2)))
+        (is (= :chase (get-in p2 [:params :style])))))
+    (testing "None takes the pattern away and leaves the other"
+      (is (= [other] (patterns (run added {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style nil}) 0 0))))))
 
 (deftest set-cue-pattern-on-a-show-test
   (let [u #uuid "6f1c0000-0000-0000-0000-000000000001"
@@ -97,13 +114,63 @@
     (is (= "New Zone Pattern" (history/undo-label (:history s))))
     (is (true? (get-in s [:ui :dialogs :effect-chain-editor :open?])) "its editor opens")
     (is (= [2 1] ((juxt :col :row) (get-in s [:ui :dialogs :effect-chain-editor]))))
-    (testing "a Map cycle"
-      (is (= :zone-map-cycle (get-in (run (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :map-cycle})
-                                     [:chains :effect-chains [2 1] :items 0 :effect-id]))))
+    (testing "a style that is none: nothing"
+      (is (nil? (get-in (run (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :no-such-style})
+                        [:chains :effect-chains [2 1]]))))
     (testing "a cell that has effects is left as it is (the Master at [0 3])"
       (let [s0 (fresh)]
         (is (= (get-in s0 [:chains :effect-chains [0 3]])
                (get-in (run s0 {:event/type :zone-patterns/new-cell :col 0 :row 3 :style :chase}) [:chains :effect-chains [0 3]])))))))
+
+(deftest add-cue-reroute-test
+  (let [s (run (fresh) {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]})
+        [rr :as ps] (patterns s 0 0)]
+    (is (= 1 (count ps)))
+    (is (= :reroute (:effect-id rr)))
+    (is (= {:table {}} (:params rr)) "an empty table: it moves nothing yet")
+    (is (uuid? (:id rr)))
+    (is (true? (:enabled? rr)))
+    (is (= "Add Reroute" (history/undo-label (:history s))) "an undo step")
+    (is (true? (get-in s [:project :dirty?])))
+    (is (= {:open? true :cue-key [0 0] :effect-id :reroute} (get-in s [:ui :dialogs :zone-pattern-editor])) "the effect window opens on it")
+    (testing "a cue that has one: it opens, and none is added"
+      (let [s2 (run (assoc-in s [:ui :dialogs :zone-pattern-editor :open?] false) {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]})]
+        (is (= ps (patterns s2 0 0)))
+        (is (true? (get-in s2 [:ui :dialogs :zone-pattern-editor :open?])))))
+    (testing "a Reroute goes after the cue's pattern, and a pattern picked later goes before it"
+      (let [pattern-first (-> (fresh)
+                              (run {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
+                              (run {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]}))
+            reroute-first (run s {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})]
+        (is (= [:zone-pattern :reroute] (mapv :effect-id (patterns pattern-first 0 0))))
+        (is (= [:zone-pattern :reroute] (mapv :effect-id (patterns reroute-first 0 0))))
+        (is (= [:reroute] (mapv :effect-id (patterns (run reroute-first {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style nil}) 0 0)))
+            "None takes the pattern, not the Reroute")))
+    (testing "remove takes it away, and leaves the pattern"
+      (let [both (run s {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :alternate})
+            after (run both {:event/type :zone-patterns/remove-cue-reroute :cue-key [0 0]})]
+        (is (= [:zone-pattern] (mapv :effect-id (patterns after 0 0))))
+        (is (= "Remove Reroute" (history/undo-label (:history after))))
+        (is (nil? (patterns (run s {:event/type :zone-patterns/remove-cue-reroute :cue-key [0 0]}) 0 0)) "the last one: the key goes")))
+    (testing "on a show"
+      (let [u #uuid "6f1c0000-0000-0000-0000-000000000003"
+            s0 (assoc-in (fresh) [:chains :shows u] {:editor-type :timeline :items [] :name "Intro"})]
+        (is (= [:reroute] (mapv :effect-id (get-in (run s0 {:event/type :zone-patterns/add-cue-reroute :cue-key [:show u]}) [:chains :shows u :zone-patterns]))))))
+    (testing "no cue there, or none named: nothing"
+      (let [s0 (fresh)]
+        (is (= (:chains s0) (:chains (run s0 {:event/type :zone-patterns/add-cue-reroute :cue-key [7 3]}))))
+        (is (= (:chains s0) (:chains (run s0 {:event/type :zone-patterns/add-cue-reroute}))))
+        (is (not (get-in (run s0 {:event/type :zone-patterns/add-cue-reroute :cue-key [7 3]}) [:ui :dialogs :zone-pattern-editor :open?])))))))
+
+(deftest new-reroute-cell-test
+  (let [s (run (fresh) {:event/type :zone-patterns/new-cell :col 2 :row 1 :style :reroute})
+        cell (get-in s [:chains :effect-chains [2 1]])
+        [fx] (:items cell)]
+    (is (= :reroute (:effect-id fx)))
+    (is (= {:table {}} (:params fx)))
+    (is (false? (:active? cell)))
+    (is (= "New Zone Pattern" (history/undo-label (:history s))))
+    (is (true? (get-in s [:ui :dialogs :effect-chain-editor :open?])))))
 
 (deftest press-reads-the-clock-then-schedules-test
   (is (= {:show-clock/read {:on-read {:event/type :pattern-pads/schedule :pad :chase :bar? false :input-time 1234}}}
@@ -137,7 +204,7 @@
                        ["the transport stopped" (assoc-in (fresh) [:playback :playing?] false) (clock 16.5)]]]
     (testing label
       (is (= {:style :swap :pending nil} (pads (schedule s :swap c))))))
-  (testing "a tempo of 0 or ##NaN in app state reads as the default (ex/bpm): the next beat; switch-at's own no-tempo case is zone-maps-test's"
+  (testing "a tempo of 0 or ##NaN in app state reads as the default (ex/bpm): the next beat; switch-at's own no-tempo case is pad-timing-test's"
     (doseq [bad [0.0 ##NaN]]
       (is (= 17.0 (get-in (schedule (assoc-in (fresh) [:timing :bpm] bad) :swap (clock 16.5)) [:pattern-pads :pending :at-beat]))
           (pr-str bad)))))
@@ -222,3 +289,15 @@
         (is (= :sine (get-in (patterns m 0 0) [0 :params :offset :type])))))
     (testing "the cue's items are untouched"
       (is (= (get-in s [:chains :cue-chains [0 0] :items]) (get-in edited [:chains :cue-chains [0 0] :items]))))))
+
+(deftest edit-ref-table-reads-the-current-table-test
+  (let [s (run (fresh) {:event/type :zone-patterns/add-cue-reroute :cue-key [0 0]})
+        edit (fn [state e] (run state {:event/type :chain/edit-ref-table :domain :cue-zone-patterns :entity-key [0 0]
+                                       :effect-path [0] :param-key :table :edit e}))
+        table #(get-in (patterns % 0 0) [0 :params :table])
+        added (-> s
+                  (edit {:op :add :refs [:auto/left :auto/right]})
+                  (edit {:op :add :refs [:auto/left :auto/right]}))]
+    (is (= {:auto/left :auto/left :auto/right :auto/right} (table added)) "two edits sent from one render both land")
+    (is (= {:auto/left :auto/odd :auto/right :auto/right} (table (edit added {:op :to :from :auto/left :put :auto/odd}))))
+    (is (= "Edit Reroute" (history/undo-label (:history added))))))

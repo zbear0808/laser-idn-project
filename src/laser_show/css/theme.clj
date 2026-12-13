@@ -190,19 +190,6 @@
        ".label-primary"
        {:-fx-text-fill text-primary}
 
-       ".panel-bordered"
-       {:-fx-border-color border-default
-        :-fx-border-width 1
-        :-fx-border-radius 4
-        :-fx-background-radius 4}
-       
-       ".interactive-item"
-       {:-fx-background-radius 4
-        :-fx-cursor "hand"
-        
-        ":hover"
-        {:-fx-background-color bg-hover}}
-
        ".scroll-pane-base"
        {:-fx-background-color "transparent"
         :-fx-background "transparent"

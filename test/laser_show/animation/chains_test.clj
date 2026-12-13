@@ -249,8 +249,7 @@
 (def ^:private timeline-cell
   {:editor-type :timeline
    :tracks [{:id t1 :type :track :name "Track 1"}]
-   :items [{:id c1 :track-id t1 :preset-id :circle :effects [{:id e1 :effect-id :scale}]}]
-   :destination-zone {:zone-group-id :all}})
+   :items [{:id c1 :track-id t1 :preset-id :circle :effects [{:id e1 :effect-id :scale}]}]})
 
 (defn- all-ids
   [x]
@@ -284,8 +283,8 @@
         copy (chains/fresh-ids [{:id c1 :track-id t}])]
     (is (not= c1 (get-in copy [0 :id])))
     (is (= t (get-in copy [0 :track-id])) "a duplicated clip keeps its track, which isn't inside"))
-  (is (= {:target :zone/a :items [{:preset-id :circle}]}
-         (chains/fresh-ids {:target :zone/a :items [{:preset-id :circle}]}))
+  (is (= {:target :auto/left :items [{:preset-id :circle}]}
+         (chains/fresh-ids {:target :auto/left :items [{:preset-id :circle}]}))
       "nothing to rename: the same value"))
 
 (deftest deep-copy-item-regenerates-nested-effect-ids-test

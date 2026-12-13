@@ -5,7 +5,6 @@
 {:config
  {:default-target nil,
   :djlink {:enabled? false, :latency-ms 0},
-  :zone-map-pads {},
   :grid {:cols 8, :rows 4},
   :window {:width 1200, :height 800},
   :preview
@@ -63,5 +62,4 @@
   :input {:trigger-map {}, :macro-map {}},
   :idn {:host nil, :port 7255}},
  :timing {:bpm 120.0},
- :grid {:size [8 4], :column-targets {}},
- :zone-map {:active :map/left-right}}
+ :grid {:size [8 4], :column-targets {}}}

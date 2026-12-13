@@ -12,7 +12,6 @@
    
    Refactored to Stateless Interactive Canvas."
   (:require
-   [laser-show.common.util :as u]
    [laser-show.css.canvas :as cc]
    [laser-show.views.components.visual-editors.canvas-interaction :as ci])
   (:import [javafx.scene.canvas Canvas GraphicsContext]
@@ -24,6 +23,15 @@
 (def ^:private padding-left 30)
 (def ^:private padding-right 30)
 (def ^:private padding-top 25)
+
+(def ^:private marker-y (+ padding-top 9))
+
+(def ^:private selected-pointer 10)
+
+(def drawn-height
+  "How far down the timeline draws, px: the selected marker's pointer under
+   its enlarged diamond. A timeline's canvas is at least this tall."
+  (+ marker-y marker-half 2 selected-pointer))
 
 (defn- position-to-x
   ^double [^double position ^double width]
@@ -104,13 +112,12 @@
       (.setFill gc cc/kf-selected)
       (.fillPolygon gc
                     (double-array [(- x 4) x (+ x 4)])
-                    (double-array [(+ y size 4) (+ y size 10) (+ y size 4)])
+                    (double-array [(+ y size 4) (+ y size selected-pointer) (+ y size 4)])
                     3))))
 
 (defn- draw-keyframe-markers
   [^GraphicsContext gc width keyframes selected-idx hover-idx]
-  (let [width (double width)
-        marker-y (+ padding-top 9)]
+  (let [width (double width)]
     (doseq [[idx kf] (map-indexed vector keyframes)]
       (let [x (position-to-x (:position kf) width)
             selected? (= idx selected-idx)
@@ -123,7 +130,7 @@
     (when hover-idx
       (when-let [kf (nth keyframes hover-idx nil)]
         (let [x (position-to-x (:position kf) width)
-              y (+ padding-top 9)
+              y marker-y
               text (format "%.0f%%" (* 100 (:position kf)))
               tx (+ x 12)
               ty (- y 8)]
@@ -136,12 +143,11 @@
 
 (defn- find-closest-keyframe
   [mx my keyframes width threshold]
-  (let [marker-y (+ padding-top 9)]
-    (when (and (seq keyframes)
-               (< (Math/abs (- my marker-y)) threshold))
-      (ci/nearest-within threshold
-                         (fn [idx] (Math/abs (- mx (position-to-x (:position (nth keyframes idx)) width))))
-                         (range (count keyframes))))))
+  (when (and (seq keyframes)
+             (< (Math/abs (- my marker-y)) threshold))
+    (ci/nearest-within threshold
+                       (fn [idx] (Math/abs (- mx (position-to-x (:position (nth keyframes idx)) width))))
+                       (range (count keyframes)))))
 
 (defn keyframe-timeline
   "Canvas component for keyframe modulator timeline.
@@ -163,6 +169,8 @@
    {:width width
     :height height
     :value keyframes
+    :pump? true
+    :draw-key [width height selected-idx current-phase]
     :cursor "crosshair"
 
     :render!
@@ -172,7 +180,9 @@
         (ci/draw-background! gc width height cc/kf-bg)
         (draw-timeline-bar gc width)
         (draw-tick-marks gc width)
-        (draw-keyframe-markers gc width keyframes selected-idx hover-idx)
+        (draw-keyframe-markers gc width keyframes
+                               (if (:dragging? drag-info) (:drag-id drag-info) selected-idx)
+                               hover-idx)
         (draw-playhead gc width current-phase)
         (draw-position-tooltip gc width keyframes hover-idx)))
 
@@ -187,6 +197,7 @@
           (and (= button MouseButton/PRIMARY) hit-idx)
           {:drag-start true
            :drag-id hit-idx
+           :drag-updates {:held (nth keyframes hit-idx)}
            :dispatch (when on-select
                        (assoc on-select :keyframe-idx hit-idx))}
 
@@ -201,19 +212,16 @@
     :on-drag
     (fn [mx _my keyframes drag-info]
       (let [keyframe-idx (:drag-id drag-info)
-            position (x-to-position mx width)
-            clamped-pos (Math/clamp position 0.0 1.0)
-            new-idx (when (and (int? keyframe-idx) (< -1 keyframe-idx (count keyframes)))
-                      (->> (map-indexed vector keyframes)
-                           (map (fn [[i kf]] [i (if (= i keyframe-idx) clamped-pos (:position kf))]))
-                           (sort-by second)
-                           (map first)
-                           (u/index-where #(= % keyframe-idx))))]
-        (when on-move
-          (cond-> {:dispatch (assoc on-move
-                                    :keyframe-idx keyframe-idx
-                                    :new-position clamped-pos)}
-            new-idx (assoc :drag-id new-idx)))))
+            clamped-pos (Math/clamp (x-to-position mx width) 0.0 1.0)]
+        (when (and on-move (int? keyframe-idx) (< -1 keyframe-idx (count keyframes)))
+          (let [moved (assoc (nth keyframes keyframe-idx) :position clamped-pos)
+                preview (vec (sort-by :position (assoc keyframes keyframe-idx moved)))]
+            {:dispatch (assoc on-move
+                              :keyframe (:held drag-info)
+                              :new-position clamped-pos)
+             :held-after (assoc (:held drag-info) :position clamped-pos)
+             :preview-value preview
+             :drag-id (.indexOf ^java.util.List preview moved)}))))
 
     :on-hover
     (fn [mx my keyframes _drag-info]

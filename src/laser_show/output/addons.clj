@@ -10,6 +10,8 @@
      of an add-on's drivers or none. It returns a status per add-on, as data.
    - install! copies a jar in as <name>.jar.new, which the next load-all!
      swaps in (a loaded jar is locked on Windows).
+   - Loading this namespace loads laser-show.output.api, the add-ons'
+     facade, with the app's classloader, so every add-on uses that one copy.
 
    Nothing here touches app state or the UI: app/start! passes the statuses
    on in :addons/loaded."
@@ -19,6 +21,7 @@
             [clojure.tools.logging :as log]
             [laser-show.common.timing :as timing]
             [laser-show.common.util :as u]
+            [laser-show.output.api]
             [laser-show.output.driver :as driver])
   (:import [clojure.lang DynamicClassLoader ExceptionInfo]
            [java.io File PushbackReader]
@@ -31,12 +34,6 @@
 (def descriptor-name
   "The descriptor's name, at the root of an add-on jar (01 §4.1)."
   "laser-show-addon.edn")
-
-(def ^:private app-api
-  1)
-
-(def ^:private supported-apis
-  #{1})
 
 (def ^:private oses #{:macos :windows :linux})
 
@@ -129,19 +126,13 @@
 (defn- descriptor-problem
   [d label]
   (let [bad (str "Bad " descriptor-name " in " label ": ")
-        {:keys [id api drivers platforms]} d]
+        {:keys [id drivers platforms]} d]
     (cond
       (not (map? d))
       (str bad "it must be a map")
 
       (not (qualified-keyword? id))
       (str bad ":id must be a qualified keyword")
-
-      (not (integer? api))
-      (str bad ":api must be the output API it was built for (" app-api ")")
-
-      (not (contains? supported-apis api))
-      (str "Built for output API " api "; this app has API " app-api)
 
       (not (and (vector? drivers) (seq drivers) (every? qualified-symbol? drivers)))
       (str bad ":drivers must be a vector of qualified symbols, the vars holding its drivers")

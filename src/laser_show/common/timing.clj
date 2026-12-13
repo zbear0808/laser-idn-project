@@ -15,18 +15,16 @@
   ^long []
   (System/nanoTime))
 
-(def ^:const ^long max-park-nanos
-  "Longest single park in park-until (5 ms), so it notices keep-waiting?
-   turning false within that time."
-  5000000)
+(def ^:private ^:const ^long max-park-nanos 5000000)
 
 (defn park-until
   "Park the calling thread until System/nanoTime reaches target-time-nanos.
    Returns early once (keep-waiting?) is false.
 
-   It never busy-waits: it parks with LockSupport/parkNanos, at most
-   max-park-nanos at a time. It can return a little after the target (the
-   OS's wake-up latency), never before it."
+   It never busy-waits: it parks with LockSupport/parkNanos, at most 5 ms
+   at a time, so it notices keep-waiting? turning false within that time.
+   It can return a little after the target (the OS's wake-up latency),
+   never before it."
   [^long target-time-nanos keep-waiting?]
   (loop []
     (let [wait (unchecked-subtract target-time-nanos (System/nanoTime))]
@@ -61,13 +59,7 @@
   (quot nanos 1000))
 
 (defn fps->interval-nanos
-  "Convert FPS to frame interval in nanoseconds.
-   
-   Example:
-   ```clojure
-   (fps->interval-nanos 30)
-   ;; => 33333333  ; 33.33ms in nanoseconds
-   ```"
+  "The frame interval of fps, in nanoseconds: 33333333 at 30."
   ^long [^long fps]
   (quot 1000000000 fps))
 

@@ -76,9 +76,8 @@
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.test-support.engines :as test-engines]
+            [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.events.core :as events]
-            [laser-show.idn.hello :as hello]
-            [laser-show.idn.stream :as stream]
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd]
             [laser-show.routing.rig :as rig]
@@ -198,10 +197,9 @@
                                       (block! world ms nil)))))))
 
 (defn- projectors [dac-port]
-  {:a {:name "Walk A" :driver :test/walk-a :driver-config {:port 1} :enabled? true :zone-groups [:all]}
-   :b {:name "Walk B" :driver :test/walk-b :driver-config {:port 1} :enabled? true :zone-groups [:all]}
-   :i {:name "Walk IDN" :host "127.0.0.1" :port dac-port :service-id 1 :enabled? true :zone-groups [:all]
-       :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
+  {:a {:name "Walk A" :driver :test/walk-a :driver-config {:port 1} :enabled? true}
+   :b {:name "Walk B" :driver :test/walk-b :driver-config {:port 1} :enabled? true}
+   :i {:name "Walk IDN" :host "127.0.0.1" :port dac-port :service-id 1 :enabled? true :output-config {:color-bit-depth 8 :xy-bit-depth 16}}})
 
 (defn- tracking-start!
   [world start!]
@@ -243,7 +241,7 @@
 (defn- b-lit-tick
   [cache]
   (let [state (state/get-raw-state)
-        [cache routing] (rig/cached-routing cache (rig/routing-inputs state nil))]
+        [cache routing] (rig/cached-routing cache (rig/routing-inputs state))]
     [cache {:at-ns (System/nanoTime)
             :playing? true
             :cues [{:cell [0 0] :zone-frames {:all b-lit-line}}]
@@ -466,22 +464,10 @@
           (< (System/nanoTime) deadline) (do (Thread/sleep 10) (recur))
           :else why)))))
 
-(defn- closed-ports
-  [fake]
-  (->> (dac/messages fake)
-       (group-by :port)
-       (keep (fn [[port msgs]]
-               (let [[close rt-close] (take-last 2 msgs)]
-                 (when (and (:close? close)
-                            (= stream/CHUNK_TYPE_VOID (:chunk-type close))
-                            (= hello/CMD_RT_CLOSE (:cmd rt-close)))
-                   port))))
-       set))
-
 (defn- unclosed
   [world]
   (keep-indexed (fn [n fake]
-                  (let [open (remove (closed-ports fake) (dac/senders fake))]
+                  (let [open (remove (dac/closed-senders fake) (dac/senders fake))]
                     (when (seq open) [n (set open)])))
                 (:dacs world)))
 
@@ -660,7 +646,7 @@
 (defn- stream-rules
   [world]
   (for [[n fake] (map-indexed vector (:dacs world))
-        :let [found (dac/violations fake :commands #{0x40 0x44})]
+        :let [found (dac/violations fake :commands fake-dac/app-commands)]
         :when (seq found)]
     (str "the stream to fake DAC " n " breaks IDN rules: " (pr-str (take 5 found)))))
 
@@ -681,7 +667,7 @@
    :status (output-runtime/status)
    :faults-left @(:faults world)
    :calls (update-vals (:recs world) calls-summary)
-   :idn (mapv (fn [fake] {:senders (dac/senders fake) :closed (closed-ports fake)}) (:dacs world))})
+   :idn (mapv (fn [fake] {:senders (dac/senders fake) :closed (dac/closed-senders fake)}) (:dacs world))})
 
 (defn- taken-problems! [world]
   (first (reset-vals! (:problems world) [])))

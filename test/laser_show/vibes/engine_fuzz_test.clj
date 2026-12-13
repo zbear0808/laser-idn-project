@@ -80,7 +80,7 @@
       (update-in [:chains :cue-chains] update-vals #(assoc % :target :center))
       (update-in [:chains :cue-chains] merge extra-cues)
       (assoc-in [:projectors :crowd-beam] {:name "Crowd beam" :host "10.0.0.9" :port 7255 :enabled? false
-                                           :zone-groups [:all] :tags #{:crowd-scanning}})
+                                           :tags #{:crowd-scanning}})
       (assoc-in [:chains :effect-chains] {[0 3] {:items [{:effect-id :scale}] :active? false}
                                           [1 3] {:items [{:effect-id :hue-shift}] :active? false}
                                           [2 3] {:items [{:effect-id :rotation}] :active? false}})

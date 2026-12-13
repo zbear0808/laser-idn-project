@@ -27,6 +27,7 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.helpers :as h]
             [laser-show.events.safety-guard :as guard]
+            [laser-show.routing.rig :as rig]
             [laser-show.state.history :as history]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.refs :as refs]))
@@ -47,9 +48,7 @@
                          (:effect-owners snapshot))
         (h/prune-projector-ui))))
 
-(defn handle-begin-transaction
-  "A press's transaction, on mouse down: :history/gesture-id is the press's
-   own fresh UUID (history/begin-transaction). Without one nothing begins."
+(defn- handle-begin-transaction
   [{:keys [label source-id ui-context state time] id :history/gesture-id}]
   (let [current-history (:history state)
         updated-history (history/begin-transaction current-history state
@@ -60,17 +59,13 @@
                                                     :now time})]
     {:state (assoc state :history updated-history)}))
 
-(defn handle-commit-transaction
-  "A press's end, on mouse up: its transaction sealed when
-   :history/gesture-id is the open one's (history/finish-transaction)."
+(defn- handle-commit-transaction
   [{:keys [state] id :history/gesture-id}]
   (let [current-history (:history state)
         updated-history (history/finish-transaction current-history state id)]
     {:state (assoc state :history updated-history)}))
 
-(defn handle-abort-transaction
-  "A press's abort (Escape): its transaction dropped and the document put
-   back to its baseline, when :history/gesture-id is the open one's."
+(defn- handle-abort-transaction
   [{:keys [state] id :history/gesture-id}]
   (let [current-history (:history state)
         {:keys [history baseline]} (history/abort-transaction current-history id)]
@@ -80,10 +75,7 @@
                   (assoc :history history))}
       {:state (assoc state :history history)})))
 
-(defn handle-gesture-timeout
-  "The open press's wake-up (:history/gesture-alarm): its transaction sealed
-   once due; before that (its last change moved the deadline), a wake-up for
-   the rest of its time and no state. Any other press's: {}."
+(defn- handle-gesture-timeout
   [{:keys [state time] id :history/gesture-id}]
   (let [h (:history state)
         now (or time (System/currentTimeMillis))]
@@ -91,6 +83,17 @@
       (or (nil? id) (not= id (history/gesture-id h))) {}
       (history/stale-transaction? h now) {:state (assoc state :history (history/commit-transaction h state))}
       :else {:history/gesture-alarm {:arm {:gesture-id id :delay-ms (- (history/transaction-deadline h) now)}}})))
+
+(defn handle-keep-gesture-open
+  "The open press's activity while its drag moves and none of its edits
+   reach app state (a canvas's pulse pump, its live values): its deadline
+   moves to stale-transaction-ms from now, with no undo step. Any other
+   press's: {}."
+  [{:keys [state time] id :history/gesture-id}]
+  (let [h (:history state)]
+    (if (and (some? id) (= id (history/gesture-id h)))
+      {:state (assoc state :history (history/touch-transaction h id time))}
+      {})))
 
 (defn- ui-context [state]
   {:active-tab (get-in state [:ui :active-tab])
@@ -126,7 +129,7 @@
         (empty? grown) result
         (guard/asking? state) {:state state}
         :else {:state (guard/ask-review state {:message (str verb " gives "
-                                                             (guard/names-text (map #(guard/projector-name state %) grown))
+                                                             (guard/names-text (map #(rig/projector-name state %) grown))
                                                              " a larger area while "
                                                              (if (= 1 (count grown)) "it is" "they are") " on.")
                                                :confirm-label verb
@@ -176,6 +179,7 @@
     :history/commit-transaction
     :history/abort-transaction
     :history/gesture-timeout
+    :history/keep-gesture-open
     :file/new-project
     :file/open
     :file/open-result
@@ -196,6 +200,7 @@
    :grid/paste-cell "Paste Cell"
    :grid/set-column-target "Change Column Target"
    :chain/set-items "Modify Chain"
+   :chain/edit-ref-table "Edit Reroute"
    :modulator/toggle "Toggle Modulation"
    :cue-chain/add-preset "Add Preset"
    :cue-chain/add-effect-from-bank "Add Effect"
@@ -252,21 +257,11 @@
    :zone-groups/create-new "Add Zone Group"
    :zone-groups/save-edit "Edit Zone Group"
    :zone-groups/remove "Delete Zone Group"
-   :zones/set-default-target "Change Show Target"
-   :zones/set-label "Rename Zone"
-   :zone-maps/create "New Zone Map"
-   :zone-maps/duplicate "Duplicate Zone Map"
-   :zone-maps/rename "Edit Zone Map"
-   :zone-maps/set-lane "Edit Zone Map"
-   :zone-maps/add-lane "Edit Zone Map"
-   :zone-maps/remove-lane "Edit Zone Map"
-   :zone-maps/set-override "Edit Zone Map"
-   :zone-maps/set-past-lanes "Edit Zone Map"
-   :zone-maps/delete "Delete Zone Map"
-   :zone-map/set-pad-bar "Change Pad Timing"
-   :zone-map/clear-control "Clear Control"
+   :zone-groups/set-default-target "Change Show Target"
    :zone-patterns/set-cue-pattern "Change Zone Pattern"
    :zone-patterns/new-cell "New Zone Pattern"
+   :zone-patterns/add-cue-reroute "Add Reroute"
+   :zone-patterns/remove-cue-reroute "Remove Reroute"
    :pattern-pads/set-pad-bar "Change Pad Timing"
    :pattern-pads/clear-control "Clear Control"
    :step-grid/open "Edit Step Grid"
@@ -491,4 +486,5 @@
     :history/commit-transaction (handle-commit-transaction event)
     :history/abort-transaction (handle-abort-transaction event)
     :history/gesture-timeout (handle-gesture-timeout event)
+    :history/keep-gesture-open (handle-keep-gesture-open event)
     {}))

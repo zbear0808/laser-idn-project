@@ -32,15 +32,13 @@
   (ui/assert-visible! "#grid-cell-7-3")
   (is (= 32 (count (ui/query-all ".grid-cell")))))
 
-(defn- node
-  ^Node [selector]
-  (first (ui/query-all selector)))
+(defn- holder ^Labeled [selector] (.getParent (ui/first-node selector)))
 
-(defn- fill-hex [selector] (ui/fill-hex (node selector)))
+(defn- fill-hex [selector] (ui/fill-hex (ui/first-node selector)))
 
 (defn- outline
   [selector]
-  (let [^Region region (node selector)]
+  (let [^Region region (ui/first-node selector)]
     (ui/on-fx-thread
      #(do (.applyCss region)
           (when-let [^BorderStroke s (some-> region .getBorder .getStrokes first)]
@@ -48,18 +46,18 @@
              :dashed? (boolean (seq (.getDashArray (.getTopStyle s))))})))))
 
 (defn- opacity [selector]
-  (let [^Region region (node selector)]
+  (let [^Region region (ui/first-node selector)]
     (ui/on-fx-thread #(do (.applyCss region) (.getOpacity region)))))
 
 (defn- hovered? [selector]
-  (let [^Region region (node selector)]
+  (let [^Region region (ui/first-node selector)]
     (ui/on-fx-thread #(.isHover region))))
 
 (defn- move-away!
   ([robot] (move-away! robot "#grid-cell-0-0" "#grid-cell-0-1"))
   ([robot & cells]
-   (ui/wait-for! #(some? (node "#grid-tab")))
-   (.moveTo ^FxRobotInterface robot (node "#grid-tab"))
+   (ui/wait-for! #(some? (ui/first-node "#grid-tab")))
+   (.moveTo ^FxRobotInterface robot (ui/first-node "#grid-tab"))
    (ui/wait-for! #(not-any? (fn [cell] (hovered? cell)) cells))))
 
 (deftest filled-cell-differs-from-empty-test
@@ -110,12 +108,11 @@
 
 (defn- cell-tooltip
   [selector]
-  (let [cell (node selector)]
-    (ui/on-fx-thread #(let [^Labeled holder (.getParent cell)]
-                        (some-> holder .getTooltip .getText)))))
+  (let [cell (holder selector)]
+    (ui/on-fx-thread #(some-> cell .getTooltip .getText))))
 
 (defn- label-text [selector]
-  (let [^Labeled label (node selector)]
+  (let [^Labeled label (ui/first-node selector)]
     (ui/on-fx-thread #(.getText label))))
 
 (deftest effects-cell-on-and-off-look-different-test
@@ -208,12 +205,7 @@
         (is (not (ui/has-style-class? cell "grid-cell-active")))
         (is (ui/has-style-class? "#grid-cell-0-0" "grid-cell-active"))))))
 
-(defn- menu-texts
-  [selector]
-  (let [cell (node selector)]
-    (ui/on-fx-thread #(let [^Labeled holder (.getParent cell)]
-                        (into [] (keep (fn [^MenuItem item] (.getText item)))
-                              (.getItems (.getContextMenu holder)))))))
+(defn- menu-texts [selector] (ui/menu-texts (holder selector)))
 
 (deftest ^:os-specific cell-menus-name-the-platform-shortcut-test
   (let [robot (ui/robot)
@@ -234,12 +226,11 @@
 
 (defn- paste-cue-disabled?
   [selector]
-  (let [cell (node selector)]
-    (ui/on-fx-thread #(let [^Labeled holder (.getParent cell)]
-                        (some (fn [^MenuItem item]
-                                (when (str/starts-with? (str (.getText item)) "Paste Cue")
-                                  (.isDisable item)))
-                              (.getItems (.getContextMenu holder)))))))
+  (let [items (ui/menu-items (holder selector))]
+    (ui/on-fx-thread #(some (fn [^MenuItem item]
+                              (when (str/starts-with? (str (.getText item)) "Paste Cue")
+                                (.isDisable item)))
+                            items))))
 
 (deftest ^:os-specific empty-cell-menu-has-no-timeline-item-test
   (ui/assert-visible! "#grid-cell-0-1")
@@ -258,7 +249,7 @@
     (is (true? (paste-cue-disabled? "#grid-cell-0-1")))
     (is (true? (paste-cue-disabled? "#grid-cell-0-0")))))
 
-(defn- bounds [selector] (ui/scene-bounds (node selector)))
+(defn- bounds [selector] (ui/scene-bounds (ui/first-node selector)))
 
 (defn- size-of [selector]
   (let [[x0 y0 x1 y1] (bounds selector)] [(- x1 x0) (- y1 y0)]))
@@ -267,7 +258,7 @@
   (let [[x0 y0 x1 y1] (bounds selector)] [(/ (+ x0 x1) 2) (/ (+ y0 y1) 2)]))
 
 (defn- font-size [selector]
-  (let [^Labeled label (node selector)]
+  (let [^Labeled label (ui/first-node selector)]
     (ui/on-fx-thread #(do (.applyCss label) (.getSize (.getFont label))))))
 
 (defn- cells-span-the-grid?
@@ -316,7 +307,7 @@
         (is (< (Math/abs (- (:letter-d at) (:row-d at))) 1))))))
 
 (defn- divider-position []
-  (let [^SplitPane split (node "#main-split")]
+  (let [^SplitPane split (ui/first-node "#main-split")]
     (ui/on-fx-thread #(first (.getDividerPositions split)))))
 
 (defn- remembered-split []
@@ -334,7 +325,7 @@
         (is (nil? (remembered-split)))))
     (testing "a drag of the divider is remembered once it is let go"
       (let [before (divider-position)
-            let-go! (ui/fire-drag! (node ".split-pane-divider") -200 0 :hold? true)]
+            let-go! (ui/fire-drag! (ui/first-node ".split-pane-divider") -200 0 :hold? true)]
         (ui/wait-for! #(< (divider-position) (- before 0.1)))
         (is (nil? (remembered-split)) "not while the mouse holds it")
         (let-go!)
@@ -344,16 +335,16 @@
         (ui/wait-for! cells-span-the-grid?)))
     (testing "the divider is back where it was left after another tab"
       (ui/click! robot "#projectors-tab")
-      (ui/wait-for! #(nil? (node "#main-split")))
+      (ui/wait-for! #(nil? (ui/first-node "#main-split")))
       (ui/click! robot "#grid-tab")
-      (ui/wait-for! #(some? (node "#main-split")))
+      (ui/wait-for! #(some? (ui/first-node "#main-split")))
       (ui/wait-for! #(near? (remembered-split) (divider-position)))
       (is (near? (remembered-split) (divider-position))))))
 
 (defn- click-in-submenu!
   [robot selector]
   (ui/wait-for! #(ui/visible? selector))
-  (.clickOn ^FxRobot robot (node selector) Motion/HORIZONTAL_FIRST (into-array MouseButton [MouseButton/PRIMARY]))
+  (.clickOn ^FxRobot robot (ui/first-node selector) Motion/HORIZONTAL_FIRST (into-array MouseButton [MouseButton/PRIMARY]))
   (ui/sync-fx!))
 
 (deftest new-tap-reaction-on-an-effects-cell-test
@@ -362,7 +353,7 @@
           cell #(get-in (state/get-raw-state) [:chains :effect-chains [2 1]])]
       (ui/click! robot "#effects-tab")
       (ui/assert-visible! "#effects-cell-2-1")
-      (ui/right-click-node! robot (node "#effects-cell-2-1"))
+      (ui/right-click-node! robot (ui/first-node "#effects-cell-2-1"))
       (ui/click! robot "#new-reaction-menu")
       (ui/wait-for! #(ui/visible? "#new-reaction-punch-size"))
       (is (= 14 (count (filter #(let [id (str (.getId ^Node %))]
@@ -377,25 +368,18 @@
       (ui/wait-for! #(ui/has-style-class? "#effects-cell-2-1" "grid-cell-active"))
       (ui/wait-for! #(= "Punch size" (label-text "#effects-cell-2-1 .grid-cell-label")))
       (testing "a cell with effects doesn't offer it"
-        (ui/right-click-node! robot (node "#effects-cell-2-1"))
+        (ui/right-click-node! robot (ui/first-node "#effects-cell-2-1"))
         (ui/wait-for! #(seq (ui/query-all ".context-menu")))
         (is (empty? (ui/query-all "#new-reaction-menu")))
         (ui/press! robot KeyCode/ESCAPE)))))
 
-(defn- menu-items
-  [selector]
-  (let [cell (node selector)]
-    (ui/on-fx-thread #(vec (.getItems (.getContextMenu ^Labeled (.getParent cell)))))))
-
 (defn- menu-ids [selector]
-  (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item] (.getId item))) (menu-items selector))))
+  (let [items (ui/menu-items (holder selector))]
+    (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item] (.getId item))) items))))
 
 (defn- fire-menu-item!
   [selector text]
-  (let [item (some #(when (= text (ui/on-fx-thread (fn [] (.getText ^MenuItem %)))) %) (menu-items selector))]
-    (is (some? item) (str "a menu item " (pr-str text)))
-    (ui/on-fx-thread #(.fire ^MenuItem item))
-    (ui/sync-fx!)))
+  (is (some? (ui/fire-menu-item! (holder selector) {:text text})) (str "a menu item " (pr-str text))))
 
 (defn- drags-started
   [selector]
@@ -403,7 +387,7 @@
     (with-redefs [dd/start-drag! (fn [_ drag-type payload modes]
                                    (swap! started conj [drag-type payload (vec modes)])
                                    nil)]
-      (ui/fire-drag-detected! (node selector)))
+      (ui/fire-drag-detected! (ui/first-node selector)))
     @started))
 
 (defn- texts-of
@@ -453,7 +437,7 @@
         (is (= [] (drags-started neighbour)))
         (testing "; dropped on that cell, the whole tree moves there"
           (let [[[drag-type payload]] drags]
-            (is (:completed? (ui/fire-drop! (node neighbour) (dd/drag-content drag-type payload) 20 20
+            (is (:completed? (ui/fire-drop! (ui/first-node neighbour) (dd/drag-content drag-type payload) 20 20
                                             :mode TransferMode/MOVE)))
             (ui/wait-for! #(and (nil? (effects-cell 2 1)) (= tree (effects-cell 3 1))))
             (ui/wait-for! #(= "zone pattern +1" (label-text (str neighbour " .grid-cell-label"))))
@@ -483,11 +467,12 @@
   [selector]
   {:learn? (boolean (seq (ui/query-all (str selector " .grid-cell-learning-badge"))))
    :trigger? (boolean (seq (ui/query-all (str selector " .grid-cell-trigger-indicator"))))
-   :menu (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item]
-                                            (when (and (re-find #"-(learn|cancel-learn|clear)$" (str (.getId item)))
-                                                       (not (.isDisable item)))
-                                              (.getText item))))
-                                 (menu-items selector)))})
+   :menu (let [items (ui/menu-items (holder selector))]
+           (ui/on-fx-thread #(into [] (keep (fn [^MenuItem item]
+                                              (when (and (re-find #"-(learn|cancel-learn|clear)$" (str (.getId item)))
+                                                         (not (.isDisable item)))
+                                                (.getText item))))
+                                   items)))})
 
 (deftest cell-learn-and-trigger-badges-follow-the-target-test
   (let [robot (ui/robot)
@@ -564,10 +549,6 @@
 
 (defn- main-scene ^Scene [] (.getScene (ui/main-window)))
 
-(defn- kept?
-  [^Scene scene]
-  (ui/on-fx-thread #(.containsKey (.getProperties scene) ::dd/active-drag)))
-
 (defn- kept
   [^Scene scene]
   (ui/on-fx-thread #(some-> (.get (.getProperties scene) ::dd/active-drag)
@@ -600,7 +581,7 @@
     (doseq [{:keys [tab prefix chains drag-type other a b]} grids]
       (testing (str "the " prefix " grid:")
         (let [sel (fn [col row] (format "#%s-cell-%d-%d" prefix col row))
-              cell (fn [col row] (node (sel col row)))
+              cell (fn [col row] (ui/first-node (sel col row)))
               drop! (fn [[col row] content & opts]
                       (apply ui/fire-drop! (cell col row) content 20 20 :mode TransferMode/MOVE opts))
               payload (fn [col row] (dd/encode-drag-payload drag-type {:col col :row row}))]
@@ -638,7 +619,7 @@
                   (is (= (inc (:undo before)) (:undo after)) "one undo step")
                   (ui/wait-for! #(ui/has-style-class? (sel 2 1) "grid-cell-empty"))
                   (ui/fire-drag-done! A TransferMode/MOVE)
-                  (is (not (kept? (main-scene))) "A's emptied cell still ends its drag")
+                  (is (not (fixtures/drag-kept? (main-scene))) "A's emptied cell still ends its drag")
                   (is (= refused (drop! [6 2] (hidden drag-type) :gesture-source A))
                       "the same hidden drop again: offered, never completed")
                   (is (= after (doc chains))))))))))))
@@ -649,7 +630,7 @@
         scene (main-scene)
         a (cue :circle) b (cue :star)
         sel (fn [col row] (format "#grid-cell-%d-%d" col row))
-        cell (fn [col row] (node (sel col row)))
+        cell (fn [col row] (ui/first-node (sel col row)))
         hidden-drop (fn [origin [col row]]
                       (ui/fire-drop! (cell col row) (hidden :grid-cell) 20 20
                                      :mode TransferMode/MOVE :gesture-source origin))]
@@ -662,9 +643,9 @@
             before (doc :cue-chains)]
         (doseq [mode [TransferMode/MOVE nil]]
           (start! A)
-          (is (kept? scene))
+          (is (fixtures/drag-kept? scene))
           (ui/fire-drag-done! A mode)
-          (is (not (kept? scene)) (str "nothing kept after " (or mode "a cancel")))
+          (is (not (fixtures/drag-kept? scene)) (str "nothing kept after " (or mode "a cancel")))
           (is (= refused (hidden-drop A [7 3]))))
         (is (= before (doc :cue-chains)) "and nothing edited")))
     (testing "rendered again in between, the source still ends its drag"
@@ -675,7 +656,7 @@
         (is (identical? A (cell 2 1)) "the same node")
         (is (= {:source A :drag-type :grid-cell} (kept scene)))
         (ui/fire-drag-done! A nil)
-        (is (not (kept? scene)))))
+        (is (not (fixtures/drag-kept? scene)))))
     (testing "§7 case 4: B's drag after A's of the same type; A's cleanup again leaves B's alone"
       (let [A (cell 2 1) B (cell 4 2)]
         (start! A)
@@ -688,14 +669,14 @@
         (is (events/flush!))
         (is (= [b nil] (map #(get-in (state/get-raw-state) [:chains :cue-chains %]) [[7 3] [4 2]])) "B's cell moved")
         (ui/fire-drag-done! B TransferMode/MOVE)
-        (is (not (kept? scene)))))
+        (is (not (fixtures/drag-kept? scene)))))
     (testing "a start that fails keeps nothing, and the drag before it ended"
       (let [A (cell 2 1) C (cell 0 0)]
         (doseq [how [:throw :refuse]]
           (start! A)
-          (is (kept? scene))
+          (is (fixtures/drag-kept? scene))
           (start! C how)
-          (is (not (kept? scene)) (name how))
+          (is (not (fixtures/drag-kept? scene)) (name how))
           (is (= refused (hidden-drop A [6 3])))
           (is (= refused (hidden-drop C [6 3]))))))
     (testing "the source leaves its scene, without a done: another tab"
@@ -704,38 +685,38 @@
         (start! A)
         (ui/click! robot "#projectors-tab")
         (ui/wait-for! #(nil? (ui/on-fx-thread (fn [] (.getScene ^Node A)))))
-        (is (not (kept? scene)))
+        (is (not (fixtures/drag-kept? scene)))
         (ui/click! robot "#grid-tab")
         (ui/wait-for! #(some? (cell 2 1)))
         (is (not (identical? A (cell 2 1))) "the tab's cells are new ones")
         (is (= refused (hidden-drop A [6 3])) "the old node supplies nothing")
-        (is (not (kept? scene)))
+        (is (not (fixtures/drag-kept? scene)))
         (is (= before (doc :cue-chains)))))
     (testing "the scene leaves its window, and is back"
       (let [A (cell 2 1)]
         (start! A)
         (ui/on-fx-thread #(do (.setScene stage (Scene. (Group.))) (.setScene stage scene)))
-        (is (not (kept? scene)))
+        (is (not (fixtures/drag-kept? scene)))
         (is (= refused (hidden-drop A [6 3])))))
     (testing "the window hides, and shows again"
       (let [A (cell 2 1)]
         (start! A)
         (ui/on-fx-thread #(.hide stage))
-        (is (not (kept? scene)))
+        (is (not (fixtures/drag-kept? scene)))
         (ui/on-fx-thread #(.show stage))
         (ui/wait-for! #(some? (ui/main-window)))
-        (is (not (kept? scene)) "and nothing comes back")
+        (is (not (fixtures/drag-kept? scene)) "and nothing comes back")
         (is (= refused (hidden-drop A [6 3])))))
     (testing "an empty cell starts no drag"
       (reset! !native-starts 0)
       (start! (cell 1 1))
       (is (zero? @!native-starts))
-      (is (not (kept? scene))))
+      (is (not (fixtures/drag-kept? scene))))
     (testing "the Vibes picker's cells have no drag handlers at all, and still take clicks"
       (let [library #(get-in (state/get-raw-state) [:config :vibes :library])]
         (ui/click! robot "#vibes-tab")
-        (ui/wait-for! #(some? (node "#pick-cell-5-0")))
-        (let [pick (node "#pick-cell-5-0")
+        (ui/wait-for! #(some? (ui/first-node "#pick-cell-5-0")))
+        (let [pick (ui/first-node "#pick-cell-5-0")
               before (library)]
           (is (= [nil nil nil nil]
                  (ui/on-fx-thread #(vector (.getOnDragDetected pick) (.getOnDragDone pick)
@@ -762,7 +743,7 @@
       (doseq [{:keys [tab prefix chains a]} grids]
         (testing (str "the " prefix " grid:")
           (let [sel (fn [col row] (format "#%s-cell-%d-%d" prefix col row))
-                cell (fn [col row] (node (sel col row)))
+                cell (fn [col row] (ui/first-node (sel col row)))
                 at (fn [col row] (get-in (state/get-raw-state) [:chains chains [col row]]))]
             (events/write-state! #(-> %
                                       (assoc-in [:chains chains [2 1]] a)
@@ -773,14 +754,14 @@
               (ui/drag-node-to! robot (cell 2 1) (cell 7 3) 20 20)
               (ui/wait-for! 5000 #(= a (at 7 3)))
               (is (nil? (at 2 1)))
-              (ui/wait-for! #(not (kept? scene))))
+              (ui/wait-for! #(not (fixtures/drag-kept? scene))))
             (testing " Escape cancels it: nothing moves, nothing is kept"
               (let [before (doc chains)]
                 (escape-drag! robot (cell 7 3) (cell 2 1))
-                (ui/wait-for! #(not (kept? scene)))
+                (ui/wait-for! #(not (fixtures/drag-kept? scene)))
                 (is (= before (doc chains)))))
             (testing " released where nothing takes it: the same"
               (let [before (doc chains)]
-                (ui/drag-node-to! robot (cell 7 3) (node "#grid-hint") 5 5)
-                (ui/wait-for! #(not (kept? scene)))
+                (ui/drag-node-to! robot (cell 7 3) (ui/first-node "#grid-hint") 5 5)
+                (ui/wait-for! #(not (fixtures/drag-kept? scene)))
                 (is (= before (doc chains)))))))))))

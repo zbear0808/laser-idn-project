@@ -110,9 +110,7 @@
 
 (defn- with-macro-map
   [m f]
-  (state/init-state! (cond-> (domains/build-initial-state)
-                       (= ::none m) (update-in [:config :input] dissoc :macro-map)
-                       (not= ::none m) (assoc-in [:config :input :macro-map] m)))
+  (state/init-state! (assoc-in (domains/build-initial-state) [:config :input :macro-map] m))
   (store/clear-continuous-values!)
   (let [sent (atom [])]
     (input-mapper/set-dispatch-fn! #(swap! sent conj %))
@@ -179,15 +177,6 @@
         (run! router/dispatch! events)
         (is (= {[:osc "/fader/1"] v} (written)))
         (is (= {:slider-1 v} (faders/fader-values (written) {[:osc "/fader/1"] :slider-1})))))))
-
-(deftest missing-macro-map-is-empty-test
-  (testing "invariant 7: a project saved before faders has no :macro-map (the load merges [:config] shallowly)"
-    (with-macro-map ::none
-      (fn [_]
-        (is (nil? (get-in (state/get-raw-state) [:config :input :macro-map])))
-        (router/dispatch! (cc 0 1 64))
-        (run! router/dispatch! (osc/osc-msg->events (input-fixtures/osc-msg "/fader/1" (float 0.3)) {}))
-        (is (= #{[:midi 0 1] [:osc "/fader/1"]} (set (keys (written)))) "every control writes its own key, no fader")))))
 
 (deftest store-keys-name-what-the-mapper-writes-test
   (testing "store-keys, which a fader's learn watches, are the keys the mapper writes"

@@ -34,6 +34,7 @@
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [clojure.string :as str]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.subs :as subs]
@@ -41,7 +42,9 @@
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.gesture :as gesture]
             [laser-show.views.components.parameter-controls :as param-controls]
-            [laser-show.views.components.text :as text]))
+            [laser-show.views.components.text :as text]
+            [laser-show.views.components.visual-editors.sizing :as sizing]
+            [laser-show.views.components.visual-editors.timeline.param-readout :as param-readout]))
 
 (defn- field-event
   [base event-type param-key]
@@ -284,14 +287,26 @@
                       :on-change-event on-param-change-event
                       :on-text-event on-param-change-event}))))}))
 
+(defn- timeline-automation
+  [context base param-key]
+  (when-let [show-id (chain-paths/show-of-edit (:domain base) (:entity-key base))]
+    (fx/sub-ctx context subs/param-automation show-id (:effect-instance-id base) param-key)))
+
+(defn- modulate-button
+  [{:keys [fx/context desc base param-key modulated? toggle-event]}]
+  (let [driven? (= :on (timeline-automation context base param-key))]
+    {:fx/type applied-value/applied-control
+     :property :selected
+     :address [base param-key :modulate]
+     :value modulated?
+     :on-change (fn [on?] (assoc toggle-event :fx/event on?))
+     :desc (cond-> (assoc desc :fx/type :toggle-button :id (str "modulate-" (name param-key)))
+             driven? (assoc :opacity 0.45 :tooltip {:fx/type :tooltip :text "Overridden by automation"}))}))
+
 (defn- modulate-toggle
   [desc modulator-event-base param-key modulated? toggle-event]
-  {:fx/type applied-value/applied-control
-   :property :selected
-   :address [modulator-event-base param-key :modulate]
-   :value modulated?
-   :on-change (fn [on?] (assoc toggle-event :fx/event on?))
-   :desc (assoc desc :fx/type :toggle-button :id (str "modulate-" (name param-key)))})
+  {:fx/type modulate-button :desc desc :base modulator-event-base :param-key param-key
+   :modulated? modulated? :toggle-event toggle-event})
 
 (defn visual-editor-modulator-header
   "Modulator toggle header for visual editors.
@@ -306,15 +321,19 @@
   - :current-value - Current param value (number or modulator config map)
   - :modulator-event-base - Base event template for modulator operations
                             (must have :domain, :entity-key and the
-                            effect's :effect-instance-id: field-event)"
-  [{:keys [param-key param-spec current-value modulator-event-base]}]
-  (let [is-modulated? (reg/active-modulator? current-value)
+                            effect's :effect-instance-id: field-event)
+  - :size - :compact (no :size) or :full (sizing/dims): compact stacks
+    the toggle over the type selector, for the column beside a compact
+    editor's canvas"
+  [{:keys [param-key param-spec current-value modulator-event-base size]}]
+  (let [dims (sizing/dims size)
+        is-modulated? (reg/active-modulator? current-value)
         toggle-event (assoc (field-event modulator-event-base :modulator/toggle param-key)
                             :param-spec param-spec)
         set-type-event (assoc (field-event modulator-event-base :modulator/set-type param-key)
                               :param-spec param-spec)]
-    {:fx/type :h-box
-     :spacing 8
+    {:fx/type (if (:readouts-beside? dims) :v-box :h-box)
+     :spacing (:spacing dims)
      :alignment :center-left
      :style-class ["visual-editor-modulator-header"]
      :children (filterv some?
@@ -372,8 +391,9 @@
      (contains :domain, :entity-key and the effect's :effect-instance-id,
      with :owner-id for an owned effect: field-event)
    - :label-width - Label width"
-  [{:keys [param-key param-spec current-value on-change-event on-text-event modulator-event-base label-width]}]
+  [{:keys [fx/context param-key param-spec current-value on-change-event on-text-event modulator-event-base label-width]}]
   (let [{:keys [min max]} param-spec
+        automated (timeline-automation context modulator-event-base param-key)
         is-modulated? (reg/active-modulator? current-value)
         has-inactive-modulator? (and (reg/modulated? current-value)
                                      (not (reg/active-modulator? current-value)))
@@ -402,7 +422,8 @@
                         [{:fx/type :h-box
                           :spacing 8
                           :alignment :center-left
-                          :children [{:fx/type :label
+                          :children (filterv some?
+                                     [{:fx/type :label
                                       :text display-label
                                       :pref-width label-width
                                       :style "-fx-text-fill: #B0B0B0; -fx-font-size: 11;"}
@@ -442,7 +463,15 @@
                                                             (format "%.2f" (double static-value)))
                                                     :pref-width 50
                                                     :style "-fx-background-color: #404040; -fx-text-fill: white; -fx-font-size: 10; -fx-padding: 2 4;"
-                                                    :event static-text-event}]})]}
+                                                    :event static-text-event}]})
+                                     (when automated
+                                       {:fx/type param-readout/readout
+                                        :show-id (chain-paths/show-of-edit (:domain modulator-event-base)
+                                                                           (:entity-key modulator-event-base))
+                                        :effect-id (:effect-instance-id modulator-event-base)
+                                        :param-key param-key
+                                        :param-spec param-spec
+                                        :state automated})])}
 
                          (when is-modulated?
                            {:fx/type modulator-params-editor
@@ -460,16 +489,13 @@
       (and (cue-timing/finite s) (pos? n)) (nth (vec choices) (long (Math/clamp (Math/floor (+ (double s) 1e-9)) 0.0 (double (dec n)))))
       :else default)))
 
-(defn index-spec
-  "A modulatable choice as a number spec: its indices 0 to n − 1, so a new
-   modulator spans every choice, and Min and Max stay in range."
+(defn- index-spec
   [{:keys [choices] :as param-spec} v]
   (let [choices (vec choices)
         i (max 0 (.indexOf ^java.util.List choices (choice-value param-spec v)))]
     (assoc param-spec :type :float :min 0.0 :max (double (max 0 (dec (count choices)))) :default (double i))))
 
-(defn index-labels
-  "\"0 Alternate · 1 Chase · …\": the choice each index picks."
+(defn- index-labels
   [param-spec]
   (str/join " · " (map-indexed (fn [i c] (str i " " (param-controls/choice-text param-spec c))) (:choices param-spec))))
 

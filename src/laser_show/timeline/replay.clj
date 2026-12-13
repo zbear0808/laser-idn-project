@@ -19,8 +19,10 @@
   (:require [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.param-curves :as curves]
             [laser-show.animation.pulses :as pulses]
             [laser-show.common.util :as u]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.takes :as takes]
             [laser-show.vibes.faders :as faders]))
@@ -110,10 +112,6 @@
   (let [os (double-array (sort origins))]
     {:starts os :ends os :wrap-ends (double-array (repeat (alength os) Double/NaN)) :holds []}))
 
-(def fader-slots
-  "The slots an :automation item can automate, and each one's name."
-  {:slider-1 "Intensity" :slider-2 "Morph"})
-
 (defn- clamp01 ^double [v] (Math/clamp (double v) 0.0 1.0))
 
 (defn moved?
@@ -136,8 +134,8 @@
   [playing]
   (let [entries (keep-indexed
                  (fn [i item]
-                   (when (and (= :automation (:type item)) (contains? fader-slots (:slot item)) (seq (:points item)))
-                     (let [pts (sort-by first (filter model/finite-point? (:points item)))]
+                   (when (and (automation/fader-curve? item) (seq (:points item)))
+                     (let [pts (sort-by first (filter curves/finite-point? (:points item)))]
                        (when (seq pts)
                          {:slot (:slot item) :start (takes/start-of item) :end (takes/end-of item) :order i
                           :offset (max 0.0 (takes/clip-offset item))
@@ -148,7 +146,7 @@
 
 (defn index
   "The replay index of cue (04 §7.2) from playing, the items of it that play
-   (model/playing-items), or nil when it replays nothing (an old show: R-6).
+   (model/playing-items), or nil when it replays nothing (nothing recorded: R-6).
    {:presses {source {:starts :ends :wrap-ends :holds}} :looks [{:start :end
    :cell :offset :effects :order}] :blackouts [[s e] …] :automation {slot
    [{:start :end :offset :xs :vs}]} :slots #{slot} :look? :bed?}: no
@@ -357,6 +355,38 @@
                {}
                (:automation index))))
 
+(defn param-index
+  "The param index of cue (C-4.4 of docs/RECORDED_SHOWS.md) from playing,
+   the items of it that play (model/playing-items): {[effect-id key]
+   [curve …]}, each (effect, key) a track or folder effect of cue drives
+   (model/track-effect-owners) through a number spec, and its playing
+   :param curves with points, in show order. nil when none: the replay
+   index (index) is apart, so a show that only drives parameters still has
+   none."
+  [cue playing]
+  (let [owners (model/track-effect-owners (:tracks cue))]
+    (when (seq owners)
+      (let [driving (filter (fn [item]
+                              (and (automation/param-curve? item) (seq (:points item))
+                                   (let [{e :effect k :key} (:param item)]
+                                     (contains? (effects/number-specs (:effect-id (get owners e))) k))))
+                            playing)]
+        (not-empty (update-vals (group-by #(vector (get-in % [:param :effect]) (get-in % [:param :key])) driving) vec))))))
+
+(defn param-values-at
+  "{effect-id {key v}} of a param index (param-index) at the show's window
+   beat, v from 0 to 1: each (effect, key)'s governing curve there
+   (timeline.automation/governing, the hold rule) read at its own beat
+   (beat − start + offset) with animation.param-curves/value-at, which holds
+   a curve's last value past its end. {} for a nil index."
+  [pidx beat]
+  (let [beat (double beat)]
+    (reduce-kv (fn [acc [e k] curves]
+                 (let [c (automation/governing curves beat)]
+                   (assoc-in acc [e k] (curves/value-at (:points c) (- beat (takes/origin c))))))
+               {}
+               pidx)))
+
 (def ^:private ^:const thin-chunk
   1024)
 
@@ -406,7 +436,9 @@
               out (into out (if (seq out) (rest part) part))]
           (if (>= j (dec n)) out (recur j out)))))))
 
-(def ^:private ^:const thin-epsilon
+(def thin-epsilon
+  "How far, in value (0 to 1), a thinned point may sit off the line
+   between the points thin keeps: a recorded fader's, and a drawn curve's."
   0.004)
 
 (defn automation-items
@@ -420,17 +452,17 @@
         s (double s) len (- (double e) s)]
     (into []
           (keep (fn [slot]
-                  (let [pts (vec (sort-by first (filter model/finite-point? (get samples slot))))]
+                  (let [pts (vec (sort-by first (filter curves/finite-point? (get samples slot))))]
                     (when (and (pos? len) (moved? pts))
-                      {:id (random-uuid) :type :automation :name (fader-slots slot) :slot slot
+                      {:id (random-uuid) :type :automation :name (automation/fader-slots slot) :slot slot
                        :points (curve-points (thin pts thin-epsilon) s len)
                        :timeline/start s :timeline/duration len
                        :recorded {:session session :pass pass}}))))
-          (sort (keys fader-slots)))))
+          (sort (keys automation/fader-slots)))))
 
 (defn look-effects
   "An FX item's copy of an effect cell's items: its point effects, with
-   fresh ids, never a Master, a zone pattern or a Map cycle (S-1). nil when
+   fresh ids, never a Master or a zone pattern (S-1). nil when
    nothing is left."
   [items]
   (let [out (strip-masters (effects/point-effects (vec items)))]

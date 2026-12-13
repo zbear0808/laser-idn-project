@@ -56,9 +56,7 @@
 (def ^:const TAG_WAVELEN_PREFIX 0x5C00)
 
 ;; IDN-Stream §3.4.8: a colour tag is 0x5www, www the wavelength in nm in 10 bits
-(defn color-tag
-  "Create a color tag for a specific wavelength in nm.
-   Wavelength is encoded in 10 bits (0-1023nm range)."
+(defn- color-tag
   [wavelength-nm]
   (bit-or 0x5000 (bit-and wavelength-nm 0x3FF)))
 
@@ -148,8 +146,7 @@
   "Size of channel configuration header"
   4)
 
-(defn service-config-size
-  "Size of service configuration (tag array) in bytes"
+(defn- service-config-size
   [tags]
   (* 2 (count tags)))
 
@@ -198,19 +195,7 @@
   (doto (ByteBuffer/allocate MAX_PACKET_SIZE)
     (.order ByteOrder/BIG_ENDIAN)))
 
-(defn write-channel-message-header!
-  "Write IDN-Stream channel message header to ByteBuffer.
-   
-   Per Section 2.1:
-   - Total Size (2 bytes): Total message size
-   - CNL (1 byte): Channel message bit (always 1) + CCLF bit + Channel ID (0-63)
-   - Chunk Type (1 byte): Type of data chunk
-   - Timestamp (4 bytes): Timestamp in microseconds
-   
-   CNL byte structure (Section 2.1):
-   - Bit 7 (MSB): Always 1 for channel messages (content ID range 0x8000-0xFFFF)
-   - Bit 6: CCLF (config present for first fragment, last fragment flag for sequel)
-   - Bits 5-0: Channel ID (0-63)"
+(defn- write-channel-message-header!
   [^ByteBuffer buf total-size channel-id chunk-type timestamp has-config?]
   (let [channel-msg-bit 0x80
         cclf-bit (if has-config? 0x40 0x00)
@@ -221,32 +206,19 @@
     ;; IDN-Stream §2.1: the timestamp is 32-bit unsigned
     (.putInt buf (unchecked-int (bit-and timestamp 0xFFFFFFFF)))))
 
-(defn write-channel-config-header!
-  "Write IDN-Stream channel configuration header to ByteBuffer.
-   
-   Per Section 2.2:
-   - SCWC (1 byte): Service Configuration Word Count
-   - CFL (1 byte): Channel flags (Routing, Close, SDM)
-   - Service ID (1 byte): Target service identifier
-   - Service Mode (1 byte): Service operating mode"
+(defn- write-channel-config-header!
   [^ByteBuffer buf scwc flags service-id service-mode]
   (.put buf (unchecked-byte scwc))
   (.put buf (unchecked-byte flags))
   (.put buf (unchecked-byte service-id))
   (.put buf (unchecked-byte service-mode)))
 
-(defn write-service-config-tags!
-  "Write service configuration tags (16-bit words) to ByteBuffer."
+(defn- write-service-config-tags!
   [^ByteBuffer buf tags]
   (doseq [tag tags]
     (.putShort buf (short tag))))
 
-(defn write-frame-chunk-header!
-  "Write frame samples data chunk header to ByteBuffer.
-   
-   Per Section 6.2:
-   - Flags (1 byte): SCM bits and Once flag
-   - Duration (3 bytes): Frame duration in microseconds"
+(defn- write-frame-chunk-header!
   [^ByteBuffer buf flags duration-us]
   (.put buf (unchecked-byte flags))
   (.put buf (unchecked-byte (bit-and (bit-shift-right duration-us 16) 0xFF)))
@@ -305,23 +277,13 @@
         (subvec (vec frame) 0 max-points)))))
 
 (defn frame->packet-with-config
-  "Convert a frame (vector of points) to an IDN packet with channel configuration.
-   Use this when opening a channel or when configuration needs to be sent.
-   
-   Parameters:
-   - buf: Pre-allocated ByteBuffer to write packet into (will be cleared)
-   - frame: Vector of point vectors (each point is [x y r g b] normalized)
-   - channel-id: IDN channel ID (0-63)
-   - timestamp-us: Timestamp in microseconds
-   - duration-us: Frame duration in microseconds
-   - opts: Optional map with:
-     - :service-id - Target service ID (default 0)
-     - :service-mode - Service mode (default GRAPHIC_DISCRETE)
-     - :output-config - OutputConfig for bit depth (default 16-bit color, 16-bit XY)
-     - :close? - Set close flag (default false)
-     - :single-scan? - Draw frame only once (default false)
-   
-   Returns: byte array ready to send"
+  "The IDN-Stream message, as a byte array, for frame with its channel
+   configuration: a channel's first frame, and each one that resends the
+   configuration. buf is cleared and written; points past what fits one
+   message are cut. channel-id is 0-63; timestamp-us and duration-us are
+   microseconds. Options, and their defaults: :service-id (0),
+   :service-mode (GRAPHIC_DISCRETE), :output-config (16-bit colour, 16-bit
+   XY), :close? (false), :single-scan? (false; true draws the frame once)."
   [^ByteBuffer buf frame channel-id timestamp-us duration-us & {:keys [service-id service-mode output-config close? single-scan?]
                                                                 :or {service-id DEFAULT_SERVICE_ID
                                                                      service-mode SERVICE_MODE_GRAPHIC_DISCRETE
@@ -351,20 +313,11 @@
       result)))
 
 (defn frame->packet
-  "Convert a frame (vector of points) to an IDN packet without channel configuration.
-   Use this for subsequent frames after channel is already configured.
-   
-   Parameters:
-   - buf: Pre-allocated ByteBuffer to write packet into (will be cleared)
-   - frame: Vector of point vectors (each point is [x y r g b] normalized)
-   - channel-id: IDN channel ID (0-63)
-   - timestamp-us: Timestamp in microseconds
-   - duration-us: Frame duration in microseconds
-   - opts: Optional map with:
-     - :output-config - OutputConfig for bit depth (default 16-bit color, 16-bit XY)
-     - :single-scan? - Draw frame only once (default false)
-   
-   Returns: byte array ready to send"
+  "The IDN-Stream message, as a byte array, for frame without the channel
+   configuration: each frame after the channel is configured. buf, the
+   cut, channel-id and the times are as frame->packet-with-config has them.
+   Options, and their defaults: :output-config (16-bit colour, 16-bit XY),
+   :single-scan? (false)."
   [^ByteBuffer buf frame channel-id timestamp-us duration-us & {:keys [output-config single-scan?]
                                                                 :or {output-config output-config/default-config
                                                                      single-scan? false}}]

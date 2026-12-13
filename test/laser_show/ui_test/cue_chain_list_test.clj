@@ -147,10 +147,6 @@
   (let [^javafx.scene.Node n (ui/query selector)]
     (ui/on-fx-thread #(some-> n .getScene .getFocusOwner))))
 
-(defn- push! [robot & codes]
-  (.push ^org.testfx.api.FxRobot robot (into-array KeyCode codes))
-  (ui/sync-fx!))
-
 (defn- three-items-second-selected!
   [robot]
   (open-cue-chain-editor!)
@@ -164,9 +160,9 @@
     (is (= "list-editor-cue-chain-0-0"
            (ui/on-fx-thread #(.getId ^javafx.scene.Node (focus-owner ".chain-item"))))
         "the click gives the list the focus")
-    (push! robot KeyCode/SHORTCUT KeyCode/A)
+    (ui/press! robot KeyCode/SHORTCUT KeyCode/A)
     (ui/wait-for! #(= 3 (count (selected-ids))))
-    (push! robot KeyCode/DELETE)
+    (ui/press! robot KeyCode/DELETE)
     (ui/wait-for! #(empty? (cue-items)))))
 
 (deftest delete-after-focus-moves-to-a-toolbar-button-test
@@ -174,13 +170,13 @@
         [first-item _ third-item] (do (three-items-second-selected! robot) (cue-items))]
     (ui/focus! robot (in-list "#chain-new-group"))
     (ui/wait-for! #(= "chain-new-group" (ui/on-fx-thread (fn [] (.getId ^javafx.scene.Node (focus-owner ".chain-item"))))))
-    (push! robot KeyCode/DELETE)
+    (ui/press! robot KeyCode/DELETE)
     (ui/wait-for! #(= [(:id first-item) (:id third-item)] (mapv :id (cue-items))))
     (testing "and Escape clears the selection from there too"
       (ui/click-node! robot (first (ui/query-all ".chain-item")))
       (ui/wait-for! #(seq (selected-ids)))
       (ui/focus! robot (in-list "#chain-delete-selection"))
-      (push! robot KeyCode/ESCAPE)
+      (ui/press! robot KeyCode/ESCAPE)
       (ui/wait-for! #(empty? (selected-ids)))
       (is (= 2 (count (cue-items)))))))
 
@@ -193,7 +189,7 @@
       (ui/wait-for! #(= [false true true] (enabled))))
     (ui/on-fx-thread #(.requestFocus ^javafx.scene.Node (first (ui/query-all (in-list ".chain-item .check-box")))))
     (ui/wait-for! #(instance? javafx.scene.control.CheckBox (focus-owner ".chain-item")))
-    (push! robot KeyCode/SHORTCUT KeyCode/A)
+    (ui/press! robot KeyCode/SHORTCUT KeyCode/A)
     (ui/wait-for! #(= 3 (count (selected-ids))))
     (is (= [false true true] (enabled)) "the keys didn't touch the box")))
 
@@ -210,10 +206,10 @@
       (ui/on-fx-thread #(doto ^javafx.scene.control.TextField (ui/query rename-field)
                           (.setText "Beams")
                           (.positionCaret 5)))
-      (push! robot KeyCode/BACK_SPACE)
+      (ui/press! robot KeyCode/BACK_SPACE)
       (ui/wait-for! #(= "Beam" (ui/node-text rename-field)))
-      (push! robot KeyCode/SHORTCUT KeyCode/A)
-      (push! robot KeyCode/DELETE)
+      (ui/press! robot KeyCode/SHORTCUT KeyCode/A)
+      (ui/press! robot KeyCode/DELETE)
       (ui/wait-for! #(= "" (ui/node-text rename-field)))
       (testing "the field edited its text; the list did nothing"
         (is (= before (cue-items)))
@@ -225,7 +221,7 @@
 
 (defn- close-menu!
   [robot row]
-  (.push ^org.testfx.api.FxRobot robot (into-array KeyCode [KeyCode/ESCAPE]))
+  (ui/press! robot KeyCode/ESCAPE)
   (ui/wait-for! #(not (row-menu-showing? row))))
 
 (defn- fire-at-row!
@@ -270,7 +266,7 @@
           (ui/wait-for! #(= #{1} (selected-rows)))
           (close-menu! robot row)))
       (testing "Delete then deletes B alone"
-        (push! robot KeyCode/DELETE)
+        (ui/press! robot KeyCode/DELETE)
         (ui/wait-for! #(not= 4 (count (ids))))
         (is (= [a c d] (ids))))
       (testing "a right-click within a multi-selection keeps it"
@@ -283,7 +279,7 @@
           (is (events/flush!))
           (is (= #{a c} (selection)))
           (close-menu! robot row))
-        (push! robot KeyCode/DELETE)
+        (ui/press! robot KeyCode/DELETE)
         (ui/wait-for! #(not= 3 (count (ids))))
         (is (= [d] (ids)))))))
 
@@ -345,7 +341,7 @@
       (ui/wait-for! #(seq (list-selection [:effect-chain 1 0])))
       (is (seq (list-selection [:effect-chain 0 0])))
       (ui/focus! robot (effects-list 1 0))
-      (push! robot KeyCode/DELETE)
+      (ui/press! robot KeyCode/DELETE)
       (ui/wait-for! #(not= [1 1] (counts)))
       (is (= [1 0] (counts)) "B's item went, A's stayed"))))
 
@@ -367,7 +363,7 @@
         (ui/wait-for! #(nil? (ui/query (effects-list 0 0))))
         (show-effects-cell! 0 0)
         (ui/focus! robot (effects-list 0 0))
-        (push! robot KeyCode/DELETE)
+        (ui/press! robot KeyCode/DELETE)
         (ui/wait-for! #(empty? (cell-effects 0 0)))
         (is (empty? (cell-effects 0 0)))))))
 
@@ -380,11 +376,11 @@
     (show-effects-cell! 1 0)
     (ui/focus! robot (effects-list 1 0))
     (testing "Ctrl+A selects all of B's items"
-      (push! robot KeyCode/SHORTCUT KeyCode/A)
+      (ui/press! robot KeyCode/SHORTCUT KeyCode/A)
       (ui/wait-for! #(= b-ids (list-selection [:effect-chain 1 0])))
       (is (empty? (list-selection [:effect-chain 0 0])) "and none of A's"))
     (testing "Escape clears B's selection"
-      (push! robot KeyCode/ESCAPE)
+      (ui/press! robot KeyCode/ESCAPE)
       (ui/wait-for! #(empty? (list-selection [:effect-chain 1 0]))))
     (testing "a Shift-click range is in B"
       (let [rows (ui/query-all (str (effects-list 1 0) " .chain-item"))]
@@ -487,7 +483,7 @@
       (testing "a click on a moved row selects its item, and Delete deletes that one"
         (ui/click-node! robot (rows "Scale"))
         (ui/wait-for! #(= #{(:id a)} (list-selection [:effect-chain 0 0])))
-        (push! robot KeyCode/DELETE)
+        (ui/press! robot KeyCode/DELETE)
         (ui/wait-for! #(= (mapv :id [c b]) (cell-ids)))
         (ui/wait-for! #(= ["Rotation" "Intensity"] (shown-names))))
       (testing "Undo puts it back between the others, which keep their rows"
@@ -502,7 +498,7 @@
         (ui/wait-for! #(instance? javafx.scene.control.TextField (focus-owner (effects-list 0 0))))
         (ui/on-fx-thread #(.setText ^javafx.scene.control.TextField (ui/query (str (effects-list 0 0) " .list-item-name-input"))
                                     "Level"))
-        (push! robot KeyCode/ENTER)
+        (ui/press! robot KeyCode/ENTER)
         (ui/wait-for! #(= "Level" (:name (second (rest (cell-effects 0 0))))))
         (ui/wait-for! #(= ["Rotation" "Scale" "Level"] (shown-names))))
       (testing "a row's On box turns its own item off"
@@ -571,7 +567,7 @@
               (testing "Delete after the editor showed [1 0] and reopened on [0 0]"
                 (ui/click-node! robot ((effect-rows) "Scale"))
                 (ui/wait-for! #(= #{(:id a)} (list-selection [:effect-chain 0 0])))
-                (push! robot KeyCode/DELETE)
+                (ui/press! robot KeyCode/DELETE)
                 (ui/wait-for! #(= [(:id b)] (cell-ids)))
                 (is (= 1 (count (cell-effects 1 0)))))
               (let [row ((effect-rows) "Intensity")]
@@ -585,6 +581,6 @@
                 (testing "Delete still deletes in the cell it shows"
                   (ui/click-node! robot row)
                   (ui/wait-for! #(= #{(:id b)} (list-selection [:effect-chain 0 0])))
-                  (push! robot KeyCode/DELETE)
+                  (ui/press! robot KeyCode/DELETE)
                   (ui/wait-for! #(empty? (cell-effects 0 0)))
                   (is (= 1 (count (cell-effects 1 0))) "[1 0] as it was"))))))))))

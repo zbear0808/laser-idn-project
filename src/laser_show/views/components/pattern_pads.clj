@@ -1,16 +1,15 @@
 (ns laser-show.views.components.pattern-pads
   "The pattern pads (zones plan Z5, 07 §7.3): As set, Off and a pad per
-   style, then STEP. The Grid tab's strip, under the zone map pads
-   (pattern-strip, a flow pane that wraps when narrow), and the Perform
-   tab's ZONE PATTERN row, under ZONE MAP (pattern-pad-row). Both show while
-   the show has a zone pattern anywhere.
+   style, then STEP. The Grid tab's strip (pattern-strip, a flow pane that
+   wraps when narrow), and the Perform tab's ZONE PATTERN row
+   (pattern-pad-row). Both show while the show has a zone pattern anywhere.
 
    A pad switches the style of every pattern that follows the pads (Z5-Q1
-   A), as a map pad switches the map: at once without a running clock, else
+   A): at once without a running clock, else
    on the next beat, or the bar with Shift or the pad's Switch on the bar
    (:pattern-pads/pointer, events/handlers/zone_patterns.clj). The style in
    use is lit blue; one a switch waits for is amber, and blinks
-   (zone-map-pads/redraw-blink!). STEP presses the Zone step key at once,
+   (switch-pad/redraw-blink!). STEP presses the Zone step key at once,
    flashes on each press as the vibe pads' pulse bars do, and shows the
    presses counted, from the newest tick. Right-click: Switch on the bar,
    learn or clear its control. A pad never takes the keyboard focus."
@@ -18,11 +17,10 @@
             [clojure.string :as str]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.subs :as subs]
-            [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.clock-view :as clock-view]
+            [laser-show.views.components.switch-pad :as switch-pad]
             [laser-show.views.components.trigger-bank :as trigger-bank]
-            [laser-show.views.components.vibe-pads :as vibe-pads]
-            [laser-show.views.components.zone-map-pads :as zone-map-pads])
+            [laser-show.views.components.vibe-pads :as vibe-pads])
   (:import [javafx.scene.control Labeled]))
 
 (defn- learn-target
@@ -58,27 +56,13 @@
    :text-alignment :center
    :style-class ["label" "pattern-pad-keys"]})
 
-(defn- state-text
-  [{:keys [active? pending bar?]}]
-  (cond
-    pending (if (= :bar pending) "next bar" "next beat")
-    active? "now"
-    bar? "on the bar"
-    :else ""))
-
 (defn- pad-menu
   [context node-id pad {:keys [bar? bindings]}]
   {:fx/type :context-menu
    :items (into (if (= :step pad)
                   []
-                  [{:fx/type applied-value/applied-control
-                    :property :selected
-                    :address [:pattern-pad pad :bar?]
-                    :value bar?
-                    :on-change (fn [on?] {:event/type :pattern-pads/set-pad-bar :pad pad :bar? on?})
-                    :desc {:fx/type :check-menu-item
-                           :id (str node-id "-bar")
-                           :text "Switch on the bar"}}
+                  [(switch-pad/bar-item node-id [:pattern-pad pad :bar?] bar?
+                                        (fn [on?] {:event/type :pattern-pads/set-pad-bar :pad pad :bar? on?}))
                    {:fx/type :separator-menu-item}])
                 (trigger-bank/learn-menu-items
                  context
@@ -93,30 +77,12 @@
 
 (defn- shell
   [context id pad classes data large?]
-  (let [pointer {:event/type :pattern-pads/pointer :pad pad}]
-    {:fx/type :label
-     :id id
-     :focus-traversable false
-     :pick-on-bounds true
-     :style-class (into ["pattern-pad" (if large? "pattern-pad-large" "pattern-pad-small")] classes)
-     :on-mouse-pressed pointer
-     :on-touch-pressed pointer
-     :context-menu (pad-menu context id pad data)}))
+  (switch-pad/shell {:id id
+                     :classes (into ["pattern-pad" (if large? "pattern-pad-large" "pattern-pad-small")] classes)
+                     :pointer {:event/type :pattern-pads/pointer :pad pad}
+                     :menu (pad-menu context id pad data)}))
 
-(defn- large
-  [desc children]
-  (assoc desc
-         :min-width 90
-         :pref-width 130
-         :max-width Double/MAX_VALUE
-         :min-height 64
-         :alignment :center
-         :content-display :graphic-only
-         :graphic {:fx/type :v-box
-                   :alignment :center
-                   :spacing 2
-                   :mouse-transparent true
-                   :children children}))
+(def ^:private large-widths [90 130])
 
 (defn pattern-pad
   "The pad of pad (one of zone-patterns/pad-ids; props :pad :size):
@@ -135,19 +101,16 @@
                  (assoc :user-data (some? pending)
                         :tooltip {:fx/type :tooltip :text (tooltip pad bindings)}))]
     {:fx/type clock-view/ext-clock-redraw
-     :redraw! #'zone-map-pads/redraw-blink!
+     :redraw! #'switch-pad/redraw-blink!
      :every-ms 40
      :desc (if large?
-             (large desc [{:fx/type :label :text (str/upper-case name) :style-class ["label" "pattern-pad-name"]}
-                          {:fx/type :label :id (str id "-state") :text (state-text data) :style-class ["label" "pattern-pad-state"]}
-                          (keys-label id bindings)])
-             (assoc desc
-                    :min-width :use-pref-size
-                    :text (cond active? (str "● " name) pending (str name " ◌") :else name)))}))
+             (switch-pad/large desc large-widths
+                               [{:fx/type :label :text (str/upper-case name) :style-class ["label" "pattern-pad-name"]}
+                                {:fx/type :label :id (str id "-state") :text (switch-pad/state-text data) :style-class ["label" "pattern-pad-state"]}
+                                (keys-label id bindings)])
+             (switch-pad/small desc (switch-pad/small-text data)))}))
 
-(defn redraw-count!
-  "STEP's count: the Zone step key's presses in the newest tick's pulse
-   view (0 before the first), while the tick is fresh."
+(defn- redraw-count!
   [^Labeled node snapshot _]
   (let [n (get-in (clock-view/fresh-tick snapshot) [:pulses :zone-step :count])]
     (clock-view/set-text! node (str (or n 0)))))
@@ -175,56 +138,42 @@
         desc (assoc (shell context id :step (cond-> ["pattern-step-pad"] learning? (conj "pattern-pad-learning")) data large?)
                     :tooltip {:fx/type :tooltip :text (tooltip :step bindings)})]
     (if large?
-      (large desc [{:fx/type :label :text "STEP" :style-class ["label" "pattern-pad-name"]}
-                   {:fx/type clock-view/ext-clock-redraw
-                    :redraw! #'redraw-count!
-                    :desc {:fx/type :label :id (str id "-count") :text "0" :style-class ["label" "pattern-step-count"]}}
-                   (pulse (str id "-pulse") 48 4)
-                   (keys-label id bindings)])
-      (assoc desc
-             :min-width :use-pref-size
-             :text "STEP"
+      (switch-pad/large desc large-widths
+                        [{:fx/type :label :text "STEP" :style-class ["label" "pattern-pad-name"]}
+                         {:fx/type clock-view/ext-clock-redraw
+                          :redraw! #'redraw-count!
+                          :desc {:fx/type :label :id (str id "-count") :text "0" :style-class ["label" "pattern-step-count"]}}
+                         (pulse (str id "-pulse") 48 4)
+                         (keys-label id bindings)])
+      (assoc (switch-pad/small desc "STEP")
              :content-display :right
              :graphic-text-gap 5
              :graphic (pulse (str id "-pulse") 6 6)))))
 
 (defn pattern-strip
-  "The Grid tab's strip, under the zone map pads: \"Pattern:\", a small pad
+  "The Grid tab's strip: \"Pattern:\", a small pad
    for As set, Off and each style, then STEP; it wraps when narrow."
   [{:keys [fx/context]}]
   (let [shown? (fx/sub-ctx context subs/zone-patterns-in-use?)]
-    {:fx/type :flow-pane
-     :id "pattern-strip"
-     :hgap 6
-     :vgap 4
-     :alignment :center-right
-     :visible shown?
-     :managed shown?
-     :children (if shown?
-                 (-> [{:fx/type :label :text "Pattern:" :style-class ["label" "zone-map-strip-label"]}]
-                     (into (map (fn [pad] {:fx/type pattern-pad :fx/key pad :pad pad :size :small}))
-                           zone-patterns/pad-ids)
-                     (conj {:fx/type :label :text "│" :style-class ["label" "zone-map-strip-label"]}
-                           {:fx/type step-pad :fx/key :step :size :small}))
-                 [])}))
+    (switch-pad/strip {:id "pattern-strip"
+                       :label "Pattern:"
+                       :flow? true
+                       :shown? shown?
+                       :pads (when shown?
+                               (-> (mapv (fn [pad] {:fx/type pattern-pad :fx/key pad :pad pad :size :small}) zone-patterns/pad-ids)
+                                   (conj {:fx/type :label :text "│" :style-class ["label" "switch-pad-strip-label"]}
+                                         {:fx/type step-pad :fx/key :step :size :small})))})))
 
 (defn pattern-pad-row
-  "The Perform tab's ZONE PATTERN row, under ZONE MAP: a pad for As set,
+  "The Perform tab's ZONE PATTERN row: a pad for As set,
    Off and each style, then STEP, sharing the width, while the show has a
-   zone pattern anywhere. Always there, hidden while it has nothing to
-   show."
+   zone pattern anywhere."
   [{:keys [fx/context]}]
   (let [shown? (fx/sub-ctx context subs/zone-patterns-in-use?)]
-    {:fx/type :v-box
-     :id "pattern-row"
-     :spacing 6
-     :visible shown?
-     :managed shown?
-     :children (if shown?
-                 [{:fx/type :label :text "ZONE PATTERN" :style-class ["label" "zone-map-row-title"]}
-                  {:fx/type :h-box
-                   :spacing 10
-                   :children (conj (mapv (fn [pad] {:fx/type pattern-pad :fx/key pad :pad pad :size :large :h-box/hgrow :always})
-                                         zone-patterns/pad-ids)
-                                   {:fx/type step-pad :fx/key :step :size :large :h-box/hgrow :always})}]
-                 [])}))
+    (switch-pad/row {:id "pattern-row"
+                     :title "ZONE PATTERN"
+                     :shown? shown?
+                     :spacing 10
+                     :pads (when shown?
+                             (conj (mapv (fn [pad] {:fx/type pattern-pad :fx/key pad :pad pad :size :large}) zone-patterns/pad-ids)
+                                   {:fx/type step-pad :fx/key :step :size :large}))})))

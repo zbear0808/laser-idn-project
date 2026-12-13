@@ -19,14 +19,15 @@
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as ilda-store]
+            [laser-show.animation.keyframes :as kf]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.common.util :as u]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
-            [laser-show.state.migration :as migration]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.state.serialization :as ser]
-            [laser-show.timeline.model :as model])
+            [laser-show.timeline.model :as model]
+            [laser-show.vibes.library :as library])
   (:import [java.nio.file CopyOption Files Path StandardCopyOption]
            [java.nio.file.attribute FileAttribute]))
 
@@ -52,44 +53,17 @@
    :content         "content.edn"})
 
 (def persistent-state-mapping
-  "Defines the mapping between file keys and state paths.
-   
-   Format: {:file-key {:paths [{:path [:domain :field]-or-vector}]}}
-   
-   - :paths - Vector of path specs to save/load for this file
-   - :path - Path into the unified state map
-   - :owner - :show (the show: its cues, effects, groups and settings) or
-              :rig (the machine's rig: the projectors, their order and
-              calibration, D-30; the same paths state.rig-file/rig-paths
-              names)
-   - :keys - nil means save whole domain, vector means select-keys for partial save
-   - :merge-defaults? - when loading, merge the file data over the domain defaults
-                        (for settings maps, so keys added after the file was saved
-                        get their default value), a map in it over its default
-                        map too ([:config :preview] without :grid-layout gets it)
+  "{file-key {:paths [{:path :owner :keys :merge-defaults?}]}}: each
+   project zip member's paths, read from domains/document-paths.
    
    When loading: the value at each :path is REPLACED by the file data. Paths
                  missing from the file are reset to their initial value.
-   When saving: if :keys is nil, save full domain; if :keys is a vector, save (select-keys)"
-  {:project-metadata
-   {:paths [{:path [:config] :owner :show :merge-defaults? true}
-            {:path [:timing] :owner :show :keys [:bpm]}
-            {:path [:grid] :owner :show :keys [:size :column-targets]}
-            {:path [:zone-map] :owner :show :keys [:active]}]}
-   
-   :hardware
-   {:paths [{:path [:projectors] :owner :rig}
-            {:path [:virtual-projectors] :owner :rig}
-            {:path [:zone-groups] :owner :show}
-            {:path [:rig] :owner :rig :merge-defaults? true}]}
-   
-   :content
-   {:paths [{:path [:chains :cue-chains] :owner :show}
-            {:path [:chains :shows] :owner :show}
-            {:path [:chains :effect-chains] :owner :show}
-            {:path [:chains :projector-effects] :owner :rig}
-            {:path [:zone-maps] :owner :show}
-            {:path [:zones] :owner :show :merge-defaults? true}]}})
+   When saving: without :keys the whole value, with :keys (select-keys)."
+  (reduce (fn [mapping {:keys [file] :as row}]
+            (update-in mapping [file :paths] (fnil conj [])
+                       (select-keys row [:path :owner :keys :merge-defaults?])))
+          {}
+          domains/document-paths))
 
 (def ^:private member-names
   (set (vals zip-filenames)))
@@ -113,12 +87,8 @@
         (throw (format-error member at "is not a [col row] cell")))
       (when-not (map? cell)
         (throw (format-error member at "is not a map")))
-      (let [items (:items cell)]
-        (when-not (or (nil? items) (and (sequential? items) (every? map? items)))
-          (throw (format-error member (conj at :items) "is not a sequence of maps")))))))
-
-(defn- maps-or-nil? [v]
-  (or (nil? v) (and (sequential? v) (every? map? v))))
+      (when-not (u/maps-or-nil? (:items cell))
+        (throw (format-error member (conj at :items) "is not a sequence of maps"))))))
 
 (defn- check-shows!
   [member data]
@@ -132,7 +102,7 @@
       (when-not (= :timeline (:editor-type show))
         (throw (format-error member (conj at :editor-type) "is not :timeline")))
       (doseq [field [:items :tracks]]
-        (when-not (maps-or-nil? (get show field))
+        (when-not (u/maps-or-nil? (get show field))
           (throw (format-error member (conj at field) "is not a sequence of maps"))))
       (let [info (:show/info show)]
         (when-not (or (nil? info) (and (map? info) (every? string? (vals info))))
@@ -144,12 +114,11 @@
    - content.edn must be there: a map whose :chains holds :cue-chains and
      :effect-chains, each a map ({} for an empty grid) of [col row] integer
      cells, each a map whose :items, when there are any, are a sequence of
-     maps. Its later paths ([:chains :shows], [:chains :projector-effects],
-     :zone-maps, :zones) may be missing. Shows, when there are any, are
+     maps. Its later paths ([:chains :shows], [:chains :projector-effects])
+     may be missing. Shows, when there are any, are
      {uuid show} (check-shows!).
    - project-metadata.edn and hardware.edn may be missing (their paths then
-     take their defaults, as an old show's do), but one that is there is a
-     map. A damaged one isn't a missing one: it fails.
+     take their defaults), but one that is there is a map. A damaged one isn't a missing one: it fails.
    - Every path persistent-state-mapping reads from a member is a map, or
      isn't there.
    Other members are not looked at. Nothing about the content beyond that
@@ -227,7 +196,7 @@
       (assoc-in [:project :last-saved] now)))
 
 (defn- replace-at-path
-  [state initial file-data {:keys [path keys merge-defaults?]}]
+  [state initial file-data {:keys [path keys] :as row}]
   (let [loaded (get-in file-data path)
         default (get-in initial path)]
     (if keys
@@ -236,11 +205,7 @@
                           (if (contains? loaded k) (get loaded k) (get default k))))
               state
               keys)
-      (assoc-in state path
-                (cond
-                  (nil? loaded) default
-                  merge-defaults? (merge-with #(if (and (map? %1) (map? %2)) (merge %1 %2) %2) default loaded)
-                  :else loaded)))))
+      (assoc-in state path (domains/loaded-value row default loaded)))))
 
 (defn- replace-document
   [state initial file-data owners]
@@ -248,24 +213,22 @@
           state
           (filter #(contains? owners (:owner %)) all-path-specs)))
 
-(def ^:private setup-markers
-  {:midi :devices
-   :osc :address-mappings})
+(def ^:private setup-keys
+  [:midi :osc])
 
 (defn- with-setup-in-use
   [state outgoing file-data]
-  (-> (reduce-kv (fn [s k marker]
-                   (let [saved (get-in file-data [:config k])]
-                     (if (and (map? saved) (contains? saved marker))
-                       s
-                       (assoc-in s [:config k] (get-in outgoing [:config k])))))
-                 state
-                 setup-markers)
+  (-> (reduce (fn [s k]
+                (if (map? (get-in file-data [:config k]))
+                  s
+                  (assoc-in s [:config k] (get-in outgoing [:config k]))))
+              state
+              setup-keys)
       (update-in [:config :window] #(merge (when (map? %) %) (select-keys (get-in outgoing [:config :window]) [:width :height])))))
 
 (defn- clear-input-holds
   [runtime]
-  (assoc runtime :activations {} :held-inputs #{} :active-triggers {}))
+  (assoc runtime :activations {} :held-inputs #{}))
 
 (defn begin-document
   "state with a new document identity: a fresh random UUID at
@@ -297,16 +260,13 @@
                                     (select-keys (get-in state [:ui :shows]) [:query :scope :sort])))
       (assoc-in [:ui :timeline-editor] (get-in initial [:ui :timeline-editor]))
       (assoc-in [:grid :selected-cell] nil)
-      (assoc-in [:zone-map :pending] nil)
-      (assoc-in [:zone-map :cycle-paused?] false)
       (assoc :pattern-pads (:pattern-pads initial))
       (update :projector-ui merge (select-keys (:projector-ui initial)
                                                [:active-projector :active-virtual-projector
                                                 :calibrating-projector-id :identify]))
       (cond-> (contains? state :effects) (assoc-in [:effects :selected-cell] nil))))
 
-(defn zip-contents->file-data
-  "Merge the per-file maps of a loaded zip into one state-shaped map."
+(defn- zip-contents->file-data
   [zip-contents]
   (reduce (fn [acc [_file-key filename]]
             (merge-with merge acc (get zip-contents filename)))
@@ -330,18 +290,16 @@
    zip-contents is the {filename data} map from read-project. It is checked
    first (checked-project-files): contents that aren't a show throw, and
    replace nothing.
-   An old show is converted (state.migration: Z2's rows, its groups judged by
-   its own hardware, then Z4's, its routing as :target, then
-   keyframe-defaults and vibe-role-defaults, then retired-keys, which
-   drops what nothing reads) before the saved baseline is taken, so it
-   isn't \"unsaved\" right after loading. A tempo that isn't a finite
+   A keyframe animation's or a vibe role's setting that is missing, or
+   saved as a value no edit makes, opens as one is made (keyframes/filled,
+   library/vibe-role-defaults) before the saved baseline is taken, so the
+   show isn't \"unsaved\" right after loading. A tempo that isn't a finite
    positive number opens as the default (opened-bpm). The show opened has a
    new identity (reset-session).
    The window keeps the size in use, and a show with no MIDI or OSC setup
-   of its own ([:config :midi] without :devices, [:config :osc] without
-   :address-mappings: every show saved before F-2, and the default show)
-   takes the outgoing show's, so opening it changes nothing in the setup
-   in use (with-setup-in-use)."
+   of its own (no [:config :midi] or [:config :osc] map: the default show,
+   an empty show) takes the outgoing show's for that part, so opening it
+   changes nothing in the setup in use (with-setup-in-use)."
   [state zip-contents zip-path]
   (let [initial (domains/build-initial-state)
         zip-contents (checked-project-files zip-contents)
@@ -355,11 +313,8 @@
         (update-in [:chains :cue-chains] model/normalize-timeline-cues)
         (update-in [:chains :shows] model/normalize-timeline-cues)
         (update-in [:timing :bpm] opened-bpm)
-        (migration/zones-z2-show hardware)
-        (migration/zones-z4)
-        (migration/keyframe-defaults)
-        (migration/vibe-role-defaults)
-        (migration/retired-keys)
+        (u/update-same :chains kf/filled)
+        (library/vibe-role-defaults)
         (rig-file/rename-pins hardware)
         (rig-file/with-group-copy outgoing-copy)
         history/mark-clean
@@ -448,9 +403,8 @@
 (defn default-show-files
   "What laser-show.default-show/export! writes as the default show: the
    project files of state (project-files) on an empty rig, so the show
-   carries no laser (no set-up question, no pin to rename), and its
-   hardware.edn still has a :rig, so it is never read as a show from before
-   zones Z2 (migration/old-hardware?). machine-config-keys are at their
+   carries no laser (no set-up question, no pin to rename): its hardware.edn
+   has the rig at its defaults, with no projector. machine-config-keys are at their
    defaults, the window's too, so the exporting machine's devices, controls
    and window size don't ship,
    and it has no MIDI or OSC setup, so New keeps the one in use
@@ -460,7 +414,7 @@
     (project-files (-> (reduce #(assoc-in %1 [:config %2] (get-in initial [:config %2]))
                                (replace-document state initial {} #{:rig})
                                machine-config-keys)
-                       (update :config #(apply dissoc % (keys setup-markers)))
+                       (update :config #(apply dissoc % setup-keys))
                        (assoc-in [:ui :window-size] nil)))))
 
 (defn referenced-ilda
@@ -587,9 +541,7 @@
               (log/error "Could not remove the temporary file" (str p) "-" (ex-message e)))))))))
 
 (defn get-default-project-filename
-  "Generate a default project filename with timestamp.
-   
-   Returns: Just the filename (not full path)
+  "Generate a default project filename with timestamp (not a full path).
    
    Example:
    (get-default-project-filename)

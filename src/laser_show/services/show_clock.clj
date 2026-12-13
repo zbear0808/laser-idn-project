@@ -6,20 +6,20 @@
    1. steps show time from app state's intents and requests, the MIDI
       timecode and the CDJs' positions (input.djlink/positions, with the
       driving deck and its show from [:backend :djlink]: show-time/step);
-   2. works out the zone map in use at the tick's beats (a pending switch
-      once its beat is reached, else the Map cycle's pick while one runs
-      and isn't paused, routing.zone-maps/effective-map-id; the cycle's
-      parameters see the tick's input values and presses, as the render's
-      do), then the routing (routing.rig/cached-routing: which lasers each
-      group and zone reaches, and each laser's halves, scan rate and fit
-      settings), from the tick's state and before the render (spec 01 §5),
-      the cached one while nothing it reads changed;
+   2. works out the routing (routing.rig/cached-routing: which lasers each
+      group reaches, and each laser's halves, scan rate and fit settings),
+      from the tick's state and before the render (spec 01 §5), the cached
+      one while nothing it reads changed;
    3. renders every playing cue once (frame-service/generate-frames-by-zone),
+      from the tick's state with a visual editor's drag applied
+      (events.live-edits/render-state, once per change of either: the
+      cues each run plays and the global effects; everything else, the
+      engines' inputs included, reads the tick's state as it is),
       each in its own try, at its timing context and with one render context
       for the whole tick: the tick's one read of app state and of the input
       store (every tick, playing or not), the faders as their bindings now
-      give them (vibes.faders/tick-inputs, looked up once for the cycle, the
-      render and the meters), the presses tap reactions follow
+      give them (vibes.faders/tick-inputs, looked up once for the render
+      and the meters), the presses tap reactions follow
       (show-time/pulse-view; calibration gets none), the global effects and
       what the zone stage reads (frame-service/render-context-with-inputs,
       zone-ctx: the routing's lasers, the pattern pads' style);
@@ -31,8 +31,10 @@
       and safety zone, the test pattern, Identify, BLACKOUT, the tick's wall
       clock), where each cue is,
       the presses (the Perform pads' pulse bars), where the faders are (the
-      Perform tab's meters), and the preview as a delay
-      that the screen forces (views/components/clock_view.clj draws it on
+      Perform tab's meters), the beat in the bar (:beat-index, the beat
+      squares), the frame stats (:frame-stats, computed at most every
+      show-time/frame-stats-interval-ms: the dev-mode frame times), and the preview as a delay
+      that the screen forces (views/components/clock_view.clj draws them on
       each screen refresh);
    5. sends what it learned back as events: a timeline's end and a timecode
       chase (:show-clock/cue-ended, :show-clock/chase), a run it couldn't
@@ -41,14 +43,13 @@
       advance (:vibe/arm, :vibe/advance: laser-show.vibes.rotation/due, on
       the tick's read of app state), a key held too long (:vibe/release
       :reason :watchdog: laser-show.vibes.watchdog/due), and the status views
-      show a few times a second, the beat square, the frame stats, the MTC
-      text and the cues too heavy for a laser (:show-clock/status), when app
+      show a few times a second, the MTC text, the cues too heavy for a
+      laser and the overridden automation (:show-clock/status), when app
       state doesn't have it yet. It writes app state no other way.
 
    Only app requires this namespace; tests call tick! by hand."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.effects :as effects]
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
@@ -56,6 +57,7 @@
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
             [laser-show.events.core :as events]
+            [laser-show.events.live-edits :as live-edits]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.mtc :as mtc]
             [laser-show.input.store :as store]
@@ -63,7 +65,6 @@
             [laser-show.profiling.jfr-profiler :as jfr]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.core :as state]
@@ -75,9 +76,6 @@
             [laser-show.vibes.watchdog :as watchdog]))
 
 (def ^:const TICK_HZ 60)
-
-(def ^:private stats-interval-ms
-  250.0)
 
 (defn- render-cue
   [{:keys [cell run cue-chain] :as entry} bpm render-ctx]
@@ -159,26 +157,36 @@
                                     (update :min-fps fit-guard/whole))
                           (:item w) (update-in [:item :points] fit-guard/tens))))))
 
+(defn- stats-step
+  [runtime now-ms]
+  (try
+    (let [stats-at-ms (get-in runtime [:status :stats-at-ms])
+          due? (or (nil? stats-at-ms) (>= (- (double now-ms) (double stats-at-ms)) (double show-time/frame-stats-interval-ms)))]
+      [(cond-> runtime
+         due? (update :status assoc :stats-at-ms now-ms :frame-stats (frame-stats)))
+       due?])
+    (catch Throwable e
+      (output-errors/report! [:show-clock-status] e)
+      [runtime false])))
+
 (defn- status-step
-  [runtime state snapshot mtc-pos now-ms]
+  [runtime state snapshot mtc-pos now-ms stats-due?]
   (try
     (let [now-ms (double now-ms)
           held (show-time/app-status state)
-          {:keys [value stats-at-ms sent sent-at-ms]} (or (:status runtime) {:value held})
-          stats-due? (or (nil? stats-at-ms) (>= (- now-ms (double stats-at-ms)) stats-interval-ms))
-          value' {:beat-index (int (mod (show-time/global-beats runtime) 4.0))
-                  :frame-stats (or (when stats-due? (frame-stats)) (:frame-stats value))
-                  :mtc (mtc/mirror-status (:mtc value) mtc-pos now-ms)
+          {:keys [value sent sent-at-ms]} (:status runtime)
+          value (or value held)
+          value' {:mtc (mtc/mirror-status (:mtc value) mtc-pos now-ms)
                   :cue-warnings (if stats-due? (cue-warnings snapshot) (:cue-warnings value))
                   :automation (into {} (filter (comp seq val)) (get-in runtime [:automation :overridden]))}
           send? (and (not= value' held)
                      (or (not= value' sent)
                          (>= (- now-ms (double sent-at-ms)) show-time/report-interval-ms)))]
       (output-errors/ok! [:show-clock-status])
-      [(assoc runtime :status {:value value'
-                               :stats-at-ms (if stats-due? now-ms stats-at-ms)
-                               :sent (if send? value' sent)
-                               :sent-at-ms (if send? now-ms sent-at-ms)})
+      [(update runtime :status assoc
+               :value value'
+               :sent (if send? value' sent)
+               :sent-at-ms (if send? now-ms sent-at-ms))
        (when send?
          {:event/type :show-clock/status :status value'})])
     (catch Throwable e
@@ -186,12 +194,12 @@
       [runtime nil])))
 
 (def ^:private no-routing
-  {:map nil :refs {} :outputs {}})
+  {:refs {} :outputs {}})
 
 (defn- routing-step
-  [cache state map-id]
+  [cache state]
   (try
-    (let [result (rig/cached-routing cache (rig/routing-inputs state map-id))]
+    (let [result (rig/cached-routing cache (rig/routing-inputs state))]
       (output-errors/ok! [:routing])
       result)
     (catch Throwable e
@@ -210,20 +218,14 @@
       (output-errors/report! [:vibe-step] e)
       [runtime []])))
 
-(defn- cycle-step
-  [state global-clock input-values pulses beats]
-  (when-let [{:keys [cell effect]} (zone-patterns/active-cycle state)]
-    (try
-      (let [ctx (assoc (cue-timing/get-global-timing-context global-clock (ex/bpm state))
-                       :input-values input-values
-                       :pulses pulses)
-            pick (zone-patterns/cycle-pick (effects/resolve-effect-params effect ctx) pulses beats
-                                           (mapv :id (zone-maps/all-maps state)))]
-        (output-errors/ok! [:zone-map-cycle])
-        {:cell cell :map pick :paused? (true? (get-in state [:zone-map :cycle-paused?]))})
-      (catch Throwable e
-        (output-errors/report! [:zone-map-cycle] e)
-        nil))))
+(defn- live-state
+  [state wall-ms]
+  (let [{live :state :keys [failed applied]} (live-edits/tick-state state wall-ms)]
+    (doseq [[source-id t] failed]
+      (output-errors/report! [:live-edit source-id] t))
+    (doseq [source-id applied]
+      (output-errors/ok! [:live-edit source-id]))
+    live))
 
 (defn tick!
   "One tick at now-ns (System/nanoTime): step show time, work out the
@@ -252,19 +254,22 @@
          {:keys [runtime reports]} (show-time/step (assoc before :t0-ns t0) state chase-inputs now-ms)
          pulses (show-time/pulse-view runtime)
          beats (show-time/global-beats runtime)
-         cycle (cycle-step state (:global runtime) input-values pulses beats)
-         map-id (zone-maps/effective-map-id state beats (:map cycle))
-         [routing-cache routing] (routing-step (:routing-cache runtime) state map-id)
+         [routing-cache routing] (routing-step (:routing-cache runtime) state)
          zone-ctx (frame-service/zone-ctx routing (zone-patterns/live-style state beats))
          runtime (assoc runtime :routing-cache routing-cache)
          _ (reset! show-time/!runtime runtime)
          playing? (boolean (get-in state [:playback :playing?]))
-         {:keys [cues] :as rendered} (render state input-values (:global runtime)
-                                             (when playing? (show-time/active-runs state runtime)) pulses zone-ctx
+         live (live-state state wall-ms)
+         {:keys [cues] :as rendered} (render live input-values (:global runtime)
+                                             (when playing? (show-time/active-runs live runtime)) pulses zone-ctx
                                              (:recording runtime))
          composed (frame-service/laser-frames cues routing)
+         [runtime stats-due?] (stats-step runtime now-ms)
          snapshot (show-time/publish! (assoc rendered
                                              :at-ns (System/nanoTime)
+                                             :now-ns now-ns
+                                             :beat-index (int (mod beats 4.0))
+                                             :frame-stats (get-in runtime [:status :frame-stats])
                                              :playing? playing?
                                              :positions (show-time/positions runtime)
                                              :chase-sources (show-time/chase-sources runtime)
@@ -272,12 +277,12 @@
                                              :pulses pulses
                                              :faders (:faders inputs)
                                              :recording (:recording runtime)
-                                             :routing (cond-> routing cycle (assoc :cycle cycle))
+                                             :routing routing
                                              :zone-steps (into {} (keep (comp :zone-steps meta :zone-frames)) cues)
                                              :engine-inputs (me/engine-inputs state wall-ms)
                                              :composed composed
-                                             :preview (delay (frame-service/preview-data cues routing composed))))
-         [runtime status] (status-step runtime state snapshot mtc-pos now-ms)
+                                             :preview (delay (frame-service/preview-data cues composed))))
+         [runtime status] (status-step runtime state snapshot mtc-pos now-ms stats-due?)
          [runtime vibe-reports] (vibe-step runtime state pulses now-ms wall-ms)]
      (reset! show-time/!runtime runtime)
      (run! events/dispatch! (cond-> (into reports vibe-reports) status (conj status)))

@@ -1,4 +1,6 @@
-{:linters
+;; An in-ns copy of cljfx.dev's help, upstream code that kondo can't resolve.
+{:exclude-files "dev/cljfx/dev/help\\.clj$"
+ :linters
  {:unused-binding {:level :warning
                    :exclude-destructured-keys-in-fn-args true
                    :exclude-destructured-as true}
@@ -14,6 +16,17 @@
   :redundant-call {:level :warning}
   :redundant-let-binding {:level :warning}
   :used-underscored-binding {:level :warning}
+  ;; kondo's info linters, at warning so CI fails on them: --fail-level takes
+  ;; only warning or error.
+  :redundant-primitive-coercion {:level :warning}
+  :redundant-nested-call {:level :warning}
+  :redundant-str-call {:level :warning}
+  :redundant-format {:level :warning}
+  :is-message-not-string {:level :warning}
+  :redundant-ignore {:level :warning}
+  :aliased-referred-var {:level :warning}
+  :unresolved-excluded-var {:level :warning}
+  :unused-excluded-var {:level :warning}
   ;; One alias per namespace. kondo doesn't check that two namespaces share an
   ;; alias: scripts/alias_sweep.clj does, and renames every use to the table's.
   :consistent-alias
@@ -37,7 +50,6 @@
     laser-show.events.handlers.chain.helpers chain-helpers
     laser-show.events.handlers.djlink djlink-handlers
     laser-show.events.handlers.effects effects-handlers
-    laser-show.events.handlers.files files
     laser-show.events.handlers.grid grid
     laser-show.events.handlers.history history-handlers
     laser-show.events.handlers.input input-handlers
@@ -54,7 +66,6 @@
     laser-show.events.handlers.zone-patterns zone-patterns-handlers
     laser-show.events.safety-guard guard
     laser-show.idn.driver idn-driver
-    laser-show.idn.fragmentation fragmentation
     laser-show.idn.frame-rules frame-rules
     laser-show.idn.hello hello
     laser-show.idn.output-config output-config
@@ -123,10 +134,10 @@
    ;; A BPM change waited 500 ms behind the FX thread (1113d9a4).
    cljfx.api/on-fx-thread
    {:level :error
-    :message "Don't wait on the FX thread: from an effect, call Platform/runLater and dispatch the result (events/core.clj, effect-clipboard-read)"}
+    :message "Don't wait on the FX thread: from an effect, run the work with events.effects.async/submit! :on :fx and dispatch the result"}
    cljfx.platform/on-fx-thread
    {:level :error
-    :message "Don't wait on the FX thread: from an effect, call Platform/runLater and dispatch the result (events/core.clj, effect-clipboard-read)"}}
+    :message "Don't wait on the FX thread: from an effect, run the work with events.effects.async/submit! :on :fx and dispatch the result"}}
   :discouraged-java-method
   {;; Sleep pacing gave 44-48 fps (eba8b2f7).
    java.lang.Thread
@@ -134,13 +145,13 @@
            :message "Output is paced by the show clock (common.timing); a delayed event is :dispatch-later"}}
    javafx.application.Platform
    {runLater {:level :error
-              :message "Off the FX thread, dispatch an event: FX work belongs in a view, or in an effect in events/core.clj"}}}}
+              :message "Off the FX thread, dispatch an event: FX work belongs in a view, or in an effect, through events.effects.async/submit! :on :fx"}}}}
 
  ;; Filename patterns take / or \, so they match on Windows too.
  :ns-groups [{:filename-pattern "(^|[/\\\\])test[/\\\\]" :name test-code}
              {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](views|css)[/\\\\]|(^|[/\\\\])src[/\\\\]laser_show[/\\\\]subs\\.clj$" :name ui-code}
              {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](events|state|animation|timeline|routing|vibes|idn|backend|output|services|input|common|triggers|profiling|djlink|rekordbox)[/\\\\]" :name core-code}
-             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink)[/\\\\]" :name pure-code}
+             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink|triggers)[/\\\\]" :name pure-code}
              ;; Pure code and the UI call the domain namespace a handler calls,
              ;; never the handler (survey-fixes C). events.helpers is left out
              ;; until tech-debt/02 reshapes what they use of it.
@@ -151,6 +162,7 @@
              {:pattern "^laser-show\\.(views|css)\\.|^laser-show\\.subs$" :name ui-layer}
              {:pattern "^laser-show\\.state\\.core$" :name app-state}
              {:pattern "^laser-show\\.events\\.handlers($|\\.)" :name handler-layer}
+             {:pattern "^laser-show\\.events\\.(core|effects\\..+)$" :name event-effects}
              ;; input.djlink owns the CDJ network (beat-link); input.djlink-sim
              ;; stands in for it. djlink.decks is their pure deck model.
              {:pattern "^laser-show\\.(idn\\.(driver|hello)|output\\.(lsps|discovery|addons)|backend\\.(streaming-engine|multi-engine)|input\\.(midi|osc|link|gamepad|mtc|devices|djlink|djlink-sim))$" :name device-io}
@@ -171,6 +183,8 @@
   laser-show.ui-test.testfx {:linters {:discouraged-java-method {javafx.scene.input.KeyCode {CONTROL {:level :off}}}}}
   ;; An outside oracle: never edited, so it keeps its own aliases.
   laser-show.idn.reference-test {:linters {:consistent-alias {:level :off}}}
+  ;; Its cljfx.dev vars come from the io.github.cljfx/dev jar, which kondo doesn't read.
+  laser-show.dev-renderer {:linters {:unresolved-var {:exclude [cljfx.dev]}}}
   ui-code {:linters {:discouraged-java-method {javafx.application.Platform {runLater {:level :off}}}
                      :discouraged-namespace {device-io {:level :error :message "Views don't touch devices or sockets: dispatch an event; its effect does the I/O (events/core.clj)"}}}}
   core-code {:linters {:discouraged-namespace {ui-layer {:level :error :message "Only views, css, subs and app require UI code: move the helper to common/ or a pure dir"}}}}
@@ -196,10 +210,11 @@
   laser-show.state.core {:linters {:discouraged-var {:level :off}}}
   laser-show.events.core {:linters {:discouraged-var {laser-show.state.core/swap-state! {:level :off}
                                                       laser-show.state.core/reset-state-vals! {:level :off}
-                                                      laser-show.state.core/swap-state-in-epoch! {:level :off}}
-                                    ;; :dispatch-later's worker waits out the delay; effects own FX work.
-                                    :discouraged-java-method {java.lang.Thread {sleep {:level :off}}
-                                                              javafx.application.Platform {runLater {:level :off}}}}}
+                                                      laser-show.state.core/swap-state-in-epoch! {:level :off}}}}
+  event-effects {:linters {:discouraged-var
+                           {clojure.core/future {:level :error :message "An effect's off-thread work goes through events.effects.async/submit!"}
+                            clojure.core/future-call {:level :error :message "An effect's off-thread work goes through events.effects.async/submit!"}}}}
+  laser-show.events.effects.async {:linters {:discouraged-java-method {javafx.application.Platform {runLater {:level :off}}}}}
   laser-show.app {:linters {:discouraged-var {laser-show.state.core/init-state! {:level :off}}}}
   ;; Device threads that poll, never output: the gamepad's poll loop, and the
   ;; CDJ worker waiting for DeviceFinder to see a player (await-devices!).

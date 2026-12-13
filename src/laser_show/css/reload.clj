@@ -10,20 +10,12 @@
    so you never need to manually update a list when adding/removing CSS files.
    
    Usage:
-     (reload-all-styles!)  ; Reload all CSS and trigger UI update
-     (discover-css-namespaces)  ; See what CSS namespaces will be reloaded"
+     (reload-all-styles!)  ; Reload all CSS and trigger UI update"
   (:require [clojure.tools.namespace.find :as ns-find]
             [clojure.java.io :as io]
             [clojure.string :as str]))
 
-(defn discover-css-namespaces
-  "Discover all CSS namespaces from the src directory.
-   
-   Returns a vector of namespace symbols matching laser-show.css.*
-   This function dynamically scans the filesystem, so new CSS namespaces
-   are automatically included without any manual updates.
-   
-   Note: laser-show.css.core is always placed last as it aggregates other CSS."
+(defn- discover-css-namespaces
   []
   (let [src-dir (io/file "src")
         css-ns? #(str/starts-with? (str %) "laser-show.css.")

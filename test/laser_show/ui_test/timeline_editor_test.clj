@@ -23,7 +23,8 @@
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd]
             [laser-show.views.components.list-dnd :as list-dnd]
-            [laser-show.views.keys :as keys]))
+            [laser-show.views.keys :as keys])
+  (:import [javafx.stage Stage Window]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -59,16 +60,31 @@
 
 (def ^:private new-show-from-cue! show-editor/new-show-from-cue!)
 
+(def ^:private roomy-editor-width 1400.0)
+
+(defn- roomy-editor!
+  []
+  (let [^Stage stage (ui/on-fx-thread
+                      #(some (fn [^Window w]
+                               (when (and (instance? Stage w) (.isShowing w)
+                                          (str/starts-with? (str (.getTitle ^Stage w)) "Timeline Editor"))
+                                 w))
+                             (Window/getWindows)))]
+    (ui/set-size! stage roomy-editor-width (ui/on-fx-thread #(.getHeight stage)))
+    (ui/wait-for! #(= roomy-editor-width (ui/on-fx-thread (fn [] (.getWidth stage)))))))
+
 (defn- open-timeline!
   []
   (reset! !show (new-show-from-cue! 0 0))
   (ui/wait-for! editor-shown?)
+  (roomy-editor!)
   (ui/assert-visible! "#timeline-lanes"))
 
 (defn- reopen-timeline!
   []
   (events/dispatch! {:event/type :shows/open-editor :show-id (sid)})
   (ui/wait-for! editor-shown?)
+  (roomy-editor!)
   (ui/assert-visible! "#timeline-lanes"))
 
 (defn- close-timeline! []
@@ -516,10 +532,8 @@
     (mtc/reset-decoder!)))
 
 (defn- click-bank-button! [robot text]
-  (ui/wait-for! #(some (fn [n] (= text (.getText ^javafx.scene.control.Labeled n)))
-                       (ui/query-all ".bank-item-btn")))
-  (ui/click-node! robot (first (filter #(= text (.getText ^javafx.scene.control.Labeled %))
-                                       (ui/query-all ".bank-item-btn")))))
+  (ui/wait-for! #(some? (ui/bank-button text)))
+  (ui/click-node! robot (ui/bank-button text)))
 
 (deftest timeline-effects-from-browser-show-in-detail-panel
   (let [robot (ui/robot)
@@ -712,7 +726,7 @@
         (ui/wait-for! #(= "TRACK PROPERTIES" (ui/node-text "#timeline-inspector-title")))))
     (testing "zone effects don't go on tracks"
       (is (not (:accepted? (ui/fire-drop! (ui/query "#timeline-track-header-1")
-                                          (bank-content :effect :zone-selector :zone) 100 10)))))
+                                          (bank-content :effect :zone-pattern :zone) 100 10)))))
     (testing "an effect dropped on a clip in the lanes goes on the clip and selects it"
       (let [fx-count (fn [] (into {} (map (juxt :id #(count (:effects %)))) (items)))
             before (fx-count)]
@@ -729,8 +743,7 @@
       (open-browser! robot)
       (ui/wait-for! #(pos? (canvas-width)))
       (let [before (count (items))
-            button (fn [] (first (filter #(= "Square" (.getText ^javafx.scene.control.Labeled %))
-                                         (ui/query-all ".bank-item-btn"))))]
+            button #(ui/bank-button "Square")]
         (ui/wait-for! #(some? (button)))
         (ui/drag-node-to! robot (button) (ui/query "#timeline-canvas") 413 first-track-y)
         (ui/wait-for! 5000 #(= (inc before) (count (items))))
@@ -748,17 +761,10 @@
   (doto (javafx.scene.input.ClipboardContent.)
     (.put (key (first (bank-content :effect :scale :shape))) nil)))
 
-(defn- bank-button [text]
-  (first (filter #(= text (.getText ^javafx.scene.control.Labeled %)) (ui/query-all ".bank-item-btn"))))
-
 (defn- start-bank-drag!
   [button]
   (with-redefs-fn {#'dd/open-dragboard! (fn [_ modes] (ui/test-dragboard {} modes))}
     #(ui/fire-drag-detected! button)))
-
-(defn- drag-kept?
-  [^javafx.scene.Scene scene]
-  (ui/on-fx-thread #(.containsKey (.getProperties scene) ::dd/active-drag)))
 
 (deftest ^:os-specific hidden-bank-preview-follows-the-gesture-source-test
   (let [robot (ui/robot)
@@ -768,8 +774,8 @@
     (ui/wait-for! #(pos? (canvas-width)))
     (let [clip-id (add-clip-at-zero!)]
       (ui/wait-for! #(ui/visible? "#timeline-device-hint"))
-      (ui/wait-for! #(some? (bank-button "Scale")))
-      (let [scale (bank-button "Scale")
+      (ui/wait-for! #(some? (ui/bank-button "Scale")))
+      (let [scale (ui/bank-button "Scale")
             scene (ui/on-fx-thread #(.getScene ^javafx.scene.Node scale))
             canvas #(ui/query "#timeline-canvas")
             header #(ui/query "#timeline-track-header-1")
@@ -783,13 +789,13 @@
             doc #(vector (items) (tracks) (undo-count))
             before (doc)]
         (start-bank-drag! scale)
-        (is (drag-kept? scene) "the button's drag, kept on its window's scene")
+        (is (fixtures/drag-kept? scene) "the button's drag, kept on its window's scene")
         (testing "over the lanes, the clip under the pointer is marked; leaving clears the mark, not the drag"
           (is (:accepted? (over! canvas 100 first-track-y)))
           (is (= {:highlight-clip clip-id} (canvas-drop-preview)))
           (leave! canvas 100 first-track-y)
           (is (nil? (canvas-drop-preview)))
-          (is (drag-kept? scene)))
+          (is (fixtures/drag-kept? scene)))
         (testing "over a track header: that header, until the drag leaves it"
           (is (:accepted? (over! header 100 10)))
           (is (pseudo-class? (header) "drop-target"))
@@ -805,7 +811,7 @@
           (is (not (marked?)) "and no mark left"))
         (testing "the button's done ends its drag, the button unarmed; the next click adds once"
           (ui/fire-drag-done! scale javafx.scene.input.TransferMode/COPY)
-          (is (not (drag-kept? scene)))
+          (is (not (fixtures/drag-kept? scene)))
           (is (not (.isArmed ^javafx.scene.control.ButtonBase scale)))
           (click-bank-button! robot "Scale")
           (ui/wait-for! #(= [:scale :scale] (effect-ids (clip-by-id clip-id))))
@@ -823,27 +829,27 @@
           (is (:completed? (ui/fire-drop! (canvas) (bank-content :effect :rotation :shape) 100 first-track-y)))
           (ui/wait-for! #(= [:scale :scale :rotation] (effect-ids (clip-by-id clip-id))))))
       (testing "a button that goes away (the browser closes) ends the drag it started"
-        (let [old (bank-button "Scale")
+        (let [old (ui/bank-button "Scale")
               scene (ui/on-fx-thread #(.getScene ^javafx.scene.Node old))
               then (vector (items) (tracks) (undo-count))]
           (start-bank-drag! old)
-          (is (drag-kept? scene))
+          (is (fixtures/drag-kept? scene))
           (ui/click! robot "#timeline-add-content")
           (ui/wait-for! #(nil? (ui/on-fx-thread (fn [] (.getScene ^javafx.scene.Node old)))))
-          (is (not (drag-kept? scene)))
+          (is (not (fixtures/drag-kept? scene)))
           (is (not (:accepted? (ui/fire-drop! (ui/query "#timeline-canvas") hidden 100 first-track-y
                                               :gesture-source old))))
           (is (= then (vector (items) (tracks) (undo-count))))))
       (testing "and so does closing the window it is in"
         (open-browser! robot)
-        (ui/wait-for! #(some? (bank-button "Scale")))
-        (let [button (bank-button "Scale")
+        (ui/wait-for! #(some? (ui/bank-button "Scale")))
+        (let [button (ui/bank-button "Scale")
               scene (ui/on-fx-thread #(.getScene ^javafx.scene.Node button))]
           (start-bank-drag! button)
-          (is (drag-kept? scene))
+          (is (fixtures/drag-kept? scene))
           (events/dispatch! {:event/type :ui/close-dialog :dialog-id :timeline-cue-editor})
           (ui/wait-for! #(not-any? (fn [t] (and t (.startsWith ^String t "Timeline Editor"))) (ui/window-titles)))
-          (is (not (drag-kept? scene))))))))
+          (is (not (fixtures/drag-kept? scene))))))))
 
 (deftest ^:os-specific timeline-track-reorder-survives-bank-drop-targets
   (open-timeline!)
@@ -928,11 +934,9 @@
       (is (= before (track-name)))
       (is (some? (ui/query "#timeline-track-header-0")) "no track deleted"))))
 
-(defn- title-showing? [title] (some #{title} (ui/window-titles)))
-
 (deftest deleted-show-shows-placeholder-test
   (open-timeline!)
-  (is (title-showing? "Timeline Editor - Untitled") "a cue with no name makes an Untitled show")
+  (is (ui/window-showing? "Timeline Editor - Untitled") "a cue with no name makes an Untitled show")
   (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id (sid) :beat 4.0})
   (ui/wait-for! #(= "2.1.1" (ui/node-text "#timeline-readout")))
   (testing "undoing New Show from Cue takes the show away: the window stays, with a placeholder"
@@ -941,7 +945,7 @@
     (ui/wait-for! #(nil? (get-in (state/get-raw-state) (show-path))))
     (ui/wait-for! #(ui/visible? "#timeline-show-gone"))
     (is (= "This show is no longer in the library." (ui/node-text "#timeline-show-gone")))
-    (ui/wait-for! #(title-showing? "Timeline Editor - (deleted)"))
+    (ui/wait-for! #(ui/window-showing? "Timeline Editor - (deleted)"))
     (is (nil? (ui/query "#timeline-lanes")) "no editor for a show that isn't there")
     (is (= (sid) (dialog-show)) "the dialog still names the show"))
   (testing "redo brings it back in the same window, at the same cursor"
@@ -949,7 +953,7 @@
     (ui/wait-for! #(some? (get-in (state/get-raw-state) (show-path))))
     (ui/wait-for! #(ui/visible? "#timeline-lanes"))
     (is (nil? (ui/query "#timeline-show-gone")))
-    (ui/wait-for! #(title-showing? "Timeline Editor - Untitled"))
+    (ui/wait-for! #(ui/window-showing? "Timeline Editor - Untitled"))
     (is (= 4.0 (get-in (state/get-raw-state) (ui-path :cursor-beat))))
     (ui/wait-for! #(= "2.1.1" (ui/node-text "#timeline-readout")))))
 
@@ -974,7 +978,7 @@
 (deftest footer-target-and-pattern-on-a-show-test
   (open-timeline!)
   (events/write-state! #(-> %
-                            (assoc-in [:grid :column-targets] {0 :zone/a})
+                            (assoc-in [:grid :column-targets] {0 :auto/left})
                             (assoc-in [:config :default-target] :graphics)))
   (testing "Target: a show has no column, so Inherit is the show default"
     (ui/wait-for! #(some? (ui/query "#target-chip-cue")))
@@ -989,9 +993,9 @@
       (is (not-any? #(and % (str/starts-with? % "Trigger")) texts))
       (is (not-any? #{"Open in Cue Chain Editor"} texts))))
   (testing "choosing a Target sets the show's own, as one undo step"
-    (fire-chip-item! "#target-chip-cue" "B → Right")
-    (ui/wait-for! #(= :zone/b (get-in (state/get-raw-state) (show-path :target))))
-    (ui/wait-for! #(= "B → Right" (ui/node-text "#target-chip-cue")))
+    (fire-chip-item! "#target-chip-cue" "Right")
+    (ui/wait-for! #(= :auto/right (get-in (state/get-raw-state) (show-path :target))))
+    (ui/wait-for! #(= "Right" (ui/node-text "#target-chip-cue")))
     (is (empty? (ui/query-all "#target-from-cue")) "the show's own: no from")
     (is (= "Change Show Target" (undo-label))))
   (testing "Inherit takes it away again"
@@ -1003,7 +1007,7 @@
   (open-timeline!)
   (events/dispatch! {:event/type :timeline/set-name :show-id (sid) :name "One More Time"})
   (ui/wait-for! #(= "One More Time" (get-in (state/get-raw-state) (show-path :name))))
-  (ui/wait-for! #(title-showing? "Timeline Editor - One More Time"))
+  (ui/wait-for! #(ui/window-showing? "Timeline Editor - One More Time"))
   (ui/assert-text! ".dialog-name-label" "One More Time")
   (is (every? string? (ui/on-fx-thread #(vec (.getStyleClass (ui/query ".dialog-name-label")))))
       "the dev renderer only accepts strings as style classes")
@@ -1188,19 +1192,10 @@
 
 (defn- clip-menu
   ^javafx.scene.control.ContextMenu []
-  (ui/on-fx-thread
-   #(some (fn [^javafx.stage.Window w]
-            (when (and (instance? javafx.scene.control.ContextMenu w) (.isShowing w)
-                       (= "timeline-clip-menu" (.getId ^javafx.scene.control.ContextMenu w)))
-              w))
-          (vec (javafx.stage.Window/getWindows)))))
+  (ui/showing-context-menu "timeline-clip-menu"))
 
 (defn- fire-clip-menu-item! [id]
-  (let [menu (clip-menu)
-        item (ui/on-fx-thread #(some (fn [^javafx.scene.control.MenuItem item] (when (= id (.getId item)) item))
-                                     (.getItems menu)))]
-    (is (some? item) (str id " is in the clip menu"))
-    (ui/on-fx-thread #(do (.fire ^javafx.scene.control.MenuItem item) (.hide menu)))))
+  (is (some? (ui/fire-menu-item! (clip-menu) {:id id})) (str id " is in the clip menu")))
 
 (defn- close-clip-menu! []
   (when-let [menu (clip-menu)]
@@ -1355,8 +1350,8 @@
       (events/dispatch! {:event/type :edit/undo})
       (is (ui/wait-for! #(= :fps (get-in (ilda-clip) [:params :timing])))))
     (testing "the show's file is a button of the bank now, and a drag source"
-      (ui/wait-for! #(some? (bank-button "GHOST.ild")))
-      (is (some? (.getOnDragDetected ^javafx.scene.Node (bank-button "GHOST.ild")))))))
+      (ui/wait-for! #(some? (ui/bank-button "GHOST.ild")))
+      (is (some? (.getOnDragDetected ^javafx.scene.Node (ui/bank-button "GHOST.ild")))))))
 
 (defn- text-clip [] (first (filter #(= :text (:preset-id %)) (items))))
 

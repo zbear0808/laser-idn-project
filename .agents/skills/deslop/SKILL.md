@@ -17,12 +17,12 @@ Adapted from cursor/plugins `deslop`. The diff should read as if someone who kno
 
 1. **Comments and private docstrings:** every `;` comment but a spec citation on a value, every docstring on a private var, and every `(comment …)` block outside `dev/user.clj` (AGENTS.md Comments). `clj -M:strip-comments <files>` does it, and leaves alone a file whose code would read differently after.
 2. **Public docstrings** that restate the name and arguments, or that speak of a workaround, a TODO or a fix for now. Keep units, ranges, the thread, the per-tick cost and invariants.
-3. **`or` defaults** (AGENTS.md Conventions): `(or x 0.0)` in a `let`, or `:or {}` in an argument map, where every caller passes the value or the default belongs where the data is made. Make the argument required, or give the default once: in the reader where the value enters from a file, device or the UI, in `state/domains.clj`, in a constructor or in a migration. A value from outside that can be bad is read once as `(or (cue-timing/finite x) default)` in that reader.
+3. **`or` defaults** (AGENTS.md Conventions): `(or x 0.0)` in a `let`, or `:or {}` in an argument map, where every caller passes the value or the default belongs where the data is made. Make the argument required, or give the default once: in the reader where the value enters from a file, device or the UI, in `state/domains.clj` or in a constructor. A value from outside that can be bad is read once as `(or (cue-timing/finite x) default)` in that reader.
 4. **Literals for named values:** `120.0` where `domains/default-bpm` exists, a repeated magic number that deserves a `def`.
 5. **Dead code:** unused bindings, arguments, requires and private fns. kondo leaves `:unused-binding` off, so turn it on for your files:
    `clj -M:kondo --lint <files> --config '{:linters {:unused-binding {:level :warning :exclude-destructured-keys-in-fn-args true :exclude-destructured-as true}}}'`.
    A cljfx component's unread `:keys` are fine.
-   For public vars, `clj -M:callgraph dead` lists the src vars the app's roots don't reach (none, test-only or dev-only), and `clj -M:callgraph callers '<ns/var>'` shows who still uses one before you delete it (`scripts/callgraph.clj`).
+   For public vars, `clj -M:callgraph dead` lists the src vars the app's roots don't reach (none, test-only or dev-only), then the internal ones (public fns only their own namespace calls, which could be private), and `clj -M:callgraph callers '<ns/var>'` shows who still uses one before you delete it (`scripts/callgraph.clj`).
 6. **Nesting:** `(if a (if b …))` that `cond`, `when-let`, `some->` or `cond->` flattens. Clojure has no early return, so a form six or more levels deep gets a named helper.
 7. **Copies:** the same check, refusal or reader pasted into two or more places in the diff becomes one helper in the namespace that owns the data. If the copies disagree, that's a bug (see Scope).
 8. **Hand-made finite checks:** `Double/isFinite`, `Double/isNaN`, or `number?` or `pos?` guarding a value from a file or device become `cue-timing/finite`.
@@ -41,6 +41,6 @@ These look like slop, but this repo requires them:
 
 ## Then
 
-1. kondo as CI runs it (`clj -M:kondo --lint src test scripts --parallel --fail-level warning`), the focused tests of each touched namespace (UI code: the `targeted-ui-testing` skill), and the reflection check if hints moved.
+1. kondo as CI runs it (`clj -M:kondo --lint src test scripts --parallel --fail-level warning`, and `--lint dev` in a run of its own), the focused tests of each touched namespace (UI code: the `targeted-ui-testing` skill), and the reflection check if hints moved.
 2. One commit, `refactor: deslop <branch>`, with no behaviour change.
 3. Reply with what you changed, by kind, and what you left alone and why.

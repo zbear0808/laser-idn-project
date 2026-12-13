@@ -349,7 +349,9 @@
     (when (and (> (- x1 x0) 1e-9) (> (- y1 y0) 1e-9))
       [x0 y0 x1 y1])))
 
-(defn- readable [s]
+(defn readable
+  "s normalized, or nil when it is malformed (normalize throws)."
+  [s]
   (try (normalize s) (catch clojure.lang.ExceptionInfo _ nil)))
 
 (defn widens?

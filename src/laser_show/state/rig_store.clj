@@ -45,7 +45,7 @@
 (defn- parse
   [^File file]
   (try
-    (let [doc (edn/read-string {:default tagged-literal} (slurp file))]
+    (let [doc (edn/read-string (slurp file))]
       (when (rig-file/valid-rig-document? doc)
         doc))
     (catch Exception e
@@ -96,9 +96,7 @@
    - :recovered with the backup's doc and a notice: the file couldn't be read
      or isn't shaped like a rig, so it was kept aside (keep-aside!) and
      rig.edn.bak is in use;
-   - :reset with a notice and no doc: the same, with no backup that reads;
-   - :newer with its doc (the file's, or the backup's with the notice): from
-     a newer build, so the app uses it read only.
+   - :reset with a notice and no doc: the same, with no backup that reads.
    opts: :read-only? (another window has the file: one that can't be read
    is left where it is); :now (ms, the time in the kept file's name) and
    :zone (for the times), for tests."
@@ -108,12 +106,12 @@
      (if-not (.exists file)
        {:status :missing}
        (if-let [doc (parse file)]
-         {:status (if (rig-file/newer? doc) :newer :ok) :doc doc}
+         {:status :ok :doc doc}
          (let [kept (when-not read-only? (keep-aside! file now zone))
                backup (sibling path ".bak")
                backup-doc (when (.exists backup) (parse backup))]
            (if backup-doc
-             {:status (if (rig-file/newer? backup-doc) :newer :recovered)
+             {:status :recovered
               :doc backup-doc
               :notice (unreadable-notice kept (.lastModified backup) zone)}
              {:status :reset
@@ -288,8 +286,8 @@
    one it may be writing already (it has one thread, so the task flush!
    gives it runs after that one). Their results are reported before it
    returns. True when they are done (at once when nothing was ever
-   submitted), false when that took longer (logged). Not for the rig-writer
-   thread itself."
+   submitted), false when that took longer (logged) or the thread was
+   interrupted (its flag kept set). Not for the rig-writer thread itself."
   [timeout-ms]
   (if-not (realized? !writer)
     true
@@ -302,18 +300,20 @@
         true
         (catch TimeoutException _
           (log/warn "The rig file was not written within" timeout-ms "ms")
+          false)
+        (catch InterruptedException _
+          (.interrupt (Thread/currentThread))
           false)))))
 
-(defonce ^:private !shutdown-hook (atom nil))
+(defonce ^:private shutdown-hook
+  (delay
+    (let [hook (Thread. ^Runnable #(flush! flush-ms) "rig-flush-on-shutdown")]
+      (.addShutdownHook (Runtime/getRuntime) hook)
+      hook)))
 
 (defn install-shutdown-hook!
   "Register (once) a JVM shutdown hook that writes the pending rig, and
    waits for the write running (flush!), so a change made just before the
    app ends still reaches the file."
   []
-  (locking !shutdown-hook
-    (when-not @!shutdown-hook
-      (let [hook (Thread. ^Runnable #(flush! flush-ms) "rig-flush-on-shutdown")]
-        (.addShutdownHook (Runtime/getRuntime) hook)
-        (reset! !shutdown-hook hook))))
-  @!shutdown-hook)
+  @shutdown-hook)

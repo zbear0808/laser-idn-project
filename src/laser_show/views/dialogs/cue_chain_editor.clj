@@ -75,13 +75,10 @@
   "Where the cue's content goes, unless an item, a group or a track sets its own")
 
 (defn- routing-label
-  [{:keys [names zone-map explain]} base-name item]
+  [{:keys [names explain]} base-name item]
   (let [res (get-in explain [:items (:id item)])
         t (:target res)
-        text (cond
-               (or (nil? t) (= :all t)) "All"
-               (targets/has-zone? t) (targets/target-text names zone-map t)
-               :else (str (targets/target-text names zone-map t) ", pinned"))
+        text (if (or (nil? t) (= :all t)) "All" (targets/target-text names t))
         from (some-> (targets/from-text res) (str/replace #"^from " ""))]
     (str base-name " [" text (when from (str " · " from)) "]")))
 
@@ -103,7 +100,7 @@
 (defn- item-target-menu
   [{:keys [fx/context col row item-id]}]
   (let [{:keys [own group?] :as target} (fx/sub-ctx context item-menu-target col row item-id)
-        explain (fx/sub-ctx context subs/cue-target-explain col row)]
+        explain (fx/sub-ctx context subs/target-explain [col row])]
     {:fx/type :context-menu
      :items (if target
               (let [rows (target-control/menu-model (assoc (target-control/menu-context context)
@@ -126,7 +123,7 @@
   [{:keys [fx/context col row active-preset-tab selected-item]}]
   (let [is-preset? (and selected-item (= :preset (:type selected-item)))
         is-group? (and selected-item (chains/group? selected-item))
-        explain (fx/sub-ctx context subs/cue-target-explain col row)
+        explain (fx/sub-ctx context subs/target-explain [col row])
         item-target (fn [scope]
                       {:fx/type target-control/target-field
                        :id "target-chip-item"
@@ -202,21 +199,15 @@
 
         cue-chain (fx/sub-ctx context subs/cue-cell-chain col row)
 
-        first-selected-id (when (= 1 (count selected-ids))
-                            (first selected-ids))
-        first-selected-path (when first-selected-id
-                              (chains/find-path-by-id (:items cue-chain) first-selected-id))
-
-        selected-item (when first-selected-path
-                        (chains/get-item-at-path (:items cue-chain) first-selected-path))
+        [first-selected-path selected-item] (chains/sole-selected (:items cue-chain) selected-ids)
+        first-selected-id (:id selected-item)
         has-item? (boolean selected-item)
         item-effects (:effects selected-item [])
 
         effect-dialog-data (merge dialog-data item-effects-ui {:item-effects-ui item-effects-ui})
 
         label-ctx {:names (fx/sub-ctx context subs/names-ctx)
-                   :zone-map (fx/sub-ctx context subs/active-zone-map)
-                   :explain (fx/sub-ctx context subs/cue-target-explain col row)}
+                   :explain (fx/sub-ctx context subs/target-explain [col row])}
         effect-descriptors (fx/sub-ctx context subs/effect-descriptors)
 
         chain-name (:name cue-chain)
@@ -231,18 +222,13 @@
                  :alignment :center-left
                  :style-class "dialog-header"
                  :children [{:fx/type inline-edit/inline-edit-text
+                             :dialog-id :cue-chain-editor
                              :value chain-name
                              :placeholder default-name
                              :editing? editing-name?
-                             :on-start-edit {:event/type :ui/update-dialog-data
-                                             :dialog-id :cue-chain-editor
-                                             :editing-name? true}
                              :on-commit {:event/type :cue-chain/set-name
                                          :col col
-                                         :row row}
-                             :on-cancel {:event/type :ui/update-dialog-data
-                                         :dialog-id :cue-chain-editor
-                                         :editing-name? false}}]}
+                                         :row row}}]}
                 {:fx/type :h-box
                  :spacing 0
                  :v-box/vgrow :always
@@ -334,21 +320,15 @@
                             {:fx/type zone-pattern-editor/pattern-field
                              :id "pattern-chip-cue"
                              :cue-key [col row]}
+                            {:fx/type zone-pattern-editor/reroute-field
+                             :cue-key [col row]}
                             {:fx/type common/trigger-mode-dropdown
                              :col col
                              :row row
                              :trigger-mode (:trigger-mode cue-chain)}
-                            {:fx/type :button
-                             :text "⚡ Controls…"
-                             :min-width :use-pref-size
-                             :style-class "button-secondary"
-                             :tooltip {:fx/type :tooltip
-                                       :text "The keys, MIDI and OSC messages that play this cue"}
-                             :on-action {:event/type :ui/open-dialog
-                                         :dialog-id :trigger-editor
-                                         :data {:col col
-                                                :row row
-                                                :cell-mode :cue}}}
+                            (assoc (common/controls-button col row :cue)
+                                   :tooltip {:fx/type :tooltip
+                                             :text "The keys, MIDI and OSC messages that play this cue"})
                             {:fx/type :region
                              :h-box/hgrow :always}
                             {:fx/type :button
@@ -363,12 +343,7 @@
                                           (events/dispatch! {:event/type :shows/new-from-cue
                                                              :col col
                                                              :row row}))}
-                            {:fx/type :button
-                             :text "Close"
-                             :min-width :use-pref-size
-                             :style-class "button-primary"
-                             :on-action {:event/type :ui/close-dialog
-                                         :dialog-id :cue-chain-editor}}]}]}))
+                            (common/close-button :cue-chain-editor)]}]}))
 
 (defn cue-chain-editor-dialog
   [{:keys [fx/context]}]

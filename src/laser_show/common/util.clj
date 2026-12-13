@@ -37,10 +37,6 @@
      (and high (> (double x) (double high))) high
      :else x)))
 
-(defn keepv-indexed
-  [pred coll]
-  (into [] (keep-indexed pred) coll))
-
 (defn mapv-indexed
   [f coll]
   (into [] (map-indexed f) coll))
@@ -134,6 +130,12 @@
       (let [v (second kvs)]
         (recur (if (some? v) (assoc m (first kvs) v) m) (nnext kvs)))
       m)))
+
+(defn maps-or-nil?
+  "Is xs nil, or a sequential collection of maps? What a saved list of
+   items, tracks or effects must be."
+  [xs]
+  (or (nil? xs) (and (sequential? xs) (every? map? xs))))
 
 (defn seek
   "Equivalent to `(first (filter pred coll))` but eager and faster: a reduce,

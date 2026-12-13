@@ -328,7 +328,7 @@
 (deftest history-labels-name-real-events-test
   (let [preset {:state (test-state) :col 0 :row 0 :item-id item-id}
         valid (assoc (valid-events)
-                     :cue-chain/set-item-target {:state (test-state) :col 0 :row 0 :item-id item-id :target :zone/a}
+                     :cue-chain/set-item-target {:state (test-state) :col 0 :row 0 :item-id item-id :target :auto/left}
                      :cue-chain/update-preset-param (assoc preset :param-key :size :value 2.0)
                      :cue-chain/update-preset-param-from-text (assoc preset :param-key :size :min 0.0 :max 10.0 :is-int? false
                                                                      :text "2.0")
@@ -380,21 +380,21 @@
 (defn- beat-report
   [beat t]
   {:event/type :show-clock/status :time t
-   :status {:beat-index beat :frame-stats {} :mtc {:state :stopped :fps nil :text nil} :cue-warnings nil}})
+   :status {:mtc {:state :running :fps 25 :text (str "00:00:0" beat ":00")} :cue-warnings nil}})
 
 (deftest only-owned-undoable-changes-renew-the-deadline-test
   (let [begun (-> (clean-state) (run (begin press-g 0)) (run (member press-g 2.0 0)))
         beats (fn [s from to] (reduce (fn [s t] (run s (beat-report (mod (quot t 500) 4) t))) s (range from to 500)))]
     (testing "beats until 59,999 ms: status updates, the press's activity doesn't"
       (let [s (-> begun (beats 500 60000) (run (beat-report 3 59999)))]
-        (is (= 3 (get-in s [:timing :beat-index])) "the beat still shows")
+        (is (= "00:00:03:00" (get-in s [:backend :input :mtc :text])) "the status still shows")
         (is (= 0 (get-in s [:history :transaction :last-activity])) "the last activity is the press's own")
         (is (= press-g (history/gesture-id (:history s))) "still open")
         (is (= 0 (undo-count s)))
         (let [due (run s (beat-report 0 60000))]
           (is (nil? (get-in due [:history :transaction])) "at 60,000 ms the press's step is sealed")
           (is (= 1 (undo-count due)))
-          (is (= 0 (get-in due [:timing :beat-index])) "and the report applied"))))
+          (is (= "00:00:00:00" (get-in due [:backend :input :mtc :text])) "and the report applied"))))
     (testing "an event that returns no state at the deadline still publishes the seal"
       (let [effects (pipeline {:event/type :ui/clear-notice :id (random-uuid) :state begun :time 60000})]
         (is (nil? (get-in effects [:state :history :transaction])))
@@ -815,7 +815,7 @@
 (deftest undo-that-grows-a-live-zone-asks-test
   (let [live (-> (test-state)
                  (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :enabled? true
-                                              :zone-groups [:all] :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
+                                              :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                  (assoc-in [:backend :streaming :running?] true))
         shrunk (run live {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path [:limit 0] :value -0.3})
         zone #(get-in % [:projectors :p1 :safety :limit])]
@@ -839,7 +839,7 @@
 (deftest undo-allow-gives-only-what-it-asked-test
   (let [live (-> (test-state)
                  (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :enabled? true
-                                              :zone-groups [:all] :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
+                                              :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                  (assoc-in [:backend :streaming :running?] true))
         shrunk (run live {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path [:limit 0] :value -0.3})
         asked (run shrunk {:event/type :edit/undo})
@@ -912,7 +912,7 @@
   (let [rig-path (.getPath (java.io.File. (System/getProperty "java.io.tmpdir") "coordinate-edits-test/rig.edn"))
         s0 (-> (clean-state)
                (assoc-in [:projectors :p1] {:name "Laser L" :host "10.0.0.5" :port 7255 :enabled? true
-                                            :zone-groups [:all] :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
+                                            :safety {:limit [-0.5 -0.5 0.5 0.5] :blocked []}})
                (assoc-in [:rig-file :path] rig-path)
                history/mark-clean)
         coord (fn [path value] {:event/type :projectors/set-safety-coordinate :projector-id :p1 :path path :value value})
@@ -974,3 +974,18 @@
     (is (= timeline-u (get-in s [:ui :shows :manual])))
     (is (= (undo-count s0) (undo-count s)))
     (is (false? (get-in s [:project :dirty?])))))
+
+(deftest keep-gesture-open-renews-the-deadline-test
+  (let [begun (-> (clean-state) (run (begin press-g 0)) (run (member press-g 2.0 0)))
+        kept (run begun {:event/type :history/keep-gesture-open :history/gesture-id press-g :time 50000})]
+    (testing "the open press's: its deadline moves to stale-transaction-ms from then, with no undo step and no edit"
+      (is (= 50000 (get-in kept [:history :transaction :last-activity])))
+      (is (= (+ 50000 history/stale-transaction-ms) (history/transaction-deadline (:history kept))))
+      (is (= 0 (undo-count kept)))
+      (is (= (size-of begun) (size-of kept)))
+      (is (= (get-in begun [:project :dirty?]) (get-in kept [:project :dirty?]))))
+    (testing "so its wake-up at the old deadline doesn't seal it"
+      (is (= press-g (history/gesture-id (:history (run kept {:event/type :history/gesture-timeout
+                                                                :history/gesture-id press-g :time 60000}))))))
+    (testing "another press's changes nothing"
+      (is (= begun (run begun {:event/type :history/keep-gesture-open :history/gesture-id press-h :time 50000}))))))
