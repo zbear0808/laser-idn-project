@@ -5,7 +5,8 @@
    the hatch where a row's clips overlap, the outline of a selected or
    hovered item, a folder's summary bars, and the automation lanes: a clip
    envelope's row, lit over its clip and grey elsewhere, a curve track's
-   held lines, their point handles and a dragged point's readout. The lane canvas
+   held lines, their point handles, a time selection's band, a dragged
+   point's guide line and a point's readout. The lane canvas
    (timeline-editor's draw-clips!) and the record overlay (the editor's
    visual-editors.timeline.recording/recording-overlay, a pass's items as
    it records) both draw with these, so a recorded item looks the same
@@ -208,6 +209,21 @@
         (into xys)
         (conj [(max (double x1) (double (first (peek xys)))) y1]))))
 
+(defn draw-selection-band!
+  "A time selection's band, [x0 x1] (layout/selection-band's), across
+   automation row row, its edges marked."
+  [^GraphicsContext gc view row [x0 x1]]
+  (let [y (layout/row-y view row)
+        h (double (:h row))
+        x0 (double x0)
+        x1 (double x1)]
+    (.setFill gc cc/tl-auto-selection)
+    (.fillRect gc x0 y (- x1 x0) h)
+    (.setStroke gc cc/tl-marquee-stroke)
+    (.setLineWidth gc 1.0)
+    (.strokeLine gc (crisp x0) y (crisp x0) (+ y h))
+    (.strokeLine gc (crisp x1) y (crisp x1) (+ y h))))
+
 (defn draw-envelope-row!
   "A clip envelope's row (layout/with-envelope-row) across width: grey and
    hatched outside its clip's span, where nothing can be edited; lit inside
@@ -216,8 +232,9 @@
    points inside the clip's window get handles, hidden ones a dim dot.
    With no envelope yet, a dashed line at the parameter's own value. While
    the row is :off? (the key overridden by hand) the lit span is dimmed
-   and the envelope dashed and grey."
-  [^GraphicsContext gc view row width]
+   and the envelope dashed and grey. band, a time selection's [x0 x1]
+   (layout/selection-band) or nil, goes under the envelope."
+  [^GraphicsContext gc view row width band]
   (let [y (layout/row-y view row)
         h (double (:h row))
         [ls le] (:lit row)
@@ -235,6 +252,7 @@
     (when (:off? row)
       (.setFill gc cc/tl-auto-off)
       (.fillRect gc x0 y (- x1 x0) h))
+    (when band (draw-selection-band! gc view row band))
     (.setStroke gc cc/tl-auto-edge)
     (.setLineWidth gc 1.0)
     (doseq [x (layout/lit-edges view row width)]
@@ -292,19 +310,53 @@
       (when-let [sole (when (= 1 (count selection)) (some #(when (contains? selection (:id %)) %) items))]
         (draw-point-handles! gc (layout/envelope-points view row (takes/origin sole) (:points sole)))))))
 
+(defn draw-guide!
+  "The thin line down the lanes, from top to height, at the beat of a
+   dragged point, to show where it sits against the grid."
+  [^GraphicsContext gc view beat top height]
+  (let [x (crisp (layout/beat->x view beat))]
+    (.setStroke gc cc/tl-auto-guide)
+    (.setLineWidth gc 1.0)
+    (.strokeLine gc x (double top) x (double height))))
+
 (defn readout-text
   "What a dragged point reads: its parameter's label and v (0 to 1) in its
    own units, \"X Scale 1.25\"."
   [spec v]
   (str (:label spec) " " (automation/value-text v spec)))
 
+(defn readout-box
+  "[x y w h] of the box a readout of text at canvas x, y (the point it
+   names) is drawn in: above and right of the point, on the other side of
+   it where that would leave the lanes, top (the ruler's bottom) to height
+   and 0 to width."
+  [x y text top width height]
+  (let [w (+ 8.0 (* 6.5 (count text)))
+        h 16.0
+        x (double x)
+        y (double y)
+        bx (if (> (+ x 8.0 w) (double width)) (- x 8.0 w) (+ x 8.0))
+        by (if (< (- y 22.0) (double top)) (+ y 6.0) (- y 22.0))]
+    [(Math/clamp bx 0.0 (max 0.0 (- (double width) w)))
+     (Math/clamp by (double top) (max (double top) (- (double height) h)))
+     w h]))
+
 (defn draw-readout!
-  "text in a box just above and right of canvas x, y."
-  [^GraphicsContext gc x y text]
-  (let [w (+ 8.0 (* 6.5 (count text)))]
+  "text in its readout-box by canvas x, y, inside a canvas width × height
+   whose lanes start at top."
+  [^GraphicsContext gc x y text top width height]
+  (let [[bx by w h] (readout-box x y text top width height)]
     (.setFill gc cc/tl-readout-bg)
-    (.fillRect gc (+ (double x) 8.0) (- (double y) 22.0) w 16.0)
+    (.fillRect gc bx by w h)
     (.setFont gc cc/tl-font-small)
     (.setTextAlign gc TextAlignment/LEFT)
     (.setFill gc cc/tl-text-light)
-    (.fillText gc text (+ (double x) 12.0) (- (double y) 10.0))))
+    (.fillText gc text (+ (double bx) 4.0) (+ (double by) 12.0))))
+
+(defn draw-segment-highlight!
+  "The segment [[x0 y0] [x1 y1]] a click would act on, drawn bold over its
+   lane."
+  [^GraphicsContext gc [[x0 y0] [x1 y1]]]
+  (.setStroke gc cc/tl-curve)
+  (.setLineWidth gc 3.0)
+  (.strokeLine gc (double x0) (double y0) (double x1) (double y1)))
