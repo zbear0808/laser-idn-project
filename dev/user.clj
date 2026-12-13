@@ -1,27 +1,8 @@
 (ns user
-  "Development utilities for REPL workflow.
-   
-   Usage:
-     (start)           - Start the app
-     (stop)            - Stop the app
-     (watch-styles!)   - Enable CSS hot-reload (eval style def to update UI)
-     (reload-styles!)  - Force reload ALL CSS (edit anything, call this!)
-     (unwatch-styles!) - Disable CSS hot-reload
-     
-   Dev Tools (requires :dev alias):
-     (help)            - List all cljfx types
-     (help :label)     - Show props for a specific type
-     (help :label :text) - Show details for a specific prop
-     (help-ui)         - Open interactive reference browser
-     (explain-desc desc) - Validate a cljfx description
-     
-   Profiling (CPU/allocation flamegraphs: call clj-async-profiler directly,
-   docs/PROFILING.md):
-      (profiler-ui 8080) - Browse them in its web UI
-   JFR: require laser-show.profiling.jfr-profiler (docs/PROFILING.md)
-
-   Debug:
-      (save-state-debug!) - Save app state to timestamped EDN file"
+  "REPL helpers: (start) and (stop) the app, CSS hot reload (watch-styles!,
+   reload-styles!), the cljfx dev tools (help, help-ui, explain-desc; the :dev
+   alias, docs/CLJFX_DEV_TOOLS.md), profiler-ui (docs/PROFILING.md) and
+   save-state-debug!."
   (:require [clojure.tools.namespace.find :as ns-find]
             [clojure.java.io :as io]
             [clojure.string :as str]))
@@ -81,25 +62,9 @@
                                            (contains? val :cljfx.css/url))))))))))))
 
 (defn watch-styles!
-  "Enable CSS hot-reload. Re-evaluating style defs updates UI instantly.
-   
-   How it works:
-   1. Discovers CSS module vars dynamically (vars with :cljfx.css/url)
-   2. When you eval a (def theme ...) form, the var changes
-   3. The watch callback dispatches :dev/reloaded {:kind :styles}, which
-      bumps [:styles :reload-trigger]
-   4. cljfx sees the state change and re-renders, picking up new CSS URLs
-   
-   Style vars are discovered automatically from laser-show.css.* namespaces,
-   so new CSS files are automatically included without manual updates.
-   
-   Usage:
-   1. Call (watch-styles!) after starting the app with (start)
-   2. Edit any CSS file (e.g., src/laser_show/css/theme.clj)
-   3. Eval the (def theme ...) form (e.g., Ctrl+Enter in Calva)
-   4. UI updates instantly with new styles!
-   
-   Call (unwatch-styles!) when done iterating on styles."
+  "Hot-reload CSS: watch every laser-show.css.* var with a :cljfx.css/url, and
+   when one is re-evaluated dispatch :dev/reloaded {:kind :styles}, so the app
+   re-renders with the new stylesheet. unwatch-styles! stops it."
   []
   (when-not @!app-started?
     (println "⚠️  App not started. Call (start) first.")
@@ -131,19 +96,8 @@
   (println "👁️  Stopped watching styles"))
 
 (defn reload-styles!
-  "Force reload all CSS stylesheets.
-   
-   This is useful when:
-   - You edit a color definition or other downstream value
-   - You don't want to hunt for the (def theme ...) form
-   - You just want to see all CSS changes immediately
-   
-   Usage:
-   1. Edit any CSS file or color definition
-   2. Call (reload-styles!)
-   3. All CSS reloads instantly!
-   
-   Note: You don't need to call (watch-styles!) first - this works standalone."
+  "Reload every stylesheet now, as after editing a colour another style
+   derives from; needs no watch-styles!."
   []
   (println "🎨 Reloading all CSS...")
   
@@ -157,14 +111,8 @@
     (println "⚠️  App not started. Call (start) first.")))
 
 (defn help
-  "Look up cljfx types and props documentation.
-   
-   Usage:
-     (help)            - List all available types
-     (help :label)     - Show props for a specific type
-     (help :label :text) - Show details for a specific prop
-   
-   Note: Requires the :dev alias (cljfx.dev dependency)."
+  "cljfx's docs: (help) lists the types, (help :label) a type's props,
+   (help :label :text) one prop. Needs the :dev alias."
   ([]
    (if-let [help-fn (try (requiring-resolve 'cljfx.dev/help) (catch Exception _ nil))]
      (help-fn)
@@ -179,42 +127,24 @@
      (println "⚠️  cljfx.dev not available. Start REPL with: clj -M:dev"))))
 
 (defn help-ui
-  "Open an interactive reference browser window.
-   
-   Shows a searchable UI with all cljfx types and their props.
-   Great for discovering available components and options.
-   
-   Note: Requires the :dev alias (cljfx.dev dependency)."
+  "Open cljfx.dev's searchable window of every type and its props. Needs the
+   :dev alias."
   []
   (if-let [help-ui-fn (try (requiring-resolve 'cljfx.dev/help-ui) (catch Exception _ nil))]
     (help-ui-fn)
     (println "⚠️  cljfx.dev not available. Start REPL with: clj -M:dev")))
 
 (defn explain-desc
-  "Validate a cljfx description and explain any errors.
-   
-   Usage:
-     (explain-desc {:fx/type :label :text 123})
-     ;; => Shows error: 123 is not a string
-     
-     (explain-desc {:fx/type :label :text \"Hello\"})
-     ;; => Success!
-   
-   Note: Requires the :dev alias (cljfx.dev dependency)."
+  "Validate a cljfx description and print what's wrong with it, e.g.
+   (explain-desc {:fx/type :label :text 123}). Needs the :dev alias."
   [desc]
   (if-let [explain-fn (try (requiring-resolve 'cljfx.dev/explain-desc) (catch Exception _ nil))]
     (explain-fn desc)
     (println "⚠️  cljfx.dev not available. Start REPL with: clj -M:dev")))
 
 (defn profiler-ui
-  "Start clj-async-profiler's web UI, to browse and compare the flamegraphs
-   it saved (docs/PROFILING.md), at http://localhost:<port>.
-   
-   Parameters:
-   - port: Port number to serve on (default: 8080)
-   
-   Example:
-     (profiler-ui 8080)"
+  "Serve clj-async-profiler's web UI at http://localhost:<port> (default 8080),
+   to browse and compare the flamegraphs it saved (docs/PROFILING.md)."
   ([]
    (profiler-ui 8080))
   ([port]
@@ -222,16 +152,8 @@
    (println (format "🌐 Profiler UI started at http://localhost:%d" port))))
 
 (defn save-state-debug!
-  "Save current application state to an EDN file for debugging.
-   
-   Creates a timestamped file in ~/LaserShowProjects/debug-output.
-   The state is pretty-printed for readability.
-   
-   Returns the absolute path of the saved file.
-   
-   Example:
-     (save-state-debug!)
-     ;; => \"/Users/me/LaserShowProjects/debug-output/state-debug-2026-02-01T041817.edn\""
+  "Pretty-print the app state to a timestamped EDN file in
+   ~/LaserShowProjects/debug-output and return its absolute path."
   []
   (if @!app-started?
     (do

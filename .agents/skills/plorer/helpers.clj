@@ -142,11 +142,9 @@
   (:text (p/props (node-of target) :only [:text])))
 
 (defn click!
-  "Click the centre of target, a node or a selector that matches one node in
-   the open windows. The click goes to the node's own window. button is
-   :primary (default), :secondary or :middle; a :secondary click opens no
-   context menu, so use right-click! for that. Returns a description of the
-   node."
+  "Click the centre of target (a node, or a selector matching one node) in its
+   own window; button is :primary (default), :secondary or :middle, and opens
+   no context menu (use right-click!). Returns a description of the node."
   ([target] (click! target :primary))
   ([target button]
    (let [node (node-of target)]
@@ -213,10 +211,9 @@
      \> [:period true] \? [:slash true] \~ [:back-quote true]}))
 
 (defn type!
-  "Type text into the focused node of target's window (target is a node,
-   selector, scene or window). Click a field first to focus it. Handles
-   letters, digits, space and US keyboard punctuation; use p/key-tap! for
-   :enter, :tab, :escape, :back-space and other keys."
+  "Type text into the focused node of target's window (node, selector, scene or
+   window): letters, digits, space and US punctuation. Click a field first;
+   use p/key-tap! for :enter, :tab, :escape and other keys."
   [target text]
   (let [scene (scene-of target)]
     (doseq [c text]
@@ -261,10 +258,9 @@
   ([path] (get-in (state) path)))
 
 (defn shot!
-  "Save a screenshot of target (a window, node or selector; default: the main
-   window) to <dir>/<base>.png, dir by default debug-output, and return that
-   path, for the read tool to open. A window's screenshot leaves out its open
-   popups."
+  "Save a screenshot of target (window, node or selector; default the main
+   window) to <dir>/<base>.png, dir default debug-output, and return the path.
+   A window's screenshot leaves out its open popups."
   ([] (shot! (main-window) "screenshot"))
   ([target] (shot! target "screenshot"))
   ([target base] (shot! target base "debug-output"))
