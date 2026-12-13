@@ -103,15 +103,17 @@
         (cond-> {:dispatch events}
           g (assoc :drag-start true
                    :drag-id (or (:clip-id g) (:kind g))
-                   :drag-updates {:gesture g}))))))
+                   :drag-updates {:gesture g :press-value value}))))))
 
 (defn on-drag
-  "A drag to mx, my: the gesture moved on, and the preview it draws."
-  [mx my value {:keys [gesture modifiers]}]
+  "A drag to mx, my: the gesture moved on, and the preview it draws, both
+   from the value at the press (drag-info's :press-value), not the value
+   shown, which is the last preview: its op would be applied again."
+  [mx my _value {:keys [gesture modifiers press-value]}]
   (when gesture
-    (let [g (gesture/update gesture (assoc modifiers :x mx :y my) (:cue value) (gesture-view value))]
+    (let [g (gesture/update gesture (assoc modifiers :x mx :y my) (:cue press-value) (gesture-view press-value))]
       {:drag-updates {:gesture g}
-       :preview-value (preview-value value g)})))
+       :preview-value (preview-value press-value g)})))
 
 (defn on-release
   "The release that ends a gesture: the events gesture/finish asks for.
