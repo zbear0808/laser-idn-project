@@ -210,6 +210,9 @@
         :-fx-font-size 14}
        ".tl-record.tl-record-on"
        {:-fx-text-fill red}
+       ".tl-automation-arm:selected"
+       {:-fx-background-color (str red "33")
+        :-fx-text-fill red}
        ".tl-record.tl-record-on:count-in"
        {:-fx-text-fill orange}
        ".tl-record.tl-record-on:count-in:blink"

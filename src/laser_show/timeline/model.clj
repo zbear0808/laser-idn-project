@@ -81,16 +81,17 @@
 (declare track-group?)
 
 (defn track-effect-owners
-  "{effect-instance-id {:track-id :folder? :effect-id}}: the track or
-   folder each effect of tracks is on, and its effect's id, its disabled
-   effects and those in effect groups too: the effects a :param curve can
-   drive (C-4.2 of docs/RECORDED_SHOWS.md)."
+  "{effect-instance-id {:track-id :folder? :effect-id :effect}}: the track
+   or folder each effect of tracks is on, its effect's id and the effect
+   instance itself, its disabled effects and those in effect groups too:
+   the effects a :param curve can drive (C-4.2 of
+   docs/RECORDED_SHOWS.md)."
   [tracks]
   (letfn [(effects-of [acc owner fxs]
             (reduce (fn [acc fx]
                       (cond
                         (chains/group? fx) (effects-of acc owner (:items fx))
-                        (some? (:id fx)) (assoc acc (:id fx) (assoc owner :effect-id (:effect-id fx)))
+                        (some? (:id fx)) (assoc acc (:id fx) (assoc owner :effect-id (:effect-id fx) :effect fx))
                         :else acc))
                     acc
                     fxs))
@@ -1294,6 +1295,28 @@
                                                    (- (double (nth (peek pts') 0)) (takes/clip-offset it))))))
           (cond-> (automation/param-curve? item) (automation/re-enabled (get-in item [:param :effect]) (get-in item [:param :key])))))))
 
+(defn- extend-curve
+  [cue {:keys [clip-id start end]}]
+  (let [item (top-level-clip cue clip-id)]
+    (if-not (and (or (automation/param-curve? item) (automation/fader-curve? item))
+                 (number? start) (number? end) (< (double start) (double end)))
+      cue
+      (let [s0 (takes/start-of item)
+            e0 (takes/end-of item)
+            s (min s0 (double start))
+            e (max e0 (double end))]
+        (if (and (== s s0) (== e e0))
+          cue
+          (update cue :items update-items-by-id #{clip-id}
+                  (fn [it]
+                    (if (< s s0)
+                      (let [shift (- (takes/origin it) s)]
+                        (-> it
+                            (assoc :timeline/start s :timeline/duration (- e s)
+                                   :points (mapv #(assoc % 0 (+ (double (nth % 0)) shift)) (:points it)))
+                            (dissoc :timeline/offset)))
+                      (assoc it :timeline/duration (- e s0))))))))))
+
 (defn- edit-automation
   [cue {:keys [edits]}]
   (if (and (sequential? edits) (every? #(contains? #{:set-envelope :set-automation-points} (:op %)) edits))
@@ -1308,7 +1331,9 @@
 (def ^:private min-curve-length
   16.0)
 
-(defn- curve-track-of
+(defn curve-track-of
+  "The curve track of cue whose :curve-of is curve-of ({:effect :key}, or
+   a fader's {:slot}), in folders too, or nil."
   [cue curve-of]
   (u/seek #(= curve-of (:curve-of %)) (every-track (:tracks cue))))
 
@@ -1440,6 +1465,7 @@
     :re-enable-automation (automation/re-enabled cue (:effect-instance-id o) (:param-key o))
     :re-enable-all-automation (automation/all-re-enabled cue)
     :add-fader-curve (add-fader-curve cue o)
+    :extend-curve (extend-curve cue o)
     cue))
 
 (def op-types
@@ -1454,7 +1480,7 @@
     :add-take :split-clips :comp :rename-take :delete-take :delete-takes :move-take :insert-take
     :duplicate-take :show-takes :set-track-input
     :set-envelope :set-automation-points :edit-automation :add-param-curve :re-enable-automation
-    :re-enable-all-automation :add-fader-curve})
+    :re-enable-all-automation :add-fader-curve :extend-curve})
 
 (defn- within-end
   [{:keys [start duration] :as lp} end moved?]
@@ -1617,4 +1643,5 @@
     :add-param-curve "Automate Parameter"
     (:re-enable-automation :re-enable-all-automation) "Re-Enable Automation"
     :add-fader-curve "Add Fader Curve"
+    :extend-curve "Extend Curve"
     "Edit Timeline"))

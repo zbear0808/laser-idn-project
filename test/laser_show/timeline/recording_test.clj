@@ -5,12 +5,14 @@
    a 32-beat intro, a Performance folder with HIT (#{:hit}) and VIBE
    (#{:vibe :blackout}), both armed."
   (:require [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.effects.color]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.param-recording :as param-recording]
             [laser-show.timeline.recording :as recording]))
 
 (def ^:private s1 #uuid "00000000-0000-4000-8000-0000000005e1")
@@ -554,18 +556,21 @@
 
 (def ^:private tick-ms (/ 1000.0 60))
 
-(defn- apply-report [state report]
+(defn- apply-report [[state labels] report]
   (case (:event/type report)
-    :recording/pass-ended (or (:state (recording/write-pass state report)) state)
-    :recording/session-ended (recording/end-session state report)
-    state))
+    :recording/pass-ended (if-let [{written :state :keys [label]} (recording/write-pass state report)]
+                            [written (cond-> labels label (conj label))]
+                            [state labels])
+    :recording/session-ended [(recording/end-session state report) labels]
+    [state labels]))
 
 (defn- c-tick
   [{:keys [state rt now] :as w}]
   (let [now (+ (double now) tick-ms)
-        {:keys [runtime reports]} (show-time/step rt state {:wall-ms (+ now o-ms)} now)
-        mine (filter #(#{:recording/pass-ended :recording/session-ended} (:event/type %)) reports)]
-    (assoc w :state (reduce apply-report state mine) :rt runtime :now now
+        {:keys [runtime reports]} (show-time/step rt state {:wall-ms (+ now o-ms) :live state :faders (:faders w)} now)
+        mine (filter #(#{:recording/pass-ended :recording/session-ended} (:event/type %)) reports)
+        [state labels] (reduce apply-report [state (:labels w [])] mine)]
+    (assoc w :state state :labels labels :rt runtime :now now
            :reports (into (:reports w []) mine))))
 
 (defn- c-for [w ms] (nth (iterate c-tick w) (long (Math/round (/ (double ms) tick-ms)))))
@@ -836,6 +841,17 @@
                             (- (+ (:accumulated-beats timing) (:phase-offset timing)) (* 0.002 (- (:now w) (:start-ms p))))))
                1e-3))))))
 
+(deftest record-with-only-automation-arm-test
+  (let [bare (assoc-in (a-world) [:recording :armed s1] #{})]
+    (is (= "Arm a track or turn on Automation Arm to record (Record ▸ Add performance tracks)."
+           (:refusal (recording/start-plan bare s1 {:beats 63.4 :running? false :now-ms 100000} {:input-time 100000})))
+        "nothing armed and the arm off: nothing to record")
+    (let [sess (get-in (recording/start-plan (assoc-in bare [:recording :settings :automation-arm?] true) s1
+                                             {:beats 63.4 :running? false :now-ms 100000} {:input-time 100000})
+                       [:state :recording :session])]
+      (is (some? sess) "with Automation Arm on, Record records automation only, as Ableton does with no track armed")
+      (is (= {} (:routes sess)) "it adds no route"))))
+
 (deftest fader-samples-test
   (let [w0 (-> (c-world (-> (a-world)
                             (assoc-in [:chains :effect-chains [0 3]] {:items [] :active? false})
@@ -857,6 +873,90 @@
         (is (number? end) "the pass was reported")
         (is (= [[1.0 1.0] end] [(map second (:slider-1 ended-samples)) (first (last (:slider-1 ended-samples)))]))
         (is (= [[0.5 0.7 0.7] end] [(map second (:slider-2 ended-samples)) (first (last (:slider-2 ended-samples)))]))))))
+
+(def ^:private e-hue #uuid "00000000-0000-4000-8000-0000000004e7")
+(def ^:private g-press #uuid "00000000-0000-4000-8000-0000000004d1")
+
+(defn- arm-world
+  [armed]
+  (-> (a-world)
+      (assoc-in [:chains :shows s1 :tracks 0 :effects] [{:id e-hue :effect-id :set-hue :enabled? true :params {:hue 0.0}}])
+      (assoc-in [:recording :armed s1] armed)
+      (assoc-in [:recording :settings :automation-arm?] true)))
+
+(defn- c-hue [w v]
+  (-> w
+      (assoc-in [:state :chains :shows s1 :tracks 0 :effects 0 :params :hue] v)
+      (update :state param-recording/mark-hand-moves e-hue [:hue] (get-in w [:state :history :transaction :gesture-id]))))
+
+(defn- c-press [w g]
+  (assoc-in w [:state :history :transaction] (when g {:gesture-id g})))
+
+(defn- hue-curves [w]
+  (filter #(= {:effect e-hue :key :hue} (:param %)) (get-in w [:state :chains :shows s1 :items])))
+
+(defn- touched-world
+  [armed]
+  (-> (c-world (arm-world armed)) (c-record 8.0) (c-for 500)
+      (c-press g-press) (c-hue 90.0) (c-for 250) (c-hue 180.0) (c-for 250)
+      (c-press nil) (c-for 500) c-stop (c-for 400)))
+
+(deftest write-pass-writes-param-curves-test
+  (let [w (touched-world #{})
+        [curve :as curves] (hue-curves w)
+        show (get-in w [:state :chains :shows s1])
+        track (some #(when (= (:track-id curve) (:id %)) %) (:tracks show))]
+    (is (= 1 (count curves)) "a curve for the touched Hue")
+    (is (uuid? (:id curve)))
+    (is (= {:effect e-hue :key :hue} (:curve-of track)) "on a curve track of its own")
+    (is (= [0.0 0.0] (first (:points curve))) "from the value before the touch")
+    (let [[[b0 v0] [b1 v1] :as pts] (rest (:points curve))]
+      (is (< 8.9 b0 9.1) "the touch began half a second in, at beat 9")
+      (is (= b0 b1) "a jump there")
+      (is (= [0.0 0.25] [v0 v1]))
+      (is (= 0.5 (second (last pts))) "and holds the value left after it")
+      (is (< 9.9 (first (last pts)) 10.1) "the release, a beat later"))
+    (is (= ["Record Automation"] (:labels w)) "one step, no take")
+    (is (every? empty? (map :takes (rest (tree-seq #(= :group (:type %)) :items {:type :group :items (:tracks show)})))))))
+
+(deftest automation-arm-quiets-nothing-and-lays-no-take-test
+  (let [w (-> (c-world (arm-world #{})) (c-record 8.0) (c-for 500))
+        before (get-in (arm-world #{}) [:chains :shows s1 :items 0])]
+    (is (= {} (get-in w [:state :recording :session :routes])) "no route")
+    (is (= :replace (get-in w [:state :recording :session :mode])) "Overdub off")
+    (is (empty? (:tracks (recording/open-pass-quiet (:state w) (:recording (:rt w))))) "the pass quiets no track")
+    (let [w (-> w (c-press g-press) (c-hue 90.0) (c-for 250) (c-press nil) (c-for 250) c-stop (c-for 400))
+          show (get-in w [:state :chains :shows s1])]
+      (is (= before (some #(when (= (:id before) (:id %)) %) (:items show))) "the intro's clip plays on, untaken")
+      (is (not-any? :take-id (:items show)) "no take is laid")
+      (is (= ["Record Automation"] (:labels w))))))
+
+(deftest faders-still-record-by-their-roles-test
+  (let [world (-> (arm-world #{t-vibe})
+                  (assoc-in [:chains :shows s1 :tracks 1 :items 1 :record :input] #{:fader-2}))
+        w (-> (c-world world) (assoc :faders {:slider-2 0.2}) (c-record 8.0) (c-for 500)
+              (c-press g-press) (c-hue 90.0) (assoc :faders {:slider-2 0.8}) (c-for 250) (c-press nil) (c-for 250)
+              c-stop (c-for 400))
+        show (get-in w [:state :chains :shows s1])]
+    (is (= 1 (count (hue-curves w))) "the touch's curve")
+    (is (some #(and (= t-vibe (:track-id %)) (:take-id %) (= :slider-2 (:slot %))) (:items show))
+        "and fader 2's take on its armed track, by its role")
+    (is (= ["Record Take 1"] (:labels w)) "one step")))
+
+(deftest loop-passes-write-their-touches-test
+  (let [w (-> (c-world (assoc-in (arm-world #{}) [:chains :shows s1 :loop] {:enabled? true :start 16.0 :duration 8.0}))
+              (c-record 20.0) (c-for 1500)
+              (c-press g-press) (c-hue 90.0) (c-for 1500) (c-press nil) (c-for 500) c-stop (c-for 400))
+        [curve] (hue-curves w)
+        pts (:points curve)
+        at (fn [b] (some #(when (< (Math/abs (- b (first %))) 0.05) %) pts))]
+    (is (spans-close? [[1 [20.0 24.0] :wrap false] [2 [16.0 19.0] :stop false]] (passes w)) (pr-str (passes w)))
+    (is (= ["Record Automation" "Record Automation"] (:labels w)) "each pass its own step")
+    (is (some? (at 23.0)) "pass 1 wrote from the touch, at 23, to the wrap")
+    (is (= 0.25 (second (at 24.0))) "held to the loop's end")
+    (is (some #(= [16.0 0.25] %) pts) "pass 2 from the loop's start")
+    (is (some #(and (< 17.9 (first %) 18.1) (= 0.0 (second %))) pts)
+        "and back to what pass 1 left there at the release, at 18 (touch)")))
 
 (deftest entries-before-the-first-tick-are-the-first-pass-carry-test
   (testing "a press between Record and the first tick (RECORD_FUZZ seed 85): its ends close the voices open at Record"

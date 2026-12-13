@@ -55,6 +55,7 @@
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.shows :as shows]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.recording :as recording]
             [laser-show.timeline.timecode :as tc]
             [laser-show.dev-config :as dev-config]))
 
@@ -264,7 +265,7 @@
 (defn recording-settings
   "Record ▸'s options for the session."
   [context]
-  (merge {:count-in 1 :overdub? false :punch? false} (fx/sub-val context get-in [:recording :settings])))
+  (merge recording/default-settings (fx/sub-val context get-in [:recording :settings])))
 
 (defn- unguarded-recorded-clips
   [items]
