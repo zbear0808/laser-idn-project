@@ -114,7 +114,7 @@
 (defn- bpm-display
   [{:keys [fx/context]}]
   (let [bpm (fx/sub-ctx context subs/bpm)
-        following-link? (boolean (fx/sub-ctx context subs/link-sync-enabled?))]
+        followed? (boolean (fx/sub-ctx context subs/tempo-followed?))]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-left
@@ -124,7 +124,7 @@
                 {:fx/type commit-field/commit-field
                  :id "bpm-input"
                  :text (format "%.1f" (double bpm))
-                 :disable following-link?
+                 :disable followed?
                  :pref-width 60
                  :style-class "text-field-dark-sm"
                  :on-commit (fn [typed]
@@ -136,7 +136,7 @@
   [{:keys [fx/context]}]
   {:fx/type :button
    :id "tap-tempo-btn"
-   :disable (boolean (fx/sub-ctx context subs/link-sync-enabled?))
+   :disable (boolean (fx/sub-ctx context subs/tempo-followed?))
    :pref-width 50
    :text "TAP"
    :graphic {:fx/type fa/icon
