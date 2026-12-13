@@ -88,6 +88,7 @@ clj -M:kondo --lint src test scripts --parallel --fail-level warning   # lint, a
 clj -M:kondo --lint dev --parallel --fail-level warning   # and dev/, in a run of its own, as CI does
 clj -M:callgraph dead                 # the var call graph (scripts/callgraph.clj): also graph, why, callers, callees, ns-single
 clj -M:<platform>:reflection          # reflection check
+clj -M:<platform>:dev:test-ui-headless:ui-gallery   # headless screenshots of every tab, menu and dialog, with an index.md, for UI audits (app-repl skill)
 
 clj -M:<platform>:test                # unit tests (no TestFX, no ^:timing tests)
 clj -M:<platform>:test -n laser-show.events.grid-handlers-test   # one namespace
