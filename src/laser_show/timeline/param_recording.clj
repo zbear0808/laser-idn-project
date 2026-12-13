@@ -35,7 +35,8 @@
             [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.replay :as replay]
-            [laser-show.timeline.shows :as shows]))
+            [laser-show.timeline.shows :as shows]
+            [laser-show.timeline.takes :as takes]))
 
 (defn- top-level-effects
   [fxs]
@@ -232,6 +233,38 @@
         (keep (fn [{:keys [op origin span]}] (run-edit op origin span pts window)))
         (automation/lane-targets cue lane (nth (first pts) 0) (nth (peek pts) 0))))
 
+(defn- curve-claims
+  [cue lane s e]
+  (let [items (vec (sort-by takes/start-of (filter #(and (= lane (:track-id %)) (nil? (:take-id %)) (seq (:points %)))
+                                                   (:items cue))))
+        n (count items)
+        s (double s)
+        e (double e)]
+    (into []
+          (keep-indexed
+           (fn [i it]
+             (let [lo (if (zero? i) Double/NEGATIVE_INFINITY (takes/start-of it))
+                   hi (if (< (inc i) n) (takes/start-of (items (inc i))) Double/POSITIVE_INFINITY)
+                   a (max s lo)
+                   b (min e hi)]
+               (when (if (== s e) (and (<= lo s) (< s hi)) (< a b))
+                 {:item it :span [a b]}))))
+          items)))
+
+(defn- curve-run-ops
+  [cue lane pts]
+  (reduce (fn [[extends edits] {:keys [item span]}]
+            (let [[a b] span
+                  start (takes/start-of item)
+                  origin (if (< a start) a (takes/origin item))
+                  op {:op :set-automation-points :clip-id (:id item)}
+                  edit (run-edit op origin [(- a origin) (- b origin)] pts [0.0 Double/POSITIVE_INFINITY])]
+              [(cond-> extends
+                 (or (< a start) (> b (takes/end-of item))) (conj {:op :extend-curve :clip-id (:id item) :start a :end b}))
+               (cond-> edits edit (conj edit))]))
+          [[] []]
+          (curve-claims cue lane (nth (first pts) 0) (nth (peek pts) 0))))
+
 (defn- drawn
   [op own [w0 w1] from-u]
   (let [lo (max (double (nth (first own) 0)) (double w0))
@@ -279,7 +312,9 @@
 
                :else
                (if-let [lane (curve-track cue e k)]
-                 [adds (into edits (mapcat #(run-edits cue lane (:points %) unbounded)) rs)]
+                 (let [[extends curve-edits] (reduce (fn [[xs es] r] (let [[x ed] (curve-run-ops cue lane (:points r))] [(into xs x) (into es ed)]))
+                                                     [[] []] rs)]
+                   [(into adds extends) (into edits curve-edits)])
                  (let [[r & more] rs
                        clip-id (mint)
                        op {:op :set-automation-points :clip-id clip-id}]

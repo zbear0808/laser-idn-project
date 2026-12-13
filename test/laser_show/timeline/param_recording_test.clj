@@ -239,6 +239,21 @@
           curve (some #(when (= {:effect e8 :key :hue} (:param %)) %) (:items after))]
       (is (= f1 (:owner-id (first ops))))
       (is (= [[0.0 0.5] [1.0 0.5] [1.0 0.75] [2.0 0.25]] (:points curve)))))
+  (testing "a touch past its curve's end writes its whole span: the curve that plays there is extended (review P4-01 #1)"
+    (let [short (update pr-show :items (fn [items] (mapv #(cond-> % (= a3 (:id %)) (assoc :timeline/duration 16.0 :points [[0.0 0.0] [16.0 1.0]])) items)))
+          ops (param-recording/pass-writes short {[e7 :hue] [{:from 0.0 :points [[14.0 0.25] [20.0 0.5]]}]} (pr-counting))
+          curve (some #(when (= a3 (:id %)) %) (:items (pr-apply short ops)))]
+      (is (= {:op :extend-curve :clip-id a3 :start 14.0 :end 20.0} (first ops)))
+      (is (= 20.0 (:timeline/duration curve)))
+      (is (pr-close? [[0 0] [14 0.875] [14 0.25] [20 0.5] [20 1.0]] (:points curve))
+          "beats 16-20 written, then back to what the curve held there")))
+  (testing "a touch before the first curve's start: that curve is extended back, its points kept where they play"
+    (let [late (update pr-show :items (fn [items] (mapv #(cond-> % (= a3 (:id %)) (assoc :timeline/start 8.0 :timeline/duration 8.0 :points [[0.0 0.5]])) items)))
+          ops (param-recording/pass-writes late {[e7 :hue] [{:from 0.0 :points [[2.0 0.25] [4.0 0.75]]}]} (pr-counting))
+          curve (some #(when (= a3 (:id %)) %) (:items (pr-apply late ops)))]
+      (is (= [2.0 14.0] [(:timeline/start curve) (:timeline/duration curve)]))
+      (is (pr-close? [[0 0.5] [0 0.25] [2 0.75] [2 0.5] [6 0.5]] (:points curve))
+          "own beats from 2 now: the old point still at show beat 8")))
   (testing "nothing to write: no op"
     (is (= [] (param-recording/pass-writes pr-show {} (pr-counting))))
     (is (= [] (param-recording/pass-writes pr-show {[ez :reroute] [{:from 0 :points [[1.0 0.5]]}]} (pr-counting))))))
