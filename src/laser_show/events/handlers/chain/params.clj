@@ -9,68 +9,92 @@
   (:require
    [clojure.tools.logging :as log]
    [laser-show.animation.effects :as effects]
+   [laser-show.animation.effects.curves :as curves]
    [laser-show.animation.presets :as presets]
    [laser-show.animation.text :as text]
    [laser-show.common.util :as u]
    [laser-show.events.helpers :as h]
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
-   [laser-show.events.handlers.effect-params :as effect-params]
    [laser-show.routing.zone-patterns :as zone-patterns]))
 
 (defn- params-path [config effect-path]
   (u/concatv (:items-path config) effect-path [:params]))
 
+(defn- curve-path [config effect-path channel]
+  (conj (params-path config effect-path) (keyword (str (name channel) "-curve-points"))))
+
+(defn- corner? [points idx]
+  (or (= idx 0) (= idx (dec (count points)))))
+
 (defn handle-add-curve-point
-  "effect-params/add-curve-point on the effect at effect-path in config's
-   items."
+  "Adds [x y] (0..1) to channel's curve of the effect at effect-path in
+   config's items, kept sorted by x."
   [state config {:keys [effect-path channel x y]}]
-  (effect-params/add-curve-point state (params-path config effect-path) channel x y))
+  (let [path (curve-path config effect-path channel)]
+    (assoc-in state path (->> (conj (get-in state path curves/identity-points) [(double x) (double y)])
+                              (sort-by first)
+                              vec))))
 
 (defn handle-update-curve-point
-  "effect-params/update-curve-point on the effect at effect-path in config's
-   items, on the point at :point-idx, or with :point on the first point
-   equal to it ([x y], as app state holds it; none: no change)."
+  "Moves the curve point at :point-idx, or with :point the first point equal
+   to it ([x y]; none: no change), re-sorted by x. A corner point (first or
+   last) moves only in y."
   [state config {:keys [effect-path channel point-idx point x y] :as event}]
-  (let [path (params-path config effect-path)
+  (let [path (curve-path config effect-path channel)
+        points (get-in state path curves/identity-points)
         idx (if (contains? event :point)
-              (effect-params/curve-point-idx state path channel point)
+              (u/index-where #(= point %) points)
               point-idx)]
     (if idx
-      (effect-params/update-curve-point state path channel idx x y)
+      (let [moved (if (corner? points idx)
+                    [(first (nth points idx [0.0 0.0])) (double y)]
+                    [(double x) (double y)])]
+        (assoc-in state path (vec (sort-by first (assoc points idx moved)))))
       state)))
 
 (defn handle-remove-curve-point
-  "effect-params/remove-curve-point on the effect at effect-path in config's
-   items."
+  "Removes the curve point at point-idx; a corner point (first or last)
+   stays."
   [state config {:keys [effect-path channel point-idx]}]
-  (effect-params/remove-curve-point state (params-path config effect-path) channel point-idx))
+  (let [path (curve-path config effect-path channel)
+        points (get-in state path curves/identity-points)]
+    (if (corner? points point-idx)
+      state
+      (assoc-in state path (u/remove-at points point-idx)))))
 
 (declare ui-mode-key)
 
 (defn handle-set-active-curve-channel
-  "effect-params/set-active-curve-channel in config's UI state, under the
-   effect's ui-mode-key."
+  "Sets the curve editor's active channel (:tab-id, :r :g or :b) in config's
+   UI state, under the effect's ui-mode-key."
   [state config {:keys [tab-id] :as event}]
-  (let [ui-path (conj (:ui-path config) :ui-modes (ui-mode-key event))]
-    (effect-params/set-active-curve-channel state ui-path tab-id)))
+  (assoc-in state (conj (:ui-path config) :ui-modes (ui-mode-key event) :active-curve-channel) tab-id))
 
 (defn handle-update-spatial-params
-  "effect-params/update-spatial-params on the effect at effect-path in
-   config's items."
+  "Sets the x and y params param-map names for point-id ({point-id {:x k :y
+   k}}) on the effect at effect-path; unchanged when point-id isn't in it."
   [state config {:keys [effect-path point-id x y param-map]}]
-  (effect-params/update-spatial-params state (params-path config effect-path) point-id x y param-map))
+  (if-let [{x-key :x y-key :y} (get param-map point-id)]
+    (let [path (params-path config effect-path)]
+      (-> state
+          (assoc-in (conj path x-key) x)
+          (assoc-in (conj path y-key) y)))
+    state))
 
 (defn handle-update-scale-params
-  "effect-params/update-scale-params on the effect at effect-path in
-   config's items."
+  "Sets :x-scale and :y-scale on the effect at effect-path."
   [state config {:keys [effect-path x-scale y-scale]}]
-  (effect-params/update-scale-params state (params-path config effect-path) x-scale y-scale))
+  (let [path (params-path config effect-path)]
+    (-> state
+        (assoc-in (conj path :x-scale) x-scale)
+        (assoc-in (conj path :y-scale) y-scale))))
 
 (defn handle-reset-params
-  "effect-params/reset-params on the effect at effect-path in config's
-   items."
+  "Sets each param of defaults-map ({param-key default}) on the effect at
+   effect-path."
   [state config {:keys [effect-path defaults-map]}]
-  (effect-params/reset-params state (params-path config effect-path) defaults-map))
+  (let [path (params-path config effect-path)]
+    (reduce (fn [s [k v]] (assoc-in s (conj path k) v)) state defaults-map)))
 
 (defn set-clamp-after [state {:keys [items-path]} {:keys [effect-path effect-instance-id value]}]
   (let [path (into items-path effect-path)
