@@ -1,12 +1,8 @@
 (ns laser-show.input.gamepad
-  "Gamepad input handler using Jamepad for Xbox controller support.
-
-   A single daemon thread polls the controllers at ~60 Hz and sends the
-   differences to the input router: button presses/releases as :trigger /
-   :trigger-release events, axis moves as :control-change events, each once
-   the axis is past a small threshold from the value last sent for it
-   (which the input mapper writes to the fast input store, not the cljfx
-   context)."
+  "Gamepad input through Jamepad: a daemon thread polls the controllers at
+   ~60 Hz and sends the differences to the input router, buttons as
+   :trigger / :trigger-release, axes as :control-change once past a small
+   threshold from the value last sent."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.worker :as worker]
             [laser-show.input.events :as input-events])
@@ -49,15 +45,9 @@
     (/ (+ value 1.0) 2.0)))
 
 (defn diff-controller-states
-  "Returns the input events needed to go from prev to next.
-
-   Both are maps of controller-id -> {:buttons {kw bool} :axes {kw 0..1}}:
-   next a sample, prev what the poll loop compares it with
-   (next-poll-baseline): each button as last sampled, each axis at the
-   value last sent for it, an axis never sent being taken as 0.5. Buttons
-   emit a trigger on press and a release on release. Held buttons on a
-   controller that disappeared from next are released. Axes emit a
-   control-change when they are more than a small threshold from prev's."
+  "The input events from prev to next, each {controller-id {:buttons
+   :axes}}: a trigger per press and release, releases for a vanished
+   controller's held buttons, a control-change per axis past the threshold."
   [prev next]
   (let [button-event (fn [ctrl-id btn-kw pressed?]
                        (input-events/trigger :gamepad [ctrl-id btn-kw]
@@ -136,10 +126,9 @@
 (defonce ^:private !instance (atom nil))
 
 (defn stop!
-  "Stops the polling thread, waits (up to 1 s) for it to finish, then shuts
-   down SDL, even on an interrupted thread, whose flag is set again when it
-   returns. With no argument, stops the instance started by start!.
-   Idempotent."
+  "Stop the polling thread, wait up to 1 s, then shut SDL down, even on an
+   interrupted thread (its flag set again). With no argument, the instance
+   start! started. Idempotent."
   ([]
    (when-let [instance (first (reset-vals! !instance nil))]
      (stop! instance)))
@@ -162,13 +151,9 @@
    nil))
 
 (defn start!
-  "Starts polling gamepads on a daemon thread, sending events to dispatch-fn
-   (normally laser-show.input.router/dispatch!). enabled-fn is called every
-   poll; while it returns false no controllers are read and held buttons are
-   released. Stops any previously started instance first.
-
-   Returns the instance map, or nil if the native gamepad library failed to
-   load."
+  "Poll gamepads on a daemon thread, sending events to dispatch-fn; while
+   (enabled-fn) is false nothing is read and held buttons release. Stops the
+   last instance first. The instance, or nil when the native library fails."
   ([dispatch-fn]
    (start! dispatch-fn (constantly true)))
   ([dispatch-fn enabled-fn]

@@ -1,35 +1,9 @@
 (ns laser-show.input.ltc
-  "SMPTE linear timecode (LTC) read from an audio input (ITU-R BR.780-2
-   §6, the free text of SMPTE ST 12-1's LTC; libltc as a second reading).
-
-   The decoder is pure: step-samples takes a chunk of 16-bit PCM and
-   returns the decoder, a timecode decoder of the shape
-   laser-show.input.timecode-hub reads (:synced? :anchor-seconds :anchor-ns
-   :heard-ns :fps :direction), with the signal's :level in the last chunk
-   (:none, silence or nothing plugged in; :low; :ok; :clip; :lost, the
-   input went away, lost!). It finds the
-   transitions (a slow DC removal, an envelope and a hysteresis of 30 %
-   of it), reads biphase mark from their spacing (a transition at every
-   bit boundary, one more mid-bit for a 1), keeps the last 96 bits, and on
-   a sync word decodes the 80-bit codeword: forward when bits 64-79 read
-   0011 1111 1111 1101, backwards when they arrive reversed. A codeword
-   whose time address isn't valid BCD, or a drop-frame address that
-   doesn't exist, is dropped and counted (:dropped). Three codewords in a
-   row, each one frame after the last and 80 bits apart, sync it; the
-   same frame again (a paused generator) locates it, stopped. The rate is
-   the one wrap of the frame count says (24, 25 or 30; 29.97 when the
-   drop-frame flag is set), and before a wrap the nearest to the bit rate.
-
-   Timing tolerance (Q-PR-2-g): ITU-R BR.780-2 §6.14.3's 1 % (the time
-   between clock transitions) binds the source. The decoder is looser on
-   purpose, so a sound card's resampling loses no frames: a span under
-   0.75 of the tracked bit period is a half bit, under 1.5 a whole one,
-   and the bit rate is tracked within 1728-2640 bit/s (24 fps −10 % to
-   30 fps +10 %).
-
-   The audio line (list-inputs, open-line!, read-loop!, close-line!) is
-   input.devices': its reader thread steps the runtime atom (on-chunk!),
-   which the show clock reads through decoder."
+  "SMPTE LTC read from an audio input (ITU-R BR.780-2 §6). step-samples is
+   a pure decoder over 16-bit PCM, giving the timecode-hub's decoder shape
+   plus the signal's :level; it syncs on three consecutive codewords, and
+   tracks 1728-2640 bit/s, looser than §6.14.3's 1 % so resampling loses no
+   frames. The audio line is input.devices'."
   (:require [clojure.tools.logging :as log]
             [laser-show.timeline.timecode :as tc])
   (:import [javax.sound.sampled AudioFormat AudioSystem DataLine$Info Mixer Mixer$Info TargetDataLine]))
@@ -221,11 +195,9 @@
           (assoc d :half? false :valid-bits 0 :since-sync nil))))))
 
 (defn step-samples
-  "decoder after a chunk of PCM: length sample frames of samples (16-bit
-   signed, channels interleaved) from offset, channel channel (0-based),
-   at sample-rate, the chunk's last sample read at end-ns
-   (System/nanoTime). A frame decoded at sample i of the chunk is stamped
-   end-ns − (length − i) / sample-rate."
+  "decoder after length sample frames of 16-bit interleaved samples from
+   offset, channel channel, at sample-rate, the last read at end-ns; a frame
+   decoded at sample i is stamped end-ns − (length − i) / sample-rate."
   [decoder ^shorts samples offset length channels channel sample-rate end-ns]
   (let [{:keys [^doubles edges peak] n-edges :count :as front} (find-edges decoder samples offset length channels channel sample-rate)
         end-pos (double (:pos front))
@@ -299,11 +271,9 @@
        (catch Exception e (log/warn "Error closing the LTC audio input:" (ex-message e)))))
 
 (defn read-loop!
-  "Read line (open-line!'s) in 256-frame chunks until running? is false or
-   the read fails or ends (an unplugged input), calling (on-chunk samples
-   frames end-ns) with each chunk as 16-bit samples, channels interleaved,
-   end-ns the System/nanoTime the read returned at. Blocks on the line's
-   read: close-line! ends it."
+  "Read line in 256-frame chunks, calling (on-chunk samples frames end-ns)
+   with each, until running? is false or the read ends. Blocks on the read:
+   close-line! ends it."
   [{:keys [^TargetDataLine line channels]} on-chunk running?]
   (let [frame-bytes (* 2 (long channels))
         buf (byte-array (* frame-bytes (long chunk-frames)))
