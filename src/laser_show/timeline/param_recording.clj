@@ -143,7 +143,7 @@
   "prec, the recording runtime's parameter part (nil at first), one tick
    on (C-4.6, plan §7.14): cue the recorded show as the tick renders it (a
    visual editor's drag applied), or nil while Automation Arm is off or
-   the session is asked to stop (param-recording/arm-on?); hand the
+   the session is asked to stop (arm-on?); hand the
    session's hand marks (mark-hand-moves) in that state; history app
    state's :history; pos the show beat the pass is at, and start the open
    pass's start, both nil while no pass is open. A new hand mark opens a
