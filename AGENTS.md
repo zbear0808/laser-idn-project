@@ -84,6 +84,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 ```bash
 clj -M:<platform>:dev:laser-show      # the full app, which scans the network and opens devices: ask first
 clj -M:kondo --lint src test scripts --parallel --fail-level warning   # lint, as CI runs it
+clj -M:kondo --lint dev --parallel --fail-level warning   # and dev/, in a run of its own, as CI does
 clj -M:callgraph dead                 # the var call graph (scripts/callgraph.clj): also graph, why, callers, callees, ns-single
 clj -M:<platform>:reflection          # reflection check
 

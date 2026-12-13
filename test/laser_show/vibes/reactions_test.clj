@@ -179,6 +179,19 @@
                                                         :items [{:effect-id :scale :params {:x-scale (env :accent)}}]}]}))
           "through a group"))))
 
+(deftest reactions-read-every-cue-slot-test
+  (let [s (-> (vibe-starter/state)
+              (assoc-in [:config :vibes :library :vibe-1] (library/new-vibe :vibe-1 1 "Solo"))
+              (assoc-in [:chains :cue-chains [5 0] :items 0 :effects]
+                        [{:effect-id :rotation :enabled? true :params {:angle {:type :step :source :hit :min 0 :max 90}}}]))
+        in-slots (fn [slots] (reduce #(update-in %1 [:config :vibes] library/toggle-cell :vibe-1 %2 [5 0]) s slots))
+        hit [{:grid :cues :cell [5 0] :name "wave"}]]
+    (is (= {} (reactions/reactions s :vibe-1 {:own? true})) "a vibe that names no cue")
+    (doseq [slot library/cue-slots]
+      (is (= {:hit hit} (reactions/reactions (in-slots [slot]) :vibe-1 {:own? true})) (str "its " slot)))
+    (is (= {:hit hit} (reactions/reactions (in-slots library/cue-slots) :vibe-1 {:own? true}))
+        "named by every slot: listed once")))
+
 (defn- pattern-cell
   [cell-name & {:as params}]
   {:name cell-name :active? false

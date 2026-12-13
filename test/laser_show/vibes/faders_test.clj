@@ -3,10 +3,14 @@
    and whether a vibe wires a fader (plans/2026-11-18-vibe-mode/05@f4139d43 §7)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects :as effects]
+            [laser-show.animation.effects.color]
+            [laser-show.animation.effects.intensity]
+            [laser-show.animation.effects.shape]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.vibe-starter :as vibe-starter]
-            [laser-show.vibes.faders :as faders]))
+            [laser-show.vibes.faders :as faders]
+            [laser-show.vibes.library :as library]))
 
 (defn- starter []
   (starter/apply-starter-effects (vibe-starter/state)))
@@ -96,6 +100,16 @@
     (testing "the Master switched off or deleted: fader 1 does nothing"
       (is (not (wired? (assoc-in s [:chains :effect-chains [0 3] :active?] false) :vibe-1 :slider-1)))
       (is (not (wired? (update-in s [:chains :effect-chains] dissoc [0 3]) :vibe-1 :slider-1))))))
+
+(deftest slot-wired-by-every-cue-slot-test
+  (let [size-effects (:items (faders/morph-cell :size "Lines"))
+        s (-> (starter)
+              (assoc-in [:config :vibes :library :vibe-1] (library/new-vibe :vibe-1 1 "Solo"))
+              (assoc-in [:chains :cue-chains [5 0] :items 0 :effects] size-effects))]
+    (is (not (faders/slot-wired? s :vibe-1 :slider-2)) "a vibe that names no cue")
+    (doseq [slot library/cue-slots]
+      (is (faders/slot-wired? (update-in s [:config :vibes] library/toggle-cell :vibe-1 slot [5 0]) :vibe-1 :slider-2)
+          (str "its " slot)))))
 
 (deftest fader-values-follow-the-bindings-test
   (let [values {[:midi 0 7] 0.3 [:midi 0 9] 0.0 [:osc "/f"] 0.8}]

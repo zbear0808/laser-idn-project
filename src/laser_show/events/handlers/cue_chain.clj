@@ -14,8 +14,8 @@
    - Tab switching (preset banks, effect banks)
    - Targets: the cue's and each item's (zones plan Z4)
    
-   Effect-level operations have moved to chain.clj:
-   - Effect CRUD (add, remove, set-enabled)
+   Effect-level operations are :chain/* events (events/handlers/chain/core.clj):
+   - The effects list's edits (:chain/set-items)
    - Parameter updates (update-param, update-param-from-text)
    - Spatial and curve editing
    - UI mode switching
@@ -168,8 +168,8 @@
    
    Accepts events with :event/type in the :cue-chain/* namespace.
    
-   Note: Effect CRUD, parameter, curve, and UI mode operations should use :chain/* events:
-   - :chain/add-item, :chain/set-items
+   Effect list, parameter, curve and UI mode operations are :chain/* events:
+   - :chain/set-items
    - :chain/update-param, :chain/update-param-from-text
    - :chain/add-curve-point, :chain/update-curve-point, :chain/remove-curve-point
    - :chain/set-active-curve-channel

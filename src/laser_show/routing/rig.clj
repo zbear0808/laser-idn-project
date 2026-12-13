@@ -130,9 +130,9 @@
   "Is ref something a cue can be sent to: All, an automatic group, the
    group of a projector that exists, or a stored group?"
   [state ref]
-  (boolean (or (contains? group-defs ref)
-               (when-let [id (laser-of ref)] (contains? (:projectors state) id))
-               (contains? (:zone-groups state) ref))))
+  (or (contains? group-defs ref)
+      (when-let [id (laser-of ref)] (contains? (:projectors state) id))
+      (contains? (:zone-groups state) ref)))
 
 (defn- usable-unit-id
   [unit-id]
