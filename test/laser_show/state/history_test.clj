@@ -542,3 +542,47 @@
     (let [restored (history/restore-document (shown recorded) (doc with-show))]
       (is (nil? (get-in restored (conj path :takes))) "the pass undone")
       (is (true? (get-in restored (conj path :takes-shown?))) "its lanes stay shown"))))
+
+(def ^:private hr-sid #uuid "00000000-0000-4000-8000-00000000b5e1")
+(def ^:private hr-g #uuid "00000000-0000-4000-8000-00000000b5d1")
+
+(defn- hr-size [state v] (assoc-in state [:chains :cue-chains [0 0] :items 0 :params :size] v))
+
+(defn- hr-snap [state label] (history/make-snapshot {:state state :description label :timestamp 1}))
+
+(deftest recording-step-folds-only-the-sessions-press-test
+  (let [s0 (hr-size sample-state 1.0)
+        s1 (hr-size s0 2.0)
+        s2 (hr-size s1 3.0)
+        open (fn [tag] (cond-> (history/begin-transaction (:history s0) s0 {:label "Move Clip" :gesture-id hr-g :now 5})
+                         tag (assoc-in [:transaction :recording] {:session hr-sid :moves #{[:e :k]}})))]
+    (testing "another control's press: sealed as its own step, the Record step from just before the write, the press open from after it"
+      (let [h (history/recording-step (open false) (hr-snap s1 "x") s1 s2 "Record Take 1" hr-sid 77)]
+        (is (= ["Move Clip" "Record Take 1"] (mapv :description (:undo-stack h))))
+        (is (= (doc s0) (:document-state (first (:undo-stack h)))) "the press's half, from its own start")
+        (is (= (doc s1) (:document-state (second (:undo-stack h)))) "Undo Record takes back the write alone")
+        (is (= hr-g (history/gesture-id h)))
+        (is (= (doc s2) (get-in h [:transaction :baseline-snapshot :document-state])) "Escape returns to just after the write")
+        (is (= 77 (get-in h [:transaction :baseline-snapshot :timestamp])) "now passed in, no clock read")))
+    (testing "the session's press: its moves so far are in the Record step"
+      (let [h (history/recording-step (open true) (hr-snap s1 "x") s1 s2 "Record Automation" hr-sid 77)]
+        (is (= ["Record Automation"] (mapv :description (:undo-stack h))))
+        (is (= (doc s0) (:document-state (first (:undo-stack h)))))))))
+
+(deftest undo-and-redo-keep-a-hand-moves-tag-test
+  (let [tag {:session hr-sid :moves #{[:e :k]}}
+        s0 (hr-size sample-state 1.0)
+        s1 (hr-size s0 2.0)
+        h (history/push-undo-snapshot (:history s0) (assoc (hr-snap s0 "Adjust Size") :recording tag))
+        {undone :history} (history/pop-undo h s1 nil)
+        {redone :history} (history/pop-redo undone s0 nil)]
+    (is (= tag (:recording (peek (:redo-stack undone)))) "Undo keeps the tag on the redo step")
+    (is (= {:moves #{[:e :k]} :n 1} (:undone undone)) "and says which moves it took back from the recording")
+    (is (= tag (:recording (peek (:undo-stack redone)))) "Redo puts it back on the undo step")))
+
+(deftest a-new-press-forgets-the-aborted-one-test
+  (let [h (history/begin-transaction (:history sample-state) sample-state {:label "A" :gesture-id hr-g :now 1})
+        {aborted :history} (history/abort-transaction h hr-g)
+        again (history/begin-transaction aborted sample-state {:label "B" :gesture-id #uuid "00000000-0000-4000-8000-00000000b5d2" :now 2})]
+    (is (= hr-g (:aborted-gesture aborted)))
+    (is (nil? (:aborted-gesture again)))))
