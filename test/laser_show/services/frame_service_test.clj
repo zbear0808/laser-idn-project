@@ -1,11 +1,6 @@
 (ns laser-show.services.frame-service-test
-  "Tests for frame service, particularly zone routing.
-   
-   These tests verify:
-   - Frames by zone and the cue destinations don't depend on what the
-     preview shows
-   - What the preview shows for a tick's rendered cues (preview-data)
-   - Per-item zone routing generates separate frames per zone"
+  "Frame service: frames by zone and cue destinations independent of the
+   preview, preview-data from a tick's cues, and per-item zone routing."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]

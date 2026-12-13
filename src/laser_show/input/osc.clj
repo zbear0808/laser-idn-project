@@ -1,13 +1,7 @@
 (ns laser-show.input.osc
-  "OSC input handler using overtone/osc-clj.
-   Converts OSC messages to standardized input events.
-   
-   It also builds the handler the server hands its messages to, and opens
-   and closes the server (open-server!, close-server!):
-   laser-show.input.devices, which owns it, calls those on its worker
-   thread. App state ([:backend :input :osc]) holds plain data only (the
-   switch, the port, the address mappings, whether the server listens),
-   which the input handlers (events/handlers/input.clj) change."
+  "OSC input through overtone/osc-clj: converts messages to input events,
+   and opens and closes the server for input.devices, which owns it and
+   calls these on its worker thread. App state holds plain data only."
   (:require [clojure.tools.logging :as log]
             [overtone.osc :as o]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -108,13 +102,9 @@
                 :value value)]))))
 
 (defn osc-msg->events
-  "Converts an OSC message to unified input events based on address mappings.
-   Returns a sequence of events (may be empty: none for a message with a
-   number that isn't finite). A message without arguments
-   presses a button (an unmapped address, a mapped note or trigger) and
-   lets go of it at once (tap).
-   
-   This is a pure function - mappings are passed as parameter."
+  "The input events for an OSC message by mappings (pure); none for a
+   non-finite number. A message without arguments presses and releases at
+   once (tap)."
   [msg address-mappings]
   (if (some bad-number? (:args msg))
     []
@@ -151,10 +141,8 @@
   server)
 
 (defn open-server!
-  "Opens an OSC server on port (a socket) with one listener for every
-   message, handler (create-osc-handler): osc-listen catches all of them,
-   as a wildcard pattern isn't allowed. Returns the server; throws when the
-   port won't open."
+  "An OSC server on port with one listener for every message, handler.
+   Returns it; throws when the port won't open."
   [port handler]
   (let [server (o/osc-server port)]
     (try

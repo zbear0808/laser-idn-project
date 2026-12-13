@@ -1,11 +1,7 @@
 (ns laser-show.idn.stream
-  "IDN-Stream packet format converter.
-   Implements ILDA Digital Network Stream Specification (Revision 002, July 2025).
-   https://www.ilda.com/resources/StandardsDocs/ILDA-IDN-Stream-rev002.pdf
-   
-   Converts LaserFrame objects (with normalized point values) to binary IDN 
-   packet format for transmission. Supports configurable bit depths for both
-   color (8/16-bit) and position (8/16-bit)."
+  "IDN-Stream packets (ILDA Digital Network Stream Specification rev 002,
+   July 2025: https://www.ilda.com/resources/StandardsDocs/ILDA-IDN-Stream-rev002.pdf)
+   from frames of normalized points, at 8 or 16 bits for colour and XY."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.types :as t]
@@ -16,44 +12,20 @@
   "The UDP port IDN-Hello and IDN-Stream use."
   7255)
 
-(def ^:const CONTENT_ID_CHANNEL_MSG_BASE
-  "Content identifier base for channel messages (0x8000-0xFFFF)"
-  0x8000)
-
 ;; IDN-Stream §2.1: chunk types
 (def ^:const CHUNK_TYPE_VOID 0x00)
-(def ^:const CHUNK_TYPE_WAVE_SAMPLES 0x01)
 (def ^:const CHUNK_TYPE_FRAME_SAMPLES 0x02)
-(def ^:const CHUNK_TYPE_FRAME_SAMPLES_FIRST 0x03)
-(def ^:const CHUNK_TYPE_OCTET_SEGMENT 0x10)
-(def ^:const CHUNK_TYPE_OCTET_STRING 0x11)
-(def ^:const CHUNK_TYPE_DIMMER_LEVELS 0x18)
-(def ^:const CHUNK_TYPE_AUDIO_WAVE 0x20)
-(def ^:const CHUNK_TYPE_FRAME_SAMPLES_SEQUEL 0xC0)
 
 ;; IDN-Stream §2.2: service modes
 (def ^:const SERVICE_MODE_VOID 0x00)
-(def ^:const SERVICE_MODE_GRAPHIC_CONTINUOUS 0x01)
 (def ^:const SERVICE_MODE_GRAPHIC_DISCRETE 0x02)
-(def ^:const SERVICE_MODE_EFFECTS_CONTINUOUS 0x03)
-(def ^:const SERVICE_MODE_EFFECTS_DISCRETE 0x04)
-(def ^:const SERVICE_MODE_DMX512_CONTINUOUS 0x05)
-(def ^:const SERVICE_MODE_DMX512_DISCRETE 0x06)
-(def ^:const SERVICE_MODE_AUDIO_CONTINUOUS 0x0C)
 
 ;; IDN-Stream §3.4: configuration tags
 (def ^:const TAG_VOID 0x0000)
-(def ^:const TAG_BREAK 0x1000)
 (def ^:const TAG_NOP 0x4000)
 (def ^:const TAG_PRECISION 0x4010)
-(def ^:const TAG_HINT_NO_SHUTTER 0x4100)
-(def ^:const TAG_HINT_WITH_SHUTTER 0x4101)
 (def ^:const TAG_X 0x4200)
 (def ^:const TAG_Y 0x4210)
-(def ^:const TAG_Z 0x4220)
-(def ^:const TAG_INTENSITY 0x5C10)
-(def ^:const TAG_BEAM_BRUSH 0x5C20)
-(def ^:const TAG_WAVELEN_PREFIX 0x5C00)
 
 ;; IDN-Stream §3.4.8: a colour tag is 0x5www, www the wavelength in nm in 10 bits
 (defn- color-tag
@@ -64,9 +36,6 @@
 (def ^:const TAG_COLOR_RED (color-tag 638))
 (def ^:const TAG_COLOR_GREEN (color-tag 532))
 (def ^:const TAG_COLOR_BLUE (color-tag 460))
-(def ^:const TAG_COLOR_DEEP_BLUE (color-tag 445))
-(def ^:const TAG_COLOR_YELLOW (color-tag 577))
-(def ^:const TAG_COLOR_CYAN (color-tag 488))
 
 ;; IDN-Stream §2.2: channel configuration flags
 (def ^:const CFL_ROUTING 0x01)
@@ -123,13 +92,9 @@
     tags-16bit-xy-8bit-color))
 
 (defn calculate-scwc
-  "Calculate Service Configuration Word Count (SCWC) and ensure 32-bit alignment.
-   Per IDN-Stream spec Section 3.4.2: Tag arrays must be 32-bit (4 byte) aligned.
-   Tags are 16-bit (2 bytes) each, so we need an even number of tags.
-   
-   Returns [scwc padded-tags] where:
-   - scwc: Number of 32-bit words in the tag array
-   - padded-tags: Tag vector padded with TAG_VOID if necessary for alignment"
+  "[scwc padded-tags]: tags padded with TAG_VOID to an even count, so the
+   tag array is 32-bit aligned (IDN-Stream §3.4.2), and its length in
+   32-bit words."
   [tags]
   (let [tag-count (count tags)
         padded-tags (if (odd? tag-count)
@@ -226,15 +191,9 @@
   (.put buf (unchecked-byte (bit-and duration-us 0xFF))))
 
 (defn write-point!
-  "Write a single LaserPoint vector to ByteBuffer based on output config.
-   Includes NOP padding bytes for tag array alignment per IDN spec.
-   
-   Point values are normalized:
-   - x, y: -1.0 to 1.0
-   - r, g, b: 0.0 to 1.0
-   
-   Output format depends on config bit depths. Each value reaches its
-   conversion as a primitive double, so a point of Doubles boxes nothing."
+  "Write one LaserPoint ([x y r g b], x y in -1..1, colours 0..1) to buf
+   at config's bit depths, with the NOP padding. Each value converts as a
+   primitive double, so a point of Doubles boxes nothing."
   [^ByteBuffer buf point output-config]
   (let [{:keys [color-bit-depth xy-bit-depth]} output-config
         x-out (output-config/normalized->output-xy (double (point t/X)) xy-bit-depth)
@@ -277,13 +236,9 @@
         (subvec (vec frame) 0 max-points)))))
 
 (defn frame->packet-with-config
-  "The IDN-Stream message, as a byte array, for frame with its channel
-   configuration: a channel's first frame, and each one that resends the
-   configuration. buf is cleared and written; points past what fits one
-   message are cut. channel-id is 0-63; timestamp-us and duration-us are
-   microseconds. Options, and their defaults: :service-id (0),
-   :service-mode (GRAPHIC_DISCRETE), :output-config (16-bit colour, 16-bit
-   XY), :close? (false), :single-scan? (false; true draws the frame once)."
+  "The IDN-Stream message bytes for frame with its channel configuration;
+   buf is cleared and written, points past one message cut. channel-id 0-63,
+   times in µs. Options: :service-id :service-mode :output-config :close? :single-scan?"
   [^ByteBuffer buf frame channel-id timestamp-us duration-us & {:keys [service-id service-mode output-config close? single-scan?]
                                                                 :or {service-id DEFAULT_SERVICE_ID
                                                                      service-mode SERVICE_MODE_GRAPHIC_DISCRETE
@@ -313,11 +268,9 @@
       result)))
 
 (defn frame->packet
-  "The IDN-Stream message, as a byte array, for frame without the channel
-   configuration: each frame after the channel is configured. buf, the
-   cut, channel-id and the times are as frame->packet-with-config has them.
-   Options, and their defaults: :output-config (16-bit colour, 16-bit XY),
-   :single-scan? (false)."
+  "The IDN-Stream message bytes for frame without the channel
+   configuration; buf, the cut, channel-id and times as in
+   frame->packet-with-config. Options: :output-config, :single-scan?."
   [^ByteBuffer buf frame channel-id timestamp-us duration-us & {:keys [output-config single-scan?]
                                                                 :or {output-config output-config/default-config
                                                                      single-scan? false}}]
@@ -373,6 +326,10 @@
   "Fastest scan rate a projector can be set to."
   100000)
 
+(def scan-rate-capabilities
+  "A driver's :capabilities :scan-rate for the full MIN-MAX range."
+  {:min MIN_SCAN_RATE :max MAX_SCAN_RATE :default DEFAULT_SCAN_RATE})
+
 (defn clamp-scan-rate
   "rate (pts/s) rounded and clamped to MIN_SCAN_RATE-MAX_SCAN_RATE, or nil
    unless rate is a finite number."
@@ -383,10 +340,9 @@
         (min MAX_SCAN_RATE))))
 
 (defn scan-duration-us
-  "How long a frame of samples takes to draw at scan-rate (pts/s), in µs.
-   The first sample isn't timed (Stream §6.2), so this is
-   round(10^6 × (samples − 1) / scan-rate), at least 1 and at most what the
-   24-bit duration field holds."
+  "How long samples take to draw at scan-rate (pts/s), in µs: the first
+   isn't timed (Stream §6.2), so round(10^6 × (samples − 1) / scan-rate),
+   at least 1 and at most the 24-bit duration field's."
   ^long [^long samples ^long scan-rate]
   (-> (Math/round (/ (* 1e6 (dec samples)) scan-rate))
       (max 1)

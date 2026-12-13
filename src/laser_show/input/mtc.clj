@@ -1,17 +1,8 @@
 (ns laser-show.input.mtc
-  "MIDI timecode (MTC) decoder.
-
-   Quarter-frame messages (0xF1) arrive 4 per frame, 8 per complete time
-   value. Full-frame SysEx messages (F0 7F <dev> 01 01 hh mm ss ff F7) locate
-   to a time without playing.
-
-   The decoder is pure (step-quarter-frame, step-full-frame) and testable
-   without MIDI hardware; laser-show.input.timecode-hub reads its
-   position. The runtime atom below is written from the MIDI receiver
-   thread and read by the show clock. MTC never goes through the event
-   queue or the cljfx context: it's 100+ messages a second. The connected,
-   enabled MIDI inputs feed this one decoder, or only the one
-   [:config :timecode :mtc-input] names."
+  "MIDI timecode decoder: quarter-frames (0xF1, 8 per time value) and
+   full-frame SysEx locates. Pure (step-quarter-frame, step-full-frame);
+   its runtime atom is written on the MIDI receiver thread and read by the
+   show clock, never through events: 100+ messages a second."
   (:require [laser-show.input.status :as status]
             [laser-show.input.timecode-hub :as hub]
             [laser-show.timeline.timecode :as tc]))
@@ -52,14 +43,9 @@
   (+ (tc/tc->seconds t fps) (/ (double n) (double fps))))
 
 (defn step-quarter-frame
-  "Apply a quarter-frame data byte (0nnn dddd: piece n, value d) received
-   at now-ns.
-
-   Forward: the 8 pieces run 0..7 and the time value is that of the frame
-   when piece 0 was sent. Piece 7 arrives 1.75 frames later; by the next
-   piece 0 it's 2 frames later, so :tc (what a display shows) is the value
-   + 2 frames and the position anchor is the value + 1.75 frames.
-   Reverse: pieces run 7..0 and the value is complete at piece 0."
+  "Apply a quarter-frame data byte received at now-ns. Forward, :tc is the
+   value + 2 frames and the anchor the value + 1.75 frames; reverse, the
+   value is complete at piece 0."
   [decoder qf-byte now-ns]
   (let [b (long qf-byte)
         piece (bit-and (bit-shift-right b 4) 7)
@@ -109,10 +95,8 @@
          (= 0x01 (d 3)))))
 
 (defn step-full-frame
-  "Apply an MTC full-frame message: locate to its time. sysex-data is
-   midi-clj's :data, i.e. 7F <dev> 01 01 hh mm ss ff F7. Pieces collected so
-   far belong to the old position, so they're dropped. Ignored when it isn't
-   a full-frame."
+  "Locate to an MTC full-frame's time (sysex-data 7F <dev> 01 01 hh mm ss
+   ff F7), dropping the pieces collected so far. Ignored when it isn't one."
   [decoder sysex-data now-ns]
   (if-not (full-frame? sysex-data)
     decoder

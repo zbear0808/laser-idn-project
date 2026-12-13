@@ -1,10 +1,7 @@
 (ns laser-show.input.status
-  "Where app state keeps MIDI's and OSC's status, as plain data: the switch,
-   the inputs and the server the device worker reports
-   ([:backend :input :midi], [:backend :input :osc]). Pure, so views and
-   subscriptions read it without loading the device code: the devices are
-   input.midi's, input.osc's and input.devices'. Also the one reader of
-   the saved LTC line (saved-ltc-line).")
+  "MIDI's and OSC's status in app state as plain data ([:backend :input
+   :midi], [:backend :input :osc]); pure, so views and subs read it without
+   the device code. Also the one reader of the saved LTC line.")
 
 (defn midi-path
   "Where MIDI's status is in app state, or one of its keys."
