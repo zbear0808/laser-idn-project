@@ -8,6 +8,7 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [idn-mock.wire :as wire]
+            [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.app :as app]
             [laser-show.dev-config :as dev-config]
             [laser-show.idn.hello :as hello]
@@ -57,7 +58,7 @@
                                                         :bytes (hello/wrap-channel-message m {:sequence (inc i)})})
                                         timed))
             msgs (wire/decode-all datagrams)]
-        (is (= [] (wire/check datagrams :commands #{0x40 0x44})) "a stream that keeps the rules")
+        (is (= [] (wire/check datagrams :commands fake-dac/app-commands)) "a stream that keeps the rules")
         (is (= {:frames 3 :points {:min 20 :max 300 :last 40} :fps 60.0}
                ((requiring-resolve 'laser-show.output-watch/frame-stats) msgs))
             "three frames, each with all its points")))))
