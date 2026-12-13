@@ -93,6 +93,18 @@
   (let [{:keys [link-enabled? sync-enabled?]} (link-data state)]
     (and link-enabled? sync-enabled?)))
 
+(defn following-midi-clock?
+  "Is the BPM following an incoming MIDI Clock ([:config :midi
+   :clock-follow?])?"
+  [state]
+  (true? (get-in state [:config :midi :clock-follow?])))
+
+(defn tempo-followed?
+  "Does a device set the BPM (Link sync or MIDI Clock), so the BPM field and
+   tap tempo do nothing?"
+  [state]
+  (or (link-sync-enabled? state) (following-midi-clock? state)))
+
 (defn project [state]
   (:project state))
 

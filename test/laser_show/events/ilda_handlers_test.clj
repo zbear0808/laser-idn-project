@@ -1,13 +1,17 @@
 (ns laser-show.events.ilda-handlers-test
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [laser-show.animation.ilda :as ilda]
             [laser-show.animation.ilda-store :as store]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
+            [laser-show.events.handlers.ilda :as ilda-handlers]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.ilda-files :as ilda-files]
+            [laser-show.test-support.files :as test-files]
             [laser-show.test-support.ilda :as ilda-support]
+            [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.timeline.model :as model]))
 
 (use-fixtures :each ilda-support/with-empty-store)
@@ -143,3 +147,122 @@
       (with-redefs [ilda-files/read-file (fn [_] (throw (StackOverflowError. "too deep")))]
         (is (= {:event/type :ilda/imported :then ilda-then :error "Couldn't read GHOST.ild: too deep."}
                (ilda-read-result path)))))))
+
+(defn- export-state []
+  (assoc-in (rig-shows/open-show "item-zones") [:timing :bpm] 120.0))
+
+(defn- export-step [state event]
+  (handlers/handle-event (assoc event :state state)))
+
+(defn- export-dialog [r]
+  (get-in r [:state :ui :dialogs :ilda-export]))
+
+(deftest export-opens-the-dialog-on-the-cue-test
+  (let [s (export-state)
+        r (export-step s {:event/type :ilda/export :key [0 0]})]
+    (is (= {:open? true :key [0 0] :title "Item beats the cue" :lasers [:p1 :p2 :p3 :p5] :projector :p1 :format 5 :beats 4.0}
+           (export-dialog r))
+        "the lasers that are on, left to right; the first chosen")
+    (testing "the laser chosen last time, while it is still on"
+      (let [s (assoc-in s [:ui :dialogs :ilda-export :projector] :p3)]
+        (is (= :p3 (:projector (export-dialog (export-step s {:event/type :ilda/export :key [0 0]})))))
+        (is (= :p1 (:projector (export-dialog (export-step (assoc-in s [:projectors :p3 :enabled?] false)
+                                                           {:event/type :ilda/export :key [0 0]})))))))
+    (testing "no laser on: nothing opens, and the notice says why"
+      (let [off (reduce #(assoc-in %1 [:projectors %2 :enabled?] false) s (keys (:projectors s)))
+            r (export-step off {:event/type :ilda/export :key [0 0]})]
+        (is (false? (:open? (export-dialog r))))
+        (is (= :warning (get-in r [:state :ui :notice :level])))))
+    (testing "no cue there: nothing"
+      (is (= s (:state (export-step s {:event/type :ilda/export :key [9 9]})))))))
+
+(deftest export-set-takes-only-what-export-can-write-test
+  (let [s (:state (export-step (export-state) {:event/type :ilda/export :key [0 0]}))
+        set-to (fn [field value] (get (export-dialog (export-step s {:event/type :ilda/export-set :field field :value value})) field))]
+    (is (= 1 (set-to :format 1)))
+    (is (= 5 (set-to :format 4)) "format 4 isn't written")
+    (is (= :p2 (set-to :projector :p2)))
+    (is (= :p1 (set-to :projector :p4)) "a laser that's off isn't chosen")
+    (is (= 8.0 (set-to :beats 8)))
+    (doseq [bad [##NaN ##Inf "8" 0.1 5000.0 nil]]
+      (is (= 4.0 (set-to :beats bad)) (str (pr-str bad) " is refused")))))
+
+(deftest export-save-opens-a-save-chooser-test
+  (let [s (:state (export-step (export-state) {:event/type :ilda/export :key [0 0]}))
+        fc (:fx/show-file-chooser (export-step s {:event/type :ilda/export-save}))]
+    (is (= :save (:mode fc)))
+    (is (= "Item beats the cue.ild" (:initial-file-name fc)) "the cue's name")
+    (is (= {:event/type :ilda/export-chosen} (:on-result fc)))))
+
+(defn- ilda-write-result [request]
+  (let [p (promise)]
+    (@#'events/effect-ilda-write request #(deliver p %))
+    (deref p 60000 ::timed-out)))
+
+(deftest export-chain-test
+  (let [dir (test-files/temp-dir! "ilda-export")
+        s (:state (export-step (export-state) {:event/type :ilda/export :key [0 0]}))
+        s (:state (export-step s {:event/type :ilda/export-set :field :projector :value :p2}))
+        s (:state (export-step s {:event/type :ilda/export-set :field :beats :value 2.0}))
+        chosen (export-step s {:event/type :ilda/export-chosen :file-path (str dir "/zones")})
+        {:keys [path export on-result] :as write} (:ilda/write chosen)]
+    (is (= (str dir "/zones.ild") path) ".ild added")
+    (is (= {:key [0 0] :projector :p2 :format 5 :beats 2.0 :name "Item beats the cue"} export))
+    (is (= {:event/type :ilda/exported} on-result))
+    (is (false? (:open? (export-dialog chosen))) "the dialog closes")
+    (is (= :info (get-in chosen [:state :ui :notice :level])))
+    (let [result (ilda-write-result write)
+          data (java.nio.file.Files/readAllBytes (.toPath (java.io.File. ^String path)))]
+      (is (= {:event/type :ilda/exported :path path} result))
+      (is (= 30 (count (:frames (ilda/index data)))) "2 beats at 120 BPM, 30 frames a second")
+      (is (= {:text "Exported zones.ild." :level :info}
+             (select-keys (get-in (export-step s result) [:state :ui :notice]) [:text :level]))))
+    (testing "a name that ends .ild in any case keeps it"
+      (is (= (str dir "/Z.ILD") (get-in (export-step s {:event/type :ilda/export-chosen :file-path (str dir "/Z.ILD")}) [:ilda/write :path]))))
+    (testing "a cancelled chooser writes nothing"
+      (is (not (contains? (export-step s {:event/type :ilda/export-chosen :file-path nil}) :ilda/write))))
+    (testing "a laser turned off meanwhile writes nothing and says why"
+      (let [r (export-step (assoc-in s [:projectors :p2 :enabled?] false) {:event/type :ilda/export-chosen :file-path (str dir "/x")})]
+        (is (not (contains? r :ilda/write)))
+        (is (= :error (get-in r [:state :ui :notice :level])))))
+    (testing "a write error says why"
+      (let [missing (str dir "/no/such/folder/x.ild")
+            result (ilda-write-result (assoc write :path missing))]
+        (is (str/starts-with? (:error result) "Couldn't write x.ild: "))
+        (is (= :error (get-in (export-step s result) [:state :ui :notice :level])))))
+    (testing "too many frames: the sentence the export gives"
+      (let [result (ilda-write-result (-> write
+                                          (assoc :path (str dir "/long.ild"))
+                                          (assoc-in [:export :beats] 4096.0)
+                                          (assoc-in [:state :timing :bpm] 30.0)))]
+        (is (= "245760 frames are more than an ILDA file holds (65535)." (:error result)))
+        (is (not (.exists (java.io.File. (str dir "/long.ild")))))))
+    (test-files/delete-tree! dir)))
+
+(deftest export-title-test
+  (let [s (export-state)]
+    (is (= "Item beats the cue" (ilda-handlers/export-title s [0 0])) "a named cell's name")
+    (is (= "B3" (ilda-handlers/export-title (assoc-in s [:chains :cue-chains [2 1]] {:items []}) [2 1])) "an unnamed cell's label")
+    (let [id #uuid "00000000-0000-4000-8000-0000000011dd"]
+      (is (= "Intro" (ilda-handlers/export-title (assoc-in s [:chains :shows id] {:name "Intro" :items []}) [:show id])) "a show's name"))))
+
+(deftest write-file-is-whole-or-nothing-test
+  (let [dir (test-files/temp-dir! "ilda-write")
+        path (str dir "/out.ild")
+        listing #(set (map (fn [^java.io.File f] (.getName f)) (.listFiles ^java.io.File dir)))]
+    (try
+      (is (= path (ilda-files/write-file! path (fn [write!] (write! (byte-array [1 2])) (write! (byte-array [3]))))))
+      (is (= [1 2 3] (vec (java.nio.file.Files/readAllBytes (.toPath (java.io.File. ^String path))))) "each piece, in order")
+      (is (= #{"out.ild"} (listing)) "nothing else left in the folder")
+      (testing "a write that fails part way leaves the file it would replace as it was, and nothing else"
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"boom"
+                              (ilda-files/write-file! path (fn [write!] (write! (byte-array [9 9])) (throw (ex-info "boom" {}))))))
+        (is (= [1 2 3] (vec (java.nio.file.Files/readAllBytes (.toPath (java.io.File. ^String path))))))
+        (is (= #{"out.ild"} (listing))))
+      (testing "what a failed write says"
+        (is (= {:error "245760 frames are more than an ILDA file holds (65535)."}
+               (ilda-files/write-failure path (ex-info "245760 frames are more than an ILDA file holds (65535)." {}))))
+        (is (= {:error "Couldn't write out.ild: disk full."} (ilda-files/write-failure path (java.io.IOException. "disk full")))))
+      (is (= "out.ild" (ilda-files/file-name path)))
+      (finally
+        (test-files/delete-tree! dir)))))

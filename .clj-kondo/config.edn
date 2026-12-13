@@ -150,12 +150,12 @@
  ;; Filename patterns take / or \, so they match on Windows too.
  :ns-groups [{:filename-pattern "(^|[/\\\\])test[/\\\\]" :name test-code}
              {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](views|css)[/\\\\]|(^|[/\\\\])src[/\\\\]laser_show[/\\\\]subs\\.clj$" :name ui-code}
-             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](events|state|animation|timeline|routing|vibes|idn|backend|output|services|input|common|triggers|profiling|djlink|rekordbox)[/\\\\]" :name core-code}
-             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink|triggers)[/\\\\]" :name pure-code}
+             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](events|state|animation|timeline|routing|vibes|idn|backend|output|services|input|common|triggers|profiling|djlink|rekordbox|dmx)[/\\\\]" :name core-code}
+             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink|triggers|dmx)[/\\\\]" :name pure-code}
              ;; Pure code and the UI call the domain namespace a handler calls,
              ;; never the handler (survey-fixes C). events.helpers is left out
              ;; until tech-debt/02 reshapes what they use of it.
-             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink|triggers|views|css)[/\\\\]|(^|[/\\\\])src[/\\\\]laser_show[/\\\\]subs\\.clj$" :name handler-free}
+             {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\](animation|timeline|routing|vibes|djlink|triggers|dmx|views|css)[/\\\\]|(^|[/\\\\])src[/\\\\]laser_show[/\\\\]subs\\.clj$" :name handler-free}
              ;; The input reads subs and views require: kondo sees only direct
              ;; requires, so these must not load a device for them.
              {:filename-pattern "(^|[/\\\\])src[/\\\\]laser_show[/\\\\]input[/\\\\](learn_attempt|status)\\.clj$" :name ui-input-reads}
@@ -165,7 +165,7 @@
              {:pattern "^laser-show\\.events\\.(core|effects\\..+)$" :name event-effects}
              ;; input.djlink owns the CDJ network (beat-link); input.djlink-sim
              ;; stands in for it. djlink.decks is their pure deck model.
-             {:pattern "^laser-show\\.(idn\\.(driver|hello)|output\\.(lsps|discovery|addons)|backend\\.(streaming-engine|multi-engine)|input\\.(midi|osc|link|gamepad|mtc|devices|djlink|djlink-sim|ltc|timecode-hub|midi-clock))$" :name device-io}
+             {:pattern "^laser-show\\.(idn\\.(driver|hello)|output\\.(lsps|discovery|addons)|backend\\.(streaming-engine|multi-engine)|input\\.(midi|osc|link|gamepad|mtc|devices|djlink|djlink-sim|ltc|timecode-hub|midi-clock)|services\\.offline-render)$" :name device-io}
              ;; input-mapper is a router listener filed under handlers/, not a
              ;; handler: it writes the input store itself, for latency.
              {:pattern "^laser-show\\.events\\.handlers\\.(?!input-mapper$)" :name handlers}]

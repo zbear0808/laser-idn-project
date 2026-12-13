@@ -29,7 +29,7 @@
   #{"dev/user.clj"})
 
 (def ^:private spec-citation
-  #"(?:IDN-Stream|IDN-Hello|IDTF|ILDA|ISP-DB25|LSPS v1|MIDI 1\.0|Pro DJ Link|rekordbox|ITU-R BR\.780-2|Art-Net 4) (?:§ ?\d|Section \d|[A-Z][\w-]*(?: [A-Z][\w-]*)*:)")
+  #"(?:IDN-Stream|IDN-Hello|IDTF|ILDA|ISP-DB25|LSPS v1|MIDI 1\.0|Pro DJ Link|rekordbox|ITU-R BR\.780-2|Art-Net 4|ANSI E1\.31-\d{4}) (?:§ ?\d|Section \d|[A-Z][\w-]*(?: [A-Z][\w-]*)*:)")
 
 (def ^:private workaround-text
   #"(?i)\b(?:workaround|work-around|work around|for now|todo|fixme|xxx|hack)\b")

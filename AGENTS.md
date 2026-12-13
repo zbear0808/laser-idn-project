@@ -29,12 +29,13 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 | `routing/` | The rig as data, zones, zone groups, maps and patterns, the step grid; composes what each laser draws. No I/O |
 | `timeline/` | The timeline document, playback, the Shows library, timecode. Pure |
 | `vibes/` | Vibe mode: the vibes (`library.clj`), the five keys' engine (`engine.clj`), tap reactions, faders, auto-advance (`rotation.clj`), the stuck-key watchdog. Pure |
-| `services/` | `show_clock.clj` (the 60 Hz thread that owns show time), `frame_service.clj` (renders cues into frames, and the preview's data) |
+| `services/` | `show_clock.clj` (the 60 Hz thread that owns show time), `frame_service.clj` (renders cues into frames, and the preview's data), `offline_render.clj` (a cue played away from the clock: the .ild export and the contact sheet), `rasterizer.clj` (frames drawn to images with Java2D, by the preview's rules) |
 | `backend/` | `output_runtime.clj` (owns every engine), `streaming_engine.clj` (a thread per projector, sending through its output driver), `multi_engine.clj` (each projector's frame, ending in the safety stage) |
 | `output/` | Output drivers: the registry (`driver.clj`), the add-on API (`api.clj`) and loader (`addons.clj`), LSPS, discovery |
 | `idn/` | The built-in IDN driver: Hello, Stream encoding, bit depths, the frame sanitizer (`frame_rules.clj`) |
-| `input/` | Keyboard, MIDI, OSC, gamepad, Link, MIDI timecode and Pro DJ Link; the input router, learn, the store for continuous values |
+| `input/` | Keyboard, MIDI, OSC, gamepad, Link, MIDI timecode and Pro DJ Link; the timecode hub (`timecode_hub.clj`: MTC, LTC, Art-Net timecode, one position), LTC from audio (`ltc.clj`), MIDI Clock and MMC (`midi_clock.clj`); the input router, learn, the store for continuous values |
 | `djlink/` | CDJ decks as plain data. Pure |
+| `dmx/` | Art-Net 4 and sACN (E1.31) as data: the codecs, merging a universe's sources, the press edges (`docs/DMX_ARTNET_SACN.md`). Pure |
 | `rekordbox/` | Reads a rekordbox stick or XML export, matches tracks to shows, applies an import |
 | `triggers/` | Trigger helpers: bindings, expiry, shuffle bag, tap tempo. Pure |
 | `common/` | `util.clj` (collection and number helpers), `timing.clj` (clock reads and the timing primitives), `worker.clj` (named daemon threads and the open/release lifecycle of a worker thread) |
@@ -105,7 +106,7 @@ Drop `:test-ui-headless` to watch a UI test in real windows: it takes over the m
 
 Linting some files reads the rest from `.clj-kondo/.cache`, which can be older than the code after a merge or a branch switch: an error in code you didn't touch means lint `src test` again.
 
-**Type hints:** in `idn/`, `backend/`, `output/`, `animation/`, `routing/`, `services/` and `views/components/preview.clj`, type-hint all interop. Never raise the reflection baseline (`test-resources/reflection-baseline.edn`): hint the call, and lower the baseline in the same commit as the fix (the check fails on a file under its count too).
+**Type hints:** in `idn/`, `backend/`, `output/`, `animation/`, `routing/`, `services/`, `dmx/` and `views/components/preview.clj`, type-hint all interop. Never raise the reflection baseline (`test-resources/reflection-baseline.edn`): hint the call, and lower the baseline in the same commit as the fix (the check fails on a file under its count too).
 
 ## Testing
 

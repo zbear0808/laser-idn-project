@@ -1,72 +1,25 @@
 (ns laser-show.test-support.contact-sheet
   "Contact sheets (agent practices 06): frames over time as one PNG, a row
-   per laser and a column per beat, drawn with Java2D as the preview draws
-   a frame (views.components.preview), so no JavaFX is needed. A sheet is
-   evidence to look at, not a test: nothing compares it with anything.
+   per laser and a column per beat, drawn by services.rasterizer as the
+   preview draws a frame (views.components.preview), so no JavaFX is
+   needed. A sheet is evidence to look at, not a test: nothing compares it
+   with anything.
 
    sheet! draws rows of frames. cue-sheet! sheets a cue as the show clock
-   plays it, from cue-ticks, which plays it without the clock: each laser
-   as rendered and as it is sent, and after its calibration when asked
-   (follow-up #11)."
+   plays it, from offline-render/cue-ticks, which plays it without the
+   clock: each laser as rendered and as it is sent, and after
+   its calibration when asked (follow-up #11)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
-            [laser-show.animation.cue-timing :as cue-timing]
-            [laser-show.animation.pulses :as pulses]
-            [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
-            [laser-show.input.store :as store]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.zone-patterns :as zone-patterns]
-            [laser-show.services.frame-service :as frame-service]
-            [laser-show.state.core :as state]
-            [laser-show.state.extractors :as ex]
-            [laser-show.timeline.playback :as playback]
-            [laser-show.timeline.recording :as recording]
-            [laser-show.timeline.shows :as shows]
-            [laser-show.vibes.faders :as faders])
-  (:import [java.awt BasicStroke Color Font Graphics2D RenderingHints]
-           [java.awt.geom Ellipse2D$Double Line2D$Double]
+            [laser-show.services.offline-render :as offline-render]
+            [laser-show.services.rasterizer :as rasterizer]
+            [laser-show.state.core :as state])
+  (:import [java.awt Color Font Graphics2D RenderingHints]
            [java.awt.image BufferedImage]
            [java.io File]
            [javax.imageio ImageIO]))
-
-(defn- value
-  ^double [p ^long i]
-  (let [v (nth p i nil)]
-    (if (number? v) (double v) Double/NaN)))
-
-(defn- drawn?
-  [p]
-  (let [r (value p 2) g (value p 3) b (value p 4)]
-    (and (Double/isFinite (value p 0)) (Double/isFinite (value p 1))
-         (Double/isFinite r) (Double/isFinite g) (Double/isFinite b)
-         (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6)))))
-
-(defn- clamp01 ^double [^double v]
-  (Math/max 0.0 (Math/min 1.0 v)))
-
-(defn- color-of ^Color [p]
-  (Color. (float (clamp01 (value p 2))) (float (clamp01 (value p 3))) (float (clamp01 (value p 4)))))
-
-(defn- px-x ^double [p ^double side]
-  (* (+ (value p 0) 1.0) 0.5 side))
-
-(defn- px-y ^double [p ^double side]
-  (* (- 1.0 (value p 1)) 0.5 side))
-
-(defn- draw-frame!
-  [^Graphics2D g points ^double side]
-  (let [width (max 1.5 (/ side 40.0))
-        dot (* 1.5 width)]
-    (.setStroke g (BasicStroke. (float width) BasicStroke/CAP_ROUND BasicStroke/JOIN_ROUND))
-    (doseq [[p q] (partition 2 1 points)
-            :when (and (drawn? p) (drawn? q))]
-      (.setColor g (color-of p))
-      (.draw g (Line2D$Double. (px-x p side) (px-y p side) (px-x q side) (px-y q side))))
-    (doseq [p points
-            :when (drawn? p)]
-      (.setColor g (color-of p))
-      (.fill g (Ellipse2D$Double. (- (px-x p side) (/ dot 2.0)) (- (px-y p side) (/ dot 2.0)) dot dot)))))
 
 (def ^:private header-height
   18)
@@ -116,11 +69,11 @@
    b] …], x and y in -1..1 (+y up), r, g and b in 0..1, and nil or [] is
    none.
 
-   Each frame gets a black cell and is drawn as the preview draws it
-   (views.components.preview/draw-preview): each segment between two drawn
-   points in the colour of the first, a dot on each drawn point. A blanked
-   point (every channel below 1e-6) draws nothing, nor does a segment to or
-   from one, and nothing is drawn outside the cell.
+   Each frame gets a black cell, drawn by rasterizer/draw! as the preview
+   draws it (views.components.preview/draw-preview): each segment between
+   two drawn points in the colour of the first, a dot on each drawn point.
+   A blanked point (every channel below 1e-6) draws nothing, nor does a
+   segment to or from one, and nothing is drawn outside the cell.
 
    opts:
    - :columns, a label for each column (a number, a beat, is drawn as 0,
@@ -145,10 +98,9 @@
          x-of (fn [c] (+ label-width gap (* (long c) step)))
          y-of (fn [r] (+ header-height gap (* (long r) step)))
          img (BufferedImage. (int width) (int height) BufferedImage/TYPE_INT_RGB)
+         canvas (rasterizer/canvas cell cell)
          g (.createGraphics img)]
      (try
-       (.setRenderingHint g RenderingHints/KEY_ANTIALIASING RenderingHints/VALUE_ANTIALIAS_ON)
-       (.setRenderingHint g RenderingHints/KEY_STROKE_CONTROL RenderingHints/VALUE_STROKE_PURE)
        (.setRenderingHint g RenderingHints/KEY_TEXT_ANTIALIASING RenderingHints/VALUE_TEXT_ANTIALIAS_ON)
        (.setColor g margin-color)
        (.fillRect g 0 0 width height)
@@ -161,13 +113,8 @@
        (doseq [[r {:keys [label frames]}] (map-indexed vector rows)]
          (label! g 0 (y-of r) label-width cell label)
          (dotimes [c n-cols]
-           (let [box ^Graphics2D (.create g (int (x-of c)) (int (y-of r)) (int cell) (int cell))]
-             (try
-               (.setColor box Color/BLACK)
-               (.fillRect box 0 0 cell cell)
-               (draw-frame! box (get frames c) (double cell))
-               (finally
-                 (.dispose box))))))
+           (rasterizer/draw! canvas (get frames c))
+           (.drawImage g ^BufferedImage (:image canvas) (int (x-of c)) (int (y-of r)) nil)))
        (finally
          (.dispose g)))
      (io/make-parents (io/file path))
@@ -176,109 +123,6 @@
 
 (def ^:private default-beats
   (mapv #(* 0.25 %) (range 17)))
-
-(defn- fresh-runtime
-  [state]
-  (assoc show-time/initial-runtime
-         :t0-ns 0
-         :applied (show-time/request-ids state)
-         :pulses (pulses/seed (get-in state [:playback :pulses]))))
-
-(defn- played-alone
-  [state k]
-  (let [state (-> state
-                  (assoc-in [:playback :active-cues] {})
-                  (update-in (shows/cue-path k) dissoc :timeline/chase)
-                  (update :projector-ui dissoc :calibrating-projector-id :identify))
-        run (random-uuid)]
-    (if (shows/grid-cell? k)
-      (playback/start-cue state (nth k 0) (nth k 1) {:run run})
-      (update state :playback cue-timing/activate-cue k run {:timeline? true :start-beat 0.0}))))
-
-(defn- tick-beats
-  [beats ms-per-beat]
-  (let [step (loop [s 0.25] (if (> (* s (double ms-per-beat)) 1000.0) (recur (/ s 2.0)) s))
-        n (long (Math/floor (/ (double (apply max beats)) step)))]
-    (into (sorted-set) (concat (map #(* step (double %)) (range (inc n))) (map double beats)))))
-
-(defn- render
-  [state input-values global runs pulses zone-ctx rec]
-  (let [bpm (ex/bpm state)
-        render-ctx (frame-service/render-context-with-inputs state input-values global pulses zone-ctx)
-        pass (recording/open-pass-quiet state rec)]
-    {:cues (mapv (fn [{:keys [cell run cue-chain] :as entry}]
-                   (let [audition (shows/audition-at state cell)
-                         {:keys [ctx] rc :render-ctx}
-                         (frame-service/cue-render entry
-                                                   (cond-> render-ctx
-                                                     audition (assoc :audition audition)
-                                                     (and pass (= cell (:key rec))) (assoc :pass pass))
-                                                   bpm)]
-                     {:cell cell
-                      :run run
-                      :zone-frames (frame-service/generate-frames-by-zone cue-chain ctx rc)}))
-                 runs)
-     :projector-ctx (when (seq runs)
-                      (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm)
-                             :input-values (:input-values render-ctx)))}))
-
-(defn- tick
-  [state runtime input-values now-ms]
-  (let [pulses (show-time/pulse-view runtime)
-        beats (show-time/global-beats runtime)
-        global (:global runtime)
-        routing (rig/routing (rig/routing-inputs state))
-        zone-ctx (frame-service/zone-ctx routing (zone-patterns/live-style state beats))
-        {:keys [cues] :as rendered} (render state input-values global (show-time/active-runs state runtime) pulses zone-ctx
-                                             (:recording runtime))
-        composed (frame-service/laser-frames cues routing)]
-    (assoc rendered
-           :routing routing
-           :playing? (boolean (get-in state [:playback :playing?]))
-           :engine-inputs (me/engine-inputs state now-ms)
-           :composed composed
-           :preview (delay (frame-service/preview-data cues composed)))))
-
-(defn- cue-key [k]
-  (if (uuid? k) (shows/play-key k) k))
-
-(defn cue-ticks
-  "The cue at playback key k (cue-sheet!'s k) in state, played alone from
-   its top as the show clock plays it, at each of beats (the cue's beats,
-   at its tempo): {beat snapshot}, what show-clock/tick! publishes for the
-   preview and the engines to draw from: the rendered cues (:cues), the
-   routing, each laser's frame-service/laser-frames (:composed), which
-   the engines and the preview share, frame-service/preview-data as a
-   delay (:preview), and what the
-   engines read (:playing?, :projector-ctx, :engine-inputs), so
-   multi-engine's projector-frame makes each laser's frame from it as from
-   the clock's. Show time is stepped as the clock steps it
-   (show-time/step), every quarter beat from a fresh start; each tick is
-   worked out as tick! works it out: the routing, the zone stage's
-   context, the render. Pure: nothing is
-   published, dispatched or written, and the step's reports are dropped. A
-   render that throws throws here, where the clock would log
-   it and draw nothing for it."
-  [state k beats]
-  (let [k (cue-key k)
-        cue (or (shows/cue-at state k)
-                (throw (ex-info (str "No cue at " (pr-str k)) {:key k})))
-        _ (when-not (and (seq beats) (every? #(and (number? %) (<= 0 %)) beats))
-            (throw (ex-info "beats: at least one, none negative" {:beats beats})))
-        playing (played-alone state k)
-        ms-per-beat (/ 60000.0 (double (playback/cue-bpm cue (ex/bpm state))))
-        wanted (set (map double beats))
-        input-values (:input-values (faders/tick-inputs (store/get-all-continuous-values)
-                                                        (get-in state [:config :input :macro-map])))]
-    (loop [runtime (fresh-runtime state)
-           [b & more] (seq (tick-beats beats ms-per-beat))
-           ticks (sorted-map)]
-      (if (nil? b)
-        ticks
-        (let [now-ms (* (double b) ms-per-beat)
-              runtime (:runtime (show-time/step runtime playing nil now-ms))]
-          (recur runtime more (cond-> ticks
-                                (contains? wanted b) (assoc b (tick playing runtime input-values now-ms)))))))))
 
 (def ^:private all-stages
   [:render :calibrated :sent])
@@ -290,9 +134,9 @@
   [tick pid stage]
   (case stage
     :render (some-> (:preview tick) deref (get-in [:projector-frames pid]) deref :frame)
-    :calibrated (#'me/projector-frame
+    :calibrated (me/projector-frame
                  pid (update-in tick [:engine-inputs :projectors] #(cond-> % (contains? % pid) (update pid dissoc :safety))))
-    :sent (#'me/projector-frame pid tick)))
+    :sent (me/projector-frame pid tick)))
 
 (defn- cue-rows
   [state ticks beats stages]
@@ -326,7 +170,7 @@
    laser shows the test pattern or Identify instead. Show time starts
    fresh, as when the show clock starts, so a sheet doesn't depend on when
    it is made; the input store (the faders) is read as it is. The frames
-   are cue-ticks'.
+   are offline-render/cue-ticks'.
 
    opts: :state, the app state to play it in (default: the running app's,
    state/get-raw-state); :beats, the cue's beats to show (default 0, ¼ …
@@ -370,5 +214,5 @@
    (let [state (or (:state opts)
                    (state/get-raw-state)
                    (throw (ex-info "No app state: pass :state, or run it where the app runs" {})))
-         ticks (cue-ticks state k beats)]
+         ticks (offline-render/cue-ticks state k beats (offline-render/input-values state))]
      (sheet! path (cue-rows state ticks beats stages) {:columns beats :corner "beat" :cell cell}))))

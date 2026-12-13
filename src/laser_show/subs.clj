@@ -1665,6 +1665,12 @@
   [context]
   (fx/sub-val context ex/link-sync-enabled?))
 
+(defn tempo-followed?
+  "Does Link sync or MIDI Clock set the BPM?
+   Depends on: backend and config domains"
+  [context]
+  (fx/sub-val context ex/tempo-followed?))
+
 (defn link-status
   "Get complete Link status information.
    Depends on: backend domain
