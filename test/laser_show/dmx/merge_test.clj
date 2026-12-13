@@ -85,6 +85,7 @@
   (testing "Data Merging: any additional source is ignored"
     (let [r (run [[(artnet "10.0.0.1" 200) 0] [(artnet "10.0.0.2" 10) 10] [(artnet "10.0.0.3" 255) 20]])]
       (is (= {} (:universe-bytes r)))
+      (is (true? (get-in r [:state :universes [:artnet 1] :exceeded?])) "and the universe is flagged, as sACN's is")
       (is (= 200 (ch (merge/step (:state r) (artnet "10.0.0.1" 200) 30) [:artnet 1] 1)))))
   (testing "Data Merging: the same address with another Physical is another source"
     (let [r (run [[(artnet "10.0.0.1" 200) 0] [(assoc (artnet "10.0.0.1" 10) :physical 1) 10]
