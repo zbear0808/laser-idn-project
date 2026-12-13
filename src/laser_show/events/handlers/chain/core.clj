@@ -13,6 +13,7 @@
    [laser-show.events.handlers.chain.helpers :as chain-helpers]
    [laser-show.events.handlers.chain.params :as params]
    [laser-show.timeline.automation :as automation]
+   [laser-show.timeline.param-recording :as param-recording]
    [laser-show.timeline.shows :as shows]))
 
 (defn with-automation-override
@@ -22,12 +23,16 @@
    docs/RECORDED_SHOWS.md: its :params value plays, its curve is kept), in
    the same state, so in the same undo step. Only an edit in a show
    overrides (chain-paths/show-of-edit): never a grid cell's, a timeline
-   cue's on the grid included."
+   cue's on the grid included; and never one a recording records
+   (timeline.param-recording/records?: Automation Arm on, C-4.6), whose
+   touch plays it and whose pass writes it."
   [{:keys [domain entity-key effect-instance-id state]} result]
   (let [after (:state result)
-        path (some-> (chain-paths/show-of-edit domain entity-key) shows/show-path)]
+        show-id (chain-paths/show-of-edit domain entity-key)
+        path (some-> show-id shows/show-path)]
     (if (and path (some? effect-instance-id) (some? after) (not (identical? state after))
-             (some? (get-in after path)))
+             (some? (get-in after path))
+             (not (param-recording/records? state show-id effect-instance-id)))
       (update-in result (into [:state] path) #(automation/override-edited (get-in state path) % effect-instance-id))
       result)))
 

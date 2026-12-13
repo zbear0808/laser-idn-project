@@ -1434,6 +1434,25 @@
         (is (= #{} (off-keys back)))
         (is (= 2.0 (get-in (show-of back) [:tracks 0 :effects 0 :params :x-scale])))))))
 
+(deftest a-recorded-effect-is-not-overridden-test
+  (let [recording (fn [s arm?] (-> s
+                                   (assoc-in [:recording :settings :automation-arm?] arm?)
+                                   (assoc-in [:recording :session] {:id (random-uuid) :show-id u :key [:show u] :routes {}})))
+        drag (merge clip-fx {:event/type :chain/update-param :param-key :x-scale :value 1.5})
+        track-drag {:event/type :chain/update-param :domain :timeline-tracks :entity-key [:show u] :effect-path [0 :effects 0]
+                    :effect-instance-id pa-e7 :owner-id pa-t1 :param-key :x-scale :value 1.5}]
+    (testing "Automation Arm on, the show recording: a hand edit records, so nothing is overridden (C-4.6)"
+      (let [s1 (pipeline (recording (automated-state) true) drag)
+            s2 (pipeline (recording (automated-state) true) track-drag)]
+        (is (= 1.5 (get-in (show-of s1) [:items 0 :effects 0 :params :x-scale])) "the value is written")
+        (is (= #{} (off-keys s1)) "a clip effect's envelope stays on")
+        (is (= #{} (off-keys s2)) "and a track effect's curve")))
+    (testing "the arm off while recording: the edit overrides, as P2.5's"
+      (is (= #{[pa-e1 :x-scale]} (off-keys (pipeline (recording (automated-state) false) drag)))))
+    (testing "a session stopping overrides again"
+      (is (= #{[pa-e1 :x-scale]} (off-keys (pipeline (assoc-in (recording (automated-state) true) [:recording :session :stop] {:t 0})
+                                                     drag)))))))
+
 (deftest grid-edits-never-override-test
   (let [fx {:id pa-e1 :effect-id :scale :enabled? true :params {:x-scale 1.0}
             :automation {:x-scale [[0.0 0.6]]}}
