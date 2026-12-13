@@ -78,8 +78,6 @@
             [laser-show.test-support.engines :as test-engines]
             [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.events.core :as events]
-            [laser-show.idn.hello :as hello]
-            [laser-show.idn.stream :as stream]
             [laser-show.output.driver :as driver]
             [laser-show.output.recording-driver :as rd]
             [laser-show.routing.rig :as rig]
@@ -466,22 +464,10 @@
           (< (System/nanoTime) deadline) (do (Thread/sleep 10) (recur))
           :else why)))))
 
-(defn- closed-ports
-  [fake]
-  (->> (dac/messages fake)
-       (group-by :port)
-       (keep (fn [[port msgs]]
-               (let [[close rt-close] (take-last 2 msgs)]
-                 (when (and (:close? close)
-                            (= stream/CHUNK_TYPE_VOID (:chunk-type close))
-                            (= hello/CMD_RT_CLOSE (:cmd rt-close)))
-                   port))))
-       set))
-
 (defn- unclosed
   [world]
   (keep-indexed (fn [n fake]
-                  (let [open (remove (closed-ports fake) (dac/senders fake))]
+                  (let [open (remove (dac/closed-senders fake) (dac/senders fake))]
                     (when (seq open) [n (set open)])))
                 (:dacs world)))
 
@@ -681,7 +667,7 @@
    :status (output-runtime/status)
    :faults-left @(:faults world)
    :calls (update-vals (:recs world) calls-summary)
-   :idn (mapv (fn [fake] {:senders (dac/senders fake) :closed (closed-ports fake)}) (:dacs world))})
+   :idn (mapv (fn [fake] {:senders (dac/senders fake) :closed (dac/closed-senders fake)}) (:dacs world))})
 
 (defn- taken-problems! [world]
   (first (reset-vals! (:problems world) [])))

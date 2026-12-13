@@ -60,18 +60,11 @@
    [0.5 0.5 0.999 0.999 0.999]
    [1.0 1.0 1.0 1.0 1.0]])
 
-(defn- close-pair? [[close rt-close]]
-  (and (= hello/CMD_RT_CHANNEL_MESSAGE (:cmd close))
-       (= stream/CHUNK_TYPE_VOID (:chunk-type close))
-       (:close? close)
-       (= hello/CMD_RT_CLOSE (:cmd rt-close))
-       (nil? (:payload rt-close))))
-
 (deftest sequence-counts-up-including-close-test
   (let [engine (start-engine! (constantly frame))]
     (is (wait-for-frames! 5))
     (test-engines/stop! engine)
-    (is (dac/wait-for! #(close-pair? (take-last 2 (dac/messages *dac*))) 1000))
+    (is (dac/wait-for! #(seq (dac/closed-senders *dac*)) 1000))
     (let [msgs (dac/messages *dac*)]
       (is (= (range 1 (inc (count msgs))) (map :seq msgs))
           "1, 2, 3, … with no gaps, close packets included")
@@ -148,7 +141,7 @@
   (let [engine (start-engine! (constantly frame) :channel-id 2 :service-id 2)]
     (is (wait-for-frames! 3))
     (test-engines/stop! engine)
-    (is (dac/wait-for! #(close-pair? (take-last 2 (dac/messages *dac*))) 1000))
+    (is (dac/wait-for! #(seq (dac/closed-senders *dac*)) 1000))
     (let [[close] (take-last 2 (dac/messages *dac*))]
       (is (= 2 (:channel-id close))))
     (is (dac/quiet? *dac* 300) "nothing arrives after the close pair")
@@ -256,7 +249,7 @@
         port (port-of engine)]
     (is (wait-for-frames! 20))
     (test-engines/stop! engine)
-    (is (dac/wait-for! #(close-pair? (take-last 2 (dac/messages *dac*))) 1000))
+    (is (dac/wait-for! #(seq (dac/closed-senders *dac*)) 1000))
     (let [ts (timestamps-of port (dac/messages *dac*))]
       (is (< 20 (count ts)))
       (is (apply < ts) "strictly increasing, the close message included")

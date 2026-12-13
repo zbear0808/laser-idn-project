@@ -21,8 +21,6 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.idn.driver :as idn-driver]
-            [laser-show.idn.hello :as hello]
-            [laser-show.idn.stream :as stream]
             [laser-show.output.driver :as driver]
             [laser-show.output.lsps-receiver :as rx]
             [laser-show.output.recording-driver :as rd]
@@ -88,22 +86,9 @@
 (defn- wait-settled! []
   (dac/wait-for! settled? 3000))
 
-(defn- closed-ports
-  ([] (closed-ports *dac*))
-  ([fake]
-   (->> (dac/messages fake)
-        (group-by :port)
-        (keep (fn [[port msgs]]
-                (let [[close rt-close] (take-last 2 msgs)]
-                  (when (and (:close? close)
-                             (= stream/CHUNK_TYPE_VOID (:chunk-type close))
-                             (= hello/CMD_RT_CLOSE (:cmd rt-close)))
-                    port))))
-        set)))
-
 (defn- every-sender-closed?
   []
-  (= (dac/senders *dac*) (closed-ports)))
+  (= (dac/senders *dac*) (dac/closed-senders *dac*)))
 
 (defn- stop-streaming!
   []
@@ -198,7 +183,7 @@
       (is (wait-settled!)))
     (is (dac/wait-for! #(= 2 (count (remove first-ports (senders-lately)))) 3000)
         "a new set streams, not the first set's close pairs")
-    (is (dac/wait-for! #(= first-ports (closed-ports)) 1000) "the first set was closed")
+    (is (dac/wait-for! #(= first-ports (dac/closed-senders *dac*)) 1000) "the first set was closed")
     (is (dac/wait-for! #(empty? (filter first-ports (senders-lately))) 1000)
         "and stays closed once its close pairs are older than the window")
     (is (= 4 (count @*started*)) "then one new engine per projector")
@@ -253,7 +238,7 @@
         (testing "a port edit closes the old engine and starts one at the new address"
           (dispatch! {:event/type :projectors/update-settings :projector-id :a
                       :updates {:port (:port other)}})
-          (is (dac/wait-for! #(contains? (closed-ports) a-port) 3000)
+          (is (dac/wait-for! #(contains? (dac/closed-senders *dac*) a-port) 3000)
               "close pair to the old address")
           (is (dac/wait-for! #(seq (dac/senders other :since-ns (dac/ms-ago 150))) 3000)
               "the new engine streams to the new address"))
@@ -264,11 +249,11 @@
                         :updates {:host "localhost"}})
             (is (wait-settled!))
             (is (= (inc before) (count @*started*)))
-            (is (dac/wait-for! #(every? (closed-ports other) old-ports) 3000)
+            (is (dac/wait-for! #(every? (dac/closed-senders other) old-ports) 3000)
                 "the engine for the old host was closed")))
         (is (dac/wait-for! #(= b-ports (senders-lately)) 1000)
             "the other projector kept its engine")
-        (is (= 1 (count (closed-ports))) "only A's first engine was closed here"))
+        (is (= 1 (count (dac/closed-senders *dac*))) "only A's first engine was closed here"))
       (is (stop-streaming!))
       (is (empty? (dac/violations other :commands fake-dac/app-commands)) "the new address got a valid stream too")
       (finally
@@ -291,7 +276,7 @@
     (is (= [:a :b] (get-in (state/get-raw-state) [:rig :order])) "Renamed came after Fake 2 by name; moved back first")
     (is (wait-settled!))
     (is (= 2 (count @*started*)) "no engine was started")
-    (is (= #{} (closed-ports)) "and none was closed")
+    (is (= #{} (dac/closed-senders *dac*)) "and none was closed")
     (is (= ports (senders-lately))))
   (is (stop-streaming!)))
 
@@ -699,7 +684,7 @@
     (is (dac/wait-for! #(= 2 (count (output-runtime/registry))) 3000))
     (let [ports (dac/senders *dac*)]
       (app/stop!)
-      (is (dac/wait-for! #(= ports (closed-ports)) 1000))
+      (is (dac/wait-for! #(= ports (dac/closed-senders *dac*)) 1000))
       (is (dac/quiet? *dac* 300))))
   (testing "after app/stop! a dispatched Stream starts nothing"
     (events/dispatch! {:event/type :idn/start-multi-streaming})
@@ -849,7 +834,7 @@
               "the old session is closed and one with the new config opened")
           (is (= 3 (count @*started*)) "one new engine, for :r")
           (is (= a-ports (senders-lately)) "the other projector kept its engine")
-          (is (= #{} (closed-ports)) "and wasn't closed"))
+          (is (= #{} (dac/closed-senders *dac*)) "and wasn't closed"))
         (is (stop-streaming!))))))
 
 (deftest a-thread-not-yet-started-is-starting-not-ended-test
