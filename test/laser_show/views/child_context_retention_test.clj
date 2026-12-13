@@ -211,14 +211,13 @@
 
   (testing "the Effects editor, its effect custom (Set Hue's slider) and keyframed, selected"
     (let [k (random-uuid)
-          {:keys [found wrappers editors internal renderers sliders panels actions address]}
+          {:keys [found wrappers editors renderers sliders panels actions address]}
           (mounted (harness/selected (effects-editor-state [(keyframed-hue k)]) [:effect-chain 0 0] #{k})
                    unbounded effects-editor [unrelated]
                    (fn [{:keys [ctx root]}]
                      {:found (with-context ctx)
                       :wrappers (given ctx @#'effect-editor/parameter-editor)
                       :editors (given ctx param-editor/effect-parameter-editor)
-                      :internal (given ctx @#'param-editor/custom-param-renderer-internal)
                       :renderers (given ctx effect-param-ui/custom-param-renderer)
                       :sliders (given ctx custom-renderers/hue-visual-editor)
                       :panels (given ctx keyframe-panel/keyframe-modulator-panel)
@@ -227,7 +226,6 @@
       (testing "every branch is there"
         (is (seq wrappers))
         (is (= #{[0]} (set (map :effect-path editors))))
-        (is (seq internal))
         (is (seq renderers))
         (is (seq sliders))
         (is (= #{true} (set (map (comp :enabled? :keyframe-modulator) panels))))

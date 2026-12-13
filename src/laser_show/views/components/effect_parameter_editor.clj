@@ -29,10 +29,11 @@
     :effect-def effect-definition
     :dialog-data dialog-data}"
   (:require
-
    [laser-show.common.util :as u]
    [laser-show.views.components.visual-editors.keyframe-modulator-panel :as keyframe-panel]
    [laser-show.views.components.effect-param-ui :as effect-param-ui]
+   [laser-show.views.components.modulator-param-control :as mod-param]
+   [laser-show.views.components.parameter-controls :as param-controls]
    [laser-show.views.components.transform-advanced :as transform-advanced]
    [laser-show.views.components.visual-editors.sizing :as sizing]))
 
@@ -41,30 +42,6 @@
   (if (#{:cue-chains :timeline-items :timeline-tracks} domain)
     (u/concatv item-path [:effects] effect-path)
     (vec effect-path)))
-
-(defn- custom-param-renderer-internal
-  [{:keys [base-event-params effect-def current-params
-           ui-mode params-map dialog-data keyframe-enabled? selected-kf-idx
-           on-change-event on-text-event spatial-event-template on-color-change-event
-           modulator-event-base size]}]
-  {:fx/type effect-param-ui/custom-param-renderer
-   :effect-def effect-def
-   :current-params current-params
-   :ui-mode ui-mode
-   :params-map params-map
-   :dialog-data dialog-data
-
-   :enable-modulators? (not keyframe-enabled?)
-
-   :spatial-event-template spatial-event-template
-   :spatial-event-keys (assoc base-event-params :keyframe-idx (when keyframe-enabled? selected-kf-idx))
-
-   :on-change-event on-change-event
-   :on-text-event on-text-event
-   :on-mode-change-event (assoc base-event-params :event/type :chain/set-ui-mode)
-   :modulator-event-base modulator-event-base
-   :on-color-change-event on-color-change-event
-   :size size})
 
 (defn effect-parameter-editor
   "Unified parameter editor with keyframe support.
@@ -104,7 +81,7 @@
                          (get-in keyframes [selected-kf-idx :params] {})
                          (:params effect {}))
 
-        params-map (effect-param-ui/params-vector->map (:parameters effect-def []))
+        params-map (param-controls/params-vector->map (:parameters effect-def []))
 
         ui-mode (get-in dialog-data [:ui-modes (if (some? (:id effect)) (:id effect) full-effect-path)])
 
@@ -164,22 +141,22 @@
                   :style-class "header-section"})
         params (when effect-def
                  (if (:ui-hints effect-def)
-                   {:fx/type custom-param-renderer-internal
-                    :base-event-params base-event-params
+                   {:fx/type effect-param-ui/custom-param-renderer
                     :effect-def effect-def
                     :current-params current-params
                     :ui-mode ui-mode
                     :params-map params-map
                     :dialog-data dialog-data
-                    :keyframe-enabled? keyframe-enabled?
-                    :selected-kf-idx selected-kf-idx
+                    :enable-modulators? (not keyframe-enabled?)
+                    :spatial-event-template spatial-event-template
+                    :spatial-event-keys (assoc base-event-params :keyframe-idx (when keyframe-enabled? selected-kf-idx))
                     :on-change-event on-change-event
                     :on-text-event on-text-event
-                    :on-color-change-event on-color-change-event
-                    :spatial-event-template spatial-event-template
+                    :on-mode-change-event (assoc base-event-params :event/type :chain/set-ui-mode)
                     :modulator-event-base modulator-event-base
+                    :on-color-change-event on-color-change-event
                     :size size}
-                   {:fx/type effect-param-ui/modulatable-param-controls-list
+                   {:fx/type mod-param/modulatable-param-controls-list
                     :params-map params-map
                     :current-params current-params
                     :on-change-event on-change-event
