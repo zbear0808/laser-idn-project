@@ -388,3 +388,21 @@
     (is (= ["hand" "crosshair" "move" "default"]
            (mapv #(:cursor (input/on-hover %1 %2 v nil)) [240 200 200 200] [(env-y 0.7) (env-y 0.625) (- (env-y 0.625) 8) (env-y 0.1)]))
         "a point's cursor, the line's, near it, the background's")))
+
+(def ^:private time-selection {:lanes [env-lane] :start 9.0 :end 11.0})
+
+(deftest delete-clears-the-automation-selection-test
+  (doseq [code [KeyCode/DELETE KeyCode/BACK_SPACE]]
+    (is (= {:dispatch (ev :timeline/delete-automation-selection) :consumed? true}
+           (key-result code {} (env-value :auto-selection time-selection)))
+        "with a time selection: its automation, not the selected clip"))
+  (is (= {:dispatch (ev :timeline/delete-selection) :consumed? true} (key-result KeyCode/DELETE {} (env-value)))
+      "without one: the clips, as today"))
+
+(deftest escape-clears-the-time-selection-first-test
+  (is (= {:dispatch (ev :timeline/clear-automation-selection) :consumed? true}
+         (key-result KeyCode/ESCAPE {} (env-value :auto-selection time-selection))))
+  (is (= {:dispatch (ev :timeline/close-envelope) :consumed? true} (key-result KeyCode/ESCAPE {} (env-value)))
+      "then the envelope")
+  (is (= {:cancel-drag? true :consumed? true} (key-result KeyCode/ESCAPE {:dragging? true} (env-value :auto-selection time-selection)))
+      "a drag before either"))

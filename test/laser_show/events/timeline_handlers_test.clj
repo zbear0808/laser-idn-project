@@ -1320,6 +1320,33 @@
       (is (nil? (auto-sel (:state (run only-env {:event/type :timeline/apply-op :op {:op :delete-clips :clip-ids #{pa-c1}}}))))
           "its last lane gone: no selection"))))
 
+(def ^:private pa-env-pts [[0.0 0.55] [4.0 0.7] [8.0 0.55]])
+
+(defn- with-pa-envelope [s]
+  (update-in s [:chains :shows u :items]
+             (fn [items] (mapv #(cond-> % (= pa-c1 (:id %)) (assoc-in [:effects 0 :automation] {:x-scale pa-env-pts})) items))))
+
+(defn- pa-env [s] (get-in (some #(when (= pa-c1 (:id %)) %) (:items (show-of s))) [:effects 0 :automation :x-scale]))
+
+(defn- round-pts [pts] (mapv (fn [p] (mapv #(/ (Math/round (* 1e6 (double %))) 1e6) p)) pts))
+
+(deftest delete-automation-selection-test
+  (let [s0 (with-pa-envelope (auto-sel-state))
+        delete (fn [s] (run s {:event/type :timeline/delete-automation-selection}))]
+    (doseq [[start end pts] [[9.0 11.0 [[0.0 0.55] [1.0 0.5875] [3.0 0.6625] [4.0 0.7] [8.0 0.55]]]
+                             [10.0 14.0 [[0.0 0.55] [2.0 0.625] [6.0 0.625] [8.0 0.55]]]
+                             [4.0 20.0 [[0.0 0.55] [8.0 0.55]]]]]
+      (let [r (delete (select-auto s0 :start start :end end :snap? false))]
+        (is (= pts (round-pts (pa-env (:state r)))) (str "[" start ", " end "]"))
+        (is (= "Delete Automation" (:history/description r)))))
+    (let [r (delete (select-auto s0 :lanes [env-lane pa-t2] :start 9.0 :end 11.0))
+          curve (some #(when (= pa-a3 (:id %)) %) (:items (show-of (:state r))))]
+      (is (= [[0.0 0.55] [1.0 0.5875] [3.0 0.6625] [4.0 0.7] [8.0 0.55]] (round-pts (pa-env (:state r)))))
+      (is (= [[0.0 0.7] [9.0 0.7] [11.0 0.7]] (round-pts (:points curve))) "the curve's, at its own beats")
+      (is (= "Delete Automation" (:history/description r)) "both lanes, one step")
+      (is (= {:lanes [env-lane pa-t2] :start 9.0 :end 11.0} (auto-sel (:state r))) "the selection stays"))
+    (is (= {:state s0} (delete s0)) "no time selection: nothing")))
+
 (deftest toggle-draw-mode-test
   (let [s0 (show-state (pa-show))
         s1 (:state (run s0 {:event/type :timeline/toggle-draw-mode}))
