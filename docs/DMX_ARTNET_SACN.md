@@ -11,7 +11,7 @@ The owner's rule (2026-12-12) is to abide strictly by the specifications. Receiv
 | Art-Net 4 | Protocol Release V1.4, Document Revision 1.4dp, 23/10/2025 (Artistic Licence) | https://art-net.org.uk/downloads/art-net.pdf | `1df8ce6571482b2b6ac53a334f3ce422dd5b19af14893fbfccd37bf144f8ca6a` |
 | ANSI E1.31 | 2018, CP/2014-1009r6a (ESTA), stamped SUPERSEDED | https://tsp.esta.org/tsp/documents/docs/E1-31-2018.pdf | `00f1569700fd99137ddfa25cdffda5fb5f6d42f651f566bbc8305cb21dff1a9c` |
 
-**Not yet checked: ANSI E1.31-2025**, the current edition, published 2026-01-05. ESTA serves it only after an email sign-in. The code follows 2018 until someone reads 2025 and compares the two (open question 1).
+**ANSI E1.31-2025**, the current edition (published 2026-01-05), is not yet checked. The owner decided to stay on 2018 and check 2025 later (Q-PR-3-l, 2026-12-12). ESTA serves 2025 only after an email sign-in.
 
 Neither PDF is in the repo, because both are copyright. Agents keep them in the shared specs folder beside the worktrees.
 
@@ -33,13 +33,12 @@ Art-Net™ Designed by and Copyright Artistic Licence. Art-Net 4 requires this c
 
 ### Art-Net 4
 
-- **Port-Address 0 is refused** (`:port-address`). Universe Addressing: "The Port-Address valid range is 1 – 32,767. The value of zero is deprecated to enhance sACN compatibility." Deprecated isn't forbidden, but the stated valid range excludes 0, and the conservative reading refuses it. Many desks still default to 0:0:0, so the owner decides (open question 2).
+- **Port-Address 0 is read, and never sent** (owner, Q-PR-3-k, 2026-12-12). Universe Addressing: "The Port-Address valid range is 1 – 32,767. The value of zero is deprecated to enhance sACN compatibility." Deprecated is not invalid, and many desks still default to 0:0:0, so decode reads it and the merge takes it like any other universe. `laser-show.dmx.artnet/encode-dmx` sends only 1 to 32,767.
 - **A Net byte with bit 7 set is refused.** The Port-Address is 15 bits, and Net is "the top 7 bits".
 - **An odd ArtDmx Length is read.** ArtDmx says the Length "should be an even number in the range 2 – 512". The SHOULD binds the sender. The encoder (`laser-show.dmx.artnet/encode-dmx`) only sends even lengths of 2 to 512. A received Length of 0, more than 512, or longer than the packet is refused.
 - **ArtTrigger needs all 530 bytes.** Its Payload is "a fixed length array of 512 bytes".
 - **A universe whose sources all stop goes dark, not "holds the last merge result".** Data Merging: "If both sources of ArtDmx fail, the output holds the last merge result." The app instead goes dark (Q-PR-3-g, a failure goes dark): it releases the universe's presses and sets its values to 0.
-- **The loss timeout is 2.5 s, which Art-Net 4 doesn't name.** "Failed" isn't defined, so `laser-show.dmx.merge/artnet-loss-timeout-ms` takes sACN's E131_NETWORK_DATA_LOSS_TIMEOUT. ArtDmx lets an unchanging input re-send only every ~4 s (800–1000 ms is only recommended), so such a node would flap between lost and live (open question 3).
-- **The failed source's 10 s hold is counted from its last packet.** The spec doesn't say when a source fails.
+- **The loss timeout is 10 s** (owner, Q-PR-3-j, 2026-12-12). Art-Net 4 names no receiver timeout. ArtDmx lets an unchanging input re-send only "at approximately 4-second intervals" (800–1000 ms is only recommended), so sACN's 2.5 s would flap such a node between lost and live. `laser-show.dmx.merge/artnet-loss-timeout-ms` therefore takes Data Merging's "the failed source is held in the merge buffer for 10 seconds". A source silent for 10 s leaves the merge, and a universe with no source left is lost (dark). sACN keeps its 2.5 s.
 - **HTP merge only.** LTP is chosen by ArtAddress, which the app doesn't read.
 - **ArtAddress AcCancelMerge is not read.** Merge mode never ends by command; a third source is refused until one of the two leaves the merge.
 - **ArtSync is decoded but not acted on.** "When a node receives an ArtSync packet it should transfer to synchronous operation." This is a SHOULD for a DMX output node; the app takes channel values as controls and outputs no DMX.
@@ -75,10 +74,10 @@ The DMX Settings help (or the README) states:
 
 > sACN: the app merges up to 16 sources per universe. The highest priority wins, and sources at the same priority merge HTP (highest level per channel). If 16 sources at or above a new source's priority are already sending, the new one is ignored and Settings shows "sources exceeded" for that universe. A source that stops for 2.5 s, or ends its stream, leaves the merge; when none is left, the universe's channels go to 0 and its held presses are released.
 >
-> Art-Net: the first two sources of a universe merge HTP; a third is ignored, and Settings shows "sources exceeded". A source silent for 2.5 s stays in the merge for 10 s after its last packet while the other keeps sending; when neither sends, the universe goes to 0 as for sACN.
+> Art-Net: the first two sources of a universe merge HTP; a third is ignored, and Settings shows "sources exceeded". A source that stops for 10 s leaves the merge; when none is left, the universe goes to 0 as for sACN.
 
-## 5. Open questions for the owner
+## 5. Decided by the owner (2026-12-12, round 2)
 
-1. **E1.31-2025:** will you get it from tsp.esta.org (free, with an email), so that the 2018 reading can be checked against it before the DMX node ships?
-2. **Art-Net Port-Address 0:** refuse it, as the stated valid range reads (the current build), or accept it as only deprecated?
-3. **Art-Net loss timeout:** keep 2.5 s, or use more than 4 s for Art-Net only, so that a node re-sending every ~4 s stays live?
+- **Q-PR-3-j, the Art-Net loss timeout: 10 s.** An unchanging Art-Net 4 source may re-send only every 4 s. Data Merging's 10 s is the spec's own timeout for a failed source. sACN keeps E131_NETWORK_DATA_LOSS_TIMEOUT, 2.5 s, and both still go dark on loss.
+- **Q-PR-3-k, Port-Address 0: accepted on receive, never sent.** It is deprecated, not invalid, and desks still default to it.
+- **Q-PR-3-l, the E1.31 edition: 2018.** 2025 is checked later.
