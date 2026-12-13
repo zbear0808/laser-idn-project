@@ -1,27 +1,9 @@
 (ns laser-show.events.show-lock
-  "The show lock (plans/2026-11-18-vibe-mode/07@f4139d43 §7): the Perform tab's
-   switch ([:ui :show-lock?], for the session, never saved,
-   :vibe/set-show-lock). While it is on, the events that would move or
-   remove what the show is built from are refused: cells, vibes, projectors
-   and zone groups, undo and redo, and the project file, whose reads and
-   writes also block the event agent (probes v10, v12). A refused event
-   changes nothing but the notice that says so ([:ui :show-lock-notice],
-   shown under the switch, and the status bar's). What a performer plays is
-   never refused: the vibe keys, BLACKOUT, the grid's clicks, the transport,
-   the tempo, streaming, learning a key, and Exit, which still asks about
-   unsaved changes. Where content goes is structure (zones plan Z4): the
-   targets are refused too, and so are the zone patterns' edits (Z5,
-   pattern-edit?) and a step grid's (Z6: opening its window, its cursor
-   and Copy go through, and so does a drag's release); the pattern pads
-   and STEP are a performer's. A safety zone edit goes through while it
-   makes no zone larger, so the lock never stands between you and a safer
-   show, and is refused when it would let light somewhere new (zones plan
-   Q-Z1-5 A).
-
-   wrap-show-lock is the pipeline's innermost wrapper (events/core.clj), so
-   the undo history, the unsaved flag and the output sync see a change to
-   [:ui] only. An event the lock refuses that another event dispatches is
-   refused too: each goes through the pipeline."
+  "The show lock, Perform's session switch ([:ui :show-lock?]): while on,
+   events that would move or remove what the show is built from (cells, vibes,
+   projectors, groups, targets, patterns, undo, the file) are refused with a
+   notice; what a performer plays never is. A safety zone edit goes through
+   unless it makes a zone larger (Q-Z1-5 A). Innermost in the pipeline."
   (:require [laser-show.animation.safety :as safety]
             [laser-show.events.handlers.chain.helpers :as chain-helpers]
             [laser-show.events.handlers.history :as history-handlers]
@@ -94,10 +76,9 @@
 (def ^:private show-timing-refused "Show tempo or TC start edit refused")
 
 (def safety-edits
-  "The safety zone edits (zones plan Z1). The lock refuses one only when it
-   would make a zone larger: a coordinate edit, Reset, a drag, a blocked
-   area's removal or a Copy by the change it proposes (reviewed-widening),
-   adding a blocked area by a dry run (widens-a-zone?)."
+  "The safety zone edits (zones Z1): the lock refuses one only when it would
+   make a zone larger, by the change it proposes (reviewed-widening) or, for an
+   added blocked area, a dry run (widens-a-zone?)."
   #{:projectors/set-safety-coordinate :projectors/reset-safety :projectors/drag-safety
     :projectors/add-blocked-area :projectors/remove-blocked-area :projectors/copy-safety})
 
@@ -149,11 +130,9 @@
           :state assoc-in [:ui :show-lock-notice] {:text refused :event type}))
 
 (defn wrap-show-lock
-  "The pipeline's innermost wrapper around handler: while the lock is on, a
-   blocked event's result is the notice and nothing else, and so is a safety
-   zone edit that would make a zone larger. A paste back from the OS
-   clipboard for a show New or Open has replaced (h/stale-paste?) is
-   nothing at all, as it is with the lock off: no refusal, no notice."
+  "The innermost wrapper: while the lock is on, a blocked event's or a
+   widening safety edit's result is the notice alone. A stale clipboard paste
+   (h/stale-paste?) is nothing at all, lock or not."
   [handler]
   (fn [{:keys [state event/type] :as event}]
     (cond

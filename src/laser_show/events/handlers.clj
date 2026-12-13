@@ -34,16 +34,8 @@
    [laser-show.events.handlers.dev :as dev]))
 
 (defn handle-event
-  "Main event dispatcher - PURE FUNCTION.
-   
-   Routes events to domain-specific handlers based on the namespace
-   of the :event/type keyword.
-   
-   Input: Event map with :event/type and co-effects (:state, :time)
-   Output: Effects map (:state, :dispatch, custom effects)
-   
-   This is the central event dispatcher. All events flow through here
-   and are routed to the appropriate domain handler."
+  "The pure event router: event (with its :state and :time co-effects) to
+   the handler of its :event/type's namespace, which returns an effects map."
   [{:keys [event/type] :as event}]
   (let [domain (namespace type)]
     (case domain

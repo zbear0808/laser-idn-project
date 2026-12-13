@@ -1,27 +1,9 @@
 (ns laser-show.events.handlers.djlink
-  "The CDJ network (Pro DJ Link) connection's events (rekordbox plan R4).
-
-   [:config :djlink] {:enabled? :latency-ms} are prefs (RK-11): saved, not
-   undoable. [:backend :djlink] is the session's view of the connection,
-   plain data that comes back as events from its owner
-   (laser-show.input.djlink) or from the simulated decks
-   (laser-show.input.djlink-sim).
-
-   Each connection has a :session id, made here when it starts
-   (:djlink/set-enabled, :djlink/sync) and stored at
-   [:backend :djlink :session]; the owner stamps its :djlink/status and
-   :djlink/decks with it. Turning the connection off forgets the id, so
-   what its owner still sends after that changes nothing ({}), and so does
-   an earlier connection's. The simulated decks have a session of their
-   own (:djlink/simulate); while they run the real connection stays off,
-   whatever the switch says, and comes back when they stop.
-
-   :djlink/decks gives each deck whose track changed its show (deck-show)
-   and picks the deck that drives the lasers (decks/driving, the deck rule,
-   Q-1 A). When the library's track identities change instead (an import,
-   an edit, a delete, undo, New, Open), the timeline middleware
-   (events.handlers.timeline/wrap-normalize-timelines) finds every loaded
-   deck's show again (rematch-decks)."
+  "The CDJ network's events. [:config :djlink] is prefs; [:backend :djlink]
+   the session's view. Each connection's :session id stamps what its owner
+   sends, so a turned-off or earlier one's events change nothing. :djlink/decks
+   finds each changed deck's show (deck-show) and the driving deck; a library
+   identity change re-finds them (rematch-decks)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.djlink.decks :as decks]
             [laser-show.events.helpers :as h]
@@ -38,12 +20,9 @@
   [-500 500])
 
 (defn deck-show
-  "The key of the show for track (a deck's loaded track
-   identity), or nil: the show the rekordbox matcher
-   (rekordbox.match/match-track) finds :matched among the show library
-   ([:chains :shows], by id), the same matcher the import uses. A
-   suggestion (same name, different length) or a tie is no show: the
-   lasers never guess."
+  "The key of the show track (a deck's loaded identity) is :matched to in
+   the library (rekordbox.match/match-track), or nil: a suggestion or a tie is
+   no show."
   [state track]
   (when track
     (let [{:keys [status show-id]} (match/match-track (get-in state [:chains :shows]) track)]
@@ -61,11 +40,8 @@
         new-decks))
 
 (defn identities-changed?
-  "Could a deck's show (deck-show) differ between the show libraries old
-   and new ({id show})? Only a show's :show/track decides a :matched
-   result (rekordbox.match: a name alone is only ever suggested), so: a
-   show added or removed, or one whose :show/track changed. identical?
-   first, so an edit of a show's clips costs a pointer check per show."
+  "Could a deck's show differ between libraries old and new? A show added
+   or removed, or one whose :show/track changed (identical? first)."
   [old new]
   (and (not (identical? old new))
        (or (not= (count old) (count new))
@@ -77,13 +53,9 @@
                           new)))))
 
 (defn rematch-decks
-  "state with each loaded deck's show found again (deck-show) in its
-   library and the driving deck picked again (decks/driving), when the
-   library's identities changed since old-shows (identities-changed?): a
-   show given the loaded track's identity (an import, an edit) is found
-   while the deck has it, and a deleted show or one that lost its track
-   stops driving. Otherwise state as it is. At most six decks; no matching
-   unless the identities changed."
+  "state with each loaded deck's show found again and the driving deck
+   picked again when the library's identities changed since old-shows; else
+   state as it is."
   [state old-shows]
   (let [ds (get-in state (conj path :decks))]
     (if (or (empty? ds) (not (identities-changed? old-shows (get-in state [:chains :shows]))))

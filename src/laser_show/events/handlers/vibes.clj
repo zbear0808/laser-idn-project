@@ -1,30 +1,9 @@
 (ns laser-show.events.handlers.vibes
-  "Event handlers for vibe mode's five roles (HIT, ACCENT, FLASH, VIBE,
-   BLACKOUT): laser-show.vibes.engine plays them on [:vibe-runtime].
-   
-   Dispatched by trigger-map bindings {:type :vibe :role r} and
-   {:type :vibe-select :vibe id} (handlers/triggers.clj), with the input's own
-   time as :input-time, and by the Perform tab (views/tabs/perform.clj): its
-   pads' pointer events (:vibe/pointer), the vibe strip (:vibe/select), a
-   pad's menu (:vibe/clear-control) and the main window's focus
-   (:vibe/window-focus). :vibe/add-reaction makes a tap reaction for a vibe
-   (vibes.reactions/add-to-vibe), an undoable edit.
-
-   The Vibes tab (views/tabs/vibes.clj) edits the vibes (laser-show.vibes
-   .library) with :vibe/add, :duplicate, :remove, :move, :rename,
-   :set-color, :set-energy, :toggle-cell, :toggle-fx, :set-option and
-   :make-from-rows, each one undo step, and what plays follows the edit at
-   once (engine/reconcile). :vibe/select-for-edit and :set-slot are its
-   selection, :learn-all and :wizard-cancel its Learn all (one learn
-   attempt, handlers/input.clj): UI state, never undone.
-
-   Its Controls panel's faders (plans/2026-11-18-vibe-mode/05@f4139d43):
-   :vibe/add-master and :vibe/add-morph make their effect cells
-   (vibes.faders), and :vibe/clear-control with a :slot unbinds a fader.
-
-   :vibe/set-show-lock is the Perform tab's show lock (events/show_lock.clj),
-   and :vibe/release with :reason :watchdog the show clock's report of a
-   stuck key (vibes.watchdog)."
+  "Vibe mode's events: the five roles (from trigger bindings with their
+   :input-time, and Perform's pads, strip, menus and focus), played by
+   vibes.engine on [:vibe-runtime]; the Vibes tab's edits, each one undo step
+   that what plays follows (engine/reconcile); its selection and Learn all; the
+   faders; and :vibe/set-show-lock."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.input :as input-handlers]
@@ -37,13 +16,9 @@
   (:import [javafx.scene.input MouseButton MouseEvent TouchEvent]))
 
 (defn pointer-action
-  "What a pad's raw JavaFX event does: :press, :release or nil (nothing).
-   One finger is one press and one release: a touch counts through its own
-   touch point's events (JavaFX sends each point's events to the pad it went
-   down on, typed by that point's state), so the mouse events JavaFX makes
-   from a touch (synthesized) are left out. A mouse counts with its primary
-   button only: the secondary one opens the pad's menu, as does a Ctrl-click
-   on macOS, whose press is a popup trigger."
+  "What a pad's raw JavaFX event does: :press, :release or nil. A touch
+   counts by its own point's events (synthesized mouse events left out); a
+   mouse by its primary button only (the secondary, or a Ctrl-click, is the menu)."
   [e]
   (condp instance? e
     MouseEvent (let [^MouseEvent e e]

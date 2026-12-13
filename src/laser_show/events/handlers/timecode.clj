@@ -1,19 +1,9 @@
 (ns laser-show.events.handlers.timecode
-  "The timecode settings (protocols plan P2): which source a show that
-   follows timecode takes it from ([:config :timecode]: MIDI timecode, LTC
-   or Art-Net; picking LTC also lists the audio inputs), its offset and
-   freewheel, the audio input and channel LTC
-   is read from, and the MIDI input MTC is taken from. Saved with the show
-   as prefs; input.timecode-hub reads it each tick.
-
-   The LTC line belongs to the input devices worker: these handlers ask it
-   with :input/ltc-list, :input/ltc-open and :input/ltc-close, each with a
-   :request-id, and take only the latest request's answer
-   (:timecode/ltc-listed, -opened, -closed) into [:backend :input :ltc].
-   Refresh lists the inputs and, while LTC is the source, reopens its line,
-   as :timecode/sync does: a line whose input was unplugged comes back.
-   :timecode/sync (start-up, New, Open) opens the saved line when LTC is
-   the source, and closes one open (or asked for) otherwise."
+  "The timecode settings ([:config :timecode], prefs saved with the show):
+   the source (MTC, LTC or Art-Net), offset, freewheel, LTC's audio input and
+   channel, MTC's MIDI input. The LTC line is the device worker's: requests
+   carry a :request-id and only the latest's answer counts. :timecode/sync
+   (start, New, Open) opens the saved line when LTC is the source."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.input.status :as status]
             [laser-show.input.timecode-hub :as timecode-hub]))
