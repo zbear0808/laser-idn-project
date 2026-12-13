@@ -112,6 +112,29 @@
 
 (defn- shift-text [degrees] (format "Shift: %.1f°" (double degrees)))
 
+(defn- modulator-parts
+  [{:keys [param-key label text-fn value static size readout-key
+           enable-modulator? param-spec modulator-event-base]}]
+  (let [modulated? (reg/active-modulator? value)
+        mod-props {:param-key param-key
+                   :param-spec param-spec
+                   :current-value value
+                   :modulator-event-base modulator-event-base}]
+    {:modulated? modulated?
+     :header (when (and enable-modulator? modulator-event-base)
+               (assoc mod-props :fx/type mod-param/visual-editor-modulator-header :size size))
+     :params (when modulated?
+               (assoc mod-props :fx/type mod-param/visual-editor-modulator-params))
+     :readout (if modulated?
+                {:fx/type :label
+                 :text (str label ": (modulated)")
+                 :style-class ["text-monospace"]}
+                {:fx/type ci/live-readout
+                 :readout-key readout-key
+                 :value (double static)
+                 :text-fn text-fn
+                 :style-class ["text-monospace"]})}))
+
 (defn translate-visual-editor
   "Visual editor for translate effect - single draggable center point.
    
@@ -273,31 +296,14 @@
   {:pre [(some? event-template) (some? reset-event)]}
   (let [dims (sizing/dims size)
         angle-value (get current-params :angle 0.0)
-        is-modulated? (reg/active-modulator? angle-value)
         static-angle (param-controls/static-value param-spec angle-value)
         hint "Drag dial to adjust rotation • Right-click to reset"
-        header (when (and enable-modulator? modulator-event-base)
-                 {:fx/type mod-param/visual-editor-modulator-header
-                  :param-key :angle
-                  :param-spec param-spec
-                  :current-value angle-value
-                  :modulator-event-base modulator-event-base
-                  :size size})
-        readout (if is-modulated?
-                  {:fx/type :label
-                   :text "Angle: (modulated)"
-                   :style-class ["text-monospace"]}
-                  {:fx/type ci/live-readout
-                   :readout-key (readout-key event-template fx-key)
-                   :value (double static-angle)
-                   :text-fn #'angle-text
-                   :style-class ["text-monospace"]})
-        params (when is-modulated?
-                 {:fx/type mod-param/visual-editor-modulator-params
-                  :param-key :angle
-                  :param-spec param-spec
-                  :current-value angle-value
-                  :modulator-event-base modulator-event-base})
+        {:keys [modulated? header params readout]}
+        (modulator-parts {:param-key :angle :label "Angle" :text-fn #'angle-text
+                          :value angle-value :static static-angle :size size
+                          :readout-key (readout-key event-template fx-key)
+                          :enable-modulator? enable-modulator? :param-spec param-spec
+                          :modulator-event-base modulator-event-base})
         canvas {:fx/type rotate-canvas/rotate-canvas
                 :fx/key fx-key
                 :width (:square dims)
@@ -305,15 +311,15 @@
                 :labels? (:canvas-labels? dims)
                 :angle static-angle
                 :readout-key (readout-key event-template fx-key)
-                :on-angle-change (when-not is-modulated? event-template)
-                :on-reset (when-not is-modulated? reset-event)}]
+                :on-angle-change (when-not modulated? event-template)
+                :on-reset (when-not modulated? reset-event)}]
     (editor-box
      dims (:box-class dims)
      (if (:readouts-beside? dims)
        (conj (canvas-and-readouts dims (with-hint dims hint canvas) [header readout]) params)
        [header
         params
-        (when-not is-modulated?
+        (when-not modulated?
           (hint-line dims hint "visual-editor-hint"))
         canvas
         (readout-row dims [readout])]))))
@@ -484,47 +490,29 @@
            enable-modulator? param-spec modulator-event-base]}]
   (let [dims (sizing/dims size)
         hue-value (get current-params :hue 0.0)
-        is-modulated? (reg/active-modulator? hue-value)
         static-hue (param-controls/static-value param-spec hue-value)
-        hint "Drag to select hue"]
+        hint "Drag to select hue"
+        {:keys [modulated? header params readout]}
+        (modulator-parts {:param-key :hue :label "Hue" :text-fn #'hue-text
+                          :value hue-value :static static-hue :size size
+                          :readout-key (readout-key event-template fx-key)
+                          :enable-modulator? enable-modulator? :param-spec param-spec
+                          :modulator-event-base modulator-event-base})]
     (editor-box
      dims (:box-class dims)
-     [(when (and enable-modulator? modulator-event-base)
-        {:fx/type mod-param/visual-editor-modulator-header
-         :param-key :hue
-         :param-spec param-spec
-         :current-value hue-value
-         :modulator-event-base modulator-event-base
-         :size size})
-
-      (when is-modulated?
-        {:fx/type mod-param/visual-editor-modulator-params
-         :param-key :hue
-         :param-spec param-spec
-         :current-value hue-value
-         :modulator-event-base modulator-event-base})
-
-      (when-not is-modulated?
+     [header
+      params
+      (when-not modulated?
         (hint-line dims hint "visual-editor-hint"))
-
       (with-hint dims hint
         {:fx/type hue-canvas/hue-canvas
          :fx/key fx-key
          :hue static-hue
          :size size
          :readout-key (readout-key event-template fx-key)
-         :on-hue-change (when-not is-modulated? event-template)})
-
-      (when (or (:strip-readouts? dims) is-modulated?)
-        (readout-row dims [(if is-modulated?
-                             {:fx/type :label
-                              :text "Hue: (modulated)"
-                              :style-class ["text-monospace"]}
-                             {:fx/type ci/live-readout
-                              :readout-key (readout-key event-template fx-key)
-                              :value (double static-hue)
-                              :text-fn #'hue-text
-                              :style-class ["text-monospace"]})]))])))
+         :on-hue-change (when-not modulated? event-template)})
+      (when (or (:strip-readouts? dims) modulated?)
+        (readout-row dims [readout]))])))
 
 (defn hue-shift-strip-visual-editor
   "Visual editor for hue shift effect - shows input/output hue transformation.
@@ -551,22 +539,19 @@
            enable-modulator? param-spec modulator-event-base]}]
   (let [dims (sizing/dims size)
         degrees-value (get current-params :degrees 0.0)
-        is-modulated? (reg/active-modulator? degrees-value)
         static-degrees (param-controls/static-value param-spec degrees-value)
-        hint "Drag left/right to shift hue"]
+        hint "Drag left/right to shift hue"
+        {:keys [modulated? header params readout]}
+        (modulator-parts {:param-key :degrees :label "Shift" :text-fn #'shift-text
+                          :value degrees-value :static static-degrees :size size
+                          :readout-key (readout-key event-template fx-key)
+                          :enable-modulator? enable-modulator? :param-spec param-spec
+                          :modulator-event-base modulator-event-base})]
     (editor-box
      dims (:box-class dims)
-     [(when (and enable-modulator? modulator-event-base)
-        {:fx/type mod-param/visual-editor-modulator-header
-         :param-key :degrees
-         :param-spec param-spec
-         :current-value degrees-value
-         :modulator-event-base modulator-event-base
-         :size size})
-
-      (when-not is-modulated?
+     [header
+      (when-not modulated?
         (hint-line dims hint "visual-editor-hint"))
-
       (with-hint dims hint
         {:fx/type hue-shift-canvas/hue-shift-canvas
          :fx/key fx-key
@@ -575,25 +560,10 @@
          :gradient-key gradient-key
          :size size
          :readout-key (readout-key event-template fx-key)
-         :on-degrees-change (when-not is-modulated? event-template)})
-
-      (when is-modulated?
-        {:fx/type mod-param/visual-editor-modulator-params
-         :param-key :degrees
-         :param-spec param-spec
-         :current-value degrees-value
-         :modulator-event-base modulator-event-base})
-
-      (when (or (:strip-readouts? dims) is-modulated?)
-        (readout-row dims [(if is-modulated?
-                             {:fx/type :label
-                              :text "Shift: (modulated)"
-                              :style-class ["text-monospace"]}
-                             {:fx/type ci/live-readout
-                              :readout-key (readout-key event-template fx-key)
-                              :value (double static-degrees)
-                              :text-fn #'shift-text
-                              :style-class ["text-monospace"]})]))])))
+         :on-degrees-change (when-not modulated? event-template)})
+      params
+      (when (or (:strip-readouts? dims) modulated?)
+        (readout-row dims [readout]))])))
 
 (defn- channel-text
   [letter value v]
