@@ -1,30 +1,8 @@
 (ns laser-show.events.handlers.projector
-  "Event handlers for projector configuration and effects.
-   
-   - Projectors have corner-pin geometry directly
-   - Projectors are assigned to zone groups directly
-   - Virtual projectors provide alternate corner-pin with inherited color curves
-   
-   AUTO-DISCOVERY FLOW:
-   - A scan matches each output it finds to a projector by its stable
-     id (routing.rig/match-discovered): a known unit and output keeps its id
-     and setup when its address changes (it moves); anything else becomes a
-     new projector, disabled by default
-   - Users enable/disable projectors via toggle controls
-   - A projector can be removed (:projectors/remove, after a confirm); a later
-     scan finds the device again, turned off, with default calibration
-   - The card menu can enable every output on one device
-   - Each Scan has an id its result brings back: only the result of the
-     scan in progress counts, so an earlier or a stopped app's scan that
-     answers later changes nothing
-   
-   This file handles:
-   - Output device discovery (scan, auto-create projectors)
-   - Projector configuration (settings, enabled state, corner-pin)
-   - Zone group assignment
-   - Virtual projector creation and management
-   - Connection status updates
-   - Test patterns"
+  "Projector events: scans (each output matched to a projector by stable id,
+   routing.rig/match-discovered; a new one disabled; only the scan in progress
+   counts), settings, enable, remove (a later scan finds it off), zone groups,
+   virtual projectors, connection status and test patterns."
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
             [laser-show.common.util :as u]

@@ -1,27 +1,8 @@
 (ns laser-show.events.handlers.cue-chain
-  "Event handlers for cue chain operations (presets and groups).
-   
-   The cue chain editor allows building complex cues by combining multiple
-   presets with per-preset effect chains.
-   
-   This file handles cue-chain-specific operations:
-   - Editor lifecycle (open)
-   - Preset management (add)
-   - A preset's own parameters and colour, by the item's :id and the cue's
-     cell, found where the item is when the edit is handled (follow-up N10)
-   - An item's effects: its effects list's changes and the effect bank's
-     adds, by the item's :id the same way (follow-up N14)
-   - Tab switching (preset banks, effect banks)
-   - Targets: the cue's and each item's (zones plan Z4)
-   
-   Effect-level operations are :chain/* events (events/handlers/chain/core.clj):
-   - The effects list's edits (:chain/set-items)
-   - Parameter updates (update-param, update-param-from-text)
-   - Spatial and curve editing
-   - UI mode switching
-   
-   UI components should use :chain/* events with {:domain :cue-chains}
-   for cue-chain item operations and effect parameter editing."
+  "Cue chain editor events (:cue-chain/*): open, add a preset, a preset's
+   params and colour and its effects (by the item's :id, where it is now), the
+   banks' tabs and targets. Effect-level edits are :chain/* events with
+   {:domain :cue-chains}."
   (:require [clojure.tools.logging :as log]
             [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]
@@ -164,19 +145,8 @@
                 (assoc-in mode-path mode))}))
 
 (defn handle
-  "Dispatch cue chain events to their handlers.
-   
-   Accepts events with :event/type in the :cue-chain/* namespace.
-   
-   Effect list, parameter, curve and UI mode operations are :chain/* events:
-   - :chain/set-items
-   - :chain/update-param, :chain/update-param-from-text
-   - :chain/add-curve-point, :chain/update-curve-point, :chain/remove-curve-point
-   - :chain/set-active-curve-channel
-   - :chain/update-spatial-params
-   - :chain/set-ui-mode
-   
-   Pass {:domain :cue-chains :entity-key [col row]} to these events."
+  "Handles a :cue-chain/* event; effect lists, params, curves and UI modes
+   are :chain/* events with {:domain :cue-chains :entity-key [col row]}."
   [{:keys [event/type] :as event}]
   (case type
     :cue-chain/open-editor (handle-cue-chain-open-editor event)

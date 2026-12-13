@@ -1,24 +1,9 @@
 (ns laser-show.events.handlers.zone-patterns
-  "Zone patterns and the pattern pads (zones plan Z5, 07 §6): :zone-patterns/*
-   (a cue's pattern from its Pattern chip, a cue's Reroute from its Reroute
-   chip, a new pattern or Reroute cell)
-   and :pattern-pads/* (a pad's press, its timing, its key, and the STEP
-   pad). Routed for \"zone-patterns\" and \"pattern-pads\"
-   (events/handlers.clj).
-
-   A cue keeps its patterns in :zone-patterns, a chain of one in v1, so the
-   pattern window edits it with the chain, modulator and keyframe events on
-   the :cue-zone-patterns domain (chain-paths/chain-config).
-
-   A pad's press is a performer's: it reads the show clock (the
-   :show-clock/read effect hands it the beats), then switches the style of
-   every pattern that follows the pads at once or on the next beat, or bar
-   (routing.zone-patterns/schedule-style, routing.pad-timing's rule). It is
-   live: never an undo step, never unsaved, never saved (Z5-Q3 A). The clock writes
-   no app state: a due switch comes back as :show-clock/pattern-due
-   (handlers/timing.clj). STEP presses the Zone step key, one more pulse
-   source ([:playback :pulses :zone-step]), which the clock stamps at its
-   next tick."
+  "Zone patterns and the pattern pads (zones Z5): :zone-patterns/* (a cue's
+   pattern and Reroute, new pattern cells) and :pattern-pads/*. A cue's
+   patterns are a chain edited on the :cue-zone-patterns domain. A pad press
+   reads the show clock and switches the style at once, on the beat or the bar:
+   live, never undone or saved; the clock reports a due switch."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.vibes :as vibes]

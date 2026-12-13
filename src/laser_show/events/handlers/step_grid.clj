@@ -1,50 +1,9 @@
 (ns laser-show.events.handlers.step-grid
-  "The step grid's events (zones plan Z6, plans/2026-11-19-zones/08@e842569c §6),
-   routed for \"step-grid\" (events/handlers.clj). A grid is a zone pattern
-   (routing.step-grid). The window names the one it shows by its id, its
-   target {:domain :entity-key :effect-instance-id}: the zone pattern with
-   that id among a cue's patterns (:cue-zone-patterns) or an effects cell's
-   items (:effect-chains). Every event finds it where it is now (locate):
-   moved in its cell, or into a group, it is still the window's; once it is
-   gone nothing takes its place, and the window's input does nothing. Each
-   edit reads and writes the instance's :params there, so it works for both
-   alike, and is one undo step, \"Edit Step Grid\"
-   (events/handlers/history.clj); a drag is one too, a history transaction
-   from press to release. While the pattern's keyframes are on, no edit
-   changes it (08 invariant 9), and opening it makes no grid.
-
-   :step-grid/open opens the window ([:ui :dialogs :step-grid-editor]) on a
-   pattern and makes it a grid if it isn't one (routing.step-grid/as-grid);
-   with :create-first? and a target naming only the cue (a cue's Pattern
-   chip while it has none), it gives the cue a new grid first. Each accepted
-   Open is a new editor session, its :editor-id (a fresh UUID); a paint
-   still held from the one before is sealed first. While the show lock is
-   on it only opens the window (events/show_lock.clj refuses the edits).
-   The window's input names its target, and does nothing once the window
-   shows another pattern or none (shown?). The cursor ([:ui :dialogs
-   :step-grid-editor :cursor] [row step]) is UI state, never undone. Copy
-   and Paste use the one clipboard (keyboard plan Phase 4, Step 4a): Copy
-   puts a :step-grid clip in [:ui :clipboard] and its EDN on the OS
-   clipboard; Paste pastes the clipboard's grid, reading the OS clipboard
-   first while nothing is copied in this app (h/with-clipboard).
-
-   The grid body (views/components/step_grid.clj) turns its mouse into a
-   press's events, each with the press's id (:history/gesture-id) and the
-   session (:editor-id): :step-grid/paint-start (the press: begins the
-   press's transaction and paints the cell with the opposite of its state,
-   Z6-Q3 A, in one turn), :paint (each other cell the drag reaches, with
-   that value) and :paint-end (its release, or the body's blur or
-   disposal: commits). The press's value and last cell live in its
-   transaction ([:history :transaction :paint]). The lock refuses the
-   first two; an end always lets go of its own press. Closing the window
-   (close-editor) seals its press too, and another undoable edit
-   interrupts it (events/handlers/history.clj): its later events do
-   nothing (reactivity plan 16).
-
-   The window's parameter controls (Rate, Step on, Restart on, Offset,
-   Moves, Follows, their modulators) are the pattern window's, :chain/* and
-   :modulator/* events: they send the target too, and the pipeline finds
-   the pattern for them (wrap-step-grid-control-target)."
+  "The step grid's events (zones Z6). The window names its zone pattern by
+   target {:domain :entity-key :effect-instance-id}, found where it is now
+   (locate); gone, its input does nothing. Each edit is one \"Edit Step Grid\"
+   undo step, a paint drag one transaction from press to release; keyframes on,
+   no edit. Open starts an :editor-id session; the cursor is UI state."
   (:require [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]
             [laser-show.events.helpers :as h]
@@ -65,11 +24,9 @@
   (select-keys target [:domain :entity-key :effect-instance-id]))
 
 (defn locate
-  "target's zone pattern where it is now, among its cell's
-   (chain-paths/zone-pattern-items-path, routing.step-grid/locate-pattern):
-   {:effect-path (among them) :path (in app state) :instance}, or nil when
-   they hold no zone pattern with its id. A path is good for the event that
-   found it only."
+  "target's zone pattern where it is now: {:effect-path :path :instance},
+   or nil when its cell holds no pattern with that id. A path is good for the
+   event that found it only."
   [state {:keys [domain entity-key effect-instance-id]}]
   (when-let [items-path (chain-paths/zone-pattern-items-path domain entity-key)]
     (when-let [found (step-grid/locate-pattern (get-in state items-path) effect-instance-id)]
@@ -199,11 +156,9 @@
                             (assoc :every-laser (get-in state (conj dialog-path :every-laser)))))}))))
 
 (defn close-editor
-  "state with the step grid window closed (:ui/close-dialog) in session
-   editor-id, the open one's only (nil: whichever is open, a programmatic
-   close): its press's paint sealed, one undo step, and the window hidden,
-   in one state. The session goes; its target and cursor stay for the same
-   pattern's next Open. Another session's close changes nothing."
+  "state with the step grid window of session editor-id (nil: whichever)
+   closed: its press's paint sealed, one undo step, the window hidden. Another
+   session's close changes nothing."
   [state editor-id]
   (let [current (get-in state (conj dialog-path :editor-id))]
     (if (and (some? editor-id) (not= editor-id current))
@@ -299,15 +254,9 @@
        (contains? control-namespaces (namespace type))))
 
 (defn wrap-step-grid-control-target
-  "Pipeline step just outside the show lock (events/core.clj). The window's
-   parameter controls (control-event?) send its target, {:domain
-   :entity-key :effect-instance-id}, not a place. While the open window
-   shows that target, and its pattern is there with its keyframes off, the
-   event goes on with :effect-path where the pattern is now, so the lock
-   classifies the pattern itself; its handler writes the pattern itself
-   (a modulator's field edits too, by its instance: reactivity plan 07).
-   Otherwise it does nothing ({}). Every other event goes through as it
-   is."
+  "Pipeline step just outside the show lock: a window parameter control's
+   event (it sends the target) goes on with :effect-path where the pattern is
+   now, while the window shows it with keyframes off; else {}."
   [handler]
   (fn [{:keys [state] :as event}]
     (if-not (control-event? event)

@@ -1,28 +1,9 @@
 (ns laser-show.events.handlers.timeline
-  "Event handlers for timeline editor operations.
-   
-   Handles:
-   - View controls: snap, inspector and preset panel (the viewport itself is
-     view-local in the editor; these handlers never touch JavaFX)
-   - Item selection within the timeline
-   - Item timing updates (start/duration), and a clip's params
-     (:timeline/update-clip-param, :timeline/update-clip-color)
-   - Track CRUD: add, delete, update, move, mute
-   - Item-to-track assignment
-   - Nudge of selected items
-   - The show's name and target (the dialog's footer)
-   - The wrap-normalize-timelines pipeline middleware
-   
-   Every addressed event names a show by :show-id (a uuid in the library,
-   plans/2026-11-25-timeline-shows@f4086ea1 05), or, without one, the open editor's
-   show. None reads :col or :row, and none creates a show: an event that
-   names a show that isn't there changes nothing.
-
-   State paths:
-   - Timeline UI: [:ui :timeline-editor show-id] (per show), [:ui :timeline-prefs]
-   - Tracks: [:chains :shows show-id :tracks]
-   - Item timing: [:chains :shows show-id :items ... :timeline/start :timeline/duration]
-   - Playback: [:playback :active-cues [:show show-id]] (shows/play-key)"
+  "Timeline editor events: snap, panels, selection, item timing and clip
+   params, tracks, nudges, the show's name and target, and the
+   wrap-normalize-timelines middleware. Every event names its show by
+   :show-id, else the open editor's; none reads :col or :row or creates a
+   show. UI at [:ui :timeline-editor id], tracks at [:chains :shows id :tracks]."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
@@ -652,18 +633,9 @@
           [(key-of k) 0])))
 
 (defn reconcile-chase-sources
-  "after, the state an event left (normalized, or as undo or redo restored
-   it), with [:playback :chase-sources] following its cues (reactivity plan
-   15): every cue the event changed (not identical? to before's), a show in
-   [:chains :shows] or a grid cue in [:chains :cue-chains], that follows
-   timecode gets the next version under its playback key, even one equal to
-   the cue it replaced; one gone or not following loses its version, and
-   its chase marker goes (unversioned), so the next toggle or editor Play
-   finds the key free before any tick. The show clock chases a cue only at
-   its current version (show-time/step), so an old episode never draws a
-   new cue. A follower's marker stays for the clock to rebind or retire.
-   Other keys keep theirs; :next never goes back. A new show (another
-   [:project :document-id]: New, Open) starts its followers at 0."
+  "after with [:playback :chase-sources] following its cues: each changed
+   cue that follows timecode gets the next version under its play key, one
+   gone or no longer following loses it and its marker. New or Open starts at 0."
   [before after]
   (if (not= (h/document-id before) (h/document-id after))
     (assoc-in after [:playback :chase-sources]
@@ -745,30 +717,9 @@
       [(reduce (fn [m [id]] (update m id dissoc :timeline/chase)) new off) off])))
 
 (defn wrap-normalize-timelines
-  "Middleware: after the handler runs, enforce the timeline invariants
-   (model/normalize-timeline-cue) on every show and every cue chain the
-   event changed, keep each one's switched-on loop inside it (fit-loops:
-   loop edits stop at its end, Loop on fits the loop in, a show made
-   shorter trims it), turn the sync off for
-   each show the edit left breaking
-   TS-6 or RK-8 (turn-off-invalid: it overlaps another, or lost its BPM,
-   its length or, following the CDJs, its track),
-   saying so in a notice merged into the handler's (h/merge-notice), and
-   follow the change with the versions of the cues that follow timecode
-   (reconcile-chase-sources), which also drops a turned-off show's chase
-   marker in this same event, and find the loaded CDJ decks' shows again
-   when the library's track identities changed (djlink-handlers/rematch-decks: an
-   import, an edit, a delete; rekordbox plan R5). Undo and redo restore theirs as they were
-   (not normalized again, no turn-off, no loop fitted), and are versioned
-   too, as is a new show (New, Open: no turn-off and no loop fitted either,
-   so Open leaves the file saved, even a loop past its end).
-   Every edit to a show passes here, whichever handler made it (the
-   timeline's ops, a track list's change that deletes the clips on a track,
-   any later one), so none leaves a switched-on loop past its show's end.
-   Runs innermost, so undo snapshots and the unsaved flag see normalized
-   state, the turn-off and the loop's fit in the edit's own step. Events
-   that touch neither or replace the document only pay two identical?
-   checks and a document id comparison."
+  "Middleware, innermost: each show and cue the event changed normalized, its
+   loops fitted, its sync off where TS-6 or RK-8 breaks (a notice), chase
+   versions and CDJ rematches; undo, redo, New and Open are versioned only."
   [handler]
   (fn [event]
     (let [effects (handler event)

@@ -1,18 +1,8 @@
 (ns laser-show.events.handlers.recording
-  "Recording the vibe pads into a show (performance recording PR-R,
-   plans/2026-12-02-performance-recording/02-record.md@e842569c §6): the
-   :recording/* events and wrap-capture, the pipeline wrapper that logs
-   what each event did while a session records (02a §2). The pure work is
-   laser-show.timeline.recording's.
-
-   Record (:recording/toggle: the editor's button, F9, a learned control)
-   reads the show clock (:show-clock/read) and goes on as :recording/start
-   with no session, or :recording/stop with one. The show clock reports
-   each pass as :recording/pass-ended, which writes its takes in one
-   document change, labelled \"Record Take n\" by its effects, and a session
-   that ended with no pass open as :recording/session-ended. Arm, a track's
-   input and the options are session state or one undo step each; Clear
-   Record Control is one undo step the show lock refuses."
+  "Recording the vibe pads into a show: the :recording/* events and
+   wrap-capture; the pure work is timeline.recording's. Record reads the show
+   clock and goes on as start or stop; :recording/pass-ended writes a pass's
+   takes in one change (\"Record Take n\")."
   (:require [laser-show.common.util :as u]
             [laser-show.events.helpers :as h]
             [laser-show.timeline.model :as model]
@@ -21,15 +11,9 @@
             [laser-show.vibes.faders :as faders]))
 
 (defn wrap-capture
-  "Middleware, between wrap-normalize-timelines and wrap-history (02a §2):
-   what the event did (its state before and after, normalized: normalizing
-   can drop a chase marker the session's end must see) is logged
-   (recording/capture), timed by the input, else the event: while a
-   session records, into its log; with none, into Capture's always-on log
-   (R2). With a route that takes fader 1, the Master's cell is found again
-   when the effects grid changed. An event that changed neither the
-   playback nor the vibe engine, with no session, costs two identical?
-   checks."
+  "Middleware between wrap-normalize-timelines and wrap-history: logs what
+   the event did (state before and after, normalized) into the session's log,
+   or Capture's with none. No change, no session: two identical? checks."
   [handler]
   (fn [event]
     (let [effects (handler event)

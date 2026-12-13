@@ -49,6 +49,23 @@ Nothing on the event thread may block waiting for an event it dispatched: that e
 
 **Without an app** (tests, the REPL), `event-handler` and `dispatch!` run everything synchronously on the calling thread, and later callbacks on theirs.
 
+## Undo history
+
+[`handlers/history.clj`](../src/laser_show/events/handlers/history.clj)'s `wrap-history` pushes an undo snapshot for each undoable document edit and `wrap-dirty` derives `[:project :dirty?]` from the saved baseline; [`state/history.clj`](../src/laser_show/state/history.clj) is the pure side. A handler steers them with meta keys, which never reach cljfx as effects:
+
+| Key | On | Does |
+|---|---|---|
+| `:history/skip?` | event or effects | never push a snapshot |
+| `:history/coalesce-key` | event or effects | merge a burst into one step |
+| `:history/description` | event or effects | the undo label |
+| `:history/backfill` | effects | `(fn [document] document)` for content that isn't a user edit, applied to every snapshot and the saved baseline, so it is never undone or unsaved |
+| `:history/recording` | effects | `{:session id :moves #{[effect-id key]}}`: a hand move a recording session records; its step is tagged so the pass's write folds it in, and an Undo of it drops those moves from the pass |
+| `:history/recording-write` | effects | the session's id on a pass's write: one step with the session's tagged steps under it, an open press kept open |
+
+An event a trigger dispatched (`:source-trigger`) is never an undo step.
+
+**Gestures.** A press owns the one open transaction by its `:history/gesture-id`, a fresh UUID its control makes; its begin, its edits, its end and its abort carry it. Only an undoable change from the open press extends it. Any other undoable edit interrupts it: the press's step is sealed against the document before that edit, which then gets its own step, and the press's later events do nothing. Undo, Redo, Close and the deadline (`stale-transaction-ms` after its last change, through a `:history/gesture-alarm` wake-up) seal it too.
+
 ## Opening a show
 
 [`persistent/apply-loaded-project`](../src/laser_show/state/persistent.clj) replaces the show with a project zip's contents, after `checked-project-files` has refused anything that isn't a show. What it keeps and fills in:
@@ -62,6 +79,7 @@ Nothing on the event thread may block waiting for an event it dispatched: that e
 
 - [Reactive state in this app](#reactive-state-in-this-app)
 - [The event pipeline](#the-event-pipeline)
+- [Undo history](#undo-history)
 - [Opening a show](#opening-a-show)
 - [Overview: Atoms vs Contexts](#overview-atoms-vs-contexts)
 - [Regular Atoms](#regular-atoms)

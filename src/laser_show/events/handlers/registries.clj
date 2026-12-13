@@ -1,12 +1,7 @@
 (ns laser-show.events.handlers.registries
-  "The effect and modulator registries' descriptors in app state
-   (laser-show.animation.registries, plans/2026-11-23-cljfx-reactivity/17@385b6bac).
-   Pure. What it writes is under [:backend :registries]: never saved and
-   never undone ([:backend] isn't a document root).
-
-   - :registries/published {:effects :modulators}: what is registered now
-     (animation.registries/published-event), at start and after a code
-     reload")
+  ":registries/published {:effects :modulators}: the registries' descriptors
+   at [:backend :registries], at start and after a code reload. Pure; never
+   saved or undone.")
 
 (defn- handle-published
   [{:keys [effects modulators state]}]

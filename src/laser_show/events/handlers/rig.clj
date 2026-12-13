@@ -1,14 +1,7 @@
 (ns laser-show.events.handlers.rig
-  "The rig strip's events (plans/2026-11-19-zones/04@e842569c §6): the order of the
-   projectors, the middle laser, the split width, the bar that shows where
-   a dragged card would land, and where the divider below the strip is left
-   (13). Pure. A move writes the whole effective order, so the first one
-   fixes every card's place. None of them restarts an engine: the frame
-   provider reads the rig live.
-
-   And the rig file's (09 §6): a write's result, Retry, and the startup
-   notice. The writes themselves are asked for by the pipeline
-   (handlers/rig_autosave.clj)."
+  "The rig strip's events: the order, the middle laser, the split width, the
+   drop bar and the divider. Pure; a move writes the whole order; no engine
+   restarts. And the rig file's write results, Retry and startup notice."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.rig-autosave :as rig-autosave]

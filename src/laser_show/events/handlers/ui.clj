@@ -1,13 +1,6 @@
 (ns laser-show.events.handlers.ui
-  "Event handlers for UI state management.
-   
-   Handles:
-   - Tab switching
-   - Dialog management
-   - The status bar's notice (clearing it)
-   - Where the divider between a tab and the preview sits
-   - The window's size now, which Save writes
-   - Preview grid layout"
+  "UI state events: tabs, dialogs, clearing the notice, the preview divider,
+   the window's size (which Save writes) and the preview grid's layout."
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]

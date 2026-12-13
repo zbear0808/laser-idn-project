@@ -1,22 +1,8 @@
 (ns laser-show.events.handlers.timing
-  "Event handlers for timing, BPM, and transport control.
-   
-   Handles:
-   - BPM settings and tap tempo
-   - Transport controls (play/stop/retrigger)
-   - External BPM sync (Ableton Link via beat-carabiner)
-   - What the show clock reports back (:show-clock/*)
-   
-   Show time itself is the show clock's (laser-show.animation.show-time): these
-   handlers write intents and requests to [:playback], which it applies at its
-   next tick.
-   
-   Link Architecture:
-   - Carabiner daemon auto-connects on app startup
-     (:timing/carabiner-auto-connect); the connection and its status
-     listener are input.link's, app state has only their status
-    - Link and following its tempo are separate local controls
-   - UI shows both Carabiner and Link status"
+  "Timing events: BPM and tap tempo, the transport, Ableton Link (through
+   input.link's Carabiner connection; app state holds only its status), and
+   the show clock's reports (:show-clock/*). Show time is the show clock's:
+   these write intents and requests to [:playback] for its next tick."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.helpers :as h]
@@ -32,11 +18,9 @@
             [clojure.tools.logging :as log]))
 
 (defn counted-request
-  "state asking the show clock for kind once, with the id [t n]: the
-   event's time t and one more than the kind's last count. Unlike
-   request's random id, the same state, event and time give the same
-   result (the vibe engine fuzz's invariant 11); the time keeps an id from
-   repeating after New resets the count."
+  "state asking the show clock for kind once, with id [t n]: the event's
+   time and the kind's next count, so the same state, event and time give the
+   same result (the vibe fuzz's invariant 11)."
   [state kind t]
   (let [id (get-in state [:playback :requests kind :id])
         n (if (vector? id) (long (second id)) 0)]
