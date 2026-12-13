@@ -208,6 +208,54 @@
     (when spec
       {:clip clip :effect fx :spec spec})))
 
+(defn envelope-lane
+  "The id of the automation lane of clip clip-id's envelope for key k of
+   its effect effect-id: the editor's envelope row's id, and a time
+   selection's :lanes entry for it. A curve track's lane is its track id."
+  [clip-id effect-id k]
+  [:envelope clip-id effect-id k])
+
+(defn- envelope-lane-key
+  [lane]
+  (when (and (vector? lane) (= 4 (count lane)) (= :envelope (first lane)))
+    (subvec lane 1)))
+
+(defn lane-target
+  "What an edit of automation lane lane (envelope-lane's id, or a curve
+   track's id) in show cue edits: {:op :origin :points :lit}, op the edit
+   op without its :edit (:set-envelope, or :set-automation-points of the
+   lane's curve item item-id), origin the show beat its own beat 0 falls
+   on, points its points, lit [start end] the show beats of the clip or
+   item. nil when the lane, its effect or the item is gone."
+  [cue lane item-id]
+  (if-let [[c e k] (envelope-lane-key lane)]
+    (when-let [{:keys [clip effect]} (envelope-of cue c e k)]
+      {:op {:op :set-envelope :clip-id c :effect-instance-id e :param-key k}
+       :origin (takes/origin clip) :points (get-in effect [:automation k] [])
+       :lit [(takes/start-of clip) (takes/end-of clip)]})
+    (when-let [item (u/seek #(and (= item-id (:id %)) (= lane (:track-id %)) (seq (:points %))) (:items cue))]
+      {:op {:op :set-automation-points :clip-id item-id}
+       :origin (takes/origin item) :points (:points item)
+       :lit [(takes/start-of item) (takes/end-of item)]})))
+
+(defn lane-targets
+  "The lane-targets a span edit of lane over show beats [start end]
+   edits, each with its :span in its own beats: an envelope's; on a curve
+   track each curve item the span overlaps, the span cut to the item; with
+   none, the curve that governs at start (C-4.4) over the whole span, which
+   an edit past its end extends. [] when there is none."
+  [cue lane start end]
+  (let [start (double start)
+        end (double end)
+        own (fn [{:keys [origin] :as t} a b] (assoc t :span [(- (double a) (double origin)) (- (double b) (double origin))]))]
+    (if (envelope-lane-key lane)
+      (if-let [t (lane-target cue lane nil)] [(own t start end)] [])
+      (let [items (filterv #(and (= lane (:track-id %)) (nil? (:take-id %)) (seq (:points %))) (:items cue))
+            over (filterv #(and (< start (takes/end-of %)) (> end (takes/start-of %))) items)]
+        (if (seq over)
+          (mapv #(own (lane-target cue lane (:id %)) (max start (takes/start-of %)) (min end (takes/end-of %))) over)
+          (if-let [g (governing items start)] [(own (lane-target cue lane (:id g)) start end)] []))))))
+
 (defn curve-name
   "A curve's and its curve track's name: the effect's name and the
    parameter's label, \"Set Hue · Hue\"."
@@ -275,9 +323,13 @@
   (let [pts (vec pts)]
     (into (subvec pts 0 i) (subvec pts (inc (long i))))))
 
+(defn- two-numbers?
+  [p]
+  (and (vector? p) (= 2 (count p)) (curves/finite-point? p)))
+
 (defn- finite-span
   [span [w0 w1]]
-  (when (and (sequential? span) (= 2 (count span)) (every? cue-timing/finite span))
+  (when (two-numbers? span)
     (let [[lo hi] span]
       [(max (double lo) (double w0)) (min (double hi) (double w1))])))
 
@@ -295,7 +347,7 @@
   [pts {:keys [span by edges?]} window]
   (let [pts (vec pts)
         [lo hi :as span] (finite-span span window)
-        [db dv] (when (and (sequential? by) (= 2 (count by)) (every? cue-timing/finite by)) by)]
+        [db dv] (when (two-numbers? by) by)]
     (if (or (nil? span) (nil? db) (> (double lo) (double hi)) (and edges? (= lo hi)) (and (zero? (double db)) (zero? (double dv))))
       pts
       (let [lo (double lo)
@@ -317,10 +369,6 @@
                             (cond->> after (not (at-beat? pts hi)) (into [[hi v-hi]]))
                             span db window))
           :else (rebuilt pts before (mapv shift block) after span db window))))))
-
-(defn- two-numbers?
-  [p]
-  (and (vector? p) (= 2 (count p)) (curves/finite-point? p)))
 
 (defn- replaced
   [pts {:keys [span points]} window]
@@ -349,7 +397,7 @@
 
 (defn- drawn-in
   [points [lo hi]]
-  (when (and (sequential? points) (every? #(and (vector? %) (= 2 (count %)) (curves/finite-point? %)) points))
+  (when (and (sequential? points) (every? two-numbers? points))
     (->> points
          (filter (fn [[b]] (<= (double lo) (double b) (double hi))))
          (map (fn [[b v]] [(double b) (Math/clamp (double v) 0.0 1.0)]))
