@@ -113,6 +113,5 @@
     (let [t (- (System/nanoTime) frame-ns)]
       (hub/on-artnet-tc! (tc-fields 1 2 3 10 1) t)
       (hub/on-artnet-tc! (tc-fields 1 2 3 11 1) (+ t frame-ns))
-      (is (close? 3723.44 (:seconds (hub/resolve-position {:source :artnet} {:artnet (hub/artnet-decoder)} (+ t frame-ns)))))
-      (is (= :running (:state (hub/current {:source :artnet} {}))) "current reads it without being handed it"))
+      (is (close? 3723.44 (:seconds (hub/resolve-position {:source :artnet} {:artnet (hub/artnet-decoder)} (+ t frame-ns))))))
     (hub/reset-artnet!)))

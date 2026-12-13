@@ -168,10 +168,3 @@
   "Forget every Art-Net packet received (tests)."
   []
   (reset! !artnet initial-artnet))
-
-(defn current
-  "resolve-position right now, of config ([:config :timecode]) over
-   decoders ({source decoder}: MIDI timecode's and LTC's) and the Art-Net
-   source's own."
-  [config decoders]
-  (resolve-position config (assoc decoders :artnet @!artnet) (System/nanoTime)))

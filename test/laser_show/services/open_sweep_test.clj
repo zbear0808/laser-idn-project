@@ -172,8 +172,7 @@
       (not-empty (filterv (some-fn darkening-keys zone-stage-keys) (keys (output-errors/snapshot))))))
 
 (deftest every-saved-number-made-bad-keeps-the-clock-running-test
-  (with-redefs [mtc/decoder (fn [] (let [t (System/nanoTime)]
-                                    {:synced? true :heard-ns t :anchor-ns t :anchor-seconds 3602.0 :fps 25 :direction :forward}))
+  (with-redefs [mtc/decoder (constantly {:synced? true :heard-ns 0 :anchor-ns 0 :anchor-seconds 3602.0 :fps 25 :direction :forward})
                 djlink/positions (constantly {1 {:ms 2000 :at-ns 0 :pitch 1.0 :playing? true :precise? true}})]
     (try
       (let [base (base-state)

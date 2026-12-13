@@ -140,14 +140,14 @@
     (doseq [b [0x0C 0x10 0x25 0x30 0x40 0x50 0x61 0x72]]
       (handler (input-fixtures/mtc-quarter-frame b)))
     (is (empty? @sent) "no trigger events")
-    (is (= :running (:state (timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)}))) "channel 1 isn't in the filter, the decoder still got them")
-    (is (= 25 (:fps (timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)}))))
+    (is (= :running (:state (timecode-hub/resolve-position {:source :mtc} {:mtc (mtc/decoder)} (System/nanoTime)))) "channel 1 isn't in the filter, the decoder still got them")
+    (is (= 25 (:fps (timecode-hub/resolve-position {:source :mtc} {:mtc (mtc/decoder)} (System/nanoTime)))))
     (testing "disabled MIDI ignores MTC too"
       (mtc/reset-decoder!)
       (swap! state assoc :enabled? false)
       (doseq [b [0x0C 0x10 0x25 0x30 0x40 0x50 0x61 0x72]]
         (handler (input-fixtures/mtc-quarter-frame b)))
-      (is (nil? (:seconds (timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)})))))
+      (is (nil? (:seconds (timecode-hub/resolve-position {:source :mtc} {:mtc (mtc/decoder)} (System/nanoTime))))))
     (mtc/reset-decoder!)))
 
 (deftest sysex-handler-forwards-mtc-full-frame-test
@@ -156,10 +156,10 @@
         msg (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x01 0x01 0x21 0 20 0 0xF7])]
     (is (= 0xF0 (:status msg)))
     (handler (input-fixtures/sysex-msg [0xF0 0x7E 0x7F 0x06 0x01 0xF7]))
-    (is (nil? (:seconds (timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)}))) "other SysEx is ignored")
+    (is (nil? (:seconds (timecode-hub/resolve-position {:source :mtc} {:mtc (mtc/decoder)} (System/nanoTime)))) "other SysEx is ignored")
     (handler msg)
-    (is (= 3620.0 (:seconds (timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)}))))
-    (is (= :stopped (:state (timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)})))))
+    (is (= 3620.0 (:seconds (timecode-hub/resolve-position {:source :mtc} {:mtc (mtc/decoder)} (System/nanoTime)))))
+    (is (= :stopped (:state (timecode-hub/resolve-position {:source :mtc} {:mtc (mtc/decoder)} (System/nanoTime))))))
   (mtc/reset-decoder!))
 
 (deftest system-real-time-passes-the-channel-filter-test
@@ -174,15 +174,15 @@
       (handler (input-fixtures/system-real-time 0xFA))
       (dotimes [_ 24] (handler (input-fixtures/system-real-time 0xF8)))
       (is (empty? @sent) "no trigger events")
-      (is (= :running (:state (midi-clock/current))))
-      (is (= [1 :start] (:command (midi-clock/current))))
+      (is (= :running (:state (midi-clock/position (midi-clock/decoder) (System/nanoTime)))))
+      (is (= [1 :start] (:command (midi-clock/position (midi-clock/decoder) (System/nanoTime)))))
       (handler (input-fixtures/system-real-time 0xFC))
-      (is (= [2 :stop] (:command (midi-clock/current))))
+      (is (= [2 :stop] (:command (midi-clock/position (midi-clock/decoder) (System/nanoTime)))))
       (testing "disabled MIDI ignores them"
         (midi-clock/reset-decoder!)
         (swap! state assoc :enabled? false)
         (handler (input-fixtures/system-real-time 0xF8))
-        (is (= :stopped (:state (midi-clock/current))))))
+        (is (= :stopped (:state (midi-clock/position (midi-clock/decoder) (System/nanoTime)))))))
     (midi-clock/reset-decoder!)))
 
 (deftest mmc-command-test
@@ -231,21 +231,21 @@
   (mtc/reset-decoder!)
   (let [handler (midi/create-sysex-handler "Test Device" (constantly {:enabled? true :connected-devices #{"Test Device"}}))]
     (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x06 0x02 0xF7]))
-    (is (= [1 :mmc-play] (:command (midi-clock/current))))
+    (is (= [1 :mmc-play] (:command (midi-clock/position (midi-clock/decoder) (System/nanoTime)))))
     (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x06 0x07 0x09 0xF7]))
-    (is (= [2 :mmc-pause] (:command (midi-clock/current))) "each command in the string, in order")
+    (is (= [2 :mmc-pause] (:command (midi-clock/position (midi-clock/decoder) (System/nanoTime)))) "each command in the string, in order")
     (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x06 0x03 0xF7]))
-    (is (= [3 :mmc-play] (:command (midi-clock/current))) "RP-013 §5 03 DEFERRED PLAY: with no LOCATE running, it plays")
+    (is (= [3 :mmc-play] (:command (midi-clock/position (midi-clock/decoder) (System/nanoTime)))) "RP-013 §5 03 DEFERRED PLAY: with no LOCATE running, it plays")
     (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x01 0x01 0x21 0 20 0 0xF7]))
-    (is (= [3 :mmc-play] (:command (midi-clock/current))) "an MTC full-frame isn't MMC")
-    (is (= 3620.0 (:seconds (timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)}))) "and still reaches MTC"))
+    (is (= [3 :mmc-play] (:command (midi-clock/position (midi-clock/decoder) (System/nanoTime)))) "an MTC full-frame isn't MMC")
+    (is (= 3620.0 (:seconds (timecode-hub/resolve-position {:source :mtc} {:mtc (mtc/decoder)} (System/nanoTime)))) "and still reaches MTC"))
   (testing "the input's state names the configured device ID"
     (midi-clock/reset-decoder!)
     (let [handler (midi/create-sysex-handler "Test Device" (constantly {:enabled? true :connected-devices #{"Test Device"} :mmc-device-id 16}))]
       (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x11 0x06 0x02 0xF7]))
-      (is (nil? (:command (midi-clock/current))) "device 0x11 isn't this app")
+      (is (nil? (:command (midi-clock/position (midi-clock/decoder) (System/nanoTime)))) "device 0x11 isn't this app")
       (handler (input-fixtures/sysex-msg [0xF0 0x7F 0x10 0x06 0x02 0xF7]))
-      (is (= [1 :mmc-play] (:command (midi-clock/current))))))
+      (is (= [1 :mmc-play] (:command (midi-clock/position (midi-clock/decoder) (System/nanoTime)))))))
   (midi-clock/reset-decoder!)
   (mtc/reset-decoder!))
 
@@ -258,7 +258,7 @@
           sysex-a (midi/create-sysex-handler "A" #(deref state))
           sysex-b (midi/create-sysex-handler "B" #(deref state))
           bytes [0x0C 0x10 0x25 0x30 0x40 0x50 0x61 0x72]
-          pos #(timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)})]
+          pos #(timecode-hub/resolve-position {:source :mtc} {:mtc (mtc/decoder)} (System/nanoTime))]
       (doseq [b bytes] (from-a (input-fixtures/mtc-quarter-frame b)))
       (sysex-a (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x01 0x01 0x21 0 20 0 0xF7]))
       (is (nil? (:seconds (pos))) "A isn't the MTC input")
@@ -289,7 +289,7 @@
       (from-b (input-fixtures/system-real-time 0xFA))
       (from-b (input-fixtures/system-real-time 0xF8))
       (sysex-b (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x06 0x02 0xF7]))
-      (is (nil? (:command (midi-clock/current))) "nor B's Start or MMC Play")
+      (is (nil? (:command (midi-clock/position (midi-clock/decoder) (System/nanoTime)))) "nor B's Start or MMC Play")
       (testing "nil is any input: both interleave, as before"
         (midi-clock/reset-decoder!)
         (swap! state assoc :clock-input nil)

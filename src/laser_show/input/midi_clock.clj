@@ -114,11 +114,6 @@
   []
   @!state)
 
-(defn current
-  "The clock's position right now (see position)."
-  []
-  (position @!state (System/nanoTime)))
-
 (defn reset-decoder!
   "Forget everything received (tests)."
   []
