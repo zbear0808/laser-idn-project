@@ -1,13 +1,8 @@
 (ns laser-show.animation.text
-  "Laser text (the Text preset, plans/2026-12-07-text-cues.md@5dab4fff): a string
-   drawn in the Hershey Simplex font (animation.fonts.hershey-simplex),
-   still or scrolling across a window. Pure but for its cache of layouts
-   and still frames.
-
-   A frame draws each stroke as one lit run: a blanked point where the run
-   starts, then lit points no further apart than :point-spacing, every
-   vertex among them. Scrolling text is cut where it crosses the window's
-   edges, so no light reaches past them."
+  "Laser text (the Text preset): a string in the Hershey Simplex font, still
+   or scrolling across a window, each stroke one lit run after a blanked
+   point. Scrolling text is cut at the window's edges, so no light passes
+   them. Pure but for its cache of layouts and still frames."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.fonts.hershey-simplex :as font]
             [laser-show.animation.types :as t]
@@ -51,10 +46,8 @@
   (and (< cp 0x10000) (contains? font/glyphs (char cp))))
 
 (defn fold-text
-  "s as the font can draw it, at most n characters: accents stripped
-   (é → e), a few characters the font lacks mapped onto ones it has (curly
-   quotes, dashes, …, ß, æ, ø), and every other character dropped. nil
-   when s isn't a string."
+  "s as the font can draw it, at most n characters: accents stripped, a few
+   characters mapped, the rest dropped; nil when s isn't a string."
   [s ^long n]
   (when (string? s)
     (let [decomposed (Normalizer/normalize ^String s Normalizer$Form/NFD)
@@ -79,11 +72,8 @@
         (:strokes glyph)))
 
 (defn layout
-  "text (fold-text's) in -1..1 units, at size (a capital's height) and
-   letter-spacing (a multiple of size between characters): {:strokes
-   :width w}, each stroke a double array x0 y0 x1 y1 …, its left edge at
-   x = 0 and its capitals from y = -size/2 to size/2. Nothing writes to the
-   arrays once made."
+  "{:strokes :width} of text at size (a capital's height) and letter-spacing:
+   each stroke a double array x0 y0 x1 y1 …, never written once made."
   [text ^double size ^double letter-spacing]
   (let [unit (/ size (double font/cap-height))
         half (/ size 2.0)
@@ -202,17 +192,9 @@
     (draw lay 1.0 dx (- half) half (number-param params :point-spacing) (rgb params))))
 
 (defn text-frame
-  "The Text preset's timed generator: params' :text (shown-text) as a frame
-   at timing-ctx.
-   - :motion :still (and anything but :scroll): placed by :align (:left,
-     :right, else centred) in a max-width span, shrunk to fit it when :fit?
-     is true; the same params give the same frame, from the cache.
-   - :motion :scroll: moving left by :scroll-speed screen widths a beat of
-     timing-ctx's :effective-beats (a bad or missing one is 0), from just
-     past the right edge of a :window wide span centred on x = 0, coming
-     round again once it has left; only the part inside the window is lit.
-   Its numbers are read as a file may have them, each clamped to ranges
-   (or its default there); [] when there is nothing to draw."
+  "The Text preset's frame of params' :text at timing-ctx: :still (placed by
+   :align, fitted with :fit?, cached) or :scroll (lit only inside :window);
+   each number clamped to its range; [] for nothing to draw."
   [params timing-ctx]
   (if (= :scroll (:motion params))
     (scroll-frame (text-of params) params timing-ctx)

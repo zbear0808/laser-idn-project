@@ -1,13 +1,6 @@
 (ns laser-show.animation.effects.calibration
-  "Calibration effects for projector-specific corrections.
-   These are static effects applied at the projector level to compensate
-   for hardware differences between laser projectors.
-   
-   Points are 5-element vectors: [x y r g b]
-   - x, y: position in [-1.0, 1.0]
-   - r, g, b: color intensity in [0.0, 1.0]
-   
-   NOTE: All curve points use NORMALIZED values (0.0-1.0)."
+  "Calibration effects: static per-projector corrections for differences
+   between lasers (RGB curves on normalized 0..1 points, axis transforms)."
   (:require [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.types :as t]

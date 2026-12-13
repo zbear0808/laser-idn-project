@@ -1,19 +1,8 @@
 (ns laser-show.animation.registries
-  "The effect and modulator registries as data for app state
-   (plans/2026-11-23-cljfx-reactivity/17@385b6bac).
-
-   The registries (animation.effects, animation.modulator-registry) are
-   namespace atoms. They change when a namespace registers into them, at
-   load and again on a code reload, and no subscription sees that. So what
-   the UI derives from them follows app state instead: :registries/published
-   puts their descriptors, each registration without its functions, in
-   [:backend :registries] (never saved, never undone), at start
-   (app/start!, app/start-test!) and after a code reload
-   (dev.reload/reload-app-code!). The effect banks offer what it lists
-   (subs/effect-bank-categories), and the tap reactions' selectors run
-   again when its modulators change (subs/modulator-descriptors). An event
-   that adds an effect from a bank carries the effect's id, and its handler
-   reads the definition when it runs."
+  "The effect and modulator registries as data for app state: they are
+   namespace atoms no subscription sees, so :registries/published puts their
+   descriptors (without fns) in [:backend :registries], never saved or
+   undone, at start and after a code reload. An event names an effect by id."
   (:require [laser-show.animation.effects :as effects]
             [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.util :as u]))

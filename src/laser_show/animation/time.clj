@@ -59,10 +59,8 @@
     (double accumulated-beats)))
 
 (defn calculate-once-progress
-  "Progress (0.0 to 1.0) of a once-mode modulator that lasts duration
-   (time-unit :beats or :seconds): its elapsed time in context over duration.
-   Beats are counted as beats, so a tempo change doesn't move a beats-unit
-   modulator. A duration of 0 or less is done (1.0)."
+  "Progress 0..1 of a once-mode modulator lasting duration in time-unit (:beats
+   or :seconds) in context; a tempo change doesn't move beats. 1.0 for 0 or less."
   ^double [context duration time-unit]
   (let [duration' (double duration)]
     (if (pos? duration')
@@ -70,18 +68,8 @@
       1.0)))
 
 (defn calculate-once-mode-phase-data
-  "Calculate phase data for once-mode modulators with rich metadata.
-   
-   Parameters:
-   - config: Map with :period, :phase, :once-periods, :time-unit
-   - context: Modulation context with the cue's accumulators (see elapsed)
-   
-   Returns map with:
-   - :final-phase - the phase value to use for oscillation (0.0-1.0)
-   - :total-phase - raw total phase progression (can exceed 1.0)
-   - :done? - true if animation has completed all cycles
-   - :num-cycles - number of cycles to complete
-   - :phase - the phase offset parameter"
+  "{:final-phase :total-phase :done? :num-cycles :phase} of a once-mode
+   modulator config (:period :phase :once-periods :time-unit) in context."
   [{:keys [period phase once-periods time-unit]} context]
   (let [num-cycles (double once-periods)
         total-duration (* (double period) num-cycles)
@@ -107,12 +95,8 @@
 (def ^:private ^:const decay-curve-k 5.0)
 
 (defn decay-curve-factor
-  "Remaining fraction (1.0 -> 0.0) of a decay at progress p in [0, 1]: the
-   Decay modulator's curve and the Envelope's release.
-   - :linear - constant rate
-   - :exp    - fast start, long tail (normalised to reach 0 at p = 1)
-   - :log    - slow start, fast finish (mirror of :exp)
-   - :ease-in-out - slow start and slow finish, fastest at p = 0.5"
+  "The remaining fraction (1 to 0) of a decay at progress p in 0..1 along
+   curve :linear, :exp, :log or :ease-in-out."
   ^double [curve ^double p]
   (let [k decay-curve-k
         e-k (Math/exp (- k))]

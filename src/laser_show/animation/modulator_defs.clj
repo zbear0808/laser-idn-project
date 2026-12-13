@@ -1,26 +1,11 @@
 (ns laser-show.animation.modulator-defs
-  "Modulator helper functions for working with modulated parameter values.
-   
-   This namespace provides utility functions for:
-   - Checking if values are modulated
-   - Building default modulator configs
-   - Getting static values from modulated params
-   
-   For modulator type definitions, parameter specs, and evaluation,
-   use laser-show.animation.modulator-registry instead."
+  "A modulator's config as made: build-default-modulator."
   (:require [laser-show.animation.modulator-registry :as reg]
             [laser-show.common.util :as u]))
 
 (defn build-default-modulator
-  "Build a default modulator config for the given type with param-spec bounds.
-   
-   Parameters:
-   - mod-type: Keyword identifying the modulator type (e.g., :sine, :triangle)
-   - param-spec: Parameter specification map with :min and :max bounds
-   
-   Returns a modulator config map with default values from the registry,
-   optionally overriding min/max with values from param-spec.
-   Includes :active? true by default."
+  "A new :active? modulator config of mod-type with its registry defaults,
+   its :min and :max from param-spec's when it has them."
   [mod-type param-spec]
   (let [base-params (reg/get-params mod-type)
         defaults (u/map-into {:type mod-type

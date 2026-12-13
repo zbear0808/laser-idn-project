@@ -1,14 +1,6 @@
 (ns laser-show.animation.item-tree
-  "Pure helper functions for ID-based tree manipulation.
-
-   All functions operate on item trees (nested vectors of maps with :id fields)
-   using IDs instead of paths. This eliminates index-invalidation bugs that
-   plague path-based operations.
-
-   Item tree structure:
-   - Leaf item: any map with :id (UUID), e.g. {:id #uuid \"...\" :effect-id :scale}
-   - Group: {:id #uuid \"...\" :type :group :name \"...\" :items [child1 child2 ...]}
-   - Tree: a vector of items and groups, with groups nesting recursively"
+  "Item trees by id, not path: vectors of leaf maps with an :id uuid and
+   groups {:id :type :group :name :items [...]}, nesting."
   (:require [laser-show.animation.chains :as chains]))
 
 (defn- collect-items-in-order
@@ -60,12 +52,8 @@
      selected-ids)))
 
 (defn calculate-selection
-  "Pure calculation of new selection state given current selection state,
-   items tree or pre-flattened ordered IDs vector, clicked item ID,
-   and selection mode (:single, :ctrl, :shift, :ctrl-shift).
-   Returns updated selection map {:selected-ids #{...} :last-selected-id <id>}.
-   A list whose state has no :selected-ids yet (a drag or a rename made it)
-   has none selected."
+  "The selection {:selected-ids :last-selected-id} after a click on id with
+   mode :single, :ctrl, :shift or :ctrl-shift, over items or their ordered ids."
   ([current-selection params]
    (let [{:keys [items all-ids item-id mode]} params
          ids (or all-ids items)]
@@ -188,27 +176,9 @@
     source-items)))
 
 (defn move-items
-  "Move items with `source-ids` to `target-id` at `position`.
-
-   Algorithm:
-   1. Normalize source-ids (strip descendants of already-selected groups)
-   2. Collect source items in document order
-   3. Check for illegal moves:
-      - target-id is inside source-ids for :into
-      - target-id is a descendant of any source item (cyclic move)
-      If illegal, returns items unchanged.
-   4. Remove source items from tree
-   5. Insert collected items at target:
-      - :append or target-id = :root-end -> append to root items
-      - :before / :after / :into -> insert at target
-      If target-id is not found in the remaining tree, appends items to root
-      so items are never deleted.
-
-   Parameters:
-   - items: Vector of items (the tree)
-   - source-ids: Collection of UUIDs to move
-   - target-id: UUID of the target item, or :root-end
-   - position: :before, :after, :into, or :append"
+  "items with source-ids moved to target-id (or :root-end) at position
+   :before, :after, :into or :append, unchanged for a cyclic move; a target
+   not found appends to the root, so nothing is lost."
   [items source-ids target-id position]
   (let [normalized-sources (normalize-selected-ids source-ids items)
         self-move? (and (= 1 (count normalized-sources))
@@ -273,14 +243,8 @@
         items)))))
 
 (defn group-items-by-ids
-  "Group selected items into a new group.
-
-   Items must be at the same nesting level. They are removed from their
-   current positions and placed into a new group at the position of the
-   first selected item.
-
-   Returns: {:items updated-tree :group-id new-group-uuid}
-            or nil if items aren't at the same level"
+  "{:items :group-id}: the selected items, all at one level, moved into a new
+   group where the first was; nil when they aren't at one level."
   [items ids-to-group]
   (let [ids-set (set ids-to-group)]
     (when (items-at-same-level? items ids-set)

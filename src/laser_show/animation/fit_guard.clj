@@ -1,19 +1,9 @@
 (ns laser-show.animation.fit-guard
-  "The fit guard (plans/2026-11-19-zones/01@e842569c §8, 05 §4): below its minimum
-   fps a laser draws fewer points, then dims if it may. Pure.
-
-   A laser's settings are [:projectors id :fit], read through settings: the
-   routing (routing.rig/routing) puts them under each laser's :outputs, so an
-   engine and the preview read the same ones for a tick.
-
-   guard runs on each laser's composed frame, before its projector effects
-   (backend/multi_engine.clj). A frame of N points at a scan rate of r draws
-   about r/N times a second. Over the budget, ⌊r / min-fps⌋ points (S-5),
-   thinning takes points out of the lit runs, never below ⌈point-floor · N⌉
-   of them and never the ones keep-mask keeps; then, if :dim? is on and it
-   is still below the minimum, it dims. The record says what it did, and
-   smooth averages it over about 10 frames for the laser's card and its low
-   flag, which a frame nobody sees (no lit point) never sets or clears (S-14)."
+  "The fit guard: below its minimum fps a laser draws fewer points, then dims
+   if it may. Pure. It runs on each laser's composed frame before its
+   projector effects, with the settings the routing puts under its :outputs.
+   A frame of N points at scan rate r draws r/N times a second; smooth
+   averages the record for the laser's card and LOW flag."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.types :as t]))
 
@@ -124,11 +114,9 @@
     [lit kept]))
 
 (defn keep-mask
-  "Which points of frame thinning must keep, as a boolean array: every
-   blanked point; the first and last point of each lit run (a maximal
-   stretch of lit points); dwell points (the same x and y as a neighbour,
-   to 1e-6); and corners, where the line turns by more than 45° (against the
-   original neighbours). A colour change isn't kept."
+  "A boolean array of the points thinning must keep: blanked points, each lit
+   run's ends, dwell points (a neighbour's x and y to 1e-6) and corners that
+   turn by more than 45°."
   ^booleans [frame]
   (second (scan (vec frame))))
 
@@ -191,11 +179,9 @@
             (persistent! out)))))))
 
 (defn thin
-  "frame with up to k of the points keep-mask doesn't keep taken out, all of
-   them when there are fewer. Each lit run loses a share of k in proportion
-   to its removable points (largest remainder, ties in frame order), spread
-   evenly along it: of a run's c removable points with share q, the j-th
-   goes when ⌊(j+1)·q/c⌋ > ⌊j·q/c⌋. Always a subsequence of frame."
+  "frame with up to k of the points keep-mask doesn't keep taken out, spread
+   evenly along each lit run in proportion to its removable points: always a
+   subsequence of frame."
   [frame k]
   (thin-with frame k))
 
@@ -210,14 +196,9 @@
           frame)))
 
 (defn guard
-  "Spec §8 on one laser's frame at scan-rate (pts/s) with settings
-   (settings): {:frame f :fit record}. Under the budget f is frame itself.
-   Over it, with :reduce-points?, thin to target-points; then, with :dim?
-   and still under :min-fps, dim by max(dim-floor, guard-fps / min-fps). The
-   record, for every frame: {:points-in :points :budget :min-fps :scan-rate
-   :est-fps :guard-fps :reduced-pct :dim-pct}, the fps r/N before and after
-   (nil for no points), and :dark? true for a frame with no lit point, which
-   is never thinned or dimmed and leaves the low flag as it was (S-14)."
+  "{:frame :fit} of one laser's frame at scan-rate (pts/s) with settings:
+   thinned to the budget with :reduce-points?, then dimmed with :dim? while
+   under :min-fps. A frame with no lit point is :dark? and left as it is."
   [frame scan-rate settings]
   (let [{:keys [min-fps reduce-points? dim? dim-floor]} settings
         r (double scan-rate)
@@ -246,14 +227,9 @@
          :fit (record points (if factor (* 100.0 (- 1.0 (double factor))) 0.0))}))))
 
 (defn recount
-  "guard's record for a frame that something after the guard left with
-   points: a projector effect that changes the count (Decimate, zones plan
-   12). :points, :guard-fps and :reduced-pct are counted for points against
-   :points-in, as guard counts them, and :effect-points is points too: the
-   load meter counts it instead of :points-in, so it shows what the laser
-   draws (Q-D-1 B). :budget, :min-fps, :dim-pct and :est-fps stay the
-   guard's. A frame left with no point is :dark?, its fps nil, as guard has
-   it. The same record when the count is the same."
+  "guard's record recounted for a frame something after the guard left with
+   points (Decimate): :points, :guard-fps, :reduced-pct and :effect-points,
+   which the load meter counts. The same record when the count is the same."
   [record points]
   (if (= points (:points record))
     record
@@ -267,11 +243,8 @@
         (zero? points) (assoc :dark? true)))))
 
 (defn drawn
-  "record with :effect-points its :points, so the load meter counts what
-   the laser draws even when nothing after the guard changed the count: for
-   a laser whose calibration chain has an enabled Decimate (Q-D-3 B), whose
-   meter, fps and LOW FPS then always describe the same frame. A recounted
-   record is as it was."
+  "record with :effect-points its :points, so the load meter counts what a
+   laser with an enabled Decimate draws; a recounted record as it was."
   [record]
   (assoc record :effect-points (:points record)))
 
@@ -283,12 +256,8 @@
 
 (defn smooth
   "The newest record with :est-fps and :guard-fps averaged over about 10
-   frames (prev: the last smoothed record, or nil) and :low?, on while the
-   averaged guard fps is under the minimum and off again only at 1 fps above
-   it (S-6). A :dark? record leaves the averages, :low? and the load meter's
-   :effect-points as they were (none yet: not low, S-14): Decimate can't
-   thin a dark frame, so the meter keeps what it left of the lit ones.
-   :samples counts the frames averaged. nil for no record (nothing playing)."
+   frames after prev, and :low? with 1 fps of hysteresis; a :dark? record
+   leaves them as they were. nil for no record."
   [prev record]
   (when record
     (let [samples (long (or (:samples prev) 0))

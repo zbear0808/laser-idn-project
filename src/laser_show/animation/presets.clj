@@ -1,10 +1,7 @@
 (ns laser-show.animation.presets
-  "Pre-built shape presets for the laser show application.
-   Each preset has a name, category, parameters spec, and a frame generator:
-   :generator takes the params, and :timed-generator (the :ilda preset's)
-   takes the params and the item's timing context, for a preset that moves
-   by itself. A preset may also say how long a new timeline clip of it is
-   (:clip-beats, clip-beats)."
+  "The shape presets: each a name, category, parameter specs and a
+   :generator of params, or a :timed-generator of params and the item's
+   timing context; :clip-beats is a new timeline clip's length."
   (:require [laser-show.animation.generators :as gen]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.text :as text]

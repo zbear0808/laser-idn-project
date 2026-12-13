@@ -1,33 +1,8 @@
 (ns laser-show.animation.effects
-  "Core effect system for laser animations using transducers.
-   
-   Effects are registered with an `apply-transducer` function that returns
-   a transducer to transform points. When applying an effect chain,
-   all transducers are composed together and applied in a single pass,
-   avoiding intermediate sequence allocations.
-   
-   Supports both static parameters and modulated parameters:
-   ;; Static
-   {:effect-id :scale :params {:x-scale 1.5}}
-   
-   ;; Modulated (using modulation.clj)
-   {:effect-id :scale :params {:x-scale (mod/sine-mod 0.8 1.2 2.0)}}
-   
-   Transducer signature:
-   (fn [time-ms bpm resolved-params frame-context]
-     ;; Returns a transducer that transforms 5-element point vectors
-     (map (fn [pt] ...)))
-   
-   Point format: 5-element vector [x y r g b] where:
-   - x, y: coordinates in [-1.0, 1.0]
-   - r, g, b: colors in [0.0, 1.0]
-   
-   Access via index constants: (pt t/X), (pt t/Y), (pt t/R), (pt t/G), (pt t/B)
-   Update via helper functions: t/update-point-xy, t/update-point-rgb
-   
-   Point index is obtained via map-points in per-point effect paths, and
-   a parameter's value at a point via at, both with nothing boxed;
-   point-count is available in ctx parameter."
+  "Effects: each registered with an :apply-transducer, (fn [time-ms bpm params
+   frame-ctx] xf) over [x y r g b] points; a chain composes them into one pass.
+   A parameter may be a number or a modulator; a per-point effect reads it at
+   a point with at, and its index from map-points, with nothing boxed."
   (:require
    [laser-show.animation.chains :as chains]
    [laser-show.animation.modulation :as mod]
@@ -43,12 +18,8 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (def effect-categories
-  "Effect categories for organization and UI grouping.
-   - :shape - Geometric transformations (scale, rotate, offset, etc.)
-   - :color - Color modifications (hue, saturation, filters)
-   - :intensity - Brightness and visibility effects
-   - :calibration - Hardware-specific corrections (projector-only)
-   - :zone - Routing effects that modify where cues are sent (not frame transforms)"
+  "The effect categories: :shape, :color, :intensity, :calibration
+   (projector-only) and :zone (moves where cues go, not their points)."
   #{:shape :color :intensity :calibration :zone})
 
 (defonce !effect-registry (atom {}))
@@ -74,10 +45,8 @@
     (or (= :zone c) (and (set? c) (contains? c :zone)))))
 
 (defn automatable-params
-  "[{:key :label}] of the parameters of effect-def (a registered effect or
-   its descriptor) that automation can drive (animation.param-curves/
-   param-specs), in its parameters' order: what its Automate menu offers;
-   [] for a zone-effect?."
+  "[{:key :label}] of effect-def's parameters automation can drive, in order:
+   its Automate menu; [] for a zone-effect?."
   [effect-def]
   (let [specs (if (zone-effect? effect-def) {} (curves/param-specs effect-def))]
     (into []
@@ -86,40 +55,9 @@
           (:parameters effect-def))))
 
 (defn register-effect!
-  "Register an effect definition in the global registry, with its
-   default-params, the specs automation can drive (number-specs) and the
-   keys of its :modulatable? false parameters cached in its metadata
-   (get-default-params, number-specs, resolve-effect-params), which
-   neither = nor registries/descriptor sees.
-   
-   Effect definition structure:
-   {:id              :effect-id
-    :name            \"Display Name\"
-    :category        :shape/:color/:intensity/:calibration OR #{:shape :calibration} (set for multiple)
-    :parameters      [{:key :param-name
-                       :label \"Param Label\"
-                       :type :float/:int/:bool/:color/:choice
-                       :default default-value
-                       :min min-value (optional)
-                       :max max-value (optional)
-                       :choices [...] (for :choice type)
-                       :modulatable? true (optional, a :choice: a modulator's
-                                           value picks a choice by index, choice-at)}]
-    :apply-transducer (fn [time-ms bpm params frame-ctx] transducer)}
-   
-   Optional keys, kept and read elsewhere:
-   - :transforms-xy? true: the effect supports the instance option :clamp-after?
-     (absent or true: bound XY immediately; false: defer until the chain ends)
-   - :scope: where the effect banks offer it, a set of :item and :global
-     (absent means both); a zone-stage effect is :global (vibe Phase 8)
-   - :run-zones (fn [frames params ctx] {:frames :step :f}): a zone-stage
-     effect that moves a cue's frames between places (routing.zone-remap,
-     zones plan Z5), run by the render's zone stage; its :apply-transducer is
-     identity. :frames, the frames after it; :step, the step it is at (nil:
-     none to report); :f its key fn (nil: no key changed)
-   - :reach (fn [state params] refs): a zone-stage effect's, every ref it can
-     send pictures to over the rig in state, whatever its style or step now
-     (the vibes' audience rule, vibes.library/audience-cue?)"
+  "Register effect-def {:id :name :category :parameters :apply-transducer},
+   optional :transforms-xy? :scope :run-zones :reach, caching its defaults,
+   number specs and fixed keys in its metadata, which = doesn't see."
   [effect-def]
   {:pre [(keyword? (:id effect-def))
          (string? (:name effect-def))
@@ -324,38 +262,9 @@
   (:clamp-after? ctx true))
 
 (defn make-effect-transducer
-  "Create a transducer for a single effect instance.
-   
-   Parameters:
-   - effect-instance: {:effect-id :scale :enabled? true :params {...} :keyframe-modulator {...}}
-   - frame-ctx: {:point-count n :timing-ctx {...}}, and the chain's shared
-     :mod-ctx and :base-ctx when apply-effect-chain made it. The effect gets
-     the timing context's :time-ms and :bpm as its time and tempo.
-   
-   Supports keyframe modulation: if :keyframe-modulator is present and enabled,
-   the keyframe modulator's interpolated params are used instead of per-param modulators.
-   
-   For spatial keyframe drivers (point-index, pos-x, pos-y, radial), its
-   keyframes become the params of create-spatial-keyframe-params: numbers as
-   synthetic per-point modulator configs, which make-param-resolver
-   evaluates at each point, choices and flags as plain values.
-
-   A clip effect's envelope (its :automation, C-4 of docs/RECORDED_SHOWS.md)
-   read at the timing context's :clip-own-beats, and a track or folder
-   effect's curves at :param-automation {instance-id {key v}}, set the
-   parameters they drive, over its params, modulators and keyframes; a key
-   in its :automation-off, or touched while a recording records it
-   (:automation-touch {instance-id #{key}}, C-4.6), keeps its own. Without
-   either the params are passed on as they are.
-
-   What a modulator or a keyframe animation gives a parameter stays inside
-   the :min and :max the effect declares for it (in-declared-ranges). A
-   parameter that is NaN is reported (report-nan-param!). One whose params
-   can't be read (a keyframe's position that isn't a number, :keyframes that
-   aren't a collection) is skipped and reported as one whose transducer
-   throws, so its chain's other effects still run.
-   
-   Returns: A transducer, or nil if effect is disabled or unknown."
+  "The transducer of effect-instance in frame-ctx, or nil when it is disabled
+   or unknown: its keyframes or modulated params, automation over them, each
+   in its declared range; params it can't read are reported as a throw."
   [effect-instance frame-ctx]
   (when (chains/item-enabled? effect-instance)
     (let [effect-id (:effect-id effect-instance)]
@@ -417,29 +326,9 @@
     (if clamp-final? (mapv t/clamp-point-xy out) out)))
 
 (defn apply-effect-chain
-  "Apply an effect chain to a frame using transducer composition.
-   
-   All effect transducers are composed together and applied in a single pass,
-   avoiding intermediate sequence allocations. If that pass throws, the effects
-   are applied one at a time instead, and each effect that throws is skipped
-   and reported to output-errors; the others still apply.
-   
-   Parameters:
-   - frame: LaserFrame (vector of points) to transform
-   - chain: Effect chain {:effects [...]} or nil
-   - timing-ctx: (optional) the timing context modulators read
-     (cue-timing/get-cue-timing-context, playback/clip-timing-ctx): its
-     :time-ms and :bpm are the effects' time and tempo. Without it, modulators
-     read beat 0.
-   
-   A standalone chain finishes any deferred XY clamping. When one cue is
-   rendered in stages, pass its :defer-final-xy! callback to tell the cue
-   to finish clamping after the item, group, track and global effects.
-
-   The chain's effects share one modulation context and one per-point base
-   context, each made only if a parameter needs it.
-   
-   Returns: Transformed frame (vector of points)"
+  "frame through chain's effects at timing-ctx, in one pass; when it throws,
+   one at a time, skipping and reporting each that throws. A standalone chain
+   finishes deferred XY clamping; a staged cue passes :defer-final-xy!."
   ([frame chain]
    (apply-effect-chain frame chain nil))
   ([frame chain timing-ctx]
@@ -462,20 +351,8 @@
            (apply-pairs-one-by-one frame pairs clamp-final?)))))))
 
 (defn resolve-params-global
-  "Resolve parameters globally (not per-point).
-   Use this when no per-point modulators are present.
-   
-   Parameters:
-   - raw-params: Parameter map that may contain modulators
-   - time-ms: Current time
-   - bpm: Current BPM
-   - frame-ctx-or-timing-ctx: Either frame-ctx {:point-count n :timing-ctx {...}}
-                              or direct timing-ctx {:accumulated-beats n :accumulated-ms n :phase-offset n}
-   
-   A context is only made when a parameter is a modulator: the chain's shared
-   one when the frame context has it.
-   
-   Returns: Resolved parameter map."
+  "raw-params resolved once, not per point, at time-ms and bpm in a frame
+   context or a timing context; a context is made only for a modulator."
   ([raw-params time-ms bpm]
    (resolve-params-global raw-params time-ms bpm nil))
   ([raw-params time-ms bpm frame-ctx-or-timing-ctx]
@@ -498,17 +375,9 @@
     (fn [_x _y _idx] v)))
 
 (defmacro at
-  "The value resolver r (make-param-resolver) gives at a point, as a
-   primitive double, with nothing boxed when r is a number's
-   (ConstantNumber) or a compiled per-point modulator's (an IFn$DDLD).
-   Any other r, the interpreter's or one a test wraps, is called as a fn,
-   as before, and its value cast.
-
-   (at r pt idx) reads the point's x and y only when r needs them, so a
-   point whose place isn't a number passes an effect with static
-   parameters; (at r x y idx) is for an effect that has them as doubles
-   already. idx is the point's index, a long (map-points gives it so). A
-   macro: the compiler calls a local fn boxed."
+  "The value resolver r gives at a point as a primitive double, unboxed for
+   a number's or a compiled modulator's; (at r pt idx) reads x and y only
+   when r needs them, (at r x y idx) takes them as doubles."
   ([r pt idx]
    (let [rs (gensym "r") ps (gensym "pt") is (gensym "idx")]
      `(let [~rs ~r ~ps ~pt ~is (long ~idx)]
@@ -525,10 +394,8 @@
           (double (~rs ~xs ~ys ~is)))))))
 
 (defn map-points
-  "map-indexed for a point effect's (f idx pt): when f takes its index as a
-   primitive long, (fn [^long idx pt] …), the index is counted and passed
-   unboxed (map-indexed boxes each one past 127); otherwise map-indexed.
-   Each use of the transducer counts from 0, as map-indexed's does."
+  "map-indexed for a point effect's (f idx pt), passing the index unboxed
+   when f takes a primitive long; each use counts from 0."
   [f]
   (if (instance? IFn$LOO f)
     (fn [rf]
@@ -543,38 +410,9 @@
     (map-indexed f)))
 
 (defn make-param-resolver
-  "Create a resolver function for a single parameter.
-   
-   This is the preferred way to handle per-point modulation. It returns a function
-   (fn [x y idx] -> value) that efficiently resolves the parameter value.
-   
-   Optimization hierarchy:
-   1. Static values: returns a constant resolver - no per-point overhead
-   2. Global modulators: resolves once, returns a constant resolver
-   3. Per-point modulators WITH compiler: compiles once, returns optimized fn
-   4. Per-point modulators WITHOUT compiler: falls back to interpreter
-   
-   Parameters:
-   - param-key: Keyword key of the parameter to resolve
-   - params: Full params map (may contain modulators)
-   - time-ms: Current time in milliseconds
-   - bpm: Current BPM
-   - ctx: Frame context {:point-count n :timing-ctx {...}}, or a bare timing
-     context. When apply-effect-chain made it, the resolver uses the chain's
-     shared contexts (:mod-ctx, :base-ctx) instead of making its own.
-   
-   Returns: (fn [x y idx] -> resolved-value); a number's (a ConstantNumber)
-   and a compiled per-point modulator's are also IFn$DDLD, which at calls
-   with primitives.
-   
-   Example usage:
-   ```clojure
-   (let [get-amount (make-param-resolver :amount params time-ms bpm ctx)]
-     (map-points
-       (fn [^long idx pt]
-         (let [amount (at get-amount pt idx)]
-           ...))))
-   ```"
+  "(fn [x y idx] value) for param-key of params at time-ms and bpm in ctx: a
+   constant for a number or a global modulator, a compiled fn for a per-point
+   one; the first and last are IFn$DDLD, which at calls unboxed."
   [param-key params time-ms bpm ctx]
   (let [param-val (get params param-key)
         point-count (:point-count ctx)]
@@ -626,16 +464,9 @@
       (nth choices (max 0 (min (dec n) (long (Math/floor (+ (double v) 1e-9)))))))))
 
 (defn resolve-effect-params
-  "An effect instance's parameters at timing-ctx, as its transducer would
-   get them (make-effect-transducer, without a spatial driver): an enabled
-   keyframe animation's, else its params, over the effect's defaults, each
-   modulator resolved once (resolve-params-global), what a modulator or the
-   keyframes give a parameter inside its declared range
-   (in-declared-ranges); then each :modulatable? choice a modulator gave a
-   number picks its choice by index (choice-at). A parameter that says
-   :modulatable? false (a Reroute's table) is the instance's own, or its
-   default, as it is: no modulator and no keyframe reads it. For a
-   zone-stage effect, which no transducer reads (vibe Phase 8)."
+  "An effect instance's parameters at timing-ctx as its transducer gets them,
+   resolved once, each in its declared range, a modulated choice picked by
+   index; a :modulatable? false one is its own. For zone-stage effects."
   [effect-instance timing-ctx]
   (let [effect-id (:effect-id effect-instance)
         effect-def (get-effect effect-id)
