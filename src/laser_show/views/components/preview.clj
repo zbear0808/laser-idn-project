@@ -17,6 +17,7 @@
    r, g, b in 0..1."
   (:require [cljfx.api :as fx]
             [laser-show.animation.show-time :as show-time]
+            [laser-show.animation.types :as t]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.common.timing :as timing]
             [laser-show.css.core :as css]
@@ -42,19 +43,6 @@
 (def ^:private message-font
   (delay (Font. "System" 14.0)))
 
-(defn- value
-  ^double [p ^long i]
-  (let [v (nth p i nil)]
-    (if (number? v) (double v) Double/NaN)))
-
-(defn- on-canvas? [^double x ^double y]
-  (and (Double/isFinite x) (Double/isFinite y)))
-
-(defn- lit?
-  [^double r ^double g ^double b]
-  (and (Double/isFinite r) (Double/isFinite g) (Double/isFinite b)
-       (or (>= r 1e-6) (>= g 1e-6) (>= b 1e-6))))
-
 (defn- as-vector [points]
   (if (vector? points) points (vec points)))
 
@@ -78,8 +66,8 @@
            sr -1.0 sg -1.0 sb -1.0]
       (when (< i n)
         (let [p (nth points i)
-              x (value p 0) y (value p 1) r (value p 2) g (value p 3) b (value p 4)
-              drawn? (and (on-canvas? x y) (lit? r g b))
+              x (t/channel p t/X) y (t/channel p t/Y) r (t/channel p t/R) g (t/channel p t/G) b (t/channel p t/B)
+              drawn? (t/drawn? p)
               cx (* (+ x 1.0) 0.5 w)
               cy (* (- 1.0 y) 0.5 h)]
           (if (and drawn? before?)
@@ -98,8 +86,8 @@
            fr -1.0 fg -1.0 fb -1.0]
       (when (< i n)
         (let [p (nth points i)
-              x (value p 0) y (value p 1) r (value p 2) g (value p 3) b (value p 4)]
-          (if (and (on-canvas? x y) (lit? r g b))
+              x (t/channel p t/X) y (t/channel p t/Y) r (t/channel p t/R) g (t/channel p t/G) b (t/channel p t/B)]
+          (if (t/drawn? p)
             (let [same? (and (== r fr) (== g fg) (== b fb))]
               (when-not same?
                 (.setFill gc (Color/color (Math/clamp r 0.0 1.0) (Math/clamp g 0.0 1.0) (Math/clamp b 0.0 1.0))))
