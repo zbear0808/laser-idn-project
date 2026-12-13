@@ -351,6 +351,14 @@
   [context]
   (select-keys (fx/sub-val context get-in [:backend :timecode]) [:source :state :fps :text :level]))
 
+(defn midi-clock-settings
+  "The MIDI Clock card: the three switches of [:config :midi]
+   (:clock-follow? :clock-transport? :mmc?) and the incoming clock
+   {:state :bpm :command} from the show clock's status."
+  [context]
+  {:switches (select-keys (fx/sub-val context get-in [:config :midi]) [:clock-follow? :clock-transport? :mmc?])
+   :clock (select-keys (fx/sub-val context get-in [:backend :input :midi :clock]) [:state :bpm :command])})
+
 (defn- active-cue? [state cell]
   (contains? (ex/active-cues state) cell))
 

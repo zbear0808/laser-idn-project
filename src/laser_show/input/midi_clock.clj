@@ -81,6 +81,18 @@
      :bpm (bpm clocks)
      :command command}))
 
+(defn mirror-status
+  "The clock status to store, given the stored one (or nil) and position
+   pos at now-ms: a new state or command at once, a new tempo at most
+   every 250 ms. Returns `old` itself when nothing needs writing."
+  [old pos now-ms]
+  (cond
+    (= (dissoc old :at-ms) pos) old
+    (or (not= (:state old) (:state pos))
+        (not= (:command old) (:command pos))
+        (>= (- (double now-ms) (double (:at-ms old 0))) 250.0)) (assoc pos :at-ms now-ms)
+    :else old))
+
 (defonce ^:private !state (atom initial-decoder))
 
 (defn on-message!
