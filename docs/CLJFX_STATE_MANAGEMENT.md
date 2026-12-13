@@ -24,6 +24,31 @@ The app owns **one atom containing a cljfx context**. [`fx/create-app` in `app.c
 
 The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `subs/bpm` reads through the supplied context; committing text produces `{:event/type :timing/set-bpm :bpm new-bpm}`; [the handler](../src/laser_show/events/handlers/timing.clj#L40-L43) updates the current state. See the pinned [cljfx 1.10.6 subscription docs](https://github.com/cljfx/cljfx/blob/1.10.6/README.md#subscriptions-and-contexts) and [event-handling example](https://github.com/cljfx/cljfx/blob/1.10.6/examples/e18_pure_event_handling.clj).
 
+## The event pipeline
+
+[`events/core.clj`](../src/laser_show/events/core.clj) runs every event, on one thread (`laser-show-events`, the cljfx agent), one at a time:
+
+1. A view or a service dispatches an event map; `dispatch!` queues it and returns.
+2. The co-effects put `:state` and `:time` on it; the pure handler (`handlers/handle-event`, wrapped by the middlewares `handle-event-pipeline` lists) returns effects.
+3. The effects run: `:state` first (`ordered-pipeline`), then the learn slot's exchange (`:input/sync-learn`), then the rest in the map's order. The atom's watch re-renders on the FX thread.
+
+**Inline and later effects.** An effect that continues the event (`:dispatch`, `:dispatch-n`, a save's `:project/mark-clean`, `:show-clock/read`) runs its follow-up in the same turn (`run-inline`). Every other effect does only its side effect on its own thread and sends the result back through the dispatch fn it was given, which queues it behind the current event:
+
+| Thread | Effects |
+|---|---|
+| effects pool (`events.effects.async`) | `:projectors/scan`, `:rig/flush`'s wait, file reads and writes (`:recent/read`, `:debug/save-state`, `:rekordbox/read`, `:ilda/read`, `:ilda/write`), `:addons/install`, `:system/open-url`, `:system/open-folder` |
+| FX thread (through `events.effects.async`) | `:fx/show-file-chooser`, `:clipboard/write`, `:clipboard/read`, `:window/set-fullscreen` |
+| timer thread (`events.effects.timers`) | `:dispatch-later`, `:history/gesture-alarm` |
+| device and network workers | `:input/midi-*`, `:input/osc-*`, `:input/ltc-*` (input.devices); `:link/connect` (input.link); `:djlink/start`, `:djlink/stop` (input.djlink); `:rig/write` (the rig writer); `:multi-engine/*` (queued on the output runtime's thread) |
+
+Nothing on the event thread may block waiting for an event it dispatched: that event only runs after the current one.
+
+**Failures.** A handler or middleware that throws is logged and its event says so on the status bar (`with-handler-errors`); an effect that throws is logged and said there, and the event's other effects still run (`guard-all`). Under strict events (`strict-events?`, which the test runner turns on) both throws go on to whoever runs the event.
+
+**App instances.** Each mounted app is an instance (`new-instance!`). Once `app/stop!` retires it, its late events are dropped as they come, an effect of one of its events still running does nothing, and it never writes into the context of the app started after it (`state/swap-state-in-epoch!`).
+
+**Without an app** (tests, the REPL), `event-handler` and `dispatch!` run everything synchronously on the calling thread, and later callbacks on theirs.
+
 ## Opening a show
 
 [`persistent/apply-loaded-project`](../src/laser_show/state/persistent.clj) replaces the show with a project zip's contents, after `checked-project-files` has refused anything that isn't a show. What it keeps and fills in:
@@ -36,6 +61,7 @@ The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `
 ## Table of Contents
 
 - [Reactive state in this app](#reactive-state-in-this-app)
+- [The event pipeline](#the-event-pipeline)
 - [Opening a show](#opening-a-show)
 - [Overview: Atoms vs Contexts](#overview-atoms-vs-contexts)
 - [Regular Atoms](#regular-atoms)
