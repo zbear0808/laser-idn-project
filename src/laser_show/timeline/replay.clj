@@ -510,6 +510,3 @@
                      :timeline/start (double start) :timeline/duration (- (double end) (double start))
                      :recorded {:vibe vibe :by by :session session :pass pass}})))
           (sort-by (juxt :start :order) (:done acc)))))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

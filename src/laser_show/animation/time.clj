@@ -121,6 +121,3 @@
       :log (- 1.0 (/ (- (Math/exp (* k p)) 1.0) (- (Math/exp k) 1.0)))
       :ease-in-out (- 1.0 (* p p (- 3.0 (* 2.0 p))))
       (- 1.0 p))))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

@@ -298,6 +298,3 @@
                             (recur (Math/clamp (+ (clojure.core/max 0.0 (- e (* fall (- prev a)))) rise) 0.0 1.0) a (next s)))
                           (clojure.core/max 0.0 (- e (* fall prev))))))]
         (+ lo (* e (- hi lo)))))))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

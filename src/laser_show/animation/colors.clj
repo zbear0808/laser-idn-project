@@ -172,6 +172,3 @@
    Returns: [L a b]"
   [L C h]
   (let-oklab-of-oklch [[a b] [C h]] [L a b]))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)
