@@ -82,6 +82,41 @@
 
 (def ^:private doc-ops '#{defn defn- defmacro defmulti def})
 
+(def doc-line-caps
+  "The most non-blank lines a public docstring may take, by the form that
+   holds it."
+  {'ns 5 'defn 3 'defmacro 3 'defmulti 3 'def 3 'defonce 3 'defstate 3})
+
+(def ^:private safety-stage-files
+  #"(?:animation/safety|idn/frame_rules|events/safety_guard)[^/]*\.clj$")
+
+(def ^:private safety-stage-vars
+  {"src/laser_show/backend/multi_engine.clj" '#{guard-safety projector-frame engine-inputs}
+   "src/laser_show/animation/test_pattern.clj" '#{min-brightness max-brightness clamp-brightness}})
+
+(defn- doc-lines [node]
+  (count (remove str/blank? (str/split-lines (n/string node)))))
+
+(defn- name-sym [nm-node]
+  (if (= :meta (n/tag nm-node))
+    (name-sym (last (remove n/whitespace-or-comment? (n/children nm-node))))
+    (n/sexpr nm-node)))
+
+(defn- long-docstring-loc
+  [path loc]
+  (when (= :list (n/tag (z/node loc)))
+    (let [[op nm doc & more] (children-locs loc)
+          op-sym (some-> op z/node n/sexpr)
+          cap (when (symbol? op-sym) (doc-line-caps op-sym))]
+      (when (and cap nm doc
+                 (or (= 'ns op-sym) (seq more))
+                 (string-node? (z/node doc))
+                 (not (private-name? (z/node nm)))
+                 (> (long (doc-lines (z/node doc))) (long cap))
+                 (not (and path (re-find safety-stage-files path)))
+                 (not (some-> (get safety-stage-vars path) (contains? (name-sym (z/node nm))))))
+        doc))))
+
 (defn- private-docstring-loc
   [loc]
   (when (= :list (n/tag (z/node loc)))
@@ -282,31 +317,35 @@
 
 (defn findings
   "Where the text of a source file breaks the rule, as maps of :kind
-   (:comment, :private-docstring, :comment-block or :excuse-docstring),
-   :line and :text."
-  [^String s keep-blocks?]
-  (let [all (locs s)
-        tops (filter top-level? all)]
-    (concat
-     (for [loc (comment-locs all)]
-       {:kind :comment :line (row-of loc) :text (str/trim (n/string (z/node loc)))})
-     (for [loc tops :let [doc (private-docstring-loc loc)] :when doc]
-       {:kind :private-docstring :line (row-of doc) :text (n/sexpr (z/node doc))})
-     (for [loc tops {:keys [value]} (private-meta-doc-entries loc)]
-       {:kind :private-docstring :line (row-of value) :text (str (n/sexpr (z/node value)))})
-     (when-not keep-blocks?
-       (for [loc all :when (comment-block? loc)]
-         {:kind :comment-block :line (row-of loc) :text (first (str/split-lines (n/string (z/node loc))))}))
-     (for [loc all
-           :when (string-node? (z/node loc))
-           :let [text (n/sexpr (z/node loc))]
-           :when (and (workaround-text? text)
-                      (some-> (z/up* loc) z/node n/tag #{:list})
-                      (let [[op _ doc] (children-locs (z/up* loc))]
-                        (and doc (= (z/node doc) (z/node loc))
-                             (#{'ns 'defn 'defmacro 'defmulti 'def 'defprotocol}
-                              (some-> op z/node n/sexpr)))))]
-       {:kind :excuse-docstring :line (row-of loc) :text text}))))
+   (:comment, :private-docstring, :comment-block, :excuse-docstring or
+   :long-docstring), :line and :text. `path` names the file for the
+   safety stage's exemption from the docstring cap."
+  ([^String s keep-blocks?] (findings s keep-blocks? nil))
+  ([^String s keep-blocks? path]
+   (let [all (locs s)
+         tops (filter top-level? all)]
+     (concat
+      (for [loc tops :let [doc (long-docstring-loc path loc)] :when doc]
+        {:kind :long-docstring :line (row-of doc) :text (first (str/split-lines (str (n/sexpr (z/node doc)))))})
+      (for [loc (comment-locs all)]
+        {:kind :comment :line (row-of loc) :text (str/trim (n/string (z/node loc)))})
+      (for [loc tops :let [doc (private-docstring-loc loc)] :when doc]
+        {:kind :private-docstring :line (row-of doc) :text (n/sexpr (z/node doc))})
+      (for [loc tops {:keys [value]} (private-meta-doc-entries loc)]
+        {:kind :private-docstring :line (row-of value) :text (str (n/sexpr (z/node value)))})
+      (when-not keep-blocks?
+        (for [loc all :when (comment-block? loc)]
+          {:kind :comment-block :line (row-of loc) :text (first (str/split-lines (n/string (z/node loc))))}))
+      (for [loc all
+            :when (string-node? (z/node loc))
+            :let [text (n/sexpr (z/node loc))]
+            :when (and (workaround-text? text)
+                       (some-> (z/up* loc) z/node n/tag #{:list})
+                       (let [[op _ doc] (children-locs (z/up* loc))]
+                         (and doc (= (z/node doc) (z/node loc))
+                              (#{'ns 'defn 'defmacro 'defmulti 'def 'defprotocol}
+                               (some-> op z/node n/sexpr)))))]
+        {:kind :excuse-docstring :line (row-of loc) :text text})))))
 
 (def ^:private resolver
   (proxy [LispReader$Resolver] []
@@ -389,7 +428,7 @@
             :let [old (slurp path)
                   keep-blocks? (contains? comment-blocks-allowed path)]]
       (if check?
-        (doseq [{:keys [kind line text]} (findings old keep-blocks?)]
+        (doseq [{:keys [kind line text]} (findings old keep-blocks? path)]
           (swap! bad inc)
           (println (str path ":" line ": " (name kind) ": " text)))
         (let [new (strip old keep-blocks?)]
