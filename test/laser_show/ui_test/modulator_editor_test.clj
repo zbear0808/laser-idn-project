@@ -215,6 +215,34 @@
       (press-slide! amount-slider 0.5)
       (is (ui/wait-for! #(and (= (assoc config :value 0.5) (amount)) (= "0.50" (field-text))))))))
 
+(defn- me-drag!
+  [selector values]
+  (let [^Slider slider (ui/first-node selector)]
+    (ui/fire-mouse-at! slider MouseEvent/MOUSE_PRESSED 5 5)
+    (doseq [v values]
+      (ui/on-fx-thread #(.setValue slider (double v)))
+      (ui/sync-fx!))
+    (ui/fire-mouse-at! slider MouseEvent/MOUSE_RELEASED 5 5)))
+
+(defn- me-new-labels [before]
+  (subvec (mapv :description (get-in (state/get-raw-state) [:history :undo-stack])) before))
+
+(deftest a-modulatable-slider-drag-is-one-step-test
+  (doseq [[why params extra stored]
+          [["the grid's effect editor" {:amount 1.0} {} #(:amount (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :params]))]
+           ["an inactive modulator's value" {:amount {:type :sine :active? false :value 0.2 :min 0.0 :max 1.0 :period 1.0}} {}
+            #(:value (amount))]
+           ["a keyframe's value" {:amount 1.0}
+            {:keyframe-modulator {:enabled? true :driver :time :period 4.0 :time-unit :beats :loop-mode :loop :selected-keyframe 0
+                                  :keyframes [{:position 0.0 :params {:amount 0.3}} {:position 1.0 :params {:amount 0.9}}]}}
+            #(get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :keyframe-modulator :keyframes 0 :params :amount])]]]
+    (testing why
+      (open-effect-editor! (merge {:id (random-uuid) :effect-id :intensity :enabled? true :params params} extra))
+      (let [before (count (get-in (state/get-raw-state) [:history :undo-stack]))]
+        (me-drag! amount-slider [0.6 1.2 1.8])
+        (is (ui/wait-for! #(= 1.8 (stored))) "the drag's last value")
+        (is (ui/wait-for! #(= ["Adjust Amount"] (me-new-labels before))) "one press, one undo step")))))
+
 (deftest keyframe-field-stores-a-typed-number-test
   (let [robot (ui/robot)
         effect (fn [] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0]))
