@@ -190,8 +190,9 @@
       user-params
       (let [specs (::number-specs (meta effect-def))
             off (:automation-off instance)
+            touch (when-let [at (:automation-touch timing-ctx)] (get at (:id instance)))
             drive (fn [ps k v]
-                    (if-let [spec (when-not (contains? off k) (get specs k))]
+                    (if-let [spec (when-not (or (contains? off k) (contains? touch k)) (get specs k))]
                       (assoc ps k (curves/scaled v spec))
                       ps))
             ps (if (some? own)
@@ -352,8 +353,9 @@
    read at the timing context's :clip-own-beats, and a track or folder
    effect's curves at :param-automation {instance-id {key v}}, set the
    parameters they drive, over its params, modulators and keyframes; a key
-   in its :automation-off keeps its own. Without either the params are
-   passed on as they are.
+   in its :automation-off, or touched while a recording records it
+   (:automation-touch {instance-id #{key}}, C-4.6), keeps its own. Without
+   either the params are passed on as they are.
 
    What a modulator or a keyframe animation gives a parameter stays inside
    the :min and :max the effect declares for it (in-declared-ranges). A

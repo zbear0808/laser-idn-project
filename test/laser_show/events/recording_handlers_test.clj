@@ -2,10 +2,12 @@
   "The :recording/* events (02-record.md §8 R1.4) through the real
    pipeline, with :show-clock/read answered from a clock given to run and
    what an event dispatches run inline, as the app runs them."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
+            [laser-show.state.persistent :as persistent]
             [laser-show.test-support.starter :as starter]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]))
@@ -102,7 +104,7 @@
 
 (deftest record-refusals-test
   (doseq [[why state text] [["nothing armed" (assoc-in (rh-world) [:recording :armed s1] #{})
-                             "Arm a track to record (Record ▸ Add performance tracks)."]
+                             "Arm a track or turn on Automation Arm to record (Record ▸ Add performance tracks)."]
                             ["no show" (assoc-in (rh-world) [:ui :dialogs :timeline-cue-editor :show-id] nil)
                              "Open a show in the timeline editor to record."]
                             ["a locked tempo" (assoc-in (rh-world) [:chains :shows s1 :timeline/tempo-bpm] 128.0)
@@ -282,6 +284,22 @@
                   (assoc-in [:ui :show-lock?] true)
                   (rh-run {:event/type :vibe/press :role :hit :input-time 100500} 100500 stopped-clock))]
         (is (= [:press :vibe-change :voice-start] (map :kind (get-in s [:recording :log]))) "still logged")))))
+
+(deftest automation-arm-option-test
+  (let [s (rh-run (rh-world) {:event/type :recording/set-option :key :automation-arm? :value true})]
+    (is (true? (get-in s [:recording :settings :automation-arm?])))
+    (is (false? (get-in (rh-run s {:event/type :recording/set-option :key :automation-arm? :value nil})
+                        [:recording :settings :automation-arm?]))
+        "a boolean")
+    (is (empty? (undo-labels s)) "no undo step")
+    (is (false? (boolean (get-in s [:project :dirty?]))) "not an unsaved change")
+    (is (true? (get-in (rh-run s {:event/type :file/new-project :force? true}) [:recording :settings :automation-arm?]))
+        "New keeps it")
+    (let [files (persistent/project-files s)]
+      (is (not-any? #(str/includes? (str %) "automation-arm") (vals files)) "never saved in a project")
+      (is (true? (get-in (rh-run s {:event/type :file/project-loaded :file-path "x.zip" :contents files})
+                         [:recording :settings :automation-arm?]))
+          "Open keeps it"))))
 
 (deftest arm-is-session-state-test
   (let [s (rh-run (rh-world) {:event/type :recording/arm :show-id s1 :track-id t-hit :armed? false})]
