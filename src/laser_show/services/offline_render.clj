@@ -1,17 +1,23 @@
 (ns laser-show.services.offline-render
   "A cue played alone, away from the show clock, as the clock plays it: for
-   the contact sheet (test-support.contact-sheet).
+   the .ild export and the contact sheet (test-support.contact-sheet).
 
    - cue-ticks plays a cue from its top and gives what the clock would
      publish at each of a list of beats;
-   - input-values is one read of the input store (the faders) for it.
+   - input-values is one read of the input store (the faders) for it;
+   - sent-frames is one laser's frames of those ticks as its engine makes
+     them and its driver is sent them;
+   - ilda-export renders a cue for a laser at ilda/default-fps and encodes
+     it as an .ild file (animation.ilda/encode).
 
-   Pure but for the input store's read: nothing is published, dispatched
-   or written."
+   Pure but for the input store's read and what a laser's stages report to
+   backend.output-errors: nothing is published, dispatched or written."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.ilda :as ilda]
             [laser-show.animation.pulses :as pulses]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.multi-engine :as me]
+            [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.input.store :as store]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -143,3 +149,49 @@
               runtime (:runtime (show-time/step runtime playing nil now-ms))]
           (recur runtime more (cond-> ticks
                                 (contains? wanted b) (assoc b (tick playing runtime input-values now-ms)))))))))
+
+(def ^:private dark-frame
+  [[0.0 0.0 0.0 0.0 0.0]])
+
+(defn sent-frames
+  "Laser pid's frame of each of ticks (cue-ticks' values, in order) as its
+   engine makes it (multi-engine/projector-frame: calibrated, then clipped
+   to its safety zone) and as its driver is sent it
+   (frame-rules/sanitize-frame, cut to ilda/max-points). A tick it draws
+   nothing in (nothing plays for it, a stage failed dark, or it isn't on)
+   is one blanked point at the centre: an ILDA frame has at least one
+   point (IDTF §4.2.6)."
+  [pid ticks]
+  (mapv (fn [snapshot]
+          (let [frame (frame-rules/sanitize-frame (me/projector-frame pid snapshot) ilda/max-points)]
+            (if (seq frame) frame dark-frame)))
+        ticks))
+
+(defn frame-beats
+  "The beats, from 0, of the frames of length beats of the cue at k in
+   state at fps frames a second of its tempo: length's seconds × fps of
+   them, rounded, and at least one."
+  [state k length fps]
+  (let [ms (ms-per-beat state (cue-of state (cue-key k)))
+        n (max 1 (Math/round (/ (* (double length) ms (double fps)) 1000.0)))
+        step (/ 1000.0 (* (double fps) ms))]
+    (mapv #(* step (double %)) (range n))))
+
+(defn ilda-export
+  "The .ild file of laser projector playing the cue at key in state for
+   length beats (Q-PR-1-e ★ A): its frames as it is sent them
+   (sent-frames) at ilda/default-fps, the rate a clip of it plays at once
+   imported again, with input-values for the faders (input-values),
+   encoded in format (5 or 1) under name (ilda/encode). Throws ex-info
+   with a sentence when it can't be written: more frames than
+   ilda/max-export-frames (before rendering any), encode's refusals, and
+   cue-ticks' when there's no cue at key."
+  ^bytes [state {:keys [key projector length input-values] fmt :format title :name}]
+  (let [beats (frame-beats state key length ilda/default-fps)
+        n (count beats)]
+    (when (> n (long ilda/max-export-frames))
+      (throw (ex-info (str n " frames are more than an ILDA file holds (" ilda/max-export-frames "): export fewer beats.")
+                      {:reason :too-many-frames :frames n})))
+    (let [ticks (cue-ticks state key beats input-values)]
+      (ilda/encode (sent-frames projector (map #(get ticks (double %)) beats))
+                   {:format fmt :name title}))))
