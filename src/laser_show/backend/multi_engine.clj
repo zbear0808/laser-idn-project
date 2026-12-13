@@ -157,8 +157,8 @@
    with a test pattern, or between Identify's flashes; its test pattern
    while it calibrates or is identified; else, while the tick plays, its
    composed frame through its calibration and then its safety zone
-   (guard-safety: [] when that fails), or nil when it composes nothing. What its engine sends, before its
-   driver's sanitizer."
+   (guard-safety: [] when that fails), or nil when it composes nothing.
+   What its engine sends, before its driver's sanitizer."
   [projector-id snapshot]
   (let [inputs (:engine-inputs snapshot)]
     (when (contains? (:projectors inputs) projector-id)
