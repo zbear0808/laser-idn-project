@@ -487,6 +487,15 @@
   (when (or (= :envelope (:kind row)) (:curve row))
     (:id row)))
 
+(defn row-param
+  "[effect-id key] of the parameter an automation row edits: a :param
+   curve track's row's, or an envelope row's; nil for any other row (a
+   fader's curve track's too)."
+  [row]
+  (cond
+    (= :envelope (:kind row)) [(:effect-id row) (:key row)]
+    (get-in row [:curve :effect]) [(get-in row [:curve :effect]) (get-in row [:curve :key])]))
+
 (defn- selection-span
   [row sel]
   (when (and sel (some #{(lane-id row)} (:lanes sel)))

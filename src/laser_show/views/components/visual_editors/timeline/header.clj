@@ -287,25 +287,26 @@
   "Automation Arm (#timeline-automation-arm, Ableton's Control Bar toggle,
    P4 of plans/2026-12-04-param-automation): while it is on, Record
    records every parameter of the show's effects a hand moves
-   (timeline.param-recording), a track armed or not. Session state, kept
-   over New and Open, never saved."
+   (timeline.param-recording), a track armed or not. Lit red while on, as
+   ● is. Session state, kept over New and Open, never saved."
   [{:keys [fx/context]}]
   (let [on? (boolean (:automation-arm? (fx/sub-ctx context subs/recording-settings)))]
     {:fx/type :toggle-button
      :id "timeline-automation-arm"
-     :style-class ["toggle-button" "tl-toggle"]
+     :style-class ["toggle-button" "tl-toggle" "tl-automation-arm"]
      :focus-traversable false
      :min-width :use-pref-size
      :selected on?
      :graphic {:fx/type fa/icon :name :bezier-curve :size 11}
      :tooltip {:fx/type :tooltip :text (str "Automation Arm: record parameter moves" (if on? " (on)" " (off)"))}
-     :on-action {:event/type :recording/set-option :key :automation-arm? :value (not on?)}}))
+     :on-action {:event/type :recording/set-option :key :automation-arm? :toggle? true}}))
 
 (defn- lane-re-enable
-  [show-id id effect-id k]
-  (re-enable-button {:id id :lit? true :style-class ["button" "tl-mute"] :size 10
-                     :tooltip "Overridden by hand: click to play the automation again"
-                     :on-action (op-event show-id {:op :re-enable-automation :effect-instance-id effect-id :param-key k})}))
+  [show-id id row]
+  (let [[effect-id k] (layout/row-param row)]
+    (re-enable-button {:id id :lit? true :style-class ["button" "tl-mute"] :size 10
+                       :tooltip "Overridden by hand: click to play the automation again"
+                       :on-action (op-event show-id {:op :re-enable-automation :effect-instance-id effect-id :param-key k})})))
 
 (defn- header-row
   [{:keys [show-id selected-track-id swap-state] :as props} idx r]
@@ -367,7 +368,7 @@
                   (lane-kind-label (str "timeline-lane-kind-" idx) "tl-lane-kind-track" (:label r))
                   (name-node props r))
                 (when (:off? r)
-                  (lane-re-enable show-id (str "timeline-lane-re-enable-" idx) (get-in r [:curve :effect]) (get-in r [:curve :key])))
+                  (lane-re-enable show-id (str "timeline-lane-re-enable-" idx) r))
                 (when-not (:curve r)
                   (target-chip props idx r))
                 (when (and (not folder?) (seq (get-in r [:track :takes])))
@@ -509,7 +510,7 @@
      :pref-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))}
     (lane-kind-label "timeline-lane-kind-envelope" "tl-lane-kind-clip" (:label r))
     (when (:off? r)
-      (lane-re-enable show-id "timeline-lane-re-enable" (:effect-id r) (:key r)))
+      (lane-re-enable show-id "timeline-lane-re-enable" r))
     {:fx/type :button
      :id "timeline-envelope-close"
      :text "×"

@@ -120,10 +120,13 @@
        :history/description "Add Performance Tracks"})))
 
 (defn- handle-set-option
-  [{:keys [state key value]}]
-  (let [v (case key
+  [{:keys [state key value toggle?]}]
+  (let [flag (fn [] (if toggle?
+                      (not (get (merge recording/default-settings (get-in state [:recording :settings])) key))
+                      (boolean value)))
+        v (case key
             :count-in (when (some #{value} recording/count-in-choices) value)
-            (:overdub? :punch? :automation-arm?) (boolean value)
+            (:overdub? :punch? :automation-arm?) (flag)
             nil)]
     {:state (if (some? v) (assoc-in state [:recording :settings key] v) state)}))
 

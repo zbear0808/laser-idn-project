@@ -301,6 +301,15 @@
                          [:recording :settings :automation-arm?]))
           "Open keeps it"))))
 
+(deftest record-toggles-flip-the-current-setting-test
+  (doseq [k [:automation-arm? :overdub? :punch?]]
+    (let [flip {:event/type :recording/set-option :key k :toggle? true}
+          once (rh-run (rh-world) flip)
+          twice (rh-run once flip)]
+      (is (true? (get-in once [:recording :settings k])) (str k ": from its default, off"))
+      (is (false? (get-in twice [:recording :settings k]))
+          (str k ": the same queued event again reads the setting as it is now, not as it was drawn")))))
+
 (deftest arm-is-session-state-test
   (let [s (rh-run (rh-world) {:event/type :recording/arm :show-id s1 :track-id t-hit :armed? false})]
     (is (= #{t-vibe} (get-in s [:recording :armed s1])))
