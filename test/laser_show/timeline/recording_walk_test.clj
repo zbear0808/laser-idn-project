@@ -27,7 +27,10 @@
    no :param curve and no clip envelope outside its moves' spans (a typed
    value's one point between the points around it) (16); Capture changes
    nothing but the document, in one undo step, removes no take and names
-   its take \"Capture\".
+   its take \"Capture\". The ledger, the beats the walk gives its own
+   presses, checks each press item of a session; a press within the
+   clock's ±1 ms of a loop's wrap may land at the loop's end or its start
+   (RECORD_FUZZ seed 61), and the ledger takes either.
    RECORD_FUZZ_SEED=<seed> for one seed, RECORD_FUZZ_SEEDS=<n> for 1 to n;
    a failure prints its seed and its steps, shrunk (test-support.walk)."
   (:require [clojure.test :refer [deftest is]]
@@ -440,11 +443,14 @@
             :else {:session (:id sess) :role role :beat nil :maybe true :unknown true})
 
           :else
-          (let [pre-open? (or (not= (:id sess) (:session rec)) (nil? (:current rec)))]
+          (let [pre-open? (or (not= (:id sess) (:session rec)) (nil? (:current rec)))
+                [ls le] (model/loop-of (shows/show-at before (:show-id sess)))
+                at-wrap? (and le (< beat (double le)) (<= (- (double le) beat) (* 1.001 r)))]
             (cond-> {:session (:id sess) :role role :pass (:current rec) :pending true
                      :beat beat
                      :maybe (or (>= (long latency) 250) pre-open?)}
-              pre-open? (assoc :m m)))))))))
+              pre-open? (assoc :m m)
+              at-wrap? (assoc :wrapped (+ (double ls) (- beat (double le))))))))))))
 
 (defn- first-pass-beat
   [p m]
@@ -476,7 +482,9 @@
                                  (not (get-in i [:press :continued?])) (not= :vibe (:role i)))]
                   i)
           near? (fn [p i] (and (= (:role p) (:role i))
-                               (or (:unknown p) (< (Math/abs (- (double (:beat p)) (double (:timeline/start i)))) beat-tolerance))))]
+                               (or (:unknown p)
+                                   (some #(and % (< (Math/abs (- (double %) (double (:timeline/start i)))) beat-tolerance))
+                                         [(:beat p) (:wrapped p)]))))]
       (or (first (for [p presses :when (and (not (:maybe p)) (not-any? #(near? p %) items))]
                    {:invariant :ledger :why "a press played in a pass is missing" :press p
                     :items (mapv (juxt :role :timeline/start) items)}))
