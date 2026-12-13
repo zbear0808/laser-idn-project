@@ -62,17 +62,17 @@
 
 (defn resolve-position
   "The position a chased show follows at now-ns: the source config
-   ([:config :timecode]) picks, read from its decoder in positions
+   ([:config :timecode]) picks, read from its decoder in decoders
    ({source decoder}), with the offset added (+ runs the show earlier,
    never below 0). A source with no decoder is stopped with no position.
    The saved numbers are read here, against their ranges
    (input.status/timecode-offset-range, -500..500 ms, else 0;
    timecode-freewheel-range, 500..5000 ms, else 500); :source one of
    sources (else :mtc). Adds :source, and the decoder's :level."
-  [config positions now-ns]
+  [config decoders now-ns]
   (let [source (or (u/seek #{(:source config)} sources) :mtc)
         offset-s (/ (saved-ms (:offset-ms config) status/timecode-offset-range) 1000.0)
-        decoder (get positions source)
+        decoder (get decoders source)
         {:keys [seconds fps] :as pos} (position decoder now-ns
                                                 {:freewheel-ms (saved-ms (:freewheel-ms config) status/timecode-freewheel-range)})
         seconds (when seconds (max 0.0 (+ (double seconds) offset-s)))]

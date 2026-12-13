@@ -4,8 +4,9 @@
 
    Each tick (tick!):
    1. steps show time from app state's intents and requests, the timecode
-      source Settings picks (input.timecode-hub) and the CDJs' positions (input.djlink/positions, with the
-      driving deck and its show from [:backend :djlink]: show-time/step);
+      source Settings picks (input.timecode-hub, read at the tick's now-ns)
+      and the CDJs' positions (input.djlink/positions, with the driving
+      deck and its show from [:backend :djlink]: show-time/step);
    2. works out the routing (routing.rig/cached-routing: which lasers each
       group reaches, and each laser's halves, scan rate and fit settings),
       from the tick's state and before the render (spec 01 §5), the cached

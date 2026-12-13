@@ -361,7 +361,7 @@
    tooltip what the source is doing."
   [context]
   (let [{:keys [source state text]} (fx/sub-ctx context timecode-status)
-        [short-name long-name] (timecode-source-words source (timecode-source-words :mtc))]
+        [short-name long-name] (timecode-source-words source)]
     {:state state
      :text (str short-name " " (if (= :stopped state) "—" text))
      :tooltip (case state
@@ -1663,12 +1663,6 @@
    or none, is false, so one starting or ending leaves the other cells be."
   [context action-type col row]
   (= {:type action-type :target [col row]} (fx/sub-ctx context input-learning-target)))
-
-(defn link-sync-enabled?
-  "Check if Link BPM sync is enabled.
-   Depends on: backend domain"
-  [context]
-  (fx/sub-val context ex/link-sync-enabled?))
 
 (defn tempo-followed?
   "Does Link sync or MIDI Clock set the BPM?

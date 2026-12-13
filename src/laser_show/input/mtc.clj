@@ -6,11 +6,14 @@
    to a time without playing.
 
    The decoder is pure (step-quarter-frame, step-full-frame) and testable
-   without MIDI hardware; laser-show.input.timecode-hub reads its position. The runtime atom below is written from
-   the MIDI receiver thread and read by the show clock. MTC never goes
-   through the event queue or the cljfx context: it's 100+ messages a second.
-   All connected, enabled MIDI inputs feed this one decoder."
-  (:require [laser-show.input.timecode-hub :as hub]
+   without MIDI hardware; laser-show.input.timecode-hub reads its
+   position. The runtime atom below is written from the MIDI receiver
+   thread and read by the show clock. MTC never goes through the event
+   queue or the cljfx context: it's 100+ messages a second. The connected,
+   enabled MIDI inputs feed this one decoder, or only the one
+   [:config :timecode :mtc-input] names."
+  (:require [laser-show.input.status :as status]
+            [laser-show.input.timecode-hub :as hub]
             [laser-show.timeline.timecode :as tc]))
 
 (def rate-codes
@@ -31,7 +34,7 @@
    :located-ns nil})
 
 (def ^:private resync-ns
-  500000000)
+  (* 1000000 (long (:default status/timecode-freewheel-range))))
 
 (defn- assemble
   [pieces]

@@ -50,8 +50,11 @@
   (ui/assert-no-node! "#timecode-mtc-input")
   (ui/select! (ui/robot) "#timecode-source" "MIDI timecode (MTC)")
   (ui/wait-for! #(= :mtc (:source (timecode))))
+  (events/write-state! assoc-in [:backend :input :midi :available-devices] ["IAC Bus 1"])
+  (ui/select! (ui/robot) "#timecode-mtc-input" "IAC Bus 1")
+  (ui/wait-for! #(= "IAC Bus 1" (:mtc-input (timecode))))
   (ui/select! (ui/robot) "#timecode-mtc-input" "Any input")
-  (is (nil? (:mtc-input (timecode)))))
+  (ui/wait-for! #(nil? (:mtc-input (timecode)))))
 
 (deftest ltc-device-list-and-readout-test
   (events/write-state! assoc-in [:config :timecode :source] :ltc)
