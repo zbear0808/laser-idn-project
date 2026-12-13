@@ -37,10 +37,6 @@
      (and high (> (double x) (double high))) high
      :else x)))
 
-(defn keepv-indexed
-  [pred coll]
-  (into [] (keep-indexed pred) coll))
-
 (defn mapv-indexed
   [f coll]
   (into [] (map-indexed f) coll))

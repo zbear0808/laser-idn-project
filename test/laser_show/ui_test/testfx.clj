@@ -4,7 +4,9 @@
    The helpers deliberately query the JavaFX scene graph instead of caching
    nodes, so every assertion observes the current cljfx render."
   (:require [clojure.string :as str]
-            [clojure.test :refer [is]])
+            [clojure.test :refer [is]]
+            [laser-show.test-support.wait :as wait]
+            [laser-show.views.components.drag-drop-cell :as dd])
   (:import [javafx.application Platform]
            [javafx.css PseudoClass]
            [javafx.scene Node]
@@ -270,6 +272,15 @@
                             :time-scale time-scale
                             :windows (window-titles)
                             :focus-owner (focus-owner-desc)}))))))))
+
+(defn holds-for!
+  "True when pred is truthy at every poll through ms, each after a flush of
+   JavaFX events as wait-for!'s: the last poll is at or after ms. False at
+   the first poll that sees it falsy. For a check that nothing happens over
+   a window, ms written as its cause (a timer's length plus a margin). ms
+   isn't stretched by time-scale."
+  [ms pred]
+  (wait/holds-for ms #(do (sync-fx!) (binding [*synced* true] (pred))) {:every-ms 50}))
 
 (defn scroll-into-view!
   "Scroll each ScrollPane around the node found by selector so that the
@@ -602,6 +613,26 @@
                                          false false false false true false false false false false nil))))
   (sync-fx!))
 
+(defn start-test-drag!
+  "Start a drag at node as the mouse does (fire-drag-detected!), with the
+   native start (drag-drop-cell's open-dragboard!) replaced, since the
+   headless platform's throws: how :ok (the default) gives it a
+   test-dragboard, :refuse one whose setContent fails, :throw an
+   UnsupportedOperationException. Returns how many times the native start
+   ran: 0 when node started no drag."
+  ([node] (start-test-drag! node :ok))
+  ([node how]
+   (let [starts (atom 0)]
+     (with-redefs-fn {#'dd/open-dragboard!
+                      (fn [_ modes]
+                        (swap! starts inc)
+                        (case how
+                          :ok (test-dragboard {} modes)
+                          :refuse (test-dragboard {} modes :put? false)
+                          :throw (throw (UnsupportedOperationException. "no drag-and-drop here"))))}
+       #(fire-drag-detected! node))
+     @starts)))
+
 (defn fire-drag-done!
   "The end of the drag node started, as the platform reports it to the
    source: DRAG_DONE with transfer `mode`, what the target accepted, or nil
@@ -784,6 +815,13 @@
   (sync-fx!)
   robot-instance)
 
+(defn tooltip-text
+  "The text of the tooltip on the node query finds for selector, or nil."
+  [selector]
+  (let [node (query selector)]
+    (run-on-fx-thread! #(when (instance? Control node)
+                          (some-> (.getTooltip ^Control node) .getText)))))
+
 (defn node-text
   "Return text for standard JavaFX labels and text inputs."
   [^String selector]
@@ -822,6 +860,7 @@
   (is (= expected (count (query-all selector)))))
 
 (defn assert-no-node! [selector]
+  (wait-for! #(empty? (query-all selector)))
   (is (empty? (query-all selector))))
 
 (defn bank-button

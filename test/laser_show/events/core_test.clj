@@ -10,6 +10,7 @@
    [clojure.test :refer [deftest is testing use-fixtures]]
    [clojure.tools.logging.test :as log-test]
    [laser-show.events.core :as events]
+   [laser-show.events.effects.timers :as timers]
    [laser-show.events.handlers :as handlers]
    [laser-show.events.handlers.menu :as menu]
    [laser-show.events.handlers.timing :as timing]
@@ -23,10 +24,12 @@
    [laser-show.state.domains :as domains]
    [laser-show.state.history :as history]
    [laser-show.state.persistent :as persistent]
+   [laser-show.state.recent-file :as recent-file]
    [laser-show.state.rig-store :as rig-store]
    [laser-show.test-support.files :as test-files]
    [laser-show.test-support.isolation :as isolation]
-   [laser-show.test-support.strict-events :as strict])
+   [laser-show.test-support.strict-events :as strict]
+   [laser-show.test-support.wait :as wait])
   (:import [java.io File]
            [java.util.concurrent CountDownLatch TimeUnit]))
 
@@ -38,15 +41,16 @@
 
 (deftest effects-and-co-effects-are-shared-maps-test
   (is (= #{:state :time} (set (keys events/co-effects))))
-  (is (every? #(contains? events/effects %)
-              [:state :dispatch :dispatch-n :dispatch-later :link/connect
-               :input/sync-learn :multi-engine/start :multi-engine/stop :multi-engine/refresh
-               :input/midi-list :input/midi-connect :input/midi-disconnect :input/osc-start :input/osc-stop
-               :output/write-status
-               :project/save :project/load :fx/show-file-chooser :system/exit :system/open-url
-               :dev/reload :dev/deliver :dev/swap-state :clipboard/write :clipboard/read
-               :projectors/scan :addons/install :system/open-folder :window/set-fullscreen
-               :rig/write :rig/flush :history/gesture-alarm :rekordbox/read]))
+  (is (= #{:state :dispatch :dispatch-n :dispatch-later :history/gesture-alarm
+           :link/connect :show-clock/read :input/sync-learn
+           :input/midi-list :input/midi-connect :input/midi-disconnect :input/osc-start :input/osc-stop
+           :djlink/start :djlink/stop
+           :multi-engine/start :multi-engine/stop :multi-engine/refresh :output/write-status :output/error
+           :project/save :project/load :recent/remember :recent/read :debug/save-state
+           :rig/write :rig/flush :addons/install :fx/show-file-chooser :rekordbox/read :ilda/read
+           :window/set-fullscreen :system/exit :system/open-url :system/open-folder
+           :dev/reload :dev/deliver :dev/swap-state :clipboard/write :clipboard/read :projectors/scan}
+         (set (keys events/effects))))
   (is (not-any? #(contains? events/effects %) [:clipboard/copy-effects :clipboard/paste-effects])
       "no effect copies or pastes behind the clipboard's handlers (keyboard plan Step 4a)")
   (is (not (contains? events/effects :clipboard/paste-projector-effects))
@@ -61,8 +65,8 @@
         h #uuid "00000000-0000-0000-0000-0000000016e2"
         k #uuid "00000000-0000-0000-0000-0000000016e3"
         state-before (state/get-raw-state)]
-    (events/dispose-gesture-alarm!)
-    (with-redefs [events/schedule-gesture-wake! (fn [delay-ms task]
+    (timers/dispose-gesture-alarm!)
+    (with-redefs [timers/schedule! (fn [delay-ms task]
                                                   (let [cancelled (atom false)]
                                                     (swap! tasks conj {:delay delay-ms :task task :cancelled cancelled})
                                                     #(reset! cancelled true)))]
@@ -84,7 +88,7 @@
         (testing "retired with its app, a wake-up sends nothing"
           (alarm {:arm {:gesture-id k :delay-ms 1000}} dispatch)
           (let [tk (last @tasks)]
-            (events/dispose-gesture-alarm!)
+            (timers/dispose-gesture-alarm!)
             (is (true? @(:cancelled tk)))
             ((:task tk))
             (is (= 1 (count @sent)))))))
@@ -168,6 +172,15 @@
                                           #(deliver got %))
     (is (= {:event/type ::later} (deref got 2000 ::timeout)))))
 
+(def ^:dynamic *timer-probe* :unbound)
+
+(deftest dispatch-later-keeps-the-callers-bindings-test
+  (let [got (promise)]
+    (binding [*timer-probe* :the-callers]
+      ((get events/effects :dispatch-later) {:event {:event/type ::later} :delay-ms 0}
+                                            (fn [_] (deliver got *timer-probe*))))
+    (is (= :the-callers (deref got 2000 ::timeout)))))
+
 (deftest dispatch-later-takes-a-vector-test
   (let [got (atom [])
         both (CountDownLatch. 2)
@@ -177,12 +190,86 @@
                                           dispatch)
     (is (.await both 2000 TimeUnit/MILLISECONDS) "both timers fire")
     (is (= #{{:event/type ::first} {:event/type ::second}} (set @got)))
-    (is (= 2 (count @got)) "each once"))
-  (testing "an empty vector sets no timer"
-    (let [got (atom [])]
-      ((get events/effects :dispatch-later) [] #(swap! got conj %))
-      (Thread/sleep 30)
-      (is (= [] @got)))))
+    (is (= 2 (count @got)) "each once")))
+
+(defn- timer-threads
+  []
+  (filterv #(= "laser-show-timers" (.getName ^Thread %)) (keys (Thread/getAllStackTraces))))
+
+(deftest dispatch-later-runs-on-the-scheduler-test
+  (let [later (get events/effects :dispatch-later)]
+    (testing "with the scheduler replaced: one task per entry, with its delay; nothing sent until it runs, then once"
+      (let [tasks (atom [])
+            sent (atom [])]
+        (with-redefs [timers/schedule! (fn [delay-ms f] (swap! tasks conj [delay-ms f]) (constantly nil))]
+          (later [{:event {:event/type ::a} :delay-ms 3000} {:event {:event/type ::b} :delay-ms 6000}]
+                 #(swap! sent conj %))
+          (is (= [3000 6000] (mapv first @tasks)))
+          (is (= [] @sent))
+          ((second (first @tasks)))
+          (is (= [{:event/type ::a}] @sent))
+          ((second (second @tasks)))
+          (is (= [{:event/type ::a} {:event/type ::b}] @sent))
+          (reset! tasks [])
+          (later [] #(swap! sent conj %))
+          (is (= [] @tasks) "an empty vector sets no timer")
+          (testing "an entry without a delay throws on the calling thread, and sets no timer"
+            (is (thrown? Exception (later [{:event {:event/type ::fine} :delay-ms 0} {:event {:event/type ::no-delay}}]
+                                          #(swap! sent conj %))))
+            (is (= [] @tasks))))))
+    (testing "the dispatch runs on laser-show-timers, a daemon thread"
+      (let [got (promise)]
+        (later {:event {:event/type ::later} :delay-ms 0}
+               (fn [_] (let [t (Thread/currentThread)] (deliver got [(.getName t) (.isDaemon t)]))))
+        (is (= ["laser-show-timers" true] (deref got 2000 ::timeout)))))
+    (testing "50 timers leave one timer thread"
+      (let [all (CountDownLatch. 50)]
+        (later (vec (for [i (range 50)] {:event {:event/type ::many :i i} :delay-ms (mod i 5)}))
+               (fn [_] (.countDown all)))
+        (is (.await all 2000 TimeUnit/MILLISECONDS))
+        (is (= 1 (count (timer-threads))))))
+    (testing "in delay order, on the one thread"
+      (let [got (atom [])
+            both (CountDownLatch. 2)]
+        (later [{:event {:event/type ::second} :delay-ms 40} {:event {:event/type ::first} :delay-ms 20}]
+               (fn [e] (swap! got conj (:event/type e)) (.countDown both)))
+        (is (.await both 2000 TimeUnit/MILLISECONDS))
+        (is (= [::first ::second] @got))))
+    (testing "a negative delay fires at once"
+      (let [got (promise)]
+        (later {:event {:event/type ::now} :delay-ms -5} #(deliver got %))
+        (is (= {:event/type ::now} (deref got 2000 ::timeout)))))))
+
+(deftest a-timer-whose-dispatch-throws-is-logged-and-the-next-fires-test
+  (log-test/with-log
+    (let [got (promise)]
+      ((get events/effects :dispatch-later) [{:event {:event/type ::throws} :delay-ms 0}
+                                             {:event {:event/type ::next} :delay-ms 20}]
+                                            (fn [e]
+                                              (if (= ::throws (:event/type e))
+                                                (throw (IllegalStateException. "the dispatcher is gone"))
+                                                (deliver got e))))
+      (is (= {:event/type ::next} (deref got 2000 ::timeout)))
+      (is (log-test/logged? 'laser-show.events.effects.timers :error [IllegalStateException #"the dispatcher is gone"]
+                            #"timer")))))
+
+(deftest rig-flush-dispatches-then-even-when-the-wait-fails-test
+  (let [flush! (fn [wait value timeout-ms]
+                 (let [got (promise)]
+                   (with-redefs [rig-store/flush! wait]
+                     ((get events/effects :rig/flush) value #(deliver got %))
+                     (deref got timeout-ms ::timeout))))
+        then {:event/type ::after-the-rig}]
+    (is (= then (flush! (constantly true) {:then then} 2000)))
+    (log-test/with-log
+      (is (= then (flush! (fn [_] (throw (IllegalStateException. "the writer is gone"))) {:then then} 2000))
+          "a wait that throws still lets Exit go on")
+      (is (log-test/logged? 'laser-show.events.effects.async :warn [IllegalStateException #"the writer is gone"]
+                            #"the rig file")))
+    (testing "with no :then, nothing is dispatched"
+      (let [waited (promise)]
+        (is (= ::timeout (flush! (fn [_] (deliver waited true) true) {} 200)))
+        (is (realized? waited))))))
 
 (deftest set-fullscreen-reports-back-without-a-main-window-test
   (testing "no main window (no toolkit, or none showing): it reports not fullscreen, so the flag can't stick on"
@@ -1050,6 +1137,28 @@
     (is (= {:event/type :projectors/scan-failed :error "Network is unreachable" :scan-id id}
            (scan! {:idn (fn [& _] (throw (java.net.SocketException. "Network is unreachable"))) :scan-id id}))
         "and so does a failure")))
+
+(deftest a-scan-that-throws-an-error-still-ends-test
+  (let [id (random-uuid)
+        got (promise)]
+    (log-test/with-log
+      (with-redefs [discovery/scan (fn [_] (throw (StackOverflowError. "deep")))]
+        ((get events/effects :projectors/scan) {:broadcast-address "255.255.255.255" :scan-id id} #(deliver got %))
+        (is (= {:event/type :projectors/scan-failed :error "deep" :scan-id id} (deref got 3000 ::timeout))
+            "an Error still ends the scan, so Scan isn't left stuck"))
+      (is (log-test/logged? 'laser-show.events.effects.async :error [StackOverflowError #"deep"] #"Device scan failed")))))
+
+(deftest a-recent-read-that-throws-an-error-is-logged-test
+  (let [read (promise)]
+    (log-test/with-log
+      (with-redefs [recent-file/shows (fn [_] (deliver read true) (throw (StackOverflowError. "too deep")))]
+        ((get events/effects :recent/read) {:path "/tmp/recent.edn" :on-result {:event/type :file/recent-loaded}}
+                                           (fn [_] (throw (AssertionError. "nothing is dispatched"))))
+        (is (true? (deref read 2000 false)))
+        (is (wait/until #(log-test/logged? 'laser-show.events.effects.async :warn [StackOverflowError #"too deep"]
+                                           #"recent shows")
+                        {:timeout-ms 2000})
+            "the read's Error is logged, with the throwable")))))
 
 (deftest inner-pipeline-is-the-pipelines-core-test
   (testing "the live edits' pipeline is the full pipeline's core: the same handler result for an edit, before

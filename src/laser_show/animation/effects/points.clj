@@ -40,7 +40,7 @@
 (defn- decimate
   [frame kpps fps]
   (let [n (count frame)
-        budget (long (fit-guard/budget (* 1000.0 (double kpps)) fps))]
+        budget (fit-guard/budget (* 1000.0 (double kpps)) fps)]
     (if (<= n budget)
       frame
       (fit-guard/thin frame (- n budget)))))
@@ -75,7 +75,7 @@
             (let [params (if (:enabled? keyframe-modulator) {} params)
                   kpps (in-range (:kpps params) kpps-param)
                   fps (in-range (:fps params) fps-param)
-                  budget (long (fit-guard/budget (* 1000.0 kpps) fps))]
+                  budget (fit-guard/budget (* 1000.0 kpps) fps)]
               (if (or (nil? best) (< budget (long (:budget best))))
                 {:budget budget :kpps kpps :fps fps}
                 best)))

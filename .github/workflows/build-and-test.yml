@@ -72,10 +72,16 @@ jobs:
           ${{ runner.os }}-clojure-kondo-
 
     # Fails on kondo warnings as well as errors (agent practices 04 §5): fix
-    # the finding. dev/ is not linted yet: dev/cljfx/dev/help.clj is an
-    # in-ns override of cljfx.dev internals that kondo can't resolve.
+    # the finding.
     - name: Lint (clj-kondo)
       run: clojure -M:kondo --lint src test scripts --parallel --fail-level warning
+
+    # dev/ is a run of its own: linted with src/, the namespace user takes the
+    # ns-group config of a file kondo read first, so dev/user.clj's
+    # djlink-sim require in its comment block trips the views' device ban.
+    - name: Lint dev/ (clj-kondo)
+      if: ${{ !cancelled() }}
+      run: clojure -M:kondo --lint dev --parallel --fail-level warning
 
     # scripts/callgraph.clj's own test, on test-resources/callgraph-fixture.
     - name: callgraph test
@@ -193,6 +199,18 @@ jobs:
       env:
         LASER_SHOW_TEST_TIME_SCALE: ${{ matrix.time_scale || 1 }}
       run: clojure '-M:${{ matrix.platform }}:test-ui:test-ui-headless' --shard '${{ matrix.shard }}/${{ matrix.shards }}' -e '${{ matrix.skip }}' ${{ (matrix.only && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') && format('-i ''{0}''', matrix.only) || '' }}
+
+    # The tests macOS skips (:flaky-mac), run on the nightly and manual runs
+    # only, in macOS's first shard, and never failing the job: the log says
+    # whether each passes there now, which is how a :flaky-mac tag can go
+    # (improvement review 06 Q4 step 3). Runs even when the UI tests failed.
+    - name: Report the :flaky-mac UI tests (non-gating)
+      if: ${{ !cancelled() && matrix.platform == 'mac-arm' && matrix.shard == 1 && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+      continue-on-error: true
+      timeout-minutes: 10
+      env:
+        LASER_SHOW_TEST_TIME_SCALE: ${{ matrix.time_scale || 1 }}
+      run: clojure '-M:${{ matrix.platform }}:test-ui:test-ui-headless' -i ':flaky-mac' --times-file test-results/test-times-flaky-mac.tsv
 
     # The add-on loader's tests (output drivers D3) on macOS and Windows too,
     # where jars get locked, paths have drive letters and folders have their

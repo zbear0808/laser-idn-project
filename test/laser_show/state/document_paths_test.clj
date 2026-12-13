@@ -88,5 +88,5 @@
       (let [edited (assoc-in s path v)]
         (is (= [undoable? unsaved?]
                [(boolean (history/undoable-changed? (doc s) (doc edited)))
-                (boolean (history/persisted-changed? (doc s) (doc edited)))])
+                (history/persisted-changed? (doc s) (doc edited))])
             (pr-str path))))))

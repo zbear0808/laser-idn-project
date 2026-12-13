@@ -42,6 +42,12 @@
     (catch clojure.lang.ExceptionInfo e
       {:error (ilda/refusal-text file-name (ex-data e))})))
 
+(defn read-failure
+  "What a read of the file or test pattern named file-name that threw t
+   gives back: {:error text}, the text a notice shows."
+  [file-name t]
+  {:error (str "Couldn't read " file-name ": " (u/error-text t) ".")})
+
 (defn read-file
   "Import the .ild file at path (admit!): {:file {:sha :name :frames}
    :projector :skipped-projectors}, its frames those of :projector, the
@@ -56,7 +62,15 @@
         (imported file-name (Files/readAllBytes (.toPath file))))
       (catch Exception e
         (log/warn e "Couldn't read the ILDA file at" path)
-        {:error (str "Couldn't read " file-name ": " (u/error-text e) ".")}))))
+        (read-failure file-name e)))))
+
+(defn source-name
+  "The name a read of the ILDA file at path, or of the test pattern
+   resource, gives its file in a notice."
+  [{:keys [path resource]}]
+  (if (some? resource)
+    (:name (ilda/test-pattern resource) resource)
+    (.getName (File. ^String path))))
 
 (defn read-resource
   "Import one of the test patterns the app ships (ilda/test-patterns), by
@@ -70,7 +84,7 @@
         (imported file-name (with-open [in (io/input-stream url)] (.readAllBytes in)))
         (catch Exception e
           (log/warn e "Couldn't read the ILDA test pattern" resource)
-          {:error (str "Couldn't read " file-name ": " (u/error-text e) ".")}))
+          (read-failure file-name e)))
       {:error (str "This build has no " file-name ".")})
     {:error (str resource " isn't a test pattern this app ships.")}))
 

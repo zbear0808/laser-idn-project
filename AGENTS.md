@@ -21,7 +21,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 |------|---------|
 | `app.clj` | Entry point: `start!` (the full app), `start-test!` (the UI with no devices), `stop!` |
 | `state/` | App state: `core.clj` (context atom), `extractors.clj` (pure queries), `history.clj` (undo), `persistent.clj` and `rig_file.clj` (saved files), `ilda_files.clj` (ILDA files read from disk) |
-| `events/` | `core.clj` (the pipeline, effects, co-effects), `handlers/` (pure handlers, routed by domain in `handlers.clj`), `safety_guard.clj` and `show_lock.clj` (refuse unsafe or locked edits) |
+| `events/` | `core.clj` (the pipeline, effects, co-effects), `effects/` (`async.clj`: off-thread work; `timers.clj`: the one scheduler), `handlers/` (pure handlers, routed by domain in `handlers.clj`), `safety_guard.clj` and `show_lock.clj` (refuse unsafe or locked edits) |
 | `subs.clj` | Memoized subscriptions for the UI (`fx/sub-val`, `fx/sub-ctx`) |
 | `views/` | cljfx components: `root.clj`, `tabs/`, `dialogs/`, `components/` |
 | `css/` | CSS in Clojure (cljfx/css): colours in `theme.clj`, accessors in `core.clj` |
@@ -65,7 +65,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 
 ## Conventions
 
-- **kondo bans** (errors whose message names the replacement): `fx/on-fx-thread` (from an effect, call `Platform/runLater` and dispatch the result); `Thread/sleep` (a thread waits with `common.timing`'s `park-until`; a delayed event is `:dispatch-later`; the device pollers' exemptions are in `.clj-kondo/config.edn`); blocking or mutating calls in `events/handlers/` (return a registered effect); `Platform/runLater` outside views, `events.core` and `app`; `KeyCode/CONTROL` in tests (use `SHORTCUT`).
+- **kondo bans** (errors whose message names the replacement): `fx/on-fx-thread` (from an effect, run the work with `events.effects.async/submit!` `:on :fx` and dispatch the result); `Thread/sleep` (a thread waits with `common.timing`'s `park-until`; a delayed event is `:dispatch-later`; the device pollers' exemptions are in `.clj-kondo/config.edn`); blocking or mutating calls in `events/handlers/` (return a registered effect); `Platform/runLater` outside views and `events.effects.async`; `future` in `events.core` and `events/effects/` (use `submit!`); `KeyCode/CONTROL` in tests (use `SHORTCUT`).
 - **Stale closures** (`docs/STALE_CLOSURES.md`): an event map carries a stable target id and typed input, and the handler reads the current `:state`; a queued map can carry a stale value just like a closure. A native listener installed once reads its target from the node's `:user-data` when the input comes.
   ```clojure
   :on-created (fn [node] (.setOnKeyPressed node (fn [_] (do-something items))))  ; ❌ items is stale
@@ -84,6 +84,7 @@ UI Events → Event Handlers (pure) → Effects → State Update → Subscriptio
 ```bash
 clj -M:<platform>:dev:laser-show      # the full app, which scans the network and opens devices: ask first
 clj -M:kondo --lint src test scripts --parallel --fail-level warning   # lint, as CI runs it
+clj -M:kondo --lint dev --parallel --fail-level warning   # and dev/, in a run of its own, as CI does
 clj -M:callgraph dead                 # the var call graph (scripts/callgraph.clj): also graph, why, callers, callees, ns-single
 clj -M:<platform>:reflection          # reflection check
 
