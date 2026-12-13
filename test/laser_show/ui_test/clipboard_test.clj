@@ -222,7 +222,16 @@
                  (ui/wait-for! #(some (fn [t] (and t (str/starts-with? t "Effects Chain"))) (ui/window-titles)))
                  (ui/wait-for! #(some? (ui/first-node "#list-editor-effect-chain-0-3")))
                  (flush!)))]
-    (is (zero? reads) "no OS read while rendering: the slot held a clip, so no paste read either")))
+    (is (zero? reads) "no OS read while rendering: the slot held a clip, so no paste read either")
+    (testing "the count's control: a paste with an empty slot reads the OS clipboard once"
+      (set-os-text! "")
+      (events/write-state! assoc-in [:ui :clipboard] nil)
+      (events/dispatch! {:event/type :list/select-item :component-id [:cue-chain 0 0]
+                         :item-id (:id (first (cue-items))) :mode :single :items-path cue-items-path})
+      (is (= 1 (count-os-reads (fn []
+                                 (events/dispatch! paste-event)
+                                 (ui/wait-for! #(= "Nothing to paste here" (get-in (raw) [:ui :notice :text])))
+                                 (flush!))))))))
 
 (deftest copy-lights-the-same-chains-paste-test
   (let [robot (ui/robot)
