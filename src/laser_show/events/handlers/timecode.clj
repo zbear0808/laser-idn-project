@@ -13,6 +13,7 @@
    :timecode/sync (start-up, New, Open) opens the saved line when LTC is
    the source, and closes one open (or asked for) otherwise."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.input.status :as status]
             [laser-show.input.timecode-hub :as timecode-hub]))
 
 (defn- config [state] (get-in state [:config :timecode]))
@@ -33,13 +34,11 @@
 
 (defn- device-name? [d] (or (nil? d) (string? d)))
 
-(defn- channel? [c] (and (int? c) (<= 0 (long c) 63)))
+(defn- channel? [c] (= c (status/ltc-channel c)))
 
 (defn- saved-line
   [state]
-  (let [{:keys [device channel]} (:ltc (config state))]
-    (when (string? device)
-      {:device device :channel (if (channel? channel) channel 0)})))
+  (status/saved-ltc-line (config state)))
 
 (defn- line-effects
   [state]

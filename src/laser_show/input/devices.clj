@@ -192,7 +192,7 @@
 
 (defn- open-ltc!
   [{:keys [device channel]} generation]
-  (let [channel (long channel)
+  (let [channel (long (status/ltc-channel channel))
         open (:ltc @!registry)]
     (when-not (and open (.isAlive ^Thread (:thread open)) (= device (:device open)) (= channel (:channel open)))
       (stop-ltc! (take-ltc!))
