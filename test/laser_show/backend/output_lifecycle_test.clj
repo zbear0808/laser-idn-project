@@ -16,6 +16,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.test-support.devices-kit :as devices-kit]
             [laser-show.test-support.engines :as test-engines]
             [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.events.core :as events]
@@ -28,7 +29,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.views.components.load-warning :as load-warning])
-  (:import [java.net DatagramSocket UnknownHostException URL URLClassLoader]))
+  (:import [java.net UnknownHostException URL URLClassLoader]))
 
 (def ^:dynamic *dac* nil)
 (def ^:dynamic *started* nil)
@@ -95,13 +96,6 @@
   (dispatch! {:event/type :idn/stop-multi-streaming})
   (and (dac/wait-for! #(empty? (output-runtime/registry)) 3000)
        (dac/wait-for! every-sender-closed? 1000)))
-
-(defn- live-objects
-  []
-  (filter #(or (instance? Thread %)
-               (instance? DatagramSocket %)
-               (and (map? %) (contains? % :frame-provider)))
-          (tree-seq coll? seq (state/get-raw-state))))
 
 (defn- slowed-start!
   [ms entered]
@@ -222,7 +216,7 @@
         (is (wait-for-senders! 1))
         @other)))
   (is (= 1 (count (output-runtime/registry))) "the registry still holds the engine")
-  (is (empty? (live-objects)) "app state never holds a thread, socket or engine")
+  (is (empty? (devices-kit/live-objects)) "app state never holds a thread, socket or engine")
   (is (stop-streaming!) "Stop still reaches it")
   (is (dac/quiet? *dac* 300)))
 
@@ -324,7 +318,7 @@
           (is (re-find #"UnknownHostException: unresolvable.test"
                        (get-in s [:projectors :b :error])))
           (is (not (contains? (:projectors s) :c)) "disabled projectors aren't listed"))
-        (is (empty? (live-objects)))
+        (is (empty? (devices-kit/live-objects)))
         (dispatch! {:event/type :idn/stop-multi-streaming})
         (is (dac/wait-for! #(nil? (status)) 3000)
             "once the registry is empty the status says stopped")))))
@@ -625,37 +619,14 @@
   (is (empty? (output-runtime/registry)))
   (is (dac/quiet? *dac* 300)))
 
-(defn- interrupted-drain!
-  [timeout-ms moment]
-  (let [entered? (atom false)
-        sent? (atom (= :before moment))
-        result (atom nil)
-        t (Thread. ^Runnable
-                   (fn []
-                     (when (= :before moment) (.interrupt (Thread/currentThread)))
-                     (reset! entered? true)
-                     (let [threw (try (output-runtime/drain! timeout-ms) nil
-                                      (catch Throwable e e))]
-                       (while (not @sent?) (Thread/onSpinWait))
-                       (reset! result {:threw threw :flag? (Thread/interrupted)})))
-                   "interrupted-drain")]
-    (.start t)
-    (when (= :during moment)
-      (while (not @entered?) (Thread/onSpinWait))
-      (Thread/sleep 50)
-      (.interrupt t)
-      (reset! sent? true))
-    (.join t 10000)
-    @result))
-
 (deftest drain-interrupted-before-it-closes-every-engine-test
   (testing "interrupted before drain!: no throw, every engine closed, intent reset, the flag kept"
     (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 true)})
     (dispatch! {:event/type :idn/start-multi-streaming})
     (is (wait-for-senders! 3))
-    (let [{:keys [threw flag?]} (interrupted-drain! 2000 :before)]
-      (is (nil? threw) (str "drain! threw " threw))
-      (is (true? flag?) "the caller still sees its interrupt"))
+    (let [{:keys [thrown interrupted?]} (devices-kit/on-interrupted-thread #(output-runtime/drain! 2000) :before 15000)]
+      (is (nil? thrown) (str "drain! threw " thrown))
+      (is (true? interrupted?) "the caller still sees its interrupt"))
     (is (empty? (output-runtime/registry)))
     (is (nil? (output-runtime/status)) "nothing wanted, nothing pending")
     (is (dac/wait-for! every-sender-closed? 1000))
@@ -668,9 +639,9 @@
       (with-redefs [se/start! (slowed-start! 150 entered)]
         (dispatch! {:event/type :idn/start-multi-streaming})
         (is (deref entered 3000 false))
-        (let [{:keys [threw flag?]} (interrupted-drain! 2000 :during)]
-          (is (nil? threw) (str "drain! threw " threw))
-          (is (true? flag?) "the caller still sees its interrupt"))))
+        (let [{:keys [thrown interrupted?]} (devices-kit/on-interrupted-thread #(output-runtime/drain! 2000) :during 15000)]
+          (is (nil? thrown) (str "drain! threw " thrown))
+          (is (true? interrupted?) "the caller still sees its interrupt"))))
     (is (empty? (output-runtime/registry)))
     (is (nil? (output-runtime/status)) "nothing wanted, nothing pending")
     (is (dac/wait-for! every-sender-closed? 1000))
