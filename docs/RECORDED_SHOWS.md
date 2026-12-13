@@ -2,7 +2,7 @@
 
 What a show saves once performance recording has written into it: takes on a track, the items a pass records, and the keys that tie a copy to its take. This is the frozen contract of `plans/2026-12-02-performance-recording/` (00 §4 C-1 and C-2, and `plans/2026-12-02-performance-recording/03-takes-and-comping.md@e842569c` §4); the record, replay and automation phases check their shapes against it. A show is a timeline cue map in `[:chains :shows id]`, saved in the project's content.edn under `:chains :shows`. Every example here but Capture's take is in `test-resources/recorded-shows/recorded-show.edn`, which `laser-show.state.persistent-test/recorded-show-round-trips-test` saves and opens; Capture's take is the one `laser-show.timeline.recording-test/capture-stopped-lands-at-the-cursors-bar-test` checks.
 
-There is no file version. A show with no takes plays and normalizes as its golden records (`test/laser_show/timeline/takes_pin_test.clj`, with its golden in `test/laser_show/timeline/pre_takes/`).
+There is no file version. A show with no takes normalizes to itself (`test/laser_show/timeline/takes_pin_test.clj`, on `test/laser_show/timeline/pre_takes/show.edn`).
 
 Ids in the examples are short names; in a show they are uuids. `[s e)` is a window from beat `s` up to `e`.
 
