@@ -153,22 +153,6 @@
          :-fx-text-fill "#606060"
          :-fx-cursor "default"}}
        
-       ".button-primary-sm"
-       {:-fx-background-color accent-success
-        :-fx-text-fill text-primary
-        :-fx-padding ["4px" "12px"]
-        :-fx-cursor "hand"
-        :-fx-background-radius radius-standard
-        :-fx-font-size 11
-        
-        ":hover"
-        {:-fx-background-color accent-success-hover}
-        
-        ":disabled"
-        {:-fx-background-color "#404040"
-         :-fx-text-fill "#606060"
-         :-fx-cursor "default"}}
-       
        ".button-secondary"
        {:-fx-background-color border
         :-fx-text-fill text-primary
@@ -214,21 +198,6 @@
          :-fx-text-fill "#606060"
          :-fx-cursor "default"}}
        
-       ".button-info"
-       {:-fx-background-color accent-info
-        :-fx-text-fill text-primary
-        :-fx-padding ["6px" "16px"]
-        :-fx-cursor "hand"
-        :-fx-background-radius radius-standard
-        
-        ":hover"
-        {:-fx-background-color "#1976D2"}
-        
-        ":disabled"
-        {:-fx-background-color "#404040"
-         :-fx-text-fill "#606060"
-         :-fx-cursor "default"}}
-
        ".button-icon"
        {:-fx-background-color "transparent"
         :-fx-text-fill text-muted

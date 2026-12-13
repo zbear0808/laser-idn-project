@@ -19,7 +19,7 @@
   (css/register ::components
     (let [{:keys [bg-primary bg-surface bg-interactive bg-hover
                   text-primary text-secondary text-muted
-                  accent-success accent-info accent-warning accent-danger
+                  accent-info
                   selection-bg border-default]} theme/semantic-colors
           {:keys [interactive]} theme/base-colors]
       
@@ -29,33 +29,6 @@
         " > .title > .text" {:-fx-fill text-secondary}
         " > .content" {:-fx-background-color bg-surface :-fx-border-color border-default}
         " .check-box" {:-fx-text-fill text-primary}}
-
-       ".badge"
-       {:-fx-text-fill "white"
-        :-fx-padding ["2px" "6px"]
-        :-fx-background-radius 3
-        :-fx-font-size 9}
-       
-       ".badge-default"
-       {:-fx-background-color "#4A6FA5"}
-       
-       ".badge-success"
-       {:-fx-background-color accent-success}
-       
-       ".badge-info"
-       {:-fx-background-color accent-info}
-       
-       ".badge-warning"
-       {:-fx-background-color accent-warning}
-       
-       ".badge-danger"
-       {:-fx-background-color accent-danger}
-       
-       ".badge-purple"
-       {:-fx-background-color "#9B59B6"}
-       
-       ".badge-orange"
-       {:-fx-background-color "#E67E22"}
 
        ".chip"
        {:-fx-text-fill "white"
