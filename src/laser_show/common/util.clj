@@ -249,6 +249,3 @@
    cell-label (\"A1\")."
   [name col row]
   (or (not-empty name) (cell-label col row)))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)
