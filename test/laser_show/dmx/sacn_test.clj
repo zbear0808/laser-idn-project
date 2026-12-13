@@ -133,7 +133,9 @@
     (is (false? (sacn/in-sequence? 10 247)) "-19")
     (is (true? (sacn/in-sequence? 10 246)) "-20")
     (is (true? (sacn/in-sequence? 255 0)) "the sequence wraps")
-    (is (false? (sacn/in-sequence? 0 255)) "-1 across the wrap")))
+    (is (false? (sacn/in-sequence? 0 255)) "-1 across the wrap"))
+  (testing "with no packet before, any sequence number is in sequence"
+    (is (true? (sacn/in-sequence? nil 0)))))
 
 (deftest options-bits-test
   (testing "§6.2.6: bit 7 Preview_Data, bit 6 Stream_Terminated, bit 5 Force_Synchronization"
