@@ -20,6 +20,13 @@
    the one wrap of the frame count says (24, 25 or 30; 29.97 when the
    drop-frame flag is set), and before a wrap the nearest to the bit rate.
 
+   Timing tolerance (Q-PR-2-g): ITU-R BR.780-2 §6.14.3's 1 % (the time
+   between clock transitions) binds the source. The decoder is looser on
+   purpose, so a sound card's resampling loses no frames: a span under
+   0.75 of the tracked bit period is a half bit, under 1.5 a whole one,
+   and the bit rate is tracked within 1728-2640 bit/s (24 fps −10 % to
+   30 fps +10 %).
+
    The audio line (list-inputs, open-line!, read-loop!, close-line!) is
    input.devices': its reader thread steps the runtime atom (on-chunk!),
    which the show clock reads through decoder."
