@@ -45,6 +45,7 @@
             [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.param-recording :as param-recording]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]
@@ -68,8 +69,10 @@
 (def ^:private slot-roles (set/map-invert fader-slots))
 
 (def default-settings
-  "[:recording :settings]: count-in bars (0, 1, 2 or 4), Overdub, Punch."
-  {:count-in 1 :overdub? false :punch? false})
+  "[:recording :settings]: count-in bars (0, 1, 2 or 4), Overdub, Punch,
+   and Automation Arm (P4 of plans/2026-12-04-param-automation: a pass
+   records the show's parameter moves too, timeline.param-recording)."
+  {:count-in 1 :overdub? false :punch? false :automation-arm? false})
 
 (def count-in-choices [0 1 2 4])
 
@@ -362,12 +365,12 @@
       locked)))
 
 (defn- refusal
-  [state show show-id rts]
+  [state show show-id rts arm?]
   (let [off (off-tempo state show)]
     (cond
       (some-> (session state) :stop) "Finishing the last take."
       (nil? show) "Open a show in the timeline editor to record."
-      (empty? rts) "Arm a track to record (Record ▸ Add performance tracks)."
+      (and (empty? rts) (not arm?)) "Arm a track or turn on Automation Arm to record (Record ▸ Add performance tracks)."
       (and off (not (playback/chases? show)))
       (format "This show's tempo is locked at %.1f BPM and the BPM is %.1f. Match them to record." off (ex/bpm state))
       (stage-effect-on? show) "This show moves its pictures with a zone pattern or a Reroute, so it can't be recorded into."
@@ -447,7 +450,7 @@
                    :stopped raw-cursor
                    (:playing :paused) (cue-timing/finite (get-in clock [:runs (:run intent) :accumulated-beats]))
                    nil)]
-    (if-let [why (or (refusal state show show-id rts)
+    (if-let [why (or (refusal state show show-id rts (:automation-arm? settings))
                      (when (and (:punch? settings) (not chased?)) (punch-refusal brace loop-on? position)))]
       {:refusal why}
       (let [bpm (ex/bpm state)
@@ -593,10 +596,13 @@
 (defn- close-pass
   [rec end end-ms ended now-ms]
   (let [n (:current rec)
-        p (get-in rec [:passes n])]
+        p (get-in rec [:passes n])
+        end (max (double (:start p)) (double end))]
     (-> rec
-        (update-in [:passes n] assoc :end (max (double (:start p)) (double end)) :end-ms (max (double (:start-ms p)) (double end-ms))
-                   :ended ended :closing? true :closed-at now-ms)
+        (update-in [:passes n] assoc :end end :end-ms (max (double (:start-ms p)) (double end-ms))
+                   :ended ended :closing? true :closed-at now-ms
+                   :param-runs (param-recording/closed-runs (:param rec) end))
+        (cond-> (:param rec) (assoc-in [:param :runs] {}))
         (update :closed-ms (fnil conj []) [(:start-ms p) (max (double (:start-ms p)) (double end-ms))])
         (assoc :current nil))))
 
@@ -819,11 +825,21 @@
               (assoc rec :passes (assoc (:passes rec) n (assoc p :samples samples')))))
           rec)))))
 
+(defn- sample-params
+  [rec state sess obs live]
+  (let [cue (when (param-recording/arm-on? state) (shows/show-at live (:show-id sess)))
+        open (when obs (get (:passes rec) (:current rec)))
+        prec (:param rec)
+        prec' (param-recording/touch-step prec cue (get-in live [:recording :session :hand]) (:history state)
+                                          (when open (:pos obs)) (:start open))]
+    (if (identical? prec prec') rec (assoc rec :param prec'))))
+
 (defn- pass-report [sess n p]
   {:event/type :recording/pass-ended :session (:id sess) :show-id (:show-id sess) :pass n
    :span [(:start p) (:end p)] :loop? (and (:at-loop-start? p) (= :wrap (:ended p)))
    :ended (:ended p) :last? (= :stop (:ended p))
-   :stamps (:stamps p) :offsets (:offsets p) :beat-offset (:beat-offset p) :samples (:samples p)})
+   :stamps (:stamps p) :offsets (:offsets p) :beat-offset (:beat-offset p) :samples (:samples p)
+   :param-runs (:param-runs p)})
 
 (defn- report-closed
   [rec sess now-ms]
@@ -867,14 +883,19 @@
   "[rec' reports]: the recording runtime one tick on (02a §4), rec the one
    before (nil before the session's first tick), with state the tick's app
    state, rt the show time runtime after this tick's step and inputs
-   {:wall-ms :now-ms :bpm :faders}. In order: the tick's boundary, then the
-   stamps of the entries logged since, then the samples, then a report for
-   each pass that closed, and every report app state hasn't written yet
+   {:wall-ms :now-ms :bpm :faders :live}, :live the tick's render state
+   (app state with a visual editor's drag applied), where the recorded
+   show and its session's hand marks are read. In order: the tick's
+   boundary, then the stamps of the entries logged since, then the fader
+   samples, then the parameter moves while Automation Arm is on
+   (param-recording/touch-step, :param: a pass's runs go into it as it
+   closes), then a report for each pass that closed, and every report app
+   state hasn't written yet
    (the same objects, tick after tick, in the same list). A tick with no
    boundary, no new entry and no new sample changes only :last, its look
    at the show, and in the count-in :global-beats, the beats it counts. nil
    and no reports once no session exists."
-  [rec0 state rt {:keys [wall-ms now-ms bpm faders]}]
+  [rec0 state rt {:keys [wall-ms now-ms bpm faders live]}]
   (let [sess (-> state :recording :session)]
     (if (nil? sess)
       [nil []]
@@ -888,6 +909,7 @@
             rec (cond-> rec show (re-anchor obs show bpm now-ms))
             rec (stamp-new rec (-> state :recording :log) wall-ms now-ms)
             rec (sample-faders rec state sess obs faders)
+            rec (sample-params rec state sess obs live)
             rec (report-closed rec sess now-ms)
             rec (if (and (:stopped? rec) (nil? (:current rec)) (not (contains? (:reports rec) :ended))
                          (not-any? :closing? (vals (:passes rec)))
@@ -921,6 +943,28 @@
     (when-let [sess (session state)]
       (when (= (:id sess) (:session rec))
         (pass-quiet sess)))))
+
+(defn recorded-run
+  "What the render gives the run of the show rec (the show clock's
+   recording runtime) records, worked out once a tick: {:key :pass
+   :automation-touch}, its pass's quiet (open-pass-quiet) while a pass is
+   open and its open touches (param-recording/touched); nil with neither."
+  [state rec]
+  (let [pass (open-pass-quiet state rec)
+        touch (param-recording/touched (:param rec))]
+    (when (or pass touch)
+      {:key (:key rec) :pass pass :automation-touch touch})))
+
+(defn with-recorded-run
+  "render-ctx for the run of cell, with recorded's (recorded-run) :pass and
+   :automation-touch when cell is the recorded show's."
+  [render-ctx recorded cell]
+  (if (and recorded (= cell (:key recorded)))
+    (let [{:keys [pass automation-touch]} recorded]
+      (cond-> render-ctx
+        pass (assoc :pass pass)
+        automation-touch (assoc :automation-touch automation-touch)))
+    render-ctx))
 
 (defn- restart-id-of [state]
   (-> state :playback :requests :restart :id))
@@ -1205,9 +1249,11 @@
   "The pass handler's work (02 §7.2), pure: {:state :label :quantize :notice}
    for report, or nil when it changes nothing (a report of another
    session, one written already, or one ahead of the pass the session
-   waits for). One add-take per recorded track, in track order, the show
-   written once; the session carries on what is still open, or ends with
-   the last pass."
+   waits for). One add-take per recorded track, in track order, then the
+   parameter moves Automation Arm recorded (the report's :param-runs,
+   param-recording/pass-writes, C-4.6), the show written once, labelled
+   \"Record Take n\", or \"Record Automation\" with no take; the session
+   carries on what is still open, or ends with the last pass."
   [state report]
   (let [sess (session state)
         n (:pass report)
@@ -1223,7 +1269,12 @@
                        {:mode (:mode sess) :quiet (pass-quiet sess)
                         :recorded {:session (:id sess) :pass n :ended (:ended report)}
                         :plan-of #(take-plan %1 %2 s)})
-            changed? (and show' (not (identical? show show')) (seq order))
+            took? (boolean (and show' (not (identical? show show')) (seq order)))
+            laid (if took? show' show)
+            ops (when laid (param-recording/pass-writes laid (:param-runs report) random-uuid))
+            written-show (reduce model/apply-op laid ops)
+            wrote? (boolean (and (seq ops) (not= laid written-show)))
+            changed? (or took? wrote?)
             stamped (set (keys (:stamps report)))
             rec' (-> (:recording state)
                      (update :written (fnil conj #{}) [(:id sess) n])
@@ -1232,11 +1283,11 @@
                    (assoc rec' :session nil :log [] :written #{} :capture-live nil)
                    (update rec' :session merge carry {:next-pass (inc (long n))}))
             state' (cond-> (assoc state :recording rec')
-                     changed? (assoc-in show-path show'))
-            take-name (when changed? (:name (get plan (first order))))]
+                     changed? (assoc-in show-path written-show))]
         {:state state'
-         :label (when changed? (str "Record " take-name))
-         :quantize (when (and changed? (number? (:quantize sess)))
+         :label (cond took? (str "Record " (:name (get plan (first order))))
+                      wrote? "Record Automation")
+         :quantize (when (and took? (number? (:quantize sess)))
                      (quantize-op show' per-track (:quantize sess) [s e] (:loop? report)))
          :notice (not-empty (str/join " " (remove nil? [(when (seq dropped)
                                                           (str "Recorded nothing for " (str/join ", " (map #(role-names % (name %)) dropped))
