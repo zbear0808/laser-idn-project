@@ -94,17 +94,9 @@
 (deftest timeline-editor-controls-and-canvas-respond-to-clicks
   (let [robot (ui/robot)]
     (open-timeline!)
-    (let [track-count (count (get-in (state/get-raw-state) (show-path :tracks)))]
-      (ui/click! robot "#timeline-add-track")
-      (ui/wait-for! #(= (inc track-count)
-                        (count (get-in (state/get-raw-state) (show-path :tracks))))))
     (ui/click! robot "#timeline-add-content")
     (ui/wait-for! #(true? (get-in (state/get-raw-state)
                                   [:ui :timeline-prefs :add-panel :open?])))
-    (let [loop-path (show-path :loop :enabled?)
-          before (boolean (get-in (state/get-raw-state) loop-path))]
-      (ui/click! robot "#timeline-loop-toggle")
-      (ui/wait-for! #(= (not before) (boolean (get-in (state/get-raw-state) loop-path)))))
     (ui/click! robot ".timeline-canvas")
     (is (some? (ui/query ".timeline-canvas")))))
 

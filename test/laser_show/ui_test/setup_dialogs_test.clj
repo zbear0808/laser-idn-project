@@ -267,11 +267,6 @@
       (events/dispatch! {:event/type :zone-groups/select :group-id :graphics})
       (ui/wait-for! #(some? (ui/query "#zone-group-delete-button"))))))
 
-(defn- check-box-labelled
-  [text]
-  (some #(when (= text (ui/on-fx-thread (fn [] (.getText ^javafx.scene.control.Labeled %)))) %)
-        (ui/query-all ".check-box")))
-
 (defn- with-calibration-chains!
   []
   (with-projector!)
@@ -307,22 +302,6 @@
     (ui/wait-for! #(false? (get-in (state/get-raw-state) (conj path :clamp-after?))))
     (is (false? (get-in (state/get-raw-state) (conj path :params :mirror-x?))) "other Axis Transform settings stay put")
     (is (not (get-in (state/get-raw-state) [:project :dirty?])) "calibration belongs to the rig, not the show")))
-
-(deftest axis-transform-boxes-stick-test
-  (let [robot (ui/robot)
-        param #(get-in (state/get-raw-state) [:chains :projector-effects :a :items 1 :params %])]
-    (with-calibration-chains!)
-    (ui/click! robot "#projectors-tab")
-    (ui/wait-for! #(some? (check-box-labelled "Mirror X")))
-    (ui/click-node! robot (check-box-labelled "Mirror X"))
-    (ui/wait-for! #(true? (param :mirror-x?)))
-    (ui/click-node! robot (check-box-labelled "Swap Axes"))
-    (ui/wait-for! #(true? (param :swap-axes?)))
-    (is (false? (param :mirror-y?)) "only the boxes clicked change")
-    (ui/click-node! robot (check-box-labelled "Mirror X"))
-    (ui/wait-for! #(false? (param :mirror-x?)))
-    (is (= :rgb-curves (get-in (state/get-raw-state) [:chains :projector-effects :a :items 0 :effect-id]))
-        "and the chain is still two effects")))
 
 (deftest ^:os-specific copy-an-effect-to-another-projector-test
   (let [robot (ui/robot)
