@@ -22,12 +22,9 @@
 ")
 
 (defn export!
-  "Write state's show (default: the running app's) to dir as the default
-   show (persistent/default-show-files: on an empty rig, without this
-   machine's devices and learned controls), each member pretty printed.
-   Logs the custom groups it ships: the rig's own may have been joined into
-   the show at start. Refuses a show with unsaved changes, so what ships is a
-   show someone saved and can open again. Returns the paths written."
+  "Write state's show (default the running app's) to dir as the default show
+   (persistent/default-show-files), refusing unsaved changes and logging the
+   custom groups it ships. Returns the paths written."
   ([] (export! (state/get-raw-state) dir))
   ([state to]
    (when (get-in state [:project :dirty?])

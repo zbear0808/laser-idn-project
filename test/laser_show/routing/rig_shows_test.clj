@@ -17,7 +17,6 @@
    zone."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.pprint :as pprint]
             [clojure.test :refer [deftest is testing]]
             [laser-show.backend.multi-engine :as me]
             [laser-show.routing.rig :as rig]
@@ -51,9 +50,20 @@
 
 (def ^:private golden-file "test/laser_show/routing/rig_shows/golden.edn")
 
+(defn- golden-text
+  [routes]
+  (str "{"
+       (apply str (interpose "\n "
+                             (for [[show cues] routes]
+                               (str (pr-str show) "\n {"
+                                    (apply str (interpose "\n  " (for [[cell beats] cues]
+                                                                   (str (pr-str cell) " " (pr-str beats)))))
+                                    "}"))))
+       "}\n"))
+
 (defn record-golden!
-  "Write golden.edn from today's routing, when a change means the shows to
-   route otherwise."
+  "Write golden.edn from today's routing, one cue per line, when a change
+   means the shows to route otherwise."
   []
   (with-open [w (io/writer golden-file)]
     (binding [*out* w
@@ -61,7 +71,7 @@
       (println ";; What every laser drew and every preview cell showed of each fixture show's")
       (println ";; cues (laser-show.routing.rig-shows-test/record-golden!),")
       (println ";; each frame's numbers hashed in steps of 1/65536 (digest).")
-      (pprint/pprint (routes)))))
+      (print (golden-text (routes))))))
 
 (defn- golden []
   (edn/read-string (slurp (io/resource "laser_show/routing/rig_shows/golden.edn"))))
