@@ -64,8 +64,7 @@
 
 (defn- export-lasers
   [state]
-  (filterv #(rig/enabled? (get-in state [:projectors %]))
-           (rig/effective-order (get-in state [:rig :order]) (:projectors state))))
+  (rig/enabled-order (:projectors state) (get-in state [:rig :order])))
 
 (defn- exportable? [state pid]
   (boolean (some #{pid} (export-lasers state))))
