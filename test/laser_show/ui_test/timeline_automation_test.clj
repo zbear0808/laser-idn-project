@@ -2,9 +2,11 @@
   "Parameter automation in the timeline editor
    (plans/2026-12-04-param-automation/00-overview.md §8 P1): a clip
    effect's envelope opens from its card's Automate menu in a row under
-   its clip, lit over the clip and grey elsewhere, and a click there adds a
-   point; a track effect's opens a tall curve track under its track, lit
-   across the timeline, where its points are added, dragged and removed;
+   its clip, lit over the clip and grey elsewhere, and a click on its line
+   adds a point; a track effect's opens a tall curve track under its
+   track, lit across the timeline, where its points are added, dragged and
+   removed; a drag on a lane's background selects time, a point dragged
+   in it moves every point it holds, and Delete deletes them (§8 P3);
    B on the canvas switches draw mode, with B bound to a trigger so the
    canvas must claim it, and a stroke is one undo step.
    Every test clicks and drags on the lane canvas."
@@ -87,9 +89,10 @@
       (is (= {:clip-id c1 :effect-id e1 :key :x-scale} edit))
       (is (= [t1 :envelope] [(:id (first rows)) (:kind env)]) "right after t1's row")
       (is (= [8.0 16.0] (:lit env)) "lit over c1's span"))
-    (click-canvas! robot (canvas-x 12.0) (row-value-y :envelope 0.5))
+    (click-canvas! robot (canvas-x 12.0) (row-value-y :envelope 0.6))
     (ui/wait-for! #(= 1 (count (get-in (first (:items (show))) [:effects 0 :automation :x-scale]))))
-    (is (= [[4.0 0.5]] (get-in (first (:items (show))) [:effects 0 :automation :x-scale])) "own beat 4, half way up")
+    (is (= [[4.0 0.6]] (get-in (first (:items (show))) [:effects 0 :automation :x-scale]))
+        "own beat 4, on the line at the parameter's own value (X scale 1.0)")
     (let [before (show)
           selection (view-state :selection)]
       (click-canvas! robot (canvas-x 4.0) (row-value-y :envelope 0.5))
@@ -122,10 +125,10 @@
         "a curve track's menu: no rename, target, records or take lanes")
     (ui/wait-for! #(= #{(:id (curve-item))} (view-state :selection)))
     (is (= [[0.0 0.0]] (:points (curve-item))))
-    (click-canvas! robot (canvas-x 8.0) (row-value-y :curve 0.5))
+    (click-canvas! robot (canvas-x 8.0) (row-value-y :curve 0.0))
     (ui/wait-for! #(= 2 (count (:points (curve-item)))))
-    (is (= [8.0 0.5] (second (:points (curve-item)))) "added at beat 8, half way up")
-    (ui/drag-by! robot "#timeline-canvas" (canvas-x 8.0) (row-value-y :curve 0.5) (canvas-x 2.0) (- (row-value-y :curve 1.0) (row-value-y :curve 0.5)) {:steps 6})
+    (is (= [8.0 0.0] (second (:points (curve-item)))) "added at beat 8, on its line")
+    (ui/drag-by! robot "#timeline-canvas" (canvas-x 8.0) (row-value-y :curve 0.0) (canvas-x 2.0) (- (row-value-y :curve 1.0) (row-value-y :curve 0.0)) {:steps 6})
     (ui/wait-for! #(= [10.0 1.0] (second (:points (curve-item)))))
     (click-canvas! robot (canvas-x 10.0) (row-value-y :curve 1.0))
     (ui/wait-for! #(= [[0.0 0.0]] (:points (curve-item))))
@@ -219,9 +222,9 @@
     (is (= [[0.0 1.0]] (:points (fader-item))) "it starts at full")
     (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [(:id (fader-item))] :mode :replace})
     (ui/wait-for! #(= #{(:id (fader-item))} (view-state :selection)))
-    (click-canvas! robot (canvas-x 8.0) (row-value-y :curve 0.5))
+    (click-canvas! robot (canvas-x 8.0) (row-value-y :curve 1.0))
     (ui/wait-for! #(= 2 (count (:points (fader-item)))))
-    (is (= [8.0 0.5] (second (:points (fader-item)))) "a point added at beat 8, half way")
+    (is (= [8.0 1.0] (second (:points (fader-item)))) "a point added at beat 8, on its line")
     (is (true? (ui/on-fx-thread #(.isDisable ^javafx.scene.control.MenuItem
                                             (ui/menu-item "#timeline-track-header-0" {:id "timeline-track-add-curve-slider-1"}))))
         "one per fader")))
@@ -252,3 +255,38 @@
     (ui/focus! robot "#timeline-canvas")
     (ui/press! robot KeyCode/B)
     (ui/wait-for! #(false? (view-state :draw-mode?)))))
+
+(def ^:private enveloped-show
+  (assoc-in automation-show [:items 0 :effects 0 :automation] {:x-scale [[0.0 0.55] [4.0 0.7] [8.0 0.55]]}))
+
+(defn- close-points? [want got]
+  (and (= (count want) (count got))
+       (every? true? (map (fn [[b v] [b' v']] (and (< (Math/abs (- (double b) (double b'))) 1e-6)
+                                                   (< (Math/abs (- (double v) (double v'))) 1e-6)))
+                          want got))))
+
+(deftest time-selection-moves-its-points-test
+  (let [robot (ui/robot)
+        env #(get-in (first (:items (show))) [:effects 0 :automation :x-scale])
+        lane [:envelope c1 e1 :x-scale]]
+    (show-editor/open-show! show-id enveloped-show)
+    (wide-automation-editor!)
+    (events/dispatch! {:event/type :timeline/select-items :show-id show-id :ids [c1] :mode :replace})
+    (ui/wait-for! #(some? (ui/query "#timeline-device-automate-0")))
+    (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:id "timeline-device-automate-0-x-scale"})))
+    (ui/wait-for! #(some? (ui/query "#timeline-lane-kind-envelope")))
+    (ui/drag-by! robot "#timeline-canvas" (canvas-x 11.0) (row-value-y :envelope 0.1)
+                 (- (canvas-x 16.0) (canvas-x 11.0)) 0 {:steps 5})
+    (ui/wait-for! #(= {:lanes [lane] :start 11.0 :end 16.0} (view-state :auto-selection)))
+    (is (close-points? [[0.0 0.55] [4.0 0.7] [8.0 0.55]] (env)) "a time selection changes no point")
+    (ui/drag-by! robot "#timeline-canvas" (canvas-x 12.0) (row-value-y :envelope 0.7)
+                 0 (- (row-value-y :envelope 0.8) (row-value-y :envelope 0.7)) {:steps 3})
+    (ui/wait-for! #(close-points? [[0.0 0.55] [4.0 0.8] [8.0 0.65]] (env)))
+    (is (= #{c1} (view-state :selection)) "the clip stays selected, its envelope open")
+    (ui/focus! robot "#timeline-canvas")
+    (ui/press! robot KeyCode/DELETE)
+    (ui/wait-for! #(close-points? [[0.0 0.55] [3.0 0.7375] [8.0 0.65]] (env)))
+    (is (some? (first (:items (show)))) "Delete took the selection's automation, not the clip")
+    (ui/press! robot KeyCode/ESCAPE)
+    (ui/wait-for! #(nil? (view-state :auto-selection)))
+    (is (some? (view-state :automation-edit)) "Escape cleared the time selection first")))

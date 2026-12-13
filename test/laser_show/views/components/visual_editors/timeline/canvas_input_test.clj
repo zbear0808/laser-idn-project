@@ -268,14 +268,16 @@
   (is (nil? (env-press (env-value) 100 (env-y 0.5))) "before the clip: no event, no gesture")
   (is (nil? (env-press (env-value) 400 (env-y 0.5))) "after it"))
 
-(deftest press-in-the-lit-span-adds-a-point-test
+(def ^:private env-lane [:envelope :c1 :e1 :x-scale])
+
+(deftest a-click-on-the-line-adds-a-point-test
   (let [v (env-value)
-        p (env-press v 196 (env-y 0.5))
+        p (env-press v 200 (env-y 0.625))
         released (input/on-release v (:drag-updates p))]
     (is (= [] (:dispatch p)) "the press changes nothing yet: no selection, no cursor")
     (is (:drag-start p))
     (is (= [{:event/type :timeline/apply-op :show-id show-id
-             :op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale :edit :add :point [2.0 0.5]}}]
+             :op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale :edit :add :point [2.0 0.625]}}]
            (:dispatch released)))))
 
 (deftest envelope-press-selects-no-track-test
@@ -299,7 +301,8 @@
         env (some #(when (= :envelope (:kind %)) %) (:rows shown))]
     (is (some? env))
     (is (= 6.0 (get-in env [:points 1 0])) "the point being dragged, where it would land")
-    (is (re-matches #"X Scale \d\.\d\d" (get-in shown [:readout :text])) "its readout")))
+    (is (re-matches #"X Scale \d\.\d\d" (get-in shown [:readout :text])) "its readout")
+    (is (= 14.0 (:guide-beat shown)) "and a guide line at its beat")))
 
 (defn- env-drag
   [v [x0 y0] moves]
@@ -325,8 +328,8 @@
                            [[(* 20.0 11) (env-y 0.2)] [(* 20.0 12) (env-y 0.2)] [(* 20.0 10.5) (env-y 0.9)]])]
         (is (= [[2.0 0.2] [2.5 0.9] [4.0 0.2]] (mapv (fn [[b v]] [(/ (Math/round (* 100.0 (double b))) 100.0) (/ (Math/round (* 100.0 (double v))) 100.0)])
                                            (:points (:op (first (:dispatch back)))))))))
-    (testing "out of draw mode a drag in the lit span adds nothing"
-      (is (= [] (:dispatch (env-drag (env-value) (first line) (rest line))))))
+    (testing "out of draw mode a drag on the lit span's background selects time"
+      (is (= [:timeline/select-automation] (mapv :event/type (:dispatch (env-drag (env-value) (first line) (rest line)))))))
     (testing "a click in draw mode still adds one point"
       (is (= :add (get-in (input/on-release (env-value :draw-mode? true)
                                             (:drag-updates (env-press (env-value :draw-mode? true) 196 (env-y 0.5))))
@@ -344,3 +347,62 @@
     (is (= "crosshair" (:cursor (input/on-hover 240 (env-y 0.7) v nil))) "over a point of the lit span too")
     (is (= "hand" (:cursor (input/on-hover 240 (env-y 0.7) (env-value) nil))) "out of draw mode: a point is a hand")
     (is (= "default" (:cursor (input/on-hover 100 (env-y 0.5) v nil))) "the grey part takes nothing")))
+
+(deftest a-lanes-background-selects-time-test
+  (let [v (env-value)]
+    (is (= [] (:dispatch (env-press v 200 (env-y 0.1)))) "the press changes nothing yet")
+    (is (= [(ev :timeline/clear-automation-selection) (ev :timeline/set-cursor-beat :beat 10.0)]
+           (:dispatch (input/on-release v (:drag-updates (env-press v 200 (env-y 0.1))))))
+        "a click: the time selection clears, the cursor moves, the clip selection (its envelope open) stays")
+    (is (= [(ev :timeline/select-automation :lanes [env-lane] :start 9.0 :end 11.0 :snap? true)]
+           (:dispatch (env-drag v [180 (env-y 0.1)] [[220 (env-y 0.1)]])))
+        "a drag: a time selection")
+    (let [g (:gesture (:drag-updates (env-press v 180 (env-y 0.1))))
+          moved (gesture/update g {:x 220 :y (env-y 0.1)} (:cue v) (assoc (:view v) :rows (:rows v) :selection (:selection v)))]
+      (is (= {:lanes [env-lane] :start 9.0 :end 11.0} (:auto-selection (input/preview-value v moved)))
+          "drawn as it is dragged"))))
+
+(deftest double-click-adds-a-point-test
+  (let [v (env-value)
+        p (input/on-press 200 (env-y 0.9) MouseButton/PRIMARY v {:modifiers {:click-count 2}})]
+    (is (= [] (:dispatch p)))
+    (is (= [(ev :timeline/apply-op :op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale
+                                        :edit :add :point [2.0 0.9]})]
+           (:dispatch (input/on-release v (:drag-updates p))))
+        "at the pointer, off the line"))
+  (is (= [(ev :timeline/clear-automation-selection) (ev :timeline/set-cursor-beat :beat 10.0)]
+         (:dispatch (input/on-release (env-value) (:drag-updates (input/on-press 200 (env-y 0.9) MouseButton/PRIMARY (env-value)
+                                                                                {:modifiers {:click-count 1}})))))
+      "its first click only moved the cursor"))
+
+(deftest hover-shows-the-point-value-test
+  (let [v (env-value)
+        text #(get-in (input/on-hover %1 %2 v nil) [:hover-draw :readout :text])]
+    (is (= "X Scale 2.00" (text 240 (env-y 0.7))) "on point 1")
+    (is (= "X Scale 0.50" (text 180 (- (env-y 0.5875) 7))) "near segment 0 at beat 9: the nearest point's, point 0")
+    (is (= "X Scale 2.00" (text 230 (env-y 0.68125))) "on it near beat 11.5: point 1's")
+    (is (nil? (text 200 (env-y 0.1))) "the background: none")
+    (is (nil? (text 100 (env-y 0.55))) "the grey part: none")
+    (is (nil? (get-in (input/on-hover 240 (env-y 0.7) (env-value :draw-mode? true) nil) [:hover-draw])) "draw mode: none")
+    (is (= [240.0 (env-y 0.7)] ((juxt :x :y) (get-in (input/on-hover 240 (env-y 0.7) v nil) [:hover-draw :readout]))))
+    (is (= ["hand" "crosshair" "move" "default"]
+           (mapv #(:cursor (input/on-hover %1 %2 v nil)) [240 200 200 200] [(env-y 0.7) (env-y 0.625) (- (env-y 0.625) 8) (env-y 0.1)]))
+        "a point's cursor, the line's, near it, the background's")))
+
+(def ^:private time-selection {:lanes [env-lane] :start 9.0 :end 11.0})
+
+(deftest delete-clears-the-automation-selection-test
+  (doseq [code [KeyCode/DELETE KeyCode/BACK_SPACE]]
+    (is (= {:dispatch (ev :timeline/delete-automation-selection) :consumed? true}
+           (key-result code {} (env-value :auto-selection time-selection)))
+        "with a time selection: its automation, not the selected clip"))
+  (is (= {:dispatch (ev :timeline/delete-selection) :consumed? true} (key-result KeyCode/DELETE {} (env-value)))
+      "without one: the clips, as today"))
+
+(deftest escape-clears-the-time-selection-first-test
+  (is (= {:dispatch (ev :timeline/clear-automation-selection) :consumed? true}
+         (key-result KeyCode/ESCAPE {} (env-value :auto-selection time-selection))))
+  (is (= {:dispatch (ev :timeline/close-envelope) :consumed? true} (key-result KeyCode/ESCAPE {} (env-value)))
+      "then the envelope")
+  (is (= {:cancel-drag? true :consumed? true} (key-result KeyCode/ESCAPE {:dragging? true} (env-value :auto-selection time-selection)))
+      "a drag before either"))

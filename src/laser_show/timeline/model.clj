@@ -1294,6 +1294,16 @@
                                                    (- (double (nth (peek pts') 0)) (takes/clip-offset it))))))
           (cond-> (automation/param-curve? item) (automation/re-enabled (get-in item [:param :effect]) (get-in item [:param :key])))))))
 
+(defn- edit-automation
+  [cue {:keys [edits]}]
+  (reduce (fn [c e]
+            (case (:op e)
+              :set-envelope (set-envelope c e)
+              :set-automation-points (set-curve-points c e)
+              c))
+          cue
+          (when (sequential? edits) edits)))
+
 (def ^:private min-curve-length
   16.0)
 
@@ -1424,6 +1434,7 @@
     :set-cue-target (if-let [t (:target o)] (assoc cue :target t) (dissoc cue :target))
     :set-envelope (set-envelope cue o)
     :set-automation-points (set-curve-points cue o)
+    :edit-automation (edit-automation cue o)
     :add-param-curve (add-param-curve cue o)
     :re-enable-automation (automation/re-enabled cue (:effect-instance-id o) (:param-key o))
     :re-enable-all-automation (automation/all-re-enabled cue)
@@ -1441,8 +1452,8 @@
     :quantize
     :add-take :split-clips :comp :rename-take :delete-take :delete-takes :move-take :insert-take
     :duplicate-take :show-takes :set-track-input
-    :set-envelope :set-automation-points :add-param-curve :re-enable-automation :re-enable-all-automation
-    :add-fader-curve})
+    :set-envelope :set-automation-points :edit-automation :add-param-curve :re-enable-automation
+    :re-enable-all-automation :add-fader-curve})
 
 (defn- within-end
   [{:keys [start duration] :as lp} end moved?]
@@ -1598,7 +1609,10 @@
                                              :move "Move Automation Point"
                                              :remove "Delete Automation Point"
                                              :draw "Draw Automation"
+                                             :replace (if (empty? (:points o)) "Delete Automation" "Edit Automation")
+                                             :move-span "Move Automation"
                                              "Edit Automation")
+    :edit-automation (if-let [e (first (:edits o))] (op-label e) "Edit Automation")
     :add-param-curve "Automate Parameter"
     (:re-enable-automation :re-enable-all-automation) "Re-Enable Automation"
     :add-fader-curve "Add Fader Curve"
