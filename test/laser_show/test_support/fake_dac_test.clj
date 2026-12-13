@@ -13,16 +13,17 @@
 
 (defn- checked-reports [skip-rules]
   (let [seen (atom [])
+        arrived (atom nil)
         skip (atom #{:left-over})]
     (binding [test/report (fn [m] (swap! seen conj (:type m)))]
       (fake-dac/with-checked-dac skip (fn [fake]
                                         (is (= #{} @skip) "reset for each test")
                                         (swap! skip into skip-rules)
-                                        (send-abort! fake))))
-    @seen))
+                                        (reset! arrived (send-abort! fake)))))
+    (conj @seen (boolean @arrived))))
 
 (deftest with-checked-dac-fails-on-a-broken-stream-test
   (testing "an abort is a command laser-show never sends"
-    (is (= [:pass :fail] (checked-reports #{}))))
+    (is (= [:pass :fail true] (checked-reports #{}))))
   (testing "the rule it breaks, skipped"
-    (is (= [:pass :pass] (checked-reports #{:hello-header})))))
+    (is (= [:pass :pass true] (checked-reports #{:hello-header})))))
