@@ -647,9 +647,9 @@
       timeline-handlers/wrap-normalize-timelines))
 
 (def handle-event-pipeline
-  "inner-pipeline, then outward: the recording log, undo history, the unsaved
-   flag, safety versions, output sync, rig autosave, the learn attempt's
-   lifetime and the event's :fx/event, each as its wrapper's docstring says."
+  "inner-pipeline, then outward: wrap-capture (after normalizing, which can drop a chase
+   marker; inside history, which never sees [:recording]), history, dirty, safety versions,
+   output sync, rig autosave, learn lifetime, lost-update check, with-fresh-learn-id, :fx/event."
   (-> inner-pipeline
       recording-handlers/wrap-capture
       history-handlers/wrap-history
@@ -722,9 +722,9 @@
         effects))
 
 (def effects
-  "Every effect by key; one continues the event inline or calls back through
-   dispatch from its thread (docs/CLJFX_STATE_MANAGEMENT.md). None runs for a
-   retired instance's event (but :dev/deliver); a throw is logged (guard-all)."
+  "Every effect by key: its thread, payload and reply are docs/CLJFX_STATE_MANAGEMENT.md's.
+   None runs for a retired instance's event (but :dev/deliver). A throw is logged and the
+   event's other effects run (guard-all), but :state :dev/swap-state :dispatch :dispatch-n's."
   (guard-all
    {:state effect-state
     :dispatch effect-dispatch

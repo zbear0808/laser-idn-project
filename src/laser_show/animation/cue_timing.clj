@@ -129,9 +129,9 @@
              :effective-beats (double accumulated-beats)))))
 
 (defn update-cue-timing
-  "cue-timing moved to current-time-ms at bpm, its phase glide decaying at
-   resync-rate, looping in loop-config; a timeline cue doesn't glide, holds
-   while :paused? and ends at (:length timeline-cfg). :ended? and :wrapped? mark those."
+  "ct moved to current-time-ms at bpm, phase glide decaying at resync-rate. A timeline cue
+   doesn't glide, holds while :paused?, wraps in loop-config (:wrapped?; off unless start and
+   duration are finite) or ends at :length (:ended?); any cue ends at :decay-beats if not :hold?."
   ([ct current-time-ms bpm resync-rate loop-config]
    (update-cue-timing ct current-time-ms bpm resync-rate loop-config nil))
   ([{:keys [accumulated-beats accumulated-ms phase-offset phase-offset-target

@@ -15,6 +15,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]
             [laser-show.test-support.isolation :as isolation]
+            [laser-show.test-support.pipeline :as pipeline]
             [laser-show.test-support.starter :as starter]
             [laser-show.ui-test.testfx :as ui]
             [laser-show.views.components.drag-drop-cell :as dd])
@@ -229,12 +230,12 @@
 (defn undo-depth
   "How many steps the undo stack holds."
   []
-  (count (get-in (state/get-raw-state) [:history :undo-stack])))
+  (pipeline/undo-depth (state/get-raw-state)))
 
 (defn undo-labels
   "The undo stack's step labels, oldest first."
   []
-  (mapv :description (get-in (state/get-raw-state) [:history :undo-stack])))
+  (pipeline/undo-labels (state/get-raw-state)))
 
 (defn record-dispatches!
   "(f) with each event it dispatches through events/dispatch! also conj'd

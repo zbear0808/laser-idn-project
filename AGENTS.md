@@ -183,3 +183,4 @@ The skills live in `.agents/skills/`; Claude Code reads them through the `.claud
 - `docs/OUTPUT_DRIVERS.md`: the output driver contract (C-1…C-12), LSPS, add-on jars
 - `docs/CSS_COLOR_SYSTEM.md`: the theme's colours and their accessors
 - `docs/PROFILING.md`: the frame profiler, clj-async-profiler and JFR
+- `docs/VISUAL_EDITORS.md`: the drawn parameter editors and the canvas they share

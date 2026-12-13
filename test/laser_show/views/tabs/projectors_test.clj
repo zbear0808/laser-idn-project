@@ -1,7 +1,7 @@
 (ns laser-show.views.tabs.projectors-test
   "Pure helpers of the projectors tab: the output status line and the header
    of the rig strip (views/components/rig_strip.clj), the scan-rate
-   field's parser, and the inspector's title."
+   field's parser, the inspector's title, and a calibration box's event."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.state.domains :as domains]
             [laser-show.test-support.desc :as desc]
@@ -87,3 +87,19 @@
                     :text))]
     (is (= "CONFIGURE: Stage left" (title "Stage left")))
     (is (= "CONFIGURE: a" (title "")) "as the rig names it (rig/projector-name)")))
+
+(deftest an-axis-transform-box-sends-its-param-test
+  (let [id #uuid "00000000-0000-0000-0000-0000000000a2"
+        box (-> (desc/starter-state)
+                (assoc :projectors {:a {:name "Fake 1" :host "127.0.0.1" :port 7255 :enabled? true}})
+                (assoc-in [:projector-ui :active-projector] :a)
+                (assoc-in [:chains :projector-effects :a :items]
+                          [{:id id :effect-id :axis-transform :enabled? true
+                            :params {:mirror-x? false :mirror-y? false :swap-axes? false}}])
+                (assoc-in [:list-ui [:projector-effects :a]] {:selected-ids #{id} :last-selected-id id})
+                (desc/main-window :projectors)
+                (desc/by-id "param-mirror-x-check"))]
+    (is (= "Mirror X" (:text box)))
+    (is (= {:event/type :chain/update-param :domain :projector-effects :entity-key :a :effect-path [0]
+            :effect-instance-id id :param-key :mirror-x? :fx/event true}
+           ((get-in box [:user-data :on-change]) true)))))
