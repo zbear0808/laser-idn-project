@@ -30,6 +30,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]))
 
@@ -942,6 +943,17 @@
       (let [fx {:id :fx1 :type :fx :name "Look" :fx/cell [0 1] :fx/beat-offset 0.0 :effects [(scale-effect e7 1.0)]
                 :track-id :t :timeline/start 0.0 :timeline/duration 16.0 :recorded {:vibe :v-1 :by :set :session :s :pass 1}}]
         (is (< (Math/abs (- (* 2.0 flat) (show-width (driven [fx]) 2 identity))) 1e-6))))))
+
+(deftest automation-touch-reaches-the-render-test
+  (let [show (driven-show [(scale-effect e7 1.0)] [] [(curve :a3 e7 [[0.0 0.55]])])
+        entry {:cell (shows/play-key s2) :cue-chain show
+               :cue-timing {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0}
+               :params (replay/param-index show (model/playing-items show {}))}
+        ctx-of (fn [render-ctx] (:ctx (frame-service/cue-render entry render-ctx 120.0)))]
+    (is (= {e7 {:x-scale 0.55}} (:param-automation (ctx-of {}))))
+    (is (not (contains? (ctx-of {}) :automation-touch)) "no touch: nothing added")
+    (is (= {e7 #{:x-scale}} (:automation-touch (ctx-of {:automation-touch {e7 #{:x-scale}}})))
+        "the recorded show's touches, on its timing context beside its curves")))
 
 (deftest a-blackout-wins-over-automation-test
   (let [show (driven-show [(scale-effect e7 1.0)] []

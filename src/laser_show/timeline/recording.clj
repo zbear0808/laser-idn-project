@@ -45,6 +45,7 @@
             [laser-show.timeline.editor-defaults :as editor-defaults]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.param-recording :as param-recording]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]
@@ -595,10 +596,13 @@
 (defn- close-pass
   [rec end end-ms ended now-ms]
   (let [n (:current rec)
-        p (get-in rec [:passes n])]
+        p (get-in rec [:passes n])
+        end (max (double (:start p)) (double end))]
     (-> rec
-        (update-in [:passes n] assoc :end (max (double (:start p)) (double end)) :end-ms (max (double (:start-ms p)) (double end-ms))
-                   :ended ended :closing? true :closed-at now-ms)
+        (update-in [:passes n] assoc :end end :end-ms (max (double (:start-ms p)) (double end-ms))
+                   :ended ended :closing? true :closed-at now-ms
+                   :param-runs (param-recording/closed-runs (:param rec) end))
+        (cond-> (:param rec) (assoc-in [:param :runs] {}))
         (update :closed-ms (fnil conj []) [(:start-ms p) (max (double (:start-ms p)) (double end-ms))])
         (assoc :current nil))))
 
@@ -821,11 +825,20 @@
               (assoc rec :passes (assoc (:passes rec) n (assoc p :samples samples')))))
           rec)))))
 
+(defn- sample-params
+  [rec state sess obs live]
+  (let [cue (when (and (true? (get-in state [:recording :settings :automation-arm?])) (nil? (:stop sess))) live)
+        open (when obs (get (:passes rec) (:current rec)))
+        prec (:param rec)
+        prec' (param-recording/touch-step prec cue (:history state) (when open (:pos obs)) (:start open))]
+    (if (identical? prec prec') rec (assoc rec :param prec'))))
+
 (defn- pass-report [sess n p]
   {:event/type :recording/pass-ended :session (:id sess) :show-id (:show-id sess) :pass n
    :span [(:start p) (:end p)] :loop? (and (:at-loop-start? p) (= :wrap (:ended p)))
    :ended (:ended p) :last? (= :stop (:ended p))
-   :stamps (:stamps p) :offsets (:offsets p) :beat-offset (:beat-offset p) :samples (:samples p)})
+   :stamps (:stamps p) :offsets (:offsets p) :beat-offset (:beat-offset p) :samples (:samples p)
+   :param-runs (:param-runs p)})
 
 (defn- report-closed
   [rec sess now-ms]
@@ -869,14 +882,18 @@
   "[rec' reports]: the recording runtime one tick on (02a §4), rec the one
    before (nil before the session's first tick), with state the tick's app
    state, rt the show time runtime after this tick's step and inputs
-   {:wall-ms :now-ms :bpm :faders}. In order: the tick's boundary, then the
-   stamps of the entries logged since, then the samples, then a report for
-   each pass that closed, and every report app state hasn't written yet
+   {:wall-ms :now-ms :bpm :faders :live}, :live the recorded show as the
+   tick renders it (a visual editor's drag applied). In order: the tick's
+   boundary, then the stamps of the entries logged since, then the fader
+   samples, then the parameter moves while Automation Arm is on
+   (param-recording/touch-step, :param: a pass's runs go into it as it
+   closes), then a report for each pass that closed, and every report app
+   state hasn't written yet
    (the same objects, tick after tick, in the same list). A tick with no
    boundary, no new entry and no new sample changes only :last, its look
    at the show, and in the count-in :global-beats, the beats it counts. nil
    and no reports once no session exists."
-  [rec0 state rt {:keys [wall-ms now-ms bpm faders]}]
+  [rec0 state rt {:keys [wall-ms now-ms bpm faders live]}]
   (let [sess (-> state :recording :session)]
     (if (nil? sess)
       [nil []]
@@ -890,6 +907,7 @@
             rec (cond-> rec show (re-anchor obs show bpm now-ms))
             rec (stamp-new rec (-> state :recording :log) wall-ms now-ms)
             rec (sample-faders rec state sess obs faders)
+            rec (sample-params rec state sess obs live)
             rec (report-closed rec sess now-ms)
             rec (if (and (:stopped? rec) (nil? (:current rec)) (not (contains? (:reports rec) :ended))
                          (not-any? :closing? (vals (:passes rec)))

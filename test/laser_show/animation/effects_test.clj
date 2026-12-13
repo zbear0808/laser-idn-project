@@ -799,3 +799,18 @@
     (let [fx {:id e7 :effect-id :scale :enabled? true :params {:x-scale {:type :sine :min 1.5 :max 1.5 :period 4}}
               :automation-off #{:x-scale}}]
       (is (= :sine (:type (:x-scale (params-got fx (assoc clip-ctx :param-automation {e7 {:x-scale 0.7}})))))))))
+
+(deftest touched-key-plays-its-hand-value-test
+  (testing "a touch while recording (C-4.6): the touched key plays :params, as :automation-off does, the others follow"
+    (let [fx (scale-fx {:x-scale 2.0 :y-scale 1.0} {:automation {:x-scale [[0.0 0.7]] :y-scale [[0.0 0.55]]}})
+          got (params-got fx (assoc clip-ctx :automation-touch {e1 #{:x-scale}}))]
+      (is (close? 2.0 (:x-scale got)))
+      (is (close? 0.5 (:y-scale got)))))
+  (testing "a track curve's key the same"
+    (let [fx {:id e7 :effect-id :set-hue :enabled? true :params {:hue 90.0}}
+          ctx {:effective-beats 2.0 :time-ms 1000.0 :bpm 120.0 :param-automation {e7 {:hue 0.125}}}]
+      (is (close? 45.0 (:hue (params-got fx ctx))) "untouched: a3's value")
+      (is (close? 90.0 (:hue (params-got fx (assoc ctx :automation-touch {e7 #{:hue}})))) "touched: the hand's")))
+  (testing "another effect's touch changes nothing"
+    (is (close? 2.0 (:x-scale (params-got (scale-fx {:x-scale 1.0} (envelope :x-scale 0.7))
+                                          (assoc clip-ctx :automation-touch {e7 #{:x-scale}})))))))

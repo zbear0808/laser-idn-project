@@ -364,16 +364,22 @@
    entry's :params, timeline.replay/param-index): :param-automation
    {effect-id {key v}} on :ctx, their values at its window beat
    (timeline.replay/param-values-at), which those effects read
-   (animation.effects/make-effect-transducer), with or without a replay."
+   (animation.effects/make-effect-transducer), with or without a replay.
+   While its recording session's touches are open (render-ctx's
+   :automation-touch {effect-id #{key}}, timeline.param-recording/touched):
+   that on :ctx, so each touched key plays its hand value over its
+   automation."
   [{:keys [cell cue-chain cue-timing replay params]} render-ctx bpm]
   (let [cue-bpm (playback/cue-bpm cue-chain bpm)
         timing-ctx (cue-timing/get-cue-timing-context cue-timing cue-bpm)
         driven (when params
                  (not-empty (replay/param-values-at params (model/window-beat (:effective-beats timing-ctx) cue-chain))))
+        touch (:automation-touch render-ctx)
         ctx (cond-> (assoc timing-ctx
                            :input-values (:input-values render-ctx)
                            :pulses (:pulses render-ctx))
-              driven (assoc :param-automation driven))
+              driven (assoc :param-automation driven)
+              touch (assoc :automation-touch touch))
         rc (assoc render-ctx :column-target (when (shows/grid-cell? cell) (get (:column-targets render-ctx) (first cell))))]
     (if-let [index (:index replay)]
       (let [beat (:effective-beats timing-ctx)
@@ -456,8 +462,8 @@
      recorded look's chains, run on its frames after the zone stage and
      before the effects grid's chain (04 §7.5), so the live grid, its
      Master too, applies after everything a show replays (S-3); they run
-     without the show's :param-automation, which drives its own track and
-     folder effects only. With
+     without the show's :param-automation and :automation-touch, which
+     drive its own track and folder effects only. With
      :item-points? true (the show
      clock sets it for a cue whose editor is open), the result's metadata has
      :item-points [[item-id {key points}] …]: each top-level item's (or
@@ -533,7 +539,7 @@
                                         :pulses (or (:pulses timing-ctx) (:pulses global-ctx)))))
          steps (:steps stage)
          staged (if stage (:frames stage) combined-by-zone)
-         looked (if (seq show-look) (apply-show-look staged show-look (dissoc timing-ctx :param-automation)) staged)
+         looked (if (seq show-look) (apply-show-look staged show-look (dissoc timing-ctx :param-automation :automation-touch)) staged)
          pictures (apply-global-effects-once looked global-effects grid-ctx)]
      (cond-> pictures
        @needs-xy-clamp? (map-frames-once #(mapv t/clamp-point-xy %))
