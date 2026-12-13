@@ -1706,9 +1706,11 @@
       (is (= [[4.0 1.0]] (envelope-of (set-env cue :add :point [4.0 1.7]))) "a value above 1: 1")
       (let [three (-> cue (set-env :add :point [3.0 0.2]) (set-env :add :point [5.0 0.4]) (set-env :add :point [7.0 0.6]))]
         (is (= [[3.0 0.2] [5.0 0.4] [7.0 0.6]] (envelope-of three)))
-        (is (= [[3.0 0.2] [3.0 0.9] [7.0 0.6]] (envelope-of (set-env three :move :index 1 :point [1.0 0.9])))
-            "a moved point stays between its neighbours")
-        (is (= [[3.0 0.2] [7.0 0.1] [7.0 0.6]] (envelope-of (set-env three :move :index 1 :point [12.0 0.1]))))
+        (is (= [[2.0 0.9] [7.0 0.6]] (envelope-of (set-env three :move :index 1 :point [1.0 0.9])))
+            "a moved point passes its neighbour, which goes, and stops at the window's start")
+        (is (= [[3.0 0.2] [8.0 0.1]] (envelope-of (set-env three :move :index 1 :point [12.0 0.1]))))
+        (is (= [[3.0 0.2] [7.0 0.1] [7.0 0.6]] (envelope-of (set-env three :move :index 1 :point [7.0 0.1])))
+            "onto its neighbour's beat: a jump")
         (is (= [[3.0 0.2] [7.0 0.6]] (envelope-of (set-env three :remove :index 1)))))
       (let [one (set-env cue :add :point [4.0 0.5])
             none (set-env one :remove :index 0)]
@@ -1727,6 +1729,28 @@
     (is (= "Move Automation Point" (model/op-label {:op :set-automation-points :edit :move})))
     (is (= "Delete Automation Point" (model/op-label {:op :set-envelope :edit :remove})))
     (is (= "Automate Parameter" (model/op-label {:op :add-param-curve})))))
+
+(deftest edit-automation-is-one-step-test
+  (let [cue (-> (pa-show :timeline/length 24.0)
+                (set-env :add :point [2.0 0.2])
+                (set-env :add :point [8.0 0.6])
+                (model/apply-op {:op :add-param-curve :owner-id pa-t1 :effect-instance-id pa-e7 :param-key :hue
+                                 :value 0.0 :track-id pa-t2 :clip-id pa-a3}))
+        op {:op :edit-automation
+            :edits [{:op :set-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale
+                     :edit :replace :span [3.0 5.0] :points []}
+                    {:op :set-automation-points :clip-id pa-a3 :edit :move-span :span [0.0 0.0] :by [0.0 0.5]}]}
+        after (model/apply-op cue op)
+        curve (some #(when (= pa-a3 (:id %)) %) (:items after))]
+    (is (= [[2.0 0.2] [3.0 0.266667] [5.0 0.4] [8.0 0.6]] (mapv (fn [p] (mapv #(/ (Math/round (* 1e6 (double %))) 1e6) p)) (envelope-of after)))
+        "the envelope's edit")
+    (is (= [[0.0 0.5]] (:points curve)) "and the curve's, in one op")
+    (is (= "Delete Automation" (model/op-label op)) "labelled by its first edit")
+    (is (= "Move Automation" (model/op-label (update op :edits (comp vec rest)))))
+    (is (identical? cue (model/apply-op cue (assoc op :edits []))) "no edit: no change")
+    (is (identical? cue (model/apply-op cue (assoc op :edits [{:op :delete-clips :clip-ids #{pa-c1}}])))
+        "only the two point ops")
+    (is (contains? model/op-types :edit-automation))))
 
 (defn- add-curve [cue & {:as more}]
   (model/apply-op cue (merge {:op :add-param-curve :owner-id pa-t1 :effect-instance-id pa-e7 :param-key :hue :value 0.0
