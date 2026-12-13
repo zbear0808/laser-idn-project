@@ -21,7 +21,9 @@
    The audio line (list-inputs, open-line!, read-loop!, close-line!) is
    input.devices': its reader thread steps the runtime atom (on-chunk!),
    which the show clock reads through decoder."
-  (:require [laser-show.timeline.timecode :as tc]))
+  (:require [clojure.tools.logging :as log]
+            [laser-show.timeline.timecode :as tc])
+  (:import [javax.sound.sampled AudioFormat AudioSystem DataLine$Info Mixer Mixer$Info TargetDataLine]))
 
 ;; ITU-R BR.780-2 §6.6: LTC synchronization word, bits 64-79
 (def ^:private sync-forward 0x3FFD) ; ITU-R BR.780-2 §6.6: bits 64-79 0011 1111 1111 1101, read in order
@@ -239,3 +241,114 @@
                   d
                   (range n-edges))]
     (assoc d :level (peak-level peak))))
+
+(def ^:private sample-rates [48000 44100])
+
+(def ^:private buffer-frames 2048)
+
+(def ^:private chunk-frames 256)
+
+(defn- pcm-format
+  ^AudioFormat [sample-rate channels]
+  (AudioFormat. (float sample-rate) 16 (int channels) true false))
+
+(defn- line-info
+  ^DataLine$Info [sample-rate channels]
+  (DataLine$Info. TargetDataLine (pcm-format sample-rate channels)))
+
+(defn- capture-format
+  [^Mixer mixer]
+  (first (for [channels [2 1] rate sample-rates
+               :when (.isLineSupported mixer (line-info rate channels))]
+           {:sample-rate rate :channels channels})))
+
+(defn- mixers
+  []
+  (for [^Mixer$Info info (AudioSystem/getMixerInfo)
+        :let [mixer (AudioSystem/getMixer info)
+              fmt (capture-format mixer)]
+        :when fmt]
+    (assoc fmt :name (.getName info) :mixer mixer)))
+
+(defn list-inputs
+  "The audio inputs LTC can be read from: [{:name :channels}], each mixer
+   whose TargetDataLine takes 16-bit signed PCM at 48 or 44.1 kHz. Empty
+   when there is none, or listing them fails (logged)."
+  []
+  (try
+    (mapv #(select-keys % [:name :channels]) (mixers))
+    (catch Exception e
+      (log/warn "Could not list the audio inputs:" (ex-message e))
+      [])))
+
+(defn open-line!
+  "Open and start the audio input named device-name for capture, with a
+   2048-frame buffer: {:line :sample-rate :channels}. Throws when there is
+   no such input or it won't open, having closed what it opened."
+  [device-name]
+  (let [{:keys [^Mixer mixer sample-rate channels]} (or (first (filter #(= device-name (:name %)) (mixers)))
+                                                       (throw (ex-info (str "No audio input named " device-name) {:device device-name})))
+        ^TargetDataLine line (.getLine mixer (line-info sample-rate channels))]
+    (try
+      (.open line (pcm-format sample-rate channels) (int (* 2 (long channels) (long buffer-frames))))
+      (.start line)
+      {:line line :sample-rate sample-rate :channels channels}
+      (catch Exception e
+        (.close line)
+        (throw e)))))
+
+(defn close-line!
+  "Stop and close an open-line! line, which unblocks a read on it."
+  [{:keys [^TargetDataLine line]}]
+  (try (.stop line) (.close line)
+       (catch Exception e (log/warn "Error closing the LTC audio input:" (ex-message e)))))
+
+(defn read-loop!
+  "Read line (open-line!'s) in 256-frame chunks until running? is false or
+   the read fails or ends (an unplugged input), calling (on-chunk samples
+   frames end-ns) with each chunk as 16-bit samples, channels interleaved,
+   end-ns the System/nanoTime the read returned at. Blocks on the line's
+   read: close-line! ends it."
+  [{:keys [^TargetDataLine line channels]} on-chunk running?]
+  (let [frame-bytes (* 2 (long channels))
+        buf (byte-array (* frame-bytes (long chunk-frames)))
+        samples (short-array (* (long channels) (long chunk-frames)))]
+    (try
+      (loop []
+        (when @running?
+          (let [n (.read line buf 0 (alength buf))
+                end-ns (System/nanoTime)
+                frames (quot n frame-bytes)]
+            (when (pos? frames)
+              (dotimes [i (* frames (long channels))]
+                (aset samples i (unchecked-short (bit-or (bit-and (aget buf (* 2 i)) 0xFF)
+                                                        (bit-shift-left (aget buf (inc (* 2 i))) 8)))))
+              (on-chunk samples frames end-ns)
+              (recur)))))
+      (catch Exception e
+        (when @running?
+          (log/warn "LTC audio input stopped:" (ex-message e)))))))
+
+(defonce ^:private !state (atom initial-decoder))
+
+(defn on-chunk!
+  "Called on the LTC reader thread with each chunk (see step-samples)."
+  [^shorts samples frames channels channel sample-rate end-ns]
+  (swap! !state step-samples samples 0 frames channels channel sample-rate end-ns))
+
+(defn silent!
+  "The input stopped (closed, or its read failed): the level reads :none,
+   and the position freewheels from what was heard."
+  []
+  (swap! !state assoc :level :none))
+
+(defn decoder
+  "The decoder as the reader thread last left it, for
+   laser-show.input.timecode-hub."
+  []
+  @!state)
+
+(defn reset-decoder!
+  "Forget everything received: a newly opened line, and tests."
+  []
+  (reset! !state initial-decoder))
