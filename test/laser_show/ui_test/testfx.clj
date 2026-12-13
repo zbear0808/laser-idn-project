@@ -891,9 +891,11 @@
 (defn menu-items
   "The items of a ContextMenu, Menu or MenuButton, or of a Control's context
    menu, as a vector: the items' own order, separators and hidden ones too. A
-   selector names the first node that matches it (query-all)."
+   selector names the first node that matches it (query-all); nil when it
+   matches none, as while a re-render replaces it, so a wait-for! goes on
+   waiting."
   [menu]
-  (let [menu (if (string? menu) (first (query-all menu)) menu)]
+  (when-let [menu (if (string? menu) (first (query-all menu)) menu)]
     (run-on-fx-thread!
      #(vec (condp instance? menu
              ContextMenu (.getItems ^ContextMenu menu)

@@ -92,3 +92,8 @@
         (is (fixtures/drag-kept? scene))
         (ui/fire-drag-done! cell TransferMode/MOVE)
         (is (not (fixtures/drag-kept? scene)) "and its done ends it")))))
+
+(deftest menu-items-of-a-selector-that-matches-nothing-is-nil-test
+  (testing "a selector no node matches, as while a re-render replaces it, gives nil, so a wait-for! goes on waiting"
+    (is (nil? (ui/menu-items "#no-such-menu-button")))
+    (is (nil? (ui/menu-item "#no-such-menu-button" {:id "no-such-item"})))))
