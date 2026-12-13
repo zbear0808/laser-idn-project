@@ -134,3 +134,17 @@ The branch was at `0b291c64`, with the report committed.
 - kondo on src, test and scripts: clean. Reflection passed.
 
 **Deviation:** the first run of the walk after #1 failed invariant 1 at `RECORD_FUZZ_SEED=7`. The shrunk steps were Record, a BLACKOUT, a pause, then a press held while the pass ended. The pause stops the session, so the press's move overrides instead of being recorded, and the press is foreign. Its sealed step is what #1 asks for, so the invariant now allows exactly that one step.
+
+## Gate: RECORD_FUZZ seed 61
+
+The integrator's 200-seed sweep failed at seed 61: the ledger reported a press item at 0.005 that no press played, with the press it played at 4.0. Shrunk to 95 steps on the P4 tree, with no touch step among them. The same steps fail on origin/master's code (run in a `git archive origin/master` copy), so the bug predates P4. The seed only reached it because P4's touch steps change what each seed draws.
+
+**Cause.** The walk, not the app. The walk stamps its presses at the tick's time while giving the wall clock ±1 ms of jitter. A press made when the playhead is less than 1 ms of beats before a loop's end lands on either side of the wrap: the closing pass's end (4.0) or the next pass's start (0.005). Both are the same instant within the clock's precision, so the recording is right. The ledger expected only the first.
+
+**Fix** (`45961c89`, test only). The ledger gives such a press its beat at the loop's start too, and takes either.
+
+**Verification.** Red first: `RECORD_FUZZ_SEED=61` failed once. Green after:
+- `RECORD_FUZZ_SEEDS=60`: 483 passes, 73 with moves, 103 presses checked against the ledger.
+- The default seeds.
+- recording, recording-spans, recording-count-in, recording-property, recording-handlers, param-recording, the record controls' desc test and comments: 134 tests.
+- kondo clean.
