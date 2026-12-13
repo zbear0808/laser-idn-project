@@ -22,16 +22,6 @@
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
             [clj-font-awesome.core :as fa]))
 
-(def params-vector->map
-  "Convert effect parameters from vector format (registry) to map format (UI).
-   See parameter-controls/params-vector->map for full docs."
-  param-controls/params-vector->map)
-
-(def modulatable-param-controls-list
-  "Parameter controls list with modulator support.
-   See modulator-param-control/modulatable-param-controls-list for full docs."
-  mod-param/modulatable-param-controls-list)
-
 (defn- effect-address
   [spatial-event-keys]
   (select-keys spatial-event-keys [:domain :entity-key :effect-path :effect-instance-id :owner-id]))
@@ -89,13 +79,19 @@
         single-param-visual-editor? (contains? #{:rotation-dial :hue-slider :hue-shift-strip
                                                  :oklab-hue-shift-strip :zone-pattern :reroute}
                                                renderer-type)
-        actual-mode (cond
-                      single-param-visual-editor? (or ui-mode (:default-mode ui-hints :visual))
-                      has-modulators? :numeric
-                      :else (or ui-mode (:default-mode ui-hints :visual)))
-        param-list-type (if enable-modulators?
-                          mod-param/modulatable-param-controls-list
-                          param-controls/param-controls-list)]
+        actual-mode (if (and has-modulators? (not single-param-visual-editor?))
+                      :numeric
+                      (or ui-mode (:default-mode ui-hints :visual)))
+        param-list {:fx/type (if enable-modulators?
+                               mod-param/modulatable-param-controls-list
+                               param-controls/param-controls-list)
+                    :params-map params-map
+                    :current-params current-params
+                    :on-change-event on-change-event
+                    :on-text-event on-text-event
+                    :modulator-event-base modulator-event-base}
+        canvas {:fx/key canvas-fx-key :size size :current-params current-params :fx-key canvas-fx-key}
+        modulatable {:enable-modulator? enable-modulators? :modulator-event-base modulator-event-base}]
     (cond
       (= renderer-type :rgb-curves)
       {:fx/type custom-renderers/rgb-curves-visual-editor
@@ -145,83 +141,51 @@
 
                   (if (= actual-mode :visual)
                     (case renderer-type
-                      :spatial-2d {:fx/type custom-renderers/translate-visual-editor
-                                   :fx/key canvas-fx-key
-                                   :size size
-                                   :current-params current-params
-                                   :param-specs (:parameters effect-def)
-                                   :event-template (merge spatial-event-template spatial-event-keys)
-                                   :fx-key canvas-fx-key}
+                      :spatial-2d (assoc canvas
+                                         :fx/type custom-renderers/translate-visual-editor
+                                         :param-specs (:parameters effect-def)
+                                         :event-template (merge spatial-event-template spatial-event-keys))
 
-                      :corner-pin-2d {:fx/type custom-renderers/corner-pin-visual-editor
-                                      :fx/key canvas-fx-key
-                                      :hint-text "Drag corners to adjust perspective mapping"
-                                      :size size
-                                      :current-params current-params
-                                      :param-specs (:parameters effect-def)
-                                      :event-template (merge spatial-event-template spatial-event-keys)
-                                      :fx-key canvas-fx-key}
+                      :corner-pin-2d (assoc canvas
+                                            :fx/type custom-renderers/corner-pin-visual-editor
+                                            :hint-text "Drag corners to adjust perspective mapping"
+                                            :param-specs (:parameters effect-def)
+                                            :event-template (merge spatial-event-template spatial-event-keys))
 
-                      :rotation-dial {:fx/type custom-renderers/rotate-visual-editor
-                                      :fx/key canvas-fx-key
-                                      :size size
-                                      :current-params current-params
-                                      :event-template on-change-event
-                                      :reset-event (assoc address :event/type :chain/reset-params)
-                                      :fx-key canvas-fx-key
-                                      :enable-modulator? enable-modulators?
-                                      :param-spec (get params-map :angle)
-                                      :modulator-event-base modulator-event-base}
+                      :rotation-dial (merge canvas modulatable
+                                            {:fx/type custom-renderers/rotate-visual-editor
+                                             :event-template on-change-event
+                                             :reset-event (assoc address :event/type :chain/reset-params)
+                                             :param-spec (get params-map :angle)})
 
-                      :scale-2d {:fx/type custom-renderers/scale-visual-editor
-                                 :fx/key canvas-fx-key
-                                 :size size
-                                 :current-params current-params
-                                 :param-specs (:parameters effect-def)
-                                 :event-template (assoc address :event/type :chain/update-scale-params)
-                                 :reset-event (assoc address :event/type :chain/reset-params)
-                                 :fx-key canvas-fx-key}
+                      :scale-2d (assoc canvas
+                                       :fx/type custom-renderers/scale-visual-editor
+                                       :param-specs (:parameters effect-def)
+                                       :event-template (assoc address :event/type :chain/update-scale-params)
+                                       :reset-event (assoc address :event/type :chain/reset-params))
 
-                      :hue-slider {:fx/type custom-renderers/hue-visual-editor
-                                   :fx/key canvas-fx-key
-                                   :size size
-                                   :current-params current-params
-                                   :event-template on-change-event
-                                   :fx-key canvas-fx-key
-                                   :enable-modulator? enable-modulators?
-                                   :param-spec (get params-map :hue)
-                                   :modulator-event-base modulator-event-base}
+                      :hue-slider (merge canvas modulatable
+                                         {:fx/type custom-renderers/hue-visual-editor
+                                          :event-template on-change-event
+                                          :param-spec (get params-map :hue)})
 
-                      :hue-shift-strip {:fx/type custom-renderers/hue-shift-strip-visual-editor
-                                        :fx/key canvas-fx-key
-                                        :size size
-                                        :current-params current-params
-                                        :event-template on-change-event
-                                        :color-fn hue-shift-canvas/hsv-hue->rgb
-                                        :gradient-key :hsv
-                                        :fx-key canvas-fx-key
-                                        :enable-modulator? enable-modulators?
-                                        :param-spec (get params-map :degrees)
-                                        :modulator-event-base modulator-event-base}
+                      :hue-shift-strip (merge canvas modulatable
+                                              {:fx/type custom-renderers/hue-shift-strip-visual-editor
+                                               :event-template on-change-event
+                                               :color-fn hue-shift-canvas/hsv-hue->rgb
+                                               :gradient-key :hsv
+                                               :param-spec (get params-map :degrees)})
 
-                      :oklab-hue-shift-strip {:fx/type custom-renderers/hue-shift-strip-visual-editor
-                                              :fx/key canvas-fx-key
-                                              :size size
-                                              :current-params current-params
-                                              :event-template on-change-event
-                                              :color-fn hue-shift-canvas/oklab-hue->rgb
-                                              :gradient-key :oklab
-                                              :fx-key canvas-fx-key
-                                              :enable-modulator? enable-modulators?
-                                              :param-spec (get params-map :degrees)
-                                              :modulator-event-base modulator-event-base}
+                      :oklab-hue-shift-strip (merge canvas modulatable
+                                                    {:fx/type custom-renderers/hue-shift-strip-visual-editor
+                                                     :event-template on-change-event
+                                                     :color-fn hue-shift-canvas/oklab-hue->rgb
+                                                     :gradient-key :oklab
+                                                     :param-spec (get params-map :degrees)})
 
-                      :set-color-picker {:fx/type custom-renderers/set-color-picker-visual-editor
-                                         :fx/key canvas-fx-key
-                                         :size size
-                                         :current-params current-params
-                                         :event-template on-color-change-event
-                                         :fx-key canvas-fx-key}
+                      :set-color-picker (assoc canvas
+                                               :fx/type custom-renderers/set-color-picker-visual-editor
+                                               :event-template on-color-change-event)
 
                       :zone-pattern {:fx/type zone-pattern-editor/pattern-visual
                                      :current-params current-params
@@ -237,16 +201,5 @@
                                 :params-map params-map
                                 :on-change-event on-change-event}
 
-                      {:fx/type param-list-type
-                       :params-map params-map
-                       :current-params current-params
-                       :on-change-event on-change-event
-                       :on-text-event on-text-event
-                       :modulator-event-base modulator-event-base})
-
-                    {:fx/type param-list-type
-                     :params-map params-map
-                     :current-params current-params
-                     :on-change-event on-change-event
-                     :on-text-event on-text-event
-                     :modulator-event-base modulator-event-base})]})))
+                      param-list)
+                    param-list)]})))
