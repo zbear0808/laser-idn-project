@@ -96,7 +96,7 @@
           (>= (- (long now-ms) (long (:at-ms old 0))) 100)) (assoc new :at-ms now-ms)
       :else old)))
 
-;; Art-Net 4 ArtTimeCode packet definition: Type and the time fields' ranges
+;; Art-Net 4 ArtTimeCode: the Type and StreamId fields
 (def ^:private artnet-rates {0 24 1 25 2 29.97 3 30}) ; Art-Net 4 ArtTimeCode: Type 0 = Film (24fps), 1 = EBU (25fps), 2 = DF (29.97fps), 3 = SMPTE (30fps)
 (def ^:private artnet-master 0) ; Art-Net 4 ArtTimeCode: StreamId value of 0x00 is the master
 
