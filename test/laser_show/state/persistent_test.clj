@@ -24,6 +24,7 @@
             [laser-show.test-support.files :as test-files]
             [laser-show.test-support.rig-shows :as rig-shows]
             [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.timeline.model :as model]
             [laser-show.vibes.engine :as engine]
             [clojure.java.io :as io])
@@ -400,9 +401,7 @@
                (get-in (persistent/default-show-state (update busy :ui dissoc :shows)) [:ui :shows])))))))
 
 (defn- with-starter-vibes []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)))
+  (vibe-starter/state))
 
 (deftest a-file-without-vibes-gets-the-default-vibes-test
   (let [files (update-in (persistent/project-files (domains/build-initial-state))

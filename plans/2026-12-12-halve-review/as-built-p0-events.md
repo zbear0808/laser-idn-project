@@ -20,6 +20,7 @@
 | `a0453ac2` | The three `isolate-*!` fns as one table (06 K2-2, cons. 06 F5) |
 | `1acc73ac` | 20 copied event runners onto `test-support.pipeline` (06 K2-1, cons. 06 F6) |
 | `c9990122` | Single-case handler tests as tables in grid, projector, ui handler tests (cons. 06 F1) |
+| (next) | 15 copies of the starter-cues-and-vibes state in 10 owned tests become `(vibe-starter/state)` (07 F8, the domain lane's request) |
 | `57f050aa` … `6363196b` | Docstring cap (rule 1) in `subs.clj`, `state/`, `events/`, `app.clj`, `common/`, `dev/`, `dev_config.clj`, the owned tests and test support; test ns docstrings that only repeated the ns name deleted |
 
 Each deleted test names the kept test that pins its guarantee in its commit body.

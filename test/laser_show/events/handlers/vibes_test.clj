@@ -5,16 +5,14 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.vibes.library :as library]
             [laser-show.vibes.rotation :as rotation]
             [laser-show.test-support.pipeline :as pipeline])
   (:import [javafx.scene.input MouseButton MouseEvent TouchEvent TouchPoint TouchPoint$State]))
 
 (defn- starter []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
+  (-> (vibe-starter/state)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:chains :effect-chains [0 3]] {:items [{:effect-id :scale}] :active? false})))
 
