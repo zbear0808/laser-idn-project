@@ -1,20 +1,9 @@
 (ns laser-show.ui-gallery
-  "Screenshots of every tab, menu and dialog of the app, taken headless, for
-   agents auditing the UI's design. From the repo root:
-
-     clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir]
-
-   On the app laser-show.probe mounts, with dev mode off (the alias's
-   laser-show.dev=false, so no frame times or Reload items) and the show
-   clock running so the
-   preview draws, each of `scenes` starts from a snapshot of app state (the
-   starter show, or it with two lasers and two shows), gets to its screen
-   through the app's events and plorer's helpers, and saves <file>.png. A
-   scroll pane on that screen whose content doesn't fit also gets
-   <file>--scroll-<n>.png, the whole content. out-dir (default
-   debug-output/ui-gallery) loses its old PNGs and gets index.md, which says
-   what each shows and lists the scenes that failed. It exits 1 when one
-   failed; a failed scene doesn't stop the others."
+  "Headless screenshots of every tab, menu and dialog, for UI audits:
+   clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir]. Each of
+   `scenes` starts from a state snapshot, reaches its screen through the app's
+   events, and saves <file>.png (and <file>--scroll-<n>.png for content that
+   doesn't fit) with an index.md, into debug-output/ui-gallery by default."
   (:require [cljfx.plorer :as p]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -130,13 +119,9 @@
   (events/write-state! assoc-in [:projector-ui :active-projector] (some-> name laser-id)))
 
 (def scenes
-  "Every screen the gallery takes, in order. :file names the PNG and :about
-   says what it shows, in index.md. :from is the app state it starts from
-   (:starter or :populated), :tab the main tab it opens first, :setup what
-   it does then, and :shot what it saves: :main (the main window), :popup
-   (the main window with its one open menu or list drawn over it) or
-   :dialog (the one dialog open). :dialog-id is the root/dialog-registry
-   entry a dialog scene opens."
+  "The screens, in order: :file, :about (index.md), :from (:starter or
+   :populated), :tab, :setup, :shot (:main, :popup or :dialog), and the
+   :dialog-id of the root/dialog-registry entry a dialog scene opens."
   (mapv
    #(merge {:from :starter} %)
    [{:file "tab-grid" :shot :main :tab :grid :setup play-a1! :about "The cue grid, A1 playing so the preview draws"}

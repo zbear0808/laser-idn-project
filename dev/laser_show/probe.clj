@@ -50,11 +50,9 @@
       (.flush w))))
 
 (defn run
-  "Isolate the rig file and the add-ons folder, mount the app with
-   start-test!, load plorer's helpers into user, wait for the main window,
-   then call (f). Returns 0 when f returned, or 1 when it, or the start
-   before it, threw (with the trace on *err*, naming label). The app is
-   stopped after, either way."
+  "Call (f) on an isolated app start-test! mounted, with plorer's helpers in
+   user: 0 when it returned, 1 when it or the start threw (the trace, naming
+   label, on *err*). The app is stopped after, either way."
   [label f]
   (try
     (let [isolated (isolation/isolate!)]
