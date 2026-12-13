@@ -310,6 +310,3 @@
                          (< guard-fps (+ min-fps low-margin))
                          (< guard-fps min-fps))
                  :samples (inc samples)))))))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

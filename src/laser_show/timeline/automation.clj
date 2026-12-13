@@ -587,6 +587,3 @@
       (update-every-effect cue #(if (:automation-off %)
                                   (with-off % (fn [off] (into #{} (filter (fn [k] (contains? automated [(:id %) k]))) off)))
                                   %)))))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

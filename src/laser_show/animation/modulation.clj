@@ -250,6 +250,3 @@
                 (if (and hi? (> v hi)) hi (if (and lo? (< v lo)) lo v)))))
           (fn [x y idx] (within (f x y idx) lo hi)))
         f))))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

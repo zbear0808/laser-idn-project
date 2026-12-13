@@ -244,6 +244,3 @@
                            (find-surrounding-keyframes sorted-keyframes position))
           t (calculate-interp-factor before after position)]
       (interp/interpolate-params (:params before) (:params after) t (:interpolation before)))))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

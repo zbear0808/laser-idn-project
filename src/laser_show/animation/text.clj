@@ -217,6 +217,3 @@
   (if (= :scroll (:motion params))
     (scroll-frame (text-of params) params timing-ctx)
     (cached [:still params] #(still-frame (text-of params) params))))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

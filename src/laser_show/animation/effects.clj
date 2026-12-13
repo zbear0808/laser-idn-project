@@ -665,6 +665,3 @@
                   params)))
             resolved
             (:parameters effect-def))))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

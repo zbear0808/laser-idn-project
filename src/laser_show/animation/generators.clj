@@ -305,6 +305,3 @@
                             (conj (vec (repeat visible-count (t/make-point x y r g b)))
                                   (t/blanked-point x y)))))
          t/make-frame)))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

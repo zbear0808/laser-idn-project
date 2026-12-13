@@ -186,6 +186,3 @@
 (defn empty-frame
   []
   [])
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)
