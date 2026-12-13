@@ -447,14 +447,16 @@
                                                     :property :value
                                                     :address [static-change-event :static]
                                                     :value (double static-value)
-                                                    :on-change (fn [v] (assoc static-change-event :fx/event v))
-                                                    :desc (cond-> {:fx/type :slider
+                                                    :desc (cond-> {:fx/type gesture/slider
                                                                    :id (str "param-" (name param-key) "-slider")
                                                                    :min min
                                                                    :max max
                                                                    :pref-width 120
                                                                    :snap-to-ticks false
-                                                                   :major-tick-unit (/ (- max min) 10.0)}
+                                                                   :major-tick-unit (/ (- max min) 10.0)
+                                                                   :gesture {:label (str "Adjust " display-label)
+                                                                             :source-id (param-controls/slider-source-id :slider param-key static-change-event)
+                                                                             :on-value-changed static-change-event}}
                                                             is-int? (merge param-controls/int-slider))}
                                                    {:fx/type param-controls/number-field
                                                     :id (str "param-" (name param-key) "-field")
