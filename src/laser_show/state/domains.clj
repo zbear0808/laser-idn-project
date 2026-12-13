@@ -281,6 +281,8 @@
           :doc "The MIDI setup saved with the show (F-2): :enabled?, the switch; :devices, the names of the inputs connected after the operator's last Connect, Auto-Connect or Disconnect; :channel-filter, nil or #{channel 0-15}. Settings writes it with the live status ([:backend :input :midi]), and :input/sync applies it at start-up and after Open (events/handlers/input.clj): the inputs named that aren't connected connect, and no input is disconnected. A show with no :midi map of its own (the default show, an empty show) opens with the setup in use (persistent/apply-loaded-project). Prefs: saved, not undoable"}
    :djlink {:default {:enabled? false :latency-ms 0}
             :doc "The CDJ network (Pro DJ Link, rekordbox plan R4, RK-11): :enabled?, the Settings switch the connection follows (events/handlers/djlink.clj, :djlink/sync at start-up and after New or Open); :latency-ms, added to a deck's position when a show follows it (-500 to 500). Prefs: saved, not undoable"}
+   :timecode {:default {:source :mtc :offset-ms 0 :freewheel-ms 500 :ltc {:device nil :channel 0} :mtc-input nil}
+              :doc "Where a show following timecode (:timeline/chase :mtc) takes it from (protocols plan P2): :source :mtc (MIDI timecode), :ltc (SMPTE LTC audio) or :artnet (Art-Net ArtTimeCode); :offset-ms, added to the timecode (-500 to 500, + runs the show earlier); :freewheel-ms, how long a lost signal is extrapolated before the show goes dark (500 to 5000); :ltc {:device :channel}, the audio input LTC is read from and its channel (0-based); :mtc-input, the MIDI input MTC is taken from, nil for any. input.timecode-hub/resolve-position reads it each tick. Prefs: saved, not undoable, kept out of the default show"}
    :input {:default {:trigger-map {} :macro-map {}}
            :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}: the control learned for each fader (plans/2026-11-18-vibe-mode/05@f4139d43), from which the render takes each fader's value at every tick (vibes.faders/fader-values)"}
    :cue {:default {:trigger-mode :default}
@@ -505,11 +507,12 @@
                            :port default-osc-port
                            :requests {}
                            :address-mappings {}}
-                     :mtc {:state :stopped :fps nil :text nil}
                      :gamepad {:enabled? true}
                      :keyboard {:enabled? true}
                      :values {}}
            :doc "Input handling state for MIDI, OSC, and keyboard. Plain data: the MIDI inputs and the OSC server themselves belong to the device worker (laser-show.input.devices), which reports their status back as events (handlers/input.clj applies only the latest request's result). MIDI's and OSC's settings here are the live copy of the show's [:config :midi] and [:config :osc]; never saved"}
+   :timecode {:default {:source :mtc :state :stopped :fps nil :text nil :level nil}
+              :doc "The timecode readout (protocols plan P2), from the show clock's status (input.timecode-hub/mirror-status): :source, the one Settings picks; :state :running, :freewheel or :stopped; :fps; :text, the timecode shown, nil when stopped; :level, LTC's signal (:none :low :ok :clip), nil for the other sources; :at-ms, when it was written. Never saved"}
    :link {:default {:carabiner-connected? false
                     :link-enabled? false
                     :sync-enabled? false

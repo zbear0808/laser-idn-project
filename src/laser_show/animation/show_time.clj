@@ -105,7 +105,7 @@
   "Where app state holds the show clock's status, which :show-clock/status
    writes: what views show a few times a second. :cue-warnings are the
    playing cues too heavy for a laser (routing.compose/cue-warnings)."
-  {:mtc [:backend :input :mtc]
+  {:timecode [:backend :timecode]
    :cue-warnings [:backend :streaming :cue-warnings]
    :automation [:playback :automation]})
 
@@ -308,7 +308,7 @@
              cues))
 
 (defn- chase
-  [runtime state {:keys [mtc djlink]} bpm now-ms]
+  [runtime state {:keys [timecode djlink]} bpm now-ms]
   (let [seed (into {} (filter (fn [[k timing]] (and (current-episode? state k timing)
                                                     (same-source? timing djlink))))
                    (:chase runtime))
@@ -316,7 +316,7 @@
         cues (shows/playable-shows state)
         failed (volatile! nil)
         chased (-> {:active-cues seed}
-                   (chase-each cues playback/chases-mtc? #(playback/apply-chase %1 %2 mtc bpm now-ms) failed)
+                   (chase-each cues playback/chases-mtc? #(playback/apply-chase %1 %2 timecode bpm now-ms) failed)
                    (chase-each cues playback/chases-djlink? #(playback/apply-djlink-chase %1 %2 djlink bpm now-ms) failed)
                    :active-cues)
         entry (fn [k]
@@ -496,7 +496,8 @@
   "Show time one tick on, at now-ms (fractional milliseconds on the clock's
    monotonic time base), from app state's intents, requests and presses and
    the chase sources' inputs (nil for none):
-     {:mtc     the MTC position (laser-show.input.mtc/position), or nil
+     {:timecode the position of the timecode source Settings picks
+                (laser-show.input.timecode-hub/resolve-position), or nil
       :djlink  the CDJs (rekordbox plan R5), or nil:
                {:positions  {player entry} (input.djlink/positions)
                 :driving    the player driving the lasers ([:backend :djlink

@@ -10,7 +10,8 @@
    show (press, FX, BLACKOUT and automation items), the recorded-show
    fixture's (takes and their spans, lane items, main-lane copies, offsets,
    a clip effect's automation envelope and a track effect's :param curve),
-   a show following timecode and one following a CDJ, all chasing, a cue
+   a show following timecode (with a timecode offset and freewheel) and one
+   following a CDJ, all chasing, a cue
    with a zone pattern and a Reroute, a cue and a show clip playing an ILDA
    file, and an effect cell with a zone pattern and a Reroute (their tables
    naming a group that's gone, a number and text), on a 3-laser
@@ -29,7 +30,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.input.djlink :as djlink]
-            [laser-show.input.timecode-hub :as timecode-hub]
+            [laser-show.input.mtc :as mtc]
             [laser-show.input.osc :as osc]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
@@ -121,6 +122,7 @@
                                              model/normalize-timeline-cue)))
                (assoc-in [:config :osc :address-mappings] (select-keys osc/default-mappings ["/fader1" "/xy/1" "/grid/1/1"]))
                (assoc-in [:config :midi :channel-filter] #{0 9})
+               (assoc-in [:config :timecode] {:source :mtc :offset-ms 40 :freewheel-ms 1000 :ltc {:device "In" :channel 1} :mtc-input nil})
                (assoc-in [:backend :djlink :session] session))
         decks {:event/type :djlink/decks :session session :mixer? false :state st :time 0
                :decks {1 {:player 1 :loaded? true :track strobe :playing? true :on-air? true :master? true
@@ -169,7 +171,8 @@
       (not-empty (filterv (some-fn darkening-keys zone-stage-keys) (keys (output-errors/snapshot))))))
 
 (deftest every-saved-number-made-bad-keeps-the-clock-running-test
-  (with-redefs [timecode-hub/current (constantly {:state :running :seconds 3602.0 :fps 25})
+  (with-redefs [mtc/decoder (fn [] (let [t (System/nanoTime)]
+                                    {:synced? true :heard-ns t :anchor-ns t :anchor-seconds 3602.0 :fps 25 :direction :forward}))
                 djlink/positions (constantly {1 {:ms 2000 :at-ns 0 :pitch 1.0 :playing? true :precise? true}})]
     (try
       (let [base (base-state)
@@ -195,7 +198,8 @@
                      ":cue-chains :cell :items [:preset false] :params :fps"
                      "[:preset false] :params :beats" "[:preset false] :params :file :frames"
                      "[:preset false] :params :scroll-speed" "[:preset false] :params :window"
-                     ":osc :address-mappings" ":osc :port" ":window :width"])
+                     ":osc :address-mappings" ":osc :port" ":window :width"
+                     ":timecode :offset-ms" ":timecode :freewheel-ms" ":timecode :ltc :channel"])
             "every item a pass writes, on a take's lane and the main one, a take's spans and an offset, a cue's and a cell's zone pattern's numbers, a keyframe animation's period, an envelope's points and a track effect's param")
         (is (nil? (trouble (play (persistent/apply-loaded-project base files "/tmp/x.zip")))) "the show as saved")
         (is (empty? failures) (str/join "\n" (map pr-str failures)))

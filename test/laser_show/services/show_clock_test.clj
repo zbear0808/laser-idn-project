@@ -606,7 +606,7 @@
           (is (seq (:points @(:preview second-tick))) "forcing it gives the tick's preview"))))))
 
 (def ^:private status-paths
-  [[:backend :input :mtc] [:backend :streaming :cue-warnings] [:playback :automation]])
+  [[:backend :timecode] [:backend :streaming :cue-warnings] [:playback :automation]])
 
 (defn- watch-writes
   [f]
@@ -628,7 +628,7 @@
             61 writes a second before show clock Phase 1, 30 before Phase 3, about 6 before A2)"
     (init! {[0 0] (cue :circle)})
     (trigger! 0 0)
-    (with-redefs [timecode-hub/current (constantly {:state :stopped})]
+    (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
       (let [writes (watch-writes #(ticks! 121))]
         (is (= [] writes) (str (count writes) " writes: " (frequencies (mapcat seq writes))))))
     (is (nil? (get-in (state/get-raw-state) [:timing :beat-index])))
@@ -645,7 +645,7 @@
         tick-at (fn [ms] (show-clock/tick! (* ms 1000000)))]
     (with-redefs [events/dispatch! (fn [_])
                   profiler/get-recent-stats (fn [_] @stats)
-                  timecode-hub/current (constantly {:state :stopped})]
+                  timecode-hub/current (constantly {:state :stopped :source :mtc})]
       (testing "the beat in the bar, from the tick's global beats (120 BPM)"
         (is (= [0 1 3 0] (mapv (comp :beat-index tick-at) [0 600 1600 2100]))))
       (testing "the frame stats, at most every 250 ms, as the tick last computed them"
@@ -660,13 +660,13 @@
 
 (deftest status-is-sent-only-when-it-changes-test
   (let [sent (atom [])
-        pos (atom {:state :stopped})
-        running (fn [seconds] {:state :running :seconds seconds :fps 25 :tc (tc/seconds->tc seconds 25)})
+        pos (atom {:state :stopped :source :mtc})
+        running (fn [seconds] {:source :mtc :state :running :seconds seconds :fps 25 :tc (tc/seconds->tc seconds 25)})
         status-at (fn [ms]
                     (reset! sent [])
                     (show-clock/tick! (* ms 1000000))
                     (mapv :status @sent))
-        texts #(map (comp :text :mtc) %)]
+        texts #(map (comp :text :timecode) %)]
     (with-redefs [events/dispatch! #(swap! sent conj %)
                   profiler/get-recent-stats (constantly stats-in)
                   timecode-hub/current (fn [& _] @pos)]
@@ -676,7 +676,7 @@
         (reset! pos (running 10.0))
         (is (= ["00:00:10:00"] (texts (status-at 600))))
         (is (= :show-clock/status (:event/type (first @sent))))
-        (is (= #{:mtc :cue-warnings :automation} (set (keys (:status (first @sent)))))
+        (is (= #{:timecode :cue-warnings :automation} (set (keys (:status (first @sent)))))
             "the beat and the frame stats aren't in it"))
       (testing "app state hasn't caught up 16 ms later: not again yet"
         (is (= [] (status-at 616))))
@@ -684,7 +684,7 @@
         (is (= ["00:00:10:00"] (texts (status-at 850)))))
       (testing "once app state has it, nothing"
         (run! events/event-handler @sent)
-        (is (= "00:00:10:00" (get-in (state/get-raw-state) [:backend :input :mtc :text])))
+        (is (= "00:00:10:00" (get-in (state/get-raw-state) [:backend :timecode :text])))
         (is (= [] (status-at 900)))))))
 
 (defn- heavy-cue
@@ -700,7 +700,7 @@
     (two-lasers!)
     (trigger! 0 0)
     (trigger! 1 0)
-    (with-redefs [timecode-hub/current (constantly {:state :stopped})]
+    (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
       (let [s (ticks! 2)
             points (compose/cue-points (get-in s [:cues 0 :zone-frames]) (:routing s) :p1)]
         (is (< 1990 points 2200))
@@ -724,7 +724,7 @@
   (init! {[0 0] (heavy-cue)})
   (two-lasers!)
   (trigger! 0 0)
-  (with-redefs [timecode-hub/current (constantly {:state :stopped})]
+  (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
     (ticks! 2)
     (is (some? (cue-warnings)))
     (is (not (contains? (get (cue-warnings) [0 0]) :item)) "its editor is closed: no item counts")
@@ -758,7 +758,7 @@
     (init! {[0 0] (heavy-cue)})
     (two-lasers!)
     (trigger! 0 0)
-    (with-redefs [timecode-hub/current (constantly {:state :stopped})]
+    (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
       (ticks! 2)
       (is (= :p1 (get-in (cue-warnings) [[0 0] :projector])) "both draw its 2,000 points under 20 fps; p1 has the lower index")
       (state/swap-state! assoc-in [:chains :projector-effects :p1 :items] [decimate])
@@ -769,11 +769,18 @@
       (is (nil? (cue-warnings)) "both do: no ⚠"))))
 
 (deftest timecode-status-reaches-app-state-test
-  (with-redefs [timecode-hub/current (constantly {:state :running :seconds 3599.0 :fps 25
-                                         :tc {:h 0 :m 59 :s 59 :f 0 :drop? false}})]
+  (with-redefs [timecode-hub/current (constantly {:source :mtc :state :running :seconds 3599.0 :fps 25
+                                                  :tc {:h 0 :m 59 :s 59 :f 0 :drop? false}})]
     (ticks! 2))
-  (is (= {:state :running :fps 25 :text "00:59:59:00"}
-         (dissoc (get-in (state/get-raw-state) [:backend :input :mtc]) :at-ms))))
+  (is (= {:source :mtc :state :running :fps 25 :text "00:59:59:00" :level nil}
+         (dissoc (get-in (state/get-raw-state) [:backend :timecode]) :at-ms))))
+
+(deftest status-names-its-source-test
+  (testing "the readout names the source Settings picks, and a source not heard is stopped"
+    (state/swap-state! assoc-in [:config :timecode :source] :ltc)
+    (ticks! 2)
+    (is (= {:source :ltc :state :stopped :fps nil :text nil :level nil}
+           (dissoc (get-in (state/get-raw-state) [:backend :timecode]) :at-ms)))))
 
 (deftest one-state-and-input-read-per-tick-test
   (testing "a tick reads app state and the input store once, whatever the number of
@@ -1240,7 +1247,7 @@
   (two-lasers!)
   (learned! {[:gamepad 0 :trigger-left] :slider-1})
   (trigger! 0 0)
-  (with-redefs [timecode-hub/current (constantly {:state :stopped})
+  (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})
                 events/dispatch! (fn [_])]
     (let [raw {[:gamepad 0 :trigger-left] 0.75}
           [ref ref-calls] (counted-tick! 0 {})
@@ -1268,7 +1275,7 @@
 (deftest starter-and-unseen-slot-use-their-own-defaults-test
   (with-faders {}
     (fn []
-      (with-redefs [timecode-hub/current (constantly {:state :stopped})]
+      (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
         (let [next-ns (let [n (atom -1)] #(* (swap! n inc) 16666667))
               stale {[:gamepad 0 :trigger-left] 0.75 [:macro :slider-1] 0.0}
               meter #(slider-meters/meter-text "Intensity" (get-in % [:faders :slider-1]) true)
@@ -1392,7 +1399,7 @@
                          :history/gesture-id live-press})
   (live-edits/clear!)
   (try
-    (with-redefs [timecode-hub/current (constantly {:state :stopped})]
+    (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
       (let [_ (show-clock/tick! 0 1000)
             plain (cue-points (show-clock/tick! 16666667 1000))
             _ (live-edits/put! [:canvas :c1] [live-turn])
@@ -1419,7 +1426,7 @@
   (let [calls (atom 0)
         render-state live-edits/render-state]
     (try
-      (with-redefs [timecode-hub/current (constantly {:state :stopped})
+      (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})
                     events/dispatch! (fn [_])
                     live-edits/render-state (fn [& args] (swap! calls inc) (apply render-state args))]
         (show-clock/tick! 0 1000)
@@ -1442,7 +1449,7 @@
   (try
     (let [seen (atom nil)
           engine-inputs me/engine-inputs]
-      (with-redefs [timecode-hub/current (constantly {:state :stopped})
+      (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})
                     me/engine-inputs (fn [s wall] (reset! seen s) (engine-inputs s wall))]
         (live-edits/put! [:canvas :c1] [live-turn
                                         (assoc live-turn :domain :projector-effects :entity-key :p1 :effect-path [0])])
@@ -1458,7 +1465,7 @@
                          :history/gesture-id live-press})
   (live-edits/clear!)
   (try
-    (with-redefs [timecode-hub/current (constantly {:state :stopped})]
+    (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
       (with-redefs [events/inner-pipeline (fn [_] (throw (ex-info "boom" {})))]
         (live-edits/put! [:canvas :c1] [live-turn])
         (show-clock/tick! 0 1000))

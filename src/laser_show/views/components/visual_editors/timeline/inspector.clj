@@ -259,7 +259,7 @@
 
 (defn- mtc-rate-warning
   [{:keys [fx/context fps]}]
-  (let [incoming (:fps (fx/sub-ctx context subs/mtc-status))
+  (let [incoming (:fps (fx/sub-ctx context subs/timecode-status))
         mismatch? (and incoming (not (== (double incoming) (double fps))))]
     {:fx/type :label
      :id "timeline-mtc-rate-warning"
