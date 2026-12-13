@@ -22,6 +22,7 @@
             [laser-show.events.helpers :as h]
             [laser-show.input.link :as link]
             [laser-show.input.midi :as midi]
+            [laser-show.input.status :as status]
             [laser-show.routing.zone-effects :as ze]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.extractors :as ex]
@@ -151,7 +152,7 @@
 
 (defn- handle-timing-midi-clock-input
   [{:keys [state device]}]
-  (if (or (nil? device) (string? device))
+  (if (status/input-choice? device)
     {:state (assoc-in state [:config :midi :clock-input] device)}
     {}))
 

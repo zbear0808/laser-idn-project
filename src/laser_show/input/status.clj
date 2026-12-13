@@ -47,3 +47,8 @@
 (def timecode-freewheel-range
   "[:config :timecode :freewheel-ms]: its range and default, in ms."
   {:lo 500 :hi 5000 :default 500})
+
+(defn input-choice?
+  "Is x a saved choice of one input, a name, or nil for any?"
+  [x]
+  (or (nil? x) (string? x)))
