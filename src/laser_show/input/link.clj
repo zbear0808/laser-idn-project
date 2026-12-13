@@ -163,16 +163,22 @@
 
 (def ^:private phase-answer "phase-at-time ")
 
+(def phase-quantum
+  "The quantum, in beats, the beat queries ask Link's phase in: Carabiner
+   answers bad-quantum to one under 2, and a beat's phase (Link's modulo 1)
+   is the same in any whole number of beats."
+  2)
+
 (defn read-phase-answer
   "One line Carabiner sent after a phase-at-time query for time-us:
-   {:phase p} (nil unless finite) when it answers that query, :skip for any
-   other, and a throw for a bad- line."
+   {:phase p}, the beat's phase from 0 to 1 (nil unless finite), when it
+   answers that query, :skip for any other, and a throw for a bad- line."
   [line time-us]
   (cond
     (str/starts-with? line phase-answer)
     (let [{at :when phase :phase} (edn/read-string (subs line (count phase-answer)))]
       (if (some-> (cue-timing/finite at) (== (double time-us)))
-        {:phase (cue-timing/finite phase)}
+        {:phase (some-> (cue-timing/finite phase) (mod 1.0))}
         :skip))
 
     (str/starts-with? line "bad-")
@@ -183,7 +189,7 @@
 (defn- query-phase!
   [{:keys [^OutputStream writer ^BufferedReader reader]} time-us]
   (try
-    (.write writer (.getBytes (str phase-answer time-us " 1\n") StandardCharsets/UTF_8))
+    (.write writer (.getBytes (str phase-answer time-us " " phase-quantum "\n") StandardCharsets/UTF_8))
     (.flush writer)
     (loop []
       (let [line (.readLine reader)]
