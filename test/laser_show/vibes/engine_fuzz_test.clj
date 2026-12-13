@@ -1,32 +1,9 @@
 (ns laser-show.vibes.engine-fuzz-test
-  "A seeded walk of 2,000 random events through the real handlers and the
-   show clock's step: presses and releases of every role from either source,
-   vibe switches, blackouts, clock ticks and their reports, clicks on the grid
-   (some on a cell a voice plays, which takes its cue over), moves and clears
-   of cue and effect cells, vibes deleted, put back and reordered as an undo
-   would (no handler), the Vibes tab's edits of FX sets, beds, pools,
-   the audience rule and deletes through their handlers (engine/reconcile),
-   and auto-advance: AUTO switched on and off, the clock's arms and advances
-   as show-clock/tick! sends them (each twice), and arms and advances that
-   come late. And safety (07): the show lock on and off, undo and redo
-   through their handlers, keys that stick (a press, then the clock past the
-   hold limit, which the clock's stuck-key reports end) and stuck-key reports
-   that come late. After every step it checks invariants 1-12
-   of plans/2026-11-18-vibe-mode/01-phase1-engine-core.md@f4139d43 §7, the pulses
-   presses write for tap reactions (04 §7, check-pulses), auto-advance's
-   invariants 1-4 (06 §7, check-auto, check-rotation), and 07's: what the
-   lock refuses changes nothing but the notice and the rest does what it
-   would unlocked (check-lock), a stuck key is let go of once, alone, with
-   its problem (check-watchdog, check-stuck-holds), no engine cue plays
-   without its voice, none is held without its key, and no count goes
-   negative (check-always); what may play (invariant 1) and what may change
-   the vibe by itself are worked out here, not with laser-show.vibes.library
-   or laser-show.vibes.rotation.
-   A failure prints the seed and the events up to the failing step, the
-   shortest failing prefix, then those events shrunk
-   (test-support.walk/shrink), kept on the same invariant. To run one seed:
-   VIBE_FUZZ_SEED=<seed>; seeds 1 to n: VIBE_FUZZ_SEEDS=<n>. The soak test
-   (engine-soak-test) walks the same way for longer."
+  "A seeded walk of 2,000 random vibe events through the real handlers and the
+   show clock's step, checking the engine, pulse, auto-advance, lock and
+   watchdog invariants after every step (each check names its own).
+   VIBE_FUZZ_SEED=<seed> for one seed, VIBE_FUZZ_SEEDS=<n> for 1 to n;
+   failures print shrunk. engine-soak-test walks the same, longer."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.show-time :as show-time]

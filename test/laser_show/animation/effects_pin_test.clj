@@ -98,11 +98,9 @@
     (conj (p2-frame-digest out) failures)))
 
 (defn p2-case-digests
-  "{[group case] digest} of every case effects-as-recorded-test hashes: a
-   group is [effect-id parameter-key] (nil for its defaults, :keyframes for
-   its spatial keyframes) or [:preset id]. Compare two runs of it (before
-   and after a change, at the REPL) to find the case a group's hash moved
-   for."
+  "{[group case] digest} of every case effects-as-recorded-test hashes, group
+   [effect-id param-key] or [:preset id]: compare two runs at the REPL to find
+   the case whose hash moved."
   []
   (into (sorted-map-by #(compare (pr-str %1) (pr-str %2)))
         (concat

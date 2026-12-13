@@ -1,12 +1,4 @@
 (ns laser-show.animation.keyframes-test
-  "Unit tests for keyframe modulator driver system.
-   
-   Tests cover the unified driver system that supports both time-based
-   and spatial keyframe evaluation, including:
-   - Driver type detection
-   - The settings a new or opened animation has (default-config)
-   - Position calculation per driver type  
-   - Full keyframe evaluation with driver context"
   (:require
    [clojure.test :refer [deftest is testing]]
    [laser-show.animation.keyframes :as kf]

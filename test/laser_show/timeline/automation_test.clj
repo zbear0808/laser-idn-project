@@ -1,10 +1,7 @@
 (ns laser-show.timeline.automation-test
-  "Parameter automation's points (plan 2026-12-04-param-automation §7.3,
-   §7.5): what they are worth at a beat, their normal form, what an
-   effect lets them drive, and an envelope's value at a show beat through
-   every clip op that keeps the clip there.
-   AUTOMATION_FUZZ_SEED=<seed> runs one seed of the normal-form property,
-   AUTOMATION_FUZZ_SEEDS=<n> seeds 1 to n."
+  "Parameter automation's points: their value at a beat, normal form, what an
+   effect lets them drive, and an envelope's value through every clip op.
+   AUTOMATION_FUZZ_SEED=<seed> one seed, AUTOMATION_FUZZ_SEEDS=<n> 1 to n."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.timeline-close :refer [close?]]
             [laser-show.animation.effects :as effects]
