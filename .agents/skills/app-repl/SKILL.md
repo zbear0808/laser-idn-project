@@ -94,10 +94,10 @@ When another agent's REPL owns this worktree's `.nrepl-port`, or one look is all
 
 ## Screenshots of every screen
 
-For a design audit, or to see a change across the UI, take the gallery: every main tab (empty, and with lasers and shows), the menus and every dialog, as PNGs in `debug-output/ui-gallery` (or the folder named), with `index.md` saying what each shows. It takes about 35 s and exits 1 when a scene failed.
+For a design audit, or to see a change across the UI, take the gallery: every main tab (empty, and with lasers and shows), the menus and every dialog, as PNGs in `debug-output/ui-gallery` (or the folder named), with `index.md` saying what each shows. It exits 1 when a scene failed.
 
 ```sh
-clj -M:mac-arm:dev:test-ui-headless:ui-gallery [out-dir]
+clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir]
 ```
 
 The scenes are data, `laser-show.ui-gallery/scenes` (`dev/laser_show/ui_gallery.clj`); `laser-show.ui-gallery-test` fails when a main tab or registered dialog has none.
