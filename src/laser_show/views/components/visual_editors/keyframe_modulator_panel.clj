@@ -104,43 +104,33 @@
           {:fx/type :double-spinner-value-factory
            :min lo :max hi :amount-to-step-by 0.1 :value shown})))))
 
-(defn- driver-dropdown
-  [{:keys [driver on-driver-change enabled?]}]
+(defn- labelled-choice
+  [label id width items text-fn address value on-change]
   {:fx/type :h-box
    :alignment :center-left
    :spacing 5
-   :disable (not enabled?)
-   :children [{:fx/type :label
-               :text "Driver:"}
-              {:fx/type applied-value/applied-control
-               :property :value
-               :address [on-driver-change :driver]
-               :value driver
-               :on-change (fn [d] (when (some? d) (assoc on-driver-change :fx/event d)))
-               :desc (text/cells {:fx/type :combo-box
-                                  :id "keyframe-driver"
-                                  :pref-width 130
-                                  :items (mapv :id driver-options)}
-                                 (fn [item] {:text (driver-display-name item)}))}]})
+   :children (cond->> [{:fx/type applied-value/applied-control
+                        :property :value
+                        :address address
+                        :value value
+                        :on-change on-change
+                        :desc (text/cells {:fx/type :combo-box :id id :pref-width width :items items}
+                                          (fn [item] {:text (text-fn item)}))}]
+               label (into [{:fx/type :label :text label}]))})
+
+(defn- driver-dropdown
+  [{:keys [driver on-driver-change enabled?]}]
+  (assoc (labelled-choice "Driver:" "keyframe-driver" 130 (mapv :id driver-options) driver-display-name
+                          [on-driver-change :driver] driver
+                          (fn [d] (when (some? d) (assoc on-driver-change :fx/event d))))
+         :disable (not enabled?)))
 
 (defn- edge-behavior-dropdown
   [{:keys [edge-behavior on-edge-behavior-change enabled?]}]
-  {:fx/type :h-box
-   :alignment :center-left
-   :spacing 5
-   :disable (not enabled?)
-   :children [{:fx/type :label
-               :text "Edge:"}
-              {:fx/type applied-value/applied-control
-               :property :value
-               :address [on-edge-behavior-change :edge-behavior]
-               :value edge-behavior
-               :on-change (fn [b] (when (some? b) (assoc on-edge-behavior-change :fx/event b)))
-               :desc (text/cells {:fx/type :combo-box
-                                  :id "keyframe-edge"
-                                  :pref-width 100
-                                  :items (mapv :id edge-behavior-options)}
-                                 (fn [item] {:text (edge-behavior-display-name item)}))}]})
+  (assoc (labelled-choice "Edge:" "keyframe-edge" 100 (mapv :id edge-behavior-options) edge-behavior-display-name
+                          [on-edge-behavior-change :edge-behavior] edge-behavior
+                          (fn [b] (when (some? b) (assoc on-edge-behavior-change :fx/event b))))
+         :disable (not enabled?)))
 
 (defn- normalize-checkbox
   [{:keys [normalize? on-normalize-change enabled?]}]
@@ -232,51 +222,14 @@
                                                     :max 64.0
                                                     :amount-to-step-by 0.25}}}]}
                 
-                {:fx/type :h-box
-                 :alignment :center-left
-                 :spacing 5
-                 :children [{:fx/type applied-value/applied-control
-                             :property :value
-                             :address [on-settings-event :time-unit]
-                             :value time-unit
-                             :on-change (setting :time-unit)
-                             :desc (text/cells {:fx/type :combo-box
-                                                :id "keyframe-time-unit"
-                                                :pref-width 90
-                                                :items [:beats :seconds]}
-                                               (fn [item] {:text (name item)}))}]}
+                (labelled-choice nil "keyframe-time-unit" 90 [:beats :seconds] name
+                                 [on-settings-event :time-unit] time-unit (setting :time-unit))
                 
-                {:fx/type :h-box
-                 :alignment :center-left
-                 :spacing 5
-                 :children [{:fx/type :label
-                             :text "Loop:"}
-                            {:fx/type applied-value/applied-control
-                             :property :value
-                             :address [on-settings-event :loop-mode]
-                             :value loop-mode
-                             :on-change (setting :loop-mode)
-                             :desc (text/cells {:fx/type :combo-box
-                                                :id "keyframe-loop-mode"
-                                                :pref-width 90
-                                                :items [:loop :once]}
-                                               (fn [item] {:text (name item)}))}]}
+                (labelled-choice "Loop:" "keyframe-loop-mode" 90 [:loop :once] name
+                                 [on-settings-event :loop-mode] loop-mode (setting :loop-mode))
 
-                {:fx/type :h-box
-                 :alignment :center-left
-                 :spacing 5
-                 :children [{:fx/type :label
-                             :text "Restart on:"}
-                            {:fx/type applied-value/applied-control
-                             :property :value
-                             :address [on-settings-event :restart-on]
-                             :value restart-on
-                             :on-change (setting :restart-on)
-                             :desc (text/cells {:fx/type :combo-box
-                                                :id "keyframe-restart-on"
-                                                :pref-width 150
-                                                :items choices}
-                                               (fn [item] {:text (get labels item)}))}]}])
+                (labelled-choice "Restart on:" "keyframe-restart-on" 150 choices labels
+                                 [on-settings-event :restart-on] restart-on (setting :restart-on))])
      :disable (not enabled?))))
 
 (defn- spatial-driver-settings-row
