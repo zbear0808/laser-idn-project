@@ -145,16 +145,18 @@
 (deftest search-keeps-typing-under-load-test
   (let [robot (ui/robot)
         typed "daft punk one more"
-        set-query @#'shows-handlers/handle-set-query]
+        set-query @#'shows-handlers/handle-set-query
+        slowed (atom 0)]
     (with-four-shows! robot)
-    (with-redefs [shows-handlers/handle-set-query (fn [event] (Thread/sleep 80) (set-query event))]
+    (with-redefs [shows-handlers/handle-set-query (fn [event] (swap! slowed inc) (Thread/sleep 80) (set-query event))]
       (ui/type! robot "#shows-search" typed)
       (ui/wait-for! 10000 #(= typed (get-in (st) [:ui :shows :query])))
       (ui/sync-fx!))
     (let [^TextField f (ui/query "#shows-search")]
       (is (= typed (ui/on-fx-thread #(.getText f))))
       (is (= (count typed) (ui/on-fx-thread #(.getCaretPosition f))))
-      (is (= typed (get-in (st) [:ui :shows :query]))))))
+      (is (= typed (get-in (st) [:ui :shows :query]))))
+    (is (pos? @slowed) "the control: the slowed handler is the one that ran")))
 
 (deftest scope-bpm-range-test
   (let [robot (ui/robot)]
