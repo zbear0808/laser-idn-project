@@ -17,6 +17,7 @@
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.test-support.engines :as test-engines]
+            [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.idn.driver :as idn-driver]
@@ -38,14 +39,8 @@
 
 (defn- with-fake-dac
   [f]
-  (let [fake (dac/start!)]
-    (reset! lifecycle-broken-on-purpose #{})
-    (try
-      (binding [*dac* fake] (f))
-      (finally
-        (let [found (dac/violations fake :commands #{0x40 0x44} :skip @lifecycle-broken-on-purpose)]
-          (is (empty? found) (str "the stream breaks IDN rules: " (pr-str (take 5 found)))))
-        (dac/stop! fake)))))
+  (fake-dac/with-checked-dac lifecycle-broken-on-purpose
+    (fn [fake] (binding [*dac* fake] (f)))))
 
 (defn- stopping-every-engine
   [f]
@@ -275,7 +270,7 @@
             "the other projector kept its engine")
         (is (= 1 (count (closed-ports))) "only A's first engine was closed here"))
       (is (stop-streaming!))
-      (is (empty? (dac/violations other :commands #{0x40 0x44})) "the new address got a valid stream too")
+      (is (empty? (dac/violations other :commands fake-dac/app-commands)) "the new address got a valid stream too")
       (finally
         (dac/stop! other)))))
 
@@ -558,7 +553,7 @@
       (testing "Stream §2.2: a frame that takes 250 ms to make leaves the slow channel's configurations
                 more than 250 ms apart, each on its own frame; the fast channel keeps the rule"
         (let [port-of (into {} (map (juxt :channel-id :port)) (dac/frames *dac*))
-              found (dac/violations *dac* :commands #{0x40 0x44})]
+              found (dac/violations *dac* :commands fake-dac/app-commands)]
           (is (seq found))
           (is (every? #(and (= :config (:rule %)) (= (port-of 2) (:port %))
                             (str/includes? (:detail %) "after the last configuration"))

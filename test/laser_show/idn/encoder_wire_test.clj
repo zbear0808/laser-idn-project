@@ -9,6 +9,7 @@
             [idn-mock.wire :as wire]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.test-support.engines :as test-engines]
+            [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream]))
@@ -51,10 +52,10 @@
             [with-config without-config close rt-close] msgs
             [_ padded-tags] (stream/calculate-scwc (stream/get-tags-for-config output-config))]
         (testing "frame with config"
-          (is (= {:port 1000 :cmd hello/CMD_RT_CHANNEL_MESSAGE :seq 1
+          (is (= {:port 1000 :cmd wire/cmd-channel-message :seq 1
                   :channel-id 3 :has-config? true :service-id 3
-                  :service-mode stream/SERVICE_MODE_GRAPHIC_DISCRETE
-                  :chunk-type stream/CHUNK_TYPE_FRAME_SAMPLES :timestamp 1000
+                  :service-mode wire/mode-graphic-discrete
+                  :chunk-type wire/chunk-frame-samples :timestamp 1000
                   :duration-us 16666 :once? false :close? false :tags padded-tags
                   :samples samples}
                  (select-keys with-config frame-keys))))
@@ -63,19 +64,19 @@
                  (select-keys without-config [:seq :has-config? :timestamp :samples])))
           (is (not (contains? without-config :service-id))))
         (testing "channel close"
-          (is (= {:cmd hello/CMD_RT_CHANNEL_MESSAGE :seq 3 :channel-id 3
-                  :chunk-type stream/CHUNK_TYPE_VOID :close? true}
+          (is (= {:cmd wire/cmd-channel-message :seq 3 :channel-id 3
+                  :chunk-type wire/chunk-void :close? true}
                  (select-keys close [:cmd :seq :channel-id :chunk-type :close?]))))
         (testing "RT close"
-          (is (= {:cmd hello/CMD_RT_CLOSE :seq 4 :payload nil}
+          (is (= {:cmd wire/cmd-close :seq 4 :payload nil}
                  (select-keys rt-close [:cmd :seq :payload]))))
         (testing "the whole stream keeps the rules"
-          (is (= [] (wire/check (encoded-stream output-config) :commands #{0x40 0x44})))))))
+          (is (= [] (wire/check (encoded-stream output-config) :commands fake-dac/app-commands)))))))
 
   (testing "a frame before any config is no frame: the channel isn't open"
     (let [buf (stream/create-packet-buffer)
           [msg] (wire/decode-all [(datagram 1000 1 (stream/frame->packet buf frame 0 0 16666))])]
-      (is (= stream/CHUNK_TYPE_FRAME_SAMPLES (:chunk-type msg)))
+      (is (= wire/chunk-frame-samples (:chunk-type msg)))
       (is (not (:frame? msg)))
       (is (nil? (:samples msg)))))
 
@@ -97,7 +98,7 @@
       (is (dac/wait-for! #(<= 20 (count (dac/frames fake))) 3000))
       (test-engines/stop! engine)
       (is (dac/wait-for! #(= hello/CMD_RT_CLOSE (:cmd (last (dac/messages fake)))) 1000))
-      (is (empty? (dac/violations fake :commands #{0x40 0x44})))
+      (is (empty? (dac/violations fake :commands fake-dac/app-commands)))
       (finally
         (test-engines/stop! engine)
         (dac/stop! fake)))))
