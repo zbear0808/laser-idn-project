@@ -344,9 +344,7 @@
               :beats #(and (number? %) (<= 0.25 % 64))}]
     {:hit pool :accent pool :flash {:solo? boolean?} nil {:allow-audience? boolean?}}))
 
-(defn role-option?
-  "Is v a value option k of role (nil: the vibe's own) takes, as
-   set-role-option checks it?"
+(defn- role-option?
   [role k v]
   (let [valid? (get-in options [role k])]
     (boolean (and valid? (valid? v)))))
