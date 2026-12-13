@@ -156,14 +156,10 @@
 (defn- hover-readout
   [h mx my beat]
   (let [[points origin] (lane-points h)
-        n (count points)
-        i (:point h)
-        s (if (some? (:segment h)) (:segment h) (:near-segment h))
+        s (or (:segment h) (:near-segment h))
         j (cond
-            (some? i) i
-            (and (some? s) (pos? n)) (apply min-key
-                                            #(Math/abs (- (+ (double origin) (double (nth (nth points %) 0))) (double beat)))
-                                            (distinct [(max 0 (long s)) (min (inc (long s)) (dec n))])))
+            (some? (:point h)) (:point h)
+            (some? s) (layout/segment-point origin points s beat))
         spec (:spec (:row h))]
     (when (and (some? j) spec)
       {:x (double mx) :y (double my) :text (draw/readout-text spec (nth (nth points j) 1))})))

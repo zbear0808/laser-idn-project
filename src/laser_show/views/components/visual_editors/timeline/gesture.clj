@@ -113,6 +113,10 @@
       (assoc common :kind :add-point
              :op (assoc op :edit :add :point [(- (snapped view (:beat hit) shortcut?) origin) (layout/y-value view row y)])))))
 
+(defn- show-beats
+  [origin pts]
+  (mapv #(+ (double origin) (double (nth % 0))) pts))
+
 (defn- point-press
   [base hit row item view]
   (let [{:keys [op origin points] :as target} (point-target row item)
@@ -121,7 +125,7 @@
         beat (+ (double origin) (double b))]
     (cond-> (assoc (lane-common base row target view)
                    :kind :point :index i :point [beat (double v)] :value (double v)
-                   :others (into [] (comp (keep-indexed (fn [j p] (when (not= j i) p))) (map #(+ (double origin) (double (nth % 0))))) points)
+                   :others (show-beats origin (into (subvec (vec points) 0 i) (subvec (vec points) (inc (long i)))))
                    :op (assoc op :edit :remove :index i))
       (in-selection? view row beat) (assoc :span-targets (selection-targets view) :anchor beat :edges? false))))
 
@@ -130,7 +134,7 @@
   (let [{:keys [op origin points] :as target} (point-target row item)]
     (assoc (lane-common base row target view)
            :kind :add-point :point [(double beat) (double v)] :value (double v)
-           :others (mapv #(+ (double origin) (double (nth % 0))) points)
+           :others (show-beats origin points)
            :op (assoc op :edit :add :point [(- (double beat) (double origin)) (double v)]))))
 
 (defn- segment-span
@@ -149,9 +153,8 @@
         n (count points)
         beat (layout/x->beat view x)
         [s0 s1] (segment-span target i)
-        ends (when (pos? n) [(max 0 i) (min (inc i) (dec n))])
-        own (when ends (mapv #(double (nth (nth points %) 0)) ends))
-        nearest (when ends (apply min-key #(Math/abs (- (+ (double origin) (double (nth (nth points %) 0))) (double beat))) ends))
+        own (when (pos? n) (mapv #(double (nth (nth points %) 0)) [(max 0 i) (min (inc i) (dec n))]))
+        nearest (layout/segment-point origin points i beat)
         common (assoc (lane-common base row target view)
                       :kind :segment
                       :selects {:lanes [(layout/lane-id row)] :start (max 0.0 (double s0)) :end (double s1)}
