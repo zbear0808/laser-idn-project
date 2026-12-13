@@ -307,22 +307,13 @@
           "Should throw AssertionError for whitespace-only host"))))
 
 (deftest handle-scan-complete-skips-invalid-devices-test
-  (testing "Auto-discovered devices with invalid addresses are created but validation happens at streaming time"
-    (let [invalid-device {:address nil
-                          :host-name "BadDevice"
-                          :port 7255
-                          :unit-id "XYZ"
-                          :services [{:service-id 0 :name "Output" :flags {}}]}
-          event {:event/type :projectors/scan-complete
-                 :devices [invalid-device]
-                 :state sample-state}
-          result (try
-                   (projector-handlers/handle event)
-                   (catch AssertionError _e
-                     {:state sample-state}))]
-      (is (or (empty? (get-in result [:state :projectors]))
-              (= sample-state (:state result)))
-          "Should not create projector with invalid host"))))
+  (is (= (:projectors sample-state)
+         (get-in (projector-handlers/handle {:event/type :projectors/scan-complete
+                                             :devices [{:address nil :host-name "BadDevice" :port 7255 :unit-id "XYZ"
+                                                        :services [{:service-id 0 :name "Output" :flags {}}]}]
+                                             :state sample-state})
+                 [:state :projectors]))
+      "a device without an address adds no laser"))
 
 (deftest handle-projectors-update-settings-with-valid-host-test
   (testing "Updating host to valid value succeeds"

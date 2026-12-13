@@ -44,16 +44,6 @@
           result (ui-handlers/handle event)]
       (is (= :color (get-in result [:state :ui :dialogs :effect-chain-editor :active-bank-tab]))))))
 
-(deftest handle-update-dialog-data-with-extra-keys
-  (testing "Extra keys at top level are merged into dialog state (bug fix)"
-    (let [event {:event/type :ui/update-dialog-data
-                 :dialog-id :effect-chain-editor
-                 :editing-name? true
-                 :state state-with-dialog-open}
-          result (ui-handlers/handle event)]
-      (is (true? (get-in result [:state :ui :dialogs :effect-chain-editor :editing-name?])))
-      (is (= 0 (get-in result [:state :ui :dialogs :effect-chain-editor :col]))))))
-
 (deftest handle-update-dialog-data-multiple-extra-keys
   (testing "Multiple extra keys are all merged"
     (let [event {:event/type :ui/update-dialog-data

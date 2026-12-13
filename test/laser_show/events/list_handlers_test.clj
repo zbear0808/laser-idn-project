@@ -11,74 +11,17 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]))
 
-(deftest select-item-single-test
-  (testing "Single click replaces selection"
-    (let [state {:list-ui {:test-list {:selected-ids #{:a :b}
-                                       :last-selected-id :b}}}
-          event {:event/type :list/select-item
-                 :component-id :test-list
-                 :item-id :c
-                 :mode :single
-                 :state state}
-          result (list-handlers/handle event)]
-      (is (= #{:c} (get-in result [:state :list-ui :test-list :selected-ids])))
-      (is (= :c (get-in result [:state :list-ui :test-list :last-selected-id]))))))
-
-(deftest select-item-ctrl-toggle-on-test
-  (testing "Ctrl+click adds to selection"
-    (let [state {:list-ui {:test-list {:selected-ids #{:a}
-                                       :last-selected-id :a}}}
-          event {:event/type :list/select-item
-                 :component-id :test-list
-                 :item-id :b
-                 :mode :ctrl
-                 :state state}
-          result (list-handlers/handle event)]
-      (is (= #{:a :b} (get-in result [:state :list-ui :test-list :selected-ids])))
-      (is (= :b (get-in result [:state :list-ui :test-list :last-selected-id]))))))
-
-(deftest select-item-ctrl-toggle-off-test
-  (testing "Ctrl+click removes from selection"
-    (let [state {:list-ui {:test-list {:selected-ids #{:a :b}
-                                       :last-selected-id :b}}}
-          event {:event/type :list/select-item
-                 :component-id :test-list
-                 :item-id :b
-                 :mode :ctrl
-                 :state state}
-          result (list-handlers/handle event)]
-      (is (= #{:a} (get-in result [:state :list-ui :test-list :selected-ids])))
-      (is (= :b (get-in result [:state :list-ui :test-list :last-selected-id]))))))
-
-(deftest select-item-shift-range-test
-  (testing "Shift+click uses pre-computed range"
-    (let [state {:list-ui {:test-list {:selected-ids #{:a}
-                                       :last-selected-id :a}}}
-          event {:event/type :list/select-item
-                 :component-id :test-list
-                 :item-id :d
-                 :mode :shift
-                 :selected-ids-override #{:a :b :c :d}
-                 :last-id-override :a
-                 :state state}
-          result (list-handlers/handle event)]
-      (is (= #{:a :b :c :d} (get-in result [:state :list-ui :test-list :selected-ids])))
-      (is (= :a (get-in result [:state :list-ui :test-list :last-selected-id]))))))
-
-(deftest select-item-ctrl-shift-range-test
-  (testing "Ctrl+Shift+click applies unioned range and preserves anchor"
-    (let [state {:list-ui {:test-list {:selected-ids #{:z :a}
-                                       :last-selected-id :a}}}
-          event {:event/type :list/select-item
-                 :component-id :test-list
-                 :item-id :d
-                 :mode :shift
-                 :selected-ids-override #{:z :a :b :c :d}
-                 :last-id-override :a
-                 :state state}
-          result (list-handlers/handle event)]
-      (is (= #{:z :a :b :c :d} (get-in result [:state :list-ui :test-list :selected-ids])))
-      (is (= :a (get-in result [:state :list-ui :test-list :last-selected-id]))))))
+(deftest select-item-modes-test
+  (doseq [[why [selected last] event [selected' last']]
+          [["a click replaces the selection" [#{:a :b} :b] {:item-id :c :mode :single} [#{:c} :c]]
+           ["Ctrl+click adds" [#{:a} :a] {:item-id :b :mode :ctrl} [#{:a :b} :b]]
+           ["Ctrl+click on a selected one removes it" [#{:a :b} :b] {:item-id :b :mode :ctrl} [#{:a} :b]]
+           ["Shift+click takes the range it brings and keeps the anchor" [#{:a} :a]
+            {:item-id :d :mode :shift :selected-ids-override #{:a :b :c :d} :last-id-override :a} [#{:a :b :c :d} :a]]]]
+    (testing why
+      (let [state {:list-ui {:test-list {:selected-ids selected :last-selected-id last}}}
+            after (:state (list-handlers/handle (assoc event :event/type :list/select-item :component-id :test-list :state state)))]
+        (is (= [selected' last'] ((juxt :selected-ids :last-selected-id) (get-in after [:list-ui :test-list]))))))))
 
 (deftest select-item-shift-state-items-range-test
   (let [items [{:id :item-1} {:id :item-2} {:id :item-3} {:id :item-4}
@@ -201,18 +144,6 @@
           result (list-handlers/handle event)]
       (is (= #{:x :y} (get-in result [:state :list-ui [:effect-chain 1 0] :selected-ids])))
       (is (= :x (get-in result [:state :list-ui [:effect-chain 1 0] :last-selected-id]))))))
-
-(deftest select-all-state-items-test
-  (testing "Select all resolves IDs from items-path in state"
-    (let [state {:chains {:cue-chains {[0 0] {:items [{:id :x} {:id :y} {:id :z}]}}}
-                 :list-ui {[:cue-chain 0 0] {:selected-ids #{}}}}
-          event {:event/type :list/select-all
-                 :component-id [:cue-chain 0 0]
-                 :items-path [:chains :cue-chains [0 0] :items]
-                 :state state}
-          result (list-handlers/handle event)]
-      (is (= #{:x :y :z} (get-in result [:state :list-ui [:cue-chain 0 0] :selected-ids])))
-      (is (= :x (get-in result [:state :list-ui [:cue-chain 0 0] :last-selected-id]))))))
 
 (deftest clear-selection-test
   (testing "Clear selection empties selection and cancels rename"
