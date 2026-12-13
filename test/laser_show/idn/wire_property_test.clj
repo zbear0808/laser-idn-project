@@ -21,6 +21,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [idn-mock.wire :as wire]
+            [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.idn.hello :as hello]
             [laser-show.idn.output-config :as output-config]
             [laser-show.idn.stream :as stream])
@@ -185,7 +186,7 @@
         [with without] (wire/decode-all datagrams)
         tags (:tags with)]
     (concat
-     (map #(str "check: " (pr-str %)) (wire/check datagrams :commands #{0x40 0x44}))
+     (map #(str "check: " (pr-str %)) (wire/check datagrams :commands fake-dac/app-commands))
      (message-problems with (:bytes (nth datagrams 0)) (frames 0) ts (durations 0) config true tags)
      (message-problems without (:bytes (nth datagrams 1)) (frames 1) (+ (long ts) frame-us) (durations 1)
                        config false tags))))
