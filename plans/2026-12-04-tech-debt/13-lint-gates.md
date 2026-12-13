@@ -1,6 +1,6 @@
 # Lint and comment gates, and the small fixes no other plan owns
 
-**Status:** In progress (2026-12-12, lane 13 of the wave, `tech-debt/13-lint`): phases 2, 4 and 5 as one branch; phases 1 and 3 are done elsewhere   **Last verified against:** `d8ee4e02`
+**Status:** Done (2026-12-12, `tech-debt/13-lint`): phases 2, 4 and 5 built (§ As built); phase 1 superseded, phase 3 done elsewhere. Deleted in the branch's last commit   **Last verified against:** `d8ee4e02`
 **Depends on:** none left (frame-copying/2 `6cc63379`, performance-recording/Q1 and T1 `31ba1f0d` have landed)   **Supersedes:** none   **Related findings:** audit G2, E12, V13, I4, B8, G6, A8, A9; 06 #11 and Q6 (review item 3.9); 02 #16 and Q6, the `common/` part (item 3.10); 06 #15, #17; 03 QW8; consolidation 09 F4
 
 ## Start here
@@ -287,4 +287,9 @@ Added by the integrator on 2026-12-04, so each item has one home (rule 8).
 - **From tech-debt/10 § 1:** `handle-list-event`'s docstring (`events/handlers/list.clj:437-469`) repeats its `case` (`:471-505`), which is narration. Cut it to what a caller needs, in phase 4, beside the `list.clj:226` fix.
 
 ## As built
-Nothing yet.
+Lane 13 of the 2026-12-12 wave, branch `tech-debt/13-lint` from `d8ee4e02`. Every item of § 1.5 is built.
+- **Phase 2 + 5** (`38a5ef4c`): the nine info linters at `:warning` (`.clj-kondo/config.edn`, 13.3 ★); `fit-guard/budget` returns `^long`, and the ten coercions of § 1.5 are gone. No namespace exemption was needed. Red: kondo with the levels raised gave 10 warnings; after, 0/0. The reflection check stays at 24. Contact sheet of `item-zones`' `[0 0]`, plain and with a Decimate at 1 kpps / 120 fps: byte-identical before and after.
+- **`dev/` linted** (`3054f325`, 13.2 ★): `:exclude-files` for `dev/cljfx/dev/help.clj`; `laser-show.dev-renderer`'s `:unresolved-var` skips `cljfx.dev`. CI's "Lint dev/" step and AGENTS.md's second lint line run `clj -M:kondo --lint dev --parallel --fail-level warning` in a run of its own (linted with `src/`, `dev/user.clj:263` still trips the views' device ban). Red: 8 errors, 2 warnings; after, 0/0, also with `--cache false`. `deps.edn`'s `:kondo` note and the integrate and deslop skills name both runs.
+- **Phase 4** (`e43e3160`, `770604f6`): `faders/slot-wired?` reads its cue cells through `library/slot-cells` over `library/cue-slots`, pinned first by `faders-test/slot-wired-by-every-cue-slot-test` and `reactions-test/reactions-read-every-cue-slot-test` (green on the old code). `faders-test` now requires the effect namespaces it reads (alone it failed on the base). `cue_chain.clj` and `effects.clj`'s docstrings name `events/handlers/chain/core.clj`; `:chain/add-item` is gone. `app.clj`'s six catches log their throwable, red first in NEW `laser-show.app-logs-test` (6 failures, then 0).
+- **Consolidation 09 F4** (`a73a96f4`): `u/keepv-indexed` inlined into `show_table.clj`'s `apply-selection!`; `max-park-nanos` is private.
+- **Left:** nothing in this plan. 13.4 (narration reviewed, not gated) stands as the answer.
