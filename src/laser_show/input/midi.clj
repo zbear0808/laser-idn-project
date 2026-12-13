@@ -152,9 +152,9 @@
 
 (def ^:private system-real-time #{:timing-clock :start :continue :stop})
 
-(defn- mtc-input?
-  [midi-state device-name]
-  (let [chosen (:mtc-input midi-state)]
+(defn- chosen-input?
+  [midi-state k device-name]
+  (let [chosen (get midi-state k)]
     (or (nil? chosen) (= chosen device-name))))
 
 (defn create-midi-handler
@@ -169,8 +169,10 @@
    It calls dispatch-fn with each converted event. get-state-fn gives the
    MIDI state: :enabled? and :channel-filter, :connected-devices, which
    has device-name only while this handler's connection is the live one
-   (input.devices' fn says so), and :mtc-input, the one input MTC is taken
-   from ([:config :timecode :mtc-input]), nil for any."
+   (input.devices' fn says so), :mtc-input, the one input MTC is taken
+   from ([:config :timecode :mtc-input]), and :clock-input, the one MIDI
+   Clock and MMC are taken from ([:config :midi :clock-input]), each nil
+   for any; and :mmc-device-id (mmc-device-id)."
   [device-name dispatch-fn get-state-fn]
   (fn [msg]
     (let [midi-state (get-state-fn)]
@@ -178,11 +180,12 @@
                  (contains? (:connected-devices midi-state) device-name))
         (cond
           (= :midi-time-code (:status msg))
-          (when (mtc-input? midi-state device-name)
+          (when (chosen-input? midi-state :mtc-input device-name)
             (mtc/on-quarter-frame! (:data1 msg)))
 
           (system-real-time (:status msg))
-          (midi-clock/on-message! (:status msg))
+          (when (chosen-input? midi-state :clock-input device-name)
+            (midi-clock/on-message! (:status msg)))
 
           :else
           (let [channel-filter (:channel-filter midi-state)
@@ -203,9 +206,10 @@
                  (contains? (:connected-devices midi-state) device-name)
                  data)
         (if (mtc/full-frame? data)
-          (when (mtc-input? midi-state device-name)
+          (when (chosen-input? midi-state :mtc-input device-name)
             (mtc/on-sysex! data))
-          (run! midi-clock/on-mmc! (mmc-commands data (:mmc-device-id midi-state))))))))
+          (when (chosen-input? midi-state :clock-input device-name)
+            (run! midi-clock/on-mmc! (mmc-commands data (:mmc-device-id midi-state)))))))))
 
 (defn close-input!
   "Detaches our receiver and closes the transmitter and device of midi-in

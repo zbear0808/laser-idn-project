@@ -31,6 +31,30 @@
           :style (str "-fx-text-fill: " (css/text-primary) ";")
           :tooltip {:fx/type :tooltip :text tooltip}}})
 
+(defn- input-cell [item] {:text (str (:name item))})
+
+(defn- input-row
+  [{:keys [fx/context clock-input]}]
+  (let [names (fx/sub-ctx context subs/midi-input-names)
+        item #(hash-map :name (if % % "Any input") :device %)]
+    {:fx/type :h-box
+     :spacing 8
+     :alignment :center-left
+     :children [{:fx/type :label
+                 :text "Clock and MMC input:"
+                 :style (str "-fx-text-fill: " (css/text-secondary) ";")}
+                {:fx/type applied-value/applied-control
+                 :property :value
+                 :address [:config :midi :clock-input]
+                 :value (item clock-input)
+                 :on-change (fn [picked] {:event/type :timing/midi-clock-input :device (:device picked)})
+                 :desc {:fx/type :combo-box
+                        :id "midi-clock-input"
+                        :pref-width 220
+                        :items (mapv item (distinct (cons nil (cond-> names (some? clock-input) (conj clock-input)))))
+                        :button-cell input-cell
+                        :cell-factory {:fx/cell-type :list-cell :describe input-cell}}}]}))
+
 (defn midi-clock-settings-section
   "The MIDI Clock section of the Settings tab."
   [{:keys [fx/context]}]
@@ -56,6 +80,7 @@
                              :id "midi-clock-readout"
                              :text (readout-text clock)
                              :style (str "-fx-text-fill: " (if (= :running (:state clock)) (css/green) (css/text-muted)) ";")}]}
+                {:fx/type input-row :clock-input (:clock-input switches)}
                 {:fx/type switch
                  :id "midi-clock-follow-checkbox"
                  :text "Follow MIDI Clock"

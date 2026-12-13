@@ -273,3 +273,28 @@
         (doseq [b bytes] (from-a (input-fixtures/mtc-quarter-frame b)))
         (is (= :running (:state (pos)))))
       (mtc/reset-decoder!))))
+
+(deftest clock-from-the-chosen-input-only-test
+  (testing "Q-PR-2-i: with a MIDI Clock input chosen, another input's ticks and commands don't interleave"
+    (midi-clock/reset-decoder!)
+    (let [state (atom {:enabled? true :channel-filter nil :connected-devices #{"A" "B"} :clock-input "A"})
+          from-a (midi/create-midi-handler "A" (fn [_]) #(deref state))
+          from-b (midi/create-midi-handler "B" (fn [_]) #(deref state))
+          sysex-b (midi/create-sysex-handler "B" #(deref state))
+          ticks #(count (:clocks (midi-clock/decoder)))]
+      (dotimes [_ 10]
+        (from-a (input-fixtures/system-real-time 0xF8))
+        (from-b (input-fixtures/system-real-time 0xF8)))
+      (is (= 10 (ticks)) "only A's ticks")
+      (from-b (input-fixtures/system-real-time 0xFA))
+      (from-b (input-fixtures/system-real-time 0xF8))
+      (sysex-b (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x06 0x02 0xF7]))
+      (is (nil? (:command (midi-clock/current))) "nor B's Start or MMC Play")
+      (testing "nil is any input: both interleave, as before"
+        (midi-clock/reset-decoder!)
+        (swap! state assoc :clock-input nil)
+        (dotimes [_ 10]
+          (from-a (input-fixtures/system-real-time 0xF8))
+          (from-b (input-fixtures/system-real-time 0xF8)))
+        (is (= 20 (ticks)))))
+    (midi-clock/reset-decoder!)))
