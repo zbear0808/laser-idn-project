@@ -1,13 +1,8 @@
 (ns laser-show.input.midi-clock
-  "MIDI Clock (tempo) and the transport commands that come with it: Start,
-   Continue and Stop (MIDI 1.0 System Real Time), and MMC's Play, Stop and
-   Pause (MIDI Machine Control, a Universal Real Time SysEx).
-
-   The decoder is pure (step, step-mmc, position). The runtime atom below is
-   stepped on the MIDI receiver thread (input.midi's handlers) and read by
-   the show clock once a tick, which mirrors it into its status
-   (:show-clock/status): no byte becomes an app event. Commands are
-   numbered, so the status handler applies each one once."
+  "MIDI Clock tempo and transport (System Real Time Start, Continue, Stop;
+   MMC Play, Stop, Pause). The decoder is pure; its runtime atom is stepped
+   on the MIDI receiver thread and read by the show clock once a tick. No
+   byte becomes an app event; commands are numbered so each applies once."
   (:require [laser-show.triggers.tap-tempo :as tap]))
 
 (def ^:private clocks-per-beat 24) ; MIDI 1.0 System Real Time Messages: Timing Clock is sent at a rate of 24 per quarter note
@@ -35,11 +30,9 @@
       pending (number pending))))
 
 (defn step
-  "Apply a System Real Time message, midi-clj's :status (:timing-clock,
-   :start, :continue, :stop), received at now-ns. MIDI 1.0 (Start or
-   Continue Messages): a Start or Continue takes effect at the next Timing
-   Clock, a Stop at once (and cancels a Start still waiting). Anything else
-   is ignored."
+  "Apply a System Real Time :status received at now-ns: Start or Continue
+   take effect at the next Timing Clock, Stop at once (cancelling a waiting
+   Start). Anything else is ignored."
   [decoder status now-ns]
   (case status
     :timing-clock (clock decoder now-ns)
@@ -51,10 +44,8 @@
   {:play :mmc-play :deferred-play :mmc-play :stop :mmc-stop :pause :mmc-pause})
 
 (defn step-mmc
-  "Apply an MMC command (input.midi/mmc-commands): Play, Stop and Pause are
-   numbered as :mmc-play, :mmc-stop and :mmc-pause, at once, and Deferred
-   Play as Play (RP-013 §5 03: a device that doesn't LOCATE plays at once);
-   the others (Locate, the record commands …) are ignored."
+  "Apply an MMC command: Play, Stop and Pause at once as :mmc-play,
+   :mmc-stop, :mmc-pause, Deferred Play as Play (RP-013 §5); others ignored."
   [decoder command]
   (if-let [kind (mmc-kinds command)]
     (number decoder kind)
@@ -71,11 +62,9 @@
         (/ (Math/round (* bpm 10.0)) 10.0)))))
 
 (defn position
-  "The clock at now-ns: {:state :running (a Timing Clock within 500 ms) or
-   :stopped, :bpm, the mean of the last 24 intervals rounded to 0.1 BPM
-   (nil until 24 clocks came; kept when they stop; nil outside tap
-   tempo's range), :command, the newest transport command [n kind] (kind
-   :start :continue :stop :mmc-play :mmc-stop :mmc-pause) or nil}."
+  "The clock at now-ns: {:state :running|:stopped (a Timing Clock within
+   500 ms) :bpm (mean of the last 24 intervals, 0.1 BPM; nil before 24)
+   :command [n kind] or nil}."
   [{:keys [clocks command]} now-ns]
   (let [last-ns (peek clocks)]
     {:state (if (and last-ns (< (- (long now-ns) (long last-ns)) stopped-ns)) :running :stopped)

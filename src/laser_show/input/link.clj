@@ -1,60 +1,9 @@
 (ns laser-show.input.link
-  "Ableton Link synchronization service using beat-carabiner.
-   
-   This is a READ-ONLY integration - we receive BPM, peers and the beat
-   phase from Link but never push our tempo, or a beat, to the Link
-   session.
-   
-   Architecture:
-   - Carabiner: Auto-connects on app startup (embedded lib-carabiner):
-     app/start! sends :timing/carabiner-auto-connect, which asks for
-     :link/connect unless Auto-connect is off
-   - Link: local switches enable Link and following its tempo
-   
-   The service:
-   1. Owns the connection to Carabiner and its status listener (reactivity
-      follow-up R5, as input.devices owns the MIDI inputs and the OSC
-      server): app state never holds them, only plain status
-      ([:backend :link]), which comes back as events
-   2. Enables/disables Link sync mode on user request
-   3. Listens for Link tempo and peer updates
-   4. Dispatches events to update app state
-   5. Keeps the app's beats on Link's (Align beats with Link): Link's beat
-      phase read on a query connection of its own (beat-carabiner gives
-      none), the show clock's phase moved onto it
-   6. Does NOT call set-link-tempo, lock-tempo or beat-at-time (read-only)
-   
-   The connection:
-   - connect! (the :link/connect effect) connects on the Link thread
-     (link-carabiner), one connect at a time, so the event thread never
-     waits for Carabiner (it can take seconds: it may start an embedded
-     one), and registers one status listener (create-status-listener) and
-     one disconnection listener. Connected already, nothing new opens and
-     no second listener.
-   - The listener's reports (:timing/link-bpm-changed,
-     :timing/link-peers-changed) and how the connect went
-     (:timing/carabiner-connected {:connected?}) go through the dispatch fn
-     of the effect that asked, so a stopped app's are dropped.
-   - When the connection closes without release! (Carabiner quit or closed
-     it, or beat-carabiner dropped it for sending no status), the
-     disconnection listener says so through that dispatch fn too:
-     :timing/carabiner-connected {:connected? false} (follow-up N5). The
-     connection is over; the next connect! makes a new one.
-   - While it is up, the Link thread checks the app's beat phase against
-     Link's every alignment-interval-ms, and soon after each tempo change
-     (check-beat!, follow-up N4's successor): only while the app aligns
-     (aligning?), on a query connection to Carabiner of the owner's own,
-     asking phase-at-time and nothing else; a correction goes through the
-     same dispatch fn (:timing/align-to-link-beat).
-   - release! (app/stop!) removes the listeners, stops the checks, closes
-     the query connection and disconnects, once, whatever app state says,
-     and drops connects until open! (app/start!, start-test!); what a
-     connect running then connects is undone at once. Before the first
-     release! the Link thread starts with the first connect, so tests
-     without an app can use it.
-   
-   The rest of this module is pure functions for Link state management, on
-   [:backend :link] (state/domains.clj)."
+  "Ableton Link through beat-carabiner, read only: BPM, peers and beat
+   phase come in, nothing goes out. connect! connects on the link-carabiner
+   thread with one status and one disconnection listener; reports go through
+   the asking effect's dispatch fn. While aligning, beat checks move the
+   app's phase onto Link's. release! undoes it all until open!."
   (:require [clojure.edn :as edn]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
@@ -133,22 +82,17 @@
     (if (>= m 0.5) (- m 1.0) m)))
 
 (defn beat-correction
-  "The correction, in beats (the shorter way round: -0.5 to 0.5), that puts
-   the app's beat phase on Link's: link-phase (0 to 1, Link's phase-at-time
-   for quantum 1) against the app's beats at the same instant ({:current
-   :settled}, show-time/global-beats-at). nil when :settled is within
-   beat-deadband of Link's beat: aligned, or gliding onto it already. The
-   correction is from :current, as the show clock moves a phase target
-   from where the phase is (its :shift request)."
+  "The correction in beats (-0.5 to 0.5, from :current) putting the app's
+   phase on link-phase (0 to 1), given the app's {:current :settled} beats;
+   nil when :settled is within beat-deadband."
   [link-phase {:keys [current settled]}]
   (when (> (Math/abs (the-short-way (- (double link-phase) (double settled)))) beat-deadband)
     (the-short-way (- (double link-phase) (double current)))))
 
 (defn aligning?
   "Does the app keep its beats on Link's now: Carabiner connected, Link
-   enabled with its tempo followed (Sync BPM from Link: aligning the phase
-   of a tempo the app doesn't follow would only chase it), and Align beats
-   with Link on ([:backend :link :beat-sync?], on unless set off)?"
+   enabled with its tempo followed, and Align beats with Link on
+   ([:backend :link :beat-sync?], on unless set off)?"
   [state]
   (and (true? (get-in state [:backend :link :carabiner-connected?]))
        (boolean (ex/link-sync-enabled? state))
@@ -221,10 +165,8 @@
 
 (defn read-phase-answer
   "One line Carabiner sent after a phase-at-time query for time-us:
-   {:phase p} when it answers that query (p nil unless a finite number),
-   :skip for any other line (an answer to another query, one whose :when
-   is no finite number, a status), and a throw when it refused the query
-   (a bad- line)."
+   {:phase p} (nil unless finite) when it answers that query, :skip for any
+   other, and a throw for a bad- line."
   [line time-us]
   (cond
     (str/starts-with? line phase-answer)
@@ -255,20 +197,16 @@
       nil)))
 
 (defn phase-query
-  "The instant, in Link's microseconds, to ask Carabiner the phase at, at
-   now-ns (System/nanoTime, Link's time base): latency-ms on, so the app's
-   late output lands on Link's beat. nil while the app doesn't align
-   (aligning?)."
+  "The instant, in Link's µs, to ask the phase at, at now-ns: latency-ms
+   on, so the app's late output lands on Link's beat. nil while not aligning."
   [state now-ns]
   (when (aligning? state)
     (+ (timing/nanos->micros now-ns) (* 1000 (long (get-in state [:backend :link :latency-ms]))))))
 
 (defn beat-offset
-  "The beat correction to dispatch: Link's phase link-phase at the instant
-   phase-query named (from now-ns), against the app's beats at now-ns
-   (runtime, one read of show-time's !runtime, at state's tempo). nil with
-   no phase, before the show clock's first tick, or within the deadband
-   (beat-correction)."
+  "The beat correction to dispatch: link-phase at phase-query's instant
+   against the app's beats at now-ns (runtime, at state's tempo). nil with no
+   phase, before the first tick, or within the deadband."
   [state runtime now-ns link-phase]
   (when-let [app (and link-phase (show-time/global-beats-at runtime (ex/bpm state) now-ns))]
     (beat-correction link-phase app)))
@@ -386,11 +324,9 @@
         (dispatch {:event/type :timing/carabiner-connected :connected? (holds-connection?)})))))
 
 (defn connect!
-  "Queue a connect to Carabiner for the Link thread (the :link/connect
-   effect, events/core.clj; its value, request, is {}): dispatch gets
-   :timing/carabiner-connected {:connected?}, then the status listener's
-   reports and the beat checks' corrections (see the ns doc). False
-   (logged) after release!, until open!."
+  "Queue a connect to Carabiner on the Link thread (:link/connect):
+   dispatch gets :timing/carabiner-connected, then the listener's reports and
+   beat corrections. False (logged) after release!, until open!."
   [_request dispatch]
   (locking lock
     (if (worker/closed? !runtime)
@@ -410,13 +346,9 @@
     (worker/open! !runtime)))
 
 (defn release!
-  "Remove the listeners, stop the beat checks, close the query connection
-   and disconnect from Carabiner, once, on this thread, whatever app state
-   says (app/stop!): a connect or check not yet run is dropped, the one
-   running gets up to timeout-ms to finish (what a connect connects after
-   that is undone at once), and later connects are dropped until open!. Its
-   own close isn't reported (the disconnection listener goes first). Writes
-   no app state. Idempotent; nil."
+  "Remove the listeners, stop the checks, close the query connection and
+   disconnect, once, on this thread: what runs gets timeout-ms, later
+   connects drop until open!. Writes no app state. Idempotent; nil."
   [timeout-ms]
   (let [{:keys [executor]} (locking lock (worker/close! !runtime))]
     (worker/stop! executor timeout-ms
@@ -434,14 +366,8 @@
     nil))
 
 (defn enable-link!
-  "Enables Link data display and BPM sync capability.
-   Requires Carabiner to be connected first.
-   
-   Note: We don't call set-sync-mode because that requires VirtualCDJ
-   (for Pioneer DJ equipment sync). For read-only Ableton Link access,
-   just connecting to Carabiner is sufficient.
-   
-   Returns updated state map."
+  "state with Link enabled for display and BPM sync. Needs Carabiner
+   connected; no set-sync-mode, which only Pioneer gear needs."
   [link-state]
   (if-not (:carabiner-connected? link-state)
     (do
