@@ -98,7 +98,7 @@
   [id fake]
   (events/dispatch! {:event/type :idn/stop-multi-streaming})
   (dac/wait-for! #(not (contains? (output-runtime/registry) id)) 3000)
-  (dac/wait-for! #(wire/closed? (dac/messages fake)) 1000))
+  (dac/wait-for! #(seq (dac/closed-senders fake)) 1000))
 
 (defn- round1 [x]
   (/ (Math/round (* 10.0 (double x))) 10.0))
@@ -124,7 +124,7 @@
         kept (subvec kept start)]
     (merge (frame-stats (subvec msgs start))
            {:violations (wire/check kept :commands fake-dac/app-commands)
-            :close-arrived? (wire/closed? msgs)
+            :close-arrived? (boolean (seq (dac/closed-senders fake)))
             :dropped dropped})))
 
 (defn watch!

@@ -142,8 +142,10 @@
     (is (wait-for-frames! 3))
     (test-engines/stop! engine)
     (is (dac/wait-for! #(seq (dac/closed-senders *dac*)) 1000))
-    (let [[close] (take-last 2 (dac/messages *dac*))]
-      (is (= 2 (:channel-id close))))
+    (let [[close rt-close] (take-last 2 (dac/messages *dac*))]
+      (is (= {:cmd wire/cmd-channel-message :chunk-type wire/chunk-void :close? true :channel-id 2}
+             (select-keys close [:cmd :chunk-type :close? :channel-id])))
+      (is (= {:cmd wire/cmd-close :payload nil} (select-keys rt-close [:cmd :payload]))))
     (is (dac/quiet? *dac* 300) "nothing arrives after the close pair")
     (is (not (se/running? engine)))))
 
