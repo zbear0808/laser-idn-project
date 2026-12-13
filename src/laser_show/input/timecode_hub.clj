@@ -10,6 +10,7 @@
    input.ltc, whose receiver threads step them."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
+            [laser-show.input.status :as status]
             [laser-show.timeline.timecode :as tc]))
 
 (def ^:private running-ms
@@ -50,36 +51,30 @@
      :fps fps
      :tc (when seconds (tc/seconds->tc seconds fps))}))
 
-(defn next-frame
-  "The timecode one frame after t at fps."
-  [t fps]
-  (tc/seconds->tc (+ (tc/tc->seconds t fps) (/ 1.0 (double fps))) fps))
-
-(defn missing-drop-frame?
-  "Is t a drop-frame address that doesn't exist: frames 0 and 1 of a
-   minute's first second, but every tenth minute's (ITU-R BR.780-2 §1.3)?"
-  [{:keys [m s f drop?]}]
-  (boolean (and drop? (zero? (long s)) (< (long f) 2) (pos? (mod (long m) 10)))))
-
 (def sources
   "The timecode sources Settings picks from: MIDI timecode, SMPTE LTC
    audio, Art-Net ArtTimeCode."
   [:mtc :ltc :artnet])
 
+(defn- saved-ms
+  ^double [x {:keys [lo hi default]}]
+  (cue-timing/finite-in x (double lo) (double hi) (double default)))
+
 (defn resolve-position
   "The position a chased show follows at now-ns: the source config
-   ([:config :timecode]) picks, read from its decoder in positions
+   ([:config :timecode]) picks, read from its decoder in decoders
    ({source decoder}), with the offset added (+ runs the show earlier,
    never below 0). A source with no decoder is stopped with no position.
-   The saved numbers are read here, against their ranges: :offset-ms
-   -500..500 (else 0), :freewheel-ms 500..5000 (else 500); :source one of
+   The saved numbers are read here, against their ranges
+   (input.status/timecode-offset-range, -500..500 ms, else 0;
+   timecode-freewheel-range, 500..5000 ms, else 500); :source one of
    sources (else :mtc). Adds :source, and the decoder's :level."
-  [config positions now-ns]
+  [config decoders now-ns]
   (let [source (or (u/seek #{(:source config)} sources) :mtc)
-        offset-s (/ (cue-timing/finite-in (:offset-ms config) -500.0 500.0 0.0) 1000.0)
-        decoder (get positions source)
+        offset-s (/ (saved-ms (:offset-ms config) status/timecode-offset-range) 1000.0)
+        decoder (get decoders source)
         {:keys [seconds fps] :as pos} (position decoder now-ns
-                                                {:freewheel-ms (cue-timing/finite-in (:freewheel-ms config) 500.0 5000.0 500.0)})
+                                                {:freewheel-ms (saved-ms (:freewheel-ms config) status/timecode-freewheel-range)})
         seconds (when seconds (max 0.0 (+ (double seconds) offset-s)))]
     (assoc pos
            :source source
@@ -126,7 +121,7 @@
                (ok? frames (dec (Math/round (double fps))))
                (ok? seconds 59) (ok? minutes 59) (ok? hours 23))
       (let [t {:h hours :m minutes :s seconds :f frames :drop? (tc/drop-frame? fps)}]
-        (when-not (missing-drop-frame? t)
+        (when-not (tc/missing-drop-frame? t)
           [t fps])))))
 
 (defn step-artnet
@@ -145,7 +140,7 @@
       (let [{last-tc :tc last-fps :fps heard :heard-ns} decoder
             follows? (and last-tc (= fps last-fps) heard
                           (< (- (long now-ns) (long heard)) artnet-follows-ns)
-                          (= t (next-frame last-tc fps)))]
+                          (= t (tc/next-frame last-tc fps)))]
         (assoc decoder :synced? (boolean follows?) :heard-ns now-ns :anchor-ns now-ns
                :anchor-seconds (tc/tc->seconds t fps) :fps fps :tc t))
       (update decoder :dropped inc))))
@@ -168,10 +163,3 @@
   "Forget every Art-Net packet received (tests)."
   []
   (reset! !artnet initial-artnet))
-
-(defn current
-  "resolve-position right now, of config ([:config :timecode]) over
-   decoders ({source decoder}: MIDI timecode's and LTC's) and the Art-Net
-   source's own."
-  [config decoders]
-  (resolve-position config (assoc decoders :artnet @!artnet) (System/nanoTime)))

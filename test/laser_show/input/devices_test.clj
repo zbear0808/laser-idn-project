@@ -493,33 +493,73 @@
        (is (nil? (devices/open-ltc)))))
    :failing #{"Gone"}))
 
+(deftest an-unplugged-ltc-input-reads-lost-and-reopens-test
+  (fake-lines
+   (fn [log unplug!]
+     (let [results (atom [])]
+       (devices/submit! {:op :ltc/open :request-id 1 :device "USB Audio" :channel 0} (submitted results))
+       (is (eventually? #(= 1 (ltc-threads-alive))))
+       (unplug!)
+       (is (eventually? #(zero? (ltc-threads-alive))))
+       (is (= :lost (:level (ltc/decoder))) "the reader's own end says the input is lost")
+       (devices/submit! {:op :ltc/open :request-id 2 :device "USB Audio" :channel 0} (submitted results))
+       (is (eventually? #(= 2 (count @results))))
+       (is (= ["USB Audio" "USB Audio"] (:opened @log)) "the same input again reopens a dead line")
+       (is (= ["USB Audio"] (:closed @log)) "the dead one closed first")
+       (is (eventually? #(= 1 (ltc-threads-alive))))
+       (devices/release! 1000)
+       (is (= :none (:level (ltc/decoder))) "a line closed on purpose isn't lost")))))
+
+(defn- line-walk-failure
+  [steps]
+  (fake-lines
+   (fn [log unplug!]
+     (let [results (atom [])
+           submitted-n (atom 0)
+           submit! (fn [request] (when (devices/submit! request (submitted results)) (swap! submitted-n inc)))
+           settled? #(eventually? (fn [] (= @submitted-n (count @results))))
+           last-open (atom nil)
+           failure (reduce
+                    (fn [_ [i [kind device channel]]]
+                      (case kind
+                        :list (submit! {:op :ltc/list :request-id i})
+                        :open (do (reset! last-open [device channel])
+                                  (submit! {:op :ltc/open :request-id i :device device :channel channel}))
+                        :unplug (do (unplug!) (eventually? #(zero? (ltc-threads-alive))))
+                        :refresh (when-let [[device channel] @last-open]
+                                   (submit! {:op :ltc/open :request-id i :device device :channel channel}))
+                        :close (submit! {:op :ltc/close :request-id i})
+                        :release (do (devices/release! 1000) (reset! submitted-n (count @results)) (devices/open!)))
+                      (settled?)
+                      (let [{:keys [opened closed]} @log
+                            open (- (count opened) (count closed))]
+                        (cond
+                          (not (<= 0 open 1)) (reduced {:step i :why "more than one line open"})
+                          (and (= :refresh kind) (some? (devices/open-ltc)) (not (eventually? #(= 1 (ltc-threads-alive)))))
+                          (reduced {:step i :why "a refresh after an unplug left no live reader"}))))
+                    nil
+                    (map-indexed vector steps))]
+       (devices/release! 1000)
+       (devices/open!)
+       (let [{:keys [opened closed]} @log]
+         (or failure
+             (when (not= (frequencies opened) (frequencies closed)) {:why "a line not closed once"})
+             (when-not (eventually? #(zero? (ltc-threads-alive))) {:why "a reader thread not joined"})))))
+   :failing #{"Gone"}))
+
 (deftest ltc-lifecycle-walk-test
   (doseq [seed (walk/seeds "LTC_LINE_FUZZ" (range 1 6))]
-    (fake-lines
-     (fn [log unplug!]
-       (let [rng (java.util.SplittableRandom. (long seed))
-             results (atom [])
-             steps (vec (repeatedly 25 #(case (.nextInt rng 6)
-                                          0 [:list]
-                                          1 [:open (["USB Audio" "Built-in" "Gone"] (.nextInt rng 3)) (.nextInt rng 2)]
-                                          2 [:open "USB Audio" 0]
-                                          3 [:unplug]
-                                          4 [:close]
-                                          5 [:release])))]
-         (doseq [[i [kind device channel]] (map-indexed vector steps)]
-           (case kind
-             :list (devices/submit! {:op :ltc/list :request-id i} (submitted results))
-             :open (devices/submit! {:op :ltc/open :request-id i :device device :channel channel} (submitted results))
-             :unplug (unplug!)
-             :close (devices/submit! {:op :ltc/close :request-id i} (submitted results))
-             :release (do (devices/release! 1000) (devices/open!)))
-           (when (#{:release :unplug} kind) (Thread/sleep 20))
-           (let [{:keys [opened closed]} @log]
-             (is (<= 0 (- (count opened) (count closed)) 1)
-                 (str "LTC_LINE_FUZZ_SEED=" seed " step " i ": at most one line open " (pr-str (subvec steps 0 (inc i)))))))
-         (devices/release! 1000)
-         (let [{:keys [opened closed]} @log]
-           (is (= (frequencies opened) (frequencies closed)) (str "LTC_LINE_FUZZ_SEED=" seed ": every line closed once"))
-           (is (zero? (ltc-threads-alive)) (str "LTC_LINE_FUZZ_SEED=" seed ": every reader thread joined")))
-         (devices/open!)))
-     :failing #{"Gone"})))
+    (let [rng (java.util.SplittableRandom. (long seed))
+          steps (vec (repeatedly 25 #(case (.nextInt rng 7)
+                                       0 [:list]
+                                       1 [:open (["USB Audio" "Built-in" "Gone"] (.nextInt rng 3)) (.nextInt rng 2)]
+                                       2 [:open "USB Audio" 0]
+                                       3 [:unplug]
+                                       4 [:refresh]
+                                       5 [:close]
+                                       6 [:release])))
+          failure (line-walk-failure steps)]
+      (is (nil? failure)
+          (when failure
+            (let [{shrunk :steps f :failure} (walk/shrink steps line-walk-failure)]
+              (str "LTC_LINE_FUZZ_SEED=" seed ": " (:why f) " " (pr-str shrunk))))))))

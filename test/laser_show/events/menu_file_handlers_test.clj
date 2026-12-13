@@ -999,7 +999,7 @@
                              :contents (zip-contents-of document-state)
                              :state (assoc-in document-state [:recent :path] recent-path)})]
     (is (= {:path recent-path :file-path test-file} (:recent/remember result)))
-    (is (= [{:event/type :djlink/sync} {:event/type :input/sync :opened? true} {:event/type :timecode/sync :opened? true}]
+    (is (= [{:event/type :djlink/sync} {:event/type :input/sync :opened? true} {:event/type :timecode/sync}]
            (:dispatch-n result)) "Open's own effects stay, and the show's controller setup is applied")))
 
 (deftest failed-open-remembers-nothing-test

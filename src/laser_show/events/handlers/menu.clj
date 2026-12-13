@@ -227,7 +227,7 @@
       (do (log/info "Project loaded:" file-path)
           (h/remember-recent {:state opened
                               :dispatch-n [{:event/type :djlink/sync} {:event/type :input/sync :opened? true}
-                                           {:event/type :timecode/sync :opened? true}]}
+                                           {:event/type :timecode/sync}]}
                              state file-path))
       {:dispatch {:event/type :file/project-load-failed :file-path file-path}})))
 

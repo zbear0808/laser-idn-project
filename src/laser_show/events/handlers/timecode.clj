@@ -10,9 +10,12 @@
    with :input/ltc-list, :input/ltc-open and :input/ltc-close, each with a
    :request-id, and take only the latest request's answer
    (:timecode/ltc-listed, -opened, -closed) into [:backend :input :ltc].
+   Refresh lists the inputs and, while LTC is the source, reopens its line,
+   as :timecode/sync does: a line whose input was unplugged comes back.
    :timecode/sync (start-up, New, Open) opens the saved line when LTC is
    the source, and closes one open (or asked for) otherwise."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.input.status :as status]
             [laser-show.input.timecode-hub :as timecode-hub]))
 
 (defn- config [state] (get-in state [:config :timecode]))
@@ -31,15 +34,11 @@
   [state kind]
   (update-in state [:backend :input :ltc :requests] dissoc kind))
 
-(defn- device-name? [d] (or (nil? d) (string? d)))
-
-(defn- channel? [c] (and (int? c) (<= 0 (long c) 63)))
+(defn- channel? [c] (= c (status/ltc-channel c)))
 
 (defn- saved-line
   [state]
-  (let [{:keys [device channel]} (:ltc (config state))]
-    (when (string? device)
-      {:device device :channel (if (channel? channel) channel 0)})))
+  (status/saved-ltc-line (config state)))
 
 (defn- line-effects
   [state]
@@ -74,7 +73,7 @@
       {:state state})))
 
 (defn- handle-set-number
-  [{:keys [state value]} k lo hi]
+  [{:keys [state value]} k {:keys [lo hi]}]
   (if-let [v (cue-timing/finite value)]
     {:state (assoc-in state [:config :timecode k] (Math/round (Math/clamp (double v) (double lo) (double hi))))}
     {}))
@@ -106,23 +105,26 @@
   [{:keys [event/type state] :as event}]
   (case type
     :timecode/set-source (handle-set-source event)
-    :timecode/set-offset (handle-set-number event :offset-ms -500 500)
-    :timecode/set-freewheel (handle-set-number event :freewheel-ms 500 5000)
-    :timecode/set-ltc-device (if (device-name? (:device event))
+    :timecode/set-offset (handle-set-number event :offset-ms status/timecode-offset-range)
+    :timecode/set-freewheel (handle-set-number event :freewheel-ms status/timecode-freewheel-range)
+    :timecode/set-ltc-device (if (status/input-choice? (:device event))
                                (with-ltc state :device (:device event))
                                {})
     :timecode/set-ltc-channel (if (channel? (:channel event))
                                 (with-ltc state :channel (:channel event))
                                 {})
-    :timecode/set-mtc-input (if (device-name? (:device event))
+    :timecode/set-mtc-input (if (status/input-choice? (:device event))
                               {:state (assoc-in state [:config :timecode :mtc-input] (:device event))}
                               {})
-    :timecode/refresh-ltc (list-request state)
+    :timecode/refresh-ltc (let [{:keys [state] :as listing} (list-request state)]
+                            (if (= :ltc (:source (config state)))
+                              (merge listing (line-effects state))
+                              listing))
     :timecode/sync (if (or (= :ltc (:source (config state)))
                            (get-in state [:backend :input :ltc :open])
                            (get-in state [:backend :input :ltc :requests :line]))
                      (line-effects state)
-                     {:state state})
+                     {})
     :timecode/ltc-listed (handle-ltc-listed event)
     :timecode/ltc-opened (handle-ltc-opened event)
     :timecode/ltc-closed (handle-ltc-closed event)

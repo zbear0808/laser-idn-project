@@ -11,6 +11,7 @@
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [overtone.midi :as m]
+            [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.input.events :as input-events]
             [laser-show.input.midi-clock :as midi-clock]
             [laser-show.input.mtc :as mtc]
@@ -84,7 +85,7 @@
 (def ^:private mmc-sub-id 0x06) ; MIDI 1.0 Universal System Exclusive: sub-ID#1 06 is MIDI Machine Control Commands
 
 ;; MIDI 1.0 MIDI Machine Control: command bytes (RP-013 §5)
-(def ^:private mmc-commands
+(def ^:private mmc-codes
   {0x01 :stop
    0x02 :play
    0x03 :deferred-play
@@ -96,25 +97,64 @@
    0x09 :pause
    0x44 :locate})
 
-(defn mmc-command
-  "The MMC command in sysex-data (midi-clj's :data: the bytes after F0,
-   7F <device> 06 <command> … F7), as a keyword (:stop :play
-   :deferred-play :fast-forward :rewind :record-strobe :record-exit
-   :record-pause :pause :locate), or nil when it isn't one of those. Any
-   device ID is read: the app has none of its own."
-  [sysex-data]
+(def ^:private all-call 0x7F) ; MIDI 1.0 MIDI Machine Control: RP-013 §2 Device Identification, the all-call device_ID 7F
+
+(defn mmc-device-id
+  "The MMC device ID saved at [:config :midi :mmc-device-id], as a whole
+   number 0-126 (00-7E, RP-013 §2), or nil for none: a value that isn't
+   one is no ID, never another device's."
+  [saved]
+  (when-let [v (cue-timing/finite saved)]
+    (let [v (double v)]
+      (when (and (== v (Math/rint v)) (<= 0.0 v 126.0))
+        (long v)))))
+
+;; MIDI 1.0 MIDI Machine Control: RP-013 §2 Data Lengths, a command's length from its code
+(def ^:private mmc-extension 0x00) ; MIDI 1.0 MIDI Machine Control: RP-013 §2 Data Lengths, 00 reserved for extensions
+(def ^:private mmc-variable-first 0x40) ; MIDI 1.0 MIDI Machine Control: RP-013 §2 Data Lengths, 40 thru 77 variable data preceded by a count byte
+(def ^:private mmc-variable-last 0x77) ; MIDI 1.0 MIDI Machine Control: RP-013 §2 Data Lengths, 40 thru 77 variable; 01 thru 3F and 78 thru 7F carry no data
+
+(defn- command-string
+  [d start end]
+  (loop [i start extended? false out []]
+    (cond
+      (= i end) (when-not extended? out)
+      (> (long (d i)) 0x7F) nil
+      (= mmc-extension (d i)) (recur (inc i) true out)
+      :else
+      (let [code (long (d i))
+            out (if extended? out (conj out (mmc-codes code)))]
+        (if (<= mmc-variable-first code mmc-variable-last)
+          (let [count-at (inc i)
+                next-i (when (< count-at end) (+ count-at 1 (long (d count-at))))]
+            (when (and next-i (<= (long next-i) end))
+              (recur next-i false out)))
+          (recur (inc i) false out))))))
+
+(defn mmc-commands
+  "The MMC commands in sysex-data (midi-clj's :data: the bytes after F0,
+   7F <device_ID> 06 <command string> F7), in order, each as a keyword
+   (:stop :play :deferred-play :fast-forward :rewind :record-strobe
+   :record-exit :record-pause :pause :locate); a command that isn't one
+   of those, or an extended one (00 …), is skipped by its length (RP-013
+   §2 Data Lengths). nil when it isn't an MMC command message, isn't
+   addressed to this app (its device_ID is neither the all-call 7F nor
+   device-id, mmc-device-id's or nil), or a length runs past F7 or a
+   status byte is inside it: the whole message is dropped."
+  [sysex-data device-id]
   (let [d (mapv #(bit-and (long %) 0xFF) sysex-data)]
-    (when (and (>= (count d) 5)
+    (when (and (>= (count d) 4)
                (= universal-real-time (d 0))
+               (or (= all-call (d 1)) (and (some? device-id) (= (long device-id) (d 1))))
                (= mmc-sub-id (d 2))
                (= 0xF7 (peek d)))
-      (mmc-commands (d 3)))))
+      (some->> (command-string d 3 (dec (count d))) (filterv some?)))))
 
 (def ^:private system-real-time #{:timing-clock :start :continue :stop})
 
-(defn- mtc-input?
-  [midi-state device-name]
-  (let [chosen (:mtc-input midi-state)]
+(defn- chosen-input?
+  [midi-state k device-name]
+  (let [chosen (get midi-state k)]
     (or (nil? chosen) (= chosen device-name))))
 
 (defn create-midi-handler
@@ -129,8 +169,10 @@
    It calls dispatch-fn with each converted event. get-state-fn gives the
    MIDI state: :enabled? and :channel-filter, :connected-devices, which
    has device-name only while this handler's connection is the live one
-   (input.devices' fn says so), and :mtc-input, the one input MTC is taken
-   from ([:config :timecode :mtc-input]), nil for any."
+   (input.devices' fn says so), :mtc-input, the one input MTC is taken
+   from ([:config :timecode :mtc-input]), and :clock-input, the one MIDI
+   Clock and MMC are taken from ([:config :midi :clock-input]), each nil
+   for any; and :mmc-device-id (mmc-device-id)."
   [device-name dispatch-fn get-state-fn]
   (fn [msg]
     (let [midi-state (get-state-fn)]
@@ -138,11 +180,12 @@
                  (contains? (:connected-devices midi-state) device-name))
         (cond
           (= :midi-time-code (:status msg))
-          (when (mtc-input? midi-state device-name)
+          (when (chosen-input? midi-state :mtc-input device-name)
             (mtc/on-quarter-frame! (:data1 msg)))
 
           (system-real-time (:status msg))
-          (midi-clock/on-message! (:status msg))
+          (when (chosen-input? midi-state :clock-input device-name)
+            (midi-clock/on-message! (:status msg)))
 
           :else
           (let [channel-filter (:channel-filter midi-state)
@@ -154,7 +197,7 @@
 
 (defn create-sysex-handler
   "Creates a handler for SysEx messages: MTC full-frame (locate) messages go
-   to the timecode decoder, MMC commands (mmc-command) to the clock
+   to the timecode decoder, MMC commands (mmc-commands) to the clock
    decoder; everything else is ignored."
   [device-name get-state-fn]
   (fn [{:keys [data]}]
@@ -163,9 +206,10 @@
                  (contains? (:connected-devices midi-state) device-name)
                  data)
         (if (mtc/full-frame? data)
-          (when (mtc-input? midi-state device-name)
+          (when (chosen-input? midi-state :mtc-input device-name)
             (mtc/on-sysex! data))
-          (some-> (mmc-command data) midi-clock/on-mmc!))))))
+          (when (chosen-input? midi-state :clock-input device-name)
+            (run! midi-clock/on-mmc! (mmc-commands data (:mmc-device-id midi-state)))))))))
 
 (defn close-input!
   "Detaches our receiver and closes the transmitter and device of midi-in

@@ -43,7 +43,12 @@
   (is (nil? (:mtc-input (tc-config (handle (base {:mtc-input "X"}) {:event/type :timecode/set-mtc-input :device nil})))))
   (testing "Refresh lists the inputs"
     (let [fx (handle (base) {:event/type :timecode/refresh-ltc})]
-      (is (= (get-in fx [:state :backend :input :ltc :requests :list]) (:request-id (:input/ltc-list fx)))))))
+      (is (= (get-in fx [:state :backend :input :ltc :requests :list]) (:request-id (:input/ltc-list fx))))
+      (is (nil? (:input/ltc-open fx)) "and opens nothing while LTC isn't the source")))
+  (testing "with LTC the source, Refresh also reopens the saved line: an unplugged input comes back"
+    (let [fx (handle (base {:source :ltc :ltc {:device "USB Audio" :channel 1}}) {:event/type :timecode/refresh-ltc})]
+      (is (some? (:input/ltc-list fx)))
+      (is (= {:device "USB Audio" :channel 1} (dissoc (:input/ltc-open fx) :request-id))))))
 
 (deftest offset-and-freewheel-clamp-test
   (doseq [[event k expected] [[{:event/type :timecode/set-offset :value 40} :offset-ms 40]
@@ -60,7 +65,7 @@
 
 (deftest sync-after-open-reopens-the-saved-line-test
   (testing "the show's LTC source and input open its line (start-up, New, Open)"
-    (let [fx (handle (base {:source :ltc :ltc {:device "USB Audio" :channel 1}}) {:event/type :timecode/sync :opened? true})]
+    (let [fx (handle (base {:source :ltc :ltc {:device "USB Audio" :channel 1}}) {:event/type :timecode/sync})]
       (is (= {:device "USB Audio" :channel 1} (dissoc (:input/ltc-open fx) :request-id)))))
   (testing "any other source, or no input saved, closes the line open"
     (doseq [tc [{:source :mtc :ltc {:device "USB Audio" :channel 1}} {:source :ltc :ltc {:device nil :channel 0}}]]
@@ -68,7 +73,7 @@
         (is (nil? (:input/ltc-open fx)))
         (is (some? (:input/ltc-close fx))))))
   (testing "with none open or asked for, it asks the worker for nothing"
-    (is (= #{:state} (set (keys (handle (base) {:event/type :timecode/sync}))))))
+    (is (= {} (handle (base) {:event/type :timecode/sync}))))
   (testing "a saved channel that isn't a whole number from 0 opens channel 0"
     (let [fx (handle (base {:source :ltc :ltc {:device "USB Audio" :channel ##NaN}}) {:event/type :timecode/sync})]
       (is (= 0 (:channel (:input/ltc-open fx)))))))
