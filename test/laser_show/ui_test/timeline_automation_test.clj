@@ -125,6 +125,8 @@
         "a curve track's menu: no rename, target, records or take lanes")
     (ui/wait-for! #(= #{(:id (curve-item))} (view-state :selection)))
     (is (= [[0.0 0.0]] (:points (curve-item))))
+    (ui/assert-text! "#timeline-automation-points"
+                     "1 points · click the line or double-click to add one, a point to remove it; drag to select time")
     (click-canvas! robot (canvas-x 8.0) (row-value-y :curve 0.0))
     (ui/wait-for! #(= 2 (count (:points (curve-item)))))
     (is (= [8.0 0.0] (second (:points (curve-item)))) "added at beat 8, on its line")
