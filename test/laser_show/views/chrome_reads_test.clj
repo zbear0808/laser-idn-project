@@ -32,7 +32,7 @@
 (defn- show-clock-status
   [state mtc-text]
   (:state (handlers/handle-event {:event/type :show-clock/status
-                                  :status {:mtc {:state :running :fps 25 :text mtc-text}
+                                  :status {:timecode {:state :running :fps 25 :text mtc-text}
                                            :cue-warnings {}
                                            :automation {}}
                                   :state state})))

@@ -44,6 +44,7 @@
   (is (= #{:state :dispatch :dispatch-n :dispatch-later :history/gesture-alarm
            :link/connect :show-clock/read :input/sync-learn
            :input/midi-list :input/midi-connect :input/midi-disconnect :input/osc-start :input/osc-stop
+           :input/ltc-list :input/ltc-open :input/ltc-close
            :djlink/start :djlink/stop
            :multi-engine/start :multi-engine/stop :multi-engine/refresh :output/write-status :output/error
            :project/save :project/load :recent/remember :recent/read :debug/save-state
@@ -761,7 +762,7 @@
     (isolation/with-system-properties {"laser-show.dev" "true"}
       (fn []
         (doseq [[path value] [[[:backend :streaming :cue-warnings] {[0 0] {:points 3000}}]
-                              [[:backend :input :mtc] {:state :running :fps 25 :text "00:00:01:00"}]
+                              [[:backend :timecode] {:state :running :fps 25 :text "00:00:01:00"}]
                               [[:timing :global-clock] {:accumulated-beats 4.0}]
                               [[:playback :positions] {[0 0] 2.5}]
                               [[:backend :streaming :current-frame] {:points []}]]]

@@ -62,7 +62,7 @@
 
 (defn- status-write
   [ctx]
-  (fx/swap-context ctx update-in [:backend :input :mtc :at-ms] (fnil inc 0)))
+  (fx/swap-context ctx update-in [:backend :timecode :at-ms] (fnil inc 0)))
 
 (deftest cell-display-data-output-test
   (let [ctx (context base-state)]
@@ -1273,7 +1273,7 @@
               shown (shown-pads ctx)
               pick (fx/sub-ctx ctx subs/vibe-pick-cell 0 0)]
           (is (true? (get-in shown [:hit :mark?])))
-          (doseq [[label f] [["the show clock's status" #(assoc-in % [:backend :input :mtc] {:state :running :fps 25 :text "00:00:01:00"})]
+          (doseq [[label f] [["the show clock's status" #(assoc-in % [:backend :timecode] {:state :running :fps 25 :text "00:00:01:00"})]
                              ["a cue no slot names, now on :crowd" #(assoc-in % [:chains :cue-chains [5 0] :target] :crowd)]]
                   :let [ctx' (fx/swap-context ctx f)]]
             (is (= shown (shown-pads ctx')) label)
@@ -1502,7 +1502,7 @@
         opener (assoc a1 :name "Opener")
         steps (concat
                (for [i (range 20)]
-                 [(str "the show clock's status, " i) #(assoc-in % [:backend :input :mtc :at-ms] i) nil 1])
+                 [(str "the show clock's status, " i) #(assoc-in % [:backend :timecode :at-ms] i) nil 1])
                [["the grid's selection" #(assoc-in % [:grid :selected-cell] [1 0]) nil 1]
                 ["A1 started again" #(assoc-in % [:playback :active-cues [0 0]] {:run #uuid "00000000-0000-0000-0000-000000000004"}) nil 1]
                 ["A1 paused" #(assoc-in % [:playback :active-cues [0 0] :paused?] true) nil 1]
@@ -1566,7 +1566,7 @@
                 ["the pattern's steps" #(assoc-in % (conj pattern :steps) [[:auto/left] [] [:auto/right]]) 0]
                 ["the laser's scan rate" #(assoc-in % [:projectors :p1 :scan-rate] 30000) 0]
                 ["the show clock's status and the grid's selection"
-                 #(-> % (assoc-in [:backend :input :mtc :at-ms] 9) (assoc-in [:grid :selected-cell] [0 0])) 0]
+                 #(-> % (assoc-in [:backend :timecode :at-ms] 9) (assoc-in [:grid :selected-cell] [0 0])) 0]
                 ["the lane reversed" #(assoc-in % (conj pattern :zones) [:auto/right :auto/left]) 1]
                 ["the laser renamed" #(assoc-in % [:projectors :p1 :name] "Front") all]
                 ["a second laser" #(assoc-in % [:projectors :p2] {:name "Laser 2" :host "10.0.0.2" :enabled? true :zone-groups []}) all]
@@ -2837,3 +2837,12 @@
               (assoc-in [:chains :shows #uuid "00000000-0000-4000-8000-0000000000f1" :items] [(clip (file "b" "zeta.ild")) (clip (file "c" "mid.ild"))]))]
     (is (= ["alpha.ild" "mid.ild" "zeta.ild"] (mapv :name (fx/sub-ctx (context s) subs/ilda-files-in-use))))
     (is (= [] (fx/sub-ctx (context (domains/build-initial-state)) subs/ilda-files-in-use)))))
+
+(deftest timecode-chip-names-the-source-test
+  (let [chip #(fx/sub-ctx (context (assoc-in (domains/build-initial-state) [:backend :timecode] %)) subs/timecode-chip)]
+    (is (= {:state :stopped :text "MTC —" :tooltip "No MIDI timecode coming in (Settings → Timecode)"}
+           (chip {:source :mtc :state :stopped})))
+    (is (= {:state :running :text "LTC 01:02:03:10" :tooltip "Following LTC (Settings → Timecode)"}
+           (chip {:source :ltc :state :running :text "01:02:03:10"})))
+    (is (= "Art-Net timecode dropped out: carrying on at the last speed"
+           (:tooltip (chip {:source :artnet :state :freewheel :text "00:00:01:00"}))))))

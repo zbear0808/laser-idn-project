@@ -3,8 +3,8 @@
    It owns show time.
 
    Each tick (tick!):
-   1. steps show time from app state's intents and requests, the MIDI
-      timecode and the CDJs' positions (input.djlink/positions, with the
+   1. steps show time from app state's intents and requests, the timecode
+      source Settings picks (input.timecode-hub) and the CDJs' positions (input.djlink/positions, with the
       driving deck and its show from [:backend :djlink]: show-time/step);
    2. works out the routing (routing.rig/cached-routing: which lasers each
       group reaches, and each laser's halves, scan rate and fit settings),
@@ -43,7 +43,7 @@
       advance (:vibe/arm, :vibe/advance: laser-show.vibes.rotation/due, on
       the tick's read of app state), a key held too long (:vibe/release
       :reason :watchdog: laser-show.vibes.watchdog/due), and the status views
-      show a few times a second, the MTC text, the cues too heavy for a
+      show a few times a second, the timecode readout, the cues too heavy for a
       laser and the overridden automation (:show-clock/status), when app
       state doesn't have it yet. It writes app state no other way.
 
@@ -59,7 +59,10 @@
             [laser-show.events.core :as events]
             [laser-show.events.live-edits :as live-edits]
             [laser-show.input.djlink :as djlink]
+            [laser-show.input.ltc :as ltc]
+            [laser-show.input.midi-clock :as midi-clock]
             [laser-show.input.mtc :as mtc]
+            [laser-show.input.timecode-hub :as timecode-hub]
             [laser-show.input.store :as store]
             [laser-show.profiling.frame-profiler :as profiler]
             [laser-show.profiling.jfr-profiler :as jfr]
@@ -170,13 +173,14 @@
       [runtime false])))
 
 (defn- status-step
-  [runtime state snapshot mtc-pos now-ms stats-due?]
+  [runtime state snapshot timecode now-ms stats-due?]
   (try
     (let [now-ms (double now-ms)
           held (show-time/app-status state)
           {:keys [value sent sent-at-ms]} (:status runtime)
           value (or value held)
-          value' {:mtc (mtc/mirror-status (:mtc value) mtc-pos now-ms)
+          value' {:timecode (timecode-hub/mirror-status (:timecode value) timecode now-ms)
+                  :midi-clock (midi-clock/mirror-status (:midi-clock value) (midi-clock/current) now-ms)
                   :cue-warnings (if stats-due? (cue-warnings snapshot) (:cue-warnings value))
                   :automation (into {} (filter (comp seq val)) (get-in runtime [:automation :overridden]))}
           send? (and (not= value' held)
@@ -243,8 +247,8 @@
          inputs (faders/tick-inputs (store/get-all-continuous-values)
                                     (get-in state [:config :input :macro-map]))
          input-values (:input-values inputs)
-         mtc-pos (mtc/current)
-         chase-inputs {:mtc mtc-pos
+         timecode (timecode-hub/current (get-in state [:config :timecode]) {:mtc (mtc/decoder) :ltc (ltc/decoder)})
+         chase-inputs {:timecode timecode
                        :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)
                        :wall-ms wall-ms
                        :faders (:faders inputs)}
@@ -282,7 +286,7 @@
                                              :engine-inputs (me/engine-inputs state wall-ms)
                                              :composed composed
                                              :preview (delay (frame-service/preview-data cues composed))))
-         [runtime status] (status-step runtime state snapshot mtc-pos now-ms stats-due?)
+         [runtime status] (status-step runtime state snapshot timecode now-ms stats-due?)
          [runtime vibe-reports] (vibe-step runtime state pulses now-ms wall-ms)]
      (reset! show-time/!runtime runtime)
      (run! events/dispatch! (cond-> (into reports vibe-reports) status (conj status)))

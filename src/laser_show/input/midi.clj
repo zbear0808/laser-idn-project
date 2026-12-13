@@ -12,6 +12,7 @@
             [clojure.tools.logging :as log]
             [overtone.midi :as m]
             [laser-show.input.events :as input-events]
+            [laser-show.input.midi-clock :as midi-clock]
             [laser-show.input.mtc :as mtc]
             [laser-show.common.util :as u])
   (:import [javax.sound.midi MidiDevice Transmitter]))
@@ -79,24 +80,71 @@
       :program-change (input-events/program-change :midi channel data1)
       nil)))
 
+(def ^:private universal-real-time 0x7F) ; MIDI 1.0 Universal System Exclusive: ID number 7F is Real Time
+(def ^:private mmc-sub-id 0x06) ; MIDI 1.0 Universal System Exclusive: sub-ID#1 06 is MIDI Machine Control Commands
+
+;; MIDI 1.0 MIDI Machine Control: command bytes (RP-013 §5)
+(def ^:private mmc-commands
+  {0x01 :stop
+   0x02 :play
+   0x03 :deferred-play
+   0x04 :fast-forward
+   0x05 :rewind
+   0x06 :record-strobe
+   0x07 :record-exit
+   0x08 :record-pause
+   0x09 :pause
+   0x44 :locate})
+
+(defn mmc-command
+  "The MMC command in sysex-data (midi-clj's :data: the bytes after F0,
+   7F <device> 06 <command> … F7), as a keyword (:stop :play
+   :deferred-play :fast-forward :rewind :record-strobe :record-exit
+   :record-pause :pause :locate), or nil when it isn't one of those. Any
+   device ID is read: the app has none of its own."
+  [sysex-data]
+  (let [d (mapv #(bit-and (long %) 0xFF) sysex-data)]
+    (when (and (>= (count d) 5)
+               (= universal-real-time (d 0))
+               (= mmc-sub-id (d 2))
+               (= 0xF7 (peek d)))
+      (mmc-commands (d 3)))))
+
+(def ^:private system-real-time #{:timing-clock :start :continue :stop})
+
+(defn- mtc-input?
+  [midi-state device-name]
+  (let [chosen (:mtc-input midi-state)]
+    (or (nil? chosen) (= chosen device-name))))
+
 (defn create-midi-handler
   "Creates a handler function for MIDI messages.
    
-   MTC quarter-frames go straight to the timecode decoder (laser-show.input.mtc):
-   they ignore the channel filter (system messages have no channel) and never
-   become trigger events.
+   MTC quarter-frames go straight to the timecode decoder (laser-show.input.mtc),
+   and Timing Clock, Start, Continue and Stop to the clock decoder
+   (laser-show.input.midi-clock): they ignore the channel filter (system
+   messages have no channel; midi-clj gives them the status byte's low
+   nibble) and never become trigger events.
    
    It calls dispatch-fn with each converted event. get-state-fn gives the
-   MIDI state: :enabled? and :channel-filter, and :connected-devices, which
+   MIDI state: :enabled? and :channel-filter, :connected-devices, which
    has device-name only while this handler's connection is the live one
-   (input.devices' fn says so)."
+   (input.devices' fn says so), and :mtc-input, the one input MTC is taken
+   from ([:config :timecode :mtc-input]), nil for any."
   [device-name dispatch-fn get-state-fn]
   (fn [msg]
     (let [midi-state (get-state-fn)]
       (when (and (:enabled? midi-state)
                  (contains? (:connected-devices midi-state) device-name))
-        (if (= :midi-time-code (:status msg))
-          (mtc/on-quarter-frame! (:data1 msg))
+        (cond
+          (= :midi-time-code (:status msg))
+          (when (mtc-input? midi-state device-name)
+            (mtc/on-quarter-frame! (:data1 msg)))
+
+          (system-real-time (:status msg))
+          (midi-clock/on-message! (:status msg))
+
+          :else
           (let [channel-filter (:channel-filter midi-state)
                 channel (:channel msg)]
             (when (or (nil? channel-filter)
@@ -106,15 +154,18 @@
 
 (defn create-sysex-handler
   "Creates a handler for SysEx messages: MTC full-frame (locate) messages go
-   to the timecode decoder; everything else is ignored."
+   to the timecode decoder, MMC commands (mmc-command) to the clock
+   decoder; everything else is ignored."
   [device-name get-state-fn]
   (fn [{:keys [data]}]
     (let [midi-state (get-state-fn)]
       (when (and (:enabled? midi-state)
                  (contains? (:connected-devices midi-state) device-name)
-                 data
-                 (mtc/full-frame? data))
-        (mtc/on-sysex! data)))))
+                 data)
+        (if (mtc/full-frame? data)
+          (when (mtc-input? midi-state device-name)
+            (mtc/on-sysex! data))
+          (some-> (mmc-command data) midi-clock/on-mmc!))))))
 
 (defn close-input!
   "Detaches our receiver and closes the transmitter and device of midi-in

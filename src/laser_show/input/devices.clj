@@ -1,25 +1,30 @@
 (ns laser-show.input.devices
-  "Owns the MIDI inputs and the OSC server. App state never holds one, only
-   their status as plain data ([:backend :input :midi :available-devices
-   :connected-devices], [:backend :input :osc :server-running? :port]),
+  "Owns the MIDI inputs, the OSC server and the audio input LTC is read
+   from. App state never holds one, only their status as plain data
+   ([:backend :input :midi :available-devices :connected-devices],
+   [:backend :input :osc :server-running? :port], [:backend :input :ltc]),
    which comes back as events.
 
    - One worker thread (input-devices) runs the requests submit! queues, one
      at a time, so listing the MIDI inputs or opening a port never holds up
      the event thread: list the MIDI inputs, connect one (by name, or the
      first for Auto-Connect), disconnect one or all, start or stop the OSC
-     server, or connect the inputs a show saved (:device-names).
+     server, or connect the inputs a show saved (:device-names); list the
+     audio inputs, open one for LTC (:device, :channel) or close it.
      The input handlers (events/handlers/input.clj) make them with
      registered effects (:input/midi-list, …), each with a :request-id.
    - The worker sends each result as an event, plain data, through the
      dispatch fn of the effect that asked, so a stopped app's is dropped:
      :input/midi-listed, :input/midi-connected and :input/midi-disconnected
      (with the connected inputs' names), :input/osc-started (listening, and
-     on which port) and :input/osc-stopped; with :error, a sentence for a
+     on which port) and :input/osc-stopped, :timecode/ltc-listed
+     (:devices), :timecode/ltc-opened (the :device and :channel open now)
+     and :timecode/ltc-closed; with :error, a sentence for a
      notice, when it couldn't. Their handlers take only the latest request's.
    - The registry (a runtime atom) holds what is open: each connected
      input's midi-in (device, transmitter, receiver) by its name, and the
-     server with its port. Only the worker opens; whoever takes an entry out
+     server with its port, and the LTC line with its reader thread
+     (ltc-capture, which steps input.ltc's decoder). Only the worker opens; whoever takes an entry out
      of the registry closes it, so each port is closed once.
    - Connecting an input already connected (the same device: list-devices'
      javax.sound.midi :device, not only its name) or starting the server on
@@ -35,6 +40,7 @@
             [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
             [laser-show.common.worker :as worker]
+            [laser-show.input.ltc :as ltc]
             [laser-show.input.midi :as midi]
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
@@ -42,7 +48,7 @@
             [laser-show.state.core :as state])
   (:import [java.util.concurrent Executors]))
 
-(def ^:private nothing-open {:midi {} :osc nil})
+(def ^:private nothing-open {:midi {} :osc nil :ltc nil})
 
 (defonce ^{:private true}
   !registry
@@ -60,6 +66,11 @@
   []
   (let [{:keys [midi osc]} @!registry]
     {:midi (set (keys midi)) :osc (:port osc)}))
+
+(defn open-ltc
+  "The LTC audio input open now, {:device :channel}, or nil."
+  []
+  (some-> (:ltc @!registry) (select-keys [:device :channel])))
 
 (defn- keep!
   [generation f]
@@ -84,8 +95,10 @@
 
 (defn- input-handlers
   [input-name token]
-  (let [midi-state #(assoc (get-in (state/get-raw-state) (status/midi-path))
-                           :connected-devices (if (registered? input-name token) #{input-name} #{}))]
+  (let [midi-state #(let [state (state/get-raw-state)]
+                      (assoc (get-in state (status/midi-path))
+                             :connected-devices (if (registered? input-name token) #{input-name} #{})
+                             :mtc-input (get-in state [:config :timecode :mtc-input])))]
     [(midi/create-midi-handler input-name #(router/dispatch! %) midi-state)
      (midi/create-sysex-handler input-name midi-state)]))
 
@@ -147,6 +160,58 @@
           (log/error "Could not start the OSC server on port" port ":" (ex-message e))
           (str "Could not listen for OSC on port " port))))))
 
+(defn- take-ltc!
+  []
+  (let [[old _] (swap-vals! !registry assoc :ltc nil)]
+    (:ltc old)))
+
+(def ^:private ltc-join-ms 1000)
+
+(defn- stop-ltc!
+  [{:keys [running? ^Thread thread device] :as entry}]
+  (when entry
+    (reset! running? false)
+    (ltc/close-line! (:line entry))
+    (worker/join-fully thread ltc-join-ms)
+    (when (.isAlive thread)
+      (log/warn "LTC reader thread for" device "did not end within" ltc-join-ms "ms"))
+    (ltc/silent!)))
+
+(defn- ltc-reader
+  [line channel running?]
+  (let [{:keys [channels sample-rate]} line]
+    (worker/daemon-thread "ltc-capture"
+                          (fn []
+                            (ltc/read-loop! line
+                                            (fn [samples frames end-ns]
+                                              (ltc/on-chunk! samples frames channels channel sample-rate end-ns))
+                                            running?)
+                            (ltc/silent!)))))
+
+(defn- open-ltc!
+  [{:keys [device channel]} generation]
+  (let [channel (long channel)
+        open (:ltc @!registry)]
+    (when-not (and open (.isAlive ^Thread (:thread open)) (= device (:device open)) (= channel (:channel open)))
+      (stop-ltc! (take-ltc!))
+      (try
+        (let [line (ltc/open-line! device)]
+          (if (< channel (long (:channels line)))
+            (let [running? (atom true)
+                  thread (ltc-reader line channel running?)
+                  entry {:line line :thread thread :running? running? :device device :channel channel}]
+              (ltc/reset-decoder!)
+              (if (keep! generation #(assoc % :ltc entry))
+                (do (.start ^Thread thread)
+                    (log/info "Reading LTC from" device "channel" (inc channel))
+                    nil)
+                (do (ltc/close-line! line) nil)))
+            (do (ltc/close-line! line)
+                (str "The audio input " device " has no channel " (inc channel)))))
+        (catch Exception e
+          (log/warn "Could not open the audio input" device ":" (ex-message e))
+          (str "Could not open the audio input " device))))))
+
 (defn- result
   [type request status error]
   (cond-> (merge {:event/type type :request-id (:request-id request)} (select-keys request [:save? :document-id]) status)
@@ -166,7 +231,14 @@
                          {:server-running? (some? port) :port (or port (:port request))}
                          error))
     :osc/stop (do (some-> (take-server!) :server osc/close-server!)
-                  (result :input/osc-stopped request {:server-running? false} nil))))
+                  (result :input/osc-stopped request {:server-running? false} nil))
+    :ltc/list (result :timecode/ltc-listed request {:devices (ltc/list-inputs)} nil)
+    :ltc/open (let [error (open-ltc! request generation)]
+                (result :timecode/ltc-opened request
+                        (merge {:device nil :channel (:channel request)} (open-ltc))
+                        error))
+    :ltc/close (do (stop-ltc! (take-ltc!))
+                   (result :timecode/ltc-closed request {} nil))))
 
 (defn- run-request!
   [request dispatch generation]
@@ -180,7 +252,9 @@
   "Queue request for the worker thread: {:op … :request-id …}, :op one of
    :midi/list, :midi/connect (:device-name; or :auto?; or :device-names,
    each connected, the others left as they are), :midi/disconnect
-   (:device-name, or :all?), :osc/start (:port) and :osc/stop. dispatch
+   (:device-name, or :all?), :osc/start (:port), :osc/stop, :ltc/list,
+   :ltc/open (:device, :channel 0-based: the line open now is closed
+   first, the same one again opens nothing) and :ltc/close. dispatch
    gets its result (see the ns doc), with the request's :save? and
    :document-id when it had them. False (logged) after release!, until
    open!."
@@ -201,7 +275,8 @@
     (worker/open! !runtime)))
 
 (defn release!
-  "Close every MIDI input and the OSC server, once, on this thread, whatever
+  "Close every MIDI input, the OSC server and the LTC line (its reader
+   thread joined), once, on this thread, whatever
    app state says: the requests not yet run are dropped, the one running
    gets up to timeout-ms to finish (a port it opens now is closed at once,
    not kept), and later requests are dropped until open!. Idempotent; nil."
@@ -209,9 +284,10 @@
   (let [{:keys [executor]} (locking lock (worker/close! !runtime))]
     (worker/stop! executor timeout-ms
                   #(log/warn "Input devices: the running request did not finish within" timeout-ms "ms"))
-    (let [[{:keys [midi osc]} _] (reset-vals! !registry nothing-open)]
+    (let [[{:keys [midi osc ltc]} _] (reset-vals! !registry nothing-open)]
       (run! midi/close-input! (vals midi))
       (some-> osc :server osc/close-server!)
+      (stop-ltc! ltc)
       (when (or (seq midi) osc)
         (log/info "Input devices released:" (count midi) "MIDI input(s)"
                   (if osc (str "and the OSC server on port " (:port osc)) "and no OSC server"))))

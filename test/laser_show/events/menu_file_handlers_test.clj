@@ -333,7 +333,7 @@
 
 (deftest new-project-with-an-unreadable-default-show-starts-empty-test
   (let [current (with-runtime document-state)
-        {:keys [state dispatch]} (menu/new-project current nil)]
+        {:keys [state dispatch-n]} (menu/new-project current nil)]
     (is (= {:text persistent/default-show-unreadable-text :level :error}
            (select-keys (get-in state [:ui :notice]) [:text :level]))
         "it says so")
@@ -341,7 +341,7 @@
         "an empty show")
     (is (identical? (:projectors current) (:projectors state)) "on the same rig")
     (is (false? (get-in state [:project :dirty?])))
-    (is (= {:event/type :djlink/sync} dispatch)))
+    (is (= [{:event/type :djlink/sync} {:event/type :timecode/sync}] dispatch-n)))
   (testing "the default show read: no notice"
     (is (nil? (get-in (menu/new-project document-state @persistent/default-show) [:state :ui :notice])))))
 
@@ -460,8 +460,9 @@
   (testing "same effect maps as before the guard existed"
     (let [new-result (menu/handle {:event/type :file/new-project :state clean-document-state})]
       (is (= 120.0 (get-in new-result [:state :timing :bpm])))
-      (is (= #{:state :dispatch} (set (keys new-result))) "nothing but the new show")
-      (is (= {:event/type :djlink/sync} (:dispatch new-result)) "and the CDJ network following its switch"))
+      (is (= #{:state :dispatch-n} (set (keys new-result))) "nothing but the new show")
+      (is (= [{:event/type :djlink/sync} {:event/type :timecode/sync}] (:dispatch-n new-result))
+          "and the CDJ network following its switch, and the timecode source its setting"))
     (is (nil? (:multi-engine/refresh
                (events/handle-event-pipeline
                 {:event/type :file/new-project
@@ -998,7 +999,8 @@
                              :contents (zip-contents-of document-state)
                              :state (assoc-in document-state [:recent :path] recent-path)})]
     (is (= {:path recent-path :file-path test-file} (:recent/remember result)))
-    (is (= [{:event/type :djlink/sync} {:event/type :input/sync :opened? true}] (:dispatch-n result)) "Open's own effects stay, and the show's controller setup is applied")))
+    (is (= [{:event/type :djlink/sync} {:event/type :input/sync :opened? true} {:event/type :timecode/sync :opened? true}]
+           (:dispatch-n result)) "Open's own effects stay, and the show's controller setup is applied")))
 
 (deftest failed-open-remembers-nothing-test
   (let [s (assoc-in document-state [:recent :path] recent-path)]
