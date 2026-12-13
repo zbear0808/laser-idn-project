@@ -68,10 +68,6 @@
              :selected-ids (if track-id #{track-id} #{})
              :last-selected-id track-id))
 
-(defn- event-show
-  [{:keys [show-id state]}]
-  (or show-id (get-in state [:ui :dialogs :timeline-cue-editor :show-id])))
-
 (defn- snap-opts
   [state]
   (prefs-get state [:snap]))
@@ -855,7 +851,7 @@
 
 (defn- handle-show-event
   [handler {:keys [state] :as event}]
-  (let [show-id (event-show event)]
+  (let [show-id (h/event-show event)]
     (if (shows/show-at state show-id)
       (handler (assoc event :show-id show-id))
       {:state state})))
