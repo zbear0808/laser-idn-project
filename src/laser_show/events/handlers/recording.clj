@@ -120,10 +120,12 @@
        :history/description "Add Performance Tracks"})))
 
 (defn- handle-set-option
-  [{:keys [state key value]}]
+  [{:keys [state key value toggle?]}]
   (let [v (case key
             :count-in (when (some #{value} recording/count-in-choices) value)
-            (:overdub? :punch?) (boolean value)
+            (:overdub? :punch? :automation-arm?) (if toggle?
+                                                   (not (get (merge recording/default-settings (get-in state [:recording :settings])) key))
+                                                   (boolean value))
             nil)]
     {:state (if (some? v) (assoc-in state [:recording :settings key] v) state)}))
 
@@ -160,7 +162,7 @@
   [{:keys [state] :as report}]
   (if-let [{:keys [label quantize notice] written :state} (recording/write-pass state report)]
     (let [effects (cond-> {:state written}
-                    label (assoc :history/description label)
+                    label (assoc :history/description label :history/recording-write (:session report))
                     quantize (assoc :dispatch {:event/type :timeline/apply-op :show-id (:show-id report) :op quantize}))]
       (if notice
         (h/merge-notice effects state notice :info)

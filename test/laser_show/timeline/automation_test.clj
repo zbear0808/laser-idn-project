@@ -245,7 +245,12 @@
       (is (= [[0.0 0.55] [2.0 0.625] [4.0 0.1] [6.0 0.625] [8.0 0.55]] (rounded (replace [2.0 6.0] [[2.0 0.625] [4.0 0.1]])))
           "a new point that says what the edge would: no second point there")
       (is (= [[0.0 0.55] [2.0 0.625] [5.0 1.0] [6.0 0.625] [8.0 0.55]] (rounded (replace [2.0 6.0] [[1.0 0.3] [5.0 1.4] [7.0 0.2]])))
-          "what is outside the span is dropped, a value above 1 is 1"))
+          "what is outside the span is dropped, a value above 1 is 1")
+      (is (= [[0.0 0.55] [2.0 0.625] [2.0 0.6] [4.0 0.7] [8.0 0.55]] (rounded (replace [2.0 4.0] [[2.0 0.6] [4.0 0.7]])))
+          "a new point at an edge the same as the point there goes in once (plan §7.15)")
+      (is (= [[0.0 0.55] [1.0 0.2] [4.0 0.7] [8.0 0.55]]
+             (rounded (automation/edit-points env-pts {:edit :replace :span [0.0 4.0] :points [[0.0 0.55] [1.0 0.2]]} [0.0 8.0])))
+          "and at the left edge"))
     (testing "nothing outside the span changes"
       (let [after (replace [1.5 5.5] [[3.0 0.0]])]
         (doseq [b [0.0 0.5 1.0 1.5 5.5 6.0 7.0 8.0 9.0]]

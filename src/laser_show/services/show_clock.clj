@@ -15,9 +15,13 @@
       from the tick's state with a visual editor's drag applied
       (events.live-edits/render-state, once per change of either: the
       cues each run plays and the global effects; everything else, the
-      engines' inputs included, reads the tick's state as it is),
-      each in its own try, at its timing context and with one render context
-      for the whole tick: the tick's one read of app state and of the input
+      engines' inputs included, reads the tick's state as it is; step 1
+      reads the recorded show and its hand moves from it too, so a drag
+      records as it moves),
+      the recorded show with its pass's quiet and its open touches
+      playing their hand values (recording/recorded-run), each in its own
+      try, at its timing context and with one render context for the
+      whole tick: the tick's one read of app state and of the input
       store (every tick, playing or not), the faders as their bindings now
       give them (vibes.faders/tick-inputs, looked up once for the render
       and the meters), the presses tap reactions follow
@@ -124,14 +128,12 @@
           t0 (System/nanoTime)
           render-ctx (frame-service/render-context-with-inputs state input-values global-clock pulses zone-ctx)
           edited (edited-cells state)
-          pass (recording/open-pass-quiet state rec)
-          pass-key (when pass (:key rec))
+          recorded (recording/recorded-run state rec)
           cues (mapv (fn [run]
                        (let [audition (shows/audition-at state (:cell run))]
-                         (render-cue run bpm (cond-> render-ctx
+                         (render-cue run bpm (cond-> (recording/with-recorded-run render-ctx recorded (:cell run))
                                                (contains? edited (:cell run)) (assoc :item-points? true)
-                                               audition (assoc :audition audition)
-                                               (and pass (= pass-key (:cell run))) (assoc :pass pass)))))
+                                               audition (assoc :audition audition)))))
                      runs)
           render-ns (- (System/nanoTime) t0)]
       (record-render! cues render-ns (:global-effects render-ctx))
@@ -251,10 +253,12 @@
          timecode (timecode-hub/resolve-position (get-in state [:config :timecode])
                                                  {:mtc (mtc/decoder) :ltc (ltc/decoder) :artnet (timecode-hub/artnet-decoder)}
                                                  now-ns)
+         live (live-state state wall-ms)
          chase-inputs {:timecode timecode
                        :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)
                        :wall-ms wall-ms
-                       :faders (:faders inputs)}
+                       :faders (:faders inputs)
+                       :live live}
          before @show-time/!runtime
          t0 (or (:t0-ns before) now-ns)
          now-ms (/ (- (long now-ns) (long t0)) 1e6)
@@ -266,7 +270,6 @@
          runtime (assoc runtime :routing-cache routing-cache)
          _ (reset! show-time/!runtime runtime)
          playing? (boolean (get-in state [:playback :playing?]))
-         live (live-state state wall-ms)
          {:keys [cues] :as rendered} (render live input-values (:global runtime)
                                              (when playing? (show-time/active-runs live runtime)) pulses zone-ctx
                                              (:recording runtime))
