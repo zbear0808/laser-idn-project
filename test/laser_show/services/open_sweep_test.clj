@@ -29,7 +29,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input :as input-handlers]
             [laser-show.input.djlink :as djlink]
-            [laser-show.input.mtc :as mtc]
+            [laser-show.input.timecode-hub :as timecode-hub]
             [laser-show.input.osc :as osc]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.services.show-clock :as show-clock]
@@ -169,7 +169,7 @@
       (not-empty (filterv (some-fn darkening-keys zone-stage-keys) (keys (output-errors/snapshot))))))
 
 (deftest every-saved-number-made-bad-keeps-the-clock-running-test
-  (with-redefs [mtc/current (constantly {:state :running :seconds 3602.0 :fps 25})
+  (with-redefs [timecode-hub/current (constantly {:state :running :seconds 3602.0 :fps 25})
                 djlink/positions (constantly {1 {:ms 2000 :at-ns 0 :pitch 1.0 :playing? true :precise? true}})]
     (try
       (let [base (base-state)
