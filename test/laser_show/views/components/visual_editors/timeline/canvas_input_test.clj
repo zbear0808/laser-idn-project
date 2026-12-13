@@ -152,8 +152,8 @@
 
 (defn- drag
   [[x0 y0] [x1 y1] v]
-  (let [g0 (get-in (press x0 y0 {} v) [:drag-updates :gesture])
-        g1 (get-in (input/on-drag x1 y1 v {:gesture g0 :modifiers {}}) [:drag-updates :gesture])]
+  (let [ds (:drag-updates (press x0 y0 {} v))
+        g1 (get-in (input/on-drag x1 y1 v (assoc ds :modifiers {})) [:drag-updates :gesture])]
     (input/on-release v {:gesture g1})))
 
 (deftest on-release-test
@@ -406,3 +406,22 @@
       "then the envelope")
   (is (= {:cancel-drag? true :consumed? true} (key-result KeyCode/ESCAPE {:dragging? true} (env-value :auto-selection time-selection)))
       "a drag before either"))
+
+(defn- drag-twice
+  [v [x0 y0] [x1 y1] [x2 y2]]
+  (let [ds (:drag-updates (input/on-press x0 y0 MouseButton/PRIMARY v {:modifiers {}}))
+        first-move (input/on-drag x1 y1 v (assoc ds :modifiers {}))
+        second-move (input/on-drag x2 y2 (:preview-value first-move) (merge ds (:drag-updates first-move) {:modifiers {}}))
+        straight (input/on-drag x2 y2 v (assoc ds :modifiers {}))]
+    [(:preview-value second-move) (:preview-value straight)]))
+
+(deftest a-drag-previews-its-edit-once-test
+  (let [line-y (env-y 0.625)]
+    (doseq [[why v from mid to] [["a point move" (env-value) [240 (env-y 0.7)] [250 (- (env-y 0.7) 9)] [260 (- (env-y 0.7) 18)]]
+                                 ["a point added and dragged" (env-value) [200 line-y] [200 (- line-y 9)] [200 (- line-y 18)]]
+                                 ["a segment move" (env-value) [200 (- line-y 8)] [200 (- line-y 17)] [200 (- line-y 26)]]
+                                 ["a span move" (env-value :auto-selection time-selection) [200 (- line-y 8)] [200 (- line-y 17)] [200 (- line-y 26)]]
+                                 ["a clip move" value [(x-of 1.5) main-y] [(x-of 2.5) main-y] [(x-of 3.5) main-y]]]]
+      (let [[twice once] (drag-twice v from mid to)]
+        (is (= (:cue once) (:cue twice)) (str why ": the second move's preview is one application, from the show at the press"))
+        (is (not= (:cue v) (:cue twice)) why)))))
