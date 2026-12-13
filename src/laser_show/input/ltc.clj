@@ -24,7 +24,6 @@
    input.devices': its reader thread steps the runtime atom (on-chunk!),
    which the show clock reads through decoder."
   (:require [clojure.tools.logging :as log]
-            [laser-show.input.timecode-hub :as hub]
             [laser-show.timeline.timecode :as tc])
   (:import [javax.sound.sampled AudioFormat AudioSystem DataLine$Info Mixer Mixer$Info TargetDataLine]))
 
@@ -133,7 +132,7 @@
 
 (defn- follows?
   [a b fps]
-  (= (dissoc (hub/next-frame a fps) :drop?) (dissoc b :drop?)))
+  (= (dissoc (tc/next-frame a fps) :drop?) (dissoc b :drop?)))
 
 (defn- accept
   [{:keys [since-sync last run rates direction bit-rate] :as d} t dir stamp-ns]
@@ -176,7 +175,7 @@
                   #(bit-at hi lo (+ 16 (long %))))
             t (time-address bit)
             d' (cond
-                 (or (nil? t) (hub/missing-drop-frame? t)) (assoc (update d :dropped inc) :last nil :run 0)
+                 (or (nil? t) (tc/missing-drop-frame? t)) (assoc (update d :dropped inc) :last nil :run 0)
                  :else (accept d t (if forward? :forward :reverse) stamp-ns))]
         (assoc d' :since-sync 0)))))
 

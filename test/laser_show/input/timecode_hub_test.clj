@@ -92,6 +92,8 @@
     (let [d (artnet [[(tc-fields 0 9 59 29 2) now] [(tc-fields 0 10 0 0 2) (+ now 33366700)]])]
       (is (true? (:synced? d)))
       (is (= 29.97 (:fps d)))))
+  (testing "midnight: 23:59:59:24 then 00:00:00:00 runs on (a 24-hour clock)"
+    (is (true? (:synced? (artnet [[(tc-fields 23 59 59 24 1) now] [(tc-fields 0 0 0 0 1) (+ now frame-ns)]])))))
   (testing "Art-Net 4 ArtTimeCode ranges: a field out of range is dropped and counted, never a frame"
     (doseq [bad [(tc-fields 1 2 3 25 1) (tc-fields 1 2 3 24 0) (tc-fields 24 0 0 0 3) (tc-fields 0 60 0 0 3)
                  (tc-fields 0 0 60 0 3) (tc-fields 0 0 0 0 4) (tc-fields 0 0 0 30 3) (tc-fields 0 1 0 0 2)
