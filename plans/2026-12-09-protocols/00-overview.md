@@ -139,6 +139,15 @@ This is the one list the owner answers: 31 decisions, deduplicated across the si
 
 **Answered 2026-12-12:** the owner took every ★ ("i trust your recommendations"), the four safety-stage ones included, so each commit that builds `Q-PR-0-b`, `Q-PR-7`, `Q-PR-3-g` or `Q-PR-1-e` carries `Safety-reviewed: owner took Q-PR-… ★ 2026-12-12`. The owner added one rule for everything new: abide strictly by the specifications (§7.7).
 
+**Answered 2026-12-12, round 2** (questions the wave-1 lanes raised; the owner: "go with all your recommendations"):
+- **Q-PR-3-j — Art-Net data-loss timeout:** 10 s, Art-Net 4's own source timeout for merging (an unchanging Art-Net source may re-send only every 4 s, so 2.5 s would flap dark); sACN keeps E1.31's 2.5 s. Amends `Q-PR-3-g`'s timing only (still dark on loss); its commit carries `Safety-reviewed: owner took Q-PR-3-j 2026-12-12`.
+- **Q-PR-3-k — Art-Net Port-Address 0:** accepted on receive (the spec calls it deprecated, not invalid; desks default to it), never sent; written in `docs/DMX_ARTNET_SACN.md`.
+- **Q-PR-3-l — E1.31 edition:** build on ANSI E1.31-2018; check 2025 when someone with a TSP sign-in fetches it (P3a-4 lists it; not a blocker).
+- **Q-PR-2-f — MMC device ID:** the app answers the all-call ID 7F by default, plus an optional device ID (0–7E) in Settings; any other ID is ignored (MIDI 1.0 MMC).
+- **Q-PR-2-g — LTC timing tolerance:** the spec's 1 % binds the source; the decoder stays looser so a sound card's resampling loses no frames, written in P2's as-built note and the decoder's docstring.
+- **Q-PR-2-h — Art-Net timecode:** a packet carries the current frame (one locates, two consecutive play).
+- **Prerequisites:** controls-map and dark-means-dark, all ★ (their Status headers); tech-debt/08 and 03 were answered 2026-12-12 (tech-debt overview).
+
 ---
 
 ## 1. Current behaviour (`file:line` at `e8e8c886`)
@@ -229,7 +238,7 @@ Names and dispatchers are in each phase file.
 ## 7. Cross-cutting invariants
 
 1. **Safety stage (AGENTS.md § Safety Stage).** Every laser point ends in `guard-safety` (`backend/multi_engine.clj:119`) and `sanitize-frame` (`backend/streaming_engine.clj:371`). No step moves them; a step that touches either file, `animation/safety.clj` or `idn/frame_rules.clj` stops for the owner (P1 S9 under `Q-PR-1-e` A; P3c and P4 steps 3–4 under `Q-PR-0-b`). Incoming dimmers only scale down (≤ 1.0). Outgoing DMX sends each fixture's confirmed dark state on BLACKOUT, streaming off, a stale snapshot, a throw and quit (`Q-PR-0-b`).
-2. **A failure goes dark.** A lost console (sACN §6.7.1's 2.5 s; the same for Art-Net) releases its presses and zeroes its values (`Q-PR-3-g` ★); a dead LTC or MTC signal past the freewheel stops a chased show (`playback/apply-chase` goes dark when stopped); a closed DMX socket sends dark first.
+2. **A failure goes dark.** A lost console (sACN §6.7.1's 2.5 s; Art-Net 10 s, `Q-PR-3-j`) releases its presses and zeroes its values (`Q-PR-3-g` ★); a dead LTC or MTC signal past the freewheel stops a chased show (`playback/apply-chase` goes dark when stopped); a closed DMX socket sends dark first.
 3. **Bad values.** Every number from OSC, DMX, Art-Net, sACN, LTC, a `.gdtf` file, a CITP packet or a saved setting is read with `cue-timing/finite` / `finite-in` or clamped as a byte (0..255, 0..65535) before it reaches the input store or app state.
 4. **Threads.** Continuous values (DMX channels, OSC floats, MIDI CCs, MIDI Clock) go to the input store or a lock-free decoder, never the event agent. The DMX node dispatches only the channels that changed; whether a full-universe crossfade (512 channels at 44 Hz) needs one store `swap!` per packet instead of one per channel is *unverified*: P3a-4 measures it with the allocation scorecard, and the batch writer `store/set-continuous-values!` (built for `Q-PR-3-g` anyway) takes the packet path only if the numbers say so. The show clock (60 Hz) only reads; sockets, audio and rasterizing run on their own workers.
 5. **Lifecycles.** Each new service (MIDI out, OSC client, LTC, DMX node, CITP, NDI) opens on its worker, closes once on stop and on quit, survives an unplug and reconnects, never opens under `start-test!`, and gets a seeded walk of start/stop/fault steps (AGENTS.md § Seeded walks). None of them goes through `backend/output_runtime.clj` (`Q-PR-1` ★), so `output-runtime-walk-test` doesn't cover them.

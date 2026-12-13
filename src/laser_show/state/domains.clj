@@ -15,6 +15,7 @@
    
    NOTE: This is the single source of truth for ALL application state."
   (:require [laser-show.animation.cue-timing :as cue-timing]
+            [laser-show.animation.ilda :as ilda]
             [laser-show.idn.stream :as stream]
             [laser-show.state.core :refer [defstate build-initial-state-from-domains]]
             [laser-show.timeline.editor-defaults :as editor-defaults]
@@ -196,7 +197,9 @@
                                           :playlist-id nil :rows []
                                           :timecode {:scheme :hour-per-track :gap-s 0 :fps tc/default-fps}}
                        :confirm {:open? false}
-                       :about {:open? false}}
+                       :about {:open? false}
+                       :ilda-export {:open? false :key nil :title nil :lasers [] :projector nil
+                                     :format (first ilda/export-formats) :beats 4.0}}
              :doc "dialog visibility and data states (fields alongside :open?, no nested :data key)"}
    :preview-visible? {:default true
                       :doc "whether the View menu shows the preview on tabs that support it"}

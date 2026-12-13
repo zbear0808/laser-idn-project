@@ -45,17 +45,9 @@
   ([state kind extra]
    (assoc-in state [:playback :requests kind] (assoc extra :id (random-uuid)))))
 
-(defn- following-midi-clock?
-  [state]
-  (true? (get-in state [:config :midi :clock-follow?])))
-
-(defn- tempo-followed?
-  [state]
-  (or (ex/link-sync-enabled? state) (following-midi-clock? state)))
-
 (defn- handle-timing-set-bpm
   [{:keys [bpm state]}]
-  {:state (if (tempo-followed? state)
+  {:state (if (ex/tempo-followed? state)
             state
             (assoc-in state [:timing :bpm] (double bpm)))})
 
@@ -64,7 +56,7 @@
   (let [now (or (:input-time event) (h/current-time-ms event))
         taps (get-in state [:timing :tap])
         taps' (tap/tap taps now)]
-    {:state (if (or (tempo-followed? state) (identical? taps taps'))
+    {:state (if (or (ex/tempo-followed? state) (identical? taps taps'))
               state
               (cond-> (-> state
                           (assoc-in [:timing :tap] taps')
@@ -117,7 +109,7 @@
   [state clock]
   (let [bpm (cue-timing/tempo (:bpm clock))]
     (if (and bpm (= :running (:state clock))
-             (following-midi-clock? state) (not (ex/link-sync-enabled? state))
+             (ex/following-midi-clock? state) (not (ex/link-sync-enabled? state))
              (not= bpm (get-in state [:timing :bpm])))
       (assoc-in state [:timing :bpm] bpm)
       state)))

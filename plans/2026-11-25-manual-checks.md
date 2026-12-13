@@ -240,6 +240,15 @@ Art-Net timecode from a console joins this check once the app listens for Art-Ne
 
 **If not:** a tempo that never comes is a channel filter or a device the clock doesn't come from; MMC that never arrives on macOS is Java Sound's SysEx (try another interface or the IAC bus).
 
+## H19 · .ild export in other laser software (P2)
+
+**Why:** `.ild` export (`animation/ilda.clj` `encode`, `services/offline_render.clj`) is pinned against the outside files in `test-resources/ilda-files/` and IDTF rev 011, but no other program has read a file this app wrote. From the protocols plan (`plans/2026-12-09-protocols/01-phase-p1-midi-osc-ilda.md`, §10 S10).
+
+1. Export a moving, coloured cue as format 5 and as format 1 (grid cell → **Export .ild…**).
+2. Open both in LaserOS, LaserShowGen or Pangolin: each plays as the laser drew it (shape, colours, 30 fps); the format 1 file is never brighter than format 5.
+
+**If not:** a header the program refuses points at `encode`'s header bytes (IDTF §4.2); wrong colours in format 1 at the palette section it writes first.
+
 ## H6 · GPU memory after start/stop (P3)
 
 **Why:** each app start/stop cycle leaves about 15 MB of JavaFX ScrollPane viewport-cache images held softly. On the heap they are freed under memory pressure, so they aren't an app leak. On the GPU pipelines they may be textures that heap pressure never frees (OpenJFX JDK-8395377).

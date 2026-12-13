@@ -117,6 +117,7 @@
             [laser-show.input.learn :as learn]
             [laser-show.input.link :as link]
             [laser-show.rekordbox.read :as rekordbox-read]
+            [laser-show.services.offline-render :as offline-render]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.animation.show-time :as show-time]
             [laser-show.timeline.recording :as recording])
@@ -643,6 +644,17 @@
                              :level :warn
                              :message (str "Couldn't read the ILDA file " what)})))
 
+(defn- effect-ilda-write
+  [{:keys [path state export on-result]} dispatch]
+  (async/submit! dispatch {:task :ilda/write
+                           :on :pool
+                           :work #(ilda-files/write-file! path (fn [write!]
+                                                                 (offline-render/ilda-export! state export (offline-render/input-values state) write!)))
+                           :done #(assoc on-result :path %)
+                           :failed #(merge on-result (ilda-files/write-failure path %))
+                           :level :warn
+                           :message (str "Couldn't export the ILDA file " path)}))
+
 (defn- effect-output-sync
   [{:keys [projectors]} dispatch]
   (output-runtime/submit-sync! projectors dispatch))
@@ -897,6 +909,10 @@
      shipped test pattern (ilda-files/read-resource, its :resource), then dispatch
      :on-result with its result: :file, :projector and :skipped-projectors,
      or :error (later, effects pool)
+   - :ilda/write - render :export of :state (offline-render/ilda-export!,
+     the faders as they are now) and write it to :path a frame at a time
+     (ilda-files/write-file!), then dispatch :on-result with :path, or
+     :error, a sentence (later, effects pool)
    - :window/set-fullscreen - set fullscreen on the main window;
      :view/fullscreen-changed comes back when it isn't what was asked
      (later, FX thread)
@@ -951,6 +967,7 @@
     :fx/show-file-chooser effect-show-file-chooser
     :rekordbox/read effect-rekordbox-read
     :ilda/read effect-ilda-read
+    :ilda/write effect-ilda-write
     :window/set-fullscreen effect-window-set-fullscreen
     :system/exit effect-system-exit
     :system/open-url effect-system-open-url
