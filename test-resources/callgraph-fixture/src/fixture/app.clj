@@ -14,4 +14,5 @@
 (defn -main [& _]
   (start)
   (lib/countdown 3)
+  (lib/expanding)
   ((requiring-resolve 'fixture.lib/resolved)))

@@ -1,8 +1,10 @@
 (ns laser-show.views.tabs.projectors-test
   "Pure helpers of the projectors tab: the output status line and the header
-   of the rig strip (views/components/rig_strip.clj), and the scan-rate
-   field's parser."
+   of the rig strip (views/components/rig_strip.clj), the scan-rate
+   field's parser, and the inspector's title."
   (:require [clojure.test :refer [deftest is]]
+            [laser-show.state.domains :as domains]
+            [laser-show.test-support.desc :as desc]
             [laser-show.views.components.rig-strip :as rig-strip]
             [laser-show.views.tabs.projectors]))
 
@@ -74,3 +76,14 @@
                            ["25k" 25000] ["25K" 25000] ["27.5k" 27500] ["0" 0]
                            ["" nil] ["abc" nil] ["-5" nil] ["2.5" nil] ["25kk" nil] ["k" nil]]]
     (is (= expected (parse-scan-rate text)) (pr-str text))))
+
+(deftest a-blank-name-titles-the-inspector-with-the-id-test
+  (let [title (fn [projector-name]
+                (-> (domains/build-initial-state)
+                    (assoc-in [:projectors :projector/a] {:name projector-name :host "10.0.0.2"})
+                    (assoc-in [:projector-ui :active-projector] :projector/a)
+                    (desc/main-window :projectors)
+                    (desc/by-id "projector-config-title")
+                    :text))]
+    (is (= "CONFIGURE: Stage left" (title "Stage left")))
+    (is (= "CONFIGURE: a" (title "")) "as the rig names it (rig/projector-name)")))

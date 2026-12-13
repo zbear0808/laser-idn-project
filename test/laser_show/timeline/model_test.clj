@@ -1,7 +1,11 @@
 (ns laser-show.timeline.model-test
   (:require [clojure.edn]
             [clojure.test :refer [deftest is testing]]
+            [laser-show.animation.effects.color]
+            [laser-show.animation.effects.shape]
+            [laser-show.animation.effects.zone]
             [laser-show.test-support.walk :as walk]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.timeline.takes :as takes])
@@ -45,25 +49,25 @@
 (deftest auto-initialize-tracks-test
   (testing "a folder per distinct item target, and Default, with none, for the rest"
     (let [names {:auto/left {:name "Left"} :graphics {:name "Graphics"}}
-          cue-chain {:target :zone/b
+          cue-chain {:target :auto/right
                      :items [{:id "item1" :effects []}
                              {:id "item2" :target :auto/left :effects []}
                              {:id "item3" :target :auto/left :effects []}
-                             {:id "item4" :target [:zone/a :graphics] :effects []}]}
+                             {:id "item4" :target [:auto/left :graphics] :effects []}]}
           result (model/auto-initialize-tracks cue-chain names)
           tracks (:tracks result)
           items (:items result)]
-      (is (= ["Default" "Left" "A + Graphics"] (mapv :name tracks)) "Default first, then by first use")
-      (is (= [nil :auto/left [:graphics :zone/a]] (mapv :target tracks)) "each folder its target; Default none")
+      (is (= ["Default" "Left" "Left + Graphics"] (mapv :name tracks)) "Default first, then by first use")
+      (is (= [nil :auto/left [:graphics :auto/left]] (mapv :target tracks)) "each folder its target; Default none")
       (is (every? #(= :group (:type %)) tracks))
       (is (every? #(= 1 (count (:items %))) tracks) "one track in each")
       (is (not-any? #(contains? (first (:items %)) :target) tracks) "the tracks inherit their folder's")
       (let [track-of (into {} (map (fn [f] [(:target f) (:id (first (:items f)))])) tracks)]
-        (is (= [(track-of nil) (track-of :auto/left) (track-of :auto/left) (track-of [:graphics :zone/a])]
+        (is (= [(track-of nil) (track-of :auto/left) (track-of :auto/left) (track-of [:graphics :auto/left])]
                (mapv :track-id items))
             "each item on its target's track"))
-      (is (= [nil :auto/left :auto/left [:zone/a :graphics]] (mapv :target items)) "the items keep their own")
-      (is (= :zone/b (:target result)) "and the cue its own, so it still inherits it")))
+      (is (= [nil :auto/left :auto/left [:auto/left :graphics]] (mapv :target items)) "the items keep their own")
+      (is (= :auto/right (:target result)) "and the cue its own, so it still inherits it")))
   (testing "nothing set anywhere: one Default folder"
     (is (= ["Default"] (mapv :name (:tracks (model/auto-initialize-tracks {:items [{:id 1}]} {})))))))
 
@@ -71,9 +75,9 @@
   (let [cue {:editor-type :timeline
              :tracks [{:id :f :type :group :items [{:id :t :type :track}]}]
              :items [{:id :c :type :preset :track-id :t :timeline/start 0.0 :timeline/duration 4.0}]}
-        track-target (model/apply-op cue {:op :set-track-target :id :f :target [:zone/b :zone/a]})
+        track-target (model/apply-op cue {:op :set-track-target :id :f :target [:auto/right :auto/left]})
         clip-target (model/apply-op track-target {:op :set-clip-target :id :c :target :graphics})]
-    (is (= [:zone/a :zone/b] (get-in track-target [:tracks 0 :target])) "in normal form")
+    (is (= [:auto/left :auto/right] (get-in track-target [:tracks 0 :target])) "in normal form")
     (is (= :graphics (get-in clip-target [:items 0 :target])))
     (is (not (contains? (get-in (model/apply-op clip-target {:op :set-clip-target :id :c :target nil}) [:items 0]) :target))
         "nil: it inherits")
@@ -84,9 +88,9 @@
     (is (every? model/op-types [:set-clip-target :set-track-target]))
     (is (not-any? model/op-types [:set-clip-zone :set-track-zone]) "the zone ops are gone")
     (testing "a new track or folder takes a target"
-      (is (= :zone/c (:target (model/create-track {:target :zone/c}))))
+      (is (= :auto/center (:target (model/create-track {:target :auto/center}))))
       (is (not (contains? (model/create-track {}) :target)))
-      (is (= "Track" (:name (model/create-track {:target :zone/c}))) "named Track, not after a zone"))))
+      (is (= "Track" (:name (model/create-track {:target :auto/center}))) "named Track, not after a zone"))))
 
 (deftest insert-track-resolves-folders-and-fallbacks-test
   (testing "resolves leaf track or falls back according to hierarchy"
@@ -200,9 +204,9 @@
         one (fn [item] (first (:items (norm (takes-cue item)))))
         lane {:id :a :type :preset :track-id :t1 :take-id :k1 :timeline/start 1.0 :timeline/duration 1.0}]
     (testing "§8.1"
-      (let [old {:editor-type :timeline :tracks [{:id :t :type :track}]
-                 :items [{:id :a :type :preset :track-id :t :timeline/start 0.0 :timeline/duration 1.0}]}]
-        (is (identical? old (norm old)) "an old show: the same map"))
+      (let [plain {:editor-type :timeline :tracks [{:id :t :type :track}]
+                   :items [{:id :a :type :preset :track-id :t :timeline/start 0.0 :timeline/duration 1.0}]}]
+        (is (identical? plain (norm plain)) "a show with no takes: the same map"))
       (let [c (takes-cue lane)] (is (identical? c (norm c)) "a lane item of t1's k1: unchanged"))
       (is (not (contains? (one (assoc lane :take-id :k9)) :take-id)) "no such take")
       (is (not (contains? (one (assoc lane :track-id :t2)) :take-id)) "k1 isn't t2's")
@@ -244,15 +248,6 @@
     (testing "the invariants, on the recorded show"
       (let [show (val (first (clojure.edn/read-string (slurp "test-resources/recorded-shows/recorded-show.edn"))))]
         (is (identical? show (norm show)))))))
-
-(deftest normalize-migrates-disabled-tracks-to-muted-test
-  (let [cue (model/normalize-timeline-cue
-             {:editor-type :timeline
-              :tracks [{:id :f :type :group :enabled? true
-                        :items [{:id :t1 :type :track :enabled? false}]}]
-              :items []})]
-    (is (= [{:id :f :type :group :items [{:id :t1 :type :track :muted? true}]}]
-           (:tracks cue)))))
 
 (defn- random-cue [^java.util.Random rnd]
   (let [pick (fn [& xs] (nth xs (.nextInt rnd (count xs))))
@@ -687,13 +682,13 @@
   {:editor-type :timeline
    :tracks [{:id :t-hit :type :track :takes [{:id :k1 :name "Take 1" :spans [[8.0 16.0]]}]}
             {:id :t2 :type :track}]
-   :items (into [{:id :v7 :type :group :track-id :t-hit :take-id :k1 :target :zone/a
+   :items (into [{:id :v7 :type :group :track-id :t-hit :take-id :k1 :target :auto/left
                   :recorded {:role :hit :voice :hit :cell [2 0] :session :s1 :pass 1 :allow-audience? false}
                   :timeline/start 12.1 :timeline/duration 0.94
                   :items [{:id :n1 :type :preset :preset-id :circle :timeline/start 12.1 :timeline/duration 0.5}]}
                  {:id :p7 :type :press :role :hit :track-id :t-hit :take-id :k1 :recorded {:session :s1 :pass 1}
                   :timeline/start 12.1 :timeline/duration 0.39 :press {:src :input}}
-                 {:id :v7c :type :group :track-id :t-hit :target :zone/a :take/source {:take-id :k1 :item-id :v7}
+                 {:id :v7c :type :group :track-id :t-hit :target :auto/left :take/source {:take-id :k1 :item-id :v7}
                   :recorded {:role :hit :voice :hit :cell [2 0] :session :s1 :pass 1 :allow-audience? false}
                   :timeline/start 12.1 :timeline/duration 0.94
                   :items [{:id :n1c :type :preset :preset-id :circle :timeline/start 12.1 :timeline/duration 0.5}]}
@@ -735,7 +730,7 @@
     (let [r (by-id (quantized (quantize-cue) {:clip-ids #{:v7c} :grid 0.25 :starts? true}))]
       (is (= [12.0 0.94] [(get-in r [:v7c :timeline/start]) (get-in r [:v7c :timeline/duration])]))
       (is (= 12.0 (get-in r [:v7c :items 0 :timeline/start])))
-      (is (= [:zone/a {:take-id :k1 :item-id :v7}] [(get-in r [:v7c :target]) (get-in r [:v7c :take/source])]))
+      (is (= [:auto/left {:take-id :k1 :item-id :v7}] [(get-in r [:v7c :target]) (get-in r [:v7c :take/source])]))
       (is (= [12.0 0.39] [(get-in r [:p7c :timeline/start]) (get-in r [:p7c :timeline/duration])]))
       (is (= (select-keys (by-id (quantize-cue)) [:v7 :p7 :m1]) (select-keys r [:v7 :p7 :m1]))
           "the rest doesn't change")))
@@ -976,7 +971,7 @@
 (defn- tcue [& items] {:editor-type :timeline :tracks take-tracks :items (vec items)})
 
 (defn- c [id s e & kvs]
-  (merge {:id id :type :preset :preset-id :circle :track-id :t :target :zone/a
+  (merge {:id id :type :preset :preset-id :circle :track-id :t :target :auto/left
           :timeline/start s :timeline/duration (- e s)}
          (apply hash-map kvs)))
 
@@ -1290,7 +1285,7 @@
     (testing "invariants: lane items never change; targets are their sources'"
       (doseq [r [(comp-of comp-cue :k2 0.0 4.0) (comp-of comp-cue :k1)]]
         (is (= (filterv :take-id (:items comp-cue)) (filterv :take-id (:items r))))
-        (is (every? #(= :zone/a (:target %)) (main-of r)))))))
+        (is (every? #(= :auto/left (:target %)) (main-of r)))))))
 
 (def ^:private edits-cue
   (model/normalize-timeline-cue
@@ -1484,11 +1479,11 @@
       (is (nil? (item-by r :v7c)))
       (is (nil? (item-by r :p7c)) "delete")
       (is (some? (item-by r :v7))))
-    (testing "a hand-made clip moves alone, and an old show's ids come back unchanged"
+    (testing "a hand-made clip moves alone, and so does each clip of a show with no partners"
       (is (= #{:m1} (model/with-partners (:items cue) #{:m1})))
-      (let [old (op-cue (clip :a 0.0 4.0 :t1) (clip :b 0.0 4.0 :t1))]
-        (is (= #{:a} (model/with-partners (:items old) #{:a})))
-        (is (= [:b] (mapv :id (:items (model/apply-op old {:op :delete-clips :clip-ids #{:a}} q)))))))))
+      (let [plain (op-cue (clip :a 0.0 4.0 :t1) (clip :b 0.0 4.0 :t1))]
+        (is (= #{:a} (model/with-partners (:items plain) #{:a})))
+        (is (= [:b] (mapv :id (:items (model/apply-op plain {:op :delete-clips :clip-ids #{:a}} q)))))))))
 
 (deftest take-review-fixes-test
   (testing "a rounding step of offset is no offset"
@@ -1673,3 +1668,269 @@
     (is (identical? cue (model/apply-op cue {:op :set-clip-params :clip-id :fx1 :params {:radius 0.25}} q))
         "a clip with no preset has no params")
     (is (= "Edit Clip" (model/op-label {:op :set-clip-params})))))
+
+(def ^:private pa-t1 #uuid "00000000-0000-4000-8000-0000000d0001")
+(def ^:private pa-t2 #uuid "00000000-0000-4000-8000-0000000d0002")
+(def ^:private pa-f #uuid "00000000-0000-4000-8000-0000000d000f")
+(def ^:private pa-c1 #uuid "00000000-0000-4000-8000-0000000d00c1")
+(def ^:private pa-a3 #uuid "00000000-0000-4000-8000-0000000d00a3")
+(def ^:private pa-e1 #uuid "00000000-0000-4000-8000-0000000d00e1")
+(def ^:private pa-e7 #uuid "00000000-0000-4000-8000-0000000d00e7")
+(def ^:private pa-e9 #uuid "00000000-0000-4000-8000-0000000d00e9")
+
+(defn- pa-show
+  [& {:as more}]
+  (model/normalize-timeline-cue
+   (merge {:editor-type :timeline
+           :tracks [{:id pa-t1 :type :track :name "Track 1"
+                     :effects [{:id pa-e7 :effect-id :set-hue :enabled? true :params {:hue 0.0}}
+                               {:id pa-e9 :effect-id :zone-pattern :enabled? true :params {}}]}
+                    {:id pa-f :type :group :name "Folder" :effects [{:id :fe :effect-id :scale :enabled? true :params {}}]
+                     :items [{:id :ft :type :track :name "Inside"}]}]
+           :items [{:id pa-c1 :type :preset :preset-id :circle :track-id pa-t1 :enabled? true :params {}
+                    :timeline/start 8.0 :timeline/duration 6.0 :timeline/offset 2.0
+                    :effects [{:id pa-e1 :effect-id :scale :enabled? true :params {:x-scale 1.0}}]}]}
+          more)))
+
+(defn- envelope-of [cue]
+  (get-in (some #(when (= pa-c1 (:id %)) %) (:items cue)) [:effects 0 :automation :x-scale]))
+
+(defn- set-env [cue edit & {:as more}]
+  (model/apply-op cue (merge {:op :set-envelope :clip-id pa-c1 :effect-instance-id pa-e1 :param-key :x-scale :edit edit} more)))
+
+(deftest set-envelope-op-test
+  (testing "c1 at [8, 14), offset 2: the window is own [2, 8]"
+    (let [cue (pa-show)]
+      (is (= [[2.0 0.25]] (envelope-of (set-env cue :add :point [1.0 0.25]))) "before the window: its start")
+      (is (= [[8.0 0.25]] (envelope-of (set-env cue :add :point [9.0 0.25]))) "after it: its end")
+      (is (= [[4.0 1.0]] (envelope-of (set-env cue :add :point [4.0 1.7]))) "a value above 1: 1")
+      (let [three (-> cue (set-env :add :point [3.0 0.2]) (set-env :add :point [5.0 0.4]) (set-env :add :point [7.0 0.6]))]
+        (is (= [[3.0 0.2] [5.0 0.4] [7.0 0.6]] (envelope-of three)))
+        (is (= [[3.0 0.2] [3.0 0.9] [7.0 0.6]] (envelope-of (set-env three :move :index 1 :point [1.0 0.9])))
+            "a moved point stays between its neighbours")
+        (is (= [[3.0 0.2] [7.0 0.1] [7.0 0.6]] (envelope-of (set-env three :move :index 1 :point [12.0 0.1]))))
+        (is (= [[3.0 0.2] [7.0 0.6]] (envelope-of (set-env three :remove :index 1)))))
+      (let [one (set-env cue :add :point [4.0 0.5])
+            none (set-env one :remove :index 0)]
+        (is (nil? (get-in (some #(when (= pa-c1 (:id %)) %) (:items none)) [:effects 0 :automation]))
+            "removing the only point removes the key, and :automation with it"))
+      (doseq [[why o] [["an unknown clip" {:clip-id :nope}]
+                       ["an unknown effect" {:effect-instance-id :nope}]
+                       ["a key with no number spec" {:param-key :uniform?}]
+                       ["an unknown edit" {:edit :bogus}]]]
+        (is (identical? cue (model/apply-op cue (merge {:op :set-envelope :clip-id pa-c1 :effect-instance-id pa-e1
+                                                        :param-key :x-scale :edit :add :point [4.0 0.5]}
+                                                       o)))
+            why))))
+  (testing "labels"
+    (is (= "Add Automation Point" (model/op-label {:op :set-envelope :edit :add})))
+    (is (= "Move Automation Point" (model/op-label {:op :set-automation-points :edit :move})))
+    (is (= "Delete Automation Point" (model/op-label {:op :set-envelope :edit :remove})))
+    (is (= "Automate Parameter" (model/op-label {:op :add-param-curve})))))
+
+(defn- add-curve [cue & {:as more}]
+  (model/apply-op cue (merge {:op :add-param-curve :owner-id pa-t1 :effect-instance-id pa-e7 :param-key :hue :value 0.0
+                              :track-id pa-t2 :clip-id pa-a3}
+                             more)))
+
+(deftest add-param-curve-test
+  (let [cue (pa-show :timeline/length 24.0)
+        added (add-curve cue)
+        curve-track (model/find-track (:tracks added) pa-t2)
+        item (some #(when (= pa-a3 (:id %)) %) (:items added))]
+    (is (= [pa-t1 pa-t2 pa-f] (mapv :id (:tracks added))) "just after its owner, at its level")
+    (is (= {:effect pa-e7 :key :hue} (:curve-of curve-track)))
+    (is (= "Set Hue · Hue" (:name curve-track)))
+    (is (= {:type :automation :param {:effect pa-e7 :key :hue} :points [[0.0 0.0]] :track-id pa-t2
+            :timeline/start 0.0 :timeline/duration 24.0 :name "Set Hue · Hue"}
+           (dissoc item :id)))
+    (is (= [[0.0 0.5]] (:points (some #(when (= pa-a3 (:id %)) %) (:items (add-curve cue :value 180.0)))))
+        ":value is the parameter's own: 180 of 0..360")
+    (is (= 16.0 (:timeline/duration (some #(when (= pa-a3 (:id %)) %)
+                                          (:items (add-curve (pa-show :items []))))))
+        "an empty show: 16 beats")
+    (testing "a folder's effect: its curve track goes after the folder"
+      (let [folded (add-curve cue :owner-id pa-f :effect-instance-id :fe :param-key :x-scale :value 1.0)]
+        (is (= [pa-t1 pa-f pa-t2] (mapv :id (:tracks folded))))
+        (is (= [[0.0 0.6]] (:points (some #(when (= pa-a3 (:id %)) %) (:items folded)))))))
+    (doseq [[why o] [["an existing curve for (e7 :hue)" {:track-id :other :clip-id :other}]
+                     ["a clip effect" {:effect-instance-id pa-e1 :param-key :x-scale}]
+                     ["a zone-stage effect" {:effect-instance-id pa-e9 :param-key :rate}]
+                     ["a key with no number spec" {:owner-id pa-f :effect-instance-id :fe :param-key :uniform?}]
+                     ["an effect not on its owner" {:owner-id pa-f}]
+                     ["no track id: the caller mints it" {:track-id nil}]
+                     ["no curve id" {:clip-id nil}]
+                     ["a value that isn't finite" {:value ##Inf}]]]
+      (let [base (if (= "an existing curve for (e7 :hue)" why) added cue)]
+        (is (identical? base (add-curve base o)) why)))))
+
+(deftest set-automation-points-extends-a-curve-test
+  (let [cue (add-curve (pa-show :timeline/length 24.0))
+        set-pts (fn [c edit & {:as more}] (model/apply-op c (merge {:op :set-automation-points :clip-id pa-a3 :edit edit} more)))
+        item (fn [c] (some #(when (= pa-a3 (:id %)) %) (:items c)))]
+    (is (= [[0.0 0.0] [10.0 0.5]] (:points (item (set-pts cue :add :point [10.0 0.5])))))
+    (let [far (set-pts cue :add :point [30.0 0.5])]
+      (is (= [[0.0 0.0] [30.0 0.5]] (:points (item far))))
+      (is (= 30.0 (:timeline/duration (item far))) "the duration grows to cover the last point"))
+    (is (= [[0.0 0.0] [0.0 0.5]] (:points (item (set-pts cue :add :point [-3.0 0.5])))) "beats stay at 0 or after")
+    (is (identical? cue (set-pts cue :remove :index 0)) "removing the only point is refused: Delete removes the item")
+    (is (identical? cue (model/apply-op cue {:op :set-automation-points :clip-id pa-c1 :edit :add :point [1.0 0.5]}))
+        "not a :param curve")))
+
+(deftest curve-tracks-take-no-clips-test
+  (let [cue (add-curve (pa-show))
+        tracks (:tracks cue)]
+    (is (= pa-t1 (model/insert-track tracks pa-t2)) "new content skips a curve track")
+    (is (= pa-t1 (:id (model/first-leaf-track (into [(model/find-track tracks pa-t2)] tracks)))))
+    (is (identical? cue (model/apply-op cue {:op :set-clip-track :clip-id pa-c1 :track-id pa-t2})) "no clip onto it")
+    (is (identical? cue (model/apply-op cue {:op :set-clip-track :clip-id pa-a3 :track-id pa-t1})) "and its curves stay on it")
+    (is (= pa-t1 (:track-id (some #(when (= pa-c1 (:id %)) %)
+                                  (:items (model/apply-op cue {:op :move-clips :clip-ids #{pa-c1} :delta 0.0 :to-track pa-t2}))))))))
+
+(deftest curve-tracks-take-no-takes-and-record-nothing-test
+  (let [cue (add-curve (pa-show))]
+    (is (identical? cue (model/apply-op cue {:op :insert-take :track-id pa-t2})) "no take lane")
+    (is (identical? cue (model/apply-op cue {:op :set-track-input :track-id pa-t2 :roles #{:hit}})) "no input to record")
+    (is (identical? cue (model/add-take cue pa-t2 {:id :k :span [0.0 4.0] :mode :replace :items []})) "no pass lands on it")
+    (is (= #{pa-t1 :ft} (model/clip-track-ids (:tracks cue))) "the tracks a clip can go on")
+    (is (identical? cue (model/apply-op cue {:op :add-effect :track-id pa-t2 :effect-id :scale})) "no effect on it")))
+
+(defn- pa-ids [cue]
+  {:tracks (into #{} (map :id) (tree-seq #(seq (:items %)) :items {:items (:tracks cue)}))
+   :items (into #{} (map :id) (:items cue))})
+
+(deftest remove-effect-drops-its-curve-track-test
+  (let [cue (add-curve (pa-show))
+        removed (model/apply-op cue {:op :remove-effect :track-id pa-t1 :effect-instance-id pa-e7})]
+    (is (contains? (:tracks (pa-ids cue)) pa-t2))
+    (is (not (contains? (:tracks (pa-ids removed)) pa-t2)) "its curve track goes with it")
+    (is (not (contains? (:items (pa-ids removed)) pa-a3)) "and its curve")
+    (is (contains? (:items (pa-ids removed)) pa-c1) "a clip stays")
+    (testing "another effect's curve stays"
+      (let [two (add-curve cue :owner-id pa-f :effect-instance-id :fe :param-key :x-scale :value 1.0
+                           :track-id :t-fe :clip-id :a-fe)
+            one (model/apply-op two {:op :remove-effect :track-id pa-t1 :effect-instance-id pa-e7})]
+        (is (= #{:t-fe} (set (filter #{pa-t2 :t-fe} (:tracks (pa-ids one))))))
+        (is (contains? (:items (pa-ids one)) :a-fe))))
+    (testing "a show with no orphan is itself"
+      (is (identical? cue (model/normalize-timeline-cue cue))))
+    (testing "an orphan opened from a file goes on normalize"
+      (let [orphan (update cue :tracks (fn [ts] (mapv #(if (= pa-t1 (:id %)) (assoc % :effects []) %) ts)))]
+        (is (not (contains? (:tracks (pa-ids (model/normalize-timeline-cue orphan))) pa-t2)))))
+    (testing "a curve of a key the effect can't drive goes too"
+      (let [bad (update cue :tracks (fn [ts] (mapv #(if (= pa-t2 (:id %)) (assoc % :curve-of {:effect pa-e7 :key :nope}) %) ts)))]
+        (is (not (contains? (:tracks (pa-ids (model/normalize-timeline-cue bad))) pa-t2)))))))
+
+(deftest delete-tracks-drops-curves-of-its-effects-test
+  (let [cue (add-curve (pa-show))
+        deleted (model/apply-op cue {:op :delete-tracks :track-ids #{pa-t1}})]
+    (is (not (contains? (:tracks (pa-ids deleted)) pa-t2)) "the owner's curve track goes with it")
+    (is (not (contains? (:items (pa-ids deleted)) pa-a3)))
+    (testing "deleting a folder drops its effects' curves"
+      (let [folded (add-curve cue :owner-id pa-f :effect-instance-id :fe :param-key :x-scale :value 1.0
+                              :track-id :t-fe :clip-id :a-fe)
+            gone (model/apply-op folded {:op :delete-tracks :track-ids #{pa-f}})]
+        (is (not (contains? (:tracks (pa-ids gone)) :t-fe)))
+        (is (not (contains? (:items (pa-ids gone)) :a-fe)))
+        (is (contains? (:tracks (pa-ids gone)) pa-t2) "t1's curve stays")))
+    (testing "deleting the curve track alone keeps the effect"
+      (let [only (model/apply-op cue {:op :delete-tracks :track-ids #{pa-t2}})]
+        (is (= [pa-e7 pa-e9] (mapv :id (:effects (model/find-track (:tracks only) pa-t1)))))))))
+
+(deftest automate-reuses-an-empty-curve-track-test
+  (let [cue (add-curve (pa-show :timeline/length 24.0))
+        emptied (model/apply-op cue {:op :delete-clips :clip-ids #{pa-a3}})
+        again (add-curve emptied :track-id :t-new :clip-id :a-new)
+        item (some #(when (= :a-new (:id %)) %) (:items again))]
+    (is (some? (model/find-track (:tracks emptied) pa-t2)) "its track stays when its last curve goes")
+    (is (= pa-t2 (:track-id item)) "the new curve goes on it")
+    (is (nil? (model/find-track (:tracks again) :t-new)) "and no track is added")
+    (is (= [pa-t1 pa-t2 pa-f] (mapv :id (:tracks again))))
+    (testing "a curve track of another parameter isn't reused"
+      (let [other (add-curve emptied :effect-instance-id :fe :owner-id pa-f :param-key :x-scale :value 1.0
+                             :track-id :t-fe :clip-id :a-fe)]
+        (is (= :t-fe (:track-id (some #(when (= :a-fe (:id %)) %) (:items other)))))))))
+
+(defn- pa-overridden []
+  (-> (add-curve (pa-show))
+      (set-env :add :point [4.0 0.5])
+      (update :items (fn [items] (mapv (fn [it]
+                                         (if (= pa-c1 (:id it))
+                                           (assoc-in it [:effects 0 :automation-off] #{:x-scale})
+                                           it))
+                                       items)))
+      (update :tracks (fn [ts] (mapv #(if (= pa-t1 (:id %)) (assoc-in % [:effects 0 :automation-off] #{:hue}) %) ts)))))
+
+(defn- pa-off [cue] (automation/off-keys cue))
+
+(deftest re-enable-automation-test
+  (let [cue (pa-overridden)]
+    (is (= #{[pa-e1 :x-scale] [pa-e7 :hue]} (pa-off cue)))
+    (is (= #{[pa-e7 :hue]} (pa-off (model/apply-op cue {:op :re-enable-automation :effect-instance-id pa-e1 :param-key :x-scale}))))
+    (is (= #{[pa-e1 :x-scale]} (pa-off (model/apply-op cue {:op :re-enable-automation :effect-instance-id pa-e7 :param-key :hue}))))
+    (is (identical? cue (model/apply-op cue {:op :re-enable-automation :effect-instance-id pa-e1 :param-key :y-scale})))
+    (is (= "Re-Enable Automation" (model/op-label {:op :re-enable-automation})))))
+
+(deftest re-enable-all-automation-test
+  (let [cue (pa-overridden)]
+    (is (= #{} (pa-off (model/apply-op cue {:op :re-enable-all-automation}))))
+    (is (= "Re-Enable Automation" (model/op-label {:op :re-enable-all-automation})))
+    (let [none (pa-show)]
+      (is (identical? none (model/apply-op none {:op :re-enable-all-automation}))))))
+
+(deftest point-op-re-enables-test
+  (let [cue (pa-overridden)]
+    (is (= #{[pa-e7 :hue]} (pa-off (set-env cue :add :point [6.0 0.2]))) "an envelope point added")
+    (is (= #{[pa-e7 :hue]} (pa-off (set-env cue :move :index 0 :point [5.0 0.2]))) "moved")
+    (is (= #{[pa-e7 :hue]} (pa-off (set-env cue :draw :points [[3.0 0.1] [5.0 0.3]]))) "drawn")
+    (is (= #{[pa-e1 :x-scale]} (pa-off (model/apply-op cue {:op :set-automation-points :clip-id pa-a3 :edit :add :point [8.0 0.5]})))
+        "a curve point added")
+    (is (identical? cue (set-env cue :remove :index 5)) "an edit that changes nothing re-enables nothing")
+    (testing "removing an envelope's last point drops its override with it"
+      (is (= #{[pa-e7 :hue]} (pa-off (set-env cue :remove :index 0)))))))
+
+(deftest normal-form-drops-stale-overrides-test
+  (let [stale (update-in (pa-show) [:items 0 :effects 0] assoc :automation-off #{:x-scale})]
+    (is (nil? (get-in (model/normalize-timeline-cue stale) [:items 0 :effects 0 :automation-off]))
+        "no envelope, no curve: the override goes")))
+
+(defn- add-fader [cue & {:as more}]
+  (model/apply-op cue (merge {:op :add-fader-curve :track-id pa-t1 :slot :slider-1
+                              :curve-track-id :tf :clip-id :af}
+                             more)))
+
+(deftest add-fader-curve-test
+  (let [cue (pa-show :timeline/length 24.0)
+        added (add-fader cue)
+        track (model/find-track (:tracks added) :tf)
+        item (some #(when (= :af (:id %)) %) (:items added))]
+    (is (= [pa-t1 :tf pa-f] (mapv :id (:tracks added))) "a curve track just after the track")
+    (is (= {:slot :slider-1} (:curve-of track)))
+    (is (= "Intensity" (:name track)))
+    (is (= {:type :automation :slot :slider-1 :name "Intensity" :points [[0.0 1.0]] :track-id :tf
+            :timeline/start 0.0 :timeline/duration 24.0}
+           (dissoc item :id)))
+    (is (= "Add Fader Curve" (model/op-label {:op :add-fader-curve})))
+    (testing "its points are edited as a param curve's"
+      (is (= [[0.0 1.0] [8.0 0.25]]
+             (:points (some #(when (= :af (:id %)) %)
+                            (:items (model/apply-op added {:op :set-automation-points :clip-id :af :edit :add :point [8.0 0.25]})))))))
+    (testing "it outlives normal form: it drives a fader, not an effect"
+      (is (some? (model/find-track (:tracks (model/normalize-timeline-cue added)) :tf))))
+    (testing "a second for the slot is refused; Morph is its own"
+      (is (identical? added (add-fader added :curve-track-id :tf2 :clip-id :af2)))
+      (is (= "Morph" (:name (model/find-track (:tracks (add-fader added :slot :slider-2 :curve-track-id :tm :clip-id :am)) :tm)))))
+    (doseq [[why o] [["an unknown slot" {:slot :slider-9}]
+                     ["a curve track" {:track-id :tf}]]]
+      (is (identical? (if (= why "a curve track") added cue) (add-fader (if (= why "a curve track") added cue) o)) why))))
+
+(deftest an-unregistered-effect-keeps-its-curves-test
+  (let [cue (model/normalize-timeline-cue
+             {:editor-type :timeline
+              :tracks [{:id pa-t1 :type :track :name "Track 1"
+                        :effects [{:id pa-e7 :effect-id :from-an-addon-not-loaded :enabled? true :params {:amount 0.5}}]}
+                       {:id pa-t2 :type :track :name "Curve" :curve-of {:effect pa-e7 :key :amount}}]
+              :items [{:id pa-a3 :type :automation :param {:effect pa-e7 :key :amount} :points [[0.0 0.5]]
+                       :track-id pa-t2 :timeline/start 0.0 :timeline/duration 16.0}]})]
+    (is (some? (model/find-track (:tracks cue) pa-t2)) "normal form doesn't read the effect registry to drop it")
+    (is (some #(= pa-a3 (:id %)) (:items cue)))))

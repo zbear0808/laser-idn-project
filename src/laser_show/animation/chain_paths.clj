@@ -43,6 +43,15 @@
      :domain domain
      :entity-key entity-key}))
 
+(defn show-of-edit
+  "The id of the show an edit of domain's chain at entity-key is in: a
+   timeline domain's (:timeline-items, :timeline-tracks) at a show's
+   playback key; nil for a grid cell's timeline cue and every other
+   domain. Only an edit in a show overrides its automation (C-4.3)."
+  [domain entity-key]
+  (when (#{:timeline-items :timeline-tracks} domain)
+    (shows/key-show-id entity-key)))
+
 (defn zone-pattern-items-path
   "The one vector a step grid looks its zone pattern up in (zones plan Z6),
    where chain-config keeps it: a cue's :zone-patterns for

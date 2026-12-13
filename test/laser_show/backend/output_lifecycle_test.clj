@@ -17,11 +17,10 @@
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
             [laser-show.test-support.engines :as test-engines]
+            [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.idn.driver :as idn-driver]
-            [laser-show.idn.hello :as hello]
-            [laser-show.idn.stream :as stream]
             [laser-show.output.driver :as driver]
             [laser-show.output.lsps-receiver :as rx]
             [laser-show.output.recording-driver :as rd]
@@ -38,14 +37,8 @@
 
 (defn- with-fake-dac
   [f]
-  (let [fake (dac/start!)]
-    (reset! lifecycle-broken-on-purpose #{})
-    (try
-      (binding [*dac* fake] (f))
-      (finally
-        (let [found (dac/violations fake :commands #{0x40 0x44} :skip @lifecycle-broken-on-purpose)]
-          (is (empty? found) (str "the stream breaks IDN rules: " (pr-str (take 5 found)))))
-        (dac/stop! fake)))))
+  (fake-dac/with-checked-dac lifecycle-broken-on-purpose
+    (fn [fake] (binding [*dac* fake] (f)))))
 
 (defn- stopping-every-engine
   [f]
@@ -72,8 +65,7 @@
   ([service-id enabled?] (projector service-id enabled? (:port *dac*)))
   ([service-id enabled? port]
    {:name (str "Fake " service-id) :host "127.0.0.1" :port port
-    :service-id service-id :enabled? enabled? :zone-groups [:all]
-    :output-config {:color-bit-depth 8 :xy-bit-depth 16}}))
+    :service-id service-id :enabled? enabled? :output-config {:color-bit-depth 8 :xy-bit-depth 16}}))
 
 (defn- init-with-projectors! [projectors]
   (state/init-state! (assoc (domains/build-initial-state) :projectors projectors)))
@@ -94,22 +86,9 @@
 (defn- wait-settled! []
   (dac/wait-for! settled? 3000))
 
-(defn- closed-ports
-  ([] (closed-ports *dac*))
-  ([fake]
-   (->> (dac/messages fake)
-        (group-by :port)
-        (keep (fn [[port msgs]]
-                (let [[close rt-close] (take-last 2 msgs)]
-                  (when (and (:close? close)
-                             (= stream/CHUNK_TYPE_VOID (:chunk-type close))
-                             (= hello/CMD_RT_CLOSE (:cmd rt-close)))
-                    port))))
-        set)))
-
 (defn- every-sender-closed?
   []
-  (= (dac/senders *dac*) (closed-ports)))
+  (= (dac/senders *dac*) (dac/closed-senders *dac*)))
 
 (defn- stop-streaming!
   []
@@ -204,7 +183,7 @@
       (is (wait-settled!)))
     (is (dac/wait-for! #(= 2 (count (remove first-ports (senders-lately)))) 3000)
         "a new set streams, not the first set's close pairs")
-    (is (dac/wait-for! #(= first-ports (closed-ports)) 1000) "the first set was closed")
+    (is (dac/wait-for! #(= first-ports (dac/closed-senders *dac*)) 1000) "the first set was closed")
     (is (dac/wait-for! #(empty? (filter first-ports (senders-lately))) 1000)
         "and stays closed once its close pairs are older than the window")
     (is (= 4 (count @*started*)) "then one new engine per projector")
@@ -259,7 +238,7 @@
         (testing "a port edit closes the old engine and starts one at the new address"
           (dispatch! {:event/type :projectors/update-settings :projector-id :a
                       :updates {:port (:port other)}})
-          (is (dac/wait-for! #(contains? (closed-ports) a-port) 3000)
+          (is (dac/wait-for! #(contains? (dac/closed-senders *dac*) a-port) 3000)
               "close pair to the old address")
           (is (dac/wait-for! #(seq (dac/senders other :since-ns (dac/ms-ago 150))) 3000)
               "the new engine streams to the new address"))
@@ -270,13 +249,13 @@
                         :updates {:host "localhost"}})
             (is (wait-settled!))
             (is (= (inc before) (count @*started*)))
-            (is (dac/wait-for! #(every? (closed-ports other) old-ports) 3000)
+            (is (dac/wait-for! #(every? (dac/closed-senders other) old-ports) 3000)
                 "the engine for the old host was closed")))
         (is (dac/wait-for! #(= b-ports (senders-lately)) 1000)
             "the other projector kept its engine")
-        (is (= 1 (count (closed-ports))) "only A's first engine was closed here"))
+        (is (= 1 (count (dac/closed-senders *dac*))) "only A's first engine was closed here"))
       (is (stop-streaming!))
-      (is (empty? (dac/violations other :commands #{0x40 0x44})) "the new address got a valid stream too")
+      (is (empty? (dac/violations other :commands fake-dac/app-commands)) "the new address got a valid stream too")
       (finally
         (dac/stop! other)))))
 
@@ -292,12 +271,12 @@
       (dispatch! {:event/type :projectors/set-fit :projector-id :a :key :min-fps :value 30})
       (dispatch! {:event/type :projectors/set-safety-coordinate :projector-id :a :path [:limit 0] :value -0.5})
       (dispatch! {:event/type :rig/move-projector :projector-id :a :target :b :side :before}))
-    (is (= [:all :left] (get-in (state/get-raw-state) [:projectors :a :zone-groups])))
+    (is (= [:left] (get-in (state/get-raw-state) [:projectors :a :zone-groups])))
     (is (= 30 (get-in (state/get-raw-state) [:projectors :a :fit :min-fps])))
     (is (= [:a :b] (get-in (state/get-raw-state) [:rig :order])) "Renamed came after Fake 2 by name; moved back first")
     (is (wait-settled!))
     (is (= 2 (count @*started*)) "no engine was started")
-    (is (= #{} (closed-ports)) "and none was closed")
+    (is (= #{} (dac/closed-senders *dac*)) "and none was closed")
     (is (= ports (senders-lately))))
   (is (stop-streaming!)))
 
@@ -559,7 +538,7 @@
       (testing "Stream §2.2: a frame that takes 250 ms to make leaves the slow channel's configurations
                 more than 250 ms apart, each on its own frame; the fast channel keeps the rule"
         (let [port-of (into {} (map (juxt :channel-id :port)) (dac/frames *dac*))
-              found (dac/violations *dac* :commands #{0x40 0x44})]
+              found (dac/violations *dac* :commands fake-dac/app-commands)]
           (is (seq found))
           (is (every? #(and (= :config (:rule %)) (= (port-of 2) (:port %))
                             (str/includes? (:detail %) "after the last configuration"))
@@ -571,8 +550,7 @@
   (testing "with the show clock running, three projectors send each tick once, in the same order (c1)"
     (init-with-projectors! {:a (projector 1 true) :b (projector 2 true) :c (projector 3 true)})
     (state/swap-state! assoc-in [:chains :cue-chains [0 0]]
-                       {:destination-zone {:zone-group-id :all}
-                        :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
+                       {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
                                  :effects [{:id (random-uuid) :effect-id :rotation :enabled? true
                                             :params {:angle {:type :sawtooth :min 0.0 :max 360.0 :period 16.0}}}]}]})
     (dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
@@ -706,7 +684,7 @@
     (is (dac/wait-for! #(= 2 (count (output-runtime/registry))) 3000))
     (let [ports (dac/senders *dac*)]
       (app/stop!)
-      (is (dac/wait-for! #(= ports (closed-ports)) 1000))
+      (is (dac/wait-for! #(= ports (dac/closed-senders *dac*)) 1000))
       (is (dac/quiet? *dac* 300))))
   (testing "after app/stop! a dispatched Stream starts nothing"
     (events/dispatch! {:event/type :idn/start-multi-streaming})
@@ -723,7 +701,7 @@
 
 (defn- driver-projector [driver-id driver-config]
   {:name (str "Driver " driver-id) :driver driver-id :driver-config driver-config
-   :enabled? true :zone-groups [:all]})
+   :enabled? true})
 
 (defn- sends-of [rec]
   (count (filter #(= :send (first %)) @(:calls rec))))
@@ -856,7 +834,7 @@
               "the old session is closed and one with the new config opened")
           (is (= 3 (count @*started*)) "one new engine, for :r")
           (is (= a-ports (senders-lately)) "the other projector kept its engine")
-          (is (= #{} (closed-ports)) "and wasn't closed"))
+          (is (= #{} (dac/closed-senders *dac*)) "and wasn't closed"))
         (is (stop-streaming!))))))
 
 (deftest a-thread-not-yet-started-is-starting-not-ended-test
@@ -1038,7 +1016,7 @@
         projectors {:bridge {:name "Bridge" :driver :lsps
                              :driver-config {:host "127.0.0.1" :port (:port receiver)}
                              :stable-id [:manual :lsps :bridge]
-                             :enabled? true :zone-groups [:all] :scan-rate 25000}}
+                             :enabled? true :scan-rate 25000}}
         lit-frames #(filterv (comp seq :points) (rx/frames (rx/packets receiver)))]
     (try
       (with-redefs-fn {#'me/projector-frame (constantly lit)}

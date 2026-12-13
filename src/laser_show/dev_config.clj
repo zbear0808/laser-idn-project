@@ -1,8 +1,11 @@
 (ns laser-show.dev-config
-  "Development mode, which enables features like cljfx dev tools: the
-   `laser-show.dev` system property, set by -Dlaser-show.dev=true (the :dev
-   alias in deps.edn sets it). And the IDN stream debug logging switch,
-   toggled at runtime.")
+  "Development mode, which enables features like the frame times and the
+   dev-only settings: the `laser-show.dev` system property, set by
+   -Dlaser-show.dev=true (the :dev alias in deps.edn sets it). Render
+   validation, cljfx.dev's checks of every render with its component stacks
+   and F12 inspector, is a second switch in dev mode: the
+   `laser-show.dev.validate` property (the :dev-validate alias). And the IDN
+   stream debug logging switch, toggled at runtime.")
 
 (defonce ^:private !idn-stream-logging (atom false))
 
@@ -30,3 +33,11 @@
    development, not in production builds."
   []
   (= "true" (System/getProperty "laser-show.dev")))
+
+(defn validate-renders?
+  "Whether cljfx.dev checks every render, with its component stacks and F12
+   inspector: in dev mode, with the `laser-show.dev.validate` system
+   property \"true\" (-Dlaser-show.dev.validate=true, which the :dev-validate
+   alias sets). It makes each render pass several times slower."
+  []
+  (and (dev-mode?) (= "true" (System/getProperty "laser-show.dev.validate"))))

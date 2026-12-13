@@ -74,9 +74,7 @@
                                             :label-fn label-fn})
               (assoc pick :fx/type marks :id id)]})
 
-(defn vibe-pick-cell
-  "A cue cell of the picker (props: :col :row, and :size :font-size from
-   the grid)."
+(defn- vibe-pick-cell
   [{:keys [fx/context col row size font-size]}]
   (let [{:keys [vibe slot]} (fx/sub-ctx context subs/vibe-edit-target)]
     {:fx/type pick-cell
@@ -92,9 +90,7 @@
      :label (fx/sub-ctx context subs/vibe-pick-label col row)
      :pick (fx/sub-ctx context subs/vibe-pick-cell col row)}))
 
-(defn fx-pick-cell
-  "An effect cell of the picker (props: :col :row, and :size :font-size from
-   the grid)."
+(defn- fx-pick-cell
   [{:keys [fx/context col row size font-size]}]
   (let [{:keys [vibe slot]} (fx/sub-ctx context subs/vibe-edit-target)]
     {:fx/type pick-cell

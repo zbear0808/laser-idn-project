@@ -2,7 +2,8 @@
   "Shared interpolation infrastructure for keyframe systems.
    
    Provides interpolation curves and functions for both time-based and
-   spatial keyframes. Supports linear, exponential, and step interpolation modes."
+   spatial keyframes. Supports linear, ease out, ease in, ease in-out and step
+   interpolation modes."
   (:import
    [clojure.lang IFn$DD]))
 
@@ -20,6 +21,10 @@
                 (- 1.0 (Math/pow (- 1.0 t) exp-power)))
    :exp-grow (fn ^double [^double t]
                (Math/pow t exp-power))
+   :ease-in-out (fn ^double [^double t]
+                  (if (< t 0.5)
+                    (* 0.5 (Math/pow (* 2.0 t) exp-power))
+                    (- 1.0 (* 0.5 (Math/pow (* 2.0 (- 1.0 t)) exp-power)))))
    :step     (fn ^double [^double t]
                (if (>= t 1.0) 1.0 0.0))})
 

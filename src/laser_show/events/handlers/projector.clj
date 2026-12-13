@@ -41,8 +41,7 @@
             [laser-show.output.driver :as driver]
             [laser-show.output.scan-rate :as scan-rate]
             [laser-show.routing.refs :as refs]
-            [laser-show.routing.rig :as rig]
-            [laser-show.state.rig-file :as rig-file]))
+            [laser-show.routing.rig :as rig]))
 
 (def DEFAULT_PROJECTOR_EFFECTS
   "Default effects for all projectors - color calibration and corner pin.
@@ -146,7 +145,7 @@
 
 (defn- discovered-projector
   [state {:keys [device service stable-id] :as found}]
-  (if (= :idn (:driver device :idn))
+  (if (rig/idn? device)
     (discovered-idn-projector device service stable-id)
     (discovered-driver-projector state found)))
 
@@ -165,37 +164,25 @@
           (update :projectors #(-> (merge new-projectors %) move upgrade))
           (update-in [:chains :projector-effects] #(merge new-effects %))))))
 
-(defn- follow-renames
-  [state renames]
-  (let [selected (get-in state [:projector-ui :active-projector])]
-    (cond-> state
-      (contains? renames selected) (assoc-in [:projector-ui :active-projector] (get renames selected))
-      (seq renames) (h/prune-projector-ui))))
-
 (defn- handle-projectors-scan-complete
   [{:keys [devices warnings state] :as event}]
   (if-not (current-scan? state event)
     (do (log/info "Ignoring the result of a scan that is over or was replaced")
         {})
-    (let [renames (rig/readable-renames (:projectors state))
-          rename #(rig-file/rename-projectors % renames)
-          {:keys [moves upgrades new notices]} (rig/match-discovered (:projectors (rename state)) devices)
+    (let [{:keys [moves upgrades new notices]} (rig/match-discovered (:projectors state) devices)
           new-projectors (into {} (map (fn [output] [(:id output) (discovered-projector state output)])) new)
           new-effects (into {} (map (fn [id] [id {:items (mapv #(assoc % :id (random-uuid)) DEFAULT_PROJECTOR_EFFECTS)}]))
                             (keys new-projectors))
-          found (comp (found-in-scan new-projectors new-effects moves upgrades) rename)
+          found (found-in-scan new-projectors new-effects moves upgrades)
           new-state (-> (found state)
-                        (follow-renames renames)
                         (scan-over)
                         (assoc-in [:projector-ui :discovered-devices] (vec devices))
                         (assoc-in [:rig-ui :scanned?] true))]
-      (when (seq renames)
-        (log/info "Projector ids that couldn't be saved now read back:" renames))
       (cond-> (cond
                 (seq warnings) (h/show-notice new-state (str/join " " (conj (vec notices) (str/join "; " warnings))) :warning)
                 (seq notices) (h/show-notice new-state (str/join " " notices) :info)
                 :else {:state new-state})
-        (or (seq new-projectors) (seq moves) (seq upgrades) (seq renames))
+        (or (seq new-projectors) (seq moves) (seq upgrades))
         (assoc :history/backfill found)))))
 
 (defn- handle-projectors-scan-failed
@@ -211,7 +198,7 @@
 (defn- handle-projectors-enable-all-by-ip
   [{:keys [address state]}]
   (let [projector-ids (->> (get state :projectors {})
-                           (filter (fn [[_ p]] (and address (= :idn (driver/projector-driver-id p)) (= (:host p) address))))
+                           (filter (fn [[_ p]] (and address (rig/idn? p) (= (:host p) address))))
                            (map first))]
     {:state (reduce #(assoc-in %1 [:projectors %2 :enabled?] true)
                     state
@@ -266,7 +253,7 @@
 
 (defn- handle-projectors-set-manual-driver
   [{:keys [driver state]}]
-  (if (and (keyword? driver) (not= driver (get-in state (conj manual-dialog-path :driver) :idn)))
+  (if (and (keyword? driver) (not= driver (rig/driver-id (get-in state manual-dialog-path))))
     {:state (update-in state manual-dialog-path #(-> % (assoc :driver driver) (dissoc :driver-config)))}
     {:state state}))
 
@@ -280,16 +267,15 @@
     (when (and n (<= 1 n 65535)) n)))
 
 (defn- manual-form-add
-  [{:keys [driver name host port driver-config]}]
-  (let [driver (or driver :idn)]
-    (if (= :idn driver)
-      (when-not (str/blank? (str host))
-        {:name (if (str/blank? (str name)) host name)
-         :host host
-         :port (manual-port port)})
-      {:driver driver
-       :name (when-not (str/blank? (str name)) name)
-       :driver-config (or driver-config {})})))
+  [{:keys [driver name host port driver-config] :as form}]
+  (if (rig/idn? form)
+    (when-not (str/blank? (str host))
+      {:name (if (str/blank? (str name)) host name)
+       :host host
+       :port (manual-port port)})
+    {:driver driver
+     :name (when-not (str/blank? (str name)) name)
+     :driver-config (or driver-config {})}))
 
 (defn- handle-projectors-submit-manual-form
   [{:keys [state time]}]
@@ -304,8 +290,7 @@
               (assoc-in [:projector-ui :active-projector] projector-id)
               (assoc-in [:projector-ui :active-virtual-projector] nil))})
 
-(defn valid-port?
-  "A UDP port number: an integer from 1 to 65535."
+(defn- valid-port?
   [port]
   (and (int? port) (<= 1 port 65535)))
 
@@ -317,7 +302,7 @@
 
 (defn- handle-projectors-update-settings
   [{:keys [projector-id updates state]}]
-  (let [descriptor (descriptor-of state (driver/projector-driver-id (get-in state [:projectors projector-id])))
+  (let [descriptor (descriptor-of state (rig/driver-id (get-in state [:projectors projector-id])))
         updates (cond-> (dissoc updates :driver :driver-config)
                   (and (contains? updates :host)
                        (not (and (string? (:host updates))
@@ -341,7 +326,7 @@
 (defn- handle-projectors-update-driver-config
   [{:keys [projector-id key value state]}]
   (let [p (get-in state [:projectors projector-id])
-        id (driver/projector-driver-id p)
+        id (rig/driver-id p)
         spec (u/seek #(= key (:key %)) (:fields (descriptor-of state id)))
         {:keys [ok] :as result} (when (and p (not= :idn id) spec) (driver/coerce-field spec value))
         stored (:driver-config p)
@@ -445,7 +430,7 @@
   (let [[kind driver key output-id] stable-id]
     (mapv (fn [device]
             (cond
-              (and (= :idn (:driver p :idn)) (= :idn (:driver device :idn)) (= host (:address device)))
+              (and (rig/idn? p) (rig/idn? device) (= host (:address device)))
               (update device :services (fn [services] (filterv #(not= (rig/output-number service-id) (rig/output-number (:service-id %))) services)))
 
               (and (= :device kind) (= driver (:driver device)) (= key (:device-key device)))
@@ -490,7 +475,7 @@
     (not (guard/outputting? state projector-id)) {:state state}
 
     (and (show-playing? state) (not confirmed?))
-    {:state (guard/ask state {:title (str "Identify " (guard/projector-name state projector-id) "?")
+    {:state (guard/ask state {:title (str "Identify " (rig/projector-name state projector-id) "?")
                               :message "It shows the test pattern for 3 seconds instead of the show."
                               :confirm-label "Identify"
                               :event event})}
@@ -510,9 +495,9 @@
 (defn- write-zone
   [state projector-id zone message intent]
   (let [old (get-in state [:projectors projector-id :safety])
-        new (try (safety/normalize zone) (catch clojure.lang.ExceptionInfo _ ::unreadable))]
+        new (safety/readable zone)]
     (cond
-      (= ::unreadable new) {:state state}
+      (nil? new) {:state state}
 
       (and intent (guard/outputting? state projector-id) (safety/widens? old new))
       (if (guard/asking? state)
@@ -522,7 +507,7 @@
       :else {:state (assoc-in state [:projectors projector-id :safety] new)})))
 
 (defn- live-message [state projector-id]
-  (str (guard/projector-name state projector-id) " is on. Light can reach places it couldn't before."))
+  (str (rig/projector-name state projector-id) " is on. Light can reach places it couldn't before."))
 
 (def ^:private reviewed-keys
   [:event/type :projector-id :path :value :coordinates :index :row-version])
@@ -530,7 +515,7 @@
 (defn- question-message
   [state {:keys [event/type projector-id index]}]
   (if (= :projectors/remove-blocked-area type)
-    (str (guard/projector-name state projector-id) " is on. Light can reach Blocked " (inc index) " again.")
+    (str (rig/projector-name state projector-id) " is on. Light can reach Blocked " (inc index) " again.")
     (live-message state projector-id)))
 
 (defn- handle-reviewed-zone-edit
@@ -550,24 +535,11 @@
         (write-zone state projector-id after (question-message state intent) intent)
         {:state state}))))
 
-(defn- handle-projectors-set-safety-coordinate
-  [event]
-  (handle-reviewed-zone-edit event))
-
-(defn- handle-projectors-drag-safety
-  [event]
-  (handle-reviewed-zone-edit event))
-
-(defn- handle-projectors-reset-safety
-  [event]
-  (handle-reviewed-zone-edit event))
-
 (def ^:const max-blocked-areas 8)
 
 (defn- handle-projectors-add-blocked-area
   [{:keys [projector-id state]}]
-  (let [zone (try (safety/normalize (get-in state [:projectors projector-id :safety]))
-                  (catch clojure.lang.ExceptionInfo _ nil))]
+  (let [zone (safety/readable (get-in state [:projectors projector-id :safety]))]
     (if (or (not (contains? (:projectors state) projector-id))
             (nil? zone)
             (>= (count (:blocked zone)) max-blocked-areas))
@@ -576,10 +548,6 @@
             cx (/ (+ x0 x1) 2.0) cy (/ (+ y0 y1) 2.0)
             area [(max x0 (- cx 0.2)) (max y0 (- cy 0.1)) (min x1 (+ cx 0.2)) (min y1 (+ cy 0.1))]]
         {:state (assoc-in state [:projectors projector-id :safety] (update zone :blocked conj area))}))))
-
-(defn- handle-projectors-remove-blocked-area
-  [event]
-  (handle-reviewed-zone-edit event))
 
 (defn- handle-projectors-copy-safety
   [{:keys [review-id state] :as event}]
@@ -598,7 +566,7 @@
         (empty? grown) {:state after}
         (guard/asking? state) {:state state}
         :else {:state (guard/ask-review state {:title (str "Allow light in a larger area on "
-                                                           (guard/names-text (map #(guard/projector-name state %) grown))
+                                                           (guard/names-text (map #(rig/projector-name state %) grown))
                                                            "?")
                                                :message "They are on. Light can reach places it couldn't before."
                                                :intent intent
@@ -647,11 +615,9 @@
     :projectors/remove (handle-projectors-remove event)
     :projectors/identify (handle-projectors-identify event)
     :projectors/identify-ended (handle-projectors-identify-ended event)
-    :projectors/set-safety-coordinate (handle-projectors-set-safety-coordinate event)
-    :projectors/drag-safety (handle-projectors-drag-safety event)
-    :projectors/reset-safety (handle-projectors-reset-safety event)
+    (:projectors/set-safety-coordinate :projectors/drag-safety :projectors/reset-safety
+     :projectors/remove-blocked-area) (handle-reviewed-zone-edit event)
     :projectors/add-blocked-area (handle-projectors-add-blocked-area event)
-    :projectors/remove-blocked-area (handle-projectors-remove-blocked-area event)
     :projectors/copy-safety (handle-projectors-copy-safety event)
     
     :projectors/toggle-calibration (handle-projectors-toggle-calibration event)

@@ -231,3 +231,11 @@
    Returns: Vector of copied items with fresh UUIDs"
   [items]
   (fresh-ids (mapv with-uuid items)))
+
+(defn sole-selected
+  "[path item] of the item selected-ids names in items, or nil unless
+   exactly one id is selected and items holds it."
+  [items selected-ids]
+  (when (= 1 (count selected-ids))
+    (when-let [path (find-path-by-id items (first selected-ids))]
+      [path (get-item-at-path items path)])))

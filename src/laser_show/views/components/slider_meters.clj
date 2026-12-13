@@ -30,10 +30,7 @@
         (when show-value (str " · show " (percent show-value)))
         (when-not wired? " · not wired"))))
 
-(defn redraw-meter!
-  "A meter, whose user data is {:slot :label :wired?}: its bar and its text
-   from where the newest tick had the fader (snapshot :faders; none before
-   the first tick) and a playing show's curve on it (snapshot :automation)."
+(defn- redraw-meter!
   [^Node node snapshot {:keys [slot label wired?]}]
   (let [value (get-in snapshot [:faders slot])]
     (when-let [^ProgressBar bar (.lookup node ".vibe-meter-bar")]

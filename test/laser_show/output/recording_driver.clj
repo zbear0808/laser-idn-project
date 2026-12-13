@@ -32,7 +32,7 @@
 (defn recording-driver
   "{:driver d :calls (atom [...]) :frames (atom [...]) :threads (atom [...])}.
 
-   d is a valid API 1 driver. Every call to it is recorded in :calls, in
+   d is a valid driver. Every call to it is recorded in :calls, in
    order: [:open config ctx], [:ready? answer], [:send n] (n points),
    [:on-error], [:close], [:status]. :frames holds every frame sent, in
    order, and :threads [kind thread-name] for each call. A call is recorded
@@ -86,7 +86,6 @@
       :threads threads
       :driver (cond-> {:id id
                        :name "Recording driver"
-                       :api 1
                        :transport :other
                        :fields []
                        :open (fn [config ctx]

@@ -38,8 +38,8 @@
   [-500 500])
 
 (defn deck-show
-  "The key of the show for track (a deck's loaded track identity,
-   decks/track-identity), or nil: the show the rekordbox matcher
+  "The key of the show for track (a deck's loaded track
+   identity), or nil: the show the rekordbox matcher
    (rekordbox.match/match-track) finds :matched among the show library
    ([:chains :shows], by id), the same matcher the import uses. A
    suggestion (same name, different length) or a tie is no show: the

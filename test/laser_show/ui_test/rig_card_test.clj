@@ -52,18 +52,6 @@
           :exclude-from-all? false :scan-rate 25000}
          opts))
 
-(defn- circle-cue
-  [n]
-  {:destination-zone {:zone-group-id :all}
-   :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
-            :params {:num-points (dec n)}}]})
-
-(defn- play!
-  [cue]
-  (events/write-state! assoc-in [:chains :cue-chains [7 3]] cue)
-  (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
-  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [7 3]]))))
-
 (defn- status [] (get-in (state/get-raw-state) [:backend :streaming :status :projectors :a]))
 
 (defn- stream! [robot]
@@ -92,7 +80,7 @@
 (deftest thumbnail-draws-the-last-driver-frame-test
   (let [robot (ui/robot)]
     (events/write-state! assoc :projectors {:a (laser :safety {:limit [-1.0 -1.0 0.0 1.0] :blocked []})})
-    (play! (circle-cue 200))
+    (fixtures/play! [7 3] (fixtures/circle-cue 200))
     (ui/click! robot "#projectors-tab")
     (fixtures/with-clock
       (fn [_]
@@ -121,7 +109,7 @@
     (is (empty? (lit-columns "#rig-card-thumbnail-a")) "nothing drawn but its outline")
     (is (not (meter-shown?)) "and no meter (Q-Z3-2 A)")
     (testing "streaming, then stopped: it says so again, with its outline only and no meter"
-      (play! (circle-cue 200))
+      (fixtures/play! [7 3] (fixtures/circle-cue 200))
       (fixtures/with-clock
         (fn [_]
           (stream! robot)
@@ -322,7 +310,7 @@
 (deftest card-turns-amber-below-its-minimum-test
   (let [robot (ui/robot)]
     (events/write-state! assoc :projectors {:a (laser)})
-    (play! (circle-cue 3000))
+    (fixtures/play! [7 3] (fixtures/circle-cue 3000))
     (ui/click! robot "#projectors-tab")
     (fixtures/with-clock
       (fn [_]
@@ -338,7 +326,7 @@
 (deftest thinned-laser-shows-its-cut-test
   (let [robot (ui/robot)]
     (events/write-state! assoc :projectors {:a (laser)})
-    (play! (circle-cue 2000))
+    (fixtures/play! [7 3] (fixtures/circle-cue 2000))
     (ui/click! robot "#projectors-tab")
     (fixtures/with-clock
       (fn [_]
@@ -355,7 +343,7 @@
                               (assoc :projectors {:a (laser)})
                               (assoc-in [:chains :projector-effects :a :items]
                                         [{:id (random-uuid) :effect-id :decimate :enabled? true :params {:kpps 25 :fps 30}}])))
-    (play! (circle-cue 3000))
+    (fixtures/play! [7 3] (fixtures/circle-cue 3000))
     (ui/click! robot "#projectors-tab")
     (fixtures/with-clock
       (fn [_]
@@ -373,7 +361,7 @@
     (events/write-state! #(-> %
                               (assoc :projectors {:a (laser)})
                               (assoc-in [:projector-ui :active-projector] :a)))
-    (play! (circle-cue 3000))
+    (fixtures/play! [7 3] (fixtures/circle-cue 3000))
     (ui/click! robot "#projectors-tab")
     (ui/assert-text! "#projector-fit-min-fps" "20")
     (ui/assert-disabled! "#projector-fit-dim-floor")

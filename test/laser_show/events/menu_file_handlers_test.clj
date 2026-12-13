@@ -10,7 +10,6 @@
    [laser-show.animation.keyframes :as kf]
    [laser-show.app :as app]
    [laser-show.events.core :as events]
-   [laser-show.events.handlers.files :as files]
    [laser-show.events.handlers.menu :as menu]
    [laser-show.output.jar-builder :as jar]
    [laser-show.state.core :as state]
@@ -40,7 +39,7 @@
       (assoc-in [:timing :bpm] 140.0)
       (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle}]})
       (assoc-in [:chains :effect-chains [1 1]] {:items [{:type :effect :effect-id :scale}]})
-      (assoc-in [:projectors :proj-a] {:name "A" :host "10.0.0.1" :zone-groups [:all]})
+      (assoc-in [:projectors :proj-a] {:name "A" :host "10.0.0.1"})
       (assoc-in [:project :dirty?] true)))
 
 (def runtime-state
@@ -412,7 +411,7 @@
                                      :contents (zip-contents-of show) :state document-state})))
         fits (open two-lasers)
         pinned (open (assoc-in two-lasers [:chains :cue-chains [0 0]]
-                               {:items [] :destination-zone {:zone-group-id :auto.laser/p-r}}))]
+                               {:items [] :target :auto.laser/p-r}))]
     (testing "a show that fits this rig: no report, but what it kept for one"
       (is (= {:open? false :mode :report :file "friday.zip"}
              (select-keys (get-in fits [:ui :dialogs :rig-report]) [:open? :mode :file]))))
@@ -1013,15 +1012,13 @@
 (deftest save-remembers-the-file-test
   (let [s (assoc-in document-state [:recent :path] recent-path)]
     (is (= {:path recent-path :file-path test-file}
-           (:recent/remember (files/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1}))))
-    (is (not (contains? (files/handle {:event/type :project/mark-clean :state s :time 1}) :recent/remember))
-        "marked clean without a file written")))
+           (:recent/remember (menu/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1}))))))
 
 (deftest save-remembers-before-what-waited-for-it-test
   (testing "the effects run in the map's order after :state (events.core/state-first), and :dispatch runs inline"
     (let [s (assoc-in document-state [:recent :path] recent-path)
-          result (files/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1
-                                :then {:event/type :file/exit :force? true}})]
+          result (menu/handle {:event/type :project/mark-clean :file-path test-file :state s :time 1
+                               :then {:event/type :file/exit :force? true}})]
       (is (= [:state :recent/remember :dispatch] (vec (keys result)))
           "Exit's then would end the app before the show was remembered"))))
 
@@ -1047,8 +1044,8 @@
   (is (not (contains? (menu/handle {:event/type :file/project-loaded :file-path test-file
                                     :contents (zip-contents-of document-state) :state document-state})
                       :recent/remember)))
-  (is (not (contains? (files/handle {:event/type :project/mark-clean :file-path test-file
-                                     :state document-state :time 1})
+  (is (not (contains? (menu/handle {:event/type :project/mark-clean :file-path test-file
+                                    :state document-state :time 1})
                       :recent/remember))))
 
 (deftest save-and-open-write-recent-edn-test

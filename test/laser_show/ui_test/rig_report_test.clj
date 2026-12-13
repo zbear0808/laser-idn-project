@@ -49,8 +49,7 @@
    :stable-id [:host host 1] :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
 
 (def ^:private rig-doc
-  {:rig-file/version 1
-   :projectors {:projector-10-0-0-5-1 (assoc (laser "Laser L" "10.0.0.5") :zone-groups [:group-beams])}
+  {:projectors {:projector-10-0-0-5-1 (assoc (laser "Laser L" "10.0.0.5") :zone-groups [:group-beams])}
    :virtual-projectors {}
    :rig {:order [] :middle :split :split-width 0.75}
    :chains {:projector-effects {}}
@@ -109,20 +108,14 @@
       (ui/wait-for! #(some? (ui/query "#rig-card-projector-10-0-0-5-1")))
       (is (true? (get-in (app-state) [:rig-file :read-only?])) "the rig is used, read only")
       (finally
-        (rig-store/release! other-window))))
-  (testing "a file from a newer build: used, but not saved"
-    (spit (rig-path) (pr-str (assoc rig-doc :rig-file/version 2)))
-    (start-with-rig!)
-    (ui/click! (ui/robot) "#projectors-tab")
-    (ui/assert-text! "#rig-file-banner" "This rig file comes from a newer version of Laser Show. It is used, but not saved.")
-    (is (true? (get-in (app-state) [:rig-file :read-only?])))))
+        (rig-store/release! other-window)))))
 
 (deftest open-on-an-empty-rig-asks-to-set-it-up-test
   (let [robot (ui/robot)
         friday (show-zip! "friday.zip"
                           {:projector-10-0-0-5-1 (assoc (laser "Laser L" "10.0.0.5") :safety {:limit [-0.9 -0.9 0.9 0.9] :blocked []})
                            :projector-10-0-0-7-1 (laser "Laser R" "10.0.0.7")}
-                          {[0 0] {:items [] :destination-zone {:zone-group-id :auto.laser/projector-10-0-0-5-1}}})]
+                          {[0 0] {:items [] :target :auto.laser/projector-10-0-0-5-1}})]
     (start-with-rig!)
     (open! friday)
     (ui/assert-text! "#rig-setup-title" "Set up your rig from friday.zip?")
@@ -166,7 +159,7 @@
 (deftest report-choose-lasers-opens-the-group-test
   (let [robot (ui/robot)
         show (show-zip! "graphics.zip" {:projector-10-0-0-5-1 (laser "Laser L" "10.0.0.5")}
-                        {[0 0] {:items [] :destination-zone {:zone-group-id :graphics}}})]
+                        {[0 0] {:items [] :target :graphics}})]
     (start-on-laser-l!)
     (open! show)
     (ui/assert-text! "#rig-report-title" "graphics.zip on this rig")
@@ -184,8 +177,8 @@
   (let [robot (ui/robot)
         show (show-zip! "beams.zip" {:projector-10-0-0-5-1 (laser "Laser L" "10.0.0.5")
                                      :projector-10-0-0-9-1 (laser "SR Beam" "10.0.0.9")}
-                        {[0 0] {:items [] :destination-zone {:zone-group-id :auto.laser/projector-10-0-0-9-1}}
-                         [1 0] {:items [] :destination-zone {:zone-group-id :auto.laser/projector-10-0-0-9-1}}})]
+                        {[0 0] {:items [] :target :auto.laser/projector-10-0-0-9-1}
+                         [1 0] {:items [] :target :auto.laser/projector-10-0-0-9-1}})]
     (start-on-laser-l!)
     (open! show)
     (ui/assert-text! "#rig-report-pin-projector-10-0-0-9-1" "⚠ 2 cues are pinned to SR Beam, which isn't on this rig.")
@@ -205,18 +198,18 @@
                         {}
                         :effects {[2 1] {:active? false
                                          :items [{:id (random-uuid) :effect-id :zone-pattern :enabled? true
-                                                  :params {:zones [:zone/f :auto.laser/gone]}
+                                                  :params {:zones [:auto/even :auto.laser/gone]}
                                                   :keyframe-modulator {:enabled? true
                                                                        :keyframes [{:position 0.0
-                                                                                    :params {:steps [[:zone/c] [:auto.laser/gone] []]}}]}}]}})]
+                                                                                    :params {:steps [[:auto/center] [:auto.laser/gone] []]}}]}}]}})]
     (start-on-laser-l!)
     (open! show)
     (ui/assert-text! "#rig-report-title" "balcony.zip on this rig")
     (ui/assert-text! "#rig-report-pin-gone" "⚠ Balcony, which isn't on this rig, is referenced by 1 effect cell.")
     (ui/click! robot "#rig-report-pin-to-gone")
     (ui/click! robot "#rig-report-pin-gone-to-projector-10-0-0-5-1")
-    (ui/wait-for! #(= [{:position 0.0 :params {:steps [[:zone/c] [:auto.laser/projector-10-0-0-5-1] []]}}] (keyframes)))
-    (is (= [:zone/f :auto.laser/projector-10-0-0-5-1] (get-in (app-state) [:chains :effect-chains [2 1] :items 0 :params :zones])))
+    (ui/wait-for! #(= [{:position 0.0 :params {:steps [[:auto/center] [:auto.laser/projector-10-0-0-5-1] []]}}] (keyframes)))
+    (is (= [:auto/even :auto.laser/projector-10-0-0-5-1] (get-in (app-state) [:chains :effect-chains [2 1] :items 0 :params :zones])))
     (ui/wait-for! #(nil? (ui/query "#rig-report-pin-gone")))
     (is (false? (get-in (app-state) [:chains :effect-chains [2 1] :active?])) "repinned, not switched on")
     (is (true? (get-in (app-state) [:project :dirty?])) "a show edit: unsaved")))

@@ -663,32 +663,6 @@
     (finally
       (stop-learning!))))
 
-(deftest relearning-a-map-pad-moves-its-key-test
-  (try
-    (let [odd-even {:type :zone-map :target :map/odd-even}
-          unison {:type :zone-map :target :map/unison}
-          s0 (assoc-in (shown) [:config :input :trigger-map]
-                       {(note-key 36) odd-even (note-key 37) unison})
-          learning-it (learning s0 odd-even)]
-      (is (= odd-even (learning-target learning-it)) "learn aims at the pad")
-      (is (= {(note-key 50) odd-even (note-key 37) unison} (trigger-map (captured learning-it (note 50))))
-          "Z4-Q2 A: one key a pad, so learning it again moves it; another pad keeps its own")
-      (testing "learned over HIT's key: the key is the pad's now, and the label says so"
-        (let [s (-> (shown)
-                    (assoc-in [:config :input :trigger-map] {(note-key 36) {:type :vibe :role :hit}})
-                    (history/mark-clean)
-                    (learning odd-even))
-              s' (captured s (note 36))]
-          (is (= {(note-key 36) odd-even} (trigger-map s')))
-          (is (= "Learn Control (replaces HIT)" (history/undo-label (:history s'))))))
-      (testing "the label names a pad over another pad's key"
-        (let [s (-> (assoc-in (shown) [:config :input :trigger-map] {(note-key 37) unison})
-                    (history/mark-clean)
-                    (learning odd-even))]
-          (is (= "Learn Control (replaces zone map Unison)" (history/undo-label (:history (captured s (note 37)))))))))
-    (finally
-      (stop-learning!))))
-
 (deftest relearning-a-pattern-pad-moves-its-key-test
   (try
     (let [chase {:type :pattern-pad :target :chase}
@@ -707,21 +681,15 @@
                     (learning chase))
               label (fn [k] (history/undo-label (:history (captured s (note k)))))]
           (is (= "Learn Control (replaces pattern pad Off)" (label 37)))
-          (is (= "Learn Control (replaces zone step)" (label 38)))
-          (is (= "Learn Control (replaces zone map CYCLE)"
-                 (history/undo-label (:history (-> (assoc-in (shown) [:config :input :trigger-map]
-                                                             {(note-key 39) {:type :zone-map :target :cycle}})
-                                                   (history/mark-clean)
-                                                   (learning chase)
-                                                   (captured (note 39))))))))))
+          (is (= "Learn Control (replaces zone step)" (label 38))))))
     (finally
       (stop-learning!))))
 
-(deftest map-pad-learn-ignores-a-cc-test
+(deftest pad-learn-ignores-a-cc-test
   (try
-    (let [odd-even {:type :zone-map :target :map/odd-even}
+    (let [chase {:type :pattern-pad :target :chase}
           s0 (shown)
-          [_ p] (armed s0 (start-learn s0 odd-even))]
+          [_ p] (armed s0 (start-learn s0 chase))]
       (move! 0 1 0.1 0.9 0.0 1.0)
       (router/dispatch! (input-events/note-on :midi 0 36 1.0))
       (is (= :note-on (:type (taken p))) "moving a control is how a fader learns: a pad never takes it; the note after it does"))

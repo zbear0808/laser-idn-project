@@ -13,7 +13,7 @@
             [laser-show.vibes.library :as library]))
 
 (def ^:private shape
-  {:items [{:type :preset :preset-id :circle}] :destination-zone {:zone-group-id :all}})
+  {:items [{:type :preset :preset-id :circle}]})
 
 (defn- starter
   []

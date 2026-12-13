@@ -124,5 +124,4 @@
           (events/dispatch! {:event/type :timeline/add-effect-to-item :show-id @!show
                              :item-id :scale :item (fx-def :scale) :target-track-id t1})
           (ui/wait-for! #(ui/visible? ".tl-device"))
-          (shot! "09-track-effects")))
-      (is true))))
+          (shot! "09-track-effects"))))))

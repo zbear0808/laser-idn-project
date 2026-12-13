@@ -34,3 +34,12 @@
     (testing "a bad or out-of-range channel refuses the whole edit"
       (doseq [typed ["0" "17" "-1" "," "1, x" "1, 17" "x" "1.5" "NaN"]]
         (is (nil? (commit typed)) (pr-str typed))))))
+
+(deftest enabled-box-sends-the-state-it-was-toggled-to-test
+  (let [box (some #(when (= "midi-enabled" (get-in % [:desc :id])) %) (desc/descs (card {:enabled? false})))
+        change (:on-change box)]
+    (is (some? change) "an applied-control, bound to the toggle it was given")
+    (when change
+      (is (= {:event/type :input/midi-enable} (change true)))
+      (is (= {:event/type :input/midi-disable} (change false))
+          "a second click before a render turns MIDI off, never on again"))))

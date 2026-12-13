@@ -107,8 +107,10 @@
                              "Open a show in the timeline editor to record."]
                             ["a locked tempo" (assoc-in (rh-world) [:chains :shows s1 :timeline/tempo-bpm] 128.0)
                              "This show's tempo is locked at 128.0 BPM and the BPM is 120.0. Match them to record."]
-                            ["its zone pattern" (assoc-in (rh-world) [:chains :shows s1 :zone-patterns] [{:effect-id :zone-chase :enabled? true}])
-                             "This show moves its pictures with a zone pattern, so it can't be recorded into."]
+                            ["its zone pattern" (assoc-in (rh-world) [:chains :shows s1 :zone-patterns] [{:effect-id :zone-pattern :enabled? true}])
+                             "This show moves its pictures with a zone pattern or a Reroute, so it can't be recorded into."]
+                            ["its Reroute" (assoc-in (rh-world) [:chains :shows s1 :zone-patterns] [{:effect-id :reroute :enabled? true :params {:table {}}}])
+                             "This show moves its pictures with a zone pattern or a Reroute, so it can't be recorded into."]
                             ["being written" (assoc-in (rh-world) [:recording :session] {:id :old :stop {:t 1 :why :toggle}})
                              "Finishing the last take."]]]
     (testing why
@@ -194,9 +196,9 @@
   (let [s (record (rh-world) {:beats 0.0 :running? false})]
     (is (= :stop (get-in (rh-run s {:event/type :transport/stop}) [:recording :session :stop :why])) "the toolbar's Stop")
     (let [bound (-> s
-                    (assoc-in [:config :input :trigger-map {:source :osc :id :b}] {:type :blackout})
+                    (assoc-in [:config :input :trigger-map {:source :osc :id :b}] {:type :stop-all})
                     (rh-run {:event/type :trigger/input :input-event {:type :trigger :source :osc :id :b :timestamp 100500}}))]
-      (is (= :stop (get-in bound [:recording :session :stop :why])) "a {:type :blackout} binding: a plain Stop"))
+      (is (= :stop (get-in bound [:recording :session :stop :why])) "a Stop binding"))
     (let [dark (rh-run s {:event/type :vibe/press :role :blackout})]
       (is (nil? (get-in dark [:recording :session :stop])) "BLACKOUT's own stop doesn't")
       (is (= :all (get-in dark [:playback :requests :restart :keep])))
@@ -290,6 +292,13 @@
     (testing "New keeps the options"
       (let [s (rh-run s {:event/type :recording/set-option :key :count-in :value 4})]
         (is (= 4 (get-in (rh-run s {:event/type :file/new-project :force? true}) [:recording :settings :count-in])))))))
+
+(deftest a-curve-track-is-never-armed-test
+  (let [t-curve #uuid "00000000-0000-4000-8000-0000000000c1"
+        world (update-in (rh-world) [:chains :shows s1 :tracks] conj
+                         {:id t-curve :type :track :name "Hue" :curve-of {:effect (random-uuid) :key :hue}})
+        s (rh-run world {:event/type :recording/arm :show-id s1 :track-id t-curve :armed? true})]
+    (is (not (contains? (get-in s [:recording :armed s1]) t-curve)))))
 
 (deftest set-input-is-one-undo-step-test
   (let [s (rh-run (rh-world) {:event/type :recording/set-input :show-id s1 :track-id t-hit :role :accent :on? true})]

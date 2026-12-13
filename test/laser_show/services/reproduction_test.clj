@@ -1,9 +1,11 @@
 (ns laser-show.services.reproduction-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.services.frame-service :as frame-service]
             [laser-show.animation.types :as t]
-            [laser-show.idn.output-config :as output-config]
-            [laser-show.idn.fragmentation :as fragmentation]))
+            [laser-show.state.core :as state]
+            [laser-show.state.domains :as domains]))
+
+(use-fixtures :each (fn [f] (state/init-state! (domains/build-initial-state)) (f)))
 
 (defn validate-point [idx pt]
   (let [x (nth pt t/X)
@@ -23,7 +25,7 @@
     (let [track-id #uuid "00000000-0000-0000-0000-000000000001"
           cue-chain
           {:type :cue-chain-items,
-           :tracks [{:id track-id, :name "Track 1", :zone-group-id :all}]
+           :tracks [{:id track-id, :name "Track 1"}]
            :items
            [{:type :group,
              :id #uuid "e99e1510-227b-43b0-b311-83f723561f50",
@@ -59,7 +61,7 @@
           timing-ctx {:accumulated-beats 2.0 :accumulated-ms 1000.0 :phase-offset 0.0 :effective-beats 2.0
                       :time-ms 1000 :bpm bpm :trigger-time 0}
 
-          full-cue-chain {:items (:items cue-chain) :tracks (:tracks cue-chain) :destination-zone {:zone-group-id :all}}
+          full-cue-chain {:items (:items cue-chain) :tracks (:tracks cue-chain)}
 
           frames-by-zone (frame-service/generate-frames-by-zone full-cue-chain timing-ctx)
           generated-frame (get frames-by-zone :all)]
@@ -82,26 +84,4 @@
           (println (str "Star Pt " i ": " pt)))
 
         (let [visible-star-points (filter #(not (t/blanked? %)) star-points)]
-          (println "Visible star points count:" (count visible-star-points))
-          ))
-
-      (testing "IDN Fragmentation"
-        (let [buf (java.nio.ByteBuffer/allocate 65536)
-              out-config laser-show.idn.output-config/standard-config
-              packets (laser-show.idn.fragmentation/frame->fragmented-packets
-                       buf generated-frame 0 0 1000
-                       :output-config out-config)]
-          (println "Generated packets:" (count packets))
-          (println "Using Config:" (laser-show.idn.output-config/config-name out-config))
-          (println "Bytes per sample:" (laser-show.idn.output-config/bytes-per-sample out-config))
-          (is (= 8 (laser-show.idn.output-config/bytes-per-sample out-config)) "Standard config should be 8 bytes per sample")
-
-          (let [bps (laser-show.idn.output-config/bytes-per-sample out-config)]
-            (doseq [[i pkt] (map-indexed vector packets)]
-              (println "Packet" i "size:" (count pkt))
-              (let [overhead (if (zero? i) 32 8)
-                    sample-data-size (- (count pkt) overhead)]
-                (is (zero? (mod sample-data-size bps))
-                    (str "Packet " i " sample data (" sample-data-size " bytes) should be divisible by bytes-per-sample (" bps ")")))))
-
-          (is (> (count packets) 1) "Frame should be fragmented (size > MTU)"))))))
+          (println "Visible star points count:" (count visible-star-points)))))))

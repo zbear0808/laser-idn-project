@@ -19,7 +19,7 @@
 (def nses '[laser-show.animation.safety-test
             laser-show.animation.test-pattern-test
             laser-show.backend.multi-engine-test
-            laser-show.routing.legacy-shows-test
+            laser-show.test-support.rig-shows
             laser-show.routing.zone-shows-test
             laser-show.test-support.contact-sheet-test])
 (apply require nses)

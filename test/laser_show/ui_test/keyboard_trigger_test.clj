@@ -118,12 +118,12 @@
     (is (empty? @*key-edges*) "unbound Space reaches Play/Stop without entering the router")))
 
 (deftest bound-space-overrides-play-stop-test
-  (bind! :space {:type :zone-map :target :map/odd-even})
-  (events/write-state! assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/a)
-  (ui/assert-text! "#zone-map-chip-left-right" "● Left / Right")
+  (bind! :space {:type :pattern-pad :target :chase})
+  (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(zone-patterns/preset-instance :alternate :cue)])
+  (ui/assert-text! "#pattern-chip-as-set" "● As set")
   (ui/press! (main-robot!) KeyCode/SPACE)
-  (ui/wait-for! #(= :map/odd-even (at :zone-map :active)))
-  (ui/assert-text! "#zone-map-chip-odd-even" "● Odd / Even")
+  (ui/wait-for! #(= :chase (at :pattern-pads :style)))
+  (ui/assert-text! "#pattern-chip-chase" "● Chase")
   (is (events/flush!))
   (is (not (playing?)) "the same Space did not run Play"))
 
@@ -295,7 +295,7 @@
                      :create-first? true})
   (let [robot (ui/focus! (ui/robot) "#step-grid-body")
         first-step #(at :chains :cue-chains [0 0] :zone-patterns 0 :params :steps 0)]
-    (ui/wait-for! #(= [:zone/a] (first-step)))
+    (ui/wait-for! #(= [:auto/left] (first-step)))
     (ui/press! robot KeyCode/SPACE)
     (ui/wait-for! #(= [] (first-step)))
     (is (nil? (cue [1 0])))
@@ -329,11 +329,11 @@
     (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns]
                          [(zone-patterns/preset-instance :alternate :cue)])
     (ui/assert-visible! "#preview-panel")
-    (.push ^FxRobot robot (into-array KeyCode [KeyCode/SHORTCUT KeyCode/P]))
+    (ui/press! robot KeyCode/SHORTCUT KeyCode/P)
     (ui/wait-for! #(not (ui/visible? "#preview-panel")))
     (is (nil? (at :pattern-pads :style)) "Shortcut+P toggled the preview instead of the pattern")
     (is (empty? @*key-edges*))
-    (.push ^FxRobot robot (into-array KeyCode [KeyCode/SHIFT KeyCode/P]))
+    (ui/press! robot KeyCode/SHIFT KeyCode/P)
     (ui/wait-for! #(= :chase (at :pattern-pads :style)))
     (ui/assert-text! "#pattern-chip-chase" "● Chase")
     (is (= [[:p :pressed] [:p :released]] @*key-edges*) "Shift+P still plays the P binding")))

@@ -16,12 +16,11 @@
    LaserPoints are vectors [x y r g b] with NORMALIZED values: x, y in -1..1,
    r, g, b in 0..1."
   (:require [cljfx.api :as fx]
-            [clojure.string :as str]
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.common.timing :as timing]
+            [laser-show.css.core :as css]
             [laser-show.routing.rig :as rig]
-            [laser-show.routing.targets :as targets]
             [laser-show.subs :as subs]
             [laser-show.common.util :as u]
             [laser-show.views.components.clock-view :as clock-view]
@@ -116,9 +115,7 @@
   (.setFont gc @message-font)
   (.fillText gc text (- (/ width 2) (* 4.0 (count text))) (/ height 2)))
 
-(defn draw-preview
-  "Draw points (a LaserFrame) on canvas, or message (default \"No Preview\")
-   when there are none: lines first, then a dot on each point."
+(defn- draw-preview
   ([canvas points] (draw-preview canvas points "No Preview"))
   ([^Canvas canvas points message]
    (let [gc (.getGraphicsContext2D canvas)
@@ -134,13 +131,13 @@
 (defn cell-points
   "The points a cell shows of a tick's preview ({:points :ref-frames
    :projector-frames}, frame-service/preview-data), for its config
-   ({:target ref}; an old {:zone-group-id ref} reads the same):
+   ({:target ref}):
    - no target: every cue and zone (the master view);
    - a laser's own ref (:auto.laser/<id>): what that laser draws, composed
      as its engine composes it, before its calibration;
    - any other ref: what is sent to it ([] when nothing is)."
   [preview cell]
-  (let [target (if (contains? cell :target) (:target cell) (:zone-group-id cell))]
+  (let [target (:target cell)]
     (cond
       (nil? target) (:points preview)
       (rig/laser-of target) (or (some-> (get-in preview [:projector-frames (rig/laser-of target)]) deref :frame) [])
@@ -287,9 +284,7 @@
   [zone-id]
   (if zone-id (text/ref-text zone-id) "master"))
 
-(defn zone-selector-popup-item
-  "Single item in the zone selector popup menu; a built-in group (locked?)
-   shows a lock."
+(defn- zone-selector-popup-item
   [{:keys [cell-index zone-id zone-name zone-color selected? locked?]}]
   {:fx/type :h-box
    :id (str "preview-zone-option-" cell-index "-" (zone-id-text zone-id))
@@ -315,24 +310,15 @@
                           :text "✓"
                           :style "-fx-text-fill: #4AD94A; -fx-font-size: 11;"})])})
 
-(def ^:private zone-fill
-  "#4992db")
-
 (defn- popup-header [text]
   {:fx/type :label
    :text text
-   :style "-fx-text-fill: #808080; -fx-font-size: 9; -fx-font-weight: bold; -fx-padding: 4 8 2 8;"})
+   :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 9; -fx-font-weight: bold; -fx-padding: 4 8 2 8;")})
 
-(defn zone-selector-popup
-  "Popup menu for what a preview cell shows, the Target menu's rows in the
-   :preview scope (views/components/target_control.clj): the master view,
-   All, the zones the show uses (zones plan Z4: what is drawn into each),
-   then everything else a cue can be sent to (subs/target-groups: the
-   automatic groups, each laser, your groups); a laser's cell shows what
-   that laser draws. Positioned below the label in a stack-pane."
+(defn- zone-selector-popup
   [{:keys [fx/context cell-index]}]
   (let [groups (fx/sub-ctx context subs/target-groups-by-id)
-        {:keys [names] :as ctx} (target-control/menu-context context)
+        ctx (target-control/menu-context context)
         cell-config (fx/sub-ctx context subs/preview-cell-config cell-index)
         current (:target cell-config)
         rows (target-control/menu-model (assoc ctx :scope :preview :own current))
@@ -347,22 +333,17 @@
     {:fx/type :v-box
      :style "-fx-background-color: #2D2D2D; -fx-padding: 4; -fx-background-radius: 4; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 8, 0, 0, 2); -fx-translate-y: 22;"
      :on-mouse-exited {:event/type :preview/close-zone-selector}
-     :children (let [zones? (some #(= :zone (:kind %)) rows)]
-                 (into []
-                       (keep (fn [{:keys [kind text target]}]
-                               (case kind
-                                 :master (item nil text "#808080" false)
-                                 :header (if (str/starts-with? text "ZONES")
-                                           (when zones? (popup-header "ZONES"))
-                                           (popup-header text))
-                                 :zone (item target (targets/ref-name names target) zone-fill false)
-                                 (:ref :group) (let [g (get groups target)]
-                                                 (item target (or (:name g) text) (or (:color g) "#808080") (zone-chips/locked? g)))
-                                 nil)))
-                       rows))}))
+     :children (into []
+                     (keep (fn [{:keys [kind text target]}]
+                             (case kind
+                               :master (item nil text (css/text-muted) false)
+                               :header (popup-header text)
+                               (:ref :group) (let [g (get groups target)]
+                                               (item target (or (:name g) text) (or (:color g) (css/text-muted)) (zone-chips/locked? g)))
+                               nil)))
+                     rows)}))
 
-(defn zone-selector-label
-  "Clickable zone label that opens the zone selector popup."
+(defn- zone-selector-label
   [{:keys [fx/context cell-index zone-name zone-color]}]
   {:fx/type :h-box
    :id (str "preview-zone-label-" cell-index)
@@ -380,7 +361,7 @@
                :style "-fx-text-fill: white; -fx-font-size: 10;"}
               {:fx/type :label
                :text "▼"
-               :style "-fx-text-fill: #808080; -fx-font-size: 8;"}]})
+               :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 8;")}]})
 
 (def ^:private zone-label-height 20)
 
@@ -404,22 +385,17 @@
     (max 0 (long (Math/floor (double (min (- cell-w (* 2 cell-border))
                                           (- cell-h label-height (* 2 cell-border)))))))))
 
-(defn preview-cell
-  "Single preview cell in the grid: the show clock's tick for the cell's
-   target (cell-points: what is sent to a group, what a laser draws, or
-   everything), and a clickable label that opens the picker."
+(defn- preview-cell
   [{:keys [fx/context cell-index width height]}]
   (let [cell-config (fx/sub-ctx context subs/preview-cell-config cell-index)
         zone-id (:target cell-config)
         zone-groups (fx/sub-ctx context subs/target-groups)
         zone-group (u/seek #(= (:id %) zone-id) zone-groups)
-        zone? (targets/zone-ref? zone-id)
         zone-name (cond
-                    zone? (targets/ref-name (fx/sub-ctx context subs/names-ctx) zone-id)
                     (:name zone-group) (:name zone-group)
                     zone-id (name zone-id)
                     :else "Master")
-        zone-color (or (:color zone-group) (when zone? zone-fill) "#808080")
+        zone-color (or (:color zone-group) (css/text-muted))
         show-labels? (fx/sub-ctx context subs/preview-show-labels?)
         popup-open-cell (fx/sub-ctx context subs/preview-zone-selector-open)
         popup-open? (= popup-open-cell cell-index)
@@ -448,9 +424,7 @@
                                  :height canvas-height
                                  :user-data {:target zone-id :width canvas-width :height canvas-height}}}])}))
 
-(defn preview-grid
-  "Grid of preview cells, as big as the pane under the header lets them be
-   (:width and :height, from measured/measured)."
+(defn- preview-grid
   [{:keys [fx/context width height]}]
   (let [[cols rows] (fx/sub-ctx context subs/preview-grid-layout)
         label-height (if (fx/sub-ctx context subs/preview-show-labels?) zone-label-height 0)
@@ -483,9 +457,14 @@
     (format "%dµs/frame" (long avg-latency-us))
     ""))
 
+(defn- redraw-frame-stats-label!
+  [^Labeled label snapshot _]
+  (clock-view/set-text! label (frame-stats-label (:frame-stats snapshot))))
+
 (defn preview-grid-header
   "Header for the preview grid panel with layout selector, and in dev mode
-   the frame time."
+   the frame time, drawn from the show clock's newest tick (its
+   :frame-stats) at most every show-time/frame-stats-interval-ms."
   [{:keys [fx/context]}]
   (let [dev-mode? (fx/sub-ctx context subs/dev-mode?)
         [cols rows] (fx/sub-ctx context subs/preview-grid-layout)]
@@ -504,10 +483,13 @@
                          :on-value-changed {:event/type :preview/set-grid-layout}
                          :pref-width 80
                          :style "-fx-font-size: 10;"}]
-                 dev-mode? (conj {:fx/type :label
-                                  :id "preview-frame-stats"
-                                  :text (frame-stats-label (fx/sub-ctx context subs/frame-stats))
-                                  :style "-fx-text-fill: #808080; -fx-font-size: 10;"}))}))
+                 dev-mode? (conj {:fx/type clock-view/ext-clock-redraw
+                                  :redraw! #'redraw-frame-stats-label!
+                                  :every-ms show-time/frame-stats-interval-ms
+                                  :desc {:fx/type :label
+                                         :id "preview-frame-stats"
+                                         :text ""
+                                         :style (str "-fx-text-fill: " (css/text-muted) "; -fx-font-size: 10;")}}))}))
 
 (defn preview-grid-panel
   "Complete preview panel with grid header and cells, which fill the space

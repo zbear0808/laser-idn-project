@@ -25,7 +25,6 @@
             [laser-show.vibes.reactions :as reactions]
             [laser-show.views.components.load-warning :as load-warning]
             [laser-show.views.components.shortcuts :as shortcuts]
-            [laser-show.views.components.target-control :as target-control]
             [laser-show.views.components.trigger-bank :as trigger-bank]
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
             [laser-show.views.components.drag-drop-cell :as dd])
@@ -75,10 +74,7 @@
     (= effect-count 1) (effect-text first-effect-id)
     :else (str (effect-text first-effect-id) " +" (dec effect-count))))
 
-(defn effects-tooltip
-  "Tooltip for an effects cell: its effects, one per line (:effect-lines,
-   when a zone pattern or Map cycle says what it does, zones plan Z5), or
-   nil for none."
+(defn- effects-tooltip
   [{:keys [effect-ids effect-lines]}]
   (cond
     (seq effect-lines) (str/join "\n" effect-lines)
@@ -102,20 +98,7 @@
    - :tooltip-fn - Optional (fn [display-data] -> string or nil): the cell's
      tooltip, on the label that carries its context menu
    - :badge - Optional node shown top right (a cue's target badge)
-   - :context-menu-items - Optional sequence of menu items for context menu. Displayed only when cell is empty.
-   
-   Example:
-   {:fx/type generic-grid-cell
-    :col 0 :row 0
-    :cell-type :grid
-    :display-data {:active? true :has-content? true}
-    :on-click {:event/type :grid/trigger-cell}
-    :on-right-click {:event/type :cue-chain/open-editor}
-    :drag-config {:drag-type :grid-cell
-                  :on-drop {:event/type :grid/move-cell}}
-    :label-fn cell-label
-    :context-menu-items [{:fx/type :menu-item :text \"Create Cue\" ...}]}
-    "
+   - :context-menu-items - Optional sequence of menu items for context menu. Displayed only when cell is empty."
   [{:keys [col row cell-type display-data on-click on-right-click
            drag-config label-fn tooltip-fn context-menu-items size font-size badge]}]
   (let [{:keys [active? has-content?]} display-data
@@ -222,7 +205,7 @@
            (str/join "\n")))
 
 (defn- target-badge
-  [col row {:keys [zones pins inherited? pattern?]}]
+  [col row {:keys [text inherited? pattern?]}]
   {:fx/type :h-box
    :id (format "grid-cell-badge-%d-%d" col row)
    :stack-pane/alignment :top-right
@@ -234,9 +217,7 @@
    :spacing 2
    :style-class (cond-> ["grid-cell-target-badge"] inherited? (conj "grid-cell-target-badge-inherited"))
    :children (cond-> []
-               zones (conj {:fx/type :label :text zones :style-class ["label" "grid-cell-target-badge-text"]})
-               pins (conj (target-control/pin-icon 8 "#E0E0E0")
-                          {:fx/type :label :text pins :style-class ["label" "grid-cell-target-badge-text"]})
+               text (conj {:fx/type :label :text text :style-class ["label" "grid-cell-target-badge-text"]})
                pattern? (conj {:fx/type :label :id (format "grid-cell-pattern-%d-%d" col row) :text "⇄"
                                :style-class ["label" "grid-cell-target-badge-text" "grid-cell-pattern-glyph"]}))})
 
@@ -368,20 +349,19 @@
                       zone-patterns/rule-styles)
                 {:fx/type :separator-menu-item}
                 {:fx/type :menu-item
-                 :id "new-zone-pattern-map-cycle"
-                 :text "Map cycle"
-                 :on-action {:event/type :zone-patterns/new-cell :col col :row row :style :map-cycle}})})
+                 :id "new-zone-pattern-reroute"
+                 :text "New Reroute cell"
+                 :on-action {:event/type :zone-patterns/new-cell :col col :row row :style :reroute}})})
 
 (defn- effect-lines
   [context col row]
   (let [effects (:leaves (fx/sub-ctx context subs/stored-effect-cell col row))]
     (when (some #(contains? zone-patterns/zone-stage-ids (:effect-id %)) effects)
-      (let [names (fx/sub-ctx context subs/names-ctx)
-            zone-maps (fx/sub-val context :zone-maps)]
+      (let [names (fx/sub-ctx context subs/names-ctx)]
         (mapv (fn [{:keys [effect-id params]}]
                 (case effect-id
                   :zone-pattern (zone-pattern-editor/cell-tooltip params names)
-                  :zone-map-cycle (zone-patterns/describe-cycle params {:zone-maps zone-maps})
+                  :reroute (zone-pattern-editor/reroute-cell-tooltip params names)
                   (effect-text effect-id)))
               effects)))))
 

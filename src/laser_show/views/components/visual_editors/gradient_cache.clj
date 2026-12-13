@@ -59,13 +59,8 @@
   (.drawImage gc img (double x) (double y) (double w) (double h)))
 
 (defn draw-shifted-gradient-strip!
-  "Draw a cyclically shifted gradient strip using two drawImage calls.
-   
-   Parameters:
-   - gc: GraphicsContext to draw on
-   - img: Source gradient image
-   - x, y, w, h: Destination rectangle
-   - shift-degrees: How many degrees to shift (positive = shift right)"
+  "Draw img into the rect x y w h shifted cyclically by shift-degrees
+   (positive shifts right), with two drawImage calls."
   [^GraphicsContext gc ^WritableImage img x y w h shift-degrees]
   (let [x (double x)
         y (double y)

@@ -92,29 +92,17 @@
    {:event/type :rig/repin :from :auto.laser/p9 :to :all}
    {:event/type :rig/forget-projector :projector-id :p2}
    {:event/type :grid/set-column-target :col 2 :target :graphics}
-   {:event/type :zones/set-default-target :target :graphics}
-   {:event/type :zone-map/set-pad-bar :map :map/odd-even :bar? true}
-   {:event/type :zone-map/clear-control :map :map/odd-even}
-   {:event/type :zones/set-label :zone :zone/a :label "Beams"}
-   {:event/type :zone-maps/create}
-   {:event/type :zone-maps/duplicate :map :map/odd-even}
-   {:event/type :zone-maps/rename :map :map/custom-1 :name "Wide"}
-   {:event/type :zone-maps/set-lane :map :map/custom-1 :index 1 :target :auto/right}
-   {:event/type :zone-maps/add-lane :map :map/custom-1}
-   {:event/type :zone-maps/remove-lane :map :map/custom-1 :index 1}
-   {:event/type :zone-maps/set-override :map :map/custom-1 :zone :zone/c :target nil}
-   {:event/type :zone-maps/set-past-lanes :map :map/custom-1 :target :all}
-   {:event/type :zone-maps/delete :map :map/custom-1}
-   {:event/type :cue-chain/set-target :col 0 :row 0 :target :zone/a}
-   {:event/type :cue-chain/set-item-target :col 0 :row 0 :item-id a1-item :target :zone/b}
-   {:event/type :timeline/set-track-target :show-id timeline-u :track-id :t1 :target :zone/a}
+   {:event/type :zone-groups/set-default-target :target :graphics}
+   {:event/type :cue-chain/set-target :col 0 :row 0 :target :auto/left}
+   {:event/type :cue-chain/set-item-target :col 0 :row 0 :item-id a1-item :target :auto/right}
+   {:event/type :timeline/set-track-target :show-id timeline-u :track-id :t1 :target :auto/left}
    {:event/type :timeline/set-clip-target :show-id timeline-u :item-id :c1 :target :graphics}
-   {:event/type :timeline/set-cue-target :show-id timeline-u :target :zone/a}
+   {:event/type :timeline/set-cue-target :show-id timeline-u :target :auto/left}
    {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase}
    {:event/type :zone-patterns/new-cell :col 5 :row 2 :style :alternate}
    {:event/type :pattern-pads/set-pad-bar :pad :chase :bar? true}
    {:event/type :pattern-pads/clear-control :pad :chase}
-   {:event/type :step-grid/toggle :target b1-grid :row :zone/a :step 1}
+   {:event/type :step-grid/toggle :target b1-grid :row :auto/left :step 1}
    {:event/type :projectors/toggle-zone-group :projector-id :p2 :zone-group-id :graphics}
    {:event/type :projectors/vp-toggle-zone-group :vp-id :vp1 :zone-group-id :graphics}
    {:event/type :projectors/update-settings :projector-id :p1 :updates {:name "Front"}}
@@ -136,10 +124,8 @@
                (assoc-in [:virtual-projectors :vp1] {:name "VP 1" :parent-projector-id :p2 :zone-groups []})
                (assoc-in [:chains :cue-chains [7 3]] {:items [] :target :auto.laser/p9})
                (assoc-in [:chains :cue-chains [0 0] :items 0 :id] a1-item)
-               (assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note 50}] {:type :zone-map :target :map/odd-even})
                (assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note 51}] {:type :pattern-pad :target :chase})
                (with-b1-grid)
-               (assoc-in [:zone-maps :map/custom-1] {:name "Sweep" :lanes [:auto/left :graphics] :overrides {:zone/c :auto/center}})
                (assoc-in [:chains :shows timeline-u] {:editor-type :timeline
                                                       :tracks [{:id :t1 :type :track :name "T"}]
                                                       :items [{:type :preset :id :c1 :preset-id :circle :track-id :t1
@@ -156,12 +142,6 @@
                  (get-in s [:ui :show-lock-notice])))
           (is (= (show-lock/notice-text (:event/type event)) (get-in s [:ui :notice :text])) "the status bar says it too")
           (is (= #{:state :dispatch-later} (set (keys effects))) "no other effect: the notice's timer only"))))
-    (testing "asking to delete a zone map opens nothing (zones plan Z4)"
-      (let [s (run (lock s0) {:event/type :zone-maps/request-delete :map :map/custom-1})]
-        (is (true? (get-in (run s0 {:event/type :zone-maps/request-delete :map :map/custom-1}) [:ui :dialogs :confirm :open?]))
-            "unlocked, it asks")
-        (is (not (get-in s [:ui :dialogs :confirm :open?])))
-        (is (= :zone-maps/request-delete (get-in s [:ui :show-lock-notice :event])))))
     (testing "undo and redo"
       (let [edited (run s0 {:event/type :grid/clear-cell :col 0 :row 0})
             locked (lock edited)]
@@ -249,14 +229,10 @@
                    {:event/type :effects/toggle-cell :col 0 :row 3}
                    {:event/type :vibe/select-for-edit :vibe :vibe-2}
                    {:event/type :ui/set-active-tab :tab-id :grid}
-                   {:event/type :zone-map/press :map :map/odd-even}
-                   {:event/type :zone-map/schedule :map :map/unison :clock {:beats 3.0 :running? false :now-ms 0}}
-                   {:event/type :zone-maps/use-now :map :map/unison}
                    {:event/type :pattern-pads/press :pad :chase}
                    {:event/type :pattern-pads/schedule :pad :off :clock {:beats 3.0 :running? false :now-ms 0}}
                    {:event/type :pattern-pads/step :src :pad}
-                   {:event/type :show-clock/pattern-due :id :x :style :off}
-                   {:event/type :zone-map/press :map :cycle}]]
+                   {:event/type :show-clock/pattern-due :id :x :style :off}]]
       (is (same? event) (str (:event/type event) " is the same locked or not")))
     (testing "a grid click starts its cue (its run id is random)"
       (is (some? (get-in (run (lock s0) {:event/type :grid/trigger-cell :col 0 :row 0}) [:playback :active-cues [0 0]]))))
@@ -303,7 +279,7 @@
 (deftest blocked-events-name-real-events-test
   (let [valid (assoc (grid-press-events)
                      :cue-chain/set-item-target {:state (assoc-in (starter) [:chains :cue-chains [0 0] :items 0 :id] a1-item)
-                                                 :col 0 :row 0 :item-id a1-item :target :zone/b})]
+                                                 :col 0 :row 0 :item-id a1-item :target :auto/right})]
     (doseq [type show-lock/blocked-events]
       (let [event (get valid type {:state (starter) :file-path "x.zip"})
             result (try (handlers/handle-event (assoc event :event/type type))
@@ -666,16 +642,14 @@
         s0 (-> (starter)
                (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [pattern])
                (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [(assoc (zone-patterns/preset-instance :swap :cell) :id :p2)]})
-               (assoc-in [:chains :effect-chains [5 2]] {:active? false :items [(assoc (zone-patterns/cycle-instance) :id :c1)]})
                (history/mark-clean))
         refused [{:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0] :param-key :rate :value 2.0}
                  {:event/type :chain/set-items :domain :cue-zone-patterns :entity-key [0 0] :items []}
-                 {:event/type :chain/update-param :domain :effect-chains :entity-key [4 2] :effect-path [0] :param-key :zones :value [:zone/a]}
-                 {:event/type :chain/update-param :domain :effect-chains :entity-key [5 2] :effect-path [0] :param-key :rate :value 1.0}
+                 {:event/type :chain/update-param :domain :effect-chains :entity-key [4 2] :effect-path [0] :param-key :zones :value [:auto/left]}
                  {:event/type :modulator/toggle :domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id :p1
                   :param-key :offset :param-spec {:min -64.0 :max 64.0} :fx/event true}
                  {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0] :param-key :steps
-                  :value [[:zone/a] []]}]]
+                  :value [[:auto/left] []]}]]
     (doseq [event refused]
       (testing (pr-str (select-keys event [:event/type :domain :entity-key]))
         (is (not= (history/extract-document-state s0) (history/extract-document-state (run s0 event))) "unlocked, a real edit")
@@ -702,12 +676,33 @@
                        {:event/type :step-grid/start-from :target target :style :all-on}
                        {:event/type :step-grid/paste :target target}]]
           (testing (str (:event/type event))
-            (let [s1 (assoc-in s1 [:ui :clipboard] {:type :step-grid :grid {:zones [:zone/c] :steps [[:zone/c]]} :copied-at 1})]
+            (let [s1 (assoc-in s1 [:ui :clipboard] {:type :step-grid :grid {:zones [:auto/center] :steps [[:auto/center]]} :copied-at 1})]
               (is (not= (history/extract-document-state s1) (history/extract-document-state (run s1 event))) "unlocked, a real edit")
               (let [s (run (lock s1) event)]
                 (is (= (lock s1) (without-notices s)) "locked, only the notice")
                 (is (= {:text (show-lock/refused-text (:event/type event)) :event (:event/type event)}
                        (get-in s [:ui :show-lock-notice])))))))))))
+
+(deftest locked-reroute-edits-are-refused-test
+  (let [rr {:id :rr :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/right}}}
+        s0 (-> (starter)
+               (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [rr]})
+               (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [rr])
+               (history/mark-clean))]
+    (doseq [event [{:event/type :chain/update-param :domain :effect-chains :entity-key [4 2] :effect-path [0]
+                    :param-key :table :value {:auto/left :auto/odd}}
+                   {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0]
+                    :param-key :table :value {}}
+                   {:event/type :zone-patterns/add-cue-reroute :cue-key [1 0]}
+                   {:event/type :zone-patterns/remove-cue-reroute :cue-key [0 0]}
+                   {:event/type :zone-patterns/new-cell :col 5 :row 2 :style :reroute}]]
+      (testing (pr-str (select-keys event [:event/type :domain :entity-key]))
+        (is (not= (history/extract-document-state s0) (history/extract-document-state (run s0 event))) "unlocked, a real edit")
+        (let [s (run (lock s0) event)]
+          (is (= (history/extract-document-state s0) (history/extract-document-state s)) "locked, nothing changes")
+          (is (some? (get-in s [:ui :show-lock-notice])) "and the notice says so"))))
+    (testing "switching a Reroute cell on is a performer's"
+      (is (true? (get-in (run (lock s0) {:event/type :effects/toggle-cell :col 4 :row 2}) [:chains :effect-chains [4 2] :active?]))))))
 
 (deftest locked-step-grid-opens-and-a-drag-lets-go-test
   (let [chase-id #uuid "00000000-0000-0000-0000-0000000010c1"

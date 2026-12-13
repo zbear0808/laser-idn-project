@@ -1,12 +1,11 @@
 (ns laser-show.css.zones
   "Zones' styles (zones plan Z4): the Target chip and its menu
    (views/components/target_control.clj; compact in the timeline's track
-   headers), the grid cells' badges and the
-   column numbers that set a column's target, the zone map pads
-   (views/components/zone_map_pads.clj) and the zones and maps under the
-   Zone Groups tab (views/components/zone_maps_panel.clj); zone patterns'
-   chip, places and window, the pattern pads and CYCLE (zones plan Z5,
-   views/components/zone_pattern_editor.clj, pattern_pads.clj); the step
+   headers), the grid cells' badges and the column numbers that set a
+   column's target; zone patterns' chip, places and window, the pattern
+   pads and the switch pads' strip and row (zones plan Z5,
+   views/components/zone_pattern_editor.clj, pattern_pads.clj,
+   switch_pad.clj); the step
    grid's cells, lines, rows and numbers (zones plan Z6,
    views/components/step_grid.clj).
 
@@ -20,10 +19,10 @@
             [laser-show.css.theme :as theme]))
 
 (def zones
-  "Zone, target and zone map styles."
+  "Zone, target and zone pattern styles."
   (css/register ::zones
     (let [{:keys [bg-interactive text-primary text-secondary text-muted]} theme/semantic-colors
-          {:keys [blue orange red border cat-purple]} theme/base-colors]
+          {:keys [blue orange red border]} theme/base-colors]
       {".target-chip"
        {:-fx-background-radius 9
         :-fx-border-radius 9
@@ -98,73 +97,12 @@
        {:-fx-padding 0
         :-fx-background-color "transparent"}
 
-       ".zone-map-pad"
-       {:-fx-background-color bg-interactive
-        :-fx-background-radius 8
-        :-fx-border-radius 8
-        :-fx-border-color border
-        :-fx-border-width 1
-        :-fx-text-fill text-primary
-        :-fx-cursor "hand"}
-       ".zone-map-pad.zone-map-pad-large"
-       {:-fx-padding [6 10 6 10]}
-       ".zone-map-pad.zone-map-pad-small"
-       {:-fx-padding [2 10 2 10]
-        :-fx-background-radius 11
-        :-fx-border-radius 11
-        :-fx-font-size 11}
-       ".zone-map-pad .zone-map-pad-name"
-       {:-fx-text-fill text-primary
-        :-fx-font-weight "bold"
-        :-fx-font-size 13}
-       ".zone-map-pad .zone-map-pad-state"
-       {:-fx-text-fill text-secondary
-        :-fx-font-size 11}
-       ".zone-map-pad .zone-map-pad-keys"
-       {:-fx-text-fill text-muted
-        :-fx-font-size 10}
-       ".zone-map-pad.zone-map-pad-active"
-       {:-fx-background-color (colors/with-alpha blue 0.55)
-        :-fx-border-color blue}
-       ".zone-map-pad.zone-map-pad-pending"
-       {:-fx-background-color (colors/with-alpha orange 0.45)
-        :-fx-border-color orange}
-       ".zone-map-pad.zone-map-pad-pending:blink"
-       {:-fx-background-color bg-interactive}
-       ".zone-map-pad.zone-map-pad-learning"
-       {:-fx-border-color red
-        :-fx-border-width 2}
-       ".zone-map-strip-label"
+       ".switch-pad-strip-label"
        {:-fx-text-fill text-muted
         :-fx-font-size 11}
-       ".zone-map-row-title"
+       ".switch-pad-row-title"
        {:-fx-text-fill text-secondary
         :-fx-font-size 12
-        :-fx-font-weight "bold"}
-
-       ".zone-maps-panel"
-       {:-fx-padding [10 0 0 0]
-        :-fx-border-color [border "transparent" "transparent" "transparent"]
-        :-fx-border-width [1 0 0 0]}
-       ".zone-map-item"
-       {:-fx-background-radius 4
-        :-fx-cursor "hand"}
-       ".zone-map-item .zone-map-item-name"
-       {:-fx-text-fill text-primary}
-       ".zone-map-item .zone-map-item-manual"
-       {:-fx-background-color (colors/with-alpha "#000000" 0.35)
-        :-fx-background-radius 6
-        :-fx-padding [0 5 0 5]
-        :-fx-font-size 10
-        :-fx-font-weight "bold"
-        :-fx-text-fill text-primary}
-
-       ".zone-map-warning"
-       {:-fx-text-fill orange
-        :-fx-font-size 11}
-       ".zone-maps-section-title"
-       {:-fx-text-fill text-secondary
-        :-fx-font-size 11
         :-fx-font-weight "bold"}
 
        ".target-chip.pattern-chip.pattern-chip-none"
@@ -207,15 +145,6 @@
        {:-fx-text-fill red}
        ".grid-cell-target-badge .grid-cell-pattern-glyph"
        {:-fx-text-fill blue}
-
-       ".zone-map-pad.zone-map-pad-dim"
-       {:-fx-opacity 0.45}
-       ".zone-map-pad.zone-map-pad-small:cycling"
-       {:-fx-background-color (colors/with-alpha cat-purple 0.55)
-        :-fx-border-color cat-purple}
-       ".zone-map-pad.zone-map-pad-large:cycling"
-       {:-fx-background-color (colors/with-alpha cat-purple 0.55)
-        :-fx-border-color cat-purple}
 
        ".pattern-pad"
        {:-fx-background-color bg-interactive

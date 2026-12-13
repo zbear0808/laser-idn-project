@@ -119,7 +119,7 @@ So the arrays did make static effects 7–9× faster and the generator 4×. Why 
 | `animation/fit_guard.clj:126` `keep-mask`, `:200` `thin` | same contracts, one pass (`scan`, `:92`) (P1); Decimate (`effects/points.clj:49`) thins through it too |
 | `animation/effects.clj:573` `make-param-resolver` | same contract `(fn [x y idx])`; constants by `constant-resolver` (`:565`) (P4) |
 | `test/laser_show/perf/scorecard_test.clj` | counts chain-1fx, chain-4fx, encode and tick with escape analysis off; P4 lowered three baselines |
-| `test/laser_show/routing/legacy_shows_test.clj`, `zone_shows_test.clj` | the goldens that hold composed frames still; every prototype passed them unchanged |
+| `test/laser_show/routing/rig_shows_test.clj`, `zone_shows_test.clj` | the goldens that hold composed frames still; every prototype passed them unchanged |
 | `test/laser_show/test_support/contact_sheet.clj:379` `cue-sheet!` | the sheets before and after each prototype (`probes/sheets.clj`) |
 
 ## 4. Changes per namespace
@@ -383,7 +383,7 @@ None. No handler, effect key or dispatcher changes.
 `fit-guard/thin`: `(thin keeper-frame 2)` → its points 0 1 2 3 4 6 7 9 10 11 12 13 14 (`fit_guard_test.clj:120`).
 
 Invariants:
-1. Every prototype leaves every frame the same: the legacy golden, the zones pin, the contact sheets' digests and PNGs.
+1. Every prototype leaves every frame the same: the rig-shows golden, the zones pin, the contact sheets' digests and PNGs.
 2. A join never copies a frame that is joined alone.
 3. `resolve-ref-for` = `resolve-ref` filtered by laser, in order, for every ref, zone and laser.
 4. `thin` = the old `thin` on any frame and cut.
@@ -407,7 +407,7 @@ Invariants:
 - `laser-show.routing.targets-test/zone-index-reads-what-the-pattern-did-test`: the regex version against 1,070 refs: 266 names in each of 4 namespaces, and 6 other values.
 
 ### 8.2 That hold the frames (run on each prototype)
-`laser-show.routing.legacy-shows-test/old-shows-route-as-before-test`, `laser-show.routing.zone-shows-test/zone-shows-route-as-recorded-test`, `laser-show.routing.compose-test`, `laser-show.animation.registry-property-test`, `laser-show.animation.fit-guard-test/guard-invariants-test`, `laser-show.services.frame-service-test`, `laser-show.backend.multi-engine-test`, `laser-show.perf.scorecard-test/allocation-scorecard-test`.
+`laser-show.routing.rig-shows-test` (its golden), `laser-show.routing.zone-shows-test/zone-shows-route-as-recorded-test`, `laser-show.routing.compose-test`, `laser-show.animation.registry-property-test`, `laser-show.animation.fit-guard-test/guard-invariants-test`, `laser-show.services.frame-service-test`, `laser-show.backend.multi-engine-test`, `laser-show.perf.scorecard-test/allocation-scorecard-test`.
 
 ### 8.3 Probes (`probes/`, run from the worktree root with `clj -M:mac-arm:dev -i <file>`; add `-J-XX:-DoEscapeAnalysis -J-XX:+UseSerialGC` for counts)
 `copy_map.clj` (§1), `guard_probe.clj` (P1), `compose_probe.clj` (P2, P3), `sheets.clj` (`-J-Dsheet.tag=<tag>`: PNGs and digests into `debug-output/sheets/`), `array_branch.clj` (§1.4), `profile_summary.clj` (reads a clj-async-profiler `.txt`).

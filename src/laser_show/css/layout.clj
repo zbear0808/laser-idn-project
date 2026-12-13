@@ -119,10 +119,4 @@
        {:-fx-background-color accent-info}
        
        ".container-primary"
-       {:-fx-background-color bg-primary}
-       
-       ".container-surface"
-       {:-fx-background-color bg-primary}
-       
-       ".container-elevated"
-       {:-fx-background-color bg-elevated}})))
+       {:-fx-background-color bg-primary}})))

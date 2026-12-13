@@ -251,10 +251,7 @@
         (store/remember! sha i (decode-frame bytes (nth (:frames index) i)))
         [])))
 
-(defn as-file
-  "x when it names an ILDA file, a map {:sha :name :frames} with a string
-   :sha (the file's SHA-256, its name in the store); else nil. A clip's
-   :file param is read only through it."
+(defn- as-file
   [x]
   (when (and (map? x) (string? (:sha x)))
     x))
@@ -276,10 +273,7 @@
    bytes the smallest frame)."
   2000000.0)
 
-(defn file-frames
-  "How many frames file says it has, clamped to 1..max-frames, or nil when
-   that isn't a finite number (a file's :frames is only what its import
-   counted: playing reads the store's index)."
+(defn- file-frames
   [file]
   (when (some? (cue-timing/finite (:frames file)))
     (cue-timing/finite-in (:frames file) 1.0 max-frames 1.0)))

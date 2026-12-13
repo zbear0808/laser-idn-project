@@ -61,6 +61,13 @@
             [fixture.lib/dev-only "dev-only" "direct" 0]}
          (dead-rows))))
 
+(deftest internal-vars
+  (testing "public fns only their own namespace uses, less the roots and :keep-public"
+    (is (= '[fixture.lib/helper fixture.lib/registered fixture.lib/kept-helper]
+           (map :var (cg/internal (cg/read-config (str fixture-root "/callgraph.edn")) @fixture)))))
+  (testing "a macro's expansion reads as a use from inside the namespace"
+    (is (some #{'fixture.lib/expanded} (map :var (cg/internal {} @fixture))))))
+
 (deftest why-a-var-is-reached
   (testing "from -main first, though a keep var reaches it in fewer steps"
     (is (= [:main '[fixture.app/-main fixture.app/start fixture.lib/used fixture.lib/helper]]
@@ -79,8 +86,8 @@
          (cg/neighbours @fixture :callers 'fixture.lib/helper nil)))
   (is (= '{fixture.lib/used 1 fixture.lib/kept 1}
          (cg/neighbours @fixture :callers 'fixture.lib/helper 1)))
-  (is (= '{fixture.app/start 1 fixture.lib/countdown 1 fixture.lib/resolved 1
-           fixture.lib/used 2 fixture.lib/helper 3}
+  (is (= '{fixture.app/start 1 fixture.lib/countdown 1 fixture.lib/resolved 1 fixture.lib/expanding 1
+           fixture.lib/used 2 fixture.lib/expanded 2 fixture.lib/helper 3}
          (cg/neighbours @fixture :callees 'fixture.app/-main nil))))
 
 (deftest ns-single

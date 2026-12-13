@@ -81,7 +81,7 @@
           (is (= [(c-report held :hit)] (watchdog/due (at bad) 61000 (c-aged :hit 60000)))
               (str bad " from a hand-edited file is no limit: the default")))
         (is (= [(c-report held :hit)] (watchdog/due (update-in held [:config :vibes :settings] dissoc :max-hold-secs) 61000 (c-aged :hit 60000)))
-            "a project saved before the setting")))))
+            "a project without the setting")))))
 
 (deftest sustain-is-not-a-hold-test
   (testing "a :sustain HIT let go of plays for 5 minutes: no key is down"

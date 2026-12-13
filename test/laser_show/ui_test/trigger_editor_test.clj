@@ -190,11 +190,6 @@
   (ui/wait-for! #(= follow (behavior-shown)))
   (ui/assert-visible! "#trigger-behavior-description")
   (ui/assert-no-node! "#trigger-decay-beats")
-  (testing "a binding with an old behaviour shows as following the cue, as it plays"
-    (events/write-state! assoc-in [:config :input :trigger-map {:source :keyboard :id :q}]
-                         {:type :trigger-cue :target [0 0] :behavior :quantized-decay})
-    (ui/assert-visible! "#trigger-mapped-list")
-    (is (= follow (behavior-shown))))
   (testing "an effect cell has no cue mode to follow: a press toggles it"
     (open-trigger-editor! 0 0 :effects)
     (ui/wait-for! #(= ["Toggle on each press" while-held] (behavior-choices)))

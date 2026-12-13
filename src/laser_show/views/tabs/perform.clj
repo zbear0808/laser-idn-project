@@ -20,7 +20,6 @@
             [laser-show.views.components.vibe-pads :as vibe-pads]
             [laser-show.views.components.vibe-rotation :as vibe-rotation]
             [laser-show.views.components.vibe-strip :as vibe-strip]
-            [laser-show.views.components.zone-map-pads :as zone-map-pads]
             [laser-show.views.components.pattern-pads :as pattern-pads]
             [laser-show.views.components.text :as text])
   (:import [javafx.scene.control Labeled]))
@@ -59,26 +58,29 @@
 
 (defn- tempo
   [{:keys [fx/context]}]
-  (let [bpm (fx/sub-ctx context subs/bpm)
-        beat (fx/sub-ctx context subs/beat-index)]
+  (let [bpm (fx/sub-ctx context subs/bpm)]
     {:fx/type :h-box
      :spacing 8
      :alignment :center-right
-     :children (into [{:fx/type :label
-                       :id "vibe-bpm"
-                       :style-class "vibe-header-text"
-                       :text (format "%.1f BPM" (double bpm))}]
-                     (map (fn [i]
-                            {:fx/type :region
-                             :id (str "vibe-beat-" i)
-                             :min-width 20
-                             :min-height 20
-                             :max-width 20
-                             :max-height 20
-                             :style-class (cond-> ["beat-square"]
-                                            (= i beat) (conj "beat-active")
-                                            (zero? i) (conj "beat-downbeat"))}))
-                     (range 4))}))
+     :children [{:fx/type :label
+                 :id "vibe-bpm"
+                 :style-class "vibe-header-text"
+                 :text (format "%.1f BPM" (double bpm))}
+                {:fx/type clock-view/ext-clock-redraw
+                 :redraw! #'clock-view/redraw-beat-squares!
+                 :desc {:fx/type :h-box
+                        :spacing 8
+                        :alignment :center-right
+                        :children (mapv (fn [i]
+                                          {:fx/type :region
+                                           :id (str "vibe-beat-" i)
+                                           :min-width 20
+                                           :min-height 20
+                                           :max-width 20
+                                           :max-height 20
+                                           :style-class (cond-> ["beat-square"]
+                                                          (zero? i) (conj "beat-downbeat"))})
+                                        (range 4))}}]}))
 
 (defn rec-texts
   "The ● REC label's two texts for the recording status
@@ -214,8 +216,8 @@
 
 (defn perform-tab
   "The Perform tab: the BLACKOUT and NO OUTPUT banners, header, vibe strip,
-   pads, the faders' meters, the zone map pads (zones plan Z4), the pattern
-   pads (Z5) and status line."
+   pads, the faders' meters, the pattern pads (zones plan Z5) and status
+   line."
   [_]
   {:fx/type :v-box
    :id "perform-content"
@@ -227,6 +229,5 @@
               {:fx/type vibe-strip/vibe-strip}
               {:fx/type vibe-pads/pad-row :v-box/vgrow :always}
               {:fx/type slider-meters/meter-row}
-              {:fx/type zone-map-pads/map-pad-row}
               {:fx/type pattern-pads/pattern-pad-row}
               {:fx/type status-line}]})

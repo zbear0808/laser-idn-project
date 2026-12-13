@@ -75,7 +75,7 @@ By default each laser that's on gets two rows under the master view, labelled wi
 - When only the sent row differs, sheet again with `{:stages [:render :calibrated :sent]}` to find the stage where it starts: in the calibrated row, a projector effect made it; only in the sent row, the safety zone did.
 - `{:stages [:sent]}` draws one row per laser. Any subset of the three, in any order, works.
 
-The sheet plays the cue as if no laser showed the test pattern or Identify. The mismatch sheet of `test/laser_show/routing/legacy_shows_test.clj` has two rows per laser, then a row per preview cell. Its `composed` row is what the golden compares: the composed frame before the fit guard, not `cue-sheet!`'s render row, which is after it. Its `sent` row is what the laser is sent. A change to the fit guard therefore shows only in its sent row.
+The sheet plays the cue as if no laser showed the test pattern or Identify. The mismatch sheet of `test/laser_show/routing/rig_shows_test.clj` has two rows per laser, then a row per preview cell. Its `composed` row is what the golden compares: the composed frame before the fit guard, not `cue-sheet!`'s render row, which is after it. Its `sent` row is what the laser is sent. A change to the fit guard therefore shows only in its sent row.
 
 `LASER_SHOW_VISUAL=1 clj -M:test-ui:<platform>:test-ui-headless timeline-screenshot` writes the timeline tour (`test/laser_show/ui_test/timeline_visual_test.clj`) to `test-output/timeline/`; it asserts nothing. In PowerShell, set `$env:LASER_SHOW_VISUAL = "1"` first.
 

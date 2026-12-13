@@ -1,10 +1,23 @@
 (ns laser-show.views.keys
   "Who a key press belongs to. The scene's trigger filter checks the focused
    editor's claimed keys. A component that handles keys for a whole region
-   (a list) leaves them alone while someone is typing."
+   (a list) leaves them alone while someone is typing. Also the walk up a
+   node's parents (lineage) these and the views' event handlers use."
   (:import [javafx.scene Node]
            [javafx.scene.control ComboBoxBase Spinner TextInputControl]
            [javafx.scene.input KeyEvent]))
+
+(defn lineage
+  "node, its parent, its parent's … up to the root; empty when node isn't a
+   Node (an event's target can be a Scene)."
+  [node]
+  (take-while #(instance? Node %) (iterate #(.getParent ^Node %) node)))
+
+(defn on-divider?
+  "Is node, or a parent of it below split, a split pane's divider?"
+  [split node]
+  (boolean (some #(.contains (.getStyleClass ^Node %) "split-pane-divider")
+                 (take-while #(not (identical? % split)) (lineage node)))))
 
 (defn typing-target?
   "Is the key press going to something you type in: a text field or text
@@ -55,8 +68,4 @@
   "Does the focus owner, or any of its ancestors, edit with key-id?
    Call on the FX thread. A scene with no focus owner has no node claims."
   [^Node focus-owner key-id]
-  (loop [node focus-owner]
-    (cond
-      (nil? node) false
-      (node-claims? node key-id) true
-      :else (recur (.getParent node)))))
+  (boolean (some #(node-claims? % key-id) (lineage focus-owner))))

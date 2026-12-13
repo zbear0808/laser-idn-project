@@ -33,6 +33,12 @@
 (defn dead-root []
   (dead-helper))
 
+(defn expanded []
+  :expanded)
+
+(defmacro expanding []
+  `(expanded))
+
 (defn countdown [n]
   (when (pos? n)
     (countdown (dec n))))

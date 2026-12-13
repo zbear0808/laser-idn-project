@@ -37,11 +37,7 @@
    [:zone-pattern :seed] "a routing param: the zone stage reads it"
    [:zone-pattern :follow-pads?] "a routing param: the zone stage reads it"
    [:zone-pattern :steps] "a routing param: the zone stage reads it"
-   [:zone-map-cycle :maps] "a routing param: the show clock reads it"
-   [:zone-map-cycle :rate] "a routing param: the show clock reads it"
-   [:zone-map-cycle :offset] "a routing param: the show clock reads it"
-   [:zone-map-cycle :path] "a routing param: the show clock reads it"
-   [:zone-map-cycle :step-on] "a routing param: the show clock reads it"})
+   [:reroute :table] "a routing param: the zone stage reads it"})
 
 (def ^:private expected-effect-ids
   #{:scale :smart-size :translate :rotation :corner-pin :lens-distortion
@@ -49,8 +45,7 @@
     :intensity :blackout :threshold :trace-fade
     :rgb-curves :axis-transform
     :decimate
-    :zone-selector
-    :zone-pattern :zone-map-cycle})
+    :zone-pattern :reroute})
 
 (def ^:private test-frame
   (t/make-frame
@@ -89,11 +84,6 @@
 
 (deftest all-expected-effects-registered-test
   (is (every? (set (map :id (effects/list-effects))) expected-effect-ids)))
-
-(deftest zone-selector-stays-registered-but-hidden-test
-  (is (some? (effects/get-effect :zone-selector)) "its id stays registered")
-  (is (true? (:hidden? (effects/get-effect :zone-selector))))
-  (is (= [] (:parameters (effects/get-effect :zone-selector))) "nothing but migration reads its :target-zone"))
 
 (deftest every-effect-runs-with-defaults-test
   (doseq [{:keys [id]} (effects/list-effects)]

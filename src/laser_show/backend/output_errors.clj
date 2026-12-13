@@ -17,7 +17,9 @@
    couldn't chase, reported while its source runs: :show-clock/run-failed;
    forgotten when the clock starts), [:routing] (the show clock's resolver, routing.rig),
    [:show-clock-status] (its status step), [:vibe-step] (auto-advance and
-   the stuck-key watchdog), [:show-clock].
+   the stuck-key watchdog), [:show-clock], [:live-edit source-id] (a
+   visual editor's drag that the render couldn't apply: it is dropped, and
+   the drag's press aborted).
 
    Only the next success of what a key names clears it, so the keys of an
    effect or a cue whose code stops running, [:effect id], [:effect-params

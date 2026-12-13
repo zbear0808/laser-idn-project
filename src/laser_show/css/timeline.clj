@@ -5,10 +5,23 @@
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 
+(def ^:private toolbar-control-height 26)
+
+(def ^:private toolbar-gap 6)
+
+(def ^:private toolbar-title-max-width 240)
+
+(def ^:private zoom-slider-width 120)
+
+(def ^:private zoom-slider-min-width 16)
+
 (def timeline
   (css/register ::timeline
     (let [{:keys [bg-base interactive text-muted blue orange red]} theme/base-colors
-          {:keys [text-primary text-secondary]} theme/semantic-colors]
+          {:keys [text-primary text-secondary]} theme/semantic-colors
+          control-height {:-fx-min-height toolbar-control-height
+                          :-fx-pref-height toolbar-control-height
+                          :-fx-max-height toolbar-control-height}]
       {".tl-root"
        {:-fx-background-color bg-base}
 
@@ -17,9 +30,28 @@
         :-fx-pref-height 40
         :-fx-min-height 40
         :-fx-padding [0 8 0 8]
-        :-fx-spacing 6
+        :-fx-spacing toolbar-gap
         :-fx-alignment "center-left"
         :-fx-border-color ["transparent" "transparent" "#262626" "transparent"]}
+       ".tl-toolbar-group"
+       {:-fx-spacing toolbar-gap
+        :-fx-alignment "center-left"}
+       ".tl-toolbar-title"
+       {:-fx-max-width toolbar-title-max-width}
+       ".tl-toolbar-tucking .button" control-height
+       ".tl-toolbar-tucking .toggle-button" control-height
+       ".tl-toolbar-tucking .menu-button" control-height
+       ".tl-toolbar-tucking .combo-box" control-height
+       ".tl-toolbar-tucking .menu-button.tl-icon-button > .label"
+       {:-fx-padding 0}
+       ".tl-toolbar-tucking .menu-button.tl-icon-button > .arrow-button"
+       {:-fx-padding [0 0 0 4]}
+       ".tl-toolbar-tucking .menu-button.tl-overflow-button > .arrow-button"
+       {:-fx-padding 0}
+       ".tl-toolbar-tucking .menu-button.tl-overflow-button > .arrow-button > .arrow"
+       {:-fx-padding 0}
+       ".tl-overflow-button"
+       {:-fx-font-size 14}
        ".tl-toolbar-sep"
        {:-fx-background-color "#2E2E2E"
         :-fx-min-width 1 :-fx-pref-width 1 :-fx-max-width 1
@@ -81,7 +113,8 @@
        {:-fx-pref-width 78
         :-fx-font-size 11}
        ".tl-zoom-slider"
-       {:-fx-pref-width 120}
+       {:-fx-pref-width zoom-slider-width
+        :-fx-min-width zoom-slider-min-width}
 
        ".tl-header-column"
        {:-fx-background-color "#141414"
@@ -108,6 +141,18 @@
        ".tl-header-row-take"
        {:-fx-background-color bg-base
         :-fx-cursor "default"}
+       ".tl-header-row-envelope"
+       {:-fx-background-color bg-base
+        :-fx-cursor "default"
+        :-fx-border-color ["transparent" "transparent" "transparent" orange]
+        :-fx-border-width [0 0 0 2]}
+       ".tl-lane-kind"
+       {:-fx-font-size 11
+        :-fx-font-weight "bold"}
+       ".tl-lane-kind-clip"
+       {:-fx-text-fill orange}
+       ".tl-lane-kind-track"
+       {:-fx-text-fill text-secondary}
        ".tl-header-row-selected"
        {:-fx-background-color (str blue "2E")
         :-fx-border-color ["transparent" "transparent" "transparent" blue]
@@ -148,6 +193,13 @@
         ":selected" {:-fx-background-color orange
                      :-fx-border-color orange
                      :-fx-text-fill "#121212"}}
+
+       ".tl-re-enable-lit"
+       {:-fx-background-color orange
+        :-fx-border-color orange
+        :-fx-text-fill bg-base}
+       ".tl-re-enable-lit .label"
+       {:-fx-text-fill bg-base}
 
        ".tl-arm"
        {":selected" {:-fx-background-color red

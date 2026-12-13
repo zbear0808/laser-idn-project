@@ -85,7 +85,7 @@ Every stage gesture is a quasimode (r04 rule 7). None of them opens anything, an
 
 | New piece | Size |
 |---|---|
-| `x` + `row` per laser in the model and rig file, plus migration | S |
+| `x` + `row` per laser in the model and rig file (no migration: AGENTS.md § No Users Yet) | S |
 | Stage-view rendering (truss, rows, placed tiles, lanes, audience) | L |
 | Zone-map strip with thumbnails and the queued state | M |
 | Zone-effect overlay driven by the engine's step state | M |

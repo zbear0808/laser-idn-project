@@ -14,6 +14,7 @@
             [clojure.tools.logging.test :as log-test]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
+            [laser-show.events.live-edits :as live-edits]
             [laser-show.events.handlers.dev :as dev]
             [laser-show.events.handlers.timing :as timing]
             [laser-show.events.helpers :as h]
@@ -28,6 +29,7 @@
             [laser-show.output.discovery :as discovery]
             [laser-show.state.core :as state]
             [laser-show.state.persistent :as persistent]
+            [laser-show.state.rig-store :as rig-store]
             [laser-show.test-support.files :as test-files]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui]
@@ -100,7 +102,7 @@
       (let [threads (atom {})]
         (slowed :show-clock/status 200 threads
                 (fn []
-                  (events/dispatch! {:event/type :show-clock/status :status {:beat-index 1}})
+                  (events/dispatch! {:event/type :show-clock/status :status {:mtc {:state :running :fps 25 :text "00:00:01:00"}}})
                   (Thread/sleep 50)
                   (events/dispatch! {:event/type :timing/carabiner-auto-connect})
                   (ui/wait-for! #(true? (get-in (state/get-raw-state) [:backend :link :carabiner-connected?])))
@@ -521,3 +523,26 @@
                  (is (= (:rig-file started) (:rig-file s)) "the new app's rig file status is its own")
                  (is (nil? (get-in s [:ui :notice])) "no notice")
                  (is (zero? @exits) "and the old app's Exit didn't end the new one"))))))))))
+
+(deftest stop-clears-live-edits-test
+  (live-edits/put! [:canvas :gone] [{:event/type :chain/update-param :domain :effect-chains :entity-key [0 0]
+                                     :effect-path [0] :param-key :angle :value 1.0}])
+  (is (seq (live-edits/entries)))
+  (app/stop!)
+  (is (empty? (live-edits/entries)) "a drag in flight when the app stops leaves nothing for the next one"))
+
+(deftest stop-on-an-interrupted-thread-still-lets-go-of-the-rig-test
+  (with-temp-rig
+    (fn [path]
+      (app/start-test! (assoc-in (starter) [:rig-file :path] path))
+      (is (nil? (rig-store/try-lock path)) "the app holds the rig's lock")
+      (is (= :stopped (deref (future
+                               (.interrupt (Thread/currentThread))
+                               (app/stop!)
+                               (Thread/interrupted)
+                               :stopped)
+                             10000 :timeout)))
+      (is (nil? @@#'events/*dispatch-fn) "stop! ran to its end")
+      (let [k (rig-store/try-lock path)]
+        (is (some? k) "and let go of the rig's lock")
+        (some-> k rig-store/release!)))))

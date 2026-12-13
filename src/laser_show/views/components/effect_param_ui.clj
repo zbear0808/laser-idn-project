@@ -18,6 +18,7 @@
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]
             [laser-show.views.components.visual-editors.hue-shift-canvas :as hue-shift-canvas]
             [laser-show.views.components.modulator-param-control :as mod-param]
+            [laser-show.views.components.visual-editors.sizing :as sizing]
             [laser-show.views.components.zone-pattern-editor :as zone-pattern-editor]
             [clj-font-awesome.core :as fa]))
 
@@ -44,8 +45,9 @@
    3. Corner Pin (corner-pin-2d) - Drag 4 corners for perspective mapping
    4. Rotation (rotation-dial) - Circular dial for angle adjustment
    5. Scale (scale-2d) - Rectangle with edge/corner handles for X/Y scaling
-   6. Zone pattern and Map cycle (zones plan Z5) - The rows their style
-      uses, each with its own modulator toggle, so they stay visual
+   6. Zone pattern (zones plan Z5) - The rows its style uses, each with
+      its own modulator toggle, so it stays visual
+   7. Reroute - Its table, a row per entry
    
    Props:
    - :effect-def - Effect definition with :ui-hints {:renderer :spatial-2d ...}
@@ -54,6 +56,8 @@
    - :ui-mode - Current UI mode (:visual or :numeric)
    - :dialog-data - Dialog state data (for curve editor channel tracking, ui-modes)
    - :enable-modulators? - Enable modulator toggle buttons on numeric params (default false)
+   - :size - :compact (no :size) or :full, each visual editor's
+     (sizing/dims); compact also drops the mode row's label
    
    Event template props (for visual editors):
    - :spatial-event-template - Base event for spatial param updates (translate, corner-pin)
@@ -70,8 +74,9 @@
   [{:keys [effect-def current-params ui-mode params-map dialog-data
            spatial-event-template spatial-event-keys
            on-change-event on-text-event on-mode-change-event modulator-event-base
-           enable-modulators? on-color-change-event]}]
-  (let [effect-path (get spatial-event-keys :effect-path)
+           enable-modulators? on-color-change-event size]}]
+  (let [dims (sizing/dims size)
+        effect-path (get spatial-event-keys :effect-path)
         keyframe-idx (get spatial-event-keys :keyframe-idx)
         canvas-fx-key (if keyframe-idx
                         [effect-path :kf keyframe-idx]
@@ -82,7 +87,7 @@
         renderer-type (:renderer ui-hints)
         has-modulators? (boolean (some (fn [[_k v]] (reg/active-modulator? v)) current-params))
         single-param-visual-editor? (contains? #{:rotation-dial :hue-slider :hue-shift-strip
-                                                 :oklab-hue-shift-strip :zone-pattern :map-cycle}
+                                                 :oklab-hue-shift-strip :zone-pattern :reroute}
                                                renderer-type)
         actual-mode (cond
                       single-param-visual-editor? (or ui-mode (:default-mode ui-hints :visual))
@@ -96,20 +101,22 @@
       {:fx/type custom-renderers/rgb-curves-visual-editor
        :current-params current-params
        :event-template (assoc address :event/type :chain/update-curve-point)
-       :dialog-data dialog-data}
+       :dialog-data dialog-data
+       :size size}
 
       :else
       {:fx/type :v-box
-       :spacing 8
+       :spacing (:spacing dims)
        :children [{:fx/type :h-box
                    :spacing 6
                    :alignment :center-left
-                   :padding {:bottom 8}
+                   :padding {:bottom (:spacing dims)}
                    :children (filterv some?
-                                      [{:fx/type :label
-                                        :text "Edit Mode:"
-                                        :style-class ["label-hint"]
-                                        :style "-fx-font-size: 10; -fx-font-style: normal;"}
+                                      [(when (:titles? dims)
+                                         {:fx/type :label
+                                          :text "Edit Mode:"
+                                          :style-class ["label-hint"]
+                                          :style "-fx-font-size: 10; -fx-font-style: normal;"})
                                        (let [disable-visual? (and has-modulators? (not single-param-visual-editor?))]
                                          (cond-> {:fx/type :button
                                                   :text "Visual"
@@ -140,6 +147,7 @@
                     (case renderer-type
                       :spatial-2d {:fx/type custom-renderers/translate-visual-editor
                                    :fx/key canvas-fx-key
+                                   :size size
                                    :current-params current-params
                                    :param-specs (:parameters effect-def)
                                    :event-template (merge spatial-event-template spatial-event-keys)
@@ -147,6 +155,8 @@
 
                       :corner-pin-2d {:fx/type custom-renderers/corner-pin-visual-editor
                                       :fx/key canvas-fx-key
+                                      :hint-text "Drag corners to adjust perspective mapping"
+                                      :size size
                                       :current-params current-params
                                       :param-specs (:parameters effect-def)
                                       :event-template (merge spatial-event-template spatial-event-keys)
@@ -154,6 +164,7 @@
 
                       :rotation-dial {:fx/type custom-renderers/rotate-visual-editor
                                       :fx/key canvas-fx-key
+                                      :size size
                                       :current-params current-params
                                       :event-template on-change-event
                                       :reset-event (assoc address :event/type :chain/reset-params)
@@ -164,6 +175,7 @@
 
                       :scale-2d {:fx/type custom-renderers/scale-visual-editor
                                  :fx/key canvas-fx-key
+                                 :size size
                                  :current-params current-params
                                  :param-specs (:parameters effect-def)
                                  :event-template (assoc address :event/type :chain/update-scale-params)
@@ -172,6 +184,7 @@
 
                       :hue-slider {:fx/type custom-renderers/hue-visual-editor
                                    :fx/key canvas-fx-key
+                                   :size size
                                    :current-params current-params
                                    :event-template on-change-event
                                    :fx-key canvas-fx-key
@@ -181,6 +194,7 @@
 
                       :hue-shift-strip {:fx/type custom-renderers/hue-shift-strip-visual-editor
                                         :fx/key canvas-fx-key
+                                        :size size
                                         :current-params current-params
                                         :event-template on-change-event
                                         :color-fn hue-shift-canvas/hsv-hue->rgb
@@ -192,6 +206,7 @@
 
                       :oklab-hue-shift-strip {:fx/type custom-renderers/hue-shift-strip-visual-editor
                                               :fx/key canvas-fx-key
+                                              :size size
                                               :current-params current-params
                                               :event-template on-change-event
                                               :color-fn hue-shift-canvas/oklab-hue->rgb
@@ -203,19 +218,24 @@
 
                       :set-color-picker {:fx/type custom-renderers/set-color-picker-visual-editor
                                          :fx/key canvas-fx-key
+                                         :size size
                                          :current-params current-params
                                          :event-template on-color-change-event
                                          :fx-key canvas-fx-key}
 
-                      (:zone-pattern :map-cycle) {:fx/type (if (= :zone-pattern renderer-type)
-                                                             zone-pattern-editor/pattern-visual
-                                                             zone-pattern-editor/map-cycle-visual)
-                                                  :current-params current-params
-                                                  :params-map params-map
-                                                  :on-change-event on-change-event
-                                                  :on-text-event on-text-event
-                                                  :modulator-event-base (when enable-modulators? modulator-event-base)
-                                                  :effect-keys spatial-event-keys}
+                      :zone-pattern {:fx/type zone-pattern-editor/pattern-visual
+                                     :current-params current-params
+                                     :params-map params-map
+                                     :on-change-event on-change-event
+                                     :on-text-event on-text-event
+                                     :modulator-event-base (when enable-modulators? modulator-event-base)
+                                     :effect-keys spatial-event-keys
+                                     :size size}
+
+                      :reroute {:fx/type zone-pattern-editor/reroute-visual
+                                :current-params current-params
+                                :params-map params-map
+                                :on-change-event on-change-event}
 
                       {:fx/type param-list-type
                        :params-map params-map

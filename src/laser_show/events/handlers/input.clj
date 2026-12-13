@@ -41,7 +41,6 @@
             [laser-show.input.osc :as osc]
             [laser-show.input.status :as status]
             [laser-show.input.events :as input-events]
-            [laser-show.routing.zone-maps :as zone-maps]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.engine :as engine]
@@ -295,10 +294,7 @@
   [state]
   (assoc-in state [:ui :input-learn :active] nil))
 
-(defn begin-learn
-  "state with request ({:owner :capture ...}) the active attempt, fresh-id
-   its :learn-id: the attempt before it, whatever it was (Learn all too),
-   is over. Settings' identify of a source starts with nothing on its card."
+(defn- begin-learn
   [state request fresh-id]
   (cond-> (assoc-in state [:ui :input-learn :active] (assoc request :learn-id fresh-id))
     (= :settings (:owner request)) (update-in [:ui :input-learn :settings] dissoc (:source request))))
@@ -368,16 +364,13 @@
       (and (= :trigger-cue type) (vector? target)) (str "cue " (cell target))
       (and (= :trigger-effect type) (vector? target)) (str "effect " (cell target))
       (and (= :vibe type) role) (str/upper-case (name role))
-      (= :zone-map type) (str "zone map " (if (= :cycle target)
-                                            "CYCLE"
-                                            (or (:name (zone-maps/map-by-id state target)) (some-> target name))))
       (= :pattern-pad type) (str "pattern pad " (zone-patterns/pad-name target))
       (= :toggle-show type) (str "show " (shows/title (shows/show-at state (shows/key-show-id target))))
       (= :stop-all type) "Stop"
       :else (str/replace (name (or type :binding)) "-" " "))))
 
 (def ^:private one-key-types
-  #{:vibe :zone-map :pattern-pad :zone-step})
+  #{:vibe :pattern-pad :zone-step})
 
 (defn- ended
   [state attempt reason]
@@ -498,10 +491,6 @@
             (assoc :input/sync-learn {:retire was
                                       :arm (some-> now (select-keys [:learn-id :document-id :capture :source]))})))))))
 
-(defn- handle-input-cancel-learn
-  [event]
-  (cancel event))
-
 (defn- handle-input-remove-trigger
   [{:keys [state trigger-key]}]
   {:state (update-in state [:config :input :trigger-map] dissoc trigger-key)})
@@ -581,7 +570,7 @@
     :input/start-learn (handle-input-start-learn event)
     :input/learn-captured (handle-learn-captured event)
     :input/learn-ended (handle-learn-ended event)
-    :input/cancel-learn (handle-input-cancel-learn event)
+    :input/cancel-learn (cancel event)
     :input/remove-trigger (handle-input-remove-trigger event)
     :input/clear-cell-triggers (handle-input-clear-cell-triggers event)
     :input/update-cell-trigger-action (handle-input-update-cell-trigger-action event)

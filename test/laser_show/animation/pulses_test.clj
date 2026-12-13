@@ -191,6 +191,14 @@
     (is (close? 1.0 (pulses/envelope fade-in (pulse 1.0))))
     (is (close? 1.0 (pulses/envelope fade-in (pulse 4.0))))))
 
+(deftest envelope-ease-in-out-release-test
+  (let [glide {:min 1.0 :max 1.4 :attack 0.0 :release 1.0 :curve :ease-in-out :hold? false}]
+    (is (close? 1.4 (pulses/envelope glide (pulse 0.0))))
+    (is (close? 1.3375 (pulses/envelope glide (pulse 0.25))) "slow to leave the peak")
+    (is (close? 1.2 (pulses/envelope glide (pulse 0.5))))
+    (is (close? 1.0625 (pulses/envelope glide (pulse 0.75))) "slow to land")
+    (is (close? 1.0 (pulses/envelope glide (pulse 1.0))))))
+
 (defn- steps
   [cfg]
   (mapv #(anim-step-value cfg (when (pos? %) (pulse 1.0 :count %))) (range 9)))

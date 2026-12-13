@@ -8,15 +8,10 @@
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
             [laser-show.output.api :as api]
-            [laser-show.output.driver :as driver]
             [laser-show.output.sample-format :as sf])
   (:import [java.nio ByteBuffer]))
 
 (deftest api-reexports-test
-  (is (= 1 api/api-version))
-  (is (= [] (driver/validate {:id :test/api :name "API" :api api/api-version :transport :other :fields []
-                              :open (fn [_ _]) :send-frame! (fn [_ _]) :close! (fn [_])}))
-      "the version the registry checks")
   (is (= [t/X t/Y t/R t/G t/B] [api/X api/Y api/R api/G api/B] [0 1 2 3 4]))
   (is (true? (api/blanked? [0.2 0.3 0.0 0.0 0.0])))
   (is (false? (api/blanked? [0.2 0.3 0.0 0.5 0.0])))

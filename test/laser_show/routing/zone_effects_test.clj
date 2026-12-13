@@ -1,8 +1,6 @@
 (ns laser-show.routing.zone-effects-test
-  "The zone routing debug logging. Since zones plan Z4 no routing reads a
-   selector: where each item goes is routing.targets'
-   (routing/targets_test.clj), and an old show's selectors become targets on
-   load (state/migration_test.clj)."
+  "The zone routing debug logging. Where each item goes is routing.targets'
+   (routing/targets_test.clj)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.zone-effects :as ze]))
 

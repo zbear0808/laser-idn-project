@@ -102,3 +102,8 @@
       "without one, its class's simple name")
   (is (= "ExceptionInfo" (u/error-text (ex-info "" {}))) "an empty message counts as none")
   (is (= "BindException" (u/error-text (java.net.BindException.)))))
+
+(deftest maps-or-nil?-test
+  (is (every? u/maps-or-nil? [nil [] () [{}] [{:a 1} {:b 2}] (list {:a 1})]))
+  (is (not-any? u/maps-or-nil? [{} #{{:a 1}} [:a] [{} nil] "x" {:items []}])
+      "a map, a set, or a sequence with anything but maps is none"))

@@ -9,6 +9,7 @@
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.css.core :as css]
+            [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]
             [laser-show.views.components.identify-input :as identify-input]
             [laser-show.views.components.status-dot :as status-dot]
@@ -37,12 +38,7 @@
                                          :input/midi-connect-device)
                            :device-name device-name}}]})
 
-(defn channel-filter-event
-  "The event the Channel Filter field commits for typed: blank listens to
-   all channels (:channels nil), a list of channels 1-16 (as Identify and
-   the bindings show them) sets those, 0-based as MIDI sends them, and nil
-   for anything else (a bad or out-of-range channel, or none), which puts
-   the filter that is set back in the field."
+(defn- channel-filter-event
   [typed]
   (if (str/blank? typed)
     {:event/type :input/midi-set-channel-filter :channels nil}
@@ -78,13 +74,15 @@
                    :style (str "-fx-font-size: 16; -fx-font-weight: bold; "
                                "-fx-text-fill: " (css/text-primary) ";")}
                   {:fx/type :region :h-box/hgrow :always}
-                  {:fx/type :check-box
-                   :text "Enabled"
-                   :selected enabled?
-                   :style (str "-fx-text-fill: " (css/text-secondary) ";")
-                   :on-selected-changed {:event/type (if enabled?
-                                                       :input/midi-disable
-                                                       :input/midi-enable)}}]}
+                  {:fx/type applied-value/applied-control
+                   :property :selected
+                   :address [:backend :input :midi :enabled?]
+                   :value (boolean enabled?)
+                   :on-change (fn [on?] {:event/type (if on? :input/midi-enable :input/midi-disable)})
+                   :desc {:fx/type :check-box
+                          :id "midi-enabled"
+                          :text "Enabled"
+                          :style (str "-fx-text-fill: " (css/text-secondary) ";")}}]}
       
       {:fx/type :v-box
        :spacing 8

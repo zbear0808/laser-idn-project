@@ -7,7 +7,6 @@
 (def fresh
   {:id :test/taken-fresh
    :name "Fresh driver"
-   :api 1
    :transport :other
    :fields []
    :open (fn [_config _ctx] {})

@@ -36,13 +36,7 @@
         y (+ (* b0 y0) (* b1 y1) (* b2 y2) (* b3 y3))]
     [x y]))
 
-(defn interpolate-y-at-x
-  "Interpolate Y value at a specific X coordinate using Catmull-Rom spline.
-   
-   Control points must be sorted by X coordinate.
-   For X values outside the control point range, clamps to endpoint values.
-   
-   Returns interpolated Y value."
+(defn- interpolate-y-at-x
   ^double [control-points ^double target-x]
   (let [n (long (count control-points))]
     (cond

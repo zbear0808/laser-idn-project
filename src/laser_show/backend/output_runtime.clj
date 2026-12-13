@@ -28,7 +28,6 @@
             [laser-show.backend.streaming-engine :as se]
             [laser-show.common.timing :as timing]
             [laser-show.common.worker :as worker]
-            [laser-show.output.driver :as driver]
             [laser-show.routing.rig :as rig]
             [laser-show.state.core :as state])
   (:import [java.lang Thread$State]
@@ -64,7 +63,7 @@
   (into {}
         (keep (fn [[id p]]
                 (when (and (rig/enabled? p)
-                           (or (not= :idn (driver/projector-driver-id p))
+                           (or (not (rig/idn? p))
                                (rig/idn-host? (:host p))))
                   [id (fingerprint p)])))
         projectors))
@@ -84,8 +83,6 @@
   (atom {:wanted nil :failed {} :busy? false}))
 
 (defonce ^:private lock (Object.))
-
-(defonce ^:private !shutdown-hook (atom nil))
 
 (defn- closed? []
   (= :closed (:state @!runtime)))
@@ -446,13 +443,14 @@
           (when interrupted?
             (.interrupt (Thread/currentThread))))))))
 
+(defonce ^:private shutdown-hook
+  (delay
+    (let [hook (Thread. ^Runnable #(drain! 2000) "output-drain-on-shutdown")]
+      (.addShutdownHook (Runtime/getRuntime) hook)
+      hook)))
+
 (defn install-shutdown-hook!
   "Register (once) a JVM shutdown hook that drains the runtime, so a kill or a
    System/exit from anywhere still closes every engine."
   []
-  (locking lock
-    (when-not @!shutdown-hook
-      (let [hook (Thread. ^Runnable #(drain! 2000) "output-drain-on-shutdown")]
-        (.addShutdownHook (Runtime/getRuntime) hook)
-        (reset! !shutdown-hook hook))))
-  @!shutdown-hook)
+  @shutdown-hook)

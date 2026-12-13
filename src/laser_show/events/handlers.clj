@@ -8,12 +8,10 @@
    [laser-show.events.handlers.projector :as projector-handlers]
    [laser-show.events.handlers.rig :as rig-handlers]
    [laser-show.events.handlers.zone-groups :as zone-groups]
-   [laser-show.events.handlers.zone-maps :as zone-maps]
    [laser-show.events.handlers.zone-patterns :as zone-patterns-handlers]
    [laser-show.events.handlers.step-grid :as step-grid-handlers]
    [laser-show.events.handlers.timing :as timing]
    [laser-show.events.handlers.ui :as ui-handlers]
-   [laser-show.events.handlers.files :as files]
    [laser-show.events.handlers.connection :as connection]
    [laser-show.events.handlers.menu :as menu]
    [laser-show.events.handlers.chain.core :as chain]
@@ -55,9 +53,6 @@
       "projectors" (projector-handlers/handle event)
       "rig" (rig-handlers/handle event)
       "zone-groups" (zone-groups/handle event)
-      "zones" (zone-maps/handle event)
-      "zone-maps" (zone-maps/handle event)
-      "zone-map" (zone-maps/handle event)
       "zone-patterns" (zone-patterns-handlers/handle event)
       "pattern-pads" (zone-patterns-handlers/handle event)
       "step-grid" (step-grid-handlers/handle event)
@@ -67,7 +62,7 @@
       "automation" (timing/handle event)
       "ui" (ui-handlers/handle event)
       "preview" (ui-handlers/handle event)
-      "project" (files/handle event)
+      "project" (menu/handle event)
       "idn" (connection/handle event)
       "output" (connection/handle event)
       "config" (connection/handle event)

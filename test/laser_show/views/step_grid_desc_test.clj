@@ -1,8 +1,7 @@
 (ns laser-show.views.step-grid-desc-test
   "What the step grid window says for a state, as descriptions
-   (test-support.desc): each row's zone and where it goes under the map in
-   use, the note on a zone that goes nowhere, the guard while the
-   pattern's keyframes are on, and the fold beside the pattern window's.
+   (test-support.desc): each row's name, the guard while the pattern's
+   keyframes are on, and the fold beside the pattern window's.
    Clicking, dragging and typing a pattern is
    laser-show.ui-test.step-grid-test's."
   (:require [cljfx.api :as fx]
@@ -48,19 +47,17 @@
   [trees]
   (into [] (comp (mapcat #(desc/with-class % "zone-pattern-hint")) (keep :text)) trees))
 
-(deftest rows-say-where-they-go-test
-  (let [s0 (grid-on-a1 [:zone/a :zone/b :zone/c])
+(deftest rows-say-their-names-test
+  (let [s0 (grid-on-a1 [:auto/left :auto/right :auto/center])
         tree (step-grid-window s0)]
-    (is (= ["A → Left" "B → Right" "C → nothing ⚠"] (row-texts tree 3)))
-    (is (= "C goes nowhere under Left / Right." (:text (desc/by-id tree "step-grid-lane-note"))))
+    (is (= ["Left" "Right" "Center"] (row-texts tree 3)))
+    (is (nil? (desc/by-id tree "step-grid-lane-note")) "no lane note: nothing shares a lane or goes nowhere")
     (is (false? (disables-the-body? tree)))
-    (testing "the map switches, and so do the rows"
-      (is (= ["A → Odd" "B → Even"] (row-texts (step-grid-window (assoc-in s0 [:zone-map :active] :map/odd-even)) 2))))
     (testing "while the pattern's keyframes are on, the grid is greyed out and says why"
       (let [tree (step-grid-window (assoc-in s0 (pattern-path :keyframe-modulator) {:enabled? true :keyframes []}))]
         (is (= "This pattern's keyframes are on. Switch them off to edit its grid." (:text (desc/by-id tree "step-grid-guard"))))
         (is (true? (disables-the-body? tree)))))
-    (testing "a pattern that isn't a grid yet, Every laser over three lasers: rows A, B and C, and the fold says where they
+    (testing "a pattern that isn't a grid yet, Every laser over three lasers: a row per laser, and the fold says where they
               go. Each window asks the fold for the lane it shows, the same one after each rate (reactivity plan 37)"
       (let [lanes (atom [])
             sub-ctx fx/sub-ctx
@@ -68,7 +65,6 @@
                   (assoc :projectors (into {} (for [k (range 1 4)]
                                                 [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
                                                                         :enabled? true :zone-groups []}])))
-                  (assoc-in [:zone-map :active] :map/left-right)
                   (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
                             [(assoc (zone-patterns/preset-instance :chase :cue) :id (:effect-instance-id cue-target))])
                   (desc/run {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}))
@@ -77,12 +73,12 @@
                                    (when (= f subs/pattern-fold) (swap! lanes conj (first args)))
                                    (apply sub-ctx context f args))]
           (let [[grid pattern] (windows s)]
-            (is (= "This rig (3 lasers, Left / Right): A is Laser 1 and the left half of Laser 2; B the right half of Laser 2 and Laser 3; C goes nowhere."
+            (is (= "This rig (3 lasers): Laser 1 is Laser 1; Laser 2 Laser 2; Laser 3 Laser 3."
                    (:text (desc/by-id grid "step-grid-fold"))))
-            (is (= ["A → Left" "B → Right" "C → nothing ⚠"] (row-texts grid 3)))
+            (is (= ["Laser 1" "Laser 2" "Laser 3"] (row-texts grid 3)))
             (is (= "This rig (3 lasers): Laser 1, Laser 2 and Laser 3, left to right." (:text (desc/by-id pattern "zone-pattern-fold")))))
           (doseq [[rate words] [[0.5 "1 step every 2 beats"] [0.25 "1 step every 4 beats"] [2.0 "2 steps a beat"]]]
             (is (= [words words] (hints (windows (assoc-in s (pattern-path :params :rate) rate)))) (str "each window at rate " rate))))
         (is (<= 6 (count @lanes)) "each window, at each rate")
-        (is (= #{[:zone/a :zone/b :zone/c] [:lane/lasers]} (set @lanes)) "the grid's rows, and the pattern's lane: never params")
+        (is (= #{[:auto.laser/p1 :auto.laser/p2 :auto.laser/p3] [:lane/lasers]} (set @lanes)) "the grid's rows, and the pattern's lane: never params")
         (is (every? vector? @lanes))))))

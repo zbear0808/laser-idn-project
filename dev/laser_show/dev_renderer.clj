@@ -2,9 +2,10 @@
   "The app renderer's dev-mode middleware (reactivity plan 31): cljfx.dev's
    description validation, cljfx component stacks in render errors and its
    F12 inspector, around the app's own type->lifecycle. Only on the :dev
-   classpath (dev/ and the io.github.cljfx/dev jar): in dev mode
-   app/create-app resolves `middleware` and gives it to fx/create-app as
-   :renderer-middleware.
+   classpath (dev/ and the io.github.cljfx/dev jar): with render validation
+   (dev mode and -Dlaser-show.dev.validate=true, the :dev-validate alias:
+   dev-config/validate-renders?) app/create-app resolves `middleware` and
+   gives it to fx/create-app as :renderer-middleware.
 
    Loading it loads cljfx.dev, with the help in dev/cljfx/dev/help.clj in
    place of the jar's, and replaces two of cljfx.dev's specs that reject

@@ -15,7 +15,7 @@
             [laser-show.timeline.shows :as shows]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.scene.control MenuButton MenuItem TableView]))
+  (:import [javafx.scene.control TableView]))
 
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
@@ -26,16 +26,8 @@
 
 (defn- dialog [] (get-in (st) [:ui :dialogs :rekordbox-import]))
 
-(defn- file-item
-  ^MenuItem [text]
-  (let [^MenuButton menu (first (ui/query-all "#file-menu"))]
-    (ui/on-fx-thread #(some (fn [^MenuItem item] (when (= text (.getText item)) item))
-                            (.getItems menu)))))
-
 (defn- open-from-menu! []
-  (let [item (file-item "Import from rekordbox…")]
-    (is (some? item) "File has the item")
-    (ui/on-fx-thread #(.fire item)))
+  (is (some? (ui/fire-menu-item! "#file-menu" {:text "Import from rekordbox…"})) "File has the item")
   (ui/wait-for! #(:open? (dialog)))
   (ui/wait-for! #(some? (ui/query "#rekordbox-import-dialog"))))
 

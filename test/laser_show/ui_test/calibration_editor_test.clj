@@ -24,10 +24,6 @@
 (defn- effect [id] (some #(when (= id (:id %)) %) (chain)))
 (defn- undo-depth [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
 
-(defn- node
-  ^Node [selector]
-  (first (ui/query-all selector)))
-
 (defn- decimate [id] {:id id :effect-id :decimate :enabled? true :params {:kpps 30 :fps 60}})
 
 (defn- curves [id]
@@ -65,9 +61,9 @@
 
 (deftest a-typed-value-behind-a-reorder-lands-on-its-effect-test
   (let [[a b] (repeatedly 2 random-uuid)]
-    (show-chain! [(decimate a) (decimate b)] a #(some? (node "#param-kpps-field")))
+    (show-chain! [(decimate a) (decimate b)] a #(some? (ui/first-node "#param-kpps-field")))
     (let [before (undo-depth)
-          field (node "#param-kpps-field")]
+          field (ui/first-node "#param-kpps-field")]
       (ui/on-fx-thread #(do (set-chain! (vec (reverse (chain))))
                             (ui/fill-node! field "40")))
       (is (ui/wait-for! #(= 40 (get-in (effect a) [:params :kpps]))) "A's, now second")
@@ -90,9 +86,9 @@
 (deftest late-edits-for-a-removed-effect-or-laser-do-nothing-test
   (let [[a b] (repeatedly 2 random-uuid)]
     (testing "A deleted, then its Scan rate typed, in one turn"
-      (show-chain! [(decimate a) (decimate b)] a #(some? (node "#param-kpps-field")))
+      (show-chain! [(decimate a) (decimate b)] a #(some? (ui/first-node "#param-kpps-field")))
       (let [before (undo-depth)
-            field (node "#param-kpps-field")]
+            field (ui/first-node "#param-kpps-field")]
         (ui/on-fx-thread #(do (set-chain! [(decimate b)])
                               (ui/fill-node! field "40")))
         (is (ui/wait-for! #(= [b] (mapv :id (chain)))))
@@ -100,9 +96,9 @@
         (is (= [(decimate b)] (chain)) "B, in A's place, exactly as it was")
         (is (= (inc before) (undo-depth)) "the delete's undo step, and no other")))
     (testing "the laser removed, then A's Scan rate typed, in one turn"
-      (show-chain! [(decimate a) (decimate b)] a #(some? (node "#param-kpps-field")))
+      (show-chain! [(decimate a) (decimate b)] a #(some? (ui/first-node "#param-kpps-field")))
       (let [before (undo-depth)
-            field (node "#param-kpps-field")]
+            field (ui/first-node "#param-kpps-field")]
         (ui/on-fx-thread #(do (events/dispatch! {:event/type :projectors/remove :projector-id :a})
                               (ui/fill-node! field "40")))
         (is (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:projectors :a]))))
@@ -116,8 +112,8 @@
                                             :item-id id :mode :single}))
         rows #(ui/query-all "#list-editor-projector-effects-a .chain-item")
         selected-row? (fn [i] (contains? (set (.getStyleClass ^Node (nth (rows) i))) "chain-item-selected"))]
-    (show-chain! [(curves c1) (curves c2)] c1 #(some? (node "#g-tab")))
-    (let [green (node "#g-tab")]
+    (show-chain! [(curves c1) (curves c2)] c1 #(some? (ui/first-node "#g-tab")))
+    (let [green (ui/first-node "#g-tab")]
       (ui/on-fx-thread #(.fire ^Button green)))
     (ui/wait-for! #(tab-active? "#g-tab"))
     (testing "C1's Green, after the list moves C1 below C2"

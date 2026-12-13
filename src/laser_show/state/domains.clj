@@ -33,9 +33,7 @@
   {:bpm {:default default-bpm
          :doc "Beats per minute"}
    :tap {:default (tap/make)
-         :doc "Tap tempo (laser-show.triggers.tap-tempo): the last 5 taps of the series (ms), the tempo they give and the last tap's time. Session only: not saved, and the BPM it sets is [:timing :bpm]"}
-   :beat-index {:default 0
-                :doc "The beat in the bar, 0-3 (0 = downbeat), from the show clock's global clock (:show-clock/status, on each beat). The clock itself is show time (show-time/global-clock): only reset by Stop and Retrigger."}})
+         :doc "Tap tempo (laser-show.triggers.tap-tempo): the last 5 taps of the series (ms), the tempo they give and the last tap's time. Session only: not saved, and the BPM it sets is [:timing :bpm]"}})
 
 (defstate playback
   "Playback control state for animation triggering.
@@ -77,9 +75,7 @@
 
 (defstate trigger-runtime
   "Transient runtime state for active internal triggers."
-  {:active-triggers {:default {}
-                     :doc "Map of trigger ID to runtime timing state"}
-   :held-inputs {:default #{}
+  {:held-inputs {:default #{}
                  :doc "Input identities currently held"}
    :activations {:default {}
                  :doc "Key -> the action its press played, until the key's release ends it (events/handlers/triggers.clj), whatever the key is bound to by then. A key as lookup-key names it, for every source: {:source :midi :channel :note} (channels 0-15), {:source :osc|:gamepad|:keyboard :id}. Retired, without its release, when its source can't send releases any more (:trigger/retire: a MIDI input disconnected, MIDI off or MIDI's All Notes Off, the OSC server stopped or moved to another port, OSC off), and with every other on New and Open"}})
@@ -181,7 +177,6 @@
                        :zone-pattern-editor {:open? false}
                        :step-grid-editor {:open? false}
                        :add-projector-manual {:open? false
-                                              :driver nil
                                               :name nil
                                               :host nil
                                               :port nil
@@ -225,8 +220,6 @@
            :doc "the Shows tab (plans/2026-11-25-timeline-shows@f4086ea1), for the session, not saved: :query and :scope, the search; :sort {:column :dir}; :selected, a set of show ids; :editing, the one table cell being edited and its draft; :manual, the show played by hand. New and Open keep :query, :scope and :sort and reset the rest"}
    :input-learn {:default {:active nil :settings {}}
                  :doc "Learning an input (reactivity plan 24, events/handlers/input.clj), for the session: never saved or undone, and New and Open start it afresh. :active, the one attempt waiting for an input, or nil: {:learn-id (new for each attempt, each Learn all step and retry too) :owner (:settings Settings' identify, :binding a cell's, a pad's, a role's or a fader's learn, :trigger-editor, :learn-all) :capture (:observe, :press, :continuous)}, with :source (:midi, :osc) for :settings, else :document-id (the show it binds into, [:project :document-id]) and :target-action (what it binds, for the trigger editor with the behaviour shown), and for :learn-all :wizard {:queue (its role first) :done :refused}. :settings {source {:status :captured :input-event (what it says: :type :source :channel :note ...)} or {:status :timeout|:failed}}: what each Settings card identified last. Only plain data: the listener, its gate and its waiter are laser-show.input.learn's"}
-   :zone-maps {:default {:selected nil}
-               :doc "the Zone Groups tab's zones and maps (views/components/zone_maps_panel.clj): :selected, the map its editor shows (nil: the one in use); for the session, not saved"}
    :show-lock? {:default false
                 :doc "the Perform tab's show lock (events/show_lock.clj): while true, the edits that would move or remove what the show is built from are refused; for the session, never saved"}
    :show-lock-notice {:default nil
@@ -279,21 +272,19 @@
                                     {:target :auto/right}
                                     {:target :auto/center}]
                        :show-labels? true}
-             :doc "Preview grid configuration. grid-layout is [cols rows], grid-cells is a vector of cells {:target ref}: nil is the master view (everything); a group shows what is sent to it; a laser's own ref (:auto.laser/<id>) shows what that laser draws, its halves fitted, before its calibration (zones plan Z3). An old cell {:zone-group-id x} reads as {:target x} (subs/preview-cell-config), and an old show's :zone-group-filter goes when it opens (state.migration/retired-keys). The cells take their size from the preview's pane (views/components/preview.clj canvas-side)"}
+             :doc "Preview grid configuration. grid-layout is [cols rows], grid-cells is a vector of cells {:target ref}: nil is the master view (everything); a group shows what is sent to it; a laser's own ref (:auto.laser/<id>) shows what that laser draws, its halves fitted, before its calibration (zones plan Z3). The cells take their size from the preview's pane (views/components/preview.clj canvas-side)"}
    :idn {:default {:host nil :port stream/IDN_PORT}
          :doc "default IDN connection settings"}
    :osc {:default {:enabled? false :port default-osc-port :address-mappings {}}
-         :doc "The OSC setup saved with the show (F-2): :enabled?, start the server; :port; :address-mappings, as Settings' Load defaults and Remove left them (input.osc/default-mappings). Settings writes it with the live status ([:backend :input :osc]), and :input/sync applies it at start-up and after Open (events/handlers/input.clj): the server starts when :enabled?, and a running one is never stopped. A show saved before F-2 has no :address-mappings here, and opens with the setup in use (persistent/apply-loaded-project). Prefs: saved, not undoable"}
+         :doc "The OSC setup saved with the show (F-2): :enabled?, start the server; :port; :address-mappings, as Settings' Load defaults and Remove left them (input.osc/default-mappings). Settings writes it with the live status ([:backend :input :osc]), and :input/sync applies it at start-up and after Open (events/handlers/input.clj): the server starts when :enabled?, and a running one is never stopped. A show with no :osc map of its own (the default show, an empty show) opens with the setup in use (persistent/apply-loaded-project). Prefs: saved, not undoable"}
    :midi {:default {:enabled? true :devices #{} :channel-filter nil}
-          :doc "The MIDI setup saved with the show (F-2): :enabled?, the switch; :devices, the names of the inputs connected after the operator's last Connect, Auto-Connect or Disconnect; :channel-filter, nil or #{channel 0-15}. Settings writes it with the live status ([:backend :input :midi]), and :input/sync applies it at start-up and after Open (events/handlers/input.clj): the inputs named that aren't connected connect, and no input is disconnected. A show saved before F-2 has no :devices here ({:enabled? false :device nil}, which nothing wrote), and opens with the setup in use (persistent/apply-loaded-project). Prefs: saved, not undoable"}
+          :doc "The MIDI setup saved with the show (F-2): :enabled?, the switch; :devices, the names of the inputs connected after the operator's last Connect, Auto-Connect or Disconnect; :channel-filter, nil or #{channel 0-15}. Settings writes it with the live status ([:backend :input :midi]), and :input/sync applies it at start-up and after Open (events/handlers/input.clj): the inputs named that aren't connected connect, and no input is disconnected. A show with no :midi map of its own (the default show, an empty show) opens with the setup in use (persistent/apply-loaded-project). Prefs: saved, not undoable"}
    :djlink {:default {:enabled? false :latency-ms 0}
             :doc "The CDJ network (Pro DJ Link, rekordbox plan R4, RK-11): :enabled?, the Settings switch the connection follows (events/handlers/djlink.clj, :djlink/sync at start-up and after New or Open); :latency-ms, added to a deck's position when a show follows it (-500 to 500). Prefs: saved, not undoable"}
    :input {:default {:trigger-map {} :macro-map {}}
-           :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}: the control learned for each fader (plans/2026-11-18-vibe-mode/05@f4139d43), from which the render takes each fader's value at every tick (vibes.faders/fader-values). A project saved before it has no :macro-map, and opens with this default's {} (the open merges each [:config] map over its default)"}
+           :doc "Map of generic input triggers (MIDI/OSC/Key -> actions), and :macro-map {input store key -> :slider-1 or :slider-2}: the control learned for each fader (plans/2026-11-18-vibe-mode/05@f4139d43), from which the render takes each fader's value at every tick (vibes.faders/fader-values)"}
    :cue {:default {:trigger-mode :default}
          :doc "Cue playback settings. :trigger-mode can be :default (use per-cue setting), :toggle (click ON/OFF), or :retrigger (always restart)"}
-   :zone-map-pads {:default {}
-                   :doc "{map-id {:bar? true}}: a zone map pad's setting (zones plan Z4): with :bar?, its presses (and its learned keys') wait for the next bar. Show content"}
    :pattern-pads {:default {}
                   :doc "{pad-id {:bar? true}}: a pattern pad's setting (zones plan Z5): with :bar?, its presses (and its learned keys') wait for the next bar. Show content"}
    :default-target {:default nil
@@ -410,9 +401,7 @@
    
    These are your groups. All (:all) and the automatic groups (Left, Right,
    Center, Odd, Even and one per laser) are built in and derived from the
-   rig (laser-show.routing.rig), never stored here; shows from before keep
-   their built-in Left, Right or Center only while a projector is in it, as
-   \"Left (manual)\" (state.migration).
+   rig (laser-show.routing.rig), never stored here.
    
    Default zone groups are provided:
    - :graphics - Graphics-specific projectors (for smaller scan areas)
@@ -427,33 +416,6 @@
                      :description "Audience scanning projectors"
                      :color "#E67E22"}
            :doc "Audience scanning projectors group"}})
-
-(defstate zones
-  "The show's zones (zones plan Z4, spec 01 §1): :zone/a, :zone/b … are
-   places in order, each read by its letters or, once it has one, by its
-   name (zones revisions ZV3). Show content: undoable, unsaved, saved."
-  {:labels {:default {}
-            :doc "{zone \"text\"}: a zone's name, shown in place of its letters (\"Beams\")"}})
-
-(defstate zone-maps
-  "Your zone maps (zones plan Z4, routing.zone-maps): {map-id {:id :name
-   :lanes [ref …] :overrides {zone ref} :past-lanes ref}}, ids
-   :map/custom-1 …; :past-lanes is where the zones past the lanes go, and
-   without it they go nowhere (zones revisions ZV2). The built-in ones
-   (Left / Right, Odd / Even, Unison, Each laser) are derived, never
-   stored. Show content: undoable, unsaved, saved."
-  {})
-
-(defstate zone-map
-  "The map in use (zones plan Z4 §5). Not a document root: a switch is live,
-   as BPM is, never an undo step and never unsaved; :active is still saved
-   with the show (persistent-state-mapping), so it reopens on it (D-14)."
-  {:active {:default :map/left-right
-            :doc "The map in use: a built-in's id or one of yours; one that is no map is Left / Right (routing.zone-maps/effective-map-id)"}
-   :pending {:default nil
-             :doc "{:id :map :at-beat :bar?}: a switch waiting for its beat (routing.zone-maps/schedule); the show clock routes by it from that beat until :show-clock/zone-map-due commits it. :map :cycle is the CYCLE pad's (zones plan Z5): it resumes the Map cycle. Never saved, cleared by Open and New"}
-   :cycle-paused? {:default false
-                   :doc "A map switch that landed while a Map cycle ran paused it (zones plan Z5 S-2, Z5-Q2 A): the effective map is :active until CYCLE lands or a Map cycle cell is switched on (routing.zone-maps/commit, resume-cycle). Runtime: never saved, cleared by Open and New"}})
 
 (defstate pattern-pads
   "The pattern pads (zones plan Z5, 07 §7.3): the style every zone pattern
@@ -522,7 +484,6 @@
   "Backend services state - streaming, output drivers, input, logging."
   {:streaming {:default {:running? false
                          :status nil
-                         :frame-stats {}
                          :cue-warnings nil}
                :doc "IDN output. :running? is the operator's intent (Stream/Stop); :status is what actually streams, pure data from backend/output_runtime.clj (the engines live there), each laser's fit-guard :load and :low? too; :cue-warnings {cell {:projector :points :fps :min-fps :scan-rate :item}}, the playing cues too heavy for a laser (the show clock's status, zones plan Z3), nil when none"}
    :output {:default {:drivers {}
@@ -589,9 +550,9 @@
   {:path {:default nil
           :doc "The rig file (persistent/default-rig-file, set at startup); nil: no rig file (unit and UI tests unless they name one, the REPL), so nothing is read or written"}
    :status {:default :none
-            :doc "How it went: the startup read's (rig-store/read!: :missing :ok :recovered :reset :newer), :locked (another window has it), then :saved or :write-failed after each write"}
+            :doc "How it went: the startup read's (rig-store/read!: :missing :ok :recovered :reset), :locked (another window has it), then :saved or :write-failed after each write"}
    :read-only? {:default false
-                :doc "Another window has the rig file, or it comes from a newer build: the rig is used, but never written"}
+                :doc "Another window has the rig file: the rig is used, but never written"}
    :written-at {:default nil
                 :doc "When the file was last written (ms): by this window, or before it started"}
    :error {:default nil
@@ -611,6 +572,55 @@
           :doc "recent.edn (recent-file/default-path), set by app/start! only; nil (start-test!, unit tests, the REPL): nothing is read or written"}
    :shows {:default []
            :doc "recent.edn's shows as the File menu last read them (recent-file/shows): [{:file-path :there?} …], newest first"}})
+
+(def document-paths
+  "The show's and the rig's saved paths, in the order they are written: the
+   one place a saved path is named. state.persistent's mapping, state.rig-file's
+   rig-paths and state.history's undo document are read from it.
+   - :path, in state; :file, the project zip member that holds it
+     (persistent/zip-filenames)
+   - :owner, :show or :rig (the machine's rig: the projectors, their order
+     and calibration, D-30, which the rig file also holds)
+   - :keys, only these of it are saved (absent: all of it)
+   - :merge-defaults?, a load merges the file over the domain's defaults, so
+     a key added after the file was saved gets its default
+   - :document, what of its root the undo document holds
+     (history/extract-document-state): :whole or the keys listed; absent, it
+     is live (saved, never an undo step, never unsaved: zones plan Z4)
+   - :undo?, an edit to it is an undo step; it is unsaved too when :owner is
+     :show (the rig file saves the rig itself, zones plan ZR). Within these,
+     history keeps as code what is live or prefs: config's
+     prefs-config-keys (unsaved, not undoable), an effect cell's :active?
+     and the live-item-paths (neither)."
+  [{:path [:config] :file :project-metadata :owner :show :merge-defaults? true :document :whole :undo? true}
+   {:path [:timing] :file :project-metadata :owner :show :keys [:bpm] :document [:bpm] :undo? false}
+   {:path [:grid] :file :project-metadata :owner :show :keys [:size :column-targets]
+    :document [:size :column-targets] :undo? true}
+   {:path [:projectors] :file :hardware :owner :rig :document :whole :undo? true}
+   {:path [:virtual-projectors] :file :hardware :owner :rig :document :whole :undo? true}
+   {:path [:zone-groups] :file :hardware :owner :show :document :whole :undo? true}
+   {:path [:rig] :file :hardware :owner :rig :merge-defaults? true :document :whole :undo? true}
+   {:path [:chains :cue-chains] :file :content :owner :show :document :whole :undo? true}
+   {:path [:chains :shows] :file :content :owner :show :document :whole :undo? true}
+   {:path [:chains :effect-chains] :file :content :owner :show :document :whole :undo? true}
+   {:path [:chains :projector-effects] :file :content :owner :rig :document :whole :undo? true}])
+
+(defn loaded-value
+  "What a load puts at a document-paths row's path: the file's value
+   loaded, or default when the file has none. With :merge-defaults?, loaded
+   goes over default one level deep, so a key added after the file was
+   saved gets its default."
+  [row default loaded]
+  (cond
+    (nil? loaded) default
+    (:merge-defaults? row) (merge-with #(if (and (map? %1) (map? %2)) (merge %1 %2) %2) default loaded)
+    :else loaded))
+
+(defn differs?
+  "Did a document value change from a to b: not identical, and not equal
+   (an equal value rebuilt doesn't count)."
+  [a b]
+  (and (not (identical? a b)) (not= a b)))
 
 (defn build-initial-state
   "Build the complete initial state map from all registered domains.

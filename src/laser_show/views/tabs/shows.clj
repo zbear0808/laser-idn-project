@@ -55,8 +55,7 @@
 
 (defn- mtc-chip
   [{:keys [fx/context]}]
-  (let [{:keys [state text]} (fx/sub-ctx context subs/mtc-status)
-        state (or state :stopped)]
+  (let [{:keys [state text]} (fx/sub-ctx context subs/mtc-status)]
     {:fx/type :label
      :id "shows-mtc-chip"
      :style-class ["label" "shows-tc-chip" (str "shows-tc-" (name state))]

@@ -19,7 +19,7 @@
         "a laser: what it draws, as its engine composes it")
     (is (= [] (preview/cell-points preview {:target :auto.laser/p2})) "a laser nothing reaches")
     (is (= [] (preview/cell-points preview {:target :auto.laser/p9})) "or that isn't in the routing")
-    (is (= [:graphics] (preview/cell-points preview {:zone-group-id :graphics})) "an old cell reads as its target")
+    (is (= [:graphics] (preview/cell-points preview {:target :graphics})))
     (is (= [] (preview/cell-points nil {:target :auto/left})) "no preview yet")))
 
 (deftest frame-stats-label-test
@@ -88,12 +88,9 @@
   (let [header-ids (fn [dev?]
                      (with-redefs [dev-config/dev-mode? (constantly dev?)]
                        (->> (preview/preview-grid-header
-                             {:fx/context (fx/create-context
-                                           (assoc-in (domains/build-initial-state)
-                                                     [:backend :streaming :frame-stats] {:avg-latency-us 123})
-                                           state/cache-factory)})
+                             {:fx/context (fx/create-context (domains/build-initial-state) state/cache-factory)})
                             :children
-                            (keep :id)
+                            (keep #(or (:id %) (get-in % [:desc :id])))
                             set)))]
     (is (contains? (header-ids true) "preview-frame-stats"))
     (is (not (contains? (header-ids false) "preview-frame-stats")) "µs per frame is for developers")

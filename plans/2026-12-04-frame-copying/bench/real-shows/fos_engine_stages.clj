@@ -13,7 +13,7 @@
             [laser-show.events.core :as events]
             [laser-show.input.store :as input-store]
             [laser-show.routing.compose]
-            [laser-show.routing.legacy-shows-test :as legacy]
+            [laser-show.test-support.rig-shows :as legacy]
             [laser-show.routing.rig]
             [laser-show.routing.zone-shows-test :as zone-shows]
             [laser-show.services.show-clock :as show-clock]

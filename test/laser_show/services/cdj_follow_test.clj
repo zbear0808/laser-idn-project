@@ -31,7 +31,6 @@
   [track]
   {:name (:title track)
    :editor-type :timeline
-   :destination-zone {:zone-group-id :all}
    :tracks [{:id :t :type :track}]
    :items [{:id :a :type :preset :preset-id :circle :track-id :t :enabled? true :effects []
             :timeline/start 0.0 :timeline/duration 512.0}]

@@ -5,11 +5,8 @@
   (:require [laser-show.animation.types :as t]))
 
 (defn control-change
-  "Creates a control change event (knob/fader movement).
-   - source: Input source identifier (:midi, :osc, :keyboard)
-   - channel: Channel number (0-15 for MIDI, arbitrary for others)
-   - control: Control number or identifier
-   - value: Normalized value 0.0-1.0"
+  "A control change event (knob/fader movement) from source (:midi, :osc,
+   :keyboard): channel 0-15 for MIDI, any for others; value 0.0-1.0."
   [source channel control value]
   {:type :control-change
    :source source
@@ -19,11 +16,7 @@
    :timestamp (System/currentTimeMillis)})
 
 (defn note-on
-  "Creates a note-on event (pad/key press).
-   - source: Input source identifier
-   - channel: Channel number
-   - note: Note number (0-127 for MIDI)
-   - velocity: Normalized velocity 0.0-1.0"
+  "A note-on event (pad/key press): note 0-127 for MIDI, velocity 0.0-1.0."
   [source channel note velocity]
   {:type :note-on
    :source source
@@ -33,10 +26,7 @@
    :timestamp (System/currentTimeMillis)})
 
 (defn note-off
-  "Creates a note-off event (pad/key release).
-   - source: Input source identifier
-   - channel: Channel number
-   - note: Note number"
+  "A note-off event (pad/key release)."
   [source channel note]
   {:type :note-off
    :source source
@@ -46,10 +36,8 @@
    :timestamp (System/currentTimeMillis)})
 
 (defn trigger
-  "Creates a trigger event (button/key press).
-   - source: Input source identifier
-   - id: Trigger identifier (keyword like :play, :stop, :cue-1)
-   - state: :pressed or :released"
+  "A trigger event (button/key press): id a keyword like :play or :cue-1,
+   state :pressed or :released."
   [source id state]
   {:type (if (= state :released) :trigger-release :trigger)
    :source source
@@ -58,10 +46,7 @@
    :timestamp (System/currentTimeMillis)})
 
 (defn program-change
-  "Creates a program change event.
-   - source: Input source identifier
-   - channel: Channel number
-   - program: Program number"
+  "A program change event."
   [source channel program]
   {:type :program-change
    :source source

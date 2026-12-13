@@ -13,7 +13,6 @@
             [laser-show.animation.effects.shape]
             [laser-show.animation.effects.zone]
             [laser-show.animation.registries :as registries]
-            [laser-show.animation.safety :as safety]
             [laser-show.events.handlers :as handlers]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.domains :as domains]
@@ -53,45 +52,51 @@
                   ns)}))
 
 (defn- before-and-after
-  [state desc effect-id new-name]
-  (let [registered (effects/get-effect effect-id)]
-    (try
-      (harness/each-render (published state) harness/lru-512 desc
-                           [(fn [s]
-                              (effects/register-effect! (assoc registered :name new-name))
-                              (published s))]
-                           (comp shown :root))
-      (finally
-        (effects/register-effect! registered)))))
+  ([state desc effect-id new-name]
+   (before-and-after state desc effect-id new-name identity))
+  ([state desc effect-id new-name redefine]
+   (let [registered (effects/get-effect effect-id)]
+     (try
+       (harness/each-render (published state) harness/lru-512 desc
+                            [(fn [s]
+                               (effects/register-effect! (redefine (assoc registered :name new-name)))
+                               (published s))]
+                            (comp shown :root))
+       (finally
+         (effects/register-effect! registered))))))
+
+(defn- numeric-with-width
+  [effect-def]
+  (-> effect-def
+      (dissoc :ui-hints)
+      (update :parameters (partial mapv #(cond-> % (= :x-scale (:key %)) (assoc :label "Width"))))))
+
+(defn- editor-shows-width
+  [steps]
+  (mapv #(contains? (:texts %) "Width") steps))
 
 (defn- scale [id]
   {:id id :type :effect :effect-id :scale :enabled? true :params (effects/get-default-params :scale)})
-
-(defn- selected [state component-id ids]
-  (assoc-in state [:list-ui component-id :selected-ids] ids))
-
-(defn- projector [n]
-  {:name (str "Projector " n) :host (str "127.0.0." n) :port 7255 :service-id n :enabled? true
-   :zone-groups [:all] :safety safety/default-safety :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
 
 (defn- headers
   [results names]
   (mapv #(into #{} (filter (:texts %)) names) results))
 
 (deftest open-editors-show-a-re-registered-effect-once-published-test
-  (testing "the Effects editor: the list's row and the parameter editor of the selected effect"
+  (testing "the Effects editor: the list's row, which names the selected effect, and its compact parameter editor"
     (let [u (random-uuid)
           steps (before-and-after
                  (-> (domains/build-initial-state)
                      (assoc-in [:ui :dialogs :effect-chain-editor] {:open? true :col 0 :row 0 :active-bank-tab :shape :editing-name? false})
                      (assoc-in [:chains :effect-chains [0 0]] {:items [(scale u)]})
-                     (selected [:effect-chain 0 0] #{u}))
+                     (harness/selected [:effect-chain 0 0] #{u}))
                  {:fx/type @#'effect-editor/effect-chain-editor-content}
-                 :scale "Size")]
+                 :scale "Size" numeric-with-width)]
       (is (= [#{"Scale"} #{"Size"}] (map :rows steps)))
-      (is (= [#{"PARAMETERS: Scale"} #{"PARAMETERS: Size"}] (headers steps ["PARAMETERS: Scale" "PARAMETERS: Size"])))))
+      (is (= [false true] (editor-shows-width steps))
+          "and its parameter editor: the canvas, then the numeric rows with the new label")))
 
-  (testing "the Cue Chain Editor: the item effects list's row and the selected effect's parameter editor"
+  (testing "the Cue Chain Editor: the item effects list's row, which names the selected effect, and its compact parameter editor"
     (let [[p e] (repeatedly 2 random-uuid)
           steps (before-and-after
                  (-> (domains/build-initial-state)
@@ -100,14 +105,15 @@
                      (assoc-in [:chains :cue-chains [0 0]]
                                {:items [{:id p :type :preset :preset-id :circle :enabled? true :params {}
                                          :effects [(scale e)]}]})
-                     (selected [:cue-chain 0 0] #{p})
-                     (selected [:item-effects 0 0] #{e}))
+                     (harness/selected [:cue-chain 0 0] #{p})
+                     (harness/selected [:item-effects 0 0] #{e}))
                  {:fx/type @#'cue-editor/cue-chain-editor-content}
-                 :scale "Size")]
+                 :scale "Size" numeric-with-width)]
       (is (= [#{"Circle [All]" "Scale"} #{"Circle [All]" "Size"}] (map :rows steps)) "the cue's row, then its effect's")
-      (is (= [#{"PARAMETERS: Scale"} #{"PARAMETERS: Size"}] (headers steps ["PARAMETERS: Scale" "PARAMETERS: Size"])))))
+      (is (= [false true] (editor-shows-width steps))
+          "and its parameter editor: the canvas, then the numeric rows with the new label")))
 
-  (testing "the pattern window: its parameter editor"
+  (testing "the pattern window: its full parameter editor's title"
     (let [steps (before-and-after
                  (-> (domains/build-initial-state)
                      (assoc-in [:ui :dialogs :zone-pattern-editor] {:open? true :cue-key [0 0]})
@@ -119,7 +125,7 @@
       (is (= [#{"PARAMETERS: Zone pattern"} #{"PARAMETERS: Moves"}]
              (headers steps ["PARAMETERS: Zone pattern" "PARAMETERS: Moves"])))))
 
-  (testing "the Timeline Editor: the selected clip's effect card"
+  (testing "the Timeline Editor: the selected clip's effect card, whose header names it (its compact parameter editor has no title)"
     (let [clip (random-uuid)
           show-id (random-uuid)
           steps (before-and-after
@@ -132,20 +138,18 @@
                      (assoc-in [:ui :timeline-editor show-id :selection] #{clip}))
                  {:fx/type @#'timeline-cue-editor/timeline-cue-editor-content}
                  :scale "Size")]
-      (is (= ["Scale" "Size"] (map #(get-in % [:by-id "timeline-device-name-0"]) steps)) "the card's name")
-      (is (= [#{"PARAMETERS: Scale"} #{"PARAMETERS: Size"}] (headers steps ["PARAMETERS: Scale" "PARAMETERS: Size"]))
-          "and its parameter editor")))
+      (is (= ["Scale" "Size"] (map #(get-in % [:by-id "timeline-device-name-0"]) steps)) "the card's name")))
 
   (testing "the projector inspector: its calibration chain's row, the + Add Effect menu and the selected effect's editor"
     (let [c (random-uuid)
           steps (before-and-after
                  (-> (domains/build-initial-state)
-                     (assoc :projectors {:p1 (projector 1)})
+                     (assoc :projectors {:p1 (harness/projector 1)})
                      (assoc-in [:projector-ui :active-projector] :p1)
                      (assoc-in [:chains :projector-effects :p1 :items]
                                [{:id c :type :effect :effect-id :axis-transform :enabled? true
                                  :params {:mirror-x? false :mirror-y? false :swap-axes? false}}])
-                     (selected [:projector-effects :p1] #{c}))
+                     (harness/selected [:projector-effects :p1] #{c}))
                  {:fx/type @#'projectors-tab/projector-config-panel}
                  :axis-transform "Mirror")
           offered (fn [step name] (boolean (some #{name} (get-in step [:by-id "projector-add-effect-menu"]))))]

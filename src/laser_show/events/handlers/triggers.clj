@@ -4,8 +4,7 @@
    Trigger inputs are resolved here and then translated into the existing
    domain events so all input sources share the same playback behavior.
    Vibe mode's role bindings become :vibe/* events (handlers/vibes.clj), a
-   zone map pad's a :zone-map/press (handlers/zone_maps.clj), a pattern
-   pad's a :pattern-pads/press and the Zone step key's a :pattern-pads/step
+   pattern pad's a :pattern-pads/press and the Zone step key's a :pattern-pads/step
    (handlers/zone_patterns.clj).
 
    A press keeps what it played as its key's activation, for every source:
@@ -21,8 +20,7 @@
    keyboard's and the gamepad's releases still come when they are switched
    off or lose their window or controller, and New or Open forgets every
    activation (state.persistent/reset-session)."
-  (:require [clojure.tools.logging :as log]
-            [laser-show.common.util :as u]
+  (:require [laser-show.common.util :as u]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]))
@@ -50,7 +48,7 @@
   #{:vibe :vibe-select})
 
 (def ^:private quiet-action?
-  #{:vibe :vibe-select :zone-map :pattern-pad :zone-step :record :capture})
+  #{:vibe :vibe-select :pattern-pad :zone-step :record :capture})
 
 (defn- vibe-event
   [{:keys [type role vibe]} input-event]
@@ -70,10 +68,6 @@
     (cond
       (vibe-action? type)
       (vibe-event action input-event)
-
-      (= :zone-map type)
-      (when (bindings/pressed? input-event)
-        {:event/type :zone-map/press :map target :src :input :input-time (:timestamp input-event)})
 
       (= :pattern-pad type)
       (when (bindings/pressed? input-event)
@@ -106,64 +100,32 @@
                            :col (first target)
                            :row (second target)})
         :stop-all {:event/type :transport/stop}
-        :blackout {:event/type :transport/stop}
         :tap-tempo {:event/type :timing/tap-tempo :input-time (:timestamp input-event)}
-        :start-timeline (if-let [id (shows/key-show-id target)]
-                          {:event/type :timeline/play :show-id id}
-                          (log/debug "start-timeline needs a [:show id] target, got" (pr-str target)))
-        :stop-timeline (if-let [id (shows/key-show-id target)]
-                         {:event/type :timeline/stop :show-id id}
-                         (log/debug "stop-timeline needs a [:show id] target, got" (pr-str target)))
         :toggle-show (when-let [id (shows/key-show-id target)]
                        {:event/type :shows/toggle-run :show-id id})
-        :apply-preset (when target
-                        {:event/type :preset/apply :preset-id target})
         nil)
 
       :else nil)))
 
-(defn- update-runtime [state input-event action time]
-  (let [key (bindings/lookup-key input-event)
-        press? (bindings/pressed? input-event)
-        state' (if key
-                 (update-in state [:trigger-runtime :held-inputs]
-                            (if press?
-                              (fnil conj #{})
-                              (fnil disj #{}))
-                            key)
-                 state)]
-    (cond
-      (nil? key) state'
-      press? (assoc-in state' [:trigger-runtime :active-triggers key]
-                       {:started-at time
-                        :input key
-                        :behavior (:behavior action :retrigger)})
-      :else (update-in state' [:trigger-runtime :active-triggers] dissoc key))))
+(defn- update-runtime [state input-event]
+  (if-let [key (bindings/lookup-key input-event)]
+    (update-in state [:trigger-runtime :held-inputs]
+               (if (bindings/pressed? input-event)
+                 (fnil conj #{})
+                 (fnil disj #{}))
+               key)
+    state))
 
-(defn- run-action [state input-event action time]
+(defn- run-action [state input-event action]
   (let [next-state (if (quiet-action? (:type action))
                      state
-                     (update-runtime state input-event (or action {}) time))]
+                     (update-runtime state input-event))]
     (if-let [event (and action (action-event action input-event))]
       {:state next-state
        :dispatch (assoc event :source-trigger action :source-input input-event)}
       {:state next-state})))
 
-(defn still-holds?
-  "Does action, a key's activation, still hold what its press started, in
-   state: a role while an input holds it (vibes.engine/holds?: the engine's
-   hold is an input's, or the role's held pulse is, from a press that
-   played nothing, whoever else holds the role); a While-held cue cell or
-   show still in [:playback :active-cues]; a While-held effect cell still
-   :active?. BLACKOUT toggles and holds nothing to end, yet holds until its
-   key's release: an OSC fader learned for it presses with every message,
-   and would toggle it with each one (plans/2026-12-03-improvement-review/05
-   #1, until its M1). Any other action holds nothing. It asks whether an
-   input holds the role, or whether the cell plays, not whether this key's
-   press does: with two keys on one role or cell, a press of one after its
-   lost release is a repeat while the other holds, and that key's late
-   release then ends the other's hold, as the engine keeps one hold a role
-   and the grid one intent a cell, and a release ends what is there."
+(defn- still-holds?
   [state {:keys [type role target behavior]}]
   (let [momentary? (= :momentary behavior)
         playing? #(contains? (get-in state [:playback :active-cues]) %)]
@@ -186,14 +148,14 @@
    without its release (the watchdog let go of the role, a click stopped
    the cell, BLACKOUT went on), whose stale activation the new one
    replaces."
-  [{:keys [state input-event time]}]
+  [{:keys [state input-event]}]
   (let [key (bindings/lookup-key input-event)
         held (some->> key (bindings/activation state))]
     (cond
       (bindings/released? input-event)
       (cond
-        held (run-action (update-in state [:trigger-runtime :activations] dissoc key) input-event held time)
-        (contains? (get-in state [:trigger-runtime :held-inputs]) key) (run-action state input-event nil time)
+        held (run-action (update-in state [:trigger-runtime :activations] dissoc key) input-event held)
+        (contains? (get-in state [:trigger-runtime :held-inputs]) key) (run-action state input-event nil)
         :else {})
 
       (and held (still-holds? state held))
@@ -205,7 +167,7 @@
                       (and key action) (assoc-in state [:trigger-runtime :activations key] action)
                       held (update-in state [:trigger-runtime :activations] dissoc key)
                       :else state)
-                    input-event action time)))))
+                    input-event action)))))
 
 (defn- key-release
   [{:keys [source channel note id] :as key} t]
@@ -218,8 +180,7 @@
   (let [mine? #(= source (:source %))]
     (cond-> runtime
       (:activations runtime) (update :activations u/remove-keys mine?)
-      (:held-inputs runtime) (update :held-inputs #(into #{} (remove mine?) %))
-      (:active-triggers runtime) (update :active-triggers u/remove-vals (comp mine? :input)))))
+      (:held-inputs runtime) (update :held-inputs #(into #{} (remove mine?) %)))))
 
 (defn- handle-retire
   [{:keys [state source time]}]

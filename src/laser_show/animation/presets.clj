@@ -10,21 +10,15 @@
             [laser-show.animation.text :as text]
             [laser-show.common.util :as u]))
 
-(defn float-param
+(defn- float-param
   [key label default min-val max-val]
   {:key key :label label :type :float :default default :min min-val :max max-val})
 
-(defn int-param
+(defn- int-param
   [key label default min-val max-val]
   {:key key :label label :type :int :default default :min min-val :max max-val})
 
-(defn color-params
-  "Define RGB color parameters as separate float components.
-   Returns a vector of three param definitions for :red, :green, :blue.
-   This format enables per-channel modulator support.
-   
-   The :color-group? marker allows UI components to detect these as a
-   unified color and render a single color picker instead of three sliders."
+(defn- color-params
   [label [r g b]]
   [{:key :red :label label :type :float :default r :min 0.0 :max 1.0 :color-group? true}
    {:key :green :label (str label " G") :type :float :default g :min 0.0 :max 1.0 :color-group? true}

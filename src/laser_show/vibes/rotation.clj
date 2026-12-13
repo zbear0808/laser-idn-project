@@ -34,9 +34,7 @@
   ^double [state]
   (setting (-> state :config :vibes :settings :rotation) :seconds))
 
-(defn key-down?
-  "Is a role held: by the engine, or by the pulse of a press that played
-   nothing?"
+(defn- key-down?
   [state]
   (let [pulses (-> state :playback :pulses)]
     (boolean (or (pos? (count (-> state :vibe-runtime :held)))

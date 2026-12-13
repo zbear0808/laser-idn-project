@@ -7,4 +7,5 @@
  :root-macros [fixture.macros/defthing fixture.macros/defslot fixture.macros/defslot-named]
  :api-namespaces [fixture.api]
  :keep {fixture.lib/kept "the fixture's REPL API"}
- :keep-regex {"fixture\\.lib/[A-Z][A-Z0-9_]*" "the fixture's spec values"}}
+ :keep-regex {"fixture\\.lib/[A-Z][A-Z0-9_]*" "the fixture's spec values"}
+ :keep-public {"fixture\\.lib/expanded" "the fixture's macro expands to it"}}

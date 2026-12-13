@@ -1,6 +1,7 @@
 (ns laser-show.events.handlers.zone-patterns
   "Zone patterns and the pattern pads (zones plan Z5, 07 §6): :zone-patterns/*
-   (a cue's pattern from its Pattern chip, a new pattern or Map cycle cell)
+   (a cue's pattern from its Pattern chip, a cue's Reroute from its Reroute
+   chip, a new pattern or Reroute cell)
    and :pattern-pads/* (a pad's press, its timing, its key, and the STEP
    pad). Routed for \"zone-patterns\" and \"pattern-pads\"
    (events/handlers.clj).
@@ -12,8 +13,8 @@
    A pad's press is a performer's: it reads the show clock (the
    :show-clock/read effect hands it the beats), then switches the style of
    every pattern that follows the pads at once or on the next beat, or bar
-   (routing.zone-patterns/schedule-style, the map pads' rule). It is live:
-   never an undo step, never unsaved, never saved (Z5-Q3 A). The clock writes
+   (routing.zone-patterns/schedule-style, routing.pad-timing's rule). It is
+   live: never an undo step, never unsaved, never saved (Z5-Q3 A). The clock writes
    no app state: a due switch comes back as :show-clock/pattern-due
    (handlers/timing.clj). STEP presses the Zone step key, one more pulse
    source ([:playback :pulses :zone-step]), which the clock stamps at its
@@ -27,26 +28,54 @@
 
 (defn- style? [style] (some #{style} zone-patterns/styles))
 
+(defn- without
+  [effect-id cue]
+  (let [others (u/removev #(= effect-id (:effect-id %)) (:zone-patterns cue))]
+    (if (seq others) (assoc cue :zone-patterns others) (dissoc cue :zone-patterns))))
+
+(defn- reroute-window
+  [cue-key]
+  {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key cue-key :effect-id :reroute}})
+
 (defn- handle-set-cue-pattern
   [{:keys [cue-key style state]}]
+  (let [path (when (some? cue-key) (shows/cue-path cue-key))
+        cue (when path (get-in state path))
+        i (zone-patterns/stage-index (:zone-patterns cue) :zone-pattern)]
+    (cond
+      (nil? cue) {:state state}
+      (nil? style) {:state (update-in state path #(without :zone-pattern %))}
+      (not (style? style)) {:state state}
+      i {:state (assoc-in state (conj path :zone-patterns i :params :style) style)}
+      :else {:state (update-in state (conj path :zone-patterns) zone-patterns/with-stage-effect
+                               (chains/ensure-item-fields (zone-patterns/preset-instance style :cue)))})))
+
+(defn- handle-add-cue-reroute
+  [{:keys [cue-key state]}]
   (let [path (when (some? cue-key) (shows/cue-path cue-key))
         cue (when path (get-in state path))]
     (cond
       (nil? cue) {:state state}
-      (nil? style) {:state (update-in state path dissoc :zone-patterns)}
-      (not (style? style)) {:state state}
-      (seq (:zone-patterns cue)) {:state (assoc-in state (conj path :zone-patterns 0 :params :style) style)}
-      :else {:state (assoc-in state (conj path :zone-patterns)
-                              [(chains/ensure-item-fields (zone-patterns/preset-instance style :cue))])})))
+      (zone-patterns/stage-index (:zone-patterns cue) :reroute) {:dispatch (reroute-window cue-key)}
+      :else {:state (update-in state (conj path :zone-patterns) zone-patterns/with-stage-effect
+                               (chains/ensure-item-fields (zone-patterns/reroute-instance)))
+             :dispatch (reroute-window cue-key)})))
+
+(defn- handle-remove-cue-reroute
+  [{:keys [cue-key state]}]
+  (let [path (when (some? cue-key) (shows/cue-path cue-key))]
+    (if (and path (zone-patterns/stage-index (get-in state (conj path :zone-patterns)) :reroute))
+      {:state (update-in state path #(without :reroute %))}
+      {:state state})))
 
 (defn- handle-new-cell
   [{:keys [col row style state]}]
   (if (and (some? col) (some? row)
            (not (:has-content? (chains/stored-effect-content (get-in state [:chains :effect-chains [col row] :items]))))
-           (or (= :map-cycle style) (style? style)))
-    (let [fx (chains/ensure-item-fields (if (= :map-cycle style)
-                                     (zone-patterns/cycle-instance)
-                                     (zone-patterns/preset-instance style :cell)))]
+           (or (style? style) (= :reroute style)))
+    (let [fx (chains/ensure-item-fields (if (= :reroute style)
+                                          (zone-patterns/reroute-instance)
+                                          (zone-patterns/preset-instance style :cell)))]
       {:state (-> state
                   (assoc-in [:chains :effect-chains [col row]] {:active? false :items [fx]})
                   (assoc-in [:effects :selected-cell] [col row]))
@@ -109,6 +138,8 @@
   (case type
     :zone-patterns/set-cue-pattern (handle-set-cue-pattern event)
     :zone-patterns/new-cell (handle-new-cell event)
+    :zone-patterns/add-cue-reroute (handle-add-cue-reroute event)
+    :zone-patterns/remove-cue-reroute (handle-remove-cue-reroute event)
     :pattern-pads/pointer (handle-pointer event)
     :pattern-pads/press (handle-press event)
     :pattern-pads/schedule (handle-schedule event)

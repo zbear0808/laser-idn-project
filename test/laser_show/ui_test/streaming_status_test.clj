@@ -13,6 +13,8 @@
             [laser-show.dev-config :as dev-config]
             [laser-show.events.core :as events]
             [laser-show.idn.driver :as idn-driver]
+            [laser-show.profiling.frame-profiler :as profiler]
+            [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
@@ -37,7 +39,7 @@
 
 (defn- projector [service-id host]
   {:name (str "Fake " service-id) :host host :port (:port *dac*) :service-id service-id
-   :enabled? true :zone-groups [:all] :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
+   :enabled? true :output-config {:color-bit-depth 8 :xy-bit-depth 16}})
 
 (defn- with-unresolvable
   [host f]
@@ -86,14 +88,11 @@
                          {:items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []}]})
     (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
     (ui/wait-for! #(some? (ui/query "#status-playing")))
-    (let [p (fn [n] {:name n :host "10.0.0.9" :enabled? true :zone-groups [:all]})]
+    (let [p (fn [n] {:name n :host "10.0.0.9" :enabled? true})]
       (events/write-state!
        #(-> %
             (assoc :projectors {:a (p "Busy one") :b (p "Nova stage left") :c (p "Reopen one") :d (p "Status one") :e (p "Stuck one")})
             (assoc-in [:backend :streaming :running?] true)
-            (assoc-in [:backend :streaming :frame-stats]
-                      {:avg-base-us 346 :avg-effects-us 0 :avg-latency-us 346 :p95-latency-us 1043 :max-latency-us 2221
-                       :avg-idn-us 597 :p95-idn-us 1483 :max-idn-us 10230})
             (assoc-in [:backend :streaming :status]
                       {:engines 5 :wanted 5 :pending? false
                        :projectors {:a {:state :error :error "In use by ShowCtl on 10.0.0.3" :busy? true}
@@ -101,6 +100,11 @@
                                     :c {:state :streaming :fps 60.7}
                                     :d {:state :streaming :fps 60.4}
                                     :e {:state :error :kind :stuck :error "The output driver is not responding"}}}))))
+    (with-redefs [profiler/get-recent-stats (constantly {:avg-base-us 346 :avg-effects-us 0 :avg-total-us 346
+                                                         :p95-total-us 1043 :max-total-us 2221
+                                                         :avg-idn-us 597 :p95-idn-us 1483 :max-idn-us 10230})]
+      (show-clock/tick! (System/nanoTime)))
+    (ui/wait-for! #(= "  346µs" (ui/node-text "#status-frame-total")))
     (ui/wait-for! #(= "60.4–60.7 fps · 3 errors" (ui/node-text "#status-output-health")))
     (let [labels (ui/on-fx-thread
                   #(vec (filter (fn [n] (and (instance? Labeled n) (.isVisible ^Node n) (seq (.getText ^Labeled n))))
@@ -224,22 +228,11 @@
         (ui/click! robot "#stream-btn")
         (ui/wait-for! #(nil? (ui/query "#projector-status-a")))))))
 
-(defn- circle-cue
-  [n target]
-  {:destination-zone {:zone-group-id :all}
-   :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true :effects []
-            :params {:num-points (dec n)} :target target}]})
-
-(defn- play! [cue]
-  (events/write-state! assoc-in [:chains :cue-chains [7 3]] cue)
-  (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
-  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [7 3]]))))
-
 (deftest low-fps-chip-names-the-laser-and-opens-its-card-test
   (let [robot (ui/robot)]
     (events/write-state! assoc :projectors {:a (assoc (projector 1 "127.0.0.1") :name "Laser L" :scan-rate 25000)
                                             :b (assoc (projector 2 "127.0.0.1") :name "Laser R" :scan-rate 25000)})
-    (play! (circle-cue 3000 :auto.laser/b))
+    (fixtures/play! [7 3] (fixtures/circle-cue 3000 :target :auto.laser/b))
     (is (not (ui/visible? "#low-fps-chip")))
     (fixtures/with-clock
       (fn [_]
@@ -261,7 +254,7 @@
 (deftest light-laser-shows-no-chip-test
   (let [robot (ui/robot)]
     (events/write-state! assoc :projectors {:a (assoc (projector 1 "127.0.0.1") :scan-rate 25000)})
-    (play! (circle-cue 400 :all))
+    (fixtures/play! [7 3] (fixtures/circle-cue 400 :target :all))
     (fixtures/with-clock
       (fn [_]
         (ui/click! robot "#stream-btn")

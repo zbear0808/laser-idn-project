@@ -3,26 +3,35 @@
    is laser-show.animation.chain-paths.
    
    Contains:
-   - Whether a chain's owner is gone (missing-owner?)
+   - A chain event's handler, run only while its owner is there (for-owner)
    - Where an effect instance is now (resolve-effect-instance-path), and an
      owner's effects (owner-effects-path)
    - The pipeline step that finds an edit's effect by its instance
      (wrap-effect-instance-target)
    
    This module has NO dependencies on other chain sub-modules to avoid cycles."
-  (:require [laser-show.animation.chain-paths :as chain-paths]
+  (:require [clojure.tools.logging :as log]
+            [laser-show.animation.chain-paths :as chain-paths]
             [laser-show.animation.chains :as chains]))
 
-(defn missing-owner?
-  "Is the owner of domain's entity-key gone: a :projector-effects chain
-   (calibration) whose projector isn't in state? A write to it would make a
-   chain for no projector, an orphan in the rig (reactivity plan 14,
-   follow-ups B11, N7), so the :chain/*, :keyframe/* and :modulator/* events
-   for it do nothing ({}). Any other domain's chain is its cell's or cue's
-   own, made by its first write."
+(defn- missing-owner?
   [state domain entity-key]
   (and (= :projector-effects domain)
        (not (contains? (:projectors state) entity-key))))
+
+(defn for-owner
+  "(handler event), or {} when the owner of the event's :domain and
+   :entity-key is gone: a :projector-effects chain (calibration) whose
+   projector isn't in state. A write to it would make a chain for no
+   projector, an orphan in the rig (reactivity plan 14, follow-ups B11, N7),
+   so a late :chain/*, :keyframe/* or :modulator/* event for it does nothing.
+   Any other domain's chain is its cell's or cue's own, made by its first
+   write."
+  [handler {:keys [event/type domain entity-key state] :as event}]
+  (if (missing-owner? state domain entity-key)
+    (do (log/debug "Ignoring" type "for a projector that is gone:" entity-key)
+        {})
+    (handler event)))
 
 (def ^:private direct-domains
   #{:effect-chains :cue-zone-patterns :projector-effects})

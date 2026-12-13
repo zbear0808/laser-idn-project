@@ -4,7 +4,7 @@
 ;; [:routing :outputs]) and each frame's sanitize and encode (as the
 ;; streaming engine does, with scorecard-test's encode arguments).
 ;;
-;; The shows: legacy-shows-test's six fixtures on its rig, and zone-shows-test's
+;; The shows: test-support.rig-shows's six fixtures on its rig, and zone-shows-test's
 ;; zones.edn on :legacy under each of its five maps. Each cue is played alone,
 ;; then all of a show's grid cues at once. A timeline cue that ends is started
 ;; again (:grid/activate-cell) before the next tick, so every tick plays it.
@@ -28,7 +28,7 @@
             [laser-show.idn.stream :as stream]
             [laser-show.input.store :as input-store]
             [laser-show.routing.compose :as compose]
-            [laser-show.routing.legacy-shows-test :as legacy]
+            [laser-show.test-support.rig-shows :as legacy]
             [laser-show.routing.zone-shows-test :as zone-shows]
             [laser-show.services.show-clock :as show-clock]
             [laser-show.state.core :as state])
@@ -74,7 +74,7 @@
 ;; Playing one
 
 (defn- play!
-  "opened with cells pressed, as legacy-shows-test's play starts a cue:
+  "opened with cells pressed, as test-support.rig-shows's play starts a cue:
    fresh app state, show time, output errors and input store."
   [opened cells]
   (state/init-state! opened)
@@ -110,7 +110,7 @@
 (defn- digest-line
   "Tick i's digests: [i [[pid composed-points composed-hash sent-points
    sent-hash packet-bytes packet-hash] …]], composed compose's frame, sent
-   the engine's (legacy-shows-test's :sent), the packet the encode made."
+   the engine's (test-support.rig-shows's :sent), the packet the encode made."
   [i snapshot ^objects pids ^objects frames ^objects packets n]
   [i (mapv (fn [j]
              (let [pid (aget pids j)

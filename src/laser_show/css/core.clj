@@ -31,13 +31,7 @@
             [laser-show.css.rekordbox-import :as rekordbox-import]))
 
 (defn all-stylesheet-urls
-  "Returns a vector of all CSS stylesheet URLs.
-   Include this in your scene's :stylesheets prop.
-   
-   Example:
-   {:fx/type :scene
-    :stylesheets (css/all-stylesheet-urls)
-    :root {...}}"
+  "Every CSS stylesheet's URL, for a scene's :stylesheets."
   []
   [(::css/url theme/theme)
    (::css/url typography/typography)

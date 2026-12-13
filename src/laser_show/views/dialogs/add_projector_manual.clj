@@ -12,15 +12,6 @@
             [laser-show.views.components.driver-fields :as driver-fields]
             [laser-show.views.dialogs.common :as common]))
 
-(defn- label-cell [row text]
-  {:fx/type :label
-   :fx/key [:label row]
-   :grid-pane/row row
-   :grid-pane/column 0
-   :text text
-   :min-width :use-pref-size
-   :style-class ["label-secondary"]})
-
 (defn- type-combo
   [types driver]
   (let [names (u/map-into :id :name types)
@@ -40,7 +31,7 @@
 
 (defn- idn-cells
   [row host-value port-value]
-  [(label-cell row "Host:")
+  [(driver-fields/label-cell row "Host:")
    {:fx/type :text-field
     :id "add-projector-host-field"
     :fx/key :idn-host
@@ -54,7 +45,7 @@
     :on-text-changed {:event/type :ui/update-dialog-data
                       :dialog-id :add-projector-manual
                       :updates {:host :fx/event}}}
-   (label-cell (+ 2 row) "Port:")
+   (driver-fields/label-cell (+ 2 row) "Port:")
    {:fx/type :text-field
     :id "add-projector-port-field"
     :fx/key :idn-port
@@ -100,9 +91,9 @@
                  :id "add-projector-grid"
                  :hgap 8
                  :vgap 6
-                 :children (-> [(label-cell 0 "Type:")
+                 :children (-> [(driver-fields/label-cell 0 "Type:")
                                 (type-combo types driver)
-                                (label-cell 2 "Name:")
+                                (driver-fields/label-cell 2 "Name:")
                                 {:fx/type :text-field
                                  :id "add-projector-name-field"
                                  :fx/key :name
@@ -141,15 +132,10 @@
                              :disable (not can-add?)
                              :on-action {:event/type :projectors/submit-manual-form}}]}]}))
 
-(defn- add-projector-content
-  [_]
-  {:fx/type fx/ext-on-instance-lifecycle
-   :on-created common/fit-window-to-content!
-   :desc {:fx/type add-projector-form}})
-
 (defn add-projector-manual-dialog
   [_]
   {:fx/type common/dialog-stage
    :dialog-id :add-projector-manual
    :title "Add Projector"
-   :content {:fx/type add-projector-content}})
+   :fit-to-content? true
+   :content {:fx/type add-projector-form}})

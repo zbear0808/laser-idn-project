@@ -35,16 +35,14 @@
       (/ (Math/round (* 1e6 (mod (double tc-start) 3600.0))) 1000.0)
       (or (cue-timing/finite (:first-beat-ms track)) 0.0))))
 
-(defn track-length-beats
-  "Beats from the anchor to the end of the track at bpm, or nil."
+(defn- track-length-beats
   [track anchor bpm]
   (when-let [d (:duration-ms track)]
     (when bpm
       (let [b (tc/seconds->beats (/ (- (double d) (double anchor)) 1000.0) bpm)]
         (when (pos? b) b)))))
 
-(defn show-info
-  "{:artist :album :key :genre} from the track, trimmed, blanks left out."
+(defn- show-info
   [track]
   (into {} (keep (fn [k] (when-let [v (match/present (get track k))] [k v]))) [:artist :album :key :genre]))
 
@@ -81,9 +79,7 @@
   [row k]
   (and (= :matched (get-in row [:match :status])) (= k (get-in row [:match :show-id]))))
 
-(defn update-show
-  "An existing show chosen by row: its :show/track, :show/anchor-ms and,
-   only when it has none, :timeline/tempo-bpm (RK-6)."
+(defn- update-show
   [show row k]
   (let [track (:track row)
         ident (match/track-identity track)

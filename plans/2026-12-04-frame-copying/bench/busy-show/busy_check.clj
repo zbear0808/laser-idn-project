@@ -1,6 +1,6 @@
 ;; The busy show (scratch/scenarios.clj busy-state) played tick by tick: every
 ;; 10th tick of 1,200 (both maps of its Map cycle, 20 seconds), each laser's
-;; frame as legacy-shows-test/digest makes it, composed (compose's frame and
+;; frame as test-support.rig-shows/digest makes it, composed (compose's frame and
 ;; regions), sent (the engine's frame, and its fit record) and sanitized
 ;; (frame-rules/sanitize-frame of the sent one); the preview's master view
 ;; and ref frames; the cue warnings. Writes scratch/busy-digests.edn, which
@@ -12,7 +12,7 @@
             [laser-show.backend.multi-engine :as multi-engine]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.routing.compose :as compose]
-            [laser-show.routing.legacy-shows-test :as legacy]))
+            [laser-show.test-support.rig-shows :as legacy]))
 
 (load-file "scratch/scenarios.clj")
 (alias 'sc 'perf.scenarios)

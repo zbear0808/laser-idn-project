@@ -1,7 +1,7 @@
 (ns laser-show.views.zones-desc-test
-  "What the Target chips and the zone map editor say for a state, as
-   descriptions (test-support.desc): where an inherited target comes from,
-   the cue editor's footer chip, and a map's Past the lanes chip. A menu
+  "What the Target chips say for a state, as descriptions
+   (test-support.desc): where an inherited target comes from, the cue
+   editor's footer chip, and the show's default on the Zone Groups tab. A menu
    item's event runs through the event pipeline
    (events/handle-event-pipeline), so its undo step is the app's. Opening
    a chip's menu and picking from it is laser-show.ui-test.zones-test's."
@@ -41,22 +41,21 @@
 
 (deftest chip-says-where-an-inherited-target-comes-from-test
   (let [s0 (-> (desc/starter-state)
-               (assoc-in [:grid :column-targets] {0 :zone/a})
-               (assoc-in [:zones :labels :zone/a] "Beams")
+               (assoc-in [:grid :column-targets] {0 :auto/left})
                cue-editor-at-a1)
         tree (cue-editor-tree s0)]
-    (is (= "(Beams → Left)" (text-of tree "target-chip-item")))
+    (is (= "(Left)" (text-of tree "target-chip-item")))
     (is (= "from column 1" (text-of tree "target-from-item")))
-    (is (= "(Beams → Left)" (text-of tree "target-chip-cue")))
+    (is (= "(Left)" (text-of tree "target-chip-cue")))
     (is (= "from column 1" (text-of tree "target-from-cue")))
-    (is (= "✓ Inherit (Beams → Left · from column 1)" (first (chip-item-texts tree "target-chip-item"))))
+    (is (= "✓ Inherit (Left · from column 1)" (first (chip-item-texts tree "target-chip-item"))))
     (testing "the cue's own target: the item says it comes from the cue"
-      (let [s (through-pipeline s0 (chip-item-event tree "target-chip-cue" "B → Right"))
+      (let [s (through-pipeline s0 (chip-item-event tree "target-chip-cue" "Right"))
             tree (cue-editor-tree s)]
-        (is (= :zone/b (get-in s [:chains :cue-chains [0 0] :target])))
-        (is (= "(B → Right)" (text-of tree "target-chip-item")))
+        (is (= :auto/right (get-in s [:chains :cue-chains [0 0] :target])))
+        (is (= "(Right)" (text-of tree "target-chip-item")))
         (is (= "from the cue" (text-of tree "target-from-item")))
-        (is (= "B → Right" (text-of tree "target-chip-cue")))
+        (is (= "Right" (text-of tree "target-chip-cue")))
         (is (nil? (desc/by-id tree "target-from-cue")) "the cue's own: no from")))
     (testing "neither: the show default"
       (let [tree (cue-editor-tree (-> s0
@@ -81,30 +80,12 @@
       (testing "an undo step: Change Cue Target"
         (is (= "Change Cue Target" (history/undo-label (:history s))))))))
 
-(defn- d-goes-nowhere?
-  [tree]
-  (boolean (some #(str/starts-with? % "Zone D goes nowhere:") (desc/label-texts tree "zone-map-warnings"))))
-
-(deftest past-lanes-chip-sends-the-rest-test
-  (let [s0 (-> (desc/starter-state)
-               (assoc-in [:chains :cue-chains [0 0] :items 0 :target] :zone/d)
-               (assoc-in [:zone-maps :map/custom-1] {:name "Two lanes" :lanes [:auto/left :auto/right] :overrides {}})
-               (assoc-in [:ui :zone-maps :selected] :map/custom-1))
+(deftest show-default-chip-sets-the-show-target-test
+  (let [s0 (desc/starter-state)
         tree (desc/main-window s0 :zones)]
-    (testing "your map: nowhere to start, and the warning says what to do"
-      (is (= "Nowhere" (text-of tree "zone-map-past-lanes")))
-      (is (some #{"Zone D goes nowhere: this map has 2 lanes. Give it a lane or an override, or set Past the lanes."}
-                (desc/label-texts tree "zone-map-warnings")))
-      (is (= ["✓ Nowhere" "   All" "GROUPS"] (take 3 (chip-item-texts tree "zone-map-past-lanes"))) "Nowhere, All, then the groups"))
-    (testing "All sends D there, one undo step"
-      (let [s (through-pipeline s0 (chip-item-event tree "zone-map-past-lanes" "All"))
-            tree (desc/main-window s :zones)]
-        (is (= :all (get-in s [:zone-maps :map/custom-1 :past-lanes])))
-        (is (= "All" (text-of tree "zone-map-past-lanes")))
-        (is (= "A → Left · B → Right · D → All" (text-of tree "zone-map-zones")))
-        (is (not (d-goes-nowhere? tree)))
-        (is (= "Edit Zone Map" (history/undo-label (:history s))))
-        (testing "Nowhere takes it back"
-          (let [s (through-pipeline s (chip-item-event tree "zone-map-past-lanes" "Nowhere"))]
-            (is (not (contains? (get-in s [:zone-maps :map/custom-1]) :past-lanes)))
-            (is (= "Nowhere" (text-of (desc/main-window s :zones) "zone-map-past-lanes")))))))))
+    (is (= "All" (text-of tree "target-chip-show")) "nothing set is All")
+    (is (= ["✓ All" "GROUPS"] (take 2 (chip-item-texts tree "target-chip-show"))) "no Inherit: the show is the last level, All ticked")
+    (let [s (through-pipeline s0 (chip-item-event tree "target-chip-show" "Graphics"))]
+      (is (= :graphics (get-in s [:config :default-target])))
+      (is (= "Graphics" (text-of (desc/main-window s :zones) "target-chip-show")))
+      (is (= "Change Show Target" (history/undo-label (:history s)))))))

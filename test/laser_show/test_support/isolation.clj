@@ -12,6 +12,16 @@
             [clojure.string :as str]
             [laser-show.test-support.files :as test-files]))
 
+(defn with-system-properties
+  "(f) with each JVM property in props set to its value, or cleared where
+   the value is nil, then each put back as it was."
+  [props f]
+  (let [old (into {} (map (fn [k] [k (System/getProperty k)])) (keys props))
+        put! (fn [m] (doseq [[k v] m]
+                       (if (nil? v) (System/clearProperty k) (System/setProperty k v))))]
+    (put! props)
+    (try (f) (finally (put! old)))))
+
 (defn- temp-dir
   ^java.io.File [prefix]
   (doto (test-files/temp-dir! prefix)

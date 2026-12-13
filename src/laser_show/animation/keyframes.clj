@@ -9,6 +9,7 @@
    - :linear (default) - Linear interpolation
    - :exp-decay - Ease out (fast start, slow end)
    - :exp-grow - Ease in (slow start, fast end)
+   - :ease-in-out - Ease in and out (slow start, slow end)
    - :step - Hold value until next keyframe
    
    Usage:
@@ -59,8 +60,8 @@
    effect's :keyframe-modulator) given default-config's value for each
    setting it is missing or holds as a value no edit makes (a :period that
    isn't a finite number above 0, a :driver the panel doesn't offer): what
-   a show, a rig file or a clip an older build saved opens with. The same x
-   (identical?) when none needs one."
+   a saved show, rig file or clip opens with. The same x (identical?) when
+   none needs one."
   [x]
   (cond
     (map? x) (let [x (u/update-vals-same x filled)

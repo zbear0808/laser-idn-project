@@ -27,7 +27,7 @@
   (let [frames (cond-> {:all (vec (repeat 3000 [0.0 0.0 1.0 1.0 1.0]))}
                  item? (with-meta {:item-points [[ring-id {:all 3000}]]}))]
     (get (#'show-clock/cue-warnings {:cues [{:cell [0 0] :zone-frames frames}]
-                                     :routing (rig/routing (rig/routing-inputs state nil))})
+                                     :routing (rig/routing (rig/routing-inputs state))})
          [0 0])))
 
 (def ^:private line
@@ -55,7 +55,7 @@
   []
   (-> (desc/starter-state)
       with-laser-a
-      (assoc-in [:chains :cue-chains [7 3]] {:destination-zone {:zone-group-id :all} :items [ring]})
+      (assoc-in [:chains :cue-chains [7 3]] {:items [ring]})
       (desc/run {:event/type :grid/trigger-cell :col 7 :row 3})))
 
 (deftest warning-goes-when-the-cue-stops-test
@@ -79,7 +79,6 @@
                with-laser-a
                (assoc-in (shows/show-path id)
                          {:editor-type :timeline
-                          :destination-zone {:zone-group-id :all}
                           :tracks [{:id :t :type :track}]
                           :items [(assoc ring :track-id :t :timeline/start 0.0 :timeline/duration 64.0)]})
                (desc/run {:event/type :shows/open-editor :show-id id} {:event/type :shows/play :show-id id}))

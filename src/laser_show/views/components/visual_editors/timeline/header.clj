@@ -16,6 +16,7 @@
             [clj-font-awesome.core :as fa]
             [laser-show.events.core :as events]
             [laser-show.subs :as subs]
+            [laser-show.timeline.automation :as automation]
             [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]
@@ -85,43 +86,69 @@
                     :text "Delete All Take Lanes"
                     :on-action (op-event show-id {:op :delete-takes :track-id track-id})}))))
 
-(defn- context-menu [{:keys [show-id swap-state] :as props} idx r]
-  (let [folder? (= :folder (:kind r))
-        muted? (true? (get-in r [:track :muted?]))]
+(defn- mute-item [show-id r]
+  (let [muted? (true? (get-in r [:track :muted?]))]
+    {:fx/type :menu-item
+     :text (if muted? "Unmute" "Mute")
+     :on-action (op-event show-id {:op :set-track-muted :track-id (:id r) :muted? (not muted?)})}))
+
+(defn- colour-menu [show-id r]
+  {:fx/type :menu
+   :text "Colour"
+   :items (mapv (fn [hex]
+                  {:fx/type :menu-item
+                   :text hex
+                   :graphic {:fx/type :region
+                             :min-width 12 :min-height 12
+                             :style (str "-fx-background-color: " hex "; -fx-background-radius: 6;")}
+                   :on-action (op-event show-id {:op :set-track-color :track-id (:id r) :color hex})})
+                model/track-palette)})
+
+(defn- delete-item [show-id r]
+  {:fx/type :menu-item
+   :text (if (= :folder (:kind r)) "Delete Folder" "Delete Track")
+   :on-action (op-event show-id {:op :delete-tracks :track-ids #{(:id r)}})})
+
+(defn- curve-context-menu [show-id r]
+  {:fx/type :context-menu
+   :items [(mute-item show-id r) (colour-menu show-id r) {:fx/type :separator-menu-item} (delete-item show-id r)]})
+
+(defn- fader-curve-items
+  [show-id fader-curves r]
+  (into [{:fx/type :separator-menu-item}]
+        (map (fn [[slot label]]
+               {:fx/type :menu-item
+                :id (str "timeline-track-add-curve-" (name slot))
+                :text (str "Add " label " Curve")
+                :disable (contains? fader-curves slot)
+                :on-action (op-event show-id {:op :add-fader-curve :track-id (:id r) :slot slot})}))
+        (sort automation/fader-slots)))
+
+(defn- context-menu [{:keys [show-id swap-state fader-curves] :as props} idx r]
+  (let [folder? (= :folder (:kind r))]
     {:fx/type :context-menu
      :items (cond-> [{:fx/type :menu-item
                       :text "Rename"
                       :on-action (fn [_] (swap-state assoc :renaming-id (:id r)))}
-                     {:fx/type :menu-item
-                      :text (if muted? "Unmute" "Mute")
-                      :on-action (fn [_] (apply-op! show-id {:op :set-track-muted :track-id (:id r) :muted? (not muted?)}))}
+                     (mute-item show-id r)
                      {:fx/type :menu
                       :text "Target"
                       :items (target-menu-items props r)}]
               (not folder?)
               (conj (records-menu show-id idx r)
-                    {:fx/type :menu
-                     :text "Colour"
-                     :items (mapv (fn [hex]
-                                    {:fx/type :menu-item
-                                     :text hex
-                                     :graphic {:fx/type :region
-                                               :min-width 12 :min-height 12
-                                               :style (str "-fx-background-color: " hex "; -fx-background-radius: 6;")}
-                                     :on-action (fn [_] (apply-op! show-id {:op :set-track-color :track-id (:id r) :color hex}))})
-                                  model/track-palette)}
+                    (colour-menu show-id r)
                     {:fx/type :separator-menu-item})
               (not folder?)
               (into (take-menu-items show-id r))
+              (not folder?)
+              (into (fader-curve-items show-id fader-curves r))
               folder?
               (conj {:fx/type :menu-item
                      :text "Add Track Inside"
-                     :on-action (fn [_] (apply-op! show-id {:op :add-track :parent-id (:id r)}))})
+                     :on-action (op-event show-id {:op :add-track :parent-id (:id r)})})
               true
               (conj {:fx/type :separator-menu-item}
-                    {:fx/type :menu-item
-                     :text (if folder? "Delete Folder" "Delete Track")
-                     :on-action (fn [_] (apply-op! show-id {:op :delete-tracks :track-ids #{(:id r)}}))}))}))
+                    (delete-item show-id r)))}))
 
 (defn- name-node [{:keys [show-id renaming-id swap-state]} r]
   (let [track (:track r)
@@ -230,6 +257,38 @@
                :tooltip {:fx/type :tooltip :text tip}
                :on-action {:event/type :recording/arm :show-id show-id :track-id (:id r) :armed? (not armed?)}}}))
 
+(defn- lane-kind-label
+  [id style text]
+  {:fx/type :label
+   :id id
+   :text text
+   :style-class ["tl-lane-kind" style]
+   :max-width Double/MAX_VALUE
+   :h-box/hgrow :always
+   :min-width 0})
+
+(defn re-enable-button
+  "A Re-Enable Automation button: a plain :button, lit (.tl-re-enable-lit)
+   while lit?, else disabled, so a click the app refuses leaves it as the
+   state says. style-class its look (the lane's .tl-mute, the toolbar's
+   .tl-icon-button), size its icon's."
+  [{:keys [id lit? style-class size tooltip on-action]}]
+  {:fx/type :button
+   :id id
+   :style-class (cond-> style-class lit? (conj "tl-re-enable-lit"))
+   :focus-traversable false
+   :min-width :use-pref-size
+   :disable (not lit?)
+   :graphic {:fx/type fa/icon :name :arrow-rotate-left :size size}
+   :tooltip {:fx/type :tooltip :text tooltip}
+   :on-action on-action})
+
+(defn- lane-re-enable
+  [show-id id effect-id k]
+  (re-enable-button {:id id :lit? true :style-class ["button" "tl-mute"] :size 10
+                     :tooltip "Overridden by hand: click to play the automation again"
+                     :on-action (op-event show-id {:op :re-enable-automation :effect-instance-id effect-id :param-key k})}))
+
 (defn- header-row
   [{:keys [show-id selected-track-id swap-state] :as props} idx r]
   (let [folder? (= :folder (:kind r))
@@ -251,7 +310,7 @@
       :min-height (:h r) :pref-height (:h r) :max-height (:h r)
       :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
       :max-width (:header-w layout/metrics)
-      :context-menu (context-menu props idx r)
+      :context-menu (if (:curve r) (curve-context-menu show-id r) (context-menu props idx r))
       :graphic
       {:fx/type :h-box
       :style-class (cond-> ["tl-header-row"]
@@ -286,8 +345,13 @@
                                 (apply-op! show-id {:op :set-collapsed :track-id track-id
                                                     :collapsed? (not (get-in r [:track :collapsed?]))}))}
                   {:fx/type :region :min-width 6 :pref-width 6})
-                (name-node props r)
-                (target-chip props idx r)
+                (if (:curve r)
+                  (lane-kind-label (str "timeline-lane-kind-" idx) "tl-lane-kind-track" (:label r))
+                  (name-node props r))
+                (when (:off? r)
+                  (lane-re-enable show-id (str "timeline-lane-re-enable-" idx) (get-in r [:curve :effect]) (get-in r [:curve :key])))
+                (when-not (:curve r)
+                  (target-chip props idx r))
                 (when (and (not folder?) (seq (get-in r [:track :takes])))
                   (let [shown? (true? (get-in r [:track :takes-shown?]))]
                     {:fx/type :toggle-button
@@ -298,7 +362,7 @@
                      :selected shown?
                      :tooltip {:fx/type :tooltip :text (if shown? "Hide take lanes" "Show take lanes")}
                      :on-action (op-event show-id {:op :show-takes :track-id track-id :shown? (not shown?)})}))
-                (when-not folder?
+                (when-not (or folder? (:curve r))
                   (arm-button props idx r))
                 {:fx/type :toggle-button
                  :text "M"
@@ -412,15 +476,49 @@
         :tooltip {:fx/type :tooltip :text (if auditioned? "Stop auditioning" "Audition: play this take in place of the main lane")}
         :on-action {:event/type :timeline/audition-take :show-id show-id :track-id track-id :take-id take-id}}]}}))
 
+(defn- envelope-header-row
+  [{:keys [show-id]} r]
+  {:fx/type :h-box
+   :fx/key (:id r)
+   :style-class ["tl-header-row" "tl-header-row-envelope"]
+   :min-height (:h r) :pref-height (:h r) :max-height (:h r)
+   :min-width (:header-w layout/metrics) :pref-width (:header-w layout/metrics)
+   :max-width (:header-w layout/metrics)
+   :children
+   (filterv some?
+   [{:fx/type :region
+     :min-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))
+     :pref-width (+ 4 (* (:indent-px layout/metrics) (inc (long (:depth r)))))}
+    (lane-kind-label "timeline-lane-kind-envelope" "tl-lane-kind-clip" (:label r))
+    (when (:off? r)
+      (lane-re-enable show-id "timeline-lane-re-enable" (:effect-id r) (:key r)))
+    {:fx/type :button
+     :id "timeline-envelope-close"
+     :text "×"
+     :style-class ["button" "tl-mute"]
+     :focus-traversable false
+     :tooltip {:fx/type :tooltip :text "Close this automation lane"}
+     :on-action {:event/type :timeline/close-envelope :show-id show-id}}])})
+
 (defn header-column
   "Props: :rows :view :show-id :tracks :selected-track-id :explain (how
-   the show's levels resolve: subs/show-target-explain) :renaming-id
+   the show's levels resolve: subs/target-explain) :renaming-id
    :swap-state :on-scroll :audition (the audible one, takes/audible).
    Track and folder rows' ids end in the row's :index, take rows' in the
-   track's :index and the lane's place."
+   track's :index and the lane's place. A curve track's row shows its lane
+   label (#timeline-lane-kind-<index>, \"Track · Set Hue · Hue\") for its
+   name, and no target or arm; a clip envelope's row (:kind :envelope)
+   its label (#timeline-lane-kind-envelope) and a close button
+   (#timeline-envelope-close). While a lane's parameter is overridden by
+   hand (:off?) it shows a lit Re-Enable (#timeline-lane-re-enable-<index>
+   on a curve track, #timeline-lane-re-enable on an envelope). The corner
+   beside Add track holds the show's Re-Enable Automation
+   (#timeline-re-enable-automation), lit while any parameter is
+   overridden, else disabled."
   [{:keys [fx/context rows view show-id on-scroll] :as props}]
   (let [props (assoc props
                      :takes-of (into {} (keep #(when (= :track (:kind %)) [(:id %) (get-in % [:track :takes])])) rows)
+                     :fader-curves (into #{} (keep #(get-in % [:curve :slot])) rows)
                      :menu-ctx (target-control/menu-context context)
                      :armed (fx/sub-ctx context subs/armed-tracks show-id)
                      :recording? (= show-id (:show-id (fx/sub-ctx context subs/recording-status))))]
@@ -431,6 +529,14 @@
        :style-class "tl-header-corner"
        :children [{:fx/type :label :text "TRACKS" :style-class "tl-section-label"}
                   {:fx/type :region :h-box/hgrow :always}
+                  (let [overridden? (boolean (seq (fx/sub-ctx context subs/overridden-params show-id)))]
+                    (re-enable-button
+                     {:id "timeline-re-enable-automation" :lit? overridden?
+                      :style-class ["button" "tl-icon-button"] :size 11
+                      :tooltip (if overridden?
+                                 "Re-Enable Automation: play every curve you overrode by hand again"
+                                 "Re-Enable Automation: nothing is overridden")
+                      :on-action (op-event show-id {:op :re-enable-all-automation})}))
                   {:fx/type :button
                    :id "timeline-header-add-track"
                    :style-class ["button" "tl-icon-button"]
@@ -456,7 +562,8 @@
                           :translate-y (- (double (:scroll-y view)))
                           :pref-width (:header-w layout/metrics)
                           :children (mapv (fn [r]
-                                            (if (= :take (:kind r))
-                                              (take-header-row props r)
+                                            (case (:kind r)
+                                              :take (take-header-row props r)
+                                              :envelope (envelope-header-row props r)
                                               (header-row props (:index r) r)))
                                           rows)}]}}]}))

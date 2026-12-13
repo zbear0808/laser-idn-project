@@ -64,14 +64,7 @@
 (defn- font-style [px]
   (str "-fx-font-size: " px "px;"))
 
-(defn grid-row
-  "A single row of grid cells.
-   
-   Props:
-   - :row - Row index
-   - :cols - Number of columns
-   - :cell-component - Component to render for each cell
-   - :size, :font-size - Each cell's [width height], and its label's size"
+(defn- grid-row
   [{:keys [row cols cell-component size font-size]}]
   {:fx/type :h-box
    :spacing gap
@@ -84,12 +77,7 @@
                   :size size
                   :font-size font-size}))})
 
-(defn grid
-  "Grid of cells.
-   
-   Props:
-   - :cell-component - Component to render for each cell
-   - :size, :font-size - Each cell's [width height], and its label's size"
+(defn- grid
   [{:keys [fx/context cell-component size font-size]}]
   (let [[cols rows] (fx/sub-ctx context subs/grid-size)]
     {:fx/type :v-box

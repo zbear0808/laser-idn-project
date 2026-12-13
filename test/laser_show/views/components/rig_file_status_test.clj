@@ -28,9 +28,7 @@
       "nothing written yet")
   (testing "read only: the banner instead"
     (is (= {:text "This rig is open in another Laser Show window. Changes here aren't saved." :tone :warning :banner? true}
-           (line (assoc saved :status :locked :read-only? true))))
-    (is (= {:text "This rig file comes from a newer version of Laser Show. It is used, but not saved." :tone :warning :banner? true}
-           (line (assoc saved :status :newer :read-only? true)))))
+           (line (assoc saved :status :locked :read-only? true)))))
   (is (nil? (line (assoc saved :path nil))) "no rig file (tests, the REPL): nothing"))
 
 (deftest the-line-renders-when-what-it-says-changes-test
