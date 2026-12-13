@@ -8,6 +8,7 @@
    timecode-status)."
   (:require [cljfx.api :as fx]
             [laser-show.css.core :as css]
+            [laser-show.input.status :as input-status]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]))
@@ -133,6 +134,8 @@
                        {:event/type event :value v}))}
        (hint unit)))
 
+(defn- range-text [{:keys [lo hi]}] (str lo " to " hi))
+
 (defn- readout-text
   [{:keys [source state text fps]}]
   (str (source-names source) ": " (state-names state "Stopped")
@@ -170,13 +173,14 @@
                 :id "timecode-offset-field"
                 :value offset-ms
                 :event :timecode/set-offset
-                :unit "ms (positive: the show runs earlier; -500 to 500)"}
+                :unit (str "ms (positive: the show runs earlier; " (range-text input-status/timecode-offset-range) ")")}
                {:fx/type number-row
                 :label "Freewheel:"
                 :id "timecode-freewheel-field"
                 :value freewheel-ms
                 :event :timecode/set-freewheel
-                :unit "ms a lost signal is carried on for before the show goes dark (500 to 5000)"}
+                :unit (str "ms a lost signal is carried on for before the show goes dark ("
+                           (range-text input-status/timecode-freewheel-range) ")")}
                {:fx/type :label
                 :id "timecode-readout"
                 :text (readout-text status)

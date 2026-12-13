@@ -75,7 +75,7 @@
       {:state state})))
 
 (defn- handle-set-number
-  [{:keys [state value]} k lo hi]
+  [{:keys [state value]} k {:keys [lo hi]}]
   (if-let [v (cue-timing/finite value)]
     {:state (assoc-in state [:config :timecode k] (Math/round (Math/clamp (double v) (double lo) (double hi))))}
     {}))
@@ -107,8 +107,8 @@
   [{:keys [event/type state] :as event}]
   (case type
     :timecode/set-source (handle-set-source event)
-    :timecode/set-offset (handle-set-number event :offset-ms -500 500)
-    :timecode/set-freewheel (handle-set-number event :freewheel-ms 500 5000)
+    :timecode/set-offset (handle-set-number event :offset-ms status/timecode-offset-range)
+    :timecode/set-freewheel (handle-set-number event :freewheel-ms status/timecode-freewheel-range)
     :timecode/set-ltc-device (if (device-name? (:device event))
                                (with-ltc state :device (:device event))
                                {})
