@@ -223,9 +223,7 @@
    2D indexed."
   [5 1])
 
-(defn too-many-frames
-  "The ex-info encode throws for n frames when n is more than
-   max-export-frames, else nil."
+(defn- too-many-frames
   [n]
   (when (> (long n) (long max-export-frames))
     (ex-info (str n " frames are more than an ILDA file holds (" max-export-frames ").")

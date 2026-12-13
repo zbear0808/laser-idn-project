@@ -52,6 +52,26 @@ Before the move and after it, from the fixture shows (`rig-shows/open-show`), in
 3. **Name characters:** the spec says "eight ASCII characters". Only printable ASCII (0x20–0x7E) is kept, so "Café" is written as "Caf".
 4. **Format 1 colour mapping** (fix round, the integrator's ruling): the format 2 section is our own 256-entry palette, Appendix A's 64 colours at 1, 3/4, 1/2 and 1/4 brightness, rounded down, in that order (entry i's hue is Appendix A's i mod 64; §4.2.6 allows 256). Each point takes the nearest entry (squared RGB distance, lowest index on a tie) among those with no channel brighter than the point's; if none qualifies, the point is blanked. Why: the file plays on other software with none of our safety zone, so it must never be brighter than what the laser is sent. Appendix A alone holds only full-brightness hues, so the first build wrote 50 % red as full red. Tests: `format-1-never-brighter-test` (seeded, `ILDA_EXPORT_FUZZ_SEED`/`_SEEDS`), `palette-section-round-trips-test`, and the updated `appendix-a-palette-test` and `format-1-palette-test`. Red before the change: 10 failures and 6 errors in `ilda-export-test`. Green after, and GHOST's oracle re-encode is unchanged (Table 1's colours keep their own index).
 
+## Review fix round (wave-1 reviews: `review/wave1-ilda-export.md`, `review/wave1-quality.md`)
+
+| Commit | Subject |
+|---|---|
+| 360b3893 | fix(ilda): colours are written rounded down, as IDN sends them |
+| f11df1f5 | fix(ilda): the export renders and writes a frame at a time |
+| 4481843b | fix(ilda): the export leaves the live lasers' error status alone |
+| 8744b107 | test: callers play cues through offline-render/cue-ticks; the wrapper goes |
+| 6306a2d6 | refactor(rig): rig/enabled-order, the lasers that are on in rig order |
+| e5065457 | fix(ilda): the dialog says format 1 has 256 colours; a Shows-row UI test |
+| 98f9a155 | docs(backend): projector-frame's docstring wrapped (docstring only, `Safety-reviewed:` trailer) |
+| (the commit with this note) | refactor: deslop the fix round; as built and §7.5 say what changed |
+
+- **Memory (ilda 1):** `ilda/encode` is now `file-start` + a `frame-section` per frame + `file-end`. `offline-render/ilda-export!` steps show time and writes each frame's section (through `write!`) before rendering the next. `ilda-files/write-file!` buffers the pieces into a temporary file in the target folder and moves it over the path at the end, so a failure part way leaves the old file and no temporary one. Tests: `ilda-export-writes-each-frame-before-it-renders-the-next-test` (240 frames; section k arrives when k frames have been rendered, and `cue-ticks`'s map is never built), the bytes equal `encode`'s for both formats, and `write-file-is-whole-or-nothing-test`. Red first: no such var (`sent-frame`, `write-file!`).
+- **Error status (ilda 2):** `output-errors/without-reports` binds `*reporting?*` false on the export's thread, so `report!`, `ok!` and `forget!` do nothing there. `multi_engine.clj` is unchanged, and a failing stage still gives the export a dark frame. The export's own stage failures are therefore not logged: a cost of the fix. Red first: 2 failures (the live key cleared; the export's failure recorded 30 times).
+- **Format 5 rounds colours down (ilda 5):** `(long (* (t/clamp-unit c) 255))`, IDN's 8-bit conversion. The round trip (b/255 × 255) is exact for every byte. Red first: 6 failures. `limits-test`'s 0.5 now gives 127.
+- **The rest:** the dialog says 256 colours. The Shows-row UI test is red with its id changed. The wait-for is added. The `contact-sheet/cue-ticks` wrapper and its self-comparing test are gone. `rig/enabled-order` replaces the copy in `rig_file.clj`. The `.ild` write and its error sentence moved to `state/ilda_files.clj` (`file-name` is the one copy). `:length` is now `:beats`. Parameters no longer shadow `key`, `format` or `input-values`. `cue-ticks` refuses beats that aren't finite, with a sentence. The dialog's default format comes from `ilda/export-formats`.
+- **Not done (as asked):** quality 3, the copy of the clock's tick in `offline_render.clj`, is deferred: `services/show_clock.clj` belongs to another lane. `ilda/encode` is now reached only from tests (the oracle pin and the reference the streamed bytes are checked against); it stays as that reference.
+- **Tests at the end of the round:** ilda-export, ilda-oracle, ilda, offline-render, ilda-handlers, multi-engine, output-errors, contact-sheet, rig-shows, takes-pin, rig, rig-file, comments and docs: 207 tests, 0 failures. UI: `ilda-export-test` (2 tests), `dialogs-test` (7 tests), 0 failures. kondo (src, test, scripts) clean; reflection check passed with the baseline unchanged.
+
 ## What's left
 
 - Manual check (needs another app): an exported `.ild` (formats 5 and 1) opens in LaserOS, LaserShowGen or Pangolin and plays the same.
