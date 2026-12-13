@@ -11,6 +11,33 @@ Branch `protocols/p3a-codecs`, based on `protocols/plan` 89d2dd63. Plan: `03-pha
 | 620a73ff | feat(dmx): merge a universe's sACN and Art-Net sources, and say when it is lost (P3a-2) |
 | 460c6f59 | feat(dmx): a universe's bytes as control changes and hysteresis presses, with a seeded walk (P3a-3) |
 | f8a61907 | refactor: deslop protocols/p3a-codecs |
+| 7304c53b | fix(dmx): the merge never refuses a higher priority, discards a stale Stream_Terminated, and doesn't lose what it brings back (fix round) |
+| 26751115 | refactor(dmx): one dmx.bytes for the codecs' readers, rejected and check!; cite each constant (fix round) |
+| a4ea53a7 | refactor(dmx): the merge's protocol differences in one policy map; Art-Net flags a refused third source (fix round) |
+| (this round's docs commit) | docs: DMX_ARTNET_SACN.md, the contract for reading Art-Net 4 and E1.31 (fix round) |
+
+## Fix round (integrator; reviews `review/wave1-dmx-codecs.md` and `review/wave1-quality.md`)
+
+| Finding | What changed | Test, red then green |
+|---|---|---|
+| codecs 1: a higher priority refused at the 16-source cap (§6.2.3) | The cap counts only sources at or above the new packet's priority. Below it, the lowest priority's oldest source (then the smallest CID) is let go to make room. | `merge-test/sources-exceeded-test`, two new cases |
+| codecs 2: an out-of-sequence Stream_Terminated acted on (§6.7.2) | The sequence check runs before termination. | `stream-terminated-is-loss-test` |
+| codecs 3: a universe in both `:lost` and `:universe-bytes` | A universe the same step brings back is dropped from `:lost`. `step`'s docstring says expiry comes first. | `data-loss-after-2500ms-test`, two cases |
+| codecs 9: Terminated with Preview set was ignored | Termination comes before the Preview check, so it is data loss. | `stream-terminated-is-loss-test` |
+| codecs 10: per-universe sequences | Test only; already keyed per universe. | `sacn-sequence-test` |
+| codecs 11: `in-sequence?` threw on nil | nil means no packet before, so it returns true. | `sacn-test/sequence-window-test` |
+| quality 5: protocol branches spread through merge | A `policies` map (universe and source keys, the entry kept, the rank, sequencing, the cap, loss and drop timeouts), plus `put-universe` and `lose-universe`. Art-Net now flags `:exceeded?` when it refuses a third source, as sACN does. A source entry keeps `:source-name`. | the Art-Net flag: `artnet-two-sources-third-ignored-test` |
+| quality 6: copied readers | `dmx/bytes.clj`: `u8`, `u16be`, `u16le`, `u32be`, `rejected`, `check!` (names the packet). | none: no behaviour change |
+| codecs 8 and the edges nit | Each length and option-bit constant cites its section; edges binds its press and release conditions once. | none |
+| codecs 6: contract doc | `docs/DMX_ARTNET_SACN.md` | `laser-show.docs-test` |
+
+`artnet-loss-timeout-ms` is now its own public constant in `laser-show.dmx.merge`, still 2500 (owner question 3).
+
+Runs:
+- Red: `-n laser-show.dmx.merge-test -n laser-show.dmx.sacn-test` gave 8 failures and 1 error; then `merge-test` with the Art-Net flag assertion gave 1 failure.
+- Green: all five `dmx.*` namespaces with `comments-test`, 58 tests, 317 assertions. `docs-test`: 5 tests.
+- kondo `src test scripts` at warning: 0/0. `clj -M:mac-arm:reflection`: passed.
+- Deslop on the round's diff (kondo with `:unused-binding` on, comments) found nothing more.
 
 ## Specifications used
 
@@ -67,7 +94,7 @@ The merge and edges commits left `comments-test` red (private docstrings on test
 - **An out-of-sequence sACN packet** (§6.7.2) doesn't refresh its source's data-loss timer: it is discarded whole.
 - **Art-Net loss** uses sACN's 2.5 s (the plan's choice, overview §7.2). Art-Net 4 lets an unchanging input re-send every ~4 s (ArtDmx; 800–1000 ms only recommended), so a compliant node at 4 s would flap between live and lost. See Questions.
 - **Art-Net's 10 s hold** is counted from the failed source's last packet. The spec doesn't say when a source "fails". Merge is HTP: LTP needs ArtAddress, which is out of scope. ArtAddress AcCancelMerge isn't read.
-- **sACN sources past 16 a universe** are refused, and the universe is flagged `:exceeded?` until one leaves. §6.2.3.3 discourages arbitration that depends on start-up order, and §6.2.3.4–5 say the limit and resolution SHALL be declared in user documentation (see Requests).
+- **sACN sources past 16 a universe** (superseded by the fix round: the cap counts only sources at or above the new one's priority) are refused, and the universe is flagged `:exceeded?` until one leaves. §6.2.3.3 discourages arbitration that depends on start-up order, and §6.2.3.4–5 say the limit and resolution SHALL be declared in user documentation (see Requests).
 - **ArtSync** is decoded but not acted on ("should transfer to synchronous operation" is a node's SHOULD). The app isn't a DMX output.
 
 ## What's left (other lanes)
@@ -80,7 +107,7 @@ The merge and edges commits left `comments-test` red (private docstrings on test
 - AGENTS.md directory table, after `djlink/`: `| \`dmx/\` | Art-Net 4 and sACN (E1.31) as data: the codecs, merging a universe's sources, the press edges. Pure |`
 - AGENTS.md Type hints list: `idn/`, `backend/`, `output/`, `animation/`, `routing/`, `services/`, **`dmx/`** and `views/components/preview.clj`.
 - `test/laser_show/reflection_check.clj` `hot`: `laser_show/(idn|backend|output|animation|routing|services|dmx)/.*`. It passes today with `dmx/` outside `hot` (0 warnings).
-- User documentation (p3a-ui's DMX Settings help or the README), E1.31 §6.2.3.4–5: "sACN: up to 16 sources per universe; the highest priority wins, and sources at equal priority merge HTP. A 17th source is ignored and Settings shows *sources exceeded*. Art-Net: the first two sources merge HTP; a third is ignored."
+- User documentation (p3a-ui's DMX Settings help or the README), E1.31 §6.2.3.4–5: the statement in `docs/DMX_ARTNET_SACN.md` §4. Its 16-source rule now counts only sources at or above the new one's priority, and the statement says so.
 
 ## Questions for the owner
 
