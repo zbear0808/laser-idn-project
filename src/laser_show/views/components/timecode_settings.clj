@@ -85,7 +85,8 @@
         {:keys [device channel]} ltc
         listed (set (map :name devices))
         device-item #(hash-map :name (cond (nil? %) "None" (contains? listed %) % :else (str % " (not found)")) :device %)
-        channels (or (:channels (first (filter #(= device (:name %)) devices))) 2)
+        listed-channels (some #(when (= device (:name %)) (:channels %)) devices)
+        shown (if listed-channels (max (long listed-channels) (inc (long channel))) (inc (long channel)))
         channel-item #(hash-map :name (str "Channel " (inc (long %))) :channel %)]
     {:fx/type :v-box
      :spacing 8
@@ -107,7 +108,7 @@
                      :id "timecode-ltc-channel"
                      :address [:config :timecode :ltc :channel]
                      :value (channel-item channel)
-                     :items (mapv channel-item (range (max (long channels) (inc (long channel)))))
+                     :items (mapv channel-item (range shown))
                      :on-change (fn [item] {:event/type :timecode/set-ltc-channel :channel (:channel item)})}
                     {:fx/type :label
                      :id "timecode-ltc-level"

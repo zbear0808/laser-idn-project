@@ -43,6 +43,7 @@
             [laser-show.animation.safety :as safety]
             [laser-show.djlink.decks :as decks]
             [laser-show.input.learn-attempt :as learn-attempt]
+            [laser-show.input.status :as input-status]
             [laser-show.output.driver :as driver]
             [laser-show.rekordbox.apply :as rk-apply]
             [laser-show.routing.rig :as rig]
@@ -370,9 +371,12 @@
 
 (defn timecode-config
   "[:config :timecode]: the source, offset, freewheel, LTC input and
-   channel, and MTC input Settings shows."
+   channel, and MTC input Settings shows; the LTC device a name or nil,
+   and its channel as input.status/ltc-channel reads it (a bad one is 0)."
   [context]
-  (fx/sub-val context get-in [:config :timecode]))
+  (let [config (fx/sub-val context get-in [:config :timecode])
+        {:keys [device channel]} (:ltc config)]
+    (assoc config :ltc {:device (when (string? device) device) :channel (input-status/ltc-channel channel)})))
 
 (defn ltc-devices
   "The LTC audio input's status, [:backend :input :ltc]: {:devices
