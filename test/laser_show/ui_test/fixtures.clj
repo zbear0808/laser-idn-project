@@ -226,6 +226,16 @@
   (events/dispatch! {:event/type :grid/trigger-cell :col col :row row})
   (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues cell]))))
 
+(defn undo-depth
+  "How many steps the undo stack holds."
+  []
+  (count (get-in (state/get-raw-state) [:history :undo-stack])))
+
+(defn undo-labels
+  "The undo stack's step labels, oldest first."
+  []
+  (mapv :description (get-in (state/get-raw-state) [:history :undo-stack])))
+
 (defn record-dispatches!
   "(f) with each event it dispatches through events/dispatch! also conj'd
    onto the atom sent."

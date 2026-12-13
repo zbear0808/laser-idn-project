@@ -268,7 +268,6 @@
 
 (defn- cell-effect [] (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0]))
 (defn- frames [] (get-in (cell-effect) [:keyframe-modulator :keyframes]))
-(defn- undo-depth [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
 (defn- dirty? [] (get-in (state/get-raw-state) [:project :dirty?]))
 
 (defn- selection-text
@@ -333,7 +332,7 @@
               (ui/click! (ui/robot) ".keyframe-panel-timeline Canvas")
               (is (ui/wait-for! #(and (= "Selected: Keyframe 2 @ 50%" (selection-text)) (= before (spinner-value spinner)))))
               (events/flush!)
-              (is (zero? (undo-depth)) "selecting adds no history"))
+              (is (zero? (fixtures/undo-depth)) "selecting adds no history"))
             (let [^Spinner s (ui/first-node spinner)]
               (ui/on-fx-thread #(.increment s)))
             (is (ui/wait-for! #(and (= [first-value after last-value] (values)) (= after (spinner-value spinner))
@@ -343,7 +342,7 @@
             (is (== after (slider-value (str "#param-" (name param) "-slider"))) "and its slider")
             (is (= (:params effect) (:params (cell-effect))) "the effect's own values stay")
             (is (= 4.0 (get-in (cell-effect) [:keyframe-modulator :period])) "and Period")
-            (is (= 1 (undo-depth)))
+            (is (= 1 (fixtures/undo-depth)))
             (testing "Undo once, then Redo"
               (events/dispatch! {:event/type :edit/undo})
               (is (ui/wait-for! #(and (= [first-value before last-value] (values)) (= before (spinner-value spinner))
@@ -373,7 +372,7 @@
         (is (ui/wait-for! #(and (= [:linear :exp-grow :exp-decay] (modes)) (= "Ease In" (shown interp))))
             "only the selected keyframe's mode")
         (is (= [0.2 0.5 0.9] (mapv (comp :amount :params) (frames))) "its values stay")
-        (is (= 1 (undo-depth)))
+        (is (= 1 (fixtures/undo-depth)))
         (testing "Undo once, then Redo"
           (events/dispatch! {:event/type :edit/undo})
           (is (ui/wait-for! #(and (= [:linear :linear :exp-decay] (modes)) (= "Linear" (shown interp)))))
@@ -514,9 +513,7 @@
   (fire-track! slider MouseEvent/MOUSE_PRESSED (first fractions))
   (doseq [f (rest fractions)] (fire-track! slider MouseEvent/MOUSE_DRAGGED f)))
 
-(defn- undo-labels [] (mapv :description (get-in (state/get-raw-state) [:history :undo-stack])))
-
-(defn- settled? [n] (and (nil? (get-in (state/get-raw-state) [:history :transaction])) (= n (count (undo-labels)))))
+(defn- settled? [n] (and (nil? (get-in (state/get-raw-state) [:history :transaction])) (= n (count (fixtures/undo-labels)))))
 
 (defn- open-press [] (get-in (state/get-raw-state) [:history :transaction :gesture-id]))
 
@@ -542,18 +539,18 @@
               (fire-track! a MouseEvent/MOUSE_RELEASED 0.6)
               (ui/wait-for! #(settled? 1))
               (is (< 1.5 (amount-of [0 0]) 2.1) "the last value: 0.6 of 0 to 3")
-              (is (= ["Adjust Amount"] (undo-labels))))
+              (is (= ["Adjust Amount"] (fixtures/undo-labels))))
             (testing "a key after the release is a step of its own"
               (ui/on-fx-thread #(Event/fireEvent a (KeyEvent. KeyEvent/KEY_PRESSED "" "" KeyCode/LEFT false false false false)))
               (ui/wait-for! #(settled? 2))
-              (is (= ["Adjust Amount" "Update param"] (undo-labels))))
+              (is (= ["Adjust Amount" "Update param"] (fixtures/undo-labels))))
             (testing "a press never released, then a press on the other slider: each its own step"
               (drag-track! a [0.9 0.8])
               (ui/wait-for! #(some? (get-in (state/get-raw-state) [:history :transaction])))
               (drag-track! b [0.1 0.3])
               (fire-track! b MouseEvent/MOUSE_RELEASED 0.3)
               (ui/wait-for! #(settled? 4))
-              (is (= ["Adjust Amount" "Update param" "Adjust Amount" "Adjust Amount"] (undo-labels)))
+              (is (= ["Adjust Amount" "Update param" "Adjust Amount" "Adjust Amount"] (fixtures/undo-labels)))
               (is (< 2.2 (amount-of [0 0])) "the first slider's last value stays")
               (is (< 0.6 (amount-of [1 0]) 1.0) "the second's own"))
             (testing "the first slider's release, late, ends nothing"
@@ -593,7 +590,7 @@
                 (events/flush!)
                 (is (= [:history/commit-transaction] (mapv :event/type @sent)) "its end, and nothing more")
                 (ui/wait-for! #(settled? 5))
-                (is (= "Adjust Amount" (peek (undo-labels))))
+                (is (= "Adjust Amount" (peek (fixtures/undo-labels))))
                 (is (< 0.1 (amount-of [0 0]) 0.6) "what it sent before stays")
                 (is (nil? (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :params :size]))
                     "the control it stands for now got nothing"))))
@@ -602,7 +599,7 @@
       (let [config {:type :sine :active? true :min 0.0 :max 1.0 :period 1.0}
             _ (events/write-state! assoc-in [:chains :effect-chains [0 0] :items 0 :params :amount] config)
             id (get-in (state/get-raw-state) [:chains :effect-chains [0 0] :items 0 :id])
-            before (count (undo-labels))
+            before (count (fixtures/undo-labels))
             [stage _] (mount-desc! {:fx/type mod-param/modulator-param-control :label-width 80
                                     :param-key :amount :param-spec spec :current-value config
                                     :on-change-event {:event/type :chain/update-param :domain :effect-chains :entity-key [0 0] :effect-path [0]}
@@ -615,7 +612,7 @@
             (fire-track! period MouseEvent/MOUSE_RELEASED 0.7)
             (ui/wait-for! #(settled? (inc before)))
             (is (not= 1.0 (:period (amount-of [0 0]))) "the period moved")
-            (is (= "Adjust Period" (peek (undo-labels))) "one step for the whole drag"))
+            (is (= "Adjust Period" (peek (fixtures/undo-labels))) "one step for the whole drag"))
           (finally (ui/on-fx-thread #(.close stage))))))))
 
 (deftest slider-re-rendered-for-another-effect-ends-its-press-test

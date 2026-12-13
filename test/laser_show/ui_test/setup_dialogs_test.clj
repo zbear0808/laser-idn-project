@@ -16,9 +16,6 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(defn- app-state []
-  (state/get-raw-state))
-
 (defn- with-projector!
   []
   (events/write-state! #(-> %
@@ -29,19 +26,19 @@
 
 (deftest add-projector-by-hand-test
   (let [robot (ui/robot)
-        added #(some (fn [p] (when (= "10.0.0.5" (:host p)) p)) (vals (:projectors (app-state))))]
+        added #(some (fn [p] (when (= "10.0.0.5" (:host p)) p)) (vals (:projectors (state/get-raw-state))))]
     (ui/click! robot "#projectors-tab")
     (ui/click! robot "#projectors-add-manual-button")
     (ui/wait-for! #(ui/window-showing? "Add Projector"))
     (ui/assert-visible! "#add-projector-confirm-button")
     (ui/assert-disabled! "#add-projector-confirm-button")
     (ui/fill! robot "#add-projector-host-field" "10.0.0.5")
-    (ui/wait-for! #(= "10.0.0.5" (get-in (app-state) [:ui :dialogs :add-projector-manual :host])))
+    (ui/wait-for! #(= "10.0.0.5" (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual :host])))
     (ui/assert-enabled! "#add-projector-confirm-button")
     (ui/fill! robot "#add-projector-name-field" "Stage left")
     (ui/fill! robot "#add-projector-port-field" "7300")
     (ui/wait-for! #(= {:name "Stage left" :host "10.0.0.5" :port "7300"}
-                      (select-keys (get-in (app-state) [:ui :dialogs :add-projector-manual]) [:name :host :port])))
+                      (select-keys (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual]) [:name :host :port])))
     (ui/click! robot "#add-projector-confirm-button")
     (ui/wait-for! #(some? (added)))
     (is (= {:name "Stage left" :host "10.0.0.5" :port 7300 :enabled? true}
@@ -60,16 +57,16 @@
     (ui/wait-for! #(ui/window-showing? "Add Projector"))
     (ui/fill! robot "#add-projector-host-field" "10.0.0.5")
     (ui/fill! robot "#add-projector-name-field" "Stage left")
-    (ui/wait-for! #(= "Stage left" (get-in (app-state) [:ui :dialogs :add-projector-manual :name])))
+    (ui/wait-for! #(= "Stage left" (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual :name])))
     (ui/click! robot "#add-projector-confirm-button")
     (ui/assert-text! "#projector-config-title" "CONFIGURE: Stage left")
-    (let [id (get-in (app-state) [:projector-ui :active-projector])]
+    (let [id (get-in (state/get-raw-state) [:projector-ui :active-projector])]
       (events/dispatch! {:event/type :edit/undo})
-      (ui/wait-for! #(empty? (:projectors (app-state))))
+      (ui/wait-for! #(empty? (:projectors (state/get-raw-state))))
       (ui/wait-for! no-selection-shown?)
       (ui/assert-no-node! "#projector-config-title")
       (ui/assert-no-node! "#projector-name-field")
-      (is (nil? (get-in (app-state) [:projector-ui :active-projector])))
+      (is (nil? (get-in (state/get-raw-state) [:projector-ui :active-projector])))
       (testing "Redo brings its card back, and nothing is selected"
         (events/dispatch! {:event/type :edit/redo})
         (ui/wait-for! #(seq (ui/query-all (str "#rig-card-enable-" (name id)))))
@@ -78,7 +75,7 @@
 
 (deftest add-projector-closes-after-add-test
   (let [robot (ui/robot)
-        with-host #(filterv (fn [p] (= "10.0.0.8" (:host p))) (vals (:projectors (app-state))))]
+        with-host #(filterv (fn [p] (= "10.0.0.8" (:host p))) (vals (:projectors (state/get-raw-state))))]
     (ui/click! robot "#projectors-tab")
     (ui/click! robot "#projectors-add-manual-button")
     (ui/wait-for! #(ui/window-showing? "Add Projector"))
@@ -96,7 +93,7 @@
 
 (deftest add-twice-before-a-render-adds-the-host-typed-last-once-test
   (let [robot (ui/robot)
-        hosts #(map :host (vals (:projectors (app-state))))]
+        hosts #(map :host (vals (:projectors (state/get-raw-state))))]
     (ui/click! robot "#projectors-tab")
     (ui/click! robot "#projectors-add-manual-button")
     (ui/wait-for! #(ui/window-showing? "Add Projector"))
@@ -119,7 +116,7 @@
 
 (deftest add-projector-cancel-clears-the-form-test
   (let [robot (ui/robot)
-        form #(get-in (app-state) [:ui :dialogs :add-projector-manual])
+        form #(get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual])
         open-blank! (fn []
                       (ui/click! robot "#projectors-add-manual-button")
                       (ui/wait-for! #(ui/window-showing? "Add Projector"))
@@ -153,7 +150,7 @@
   (let [robot (ui/robot)
         group-named (fn [group-name]
                       (some (fn [[id group]] (when (= group-name (:name group)) (assoc group :id id)))
-                            (:zone-groups (app-state))))]
+                            (:zone-groups (state/get-raw-state))))]
     (ui/click! robot "#zones-tab")
     (ui/click! robot "#zone-groups-add-button")
     (ui/wait-for! #(ui/window-showing? "New Zone Group"))
@@ -164,7 +161,7 @@
     (ui/fill! robot "#zone-group-description-field" "Upstairs")
     (ui/fill! robot "#zone-group-color-field" "#1ABC9C")
     (ui/wait-for! #(= {:name "Balcony" :description "Upstairs" :color "#1ABC9C"}
-                      (select-keys (get-in (app-state) [:ui :dialogs :zone-group-editor]) [:name :description :color])))
+                      (select-keys (get-in (state/get-raw-state) [:ui :dialogs :zone-group-editor]) [:name :description :color])))
     (ui/click! robot "#zone-group-save-button")
     (ui/wait-for! #(some? (group-named "Balcony")))
     (is (= {:name "Balcony" :description "Upstairs" :color "#1ABC9C"}
@@ -174,14 +171,14 @@
       (events/dispatch! {:event/type :zone-groups/edit :group-id (:id (group-named "Balcony"))})
       (ui/wait-for! #(ui/window-showing? "Edit Zone Group"))
       (ui/fill! robot "#zone-group-name-field" "Gallery")
-      (ui/wait-for! #(= "Gallery" (get-in (app-state) [:ui :dialogs :zone-group-editor :name])))
+      (ui/wait-for! #(= "Gallery" (get-in (state/get-raw-state) [:ui :dialogs :zone-group-editor :name])))
       (ui/click! robot "#zone-group-save-button")
       (ui/wait-for! #(some? (group-named "Gallery")))
       (is (nil? (group-named "Balcony"))))))
 
 (deftest click-a-projector-to-add-it-to-the-group-test
   (let [robot (ui/robot)
-        groups #(set (get-in (app-state) [:projectors :a :zone-groups]))
+        groups #(set (get-in (state/get-raw-state) [:projectors :a :zone-groups]))
         settle! (fn []
                   (ui/sync-fx!)
                   (is (events/flush!) "the queued events ran"))]
@@ -205,7 +202,7 @@
 
 (deftest rename-projector-test
   (let [robot (ui/robot)
-        projector-name #(get-in (app-state) [:projectors :a :name])]
+        projector-name #(get-in (state/get-raw-state) [:projectors :a :name])]
     (with-projector!)
     (ui/click! robot "#projectors-tab")
     (ui/assert-text! "#projector-config-title" "CONFIGURE: Fake 1")
@@ -227,7 +224,7 @@
 
 (deftest calibration-brightness-slider-test
   (let [robot (ui/robot)
-        brightness #(get-in (app-state) [:projector-ui :calibration-brightness])]
+        brightness #(get-in (state/get-raw-state) [:projector-ui :calibration-brightness])]
     (with-projector!)
     (ui/click! robot "#projectors-tab")
     (ui/click! robot "#projector-calibration-button")
@@ -239,7 +236,7 @@
 
 (deftest delete-group-asks-and-retargets-test
   (let [robot (ui/robot)
-        cue-zone #(get-in (app-state) [:chains :cue-chains [0 0] :items 0 :target])]
+        cue-zone #(get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items 0 :target])]
     (events/write-state! #(-> %
                               (assoc-in [:zone-groups :group-balcony] {:id :group-balcony :name "Balcony"
                                                                        :description "" :color "#FF0000"})
@@ -253,9 +250,9 @@
     (ui/wait-for! #(ui/window-showing? "Delete \"Balcony\"?"))
     (ui/assert-text! "#confirm-details" "A1 Intro")
     (ui/select! robot "#confirm-choice" ":auto/left")
-    (ui/wait-for! #(= :auto/left (get-in (app-state) [:ui :dialogs :confirm :choice-value])))
+    (ui/wait-for! #(= :auto/left (get-in (state/get-raw-state) [:ui :dialogs :confirm :choice-value])))
     (ui/click! robot "#confirm-ok")
-    (ui/wait-for! #(nil? (get-in (app-state) [:zone-groups :group-balcony])))
+    (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:zone-groups :group-balcony])))
     (is (= :auto/left (cue-zone)) "the cue now goes to Left, the automatic group")
     (ui/wait-for! #(not (ui/window-showing? "Delete \"Balcony\"?")))))
 
@@ -307,13 +304,13 @@
     (ui/assert-selected! box)
     (ui/scroll-into-view! box)
     (ui/click! robot box)
-    (ui/wait-for! #(false? (get-in (app-state) (conj path :clamp-after?))))
-    (is (false? (get-in (app-state) (conj path :params :mirror-x?))) "other Axis Transform settings stay put")
-    (is (not (get-in (app-state) [:project :dirty?])) "calibration belongs to the rig, not the show")))
+    (ui/wait-for! #(false? (get-in (state/get-raw-state) (conj path :clamp-after?))))
+    (is (false? (get-in (state/get-raw-state) (conj path :params :mirror-x?))) "other Axis Transform settings stay put")
+    (is (not (get-in (state/get-raw-state) [:project :dirty?])) "calibration belongs to the rig, not the show")))
 
 (deftest axis-transform-boxes-stick-test
   (let [robot (ui/robot)
-        param #(get-in (app-state) [:chains :projector-effects :a :items 1 :params %])]
+        param #(get-in (state/get-raw-state) [:chains :projector-effects :a :items 1 :params %])]
     (with-calibration-chains!)
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(some? (check-box-labelled "Mirror X")))
@@ -324,24 +321,24 @@
     (is (false? (param :mirror-y?)) "only the boxes clicked change")
     (ui/click-node! robot (check-box-labelled "Mirror X"))
     (ui/wait-for! #(false? (param :mirror-x?)))
-    (is (= :rgb-curves (get-in (app-state) [:chains :projector-effects :a :items 0 :effect-id]))
+    (is (= :rgb-curves (get-in (state/get-raw-state) [:chains :projector-effects :a :items 0 :effect-id]))
         "and the chain is still two effects")))
 
 (deftest ^:os-specific copy-an-effect-to-another-projector-test
   (let [robot (ui/robot)
-        b-effects #(mapv :effect-id (get-in (app-state) [:chains :projector-effects :b :items]))]
+        b-effects #(mapv :effect-id (get-in (state/get-raw-state) [:chains :projector-effects :b :items]))]
     (with-calibration-chains!)
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(some? (ui/query "#chain-copy-selection")))
     (ui/click! robot "#chain-copy-selection")
-    (ui/wait-for! #(= :item-effects (get-in (app-state) [:ui :clipboard :type])))
+    (ui/wait-for! #(= :item-effects (get-in (state/get-raw-state) [:ui :clipboard :type])))
     (events/dispatch! {:event/type :projectors/select-projector :projector-id :b})
     (ui/wait-for! #(= "CONFIGURE: Fake 2" (ui/node-text "#projector-config-title")))
     (ui/wait-for! #(not (ui/on-fx-thread (fn [] (.isDisable ^javafx.scene.Node (ui/query "#chain-paste-items"))))))
     (ui/click! robot "#chain-paste-items")
     (ui/wait-for! #(= [:axis-transform] (b-effects)))
     (is (not= #uuid "00000000-0000-0000-0000-0000000000a2"
-              (get-in (app-state) [:chains :projector-effects :b :items 0 :id]))
+              (get-in (state/get-raw-state) [:chains :projector-effects :b :items 0 :id]))
         "the pasted effect is a copy with its own id")))
 
 (deftest remove-projector-asks-first-test
@@ -353,12 +350,12 @@
     (testing "Cancel keeps it"
       (ui/click! robot "#confirm-cancel")
       (ui/wait-for! #(not (ui/window-showing? "Remove Fake 1?")))
-      (is (some? (get-in (app-state) [:projectors :a]))))
+      (is (some? (get-in (state/get-raw-state) [:projectors :a]))))
     (testing "Remove removes it"
       (ui/click! robot "#projector-remove-button")
       (ui/wait-for! #(ui/window-showing? "Remove Fake 1?"))
       (ui/click! robot "#confirm-ok")
-      (ui/wait-for! #(nil? (get-in (app-state) [:projectors :a])))
+      (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:projectors :a])))
       (ui/wait-for! #(not (ui/window-showing? "Remove Fake 1?"))))))
 
 (deftest subtitle-says-to-put-the-lasers-in-order-test
@@ -378,7 +375,7 @@
 
 (deftest decimate-is-offered-test
   (let [robot (ui/robot)
-        chain #(get-in (app-state) [:chains :projector-effects :a :items])]
+        chain #(get-in (state/get-raw-state) [:chains :projector-effects :a :items])]
     (with-projector!)
     (ui/click! robot "#projectors-tab")
     (testing "in a laser's Add Effect menu"

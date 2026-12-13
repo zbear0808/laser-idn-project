@@ -16,8 +16,7 @@
             [laser-show.test-support.starter :as starter]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
-  (:import [java.io File]
-           [javafx.scene.control Control]))
+  (:import [java.io File]))
 
 (def ^:dynamic ^File *dir* nil)
 
@@ -28,7 +27,6 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each with-temp-dir fixtures/with-app)
 
-(defn- app-state [] (state/get-raw-state))
 (defn- rig-path [] (str (io/file *dir* "rig.edn")))
 
 (defn- starter []
@@ -55,9 +53,6 @@
    :chains {:projector-effects {}}
    :zone-groups {:group-beams {:id :group-beams :name "Beams" :color "#123456"}}})
 
-(defn- tooltip-text [selector]
-  (ui/on-fx-thread #(some-> ^Control (ui/query selector) .getTooltip .getText)))
-
 (defn- show-zip!
   [name lasers cues & {:keys [groups effects]}]
   (let [path (str (io/file *dir* name))
@@ -77,25 +72,25 @@
     (start-with-rig!)
     (ui/click! robot "#projectors-tab")
     (ui/assert-text! "#rig-file-status" "Rig saves automatically")
-    (is (= (rig-path) (tooltip-text "#rig-file-status")) "its tooltip says where")
+    (is (= (rig-path) (ui/tooltip-text "#rig-file-status")) "its tooltip says where")
     (rig-store/write! (rig-path) rig-doc)
     (start-with-rig!)
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(some? (ui/query "#rig-card-projector-10-0-0-5-1")))
     (testing "the rig in the file is the one on the strip, and its group comes into the new show"
-      (is (= "Laser L" (get-in (app-state) [:projectors :projector-10-0-0-5-1 :name])))
-      (is (= "Beams" (get-in (app-state) [:zone-groups :group-beams :name])))
-      (is (false? (get-in (app-state) [:project :dirty?])) "a fresh show, not an unsaved one"))
+      (is (= "Laser L" (get-in (state/get-raw-state) [:projectors :projector-10-0-0-5-1 :name])))
+      (is (= "Beams" (get-in (state/get-raw-state) [:zone-groups :group-beams :name])))
+      (is (false? (get-in (state/get-raw-state) [:project :dirty?])) "a fresh show, not an unsaved one"))
     (ui/uncheck! robot "#rig-card-enable-projector-10-0-0-5-1")
     (ui/wait-for! 5000 #(re-matches #"Rig saved \d\d:\d\d" (str (ui/node-text "#rig-file-status"))))
     (is (false? (get-in (:doc (rig-store/read! (rig-path))) [:projectors :projector-10-0-0-5-1 :enabled?]))
         "the file follows, within half a second")
-    (is (false? (get-in (app-state) [:project :dirty?])) "and the show's * doesn't come on")
+    (is (false? (get-in (state/get-raw-state) [:project :dirty?])) "and the show's * doesn't come on")
     (testing "Undo puts it back, in the file too, and the show is still as saved"
       (events/dispatch! {:event/type :edit/undo})
-      (ui/wait-for! #(true? (get-in (app-state) [:projectors :projector-10-0-0-5-1 :enabled?])))
+      (ui/wait-for! #(true? (get-in (state/get-raw-state) [:projectors :projector-10-0-0-5-1 :enabled?])))
       (ui/wait-for! 5000 #(true? (get-in (:doc (rig-store/read! (rig-path))) [:projectors :projector-10-0-0-5-1 :enabled?])))
-      (is (false? (get-in (app-state) [:project :dirty?]))))))
+      (is (false? (get-in (state/get-raw-state) [:project :dirty?]))))))
 
 (deftest read-only-rig-shows-a-banner-test
   (let [robot (ui/robot)
@@ -106,7 +101,7 @@
       (ui/click! robot "#projectors-tab")
       (ui/assert-text! "#rig-file-banner" "This rig is open in another Laser Show window. Changes here aren't saved.")
       (ui/wait-for! #(some? (ui/query "#rig-card-projector-10-0-0-5-1")))
-      (is (true? (get-in (app-state) [:rig-file :read-only?])) "the rig is used, read only")
+      (is (true? (get-in (state/get-raw-state) [:rig-file :read-only?])) "the rig is used, read only")
       (finally
         (rig-store/release! other-window)))))
 
@@ -122,17 +117,17 @@
     (ui/assert-text! "#rig-setup-lasers" "Laser L · Laser R")
     (testing "Not now leaves the rig as it is"
       (ui/click! robot "#rig-setup-not-now")
-      (ui/wait-for! #(not (get-in (app-state) [:ui :dialogs :rig-report :open?])))
-      (is (= {} (:projectors (app-state)))))
+      (ui/wait-for! #(not (get-in (state/get-raw-state) [:ui :dialogs :rig-report :open?])))
+      (is (= {} (:projectors (state/get-raw-state)))))
     (testing "the next show opened asks again; Set up rig makes its lasers this rig"
       (open! friday)
       (ui/click! robot "#rig-setup-button")
-      (ui/wait-for! #(= #{:projector-10-0-0-5-1 :projector-10-0-0-7-1} (set (keys (:projectors (app-state))))))
-      (is (= {:limit [-0.9 -0.9 0.9 0.9] :blocked []} (get-in (app-state) [:projectors :projector-10-0-0-5-1 :safety])))
+      (ui/wait-for! #(= #{:projector-10-0-0-5-1 :projector-10-0-0-7-1} (set (keys (:projectors (state/get-raw-state))))))
+      (is (= {:limit [-0.9 -0.9 0.9 0.9] :blocked []} (get-in (state/get-raw-state) [:projectors :projector-10-0-0-5-1 :safety])))
       (ui/wait-for! #(not (ui/visible? "#rig-setup-title")))
       (ui/wait-for! 5000 #(= 2 (count (:projectors (:doc (rig-store/read! (rig-path)))))))
-      (is (= "Set Up Rig From Show" (get-in (app-state) [:history :undo-stack 0 :description])) "one undo step")
-      (is (false? (get-in (app-state) [:project :dirty?])) "and the show isn't unsaved for it"))))
+      (is (= "Set Up Rig From Show" (get-in (state/get-raw-state) [:history :undo-stack 0 :description])) "one undo step")
+      (is (false? (get-in (state/get-raw-state) [:project :dirty?])) "and the show isn't unsaved for it"))))
 
 (defn- start-on-laser-l!
   []
@@ -165,7 +160,7 @@
     (ui/assert-text! "#rig-report-title" "graphics.zip on this rig")
     (ui/assert-text! "#rig-report-group-graphics" "⚠ Graphics (used by 1 cue) has no laser on this rig.")
     (ui/click! robot "#rig-report-choose-graphics")
-    (ui/wait-for! #(= [:zones :graphics] [(get-in (app-state) [:ui :active-tab]) (get-in (app-state) [:zone-group-ui :selected-group])]))
+    (ui/wait-for! #(= [:zones :graphics] [(get-in (state/get-raw-state) [:ui :active-tab]) (get-in (state/get-raw-state) [:zone-group-ui :selected-group])]))
     (ui/wait-for! #(not (ui/visible? "#rig-report-title")))
     (testing "the Projectors tab's link reopens it while the show is open"
       (ui/click! robot "#projectors-tab")
@@ -185,14 +180,14 @@
     (ui/click! robot "#rig-report-pin-to-projector-10-0-0-9-1")
     (ui/click! robot "#rig-report-pin-projector-10-0-0-9-1-to-projector-10-0-0-5-1")
     (ui/wait-for! #(= [:auto.laser/projector-10-0-0-5-1 :auto.laser/projector-10-0-0-5-1]
-                      (mapv (fn [cell] (get-in (app-state) [:chains :cue-chains cell :target])) [[0 0] [1 0]])))
+                      (mapv (fn [cell] (get-in (state/get-raw-state) [:chains :cue-chains cell :target])) [[0 0] [1 0]])))
     (ui/wait-for! #(nil? (ui/query "#rig-report-pin-projector-10-0-0-9-1")))
-    (is (true? (get-in (app-state) [:project :dirty?])) "a show edit: unsaved")
-    (is (= "Re-pin References" (get-in (app-state) [:history :undo-stack 0 :description])))))
+    (is (true? (get-in (state/get-raw-state) [:project :dirty?])) "a show edit: unsaved")
+    (is (= "Re-pin References" (get-in (state/get-raw-state) [:history :undo-stack 0 :description])))))
 
 (deftest effect-only-missing-pin-is-visible-and-repairable-test
   (let [robot (ui/robot)
-        keyframes #(get-in (app-state) [:chains :effect-chains [2 1] :items 0 :keyframe-modulator :keyframes])
+        keyframes #(get-in (state/get-raw-state) [:chains :effect-chains [2 1] :items 0 :keyframe-modulator :keyframes])
         show (show-zip! "balcony.zip" {:projector-10-0-0-5-1 (laser "Laser L" "10.0.0.5")
                                        :gone (laser "Balcony" "10.0.0.66")}
                         {}
@@ -209,10 +204,10 @@
     (ui/click! robot "#rig-report-pin-to-gone")
     (ui/click! robot "#rig-report-pin-gone-to-projector-10-0-0-5-1")
     (ui/wait-for! #(= [{:position 0.0 :params {:steps [[:auto/center] [:auto.laser/projector-10-0-0-5-1] []]}}] (keyframes)))
-    (is (= [:auto/even :auto.laser/projector-10-0-0-5-1] (get-in (app-state) [:chains :effect-chains [2 1] :items 0 :params :zones])))
+    (is (= [:auto/even :auto.laser/projector-10-0-0-5-1] (get-in (state/get-raw-state) [:chains :effect-chains [2 1] :items 0 :params :zones])))
     (ui/wait-for! #(nil? (ui/query "#rig-report-pin-gone")))
-    (is (false? (get-in (app-state) [:chains :effect-chains [2 1] :active?])) "repinned, not switched on")
-    (is (true? (get-in (app-state) [:project :dirty?])) "a show edit: unsaved")))
+    (is (false? (get-in (state/get-raw-state) [:chains :effect-chains [2 1] :active?])) "repinned, not switched on")
+    (is (true? (get-in (state/get-raw-state) [:project :dirty?])) "a show edit: unsaved")))
 
 (deftest closing-after-a-failed-rig-write-asks-test
   (let [exits (atom 0)
@@ -245,6 +240,6 @@
     (ui/click! robot "#rig-card-forget-projector-10-0-0-9-1")
     (ui/assert-text! "#confirm-title" "Forget Head 1?")
     (ui/click! robot "#confirm-ok")
-    (ui/wait-for! #(not (contains? (:projectors (app-state)) :projector-10-0-0-9-1)))
+    (ui/wait-for! #(not (contains? (:projectors (state/get-raw-state)) :projector-10-0-0-9-1)))
     (ui/wait-for! 5000 #(not (contains? (:projectors (:doc (rig-store/read! (rig-path)))) :projector-10-0-0-9-1)))
-    (is (= "Forget Laser" (get-in (app-state) [:history :undo-stack 0 :description])))))
+    (is (= "Forget Laser" (get-in (state/get-raw-state) [:history :undo-stack 0 :description])))))

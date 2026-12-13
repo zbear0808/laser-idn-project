@@ -386,11 +386,6 @@
       (ui/fire-drag-detected! (ui/first-node selector)))
     @started))
 
-(defn- texts-of
-  [selector]
-  (let [labels (ui/query-all selector)]
-    (ui/on-fx-thread #(mapv (fn [^Labeled l] (.getText l)) labels))))
-
 (deftest ^:os-specific disabled-effect-cell-keeps-menu-and-drag-in-sync-test
   (let [robot (ui/robot)
         pattern (assoc (zone-patterns/preset-instance :chase :cell) :id #uuid "88888888-0000-0000-0000-000000000003")
@@ -422,8 +417,8 @@
     (testing "Edit opens the tree it stores"
       (fire-menu-item! source "Edit Effect Chain...")
       (ui/wait-for! #(= [true 2 1] ((juxt :open? :col :row) (get-in (state/get-raw-state) [:ui :dialogs :effect-chain-editor]))))
-      (ui/wait-for! #(= ["Zone pattern" "Scale"] (texts-of ".chain-item-name")))
-      (is (= ["Outer" "Off"] (texts-of ".group-name-label")))
+      (ui/wait-for! #(= ["Zone pattern" "Scale"] (ui/texts ".chain-item-name")))
+      (is (= ["Outer" "Off"] (ui/texts ".group-name-label")))
       (is (= tree (effects-cell 2 1)))
       (events/dispatch! {:event/type :ui/close-dialog :dialog-id :effect-chain-editor})
       (ui/wait-for! #(empty? (ui/query-all ".chain-item"))))

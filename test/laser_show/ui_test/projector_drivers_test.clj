@@ -30,9 +30,6 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app drain-after)
 
-(defn- app-state []
-  (state/get-raw-state))
-
 (defn- with-driver
   [rec f]
   (driver/register! (:driver rec))
@@ -55,7 +52,7 @@
   (ui/wait-for! #(ui/window-showing? "Add Projector")))
 
 (defn- added-lsps []
-  (some (fn [[id p]] (when (= :lsps (:driver p)) [id p])) (:projectors (app-state))))
+  (some (fn [[id p]] (when (= :lsps (:driver p)) [id p])) (:projectors (state/get-raw-state))))
 
 (defn- id-text [id] (name id))
 
@@ -67,7 +64,7 @@
   (let [robot (ui/robot)]
     (open-add-manual! robot)
     (ui/select! robot "#add-projector-driver-combo" ":lsps")
-    (ui/wait-for! #(= :lsps (get-in (app-state) [:ui :dialogs :add-projector-manual :driver])))
+    (ui/wait-for! #(= :lsps (get-in (state/get-raw-state) [:ui :dialogs :add-projector-manual :driver])))
     (ui/wait-for! #(some? (ui/query "#driver-field-host")))
     (ui/assert-text! "#driver-field-port" "7266")
     (ui/assert-text! "#driver-field-max-packet-bytes" "1400")
@@ -109,8 +106,8 @@
     (ui/fill! robot "#add-projector-port-field" "7300")
     (ui/wait-for! #(ui/enabled? "#add-projector-confirm-button"))
     (ui/click! robot "#add-projector-confirm-button")
-    (ui/wait-for! #(some (fn [p] (= "10.0.0.5" (:host p))) (vals (:projectors (app-state)))))
-    (let [p (some (fn [p] (when (= "10.0.0.5" (:host p)) p)) (vals (:projectors (app-state))))]
+    (ui/wait-for! #(some (fn [p] (= "10.0.0.5" (:host p))) (vals (:projectors (state/get-raw-state)))))
+    (let [p (some (fn [p] (when (= "10.0.0.5" (:host p)) p)) (vals (:projectors (state/get-raw-state))))]
       (is (= {:host "10.0.0.5" :port 7300 :stable-id [:host "10.0.0.5" 0]} (select-keys p [:host :port :stable-id])))
       (is (not (contains? p :driver)) "an IDN projector as it always was"))))
 
@@ -208,9 +205,9 @@
       (app/start-test! nil {:addons-dir addons-dir :addons-platform {:os :macos :arch :aarch64}})
       (ui/sync-fx!)
       (ui/wait-for! #(= #{:test/udp :test/broken}
-                        (set (keep :id (get-in (app-state) [:backend :output :addons])))))
+                        (set (keep :id (get-in (state/get-raw-state) [:backend :output :addons])))))
       (is (= {:test/udp :loaded :test/broken :failed}
-             (into {} (map (juxt :id :state)) (get-in (app-state) [:backend :output :addons])))
+             (into {} (map (juxt :id :state)) (get-in (state/get-raw-state) [:backend :output :addons])))
           "one jar loaded, the other failed")
       (let [robot (ui/robot)]
         (open-add-manual! robot)
@@ -270,7 +267,7 @@
                                         "#projector-port-field" "#projector-scan-rate-field"]))))))))
 (deftest edit-lsps-port-test
   (let [robot (ui/robot)
-        config #(get-in (app-state) [:projectors :bridge :driver-config])]
+        config #(get-in (state/get-raw-state) [:projectors :bridge :driver-config])]
     (events/write-state! #(-> % (assoc :projectors {:bridge bridge}) (assoc-in [:projector-ui :active-projector] :bridge)))
     (ui/click! robot "#projectors-tab")
     (ui/assert-text! "#projector-driver-label" "LSPS point stream (UDP)")
@@ -294,13 +291,13 @@
     (testing "the scan rate keeps to the driver's range"
       (ui/fill! robot "#projector-scan-rate-field" "500")
       (ui/submit! robot "#projector-scan-rate-field")
-      (ui/wait-for! #(= 1000 (get-in (app-state) [:projectors :bridge :scan-rate]))))
-    (is (= :lsps (get-in (app-state) [:projectors :bridge :driver])))))
+      (ui/wait-for! #(= 1000 (get-in (state/get-raw-state) [:projectors :bridge :scan-rate]))))
+    (is (= :lsps (get-in (state/get-raw-state) [:projectors :bridge :driver])))))
 
 (deftest scan-rate-outside-the-drivers-range-says-what-runs-test
   (testing "lane B review fix 6 and decision 32: a rate stored above the driver's maximum (P4's 60,000 on a 30,000 driver) shows as stored, and says what the projector runs at; one under its minimum runs as stored"
     (let [robot (ui/robot)
-          rate #(get-in (app-state) [:projectors :slow :scan-rate])
+          rate #(get-in (state/get-raw-state) [:projectors :slow :scan-rate])
           rec (update (rd/recording-driver {:id :test/slow-dac}) :driver assoc
                       :capabilities {:scan-rate {:min 5000 :max 30000 :default 30000}})]
       (with-driver rec
@@ -337,7 +334,7 @@
 
 (deftest ^:os-specific undo-shortcut-in-a-committed-field-undoes-the-edit-test
   (let [robot (ui/robot)
-        config #(get-in (app-state) [:projectors :bridge :driver-config])
+        config #(get-in (state/get-raw-state) [:projectors :bridge :driver-config])
         chord! (partial ui/press! robot)]
     (events/write-state! #(-> % (assoc :projectors {:bridge bridge}) (assoc-in [:projector-ui :active-projector] :bridge)))
     (ui/click! robot "#projectors-tab")
@@ -360,9 +357,6 @@
       (is (= 7300 (:port (config))) "nothing applied or undone in the show")
       (is (not= "12" (ui/node-text "#driver-field-port")) "the typing is undone in the field"))))
 
-(defn- tooltip-of [selector]
-  (ui/on-fx-thread #(some-> ^javafx.scene.control.Control (ui/query selector) .getTooltip .getText)))
-
 (defn- fits-its-card?
   [selector id]
   (let [node (ui/query selector)
@@ -377,10 +371,10 @@
 
 (deftest show-lock-refuses-a-driver-config-edit-test
   (let [robot (ui/robot)
-        config #(get-in (app-state) [:projectors :bridge :driver-config])]
+        config #(get-in (state/get-raw-state) [:projectors :bridge :driver-config])]
     (events/write-state! #(-> % (assoc :projectors {:bridge bridge}) (assoc-in [:projector-ui :active-projector] :bridge)))
     (events/dispatch! {:event/type :vibe/set-show-lock :locked? true})
-    (ui/wait-for! #(true? (get-in (app-state) [:ui :show-lock?])))
+    (ui/wait-for! #(true? (get-in (state/get-raw-state) [:ui :show-lock?])))
     (ui/click! robot "#projectors-tab")
     (ui/assert-text! "#driver-field-port" "7266")
     (ui/fill! robot "#driver-field-port" "7300")
@@ -389,11 +383,11 @@
     (is (= 7266 (:port (config))) "refused")
     (ui/assert-text! "#driver-field-port" "7266")
     (testing "the field shows what applies, so leaving it sends nothing more"
-      (let [notice (get-in (app-state) [:ui :notice])]
+      (let [notice (get-in (state/get-raw-state) [:ui :notice])]
         (ui/focus! robot "#driver-field-host")
         (ui/sync-fx!)
         (Thread/sleep 300)
-        (is (= notice (get-in (app-state) [:ui :notice])))))
+        (is (= notice (get-in (state/get-raw-state) [:ui :notice])))))
     (testing "unlocked, the same edit applies"
       (events/dispatch! {:event/type :vibe/set-show-lock :locked? false})
       (ui/fill! robot "#driver-field-port" "7300")
@@ -403,11 +397,11 @@
 
 (deftest show-lock-refuses-a-driver-choice-or-check-box-test
   (let [robot (ui/robot)
-        config #(get-in (app-state) [:projectors :choice :driver-config])
+        config #(get-in (state/get-raw-state) [:projectors :choice :driver-config])
         combo-value #(ui/on-fx-thread (fn [] (.getValue ^javafx.scene.control.ComboBox (ui/query "#driver-field-order"))))
         checked? #(when-let [box (ui/query "#driver-field-fast")]
                     (ui/on-fx-thread (fn [] (.isSelected ^javafx.scene.control.CheckBox box))))
-        notice-id #(get-in (app-state) [:ui :notice :id])]
+        notice-id #(get-in (state/get-raw-state) [:ui :notice :id])]
     (driver/register! (update choice-descriptor :fields conj {:key :fast :label "Fast" :type :boolean}))
     (try
       (fixtures/drivers-loaded!)
@@ -416,7 +410,7 @@
                                                                :enabled? false :scan-rate 25000}})
                                 (assoc-in [:projector-ui :active-projector] :choice)))
       (events/dispatch! {:event/type :vibe/set-show-lock :locked? true})
-      (ui/wait-for! #(true? (get-in (app-state) [:ui :show-lock?])))
+      (ui/wait-for! #(true? (get-in (state/get-raw-state) [:ui :show-lock?])))
       (ui/click! robot "#projectors-tab")
       (ui/wait-for! #(some? (ui/query "#driver-field-order")))
       (ui/select! robot "#driver-field-order" ":le")
@@ -427,7 +421,7 @@
         (ui/click! robot "#driver-field-fast")
         (ui/wait-for! #(and (some? (notice-id)) (not= combo-refusal (notice-id))))
         (is (= {:text "Change Output Settings refused" :event :projectors/update-driver-config}
-               (get-in (app-state) [:ui :show-lock-notice]))
+               (get-in (state/get-raw-state) [:ui :show-lock-notice]))
             "the box's own refusal, not the choice's before it")
         (ui/assert-text! "#status-notice-text" "Show lock is on: Change Output Settings refused. Unlock it on the Perform tab"))
       (ui/wait-for! #(false? (checked?)))
@@ -452,10 +446,10 @@
       (ui/click! robot "#stream-btn")
       (ui/assert-text! "#projector-status-nova" "Driver not installed")
       (assert-fits! "#projector-status-nova" :nova)
-      (is (= "Output driver :acme/nova is not installed" (tooltip-of "#projector-status-nova")) "the whole message in its tooltip")
+      (is (= "Output driver :acme/nova is not installed" (ui/tooltip-text "#projector-status-nova")) "the whole message in its tooltip")
       (ui/click! robot "#stream-btn")
       (ui/wait-for! #(nil? (ui/query "#projector-status-nova"))))
-    (is (= nova (get-in (app-state) [:projectors :nova])) "kept as it was")))
+    (is (= nova (get-in (state/get-raw-state) [:projectors :nova])) "kept as it was")))
 
 (defn- driver-projector [driver-id]
   {:name (str "Driver " (name driver-id)) :driver driver-id :driver-config {}
@@ -555,8 +549,8 @@
           (ui/click! robot "#stream-btn")
           (ui/assert-text! "#projector-status-rec" "Driver not responding")
           (assert-fits! "#projector-status-rec" :rec)
-          (ui/wait-for! #(= "The output driver is not responding" (tooltip-of "#projector-status-rec")))
-          (is (= "The output driver is not responding" (tooltip-of "#projector-status-rec")))
+          (ui/wait-for! #(= "The output driver is not responding" (ui/tooltip-text "#projector-status-rec")))
+          (is (= "The output driver is not responding" (ui/tooltip-text "#projector-status-rec")))
           (let [t0 (System/nanoTime)]
             (ui/click! robot "#stream-btn")
             (ui/wait-for! #(and (empty? (output-runtime/registry)) (nil? (ui/query "#projector-status-rec"))))
@@ -583,7 +577,7 @@
             status-sel (str "#projector-status-" (id-text id))]
         (events/write-state! assoc-in [:chains :cue-chains [7 3]] (fixtures/circle-cue 300 :zone-group-id :all))
         (events/dispatch! {:event/type :grid/trigger-cell :col 7 :row 3})
-        (ui/wait-for! #(some? (get-in (app-state) [:playback :active-cues [7 3]])))
+        (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [7 3]])))
         (fixtures/with-clock
           (fn [_]
             (ui/click! robot "#stream-btn")
