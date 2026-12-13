@@ -14,7 +14,7 @@
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
             [laser-show.state.persistent :as persistent]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.watchdog :as watchdog]))
@@ -365,9 +365,7 @@
     (is (= #{pad-key} (get-in (pad (pad-state {:type :tap-tempo}) :note-on 1000) [:state :trigger-runtime :held-inputs])))))
 
 (deftest vibe-action-carries-the-input-timestamp-test
-  (state/init-state! (-> (domains/build-initial-state)
-                         (starter/apply-starter-cue-chains)
-                         (starter/apply-starter-vibes)
+  (state/init-state! (-> (vibe-starter/state)
                          (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
                          (assoc-in [:config :input :trigger-map pad-key] {:type :vibe :role :hit})))
   (let [input (fn [type timestamp]
@@ -418,9 +416,7 @@
 (defn- world
   [bindings]
   (let [fx-cell (fn [effect-id] {:items [{:type :effect :effect-id effect-id :id (random-uuid) :enabled? true}]})]
-    (-> (domains/build-initial-state)
-        (starter/apply-starter-cue-chains)
-        (starter/apply-starter-vibes)
+    (-> (vibe-starter/state)
         (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
         (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[3 0]])
         (assoc-in [:chains :effect-chains [1 3]] (fx-cell :scale))

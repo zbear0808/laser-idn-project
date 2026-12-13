@@ -5,10 +5,9 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
-            [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.recording :as recording]))
 
@@ -17,9 +16,7 @@
 (def ^:private t-vibe #uuid "00000000-0000-4000-8000-0000000000a2")
 
 (defn- rh-world []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
+  (-> (vibe-starter/state)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
       (assoc-in [:chains :shows s1]

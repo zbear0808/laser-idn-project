@@ -395,9 +395,7 @@
 
 (defn- vibe-state
   []
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
+  (-> (vibe-starter/state)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:config :input :trigger-map] {hit-key {:type :vibe :role :hit}})))
 
@@ -2109,9 +2107,7 @@
 
 (deftest vibe-meters-read-the-cues-of-the-vibe-that-plays-test
   (let [fader {:type :macro :active? true :slot :slider-2 :min 0.0 :max 1.0 :default 0.5}
-        s (-> (domains/build-initial-state)
-              (starter/apply-starter-cue-chains)
-              (starter/apply-starter-vibes)
+        s (-> (vibe-starter/state)
               (starter/apply-starter-effects))]
     (testing "the same as faders/slot-wired? on the whole show"
       (doseq [v [s
@@ -2151,9 +2147,7 @@
     (is (= [] (fx/sub-ctx (context s) subs/projector-effect-chain :p2)) "a projector without a chain")))
 
 (deftest vibe-pick-fx-blocks-audience-cells-test
-  (let [s (-> (domains/build-initial-state)
-              (starter/apply-starter-cue-chains)
-              (starter/apply-starter-vibes)
+  (let [s (-> (vibe-starter/state)
               (assoc :projectors {:p1 {:name "P1" :host "10.0.0.1" :zone-groups [] :enabled? true}
                                   :p5 {:name "P5" :host "10.0.0.5" :zone-groups [] :tags #{:crowd-scanning} :enabled? true}})
               (assoc-in [:chains :effect-chains [2 1]] {:active? false :items [(zone-patterns/preset-instance :chase :cell)]})
@@ -2175,9 +2169,7 @@
 
 (deftest vibe-tap-hints-sub-test
   (testing "vibe Phase 8b (plans/2026-11-19-zones/11@e842569c §12.4): why the Tap reactions menus grey a zone reaction"
-    (let [s (-> (domains/build-initial-state)
-                (starter/apply-starter-cue-chains)
-                (starter/apply-starter-vibes))
+    (let [s (vibe-starter/state)
           laser (fn [n & {:as more}] (merge {:name (str "P" n) :host (str "10.0.0." n) :zone-groups [] :enabled? true} more))
           hints (fn [projectors] (fx/sub-ctx (context (assoc s :projectors projectors)) subs/vibe-tap-hints))
           no-laser "needs a laser that's on and in All (Projectors tab)"
