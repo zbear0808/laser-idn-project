@@ -59,6 +59,7 @@
             [laser-show.events.core :as events]
             [laser-show.events.live-edits :as live-edits]
             [laser-show.input.djlink :as djlink]
+            [laser-show.input.ltc :as ltc]
             [laser-show.input.midi-clock :as midi-clock]
             [laser-show.input.mtc :as mtc]
             [laser-show.input.timecode-hub :as timecode-hub]
@@ -246,7 +247,7 @@
          inputs (faders/tick-inputs (store/get-all-continuous-values)
                                     (get-in state [:config :input :macro-map]))
          input-values (:input-values inputs)
-         timecode (timecode-hub/current (get-in state [:config :timecode]) {:mtc (mtc/decoder)})
+         timecode (timecode-hub/current (get-in state [:config :timecode]) {:mtc (mtc/decoder) :ltc (ltc/decoder)})
          chase-inputs {:timecode timecode
                        :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)
                        :wall-ms wall-ms

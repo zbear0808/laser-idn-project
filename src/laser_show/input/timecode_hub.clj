@@ -1,11 +1,13 @@
 (ns laser-show.input.timecode-hub
   "The one place a timecode position comes from. Each source (MIDI
-   timecode, input.mtc) keeps a decoder whose anchor model is shared: a
+   timecode, SMPTE LTC, Art-Net timecode) keeps a decoder whose anchor model is shared: a
    decoder is synced once it has a full time value, :anchor-seconds is the
    time at :anchor-ns (System/nanoTime), and :heard-ns is when the last
    frame or quarter-frame arrived. position reads any of them the same way,
    and status and mirror-status make the throttled readout app state
-   holds."
+   holds. The Art-Net source's decoder lives here (on-artnet-tc!, called by
+   the Art-Net node's receive thread); MTC's and LTC's live in input.mtc and
+   input.ltc, whose receiver threads step them."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.timeline.timecode :as tc]))
@@ -94,8 +96,71 @@
           (>= (- (long now-ms) (long (:at-ms old 0))) 100)) (assoc new :at-ms now-ms)
       :else old)))
 
+;; Art-Net 4 ArtTimeCode packet definition: Type and the time fields' ranges
+(def ^:private artnet-rates {0 24 1 25 2 29.97 3 30}) ; Art-Net 4 ArtTimeCode: Type 0 = Film (24fps), 1 = EBU (25fps), 2 = DF (29.97fps), 3 = SMPTE (30fps)
+(def ^:private artnet-master 0) ; Art-Net 4 ArtTimeCode: StreamId value of 0x00 is the master
+
+(def ^:private artnet-follows-ns 250000000)
+
+(def initial-artnet
+  "The Art-Net timecode decoder before any packet."
+  {:synced? false :heard-ns nil :anchor-ns nil :anchor-seconds nil :fps nil :tc nil
+   :direction :forward :dropped 0})
+
+(defn- artnet-time
+  [{:keys [frames seconds minutes hours type]}]
+  (let [fps (when (int? type) (artnet-rates type))
+        ok? #(and (int? %1) (<= 0 (long %1) (long %2)))]
+    (when (and fps
+               (ok? frames (dec (Math/round (double fps))))
+               (ok? seconds 59) (ok? minutes 59) (ok? hours 23))
+      (let [t {:h hours :m minutes :s seconds :f frames :drop? (tc/drop-frame? fps)}]
+        (when-not (and (:drop? t) (zero? (long seconds)) (< (long frames) 2) (pos? (mod (long minutes) 10)))
+          [t fps])))))
+
+(defn step-artnet
+  "The Art-Net timecode decoder after one ArtTimeCode's fields
+   ({:stream-id :frames :seconds :minutes :hours :type}, as
+   dmx.artnet/decode gives them) received at now-ns. Each packet is the
+   frame at its arrival (+0). Stream 0, the master, only; a field out of
+   its range (frames for the Type's rate, hours 0-23, Type 0-3), or a
+   drop-frame address that doesn't exist, is dropped and counted
+   (:dropped). A packet one frame after the last, within 250 ms, runs; any
+   other locates, stopped there."
+  [decoder fields now-ns]
+  (if (not= artnet-master (:stream-id fields))
+    decoder
+    (if-let [[t fps] (artnet-time fields)]
+      (let [{last-tc :tc last-fps :fps heard :heard-ns} decoder
+            follows? (and last-tc (= fps last-fps) heard
+                          (< (- (long now-ns) (long heard)) artnet-follows-ns)
+                          (= t (tc/seconds->tc (+ (tc/tc->seconds last-tc fps) (/ 1.0 (double fps))) fps)))]
+        (assoc decoder :synced? (boolean follows?) :heard-ns now-ns :anchor-ns now-ns
+               :anchor-seconds (tc/tc->seconds t fps) :fps fps :tc t))
+      (update decoder :dropped inc))))
+
+(defonce ^:private !artnet (atom initial-artnet))
+
+(defn on-artnet-tc!
+  "The Art-Net source's entry point: laser-show.input.dmx-node's receive
+   thread calls it with each ArtTimeCode's fields and its arrival
+   (System/nanoTime). See step-artnet."
+  [fields now-ns]
+  (swap! !artnet step-artnet fields now-ns))
+
+(defn artnet-decoder
+  "The Art-Net timecode decoder as the last packet left it."
+  []
+  @!artnet)
+
+(defn reset-artnet!
+  "Forget every Art-Net packet received (tests)."
+  []
+  (reset! !artnet initial-artnet))
+
 (defn current
   "resolve-position right now, of config ([:config :timecode]) over
-   decoders ({source decoder})."
+   decoders ({source decoder}: MIDI timecode's and LTC's) and the Art-Net
+   source's own."
   [config decoders]
-  (resolve-position config decoders (System/nanoTime)))
+  (resolve-position config (assoc decoders :artnet @!artnet) (System/nanoTime)))
