@@ -1,10 +1,7 @@
 (ns laser-show.ui-test.zone-patterns-test
-  "Zone patterns (zones plan Z5, 07 §7): the Pattern chip in both cue
-   editors, the pattern window and how it says the pattern folds onto this
-   rig, Zone pattern on the effects grid's Zone tab and an empty effects
-   cell's menu; the pattern pads and STEP. Their texts are asserted through
-   the fns that make them (zone-pattern-editor/chip-text and chip-tooltip,
-   pattern-pads/tooltip), whose own tests pin the words."
+  "Zone patterns: the Pattern chip, the pattern window and its fold, the Zone tab and an
+   empty effects cell's menu, the pads and STEP; texts are asserted through the fns that
+   make them."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]

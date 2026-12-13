@@ -1,11 +1,7 @@
 (ns laser-show.views.chrome-reads-test
-  "What the chrome that is always on screen (the toolbar, the tab bar and
-   the status bar) runs for the writes a show makes and for those set-up
-   makes (tech-debt plan 11 P1). The vibe lint runs once for each projector
-   write and each edit to a cell a vibe names (decision 11.2), and for
-   nothing the show clock or the output runtime writes. Mounted with
-   views.harness on the app's cache, the selectors' bodies counted around
-   it."
+  "What the always-on chrome (toolbar, tab bar, status bar) runs for a show's and
+   set-up's writes: the vibe lint once per projector write or vibe cell edit, nothing
+   for the clock or output runtime."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.events.handlers :as handlers]
             [laser-show.state.core :as state]

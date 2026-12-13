@@ -1,15 +1,8 @@
 (ns ^:os-specific laser-show.ui-test.timeline-automation-test
-  "Parameter automation in the timeline editor
-   (plans/2026-12-04-param-automation/00-overview.md §8 P1): a clip
-   effect's envelope opens from its card's Automate menu in a row under
-   its clip, lit over the clip and grey elsewhere, and a click on its line
-   adds a point; a track effect's opens a tall curve track under its
-   track, lit across the timeline, where its points are added, dragged and
-   removed; a drag on a lane's background selects time, a point dragged
-   in it moves every point it holds, and Delete deletes them (§8 P3);
-   B on the canvas switches draw mode, with B bound to a trigger so the
-   canvas must claim it, and a stroke is one undo step.
-   Every test clicks and drags on the lane canvas."
+  "Automation in the timeline editor: a clip effect's envelope row and a track effect's
+   curve track, opened from Automate, points added, dragged and removed, time selections
+   moved and deleted, and B's draw mode (one undo step a stroke). Every test clicks and
+   drags on the lane canvas."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is use-fixtures]]
             [laser-show.events.core :as events]

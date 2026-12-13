@@ -1,33 +1,7 @@
 (ns laser-show.views.components.visual-editors.keyframe-modulator-panel
-  "Panel component for keyframe modulator controls.
-   
-   Supports two types of keyframe modulators:
-   1. Time-based keyframes (default) - animate effect params over time
-   2. Spatial keyframes - modulate params based on point position
-   
-   Time-based Layout:
-   ┌─────────────────────────────────────────────────────────────────┐
-   │ KEYFRAME ANIMATION                              [Enable] Toggle │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ Period: [4.0] beats  ▼     Loop Mode: [Loop] ▼                 │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ Timeline:                                                       │
-   │ ┌─────────────────────────────────────────────────────────────┐│
-   │ │  ◆─────────────────◇─────────────────────────────────◆     ││
-   │ └─────────────────────────────────────────────────────────────┘│
-   │ Selected: Keyframe 1 @ 0%      [+ Add] [- Delete] [Copy Params]│
-   └─────────────────────────────────────────────────────────────────┘
-   
-   Spatial Layout (no enable checkbox - selecting type is activation):
-   ┌─────────────────────────────────────────────────────────────────┐
-   │ SPATIAL KEYFRAME                                                │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ Axis: [Point Index ▼]    [✓ Normalize]                          │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ Timeline Canvas                                                 │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ Selected: Keyframe 1 @ 0%   Value: [0.0]   Interp: [Linear ▼]  │
-   └─────────────────────────────────────────────────────────────────┘"
+  "The keyframe modulator panel: its driver (time, or a spatial one: point index, x, y,
+   radial), that driver's settings (period, unit, loop and restart, or edge and
+   normalize), and the keyframe timeline."
   (:require
    [laser-show.views.components.text :as text]
    [laser-show.animation.cue-timing :as cue-timing]
@@ -321,36 +295,9 @@
      :disable (not enabled?))))
 
 (defn keyframe-modulator-panel
-  "Panel containing timeline and keyframe controls.
-   
-   Supports unified driver-based keyframe modulation system.
-   Driver determines what drives the keyframe interpolation:
-   - :time - Time-based animation (default)
-   - :point-index, :pos-x, :pos-y, :radial - Spatial drivers
-   
-   Layout:
-   ┌─────────────────────────────────────────────────────────────────┐
-   │ KEYFRAME ANIMATION                              [Enable] Toggle │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ Driver: [Time ▼]                                                │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ Period: [4.0] [seconds▼] [loop▼]    <- Time driver settings    │
-   │   OR                                                            │
-   │ Edge: [Clamp▼] [✓] Normalize        <- Spatial driver settings │
-   ├─────────────────────────────────────────────────────────────────┤
-   │ [Timeline visualization]                                        │
-   └─────────────────────────────────────────────────────────────────┘
-   
-   Props:
-   - :keyframe-modulator - The keyframe modulator config map (or nil if not initialized)
-   - :effect-keys - The effect its events edit, {:domain :entity-key
-     :effect-path :effect-instance-id}, and :owner-id for an owned effect:
-     they find it by its instance, where it is when they're handled
-     (follow-up N14)
-   - :param-key - Parameter key (e.g. :hue)
-   - :current-phase - Current playback position for preview (optional, time-based only)
-   - :size - :compact (no :size) or :full (sizing/dims): compact has no
-     header label, wraps the settings rows and narrows the timeline"
+  "The keyframe panel of :keyframe-modulator (nil before it is made); its events name
+   the effect by :effect-keys, so they find it where it is when handled. :size :compact
+   drops the header, wraps the rows."
   [{:keys [effect-def keyframe-modulator effect-keys param-key current-phase size]}]
   (let [dims (sizing/dims size)
         driver (:driver keyframe-modulator)

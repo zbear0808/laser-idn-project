@@ -1,25 +1,9 @@
 (ns laser-show.views.components.show-table
-  "The Shows tab's table (plans/2026-11-25-timeline-shows@f4086ea1 06 §4.1-§4.3), the
-   app's first TableView: one row per show, in the order, filter and
-   selection the app state holds.
-
-   - Its rows are subs/visible-show-rows, already filtered and sorted. Its
-     sort policy accepts without sorting, and a header click only reports
-     the sort JavaFX shows (on-sort → :shows/set-sort).
-   - Three extensions put the state back on the TableView, each a setter
-     run in render (cljfx's own listeners are muted then), copied from the
-     S0 probe (06 §1.3): ext-with-sort the arrow, by the state's value (the
-     third click clears JavaFX's sort order, and :sort-order would never
-     put it back); ext-with-rows the items, .set row by row when the order
-     is the same; ext-with-selection the selection, by id, after every
-     rows change (JavaFX drops a selected row whose item is replaced).
-   - JavaFX owns the selection gestures; on-selected-rows reports them.
-   - Only the cell being edited holds a text field (edit-field), its draft
-     in app state ([:ui :shows :editing]): JavaFX rebuilds the cells on any
-     items change, and a new field takes the focus back.
-   - install-table-keys! owns the keys while the table has the focus and
-     nobody types (Space, Enter, Delete, F2, ⌘E) and the slow second click
-     that starts an edit."
+  "The Shows tab's TableView of subs/visible-show-rows, filtered and sorted by the app:
+   a header click only reports the sort. ext-with-sort, ext-with-rows and
+   ext-with-selection put the state back on the table in render; only the cell being
+   edited holds a text field (its draft in [:ui :shows :editing]), and
+   install-table-keys! owns the keys while it has the focus."
   (:require [cljfx.api :as fx]
             [cljfx.ext.table-view :as fx.ext.table-view]
             [cljfx.lifecycle :as lifecycle]

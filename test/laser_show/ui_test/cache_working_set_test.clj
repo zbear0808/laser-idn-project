@@ -1,13 +1,7 @@
 (ns laser-show.ui-test.cache-working-set-test
-  "The app's subscription cache (state.core/cache-factory) keeps what a
-   render of the Grid tab with both chain editors open looks up (reactivity
-   plan 36). Each render looks up every subscription and function component
-   on screen; a cache that drops part of that each time runs those view
-   bodies again for any change. The two-generation cache keeps a working
-   set while it is at most half a generation
-   (state.subscription-cache-test), which this checks the measured one is.
-   Here a change no view reads runs no body, and another cell's rename
-   only that cell's."
+  "The subscription cache keeps what a Grid tab render with both chain editors open
+   looks up, so a change no view reads runs no body and another cell's rename only that
+   cell's."
   (:require [cljfx.lifecycle :as lifecycle]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]

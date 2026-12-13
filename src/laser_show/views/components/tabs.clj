@@ -1,20 +1,5 @@
 (ns laser-show.views.components.tabs
-  "Shared tab components for consistent tab styling across the application.
-   
-   Provides:
-   - styled-tab-button: Individual tab button with consistent styling
-   - styled-tab-bar: Horizontal bar of tab buttons
-   
-   Uses CSS classes from laser-show.css.buttons:
-   - .tab-btn: Base tab button style
-   - .tab-btn-active: Active tab button style
-   
-   Usage:
-   {:fx/type styled-tab-bar
-    :tabs [{:id :color :label \"Color\"}
-           {:id :shape :label \"Shape\"}]
-    :active-tab :color
-    :on-tab-change {:event/type :some/event}}")
+  "The styled tab bar (.tab-btn, .tab-btn-active) the banks and dialogs use.")
 
 (defn- styled-tab-button
   [{:keys [tab-id label active? on-action]}]
@@ -28,15 +13,7 @@
                 on-action)})
 
 (defn styled-tab-bar
-  "A horizontal tab bar with consistent styling (VS Code style).
-   
-   Props:
-   - :tabs - Vector of tab definitions [{:id :tab-id :label \"Label\"} ...]
-   - :active-tab - The currently active tab id
-   - :on-tab-change - Event map for when a tab is clicked. Will receive :tab-id key.
-   - :spacing (optional) - Spacing between tabs, default 0 (flush tabs)
-   
-   Uses CSS class: .tab-header from layout.clj"
+  "A flush tab bar; :on-tab-change gets :tab-id."
   [{:keys [tabs active-tab on-tab-change spacing]}]
   {:fx/type :h-box
    :style-class "tab-header"

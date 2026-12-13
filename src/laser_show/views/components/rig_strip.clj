@@ -1,19 +1,9 @@
 (ns laser-show.views.components.rig-strip
-  "The rig strip on the Projectors tab (plans/2026-11-19-zones/04@e842569c §7): one
-   card per projector output, left to right in rig order (routing.rig), each
-   with its place in E, its name and address, its output status and its On
-   box, and a menu (Identify, turn on every output of its device).
-
-   Reordering: drag a card onto another (its left half puts it before, its
-   right half after, and a bar shows where), or select it and press ◀ ▶ or
-   Alt+← / Alt+→; ← and → alone move the selection. The group rows line up
-   under the cards in the same scroll pane (views/components/group_matrix).
-
-   A card is built from a vector of sections. Its load section (zones plan
-   Z3) shows the frame its laser's driver was passed in its last call that
-   returned normally (preview/output-thumbnail, with a caption saying what
-   it is; no device reports what it drew), a load meter and what the fit
-   guard did; below its minimum fps the card turns amber."
+  "The Projectors tab's rig strip: a card per output in rig order, with its place, name,
+   address, status, On box and menu. Drag a card onto another's left or right half, or ◀
+   ▶ / Alt+← → on the selected one, to reorder; the group rows line up under the cards.
+   A card's load section shows its thumbnail, load meter and fit guard; under its
+   minimum fps it turns amber."
   (:require [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]
@@ -42,12 +32,9 @@
   44)
 
 (defn output-status-text
-  "One line for a projector's output status, or nil when it isn't streaming.
-   The fps is how many new frames the projector draws per second; a warning
-   (a calibration effect skipped because it fails, or the output driver's
-   own) comes last. A safety error (zones plan Z1) is shown as it is:
-   \"Safety error: output off\", and so is a device another program has
-   (:busy?, output drivers 1D): \"In use by ShowCtl on 10.0.0.3\"."
+  "A projector's output status line, or nil when not streaming: its fps (new frames
+   drawn a second), then any warning; a safety error or a device in use elsewhere
+   (:busy?) shown as it is."
   [{:keys [state kind fps scan-limited? error warning busy?]}]
   (case state
     :streaming (cond-> (cond
@@ -60,11 +47,9 @@
     nil))
 
 (defn card-status-text
-  "{:text :tooltip} of a card's status line, or nil for none: the output's
-   status (output-status-text), but short where the core's own message
-   doesn't fit a card (\"Driver not installed\", \"Driver not responding\"),
-   the whole message in the tooltip; with no status, \"Not found in the last
-   scan\" when a scan this session didn't find it."
+  "{:text :tooltip} of a card's status: output-status-text, short where the message
+   doesn't fit (\"Driver not installed\"), the whole in the tooltip; or \"Not found in
+   the last scan\"; nil for none."
   [status {:keys [found? driver-installed?]}]
   (let [{:keys [state kind error detail]} status
         text (output-status-text status)]
@@ -437,11 +422,8 @@
                       (some-> ^Region new .layoutBoundsProperty (.addListener on-layout)))))))
 
 (defn rig-strip
-  "The cards between ◀ and ▶, and under them the group rows
-   (group-matrix/rows), in one scroll pane, so more than about 8 lasers
-   scroll together. It sits above the inspector with a divider between
-   them (views/tabs/projectors.clj), which can make it no shorter than its
-   cards and no taller than its rows."
+  "The cards between ◀ and ▶ with the group rows under them, in one scroll pane, above
+   the inspector's divider."
   [{:keys [fx/context]}]
   (let [cards (fx/sub-ctx context subs/rig-cards)
         matrix (fx/sub-ctx context subs/rig-matrix)

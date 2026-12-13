@@ -1,18 +1,8 @@
 (ns laser-show.views.components.visual-editors.timeline-editor
-  "Timeline editor: toolbar (timeline.toolbar), track header column, lane canvas with a
-   playhead overlay, scroll bars, inspector and preset drawer.
-   
-   Layout comes from laser-show.timeline.layout: the header column and the
-   lane canvas draw the same rows, so they always line up. The scrollable
-   area is a virtual viewport ({:zoom :scroll-beat :scroll-y :width :height})
-   kept in view-local state (fx/ext-state): scroll bars, the mouse wheel and
-   size changes update it directly on the FX thread, never through app
-   events, so nothing can echo a stale value back. Drawing cost depends on the
-   visible range, not the length of the show.
-   
-   The lane canvas's callbacks are timeline.canvas-input. Gestures
-   (timeline.gesture) preview locally and commit one :timeline/apply-op on
-   release."
+  "The timeline editor: toolbar, header column, lane canvas with its playhead, scroll
+   bars, inspector and preset drawer, header and lanes on one layout. Its viewport lives
+   in view-local state (fx/ext-state), changed on the FX thread, never through app
+   events. Gestures preview locally and commit one :timeline/apply-op on release."
   (:require [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
@@ -594,19 +584,8 @@
                                         :explain explain :global-bpm global-bpm}}))))
 
 (defn timeline-editor
-  "Main timeline editor component.
-   
-   Props:
-   - :show-id               — the show's id in the library
-   - :cue                   — the show ({:items :tracks :loop ...}, subs/show-cue)
-   - :timeline-ui           — this show's view state (subs/timeline-ui)
-   - :timeline-prefs        — editor preferences (subs/timeline-prefs)
-   - :title                 — optional node shown at the left of the toolbar
-   
-   Local state (viewport, follow, renaming) resets when :show-id changes, since
-   it's part of :initial-state; the measured lane size carries over. The
-   body gets the props without the editor's context: cljfx gives it its
-   own."
+  "The timeline editor of :show-id; its local state (viewport, follow, renaming) resets
+   when :show-id changes. The body gets its own context."
   [{:keys [show-id] :as props}]
   {:fx/type fx/ext-state
    :initial-state {:show-id show-id :view initial-view :follow? true :renaming-id nil}

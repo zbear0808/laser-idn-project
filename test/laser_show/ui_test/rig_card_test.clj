@@ -1,13 +1,7 @@
 (ns laser-show.ui-test.rig-card-test
-  "A rig card's load section (plans/2026-11-19-zones/05@e842569c §7, §9): its
-   thumbnail of the frame its driver was passed in its last call that
-   returned normally, with a caption saying what that is (reactivity plan
-   18), its load meter and what the fit guard did, amber below its minimum
-   fps; and the inspector's Fit guard settings. The lasers stream to a
-   recording driver in memory (laser-show.output.recording-driver), the show
-   clock ticked from the test (fixtures/with-clock); no socket. The
-   thumbnail's own samples are driven by hand where a test says so
-   (with-sampled-thumbnails)."
+  "A rig card's load section: its thumbnail and caption, load meter and fit guard, amber
+   under its minimum fps, and the Fit guard settings; lasers stream to an in-memory
+   recording driver, the clock ticked from the test."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]

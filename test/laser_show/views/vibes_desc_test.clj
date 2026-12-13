@@ -1,11 +1,6 @@
 (ns laser-show.views.vibes-desc-test
-  "The Vibes tab's label for a state, as descriptions (test-support.desc):
-   it counts the vibes' lint errors, and the lint row names each. And the
-   Grid and Effects tabs show no vibe marks on cells that are in vibes (V8
-   B): no vibe style class anywhere in the window, nor a vibe word in a
-   cell's labels or its menu. The tap menus' role headers and hints
-   (tap-menu-section); the templates' words are vibes.reactions-test's.
-   Editing vibes is laser-show.ui-test.vibes-test's."
+  "The Vibes tab's lint count and rows as descriptions; no vibe mark on the Grid or
+   Effects tabs' cells; the tap menus' headers and hints."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.test-support.desc :as desc]

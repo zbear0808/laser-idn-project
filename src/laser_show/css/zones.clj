@@ -1,19 +1,8 @@
 (ns laser-show.css.zones
-  "Zones' styles (zones plan Z4): the Target chip and its menu
-   (views/components/target_control.clj; compact in the timeline's track
-   headers), the grid cells' badges and the column numbers that set a
-   column's target; zone patterns' chip, places and window, the pattern
-   pads and the switch pads' strip and row (zones plan Z5,
-   views/components/zone_pattern_editor.clj, pattern_pads.clj,
-   switch_pad.clj); the step
-   grid's cells, lines, rows and numbers (zones plan Z6,
-   views/components/step_grid.clj).
-
-   cljfx.css writes a map of more than eight rules in hash order, so a state
-   rule has one class more than the rule it overrides.
-
-   Usage:
-   Include (::css/url zones) in your scene's :stylesheets vector."
+  "Zones' styles: the Target chip and its menu, the grid cells' badges, the column
+   numbers, zone patterns, pattern and switch pads, and the step grid. cljfx.css writes
+   a map of more than eight rules in hash order, so a state rule has one class more than
+   the rule it overrides."
   (:require [cljfx.css :as css]
             [laser-show.css.colors :as colors]
             [laser-show.css.theme :as theme]))

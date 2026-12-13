@@ -1,11 +1,6 @@
 (ns laser-show.views.components.midi-settings
-  "MIDI configuration UI component for the settings tab.
-   
-   Provides:
-   - Enable/disable MIDI input
-   - Device discovery and connection
-   - Channel filter configuration
-   - Identify MIDI input: what a control sends (views/components/identify_input.clj)"
+  "MIDI's settings card: enable, devices, the channel filter, and Identify MIDI input
+   (identify_input.clj)."
   (:require [laser-show.views.components.settings-card :as settings-card]
             [cljfx.api :as fx]
             [laser-show.subs :as subs]

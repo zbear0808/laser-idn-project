@@ -1,21 +1,7 @@
 (ns laser-show.css.list
-  "CSS styles for the hierarchical list component.
-   
-   Provides CSS classes for:
-   - Sidebar container
-   - Group headers with depth colors and state variants
-   - List items with state variants
-   - Toolbar buttons
-   - Indentation classes for nested items
-   
-   This consolidates styles that were previously in effect-chain-sidebar.clj
-   into a single reusable stylesheet for all hierarchical list components.
-   
-   State variants use compound selectors (e.g., .chain-item.chain-item-selected)
-   for proper specificity when multiple classes are applied.
-   
-   Usage:
-   Include (::css/url list) in your scene's :stylesheets vector."
+  "Hierarchical list styles: the sidebar, group headers by depth and state, items by
+   state, the toolbar buttons and the indent classes. A state is a compound selector
+   (.chain-item.chain-item-selected), for its specificity."
   (:refer-clojure :exclude [list])
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))

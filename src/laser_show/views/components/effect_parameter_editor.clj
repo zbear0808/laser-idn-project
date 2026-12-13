@@ -1,33 +1,7 @@
 (ns laser-show.views.components.effect-parameter-editor
-  "Unified effect parameter editor component with keyframe modulator support.
-   
-   Works for both :effect-chains and :cue-chains domains.
-   
-   Features:
-   - Keyframe modulator panel integration
-   - Parameter source selection (keyframe params vs base params)
-   - Event routing (keyframe events vs standard events)
-   - Custom renderer support (RGB curves, spatial editors)
-   - Domain-aware path handling
-   
-   Usage in effect chain editor:
-   {:fx/type effect-parameter-editor
-    :domain :effect-chains
-    :entity-key [col row]
-    :effect-path [0]               ; direct path to effect in chain
-    :effect effect-instance
-    :effect-def effect-definition
-    :dialog-data dialog-data}
-   
-   Usage in cue chain editor:
-   {:fx/type effect-parameter-editor
-    :domain :cue-chains
-    :entity-key [col row]
-    :effect-path [0]               ; path within item's :effects
-    :item-path [0 :items 1]        ; path to parent item in cue chain
-    :effect effect-instance
-    :effect-def effect-definition
-    :dialog-data dialog-data}"
+  "The effect parameter editor of the effect and cue chains and the timeline: the
+   keyframe modulator panel, the parameters it edits (the keyframe's or the base ones)
+   and the events they send, by domain."
   (:require
    [laser-show.common.util :as u]
    [laser-show.views.components.visual-editors.keyframe-modulator-panel :as keyframe-panel]
@@ -44,29 +18,9 @@
     (vec effect-path)))
 
 (defn effect-parameter-editor
-  "Unified parameter editor with keyframe support.
-   
-   Works for both effect chains and cue chains.
-   
-   Props:
-   - :domain - :effect-chains or :cue-chains (required)
-   - :entity-key - [col row] grid coordinates (required)
-   - :effect-path - Path to effect (required)
-     - For effect chains: direct path like [0]
-     - For cue chains: path within item's :effects like [0]
-   - :item-path - Path to parent item (required for cue chains only)
-   - :owner-id - The :id of the item, clip, track or folder that owns the
-     effect (cue chains and the timeline's): with the effect's own :id, how
-     each of its edits finds it where it is when it's handled (the
-     modulator's, reactivity plan 07; the colour's, N2; all, N14)
-   - :effect - The effect instance map (required)
-   - :effect-def - Effect definition from registry (required)
-   - :dialog-data - Dialog state data for UI modes, etc. (required)
-   - :current-phase - Current playback phase for timeline preview (optional)
-   - :size - :compact (no :size) or :full (sizing/dims). Compact has no
-     PARAMETERS title (its hosts name the effect: a card's header, the
-     chain's selected row) and puts the keyframe panel in the same scroll
-     pane as the parameters"
+  "An effect's parameter editor. :owner-id (the item, clip, track or folder holding the
+   effect) with the effect's :id is how each edit finds it when handled; :size :compact
+   drops the PARAMETERS title and shares one scroll pane."
   [{:keys [domain entity-key effect-path item-path owner-id
            effect effect-def dialog-data current-phase size]}]
   (let [dims (sizing/dims size)

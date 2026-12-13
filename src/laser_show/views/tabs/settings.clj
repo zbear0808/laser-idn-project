@@ -1,16 +1,6 @@
 (ns laser-show.views.tabs.settings
-  "Settings tab for application configuration.
-   
-   Includes:
-   - Ableton Link configuration
-   - MIDI Clock and MMC
-   - The CDJ network (Pro DJ Link)
-   - Timecode: the source a show following timecode takes it from
-   - MIDI input configuration
-   - OSC input configuration
-   - Keyboard triggers
-   - Gamepad input
-   - Add-ons (output drivers from add-on jars)"
+  "The Settings tab: Link, MIDI Clock and MMC, the CDJ network, Timecode, MIDI, OSC,
+   keyboard triggers, gamepad and add-ons."
   (:require
    [laser-show.css.core :as css]
    [laser-show.views.components.addon-settings :as addon-settings]

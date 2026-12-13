@@ -1,11 +1,6 @@
 (ns laser-show.views.toolbar-test
-  "The toolbar's decisions as data: what the Link button shows and does in
-   each state of Link, and what the BPM field takes. And its streaming
-   status for the status the output runtime published ([:backend
-   :streaming :status], :output/write-status), as descriptions
-   (test-support.desc): the text, the indicator's colour, Stop, and the
-   failing lasers by name in the tooltip. The buttons and keys are
-   laser-show.ui-test.toolbar-test's."
+  "The toolbar's decisions as data: the Link button per Link state, what the BPM field
+   takes, and the streaming status as descriptions (text, colour, Stop, failing lasers)."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.test-support.desc :as desc]

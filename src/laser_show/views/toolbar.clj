@@ -176,11 +176,9 @@
               {:fx/type tap-tempo-button}]})
 
 (defn link-button
-  "What the toolbar's Link button shows and does for subs/link-status:
-   :event connects Carabiner while it isn't connected (one click, as
-   Settings' Connect), then enables Link, then toggles whether the app
-   follows its tempo; :disable? while that connect waits; :active? while
-   the app follows Link's tempo; and its :tooltip."
+  "The toolbar's Link button for subs/link-status: :event connects Carabiner, then
+   enables Link, then toggles tempo follow; :disable? while connecting, :active? while
+   following, :tooltip."
   [{:keys [carabiner-connected? connecting link-enabled? sync-enabled? link-bpm link-peers]}]
   {:tooltip (cond
               (and (not carabiner-connected?) connecting) "Connecting to Carabiner…"

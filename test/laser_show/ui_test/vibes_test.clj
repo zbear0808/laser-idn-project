@@ -1,12 +1,8 @@
 (ns laser-show.ui-test.vibes-test
-  "The Vibes tab: the vibes, the editor and its picker, Make from rows,
-   Learn all, learning a fader and the faders' buttons, deleting the vibe
-   that plays and undoing a delete, and the tap reaction menus. That the
-   Grid and Effects tabs stay as they were with cells that are in vibes (V8
-   B) is laser-show.views.vibes-desc-test's.
-
-   The picker's cells are grid cells (views/components/grid_cell.clj
-   generic-grid-cell), whose plain click handler takes the robot's clicks."
+  "The Vibes tab: the vibes, the editor and picker, Make from rows, Learn all, fader
+   learning and buttons, deleting the playing vibe and undoing it, and the tap menus
+   (the other tabs' look is vibes-desc-test's). The picker's cells take the robot's
+   clicks."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]

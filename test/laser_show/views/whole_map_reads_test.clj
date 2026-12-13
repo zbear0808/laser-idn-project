@@ -1,12 +1,7 @@
 (ns laser-show.views.whole-map-reads-test
-  "What the Perform tab's meters and zone pattern row, and a Target chip,
-   run for edits a show makes while they're on screen: a cell switched, an
-   effect's or a preset's parameter dragged, a cue renamed (follow-up N9).
-   Their views run for what they show only. The selectors under them that
-   read a whole grid ran for each such edit (the zone patterns in use, the
-   meters for a cue outside the vibe); they read it cell by cell now.
-   Mounted with views.harness on the app's cache, the selectors' bodies
-   counted around it."
+  "The Perform tab's meters and zone pattern row and a Target chip run only for what
+   they show when a show edits cells, params or names; the selectors under them read a
+   grid cell by cell."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.shape]

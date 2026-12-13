@@ -1,16 +1,6 @@
 (ns laser-show.views.components.visual-editors.spatial-canvas
-  "2D spatial canvas component for visual parameter editing.
-   
-   Features:
-   - Draggable points with real-time coordinate updates
-   - Draggable polygon areas - click and drag inside to move all points together
-   - Keyboard arrow keys for granular position adjustment
-   - Grid background with coordinate axes
-   - World-to-canvas coordinate transformations
-   - Support for lines, polygons, and visual feedback
-   - Smart cursor feedback (hand on points, move cursor inside polygon)
-   
-   Refactored to Stateless Interactive Canvas."
+  "A 2D canvas of points to drag (or a polygon to drag inside), on a grid with axes, in
+   world coordinates; arrow keys nudge."
   (:require [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
@@ -145,18 +135,8 @@
         points))
 
 (defn spatial-canvas
-  "2D spatial canvas for visual parameter editing.
-   
-   Props:
-   - :width - Canvas width in pixels
-   - :height - Canvas height in pixels
-   - :bounds - World coordinate bounds {:x-min :x-max :y-min :y-max}
-   - :points - Vector of points [{:id :x :y :color :label}]
-   - :lines - Optional vector of lines [{:from :to :color :line-width}]
-   - :polygon - Optional polygon {:points [...ids] :color}
-   - :on-point-drag - Event map to dispatch when point is dragged
-   - :on-reset - Event map to dispatch when right-click resets values
-   Draws a grid, the axes and coordinate labels under the points."
+  "The spatial canvas of :points in :bounds, with :lines and :polygon, sending
+   :on-point-drag and :on-reset."
   [{:keys [width height bounds points lines polygon on-point-drag on-reset readout-key]}]
 
   (ci/interactive-canvas

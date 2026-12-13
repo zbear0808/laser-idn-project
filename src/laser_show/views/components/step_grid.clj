@@ -1,17 +1,9 @@
 (ns laser-show.views.components.step-grid
-  "The step grid window's parts (zones plan Z6, plans/2026-11-19-zones/08@e842569c
-   §4, §7): the grid body, one pane that takes the mouse itself (so a drag
-   paints across cells) with a region per cell, #step-cell-<row>-<step>,
-   and the beat and bar lines under them; the row labels (each row's place,
-   with its menu), the step numbers (with theirs) and
-   + Row; the toolbar: length, Rate, Step on, Restart on (while Step on is
-   the beat), Offset, Start from, Copy, Paste, Clear; the playhead over the
-   cells and the window's Now line, drawn from the show clock's newest tick
-   (clock-view/ext-clock-redraw on the snapshot's :zone-steps), never from
-   app state. What a key does on the grid is key-event, a pure function.
-   The body turns its mouse into a press's events itself, on the FX thread
-   (reactivity plan 16): a press, each other cell the drag reaches, and its
-   end, nothing for motion inside a cell."
+  "The step grid window's parts: the body (one pane taking the mouse, so a drag paints
+   across cells, #step-cell-<row>-<step>), the row labels, the step numbers, + Row and
+   the toolbar; the playhead is drawn from the show clock's newest tick, never app
+   state. key-event is a pure fn; the body turns its mouse into a press's events on the
+   FX thread."
   (:require [cljfx.api :as fx]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.events.core :as events]
@@ -72,12 +64,9 @@
       (events/dispatch! event))))
 
 (defn beat-lines
-  "The steps a line goes before: {step :beat or :bar}, a beat every rate
-   steps and a bar every 4 × rate (Z4's SQ-8), counted from the offset, while
-   the grid steps on the beat at a whole number of steps a beat; none
-   otherwise, and none before the first step. A rate whose bar (4 × rate)
-   a long can't hold draws none; the offset counts only as its remainder in
-   a bar, so no step's distance from it overflows."
+  "{step :beat or :bar}, the steps a line goes before: a beat every rate steps, a bar
+   every 4 × rate, from the offset, while it steps on the beat at whole steps a beat;
+   else none."
   [{:keys [rate offset] :as params} len]
   (let [r (text/whole-long rate)
         o (if (number? offset) (text/whole-long offset) 0)]
@@ -359,10 +348,8 @@
   (assoc (select-keys target [:domain :entity-key :effect-instance-id]) :dialog-id :step-grid-editor))
 
 (defn toolbar
-  "Length (8, 16, 32 and any from 1 to 64), Rate, Step on, Restart on while
-   Step on is the beat, Offset (Z5's controls, ∿ to follow a modulator),
-   Start from, Copy, Paste and Clear. Props: :target :grid; it reads
-   Paste's clip through the context cljfx gives it."
+  "The step grid's toolbar: Length, Rate, Step on, Restart on, Offset (∿), Start from,
+   Copy, Paste and Clear; it reads Paste's clip through its context."
   [{:keys [fx/context target grid]}]
   (let [{:keys [length params]} grid
         can-paste? (fx/sub-ctx context subs/can-paste? :step-grid)

@@ -1,10 +1,7 @@
 (ns laser-show.views.components.visual-editors.set-color-picker-test
-  "The Set Color effect's visual editor (custom-param-renderers/
-   set-color-picker-visual-editor, follow-up N3): its swatch, its R/G/B
-   labels and its picker show each channel's colour whatever the channel
-   holds: a number, a modulator that is off (its static value) or on (the
-   middle of its range, marked ∿), nothing (full), or a value that isn't a
-   colour (full). It never throws while it renders."
+  "The Set Color editor's swatch, labels and picker show each channel however it is held
+   (a number, an off or on modulator, nothing, a non-colour), and it never throws while
+   it renders."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.state.domains :as domains]
             [laser-show.views.components.visual-editors.custom-param-renderers :as custom-renderers]

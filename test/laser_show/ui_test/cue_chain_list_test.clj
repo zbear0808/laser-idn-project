@@ -1,12 +1,7 @@
 (ns laser-show.ui-test.cue-chain-list-test
-  "Grouped list behaviour (click, Ctrl/Shift and right-click selection,
-   grouping, drag and drop), exercised through the cue chain editor for
-   cell [0 0]. And a list's keys, clicks and drops go to the list it shows
-   now: after the Effects editor shows another cell in its window, after it
-   reopens, and after the item effects list shows another preset's
-   (reactivity plan 04). Its rows follow their items through reorders and
-   inserts, and an open editor renders nothing for another cell's edit
-   (reactivity plan 34)."
+  "The grouped list through the cue chain editor: selection, grouping, drag and drop;
+   its keys, clicks and drops go to the list it shows now; its rows follow their items,
+   and another cell's edit renders nothing in it."
   (:require [cljfx.lifecycle :as lifecycle]
             [clojure.core.cache :as cache]
             [clojure.string :as str]

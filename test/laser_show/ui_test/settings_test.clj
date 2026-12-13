@@ -1,10 +1,7 @@
 (ns laser-show.ui-test.settings-test
-  "The Settings tab: its cards, the MIDI card's buttons and fields, the OSC
-   keyboard and gamepad switches, and each card's Identify (reactivity plan 24).
-   Nothing here opens a device or a socket:
-   the connected and listening states are put in the state by hand, or the
-   device worker (input.devices) finds a fake MIDI input or opens a stand-in
-   OSC server."
+  "The Settings tab's cards, the MIDI card's buttons and fields, the OSC, keyboard and
+   gamepad switches and each Identify; no device or socket opens (fakes and a stand-in
+   OSC server)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.input.devices :as devices]

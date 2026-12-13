@@ -1,12 +1,7 @@
 (ns laser-show.ui-test.calibration-editor-test
-  "The Projectors tab's calibration editor (views/tabs/projectors.clj,
-   follow-up N15): its edits name the effect by its id and the laser as the
-   chain's owner, never the effect's place, so a reorder or a delete of the
-   chain's effects queued ahead of an input (in one FX turn, before the
-   editor renders it) can't move it onto another effect. A typed value and a
-   curve point land on their own effect where it is now, one undo step
-   each, and on nothing once the effect or the laser is gone. And the RGB
-   Curves' channel stays with its effect through a reorder."
+  "The calibration editor's edits name the effect by id and the laser as the chain's
+   owner, so a reorder or delete queued ahead can't move one onto another effect: each
+   lands where its effect is, one undo step, or on nothing once gone."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]

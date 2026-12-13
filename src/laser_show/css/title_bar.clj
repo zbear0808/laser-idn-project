@@ -1,12 +1,5 @@
 (ns laser-show.css.title-bar
-  "Dark theme styling for menus and context menus using cljfx/css.
-   
-   This namespace provides:
-   - menu-theme: Registered CSS style map for all menu components
-   - Dark mode styling for dropdowns, menu items, separators, and hover states
-   
-   Usage:
-   Include (::css/url menu-theme) in your scene's :stylesheets vector"
+  "The dark menu and context menu styles (menu-theme): items, separators, hover."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 

@@ -1,20 +1,8 @@
 (ns laser-show.ui-test.modulator-editor-test
-  "The modulator editor (views/components/modulator_param_control.clj): the
-   types that follow a press (Envelope, Step, Energy) in its dropdown, what
-   a press source and Restart on are called in it, the Step's palette, and
-   none of that for calibration, which never sees a press
-   (plans/2026-11-18-vibe-mode/04@f4139d43 §4, invariant 4). And the Fader, which
-   follows fader 1 or 2 (05). And a number typed into a parameter's field
-   with Enter, while its modulator is off or keyframes set it: a number is
-   stored, other text is put back. And the selected keyframe's Value and
-   Interp controls: each change edits that keyframe once, and Undo and Redo
-   show in them. And a modulator's fields: two edits from one render both
-   stay, and what is typed into one is stored in it alone (reactivity plan
-   07). And the sliders' drags, each one press, one undo step (reactivity
-   plan 16). And ∿, queued behind a reorder, turns on the effect it was
-   clicked for (follow-up B6); an :int field stores whole numbers (B16b); a
-   slider re-rendered for another effect ends its press (B14); the
-   dropdown and the fields are the types as published (R1)."
+  "The modulator editor: the press types and calibration's lack of them, the Fader,
+   typed numbers, the keyframe Value and Interp controls, two field edits from one
+   render both staying, each slider drag one undo step, ∿ queued behind a reorder, :int
+   fields, and the types as published."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]

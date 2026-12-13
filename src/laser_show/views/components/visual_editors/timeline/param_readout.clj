@@ -1,11 +1,7 @@
 (ns laser-show.views.components.visual-editors.timeline.param-readout
-  "The marker a timeline card's parameter row shows while the show
-   automates that parameter (plan 2026-12-04-param-automation §4 P2): ●
-   and the value its curve plays at the playhead (at the cursor while the
-   show is stopped), wrapped into the show's loop as its frames are; ○
-   while a hand edit overrides it (C-4.3). The shared parameter controls
-   (modulator-param-control) place it; the timeline's reading of a show
-   stays here."
+  "The marker on a timeline card's parameter row while the show automates it: ● and the
+   value its curve plays at the playhead (at the cursor while stopped), wrapped into the
+   show's loop; ○ while a hand edit overrides it."
   (:require [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.timeline.automation :as automation]
@@ -14,11 +10,9 @@
   (:import [javafx.scene.control Label]))
 
 (defn text-at
-  "What the readout of parameter k of effect instance e reads at snapshot
-   (the show clock's newest tick; its :positions at the readout's
-   :play-key, else cursor-beat), that beat wrapped into the show's loop
-   (model/window-beat): \"● 1.25\", or \"●\" while nothing drives it there.
-   readout is subs/param-automation-readout's."
+  "What the readout of parameter k of effect e reads at snapshot, its play key's
+   position (else cursor-beat) wrapped into the loop: \"● 1.25\", or \"●\" while nothing
+   drives it there."
   [{:keys [cue playing play-key]} snapshot cursor-beat e k spec]
   (let [b (get (:positions snapshot) play-key)
         beat (model/window-beat (if (some? b) b cursor-beat) cue)

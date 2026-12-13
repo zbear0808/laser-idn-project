@@ -1,14 +1,7 @@
 (ns laser-show.views.components.preset-bank
-  "Preset bank component for the cue chain editor and the timeline browser.
-   
-   Displays available presets organized by category tabs (Geometric, Wave,
-   Beam, ILDA). Each preset can be added with a single click. The ILDA tab
-   imports an .ild file (:ilda/import, then the bank's own add event with
-   the file as the clip's :params), adds one of the test patterns the app
-   ships (:ilda/import-built-in, ilda/test-patterns) and has a button for
-   each file in use (subs/ilda-files-in-use).
-   
-   Uses the data-driven tabbed-bank component for the UI structure."
+  "The preset bank of the cue chain editor and the timeline browser, by category tab;
+   its ILDA tab imports an .ild file, adds a built-in test pattern, and has a button per
+   file in use (subs/ilda-files-in-use)."
   (:require [cljfx.api :as fx]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.presets :as presets]
@@ -54,22 +47,9 @@
         ilda/test-patterns))
 
 (defn preset-bank
-  "Tabbed preset bank showing available presets by category.
-   
-   Uses the data-driven tabbed-bank component with pre-computed category data.
-   
-   Props:
-   - :active-tab - Currently active category tab
-   - :on-tab-change - Event map for tab changes
-   - :item-event-template - The event a click dispatches, with :item-id (and
-     an ILDA file's :params) added: {:event/type :cue-chain/add-preset :col
-     :row} in the cue chain editor. An imported ILDA file's clip is added
-     with it too.
-   - :fill? - Grow with the parent (default: fixed 80 px)
-   - :drag-kind - :preset to make the buttons drag sources (timeline browser)
-   - :import-disabled? - Import ILDA file… can't be clicked (a show with no
-     track to add the clip to)
-   The ILDA files in use are looked up only while the ILDA tab is shown."
+  "The tabbed preset bank. A click dispatches :item-event-template with :item-id (and an
+   ILDA file's :params); :drag-kind :preset makes the buttons drag sources; the files in
+   use are read only while the ILDA tab shows."
   [{:keys [fx/context active-tab on-tab-change item-event-template fill? drag-kind import-disabled?]}]
   {:fx/type tabbed-bank/tabbed-bank
    :tab-definitions preset-bank-tab-definitions

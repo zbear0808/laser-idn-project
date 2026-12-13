@@ -50,18 +50,9 @@
   (filterv model/leaf-track? (tree-seq model/track-group? #(:items % []) {:type :group :items tracks})))
 
 (defn selection-target
-  "What the detail panel and the effect browser act on:
-   {:kind :clip :entity clip :path p}     one selected clip (p within :items)
-   {:kind k :entity item :path p}         one press, curve or blackout: k is
-                                          :press, :automation or :blackout; a
-                                          :param curve's has :owner, the
-                                          :track target of the track or
-                                          folder whose effect it drives
-   {:kind :clips :ids ids}                several clips
-   {:kind :track :entity track :path p}   the sidebar's track or folder (p within :tracks);
-                                          for a curve track, the track or folder
-                                          it automates (none for an orphan's)
-   {:kind :timeline}                      nothing selected"
+  "What the detail panel and browser act on: {:kind :clip}, {:kind :press, :automation
+   or :blackout} (a :param curve's :owner the track it drives), {:kind :clips :ids},
+   {:kind :track} or {:kind :timeline}."
   [cue selection selected-track-id]
   (let [items (vec (:items cue))
         tracks (vec (:tracks cue))

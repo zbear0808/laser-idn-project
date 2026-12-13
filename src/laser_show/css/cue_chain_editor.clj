@@ -1,14 +1,5 @@
 (ns laser-show.css.cue-chain-editor
-  "CSS styles for the cue chain editor dialog.
-   
-   Provides CSS classes for:
-   - Main dialog layout
-   - Preset bank (tabbed browser)
-   - Preset parameter editor
-   - Cue chain sidebar (extends effect-chain-sidebar styles)
-   
-   Usage:
-   Include (::css/url cue-chain-editor) in your scene's :stylesheets vector."
+  "Cue chain editor dialog styles: its layout, sections and placeholders."
   (:require [cljfx.css :as css]
             [laser-show.css.theme :as theme]))
 

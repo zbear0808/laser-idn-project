@@ -1,16 +1,9 @@
 (ns laser-show.views.components.vibe-pads
-  "The Perform tab's five pads: HIT, ACCENT, FLASH, VIBE and BLACKOUT. A pad
-   shows its role, what it plays now (VIBE: the vibe a tap goes to) and the
-   controls it answers to, and lights while its role is held, by any control.
-   Under that, the tap reactions that follow it, and a pulse bar that flashes
-   on each press (from the show clock's newest tick, so even a short tap
-   shows). A role that plays no cue but moves effects says so.
-   
-   A primary-button press or a touch presses the role and its release lets
-   go (:vibe/pointer, events/handlers/vibes.clj, keeps one finger to one press
-   and one release); a right-click opens the pad's menu, to learn or clear its
-   control. A pad holds nothing itself, and never takes the keyboard focus, so
-   Space or Enter can't press it a second time."
+  "The Perform tab's five pads: each its role, what it plays now and its controls, lit
+   while its role is held, with its tap reactions and a pulse bar from the show clock's
+   newest tick. A press or touch presses the role, its release lets go (:vibe/pointer);
+   right-click learns or clears. A pad never takes the keyboard focus, so Space or Enter
+   can't press it again."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.subs :as subs]
@@ -35,10 +28,8 @@
     (.setOpacity node (if beats (max 0.0 (- 1.0 (/ (double beats) pulse-beats))) 0.0))))
 
 (defn now-text
-  "What a pad (subs/vibe-pad) says it plays now: the watchdog's or the
-   role's problem first, then VIBE's next vibe or BLACKOUT's ON, then the
-   label of the cue it plays (cue-label, subs/cue-label-data of its
-   :playing cell, nil while it plays none)."
+  "What a pad says it plays now: the watchdog's or role's problem, then VIBE's next vibe
+   or BLACKOUT's ON, then its playing cue's label, nil for none."
   [{:keys [role playing problem next on? effects-only?]} cue-label]
   (cond
     (= :stuck-key problem) "Stuck key released"
@@ -55,10 +46,8 @@
     (and (= :vibe role) locked?) "LOCKED"))
 
 (defn pad
-  "One pad (props: :role). Its children are the same on every render and
-   don't take the mouse, so a press and its release reach the pad itself.
-   It says AUDIENCE while its press may start a cue that reaches the crowd,
-   and when the watchdog let go of its stuck key."
+  "One pad (:role), whose children never change or take the mouse, so a press and
+   release reach the pad; AUDIENCE while a press may reach the crowd."
   [{:keys [fx/context role]}]
   (let [{:keys [label bindings held? learning? dim? on? reactions] :as data} (fx/sub-ctx context subs/vibe-pad role)
         audience? (fx/sub-ctx context subs/vibe-pad-audience? role)

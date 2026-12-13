@@ -1,14 +1,8 @@
 (ns laser-show.ui-test.projector-drivers-test
-  "Projectors with another output driver than IDN
-   (plans/2026-11-19-output-drivers@639000ae D2): the Add Projector dialog's
-   Type and driver fields, a projector's driver settings, one whose driver
-   isn't installed, and what the output driver says on the projector's
-   card, through the real output
-   runtime. The LSPS tests stream to the loopback receiver
-   (laser-show.output.lsps-receiver); the others to a recording driver
-   (laser-show.output.recording-driver). An add-on's driver comes from a real
-   jar (laser-show.output.jar-builder) in a temp add-ons folder. Nothing
-   reaches a real device or ~/LaserShowProjects."
+  "Projectors with another driver than IDN: Add Projector's Type and fields, driver
+   settings, a driver not installed, and the card's driver status, through the real
+   output runtime, to the loopback LSPS receiver or a recording driver; an add-on's
+   driver from a real jar."
   {:clj-kondo/config '{:lint-as {laser-show.output.lsps-receiver/with-receiver clojure.core/let}}}
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]

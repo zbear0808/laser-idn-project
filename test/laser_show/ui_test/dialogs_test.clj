@@ -1,11 +1,7 @@
 (ns laser-show.ui-test.dialogs-test
-  "Every dialog through the one shell (keyboard plan 02 §8): each opens
-   through its own open event with its title and closes through its
-   window's close; ⌘Z (Ctrl+Z) undoes in each editor; the timeline's Space
-   plays unless a text field takes it; the question dialogs keep Enter and
-   Escape on their default and cancel buttons; Help > About opens and
-   closes; and a style reload, and a re-registered effect once published,
-   reach a dialog that is already open."
+  "Every dialog through the one shell: opened by its event with its title, closed by its
+   window; ⌘Z undoes in each editor; Enter and Escape on the questions' buttons; About;
+   a style reload and a republished effect reach an open dialog."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]

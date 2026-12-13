@@ -1,18 +1,9 @@
 (ns laser-show.views.components.driver-fields
-  "An output driver's settings, built from its field specs
-   (plans/2026-11-19-output-drivers/01@639000ae §5.4): a text field for :host,
-   :string and :int, a combo box for :choice, a check box for :boolean. Each
-   control's id is driver-field-<key>, and a field's problem shows under it
-   as driver-field-<key>-error. The Add Projector dialog and the projector
-   settings both use it.
-
-   Two modes:
-   - :live (the dialog): every keystroke goes to the event, as typed, so Add
-     can say at once whether the fields are usable; a text field owns its
-     text from the value it was created with;
-   - :commit (the projector settings): a text field applies on Enter or when
-     it loses focus (commit-field), and only text driver/coerce-field takes;
-     any other is put back."
+  "An output driver's settings, built from its field specs: a text field (:host :string
+   :int), a combo (:choice), a check box (:boolean), ids driver-field-<key> and its
+   problem driver-field-<key>-error. :live mode (Add Projector) sends each keystroke;
+   :commit mode (projector settings) applies on Enter or focus loss only text
+   driver/coerce-field takes."
   (:require [laser-show.views.components.text :as text]
             [cljfx.api :as fx]
             [laser-show.output.driver :as driver]
@@ -84,22 +75,9 @@
    :style-class ["label-secondary"]})
 
 (defn grid-cells
-  "One row per field spec, for a grid pane: its label, its control and, when
-   it has one, its problem under the control, the first field on grid row
-   start-row, so a form that puts its own rows (Type, Name) in the same grid
-   lines up every label and control.
-
-   Props:
-   - :fields - the driver's field specs
-   - :values - {key value} each control shows (typed text in :live mode)
-   - :errors - {key text}, shown under the fields (optional)
-   - :mode - :live or :commit
-   - :event - the event each change dispatches, given :key and :value
-     (:fx/event in :live mode, or for a combo box or check box)
-   - :disable - every control off (optional)
-   - :start-row - the grid row of the first field
-   - :key - part of each cell's :fx/key (optional), so another driver's
-     fields are new controls"
+  "One grid row per field spec from :start-row: its label, its control and any :errors
+   problem under it, so a form's own rows line up. Each change dispatches :event with
+   :key and :value."
   [{:keys [fields values errors mode event disable start-row key]}]
   (vec
    (mapcat (fn [row {k :key :keys [label] :as spec}]

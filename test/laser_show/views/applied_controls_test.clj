@@ -1,23 +1,8 @@
 (ns laser-show.views.applied-controls-test
-  "Which views wrap which show-lock refused controls in applied-control
-   (views/components/applied_value.clj) or commit-field, as descriptions on
-   a real context (test-support.desc): each row's control is bound to its
-   address, shows the stored value, and its edit is an event the show lock
-   refuses; run with the lock off (desc/run), the edit applies: the same
-   control, rendered again, shows it. And in each view no native control
-   sends a refused event of its own, unwrapped: it would go on showing an
-   edit the lock refused.
-   That check sees only what renders here: the views and states below (a
-   table cell only where a test calls its cell factory's :describe, as for
-   the Shows table's Sync), and what a change prop sends: its event map, or
-   what its function dispatches when called once with a value the control
-   could take (another item, the box unticked, one more character). A
-   function that sends only for some other value, that reads the JavaFX
-   event it is given (commit-field's text fields throw on the probe), and
-   what an :on-created or other listener installs, it can't see.
-   What the adapter does on each kind of control is
-   laser-show.ui-test.applied-value-test's; each feature's UI test keeps one
-   refusal through it."
+  "Which views wrap show-lock-refused controls in applied-control or commit-field, as
+   descriptions on a real context: each shows the stored value and edits by an event the
+   lock refuses, which with the lock off applies. It sees only what renders here and
+   what a change prop sends once; the adapter's own behaviour is applied-value-test's."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]

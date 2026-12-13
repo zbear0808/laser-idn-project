@@ -1,15 +1,8 @@
 (ns laser-show.views.harness
-  "Views mounted on a context of their own, on the FX thread, with cljfx's
-   context-aware lifecycle and the context in the options, as
-   fx/create-app's renderer has them; no app, and events/dispatch! only
-   records. Then what that context's cache holds: the function components,
-   the description each one got and the one it returned, the contexts in
-   them, and the bodies that ran for each render (reactivity plans 33 and
-   34).
-
-   It looks into a context and its cache by cljfx 1.10.6's private keys
-   (the deps.edn pin), and counts bodies by wrapping cljfx's private
-   call-context-fn: a diagnostic for tests only."
+  "Views mounted on a context of their own on the FX thread, as the app's renderer
+   mounts them, with events/dispatch! recording only; then what the cache holds and
+   which bodies ran each render. It reads cljfx 1.10.6's private keys (the deps.edn
+   pin): a test diagnostic only."
   (:require [cljfx.api :as fx]
             [cljfx.lifecycle :as lifecycle]
             [clojure.core.cache :as cache]
@@ -40,14 +33,9 @@
    :fx.opt/map-event-handler (fn [_])})
 
 (defn mount!
-  "desc created on a context of state with cache-factory's cache, then
-   advanced once for each of changes (fns of the state), each on a context
-   derived from the one before, as the app's commits are. (f step) after
-   the last render, or with each? after the first render and after each
-   change; step: {:ctx the context :root the component's node :ran the
-   descriptions the function components whose bodies ran for that render
-   got :dispatched each event events/dispatch! got so far}. Then the
-   component deleted. All on the FX thread; f's value, or values."
+  "desc mounted on state, advanced once per change on a derived context; (f step) after
+   the last render (or each, with each?), step {:ctx :root :ran :dispatched}. FX thread;
+   f's value or values."
   [state cache-factory desc changes f each?]
   (let [ran (atom [])
         dispatched (atom [])

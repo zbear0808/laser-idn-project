@@ -1,19 +1,8 @@
 (ns laser-show.css.vibes
-  "Vibe mode's styles: the Perform tab (views/tabs/perform.clj), its header,
-   the vibe strip's chips, the five pads, the faders' meters and the
-   BLACKOUT banner, sized to read from two metres; and the Vibes tab
-   (views/tabs/vibes.clj), its
-   list, editor, picker (views/components/vibe_picker.clj), Controls panel
-   (vibe_controls.clj), checklist and lint. A vibe's own colour is data and
-   is applied inline, as the zone group colours are
-   (views/components/zone_chips.clj).
-   
-   cljfx.css writes a map of more than eight rules in hash order, so a state
-   rule has one class more than the rule it overrides, and no two state rules
-   that can apply together set the same property.
-   
-   Usage:
-   Include (::css/url vibes) in your scene's :stylesheets vector."
+  "Vibe mode's styles: the Perform and Vibes tabs, sized to read from two metres; a
+   vibe's own colour is data, applied inline. cljfx.css writes a map of more than eight
+   rules in hash order, so a state rule has one class more than the rule it overrides,
+   and no two state rules that can apply together set the same property."
   (:require [cljfx.css :as css]
             [laser-show.css.colors :as colors]
             [laser-show.css.theme :as theme]))
