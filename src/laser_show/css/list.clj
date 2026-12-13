@@ -30,11 +30,11 @@
                   drop-target-glow]} theme/computed-colors
           {:keys [blue text-muted]} theme/base-colors
           
-          {:keys [depth-0 depth-1 depth-2 depth-3]} theme/category-colors
+          depth (mapv theme/category-colors [:depth-0 :depth-1 :depth-2 :depth-3])
           
           base-padding 8
           depth-indent 18]
-      
+      (into
       {
        ".chain-sidebar"
        {:-fx-background-color bg-primary
@@ -145,30 +145,6 @@
         :-fx-border-width "2px"
         :-fx-effect (str "dropshadow(three-pass-box, " drop-target-glow ", 12, 0, 0, 0)")}
 
-       ".group-header.group-depth-0"
-       {:-fx-border-color depth-0}
-       
-       ".group-header.group-depth-1"
-       {:-fx-border-color depth-1}
-       
-       ".group-header.group-depth-2"
-       {:-fx-border-color depth-2}
-       
-       ".group-header.group-depth-3"
-       {:-fx-border-color depth-3}
-
-       ".group-header.group-indent-0"
-       {:-fx-padding ["6px" "8px" "6px" (str base-padding "px")]}
-       
-       ".group-header.group-indent-1"
-       {:-fx-padding ["6px" "8px" "6px" (str (+ base-padding depth-indent) "px")]}
-       
-       ".group-header.group-indent-2"
-       {:-fx-padding ["6px" "8px" "6px" (str (+ base-padding (* 2 depth-indent)) "px")]}
-       
-       ".group-header.group-indent-3"
-       {:-fx-padding ["6px" "8px" "6px" (str (+ base-padding (* 3 depth-indent)) "px")]}
-
        ".group-collapse-btn"
        {:-fx-background-color "transparent"
         :-fx-text-fill text-muted
@@ -187,27 +163,12 @@
          {:-fx-text-fill text-primary}}}
        
        ".group-name-label"
-       {:-fx-font-size 12
-        :-fx-font-weight "bold"
-        :-fx-cursor "hand"
-        
-        ".group-name-selected"
-        {:-fx-text-fill "white"}
-        
-        ".group-name-disabled"
-        {:-fx-text-fill text-muted}
-        
-        ".group-name-depth-0"
-        {:-fx-text-fill depth-0}
-        
-        ".group-name-depth-1"
-        {:-fx-text-fill depth-1}
-        
-        ".group-name-depth-2"
-        {:-fx-text-fill depth-2}
-        
-        ".group-name-depth-3"
-        {:-fx-text-fill depth-3}}
+       (into {:-fx-font-size 12
+              :-fx-font-weight "bold"
+              :-fx-cursor "hand"
+              ".group-name-selected" {:-fx-text-fill "white"}
+              ".group-name-disabled" {:-fx-text-fill text-muted}}
+             (for [d (range 4)] [(str ".group-name-depth-" d) {:-fx-text-fill (depth d)}]))
        
        ".group-name-input"
        {:-fx-background-color bg-primary
@@ -265,18 +226,6 @@
        ".chain-item.chain-item-disabled"
        {:-fx-opacity 0.6}
 
-       ".chain-item.item-indent-0"
-       {:-fx-padding ["6px" "8px" "6px" (str base-padding "px")]}
-       
-       ".chain-item.item-indent-1"
-       {:-fx-padding ["6px" "8px" "6px" (str (+ base-padding depth-indent) "px")]}
-       
-       ".chain-item.item-indent-2"
-       {:-fx-padding ["6px" "8px" "6px" (str (+ base-padding (* 2 depth-indent)) "px")]}
-       
-       ".chain-item.item-indent-3"
-       {:-fx-padding ["6px" "8px" "6px" (str (+ base-padding (* 3 depth-indent)) "px")]}
-
        ".chain-item-name"
        {:-fx-font-size 12
         :-fx-text-fill text-primary
@@ -285,5 +234,10 @@
         {:-fx-text-fill "white"}
         
         ".chain-item-name-disabled"
-        {:-fx-text-fill text-muted}}
-       })))
+        {:-fx-text-fill text-muted}}}
+      (for [d (range 4)
+            :let [padding {:-fx-padding ["6px" "8px" "6px" (str (+ base-padding (* d depth-indent)) "px")]}]
+            rule [[(str ".group-header.group-depth-" d) {:-fx-border-color (depth d)}]
+                  [(str ".group-header.group-indent-" d) padding]
+                  [(str ".chain-item.item-indent-" d) padding]]]
+        rule)))))

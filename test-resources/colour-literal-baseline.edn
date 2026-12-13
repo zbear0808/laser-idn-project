@@ -4,7 +4,7 @@
 ;; commit that put a theme colour in a literal's place, and delete the
 ;; entry of a file with none. Never raise one: a new colour goes in
 ;; css/theme.clj, which has no entry. Delete this file when it is empty.
-{"laser_show/css/buttons.clj" 9
+{"laser_show/css/buttons.clj" 3
  "laser_show/css/canvas.clj" 17
  "laser_show/css/components.clj" 2
  "laser_show/css/forms.clj" 3
