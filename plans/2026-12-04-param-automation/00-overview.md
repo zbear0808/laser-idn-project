@@ -1,6 +1,6 @@
 # Parameter automation: draw a curve for an effect's parameter in a show (PA)
 
-**Status:** In progress (P1 landed `fe57ab99`, P2 landed `c6216c48`, P3 landed `21aa1690`, P4 done on `param-automation/p4` at `74f9965c`, not merged; P5–P8 planned 2026-12-12 for Ableton parity, §11; two questions from P4 in `as-built-p4.md`)   **Last verified against:** `80bead59`
+**Status:** In progress (P1 landed `fe57ab99`, P2 landed `c6216c48`, P3 landed `21aa1690`, P4 done on `param-automation/p4`, its fix round at `bcb7c332`, not merged; P5–P8 planned 2026-12-12 for Ableton parity, §11; no questions open)   **Last verified against:** `80bead59`
 **Depends on:** none (performance-recording P2's `:automation` item is on master)   **Supersedes:** none   **Related findings:** `00-audit.md` (audit-01 R1–R10, M1–M7; audit-02 R1–R17; audit-03 R1–R8, M1–M10; all mapped in §9.3); consolidation-review 13 #10 (this plan no longer names `quantize-items`)
 
 Paths are under `src/laser_show/` unless they start with `test/`, `test-resources/`, `docs/` or `plans/`. **NEW** marks what doesn't exist. Short names (`c1`, `e1`, `t1`, `a3`) stand for uuids. "Own beat" is a clip's `beat − :timeline/start + :timeline/offset` (`playback/clip-timing-ctx`, `timeline/playback.clj:52-74`).
