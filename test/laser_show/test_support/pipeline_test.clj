@@ -24,23 +24,29 @@
     {:timing/a (fn [{:keys [state] :as e}]
                  {:state (traced state e)
                   :dispatch {:event/type :timing/b}
-                  :dispatch-n [{:event/type :timing/c :time 7} nil {:event/type :timing/d}]})
+                  :dispatch-n [{:event/type :timing/c :time 7} {:event/type :timing/d}]})
      :timing/b (fn [{:keys [state] :as e}] {:state (traced state e) :dispatch-n [{:event/type :timing/e}]})
      :timing/c (fn [{:keys [state] :as e}] {:state (traced state e)})
      :timing/d (fn [{:keys [state] :as e}] {:state (traced state e)})
      :timing/e (fn [{:keys [state] :as e}] {:state (traced state e)})
      :timing/written (fn [{:keys [state] :as e}] {:state (traced state e) :rig/write {:path "/no/such/rig.edn" :doc {}}})
+     :timing/nil-follow-up (fn [_] {:dispatch-n [{:event/type :timing/e} nil]})
      :timing/empty (fn [_] {})
      :timing/nothing (fn [_] nil)}
     (fn []
       (let [s (domains/build-initial-state)]
-        (testing ":dispatch, then :dispatch-n in order, each on what the one before left, at :time 1000 unless the event has one"
-          (is (= [[:timing/a 1000] [:timing/b 1000] [:timing/e 1000] [:timing/c 7] [:timing/d 1000]]
+        (testing ":dispatch, then :dispatch-n in order, each on what the one before left, all at :time 1000, a follow-up's own :time overwritten"
+          (is (= [[:timing/a 1000] [:timing/b 1000] [:timing/e 1000] [:timing/c 1000] [:timing/d 1000]]
                  (trace (pipeline/run-event s {:event/type :timing/a})))))
-        (testing "at the :time opts give"
-          (is (= [[:timing/a 5] [:timing/b 5] [:timing/e 5] [:timing/c 7] [:timing/d 5]]
-                 (trace (pipeline/run-event s {:event/type :timing/a} {:time 5})))))
-        (testing "a registered effect isn't run"
+        (testing "at the :time opts give, or the event's own"
+          (is (= [[:timing/a 5] [:timing/b 5] [:timing/e 5] [:timing/c 5] [:timing/d 5]]
+                 (trace (pipeline/run-event s {:event/type :timing/a} {:time 5}))))
+          (is (= [[:timing/a 9] [:timing/b 9] [:timing/e 9] [:timing/c 9] [:timing/d 9]]
+                 (trace (pipeline/run-event s {:event/type :timing/a :time 9})))))
+        (testing "a nil follow-up throws, as the app fails on one"
+          (is (thrown-with-msg? clojure.lang.ExceptionInfo #"dispatched nil"
+                                (pipeline/run-event s {:event/type :timing/nil-follow-up}))))
+        (testing "a registered effect is allowed, and its state kept"
           (is (= [[:timing/written 1000]] (trace (pipeline/run-event s {:event/type :timing/written})))))
         (testing "nil or {}: the state as it was"
           (is (identical? s (pipeline/run-event s {:event/type :timing/empty})))

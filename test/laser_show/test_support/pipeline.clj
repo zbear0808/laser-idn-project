@@ -29,8 +29,10 @@
 (defn run-event
   "The state event leaves on state, as the agent runs it: its :state, then
    the :dispatch, then each of :dispatch-n in order, each on what the one
-   before left, and theirs in turn. Each event runs at opts :time (1000)
-   unless it has a :time of its own. With :clock, (fn [read-request]
+   before left, and theirs in turn. event runs at its own :time, else at
+   opts :time (1000), and every follow-up at that same time, whatever
+   :time it carries, as the app's co-effect overwrites it. A nil
+   follow-up throws, as the app fails on one. With :clock, (fn [read-request]
    clock), a :show-clock/read goes on as events/effects' does: its
    :on-read with :clock (clock read-request), unless that is nil; without
    it, a read isn't followed. No other effect runs, and one events/effects
@@ -38,7 +40,8 @@
   ([state event] (run-event state event {}))
   ([state event opts]
    (let [{:keys [clock] :as opts} (merge defaults opts)
-         effects (event-effects state event opts)
+         at (merge opts (select-keys event [:time]))
+         effects (event-effects state event at)
          s (if (contains? effects :state) (:state effects) state)
          {:keys [on-read] :as read} (:show-clock/read effects)
          answered (when (and clock on-read)
@@ -47,7 +50,10 @@
          follow-ups (concat (some-> (:dispatch effects) vector)
                             (:dispatch-n effects)
                             (some-> answered vector))]
-     (reduce #(run-event %1 %2 opts) s (remove nil? follow-ups)))))
+     (when (some nil? follow-ups)
+       (throw (ex-info (str (:event/type event) " dispatched nil, which the app fails on")
+                       {:event/type (:event/type event)})))
+     (reduce #(run-event %1 (dissoc %2 :time) at) s follow-ups))))
 
 (defn undo-depth
   "How many steps state's undo stack holds."
