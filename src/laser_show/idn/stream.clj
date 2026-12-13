@@ -346,6 +346,10 @@
   "Fastest scan rate a projector can be set to."
   100000)
 
+(def scan-rate-capabilities
+  "A driver's :capabilities :scan-rate for the full MIN-MAX range."
+  {:min MIN_SCAN_RATE :max MAX_SCAN_RATE :default DEFAULT_SCAN_RATE})
+
 (defn clamp-scan-rate
   "rate (pts/s) rounded and clamped to MIN_SCAN_RATE-MAX_SCAN_RATE, or nil
    unless rate is a finite number."
