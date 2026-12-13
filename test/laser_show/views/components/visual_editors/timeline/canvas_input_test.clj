@@ -301,7 +301,8 @@
         env (some #(when (= :envelope (:kind %)) %) (:rows shown))]
     (is (some? env))
     (is (= 6.0 (get-in env [:points 1 0])) "the point being dragged, where it would land")
-    (is (re-matches #"X Scale \d\.\d\d" (get-in shown [:readout :text])) "its readout")))
+    (is (re-matches #"X Scale \d\.\d\d" (get-in shown [:readout :text])) "its readout")
+    (is (= 14.0 (:guide-beat shown)) "and a guide line at its beat")))
 
 (defn- env-drag
   [v [x0 y0] moves]
@@ -360,3 +361,30 @@
           moved (gesture/update g {:x 220 :y (env-y 0.1)} (:cue v) (assoc (:view v) :rows (:rows v) :selection (:selection v)))]
       (is (= {:lanes [env-lane] :start 9.0 :end 11.0} (:auto-selection (input/preview-value v moved)))
           "drawn as it is dragged"))))
+
+(deftest double-click-adds-a-point-test
+  (let [v (env-value)
+        p (input/on-press 200 (env-y 0.9) MouseButton/PRIMARY v {:modifiers {:click-count 2}})]
+    (is (= [] (:dispatch p)))
+    (is (= [(ev :timeline/apply-op :op {:op :set-envelope :clip-id :c1 :effect-instance-id :e1 :param-key :x-scale
+                                        :edit :add :point [2.0 0.9]})]
+           (:dispatch (input/on-release v (:drag-updates p))))
+        "at the pointer, off the line"))
+  (is (= [(ev :timeline/clear-automation-selection) (ev :timeline/set-cursor-beat :beat 10.0)]
+         (:dispatch (input/on-release (env-value) (:drag-updates (input/on-press 200 (env-y 0.9) MouseButton/PRIMARY (env-value)
+                                                                                {:modifiers {:click-count 1}})))))
+      "its first click only moved the cursor"))
+
+(deftest hover-shows-the-point-value-test
+  (let [v (env-value)
+        text #(get-in (input/on-hover %1 %2 v nil) [:hover-draw :readout :text])]
+    (is (= "X Scale 2.00" (text 240 (env-y 0.7))) "on point 1")
+    (is (= "X Scale 0.50" (text 180 (- (env-y 0.5875) 7))) "near segment 0 at beat 9: the nearest point's, point 0")
+    (is (= "X Scale 2.00" (text 230 (env-y 0.68125))) "on it near beat 11.5: point 1's")
+    (is (nil? (text 200 (env-y 0.1))) "the background: none")
+    (is (nil? (text 100 (env-y 0.55))) "the grey part: none")
+    (is (nil? (get-in (input/on-hover 240 (env-y 0.7) (env-value :draw-mode? true) nil) [:hover-draw])) "draw mode: none")
+    (is (= [240.0 (env-y 0.7)] ((juxt :x :y) (get-in (input/on-hover 240 (env-y 0.7) v nil) [:hover-draw :readout]))))
+    (is (= ["hand" "crosshair" "move" "default"]
+           (mapv #(:cursor (input/on-hover %1 %2 v nil)) [240 200 200 200] [(env-y 0.7) (env-y 0.625) (- (env-y 0.625) 8) (env-y 0.1)]))
+        "a point's cursor, the line's, near it, the background's")))

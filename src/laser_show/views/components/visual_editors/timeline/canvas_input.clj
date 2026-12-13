@@ -6,6 +6,7 @@
    timeline.gesture; this namespace turns their results into events."
   (:require [laser-show.timeline.layout :as layout]
             [laser-show.timeline.model :as model]
+            [laser-show.timeline.takes :as takes]
             [laser-show.views.components.shortcuts :as shortcuts]
             [laser-show.views.components.visual-editors.timeline.draw :as draw]
             [laser-show.views.components.visual-editors.timeline.gesture :as gesture])
@@ -22,15 +23,17 @@
 
 (defn- readout
   [g]
-  (when (and (= :point (:kind g)) (:moved? g) (:spec g))
-    {:x (get-in g [:pointer :x]) :y (get-in g [:pointer :y]) :text (draw/readout-text (:spec g) (:value g))}))
+  (let [v (case (:kind g) (:point :add-point) (:value g) :segment (:shown-value g) nil)]
+    (when (and (some? v) (:moved? g) (:spec g))
+      {:x (get-in g [:pointer :x]) :y (get-in g [:pointer :y]) :text (draw/readout-text (:spec g) v)})))
 
 (defn preview-value
   "The canvas value to draw while gesture g is under way: the marquee and
    the ids it covers, the scrub beat, the time selection being dragged, or
    the show with the gesture's op
    applied, its rows (with the open envelope's, layout/with-envelope-row)
-   and its clips selected, and a dragged point's :readout {:x :y :text}."
+   and its clips selected, a dragged point's or segment's :readout {:x :y
+   :text}, and a dragged point's :guide-beat (where a line is drawn)."
   [value g]
   (let [marquee (gesture/marquee-rect g)]
     (cond
@@ -45,7 +48,8 @@
                        :cue cue
                        :rows (shown-rows value cue)
                        :selection (into (:selection value) (:clip-ids g)))
-          (readout g) (assoc :readout (readout g))))
+          (readout g) (assoc :readout (readout g))
+          (:guide-beat g) (assoc :guide-beat (:guide-beat g))))
       :else value)))
 
 (defn hit
@@ -141,24 +145,62 @@
                  (:clear-selection? auto-click) (conj {:event/type :timeline/clear-selection :show-id show-id})
                  auto-click (conj {:event/type :timeline/set-cursor-beat :show-id show-id :beat (:beat auto-click)}))}))
 
+(defn- lane-points
+  [h]
+  (let [row (:row h)]
+    (cond
+      (= :envelope (:type h)) [(:points row) (:origin row)]
+      (:curve row) (when-let [item (if (= :clip (:type h)) (:clip h) (:curve-item h))]
+                     [(:points item) (takes/origin item)]))))
+
+(defn- hover-readout
+  [h mx my beat]
+  (let [[points origin] (lane-points h)
+        n (count points)
+        i (:point h)
+        s (if (some? (:segment h)) (:segment h) (:near-segment h))
+        j (cond
+            (some? i) i
+            (and (some? s) (pos? n)) (apply min-key
+                                            #(Math/abs (- (+ (double origin) (double (nth (nth points %) 0))) (double beat)))
+                                            (distinct [(max 0 (long s)) (min (inc (long s)) (dec n))])))
+        spec (:spec (:row h))]
+    (when (and (some? j) spec)
+      {:x (double mx) :y (double my) :text (draw/readout-text spec (nth (nth points j) 1))})))
+
+(defn- lane-cursor
+  [h]
+  (cond
+    (:point h) "hand"
+    (:segment h) "crosshair"
+    (:near-segment h) "move"
+    :else "default"))
+
 (defn on-hover
-  "The clip under mx, my, and the cursor its edge or body shows: in draw
-   mode a crosshair over any lane a stroke draws on."
+  "The clip under mx, my, the cursor its edge or body shows (in draw mode
+   a crosshair over any lane a stroke draws on), and on an automation
+   lane the :hover-draw {:readout {:x :y :text}} of the point under the
+   pointer, or on or near a segment of the one of it nearest the pointer
+   (Ableton's \"Editing Breakpoints\")."
   [mx my value _]
   (let [h (hit value mx my)
+        row (:row h)
         drawing? (and (:draw-mode? value)
-                      (if (= :envelope (:type h)) (:lit? h) (some? (get-in h [:row :curve]))))]
-    {:hover-id (when (= :clip (:type h)) (get-in h [:clip :id]))
-     :cursor (if drawing?
-               "crosshair"
-               (case (:type h)
-               :envelope (cond (not (:lit? h)) "default" (:point h) "hand" :else "crosshair")
-               (:clip :loop) (cond
-                               (:point h) "hand"
-                               :else (case (:edge h) :left "w-resize" :right "e-resize" "move"))
-               :end "e-resize"
-               :ruler "hand"
-               "default"))}))
+                      (if (= :envelope (:type h)) (:lit? h) (some? (:curve row))))
+        edited-item? (and (= :clip (:type h)) (:curve row) (= :center (:edge h))
+                          (= #{(get-in h [:clip :id])} (:selection value)))
+        readout (when-not (:draw-mode? value) (hover-readout h mx my (layout/x->beat (:view value) mx)))]
+    (cond-> {:hover-id (when (= :clip (:type h)) (get-in h [:clip :id]))
+             :cursor (cond
+                       drawing? "crosshair"
+                       (= :envelope (:type h)) (if (:lit? h) (lane-cursor h) "default")
+                       (or (some? (:point h)) (some? (:segment h)) (some? (:near-segment h)) edited-item?) (lane-cursor h)
+                       :else (case (:type h)
+                               (:clip :loop) (case (:edge h) :left "w-resize" :right "e-resize" "move")
+                               :end "e-resize"
+                               :ruler "hand"
+                               "default"))}
+      readout (assoc :hover-draw {:readout readout}))))
 
 (defn clip-menu-items
   "The clip menu's items for the clip in hit, acting on ids: Quantize,
