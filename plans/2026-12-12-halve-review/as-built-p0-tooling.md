@@ -13,6 +13,7 @@
 | `b5f71328` | Delete `scripts/alias_sweep.clj`; its two mentions (`.clj-kondo/config.edn` comment, `clojure-practice` skill) now say rename what kondo lists |
 | `3c057454` | Replay golden one row per line; rig-shows golden one cue per line, same `{show {cell {beat …}}}` shape; both writers print the new layout |
 | `29b58e33` | Docstring cap in `scripts/`, `dev/`, `build.clj`, the skills' scripts |
+| (next) | For the devices lane: `scripts/callgraph.edn` drops the five `jfr-profiler` REPL vars from `:keep` and the IDN-constants `:keep-regex`. On this branch alone `clj -M:callgraph dead` lists those vars until devices merges; `callgraph-test` (fixture config) and `test-pyramid check` are green |
 
 ## Tests run
 
