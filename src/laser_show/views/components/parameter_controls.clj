@@ -30,7 +30,8 @@
     :current-value 1.5
     :on-change-event {:event/type :my/update-param}}
    ```"
-  (:require [clojure.string :as str]
+  (:require [laser-show.views.components.text :as view-text]
+            [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.modulator-registry :as reg]
@@ -211,13 +212,11 @@
                :address [on-change-event param-key]
                :value value
                :on-change (fn [v] (when (some? v) (assoc on-change-event :param-key param-key :fx/event v)))
-               :desc {:fx/type :combo-box
-                      :id (or id (str "param-" (name param-key) "-choice"))
-                      :items (vec (or choices []))
-                      :pref-width (if labels 180 150)
-                      :button-cell (fn [item] {:text (text item)})
-                      :cell-factory {:fx/cell-type :list-cell
-                                     :describe (fn [item] {:text (text item)})}}})))
+               :desc (view-text/cells {:fx/type :combo-box
+                                       :id (or id (str "param-" (name param-key) "-choice"))
+                                       :items (vec (or choices []))
+                                       :pref-width (if labels 180 150)}
+                                      (fn [item] {:text (text item)}))})))
 
 (defn- param-checkbox
   [{:keys [param-key param-spec current-value on-change-event]}]

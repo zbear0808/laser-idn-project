@@ -86,13 +86,11 @@
             :address [on-select-event :type]
             :value (or current-info (first all-types))
             :on-change (fn [item] (when-let [id (:id item)] (assoc on-select-event :mod-type id)))
-            :desc {:fx/type :combo-box
-                   :id (str "modulator-type-" (some-> (:param-key on-select-event) name))
-                   :pref-width 140
-                   :items all-types
-                   :button-cell (fn [item] (modulator-cell-desc item))
-                   :cell-factory {:fx/cell-type :list-cell
-                                  :describe (fn [item] (modulator-cell-desc item))}}}}))
+            :desc (text/cells {:fx/type :combo-box
+                               :id (str "modulator-type-" (some-> (:param-key on-select-event) name))
+                               :pref-width 140
+                               :items all-types}
+                              (fn [item] (modulator-cell-desc item)))}}))
 
 (defn- param-id
   [on-change-event key]
@@ -156,13 +154,11 @@
                  :address [on-change-event key]
                  :value value
                  :on-change (fn [v] (when (some? v) (assoc on-change-event :mod-param-key key :fx/event v)))
-                 :desc {:fx/type :combo-box
-                        :id (param-id on-change-event key)
-                        :items (vec choices)
-                        :pref-width (if labels 170 100)
-                        :button-cell (fn [item] {:text (text item)})
-                        :cell-factory {:fx/cell-type :list-cell
-                                       :describe (fn [item] {:text (text item)})}}}]}))
+                 :desc (text/cells {:fx/type :combo-box
+                                    :id (param-id on-change-event key)
+                                    :items (vec choices)
+                                    :pref-width (if labels 170 100)}
+                                   (fn [item] {:text (text item)}))}]}))
 
 (defn- number-list-text
   [values]
@@ -543,12 +539,11 @@
                                           :address [choose :choice]
                                           :value (choice-value param-spec current-value)
                                           :on-change (fn [c] (when (some? c) (assoc choose :fx/event c)))
-                                          :desc {:fx/type :combo-box
-                                                 :id (str "choice-" (name param-key))
-                                                 :items (vec (:choices param-spec))
-                                                 :pref-width 150
-                                                 :button-cell (fn [item] {:text (text item)})
-                                                 :cell-factory {:fx/cell-type :list-cell :describe (fn [item] {:text (text item)})}}}))]}
+                                          :desc (text/cells {:fx/type :combo-box
+                                                             :id (str "choice-" (name param-key))
+                                                             :items (vec (:choices param-spec))
+                                                             :pref-width 150}
+                                                            (fn [item] {:text (text item)}))}))]}
                          (when modulated?
                            {:fx/type :label
                             :text (index-labels param-spec)

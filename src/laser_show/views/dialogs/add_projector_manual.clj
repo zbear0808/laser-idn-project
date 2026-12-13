@@ -4,7 +4,8 @@
    fields (views/components/driver_fields). Add stays off until they can be
    used (subs/add-manual-form). Add sends no values: its handler
    (:projectors/submit-manual-form) adds what the form holds when it runs."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.views.components.text :as text]
+            [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.common.util :as u]
             [laser-show.idn.stream :as stream]
@@ -16,18 +17,16 @@
   [types driver]
   (let [names (u/map-into :id :name types)
         text #(get names % (str %))]
-    {:fx/type :combo-box
-     :id "add-projector-driver-combo"
-     :fx/key :type
-     :grid-pane/row 0
-     :grid-pane/column 1
-     :items (mapv :id types)
-     :value driver
-     :pref-width 280
-     :button-cell (fn [id] {:text (if id (text id) "")})
-     :cell-factory {:fx/cell-type :list-cell
-                    :describe (fn [id] {:text (if id (text id) "")})}
-     :on-value-changed {:event/type :projectors/set-manual-driver :driver :fx/event}}))
+    (text/cells {:fx/type :combo-box
+                 :id "add-projector-driver-combo"
+                 :fx/key :type
+                 :grid-pane/row 0
+                 :grid-pane/column 1
+                 :items (mapv :id types)
+                 :value driver
+                 :pref-width 280
+                 :on-value-changed {:event/type :projectors/set-manual-driver :driver :fx/event}}
+                (fn [id] {:text (if id (text id) "")}))))
 
 (defn- idn-cells
   [row host-value port-value]

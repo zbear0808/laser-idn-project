@@ -6,7 +6,8 @@
    and closes the window. Non-modal, so the keyboard's bindings and the main
    window, BLACKOUT's included, stay live while it is open.
    State: [:ui :dialogs :quantize-settings] {:open?}."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.views.components.text :as text]
+            [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.timeline.quantize :as quantize]
             [laser-show.views.components.applied-value :as applied-value]
@@ -65,12 +66,10 @@
      :children
      [(row "Grid"
            (setting :value :grid grid
-                    {:fx/type :combo-box
-                     :id "quantize-grid"
-                     :items grid-items
-                     :button-cell (fn [g] {:text (if (some? g) (text g) "")})
-                     :cell-factory {:fx/cell-type :list-cell
-                                    :describe (fn [g] {:text (if (some? g) (text g) "")})}}))
+                    (text/cells {:fx/type :combo-box
+                                 :id "quantize-grid"
+                                 :items grid-items}
+                                (fn [g] {:text (if (some? g) (text g) "")}))))
       (row "Quantize"
            {:fx/type :h-box
             :spacing 12

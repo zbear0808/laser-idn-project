@@ -13,7 +13,8 @@
    - :commit (the projector settings): a text field applies on Enter or when
      it loses focus (commit-field), and only text driver/coerce-field takes;
      any other is put back."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.views.components.text :as text]
+            [cljfx.api :as fx]
             [laser-show.output.driver :as driver]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field])
@@ -36,14 +37,12 @@
                :address [event k]
                :value value
                :on-change with-value
-               :desc {:fx/type :combo-box
-                      :id id
-                      :max-width Double/MAX_VALUE
-                      :items (mapv first options)
-                      :disable (boolean disable)
-                      :button-cell (fn [v] {:text (str (or (some #(when (= v (first %)) (second %)) options) ""))})
-                      :cell-factory {:fx/cell-type :list-cell
-                                     :describe (fn [v] {:text (str (or (some #(when (= v (first %)) (second %)) options) ""))})}}}
+               :desc (text/cells {:fx/type :combo-box
+                                  :id id
+                                  :max-width Double/MAX_VALUE
+                                  :items (mapv first options)
+                                  :disable (boolean disable)}
+                                 (fn [v] {:text (str (or (some #(when (= v (first %)) (second %)) options) ""))}))}
       :boolean {:fx/type applied-value/applied-control
                 :property :selected
                 :address [event k]

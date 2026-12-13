@@ -3,7 +3,8 @@
    panel. Shows the selected clip, clips, track or folder, or the timeline
    when nothing is selected; their effects sit next to it (device-chain).
    See plans/2026-11-08-timeline-rework/05-visual-design.md@779b0cf8 §3.8."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.views.components.text :as text]
+            [cljfx.api :as fx]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.presets :as presets]
@@ -140,15 +141,14 @@
                                                                       :snap? false}))})
                         :grid-pane/row 1 :grid-pane/column 1)]}
      (field-label "Track")
-     {:fx/type :combo-box
-      :items leaves
-      :value (or (u/seek #(= (:id %) (:id track)) leaves) track)
-      :max-width Double/MAX_VALUE
-      :button-cell (fn [t] {:text (:name t "Track")})
-      :cell-factory {:fx/cell-type :list-cell :describe (fn [t] {:text (:name t "Track")})}
-      :on-value-changed (fn [t]
-                          (when (and t (not= (:id t) (:track-id clip)))
-                            (apply-op! show-id {:op :set-clip-track :clip-id (:id clip) :track-id (:id t)})))}
+     (text/cells {:fx/type :combo-box
+                  :items leaves
+                  :value (or (u/seek #(= (:id %) (:id track)) leaves) track)
+                  :max-width Double/MAX_VALUE
+                  :on-value-changed (fn [t]
+                                      (when (and t (not= (:id t) (:track-id clip)))
+                                        (apply-op! show-id {:op :set-clip-track :clip-id (:id clip) :track-id (:id t)})))}
+                 (fn [t] {:text (:name t "Track")}))
      (if (= :fx (:type clip))
        {:fx/type :region :managed false}
        {:fx/type target-control/target-field
@@ -403,14 +403,12 @@
                                          (when-let [t (tc/parse-tc text fps)]
                                            (op-event show-id {:op :set-tc-start :seconds (tc/tc->seconds t fps)})))})
                  (cell 3 0 (field-label "Frame rate"))
-                 (cell 3 1 {:fx/type :combo-box
-                            :id "timeline-tc-fps"
-                            :items tc/frame-rates
-                            :value fps
-                            :button-cell (fn [f] {:text (fps-name f)})
-                            :cell-factory {:fx/cell-type :list-cell
-                                           :describe (fn [f] {:text (fps-name f)})}
-                            :on-value-changed {:event/type :timeline/set-tc-fps :show-id show-id}})
+                 (cell 3 1 (text/cells {:fx/type :combo-box
+                                        :id "timeline-tc-fps"
+                                        :items tc/frame-rates
+                                        :value fps
+                                        :on-value-changed {:event/type :timeline/set-tc-fps :show-id show-id}}
+                                       (fn [f] {:text (fps-name f)})))
                  (cell 4 0 (field-label "Follow"))
                  (cell 4 1 (assoc (chase-toggle show-id chase) :grid-pane/column-span 2))]}
      {:fx/type mtc-rate-warning :fps fps}

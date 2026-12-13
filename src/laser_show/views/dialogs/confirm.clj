@@ -15,7 +15,8 @@
    A safety zone's question has :safety-review {:id …}
    (events/safety_guard.clj ask-review): Cancel, the confirm button and the
    window's close send its :review-id, so they answer that question only."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.views.components.text :as text]
+            [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.subs :as subs]
             [laser-show.views.dialogs.common :as common]))
@@ -35,16 +36,14 @@
      :children [{:fx/type :label
                  :text (or label "")
                  :style-class ["label-secondary"]}
-                {:fx/type :combo-box
-                 :id "confirm-choice"
-                 :items values
-                 :value (if (contains? text-of choice-value) choice-value (first values))
-                 :button-cell (fn [value] {:text (get text-of value "")})
-                 :cell-factory {:fx/cell-type :list-cell
-                                :describe (fn [value] {:text (get text-of value "")})}
-                 :on-value-changed {:event/type :ui/update-dialog-data
-                                    :dialog-id :confirm
-                                    :updates {:choice-value :fx/event}}}]}))
+                (text/cells {:fx/type :combo-box
+                             :id "confirm-choice"
+                             :items values
+                             :value (if (contains? text-of choice-value) choice-value (first values))
+                             :on-value-changed {:event/type :ui/update-dialog-data
+                                                :dialog-id :confirm
+                                                :updates {:choice-value :fx/event}}}
+                            (fn [value] {:text (get text-of value "")}))]}))
 
 (defn- confirm-content
   [{:keys [fx/context]}]
