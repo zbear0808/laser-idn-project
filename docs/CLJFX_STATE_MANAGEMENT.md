@@ -24,9 +24,19 @@ The app owns **one atom containing a cljfx context**. [`fx/create-app` in `app.c
 
 The [BPM field](../src/laser_show/views/toolbar.clj#L116-L135) shows the loop: `subs/bpm` reads through the supplied context; committing text produces `{:event/type :timing/set-bpm :bpm new-bpm}`; [the handler](../src/laser_show/events/handlers/timing.clj#L40-L43) updates the current state. See the pinned [cljfx 1.10.6 subscription docs](https://github.com/cljfx/cljfx/blob/1.10.6/README.md#subscriptions-and-contexts) and [event-handling example](https://github.com/cljfx/cljfx/blob/1.10.6/examples/e18_pure_event_handling.clj).
 
+## Opening a show
+
+[`persistent/apply-loaded-project`](../src/laser_show/state/persistent.clj) replaces the show with a project zip's contents, after `checked-project-files` has refused anything that isn't a show. What it keeps and fills in:
+
+- **The rig stays:** this machine's projectors, virtual projectors, `[:rig]` and calibration stay as they are (D-30). The zip's copy of the rig is only read, to match the show onto this rig, and the show's pins follow their units to this rig's ids (`rig-file/rename-pins`).
+- **The group copy:** the rig's copy keeps the definitions of the groups its lasers are in that the incoming show doesn't define, as they were; the incoming show's own definitions win, and none goes into the show (`rig-file/with-group-copy`).
+- **Clean on open:** a keyframe animation's or a vibe role's setting that is missing or no edit could make opens as one is made (`keyframes/filled`, `library/vibe-role-defaults`) before the saved baseline is taken, and a tempo that isn't a finite positive number opens as the default (`opened-bpm`), so the show isn't unsaved right after it opens. It gets a new document identity (`reset-session`).
+- **The setup in use:** the window keeps its size, and a show with no `[:config :midi]` or `[:config :osc]` of its own (the default show, an empty one) takes the outgoing show's (`with-setup-in-use`).
+
 ## Table of Contents
 
 - [Reactive state in this app](#reactive-state-in-this-app)
+- [Opening a show](#opening-a-show)
 - [Overview: Atoms vs Contexts](#overview-atoms-vs-contexts)
 - [Regular Atoms](#regular-atoms)
 - [Contexts](#contexts)

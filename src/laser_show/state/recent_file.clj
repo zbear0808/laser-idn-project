@@ -69,11 +69,9 @@
     (into [p] (comp (remove #{p}) (take (dec max-projects))) projects)))
 
 (defn write!
-  "Write projects to path, never leaving half a file: to a temp file of
-   its own beside it (<name>.<uuid>.tmp, so two windows saving at once
-   don't share one), forced to disk, then moved onto path (rig-store's
-   writers). The folder is made
-   when it isn't there. {:at ms}, or {:error message} with path as it was."
+  "Writes projects to path through a temp file of its own (<name>.<uuid>.tmp,
+   so two windows never share one; rig-store/write-text!). {:at ms}, or
+   {:error message} with path as it was."
   [path projects]
   (let [file (io/file path)
         tmp (io/file (str path "." (random-uuid) ".tmp"))]
