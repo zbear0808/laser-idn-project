@@ -251,13 +251,18 @@
 (defn- short-doc [path]
   (str/replace path #"^plans/" ""))
 
+(defn- stray-file?
+  [path]
+  (not (or (re-find #"\.(md|png|jpg|jpeg|gif|svg|webp)$" path)
+           (re-find #"/mockups/" path))))
+
 (defn- shown-status [by-path path]
   (if-let [v (get-in by-path [path :header "Status" :value])]
     (or (status-word v) (str (first-word v) " ✗"))
     "–"))
 
 (defn- warnings
-  [{:keys [docs by-path deps edges drift local branch]}]
+  [{:keys [docs by-path deps edges drift local branch tracked]}]
   (let [status-of #(some-> (get-in by-path [% :header "Status" :value]) status-word)
         at (fn [path line] (str (short-doc path) (when line (str ":" line))))]
     (concat
@@ -305,7 +310,10 @@
             (when (= "master" branch) " on master (a plan's live copy lives on its branch)")
             (when elsewhere
               (str "; committed at " elsewhere " on "
-                   (str/join ", " (git-lines "branch" "--contains" elsewhere "--format=%(refname:short)")))))))))
+                   (str/join ", " (git-lines "branch" "--contains" elsewhere "--format=%(refname:short)"))))))
+     (for [path tracked
+           :when (stray-file? path)]
+       (str (at path nil) ": not Markdown, a mockup or an image (planning guide rule 11: a probe and its output stay out of plans/)")))))
 
 (defn- cell [s]
   (str/replace (str s) "|" "\\|"))
@@ -397,7 +405,8 @@
                  :edges (supersession ctx)
                  :drift (drift docs)
                  :branches (unmerged-branches present base)
-                 :local (local-files))]
+                 :local (local-files)
+                 :tracked (git-lines "ls-files" "--" "plans"))]
   (print-report ctx)
   (flush)
   (shutdown-agents)
