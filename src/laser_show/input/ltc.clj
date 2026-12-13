@@ -22,6 +22,7 @@
    input.devices': its reader thread steps the runtime atom (on-chunk!),
    which the show clock reads through decoder."
   (:require [clojure.tools.logging :as log]
+            [laser-show.input.timecode-hub :as hub]
             [laser-show.timeline.timecode :as tc])
   (:import [javax.sound.sampled AudioFormat AudioSystem DataLine$Info Mixer Mixer$Info TargetDataLine]))
 
@@ -129,14 +130,6 @@
                (<= f 29) (<= s 59) (<= m 59) (<= h 23))
       {:h h :m m :s s :f f :drop? (= 1 (long (bit 10)))})))
 
-(defn- dropped-frame?
-  [{:keys [m s f drop?]}]
-  (and drop? (zero? (long s)) (< (long f) 2) (not (zero? (mod (long m) 10)))))
-
-(defn- next-tc
-  [t fps]
-  (tc/seconds->tc (+ (tc/tc->seconds t fps) (/ 1.0 (double fps))) fps))
-
 (defn- rate-of
   [rates bit-rate]
   (let [estimate (/ (double bit-rate) (double codeword-bits))]
@@ -144,7 +137,7 @@
 
 (defn- follows?
   [a b fps]
-  (= (dissoc (next-tc a fps) :drop?) (dissoc b :drop?)))
+  (= (dissoc (hub/next-frame a fps) :drop?) (dissoc b :drop?)))
 
 (defn- accept
   [{:keys [since-sync last run rates direction bit-rate] :as d} t dir stamp-ns]
@@ -187,7 +180,7 @@
                   #(bit-at hi lo (+ 16 (long %))))
             t (time-address bit)
             d' (cond
-                 (or (nil? t) (dropped-frame? t)) (assoc (update d :dropped inc) :last nil :run 0)
+                 (or (nil? t) (hub/missing-drop-frame? t)) (assoc (update d :dropped inc) :last nil :run 0)
                  :else (accept d t (if forward? :forward :reverse) stamp-ns))]
         (assoc d' :since-sync 0)))))
 

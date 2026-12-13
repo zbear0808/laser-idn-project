@@ -31,6 +31,8 @@
   [state kind]
   (update-in state [:backend :input :ltc :requests] dissoc kind))
 
+(defn- device-name? [d] (or (nil? d) (string? d)))
+
 (defn- channel? [c] (and (int? c) (<= 0 (long c) 63)))
 
 (defn- saved-line
@@ -106,13 +108,13 @@
     :timecode/set-source (handle-set-source event)
     :timecode/set-offset (handle-set-number event :offset-ms -500 500)
     :timecode/set-freewheel (handle-set-number event :freewheel-ms 500 5000)
-    :timecode/set-ltc-device (if (or (nil? (:device event)) (string? (:device event)))
+    :timecode/set-ltc-device (if (device-name? (:device event))
                                (with-ltc state :device (:device event))
                                {})
     :timecode/set-ltc-channel (if (channel? (:channel event))
                                 (with-ltc state :channel (:channel event))
                                 {})
-    :timecode/set-mtc-input (if (or (nil? (:device event)) (string? (:device event)))
+    :timecode/set-mtc-input (if (device-name? (:device event))
                               {:state (assoc-in state [:config :timecode :mtc-input] (:device event))}
                               {})
     :timecode/refresh-ltc (list-request state)

@@ -50,6 +50,17 @@
      :fps fps
      :tc (when seconds (tc/seconds->tc seconds fps))}))
 
+(defn next-frame
+  "The timecode one frame after t at fps."
+  [t fps]
+  (tc/seconds->tc (+ (tc/tc->seconds t fps) (/ 1.0 (double fps))) fps))
+
+(defn missing-drop-frame?
+  "Is t a drop-frame address that doesn't exist: frames 0 and 1 of a
+   minute's first second, but every tenth minute's (ITU-R BR.780-2 §1.3)?"
+  [{:keys [m s f drop?]}]
+  (boolean (and drop? (zero? (long s)) (< (long f) 2) (pos? (mod (long m) 10)))))
+
 (def sources
   "The timecode sources Settings picks from: MIDI timecode, SMPTE LTC
    audio, Art-Net ArtTimeCode."
@@ -115,7 +126,7 @@
                (ok? frames (dec (Math/round (double fps))))
                (ok? seconds 59) (ok? minutes 59) (ok? hours 23))
       (let [t {:h hours :m minutes :s seconds :f frames :drop? (tc/drop-frame? fps)}]
-        (when-not (and (:drop? t) (zero? (long seconds)) (< (long frames) 2) (pos? (mod (long minutes) 10)))
+        (when-not (missing-drop-frame? t)
           [t fps])))))
 
 (defn step-artnet
@@ -134,7 +145,7 @@
       (let [{last-tc :tc last-fps :fps heard :heard-ns} decoder
             follows? (and last-tc (= fps last-fps) heard
                           (< (- (long now-ns) (long heard)) artnet-follows-ns)
-                          (= t (tc/seconds->tc (+ (tc/tc->seconds last-tc fps) (/ 1.0 (double fps))) fps)))]
+                          (= t (next-frame last-tc fps)))]
         (assoc decoder :synced? (boolean follows?) :heard-ns now-ns :anchor-ns now-ns
                :anchor-seconds (tc/tc->seconds t fps) :fps fps :tc t))
       (update decoder :dropped inc))))
