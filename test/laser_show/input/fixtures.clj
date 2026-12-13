@@ -2,22 +2,29 @@
   "Real-shaped input messages built with midi-clj and osc-clj, a fake
    javax.sound.midi input device, and Carabiner stood in for behind
    beat-carabiner's fns (with-carabiner) and on a loopback port
-   (with-phase-server). app-dispatcher dispatches through a fresh event instance."
+   (with-phase-server), or run for real from lib-carabiner's binary
+   (with-real-carabiner). app-dispatcher dispatches through a fresh event instance."
   (:require [beat-carabiner.core :as bc]
             [cljfx.api :as fx]
             [cljfx.event-handler :as event-handler]
+            [clojure.java.io :as io]
             [laser-show.events.core :as events]
             [laser-show.input.link :as link]
+            [laser-show.test-support.files :as files]
+            [laser-show.test-support.wait :as wait]
             [overtone.midi :as m]
             [overtone.osc.decode :as osc-decode]
             [overtone.osc.encode :as osc-encode]
             [overtone.osc.util :as osc-util])
-  (:import [java.io BufferedReader InputStreamReader]
+  (:import [java.io BufferedReader File InputStreamReader]
+           [java.lang ProcessBuilder$Redirect]
            [java.net InetAddress ServerSocket Socket]
            [java.nio ByteBuffer]
            [java.nio.charset StandardCharsets]
            [java.util Locale]
-           [javax.sound.midi MidiDevice MidiMessage Receiver ShortMessage SysexMessage Transmitter]))
+           [java.util.concurrent TimeUnit]
+           [javax.sound.midi MidiDevice MidiMessage Receiver ShortMessage SysexMessage Transmitter]
+           [org.deepsymmetry.libcarabiner Runner]))
 
 (defn short-message
   "Builds a javax.sound.midi.ShortMessage. channel is 0-based (0-15)."
@@ -217,9 +224,13 @@
           (swap! server update :received conj line)
           (when-let [[_ t q] (re-matches #"phase-at-time (-?\d+) (\S+)" line)]
             (some-> (:hold @server) (deref 5000 nil))
-            (let [phase (double ((:phase-at @server) (parse-long t)))]
-              (write! (str greeting "phase-at-time { :when " t " :quantum " q
-                           " :phase " (if (Double/isNaN phase) "##NaN" (String/format Locale/ROOT "%.6f" (object-array [phase]))) " }\n"))))
+            (let [quantum (parse-double q)]
+              (if-not (and quantum (<= 2.0 quantum 16.0))
+                (write! "bad-quantum\n")
+                (let [beats (double ((:phase-at @server) (parse-long t)))
+                      phase (- beats (* quantum (Math/floor (/ beats quantum))))]
+                  (write! (str greeting "phase-at-time { :when " t " :quantum " q
+                               " :phase " (if (Double/isNaN phase) "##NaN" (String/format Locale/ROOT "%.6f" (object-array [phase]))) " }\n"))))))
           (recur))))
     (catch Exception _ nil)
     (finally
@@ -227,9 +238,9 @@
       (try (.close socket) (catch Exception _ nil)))))
 
 (defn with-phase-server
-  "(f server) with a loopback stand-in for Carabiner's port that greets,
-   records :received lines and answers phase-at-time from :phase-at once
-   :hold is delivered; server an atom {:port :received :phase-at :hold :clients :closed}."
+  "(f server) with a loopback Carabiner that greets, records :received lines and,
+   once :hold is delivered, answers phase-at-time with :phase-at's beats modulo
+   the quantum (bad-quantum outside 2 to 16); server an atom {:port :received :phase-at :hold :clients :closed}."
   [f]
   (let [listening (ServerSocket. 0 50 (InetAddress/getLoopbackAddress))
         server (atom {:port (.getLocalPort listening) :received [] :phase-at (constantly 0.0)
@@ -255,6 +266,51 @@
         (.join acceptor 1000)
         (doseq [^Socket socket (:sockets @server)]
           (try (.close socket) (catch Exception _ nil)))))))
+
+(defn- free-carabiner-port
+  []
+  (loop [tries 20]
+    (let [port (+ 20000 (rand-int 12000))
+          free? (try (.close (ServerSocket. port 50 (InetAddress/getLoopbackAddress))) true
+                     (catch Exception _ false))]
+      (cond free? port
+            (pos? tries) (recur (dec tries))
+            :else (throw (ex-info "No free port for Carabiner" {}))))))
+
+(defn- answers?
+  [port]
+  (try (.close (Socket. "127.0.0.1" (int port))) true
+       (catch Exception _ false)))
+
+(defn with-real-carabiner
+  "(f port) with the Carabiner binary lib-carabiner bundles for this OS
+   running on a free loopback port, stopped after. It joins the machine's
+   Link session, so f only asks it questions: it never sets a tempo."
+  [f]
+  (let [runner (Runner/getInstance)]
+    (when-not (.canRunCarabiner runner)
+      (throw (ex-info "lib-carabiner has no Carabiner for this OS" {:os (System/getProperty "os.name")})))
+    (files/with-temp-dir "carabiner"
+      (fn [^File dir]
+        (let [windows? (.contains (System/getProperty "os.name") "Windows")
+              exe (io/file dir (str "carabiner" (when windows? ".exe")))
+              port (free-carabiner-port)]
+          (with-open [in (io/input-stream (io/resource (str "org/deepsymmetry/libcarabiner/" (.getExecutableName runner))))]
+            (io/copy in exe))
+          (.setExecutable exe true)
+          (let [process (-> (ProcessBuilder. ^java.util.List [(.getPath exe) "--port" (str port) "--daemon"])
+                            (.redirectErrorStream true)
+                            (.redirectOutput ProcessBuilder$Redirect/DISCARD)
+                            (.start))]
+            (try
+              (when-not (wait/until #(answers? port) {:timeout-ms 5000})
+                (throw (ex-info "Carabiner didn't open its port" {:port port :alive? (.isAlive process)})))
+              (f port)
+              (finally
+                (.destroy process)
+                (when-not (.waitFor process 2 TimeUnit/SECONDS)
+                  (.destroyForcibly process)
+                  (.waitFor process 2 TimeUnit/SECONDS))))))))))
 
 (defn app-dispatcher
   "A dispatch fn wired as the app wires its own (co-effects, effects, the
