@@ -43,7 +43,12 @@
   (is (nil? (:mtc-input (tc-config (handle (base {:mtc-input "X"}) {:event/type :timecode/set-mtc-input :device nil})))))
   (testing "Refresh lists the inputs"
     (let [fx (handle (base) {:event/type :timecode/refresh-ltc})]
-      (is (= (get-in fx [:state :backend :input :ltc :requests :list]) (:request-id (:input/ltc-list fx)))))))
+      (is (= (get-in fx [:state :backend :input :ltc :requests :list]) (:request-id (:input/ltc-list fx))))
+      (is (nil? (:input/ltc-open fx)) "and opens nothing while LTC isn't the source")))
+  (testing "with LTC the source, Refresh also reopens the saved line: an unplugged input comes back"
+    (let [fx (handle (base {:source :ltc :ltc {:device "USB Audio" :channel 1}}) {:event/type :timecode/refresh-ltc})]
+      (is (some? (:input/ltc-list fx)))
+      (is (= {:device "USB Audio" :channel 1} (dissoc (:input/ltc-open fx) :request-id))))))
 
 (deftest offset-and-freewheel-clamp-test
   (doseq [[event k expected] [[{:event/type :timecode/set-offset :value 40} :offset-ms 40]

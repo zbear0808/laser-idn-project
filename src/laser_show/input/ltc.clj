@@ -6,7 +6,8 @@
    returns the decoder, a timecode decoder of the shape
    laser-show.input.timecode-hub reads (:synced? :anchor-seconds :anchor-ns
    :heard-ns :fps :direction), with the signal's :level in the last chunk
-   (:none, silence or nothing plugged in; :low; :ok; :clip). It finds the
+   (:none, silence or nothing plugged in; :low; :ok; :clip; :lost, the
+   input went away, lost!). It finds the
    transitions (a slow DC removal, an envelope and a hysteresis of 30 %
    of it), reads biphase mark from their spacing (a transition at every
    bit boundary, one more mid-bit for a 1), keeps the last 96 bits, and on
@@ -329,6 +330,13 @@
    and the position freewheels from what was heard."
   []
   (swap! !state assoc :level :none))
+
+(defn lost!
+  "The input went away by itself (its read failed or ended while it was
+   wanted): the level reads :lost, and the position freewheels from what
+   was heard."
+  []
+  (swap! !state assoc :level :lost))
 
 (defn decoder
   "The decoder as the reader thread last left it, for
