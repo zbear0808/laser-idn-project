@@ -252,6 +252,16 @@
         (events/dispatch! {:event/type :timing/carabiner-connected :connected? false})
         (events/flush!)))))
 
+(deftest tap-and-the-bpm-field-are-off-while-the-app-follows-midi-clock-test
+  (ui/assert-enabled! "#tap-tempo-btn")
+  (ui/assert-enabled! "#bpm-input")
+  (events/write-state! assoc-in [:config :midi :clock-follow?] true)
+  (ui/assert-disabled! "#tap-tempo-btn")
+  (ui/assert-disabled! "#bpm-input")
+  (events/write-state! assoc-in [:config :midi :clock-follow?] false)
+  (ui/assert-enabled! "#tap-tempo-btn")
+  (ui/assert-enabled! "#bpm-input"))
+
 (deftest beat-indicator-moves-on-each-beat-test
   (let [t0 (System/nanoTime)
         tick! #(show-clock/tick! (+ t0 (* % 1000000)))

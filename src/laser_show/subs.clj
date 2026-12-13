@@ -43,6 +43,7 @@
             [laser-show.animation.safety :as safety]
             [laser-show.djlink.decks :as decks]
             [laser-show.input.learn-attempt :as learn-attempt]
+            [laser-show.input.status :as input-status]
             [laser-show.output.driver :as driver]
             [laser-show.rekordbox.apply :as rk-apply]
             [laser-show.routing.rig :as rig]
@@ -345,11 +346,59 @@
       #{}
       (audience-clip-ids (audience-slice context) items))))
 
-(defn mtc-status
-  "Incoming MIDI timecode for the UI: {:state (:running | :freewheel | :stopped)
-   :fps :text}. From the show clock's status, at most 10 times a second."
+(defn timecode-status
+  "Incoming timecode for the UI: {:source (:mtc | :ltc | :artnet) :state
+   (:running | :freewheel | :stopped) :fps :text :level}. From the show
+   clock's status, at most 10 times a second."
   [context]
-  (select-keys (fx/sub-val context get-in [:backend :input :mtc]) [:state :fps :text]))
+  (select-keys (fx/sub-val context get-in [:backend :timecode]) [:source :state :fps :text :level]))
+
+(def ^:private timecode-source-words
+  {:mtc ["MTC" "MIDI timecode"] :ltc ["LTC" "LTC"] :artnet ["Art-Net" "Art-Net timecode"]})
+
+(defn timecode-chip
+  "The timecode chip (Shows tab, timeline editor): {:state :text :tooltip},
+   its text the source's short name and the timecode (— when stopped), its
+   tooltip what the source is doing."
+  [context]
+  (let [{:keys [source state text]} (fx/sub-ctx context timecode-status)
+        [short-name long-name] (timecode-source-words source)]
+    {:state state
+     :text (str short-name " " (if (= :stopped state) "—" text))
+     :tooltip (case state
+                :running (str "Following " long-name " (Settings → Timecode)")
+                :freewheel (str long-name " dropped out: carrying on at the last speed")
+                (str "No " long-name " coming in (Settings → Timecode)"))}))
+
+(defn timecode-config
+  "[:config :timecode]: the source, offset, freewheel, LTC input and
+   channel, and MTC input Settings shows; the LTC device a name or nil,
+   and its channel as input.status/ltc-channel reads it (a bad one is 0)."
+  [context]
+  (let [config (fx/sub-val context get-in [:config :timecode])
+        {:keys [device channel]} (:ltc config)]
+    (assoc config :ltc {:device (when (string? device) device) :channel (input-status/ltc-channel channel)})))
+
+(defn ltc-devices
+  "The LTC audio input's status, [:backend :input :ltc]: {:devices
+   [{:name :channels}] :open {:device :channel} :error}."
+  [context]
+  (select-keys (fx/sub-val context get-in [:backend :input :ltc]) [:devices :open :error]))
+
+(defn midi-input-names
+  "The MIDI inputs listed and connected, by name, sorted."
+  [context]
+  (let [{:keys [available-devices connected-devices]} (fx/sub-val context get-in [:backend :input :midi])]
+    (vec (sort (distinct (concat available-devices connected-devices))))))
+
+(defn midi-clock-settings
+  "The MIDI Clock card: the three switches of [:config :midi]
+   (:clock-follow? :clock-transport? :mmc?), the MMC device ID, the input
+   they come from, and the incoming clock
+   {:state :bpm :command} from the show clock's status."
+  [context]
+  {:switches (select-keys (fx/sub-val context get-in [:config :midi]) [:clock-follow? :clock-transport? :mmc? :mmc-device-id :clock-input])
+   :clock (select-keys (fx/sub-val context get-in [:backend :input :midi :clock]) [:state :bpm :command])})
 
 (defn- active-cue? [state cell]
   (contains? (ex/active-cues state) cell))
@@ -1616,11 +1665,11 @@
   [context action-type col row]
   (= {:type action-type :target [col row]} (fx/sub-ctx context input-learning-target)))
 
-(defn link-sync-enabled?
-  "Check if Link BPM sync is enabled.
-   Depends on: backend domain"
+(defn tempo-followed?
+  "Does Link sync or MIDI Clock set the BPM?
+   Depends on: backend and config domains"
   [context]
-  (fx/sub-val context ex/link-sync-enabled?))
+  (fx/sub-val context ex/tempo-followed?))
 
 (defn link-status
   "Get complete Link status information.

@@ -119,9 +119,7 @@
 
 (defn- show-lasers
   [hardware]
-  (let [projectors (or (:projectors hardware) {})]
-    (filterv #(rig/enabled? (get projectors %))
-             (rig/effective-order (get-in hardware [:rig :order]) projectors))))
+  (rig/enabled-order (or (:projectors hardware) {}) (get-in hardware [:rig :order])))
 
 (defn- readable-zone
   [zone]

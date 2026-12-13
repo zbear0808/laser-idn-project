@@ -156,6 +156,12 @@
                                                       :x2 {:host "10.0.0.5" :service-id 1}
                                                       :x3 {:host "10.0.0.5" :service-id 2}}))))))
 
+(deftest enabled-order-test
+  (let [projectors {:a {:host "10.0.0.3"} :b {:host "10.0.0.2" :enabled? false} :c {:host "10.0.0.1" :enabled? true}}]
+    (is (= [:c :a] (rig/enabled-order projectors [])) "the ones that are on (a missing :enabled? is on), in effective-order")
+    (is (= [:a :c] (rig/enabled-order projectors [:b :a])) "the stored order first, without the ones that are off")
+    (is (= [] (rig/enabled-order {} [:a])))))
+
 (def ^:private old-show
   {:projectors {:projector-10-0-0-5-1 {:name "Laser L" :host "10.0.0.5" :service-id 1 :enabled? true
                                        :zone-groups [:graphics] :exclude-from-all? false}

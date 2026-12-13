@@ -1,6 +1,6 @@
 # Dark means dark: Stop and BLACKOUT that stay dark, from every tab
 
-**Status:** Proposed (2026-12-03)   **Last verified against:** 426648c2
+**Status:** Ready (2026-12-03; the owner answered all ★ 2026-12-12, the safety-stage yeses included: "go with all your recommendations"; each commit that lands one carries `Safety-reviewed: decision n, owner all ★ 2026-12-12`)   **Last verified against:** 426648c2
 **Depends on:** none (honest-status's band is optional: §9, "Where this meets the other plans")   **Supersedes:** none   **Related findings:** 04 LV-1, LV-2, LV-7 (its BLACKOUT part); 01 FR-4 (▶ and the two Stops); 05 RS-4 (a test pattern through Stop); 06 IN-2; 08 ER-12; 07 HX-3 (the Stop and Blackout rows); 09 task 18; overview §7 Q1–Q4
 
 Paths are under `src/laser_show/` unless they start with `test/` or `plans/`. **NEW** marks what doesn't exist yet. The frozen contract (the semantics table, its EDN, the pin) is [01-contract.md](01-contract.md).

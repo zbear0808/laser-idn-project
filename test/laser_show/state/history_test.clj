@@ -114,7 +114,8 @@
       (is (false? (changed? #(assoc-in % [:timing :bpm] 128.0))))
       (is (false? (changed? #(assoc-in % [:chains :effect-chains [1 0] :active?] true))))
       (is (false? (changed? #(assoc-in % [:chains :effect-chains [1 0] :items 0 :collapsed?] true))))
-      (is (false? (changed? #(assoc-in % [:config :preview :grid-layout] [3 3])))))
+      (is (false? (changed? #(assoc-in % [:config :preview :grid-layout] [3 3]))))
+      (is (false? (changed? #(assoc-in % [:config :timecode :offset-ms] 40)))))
     (testing "content changes are undoable"
       (is (true? (changed? edit-content)))
       (is (true? (changed? #(assoc-in % [:projectors :proj-1 :enabled?] false))))
@@ -136,6 +137,7 @@
     (is (false? (changed? #(assoc-in % [:timing :bpm] 128.0))) "BPM is live")
     (is (false? (changed? #(assoc-in % [:chains :effect-chains [1 0] :active?] true))) "effect on/off is live")
     (is (true? (changed? #(assoc-in % [:config :preview :grid-layout] [3 3]))) "prefs mark unsaved")
+    (is (true? (changed? #(assoc-in % [:config :timecode :source] :ltc))) "the timecode source is prefs")
     (is (true? (changed? edit-content)))))
 
 (deftest restore-document-keeps-live-and-prefs-test

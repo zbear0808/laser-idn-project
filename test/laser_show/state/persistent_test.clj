@@ -207,6 +207,16 @@
       (is (= original-projector (get-in (ser/load-from-zip test-project-file) ["hardware.edn" :projectors :test-proj]))
           "and the zip's copy of the projector, as it was"))))
 
+(deftest timecode-config-round-trips-test
+  (let [tc {:source :ltc :offset-ms -40 :freewheel-ms 2000 :ltc {:device "USB Audio" :channel 1} :mtc-input "IAC"}
+        state (assoc-in (test-state) [:config :timecode] tc)]
+    (save! state test-project-file)
+    (is (= tc (get-in (open (domains/build-initial-state) test-project-file) [:config :timecode]))
+        "saved with the show")
+    (is (= (get-in (domains/build-initial-state) [:config :timecode])
+           (get-in (persistent/default-show-files state) ["project-metadata.edn" :config :timecode]))
+        "the machine's choice never ships in the default show")))
+
 (deftest a-saved-bpm-that-is-not-a-finite-positive-number-opens-as-the-default-test
   (let [files (persistent/project-files (test-state))
         opened (fn [bpm] (get-in (persistent/apply-loaded-project

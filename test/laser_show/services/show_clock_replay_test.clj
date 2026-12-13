@@ -15,7 +15,7 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
-            [laser-show.input.mtc :as mtc]
+            [laser-show.input.timecode-hub :as timecode-hub]
             [laser-show.input.store :as store]
             [laser-show.routing.targets :as targets]
             [laser-show.services.show-clock :as show-clock]
@@ -55,7 +55,7 @@
 
 (use-fixtures :each (fn [f]
                       (output-errors/clear!)
-                      (try (with-redefs [mtc/current (constantly {:state :stopped})]
+                      (try (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
                              (f))
                            (finally
                              (store/clear-continuous-values!)
