@@ -75,6 +75,7 @@
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.backend.output-runtime :as output-runtime]
             [laser-show.backend.streaming-engine :as se]
+            [laser-show.test-support.devices-kit :as devices-kit]
             [laser-show.test-support.engines :as test-engines]
             [laser-show.test-support.fake-dac :as fake-dac]
             [laser-show.events.core :as events]
@@ -354,29 +355,6 @@
 (defn- dispatch! [event]
   (events/event-handler event))
 
-(defn- drain-on-a-thread!
-  [timeout-ms interrupt]
-  (let [entered? (atom false)
-        sent? (atom (not= :during interrupt))
-        result (atom nil)
-        t (Thread. ^Runnable
-                   (fn []
-                     (when (= :before interrupt) (.interrupt (Thread/currentThread)))
-                     (reset! entered? true)
-                     (let [threw (try (output-runtime/drain! timeout-ms) nil
-                                      (catch Throwable e e))]
-                       (while (not @sent?) (Thread/onSpinWait))
-                       (reset! result {:threw threw :flag? (Thread/interrupted)})))
-                   "walk-drain")]
-    (.start t)
-    (when (= :during interrupt)
-      (while (not @entered?) (Thread/onSpinWait))
-      (Thread/sleep 10)
-      (.interrupt t)
-      (reset! sent? true))
-    (.join t 15000)
-    @result))
-
 (defn- run-step!
   [world {:keys [step id kind ms timeout-ms interrupt] :as s}]
   (case step
@@ -398,15 +376,15 @@
     :block-send (swap! (:faults world) assoc [id :send-block] (select-keys s [:ms :then]))
     :block-close (swap! (:faults world) assoc [id :close-block] ms)
     :drain (let [t0 (System/nanoTime)
-                 {:keys [threw flag?] :as result} (drain-on-a-thread! timeout-ms interrupt)]
+                 {:keys [thrown interrupted?] :as result} (devices-kit/on-interrupted-thread #(output-runtime/drain! timeout-ms) interrupt 15000)]
              (let [took (/ (- (System/nanoTime) t0) 1e6)
                    limit (+ timeout-ms se/STOP_JOIN_MS (* 3 se/CLOSE_MS) 300)]
                (when (and (:timing? world) (> took limit))
                  (problem! world (str "inv 6: drain! " timeout-ms " took " (long took) " ms"))))
              (cond
-               (nil? result) (problem! world "drain! did not return within 15 s")
-               threw (problem! world (str "drain! threw " threw))
-               (and interrupt (not flag?)) (problem! world (str "drain! interrupted " (name interrupt) " lost the interrupt")))
+               (= :timed-out result) (problem! world "drain! did not return within 15 s")
+               thrown (problem! world (str "drain! threw " thrown))
+               (and interrupt (not interrupted?)) (problem! world (str "drain! interrupted " (name interrupt) " lost the interrupt")))
              (when (seq (output-runtime/registry))
                (problem! world (str "drain! left " (vec (keys (output-runtime/registry))) " in the registry")))
              (when-let [wanted (:wanted (output-runtime/status))]
@@ -549,13 +527,6 @@
            :when (not= closes (if (= s current) 0 1))]
        (str "inv 3: " id "'s session " s (when (= s current) ", the running one,") " was closed " closes " times")))))
 
-(defn- live-objects
-  []
-  (filter #(or (instance? Thread %)
-               (instance? DatagramSocket %)
-               (and (map? %) (contains? % :frame-provider)))
-          (tree-seq coll? seq (state/get-raw-state))))
-
 (defn- check-threads
   [world]
   (concat
@@ -565,7 +536,7 @@
                wrong (distinct (remove (fn [[kind thread]] (= (where kind) thread)) @(:threads rec)))]
          :when (seq wrong)]
      (str "inv 4: " id "'s driver was called " (vec wrong) " (C-7)"))
-   (when (seq (live-objects))
+   (when (seq (devices-kit/live-objects))
      ["inv 4: app state holds a thread, socket or engine"])))
 
 (defn- check-status

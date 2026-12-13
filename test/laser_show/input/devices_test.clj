@@ -16,6 +16,7 @@
             [laser-show.input.router :as router]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
+            [laser-show.test-support.devices-kit :as devices-kit]
             [laser-show.test-support.walk :as walk])
   (:import [java.net BindException]
            [java.util.concurrent CountDownLatch]
@@ -391,17 +392,10 @@
           (testing "with a request still running, the thread that releases is interrupted"
             (is (devices/submit! {:op :midi/list :request-id 3} (submitted results)))
             (is (deref entered 2000 false))
-            (let [done (promise)]
-              (doto (Thread. ^Runnable
-                             (fn []
-                               (.interrupt (Thread/currentThread))
-                               (let [r (try {:value (devices/release! 10000)} (catch Throwable e {:thrown e}))]
-                                 (deliver done (assoc r :interrupted? (Thread/interrupted))))))
-                (.start))
-              (let [r (deref done 5000 ::timed-out)]
-                (is (not= ::timed-out r))
-                (is (nil? (:thrown r)) "release! doesn't throw")
-                (is (true? (:interrupted? r)) "and leaves the interrupt for its caller")))
+            (let [r (devices-kit/on-interrupted-thread #(devices/release! 10000) :before 5000)]
+              (is (not= :timed-out r))
+              (is (nil? (:thrown r)) "release! doesn't throw")
+              (is (true? (:interrupted? r)) "and leaves the interrupt for its caller"))
             (is (= 1 (calls-of calls :close-device)) "the MIDI input is closed")
             (is (= [9000] @closed) "the OSC server is closed")
             (is (= {:midi #{} :osc nil} (devices/open-ports)))
