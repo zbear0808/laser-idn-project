@@ -10,6 +10,7 @@
    [laser-show.events.handlers.zone-groups :as zone-groups]
    [laser-show.events.handlers.zone-patterns :as zone-patterns-handlers]
    [laser-show.events.handlers.step-grid :as step-grid-handlers]
+   [laser-show.events.handlers.timecode :as timecode]
    [laser-show.events.handlers.timing :as timing]
    [laser-show.events.handlers.ui :as ui-handlers]
    [laser-show.events.handlers.connection :as connection]
@@ -57,6 +58,7 @@
       "pattern-pads" (zone-patterns-handlers/handle event)
       "step-grid" (step-grid-handlers/handle event)
       "timing" (timing/handle event)
+      "timecode" (timecode/handle event)
       "transport" (timing/handle event)
       "show-clock" (timing/handle event)
       "automation" (timing/handle event)

@@ -19,7 +19,7 @@
 (def hot
   "The output path, where no call may reflect: the 60 Hz show clock, the
    engines and the drivers run it on every frame or packet."
-  #"laser_show/(idn|backend|output|animation|routing|services)/.*|laser_show/views/components/preview\.clj")
+  #"laser_show/(idn|backend|output|animation|routing|services|dmx)/.*|laser_show/views/components/preview\.clj")
 
 (def warning
   "A compiler warning about a file of this app: [line kind file]."

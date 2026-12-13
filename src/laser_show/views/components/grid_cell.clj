@@ -277,6 +277,10 @@
                            {:fx/type :menu-item
                             :text "Edit Cue..."
                             :on-action (assoc open-editor-event :col col :row row)}
+                           {:fx/type :menu-item
+                            :id "export-ild-menu-item"
+                            :text "Export .ild…"
+                            :on-action {:event/type :ilda/export :key [col row]}}
                            {:fx/type :separator-menu-item}
                            {:fx/type :menu-item
                             :text "Clear Cell"
