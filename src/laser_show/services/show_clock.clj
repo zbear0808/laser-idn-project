@@ -15,10 +15,12 @@
       (events.live-edits/render-state, once per change of either: the
       cues each run plays and the global effects; everything else, the
       engines' inputs included, reads the tick's state as it is; step 1
-      gets the recorded show from it too, so a drag records as it moves),
-      the recorded show with its open touches playing their hand values
-      (timeline.param-recording/touched), each in its own try, at its timing context and with one render context
-      for the whole tick: the tick's one read of app state and of the input
+      reads the recorded show and its hand moves from it too, so a drag
+      records as it moves),
+      the recorded show with its pass's quiet and its open touches
+      playing their hand values (recording/recorded-run), each in its own
+      try, at its timing context and with one render context for the
+      whole tick: the tick's one read of app state and of the input
       store (every tick, playing or not), the faders as their bindings now
       give them (vibes.faders/tick-inputs, looked up once for the render
       and the meters), the presses tap reactions follow
@@ -71,7 +73,6 @@
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex]
-            [laser-show.timeline.param-recording :as param-recording]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]
@@ -123,16 +124,12 @@
           t0 (System/nanoTime)
           render-ctx (frame-service/render-context-with-inputs state input-values global-clock pulses zone-ctx)
           edited (edited-cells state)
-          pass (recording/open-pass-quiet state rec)
-          pass-key (when pass (:key rec))
-          touch (param-recording/touched (:param rec))
+          recorded (recording/recorded-run state rec)
           cues (mapv (fn [run]
                        (let [audition (shows/audition-at state (:cell run))]
-                         (render-cue run bpm (cond-> render-ctx
+                         (render-cue run bpm (cond-> (recording/with-recorded-run render-ctx recorded (:cell run))
                                                (contains? edited (:cell run)) (assoc :item-points? true)
-                                               audition (assoc :audition audition)
-                                               (and pass (= pass-key (:cell run))) (assoc :pass pass)
-                                               (and touch (= (:key rec) (:cell run))) (assoc :automation-touch touch)))))
+                                               audition (assoc :audition audition)))))
                      runs)
           render-ns (- (System/nanoTime) t0)]
       (record-render! cues render-ns (:global-effects render-ctx))
@@ -254,7 +251,7 @@
                        :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)
                        :wall-ms wall-ms
                        :faders (:faders inputs)
-                       :live (some->> (recording/session state) :show-id (shows/show-at live))}
+                       :live live}
          before @show-time/!runtime
          t0 (or (:t0-ns before) now-ns)
          now-ms (/ (- (long now-ns) (long t0)) 1e6)

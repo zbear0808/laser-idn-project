@@ -827,10 +827,11 @@
 
 (defn- sample-params
   [rec state sess obs live]
-  (let [cue (when (and (true? (get-in state [:recording :settings :automation-arm?])) (nil? (:stop sess))) live)
+  (let [cue (when (param-recording/arm-on? state) (shows/show-at live (:show-id sess)))
         open (when obs (get (:passes rec) (:current rec)))
         prec (:param rec)
-        prec' (param-recording/touch-step prec cue (:history state) (when open (:pos obs)) (:start open))]
+        prec' (param-recording/touch-step prec cue (get-in live [:recording :session :hand]) (:history state)
+                                          (when open (:pos obs)) (:start open))]
     (if (identical? prec prec') rec (assoc rec :param prec'))))
 
 (defn- pass-report [sess n p]
@@ -882,8 +883,9 @@
   "[rec' reports]: the recording runtime one tick on (02a §4), rec the one
    before (nil before the session's first tick), with state the tick's app
    state, rt the show time runtime after this tick's step and inputs
-   {:wall-ms :now-ms :bpm :faders :live}, :live the recorded show as the
-   tick renders it (a visual editor's drag applied). In order: the tick's
+   {:wall-ms :now-ms :bpm :faders :live}, :live the tick's render state
+   (app state with a visual editor's drag applied), where the recorded
+   show and its session's hand marks are read. In order: the tick's
    boundary, then the stamps of the entries logged since, then the fader
    samples, then the parameter moves while Automation Arm is on
    (param-recording/touch-step, :param: a pass's runs go into it as it
@@ -941,6 +943,28 @@
     (when-let [sess (session state)]
       (when (= (:id sess) (:session rec))
         (pass-quiet sess)))))
+
+(defn recorded-run
+  "What the render gives the run of the show rec (the show clock's
+   recording runtime) records, worked out once a tick: {:key :pass
+   :automation-touch}, its pass's quiet (open-pass-quiet) while a pass is
+   open and its open touches (param-recording/touched); nil with neither."
+  [state rec]
+  (let [pass (open-pass-quiet state rec)
+        touch (param-recording/touched (:param rec))]
+    (when (or pass touch)
+      {:key (:key rec) :pass pass :automation-touch touch})))
+
+(defn with-recorded-run
+  "render-ctx for the run of cell, with recorded's (recorded-run) :pass and
+   :automation-touch when cell is the recorded show's."
+  [render-ctx recorded cell]
+  (if (and recorded (= cell (:key recorded)))
+    (let [{:keys [pass automation-touch]} recorded]
+      (cond-> render-ctx
+        pass (assoc :pass pass)
+        automation-touch (assoc :automation-touch automation-touch)))
+    render-ctx))
 
 (defn- restart-id-of [state]
   (-> state :playback :requests :restart :id))

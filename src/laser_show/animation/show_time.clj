@@ -524,8 +524,8 @@
       its passes close and open, the stamps of what was logged since, its
       fader samples (inputs' :wall-ms, the wall clock read with the tick's
       state, and :faders, the tick's fader values), its parameter moves
-      while Automation Arm is on (inputs' :live, the recorded show as the
-      tick renders it), and its reports; with
+      while Automation Arm is on (inputs' :live, the tick's render state),
+      and its reports; with
       no session, Capture's global stamps of the always-on log
       (recording/capture-step, :capture);
    7. each playing show's replay index (index-replays), after the

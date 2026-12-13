@@ -51,7 +51,7 @@
 
 ## Deviations, and why
 
-- **Automation Arm is in the track list's corner, beside Re-Enable Automation, not beside ●.** Beside ● it took 30 px of the top bar (toggle 28, spacing 2; Capture is 25, ● 27): at 1280 px the zoom slider fell from 54 to 24 px, 8 above its 16 px minimum on macOS fonts. P2's 25 px Re-Enable button already tucked the zoom unit on Linux's fonts at 1280 (`138739a1`), so this would too. The corner holds Ableton's Control Bar pair, Automation Arm and Re-Enable Automation, side by side, and the bar is as wide as before (zoom slider 54 px again). **A question for the owner.**
+- **Automation Arm is in the track list's corner, beside Re-Enable Automation, not beside ●** (accepted by the owner in the fix round). Beside ● it took 30 px of the top bar (toggle 28, spacing 2; Capture is 25, ● 27): at 1280 px the zoom slider fell from 54 to 24 px, 8 above its 16 px minimum on macOS fonts. P2's 25 px Re-Enable button already tucked the zoom unit on Linux's fonts at 1280 (`138739a1`), so this would too. The corner holds Ableton's Control Bar pair, Automation Arm and Re-Enable Automation, side by side, and the bar is as wide as before (zoom slider 54 px again). **A question for the owner.**
 - **The modulatable parameters' static slider is now a `gesture/slider`** (`modulator_param_control.clj`, outside §10's row). §1.9 assumed every parameter slider's drag is one press; that one sent each value as its own edit and undo step with no press, so a drag recorded as one-tick points. Now a drag is one undo step ("Adjust Amount") and one touch. `modulator-editor-test`'s two "the slider still sets it" checks press the slider first: a value set with no press is the model's echo.
 - **Runs carry `:from`** (the value before the touch): a parameter with no automation needs it to start its new envelope or curve (§7.15 row 2). A run is `{:from :points :open?}`, not a bare point list.
 - **A run on a clip is cut to the clip's window with its value interpolated at the edge** (§7.15 row 4), so the run's value at the clip's end is written, not only its samples inside.
@@ -63,6 +63,53 @@
 ## What's left
 
 - **For the integrator:** the full gate; `RECORD_FUZZ_SEEDS=200`; CI's Linux and Windows jobs (the toolbar test on Linux's fonts).
-- **A pass written while a slider is still held seals that press** (`wrap-history`: any other undoable edit interrupts the open transaction), so in the app a touch held across a loop's wrap ends about 250 ms after the wrap, when pass 1's write lands, and the slider's later moves do nothing. The pure path (`loop-passes-write-their-touches-test`) holds the touch across the wrap. Fixing it means a pass write that doesn't interrupt a press, a history change: not built, a question for the owner.
+- *(Fixed in the fix round, below.)* **A pass written while a slider is still held seals that press** (`wrap-history`: any other undoable edit interrupts the open transaction), so in the app a touch held across a loop's wrap ends about 250 ms after the wrap, when pass 1's write lands, and the slider's later moves do nothing. The pure path (`loop-passes-write-their-touches-test`) holds the touch across the wrap. Fixing it means a pass write that doesn't interrupt a press, a history change: not built, a question for the owner.
 - **Next is P5**, the envelope commands.
 - Nothing needs hardware.
+
+## Fix round (the integrator's review, `review-p4-0{1,2,3}-*.md`)
+
+The branch was at `fee156ce`, with the three reports committed. The owner accepted the arm's place in the corner and asked for the touch held across a wrap to last as long as its press.
+
+| Item | Commit | What |
+|---|---|---|
+| 03 #1-#4, #7 | `a2844fde` | NEW `param-recording/arm-on?`, one check for `records?` and the clock. `pass-writes` reads with `automation/envelope-of`, `model/curve-param-spec` and `model/curve-track-of` (now public). The track side of the recordable effects comes from `model/track-effect-owners`, whose entries carry `:effect`; `automation/effects-in` is private again. `replay/param-index` uses `curve-param-spec`. NEW `recording/recorded-run` and `with-recorded-run` are shared by show-clock's render and the contact sheet. Nits: show-clock docstring, the `get` in `effects/automated`. |
+| 02 #1, #3-#6; 03 #5, #7 | `14f70517` | The overlay covers the span a move will replace (NEW `cc/tl-record-cover`), draws the move in `cc/tl-record-run` (the theme's red), clips it to the clip's span on an envelope row, draws a one-point move as a dot, and keeps only counts, ends and the clip in `::shown`. One `pass-values` reader for samples and moves; NEW `layout/row-param`. Arm, Overdub and Punch send `:toggle? true`, which `handle-set-option` flips against app state. The arm lights red (`.tl-automation-arm`). |
+| 01 #1 | `2f5c62ec` | Each part of a run on a track curve goes into the curve that plays there (the hold rule), and NEW model op `:extend-curve` stretches it: forward by its length, or back by its start with its points kept at their beats. |
+| Q2, 01 #2-#5 | `a719bd35` | One recording is one undo step. A recorded hand edit marks its key (NEW `mark-hand-moves`, `[:recording :session :hand]`) and tags its step (`:history/recording`). The pass's write (`:history/recording-write`, NEW `state.history/recording-step`) takes the session's tagged steps off the stack and pushes one step from the oldest; an open press is not sealed, its baseline moving after the write. `touch-step` opens touches on new hand marks: Undo, Redo and keyframes switched on record nothing, a typed value is its own one-tick touch, an aborted press (`:aborted-gesture`) drops its run. The clock passes the render state as `:live`. The walk touches a clip envelope and a folder effect; invariant 16 covers envelopes and one-point runs; invariant 1 is strict again. |
+| 02 #2 | `92d90816` | TestFX: a modulatable slider's drag is one "Adjust Amount" step on the grid, a keyframe and an inactive modulator. |
+| 03 #6, #8 | `9a80960a` | `domains.clj` and the plan's text say where the arm is. P5 gains step 5.0 (the overlay support moves to `timeline.recording-draw`, the open runs move onto the pass). |
+| | `facee7ff` | The app's slider move is one step, "Record Automation". |
+| deslop | `79fdf8fa` | `handle-set-option` inline; a docstring. |
+
+**What Live does, and what's unverified:**
+- Undo: one recording is one step. This was decided by the owner as Live does it, and built that way.
+- Escape during a drag: the manual doesn't describe it (*unverified*). Built: an aborted press leaves no edit, so its run is dropped.
+
+**Red runs, each before its fix:**
+- `recording-handlers-test/record-toggles-flip-the-current-setting-test`: 3 failures.
+- `timeline-record-test/overlay-draws-a-touch-as-it-records-test`, with the view at `a2844fde`: 1 failure, 1 error.
+- `param-recording-test/pass-writes-table-test`: 5 failures (the two new rows).
+- `recording-handlers-test/hand-edits-fold-into-the-pass-step-test` and `a-pass-write-keeps-an-open-press-test`: 7 failures.
+- `modulator-editor-test/a-modulatable-slider-drag-is-one-step-test`, with `modulator_param_control.clj` as it was before `ce37c0b4`: 3 errors.
+- The touch tests `undo-and-keyframes-never-read-as-a-touch-test`, `a-typed-value-while-another-press-is-open-test` and `an-aborted-drag-writes-nothing-test` were written against the new hand-mark signature, so they had no red run on the old one. The reviewer's findings, which they pin, came from reading the code.
+
+**Green at `79fdf8fa`:**
+- Unit:
+  - param-recording, recording, recording-handlers, timeline-handlers, history-handlers, history, history-walk, live-edits, show-clock, chain-params-handlers, automation, model, replay, layout, frame-service (goldens), effects, contact-sheet, docs and comments. All green.
+  - Walk at default seeds: 23 passes, 9 with moves. With `RECORD_FUZZ_SEEDS=20`: 122 passes, 18 with moves.
+- TestFX headless: timeline-record, timeline-automation, timeline-toolbar, modulator-editor and timeline-editor, 103 tests, 0 failures.
+- kondo (src, test, scripts; and dev) clean. Reflection passed, at baseline.
+- Scorecard rows (counting JVM, macOS arm64):
+  - `:tick-recording` 475,980 B
+  - `:tick-show-param-curves` 325,127 B
+  - `:tick-show-plain` 219,683 B
+  - All unchanged.
+- `debug-output/p4fix-overlay.png`: the move in red over a covered span of the curve track.
+
+**Deviations:**
+- An open press's moves made before a pass's write go into the pass's step, whichever control it is. A press that isn't recorded can't be split from the write either. The press keeps going after the write.
+- A track curve's run goes only into the curve that plays at each beat (the hold rule), and no longer into every curve item it overlaps. Where items overlap, the hidden one isn't written.
+- `stale-transaction-ms` still seals a slider held perfectly still past its deadline, which ends its touch. Not changed.
+
+**What's left:** the integrator's gate and `RECORD_FUZZ_SEEDS=200`. P5 step 5.0 is planned.

@@ -73,6 +73,8 @@
   (def tl-end-marker (web-a "#FFFFFF" 0.4))
   (def tl-record-band (web-a red 0.12))
   (def tl-record-mark (web red))
+  (def tl-record-run (web red))
+  (def tl-record-cover (web-a bg-base 0.85))
   (def tl-record-quiet (web-a bg-base 0.3))
   (def tl-take-lane (web bg-base))
   (def tl-comp-highlight (web text-primary))

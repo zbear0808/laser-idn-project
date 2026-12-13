@@ -9,14 +9,14 @@
    lock on and off, an armed track deleted and put back, and New and Open
    (both refused while recording), Automation Arm on and off with a
    slider's press, moves and release and a typed value on a track effect's
-   Hue, with the
+   Hue, a clip effect's X scale or a folder effect's Hue, with the
    show clock stepped by hand (show-time/step, the wall clock 10⁶ ms
    ahead, ±1 ms of jitter) and its reports delivered 1-3 ticks late, some
    twice. Every event goes through the real pipeline.
    After every step: wrap-capture wrote only [:recording] (the same event
    without it leaves the rest of the state the same: invariant 8); a
    report handled again changes nothing, and one pass is at most one undo
-   step, after the open press's it seals (1); every recorded item lies in its take's spans (2); a voice's
+   step (1); every recorded item lies in its take's spans (2); a voice's
    clips of one pass never overlap on a track (3); a press or a vibe change,
    its stamp and the item and clip it wrote share one double (4); every
    voice clip has a target (6); Record never lights the output in the dark
@@ -24,8 +24,8 @@
    every stamp lies in its pass (12); no HIT press while a session exists
    taps the tempo (13); one pass's takes share a name (14); with Punch,
    every pass lies in the brace, the loop on or off (15); a pass changes
-   no :param curve outside its span, but a typed value's one point, which
-   is added (16); Capture changes
+   no :param curve and no clip envelope outside its moves' spans (a typed
+   value's one point between the points around it) (16); Capture changes
    nothing but the document, in one undo step, removes no take and names
    its take \"Capture\".
    RECORD_FUZZ_SEED=<seed> for one seed, RECORD_FUZZ_SEEDS=<n> for 1 to n;
@@ -70,14 +70,20 @@
 
 (def ^:private e-walk #uuid "00000000-0000-4000-8000-0000000000e7")
 (def ^:private e-walk2 #uuid "00000000-0000-4000-8000-0000000000e8")
+(def ^:private e-clip #uuid "00000000-0000-4000-8000-0000000000e9")
+(def ^:private e-folder #uuid "00000000-0000-4000-8000-0000000000ea")
+(def ^:private w-clip #uuid "00000000-0000-4000-8000-0000000000c9")
+(def ^:private f-walk #uuid "00000000-0000-4000-8000-0000000000f7")
+(def ^:private t-in-folder #uuid "00000000-0000-4000-8000-0000000000f8")
 
 (def ^:private shape {:items [{:type :preset :preset-id :circle :enabled? true}]})
 
 (defn- w-show [name tracks extra]
   (model/normalize-timeline-cue
    (merge {:name name :editor-type :timeline :tracks tracks
-           :items [{:id (random-uuid) :type :preset :preset-id :circle :enabled? true
-                    :track-id (:id (first tracks)) :timeline/start 0.0 :timeline/duration 32.0}]}
+           :items [{:id w-clip :type :preset :preset-id :circle :enabled? true
+                    :track-id (:id (first tracks)) :timeline/start 0.0 :timeline/duration 32.0
+                    :effects [{:id e-clip :effect-id :scale :enabled? true :params {:x-scale 1.0 :y-scale 1.0}}]}]}
           extra)))
 
 (defn- w-world []
@@ -94,7 +100,10 @@
       (assoc-in [:chains :shows s1] (w-show "S1" [{:id t-hit :type :track :record {:input #{:hit :accent :flash}}
                                                    :effects [{:id e-walk :effect-id :set-hue :enabled? true :params {:hue 0.0}}]}
                                                   {:id t-vibe :type :track :record {:input #{:vibe}}}
-                                                  {:id t-dark :type :track :record {:input #{:blackout}}}]
+                                                  {:id t-dark :type :track :record {:input #{:blackout}}}
+                                                  {:id f-walk :type :group
+                                                   :effects [{:id e-folder :effect-id :set-hue :enabled? true :params {:hue 180.0}}]
+                                                   :items [{:id t-in-folder :type :track}]}]
                                             {}))
       (assoc-in [:chains :shows s2] (w-show "S2" [{:id t2 :type :track :record {:input #{:hit :accent :flash :vibe :blackout}}
                                                    :effects [{:id e-walk2 :effect-id :set-hue :enabled? true :params {:hue 0.0}}]}]
@@ -212,7 +221,8 @@
       (< r 93) [:toggle-play]
       (< r 94) [:open]
       (< r 96) [:blackout-release]
-      :else [:touch (let [k (.nextInt rnd 10)] (cond (< k 1) 0 (< k 7) 1 (< k 9) 2 :else 3)) (double (.nextInt rnd 360))])))
+      :else [:touch (let [k (.nextInt rnd 10)] (cond (< k 1) 0 (< k 7) 1 (< k 9) 2 :else 3)) (double (.nextInt rnd 360))
+             (.nextInt rnd 3)])))
 
 (defn- step-event [[kind a b latency] t]
   (case kind
@@ -241,20 +251,42 @@
   [state]
   (if (history/gesture-id (:history state)) 1 0))
 
-(defn- param-curves-of [state show-id]
-  (into {} (keep (fn [i] (when (and (:param i) (seq (:points i))) [(:id i) i]))) (get-in state [:chains :shows show-id :items])))
+(defn- automation-lanes
+  [state show-id]
+  (let [items (get-in state [:chains :shows show-id :items])]
+    (into {}
+          (concat
+           (keep (fn [i] (when (and (:param i) (seq (:points i)))
+                           [[:curve (:id i)] {:param [(get-in i [:param :effect]) (get-in i [:param :key])]
+                                              :origin (takes/origin i) :points (:points i)}]))
+                 items)
+           (for [c items
+                 fx (:effects c)
+                 [k pts] (:automation fx)
+                 :when (seq pts)]
+             [[:envelope (:id c) (:id fx) k] {:param [(:id fx) k] :origin (takes/origin c) :points pts}])))))
+
+(defn- allowed-spans
+  [runs {:keys [origin points]}]
+  (let [beats (sort (map #(+ (double origin) (double (nth % 0))) points))]
+    (for [{run :points} runs]
+      (if (= 1 (count run))
+        (let [b (double (ffirst run))]
+          [(or (last (filter #(<= % b) beats)) Double/NEGATIVE_INFINITY)
+           (or (first (filter #(>= % b) beats)) Double/POSITIVE_INFINITY)])
+        [(double (ffirst run)) (double (first (peek run)))]))))
 
 (defn- curve-outside-problem
-  [state after {[a b] :span :keys [show-id param-runs]}]
-  (first (for [[id before] (param-curves-of state show-id)
-               :let [now (get (param-curves-of after show-id) id)
-                     {e :effect k :key} (:param before)]
-               :when (and now (not-any? #(= 1 (count (:points %))) (get param-runs [e k])))
+  [state after {:keys [show-id param-runs]}]
+  (first (for [[id before] (automation-lanes state show-id)
+               :let [now (get (automation-lanes after show-id) id)
+                     spans (allowed-spans (get param-runs (:param before)) before)
+                     at (fn [{:keys [origin points]} beat] (curves/value-at points (- (double beat) (double origin))))]
+               :when now
                beat (range 0.0 40.0 0.25)
-               :when (or (< beat (- (double a) 1e-6)) (> beat (+ (double b) 1e-6)))
-               :let [at (fn [c] (curves/value-at (:points c) (- beat (takes/origin c))))]
-               :when (> (Math/abs (- (at before) (at now))) 1e-9)]
-           {:invariant 16 :why "a pass changed a curve outside its span" :curve id :beat beat :span [a b]})))
+               :when (not-any? (fn [[lo hi]] (<= (- (double lo) 1e-6) beat (+ (double hi) 1e-6))) spans)
+               :when (> (Math/abs (- (at before beat) (at now beat))) 1e-9)]
+           {:invariant 16 :why "a pass changed a curve or an envelope outside its moves" :lane id :beat beat :spans spans})))
 
 (defn- report-problem
   [state s1 s2 report]
@@ -269,7 +301,7 @@
                    {:invariant 12 :seq sq :beat beat :span (:span report)})))
         (when pass? (curve-outside-problem state s1 report))
         (when-not (= (:chains s1) (:chains s2)) {:invariant 1 :why "handled again, it changed the show"})
-        (when (> (count (get-in s1 [:history :undo-stack])) (+ (inc (count (get-in state [:history :undo-stack]))) (sealed state)))
+        (when (> (count (get-in s1 [:history :undo-stack])) (inc (count (get-in state [:history :undo-stack]))))
           {:invariant 1 :why "more than one undo step"})
         (when pass?
           (first (for [[k _] takes-before :when (not (contains? takes-after k))] {:invariant 9 :take-gone k})))
@@ -343,7 +375,7 @@
                     w (cond-> (assoc w :state s1 :problem (or p (report-problem state s1 s2 report) (some :problem beats)))
                         (not= (:chains state) (:chains s1)) (update :written (fnil inc 0))
                         (and (= :recording/pass-ended (:event/type report))
-                             (not= (param-curves-of state (:show-id report)) (param-curves-of s1 (:show-id report))))
+                             (not= (automation-lanes state (:show-id report)) (automation-lanes s1 (:show-id report))))
                         (update :automated (fnil inc 0))
                         (seq beats) (update :same-beat (fnil + 0) (count beats)))]
                 (if ended?
@@ -461,8 +493,7 @@
   [{:keys [state rt now pending ^SplittableRandom rnd] :as w}]
   (let [now (+ (double now) tick)
         jitter (- (.nextInt rnd 3) 1)
-        live (some->> (recording/session state) :show-id (shows/show-at state))
-        {:keys [runtime reports]} (show-time/step rt state {:wall-ms (+ now o-ms jitter) :live live} now)
+        {:keys [runtime reports]} (show-time/step rt state {:wall-ms (+ now o-ms jitter) :live state} now)
         rec (:recording runtime)
         punch-problem (punch-pass-problem state rec)
         w (cond-> w
@@ -513,20 +544,25 @@
       :blackout-release (cond-> w (true? (get-in (:state w) [:vibe-runtime :blackout?])) (run-step [:blackout]))
       :pause (cond-> w (get-in (:state w) [:playback :active-cues (shows/play-key (show-of (:state w)))]) (run-step [:toggle-play]))
       :show (update w :state assoc-in [:ui :dialogs :timeline-cue-editor :show-id] n)
-      :touch (let [[_ kind v] step
+      :touch (let [[_ kind v target] step
                    g (:gesture w)
                    press (fn [w g]
-                           (let [sid (or (:show-id (recording/session (:state w))) (show-of (:state w)))
-                                 [track fx] (if (= s2 sid) [t2 e-walk2] [t-hit e-walk])
-                                 i (first (keep-indexed (fn [i tr] (when (= track (:id tr)) i))
-                                                        (get-in (:state w) [:chains :shows sid :tracks])))]
-                             {:event/type :chain/update-param :domain :timeline-tracks :entity-key [:show sid]
-                              :effect-path [(or i 0) :effects 0] :effect-instance-id fx :owner-id track
-                              :param-key :hue :value v :history/gesture-id g}))
+                           (let [state (:state w)
+                                 sid (or (:show-id (recording/session state)) (show-of state))
+                                 show (get-in state [:chains :shows sid])
+                                 index-of (fn [id xs] (or (first (keep-indexed (fn [i x] (when (= id (:id x)) i)) xs)) 0))
+                                 [domain owner fx k value xs]
+                                 (cond
+                                   (= s2 sid) [:timeline-tracks t2 e-walk2 :hue v (:tracks show)]
+                                   (= 1 (long target)) [:timeline-items w-clip e-clip :x-scale (- (/ v 36.0) 5.0) (:items show)]
+                                   (= 2 (long target)) [:timeline-tracks f-walk e-folder :hue v (:tracks show)]
+                                   :else [:timeline-tracks t-hit e-walk :hue v (:tracks show)])]
+                             {:event/type :chain/update-param :domain domain :entity-key [:show sid]
+                              :effect-path [(index-of owner xs) :effects 0] :effect-instance-id fx :owner-id owner
+                              :param-key k :value value :history/gesture-id g}))
                    go (fn [w event] (if (:problem w) w (let [[s p] (w-run (:state w) event t (:rt w))] (assoc w :state s :problem p))))]
                (case (long kind)
-                 0 (go w {:event/type :recording/set-option :key :automation-arm?
-                          :value (not (get-in (:state w) [:recording :settings :automation-arm?]))})
+                 0 (go w {:event/type :recording/set-option :key :automation-arm? :toggle? true})
                  1 (let [open? (and g (= g (history/gesture-id (:history (:state w)))))
                          g (if open? g (random-uuid))
                          w (cond-> w (not open?) (go {:event/type :history/begin-transaction :label "Hue"

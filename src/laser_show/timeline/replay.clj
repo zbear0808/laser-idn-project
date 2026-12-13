@@ -368,8 +368,7 @@
     (when (seq owners)
       (let [driving (filter (fn [item]
                               (and (automation/param-curve? item) (seq (:points item))
-                                   (let [{e :effect k :key} (:param item)]
-                                     (contains? (effects/number-specs (:effect-id (get owners e))) k))))
+                                   (some? (model/curve-param-spec owners (:param item)))))
                             playing)]
         (not-empty (update-vals (group-by #(vector (get-in % [:param :effect]) (get-in % [:param :key])) driving) vec))))))
 
