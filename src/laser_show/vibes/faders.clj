@@ -169,5 +169,4 @@
      (some #(wires? % slot)
            (concat (keep #(get effect-chains %) (concat (:fx vibe) (get-in vibe [:flash :fx])))
                    (filter :active? (vals effect-chains))
-                   (keep #(get cue-chains %) (concat (get-in vibe [:hit :cells]) (get-in vibe [:accent :cells])
-                                                     (keep identity [(get-in vibe [:flash :cue]) (:bed vibe)]))))))))
+                   (keep #(get cue-chains %) (mapcat #(library/slot-cells vibe %) library/cue-slots)))))))

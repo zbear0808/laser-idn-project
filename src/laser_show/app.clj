@@ -165,7 +165,7 @@
                      (try
                        (menu/prepare-open (persistent/with-saved-window-size state contents) contents file-path)
                        (catch Exception e
-                         (log/error "Can't reopen" file-path "-" (ex-message e))
+                         (log/error e "Can't reopen" file-path)
                          nil)))
             show-name (.getName (io/file file-path))]
         (if opened
@@ -256,29 +256,29 @@
   (try
     (output-runtime/drain! 2000)
     (catch Exception e
-      (log/warn "Error stopping streaming engines:" (.getMessage e)))))
+      (log/warn e "Error stopping streaming engines"))))
 
 (defn- release-devices!
   []
   (try
     (devices/release! 1000)
     (catch Exception e
-      (log/warn "Error releasing the MIDI inputs and the OSC server:" (.getMessage e))))
+      (log/warn e "Error releasing the MIDI inputs and the OSC server")))
   (try
     (link/release! 1000)
     (catch Exception e
-      (log/warn "Error disconnecting from Carabiner:" (.getMessage e))))
+      (log/warn e "Error disconnecting from Carabiner")))
   (try
     (djlink/release! 1000)
     (catch Exception e
-      (log/warn "Error disconnecting from the CDJ network:" (.getMessage e)))))
+      (log/warn e "Error disconnecting from the CDJ network"))))
 
 (defn- stop-rig-file!
   []
   (let [done? (try
                 (rig-store/flush! rig-store/flush-ms)
                 (catch Exception e
-                  (log/warn "Error writing the rig file:" (.getMessage e))
+                  (log/warn e "Error writing the rig file")
                   false))]
     (when-not done?
       (log/warn "Letting go of the rig file's lock with its last write unfinished"))

@@ -64,7 +64,7 @@
   "The most points a frame can have and still draw at min-fps at scan-rate:
    ⌊scan-rate / min-fps⌋, the floor, so a frame thinned to it reaches the
    minimum (S-5)."
-  [scan-rate min-fps]
+  ^long [scan-rate min-fps]
   (long (Math/floor (/ (double scan-rate) (double min-fps)))))
 
 (defn target-points
@@ -222,7 +222,7 @@
   (let [{:keys [min-fps reduce-points? dim? dim-floor]} settings
         r (double scan-rate)
         n (count frame)
-        b (long (budget r min-fps))
+        b (budget r min-fps)
         fps (fn [^long k] (when (pos? k) (/ r k)))
         record (fn [points dim-pct]
                  {:points-in n :points points :budget b :min-fps min-fps :scan-rate scan-rate

@@ -327,7 +327,7 @@
 
 (defn- comparable [x]
   (let [v (cond (instance? Pattern x) (list 'regex (str x))
-                (and (double? x) (Double/isNaN (double x))) 'NaN
+                (and (double? x) (Double/isNaN x)) 'NaN
                 (symbol? x) (symbol (namespace x) (str/replace (name x) #"__\d+" "__N"))
                 (seq? x) (list* 'list (map comparable x))
                 (vector? x) (list* 'vector (map comparable x))

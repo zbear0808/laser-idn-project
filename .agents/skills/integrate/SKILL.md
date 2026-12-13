@@ -39,7 +39,7 @@ Merge master into the branch first (below). Then, on the merged tree, both of th
 
    `--no-macos` waits for every job but the macOS ones, summarises them, and prints the macOS jobs' state on one line. Exit 0 is green, 1 red. A red run gets looked at, not re-run (the `targeted-ui-testing` skill's Red CI). By hand: `gh run view <id> --json jobs -q '.jobs[] | [.name, .status, .conclusion] | @tsv'`.
 2. **Locally, the complete set,** one suite at a time on this machine, while CI runs:
-   - kondo as CI runs it: `clj -M:kondo --lint src test scripts --parallel --fail-level warning`;
+   - kondo as CI runs it: `clj -M:kondo --lint src test scripts --parallel --fail-level warning`, then `clj -M:kondo --lint dev --parallel --fail-level warning`;
    - the reflection check: `clj -M:<platform>:reflection`;
    - the unit suite: `clj -M:<platform>:test`;
    - the whole headless UI suite: `clj -M:test-ui:<platform>:test-ui-headless`;

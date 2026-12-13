@@ -256,7 +256,7 @@
 
 (defn- dirty-problem [state]
   (let [saved (get-in state [:project :saved-document])
-        want (boolean (history/persisted-changed? saved (history/extract-document-state state)))]
+        want (history/persisted-changed? saved (history/extract-document-state state))]
     (when (not= want (boolean (get-in state [:project :dirty?])))
       (str "the unsaved flag is " (get-in state [:project :dirty?]) ", the saved document says " want))))
 
