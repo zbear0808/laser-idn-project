@@ -5,7 +5,8 @@
    The decoder is pure: step-samples takes a chunk of 16-bit PCM and
    returns the decoder, a timecode decoder of the shape
    laser-show.input.timecode-hub reads (:synced? :anchor-seconds :anchor-ns
-   :heard-ns :fps :direction), with the signal's :level. It finds the
+   :heard-ns :fps :direction), with the signal's :level in the last chunk
+   (:none, silence or nothing plugged in; :low; :ok; :clip). It finds the
    transitions (a slow DC removal, an envelope and a hysteresis of 30 %
    of it), reads biphase mark from their spacing (a transition at every
    bit boundary, one more mid-bit for a 1), keeps the last 96 bits, and on
@@ -65,12 +66,6 @@
    :fps nil
    :tc nil
    :direction :forward})
-
-(defn level
-  "The signal's level in the last chunk: :none (silence, or nothing
-   plugged in), :low, :ok or :clip."
-  [decoder]
-  (:level decoder))
 
 (defn- peak-level
   [^long peak]

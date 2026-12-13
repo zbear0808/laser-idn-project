@@ -44,7 +44,7 @@
       (is (= {:h 1 :m 2 :s 3 :f 10 :drop? false} (:tc p)) "ITU-R BR.780-2 §6.10: the frame begins at bit 0, so at the sync word's end it is the next one")
       (is (close? 0.0005 (+ 3723.40 0.001) (:seconds p)))
       (is (= :forward (:direction d)))
-      (is (= :ok (ltc/level d)))))
+      (is (= :ok (:level d)))))
   (testing "every rate, through a frame wrap"
     (doseq [[fps from] [[24 {:h 0 :m 0 :s 9 :f 20}] [25 {:h 10 :m 59 :s 59 :f 20}] [30 {:h 23 :m 0 :s 1 :f 25}]
                         [29.97 {:h 0 :m 0 :s 59 :f 26 :drop? true}]]]
@@ -120,7 +120,7 @@
       (is (close? 0.002 (+ 3723.40 0.001 0.3) (:seconds p300)))
       (is (= :stopped (:state p600)))
       (is (close? 0.001 3723.40 (:seconds p600)))
-      (is (= :none (ltc/level d600)) "the silence reads no signal"))))
+      (is (= :none (:level d600)) "the silence reads no signal"))))
 
 (deftest frames-stamped-by-sample-index-test
   (testing "plan §7.1: a frame decoded at sample i of a chunk of n read at end-ns is stamped end-ns − (n − i) / rate"
@@ -142,4 +142,4 @@
 (deftest level-test
   (doseq [[amplitude level] [[0 :none] [60 :none] [600 :low] [12000 :ok] [40000 :clip]]]
     (let [[d] (decode (enc/pcm (enc/frames start 25 3) 25 {:amplitude amplitude}) 48000)]
-      (is (= level (ltc/level d)) (str amplitude)))))
+      (is (= level (:level d)) (str amplitude)))))
