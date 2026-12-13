@@ -1,18 +1,8 @@
 (ns laser-show.output.discovery
-  "Scan (plans/2026-11-19-output-drivers/01@639000ae §5.3): IDN's own discovery and
-   every registered driver's :discover, all at once, each in its own future.
-
-   - interfaces reads the machine's network interfaces as data, and
-     broadcast-addresses picks one broadcast address per interface that is
-     up and not loopback from that data (1D's G10), so a test can give it
-     made-up interfaces.
-   - scan runs the discoverers and puts their devices together, IDN's first:
-     {:devices [...] :warnings [\"Acme Nova: libnova not found\" …]}, or
-     {:error <IDN's message>} when every discoverer failed. A driver's
-     device with a shape the core can't use is left out, with a warning.
-
-   The call and the reading of its result run under the driver's classloader
-   in its future. All discoverers, including IDN, share the scan's deadline."
+  "Scan: IDN's own discovery and every registered driver's :discover, all at
+   once, each in its own future under the driver's classloader, sharing one
+   deadline. interfaces reads the network interfaces as data, and
+   broadcast-addresses picks one per interface that is up and not loopback."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
             [laser-show.animation.cue-timing :as cue-timing]
@@ -36,10 +26,9 @@
     (catch SocketException _ nil)))
 
 (defn interfaces
-  "This machine's network interfaces, in NetworkInterface order, as data:
-   [{:name \"en0\" :up? true :loopback? false :broadcasts [\"192.168.1.255\"]}].
-   :broadcasts are its IPv4 addresses' broadcast addresses. Only reads the
-   OS's list; [] when it can't."
+  "This machine's network interfaces in order, as data: [{:name :up?
+   :loopback? :broadcasts [\"192.168.1.255\"]}], :broadcasts their IPv4
+   broadcast addresses. [] when the OS's list can't be read."
   []
   (try
     (into [] (keep interface-data) (some-> (NetworkInterface/getNetworkInterfaces) enumeration-seq))
@@ -161,12 +150,9 @@
     (if-let [error (:error result)] (assoc result :warnings [(str label ": " error)]) result)))
 
 (defn scan
-  "Run every discoverer at once (01 §5.3): IDN's discovery on
-   broadcast-address, and each registered driver's :discover with
-   {:timeout-ms :broadcast-address :broadcast-addresses}. Returns
-   {:devices [IDN's … each driver's …] :warnings [\"Acme Nova: libnova not
-   found\" …]}, or {:error <IDN's message>} when every one failed (threw or
-   didn't answer in time)."
+  "Run every discoverer at once: {:devices [IDN's … each driver's …]
+   :warnings [...]}, or {:error <IDN's message>} when every one failed. A
+   device whose shape the core can't use is left out, with a warning."
   [{:keys [broadcast-address timeout-ms] :or {timeout-ms TIMEOUT_MS}}]
   (let [opts {:timeout-ms timeout-ms :broadcast-address broadcast-address
               :broadcast-addresses (broadcast-addresses (interfaces))}

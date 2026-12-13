@@ -1,28 +1,9 @@
 (ns laser-show.output.lsps
-  "LSPS v1, the Laser Show Point Stream (plans/2026-11-19-output-drivers/01@639000ae
-   §3, docs/OUTPUT_DRIVERS.md): our own one-way UDP point protocol, and the
-   built-in :lsps output driver that speaks it. It is meant for bridges (a
-   separate program that drives the hardware) and as the reference driver
-   for add-on authors.
-
-   Each frame goes out as one or more datagrams, big-endian:
-
-     0  4  magic \"LSPS\"
-     4  1  version, 1
-     5  1  flags: bit 0 LAST (the frame's last packet), bit 1 CLOSE
-     6  2  packet sequence, +1 every packet (close included), wrapping
-     8  2  frame number, +1 every frame sent, wrapping
-     10 2  total points in the frame
-     12 2  index of this packet's first point
-     14 2  points in this packet
-     16 4  frame duration, µs
-     20 …  points, 10 bytes each: x y as s16, r g b as u16
-
-   A packet carries up to (max-packet-bytes - 20) / 10 points; a frame is cut
-   to 65,535 points. An empty frame is one packet with LAST and no points
-   (go dark). On close, one CLOSE packet, then the socket closes.
-
-   The registry (laser-show.output.driver) registers driver when it loads."
+  "LSPS v1, the Laser Show Point Stream (docs/OUTPUT_DRIVERS.md §3): our
+   own one-way UDP point protocol for bridges, and the built-in :lsps driver
+   that speaks it, the reference driver for add-on authors. Each frame goes
+   out as one or more big-endian datagrams with a 20-byte header; on close,
+   one CLOSE packet. The registry registers driver when it loads."
   (:require [clojure.string :as str]
             [laser-show.idn.frame-rules :as frame-rules]
             [laser-show.idn.stream :as stream]
