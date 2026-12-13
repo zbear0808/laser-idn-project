@@ -207,7 +207,7 @@
         chosen (export-step s {:event/type :ilda/export-chosen :file-path (str dir "/zones")})
         {:keys [path export on-result] :as write} (:ilda/write chosen)]
     (is (= (str dir "/zones.ild") path) ".ild added")
-    (is (= {:key [0 0] :projector :p2 :format 5 :length 2.0 :name "Item beats the cue"} export))
+    (is (= {:key [0 0] :projector :p2 :format 5 :beats 2.0 :name "Item beats the cue"} export))
     (is (= {:event/type :ilda/exported} on-result))
     (is (false? (:open? (export-dialog chosen))) "the dialog closes")
     (is (= :info (get-in chosen [:state :ui :notice :level])))
@@ -233,7 +233,7 @@
     (testing "too many frames: the sentence the export gives"
       (let [result (ilda-write-result (-> write
                                           (assoc :path (str dir "/long.ild"))
-                                          (assoc-in [:export :length] 4096.0)
+                                          (assoc-in [:export :beats] 4096.0)
                                           (assoc-in [:state :timing :bpm] 30.0)))]
         (is (= "245760 frames are more than an ILDA file holds (65535)." (:error result)))
         (is (not (.exists (java.io.File. (str dir "/long.ild")))))))
@@ -245,3 +245,24 @@
     (is (= "B3" (ilda-handlers/export-title (assoc-in s [:chains :cue-chains [2 1]] {:items []}) [2 1])) "an unnamed cell's label")
     (let [id #uuid "00000000-0000-4000-8000-0000000011dd"]
       (is (= "Intro" (ilda-handlers/export-title (assoc-in s [:chains :shows id] {:name "Intro" :items []}) [:show id])) "a show's name"))))
+
+(deftest write-file-is-whole-or-nothing-test
+  (let [dir (test-files/temp-dir! "ilda-write")
+        path (str dir "/out.ild")
+        listing #(set (map (fn [^java.io.File f] (.getName f)) (.listFiles ^java.io.File dir)))]
+    (try
+      (is (= path (ilda-files/write-file! path (fn [write!] (write! (byte-array [1 2])) (write! (byte-array [3]))))))
+      (is (= [1 2 3] (vec (java.nio.file.Files/readAllBytes (.toPath (java.io.File. ^String path))))) "each piece, in order")
+      (is (= #{"out.ild"} (listing)) "nothing else left in the folder")
+      (testing "a write that fails part way leaves the file it would replace as it was, and nothing else"
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"boom"
+                              (ilda-files/write-file! path (fn [write!] (write! (byte-array [9 9])) (throw (ex-info "boom" {}))))))
+        (is (= [1 2 3] (vec (java.nio.file.Files/readAllBytes (.toPath (java.io.File. ^String path))))))
+        (is (= #{"out.ild"} (listing))))
+      (testing "what a failed write says"
+        (is (= {:error "245760 frames are more than an ILDA file holds (65535)."}
+               (ilda-files/write-failure path (ex-info "245760 frames are more than an ILDA file holds (65535)." {}))))
+        (is (= {:error "Couldn't write out.ild: disk full."} (ilda-files/write-failure path (java.io.IOException. "disk full")))))
+      (is (= "out.ild" (ilda-files/file-name path)))
+      (finally
+        (test-files/delete-tree! dir)))))
