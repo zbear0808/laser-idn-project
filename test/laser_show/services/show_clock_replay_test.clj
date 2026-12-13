@@ -73,9 +73,11 @@
 
 (def ^:private tick-ns 16666667)
 
+(defn- wall-at [wall0 j] (+ (double wall0) (/ (* (double j) tick-ns) 1e6)))
+
 (defn- ticks!
-  [i n]
-  (last (for [j (range i (+ i n))] (show-clock/tick! (* j tick-ns)))))
+  ([i n] (last (for [j (range i (+ i n))] (show-clock/tick! (* j tick-ns)))))
+  ([wall0 i n] (last (for [j (range i (+ i n))] (show-clock/tick! (* j tick-ns) (wall-at wall0 j))))))
 
 (defn- frames [snapshot k] (some #(when (= k (:cell %)) (:zone-frames %)) (:cues snapshot)))
 
@@ -434,20 +436,22 @@
                            (assoc-in [:recording :armed s1] #{:t-look})))
     (show-time/reset-runtime!)
     (state/swap-state! assoc-in [:vibe-runtime :fx-on] [[0 1]])
-    (fire! {:event/type :timeline/play :show-id s1})
-    (ticks! 0 3)
-    (fire! {:event/type :recording/toggle})
-    (ticks! 3 3)
-    (is (some? (get-in (state/get-raw-state) [:recording :session])) "recording")
-    (is (false? (get-in @show-time/!runtime [:replay k1 :index :look?])) "the pass quiets F's look")
-    (fire! {:event/type :vibe/press :role :flash :src :pad})
-    (fire! {:event/type :vibe/release :role :flash :src :pad})
-    (fire! {:event/type :vibe/press :role :vibe :src :pad})
-    (fire! {:event/type :vibe/release :role :vibe :src :pad})
-    (ticks! 6 2)
-    (is (= {k1 #{:look}} (overridden)) "they hand back the bed the pass doesn't record")
-    (fire! {:event/type :recording/toggle})
-    (ticks! 8 40)
+    (let [wall0 (System/currentTimeMillis)
+          fire-at! (fn [j event] (fire! (assoc event :input-time (wall-at wall0 j))))]
+      (fire-at! 0 {:event/type :timeline/play :show-id s1})
+      (ticks! wall0 0 3)
+      (fire-at! 3 {:event/type :recording/toggle})
+      (ticks! wall0 3 3)
+      (is (some? (get-in (state/get-raw-state) [:recording :session])) "recording")
+      (is (false? (get-in @show-time/!runtime [:replay k1 :index :look?])) "the pass quiets F's look")
+      (fire-at! 6 {:event/type :vibe/press :role :flash :src :pad})
+      (fire-at! 6 {:event/type :vibe/release :role :flash :src :pad})
+      (fire-at! 6 {:event/type :vibe/press :role :vibe :src :pad})
+      (fire-at! 6 {:event/type :vibe/release :role :vibe :src :pad})
+      (ticks! wall0 6 2)
+      (is (= {k1 #{:look}} (overridden)) "they hand back the bed the pass doesn't record")
+      (fire-at! 8 {:event/type :recording/toggle})
+      (ticks! wall0 8 40))
     (is (nil? (get-in (state/get-raw-state) [:recording :session])) "the pass is written")
     (is (some #(and (= :fx (:type %)) (= :t-look (:track-id %)) (:take/source %))
               (get-in (state/get-raw-state) [:chains :shows s1 :items]))
