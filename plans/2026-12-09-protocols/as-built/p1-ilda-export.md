@@ -50,7 +50,7 @@ Before the move and after it, from the fixture shows (`rig-shows/open-show`), in
 1. **End-of-file header fields** (§3.1 sets only the format and records = 0): we write frame number 0, total frames n, and the same name and company. This is what GHOST.ild's end header does.
 2. **A tick that draws nothing** (nothing is playing, a stage failed dark, or the laser is off): §4.2.6 gives a frame at least one record, so it becomes one blanked point at (0, 0). The result is dark.
 3. **Name characters:** the spec says "eight ASCII characters". Only printable ASCII (0x20–0x7E) is kept, so "Café" is written as "Caf".
-4. **Format 1 colour mapping:** each colour goes to its nearest Appendix A entry (squared RGB distance, lowest index on a tie), as Q-PR-1-f ★ A says, and an all-zero colour is blanked. Appendix A holds only full-brightness hues and white, so a dim colour comes out at full brightness (50 % red is written as full red). See the questions.
+4. **Format 1 colour mapping** (fix round, the integrator's ruling): the format 2 section is our own 256-entry palette, Appendix A's 64 colours at 1, 3/4, 1/2 and 1/4 brightness, rounded down, in that order (entry i's hue is Appendix A's i mod 64; §4.2.6 allows 256). Each point takes the nearest entry (squared RGB distance, lowest index on a tie) among those with no channel brighter than the point's; if none qualifies, the point is blanked. Why: the file plays on other software with none of our safety zone, so it must never be brighter than what the laser is sent. Appendix A alone holds only full-brightness hues, so the first build wrote 50 % red as full red. Tests: `format-1-never-brighter-test` (seeded, `ILDA_EXPORT_FUZZ_SEED`/`_SEEDS`), `palette-section-round-trips-test`, and the updated `appendix-a-palette-test` and `format-1-palette-test`. Red before the change: 10 failures and 6 errors in `ilda-export-test`. Green after, and GHOST's oracle re-encode is unchanged (Table 1's colours keep their own index).
 
 ## What's left
 
@@ -65,4 +65,4 @@ Before the move and after it, from the fixture shows (`rig-shows/open-show`), in
 
 ## Questions for the owner
 
-- Format 1 makes dim colours full brightness: the exported file is brighter than what the laser is sent. Keep the nearest-colour mapping (Q-PR-1-f ★ A as answered), or write a palette of our own in the format 2 section (for example Appendix A's hues at four brightness levels, 256 entries, still within §4.2.6)?
+- None open. The format 1 brightness question was settled by the integrator's fix round (deviation 4 under "Where the spec is silent").

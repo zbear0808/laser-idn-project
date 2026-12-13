@@ -172,27 +172,69 @@
        (re-seq #"(?m)^\| (\d+) \| (\d+) \| (\d+) \| (\d+) \|")
        (mapv (fn [[_ k r g b]] [(parse-long k) [(parse-long r) (parse-long g) (parse-long b)]]))))
 
+(def ^:private palette-levels [1.0 0.75 0.5 0.25])
+
+(defn- written-palette
+  "The palette format 1 writes, worked out here from the spec's Table 1:
+   its 64 colours at each of palette-levels, rounded down."
+  []
+  (vec (for [level palette-levels
+             [_ rgb] (appendix-a-table)]
+         (mapv #(long (Math/floor (* (double level) (double %)))) rgb))))
+
 (deftest appendix-a-palette-test
   (let [table (appendix-a-table)
         data (ilda/encode [[[0 0 1 1 1]]] {:format 1 :name "x"})
         palette (first (headers data))]
     (is (= (range 64) (map first table)) "Table 1, read from the spec's transcription")
-    (is (= 64 (:records palette)))
-    (is (= (mapcat second table) (ubytes data 32 (+ 32 (* 3 64)))) "the palette section is Table 1, red, green, blue")))
+    (is (= 256 (:records palette)) "IDTF §4.2.6: at most 256")
+    (is (= (mapcat second table) (ubytes data 32 (+ 32 (* 3 64)))) "the first 64 entries are Table 1, red, green, blue")
+    (is (= (apply concat (written-palette)) (ubytes data 32 (+ 32 (* 3 256))))
+        "then Table 1 at 3/4, 1/2 and 1/4, rounded down: entry i's hue is Table 1's i mod 64")))
+
+(deftest palette-section-round-trips-test
+  (let [data (ilda/encode [[[0 0 1 1 1]]] {:format 1 :name "x"})
+        {[frame] :frames} (ilda/index data)]
+    (is (= (mapv (fn [rgb] (mapv #(/ (double %) 255.0) rgb)) (written-palette)) (:palette frame))
+        "the reader takes the written palette for the frame after it")))
+
+(def ^:private palette-at (+ 32 (* 3 256) 32))
+
+(defn- written-entry [pt]
+  (let [data (ilda/encode [[pt]] {:format 1 :name "x"})
+        {[frame] :frames} (ilda/index data)]
+    {:index (u8 data (+ palette-at 5))
+     :point (first (ilda/decode-frame data frame))}))
 
 (deftest format-1-palette-test
   (let [table (appendix-a-table)
         colour (fn [[r g b]] [0 0 (/ r 255.0) (/ g 255.0) (/ b 255.0)])
         data (ilda/encode [(mapv (comp colour second) table)] {:format 1 :name "x"})
-        {[frame] :frames} (ilda/index data)
-        at (+ 32 (* 3 64) 32)]
+        {[frame] :frames} (ilda/index data)]
     (is (= 1 (:format frame)))
-    (is (= (range 64) (mapv #(u8 data (+ at (* 6 (long %)) 5)) (range 64))) "each palette colour is its own index")
-    (testing "a colour off the palette is its nearest entry"
-      (let [one (fn [pt] (let [d (ilda/encode [[pt]] {:format 1 :name "x"})] (u8 d (+ at 5))))]
-        (is (= 0 (one [0 0 0.98 0.01 0.0])) "nearly red")
-        (is (= 56 (one [0 0 0.99 0.99 0.98])) "nearly white")
-        (is (= 40 (one [0 0 0.0 0.02 0.9])) "nearly blue")))))
+    (is (= (range 64) (mapv #(u8 data (+ palette-at (* 6 (long %)) 5)) (range 64))) "each Table 1 colour is its own index")
+    (testing "a colour off the palette is its nearest entry no channel of which is brighter"
+      (is (= 64 (:index (written-entry [0 0 0.98 0.01 0.0]))) "nearly red: red at 3/4")
+      (is (= 120 (:index (written-entry [0 0 0.99 0.99 0.98]))) "nearly white: white at 3/4")
+      (is (= 104 (:index (written-entry [0 0 0.0 0.02 0.9]))) "nearly blue: blue at 3/4"))
+    (testing "50 % red is written no brighter than 50 %"
+      (let [[_ _ r g b :as p] (:point (written-entry [0 0 0.5 0.0 0.0]))]
+        (is (not (t/blanked? p)))
+        (is (<= (double r) 0.5))
+        (is (= [0.0 0.0] [g b]))))
+    (testing "a colour no entry is as dark as on every channel is blanked"
+      (is (t/blanked? (:point (written-entry [0 0 0.02 0.02 0.02])))))))
+
+(deftest format-1-never-brighter-test
+  (doseq [seed (walk/seeds "ILDA_EXPORT_FUZZ" [1 2 3 4 5 6 7 8])]
+    (let [rng (SplittableRandom. (long seed))
+          points (vec (repeatedly 500 (fn [] [0.0 0.0 (.nextDouble rng) (.nextDouble rng) (.nextDouble rng)])))
+          data (ilda/encode [points] {:format 1 :name "x"})
+          back (first (decoded data))
+          brighter (first (keep (fn [[[_ _ r g b :as p] [_ _ r' g' b']]]
+                                  (when-not (and (<= r' r) (<= g' g) (<= b' b)) {:source p :written [r' g' b']}))
+                                (map vector points back)))]
+      (is (nil? brighter) (str "seed " seed ": a written colour brighter than its source on a channel: " (pr-str brighter))))))
 
 (defn- random-frame [^SplittableRandom rng]
   (vec (repeatedly (inc (.nextInt rng 50))
@@ -221,13 +263,13 @@
                                                         (= (t/blanked? p) (t/blanked? q))))
                                                  f b))))
                              frames back)))))
-        (testing "format 1: the same points, each a palette colour, dark stays dark"
+        (testing "format 1: the same points, each a written palette colour, dark stays dark"
           (let [data (ilda/encode frames {:format 1 :name "x"})
                 back (decoded data)
-                palette (set ilda/standard-palette)]
+                palette (set (map (fn [rgb] (mapv #(/ (double %) 255.0) rgb)) (written-palette)))]
             (is (= (map count frames) (map count back)))
             (is (every? (fn [[_ _ r g b :as q]] (or (t/blanked? q) (contains? palette [r g b]))) (apply concat back)))
-            (is (= (map #(map t/blanked? %) frames) (map #(map t/blanked? %) back)))))))))
+            (is (every? true? (mapcat (fn [f b] (map (fn [p q] (or (not (t/blanked? p)) (t/blanked? q))) f b)) frames back)))))))))
 
 (deftest limits-test
   (let [lit [0 0 1 1 1]]
