@@ -15,7 +15,8 @@
    [laser-show.events.handlers.keyframe :as keyframe]
    [laser-show.events.helpers :as h]
    [laser-show.state.domains :as domains]
-   [laser-show.state.history :as history])
+   [laser-show.state.history :as history]
+   [laser-show.test-support.pipeline :as pipeline])
   (:import [javafx.event ActionEvent]))
 
 (def config (chain-paths/chain-config :effect-chains [0 0]))
@@ -213,14 +214,6 @@
       (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
       (history/mark-clean)))
 
-(defn- run
-  [state event]
-  (let [effects (events/handle-event-pipeline (assoc event :state state :time 1000))
-        s (or (:state effects) state)]
-    (if-let [next-event (:dispatch effects)]
-      (run s next-event)
-      s)))
-
 (deftest calibration-edits-find-their-effect-test
   (let [[c1-fx c2-fx d-fx p-fx] [(curves c1) (curves c2)
                                  {:id d1 :effect-id :decimate :enabled? true :params {:kpps 30 :fps 60}}
@@ -250,17 +243,17 @@
     (testing "each lands on its own effect, where it is now, and on nothing else: one undo step"
       (doseq [[event landed?] edits]
         (let [i (now (:effect-instance-id event))
-              after (run moved event)]
+              after (pipeline/run-event moved event)]
           (is (landed? (get (chain after) i)) (str (:event/type event) ": its effect"))
           (is (= (chain moved) (assoc (chain after) i (get (chain moved) i)))
               (str (:event/type event) ": the others as they were"))
           (is (= 1 (count (get-in after [:history :undo-stack]))) (str (:event/type event) ": one undo step")))))
     (testing "the curves' channel is kept under the effect's id, so it stays with the effect"
-      (is (= :g (get-in (run moved (edit :chain/set-active-curve-channel c1 :tab-id :g))
+      (is (= :g (get-in (pipeline/run-event moved (edit :chain/set-active-curve-channel c1 :tab-id :g))
                         [:ui :projector-effect-ui-state :p1 :ui-modes c1 :active-curve-channel]))))
     (testing "once its effect is gone, or its laser: nothing ({})"
       (let [no-c1 (calibration [d-fx p-fx c2-fx])
-            no-laser (run moved {:event/type :projectors/remove :projector-id :p1})]
+            no-laser (pipeline/run-event moved {:event/type :projectors/remove :projector-id :p1})]
         (is (nil? (get-in no-laser [:chains :projector-effects :p1])) "the laser's remove takes its chain")
         (doseq [[event] edits
                 [s why] (cond-> [[no-laser "its laser removed"]]
@@ -288,7 +281,7 @@
   (let [points [[0.0 0.0] [0.3 0.3] [0.6 0.6] [1.0 1.0]]
         s (calibration [(assoc-in (curves c1) [:params :r-curve-points] points)])
         move (fn [state & {:as more}]
-               (run state (merge {:event/type :chain/update-curve-point :domain :projector-effects :entity-key :p1
+               (pipeline/run-event state (merge {:event/type :chain/update-curve-point :domain :projector-effects :entity-key :p1
                                   :effect-path [0] :effect-instance-id c1 :channel :r}
                                  more)))
         points-of #(get-in % [:chains :projector-effects :p1 :items 0 :params :r-curve-points])]

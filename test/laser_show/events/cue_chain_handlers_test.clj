@@ -15,7 +15,8 @@
    [laser-show.events.handlers.chain.core :as chain]
    [laser-show.events.handlers.list :as list-handlers]
    [laser-show.views.components.list :as list-view]
-   [laser-show.state.domains :refer [build-initial-state]]))
+   [laser-show.state.domains :refer [build-initial-state]]
+   [laser-show.test-support.pipeline :as pipeline]))
 
 (def base-state
   "Base state using actual app initial state structure."
@@ -379,14 +380,6 @@
   (let [items (get-in state [:chains :cue-chains [0 0] :items])]
     (some #(when (= item-id (:id %)) (mapv :id (:effects %))) (tree-seq map? #(concat (:items %)) {:items items}))))
 
-(defn- run
-  [state event]
-  (let [effects (events/handle-event-pipeline (assoc event :state state :time 1000))
-        s (or (:state effects) state)]
-    (if-let [next-event (:dispatch effects)]
-      (run s next-event)
-      s)))
-
 (defn- item-effects-event
   [type item-id & {:as more}]
   (merge {:event/type type :component-id [:item-effects 0 0]
@@ -434,10 +427,10 @@
         (is (= {} (add with-item-effects nil)))))
     (testing "through the pipeline, as the editor sends them, behind a reorder: one undo step each"
       (let [s0 (assoc-in reordered [:list-ui [:item-effects 0 0]] {:selected-ids #{:fx-a} :last-selected-id :fx-a})
-            dropped (run s0 (item-effects-event :list/perform-drop :circle :dragging-ids #{:fx-a} :target-id :fx-b
+            dropped (pipeline/run-event s0 (item-effects-event :list/perform-drop :circle :dragging-ids #{:fx-a} :target-id :fx-b
                                                 :drop-position :after))
-            deleted (run s0 (item-effects-event :list/delete-selected :circle))
-            added (run s0 {:event/type :cue-chain/add-effect-from-bank :col 0 :row 0 :owner-id :circle :item-id :rotation})]
+            deleted (pipeline/run-event s0 (item-effects-event :list/delete-selected :circle))
+            added (pipeline/run-event s0 {:event/type :cue-chain/add-effect-from-bank :col 0 :row 0 :owner-id :circle :item-id :rotation})]
         (is (= [:fx-b :fx-a] (effects-of dropped :circle)))
         (is (= "Reorder Items" (history/undo-label (:history dropped))))
         (is (= [:fx-b] (effects-of deleted :circle)))
@@ -480,7 +473,7 @@
                (edit :chain/set-clamp-after :fx-b [0 :effects 1] :value false)]]
     (testing "each lands on its own effect, where it is now, and on nothing else: one undo step"
       (doseq [event edits]
-        (let [after (run moved event)
+        (let [after (pipeline/run-event moved event)
               id (:effect-instance-id event)]
           (is (not= (effect-of moved :circle id) (effect-of after :circle id)) (str (:event/type event) ": its effect"))
           (is (= (:chains moved) (:chains (assoc-in after (now id) (get-in moved (now id)))))
@@ -492,7 +485,7 @@
                  (history/undo-label (:history after)))
               "labelled as before"))))
     (testing "its UI mode is kept under its id, so it stays with the effect (follow-up N15)"
-      (is (= :numeric (get-in (run moved (edit :chain/set-ui-mode :fx-a [0 :effects 0] :mode :numeric))
+      (is (= :numeric (get-in (pipeline/run-event moved (edit :chain/set-ui-mode :fx-a [0 :effects 0] :mode :numeric))
                               [:ui :dialogs :cue-chain-editor :ui-modes :fx-a]))))
     (testing "once its effect is gone, or its item, or another item is named: nothing ({})"
       (let [no-a (update-in moved [:chains :cue-chains [0 0] :items 2 :effects] #(filterv (fn [e] (not= :fx-a (:id e))) %))
@@ -505,7 +498,7 @@
           (is (= {} (events/handle-event-pipeline (assoc event :state s :time 1000)))
               (str (:event/type event) ": " why)))))
     (testing "one that names no instance goes by its place, as before"
-      (is (= 0.4 (get-in (run moved {:event/type :chain/update-param :domain :cue-chains :entity-key [0 0]
+      (is (= 0.4 (get-in (pipeline/run-event moved {:event/type :chain/update-param :domain :cue-chains :entity-key [0 0]
                                      :effect-path [0 :effects 0] :param-key :amount :value 0.4})
                          [:chains :cue-chains [0 0] :items 0 :effects 0 :params :amount]))
           "Square's C, at that place"))))
