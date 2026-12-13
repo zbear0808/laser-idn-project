@@ -33,13 +33,6 @@
         :-fx-border-radius 4
         :-fx-background-radius 4}
        
-       ".panel-surface"
-       {:-fx-background-color bg-primary
-        :-fx-border-color border-subtle
-        :-fx-border-width 1
-        :-fx-border-radius 4
-        :-fx-background-radius 4}
-       
        ".panel-elevated"
        {:-fx-background-color bg-elevated
         :-fx-border-color border-subtle

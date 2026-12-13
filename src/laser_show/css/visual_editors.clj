@@ -17,8 +17,7 @@
   "Visual editor styles for the application."
   (css/register ::visual-editors
     (let [{:keys [bg-primary bg-elevated bg-interactive bg-hover
-                  text-secondary text-muted
-                  selection-bg]} theme/semantic-colors]
+                  text-secondary text-muted]} theme/semantic-colors]
       
       {
        ".visual-editor"
@@ -54,50 +53,11 @@
         :-fx-font-size 10
         :-fx-font-family "'Consolas', monospace"}
 
-       ".visual-editor-mode-btn"
-       {:-fx-font-size 10
-        :-fx-padding ["4px" "10px"]
-        :-fx-background-color "#404040"
-        :-fx-text-fill "#B0B0B0"}
-       
-       ".visual-editor-mode-btn-active"
-       {:-fx-font-size 10
-        :-fx-padding ["4px" "10px"]
-        :-fx-background-color selection-bg
-        :-fx-text-fill "white"}
-
        ".visual-editor-reset-btn"
        {:-fx-background-color bg-hover
         :-fx-text-fill text-secondary
         :-fx-font-size 10
         :-fx-padding ["4px" "12px"]}
-
-       ".visual-editor-section-label"
-       {:-fx-text-fill text-muted
-        :-fx-font-size 10
-        :-fx-font-weight "bold"}
-
-       ".visual-editor-description"
-       {:-fx-text-fill "#606060"
-        :-fx-font-size 9
-        :-fx-font-style "italic"}
-       
-       ".visual-editor-selected-text"
-       {:-fx-text-fill "#606060"
-        :-fx-font-size 9}
-
-       ".visual-editor-info-panel"
-       {:-fx-background-color bg-elevated
-        :-fx-padding 8
-        :-fx-background-radius 4}
-       
-       ".visual-editor-info-title"
-       {:-fx-text-fill "#7A9EC2"
-        :-fx-font-size 10}
-       
-       ".visual-editor-info-text"
-       {:-fx-text-fill "#909090"
-        :-fx-font-size 9}
 
        ".scale-uniform-checkbox"
        {:-fx-text-fill text-secondary
