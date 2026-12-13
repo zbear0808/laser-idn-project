@@ -6,8 +6,8 @@
    with anything.
 
    sheet! draws rows of frames. cue-sheet! sheets a cue as the show clock
-   plays it, from cue-ticks (services.offline-render), which plays it
-   without the clock: each laser as rendered and as it is sent, and after
+   plays it, from offline-render/cue-ticks, which plays it without the
+   clock: each laser as rendered and as it is sent, and after
    its calibration when asked (follow-up #11)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
@@ -124,13 +124,6 @@
 (def ^:private default-beats
   (mapv #(* 0.25 %) (range 17)))
 
-(defn cue-ticks
-  "offline-render/cue-ticks of the cue at playback key k in state at each
-   of beats, with the input store (the faders) read as it is
-   (offline-render/input-values)."
-  [state k beats]
-  (offline-render/cue-ticks state k beats (offline-render/input-values state)))
-
 (def ^:private all-stages
   [:render :calibrated :sent])
 
@@ -177,7 +170,7 @@
    laser shows the test pattern or Identify instead. Show time starts
    fresh, as when the show clock starts, so a sheet doesn't depend on when
    it is made; the input store (the faders) is read as it is. The frames
-   are cue-ticks'.
+   are offline-render/cue-ticks'.
 
    opts: :state, the app state to play it in (default: the running app's,
    state/get-raw-state); :beats, the cue's beats to show (default 0, ¼ …
@@ -221,5 +214,5 @@
    (let [state (or (:state opts)
                    (state/get-raw-state)
                    (throw (ex-info "No app state: pass :state, or run it where the app runs" {})))
-         ticks (cue-ticks state k beats)]
+         ticks (offline-render/cue-ticks state k beats (offline-render/input-values state))]
      (sheet! path (cue-rows state ticks beats stages) {:columns beats :corner "beat" :cell cell}))))

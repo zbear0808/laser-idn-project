@@ -22,6 +22,7 @@
             [laser-show.common.util :as u]
             [laser-show.events.helpers :as h]
             [laser-show.routing.rig :as rig]
+            [laser-show.state.ilda-files :as ilda-files]
             [laser-show.timeline.shows :as shows]))
 
 (defn- handle-import
@@ -63,8 +64,7 @@
 
 (defn- export-lasers
   [state]
-  (filterv #(rig/enabled? (get-in state [:projectors %]))
-           (rig/effective-order (get-in state [:rig :order]) (:projectors state))))
+  (rig/enabled-order (:projectors state) (get-in state [:rig :order])))
 
 (defn- exportable? [state pid]
   (boolean (some #{pid} (export-lasers state))))
@@ -81,16 +81,16 @@
 (def ^:private dialog-path [:ui :dialogs :ilda-export])
 
 (defn- handle-export
-  [{:keys [state key]}]
+  [{:keys [state] k :key}]
   (let [lasers (export-lasers state)
         chosen (get-in state (conj dialog-path :projector))]
     (cond
-      (nil? (shows/cue-at state key)) {:state state}
+      (nil? (shows/cue-at state k)) {:state state}
       (empty? lasers) (h/show-notice state "No laser is on: turn one on to export what it is sent." :warning)
       :else {:state (update-in state dialog-path assoc
                                :open? true
-                               :key key
-                               :title (export-title state key)
+                               :key k
+                               :title (export-title state k)
                                :lasers lasers
                                :projector (if (some #{chosen} lasers) chosen (first lasers)))})))
 
@@ -112,13 +112,13 @@
 
 (defn- handle-export-save
   [{:keys [state]}]
-  (let [{:keys [key]} (get-in state dialog-path)]
-    (if (some? (shows/cue-at state key))
+  (let [k (get-in state (conj dialog-path :key))]
+    (if (some? (shows/cue-at state k))
       {:state state
        :fx/show-file-chooser {:title "Export an ILDA file"
                               :mode :save
                               :initial-directory (System/getProperty "user.home")
-                              :initial-file-name (str (export-title state key) ".ild")
+                              :initial-file-name (str (export-title state k) ".ild")
                               :extension-filters [{:description "ILDA files (.ild)" :extensions ["*.ild" "*.ILD"]}]
                               :on-result {:event/type :ilda/export-chosen}}}
       {:state state})))
@@ -127,30 +127,27 @@
   [path]
   (if (str/ends-with? (str/lower-case path) ".ild") path (str path ".ild")))
 
-(defn- file-name [path]
-  (.getName (java.io.File. ^String path)))
-
 (defn- handle-export-chosen
   [{:keys [state file-path]}]
-  (let [{:keys [key projector format beats]} (get-in state dialog-path)]
+  (let [{k :key fmt :format :keys [projector beats]} (get-in state dialog-path)]
     (cond
       (not (string? file-path)) {:state state}
-      (nil? (shows/cue-at state key)) (h/show-notice state "The cue to export is gone: nothing was written." :error)
+      (nil? (shows/cue-at state k)) (h/show-notice state "The cue to export is gone: nothing was written." :error)
       (not (exportable? state projector)) (h/show-notice state "The laser to export is off or gone: nothing was written." :error)
       :else (let [path (ild-path file-path)]
               (-> (h/show-notice (assoc-in state (conj dialog-path :open?) false)
-                                 (str "Exporting " (file-name path) "…") :info)
+                                 (str "Exporting " (ilda-files/file-name path) "…") :info)
                   (assoc :ilda/write {:path path
                                       :state state
-                                      :export {:key key :projector projector :format format :length beats
-                                               :name (export-title state key)}
+                                      :export {:key k :projector projector :format fmt :beats beats
+                                               :name (export-title state k)}
                                       :on-result {:event/type :ilda/exported}}))))))
 
 (defn- handle-exported
   [{:keys [state path error]}]
   (if (string? error)
     (h/show-notice state error :error)
-    (h/show-notice state (str "Exported " (file-name path) ".") :info)))
+    (h/show-notice state (str "Exported " (ilda-files/file-name path) ".") :info)))
 
 (defn handle
   "Dispatch :ilda/* events."
