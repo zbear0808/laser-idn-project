@@ -16,7 +16,7 @@
    After every step: wrap-capture wrote only [:recording] (the same event
    without it leaves the rest of the state the same: invariant 8); a
    report handled again changes nothing, and one pass is at most one undo
-   step (1); every recorded item lies in its take's spans (2); a voice's
+   step, after the step of another control's press it seals (1); every recorded item lies in its take's spans (2); a voice's
    clips of one pass never overlap on a track (3); a press or a vibe change,
    its stamp and the item and clip it wrote share one double (4); every
    voice clip has a target (6); Record never lights the output in the dark
@@ -251,6 +251,11 @@
   [state]
   (if (history/gesture-id (:history state)) 1 0))
 
+(defn- foreign-press
+  [state session]
+  (let [tx (get-in state [:history :transaction])]
+    (if (and tx (not= session (get-in tx [:recording :session]))) 1 0)))
+
 (defn- automation-lanes
   [state show-id]
   (let [items (get-in state [:chains :shows show-id :items])]
@@ -301,7 +306,8 @@
                    {:invariant 12 :seq sq :beat beat :span (:span report)})))
         (when pass? (curve-outside-problem state s1 report))
         (when-not (= (:chains s1) (:chains s2)) {:invariant 1 :why "handled again, it changed the show"})
-        (when (> (count (get-in s1 [:history :undo-stack])) (inc (count (get-in state [:history :undo-stack]))))
+        (when (> (count (get-in s1 [:history :undo-stack]))
+                 (+ (inc (count (get-in state [:history :undo-stack]))) (foreign-press state (:session report))))
           {:invariant 1 :why "more than one undo step"})
         (when pass?
           (first (for [[k _] takes-before :when (not (contains? takes-after k))] {:invariant 9 :take-gone k})))

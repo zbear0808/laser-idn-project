@@ -11,9 +11,11 @@
    - :history/backfill      (effects) (fn [document] document) for content that
                             isn't a user edit; applied to all snapshots and the
                             saved baseline, so it's never undone or 'unsaved'
-   - :history/recording     (effects) a recording session's id: the edit is a
-                            hand move it records, its step (or its press's)
-                            tagged so the pass's write folds it in
+   - :history/recording     (effects) {:session id :moves #{[effect-id key]}}:
+                            the edit is a hand move a recording session
+                            records, its step (or its press's) tagged so the
+                            pass's write folds it in, and an Undo of it drops
+                            those moves from the pass
    - :history/recording-write (effects) the session's id on a pass's write:
                             one step with the session's tagged steps under it
                             (state.history/recording-step), an open press
@@ -392,11 +394,12 @@
       recording-write
       (assoc effects :state (assoc new-state :history (history/recording-step (:history new-state)
                                                                               (step-snapshot state type description now)
-                                                                              new-state description recording-write)))
+                                                                              state new-state description recording-write now)))
 
       (and (some? id) (= id (history/gesture-id (:history new-state))))
       (assoc effects :state (cond-> (update new-state :history history/touch-transaction id now)
-                              recording (assoc-in [:history :transaction :recording] recording)))
+                              recording (update-in [:history :transaction :recording]
+                                                   (fn [tag] (update recording :moves into (:moves tag))))))
 
       (get-in state [:history :transaction])
       (let [sealed (history/commit-transaction (:history state) state)]

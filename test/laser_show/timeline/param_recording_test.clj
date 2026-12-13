@@ -162,6 +162,24 @@
     (is (empty? (:touches p2)) "Escape ends the press")
     (is (empty? (get-in p2 [:runs hue])) "and drops what it played, as an aborted gesture leaves no edit")))
 
+(deftest an-undone-move-is-dropped-from-the-pass-test
+  (let [[_ _ p2 p3 p4] (pr-ticks [{:cue pr-show :history released :pos 0.0 :start 0.0}
+                                  {:cue (pr-hue pr-show 90.0) :edit [hue g1] :history (pressed g1) :pos 1.0 :start 0.0}
+                                  {:cue (pr-hue pr-show 90.0) :history released :pos 2.0 :start 0.0}
+                                  {:cue (pr-hue pr-show 90.0) :edit [[e1 :x-scale] :typed] :history released :pos 3.0 :start 0.0}
+                                  {:cue pr-show :history {:undone {:moves #{hue} :n 1}} :pos 4.0 :start 0.0}])]
+    (is (seq (get-in p2 [:runs hue])))
+    (is (seq (get-in p3 [:runs [e1 :x-scale]])))
+    (is (nil? (get-in p4 [:runs hue])) "an Undo of the press's step: its move isn't recorded, as Live's")
+    (is (seq (get-in p4 [:runs [e1 :x-scale]])) "another key's move stays"))
+  (testing "an Undo while the touch is held ends it: the hand value no longer plays"
+    (let [[_ p1 p2] (pr-ticks [{:cue pr-show :history released :pos 0.0 :start 0.0}
+                               {:cue (pr-hue pr-show 90.0) :edit [hue g1] :history (pressed g1) :pos 1.0 :start 0.0}
+                               {:cue pr-show :history {:undone {:moves #{hue} :n 1}} :pos 2.0 :start 0.0}])]
+      (is (= {e7 #{:hue}} (param-recording/touched p1)))
+      (is (nil? (param-recording/touched p2)))
+      (is (nil? (get-in p2 [:runs hue]))))))
+
 (deftest nothing-records-with-the-arm-off-test
   (let [out (pr-ticks [{:cue nil :edit [hue g1] :history (pressed g1) :pos 1.0 :start 0.0}
                        {:cue nil :history (pressed g1) :pos 2.0 :start 0.0}])]

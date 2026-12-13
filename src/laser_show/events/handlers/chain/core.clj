@@ -43,7 +43,8 @@
         (if (seq ks)
           (-> result
               (update :state param-recording/mark-hand-moves effect-instance-id ks (:history/gesture-id event))
-              (assoc :history/recording (get-in state [:recording :session :id])))
+              (assoc :history/recording {:session (get-in state [:recording :session :id])
+                                         :moves (into #{} (map (fn [k] [effect-instance-id k])) ks)}))
           result))
 
       :else

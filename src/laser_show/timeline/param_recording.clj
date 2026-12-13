@@ -156,10 +156,21 @@
    from 0 to 1), a touch carried into a new pass first adds its value at
    the pass's start, and the tick a touch ends adds its last value and
    closes its run; a press aborted (history's :aborted-gesture, Escape)
-   drops the run it was playing instead. With cue nil every touch ends.
+   drops the run it was playing instead, and an Undo of a recorded move
+   (history's :undone, state.history/pop-undo) drops its keys' runs from
+   the pass, as Live records no move you took back. With cue nil every touch ends.
    prec itself when nothing is touched and neither cue nor hand changed."
   [prec cue hand history pos start]
-  (let [touches (:touches prec)]
+  (let [undone (:undone history)
+        prec (if (and (some? undone) (not= undone (:undone prec)))
+               (let [moves (:moves undone)
+                     left (reduce dissoc (:touches prec) moves)]
+                 (assoc prec :undone undone
+                        :runs (reduce dissoc (:runs prec) moves)
+                        :touches left
+                        :touched (touched-of left)))
+               prec)
+        touches (:touches prec)]
     (if (and (identical? cue (:cue prec)) (identical? hand (:hand prec)) (empty? touches))
       prec
       (let [same? (identical? cue (:cue prec))

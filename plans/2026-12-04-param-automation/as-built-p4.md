@@ -108,8 +108,29 @@ The branch was at `fee156ce`, with the three reports committed. The owner accept
 - `debug-output/p4fix-overlay.png`: the move in red over a covered span of the curve track.
 
 **Deviations:**
-- An open press's moves made before a pass's write go into the pass's step, whichever control it is. A press that isn't recorded can't be split from the write either. The press keeps going after the write.
+- *(Changed in fix round 2.)* An open press's moves made before a pass's write went into the pass's step, whichever control it was.
 - A track curve's run goes only into the curve that plays at each beat (the hold rule), and no longer into every curve item it overlaps. Where items overlap, the hidden one isn't written.
 - `stale-transaction-ms` still seals a slider held perfectly still past its deadline, which ends its touch. Not changed.
 
 **What's left:** the integrator's gate and `RECORD_FUZZ_SEEDS=200`. P5 step 5.0 is planned.
+
+## Fix round 2 (`review-p4-04-undo.md`)
+
+The branch was at `0b291c64`, with the report committed.
+
+| Item | Commit | What |
+|---|---|---|
+| #1, #3, #4, #5 | `9eedb86a` | `recording-step` folds an open press only when it is the session's (its transaction tagged `{:recording {:session sid}}`). Any other press is handled in three steps:<br>1. It is sealed as its own step under its own label.<br>2. The Record step is pushed from the state just before the write, with nothing under it folded.<br>3. The press goes on from the state after the write, so Escape returns there.<br><br>A hand move's tag is now `{:session :moves #{[e k]}}`. `pop-undo` and `pop-redo` carry it, and an Undo of a tagged step sets `:undone {:moves :n}`. `recording-step` takes `now`, and `begin-transaction` clears `:aborted-gesture`. The walk's invariant 1 allows only the sealed step of another control's press. |
+| #2 | `7d7819b8` | `touch-step` drops the runs and the open touches of the keys an Undo took back (`:undone`), so the pass writes nothing for them and the hand value stops playing (decided as Live: an undone move isn't recorded). C-4.6 is updated. |
+
+**Red runs, each before its fix:**
+- `history-test`: 4 failures and 1 error, from `recording-step-folds-only-the-sessions-press-test`, `undo-and-redo-keep-a-hand-moves-tag-test` and `a-new-press-forgets-the-aborted-one-test`.
+- `recording-handlers-test/a-pass-write-seals-another-press-as-its-own-step-test`, with src at `0b291c64`: 2 failures. The test covers two cases. In the first, a clip drag is held across the write: the Record step comes alone, Escape puts the clip where the drag started and keeps the take, and the release is a "Move Clip" step after Record. In the second, a press that moved the document before the write: that half is its own step, under Record.
+- `param-recording-test/an-undone-move-is-dropped-from-the-pass-test`: 1 failure. Its second case (an Undo while the touch is held stops the hand value) was added with the fix.
+
+**Green at `7d7819b8`:**
+- Unit: history, history-handlers, history-walk, recording-handlers, recording-walk (default seeds: 23 passes, 9 with moves; `RECORD_FUZZ_SEEDS=20`: 122, 18), param-recording, recording, timeline-handlers, show-clock, docs and comments. 0 failures.
+- TestFX headless: `timeline-record-test`, 22 tests, 0 failures.
+- kondo on src, test and scripts: clean. Reflection passed.
+
+**Deviation:** the first run of the walk after #1 failed invariant 1 at `RECORD_FUZZ_SEED=7`. The shrunk steps were Record, a BLACKOUT, a pause, then a press held while the pass ended. The pause stops the session, so the press's move overrides instead of being recorded, and the press is foreign. Its sealed step is what #1 asks for, so the invariant now allows exactly that one step.
