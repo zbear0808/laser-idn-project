@@ -15,7 +15,7 @@
 
 (def ^:private format-names
   {5 "True colour (format 5)"
-   1 "Indexed, 64 colours (format 1)"})
+   1 "Indexed, 256 colours (format 1)"})
 
 (defn- row [label control]
   {:fx/type :h-box
@@ -33,7 +33,7 @@
 
 (defn- ilda-export-content
   [{:keys [fx/context]}]
-  (let [{:keys [title lasers projector format beats]} (fx/sub-ctx context subs/dialog-data :ilda-export)
+  (let [{:keys [title lasers projector beats] fmt :format} (fx/sub-ctx context subs/dialog-data :ilda-export)
         projectors (fx/sub-val context :projectors)
         laser-name #(if (some? %) (rig/display-name (get projectors %) %) "")]
     {:fx/type :v-box
@@ -64,7 +64,7 @@
            {:fx/type :combo-box
             :id "ilda-export-format"
             :items ilda/export-formats
-            :value format
+            :value fmt
             :button-cell (fn [f] {:text (get format-names f "")})
             :cell-factory {:fx/cell-type :list-cell
                            :describe (fn [f] {:text (get format-names f "")})}
