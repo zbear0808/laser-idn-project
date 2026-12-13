@@ -21,8 +21,6 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(defn- app-state [] (state/get-raw-state))
-
 (defn- device
   [address unit-id & service-ids]
   {:address address :host-name "DAC" :unit-id unit-id :port 7255 :status {} :protocol-version {:major 1 :minor 0}
@@ -43,15 +41,13 @@
        (sort-by first)
        (mapv (comp keyword second))))
 
-(defn- order [] (get-in (app-state) [:rig :order]))
+(defn- order [] (get-in (state/get-raw-state) [:rig :order]))
 
 (defn- key-press!
   [code & {:keys [alt?]}]
   (let [strip (ui/query "#rig-strip")]
     (ui/on-fx-thread #(Event/fireEvent strip (KeyEvent. KeyEvent/KEY_PRESSED "" "" code false false (boolean alt?) false)))
     (ui/sync-fx!)))
-
-(defn- undo-depth [] (count (get-in (app-state) [:history :undo-stack])))
 
 (defn- shown
   [selector]
@@ -74,7 +70,7 @@
 
 (deftest card-on-box-enables-the-output-test
   (let [robot (ui/robot)
-        enabled? #(get-in (app-state) [:projectors % :enabled?])]
+        enabled? #(get-in (state/get-raw-state) [:projectors % :enabled?])]
     (events/dispatch! {:event/type :projectors/scan-complete :devices [(device "10.0.0.5" "AA" 1 2)]})
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(some? (ui/query "#rig-card-enable-projector-10-0-0-5-1")))
@@ -94,7 +90,7 @@
     (ui/click! robot "#projectors-tab")
     (ui/assert-visible! "#rig-card-projector-10-0-0-7-0")
     (ui/check! robot "#rig-card-enable-projector-10-0-0-7-0")
-    (ui/wait-for! #(true? (get-in (app-state) [:projectors :projector-10-0-0-7-0 :enabled?])))))
+    (ui/wait-for! #(true? (get-in (state/get-raw-state) [:projectors :projector-10-0-0-7-0 :enabled?])))))
 
 (deftest ^:os-specific drop-a-card-before-another-test
   (let [robot (ui/robot)
@@ -114,10 +110,10 @@
       (ui/wait-for! #(= [:a :b :c] (shown-order))))
     (testing "while it is over a card, a bar shows where it would land, and goes when it leaves"
       (drop! :a :c 5 :drop? false :exit? false)
-      (ui/wait-for! #(= {:projector-id :c :side :before} (get-in (app-state) [:rig-ui :drop])))
+      (ui/wait-for! #(= {:projector-id :c :side :before} (get-in (state/get-raw-state) [:rig-ui :drop])))
       (ui/assert-visible! "#rig-drop-bar-before-c")
       (drop! :a :c 5 :drop? false)
-      (ui/wait-for! #(nil? (get-in (app-state) [:rig-ui :drop])))
+      (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:rig-ui :drop])))
       (is (= [:a :b :c] (order)) "nothing moved"))
     (testing "its own drag with the content hidden at the target: the card that started it (plans/2026-11-23-cljfx-reactivity/38@385b6bac)"
       (let [hidden (doto (ClipboardContent.) (.put (key (first (dd/drag-content :rig-card {}))) nil))
@@ -136,18 +132,18 @@
           (let [b (ui/query "#rig-card-b")
                 right (- (width b) 5)]
             (is (:accepted? (ui/fire-drop! b hidden right 20 :mode TransferMode/MOVE :drop? false :exit? false)))
-            (ui/wait-for! #(= {:projector-id :b :side :after} (get-in (app-state) [:rig-ui :drop])))
+            (ui/wait-for! #(= {:projector-id :b :side :after} (get-in (state/get-raw-state) [:rig-ui :drop])))
             (is (= {:accepted? true :completed? false} (ui/fire-drop! b hidden right 20 :mode TransferMode/MOVE)))
             (is (= {:accepted? true :completed? false}
                    (ui/fire-drop! b hidden right 20 :mode TransferMode/MOVE :gesture-source c))
                 "nor from the card whose drag is done")
-            (ui/wait-for! #(nil? (get-in (app-state) [:rig-ui :drop])))
+            (ui/wait-for! #(nil? (get-in (state/get-raw-state) [:rig-ui :drop])))
             (is (events/flush!))
             (is (= [:c :a :b] (order)) "nothing moved")))))))
 
 (deftest ^:os-specific alt-arrow-moves-the-selected-card-test
   (let [robot (ui/robot)
-        selected #(get-in (app-state) [:projector-ui :active-projector])]
+        selected #(get-in (state/get-raw-state) [:projector-ui :active-projector])]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
     (ui/click! robot "#rig-card-a")
@@ -214,7 +210,7 @@
 
 (deftest middle-laser-choice-changes-the-rows-test
   (let [robot (ui/robot)
-        rig #(get-in (app-state) [:rig %])]
+        rig #(get-in (state/get-raw-state) [:rig %])]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(= "◧" (mark "auto-left" :b)))
@@ -239,7 +235,7 @@
 
 (deftest custom-row-toggles-membership-test
   (let [robot (ui/robot)
-        groups #(get-in (app-state) [:projectors % :zone-groups])]
+        groups #(get-in (state/get-raw-state) [:projectors % :zone-groups])]
     (with-lasers!)
     (events/write-state! assoc-in [:projectors :c :enabled?] false)
     (ui/click! robot "#projectors-tab")
@@ -261,7 +257,7 @@
 
 (deftest all-row-click-excludes-test
   (let [robot (ui/robot)
-        excluded? #(get-in (app-state) [:projectors % :exclude-from-all?])]
+        excluded? #(get-in (state/get-raw-state) [:projectors % :exclude-from-all?])]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(= "■" (mark "all" :b)))
@@ -282,12 +278,12 @@
     (ui/click! robot "#projectors-tab")
     (ui/scroll-into-view! "#rig-row-auto-left")
     (ui/click! robot "#rig-row-auto-left")
-    (ui/wait-for! #(= :zones (get-in (app-state) [:ui :active-tab])))
-    (is (= :auto/left (get-in (app-state) [:zone-group-ui :selected-group])))))
+    (ui/wait-for! #(= :zones (get-in (state/get-raw-state) [:ui :active-tab])))
+    (is (= :auto/left (get-in (state/get-raw-state) [:zone-group-ui :selected-group])))))
 
 (deftest audience-tag-offers-exclude-from-all-test
   (let [robot (ui/robot)
-        projector #(get-in (app-state) [:projectors :b])]
+        projector #(get-in (state/get-raw-state) [:projectors :b])]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
     (ui/click! robot "#rig-card-b")
@@ -317,7 +313,7 @@
 
 (deftest card-menu-turns-on-every-output-test
   (let [robot (ui/robot)
-        enabled? #(get-in (app-state) [:projectors % :enabled?])]
+        enabled? #(get-in (state/get-raw-state) [:projectors % :enabled?])]
     (events/dispatch! {:event/type :projectors/scan-complete :devices [(device "10.0.0.5" "AA" 1 2) (device "10.0.0.6" "BB" 1)]})
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(some? (ui/query "#rig-card-projector-10-0-0-5-1")))
@@ -334,7 +330,7 @@
 
 (deftest arrows-reach-the-strip-from-its-own-controls-test
   (let [robot (ui/robot)
-        selected #(get-in (app-state) [:projector-ui :active-projector])
+        selected #(get-in (state/get-raw-state) [:projector-ui :active-projector])
         focus-owner-id #(ui/on-fx-thread (fn [] (some-> ^Node (ui/query "#rig-strip") .getScene .getFocusOwner .getId)))]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
@@ -349,22 +345,22 @@
         (ui/wait-for! #(= (subs sel 1) (focus-owner-id)))
         (ui/press! robot (if (= :c expected) KeyCode/RIGHT KeyCode/LEFT))
         (ui/wait-for! #(= expected (selected)))))
-    (is (every? #(get-in (app-state) [:projectors % :enabled?]) [:a :b :c]) "no On box changed")))
+    (is (every? #(get-in (state/get-raw-state) [:projectors % :enabled?]) [:a :b :c]) "no On box changed")))
 
 (deftest locked-on-box-shows-the-applied-value-test
   (let [robot (ui/robot)
-        enabled? #(get-in (app-state) [:projectors :a :enabled?])]
+        enabled? #(get-in (state/get-raw-state) [:projectors :a :enabled?])]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
     (ui/click! robot "#rig-card-a")
-    (ui/wait-for! #(= :a (get-in (app-state) [:projector-ui :active-projector])))
+    (ui/wait-for! #(= :a (get-in (state/get-raw-state) [:projector-ui :active-projector])))
     (show-lock/lock! true)
-    (let [depth (undo-depth)
+    (let [depth (fixtures/undo-depth)
           before (show-lock/notice-id)
           _ (ui/click! robot "#rig-card-enable-a")
           id (show-lock/refused! before :projectors/set-enabled)]
       (is (= {:text "Turn Projector On or Off refused" :event :projectors/set-enabled}
-             (get-in (app-state) [:ui :show-lock-notice])))
+             (get-in (state/get-raw-state) [:ui :show-lock-notice])))
       (ui/assert-text! "#status-notice-text" "Show lock is on: Turn Projector On or Off refused. Unlock it on the Perform tab")
       (is (true? (enabled?)) "the laser stays on")
       (ui/wait-for! #(true? (ui/ticked "#rig-card-enable-a")))
@@ -372,19 +368,19 @@
       (is (events/flush!))
       (is (= id (show-lock/notice-id)) "showing what applies sent nothing: no second notice")
       (is (true? (enabled?)))
-      (is (= depth (undo-depth)) "no undo step"))
+      (is (= depth (fixtures/undo-depth)) "no undo step"))
     (testing "unlocked, the same click turns it off"
       (show-lock/lock! false)
-      (let [depth (undo-depth)]
+      (let [depth (fixtures/undo-depth)]
         (ui/click! robot "#rig-card-enable-a")
         (ui/wait-for! #(false? (enabled?)))
         (ui/wait-for! #(false? (ui/ticked "#rig-card-enable-a")))
-        (is (= (inc depth) (undo-depth)) "one undo step")
-        (is (not (get-in (app-state) [:project :dirty?])) "a rig edit: the show is still saved")))))
+        (is (= (inc depth) (fixtures/undo-depth)) "one undo step")
+        (is (not (get-in (state/get-raw-state) [:project :dirty?])) "a rig edit: the show is still saved")))))
 
 (deftest late-accepted-on-edit-wins-after-native-settle-test
   (let [robot (ui/robot)
-        enabled? #(get-in (app-state) [:projectors :a :enabled?])
+        enabled? #(get-in (state/get-raw-state) [:projectors :a :enabled?])
         entered (promise)
         release (promise)
         calls (atom 0)
@@ -392,8 +388,8 @@
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(true? (ui/ticked "#rig-card-enable-a")))
-    (let [depth (undo-depth)
-          notice (get-in (app-state) [:ui :notice])]
+    (let [depth (fixtures/undo-depth)
+          notice (get-in (state/get-raw-state) [:ui :notice])]
       (with-redefs [projector-handlers/handle (fn [event]
                                                 (when (= :projectors/set-enabled (:event/type event))
                                                   (swap! calls inc)
@@ -411,12 +407,12 @@
         (ui/wait-for! #(false? (ui/ticked "#rig-card-enable-a")))
         (is (events/flush!))
         (is (= 1 @calls) "one setter: showing what applied sent nothing")
-        (is (= (inc depth) (undo-depth)) "one undo step")
-        (is (= notice (get-in (app-state) [:ui :notice])) "no warning")))))
+        (is (= (inc depth) (fixtures/undo-depth)) "one undo step")
+        (is (= notice (get-in (state/get-raw-state) [:ui :notice])) "no warning")))))
 
 (deftest locked-inspector-and-rig-settings-show-applied-values-test
   (let [robot (ui/robot)
-        projector #(get-in (app-state) [:projectors %])]
+        projector #(get-in (state/get-raw-state) [:projectors %])]
     (with-lasers!)
     (events/write-state! #(-> %
                               (assoc-in [:projectors :a :tags] #{:crowd-scanning})
@@ -426,7 +422,7 @@
     (ui/assert-text! "#projector-config-title" "CONFIGURE: Laser A")
     (ui/wait-for! #(some? (ui/query "#projector-audience-in-all")))
     (show-lock/lock! true)
-    (let [depth (undo-depth)]
+    (let [depth (fixtures/undo-depth)]
       (testing "the name, as it is typed"
         (show-lock/attempt! :projectors/update-settings
                             #(do (ui/focus! robot "#projector-name-field")
@@ -447,4 +443,4 @@
         (is (true? (ui/ticked "#projector-tag-graphics")))
         (is (= #{:crowd-scanning} (:tags (projector :a))))
         (is (= #{:crowd-scanning :graphics} (:tags (projector :b)))))
-      (is (= depth (undo-depth)) "no undo step"))))
+      (is (= depth (fixtures/undo-depth)) "no undo step"))))

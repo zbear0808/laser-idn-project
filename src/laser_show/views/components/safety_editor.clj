@@ -1,25 +1,9 @@
 (ns laser-show.views.components.safety-editor
-  "The safety zone editor in the projector panel (zones plan Z1, 03 §7): a
-   canvas with the scan limit (green) and blocked areas (red) to drag, their
-   numbers to type, and buttons to add, remove, copy, mirror and reset.
-
-   The canvas shows the projector's output coordinates (-1..1, after its
-   calibration), Y up. A drag dispatches :projectors/drag-safety as it moves
-   while that can't let light anywhere new (or the projector isn't
-   outputting), inside one undo transaction: the numbers it moves of the
-   rectangle it grabbed, which the handler sets in the zone stored then, so
-   an edit that landed since the editor last drew stays (follow-up B3). A
-   drag that would widen a live projector's area shows a dashed preview and
-   dispatches once on release, which asks in a question of its own. Escape
-   puts back the zone from before the drag.
-
-   A number field sends its own coordinate only
-   (:projectors/set-safety-coordinate), which the handler sets in the zone
-   stored then, so fields committed from one render all apply
-   (plans/2026-11-23-cljfx-reactivity/08@385b6bac); a blocked area's field and its ✕
-   send the layout their row is in, so they never edit or remove another
-   row. A zone that can't be read is drawn as the whole range, but nothing
-   edits it except Reset (:projectors/reset-safety)."
+  "The projector panel's safety zone editor: a canvas (output coordinates -1..1 after
+   calibration, Y up) with the scan limit and blocked areas to drag, their numbers to
+   type, and add, remove, copy, mirror and reset. A drag or field sends only what it
+   moves, set in the zone stored then; a drag that would widen a live projector's area
+   asks on release."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.safety :as safety]

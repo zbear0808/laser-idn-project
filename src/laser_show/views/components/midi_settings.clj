@@ -1,12 +1,8 @@
 (ns laser-show.views.components.midi-settings
-  "MIDI configuration UI component for the settings tab.
-   
-   Provides:
-   - Enable/disable MIDI input
-   - Device discovery and connection
-   - Channel filter configuration
-   - Identify MIDI input: what a control sends (views/components/identify_input.clj)"
-  (:require [cljfx.api :as fx]
+  "MIDI's settings card: enable, devices, the channel filter, and Identify MIDI input
+   (identify_input.clj)."
+  (:require [laser-show.views.components.settings-card :as settings-card]
+            [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.css.core :as css]
             [laser-show.views.components.applied-value :as applied-value]
@@ -57,34 +53,17 @@
         connected-devices (:connected-devices midi-config #{})
         available-devices (:available-devices midi-config [])
         channel-filter (:channel-filter midi-config)]
-    {:fx/type :v-box
-     :spacing 12
-     :style (str "-fx-background-color: " (css/bg-primary) "; "
-                 "-fx-padding: 16; "
-                 "-fx-background-radius: 8; "
-                 "-fx-border-color: " (css/border) "; "
-                 "-fx-border-radius: 8; "
-                 "-fx-border-width: 1;")
-     :children
-     [{:fx/type :h-box
-       :spacing 8
-       :alignment :center-left
-       :children [{:fx/type :label
-                   :text "MIDI Configuration"
-                   :style (str "-fx-font-size: 16; -fx-font-weight: bold; "
-                               "-fx-text-fill: " (css/text-primary) ";")}
-                  {:fx/type :region :h-box/hgrow :always}
-                  {:fx/type applied-value/applied-control
-                   :property :selected
-                   :address [:backend :input :midi :enabled?]
-                   :value (boolean enabled?)
-                   :on-change (fn [on?] {:event/type (if on? :input/midi-enable :input/midi-disable)})
-                   :desc {:fx/type :check-box
-                          :id "midi-enabled"
-                          :text "Enabled"
-                          :style (str "-fx-text-fill: " (css/text-secondary) ";")}}]}
-      
-      {:fx/type :v-box
+    (settings-card/card {} "MIDI Configuration"
+     [{:fx/type applied-value/applied-control
+       :property :selected
+       :address [:backend :input :midi :enabled?]
+       :value (boolean enabled?)
+       :on-change (fn [on?] {:event/type (if on? :input/midi-enable :input/midi-disable)})
+       :desc {:fx/type :check-box
+              :id "midi-enabled"
+              :text "Enabled"
+              :style (str "-fx-text-fill: " (css/text-secondary) ";")}}]
+     [{:fx/type :v-box
        :spacing 8
        :children [{:fx/type :h-box
                    :spacing 8
@@ -152,4 +131,4 @@
                    :text "Disconnect All"
                    :style-class ["button-secondary"]
                    :disable (empty? connected-devices)
-                   :on-action {:event/type :input/midi-disconnect-all}}]}]}))
+                   :on-action {:event/type :input/midi-disconnect-all}}]}])))

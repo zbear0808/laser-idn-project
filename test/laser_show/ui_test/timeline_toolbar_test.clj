@@ -1,10 +1,7 @@
 (ns ^:os-specific laser-show.ui-test.timeline-toolbar-test
-  "The timeline editor's top bar. Too narrow for one row, it tucks its
-   secondary controls into the » menu, whose items do what the tucked
-   controls do; what shows keeps the room its icon or text needs, inside
-   the window, at one height. Wide, nothing tucks and » hides. The show's
-   name always shows, and renames in place: by a double-click or its menu's
-   Rename show…."
+  "The timeline's top bar: too narrow, it tucks into » whose items do what the tucked
+   controls do, all at one height; wide, nothing tucks. The show's name always shows and
+   renames in place."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]

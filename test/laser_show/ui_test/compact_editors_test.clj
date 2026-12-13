@@ -1,11 +1,7 @@
 (ns laser-show.ui-test.compact-editors-test
-  "The visual editors are compact unless their host gives :size :full, which
-   only a host whose full editor fits its default size does (the pattern
-   window). Each effect with a visual editor shows its whole editor in each
-   host that offers it: a timeline track's card, the cue chain and effect
-   chain editors, the pattern window and the projectors tab
-   (plans/2026-12-09-timeline-ui/compact-editors-as-built.md@21f122b7). With
-   LASER_SHOW_VISUAL=1 it also writes PNGs to test-output/compact-editors/."
+  "The visual editors are compact unless the host gives :size :full (the pattern
+   window), and each shows whole in every host. LASER_SHOW_VISUAL=1 also writes PNGs to
+   test-output/compact-editors/."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.effects :as effects]

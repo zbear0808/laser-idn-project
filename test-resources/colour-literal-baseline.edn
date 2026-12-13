@@ -4,21 +4,21 @@
 ;; commit that put a theme colour in a literal's place, and delete the
 ;; entry of a file with none. Never raise one: a new colour goes in
 ;; css/theme.clj, which has no entry. Delete this file when it is empty.
-{"laser_show/css/buttons.clj" 14
+{"laser_show/css/buttons.clj" 3
  "laser_show/css/canvas.clj" 17
- "laser_show/css/components.clj" 6
+ "laser_show/css/components.clj" 2
  "laser_show/css/forms.clj" 3
  "laser_show/css/list.clj" 7
  "laser_show/css/rekordbox_import.clj" 5
  "laser_show/css/shows.clj" 13
  "laser_show/css/timeline.clj" 34
  "laser_show/css/typography.clj" 2
- "laser_show/css/visual_editors.clj" 17
+ "laser_show/css/visual_editors.clj" 10
  "laser_show/css/zones.clj" 2
  "laser_show/views/components/grid_tab.clj" 1
  "laser_show/views/components/group_matrix.clj" 1
  "laser_show/views/components/identify_input.clj" 1
- "laser_show/views/components/modulator_param_control.clj" 14
+ "laser_show/views/components/modulator_param_control.clj" 11
  "laser_show/views/components/osc_settings.clj" 1
  "laser_show/views/components/preview.clj" 14
  "laser_show/views/components/rig_file_status.clj" 1

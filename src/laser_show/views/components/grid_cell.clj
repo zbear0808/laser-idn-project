@@ -1,21 +1,7 @@
 (ns laser-show.views.components.grid-cell
-  "Grid cell components with shared behavior via generic-grid-cell.
-   
-   This namespace provides:
-   - generic-grid-cell: Configurable base component with drag/drop
-   - grid-cell: Cue grid cell (wrapper)
-   - effects-cell: Effects grid cell (wrapper)
-   
-   Key features:
-   - DRY: Single implementation of drag-and-drop logic
-   - CSS Best Practices: State-based styling via CSS classes
-   - Flexible: Easy to add new cell types
-   
-   Styling:
-   - All background colors via CSS classes (no inline styles)
-   - State classes: grid-cell-empty, grid-cell-content, grid-cell-active,
-     grid-cell-held (a cue Stop holds: the output is off, Play resumes it)
-   - Type variants: grid-cell-effects"
+  "The grid cells: generic-grid-cell holds the drag and drop, grid-cell and effects-cell
+   wrap it. Each state is a CSS class (grid-cell-empty, -content, -active, -held: a cue
+   Stop holds, Play resumes), never inline."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
@@ -42,13 +28,8 @@
     learning? (conj "grid-cell-learning")))
 
 (defn cell-label
-  "Display text for a cue cell.
-   Shows custom name if set, otherwise first preset name (its :first-label
-   when it has one: an ILDA clip's file name, a Text item's text), or
-   preset count if multiple.
-   Shows 'Timeline' for a timeline cue without presets: none is made on the
-   grid any more (timelines are shows), but a cell an Open couldn't move
-   still says what it holds."
+  "A cue cell's text: its name, else its first preset's (its :first-label when it has
+   one), else the preset count; 'Timeline' for a timeline cue an Open couldn't move."
   [{:keys [name first-preset-id first-label preset-count timeline?]}]
   (let [first-text (if (some? first-label)
                      first-label
@@ -81,24 +62,9 @@
     (seq effect-ids) (str/join "\n" (map effect-text effect-ids))))
 
 (defn generic-grid-cell
-  "Generic grid cell with configurable behavior.
-   
-   Props:
-   - :col, :row - Cell coordinates
-   - :cell-type - :grid or :effects (used for CSS class)
-   - :display-data - Map with cell state (:active?, :has-content?, :selected?)
-   - :size - [width height] of the cell (default [80 60])
-   - :font-size - Optional size in px of its label (default: the stylesheet's)
-   - :on-click - Event map for a single primary click (augmented with :col,
-     :row only: its handler reads what the cell holds when it handles it)
-   - :on-right-click - Event map for right-click (augmented with :col, :row)
-   - :drag-config - Map with :drag-type and :on-drop event; without it the
-     cell has no drag handlers at all (the Vibes picker's)
-   - :label-fn - Function (fn [display-data] -> string)
-   - :tooltip-fn - Optional (fn [display-data] -> string or nil): the cell's
-     tooltip, on the label that carries its context menu
-   - :badge - Optional node shown top right (a cue's target badge)
-   - :context-menu-items - Optional sequence of menu items for context menu. Displayed only when cell is empty."
+  "A grid cell. :on-click and :on-right-click get only :col and :row (the handler reads
+   what the cell holds); without :drag-config it has no drag handlers;
+   :context-menu-items show only while it is empty."
   [{:keys [col row cell-type display-data on-click on-right-click
            drag-config label-fn tooltip-fn context-menu-items size font-size badge]}]
   (let [{:keys [active? has-content?]} display-data
@@ -231,19 +197,8 @@
       :clear {:event/type :input/clear-cell-triggers :target-action target}})))
 
 (defn grid-cell
-  "Cue grid cell - wrapper around generic-grid-cell.
-   
-   Props:
-   - col: Column index
-   - row: Row index
-   - size, font-size: The cell's [width height], and its label's size
-   
-   Behavior:
-   - Left-click: Trigger the cell (if has content) or select (if empty)
-   - Double-click: Open the cue chain editor (the grid holds no timelines)
-   - Right-click: Context menu with Copy/Paste/Edit/Clear and the learned controls
-   - Drag from cell: Start dragging cell content
-   - Drop on cell: Move cell content"
+  "A cue cell: a click plays it (or selects it when empty), a double-click opens its cue
+   chain editor, a right-click its menu; it drags and drops its content."
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/cell-display-data col row)
         has-content? (:has-content? display-data)
@@ -370,19 +325,8 @@
               effects)))))
 
 (defn effects-cell
-  "Effects grid cell - wrapper around generic-grid-cell.
-   
-   Props:
-   - col: Column index
-   - row: Row index
-   - size, font-size: The cell's [width height], and its label's size
-   
-   Behavior:
-   - Left-click: Toggle the effect cell
-   - Double-click: Open effect chain editor dialog
-   - Right-click: Context menu with Copy/Paste/Edit/Clear and the learned controls
-   - Drag from cell: Start dragging effects
-   - Drop on cell: Move effects"
+  "An effects cell: a click toggles it, a double-click opens its effect chain editor, a
+   right-click its menu; it drags and drops its effects."
   [{:keys [fx/context col row size font-size]}]
   (let [display-data (fx/sub-ctx context subs/effect-cell-display-data col row)
         has-effects? (:has-effects? display-data)

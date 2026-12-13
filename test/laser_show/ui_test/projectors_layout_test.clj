@@ -19,8 +19,6 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app)
 
-(defn- app-state [] (state/get-raw-state))
-
 (defn- laser [n & {:as more}]
   (merge {:name (str "Laser " n) :host (str "10.0.0." n) :port 7255 :service-id 1 :enabled? true
           :zone-groups [] :exclude-from-all? false
@@ -223,7 +221,7 @@
 (deftest ^:os-specific dragged-divider-stays-for-the-session-test
   (let [robot (ui/robot)
         divider #(ui/query "#projectors-split > .split-pane-divider")
-        stored #(get-in (app-state) [:rig-ui :divider])]
+        stored #(get-in (state/get-raw-state) [:rig-ui :divider])]
     (with-lasers!)
     (ui/click! robot "#projectors-tab")
     (ui/wait-for! #(some? (divider)))
@@ -236,8 +234,8 @@
           (let-go!))
         (ui/wait-for! #(some? (stored)))
         (is (near? (+ before 80) (height "#rig-strip-scroll")))
-        (is (empty? (get-in (app-state) [:history :undo-stack])) "nothing to undo")
-        (is (false? (get-in (app-state) [:project :dirty?])) "and the show isn't unsaved"))
+        (is (empty? (get-in (state/get-raw-state) [:history :undo-stack])) "nothing to undo")
+        (is (false? (get-in (state/get-raw-state) [:project :dirty?])) "and the show isn't unsaved"))
       (let [dragged (height "#rig-strip-scroll")]
         (testing "another laser selected: it stays"
           (ui/click! robot "#rig-card-b")
@@ -256,8 +254,8 @@
   (let [robot (ui/robot)
         rgb #uuid "00000000-0000-0000-0000-0000000000a1"
         axis #uuid "00000000-0000-0000-0000-0000000000a2"
-        chain #(mapv :id (get-in (app-state) [:chains :projector-effects :a :items]))
-        grid #(get-in (app-state) [:chains :cue-chains])]
+        chain #(mapv :id (get-in (state/get-raw-state) [:chains :projector-effects :a :items]))
+        grid #(get-in (state/get-raw-state) [:chains :cue-chains])]
     (with-lasers!)
     (events/write-state! #(-> %
                               (assoc-in [:chains :projector-effects :a :items]
@@ -272,7 +270,7 @@
     (ui/wait-for! #(some? (ui/query "#list-editor-projector-effects-a .chain-item")))
     (ui/scroll-into-view! "#list-editor-projector-effects-a")
     (ui/click-node! robot (second (ui/query-all "#list-editor-projector-effects-a .chain-item")))
-    (ui/wait-for! #(= #{axis} (get-in (app-state) [:list-ui [:projector-effects :a] :selected-ids])))
+    (ui/wait-for! #(= #{axis} (get-in (state/get-raw-state) [:list-ui [:projector-effects :a] :selected-ids])))
     (let [cells (grid)]
       (ui/focus! robot "#list-editor-projector-effects-a #chain-copy-selection")
       (ui/wait-for! #(= "chain-copy-selection"
@@ -283,7 +281,7 @@
 
 (deftest space-plays-after-leaving-the-projectors-tab-test
   (let [robot (ui/robot)
-        playing? #(true? (get-in (app-state) [:playback :playing?]))
+        playing? #(true? (get-in (state/get-raw-state) [:playback :playing?]))
         owner #(ui/on-fx-thread (fn [] (.getFocusOwner (.getScene (ui/main-window)))))]
     (with-lasers!)
     (doseq [focus-on ["#rig-strip" "#list-editor-projector-effects-a"]]

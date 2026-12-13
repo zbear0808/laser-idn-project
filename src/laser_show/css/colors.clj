@@ -1,15 +1,6 @@
 (ns laser-show.css.colors
-  "Color manipulation utilities for deriving color variants.
-   
-   All functions work with hex color strings and return hex color strings.
-   These utilities enable automatic generation of hover/active/disabled
-   state variants from base colors, reducing the need for hardcoded color
-   values throughout the application.
-   
-   Usage:
-     (lighten \"#4CAF50\" 0.1)  ; 10% lighter
-     (darken \"#4CAF50\" 0.1)   ; 10% darker
-     (with-alpha \"#4CAF50\" 0.5) ; 50% opacity")
+  "Colour helpers on hex strings (lighten, darken, with-alpha …), each returning a hex
+   string, for a theme's derived state colours.")
 
 (defn parse-hex
   "Parse a hex color string to RGB components.

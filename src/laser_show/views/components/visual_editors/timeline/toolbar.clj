@@ -57,10 +57,8 @@
      (str (when approx? "≈") (tc/format-tc (tc/seconds->tc seconds (tc/cue-fps cue))))]))
 
 (defn count-in-text
-  "The readout's count-in, \"-bar.beat\" (recording/count-in-label), while
-   the show clock's tick snapshot counts in app state's recording session
-   session-id on show-id's play key; else nil, and the readout shows the
-   position. A tick naming another session, or none, never counts in here."
+  "The readout's count-in \"-bar.beat\" while the tick counts in recording session
+   session-id on show-id's play key; else nil."
   [snapshot show-id session-id count-in-at]
   (let [{:keys [session key global-beats] :as rec} (:recording snapshot)
         at (:count-in-at rec)]
@@ -433,11 +431,8 @@
                                    :on-action {:event/type :timeline/toggle-inspector}})]}])))
 
 (defn toolbar
-  "The editor's top bar (a tuck-bar): the show's name (title), transport
-   and Record, the readout, tempo, ruler, add, grid, zoom and panel
-   controls, and the » menu that stands in for what doesn't fit. Each unit
-   of toolbar-units names, once, its children, its place in the tuck order
-   (:tuck, the lowest first; none never tucks) and its » menu items."
+  "The editor's top bar (a tuck-bar); each unit of toolbar-units names its children, its
+   :tuck order (lowest first; none never tucks) and its » menu items."
   [props]
   (let [units (toolbar-units props)]
     {:fx/type tuck-bar/tuck-bar

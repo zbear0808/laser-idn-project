@@ -9,7 +9,7 @@
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
             [laser-show.ui-test.testfx :as ui])
-  (:import [javafx.scene.control Button Labeled TextInputControl]
+  (:import [javafx.scene.control Labeled TextInputControl]
            [javafx.scene.input KeyCode]))
 
 (use-fixtures :once fixtures/with-toolkit)
@@ -33,10 +33,6 @@
     (ui/sync-fx!)
     (is (not (get-in (state/get-raw-state) [:playback :playing?])))))
 
-(defn- tooltip-text [selector]
-  (let [^Button button (ui/query selector)]
-    (ui/on-fx-thread #(some-> button .getTooltip .getText))))
-
 (defn- click-then-rest!
   [robot selector]
   (ui/click! robot selector)
@@ -53,7 +49,7 @@
     (ui/click! robot "#grid-cell-1-0")
     (ui/wait-for! #(all-have? "grid-cell-active"))
     (is (not (ui/visible? "#output-held-chip")))
-    (is (= "Stop (blackout)" (tooltip-text "#stop-btn")))
+    (is (= "Stop (blackout)" (ui/tooltip-text "#stop-btn")))
     (click-then-rest! robot "#stop-btn")
     (ui/wait-for! #(false? (playing?)))
     (testing "Stop is the blackout: the cues stay in play, held, and the toolbar says so"
@@ -61,19 +57,19 @@
       (ui/assert-text! "#output-held-chip" "OUTPUT OFF · 2 cues held")
       (ui/wait-for! #(all-have? "grid-cell-held"))
       (is (none-has? "grid-cell-active") "held cells don't look like they play")
-      (is (= "Resume 2 cues" (tooltip-text "#play-btn"))))
+      (is (= "Resume 2 cues" (ui/tooltip-text "#play-btn"))))
     (testing "Play brings them back"
       (click-then-rest! robot "#play-btn")
       (ui/wait-for! #(true? (playing?)))
       (ui/wait-for! #(all-have? "grid-cell-active"))
       (is (none-has? "grid-cell-held"))
       (ui/wait-for! #(not (ui/visible? "#output-held-chip")))
-      (is (= "Stop (blackout)" (tooltip-text "#stop-btn"))))
+      (is (= "Stop (blackout)" (ui/tooltip-text "#stop-btn"))))
     (testing "with nothing in play, Play is just Play"
       (ui/click! robot "#grid-cell-0-0")
       (ui/click! robot "#grid-cell-1-0")
       (ui/wait-for! #(false? (playing?)))
-      (ui/wait-for! #(= "Play" (tooltip-text "#play-btn")))
+      (ui/wait-for! #(= "Play" (ui/tooltip-text "#play-btn")))
       (is (not (ui/visible? "#output-held-chip"))))))
 
 (deftest bpm-input-commits-valid-value
@@ -86,7 +82,7 @@
 (deftest toolbar-and-settings-follow-a-steady-link-tempo-test
   (let [robot (ui/robot)]
     (ui/assert-enabled! "#link-sync-btn")
-    (is (= "Carabiner not connected — click to connect" (tooltip-text "#link-sync-btn")))
+    (is (= "Carabiner not connected — click to connect" (ui/tooltip-text "#link-sync-btn")))
     (events/dispatch! {:event/type :timing/carabiner-connected :connected? true})
     (try
       (events/dispatch! {:event/type :timing/link-bpm-changed :bpm 128.0})
@@ -125,7 +121,7 @@
         (ui/assert-text! "#bpm-input" "128.0")
         (is (ui/has-style-class? "#link-sync-btn" "transport-btn-active"))
         (input-fixtures/drop-carabiner! carabiner)
-        (ui/wait-for! #(= "Carabiner not connected — click to connect" (tooltip-text "#link-sync-btn")))
+        (ui/wait-for! #(= "Carabiner not connected — click to connect" (ui/tooltip-text "#link-sync-btn")))
         (ui/assert-enabled! "#link-sync-btn")
         (is (not (ui/has-style-class? "#link-sync-btn" "transport-btn-active")) "no longer shown following Link")
         (is (= {:carabiner-connected? false :link-enabled? false :link-bpm nil :link-peers 0}
@@ -151,10 +147,10 @@
       (let [robot (ui/robot)
             link #(get-in (state/get-raw-state) [:backend :link])]
         (ui/assert-enabled! "#link-sync-btn")
-        (is (= "Carabiner not connected — click to connect" (tooltip-text "#link-sync-btn")))
+        (is (= "Carabiner not connected — click to connect" (ui/tooltip-text "#link-sync-btn")))
         (click-then-rest! robot "#link-sync-btn")
         (ui/wait-for! #(true? (:carabiner-connected? (link))))
-        (ui/wait-for! #(= "Carabiner ready - Click to enable Link" (tooltip-text "#link-sync-btn")))
+        (ui/wait-for! #(= "Carabiner ready - Click to enable Link" (ui/tooltip-text "#link-sync-btn")))
         (is (false? (:link-enabled? (link))) "connected; enabling Link is the next click's")
         (is (= 1 (input-fixtures/carabiner-calls carabiner :connect)))))))
 
@@ -172,7 +168,7 @@
             (ui/assert-text! "#carabiner-connect-button" "Connecting…")
             (ui/assert-disabled! "#carabiner-connect-button")
             (ui/assert-disabled! "#link-sync-btn")
-            (is (= "Connecting to Carabiner…" (tooltip-text "#link-sync-btn")) "nothing to click twice")
+            (is (= "Connecting to Carabiner…" (ui/tooltip-text "#link-sync-btn")) "nothing to click twice")
             (deliver gate true)
             (ui/assert-text! "#carabiner-status" "Connected")
             (is (= 1 (input-fixtures/carabiner-calls carabiner :connect)))

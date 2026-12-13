@@ -1,15 +1,8 @@
 (ns ^:os-specific laser-show.ui-test.timeline-automation-test
-  "Parameter automation in the timeline editor
-   (plans/2026-12-04-param-automation/00-overview.md §8 P1): a clip
-   effect's envelope opens from its card's Automate menu in a row under
-   its clip, lit over the clip and grey elsewhere, and a click on its line
-   adds a point; a track effect's opens a tall curve track under its
-   track, lit across the timeline, where its points are added, dragged and
-   removed; a drag on a lane's background selects time, a point dragged
-   in it moves every point it holds, and Delete deletes them (§8 P3);
-   B on the canvas switches draw mode, with B bound to a trigger so the
-   canvas must claim it, and a stroke is one undo step.
-   Every test clicks and drags on the lane canvas."
+  "Automation in the timeline editor: a clip effect's envelope row and a track effect's
+   curve track, opened from Automate, points added, dragged and removed, time selections
+   moved and deleted, and B's draw mode (one undo step a stroke). Every test clicks and
+   drags on the lane canvas."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is use-fixtures]]
             [laser-show.events.core :as events]
@@ -167,17 +160,15 @@
                             :points [[0.0 0.25] [16.0 0.75]] :track-id :curves
                             :timeline/start 0.0 :timeline/duration 16.0}))))
 
-(defn- node-text [sel] (ui/on-fx-thread #(some-> ^javafx.scene.control.Labeled (ui/query sel) .getText)))
-
 (deftest driven-indicator-shows-the-curve-value-test
   (show-editor/open-show! show-id driven-show)
   (wide-automation-editor!)
   (events/dispatch! {:event/type :timeline/select-track :show-id show-id :track-id t1})
   (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id show-id :beat 8.0})
   (ui/wait-for! #(some? (ui/query "#param-amount-automation")))
-  (ui/wait-for! #(= "● 1.00" (node-text "#param-amount-automation")))
+  (ui/wait-for! #(= "● 1.00" (ui/node-text "#param-amount-automation")))
   (events/dispatch! {:event/type :timeline/set-cursor-beat :show-id show-id :beat 0.0})
-  (ui/wait-for! #(= "● 0.50" (node-text "#param-amount-automation")))
+  (ui/wait-for! #(= "● 0.50" (ui/node-text "#param-amount-automation")))
   (let [toggle (ui/query "#modulate-amount")]
     (is (= 0.45 (ui/on-fx-thread #(.getOpacity ^javafx.scene.Node toggle))) "∿ is dimmed")
     (is (= "Overridden by automation"
@@ -195,7 +186,7 @@
     (ui/click-slider-track! (ui/query "#param-amount-slider") 0.9)
     (ui/wait-for! #(= #{:amount} (overridden)))
     (ui/assert-text! "#timeline-lane-kind-1" "Track · Saturation · Amount · off")
-    (ui/wait-for! #(= "○" (node-text "#param-amount-automation")))
+    (ui/wait-for! #(= "○" (ui/node-text "#param-amount-automation")))
     (is (= [[0.0 0.25] [16.0 0.75]] (:points (some #(when (= :a3 (:id %)) %) (:items (show))))) "the curve is kept")
     (is (some? (ui/fire-menu-item! "#timeline-device-automate-0" {:text "Re-enable Amount"})) "the menu offers it too")
     (ui/wait-for! #(nil? (overridden)))
@@ -231,8 +222,6 @@
                                             (ui/menu-item "#timeline-track-header-0" {:id "timeline-track-add-curve-slider-1"}))))
         "one per fader")))
 
-(defn- undo-steps [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
-
 (deftest draw-mode-draws-a-stroke-in-one-step-test
   (let [robot (ui/robot)
         env #(get-in (first (:items (show))) [:effects 0 :automation :x-scale])]
@@ -246,13 +235,13 @@
     (ui/press! robot KeyCode/B)
     (ui/wait-for! #(true? (view-state :draw-mode?)))
     (ui/wait-for! #(ui/on-fx-thread (fn [] (.isSelected ^javafx.scene.control.ToggleButton (ui/query "#timeline-draw-mode")))))
-    (let [before (undo-steps)]
+    (let [before (fixtures/undo-depth)]
       (ui/drag-by! robot "#timeline-canvas" (canvas-x 9.0) (row-value-y :envelope 0.2)
                    (- (canvas-x 14.0) (canvas-x 9.0)) (- (row-value-y :envelope 0.8) (row-value-y :envelope 0.2)) {:steps 10})
       (ui/wait-for! #(<= 2 (count (env))))
       (ui/sync-fx!)
       (events/flush!)
-      (is (= (inc before) (undo-steps)) "the stroke is one undo step")
+      (is (= (inc before) (fixtures/undo-depth)) "the stroke is one undo step")
       (is (every? #(<= 1.0 (first %) 6.0) (env)) "its points are where it was drawn, own beats 1 to 6"))
     (ui/focus! robot "#timeline-canvas")
     (ui/press! robot KeyCode/B)
@@ -289,23 +278,23 @@
     (ui/wait-for! #(some? (ui/query "#timeline-lane-kind-envelope")))
     (let [axis (- (row-value-y :envelope 0.0) (row-value-y :envelope 1.0))
           dv (/ 9.0 axis)
-          before (undo-steps)]
+          before (fixtures/undo-depth)]
       (ui/drag-by! robot "#timeline-canvas" (canvas-x 11.0) (row-value-y :envelope 0.1)
                    (- (canvas-x 16.0) (canvas-x 11.0)) (- (row-value-y :curve 0.9) (row-value-y :envelope 0.1)) {:steps 5})
       (ui/wait-for! #(= {:lanes [lane t2] :start 11.0 :end 16.0} (view-state :auto-selection)))
       (is (close-points? [[0.0 0.55] [4.0 0.7] [8.0 0.55]] (env)) "a time selection changes no point")
-      (is (= before (undo-steps)) "and is no undo step")
+      (is (= before (fixtures/undo-depth)) "and is no undo step")
       (ui/drag-by! robot "#timeline-canvas" (canvas-x 12.0) (row-value-y :envelope 0.7) 0 -9 {:steps 9})
       (ui/wait-for! #(close-points? [[0.0 0.55] [4.0 (+ 0.7 dv)] [8.0 (+ 0.55 dv)]] (env)))
       (ui/wait-for! #(close-points? [[0.0 0.2] [12.0 (+ 0.2 dv)] [14.0 (+ 0.4 dv)] [32.0 0.2]] (curve)))
-      (is (= (inc before) (undo-steps)) "both lanes' points moved in one undo step")
+      (is (= (inc before) (fixtures/undo-depth)) "both lanes' points moved in one undo step")
       (is (= #{c1} (view-state :selection)) "the clip stays selected, its envelope open")
       (ui/focus! robot "#timeline-canvas")
       (ui/press! robot KeyCode/DELETE)
       (ui/wait-for! #(= 3 (count (env))))
       (ui/wait-for! #(not-any? (fn [[b]] (< 11.0 (double b) 16.0)) (curve)))
       (is (= [0.0 3.0 8.0] (mapv first (env))) "the envelope's points in the selection went, an edge point at its start")
-      (is (= (+ 2 before) (undo-steps)) "Delete on both lanes is one undo step")
+      (is (= (+ 2 before) (fixtures/undo-depth)) "Delete on both lanes is one undo step")
       (is (some? (first (:items (show)))) "Delete took the selection's automation, not the clip"))
     (ui/press! robot KeyCode/ESCAPE)
     (ui/wait-for! #(nil? (view-state :auto-selection)))

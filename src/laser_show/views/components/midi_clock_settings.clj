@@ -4,7 +4,8 @@
    other), MIDI Clock transport (Start and Continue play, Stop stops) and
    MMC (Play plays, Stop and Pause stop), all off by default, and what the
    clock reads now (subs/midi-clock-settings)."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.views.components.text :as text]
+            [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.css.core :as css]
             [laser-show.subs :as subs]
@@ -48,12 +49,11 @@
                  :address [:config :midi :clock-input]
                  :value (item clock-input)
                  :on-change (fn [picked] {:event/type :timing/midi-clock-input :device (:device picked)})
-                 :desc {:fx/type :combo-box
-                        :id "midi-clock-input"
-                        :pref-width 220
-                        :items (mapv item (distinct (cons nil (cond-> names (some? clock-input) (conj clock-input)))))
-                        :button-cell input-cell
-                        :cell-factory {:fx/cell-type :list-cell :describe input-cell}}}]}))
+                 :desc (text/cells {:fx/type :combo-box
+                                    :id "midi-clock-input"
+                                    :pref-width 220
+                                    :items (mapv item (distinct (cons nil (cond-> names (some? clock-input) (conj clock-input)))))}
+                                   input-cell)}]}))
 
 (defn midi-clock-settings-section
   "The MIDI Clock section of the Settings tab."

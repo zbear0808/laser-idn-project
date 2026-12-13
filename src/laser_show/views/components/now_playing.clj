@@ -1,17 +1,9 @@
 (ns laser-show.views.components.now-playing
-  "The Shows tab's now-playing bar (plans/2026-11-25-timeline-shows@f4086ea1 01 §7,
-   07 §4.8): ⏮ ⏯ ⏹ ⏭, the title and artist, elapsed and remaining time, a
-   seek bar, the show timecode, HELD while Stop holds the output, and ✎.
-   Which show it names is subs/now-playing's choice; while timecode or the
-   CDJs drive that show, the transport and the seek bar are disabled and a
-   TC or CDJ n chip stands in for ⏯. A CDJ show gets the alignment nudges
-   (plans/2026-11-25-rekordbox-cdj-sync@639000ae R5).
-
-   The times, the timecode and the seek bar's thumb are drawn from the show
-   clock's newest tick (clock-view/ext-clock-redraw, redraw-now-playing!),
-   never through app state: cljfx gives those labels no text and the seek
-   bar no :value. The seek bar isn't redrawn while it is pressed
-   (gesture/capture), and seeks once, on release."
+  "The Shows tab's now-playing bar: transport, title, times, seek bar, show timecode,
+   HELD and ✎. While timecode or the CDJs drive the show, a chip stands in for ⏯ and the
+   transport is off. Times and the seek thumb are drawn from the show clock's newest
+   tick (redraw-now-playing!), never app state; a pressed seek bar seeks once, on
+   release."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.animation.show-time :as show-time]
@@ -30,11 +22,9 @@
            [javafx.scene.layout HBox Region]))
 
 (defn clock-texts
-  "The bar's three times at the show's position pos (beats): elapsed and
-   remaining (\"loop\" for a show that loops) at its tempo bpm, and its
-   timecode from tc-start at fps (≈ while the tempo isn't locked). A
-   tc-start of nil, a start that is no number (tc/tc-start: the show has no
-   timecode range), counts from 0."
+  "The bar's elapsed and remaining time (\"loop\" for a looping show) at pos beats and
+   bpm, and its timecode from tc-start at fps (≈ unless the tempo is locked); a tc-start
+   that is no number counts from 0."
   [pos {:keys [length bpm approx? tc-start fps loop?]}]
   (let [elapsed-s (tc/beats->seconds pos bpm)]
     [(tc/format-clock elapsed-s)
@@ -121,11 +111,8 @@
    :on-action on-action})
 
 (defn now-playing-bar
-  "The bar (subs/now-playing). With nothing to show it reads \"Nothing
-   playing\"; ⏯ then plays the first selected show. While a chase drives
-   the show, a chip stands in for ⏯ and the transport is disabled: TC for
-   timecode; CDJ n for the CDJs (n the deck that plays its track), with
-   the alignment nudges, which work as it plays."
+  "The bar (subs/now-playing), \"Nothing playing\" with nothing to show, when ⏯ plays
+   the first selected show; a TC or CDJ n chip and the nudges while a chase drives it."
   [{:keys [fx/context]}]
   (let [{:keys [show-id title artist source state held? deck approx? bpm] :as np} (fx/sub-ctx context subs/now-playing)
         tc? (= :timecode source)

@@ -10,11 +10,9 @@
     :other))
 
 (defn shortcut-text
-  "The shortcut key and key as platform (:mac or :other; default this JVM's)
-   writes them: (shortcut-text :c) is \"⌘C\" on macOS and \"Ctrl+C\"
-   elsewhere. key is a letter (:c or \"c\", shown in capitals) or a word
-   (\"Click\": \"⌘Click\", \"Ctrl+Click\"). With {:shift? true}, Shift as
-   well, as a menu writes Shift+Shortcut: \"⇧⌘U\", \"Ctrl+Shift+U\"."
+  "The shortcut key and key as platform (:mac or :other) writes them: \"⌘C\" or
+   \"Ctrl+C\"; key a letter or a word (\"⌘Click\"); {:shift? true} adds Shift (\"⇧⌘U\",
+   \"Ctrl+Shift+U\")."
   ([key] (shortcut-text this-platform key nil))
   ([platform key] (shortcut-text platform key nil))
   ([platform key {:keys [shift?]}]

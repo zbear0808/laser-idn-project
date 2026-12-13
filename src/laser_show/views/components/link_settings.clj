@@ -1,22 +1,9 @@
 (ns laser-show.views.components.link-settings
-  "Ableton Link configuration UI component for the settings tab.
-   
-   Architecture:
-   - Carabiner daemon auto-connects on app startup; Connect, beside its
-     status while it isn't connected, connects it again (after a drop, or
-     with Auto-connect off)
-    - The Link button and BPM-sync checkbox are separate local switches
-   - Shows both Carabiner and Link connection status
-   
-   Provides:
-   - Dual connection status display (Carabiner + Link)
-   - Enable/disable Link sync via button
-   - Enable/disable BPM sync (Link BPM -> app BPM)
-   - Align beats with Link (the beat phase; bars aren't aligned), the
-     [:backend :link :beat-sync?] switch
-   - Auto-connect on startup toggle
-   - Latency compensation setting (how far the aligned beats run ahead)"
-  (:require [cljfx.api :as fx]
+  "Ableton Link's settings card: Carabiner's and Link's status (Connect while Carabiner
+   isn't), Link and BPM sync switches, Align beats (the beat phase, not bars),
+   Auto-connect, and the latency (how far aligned beats run ahead)."
+  (:require [laser-show.views.components.settings-card :as settings-card]
+            [cljfx.api :as fx]
             [laser-show.subs :as subs]
             [laser-show.css.core :as css]
             [laser-show.views.components.status-dot :as status-dot]))
@@ -128,30 +115,13 @@
   (let [link-state (fx/sub-ctx context subs/link-status)
         {:keys [carabiner-connected? connecting link-enabled? sync-enabled? beat-sync?
                 auto-connect? latency-ms link-bpm link-peers]} link-state]
-    {:fx/type :v-box
-     :spacing 12
-     :style (str "-fx-background-color: " (css/bg-primary) "; "
-                 "-fx-padding: 16; "
-                 "-fx-background-radius: 8; "
-                 "-fx-border-color: " (css/border) "; "
-                 "-fx-border-radius: 8; "
-                 "-fx-border-width: 1;")
-     :children
-     [{:fx/type :h-box
-       :spacing 8
-       :alignment :center-left
-       :children [{:fx/type :label
-                   :text "Ableton Link"
-                   :style (str "-fx-font-size: 16; -fx-font-weight: bold; "
-                               "-fx-text-fill: " (css/text-primary) ";")}
-                  {:fx/type :region :h-box/hgrow :always}
-                  {:fx/type :button
-                   :text (if link-enabled? "Disable Link" "Enable Link")
-                   :disable (not carabiner-connected?)
-                   :style-class [(if link-enabled? "button-warning" "button-primary")]
-                   :on-action {:event/type :timing/link-toggle}}]}
-      
-      {:fx/type dual-status-row
+    (settings-card/card {} "Ableton Link"
+     [{:fx/type :button
+       :text (if link-enabled? "Disable Link" "Enable Link")
+       :disable (not carabiner-connected?)
+       :style-class [(if link-enabled? "button-warning" "button-primary")]
+       :on-action {:event/type :timing/link-toggle}}]
+     [{:fx/type dual-status-row
        :carabiner-connected? carabiner-connected?
        :connecting connecting
        :link-enabled? link-enabled?
@@ -207,4 +177,4 @@
                    :text "Positive values = packets arrive late, negative = early: the aligned beats run that far ahead of Link"
                    :style (str "-fx-text-fill: " (css/text-muted) "; "
                                "-fx-font-size: 10; "
-                               "-fx-padding: 0 0 0 8;")}]}]}))
+                               "-fx-padding: 0 0 0 8;")}]}])))

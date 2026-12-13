@@ -1,12 +1,7 @@
 (ns laser-show.views.dialogs.rig-report
-  "A show's rig matched onto this one (plans/2026-11-19-zones/09@e842569c §7), after
-   File > Open. On a rig with no laser on: \"Set up your rig from
-   friday.zip?\" (Q-ZR-3). On a rig that is set up: the report of what
-   doesn't fit, with a fix for each.
-
-   State: [:ui :dialogs :rig-report] {:open? :mode (:set-up or :report) :file
-   :hardware :chains :pins}, what :file/project-loaded kept of the show's rig
-   for as long as the show is open (New and Open reset it)."
+  "A show's rig matched onto this one after File > Open: on a rig with no laser on,
+   \"Set up your rig from friday.zip?\"; on one set up, what doesn't fit with a fix
+   each. State: [:ui :dialogs :rig-report], kept while the show is open."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.common.util :as u]
@@ -85,10 +80,8 @@
    :project (select-keys (:project state) [:current-file])})
 
 (defn report
-  "rig-file/match-report for the show that is open, or nil before one was.
-   It reads the effect cells' patterns as the Open handler does
-   (subs/effect-ref-inputs), so the dialog and its link show the same
-   rows."
+  "rig-file/match-report for the open show (nil before one), its patterns read as the
+   Open handler reads them, so the dialog and its link agree."
   [context]
   (let [{:keys [file hardware chains]} (fx/sub-ctx context subs/dialog-data :rig-report)]
     (when file

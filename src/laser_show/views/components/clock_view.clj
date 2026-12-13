@@ -1,27 +1,8 @@
 (ns laser-show.views.components.clock-view
-  "Widgets that redraw themselves from runtime data on the FX thread,
-   without app state. Most draw the show clock's newest tick
-   (show-time/latest) on each screen refresh: the preview cells, the
-   timeline's playhead and readout (plans/2026-11-17-show-clock/03@779b0cf8). A rig
-   card's thumbnail samples its laser's last driver return instead, on its
-   own clock (:sample-every-interval?). Their cljfx descs re-render only when
-   their own props change.
-
-   ext-clock-redraw gives the node a pulse timer (an AnimationTimer), which
-   runs on the FX thread once per pulse. By default it redraws when the
-   tick, the node's user data (the props it last rendered with) or whether
-   the tick is stale changed; with :sample-every-interval? it calls the
-   painter with the node's current user data once every :every-ms, whatever
-   the tick does. It skips pulses while the node's window isn't showing.
-
-   A widget that blinks from the tick (a pattern pad waiting for its beat,
-   Record counting in) sets the :blink pseudo-class, its blink's dark half,
-   with blink!, and shows steady while fresh-tick gives no tick. The beat
-   squares (the toolbar's, the Perform tab's) light the tick's beat in the
-   bar with redraw-beat-squares!. The timeline's playhead draws every pulse
-   (:every-pulse?) where the cue is at the pulse (position-at), not where
-   the newest tick left it: the clock and the screen tick 60 times a second
-   each, unaligned."
+  "Widgets that redraw from runtime data on the FX thread, not app state:
+   ext-clock-redraw redraws a node on screen pulses from the show clock's newest tick
+   (preview cells, the playhead, beat squares, blinks), or samples its own source every
+   :every-ms. Their descs re-render only when their own props change."
   (:require [cljfx.api :as fx]
             [clojure.tools.logging :as log]
             [laser-show.animation.show-time :as show-time])
@@ -57,10 +38,8 @@
   (.pseudoClassStateChanged node blink-class (boolean dark?)))
 
 (defn beat-in-bar
-  "The beat in the bar, 0-3 (0 is the downbeat), of snapshot: the show
-   clock's :beat-index, from its tick's global beats, which run whether or
-   not cues play. A stale snapshot keeps the beat the clock stopped on; no
-   snapshot yet gives 0."
+  "The beat in the bar, 0-3 (0 the downbeat), of the snapshot's :beat-index; a stale
+   snapshot keeps the beat the clock stopped on, none gives 0."
   [snapshot]
   (if snapshot (:beat-index snapshot) 0))
 
@@ -87,12 +66,8 @@
   1.0)
 
 (defn position-at
-  "Where the cue at playback key k is at pulse-ns (System/nanoTime), from
-   the show clock's two newest snapshots: cur's beats run on at the rate
-   prev and cur give (their :positions over their :now-ns), at most one
-   tick's time past cur. cur's beats as they are when prev has none at k,
-   when k didn't move forward or jumped more than MAX_RUN_ON_BEATS, or when
-   cur is stale; nil when k isn't playing in cur."
+  "Where the cue at playback key k is at pulse-ns: cur's beats run on at prev → cur's
+   rate, at most one tick past cur, or as cur has them; nil when k isn't playing in cur."
   [prev cur k pulse-ns]
   (when-let [b1 (get (:positions cur) k)]
     (let [b0 (get (:positions prev) k)
@@ -183,19 +158,9 @@
     (swap! !running dec)))
 
 (defn ext-clock-redraw
-  "desc, redrawn on the FX thread by (redraw! node snapshot user-data): on
-   each pulse where the show clock's newest tick, its staleness or the
-   user data changed, and with :every-ms at most that often. snapshot is
-   nil before the first tick, and may be stale (show-time/stale?). With
-   :sample-every-interval? (and :every-ms) it is called once every :every-ms
-   instead, with snapshot nil and the node's current user data, for a
-   widget that reads its own source (a rig card's thumbnail: 100). With
-   :every-pulse? it is called on every pulse as (redraw! node snapshot
-   user-data pulse-ns prev), prev the snapshot before snapshot, for a
-   widget that draws a position at the pulse (position-at); it skips
-   what it already drew itself. Put what the drawing needs from props in
-   desc's :user-data. Pass redraw! as a var, so a code reload takes effect.
-   The timer stops when the node goes."
+  "desc redrawn on the FX thread by (redraw! node snapshot user-data) when the tick, its
+   staleness or :user-data changed (:every-ms, :every-pulse? and :sample-every-interval?
+   change when). Pass redraw! as a var."
   [{:keys [desc redraw! every-ms sample-every-interval? every-pulse?]}]
   (let [sample? (boolean (and sample-every-interval? every-ms))
         every-pulse? (boolean every-pulse?)]
