@@ -19,18 +19,18 @@
      BPM, an effect cell's switch, a track's mute, a pref) between rounds.
    - After every step, the unsaved flag is the saved document's
      (history/persisted-changed?).
-   - Every effect an event returns is one events/effects registers (run).
+   - Every effect an event returns is one events/effects registers
+     (test-support.pipeline/run-event).
    Effect cells' :active? is live, so the comparisons leave it out. A
    failure prints the seed and the steps, shrunk
    (test-support.walk/shrink). UNDO_FUZZ_SEED=<seed> for one seed,
    UNDO_FUZZ_SEEDS=<n> for seeds 1 to n."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
-            [laser-show.events.core :as events]
-            [laser-show.events.handlers.timing :as timing]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.rig-file :as rig-file]
+            [laser-show.test-support.pipeline :as pipeline]
             [laser-show.test-support.starter :as starter]
             [laser-show.test-support.walk :as walk])
   (:import [java.util SplittableRandom UUID]))
@@ -45,13 +45,8 @@
 (def ^:private balcony
   {:id :group-balcony :name "Balcony" :description "House" :color "#2468AC"})
 
-(defn- run
-  [state event t]
-  (let [effects (events/handle-event-pipeline (assoc event :state state :time t))
-        s (or (:state effects) state)]
-    (when-let [k (first (remove #(contains? events/effects %) (keys effects)))]
-      (throw (ex-info (str (:event/type event) " returned " k ", an effect events/effects doesn't register") {:effect k})))
-    (reduce #(run %1 %2 t) s (concat (some-> (:dispatch effects) vector) (:dispatch-n effects)))))
+(defn- run [state event t]
+  (pipeline/run-event state event {:time t}))
 
 (defn- world-state []
   (let [s (-> (domains/build-initial-state)
@@ -77,16 +72,6 @@
     (-> s
         (assoc :history {:undo-stack [] :redo-stack [] :transaction nil})
         (history/mark-clean))))
-
-(deftest every-effect-key-is-registered-test
-  (let [handle timing/handle]
-    (with-redefs [timing/handle (fn [event]
-                                  (cond-> (handle event)
-                                    (= :timing/set-bpm (:event/type event)) (assoc :a-walk/unregistered true)))]
-      (is (thrown-with-msg? clojure.lang.ExceptionInfo #":timing/set-bpm returned :a-walk/unregistered"
-                            (run (world-state) {:event/type :timing/set-bpm :bpm 99.0} 1)))))
-  (is (= 99.0 (get-in (run (world-state) {:event/type :timing/set-bpm :bpm 99.0} 1) [:timing :bpm]))
-      "the registered ones pass"))
 
 (defn- one-of [^SplittableRandom rng xs] (when (seq xs) (nth (vec xs) (.nextInt rng (count xs)))))
 

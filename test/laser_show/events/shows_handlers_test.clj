@@ -13,7 +13,8 @@
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.starter :as starter]
             [laser-show.timeline.model :as model]
-            [laser-show.timeline.shows :as shows]))
+            [laser-show.timeline.shows :as shows]
+            [laser-show.test-support.pipeline :as pipeline]))
 
 (def u #uuid "00000000-0000-0000-0000-0000000000a1")
 (def v #uuid "00000000-0000-0000-0000-0000000000a2")
@@ -44,14 +45,6 @@
 
 (def pipeline events/handle-event-pipeline)
 
-(defn- run
-  [state event]
-  (let [effects (pipeline (assoc event :state state))
-        s (or (:state effects) state)]
-    (if-let [next-event (:dispatch effects)]
-      (run s next-event)
-      s)))
-
 (defn- undo-count [s] (count (get-in s [:history :undo-stack])))
 
 (defn- intent [state k] (get-in state [:playback :active-cues k]))
@@ -81,11 +74,11 @@
                 [{:event/type :shows/create} {:event/type :shows/create :title " "}]))))
   (testing "through the pipeline: one undo step, New Show, unsaved"
     (let [s0 (history/mark-clean (base))
-          s1 (run s0 {:event/type :shows/create})]
+          s1 (pipeline/run-event s0 {:event/type :shows/create})]
       (is (= 1 (undo-count s1)))
       (is (= "New Show" (history/undo-label (:history s1))))
       (is (true? (get-in s1 [:project :dirty?])))
-      (is (= {} (get-in (run s1 {:event/type :edit/undo}) [:chains :shows]))))))
+      (is (= {} (get-in (pipeline/run-event s1 {:event/type :edit/undo}) [:chains :shows]))))))
 
 (deftest open-editor-test
   (let [s (with-shows (base) {u a-show})
@@ -99,7 +92,7 @@
               :dialog-id :timeline-cue-editor
               :data {:show-id u :editing-name? false}}
              (:dispatch result)))
-      (let [opened (run s {:event/type :shows/open-editor :show-id u})]
+      (let [opened (pipeline/run-event s {:event/type :shows/open-editor :show-id u})]
         (is (= {:open? true :show-id u :editing-name? false}
                (select-keys (get-in opened [:ui :dialogs :timeline-cue-editor]) [:open? :show-id :editing-name?])))))
     (testing "a show with clips leaves the browser as it was"
@@ -113,15 +106,15 @@
     (let [ui {:items {:ui-modes {[0] :numeric}}}
           s (-> (with-shows (base) {u a-show v a-show})
                 (assoc-in [:ui :dialogs :timeline-cue-editor] {:open? true :show-id u :effect-ui ui}))]
-      (is (= ui (get-in (run s {:event/type :shows/open-editor :show-id u})
+      (is (= ui (get-in (pipeline/run-event s {:event/type :shows/open-editor :show-id u})
                         [:ui :dialogs :timeline-cue-editor :effect-ui])))
-      (is (nil? (get-in (run s {:event/type :shows/open-editor :show-id v})
+      (is (nil? (get-in (pipeline/run-event s {:event/type :shows/open-editor :show-id v})
                         [:ui :dialogs :timeline-cue-editor :effect-ui])))))
   (testing "a show that skipped normalization: normalized as a backfill, no undo step, not unsaved"
     (let [raw (update a-show :items (fn [items] (mapv #(dissoc % :track-id) items)))
           s0 (history/mark-clean (with-shows (base) {u raw}))
           result (handle s0 {:event/type :shows/open-editor :show-id u})
-          s1 (run s0 {:event/type :shows/open-editor :show-id u})]
+          s1 (pipeline/run-event s0 {:event/type :shows/open-editor :show-id u})]
       (is (fn? (:history/backfill result)))
       (is (= t1 (get-in s1 [:chains :shows u :items 0 :track-id])))
       (is (= 0 (undo-count s1)))
@@ -133,7 +126,7 @@
 (deftest new-from-cue-copies-and-keeps-cell-test
   (let [s0 (history/mark-clean (base))
         cell (get-in s0 [:chains :cue-chains [0 0]])
-        s1 (run s0 {:event/type :shows/new-from-cue :col 0 :row 0})
+        s1 (pipeline/run-event s0 {:event/type :shows/new-from-cue :col 0 :row 0})
         [id show] (first (get-in s1 [:chains :shows]))]
     (is (some? cell) "the starter cue at A1")
     (is (= 1 (count (get-in s1 [:chains :shows]))))
@@ -150,7 +143,7 @@
       (is (= 1 (undo-count s1)))
       (is (= "New Show from Cue" (history/undo-label (:history s1))))
       (is (true? (get-in s1 [:project :dirty?])))
-      (let [undone (run s1 {:event/type :edit/undo})]
+      (let [undone (pipeline/run-event s1 {:event/type :edit/undo})]
         (is (= {} (get-in undone [:chains :shows])))
         (is (= cell (get-in undone [:chains :cue-chains [0 0]])))))
     (testing "the Shows tab, the show selected, its editor open"
@@ -387,116 +380,116 @@
   (let [s0 (-> (table-state) (assoc-in [:ui :shows :selected] #{v}) history/mark-clean)
         editing (fn [s] (:editing (ui-shows s)))]
     (testing "a slow click on Strobe's Artist starts its edit, its draft the cell's text"
-      (let [s1 (run s0 {:event/type :shows/start-edit :show-id v :column :artist})]
+      (let [s1 (pipeline/run-event s0 {:event/type :shows/start-edit :show-id v :column :artist})]
         (is (= {:show-id v :column :artist :draft "deadmau5" :invalid? false} (editing s1)))
         (is (= 0 (undo-count s1)))
         (testing "a stale draft, for another cell, is ignored"
-          (is (= (editing s1) (editing (run s1 {:event/type :shows/edit-draft :show-id u :column :artist :text "x"}))))
-          (is (= (editing s1) (editing (run s1 {:event/type :shows/edit-draft :show-id v :column :title :text "x"})))))
-        (let [s2 (run s1 {:event/type :shows/edit-draft :show-id v :column :artist :fx/event "deadmau5Z"})]
+          (is (= (editing s1) (editing (pipeline/run-event s1 {:event/type :shows/edit-draft :show-id u :column :artist :text "x"}))))
+          (is (= (editing s1) (editing (pipeline/run-event s1 {:event/type :shows/edit-draft :show-id v :column :title :text "x"})))))
+        (let [s2 (pipeline/run-event s1 {:event/type :shows/edit-draft :show-id v :column :artist :fx/event "deadmau5Z"})]
           (is (= "deadmau5Z" (:draft (editing s2))))
           (testing "Enter: one undo step, Edit Show Info, the edit ends"
-            (let [s3 (run s2 {:event/type :shows/commit-edit :show-id v :column :artist})]
+            (let [s3 (pipeline/run-event s2 {:event/type :shows/commit-edit :show-id v :column :artist})]
               (is (= "deadmau5Z" (get-in s3 [:chains :shows v :show/info :artist])))
               (is (nil? (editing s3)))
               (is (= 1 (undo-count s3)))
               (is (= "Edit Show Info" (history/undo-label (:history s3))))
               (is (= #{v} (:selected (ui-shows s3))) "still selected")
-              (is (= s3 (run s3 {:event/type :shows/commit-edit :show-id v :column :artist}))
+              (is (= s3 (pipeline/run-event s3 {:event/type :shows/commit-edit :show-id v :column :artist}))
                   "a second commit (the field's focus loss) does nothing")))
           (testing "Escape: the show unchanged, no undo step"
-            (let [s3 (run s2 {:event/type :shows/cancel-edit})]
+            (let [s3 (pipeline/run-event s2 {:event/type :shows/cancel-edit})]
               (is (nil? (editing s3)))
               (is (= (get-in s0 [:chains :shows]) (get-in s3 [:chains :shows])))
               (is (= 0 (undo-count s3))))))
         (testing "a draft equal to what the cell shows: no change, no undo step"
-          (let [s3 (run s1 {:event/type :shows/commit-edit :show-id v :column :artist})]
+          (let [s3 (pipeline/run-event s1 {:event/type :shows/commit-edit :show-id v :column :artist})]
             (is (nil? (editing s3)))
             (is (identical? (get-in s0 [:chains :shows]) (get-in s3 [:chains :shows])))
             (is (= 0 (undo-count s3)))
             (is (false? (get-in s3 [:project :dirty?])))))
         (testing "a blank artist removes it, and :show/info with it"
           (let [s3 (-> s1
-                       (run {:event/type :shows/edit-draft :show-id v :column :artist :text "  "})
-                       (run {:event/type :shows/commit-edit :show-id v :column :artist}))]
+                       (pipeline/run-event {:event/type :shows/edit-draft :show-id v :column :artist :text "  "})
+                       (pipeline/run-event {:event/type :shows/commit-edit :show-id v :column :artist}))]
             (is (not (contains? (get-in s3 [:chains :shows v]) :show/info)))))))
     (testing "BPM: a draft that doesn't parse stays open, invalid, with a notice"
       (let [s1 (-> s0
-                   (run {:event/type :shows/start-edit :show-id v :column :bpm})
-                   (run {:event/type :shows/edit-draft :show-id v :column :bpm :text "12x"}))
+                   (pipeline/run-event {:event/type :shows/start-edit :show-id v :column :bpm})
+                   (pipeline/run-event {:event/type :shows/edit-draft :show-id v :column :bpm :text "12x"}))
             effects (pipeline (assoc {:event/type :shows/commit-edit :show-id v :column :bpm} :state s1))
             s2 (:state effects)]
-        (is (= "120.0" (:draft (editing (run s0 {:event/type :shows/start-edit :show-id v :column :bpm})))))
+        (is (= "120.0" (:draft (editing (pipeline/run-event s0 {:event/type :shows/start-edit :show-id v :column :bpm})))))
         (is (= 120.0 (get-in s2 [:chains :shows v :timeline/tempo-bpm])) "unchanged")
         (is (= {:show-id v :column :bpm :draft "12x" :invalid? true :refused 1} (editing s2)))
         (is (= "'Strobe': BPM must be a number, e.g. 128" (get-in s2 [:ui :notice :text])))
         (is (= 0 (undo-count s2)))
         (testing "typing clears invalid; a number commits as Set Timeline Tempo"
           (let [s3 (-> s2
-                       (run {:event/type :shows/edit-draft :show-id v :column :bpm :text "128"})
-                       (run {:event/type :shows/commit-edit :show-id v :column :bpm}))]
+                       (pipeline/run-event {:event/type :shows/edit-draft :show-id v :column :bpm :text "128"})
+                       (pipeline/run-event {:event/type :shows/commit-edit :show-id v :column :bpm}))]
             (is (= 128.0 (get-in s3 [:chains :shows v :timeline/tempo-bpm])))
             (is (= "Set Timeline Tempo" (history/undo-label (:history s3))))))
         (testing "an empty BPM unlocks the tempo"
           (let [s3 (-> s2
-                       (run {:event/type :shows/edit-draft :show-id v :column :bpm :text ""})
-                       (run {:event/type :shows/commit-edit :show-id v :column :bpm}))]
+                       (pipeline/run-event {:event/type :shows/edit-draft :show-id v :column :bpm :text ""})
+                       (pipeline/run-event {:event/type :shows/commit-edit :show-id v :column :bpm}))]
             (is (not (contains? (get-in s3 [:chains :shows v]) :timeline/tempo-bpm)))))))
     (testing "TC start: a timecode at the show's frame rate, Set Timecode"
-      (let [s1 (run s0 {:event/type :shows/start-edit :show-id v :column :tc-start})
+      (let [s1 (pipeline/run-event s0 {:event/type :shows/start-edit :show-id v :column :tc-start})
             s2 (-> s1
-                   (run {:event/type :shows/edit-draft :show-id v :column :tc-start :text "01:00:00:15"})
-                   (run {:event/type :shows/commit-edit :show-id v :column :tc-start}))]
+                   (pipeline/run-event {:event/type :shows/edit-draft :show-id v :column :tc-start :text "01:00:00:15"})
+                   (pipeline/run-event {:event/type :shows/commit-edit :show-id v :column :tc-start}))]
         (is (= "00:00:00:00" (:draft (editing s1))))
         (doseq [bad [##NaN ##Inf "3600"]]
           (is (= "" (:draft (editing (-> s0
                                          (assoc-in [:chains :shows v :timeline/tc-start] bad)
-                                         (run {:event/type :shows/start-edit :show-id v :column :tc-start})))))
+                                         (pipeline/run-event {:event/type :shows/start-edit :show-id v :column :tc-start})))))
               (str "a start that isn't a finite number starts an empty edit: " (pr-str bad))))
         (is (= 3600.5 (get-in s2 [:chains :shows v :timeline/tc-start])) "30 fps")
         (is (= "Set Timecode" (history/undo-label (:history s2))))
         (is (:invalid? (editing (-> s1
-                                    (run {:event/type :shows/edit-draft :show-id v :column :tc-start :text "1:00"})
-                                    (run {:event/type :shows/commit-edit :show-id v :column :tc-start})))))))
+                                    (pipeline/run-event {:event/type :shows/edit-draft :show-id v :column :tc-start :text "1:00"})
+                                    (pipeline/run-event {:event/type :shows/commit-edit :show-id v :column :tc-start})))))))
     (testing "Tab commits the title, then edits the artist; Shift-Tab goes back"
       (let [s1 (-> s0
-                   (run {:event/type :shows/start-edit :show-id v :column :title})
-                   (run {:event/type :shows/edit-draft :show-id v :column :title :text "Strobe (Live)"})
-                   (run {:event/type :shows/commit-edit :show-id v :column :title :then :next}))]
+                   (pipeline/run-event {:event/type :shows/start-edit :show-id v :column :title})
+                   (pipeline/run-event {:event/type :shows/edit-draft :show-id v :column :title :text "Strobe (Live)"})
+                   (pipeline/run-event {:event/type :shows/commit-edit :show-id v :column :title :then :next}))]
         (is (= "Strobe (Live)" (get-in s1 [:chains :shows v :name])))
         (is (= {:show-id v :column :artist :draft "deadmau5" :invalid? false} (editing s1)))
-        (is (= :title (:column (editing (run s1 {:event/type :shows/commit-edit :show-id v :column :artist :then :previous})))))
-        (is (nil? (editing (run s1 {:event/type :shows/commit-edit :show-id v :column :artist :then :nope}))))))
+        (is (= :title (:column (editing (pipeline/run-event s1 {:event/type :shows/commit-edit :show-id v :column :artist :then :previous})))))
+        (is (nil? (editing (pipeline/run-event s1 {:event/type :shows/commit-edit :show-id v :column :artist :then :nope}))))))
     (testing "the last column's Tab ends the edit"
       (is (nil? (editing (-> s0
-                             (run {:event/type :shows/start-edit :show-id v :column :tc-start})
-                             (run {:event/type :shows/commit-edit :show-id v :column :tc-start :then :next}))))))
+                             (pipeline/run-event {:event/type :shows/start-edit :show-id v :column :tc-start})
+                             (pipeline/run-event {:event/type :shows/commit-edit :show-id v :column :tc-start :then :next}))))))
     (testing "editing another cell commits this one first, in one step"
       (let [s1 (-> s0
-                   (run {:event/type :shows/start-edit :show-id v :column :album})
-                   (run {:event/type :shows/edit-draft :show-id v :column :album :text "For Lack of a Better Name"})
-                   (run {:event/type :shows/start-edit :show-id u :column :genre}))]
+                   (pipeline/run-event {:event/type :shows/start-edit :show-id v :column :album})
+                   (pipeline/run-event {:event/type :shows/edit-draft :show-id v :column :album :text "For Lack of a Better Name"})
+                   (pipeline/run-event {:event/type :shows/start-edit :show-id u :column :genre}))]
         (is (= "For Lack of a Better Name" (get-in s1 [:chains :shows v :show/info :album])))
         (is (= {:show-id u :column :genre :draft "" :invalid? false} (editing s1)))
         (is (= 1 (undo-count s1)))))
     (testing "F2: the first selected visible show's title"
       (is (= {:show-id v :column :title :draft "Strobe" :invalid? false}
-             (editing (run s0 {:event/type :shows/start-edit :from-selection true :column :title})))))
+             (editing (pipeline/run-event s0 {:event/type :shows/start-edit :from-selection true :column :title})))))
     (testing "refused: a column that isn't edited in the table, a missing show"
-      (is (nil? (editing (run s0 {:event/type :shows/start-edit :show-id v :column :duration}))))
-      (is (nil? (editing (run s0 {:event/type :shows/start-edit :show-id #uuid "00000000-0000-0000-0000-0000000000ff" :column :title})))))))
+      (is (nil? (editing (pipeline/run-event s0 {:event/type :shows/start-edit :show-id v :column :duration}))))
+      (is (nil? (editing (pipeline/run-event s0 {:event/type :shows/start-edit :show-id #uuid "00000000-0000-0000-0000-0000000000ff" :column :title})))))))
 
 (deftest new-show-edits-its-title-test
-  (let [s (run (assoc-in (table-state) [:ui :shows :query] "daft") {:event/type :shows/create})
+  (let [s (pipeline/run-event (assoc-in (table-state) [:ui :shows :query] "daft") {:event/type :shows/create})
         id (first (get-in s [:ui :shows :selected]))]
     (is (= {:show-id id :column :title :draft "Untitled" :invalid? false :select? true} (:editing (ui-shows s))))
     (is (= "" (:query (ui-shows s))) "a search that hides it is cleared")
-    (is (nil? (:select? (:editing (ui-shows (run s {:event/type :shows/edit-draft :show-id id :column :title :text "A"}))))))))
+    (is (nil? (:select? (:editing (ui-shows (pipeline/run-event s {:event/type :shows/edit-draft :show-id id :column :title :text "A"}))))))))
 
 (defn- committed-edit [state column text]
   (-> state
-      (run {:event/type :shows/start-edit :show-id u :column column})
-      (run {:event/type :shows/edit-draft :show-id u :column column :text text})
+      (pipeline/run-event {:event/type :shows/start-edit :show-id u :column column})
+      (pipeline/run-event {:event/type :shows/edit-draft :show-id u :column column :text text})
       (handle {:event/type :shows/commit-edit :show-id u :column column})))
 
 (deftest info-bpm-and-tc-start-edits-test
@@ -509,7 +502,7 @@
 
 (deftest duplicate-copies-without-timecode-test
   (let [s0 (history/mark-clean (assoc-in (table-state) [:ui :shows :selected] #{w}))
-        s1 (run s0 {:event/type :shows/duplicate :from-row w})
+        s1 (pipeline/run-event s0 {:event/type :shows/duplicate :from-row w})
         [copy-id copy] (first (apply dissoc (get-in s1 [:chains :shows]) [u v w x]))]
     (is (= 5 (count (get-in s1 [:chains :shows]))))
     (is (= "Around the World (copy)" (:name copy)))
@@ -518,7 +511,7 @@
     (is (= (get-in copy [:tracks 0 :id]) (get-in copy [:items 0 :track-id])) "its clip still on its track")
     (is (= #{copy-id} (:selected (ui-shows s1))) "the copy is selected")
     (is (= "Duplicate Show" (history/undo-label (:history s1))))
-    (is (= "Duplicate 2 Shows" (history/undo-label (:history (run (assoc-in s0 [:ui :shows :selected] #{u v})
+    (is (= "Duplicate 2 Shows" (history/undo-label (:history (pipeline/run-event (assoc-in s0 [:ui :shows :selected] #{u v})
                                                               {:event/type :shows/duplicate :from-row u})))))))
 
 (deftest delete-asks-then-cleans-up-test
@@ -536,17 +529,17 @@
                                                         :key-a {:type :trigger-cue :target [0 0]}})
                history/mark-clean)]
     (testing "Delete asks first, about the visible selection"
-      (let [asked (run s0 {:event/type :shows/request-delete :from-selection true})
+      (let [asked (pipeline/run-event s0 {:event/type :shows/request-delete :from-selection true})
             dialog (get-in asked [:ui :dialogs :confirm])]
         (is (= (get-in s0 [:chains :shows]) (get-in asked [:chains :shows])) "nothing gone yet")
         (is (:open? dialog))
         (is (= "Delete 2 shows?" (:title dialog)))
         (is (= {:event/type :shows/delete :show-ids [u v]} (:confirm-event dialog)))
-        (is (= "Delete \"Genesis\"?" (get-in (run s0 {:event/type :shows/request-delete :from-row x})
+        (is (= "Delete \"Genesis\"?" (get-in (pipeline/run-event s0 {:event/type :shows/request-delete :from-row x})
                                              [:ui :dialogs :confirm :title]))
             "x isn't selected: x alone")
         (testing "yes deletes them, and what they leave behind"
-          (let [s1 (run asked {:event/type :ui/confirm})]
+          (let [s1 (pipeline/run-event asked {:event/type :ui/confirm})]
             (is (= #{w x} (set (keys (get-in s1 [:chains :shows])))))
             (is (nil? (get-in s1 [:playback :active-cues ku])) "its intent")
             (is (not (contains? (get-in s1 [:playback :chase-stopped]) (shows/play-key v))))
@@ -559,7 +552,7 @@
             (is (= "Delete 2 Shows" (history/undo-label (:history s1))))
             (is (= 1 (undo-count s1)))
             (testing "undo brings them back"
-              (is (= #{u v w x} (set (keys (get-in (run s1 {:event/type :edit/undo}) [:chains :shows]))))))))))
+              (is (= #{u v w x} (set (keys (get-in (pipeline/run-event s1 {:event/type :edit/undo}) [:chains :shows]))))))))))
     (testing "nothing to delete: nothing"
       (is (= {:state s0} (handle s0 {:event/type :shows/request-delete :show-ids []})))
       (is (= {:state s0} (handle s0 {:event/type :shows/delete :show-ids [#uuid "00000000-0000-0000-0000-0000000000ff"]}))))))
@@ -716,7 +709,7 @@
       (is (= "Move Clip" (history/undo-label (:history s1))))
       (is (true? (get-in s1 [:project :dirty?]))))
     (testing "Trace 2: undo brings back both the clip and the timecode, and versions A again"
-      (let [s2 (run s1 {:event/type :edit/undo})]
+      (let [s2 (pipeline/run-event s1 {:event/type :edit/undo})]
         (is (= 0.0 (get-in s2 [:chains :shows sa :items 0 :timeline/start])))
         (is (= [:mtc :mtc] [(chase-of s2 sa) (chase-of s2 sb)]))
         (is (= 5 (get-in s2 [:playback :chase-sources :cells (shows/play-key sa)])))
@@ -770,7 +763,7 @@
 (deftest open-never-turns-timecode-off-test
   (let [loaded (-> (domains/build-initial-state)
                    (with-shows {sa (on (tc-show "A" ca 0.0 604.0)) sb (on (tc-show "B" cb 300.0 600.0))}))
-        s1 (run (base) {:event/type :file/project-loaded
+        s1 (pipeline/run-event (base) {:event/type :file/project-loaded
                         :file-path "test-output/open-never-turns-timecode-off.zip"
                         :contents (persistent/project-files loaded)})]
     (is (= [:mtc :mtc] [(chase-of s1 sa) (chase-of s1 sb)]))
@@ -778,14 +771,14 @@
     (is (nil? (get-in s1 [:ui :notice])))
     (is (false? (get-in s1 [:project :dirty?])))
     (testing "the next edit of A turns it off"
-      (let [s2 (run s1 {:event/type :timeline/set-name :show-id sa :name "A2"})]
+      (let [s2 (pipeline/run-event s1 {:event/type :timeline/set-name :show-id sa :name "A2"})]
         (is (nil? (chase-of s2 sa)))))))
 
 (deftest undo-never-turns-timecode-off-test
   (let [s0 (tc-state {sa (on (tc-show "A" ca 0.0 604.0)) sb (on (tc-show "B" cb 300.0 600.0))})
-        s1 (run s0 {:event/type :timeline/set-name :show-id sa :name "A2"})
-        s2 (run (assoc-in s1 [:ui :notice] nil) {:event/type :edit/undo})
-        s3 (run s2 {:event/type :edit/redo})]
+        s1 (pipeline/run-event s0 {:event/type :timeline/set-name :show-id sa :name "A2"})
+        s2 (pipeline/run-event (assoc-in s1 [:ui :notice] nil) {:event/type :edit/undo})
+        s3 (pipeline/run-event s2 {:event/type :edit/redo})]
     (is (nil? (chase-of s1 sa)) "the edit turns it off")
     (is (= ["A" :mtc] [(get-in s2 [:chains :shows sa :name]) (chase-of s2 sa)]) "undo: as it was")
     (is (nil? (get-in s2 [:ui :notice])))
@@ -814,7 +807,7 @@
                           (loop [s s0 n 0 events []]
                             (when (< n 30)
                               (let [e (event r)
-                                    s' (run s e)
+                                    s' (pipeline/run-event s e)
                                     events (conj events e)
                                     bad (shows/invariant-violations (get-in s' [:chains :shows]))]
                                 (if (seq bad)
@@ -933,12 +926,12 @@
   (let [ku (shows/play-key u)
         s (-> (play-state)
               (assoc-in [:chains :cue-chains [0 0]] {:items [{:type :preset :preset-id :circle :id (random-uuid)}]})
-              (run {:event/type :grid/trigger-cell :col 0 :row 0}))
+              (pipeline/run-event {:event/type :grid/trigger-cell :col 0 :row 0}))
         _ (is (some? (intent s [0 0])) "[0 0] plays")
-        held (run s {:event/type :transport/stop})
+        held (pipeline/run-event s {:event/type :transport/stop})
         _ (is (false? (get-in held [:playback :playing?])) "Stop holds it")
         _ (is (some? (intent held [0 0])))
-        played (run held {:event/type :shows/play :show-id u})]
+        played (pipeline/run-event held {:event/type :shows/play :show-id u})]
     (is (true? (get-in played [:playback :playing?])))
     (is (= #{[0 0] ku} (set (keys (get-in played [:playback :active-cues])))) "both intents")))
 
@@ -1048,7 +1041,7 @@
           (is (= [:mtc nil] [(chase-of s2 sa) (chase-of s3 sa)]))
           (is (= ["Sync to Timecode" "Sync Off"] [(history/undo-label (:history s2)) (history/undo-label (:history s3))]))
           (is (= 3 (undo-count s3)))
-          (is (= :djlink (chase-of (run s2 {:event/type :edit/undo}) sa)) "undo goes back to CDJ")))))
+          (is (= :djlink (chase-of (pipeline/run-event s2 {:event/type :edit/undo}) sa)) "undo goes back to CDJ")))))
   (testing "CDJ refusals: no track, no BPM, empty; no undo step"
     (let [refused (fn [show]
                     (let [s0 (tc-state {sa show})
@@ -1138,7 +1131,7 @@
         (is (nil? (chase-of s1 sa)))
         (is (= "CDJ sync off for 'A': it needs a BPM" (get-in s1 [:ui :notice :text])))
         (is (= "Set Timeline Tempo" (history/undo-label (:history s1))))
-        (is (= :djlink (chase-of (run s1 {:event/type :edit/undo}) sa)) "undo brings it back")))
+        (is (= :djlink (chase-of (pipeline/run-event s1 {:event/type :edit/undo}) sa)) "undo brings it back")))
     (testing "losing the track too"
       (let [drop-track (fn [{:keys [state]}] {:state (update-in state [:chains :shows sa] dissoc :show/track)})
             s1 (:state ((timeline-handlers/wrap-normalize-timelines drop-track) {:event/type :test/edit :state s0}))]
@@ -1156,7 +1149,7 @@
   (let [recorded (clojure.edn/read-string (slurp "test-resources/recorded-shows/recorded-show.edn"))
         [id show] (first recorded)
         s0 (assoc-in (with-shows (base) recorded) [:ui :shows :selected] #{id})
-        s1 (run s0 {:event/type :shows/duplicate :from-row id})
+        s1 (pipeline/run-event s0 {:event/type :shows/duplicate :from-row id})
         [_ copy] (first (dissoc (get-in s1 [:chains :shows]) id))
         takes (model/takes-by-track (:tracks copy))]
     (is (some? copy))

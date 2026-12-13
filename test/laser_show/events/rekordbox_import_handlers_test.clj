@@ -11,7 +11,8 @@
             [laser-show.state.history :as history]
             [laser-show.timeline.model :as model]
             [laser-show.timeline.shows :as shows]
-            [laser-show.timeline.timecode :as tc]))
+            [laser-show.timeline.timecode :as tc]
+            [laser-show.test-support.pipeline :as pipeline]))
 
 (def xml-path "test-resources/rekordbox/collection.xml")
 
@@ -41,9 +42,6 @@
   (or (:state (handle state event)) state))
 
 (def pipeline events/handle-event-pipeline)
-
-(defn- run [state event]
-  (or (:state (pipeline (assoc event :state state))) state))
 
 (defn- dialog [state] (get-in state rekordbox-import-handlers/dialog-path))
 
@@ -162,7 +160,7 @@
     (is (false? (:open? (dialog s1))) "the dialog closes")
     (is (nil? (:library (dialog s1))))
     (testing "one undo removes it all"
-      (let [undone (run s1 {:event/type :edit/undo})]
+      (let [undone (pipeline/run-event s1 {:event/type :edit/undo})]
         (is (= {u strobe-show} (get-in undone [:chains :shows])))))
     (testing "no rows: nothing"
       (let [s (step (base) {:event/type :rekordbox-import/open})]
@@ -171,14 +169,14 @@
 (deftest apply-blocked-by-show-lock-test
   (is (contains? show-lock/blocked-events :rekordbox-import/apply))
   (let [s0 (assoc-in (opened-on-xml (base) "Friday") [:ui :show-lock?] true)
-        s1 (run s0 {:event/type :rekordbox-import/apply})]
+        s1 (pipeline/run-event s0 {:event/type :rekordbox-import/apply})]
     (is (= {} (get-in s1 [:chains :shows])))
     (is (= 0 (undo-count s1)))
     (is (true? (:open? (dialog s1))) "the dialog stays, to apply once unlocked")
     (is (= "Show lock is on: Import Set List refused. Unlock it on the Perform tab"
            (get-in s1 [:ui :notice :text])))
     (testing "the rest of the dialog works while locked"
-      (is (= :skip (get-in (dialog (run s0 {:event/type :rekordbox-import/set-row :index 0 :choice :skip}))
+      (is (= :skip (get-in (dialog (pipeline/run-event s0 {:event/type :rekordbox-import/set-row :index 0 :choice :skip}))
                            [:rows 0 :choice]))))))
 
 (def ^:private long-show
@@ -188,7 +186,7 @@
 (deftest apply-refuses-overlap-test
   (let [w #uuid "00000000-0000-0000-0000-0000000000a9"
         s0 (opened-on-xml (assoc-in (base) [:chains :shows] {w long-show}) "Friday")
-        s1 (run s0 {:event/type :rekordbox-import/apply})
+        s1 (pipeline/run-event s0 {:event/type :rekordbox-import/apply})
         library (get-in s1 [:chains :shows])
         by-name (into {} (map (fn [[id s]] [(:name s) [id s]])) library)
         [_ innerbloom] (by-name "Innerbloom (What So Not Remix)")]
@@ -209,7 +207,7 @@
                                                                    [k 7300.0]))
                                                        (take 1 rows))
                                     :refused []})]
-        (let [s1 (run s0 {:event/type :rekordbox-import/apply})
+        (let [s1 (pipeline/run-event s0 {:event/type :rekordbox-import/apply})
               library (get-in s1 [:chains :shows])]
           (is (= [] (shows/invariant-violations library)))
           (is (= 1 (count (filter #(= :mtc (:timeline/chase %)) (vals library)))) "only Long Set follows")
@@ -220,7 +218,7 @@
                (step {:event/type :rekordbox-import/set-timecode :scheme :djlink}))
         rows (:rows (dialog s0))]
     (is (= ["Intro Tool"] (mapv (comp :title :track) rows)) "the fixture's track with no BPM")
-    (let [s1 (run s0 {:event/type :rekordbox-import/apply})
+    (let [s1 (pipeline/run-event s0 {:event/type :rekordbox-import/apply})
           [show] (vals (get-in s1 [:chains :shows]))]
       (is (nil? (:timeline/chase show)) "no BPM: it can't follow the CDJs")
       (is (some? (:show/track show)))
@@ -229,7 +227,7 @@
   (testing "with a BPM and a track, it follows"
     (let [s1 (-> (opened-on-xml (base) "Saturday")
                  (step {:event/type :rekordbox-import/set-timecode :scheme :djlink})
-                 (run {:event/type :rekordbox-import/apply}))
+                 (pipeline/run-event {:event/type :rekordbox-import/apply}))
           library (vals (get-in s1 [:chains :shows]))]
       (is (= [:djlink :djlink] (mapv :timeline/chase library)))
       (is (every? :show/track library))
@@ -261,7 +259,7 @@
            (:clipboard/write r)))
     (is (= "Offset list copied: 3 tracks." (get-in r [:state :ui :notice :text])))
     (testing "the copy matches the TC starts apply writes"
-      (let [library (get-in (run s {:event/type :rekordbox-import/apply}) [:chains :shows])
+      (let [library (get-in (pipeline/run-event s {:event/type :rekordbox-import/apply}) [:chains :shows])
             starts (sort (map :timeline/tc-start (vals library)))]
         (is (= (str/split-lines (:clipboard/write r))
                (mapv (fn [start {:keys [name] {:keys [artist]} :show/info}]
@@ -271,7 +269,7 @@
                      (sort-by :timeline/tc-start (vals library)))))))))
 
 (deftest new-shows-are-normalized-test
-  (let [library (get-in (run (opened-on-xml (base) "Friday") {:event/type :rekordbox-import/apply}) [:chains :shows])]
+  (let [library (get-in (pipeline/run-event (opened-on-xml (base) "Friday") {:event/type :rekordbox-import/apply}) [:chains :shows])]
     (doseq [show (vals library)]
       (is (identical? show (model/normalize-timeline-cue show)))
       (is (not (contains? show :id))))))

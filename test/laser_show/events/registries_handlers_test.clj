@@ -9,10 +9,10 @@
             [laser-show.animation.modulators]
             [laser-show.animation.registries :as registries]
             [laser-show.dev.reload :as reload]
-            [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
-            [laser-show.state.history :as history]))
+            [laser-show.state.history :as history]
+            [laser-show.test-support.pipeline :as pipeline]))
 
 (defn- data?
   [x]
@@ -21,13 +21,10 @@
     (coll? x) (every? data? x)
     :else (or (nil? x) (keyword? x) (string? x) (number? x) (boolean? x) (symbol? x) (char? x))))
 
-(defn- run [state event]
-  (:state (events/handle-event-pipeline (assoc event :state state :time 0))))
-
 (deftest published-registries-are-data-test
   (let [{:keys [effects modulators] :as event} (registries/published-event)
         s0 (domains/build-initial-state)
-        s (run s0 event)]
+        s (pipeline/run-event s0 event)]
     (is (= {:effects {} :modulators {}} (get-in s0 [:backend :registries])) "nothing before the first")
     (is (= :registries/published (:event/type event)))
     (is (= (set (map :id (effects/list-effects))) (set (keys effects))) "every registered effect")
@@ -43,7 +40,7 @@
       (is (= (:history s0) (:history s)))
       (is (not (get-in s [:project :dirty?]))))
     (testing "published again, nothing re-registered: equal"
-      (is (= (get-in s [:backend :registries]) (get-in (run s (registries/published-event)) [:backend :registries]))))))
+      (is (= (get-in s [:backend :registries]) (get-in (pipeline/run-event s (registries/published-event)) [:backend :registries]))))))
 
 (deftest a-code-reload-publishes-the-registries-test
   (let [scale (effects/get-effect :scale)]
