@@ -11,7 +11,7 @@
    contact sheet of what it draws now, and what each laser is sent, goes to
    test-results/rig-shows/<show>-<col>-<row>.png, named in the failure.
 
-   The contact sheet (test-support.contact-sheet/cue-ticks) plays every
+   services.offline-render/cue-ticks (the contact sheet's and the export's) plays every
    cue the same way without the show clock, and must see the same frames,
    and send each laser the same frame through its calibration and safety
    zone."
@@ -21,6 +21,7 @@
             [clojure.test :refer [deftest is testing]]
             [laser-show.backend.multi-engine :as me]
             [laser-show.routing.rig :as rig]
+            [laser-show.services.offline-render :as offline-render]
             [laser-show.state.persistent :as persistent]
             [laser-show.test-support.contact-sheet :as contact-sheet]
             [laser-show.test-support.rig-shows :as rig-shows]
@@ -159,7 +160,7 @@
                                   (beyond-the-fixtures))]
     (testing (str what " " k)
       (is (= (rig-shows/play opened k golden-and-sent)
-             (update-vals (contact-sheet/cue-ticks opened k rig-shows/beats) #(golden-and-sent opened %)))
+             (update-vals (offline-render/cue-ticks opened k rig-shows/beats (offline-render/input-values opened)) #(golden-and-sent opened %)))
           "what every laser draws, every preview cell shows and every laser is sent at each of beats"))))
 
 (deftest digest-is-the-same-on-every-platform-test
