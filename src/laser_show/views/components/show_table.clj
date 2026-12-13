@@ -483,6 +483,10 @@
                         :clear {:event/type :input/clear-cell-triggers :target-action target}}))
                 (into [{:fx/type :separator-menu-item}
                        (item "Duplicate" {:event/type :shows/duplicate})
+                       {:fx/type :menu-item
+                        :id (str "shows-row-" show-id "-export-ild")
+                        :text "Export .ild…"
+                        :on-action {:event/type :ilda/export :key (shows/play-key show-id)}}
                        (item "Delete…" {:event/type :shows/request-delete})]))}))
 
 (defn- row-desc
