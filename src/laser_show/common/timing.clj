@@ -6,25 +6,17 @@
 (set! *unchecked-math* :warn-on-boxed)
 
 (defn nanotime
-  "Get current time in nanoseconds from an arbitrary starting point.
-   This is a monotonic clock that is not affected by system clock changes.
-   Suitable for measuring elapsed time with nanosecond precision.
-   
-   Note: The returned value is only meaningful when compared to other
-   nanotime values. It does not represent wall-clock time."
+  "A monotonic clock in nanoseconds (System/nanoTime): only differences
+   mean anything, not wall-clock time."
   ^long []
   (System/nanoTime))
 
 (def ^:private ^:const ^long max-park-nanos 5000000)
 
 (defn park-until
-  "Park the calling thread until System/nanoTime reaches target-time-nanos.
-   Returns early once (keep-waiting?) is false.
-
-   It never busy-waits: it parks with LockSupport/parkNanos, at most 5 ms
-   at a time, so it notices keep-waiting? turning false within that time.
-   It can return a little after the target (the OS's wake-up latency),
-   never before it."
+  "Parks the calling thread until System/nanoTime reaches target-time-nanos,
+   never before, in parks of at most 5 ms (never busy-waits), returning early
+   once (keep-waiting?) is false."
   [^long target-time-nanos keep-waiting?]
   (loop []
     (let [wait (unchecked-subtract target-time-nanos (System/nanoTime))]
@@ -33,10 +25,9 @@
         (recur)))))
 
 (defn next-deadline
-  "When the frame (or tick) after the one due at deadline should start: one
-   interval later. If now is already more than one interval past that, the
-   missed ones are skipped and the next starts an interval from now. Used by
-   the show clock and by engines pacing themselves."
+  "When the frame or tick after the one due at deadline starts: an interval
+   later, or, more than an interval late, an interval from now (missed ones
+   skipped). The show clock's and the engines' pacing."
   ^long [^long deadline ^long now ^long interval]
   (let [next (+ deadline interval)]
     (if (> (- now next) interval)
