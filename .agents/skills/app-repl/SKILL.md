@@ -94,7 +94,7 @@ When another agent's REPL owns this worktree's `.nrepl-port`, or one look is all
 
 ## Screenshots of every screen
 
-For a design audit, or to see a change across the UI, take the gallery: every main tab (empty, and with lasers and shows), the menus and every dialog, as PNGs in `debug-output/ui-gallery` (or the folder named), with `index.md` saying what each shows. It exits 1 when a scene failed.
+For a design audit, or to see a change across the UI, take the gallery: every main tab (empty, and with lasers and shows), the menus and every dialog, as PNGs in `debug-output/ui-gallery` (or the folder named), with an index.md saying what each shows. It exits 1 when a scene failed.
 
 ```sh
 clj -M:<platform>:dev:test-ui-headless:ui-gallery [out-dir]
