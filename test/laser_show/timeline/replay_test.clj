@@ -7,7 +7,6 @@
    REPLAY_FUZZ_SEEDS=<n> seeds 1 to n."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.pprint :as pprint]
             [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.color]
             [laser-show.animation.effects.intensity]
@@ -479,7 +478,7 @@
     (let [f (io/file golden-file)]
       (if (.exists f)
         (is (= (edn/read-string (slurp f)) (golden-rows)))
-        (do (spit f (with-out-str (pprint/pprint (golden-rows))))
+        (do (spit f (str "[" (apply str (interpose "\n " (map pr-str (golden-rows)))) "]\n"))
             (is false (str "recorded " golden-file ": commit it")))))))
 
 (defn- param-curve
