@@ -5,9 +5,9 @@
   (:require [clojure.test :refer [deftest is]]
             [laser-show.events.handlers :as handlers]
             [laser-show.state.core :as state]
-            [laser-show.state.domains :as domains]
             [laser-show.subs :as subs]
             [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.views.harness :as harness]
             [laser-show.views.root :as root]
             [laser-show.views.status-bar :as status-bar]
@@ -34,9 +34,7 @@
                                   :state state})))
 
 (def ^:private chrome-show
-  (-> (domains/build-initial-state)
-      (starter/apply-starter-cue-chains)
-      (starter/apply-starter-vibes)
+  (-> (vibe-starter/state)
       (starter/apply-starter-effects)
       (assoc :projectors {:p1 (assoc (harness/projector 1) :safety {:limit [-0.9 -0.9 0.9 0.9] :blocked []})
                           :p2 (assoc (harness/projector 2) :safety {:limit [-0.8 -0.8 0.8 0.8] :blocked []})})
