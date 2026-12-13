@@ -115,80 +115,22 @@
                1e-9)
             (str "bpm " bpm))))))
 
-(deftest get-keyframe-position-point-index-driver-test
-  (testing "point-index driver uses context"
-    (let [config {:driver :point-index}
-          context {:point-index 2 :point-count 5}]
-      (is (== 0.5 (kf/get-keyframe-position config context)))))
-  
-  (testing "point-index with first point"
-    (let [config {:driver :point-index}
-          context {:point-index 0 :point-count 10}]
-      (is (== 0.0 (kf/get-keyframe-position config context)))))
-  
-  (testing "point-index with last point"
-    (let [config {:driver :point-index}
-          context {:point-index 9 :point-count 10}]
-      (is (== 1.0 (kf/get-keyframe-position config context)))))
-  
-  (testing "point-index with single point"
-    (let [config {:driver :point-index}
-          context {:point-index 0 :point-count 1}]
-      (is (== 0.0 (kf/get-keyframe-position config context))))))
-
-(deftest get-keyframe-position-pos-x-driver-test
-  (testing "pos-x driver uses x coordinate"
-    (let [config {:driver :pos-x}
-          context {:x 0.5}]
-      (is (== 0.75 (kf/get-keyframe-position config context)))))
-  
-  (testing "pos-x at left edge"
-    (let [config {:driver :pos-x}
-          context {:x -1.0}]
-      (is (== 0.0 (kf/get-keyframe-position config context)))))
-  
-  (testing "pos-x at right edge"
-    (let [config {:driver :pos-x}
-          context {:x 1.0}]
-      (is (== 1.0 (kf/get-keyframe-position config context)))))
-  
-  (testing "pos-x at center"
-    (let [config {:driver :pos-x}
-          context {:x 0.0}]
-      (is (== 0.5 (kf/get-keyframe-position config context))))))
-
-(deftest get-keyframe-position-pos-y-driver-test
-  (testing "pos-y driver uses y coordinate"
-    (let [config {:driver :pos-y}
-          context {:y 0.5}]
-      (is (== 0.75 (kf/get-keyframe-position config context)))))
-  
-  (testing "pos-y at bottom edge"
-    (let [config {:driver :pos-y}
-          context {:y -1.0}]
-      (is (== 0.0 (kf/get-keyframe-position config context)))))
-  
-  (testing "pos-y at top edge"
-    (let [config {:driver :pos-y}
-          context {:y 1.0}]
-      (is (== 1.0 (kf/get-keyframe-position config context))))))
-
-(deftest get-keyframe-position-radial-driver-test
-  (testing "radial driver at center"
-    (let [config {:driver :radial}
-          context {:x 0.0 :y 0.0}]
-      (is (== 0.0 (kf/get-keyframe-position config context)))))
-  
-  (testing "radial driver at corner (normalized)"
-    (let [config {:driver :radial :normalize? true}
-          context {:x 1.0 :y 1.0}]
-      (is (< (Math/abs (- 1.0 (kf/get-keyframe-position config context))) 0.001))))
-  
-  (testing "radial driver at edge"
-    (let [config {:driver :radial :normalize? true}
-          context {:x 1.0 :y 0.0}
-          sqrt-2 (Math/sqrt 2.0)]
-      (is (< (Math/abs (- (/ 1.0 sqrt-2) (kf/get-keyframe-position config context))) 0.001)))))
+(deftest get-keyframe-position-spatial-drivers-test
+  (doseq [[config context expected] [[{:driver :point-index} {:point-index 2 :point-count 5} 0.5]
+                                     [{:driver :point-index} {:point-index 0 :point-count 10} 0.0]
+                                     [{:driver :point-index} {:point-index 9 :point-count 10} 1.0]
+                                     [{:driver :point-index} {:point-index 0 :point-count 1} 0.0]
+                                     [{:driver :pos-x} {:x 0.5} 0.75]
+                                     [{:driver :pos-x} {:x -1.0} 0.0]
+                                     [{:driver :pos-x} {:x 1.0} 1.0]
+                                     [{:driver :pos-x} {:x 0.0} 0.5]
+                                     [{:driver :pos-y} {:y 0.5} 0.75]
+                                     [{:driver :pos-y} {:y -1.0} 0.0]
+                                     [{:driver :pos-y} {:y 1.0} 1.0]
+                                     [{:driver :radial} {:x 0.0 :y 0.0} 0.0]
+                                     [{:driver :radial :normalize? true} {:x 1.0 :y 1.0} 1.0]
+                                     [{:driver :radial :normalize? true} {:x 1.0 :y 0.0} (/ 1.0 (Math/sqrt 2.0))]]]
+    (is (< (Math/abs (- expected (kf/get-keyframe-position config context))) 1e-9) (pr-str config context))))
 
 (deftest eval-keyframe-with-drivers-test
   (let [keyframes [{:position 0.0 :params {:scale 0.0}}
