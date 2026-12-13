@@ -22,10 +22,11 @@
      and :timecode/ltc-closed; with :error, a sentence for a
      notice, when it couldn't. Their handlers take only the latest request's.
    - The registry (a runtime atom) holds what is open: each connected
-     input's midi-in (device, transmitter, receiver) by its name, and the
+     input's midi-in (device, transmitter, receiver) by its name, the
      server with its port, and the LTC line with its reader thread
-     (ltc-capture, which steps input.ltc's decoder). Only the worker opens; whoever takes an entry out
-     of the registry closes it, so each port is closed once.
+     (ltc-capture, which steps input.ltc's decoder). Only the worker
+     opens; whoever takes an entry out of the registry closes it, so each
+     port is closed once.
    - Connecting an input already connected (the same device: list-devices'
      javax.sound.midi :device, not only its name) or starting the server on
      the port it listens on opens nothing; disconnecting an input that isn't
@@ -98,7 +99,9 @@
   (let [midi-state #(let [state (state/get-raw-state)]
                       (assoc (get-in state (status/midi-path))
                              :connected-devices (if (registered? input-name token) #{input-name} #{})
-                             :mtc-input (get-in state [:config :timecode :mtc-input])))]
+                             :mtc-input (get-in state [:config :timecode :mtc-input])
+                             :clock-input (get-in state [:config :midi :clock-input])
+                             :mmc-device-id (midi/mmc-device-id (get-in state [:config :midi :mmc-device-id]))))]
     [(midi/create-midi-handler input-name #(router/dispatch! %) midi-state)
      (midi/create-sysex-handler input-name midi-state)]))
 
@@ -168,13 +171,13 @@
 (def ^:private ltc-join-ms 1000)
 
 (defn- stop-ltc!
-  [{:keys [running? ^Thread thread device] :as entry}]
+  [{:keys [running? ^Thread thread device] :as entry} join-ms]
   (when entry
     (reset! running? false)
     (ltc/close-line! (:line entry))
-    (worker/join-fully thread ltc-join-ms)
+    (worker/join-fully thread join-ms)
     (when (.isAlive thread)
-      (log/warn "LTC reader thread for" device "did not end within" ltc-join-ms "ms"))
+      (log/warn "LTC reader thread for" device "did not end within" join-ms "ms"))
     (ltc/silent!)))
 
 (defn- ltc-reader
@@ -182,30 +185,39 @@
   (let [{:keys [channels sample-rate]} line]
     (worker/daemon-thread "ltc-capture"
                           (fn []
-                            (ltc/read-loop! line
-                                            (fn [samples frames end-ns]
-                                              (ltc/on-chunk! samples frames channels channel sample-rate end-ns))
-                                            running?)
-                            (ltc/silent!)))))
+                            (try
+                              (ltc/read-loop! line
+                                              (fn [samples frames end-ns]
+                                                (ltc/on-chunk! samples frames channels channel sample-rate end-ns))
+                                              running?)
+                              (finally
+                                (if @running? (ltc/lost!) (ltc/silent!))))))))
+
+(defn- reading?
+  [device channel]
+  (let [open (:ltc @!registry)]
+    (and open (.isAlive ^Thread (:thread open)) (= device (:device open)) (= channel (:channel open)))))
+
+(defn- start-reader!
+  [line device channel generation]
+  (let [running? (atom true)
+        thread (ltc-reader line channel running?)]
+    (ltc/reset-decoder!)
+    (if (keep! generation #(assoc % :ltc {:line line :thread thread :running? running? :device device :channel channel}))
+      (do (.start ^Thread thread)
+          (log/info "Reading LTC from" device "channel" (inc (long channel))))
+      (ltc/close-line! line))
+    nil))
 
 (defn- open-ltc!
   [{:keys [device channel]} generation]
-  (let [channel (long channel)
-        open (:ltc @!registry)]
-    (when-not (and open (.isAlive ^Thread (:thread open)) (= device (:device open)) (= channel (:channel open)))
-      (stop-ltc! (take-ltc!))
+  (let [channel (long (status/ltc-channel channel))]
+    (when-not (reading? device channel)
+      (stop-ltc! (take-ltc!) ltc-join-ms)
       (try
         (let [line (ltc/open-line! device)]
           (if (< channel (long (:channels line)))
-            (let [running? (atom true)
-                  thread (ltc-reader line channel running?)
-                  entry {:line line :thread thread :running? running? :device device :channel channel}]
-              (ltc/reset-decoder!)
-              (if (keep! generation #(assoc % :ltc entry))
-                (do (.start ^Thread thread)
-                    (log/info "Reading LTC from" device "channel" (inc channel))
-                    nil)
-                (do (ltc/close-line! line) nil)))
+            (start-reader! line device channel generation)
             (do (ltc/close-line! line)
                 (str "The audio input " device " has no channel " (inc channel)))))
         (catch Exception e
@@ -237,7 +249,7 @@
                 (result :timecode/ltc-opened request
                         (merge {:device nil :channel (:channel request)} (open-ltc))
                         error))
-    :ltc/close (do (stop-ltc! (take-ltc!))
+    :ltc/close (do (stop-ltc! (take-ltc!) ltc-join-ms)
                    (result :timecode/ltc-closed request {} nil))))
 
 (defn- run-request!
@@ -287,8 +299,9 @@
     (let [[{:keys [midi osc ltc]} _] (reset-vals! !registry nothing-open)]
       (run! midi/close-input! (vals midi))
       (some-> osc :server osc/close-server!)
-      (stop-ltc! ltc)
-      (when (or (seq midi) osc)
-        (log/info "Input devices released:" (count midi) "MIDI input(s)"
-                  (if osc (str "and the OSC server on port " (:port osc)) "and no OSC server"))))
+      (stop-ltc! ltc timeout-ms)
+      (when (or (seq midi) osc ltc)
+        (log/info "Input devices released:" (count midi) "MIDI input(s),"
+                  (if osc (str "the OSC server on port " (:port osc)) "no OSC server")
+                  (if ltc (str "and the LTC line from " (:device ltc)) "and no LTC line"))))
     nil))

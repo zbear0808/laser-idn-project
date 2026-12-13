@@ -6,7 +6,8 @@
    returns the decoder, a timecode decoder of the shape
    laser-show.input.timecode-hub reads (:synced? :anchor-seconds :anchor-ns
    :heard-ns :fps :direction), with the signal's :level in the last chunk
-   (:none, silence or nothing plugged in; :low; :ok; :clip). It finds the
+   (:none, silence or nothing plugged in; :low; :ok; :clip; :lost, the
+   input went away, lost!). It finds the
    transitions (a slow DC removal, an envelope and a hysteresis of 30 %
    of it), reads biphase mark from their spacing (a transition at every
    bit boundary, one more mid-bit for a 1), keeps the last 96 bits, and on
@@ -19,11 +20,17 @@
    the one wrap of the frame count says (24, 25 or 30; 29.97 when the
    drop-frame flag is set), and before a wrap the nearest to the bit rate.
 
+   Timing tolerance (Q-PR-2-g): ITU-R BR.780-2 §6.14.3's 1 % (the time
+   between clock transitions) binds the source. The decoder is looser on
+   purpose, so a sound card's resampling loses no frames: a span under
+   0.75 of the tracked bit period is a half bit, under 1.5 a whole one,
+   and the bit rate is tracked within 1728-2640 bit/s (24 fps −10 % to
+   30 fps +10 %).
+
    The audio line (list-inputs, open-line!, read-loop!, close-line!) is
    input.devices': its reader thread steps the runtime atom (on-chunk!),
    which the show clock reads through decoder."
   (:require [clojure.tools.logging :as log]
-            [laser-show.input.timecode-hub :as hub]
             [laser-show.timeline.timecode :as tc])
   (:import [javax.sound.sampled AudioFormat AudioSystem DataLine$Info Mixer Mixer$Info TargetDataLine]))
 
@@ -132,7 +139,7 @@
 
 (defn- follows?
   [a b fps]
-  (= (dissoc (hub/next-frame a fps) :drop?) (dissoc b :drop?)))
+  (= (dissoc (tc/next-frame a fps) :drop?) (dissoc b :drop?)))
 
 (defn- accept
   [{:keys [since-sync last run rates direction bit-rate] :as d} t dir stamp-ns]
@@ -175,7 +182,7 @@
                   #(bit-at hi lo (+ 16 (long %))))
             t (time-address bit)
             d' (cond
-                 (or (nil? t) (hub/missing-drop-frame? t)) (assoc (update d :dropped inc) :last nil :run 0)
+                 (or (nil? t) (tc/missing-drop-frame? t)) (assoc (update d :dropped inc) :last nil :run 0)
                  :else (accept d t (if forward? :forward :reverse) stamp-ns))]
         (assoc d' :since-sync 0)))))
 
@@ -329,6 +336,13 @@
    and the position freewheels from what was heard."
   []
   (swap! !state assoc :level :none))
+
+(defn lost!
+  "The input went away by itself (its read failed or ended while it was
+   wanted): the level reads :lost, and the position freewheels from what
+   was heard."
+  []
+  (swap! !state assoc :level :lost))
 
 (defn decoder
   "The decoder as the reader thread last left it, for

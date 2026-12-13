@@ -631,7 +631,7 @@
             61 writes a second before show clock Phase 1, 30 before Phase 3, about 6 before A2)"
     (init! {[0 0] (cue :circle)})
     (trigger! 0 0)
-    (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
+    (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
       (let [writes (watch-writes #(ticks! 121))]
         (is (= [] writes) (str (count writes) " writes: " (frequencies (mapcat seq writes))))))
     (is (nil? (get-in (state/get-raw-state) [:timing :beat-index])))
@@ -648,7 +648,7 @@
         tick-at (fn [ms] (show-clock/tick! (* ms 1000000)))]
     (with-redefs [events/dispatch! (fn [_])
                   profiler/get-recent-stats (fn [_] @stats)
-                  timecode-hub/current (constantly {:state :stopped :source :mtc})]
+                  timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
       (testing "the beat in the bar, from the tick's global beats (120 BPM)"
         (is (= [0 1 3 0] (mapv (comp :beat-index tick-at) [0 600 1600 2100]))))
       (testing "the frame stats, at most every 250 ms, as the tick last computed them"
@@ -672,7 +672,7 @@
         texts #(map (comp :text :timecode) %)]
     (with-redefs [events/dispatch! #(swap! sent conj %)
                   profiler/get-recent-stats (constantly stats-in)
-                  timecode-hub/current (fn [& _] @pos)]
+                  timecode-hub/resolve-position (fn [& _] @pos)]
       (testing "app state already holds the status: nothing goes"
         (is (= [] (status-at 0))))
       (testing "the timecode runs: it goes once"
@@ -703,7 +703,7 @@
     (two-lasers!)
     (trigger! 0 0)
     (trigger! 1 0)
-    (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
+    (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
       (let [s (ticks! 2)
             points (compose/cue-points (get-in s [:cues 0 :zone-frames]) (:routing s) :p1)]
         (is (< 1990 points 2200))
@@ -727,7 +727,7 @@
   (init! {[0 0] (heavy-cue)})
   (two-lasers!)
   (trigger! 0 0)
-  (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
+  (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
     (ticks! 2)
     (is (some? (cue-warnings)))
     (is (not (contains? (get (cue-warnings) [0 0]) :item)) "its editor is closed: no item counts")
@@ -761,7 +761,7 @@
     (init! {[0 0] (heavy-cue)})
     (two-lasers!)
     (trigger! 0 0)
-    (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
+    (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
       (ticks! 2)
       (is (= :p1 (get-in (cue-warnings) [[0 0] :projector])) "both draw its 2,000 points under 20 fps; p1 has the lower index")
       (state/swap-state! assoc-in [:chains :projector-effects :p1 :items] [decimate])
@@ -772,7 +772,7 @@
       (is (nil? (cue-warnings)) "both do: no ⚠"))))
 
 (deftest timecode-status-reaches-app-state-test
-  (with-redefs [timecode-hub/current (constantly {:source :mtc :state :running :seconds 3599.0 :fps 25
+  (with-redefs [timecode-hub/resolve-position (constantly {:source :mtc :state :running :seconds 3599.0 :fps 25
                                                   :tc {:h 0 :m 59 :s 59 :f 0 :drop? false}})]
     (ticks! 2))
   (is (= {:source :mtc :state :running :fps 25 :text "00:59:59:00" :level nil}
@@ -787,7 +787,7 @@
 
 (deftest status-carries-the-midi-clock-test
   (testing "the clock's position reaches [:backend :input :midi :clock]; a new command at once"
-    (with-redefs [midi-clock/current (constantly {:state :running :bpm 120.0 :command [3 :start]})]
+    (with-redefs [midi-clock/position (constantly {:state :running :bpm 120.0 :command [3 :start]})]
       (ticks! 2))
     (is (= {:state :running :bpm 120.0 :command [3 :start]}
            (dissoc (get-in (state/get-raw-state) [:backend :input :midi :clock]) :at-ms))))
@@ -1170,7 +1170,7 @@
         sent (atom [])
         tick-at! (fn [ms seconds]
                    (reset! sent [])
-                   (with-redefs [timecode-hub/current (constantly (if seconds
+                   (with-redefs [timecode-hub/resolve-position (constantly (if seconds
                                                            {:state :running :seconds seconds :fps 25}
                                                            {:state :stopped :seconds nil :fps nil}))
                                  events/dispatch! #(swap! sent conj %)]
@@ -1262,7 +1262,7 @@
   (two-lasers!)
   (learned! {[:gamepad 0 :trigger-left] :slider-1})
   (trigger! 0 0)
-  (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})
+  (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})
                 events/dispatch! (fn [_])]
     (let [raw {[:gamepad 0 :trigger-left] 0.75}
           [ref ref-calls] (counted-tick! 0 {})
@@ -1290,7 +1290,7 @@
 (deftest starter-and-unseen-slot-use-their-own-defaults-test
   (with-faders {}
     (fn []
-      (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
+      (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
         (let [next-ns (let [n (atom -1)] #(* (swap! n inc) 16666667))
               stale {[:gamepad 0 :trigger-left] 0.75 [:macro :slider-1] 0.0}
               meter #(slider-meters/meter-text "Intensity" (get-in % [:faders :slider-1]) true)
@@ -1414,7 +1414,7 @@
                          :history/gesture-id live-press})
   (live-edits/clear!)
   (try
-    (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
+    (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
       (let [_ (show-clock/tick! 0 1000)
             plain (cue-points (show-clock/tick! 16666667 1000))
             _ (live-edits/put! [:canvas :c1] [live-turn])
@@ -1441,7 +1441,7 @@
   (let [calls (atom 0)
         render-state live-edits/render-state]
     (try
-      (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})
+      (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})
                     events/dispatch! (fn [_])
                     live-edits/render-state (fn [& args] (swap! calls inc) (apply render-state args))]
         (show-clock/tick! 0 1000)
@@ -1464,7 +1464,7 @@
   (try
     (let [seen (atom nil)
           engine-inputs me/engine-inputs]
-      (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})
+      (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})
                     me/engine-inputs (fn [s wall] (reset! seen s) (engine-inputs s wall))]
         (live-edits/put! [:canvas :c1] [live-turn
                                         (assoc live-turn :domain :projector-effects :entity-key :p1 :effect-path [0])])
@@ -1480,7 +1480,7 @@
                          :history/gesture-id live-press})
   (live-edits/clear!)
   (try
-    (with-redefs [timecode-hub/current (constantly {:state :stopped :source :mtc})]
+    (with-redefs [timecode-hub/resolve-position (constantly {:state :stopped :source :mtc})]
       (with-redefs [events/inner-pipeline (fn [_] (throw (ex-info "boom" {})))]
         (live-edits/put! [:canvas :c1] [live-turn])
         (show-clock/tick! 0 1000))
@@ -1494,8 +1494,7 @@
 
 (deftest each-source-reaches-the-chase-test
   (testing "the show clock hands the hub every source's decoder: the one Settings picks drives"
-    (let [running (fn [seconds] (let [t (System/nanoTime)]
-                                  {:synced? true :heard-ns t :anchor-ns t :anchor-seconds seconds :fps 25 :direction :forward}))]
+    (let [running (fn [seconds] {:synced? true :heard-ns 0 :anchor-ns 0 :anchor-seconds seconds :fps 25 :direction :forward})]
       (with-redefs [mtc/decoder (constantly (running 10.0))
                     ltc/decoder (constantly (assoc (running 50.0) :level :ok))]
         (doseq [[source text level] [[:mtc "00:00:10:00" nil] [:ltc "00:00:50:00" :ok]]]
@@ -1503,3 +1502,16 @@
           (ticks! 2)
           (is (= [source text level] ((juxt :source :text :level) (get-in (state/get-raw-state) [:backend :timecode])))
               (name source)))))))
+
+(deftest sources-are-read-at-the-ticks-time-test
+  (testing "the tick's now-ns, not the wall's nanoTime, is when the hub and the clock read their decoders"
+    (let [t (* 5 1000000000)
+          heard {:synced? true :heard-ns t :anchor-ns t :anchor-seconds 10.0 :fps 25 :direction :forward}
+          clocks (vec (for [i (range 25)] (+ (- t 500000000) (* i 20833333))))]
+      (with-redefs [mtc/decoder (constantly heard)
+                    midi-clock/decoder (constantly (assoc midi-clock/initial-decoder :clocks clocks))]
+        (state/swap-state! assoc-in [:config :timecode :source] :mtc)
+        (show-clock/tick! (+ t 40000000))
+        (show-clock/tick! (+ t 56666667)))
+      (is (= :running (get-in (state/get-raw-state) [:backend :timecode :state])))
+      (is (= :running (get-in (state/get-raw-state) [:backend :input :midi :clock :state]))))))

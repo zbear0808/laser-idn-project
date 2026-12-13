@@ -21,6 +21,8 @@
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.helpers :as h]
             [laser-show.input.link :as link]
+            [laser-show.input.midi :as midi]
+            [laser-show.input.status :as status]
             [laser-show.routing.zone-effects :as ze]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.state.extractors :as ex]
@@ -126,7 +128,7 @@
              (not= command (:command old-clock))
              (true? (get-in state [:config :midi (command-switch kind)])))
       (case kind
-        (:start :continue :mmc-play) (if playing?
+        (:start :continue :mmc-play) (if (or playing? (true? (get-in state [:vibe-runtime :blackout?])))
                                        state
                                        (cond-> (:state (handle-transport-play {:state state}))
                                          (= :start kind) (request :align)))
@@ -140,6 +142,19 @@
   (-> state
       (follow-clock-tempo clock)
       (apply-clock-command (get-in state [:backend :input :midi :clock]) clock)))
+
+(defn- handle-timing-midi-mmc-device-id
+  [{:keys [state value]}]
+  (let [id (midi/mmc-device-id value)]
+    (if (or (nil? value) (some? id))
+      {:state (assoc-in state [:config :midi :mmc-device-id] id)}
+      {})))
+
+(defn- handle-timing-midi-clock-input
+  [{:keys [state device]}]
+  (if (status/input-choice? device)
+    {:state (assoc-in state [:config :midi :clock-input] device)}
+    {}))
 
 (defn- handle-timing-midi-clock-sync
   [{:keys [state setting enabled?]}]
@@ -355,5 +370,7 @@
     
     :timing/set-global-trigger-mode (handle-timing-set-global-trigger-mode event)
     :timing/midi-clock-sync (handle-timing-midi-clock-sync event)
+    :timing/midi-mmc-device-id (handle-timing-midi-mmc-device-id event)
+    :timing/midi-clock-input (handle-timing-midi-clock-input event)
     
     {}))

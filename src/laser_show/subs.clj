@@ -43,6 +43,7 @@
             [laser-show.animation.safety :as safety]
             [laser-show.djlink.decks :as decks]
             [laser-show.input.learn-attempt :as learn-attempt]
+            [laser-show.input.status :as input-status]
             [laser-show.output.driver :as driver]
             [laser-show.rekordbox.apply :as rk-apply]
             [laser-show.routing.rig :as rig]
@@ -360,7 +361,7 @@
    tooltip what the source is doing."
   [context]
   (let [{:keys [source state text]} (fx/sub-ctx context timecode-status)
-        [short-name long-name] (timecode-source-words source (timecode-source-words :mtc))]
+        [short-name long-name] (timecode-source-words source)]
     {:state state
      :text (str short-name " " (if (= :stopped state) "—" text))
      :tooltip (case state
@@ -370,9 +371,12 @@
 
 (defn timecode-config
   "[:config :timecode]: the source, offset, freewheel, LTC input and
-   channel, and MTC input Settings shows."
+   channel, and MTC input Settings shows; the LTC device a name or nil,
+   and its channel as input.status/ltc-channel reads it (a bad one is 0)."
   [context]
-  (fx/sub-val context get-in [:config :timecode]))
+  (let [config (fx/sub-val context get-in [:config :timecode])
+        {:keys [device channel]} (:ltc config)]
+    (assoc config :ltc {:device (when (string? device) device) :channel (input-status/ltc-channel channel)})))
 
 (defn ltc-devices
   "The LTC audio input's status, [:backend :input :ltc]: {:devices
@@ -388,10 +392,11 @@
 
 (defn midi-clock-settings
   "The MIDI Clock card: the three switches of [:config :midi]
-   (:clock-follow? :clock-transport? :mmc?) and the incoming clock
+   (:clock-follow? :clock-transport? :mmc?), the MMC device ID, the input
+   they come from, and the incoming clock
    {:state :bpm :command} from the show clock's status."
   [context]
-  {:switches (select-keys (fx/sub-val context get-in [:config :midi]) [:clock-follow? :clock-transport? :mmc?])
+  {:switches (select-keys (fx/sub-val context get-in [:config :midi]) [:clock-follow? :clock-transport? :mmc? :mmc-device-id :clock-input])
    :clock (select-keys (fx/sub-val context get-in [:backend :input :midi :clock]) [:state :bpm :command])})
 
 (defn- active-cue? [state cell]
@@ -1658,12 +1663,6 @@
    or none, is false, so one starting or ending leaves the other cells be."
   [context action-type col row]
   (= {:type action-type :target [col row]} (fx/sub-ctx context input-learning-target)))
-
-(defn link-sync-enabled?
-  "Check if Link BPM sync is enabled.
-   Depends on: backend domain"
-  [context]
-  (fx/sub-val context ex/link-sync-enabled?))
 
 (defn tempo-followed?
   "Does Link sync or MIDI Clock set the BPM?

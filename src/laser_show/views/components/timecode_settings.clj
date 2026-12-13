@@ -8,6 +8,7 @@
    timecode-status)."
   (:require [cljfx.api :as fx]
             [laser-show.css.core :as css]
+            [laser-show.input.status :as input-status]
             [laser-show.subs :as subs]
             [laser-show.views.components.applied-value :as applied-value]
             [laser-show.views.components.commit-field :as commit-field]))
@@ -16,7 +17,7 @@
   {:mtc "MIDI timecode (MTC)" :ltc "SMPTE LTC (audio input)" :artnet "Art-Net timecode"})
 
 (def ^:private level-names
-  {:none "No signal" :low "Signal low" :ok "Signal OK" :clip "Signal too loud"})
+  {:none "No signal" :low "Signal low" :ok "Signal OK" :clip "Signal too loud" :lost "Input lost: press Refresh"})
 
 (def ^:private state-names
   {:running "Running" :freewheel "Freewheeling" :stopped "Stopped"})
@@ -85,7 +86,8 @@
         {:keys [device channel]} ltc
         listed (set (map :name devices))
         device-item #(hash-map :name (cond (nil? %) "None" (contains? listed %) % :else (str % " (not found)")) :device %)
-        channels (or (:channels (first (filter #(= device (:name %)) devices))) 2)
+        listed-channels (some #(when (= device (:name %)) (:channels %)) devices)
+        shown (if listed-channels (max (long listed-channels) (inc (long channel))) (inc (long channel)))
         channel-item #(hash-map :name (str "Channel " (inc (long %))) :channel %)]
     {:fx/type :v-box
      :spacing 8
@@ -107,12 +109,12 @@
                      :id "timecode-ltc-channel"
                      :address [:config :timecode :ltc :channel]
                      :value (channel-item channel)
-                     :items (mapv channel-item (range (max (long channels) (inc (long channel)))))
+                     :items (mapv channel-item (range shown))
                      :on-change (fn [item] {:event/type :timecode/set-ltc-channel :channel (:channel item)})}
                     {:fx/type :label
                      :id "timecode-ltc-level"
                      :text (if open (level-names level (level-names :none)) "Not open")
-                     :style (str "-fx-text-fill: " (case level :ok (css/green) :clip (css/red) :low (css/orange) (css/text-muted)) ";")})
+                     :style (str "-fx-text-fill: " (case level :ok (css/green) (:clip :lost) (css/red) :low (css/orange) (css/text-muted)) ";")})
                (when error
                  {:fx/type :label
                   :id "timecode-ltc-error"
@@ -131,6 +133,8 @@
                      (when-let [v (commit-field/parse-whole typed)]
                        {:event/type event :value v}))}
        (hint unit)))
+
+(defn- range-text [{:keys [lo hi]}] (str lo " to " hi))
 
 (defn- readout-text
   [{:keys [source state text fps]}]
@@ -169,13 +173,14 @@
                 :id "timecode-offset-field"
                 :value offset-ms
                 :event :timecode/set-offset
-                :unit "ms (positive: the show runs earlier; -500 to 500)"}
+                :unit (str "ms (positive: the show runs earlier; " (range-text input-status/timecode-offset-range) ")")}
                {:fx/type number-row
                 :label "Freewheel:"
                 :id "timecode-freewheel-field"
                 :value freewheel-ms
                 :event :timecode/set-freewheel
-                :unit "ms a lost signal is carried on for before the show goes dark (500 to 5000)"}
+                :unit (str "ms a lost signal is carried on for before the show goes dark ("
+                           (range-text input-status/timecode-freewheel-range) ")")}
                {:fx/type :label
                 :id "timecode-readout"
                 :text (readout-text status)

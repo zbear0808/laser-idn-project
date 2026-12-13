@@ -482,3 +482,36 @@
       (is (true? (get-in (sync! linked :clock-transport? true) [:backend :link :sync-enabled?])))
       (is (true? (get-in (sync! linked :mmc? true) [:config :midi :mmc?])))
       (is (= {} (timing/handle {:event/type :timing/midi-clock-sync :setting :enabled? :enabled? false :state linked}))))))
+
+(deftest remote-transport-cannot-relight-blackout-test
+  (testing "Q-PR-7: while BLACKOUT holds the light off, Clock Start and Continue and MMC Play don't play"
+    (let [dark (-> (clocked {:clock-transport? true :mmc? true})
+                   (assoc-in [:playback :playing?] false)
+                   (assoc-in [:vibe-runtime :blackout?] true))]
+      (doseq [kind [:start :continue :mmc-play]]
+        (let [s (clock-status dark {:state :running :bpm 120.0 :command [1 kind]})]
+          (is (false? (get-in s [:playback :playing?])) (name kind))
+          (is (nil? (get-in s [:playback :requests :align])) (name kind))
+          (is (= [1 kind] (get-in s [:backend :input :midi :clock :command])) "the command is spent, not replayed later")))))
+  (testing "Stop, MMC Stop and MMC Pause still stop during BLACKOUT"
+    (let [playing-dark (-> (clocked {:clock-transport? true :mmc? true})
+                           (assoc-in [:playback :playing?] true)
+                           (assoc-in [:vibe-runtime :blackout?] true))]
+      (doseq [kind [:stop :mmc-stop :mmc-pause]]
+        (is (false? (get-in (clock-status playing-dark {:state :running :command [1 kind]}) [:playback :playing?])) (name kind))))))
+
+(deftest mmc-device-id-setting-test
+  (let [set-id #(timing/handle {:event/type :timing/midi-mmc-device-id :value % :state (clocked {})})]
+    (testing "Q-PR-2-f: an ID 0-126, or none (all-call 7F only)"
+      (is (= 16 (get-in (set-id 16) [:state :config :midi :mmc-device-id])))
+      (is (= 0 (get-in (set-id 0) [:state :config :midi :mmc-device-id])))
+      (is (nil? (get-in (set-id nil) [:state :config :midi :mmc-device-id]))))
+    (testing "anything else changes nothing"
+      (doseq [bad [127 -1 1.5 ##NaN "16"]]
+        (is (= {} (set-id bad)) (pr-str bad))))))
+
+(deftest midi-clock-input-setting-test
+  (let [set-input #(timing/handle {:event/type :timing/midi-clock-input :device % :state (clocked {})})]
+    (is (= "Drum machine" (get-in (set-input "Drum machine") [:state :config :midi :clock-input])))
+    (is (nil? (get-in (set-input nil) [:state :config :midi :clock-input])) "nil is any input")
+    (is (= {} (set-input 7)))))

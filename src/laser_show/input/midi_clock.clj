@@ -48,13 +48,14 @@
     decoder))
 
 (def ^:private mmc-kinds
-  {:play :mmc-play :stop :mmc-stop :pause :mmc-pause})
+  {:play :mmc-play :deferred-play :mmc-play :stop :mmc-stop :pause :mmc-pause})
 
 (defn step-mmc
-  "Apply an MMC command (input.midi/mmc-command): Play, Stop and Pause are
-   numbered as :mmc-play, :mmc-stop and :mmc-pause, at once; the others
-   (Locate, Deferred Play, the record commands …) are ignored."
-  [decoder command _now-ns]
+  "Apply an MMC command (input.midi/mmc-commands): Play, Stop and Pause are
+   numbered as :mmc-play, :mmc-stop and :mmc-pause, at once, and Deferred
+   Play as Play (RP-013 §5 03: a device that doesn't LOCATE plays at once);
+   the others (Locate, the record commands …) are ignored."
+  [decoder command]
   (if-let [kind (mmc-kinds command)]
     (number decoder kind)
     decoder))
@@ -103,14 +104,15 @@
 
 (defn on-mmc!
   "Called on the MIDI receiver thread with an MMC command
-   (input.midi/mmc-command)."
+   (input.midi/mmc-commands)."
   [command]
-  (swap! !state step-mmc command (System/nanoTime)))
+  (swap! !state step-mmc command))
 
-(defn current
-  "The clock's position right now (see position)."
+(defn decoder
+  "The decoder as the MIDI receiver thread last left it, for the show
+   clock."
   []
-  (position @!state (System/nanoTime)))
+  @!state)
 
 (defn reset-decoder!
   "Forget everything received (tests)."

@@ -31,7 +31,7 @@
 
 - **ITU-R BR.780-2 (04/2005)**, free from itu.int (`R-REC-BR.780-2-200504-W!!PDF-E.pdf`; withdrawn 2019, the free text of SMPTE ST 12-1's LTC): §1.3 drop frame, §5.2 BCD time address, §6.1 80-bit codeword, §6.6 sync word, §6.8 biphase mark, §6.10 reference datum, Tables 2, 4, 5. **EBU Tech 3097** (tech.ebu.ch) downloaded as a cross-check. SMPTE ST 12-1 itself (paywalled) not read; libltc not used.
 - **MIDI 1.0 Detailed Specification 4.2.1 (1996)** (ccrma.stanford.edu mirror): System Real Time Messages, Start or Continue Messages, Stop Message, Priority of Commands. **The Complete MIDI 1.0 Detailed Specification 96.1, 3rd ed.**: Universal SysEx Device ID (7F all-call), Table VIIa (06 nn MMC Commands).
-- **MMC RP-013**: behind midi.org's login, so not read. Command bytes (01 Stop, 02 Play, 03 Deferred Play, 04 FF, 05 Rewind, 06 Record Strobe, 07 Record Exit, 08 Record Pause, 09 Pause, 44 Locate) are from secondary sources: midi.teragonaudio.com/tech/mmc.htm and TASCAM MMP-16 manual Appendix H (which cites RP-13).
+- **MIDI Machine Control 1.00, RP-013 (January 1992)**: in `complete-midi-96-1-3.pdf`, PDF pages 196–305, as scanned pages with no text layer (the lane first missed it and took the command bytes from secondary sources; they match). Read rendered: §2 Device Identification (p. 3), Data Lengths (p. 5), Command Message Syntax (p. 6), §5's command list and 01 STOP, 02 PLAY, 03 DEFERRED PLAY (p. 20). PDF page = RP page + 201.
 - **Art-Net 4, Protocol Release V1.4, Document Revision 1.4dp, 23/10/2025** (art-net.org.uk/downloads/art-net.pdf): ArtTimeCode packet definition (StreamId 0 master, field ranges, Type 0–3).
 
 Clauses with a test: biphase mark polarity-free (§6.8, `inverted-signal-decodes-test`); sync word both ways (§6.6, `reverse-play-decodes-test`); the frame begins at bit 0 (§6.10, `decodes-every-rate-test`); BCD (§5.2, `invalid-bcd-is-dropped-and-counted-test`); drop frames 00/01 omitted (§1.3, `drop-frame-flag-reads-29.97-test`, and the Art-Net DF case); Start/Continue wait for the next clock, Stop at once, a Stop cancels a pending Start (`start-waits-for-the-next-clock-test`); redundant commands ignored (Priority of Commands, `a-transport-command-applies-once-test`); real-time has no channel (`system-real-time-passes-the-channel-filter-test`); ArtTimeCode ranges, Type, StreamId (`artnet-timecode-test`). Received data out of range is dropped and counted (`:dropped` in the LTC and Art-Net decoders).
@@ -48,9 +48,31 @@ Clauses with a test: biphase mark polarity-free (§6.8, `inverted-signal-decodes
 - **Manual checks H17 and H18**, not H16 and H17: H16 is taken.
 - **Files outside the lane table:** `timeline/playback.clj` (one docstring naming the moved fn), `views/components/show_table.clj` and `views/components/visual_editors/timeline/{toolbar,inspector}.clj` (S8's words; the plan named `timeline_editor.clj`, whose chip moved to `toolbar.clj`), `resources/default-show/project-metadata.edn` (regenerated: the new `:timecode` default), `test/laser_show/test_support/source_comments.clj` (spec names `ITU-R BR.780-2` and `Art-Net 4` in the citation regex), and the tests whose pins moved to `[:backend :timecode]`.
 
+## Fix round (after the wave-1 reviews, `review/wave1-p2-*.md`)
+
+Merged `protocols/integration` at `7cd2209c`. Each fix test-first (the red run is in its commit):
+
+| Commit | Fix |
+|---|---|
+| `9420d0ca` | Clock Start/Continue and MMC Play (and Deferred Play) never play while BLACKOUT holds; Stop, MMC Stop, Pause still stop (`Safety-reviewed:`) |
+| `3b25b557` | MMC answers all-call 7F and an optional device ID 0–126 (Q-PR-2-f, RP-013 §2 Device Identification): `[:config :midi :mmc-device-id]`, `midi/mmc-device-id`, the field `midi-mmc-device-id-field`, the open-sweep fixture |
+| `535557cd` | `midi/mmc-commands` reads the whole command string by RP-013 §2's Data Lengths; Deferred Play is Play (§5 03); the spec's `<RECORD EXIT> <PLAY>` is a test |
+| `f8794cfc` | A MIDI Clock and MMC input, Any input by default (Q-PR-2-i): `[:config :midi :clock-input]`, the combo `midi-clock-input` |
+| `9ad09750` | One reader of the saved LTC channel (`input.status/ltc-channel`, `saved-ltc-line`) for the handler, the worker and the card |
+| `0d421465` | An unplugged LTC input reads `:lost` ("Input lost: press Refresh"); Refresh reopens the saved line while LTC is the source; the line walk gains a refresh step and a shrink, and loses its sleeps |
+| `dac3a7d9` | The show clock reads the sources at the tick's `now-ns`; `timecode-hub/current` and `midi-clock/current` are gone |
+| `12f3f56a` | The offset and freewheel ranges are named once, in `input.status` (the card can't require the hub, a device namespace) |
+| `d8d4725b` | `next-frame` and `missing-drop-frame?` move to `timeline/timecode.clj`; `next-frame` wraps at 24 h |
+| `43b42319` | Quality nits (stop-ltc!'s join time, open-ltc! split, `subs/link-sync-enabled?` deleted, the UI assertion that couldn't fail) |
+
+Departures the owner took (as built):
+- **LTC timing tolerance (Q-PR-2-g):** ITU-R BR.780-2 §6.14.3's 1 % binds the source; the decoder is looser so a sound card's resampling loses no frames (a half bit under 0.75 of the tracked period, a whole one under 1.5, the bit rate within 1728–2640 bit/s). Written in `ltc.clj`'s docstring too.
+- **Start is Continue plus a beat align (Q-PR-0-c ★):** MIDI 1.0's Song Position Pointer section has Start set the song position to 0; the app has no song position to reset (SPP and MMC Locate are out of scope), so Start plays from where the transport is and lines up the beat; Continue plays without aligning.
+- **MMC device ID:** a saved ID out of 0–126 is no ID (not clamped onto another device's).
+- **MMC segmentation** (RP-013 §2 Segmentation, COMMAND SEGMENT) isn't reassembled: a segment is a variable-length command, skipped by its count.
+
 ## What's left
 
-- The BPM field and TAP (`views/toolbar.clj`) are disabled only under Link sync; under Follow MIDI Clock the handler ignores them but they look editable (request below).
 - Art-Net appears in the source list only when a show already picked it; P3's node should show it once it exists, and call `on-artnet-tc!`.
 - No contract doc: P2's phase file names none; the spec editions and the SHOULDs not followed are here.
 - SHOULDs not followed: MIDI Active Sensing (optional for receivers) isn't tracked; LTC polarity-correction and unused flag bits aren't checked (transmitter rules).
@@ -58,13 +80,9 @@ Clauses with a test: biphase mark polarity-free (§6.8, `inverted-signal-decodes
 
 ## Requests for other lanes (the integrator)
 
-- `views/toolbar.clj`, `bpm-field` and `tap-tempo-button`: disable while following MIDI Clock as under Link: `:disable (or following-link? (fx/sub-val context get-in [:config :midi :clock-follow?]))`.
 - `p3a-codecs` and `p3a-node`: `test/laser_show/test_support/source_comments.clj`'s `spec-citation` now names `Art-Net 4`; keep it when both add names. P3a-9 calls `(laser-show.input.timecode-hub/on-artnet-tc! fields (System/nanoTime))`; `timecode_settings.clj`'s `source-row` lists `:artnet` only when picked: change `(cond-> [:mtc :ltc] (= :artnet source) (conj :artnet))` to `[:mtc :ltc :artnet]` when the node lands.
 - AGENTS.md directory table, `input/` row: add "the timecode hub (`timecode_hub.clj`: MTC, LTC, Art-Net timecode, one position), LTC from audio (`ltc.clj`), MIDI Clock and MMC (`midi_clock.clj`)".
 
 ## Questions for the owner
 
-1. **MMC device ID.** The app has no MMC device ID, so it answers every one (§7.5's row with device 0x10). The spec says a device answers its own ID and 7F (all-call). Answer only 7F, or add a device-ID setting?
-2. **RP-013.** The MMC spec is behind midi.org's login; the command bytes come from secondary sources. Can you download it, so the bytes can be checked?
-3. **LTC bit-timing tolerance.** ITU-R BR.780-2 §6.14.3 says a source's clock transitions *shall not vary more than 1.0 %*. The decoder takes any spacing that classifies (short below 0.75 of a bit, long below 1.5), so a sound card's resampling doesn't drop frames. Should a codeword whose timing breaks 1 % be dropped?
-4. **Art-Net timing.** ArtTimeCode doesn't say whether a packet carries the frame now or the one about to start. It is read as now (+0), and one packet alone only locates. Is that right for the consoles you use?
+All answered (round 2, `00-overview.md`: Q-PR-2-f, g, h, i). Open from the spec review, not built: an outside LTC clip as an oracle (review specs #9), and stamping Start's align at its clock's time rather than one event round trip later (review specs #10).
