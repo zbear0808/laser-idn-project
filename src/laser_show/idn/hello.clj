@@ -217,21 +217,6 @@
 (def ^:const SERVICE_TYPE_LASER_OUTPUT 0x80)
 (def ^:const SERVICE_TYPE_LASER_OUTPUT_PRE_REV002 0x01)
 
-(def service-type-names
-  "Human-readable names for IDN service types"
-  {0x00 "Void/Unknown"
-   0x01 "Laser Projector (before IDN-Stream rev 002)"
-   0x04 "Generic UART Interface"
-   0x05 "Generic DMX512 Interface"
-   0x08 "Generic MIDI Interface"
-   0x80 "Standard Laser Projector"
-   0x84 "Standard Audio Processing"})
-
-(defn service-type-name
-  "Get human-readable name for a service type, or return hex string if unknown"
-  [type]
-  (get service-type-names type (format "Unknown (0x%02X)" type)))
-
 (defn discover-devices
   "The IDN-Hello devices that answer a scan of broadcast-address within
    timeout-ms (default 3000), as a vector of device info maps."
