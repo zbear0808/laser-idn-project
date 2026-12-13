@@ -16,7 +16,9 @@
     (let [fx (handle (base {:ltc {:device "USB Audio" :channel 1}}) {:event/type :timecode/set-source :source :ltc})]
       (is (= :ltc (:source (tc-config fx))))
       (is (= {:device "USB Audio" :channel 1} (dissoc (:input/ltc-open fx) :request-id)))
-      (is (= (get-in fx [:state :backend :input :ltc :requests :line]) (:request-id (:input/ltc-open fx))))))
+      (is (= (get-in fx [:state :backend :input :ltc :requests :line]) (:request-id (:input/ltc-open fx))))
+      (is (= (get-in fx [:state :backend :input :ltc :requests :list]) (:request-id (:input/ltc-list fx)))
+          "and lists the audio inputs")))
   (testing "picking LTC with no input saved opens nothing"
     (let [fx (handle (base) {:event/type :timecode/set-source :source :ltc})]
       (is (= :ltc (:source (tc-config fx))))

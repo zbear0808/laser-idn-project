@@ -211,3 +211,28 @@
     (is (= 3620.0 (:seconds (timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)}))) "and still reaches MTC"))
   (midi-clock/reset-decoder!)
   (mtc/reset-decoder!))
+
+(deftest mtc-from-the-chosen-input-only-test
+  (testing "Q-PR-2-e: with an MTC input chosen, only its quarter-frames and full-frames reach the decoder"
+    (mtc/reset-decoder!)
+    (let [state (atom {:enabled? true :channel-filter nil :connected-devices #{"A" "B"} :mtc-input "B"})
+          from-a (midi/create-midi-handler "A" (fn [_]) #(deref state))
+          from-b (midi/create-midi-handler "B" (fn [_]) #(deref state))
+          sysex-a (midi/create-sysex-handler "A" #(deref state))
+          sysex-b (midi/create-sysex-handler "B" #(deref state))
+          bytes [0x0C 0x10 0x25 0x30 0x40 0x50 0x61 0x72]
+          pos #(timecode-hub/current {:source :mtc} {:mtc (mtc/decoder)})]
+      (doseq [b bytes] (from-a (input-fixtures/mtc-quarter-frame b)))
+      (sysex-a (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x01 0x01 0x21 0 20 0 0xF7]))
+      (is (nil? (:seconds (pos))) "A isn't the MTC input")
+      (doseq [b bytes] (from-b (input-fixtures/mtc-quarter-frame b)))
+      (is (= :running (:state (pos))))
+      (mtc/reset-decoder!)
+      (sysex-b (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x01 0x01 0x21 0 20 0 0xF7]))
+      (is (= 3620.0 (:seconds (pos))))
+      (testing "nil is any input"
+        (mtc/reset-decoder!)
+        (swap! state assoc :mtc-input nil)
+        (doseq [b bytes] (from-a (input-fixtures/mtc-quarter-frame b)))
+        (is (= :running (:state (pos)))))
+      (mtc/reset-decoder!))))

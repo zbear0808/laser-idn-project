@@ -112,6 +112,11 @@
 
 (def ^:private system-real-time #{:timing-clock :start :continue :stop})
 
+(defn- mtc-input?
+  [midi-state device-name]
+  (let [chosen (:mtc-input midi-state)]
+    (or (nil? chosen) (= chosen device-name))))
+
 (defn create-midi-handler
   "Creates a handler function for MIDI messages.
    
@@ -122,9 +127,10 @@
    nibble) and never become trigger events.
    
    It calls dispatch-fn with each converted event. get-state-fn gives the
-   MIDI state: :enabled? and :channel-filter, and :connected-devices, which
+   MIDI state: :enabled? and :channel-filter, :connected-devices, which
    has device-name only while this handler's connection is the live one
-   (input.devices' fn says so)."
+   (input.devices' fn says so), and :mtc-input, the one input MTC is taken
+   from ([:config :timecode :mtc-input]), nil for any."
   [device-name dispatch-fn get-state-fn]
   (fn [msg]
     (let [midi-state (get-state-fn)]
@@ -132,7 +138,8 @@
                  (contains? (:connected-devices midi-state) device-name))
         (cond
           (= :midi-time-code (:status msg))
-          (mtc/on-quarter-frame! (:data1 msg))
+          (when (mtc-input? midi-state device-name)
+            (mtc/on-quarter-frame! (:data1 msg)))
 
           (system-real-time (:status msg))
           (midi-clock/on-message! (:status msg))
@@ -156,7 +163,8 @@
                  (contains? (:connected-devices midi-state) device-name)
                  data)
         (if (mtc/full-frame? data)
-          (mtc/on-sysex! data)
+          (when (mtc-input? midi-state device-name)
+            (mtc/on-sysex! data))
           (some-> (mmc-command data) midi-clock/on-mmc!))))))
 
 (defn close-input!
