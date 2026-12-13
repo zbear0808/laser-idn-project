@@ -20,31 +20,18 @@
                             (* px x-scale)
                              (* py y-scale) clamp?))))))
 
+(def ^:private scale-params
+  [{:key :x-scale :label "X Scale" :type :float :default 1.0 :min -5.0 :max 5.0}
+   {:key :y-scale :label "Y Scale" :type :float :default 1.0 :min -5.0 :max 5.0}
+   {:key :uniform? :label "Uniform Scale" :type :boolean :default false}])
+
 (effects/register-effect!
  {:id :scale
   :transforms-xy? true
   :name "Scale"
   :category :shape
-  :timing :static
-  :parameters [{:key :x-scale
-                :label "X Scale"
-                :type :float
-                :default 1.0
-                :min -5.0
-                :max 5.0}
-               {:key :y-scale
-                :label "Y Scale"
-                :type :float
-                :default 1.0
-                :min -5.0
-                :max 5.0}
-               {:key :uniform?
-                :label "Uniform Scale"
-                :type :boolean
-                :default false}]
-  :ui-hints {:renderer :scale-2d
-             :params [:x-scale :y-scale :uniform?]
-             :default-mode :visual}
+  :parameters scale-params
+  :ui-hints {:renderer :scale-2d}
   :apply-transducer scale-xf})
 
 (defn content-center
@@ -105,26 +92,8 @@
   :transforms-xy? true
   :name "Smart Size"
   :category :shape
-  :timing :static
-  :parameters [{:key :x-scale
-                :label "X Scale"
-                :type :float
-                :default 1.0
-                :min -5.0
-                :max 5.0}
-               {:key :y-scale
-                :label "Y Scale"
-                :type :float
-                :default 1.0
-                :min -5.0
-                :max 5.0}
-               {:key :uniform?
-                :label "Uniform Scale"
-                :type :boolean
-                :default false}]
-  :ui-hints {:renderer :scale-2d
-             :params [:x-scale :y-scale :uniform?]
-             :default-mode :visual}
+  :parameters scale-params
+  :ui-hints {:renderer :scale-2d}
   :apply-transducer smart-size-xf})
 
 (defn- translate-xf [time-ms bpm params ctx]
@@ -146,22 +115,9 @@
   :transforms-xy? true
   :name "Translate"
   :category :shape
-  :timing :static
-  :parameters [{:key :x
-                :label "X"
-                :type :float
-                :default 0.0
-                :min -2.0
-                :max 2.0}
-               {:key :y
-                :label "Y"
-                :type :float
-                :default 0.0
-                :min -2.0
-                :max 2.0}]
-  :ui-hints {:renderer :spatial-2d
-             :params [:x :y]
-             :default-mode :visual}
+  :parameters [{:key :x :label "X" :type :float :default 0.0 :min -2.0 :max 2.0}
+               {:key :y :label "Y" :type :float :default 0.0 :min -2.0 :max 2.0}]
+  :ui-hints {:renderer :spatial-2d}
   :apply-transducer translate-xf})
 
 (defn- rotation-xf [time-ms bpm params ctx]
@@ -184,16 +140,8 @@
   :transforms-xy? true
   :name "Rotation"
   :category :shape
-  :timing :static
-  :parameters [{:key :angle
-                :label "Angle (degrees)"
-                :type :float
-                :default 0.0
-                :min -360.0
-                :max 360.0}]
-  :ui-hints {:renderer :rotation-dial
-             :params [:angle]
-             :default-mode :visual}
+  :parameters [{:key :angle :label "Angle (degrees)" :type :float :default 0.0 :min -360.0 :max 360.0}]
+  :ui-hints {:renderer :rotation-dial}
   :apply-transducer rotation-xf})
 
 (defn- corner-pin-xf
@@ -242,61 +190,15 @@
   :transforms-xy? true
   :name "Corner Pin"
   :category #{:shape :calibration}
-  :timing :static
-  :parameters [{:key :tl-x
-                :label "Top-Left X"
-                :type :float
-                :default (:tl-x corner-pin-identity)
-                :min -2.0
-                :max 2.0}
-               {:key :tl-y
-                :label "Top-Left Y"
-                :type :float
-                :default (:tl-y corner-pin-identity)
-                :min -2.0
-                :max 2.0}
-               {:key :tr-x
-                :label "Top-Right X"
-                :type :float
-                :default (:tr-x corner-pin-identity)
-                :min -2.0
-                :max 2.0}
-               {:key :tr-y
-                :label "Top-Right Y"
-                :type :float
-                :default (:tr-y corner-pin-identity)
-                :min -2.0
-                :max 2.0}
-               {:key :bl-x
-                :label "Bottom-Left X"
-                :type :float
-                :default (:bl-x corner-pin-identity)
-                :min -2.0
-                :max 2.0}
-               {:key :bl-y
-                :label "Bottom-Left Y"
-                :type :float
-                :default (:bl-y corner-pin-identity)
-                :min -2.0
-                :max 2.0}
-               {:key :br-x
-                :label "Bottom-Right X"
-                :type :float
-                :default (:br-x corner-pin-identity)
-                :min -2.0
-                :max 2.0}
-               {:key :br-y
-                :label "Bottom-Right Y"
-                :type :float
-                :default (:br-y corner-pin-identity)
-                :min -2.0
-                :max 2.0}]
-  :ui-hints {:renderer :corner-pin-2d
-             :corners {:tl [:tl-x :tl-y]
-                       :tr [:tr-x :tr-y]
-                       :bl [:bl-x :bl-y]
-                       :br [:br-x :br-y]}
-             :default-mode :visual}
+  :parameters [{:key :tl-x :label "Top-Left X" :type :float :default (:tl-x corner-pin-identity) :min -2.0 :max 2.0}
+               {:key :tl-y :label "Top-Left Y" :type :float :default (:tl-y corner-pin-identity) :min -2.0 :max 2.0}
+               {:key :tr-x :label "Top-Right X" :type :float :default (:tr-x corner-pin-identity) :min -2.0 :max 2.0}
+               {:key :tr-y :label "Top-Right Y" :type :float :default (:tr-y corner-pin-identity) :min -2.0 :max 2.0}
+               {:key :bl-x :label "Bottom-Left X" :type :float :default (:bl-x corner-pin-identity) :min -2.0 :max 2.0}
+               {:key :bl-y :label "Bottom-Left Y" :type :float :default (:bl-y corner-pin-identity) :min -2.0 :max 2.0}
+               {:key :br-x :label "Bottom-Right X" :type :float :default (:br-x corner-pin-identity) :min -2.0 :max 2.0}
+               {:key :br-y :label "Bottom-Right Y" :type :float :default (:br-y corner-pin-identity) :min -2.0 :max 2.0}]
+  :ui-hints {:renderer :corner-pin-2d}
   :apply-transducer corner-pin-xf})
 
 (defn- lens-distortion-xf [time-ms bpm params ctx]
@@ -318,17 +220,6 @@
   :transforms-xy? true
   :name "Lens Distortion"
   :category :shape
-  :timing :static
-  :parameters [{:key :k1
-                :label "K1 (radial)"
-                :type :float
-                :default 0.0
-                :min -1.0
-                :max 1.0}
-               {:key :k2
-                :label "K2 (radial)"
-                :type :float
-                :default 0.0
-                :min -1.0
-                :max 1.0}]
+  :parameters [{:key :k1 :label "K1 (radial)" :type :float :default 0.0 :min -1.0 :max 1.0}
+               {:key :k2 :label "K2 (radial)" :type :float :default 0.0 :min -1.0 :max 1.0}]
   :apply-transducer lens-distortion-xf})

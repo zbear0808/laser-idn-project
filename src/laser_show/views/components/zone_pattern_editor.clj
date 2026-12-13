@@ -1,18 +1,8 @@
 (ns laser-show.views.components.zone-pattern-editor
-  "Zone patterns in the editors (zones plan Z5, 07 §4.8, §7.1, §7.2, §7.4):
-   the Pattern and Reroute chips in both cue editors' footers
-   (pattern-field, reroute-field), a Reroute's editor (reroute-visual), a zone
-   pattern's visual editor (pattern-visual: the rows its style uses, Now,
-   and how it folds onto this rig). The effect parameter editor shows it
-   for its :zone-pattern renderer, on a cue's pattern (the :cue-zone-patterns domain,
-   the pattern window) and in an effects cell. A step grid (zones plan Z6)
-   shows a small read-only grid and Edit grid…; any other pattern Step
-   grid…, and the chip's menu has it too: the grid's own window
-   (views/dialogs/step_grid_editor.clj).
-
-   What they say is worked out by pure functions (chip-text, chip-tooltip,
-   cell-tooltip, rows, now-text), tested without a window; the ⓘ line's
-   is routing.zone-patterns/fold-text."
+  "Zone patterns in the editors: the Pattern and Reroute chips in both cue editors'
+   footers, a Reroute's editor and a zone pattern's visual editor (its rows, Now, how it
+   folds onto this rig), with the step grid's Edit grid…. What they say comes from pure
+   fns (chip-text, rows, now-text …)."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.animation.modulator-registry :as reg]
@@ -164,10 +154,8 @@
     "None"))
 
 (defn reroute-cell-tooltip
-  "An effects cell's line for a Reroute: \"Reroute: Left → Odd, Right →
-   Even\", the entries that move a picture (zone-remap/table-moves, over
-   the places names has) in the order of their from refs' names;
-   \"Reroute: nothing\" for a table with none."
+  "An effects cell's Reroute line: \"Reroute: Left → Odd, Right → Even\", the entries
+   that move a picture by their from refs' names; \"Reroute: nothing\" for none."
   [params names]
   (str "Reroute: " (reroute-text params names)))
 
@@ -184,12 +172,8 @@
       :else lane)))
 
 (defn rows
-  "The rows the pattern window shows for style (nil while a modulator picks
-   it: every row) stepping on step-on: Moves for the styles that light
-   places, Count from and Restart on while it steps on the beat, Path for
-   Chase, Width for Chase, Ping-pong and Random, Seed for Random. A step
-   grid (zones plan Z6) shows its small grid in place of Places: its rows
-   are the grid's, edited in its window."
+  "The rows the pattern window shows for style (nil, picked by a modulator: every row)
+   stepping on step-on; a step grid shows its small grid in place of Places."
   [style step-on]
   (let [any? (not (some #{style} zone-patterns/styles))
         lit? (or any? (contains? zone-remap/lit-styles style))]
@@ -350,14 +334,9 @@
                                                              :text "Automatic: the All picture if the cue draws into All, else what's in the zones"}))}))}))
 
 (defn pattern-visual
-  "A zone pattern's visual editor (the :zone-pattern renderer, 07 §7.1):
-   the rows its style uses (rows); Style, Rate and Offset take a modulator
-   (∿); Now, from the newest tick; how it folds onto this rig; what it
-   should know (zone-patterns/warnings). Props: the custom renderer's
-   :current-params :params-map :on-change-event :on-text-event
-   :modulator-event-base, :effect-keys {:domain :entity-key
-   :effect-path :effect-instance-id}, and :size, :compact (no :size) or
-   :full, whose :spacing and :row-height its rows take (sizing/dims)."
+  "A zone pattern's visual editor (:zone-pattern renderer): its style's rows, ∿ on
+   Style, Rate and Offset, Now from the newest tick, the fold and the warnings; :size's
+   :spacing and :row-height."
   [{:keys [fx/context current-params effect-keys on-change-event size] :as props}]
   (let [params current-params
         style (style-of params)
@@ -433,11 +412,8 @@
           :style-class ["label" "zone-pattern-warning" (str "zone-pattern-warning-" (name level))]})))}))
 
 (defn pattern-field
-  "\"Pattern:\" and the chip, after a cue editor's Target: None or the
-   cue's pattern; its menu None, the styles (on a cue with a pattern a style
-   changes the style only), Edit pattern…. Props: :cue-key (the cue's
-   playback key, a grid cell's [col row] or a show's [:show id]) and :id (the
-   chip's)."
+  "\"Pattern:\" and its chip, after a cue editor's Target: None or the cue's pattern;
+   its menu None, the styles and Edit pattern…. :cue-key is the cue's playback key."
   [{:keys [fx/context cue-key id]}]
   (let [pattern (fx/sub-ctx context subs/cue-zone-pattern cue-key)
         names (fx/sub-ctx context subs/names-ctx)
@@ -497,10 +473,8 @@
                :label-width param-controls/default-label-width}]})
 
 (defn reroute-field
-  "\"Reroute:\" and its chip, after a cue editor's Pattern chip (Q8 A): None,
-   or what the cue's Reroute moves; a click opens it in the effect window,
-   or gives the cue one first (:zone-patterns/add-cue-reroute). Props:
-   :cue-key (pattern-field's)."
+  "\"Reroute:\" and its chip: None or what the cue's Reroute moves; a click opens it, or
+   adds one first (:zone-patterns/add-cue-reroute)."
   [{:keys [fx/context cue-key]}]
   (let [reroute (:effect (fx/sub-ctx context subs/cue-stage-effect cue-key :reroute))
         names (fx/sub-ctx context subs/names-ctx)]

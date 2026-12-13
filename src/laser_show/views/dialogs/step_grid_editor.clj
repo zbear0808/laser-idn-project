@@ -1,17 +1,9 @@
 (ns laser-show.views.dialogs.step-grid-editor
-  "The step grid window (zones plan Z6, plans/2026-11-19-zones/08@e842569c §7):
-   \"Step Grid — Cue A1 \\\"Beams\\\" · Zone pattern\", or \"Step Grid —
-   Effects B3 \\\"Run\\\" · Zone pattern\". Its own non-modal window
-   (Z6-Q5 A), opened from a cue's Pattern chip (Step grid…), its pattern
-   window and an effects cell's editor (:step-grid/open). A row per place
-   and a column per step: click or drag to paint, the keys move the cursor
-   and toggle, and ⌘Z / ⇧⌘Z / ⌘Y (Ctrl too) undo and redo as the chain
-   editors do. While the pattern's keyframes are on, or the show lock is,
-   the grid is greyed out and says why. It shows the pattern it opened on
-   wherever that is in its cell now (subs/step-grid), and says so once the
-   pattern is gone. The playhead and the Now line
-   (\"Step 5 of 8\", \"Not playing\") come from the show clock's newest
-   tick, never from app state."
+  "The step grid's own non-modal window, opened from a cue's Pattern chip, its pattern
+   window or an effects cell: a row per place, a column per step, click or drag to
+   paint, ⌘Z / ⇧⌘Z / ⌘Y undo and redo. Greyed out while the pattern's keyframes or the
+   show lock are on; the playhead and Now line come from the show clock's newest tick,
+   never app state."
   (:require [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.events.core :as events]
@@ -24,10 +16,8 @@
 (def ^:private dialog-id :step-grid-editor)
 
 (defn window-title
-  "\"Step Grid — Cue A1 \\\"Beams\\\" · Zone pattern\": where the pattern
-   is, and its cue's or cell's name when it has one. A show's pattern (its
-   entity-key [:show id]) gives \"Step Grid — Show \\\"Intro\\\" · Zone
-   pattern\", its name as shows/title reads it."
+  "\"Step Grid — Cue A1 \"Beams\" · Zone pattern\": where the pattern is and its cue's
+   or cell's name; a show's pattern gives \"Step Grid — Show \"Intro\" · Zone pattern\"."
   [{:keys [domain entity-key]} chain-name]
   (if (shows/play-key? entity-key)
     (str "Step Grid — Show \"" (shows/title {:name chain-name}) "\" · Zone pattern")

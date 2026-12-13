@@ -9,14 +9,12 @@
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
-            [laser-show.state.clipboard :as clipboard]))
+            [laser-show.state.clipboard :as clipboard]
+            [laser-show.timeline.playback :as playback]
+            [laser-show.timeline.shows :as shows]))
 
 (defn current-time-ms
-  "Get current time from event or system.
-   
-   Accepts an event map and returns:
-   - The :time key from the event if present
-   - The current system time in milliseconds otherwise"
+  "The event's :time, else the system time in ms."
   [event]
   (or (:time event) (System/currentTimeMillis)))
 
@@ -26,16 +24,9 @@
   (some? (cue-timing/finite v)))
 
 (defn parse-number-text
-  "The number typed into a numeric field as text, or nil for text that isn't
-   a finite number (\"abc\", \"\", \"NaN\", \"Infinity\") or isn't text at
-   all (a text field's ActionEvent: the field reads its text on the FX
-   thread). Read as Double/parseDouble reads it, clamped to min and max
-   (each ignored when nil), and for an :int parameter (int?) rounded to a
-   whole number, a long.
-   
-   Example:
-   (parse-number-text \"1.5\" 0.0 1.0 false)
-   => 1.0"
+  "The number in a numeric field's text, clamped to min and max (each
+   ignored when nil) and rounded to a long when int?; nil for text that isn't a
+   finite number, or no text (a field's ActionEvent)."
   [text min max int?]
   (let [parsed (when (string? text) (parse-double text))
         clamped (when (finite-number? parsed)
@@ -51,6 +42,12 @@
   [& values]
   (reduce (fn [_ v] (when (some? v) (reduced v))) nil values))
 
+(defn event-show
+  "The show an event acts on: its :show-id, else the one the timeline
+   editor has open."
+  [{:keys [show-id state]}]
+  (or show-id (get-in state [:ui :dialogs :timeline-cue-editor :show-id])))
+
 (defn chosen-target
   "The target a Target menu's pick sets, normalized (targets/normalize-target):
    the event's :target when it has one, else its :fx/event's :id (a menu
@@ -65,15 +62,9 @@
   6000)
 
 (defn show-notice
-  "Effects that put a notice on screen: state with text at [:ui :notice]
-   (level :error, :warning or :info), and the :dispatch-later that clears it
-   after notice-ms. Each notice gets its own id, so an earlier notice's timer
-   never clears a later one (:ui/clear-notice clears only its id).
-
-   Example:
-   (show-notice state \"Could not open show.zip\" :error)
-   => {:state (assoc-in state [:ui :notice] {:id #uuid \"…\" :text … :level :error})
-       :dispatch-later {:event {:event/type :ui/clear-notice :id #uuid \"…\"} :delay-ms 6000}}"
+  "{:state :dispatch-later}: text at [:ui :notice] at level (:error
+   :warning :info) with its own id, and the timer that clears that id after
+   notice-ms."
   [state text level]
   (let [id (random-uuid)]
     {:state (assoc-in state [:ui :notice] {:id id :text text :level level})
@@ -83,25 +74,9 @@
 (def ^:private level-rank {:info 0 :warning 1 :error 2})
 
 (defn merge-notice
-  "effects, a handler's (with :state), with a notice of text at level added
-   safely: for a middleware that adds a notice to effects it didn't write
-   (plans/2026-11-25-timeline-shows/07@f4086ea1 §4.1). before is the event's own
-   :state co-effect.
-   - A notice the handler set in this event (its id differs from before's
-     [:ui :notice :id]) is fresh: the two become one notice, the texts
-     joined by a space, at the more severe level (:error > :warning >
-     :info). Otherwise the new notice replaces the one on screen.
-   - Either way the notice gets a new id, and :dispatch-later its clear
-     timer. A fresh notice's own timer goes, and every other timer stays:
-     one map when one is left, else a vector of them.
-   - No other effect changes.
-
-   Example:
-   (merge-notice {:state s :dispatch-later {:event {:event/type :projectors/identify-ended} :delay-ms 3000}}
-                 s \"Timecode off for 'A'\" :warning)
-   => {:state (assoc-in s [:ui :notice] {:id n :text \"Timecode off for 'A'\" :level :warning})
-       :dispatch-later [{:event {:event/type :projectors/identify-ended} :delay-ms 3000}
-                        {:event {:event/type :ui/clear-notice :id n} :delay-ms 6000}]}"
+  "effects with a notice added by a middleware: a notice the handler set in
+   this event (id differs from before's) joins it, at the more severe level;
+   else it replaces the one on screen. A fresh id and clear timer either way."
   [effects before text level]
   (let [state (:state effects)
         prior (get-in state [:ui :notice])
@@ -121,10 +96,9 @@
            :dispatch-later (if (= 1 (count later)) (first later) later))))
 
 (defn parked
-  "event as plain data, to continue later (after a confirm, or the OS
-   clipboard's read): without its co-effects, and without the press it came
-   from (:history/gesture-id): the continuation is a discrete edit of its
-   own, which neither revives nor needs that press (reactivity plan 16)."
+  "event as plain data to continue later (after a confirm or a clipboard
+   read): no co-effects, no :fx/event and no :history/gesture-id, so it is a
+   discrete edit of its own."
   [event]
   (dissoc event :state :time :fx/event :history/gesture-id))
 
@@ -146,35 +120,22 @@
 
 (defn same-document?
   "Is the show open in state the one event was stamped for (for-document)?
-   false once a New or an Open replaced it. An event without :document-id
-   counts as a show's without one, so a test that builds such an event by
-   hand for an app's show stamps it too."
+   false once New or Open replaced it; no :document-id counts as one without."
   [state event]
   (= (:document-id event) (document-id state)))
 
 (defn stale-paste?
-  "Is event a paste back from the OS clipboard's read (:clipboard/system,
-   with-clipboard) for a show that New or Open has replaced since
-   (same-document?)? It does nothing at all ({}), whatever would look at it
-   first: with-clipboard, and the show lock, which would otherwise refuse
-   it, and say so, about a show that is gone."
+  "Is event a clipboard read's paste back (:clipboard/system) for a show
+   New or Open has replaced since? It then does nothing ({}), before the show
+   lock or with-clipboard look at it."
   [state event]
   (and (contains? event :clipboard/system)
        (not (same-document? state event))))
 
 (defn with-clipboard
-  "The one place a paste looks at the clipboard: (f state clip), clip being
-   [:ui :clipboard], f's effects, or nil when its target takes nothing from
-   clip. While the slot is empty (nothing copied in this app yet), the paste
-   first asks the OS clipboard: {:clipboard/read {:then event}} (parked, and
-   stamped for the show open now: for-document), and the read continues
-   with event and :clipboard/system, the clip it found or nil, which the
-   slot takes if it is still empty (clipboard/adopt). A read that comes back
-   after New or Open replaced that show does nothing at all ({}: no paste,
-   no slot, no notice; stale-paste?, which the show lock checks first too).
-   A paste after a read that finds nothing to paste says so: \"Nothing to
-   paste here\". Without a read, a clip the target doesn't take does
-   nothing."
+  "A paste's one look at the clipboard: (f state clip), nil when the target
+   takes nothing. An empty slot asks the OS clipboard first ({:clipboard/read
+   {:then event}}); a read finding nothing says \"Nothing to paste here\"."
   [{:keys [state] :as event} f]
   (let [read? (contains? event :clipboard/system)]
     (cond
@@ -192,14 +153,9 @@
               {:state state'}))))))
 
 (defn handle-copy-to-clipboard
-  "A cell's copy: the cell at source-path as a clip of clipboard-type
-   (clipboard/cell-clip, copied at now) in [:ui :clipboard], and on the OS
-   clipboard (:clipboard/write). An empty cell copies nothing: the slot
-   keeps what it had, so a paste never empties a cell.
-
-   Example:
-   (handle-copy-to-clipboard state [:chains :effect-chains [0 1]] :effects-cell 1763650000000)
-   => {:state (assoc-in state [:ui :clipboard] clip) :clipboard/write clip}"
+  "A cell's copy: the cell at source-path as a clip of clipboard-type in
+   [:ui :clipboard] and on the OS clipboard (:clipboard/write); an empty cell
+   copies nothing."
   [state source-path clipboard-type now]
   (if-let [clip (clipboard/cell-clip clipboard-type (get-in state source-path) now)]
     {:state (assoc-in state [:ui :clipboard] clip)
@@ -207,12 +163,9 @@
     {:state state}))
 
 (defn prune-projector-ui
-  "state with the projector UI's references to projectors and virtual
-   projectors it no longer has let go of: the selected card
-   ([:projector-ui :active-projector]), the selected virtual projector, the
-   projector showing its test pattern, and Identify's flashes. Session UI
-   state, never saved or undone: it never selects anything. state as it is
-   when everything it names exists."
+  "state with the projector UI's references to lasers it no longer has let
+   go of (the selected card and virtual projector, the test pattern's laser,
+   Identify's flashes); as it is when all exist."
   [state]
   (let [{:keys [active-projector active-virtual-projector calibrating-projector-id identify]} (:projector-ui state)
         projectors (:projectors state)
@@ -232,3 +185,16 @@
   (if-let [path (get-in state [:recent :path])]
     (assoc effects :recent/remember {:path path :file-path file-path})
     effects))
+
+(defn toggle-chase
+  "A toggle press on play key k: a chasing cue stops and stays stopped (its
+   :chase-id under [:playback :chase-stopped]), a playing one stops, a
+   stopped chase whose cue still chases follows again; nil for none of these."
+  [state k]
+  (let [intent (get-in state [:playback :active-cues k])]
+    (cond
+      (contains? (get-in state [:playback :active-cues]) k)
+      (cond-> (update state :playback cue-timing/deactivate-cue k)
+        (and (:chasing? intent) (some? (:chase-id intent))) (assoc-in [:playback :chase-stopped k] (:chase-id intent)))
+      (and (contains? (get-in state [:playback :chase-stopped]) k)
+           (playback/chases? (shows/cue-at state k))) (update-in state [:playback :chase-stopped] dissoc k))))

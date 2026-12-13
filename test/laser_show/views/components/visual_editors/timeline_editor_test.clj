@@ -1,6 +1,6 @@
 (ns laser-show.views.components.visual-editors.timeline-editor-test
-  "The timeline editor's readout while Record counts in, and its tempo
-   for a state, as descriptions (test-support.desc)."
+  "The timeline editor's readout while Record counts in, its tempo for a state, and the
+   events of its toolbar's buttons, as descriptions (test-support.desc)."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.subs :as subs]
@@ -54,3 +54,11 @@
         (is (= "120.0 BPM" (:text (desc/by-id tree "timeline-tempo"))))
         (is (contains? (desc/style-classes tree "timeline-tempo") "tl-readout-approx"))
         (is (= "≈00:00:00:00" (:text (desc/by-id tree "timeline-readout-tc"))))))))
+
+(deftest toolbar-buttons-send-their-events-test
+  (let [cue (model/normalize-timeline-cue {:editor-type :timeline :items []})
+        tree (editor (desc/starter-state) cue)]
+    (is (= {:event/type :timeline/add-track :show-id show-id}
+           (:on-action (desc/by-id tree "timeline-add-track"))))
+    (is (= {:event/type :timeline/toggle-loop :show-id show-id}
+           (:on-action (desc/by-id tree "timeline-loop-toggle"))))))

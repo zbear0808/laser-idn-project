@@ -1,12 +1,8 @@
 (ns laser-show.ui-test.vibes-test
-  "The Vibes tab: the vibes, the editor and its picker, Make from rows,
-   Learn all, learning a fader and the faders' buttons, deleting the vibe
-   that plays and undoing a delete, and the tap reaction menus. That the
-   Grid and Effects tabs stay as they were with cells that are in vibes (V8
-   B) is laser-show.views.vibes-desc-test's.
-
-   The picker's cells are grid cells (views/components/grid_cell.clj
-   generic-grid-cell), whose plain click handler takes the robot's clicks."
+  "The Vibes tab: the vibes, the editor and picker, Make from rows, Learn all, fader
+   learning and buttons, deleting the playing vibe and undoing it, and the tap menus
+   (the other tabs' look is vibes-desc-test's). The picker's cells take the robot's
+   clicks."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
@@ -30,18 +26,13 @@
 (use-fixtures :once fixtures/with-toolkit)
 (use-fixtures :each fixtures/with-app fixtures/with-input-mapper)
 
-(defn- app-state [] (state/get-raw-state))
-(defn- vibes [& ks] (get-in (app-state) (into [:config :vibes] ks)))
-(defn- rt [& ks] (get-in (app-state) (into [:vibe-runtime] ks)))
-(defn- edited [] (get-in (app-state) [:ui :vibes :selected]))
-(defn- undo-stack [] (get-in (app-state) [:history :undo-stack]))
+(defn- vibes [& ks] (get-in (state/get-raw-state) (into [:config :vibes] ks)))
+(defn- rt [& ks] (get-in (state/get-raw-state) (into [:vibe-runtime] ks)))
+(defn- edited [] (get-in (state/get-raw-state) [:ui :vibes :selected]))
+(defn- undo-stack [] (get-in (state/get-raw-state) [:history :undo-stack]))
 (defn- undo-label [] (:description (peek (undo-stack))))
-(defn- learning-target [] (:target (learn-attempt/binding-attempt (app-state))))
-(defn- fx-on? [cell] (true? (get-in (app-state) [:chains :effect-chains cell :active?])))
-
-(defn- texts
-  [selector]
-  (mapv #(.getText ^Labeled %) (ui/query-all selector)))
+(defn- learning-target [] (:target (learn-attempt/binding-attempt (state/get-raw-state))))
+(defn- fx-on? [cell] (true? (get-in (state/get-raw-state) [:chains :effect-chains cell :active?])))
 
 (defn- with-effect-cell
   [cell]
@@ -66,10 +57,10 @@
         "Shapes' HIT pool is in")
     (ui/assert-text! "#vibe-pick-2-0-pos" "3")
     (is (not (ui/visible? "#preview-panel")) "no preview beside the Vibes tab: the editor and the picker need the width")
-    (is (= (mapv (fn [{:keys [text done?]}] (str (if done? "✓ " "○ ") text)) (library/checklist (app-state)))
-           (texts ".vibe-check"))
+    (is (= (mapv (fn [{:keys [text done?]}] (str (if done? "✓ " "○ ") text)) (library/checklist (state/get-raw-state)))
+           (ui/texts ".vibe-check"))
         "each step of vibes.library/checklist, ticked when done")
-    (is (= (mapv :text (library/lint (app-state))) (texts ".vibe-lint-row")) "a row for each of vibes.library/lint's")
+    (is (= (mapv :text (library/lint (state/get-raw-state))) (ui/texts ".vibe-lint-row")) "a row for each of vibes.library/lint's")
     (ui/assert-visible! "#vibe-rules")
     (ui/assert-count! ".vibe-control" 5)))
 
@@ -179,13 +170,13 @@
                                         (str "Press the key for " (str/upper-case (name role)) " (" (inc i) " of 5)"))
                        (router/dispatch! (fixtures/note :note-on (+ 36 i)))
                        (ui/wait-for! #(= {:type :vibe :role role}
-                                         (get-in (app-state) [:config :input :trigger-map (note-key (+ 36 i))])))
+                                         (get-in (state/get-raw-state) [:config :input :trigger-map (note-key (+ 36 i))])))
                        (router/dispatch! (fixtures/note :note-off (+ 36 i))))
                      (ui/wait-for! #(nil? (learning-target)))
                      (is (events/flush!)))]
     (fixtures/open-vibes! robot)
     (learn-all!)
-    (is (nil? (learn-attempt/active-learn (app-state))) "invariant 8: it ends, nothing left learning")
+    (is (nil? (learn-attempt/active-learn (state/get-raw-state))) "invariant 8: it ends, nothing left learning")
     (is (nil? (router/learn-listener-id)) "and no listener")
     (ui/wait-for! #(not (ui/visible? "#vibe-wizard-status")))
     (ui/assert-text! "#vibe-control-hit-keys" "MIDI Ch 1 Note 36")
@@ -193,7 +184,7 @@
     (ui/assert-text! "#vibe-check-controls" "✓ Learn the five controls (5 of 5)")
     (testing "again with the same keys: each binds as before, and no press plays its old role (K-15)"
       (learn-all!)
-      (is (= 5 (count (get-in (app-state) [:config :input :trigger-map]))))
+      (is (= 5 (count (get-in (state/get-raw-state) [:config :input :trigger-map]))))
       (is (empty? (rt :held)))
       (is (zero? (rt :started)) "no HIT, ACCENT or FLASH played")
       (is (false? (rt :blackout?)) "BLACKOUT's own key didn't black the room out"))))
@@ -204,7 +195,7 @@
         resume (promise)
         deliveries (atom 0)
         deliver-capture learn/deliver-capture!
-        attempt #(learn-attempt/active-learn (app-state))
+        attempt #(learn-attempt/active-learn (state/get-raw-state))
         status #(ui/node-text "#vibe-wizard-status")
         press! (fn [n]
                  (router/dispatch! (fixtures/note :note-on n))
@@ -238,23 +229,23 @@
               (is (= :hit (get-in (attempt) [:wizard :refused])))
               (is (not= accent-attempt (:learn-id (attempt))))
               (is (= (:learn-id (attempt)) (router/learn-listener-id)))
-              (is (= {(note-key 36) {:type :vibe :role :hit}} (get-in (app-state) [:config :input :trigger-map])) "no edit")
+              (is (= {(note-key 36) {:type :vibe :role :hit}} (get-in (state/get-raw-state) [:config :input :trigger-map])) "no edit")
               (is (= 1 (count (undo-stack)))))
             (testing "37 binds ACCENT and FLASH's step listens"
               (press! 37)
               (ui/wait-for! #(and (= {:type :vibe :role :flash} (learning-target))
                                   (= (:learn-id (attempt)) (router/learn-listener-id))))
-              (is (= {:type :vibe :role :accent} (get-in (app-state) [:config :input :trigger-map (note-key 37)])))
+              (is (= {:type :vibe :role :accent} (get-in (state/get-raw-state) [:config :input :trigger-map (note-key 37)])))
               (ui/assert-text! "#vibe-wizard-status" "Press the key for FLASH (3 of 5)"))
             (doseq [[n role] [[38 :flash] [39 :vibe] [40 :blackout]]]
               (ui/wait-for! #(= {:type :vibe :role role} (learning-target)))
               (press! n)
-              (ui/wait-for! #(= {:type :vibe :role role} (get-in (app-state) [:config :input :trigger-map (note-key n)]))))
+              (ui/wait-for! #(= {:type :vibe :role role} (get-in (state/get-raw-state) [:config :input :trigger-map (note-key n)]))))
             (ui/wait-for! #(nil? (attempt)))
             (is (events/flush!))
             (is (nil? (router/learn-listener-id)) "no listener left")
             (is (= (zipmap (map note-key [36 37 38 39 40]) (map #(hash-map :type :vibe :role %) [:hit :accent :flash :vibe :blackout]))
-                   (get-in (app-state) [:config :input :trigger-map])))
+                   (get-in (state/get-raw-state) [:config :input :trigger-map])))
             (is (= (repeat 5 "Learn Control") (map :description (undo-stack))) "five changed bindings, five steps")
             (is (empty? (rt :held)))
             (is (zero? (rt :started)) "no learning press played a role")
@@ -265,7 +256,7 @@
 (deftest learn-a-fader-binds-a-slot-test
   (let [robot (ui/robot)
         cc! (fn [control & vs] (doseq [v vs] (router/dispatch! (input-events/control-change :midi 0 control v))))
-        macro-map #(get-in (app-state) [:config :input :macro-map])
+        macro-map #(get-in (state/get-raw-state) [:config :input :macro-map])
         learning-slider-1? #(= {:type :macro :slot :slider-1} (learning-target))]
     (try
       (store/clear-continuous-values!)
@@ -284,7 +275,7 @@
         (is (events/flush!))
         (is (learning-slider-1?) "still waiting")
         (is (empty? (macro-map)))
-        (is (empty? (get-in (app-state) [:config :input :trigger-map]))))
+        (is (empty? (get-in (state/get-raw-state) [:config :input :trigger-map]))))
       (cc! 1 0.10 0.31)
       (ui/wait-for! #(= {[:midi 0 1] :slider-1} (macro-map)))
       (ui/assert-text! "#vibe-control-slider-1-keys" "MIDI Ch 1 CC 1")
@@ -314,19 +305,19 @@
     (fixtures/open-vibes! robot)
     (ui/assert-visible! "#vibe-add-master")
     (ui/assert-disabled! "#vibe-add-master")
-    (is (= "Master" (get-in (app-state) [:chains :effect-chains [0 3] :name])) "a new project has its Master already")
+    (is (= "Master" (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :name])) "a new project has its Master already")
     (ui/assert-text! "#vibe-add-morph" "Add Morph to Shapes")
     (ui/click! robot "#vibe-add-morph")
     (ui/click! robot "#vibe-add-morph-size")
     (ui/wait-for! #(= [[1 3]] (vibes :library :vibe-1 :fx)))
-    (is (= "Shapes · Morph: Size" (get-in (app-state) [:chains :effect-chains [1 3] :name])))
+    (is (= "Shapes · Morph: Size" (get-in (state/get-raw-state) [:chains :effect-chains [1 3] :name])))
     (is (= "Add Morph" (undo-label)))
     (testing "the Master gone, Add master intensity puts one back"
       (events/write-state! update-in [:chains :effect-chains] dissoc [0 3])
       (ui/assert-enabled! "#vibe-add-master")
       (ui/click! robot "#vibe-add-master")
-      (ui/wait-for! #(= "Master" (get-in (app-state) [:chains :effect-chains [0 3] :name])))
-      (is (true? (get-in (app-state) [:chains :effect-chains [0 3] :active?])))
+      (ui/wait-for! #(= "Master" (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :name])))
+      (is (true? (get-in (state/get-raw-state) [:chains :effect-chains [0 3] :active?])))
       (is (= "Add Master Intensity" (undo-label)))
       (ui/assert-disabled! "#vibe-add-master"))))
 
@@ -362,7 +353,7 @@
     (events/dispatch! {:event/type :edit/undo})
     (ui/wait-for! #(= before (vibes)))
     (ui/assert-visible! "#vibe-card-vibe-2")
-    (is (false? (get-in (app-state) [:project :dirty?])) "deleted and put back: as saved")))
+    (is (false? (get-in (state/get-raw-state) [:project :dirty?])) "deleted and put back: as saved")))
 
 (defn- tap-menu-texts
   [roles hints]
@@ -374,10 +365,10 @@
 
 (defn- no-laser-hint
   []
-  (let [s (app-state)]
+  (let [s (state/get-raw-state)]
     (reactions/zone-hint s (library/audience-groups s) :zone-hop)))
 
-(defn- lint-texts [] (mapv :text (library/lint (app-state))))
+(defn- lint-texts [] (mapv :text (library/lint (state/get-raw-state))))
 
 (deftest tap-reaction-menu-adds-a-cell-to-the-vibe-test
   (let [robot (ui/robot)
@@ -393,7 +384,7 @@
     (ui/click! robot "#vibe-tap-menu-hit")
     (ui/click! robot "#vibe-tap-punch-size")
     (ui/wait-for! #(= [[1 3]] (fx)))
-    (is (= (:name (reactions/reaction-cell :punch-size "Shapes")) (get-in (app-state) [:chains :effect-chains [1 3] :name]))
+    (is (= (:name (reactions/reaction-cell :punch-size "Shapes")) (get-in (state/get-raw-state) [:chains :effect-chains [1 3] :name]))
         "the first empty effect cell")
     (ui/wait-for! #(fx-on? [1 3]))
     (is (fx-on? [1 3]) "Shapes plays: on at once")
@@ -417,7 +408,7 @@
       (ui/assert-text! "#vibe-reactions-vibe" "Fade in"))
     (testing "the lint names a reaction whose control has no key yet (ACCENT has one)"
       (ui/wait-for! #(let [rows (lint-texts)]
-                       (and (some (fn [t] (str/includes? t "Punch size")) rows) (= rows (texts ".vibe-lint-row"))))))))
+                       (and (some (fn [t] (str/includes? t "Punch size")) rows) (= rows (ui/texts ".vibe-lint-row"))))))))
 
 (defn- greyed?
   [selector id]
@@ -445,8 +436,8 @@
         (ui/click! robot "#vibe-tap-menu-accent")
         (ui/click! robot "#vibe-tap-zone-swap")
         (ui/wait-for! #(= [[1 3]] (vibes :library :vibe-1 :fx)))
-        (is (= (:name (reactions/reaction-cell :zone-swap "Shapes")) (get-in (app-state) [:chains :effect-chains [1 3] :name])))
-        (is (= [:zone-pattern] (mapv :effect-id (get-in (app-state) [:chains :effect-chains [1 3] :items]))))
+        (is (= (:name (reactions/reaction-cell :zone-swap "Shapes")) (get-in (state/get-raw-state) [:chains :effect-chains [1 3] :name])))
+        (is (= [:zone-pattern] (mapv :effect-id (get-in (state/get-raw-state) [:chains :effect-chains [1 3] :items]))))
         (ui/wait-for! #(fx-on? [1 3]))
         (is (= "Add Tap Reaction" (undo-label)))
         (ui/assert-text! "#vibe-reactions-accent" "Zone swap"))

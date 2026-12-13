@@ -1,19 +1,6 @@
 (ns laser-show.views.components.visual-editors.rotate-canvas
-  "Circular dial canvas for rotation angle editing.
-   
-   Features:
-   - Draggable handle rotating around center
-   - Degree markings at 0°, 90°, 180°, 270°
-   - Grid lines for major angles (every 30°)
-   - Keyboard arrow keys for fine adjustment
-   - Right-click to reset to default angle (0°)
-   
-   Coordinate System:
-   - 0° at right (3 o'clock position)
-   - Positive angles rotate counter-clockwise
-   - Range: -360° to 360° (matches effect definition)
-   
-   Refactored to Stateless Interactive Canvas."
+  "A rotation dial: a handle about the centre, 0° at 3 o'clock, positive
+   counter-clockwise, -360° to 360°; arrow keys nudge, right-click resets to 0°."
   (:require [laser-show.common.util :as u]
             [laser-show.css.canvas :as cc]
             [laser-show.views.components.visual-editors.canvas-interaction :as ci])
@@ -140,15 +127,7 @@
     (< dist threshold)))
 
 (defn rotate-canvas
-  "Circular dial canvas for rotation angle editing.
-   
-   Props:
-   - :width - Canvas width in pixels
-   - :height - Canvas height in pixels
-   - :labels? - Draw the 0°, 90°, 180° and 270° labels
-   - :angle - Current angle in degrees (-360 to 360)
-   - :on-angle-change - Event map to dispatch when angle changes
-   - :on-reset - Event map to dispatch on right-click reset"
+  "The dial at :angle degrees, sending :on-angle-change and :on-reset."
   [{:keys [width height labels? angle on-angle-change on-reset readout-key]}]
 
   (let [cx (/ width 2.0)

@@ -1,5 +1,6 @@
 (ns laser-show.views.components.text
-  "Text the views share for ids and numbers."
+  "Text the views share: ids, refs, counts and whole numbers as text, a label hidden while
+   it has none (optional-label), and a combo-box's cells (cells)."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]))
 
@@ -42,3 +43,11 @@
           :visible (some? text)
           :managed (some? text)}
          props))
+
+(defn cells
+  "desc, a :combo-box, with describe (a fn of an item to its cell's props)
+   as both its button cell and its list cells."
+  [desc describe]
+  (assoc desc
+         :button-cell describe
+         :cell-factory {:fx/cell-type :list-cell :describe describe}))

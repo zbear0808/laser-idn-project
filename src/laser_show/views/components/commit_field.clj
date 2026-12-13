@@ -73,15 +73,9 @@
     (.play)))
 
 (defn commit-field
-  "A text field showing text, that applies what was typed on Enter or when it
-   loses focus. (on-commit typed) returns the event to dispatch, or nil to
-   reject the text, which puts text back. Text left as it was commits
-   nothing; an event that applies nothing (refused by the show lock) puts it
-   back too (settled-text). ⌘Z / ⇧⌘Z while it shows text are the
-   app's Undo and Redo (undo-filter).
-   
-   Props: :id, :text (a string), :on-commit, :pref-width, :disable, :style-class
-   (default [\"text-field-dark\"]), :style, :prompt-text"
+  "A text field that applies what was typed on Enter or on focus loss: (on-commit typed)
+   is the event, or nil to reject it and show :text again, as a refused event does too.
+   ⌘Z / ⇧⌘Z are the app's Undo and Redo."
   [{:keys [id text on-commit pref-width disable style-class style prompt-text]
     :or {style-class ["text-field-dark"]}}]
   (let [commit! (fn [^TextField field]

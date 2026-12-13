@@ -1,14 +1,9 @@
 (ns laser-show.ui-test.perform-test
-  "The Perform tab: five pads played by mouse, touch or a learned control,
-   the vibe strip, the banner, learning a pad's control, a pointer's hold
-   ending when the window loses focus, the faders' meters, and safety: the
-   show lock, the NO OUTPUT banner, the audience marks and a stuck pad.
-   
-   The headless robot marks every mouse event synthesized, as JavaFX marks
-   the ones it makes from a touch, and the pads leave those out (a touch
-   counts through its touch events), so the pads are pressed with
-   ui/press-node! and ui/release-node!, which fire a real mouse's events
-   headless."
+  "The Perform tab: pads by mouse, touch or a learned control, the vibe strip, the
+   banner, learning, a hold ending on focus loss, the meters, and safety (the show lock,
+   NO OUTPUT, audience marks, a stuck pad). The pads leave out the headless robot's
+   synthesized mouse events, so they are pressed with ui/press-node! and
+   ui/release-node!."
   (:require [clojure.edn :as edn]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
@@ -43,13 +38,12 @@
 (def ^:private starter-names
   {[0 0] "circle" [1 0] "square" [2 0] "triangle" [3 0] "star"})
 
-(defn- app-state [] (state/get-raw-state))
-(defn- rt [& ks] (get-in (app-state) (into [:vibe-runtime] ks)))
-(defn- intent [cell] (get-in (app-state) [:playback :active-cues cell]))
+(defn- rt [& ks] (get-in (state/get-raw-state) (into [:vibe-runtime] ks)))
+(defn- intent [cell] (get-in (state/get-raw-state) [:playback :active-cues cell]))
 
 (defn- open-perform! [robot]
   (ui/click! robot "#perform-tab")
-  (ui/wait-for! #(= :perform (get-in (app-state) [:ui :active-tab])))
+  (ui/wait-for! #(= :perform (get-in (state/get-raw-state) [:ui :active-tab])))
   (ui/assert-visible! "#vibe-pad-row"))
 
 (deftest perform-beat-squares-follow-the-clock-test
@@ -62,7 +56,7 @@
       (show-clock/tick! (+ t0 (* ms 1000000)))
       (ui/wait-for! #(= #{beat} (active)))
       (is (= #{beat} (active)) (str (/ ms 500.0) " beats at 120 BPM")))
-    (is (nil? (get-in (app-state) [:timing :beat-index])) "the beat never goes through app state")))
+    (is (nil? (get-in (state/get-raw-state) [:timing :beat-index])) "the beat never goes through app state")))
 
 (defn- bind! [n role]
   (events/write-state! assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note n}] {:type :vibe :role role}))
@@ -158,7 +152,7 @@
       (is (events/flush!))
       (is (= 1 (rt :started)) "one cue picked"))))
 
-(defn- vibe-setting [k] (k (library/settings (app-state))))
+(defn- vibe-setting [k] (k (library/settings (state/get-raw-state))))
 
 (defn- taps-stay-taps!
   []
@@ -221,13 +215,13 @@
       (is (zero? (rt :started))))
     (ui/right-click-node! robot (ui/query "#vibe-pad-hit"))
     (ui/click! robot "#vibe-pad-hit-learn")
-    (ui/wait-for! #(= {:type :vibe :role :hit} (:target (learn-attempt/binding-attempt (app-state)))))
+    (ui/wait-for! #(= {:type :vibe :role :hit} (:target (learn-attempt/binding-attempt (state/get-raw-state)))))
     (ui/assert-text! "#vibe-pad-hit-badge" "LEARN")
     (ui/assert-text! "#vibe-learn-prompt" "Press the key for HIT")
     (is (ui/has-style-class? "#vibe-pad-hit" "vibe-pad-learning"))
     (is (empty? (rt :held)) "the menu pressed nothing")
     (router/dispatch! (fixtures/note :note-on 36))
-    (ui/wait-for! #(= {:type :vibe :role :hit} (get-in (app-state) [:config :input :trigger-map note-key])))
+    (ui/wait-for! #(= {:type :vibe :role :hit} (get-in (state/get-raw-state) [:config :input :trigger-map note-key])))
     (ui/assert-text! "#vibe-pad-hit-keys" "MIDI Ch 1 Note 36")
     (ui/wait-for! #(not (ui/visible? "#vibe-pad-hit-badge")))
     (is (not (ui/visible? "#vibe-learn-prompt")))
@@ -304,8 +298,8 @@
         (ui/wait-for! #(when-let [s (shown-secs)]
                          (<= 31 s (quot (- (System/currentTimeMillis) entered-at) 1000))))))
     (testing "a session's choice: no undo step, nothing unsaved"
-      (is (empty? (get-in (app-state) [:history :undo-stack])))
-      (is (false? (get-in (app-state) [:project :dirty?]))))
+      (is (empty? (get-in (state/get-raw-state) [:history :undo-stack])))
+      (is (false? (get-in (state/get-raw-state) [:project :dirty?]))))
     (testing "locked, there is nothing to count"
       (vibe-runtime! {:rotation :locked})
       (ui/wait-for! #(not (ui/visible? "#vibe-countdown")))
@@ -345,7 +339,7 @@
   (let [^Node n (first (ui/query-all selector))]
     (ui/on-fx-thread #(.getOpacity n))))
 
-(defn- pulse [role] (get-in (app-state) [:playback :pulses role]))
+(defn- pulse [role] (get-in (state/get-raw-state) [:playback :pulses role]))
 
 (deftest pad-pulse-bar-flashes-on-a-press-test
   (let [robot (ui/robot)
@@ -377,7 +371,7 @@
   (let [robot (ui/robot)]
     (doseq [kind [:punch-size :step-colour :fade-in]]
       (events/dispatch! {:event/type :vibe/add-reaction :vibe :vibe-1 :kind kind}))
-    (ui/wait-for! #(= 3 (count (get-in (app-state) [:config :vibes :library :vibe-1 :fx]))))
+    (ui/wait-for! #(= 3 (count (get-in (state/get-raw-state) [:config :vibes :library :vibe-1 :fx]))))
     (open-perform! robot)
     (ui/assert-text! "#vibe-pad-hit-reactions" "Punch size · Step colour")
     (ui/assert-visible! "#vibe-pad-hit-reactions")
@@ -391,15 +385,15 @@
   (let [robot (ui/robot)]
     (events/write-state! assoc-in [:config :vibes :library :vibe-1 :accent :cells] [])
     (events/dispatch! {:event/type :vibe/add-reaction :vibe :vibe-1 :kind :scatter})
-    (ui/wait-for! #(seq (get-in (app-state) [:config :vibes :library :vibe-1 :fx])))
+    (ui/wait-for! #(seq (get-in (state/get-raw-state) [:config :vibes :library :vibe-1 :fx])))
     (open-perform! robot)
     (ui/assert-text! "#vibe-pad-accent-now" "Effects only")
     (ui/assert-text! "#vibe-pad-accent-reactions" "Scatter")
     (ui/press-node! robot "#vibe-pad-accent")
     (ui/wait-for! #(= {:id 1 :held? true :src :pad} (pulse :accent)))
     (ui/wait-for! #(ui/has-style-class? "#vibe-pad-accent" "vibe-pad-held"))
-    (is (empty? (get-in (app-state) [:playback :active-cues])) "it plays no cue")
-    (is (true? (get-in (app-state) [:chains :effect-chains [1 3] :active?])) "the vibe's reactions are on (the Master has [0 3])")
+    (is (empty? (get-in (state/get-raw-state) [:playback :active-cues])) "it plays no cue")
+    (is (true? (get-in (state/get-raw-state) [:chains :effect-chains [1 3] :active?])) "the vibe's reactions are on (the Master has [0 3])")
     (ui/assert-text! "#vibe-pad-accent-now" "Effects only")
     (ui/release-node! robot "#vibe-pad-accent")
     (ui/wait-for! #(= {:id 1 :held? false} (pulse :accent)))
@@ -469,7 +463,7 @@
       (ui/assert-text! "#vibe-meter-slider-1-text" "Intensity 30 %")
       (testing "Cleared: the meter says – (the Master is at its default), though the control keeps its value"
         (events/dispatch! {:event/type :vibe/clear-control :slot :slider-1})
-        (ui/wait-for! #(empty? (get-in (app-state) [:config :input :macro-map])))
+        (ui/wait-for! #(empty? (get-in (state/get-raw-state) [:config :input :macro-map])))
         (tick!)
         (ui/assert-text! "#vibe-meter-slider-1-text" "Intensity –")
         (is (= 0.0 (progress "#vibe-meter-slider-1-bar")))
@@ -484,25 +478,25 @@
 (deftest show-lock-switch-blocks-a-cell-move-test
   (let [robot (ui/robot)
         move {:event/type :grid/move-cell :from-col 0 :from-row 0 :to-col 5 :to-row 2}
-        cue-at #(get-in (app-state) [:chains :cue-chains %])]
+        cue-at #(get-in (state/get-raw-state) [:chains :cue-chains %])]
     (events/write-state! assoc-in [:config :vibes :settings :quick-tap-ms] 2000)
     (open-perform! robot)
     (is (not (ui/selected? "#vibe-show-lock")) "unlocked in a new project")
     (ui/click! robot "#vibe-show-lock")
-    (ui/wait-for! #(true? (get-in (app-state) [:ui :show-lock?])))
+    (ui/wait-for! #(true? (get-in (state/get-raw-state) [:ui :show-lock?])))
     (ui/assert-selected! "#vibe-show-lock")
     (testing "a drag's drop on the grid is refused, and the header says so"
       (events/dispatch! move)
       (ui/assert-text! "#vibe-lock-notice" "Move Cell refused")
       (is (some? (cue-at [0 0])) "the cell stays where it was")
       (is (nil? (cue-at [5 2])))
-      (is (empty? (get-in (app-state) [:history :undo-stack])) "and no undo step"))
+      (is (empty? (get-in (state/get-raw-state) [:history :undo-stack])) "and no undo step"))
     (testing "the pads still play"
       (ui/mouse-click! robot "#vibe-pad-hit")
       (ui/wait-for! #(some? (rt :voices :hit))))
     (testing "unlocked: the notice goes, and the move works again"
       (ui/click! robot "#vibe-show-lock")
-      (ui/wait-for! #(false? (get-in (app-state) [:ui :show-lock?])))
+      (ui/wait-for! #(false? (get-in (state/get-raw-state) [:ui :show-lock?])))
       (ui/wait-for! #(not (ui/visible? "#vibe-lock-notice")))
       (events/dispatch! move)
       (ui/wait-for! #(some? (cue-at [5 2]))))))
@@ -529,7 +523,7 @@
 
 (deftest audience-indicators-follow-the-checkbox-test
   (let [robot (ui/robot)
-        allowed? #(get-in (app-state) [:config :vibes :library :vibe-1 :allow-audience?])
+        allowed? #(get-in (state/get-raw-state) [:config :vibes :library :vibe-1 :allow-audience?])
         with-ids (fn [items] (mapv #(assoc % :id (random-uuid)) items))
         pattern (assoc-in (zone-patterns/preset-instance :alternate :cue) [:params :zones] [:auto.laser/main :balcony])]
     (events/write-state! #(-> %
@@ -615,7 +609,7 @@
           show-id #uuid "00000000-0000-4000-8000-0000000005f1"
           show (model/normalize-timeline-cue
                 (edn/read-string (slurp "test-resources/recorded-shows/replay-show.edn")))
-          overridden? #(seq (get-in (app-state) [:playback :automation]))]
+          overridden? #(seq (get-in (state/get-raw-state) [:playback :automation]))]
       (events/write-state! assoc-in [:chains :shows show-id] show)
       (events/dispatch! {:event/type :timeline/play :show-id show-id})
       (open-perform! robot)
@@ -657,7 +651,7 @@
         (ui/assert-text! "#vibe-meter-slider-1-text" "Intensity 45 % · show 75 %")
         (is (< (Math/abs (- 0.45 (progress "#vibe-meter-slider-1-bar"))) 1e-9) "the bar is the live fader's")
         (fader! 0.6)
-        (ui/wait-for! #(do (tick!) (seq (get-in (app-state) [:playback :automation]))))
+        (ui/wait-for! #(do (tick!) (seq (get-in (state/get-raw-state) [:playback :automation]))))
         (ui/assert-text! "#vibe-meter-slider-1-text" "Intensity 60 %")
         (ui/wait-for! #(ui/enabled? "#re-enable-automation"))
         (finally

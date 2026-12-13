@@ -1,18 +1,9 @@
 (ns laser-show.views.components.pattern-pads
-  "The pattern pads (zones plan Z5, 07 §7.3): As set, Off and a pad per
-   style, then STEP. The Grid tab's strip (pattern-strip, a flow pane that
-   wraps when narrow), and the Perform tab's ZONE PATTERN row
-   (pattern-pad-row). Both show while the show has a zone pattern anywhere.
-
-   A pad switches the style of every pattern that follows the pads (Z5-Q1
-   A): at once without a running clock, else
-   on the next beat, or the bar with Shift or the pad's Switch on the bar
-   (:pattern-pads/pointer, events/handlers/zone_patterns.clj). The style in
-   use is lit blue; one a switch waits for is amber, and blinks
-   (switch-pad/redraw-blink!). STEP presses the Zone step key at once,
-   flashes on each press as the vibe pads' pulse bars do, and shows the
-   presses counted, from the newest tick. Right-click: Switch on the bar,
-   learn or clear its control. A pad never takes the keyboard focus."
+  "The pattern pads (As set, Off, a pad per style, then STEP): the Grid tab's strip and
+   Perform's ZONE PATTERN row, shown while the show has a zone pattern. A pad switches
+   every pattern that follows the pads, at once without a running clock, else on the
+   next beat (the bar with Shift or Switch on the bar); in use is blue, waiting amber
+   and blinking."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -85,9 +76,8 @@
 (def ^:private large-widths [90 130])
 
 (defn pattern-pad
-  "The pad of pad (one of zone-patterns/pad-ids; props :pad :size):
-   :large on Perform (its name, now / next beat / next bar, its control),
-   :small in the Grid tab's strip (\"● Chase\" in use, \"Chase ◌\"
+  "The pad of pad (one of zone-patterns/pad-ids): :large on Perform (name, when it
+   switches, its control), :small in the Grid strip (\"● Chase\" in use, \"Chase ◌\"
    waiting)."
   [{:keys [fx/context pad size]}]
   (let [{:keys [name active? pending learning? bindings] :as data} (fx/sub-ctx context subs/pattern-pad pad)

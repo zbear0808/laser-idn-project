@@ -4,7 +4,8 @@
    timecode) over the table (views/components/show_table.clj). The preview
    stays beside it (views/root.clj). ⌘F goes to the search; ⌘N stays File >
    New (06 P7)."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.views.components.text :as text]
+            [cljfx.api :as fx]
             [cljfx.lifecycle :as lifecycle]
             [cljfx.mutator :as mutator]
             [cljfx.prop :as prop]
@@ -100,12 +101,11 @@
                  :address [:ui :shows :scope]
                  :value scope
                  :on-change scope-change
-                 :desc {:fx/type :combo-box
-                        :id "shows-scope"
-                        :focus-traversable false
-                        :items [:all :name :artist :album :key :genre :bpm :duration]
-                        :button-cell scope-cell
-                        :cell-factory {:fx/cell-type :list-cell :describe scope-cell}}}
+                 :desc (text/cells {:fx/type :combo-box
+                                    :id "shows-scope"
+                                    :focus-traversable false
+                                    :items [:all :name :artist :album :key :genre :bpm :duration]}
+                                   scope-cell)}
                 {:fx/type :region :h-box/hgrow :always}
                 {:fx/type :label
                  :id "shows-count"

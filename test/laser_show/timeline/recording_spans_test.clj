@@ -1,14 +1,8 @@
 (ns laser-show.timeline.recording-spans-test
-  "What the timeline editor's overlay draws of a pass while it records
-   (laser-show.timeline.recording's pass-spans, pass-view-spans and
-   draw-passes; 02-record.md §4 Views, 02a §7): the items the pass's write
-   gives, at the same starts and lengths, on the same tracks; only what is
-   in view; each entry folded once as the log grows, never the whole log
-   on every tick; and each pass drawn until app state has written it.
-
-   The random passes come from (walk/seeds \"RECORD_SPANS_FUZZ\" …):
-   RECORD_SPANS_FUZZ_SEED=<seed> for one, RECORD_SPANS_FUZZ_SEEDS=<n> for 1
-   to n. A failure prints the seed and its events, shrunk."
+  "What the editor's overlay draws of a recording pass: the items its write
+   gives, only what is in view, each entry folded once, each pass drawn until
+   written. RECORD_SPANS_FUZZ_SEED=<seed> for one seed,
+   RECORD_SPANS_FUZZ_SEEDS=<n> for 1 to n; failures print shrunk."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]

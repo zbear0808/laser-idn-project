@@ -1,35 +1,9 @@
 (ns laser-show.backend.multi-engine
-  "Multi-engine management for streaming to multiple projectors.
-   
-   Each projector gets its own streaming engine with a projector-specific
-   frame provider. The frame provider composes, from the tick's snapshot,
-   what that projector draws.
-   
-   How a frame is made:
-   - One streaming engine per enabled projector
-   - The show clock renders every playing cue once per tick and works out the
-     tick's routing (services/show_clock.clj), and publishes both
-     (show-time/latest)
-   - Each engine wakes on the tick (show-time/frame-signal) and its frame
-     provider, on the engine's own thread:
-     1. Takes the projector's frame composed from the snapshot's cues and
-        routing (routing/compose.clj: each key and each picture once, Left
-        and Right fitted into its halves) and, below its minimum fps, fit
-        guarded (animation/fit_guard.clj: fewer points, then dimmed if it
-        may): the snapshot's :composed (frame-service/laser-frames), which
-        the preview's laser cell reads too, so whichever asks first pays
-     2. Applies projector calibration effects (color curves + corner-pin)
-     3. Clips it to the projector's safety zone
-   
-   No engine reads app state: each tick brings the routing and everything
-   else a frame takes (engine-inputs: each laser's calibration and safety
-   zone, the test pattern, Identify, BLACKOUT, the tick's wall clock), so a
-   frame is a function of its snapshot, every laser draws a tick from the
-   same state, an engine's frame and the preview agree, and an edit shows on
-   the next tick without a restart.
-   
-   This namespace builds engines and their frame providers. Starting, stopping
-   and keeping them is the output runtime's job (backend/output_runtime.clj)."
+  "Builds one streaming engine per projector, with a frame provider that
+   takes the projector's frame composed from the tick's snapshot
+   (show-time/latest), applies its calibration effects and clips it to its
+   safety zone, on the engine's thread. No engine reads app state: a frame is
+   a function of its snapshot. Starting and stopping is output-runtime's."
   (:require [clojure.tools.logging :as log]
             [clojure.string :as str]
             [laser-show.animation.show-time :as show-time]
@@ -218,24 +192,9 @@
           nil)))))
 
 (defn create-engine-for-projector
-  "Create a streaming engine for a specific projector, sending through its
-   output driver with the config driver/projector-config gives it, at its
-   scan rate lowered to its driver's maximum (scan-rate/of-projector), as
-   its routing has it (04 #3, decision 32).
-   
-   Args:
-   - projector-id: The projector's ID keyword
-   - projector: The projector configuration map
-   
-   Returns: A streaming engine instance (not started), or nil for an IDN
-   projector whose host is invalid. Throws an ex-info with :driver when its
-   config can't be built (driver/projector-config): \"Output driver
-   :acme/nova is not installed\" for a driver the registry doesn't have
-   (OD-10), one for settings that aren't a map, \"IDN colour bit depth must
-   be 8 or 16, not 12\".
-   
-   NOTE: service-id targets the physical laser output on multi-head DACs.
-   Each projector entry represents one service/output on the device."
+  "An unstarted streaming engine for projector, through its driver at
+   scan-rate/of-projector; nil for an IDN projector with an invalid host.
+   Throws an ex-info with :driver when driver/projector-config can't build it."
   [projector-id projector]
   (let [[driver-id config] (driver/projector-config projector)
         host (:host config)]

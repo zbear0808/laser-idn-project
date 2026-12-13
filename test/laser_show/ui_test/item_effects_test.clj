@@ -1,12 +1,8 @@
 (ns ^:os-specific laser-show.ui-test.item-effects-test
-  "The cue chain editor's item effects (views/dialogs/cue_chain_editor.clj,
-   follow-up N14): the selected item's effects list, the effect bank and
-   the selected effect's parameters name the item by its id and the effect
-   by its instance, never their places, so a reorder or a delete queued
-   ahead of an input (in one FX turn, before the editor renders it) can't
-   move it onto another item. A drop in the list, a bank click and a typed
-   parameter each land on their own item where it is now, one undo step
-   each, and on nothing once it is gone."
+  "The cue chain editor's item effects name the item by id and the effect by instance,
+   so a reorder or delete queued ahead of an input can't move it: a drop, a bank click
+   and a typed parameter each land on their own item, one undo step, or on nothing once
+   it is gone."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
@@ -27,8 +23,6 @@
 (defn- item [id] (some #(when (= id (:id %)) %) (items)))
 (defn- effect-ids [id] (mapv :id (:effects (item id))))
 (defn- amounts [id] (mapv #(get-in % [:params :amount]) (:effects (item id))))
-(defn- undo-depth [] (count (get-in (state/get-raw-state) [:history :undo-stack])))
-
 (defn- intensity [id] {:id id :effect-id :intensity :enabled? true :params {:amount 1.0}})
 
 (defn- open-on-circle!
@@ -69,16 +63,16 @@
         reorder! #(fixtures/set-cue-items! (vec (reverse (items))))]
     (testing "a drop in the item effects list, queued behind the cue list's reorder"
       (start-drag! a)
-      (let [before (undo-depth)
+      (let [before (fixtures/undo-depth)
             b-row (second (effect-rows))]
         (ui/on-fx-thread #(do (reorder!)
                               (drop-after! b-row a)))
         (is (ui/wait-for! #(= [b a] (effect-ids circle))) "Circle's effects, now second")
         (is (= [square circle] (mapv :id (items))))
         (is (= [c] (effect-ids square)) "Square's, in Circle's place, as they were")
-        (is (= (+ before 2) (undo-depth)) "the reorder's undo step, and the drop's")))
+        (is (= (+ before 2) (fixtures/undo-depth)) "the reorder's undo step, and the drop's")))
     (testing "a click in the effect bank, queued behind the reorder back"
-      (let [before (undo-depth)
+      (let [before (fixtures/undo-depth)
             scale (ui/bank-button "Scale")]
         (ui/on-fx-thread #(do (reorder!)
                               (.fire scale)))
@@ -87,23 +81,23 @@
         (is (= :scale (:effect-id (peek (:effects (item circle))))))
         (is (= [circle square] (mapv :id (items))))
         (is (= [c] (effect-ids square)) "Square's as they were")
-        (is (= (+ before 2) (undo-depth)) "the reorder's undo step, and the add's")))
+        (is (= (+ before 2) (fixtures/undo-depth)) "the reorder's undo step, and the add's")))
     (testing "A's Amount, typed, queued behind another reorder"
       (events/dispatch! {:event/type :list/select-item :component-id [:item-effects 0 0] :item-id a :mode :single})
       (ui/wait-for! #(some? (ui/first-node "#param-amount-field")))
-      (let [before (undo-depth)
+      (let [before (fixtures/undo-depth)
             field (ui/first-node "#param-amount-field")]
         (ui/on-fx-thread #(do (reorder!)
                               (ui/fill-node! field "0.4")))
         (is (ui/wait-for! #(= [1.0 0.4] (pop (amounts circle)))) "A's (Circle's second effect), Circle now second")
         (is (= [square circle] (mapv :id (items))))
         (is (= [1.0] (amounts square)) "Square's C, where A was shown, as it was")
-        (is (= (+ before 2) (undo-depth)) "the reorder's undo step, and the edit's")))))
+        (is (= (+ before 2) (fixtures/undo-depth)) "the reorder's undo step, and the edit's")))))
 
 (deftest a-deleted-items-late-inputs-do-nothing-test
   (let [{:keys [circle square a]} (open-on-circle!)]
     (start-drag! a)
-    (let [before (undo-depth)
+    (let [before (fixtures/undo-depth)
           square-before (item square)
           b-row (second (effect-rows))
           scale (ui/bank-button "Scale")
@@ -117,4 +111,4 @@
       (is (ui/wait-for! #(= [square] (mapv :id (items)))))
       (is (events/flush!))
       (is (= [square-before] (items)) "Square, in Circle's place, exactly as it was")
-      (is (= (inc before) (undo-depth)) "the delete's undo step, and no other"))))
+      (is (= (inc before) (fixtures/undo-depth)) "the delete's undo step, and no other"))))

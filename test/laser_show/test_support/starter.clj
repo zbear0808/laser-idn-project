@@ -1,10 +1,7 @@
 (ns laser-show.test-support.starter
-  "The starter show as code: the fixture unit tests and the UI fixture
-   (ui-test.fixtures) start on. The app has no starter in code: it opens
-   the default show (resources/default-show/, state.persistent/default-show),
-   which was exported from this (plans/2026-12-04-default-project.md phase
-   1). Tests keep this one so the default show's content can change without
-   moving them. Each call makes fresh UUIDs."
+  "The starter show as code, for unit tests and the UI fixture; the app opens
+   the default show instead, exported from this, so its content can change
+   without moving tests. Fresh UUIDs each call."
   (:require [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
@@ -13,16 +10,8 @@
             [laser-show.vibes.library :as library]))
 
 (defn create-starter-cue-chains
-  "Create starter cue chains for a new project.
-   
-   Generates a row of basic shape presets with fresh UUIDs.
-   Returns a map of [col row] -> {:items [...]} suitable for
-   merging into [:chains :cue-chains].
-   
-   Example:
-   {[0 0] {:items [{:type :preset :id (random-uuid) :preset-id :circle ...}]}
-    [1 0] {:items [{:type :preset :id (random-uuid) :preset-id :square ...}]}
-    ...}"
+  "A row of basic shape presets with fresh UUIDs, {[col row] {:items [...]}},
+   for [:chains :cue-chains]."
   []
   {[0 0] {:items [(cue-chains/create-preset-instance :circle)]}
    [1 0] {:items [(cue-chains/create-preset-instance :square)]}
@@ -34,16 +23,7 @@
    [7 0] {:items [(cue-chains/create-preset-instance :horizontal-line)]}})
 
 (defn apply-starter-cue-chains
-  "Apply starter cue chains to a state map if cue-chains is empty.
-   
-   Use this during app initialization to populate a fresh project
-   with demo content. Does nothing if cue-chains already has content
-   (e.g., when loading an existing project).
-   
-   Parameters:
-   - state: The current state map
-   
-   Returns: Updated state map with starter cue chains (or unchanged if not empty)"
+  "state with the starter cue chains when it has none, else as it is."
   [state]
   (let [current-cue-chains (get-in state [:chains :cue-chains] {})]
     (if (empty? current-cue-chains)
@@ -51,10 +31,8 @@
       state)))
 
 (defn create-starter-vibes
-  "Two vibes over the starter cue chains (create-starter-cue-chains), for
-   [:config :vibes]: \"Shapes\" hits circle, square, triangle and star,
-   accents with the spiral and flashes the beam fan; \"Lines\" hits the wave
-   and the line, accents with the beam fan and flashes the spiral."
+  "Two vibes over the starter cues for [:config :vibes]: \"Shapes\" (hits the
+   shapes, accents the spiral, flashes the fan) and \"Lines\"."
   []
   {:order [:vibe-1 :vibe-2]
    :next-id 3

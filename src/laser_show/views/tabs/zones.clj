@@ -1,20 +1,8 @@
 (ns laser-show.views.tabs.zones
-  "Zone Groups tab, group first (plans/2026-11-19-zones/04@e842569c §7).
-   
-   - The list (left): All, the automatic groups (Left, Right, Center, Odd,
-     Even), each laser's own group in rig order, then your groups by name,
-     each with how many lasers it reaches. All and the automatic groups
-     follow the order on the Projectors tab (laser-show.routing.rig).
-   - The middle: the selected group's lasers in rig order, with the marks
-     the rows under the cards have; for your groups each has a box (the same
-     membership those rows show, and the same event), for All a click keeps
-     a laser out of All or puts it back, and the automatic groups are read
-     only, with a sentence that says why. Virtual projectors are listed
-     under, with boxes for your groups.
-   - The details (right): its colour, name and description, how many cues
-     and shows use it, and for your groups Edit... and Delete...; the
-     others can't be renamed or deleted.
-   - Over them, the show's default target (show-default)."
+  "The Zone Groups tab: the groups (All, the automatic ones, each laser's, then yours)
+   with how many lasers each reaches; the selected group's lasers in rig order with
+   their marks (your groups' boxes, All's keep-out, the automatic ones read-only); its
+   details; and the show's default target."
   (:require [cljfx.api :as fx]
             [laser-show.common.util :as u]
             [laser-show.css.core :as css]

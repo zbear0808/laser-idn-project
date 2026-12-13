@@ -1,22 +1,9 @@
 (ns laser-show.input.learn
-  "The runtime side of a learn attempt (reactivity plan 24): its listener in
-   the router's one learn slot (input.router/replace-learn-listener!), the
-   private gate a capture is delivered to, the waiter on that gate and, for
-   a fader's learn, the first value it saw of each control. Nothing else
-   makes them, and none of it is app state.
-
-   handlers/input.clj owns the attempt itself, as plain data
-   ([:ui :input-learn :active], with its :learn-id). After an event that
-   changes which attempt is active, its :input/sync-learn effect
-   (handlers.input/wrap-learn-lifetime) runs sync!: the slot goes from the
-   attempt before to the next one, only if it still has the one before. The
-   listener of an attempt delivers the first input it takes to its own gate,
-   once, and never unregisters anything; the waiter dispatches it, through
-   the dispatch fn of the effect that armed it, as :input/learn-captured
-   with the attempt's identity, or :input/learn-ended with :reason :timeout
-   after deadline-ms, or :failed. Retired (sync! to another attempt, or
-   retire! at app stop), its waiter wakes and dispatches nothing. Whatever
-   the waiter sends still has to pass the handler's checks."
+  "The runtime side of a learn attempt: its listener in the router's learn
+   slot, the gate a capture goes to, the waiter on it and a fader learn's
+   first values. handlers/input.clj owns the attempt as data; its
+   :input/sync-learn effect runs sync!. The waiter dispatches
+   :input/learn-captured or :input/learn-ended; retired, it sends nothing."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.util :as u]
             [laser-show.events.handlers.input-mapper :as input-mapper]
@@ -52,10 +39,9 @@
   (deref gate ms ::timeout))
 
 (defn takes?
-  "Whether a role's or a pad's learn attempt takes event: an :observe
-   attempt anything from its :source, a :press one a note on or a button
-   pressed, so a CC never captures it. A fader's learn (:continuous) goes by
-   fader-step instead."
+  "Whether a role's or pad's learn attempt takes event: :observe anything
+   from its :source, :press a note on or a button press, never a CC. A
+   fader's learn goes by fader-step."
   [{:keys [capture source]} event]
   (case capture
     :observe (= source (:source event))
@@ -63,11 +49,9 @@
     false))
 
 (defn fader-step
-  "One input event offered to a fader's learn: {:seen seen' :store-key k}.
-   seen maps each store key to the first value (clamped to 0..1) it was
-   seen with; k is the first of event's store keys that moved at least
-   fader-travel from its first value, else nil. A note or a button writes no
-   store key, so it never binds a fader."
+  "One event offered to a fader's learn: {:seen :store-key}, seen each
+   store key's first value (0..1), store-key the first that moved
+   fader-travel from it, else nil."
   [seen event]
   (let [ks (input-mapper/store-keys event)]
     (if (empty? ks)
@@ -127,13 +111,9 @@
           (swap! !waiting disj id))))))
 
 (defn sync!
-  "The :input/sync-learn effect: {:retire L :arm A} puts A's listener (A:
-   {:learn-id :document-id :capture :source}, nil for none) in the learn
-   slot where L's is (nil: the slot is empty), only if L's is still there.
-   Then L's waiter wakes and sends nothing, and A's waiter starts, sending
-   through dispatch. From that exchange on, A's listener takes the input. A
-   change for a slot L doesn't have (repeated, stale) does nothing. true
-   when it exchanged."
+  "The :input/sync-learn effect {:retire L :arm A}: put A's listener in the
+   learn slot only if L's is still there, waking L's waiter silently and
+   starting A's on dispatch. true when it exchanged."
   [{:keys [retire arm]} dispatch]
   (let [next-listener (when arm (listener arm))]
     (if-let [{:keys [displaced]} (router/replace-learn-listener! retire next-listener)]

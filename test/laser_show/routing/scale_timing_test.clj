@@ -1,15 +1,8 @@
 (ns laser-show.routing.scale-timing-test
-  "How long the routing's work takes at 100 lasers (zones revisions ZV4,
-   plans/2026-12-03-zones-revisions.md §4, planning rule 9): every laser's
-   routing.compose/projector-frame for one tick, which the engines run, one
-   a laser on its own thread, and one routing.compose/cue-warnings, which
-   the show clock runs four times a second; and building the routing,
-   which happens only when the rig or the groups change. 100 lasers and 10
-   cues of 3 keys (All, a group, a union of groups), each a 1,000-point
-   frame, on the shared rig's groups (rigs/shared-rig) and on each laser's
-   own. It prints the times with the machine and its load, and asserts
-   only that they finish. Tagged ^:performance, so only the timing alias
-   runs it, alone on the machine: clj -M:<platform>:test-timing scale"
+  "How long the routing's work takes at 100 lasers with 10 cues of 1,000-point
+   frames: every laser's projector-frame for a tick, the cue warnings, and
+   building the routing. It prints the times and asserts only that they
+   finish. ^:performance: clj -M:<platform>:test-timing scale, alone."
   (:require [clojure.test :refer [deftest is]]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]

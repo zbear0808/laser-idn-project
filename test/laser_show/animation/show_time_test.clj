@@ -14,7 +14,7 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.timeline.playback :as playback]
             [laser-show.timeline.replay :as replay]
             [laser-show.timeline.shows :as shows]))
@@ -459,9 +459,7 @@
 
 (defn- init-vibes!
   []
-  (state/init-state! (-> (domains/build-initial-state)
-                         (starter/apply-starter-cue-chains)
-                         (starter/apply-starter-vibes)
+  (state/init-state! (-> (vibe-starter/state)
                          (assoc-in [:timing :bpm] 120.0)
                          (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)))
   (show-time/reset-runtime!))

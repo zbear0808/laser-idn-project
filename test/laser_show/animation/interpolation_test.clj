@@ -3,26 +3,14 @@
    [clojure.test :refer [deftest is testing]]
    [laser-show.animation.interpolation :as interp]))
 
-(deftest interpolation-fns-linear-test
-  (testing ":linear returns t unchanged"
-    (let [linear-fn (:linear interp/interpolation-fns)]
-      (is (= 0.0 (linear-fn 0.0)))
-      (is (= 0.5 (linear-fn 0.5)))
-      (is (= 1.0 (linear-fn 1.0))))))
-
-(deftest interpolation-fns-exp-decay-test
-  (testing ":exp-decay starts fast (ease-out)"
-    (let [exp-decay-fn (:exp-decay interp/interpolation-fns)]
-      (is (= 0.0 (exp-decay-fn 0.0)))
-      (is (= 1.0 (exp-decay-fn 1.0)))
-      (is (> (exp-decay-fn 0.5) 0.5) "Fast start means > 0.5 at midpoint"))))
-
-(deftest interpolation-fns-exp-grow-test
-  (testing ":exp-grow starts slow (ease-in)"
-    (let [exp-grow-fn (:exp-grow interp/interpolation-fns)]
-      (is (= 0.0 (exp-grow-fn 0.0)))
-      (is (= 1.0 (exp-grow-fn 1.0)))
-      (is (< (exp-grow-fn 0.5) 0.5) "Slow start means < 0.5 at midpoint"))))
+(deftest interpolation-fns-ends-test
+  (doseq [[mode mid] [[:linear 0.5] [:exp-decay #(> % 0.5)] [:exp-grow #(< % 0.5)]]
+          :let [f (get interp/interpolation-fns mode)]]
+    (is (= 0.0 (f 0.0)) (str mode))
+    (is (= 1.0 (f 1.0)) (str mode))
+    (if (fn? mid)
+      (is (mid (f 0.5)) (str mode " at the midpoint: exp-decay starts fast, exp-grow slow"))
+      (is (= mid (f 0.5)) (str mode)))))
 
 (deftest interpolation-fns-ease-in-out-test
   (testing ":ease-in-out starts and ends slow, symmetric about the midpoint"

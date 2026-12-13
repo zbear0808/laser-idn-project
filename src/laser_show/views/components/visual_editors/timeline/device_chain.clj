@@ -1,10 +1,7 @@
 (ns laser-show.views.components.visual-editors.timeline.device-chain
-  "The effects of the selected clip, track or folder as a row of cards, like
-   Ableton's device view: each card has an on/off switch, move left/right,
-   remove, and the effect's parameters (the shared effect-parameter-editor).
-   Effects are added from the browser on the right: a click appends, a drag
-   inserts where it's dropped (between cards; the insertion line is the
-   drop-before / drop-after pseudo-class on a card)."
+  "The selected clip's, track's or folder's effects as a row of cards (Ableton's device
+   view): on/off, move, remove and the effect-parameter-editor; the browser adds an
+   effect, a click appending, a drag inserting where dropped."
   (:require [cljfx.api :as fx]
             [clj-font-awesome.core :as fa]
             [laser-show.animation.chains :as chains]
@@ -167,14 +164,9 @@
       (.pseudoClassStateChanged hint drop-target-class (boolean (and at (zero? n)))))))
 
 (defn device-chain
-  "Props: :show-id :target (inspector/selection-target). A selected :param
-   curve shows its :owner's effects, the track or folder it drives. Each
-   card's Automate menu (#timeline-device-automate-<idx>, an item
-   #timeline-device-automate-<idx>-<key> a parameter, ● one that is
-   automated) opens a clip effect's envelope (:timeline/edit-envelope),
-   unless the clip's row is hidden, or a track or folder effect's curve
-   (:timeline/automate-track-param); on a parameter overridden by hand it
-   reads \"Re-enable <label>\" and turns its automation back on."
+  "The device chain of :target (inspector/selection-target); a :param curve's shows its
+   :owner's effects. Each card's Automate menu opens a clip effect's envelope or a track
+   effect's curve, or re-enables an overridden one."
   [{:keys [show-id target]}]
   (let [target (or (:owner target) target)
         {:keys [kind entity]} target

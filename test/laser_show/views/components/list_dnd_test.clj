@@ -1,11 +1,7 @@
 (ns laser-show.views.components.list-dnd-test
-  "A list drop decides and dispatches from one read of app state, taken
-   when the drop comes (reactivity plan 32): a row's self-drop check and
-   the :list/perform-drop it dispatches use the same snapshot, and so does
-   a drop on the list's background. Each test serves one snapshot per
-   read, a different one each time. A list takes only its own drags, in
-   the app's private format (list-dnd/drag-content), and a drop that moves
-   nothing doesn't complete."
+  "A list drop decides and dispatches from one read of app state, taken when the drop
+   comes; a list takes only its own drags, and a drop that moves nothing doesn't
+   complete."
   (:require [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]

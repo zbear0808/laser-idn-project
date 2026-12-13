@@ -1,13 +1,6 @@
 (ns laser-show.animation.effects.calibration
-  "Calibration effects for projector-specific corrections.
-   These are static effects applied at the projector level to compensate
-   for hardware differences between laser projectors.
-   
-   Points are 5-element vectors: [x y r g b]
-   - x, y: position in [-1.0, 1.0]
-   - r, g, b: color intensity in [0.0, 1.0]
-   
-   NOTE: All curve points use NORMALIZED values (0.0-1.0)."
+  "Calibration effects: static per-projector corrections for differences
+   between lasers (RGB curves on normalized 0..1 points, axis transforms)."
   (:require [laser-show.animation.effects :as effects]
             [laser-show.animation.effects.curves :as curves]
             [laser-show.animation.types :as t]
@@ -61,21 +54,10 @@
  {:id :rgb-curves
   :name "RGB Curves"
   :category :calibration
-  :timing :static
-  :ui-hints {:renderer :rgb-curves
-             :default-mode :visual}
-  :parameters [{:key :r-curve-points
-                :label "Red Curve"
-                :type :curve-points
-                :default curves/identity-points}
-               {:key :g-curve-points
-                :label "Green Curve"
-                :type :curve-points
-                :default curves/identity-points}
-               {:key :b-curve-points
-                :label "Blue Curve"
-                :type :curve-points
-                :default curves/identity-points}]
+  :ui-hints {:renderer :rgb-curves}
+  :parameters [{:key :r-curve-points :label "Red Curve" :type :curve-points :default curves/identity-points}
+               {:key :g-curve-points :label "Green Curve" :type :curve-points :default curves/identity-points}
+               {:key :b-curve-points :label "Blue Curve" :type :curve-points :default curves/identity-points}]
   :apply-transducer rgb-curves-xf})
 
 (defn- axis-transform-xf [time-ms bpm params ctx]
@@ -97,17 +79,7 @@
   :transforms-xy? true
   :name "Axis Transform"
   :category :calibration
-  :timing :static
-  :parameters [{:key :mirror-x?
-                :label "Mirror X"
-                :type :bool
-                :default false}
-               {:key :mirror-y?
-                :label "Mirror Y"
-                :type :bool
-                :default false}
-               {:key :swap-axes?
-                :label "Swap Axes"
-                :type :bool
-                :default false}]
+  :parameters [{:key :mirror-x? :label "Mirror X" :type :bool :default false}
+               {:key :mirror-y? :label "Mirror Y" :type :bool :default false}
+               {:key :swap-axes? :label "Swap Axes" :type :bool :default false}]
   :apply-transducer axis-transform-xf})

@@ -1,19 +1,8 @@
 (ns laser-show.animation.ilda
-  "ILDA Image Data Transfer Format files (.ild, IDTF revision 011,
-   docs/ILDA_IDTF14_rev011.md), played as the :ilda preset. One file holds
-   a whole animation: its frames, in order.
-
-   - index checks a file's bytes once and finds its frames;
-   - decode-frame makes one frame's LaserFrame;
-   - frame-index picks the frame a timing context shows, from the clock
-     alone, so a restart, a seek or a replay needs no player state;
-   - ilda-frame, the preset's timed generator, returns that frame, decoded
-     once and then kept (laser-show.animation.ilda-store);
-   - encode writes frames as a file, format 5 or 1; file-start,
-     frame-section and file-end are its parts, for a writer that writes
-     a frame at a time, as the export does.
-
-   Pure, but for that store."
+  "ILDA files (.ild, IDTF rev 011), played as the :ilda preset: index checks
+   a file once, decode-frame decodes a frame, frame-index picks the frame the
+   clock shows (no player state), ilda-frame keeps decoded frames
+   (ilda-store). encode, or file-start, frame-section and file-end, write one."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda-store :as store]
             [laser-show.animation.types :as t])
@@ -51,10 +40,8 @@
   (mapv (fn [[r g b]] [(unit r) (unit g) (unit b)]) appendix-a))
 
 (def test-patterns
-  "The ILDA test patterns the app ships (resources/ilda/, ILDA's own, made
-   for scanners at 12,000 and 30,000 points a second): each {:id (its
-   button's node id) :resource (its classpath name) :name (its file's
-   name) :label (its button's text)}."
+  "The ILDA test patterns the app ships (resources/ilda/): each {:id (its
+   button's node id) :resource :name :label}."
   [{:id "ilda-test-12k" :resource "ilda/TEST_12K.ILD" :name "TEST_12K.ILD" :label "Test pattern 12K"}
    {:id "ilda-test-30k" :resource "ilda/TEST_30K.ILD" :name "TEST_30K.ILD" :label "Test pattern 30K"}])
 
@@ -112,26 +99,9 @@
        :skipped-projectors (disj projectors lowest)})))
 
 (defn index
-  "data, an .ild file's bytes, checked and indexed once, so any frame can be
-   decoded later on its own: {:frames [{:offset :records :format :projector
-   :palette} …] :points n :skipped-projectors #{…}}.
-
-   - The frames are the point sections read, in order, whatever a header's
-     total-frames field says.
-   - Only the frames of the file's lowest projector number are kept; the
-     other numbers are :skipped-projectors.
-   - Each frame has the palette in force for its projector when its
-     section starts (IDTF §3.4): standard-palette, until a format 2 section
-     replaces it. A palette section shorter than 64 colours keeps the
-     standard palette's colours past its end.
-   - A header with no records ends the file (§3.1); data that ends right
-     after a section keeps the sections read.
-
-   Throws ex-info {:reason :frame} (:frame the section's number from 0) when
-   data isn't a whole ILDA file: :not-ilda (a section not starting
-   \"ILDA\"), :format (a format code other than 0, 1, 2, 4 or 5, and
-   :format), :truncated (a section that runs past the end) or :no-frames.
-   So a file is taken whole or not at all."
+  "{:frames [{:offset :records :format :projector :palette} …] :points
+   :skipped-projectors} of an .ild file's bytes, the lowest projector's frames;
+   throws ex-info {:reason :frame} unless data is a whole ILDA file."
   [^bytes data]
   (let [buf (ByteBuffer/wrap data)
         n (alength data)]
@@ -167,12 +137,8 @@
     (t/blanked-point x y)))
 
 (defn decode-frame
-  "The LaserFrame of frame, an entry of (index data)'s :frames. x and y are
-   the records' v / 32768 (+x right, +y up, IDTF §5.2.1-5.2.2), z is
-   dropped, and colours are c / 255, true colour in the file's blue, green,
-   red order (§5.1.4-5.1.5). A record whose status has its blanking bit set
-   is a blanked point whatever its colour (§5.2.4), and an indexed colour
-   past its palette's end is dark. encode writes what this reads."
+  "The LaserFrame of an entry of (index data)'s :frames: x and y v / 32768,
+   colours c / 255, a blanking bit or an index past the palette dark."
   [^bytes data {:keys [offset records format palette]}]
   (let [buf (ByteBuffer/wrap data)
         fmt (long format)
@@ -364,36 +330,9 @@
     (.array buf)))
 
 (defn encode
-  "frames, LaserFrames in order, as an .ild file's bytes (IDTF rev 011):
-   file-start, a frame-section per frame, then file-end, so a writer that
-   writes those as it goes writes these bytes. Each section is named name
-   (its printable ASCII, cut to eight characters, zero-padded, §4.2.4) by
-   company \"LaserSho\", numbered from 0 with the total in each
-   (§4.2.7-4.2.8), projector 0 (§4.2.9); the end-of-file header is a
-   header of the same format with no records (§3.1).
-
-   opts :format is 5 (2D true colour, §5.1.5) or 1 (2D indexed, §5.1.2).
-   Format 1 has a format 2 section first that sets a palette of 256
-   entries (§3.4, §4.2.6): Appendix A's 64 colours (standard-palette) at
-   1, 3/4, 1/2 and 1/4 of their brightness, rounded down, in that order,
-   so entry i's hue is Appendix A's i mod 64. Each point's colour is the
-   nearest entry none of whose red, green and blue is brighter than the
-   point's, so the file is never brighter than the frames given; a point
-   no entry is that dark for is written blanked. x and y are round(v ×
-   32768), clamped to -32768..32767 (§5.2.1-5.2.2), and colours c × 255
-   rounded down, c clamped to 0..1, as an 8-bit IDN laser is sent them
-   (never brighter). A point whose colours are all 0 has its blanking bit
-   set (§5.2.4: every writer SHALL write it), and colour index 0 in format
-   1; the last point of each frame has its last-point bit set. Reserved
-   bytes and status bits 0-5 are 0.
-
-   Writes the points as given: sanitizing and cutting frames is the
-   caller's. Throws ex-info with a sentence and {:reason} when frames
-   can't be written as they are, before writing any: :format, :no-frames,
-   :too-many-frames (more than max-export-frames), and with :frame,
-   :empty-frame (no points: a section with no records ends the file),
-   :too-many-points (more than max-points) or :not-finite (a point that
-   isn't five finite numbers). Pure."
+  "frames as an .ild file's bytes, opts :format 5 (true colour) or 1 (indexed,
+   never brighter than the frame); throws ex-info {:reason} before writing
+   anything when frames can't be written as given. Pure."
   ^bytes [frames opts]
   (let [n (count frames)]
     (check-file (:format opts) n)
@@ -420,17 +359,9 @@
     (long (Math/floor (/ (* (double (:time-ms timing-ctx)) (fps-of params)) 1000.0)))))
 
 (defn frame-index
-  "The frame of an animation of n-frames frames that timing-ctx shows, under
-   the clip's params:
-   - :timing :fps (and anything but :beats) steps at :fps frames a second
-     of the context's :time-ms; :timing :beats steps through every frame
-     once each :beats beats of its :effective-beats;
-   - :playback :once plays the frames once and then gives nil (nothing is
-     drawn), :bounce plays them forwards and back, and :loop (and anything
-     else) from the first again.
-   :fps and :beats are read as a file may have them: a bad one is
-   default-fps or default-beats, and they're clamped to fps-range and
-   beats-range."
+  "The frame index of n-frames that timing-ctx shows under the clip's params
+   (:timing :fps or :beats, :playback :loop, :once or :bounce); nil once a
+   :once clip ends. A bad :fps or :beats is the default, clamped."
   [n-frames params timing-ctx]
   (let [n (long n-frames)
         step (step-at n params timing-ctx)]

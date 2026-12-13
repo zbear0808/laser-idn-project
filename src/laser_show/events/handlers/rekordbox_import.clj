@@ -1,21 +1,9 @@
 (ns laser-show.events.handlers.rekordbox-import
-  "Event handlers for File → Import from rekordbox…
-   (plans/2026-11-25-rekordbox-cdj-sync@639000ae 00 §6, 02 R2–R3): pick a
-   stick or an XML export, a playlist, a show per track, how the shows
-   sync, then apply it to the show library as one undo step.
-
-   State: [:ui :dialogs :rekordbox-import] (dialog-path), UI state, never
-   saved or undone:
-   {:open? :request-id :reading? :source {:kind :usb|:xml :path} :library
-    :error :playlist-id :rows [...] :timecode {:scheme :gap-s :fps}}
-   :rows are rekordbox.match/match-playlist's, their :choice set by
-   :set-row. Reads run on the :rekordbox/read effect, and its result
-   (:read-result) counts only while its :request-id is the dialog's: a read
-   that a newer one, Cancel or Apply replaced is ignored.
-
-   :apply writes [:chains :shows] (rekordbox.apply/apply-import), with any
-   timecode it turns on checked against TS-6 (shows/invalid-timecode-ids)
-   once more; the show lock refuses it (events/show_lock.clj)."
+  "File → Import from rekordbox…: pick a stick or XML, a playlist, a show per
+   track and the sync, then apply as one undo step. UI state at [:ui :dialogs
+   :rekordbox-import]; a read counts only while its :request-id is the
+   dialog's. :apply writes [:chains :shows] (rekordbox.apply), TS-6 checked;
+   the show lock refuses it."
   (:require [clojure.string :as str]
             [laser-show.events.helpers :as h]
             [laser-show.rekordbox.apply :as rk-apply]

@@ -1,22 +1,8 @@
 (ns laser-show.vibes.refs
   "Every place that names a grid cell, kept naming the same content when a
-   cell moves and let go of when it is cleared. Pure.
-
-   - move-cue, remove-cue: the vibes' pools, flash cue and bed
-     ([:config :vibes]), and what the engine plays, ducked or bagged
-     ([:vibe-runtime]), so a release still finds the cue its press started.
-   - move-fx, remove-fx: the vibes' FX sets and flash effect cells, the
-     effect cells the engine switched on, the cell its refusal names
-     ([:vibe-runtime :problem]), and the cell a held key switched on
-     ([:trigger-runtime :activations]), so its release switches that off.
-   - restore-fx: the same live references, after a restore (Undo, Redo)
-     put cells back (reactivity plan 22), and the owner a cell a move had
-     replaced had then (fx-owners, kept with each undo step; follow-up B8).
-   - move-trigger-targets, remove-trigger-targets: the trigger map, for
-     either grid.
-
-   Cue cells and effect cells are separate grids: [0 0] in one is not [0 0]
-   in the other.")
+   cell moves and let go of when it is cleared: the vibes, what the engine
+   plays and switched on, and the trigger map. Pure. Cue cells and effect
+   cells are separate grids.")
 
 (defn- rename
   [cells from to]
@@ -65,10 +51,8 @@
 (defn- same-or [from to] #(if (= from %) to %))
 
 (defn move-cue
-  "state after the cue at from moved to to (replacing what was there):
-   every vibe names to where it named from, each pool keeping its order and
-   naming a cell once; what the engine plays at from, or keeps for a solo
-   flash's release, is at to, and the bags keep their cycle."
+  "state after the cue at from moved to to: the vibes and what the engine
+   plays name to where they named from, pools keeping order and bags cycling."
   [state from to]
   (if (= from to)
     state
@@ -130,10 +114,8 @@
     state))
 
 (defn move-fx
-  "state after the effect cell at from moved to to (replacing what was
-   there): every FX set and flash names to where it named from, and the cells
-   the engine switched on follow, as do its refusal and what a held key
-   switched on; what named to's own cell lets go of it."
+  "state after the effect cell at from moved to to: FX sets, flashes, the
+   engine's switched cells and held keys' follow; to's own cell is let go of."
   [state from to]
   (if (= from to)
     state
@@ -182,13 +164,8 @@
     (if (some #{cell} takers) cell (first takers))))
 
 (defn fx-owners
-  "Who owns the effect cells that are on, for an undo step to keep beside
-   its document (state.history/make-snapshot): what restore-fx gives a cell
-   a move replaced back. The FX set's cells (:fx-on) and the look they were
-   switched on in (:look, the vibe that plays and since when; none during
-   blackout), the held flash's cells (:fx asked for, :fx-on switched on)
-   and its press (:press, when FLASH was pressed), and the cell each held
-   key switched on (:holds {key cell}). nil when nothing owns any."
+  "Who owns the effect cells that are on, kept with each undo step for
+   restore-fx; nil when nothing owns any."
   [state]
   (let [{:keys [fx-on current entered-at blackout? voices held]} (:vibe-runtime state)
         flash (:flash voices)
@@ -227,17 +204,9 @@
       (assoc-in [:chains :effect-chains cell :active?] false))))
 
 (defn restore-fx
-  "state after a document restore (Undo, Redo, a press's abort) put effect
-   cells back, each taking its on/off from the cell sources names for it
-   (state.history/effect-cell-sources): the cells the engine switched on,
-   and those the held flash asked for and switched on, are now the
-   restored cells that took theirs from one of them, so each switch keeps
-   its owner, and so do the vibe's refusal and what a held key switched
-   on. One whose content is gone is let go of, and no other becomes the
-   engine's. A cell whose content a move had replaced (replaced, back
-   with its own on/off) gets its owner back from owners, the step's
-   fx-owners (give-back). Nothing else is switched here, and the vibes'
-   own FX sets and flash cells are the document's, restored with it."
+  "state after a restore (Undo, Redo, an abort) put effect cells back: each
+   switch keeps its owner through sources, a replaced cell's from owners; a
+   cell whose content is gone is let go of."
   ([state sources] (restore-fx state sources #{} nil))
   ([state sources replaced owners]
    (let [state (-> state

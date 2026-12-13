@@ -1,27 +1,8 @@
 (ns laser-show.animation.modulation
-  "Parameter modulation system for effects - public API.
-   
-   This namespace provides the public interface for parameter modulation:
-   - Context creation for parameter resolution
-   - Modulator type detection
-   - Per-point detection for position-based modulators
-   - Parameter resolution (evaluating modulators), each value kept inside
-     the range of the parameter it drives once bound to it (bounded)
-   
-   Implementation details (evaluator functions) are in modulator-evaluators.clj
-   Modulator registrations are in modulators.clj
-   Keyframe interpolation logic is in keyframes.clj
-   Time/beat utilities are in time.clj
-   
-   Usage:
-   ;; Static value
-   {:effect-id :scale :params {:x-scale 1.5}}
-   
-   ;; Modulated value (pure data config - serializable!)
-   {:effect-id :scale :params {:x-scale {:type :sine :min 0.8 :max 1.2 :period 0.5}}}
-   
-   ;; MIDI controlled
-   {:effect-id :scale :params {:x-scale {:type :midi :channel 1 :cc 7 :min 0.5 :max 2.0}}}"
+  "Modulation: a parameter is a value or a modulator config, pure data such as
+   {:type :sine :min 0.8 :max 1.2 :period 0.5}; this resolves them in a
+   context, each kept in its parameter's range once bound to it. The
+   evaluators are in modulator-evaluators, the types in modulators."
   (:require
    [laser-show.animation.keyframes :as kf]
    [laser-show.animation.modulator-registry :as reg]
@@ -43,27 +24,9 @@
        (reg/valid-modulator-type? (:type x))))
 
 (defn make-context
-  "Create a modulation context for parameter resolution.
-   
-   Parameters:
-   - time-ms: Current time in milliseconds
-   - bpm: Current BPM
-   - input-values: Map of input values from generic router (optional)
-   - pulses: the presses tap reactions follow (pulses/view), on the render's
-     timing contexts (optional)
-   
-   Per-Point Parameters (for position-based modulators):
-   - x: Normalized x coordinate (-1.0 to 1.0)
-   - y: Normalized y coordinate (-1.0 to 1.0)
-   - point-index: Index of current point in frame
-   - point-count: Total number of points in frame
-   
-   Beat Accumulation Parameters (for smooth BPM-change animation):
-   - accumulated-beats: Running total of beats since cue trigger (incremental)
-   - accumulated-ms: Running total of ms since cue trigger (incremental)
-   - phase-offset: Current smoothed phase correction offset
-   - effective-beats: accumulated-beats + phase-offset (use for looping modulators)
-   An accumulator not given is 0: a context made without timing is at beat 0."
+  "A modulation context: time-ms, bpm, input-values, pulses, a point (x, y,
+   point-index, point-count) and the accumulators (accumulated-beats,
+   accumulated-ms, phase-offset, effective-beats), 0 when not given."
   [{:keys [time-ms bpm input-values pulses
            x y point-index point-count
            accumulated-beats accumulated-ms phase-offset]
@@ -75,19 +38,8 @@
    :effective-beats (+ (double accumulated-beats) (double phase-offset))))
 
 (defn make-base-context
-  "Create a base modulation context optimized for per-point iteration.
-  This creates the context once without per-point fields, which can then
-  be efficiently updated with with-point-context for each point.
-  
-  This avoids creating a full new map per point, instead using assoc
-  to update only the per-point fields.
-  
-  Parameters:
-  - time-ms: Current time in milliseconds
-  - bpm: Current BPM
-  - point-count: Total number of points in frame
-  - pulses: the presses tap reactions follow (optional, as make-context)
-  - timing-ctx: Optional map with accumulated-beats, accumulated-ms, phase-offset"
+  "A make-context without its point, made once per frame for
+   with-point-context to assoc each point into."
   [{:keys [time-ms bpm point-count input-values pulses
            accumulated-beats accumulated-ms phase-offset]
     :or {input-values {}
@@ -121,15 +73,8 @@
        (reg/active-modulator? config)))
 
 (defn keyframe-modulator-requires-per-point?
-  "Returns true if an effect's keyframe-modulator has a spatial driver
-   that requires per-point evaluation.
-   
-   When an effect has a keyframe-modulator with a spatial driver
-   (:point-index, :pos-x, :pos-y, :radial), each point needs to be evaluated
-   individually since each point has different spatial coordinates.
-   
-   Parameters:
-   - effect: Effect map with optional :keyframe-modulator key"
+  "Does effect's keyframe modulator have a spatial driver, so each point is
+   evaluated on its own?"
   [effect]
   (when-let [km (:keyframe-modulator effect)]
     (when (:enabled? km)
@@ -146,14 +91,9 @@
     :else v))
 
 (defn bounded
-  "config, the modulator of a parameter declared over [lo, hi] (either nil
-   for no bound on that side), with its value kept inside that range
-   wherever it is evaluated: evaluate-modulator, resolve-param (a
-   switched-off one's value too) and compile-per-point-modulator. Its own
-   :min and :max can be past the parameter's, from a file or a paste, and
-   some modulators pass their own: a Step's palette glides round a circle
-   of 360 past its values (330 and 0 glide through 345), and an Input
-   passes its range when its raw value passes its raw range."
+  "config, the modulator of a parameter declared over [lo, hi] (nil for no
+   bound on a side), with its value kept inside that range wherever it is
+   evaluated; its own :min and :max may pass the parameter's."
   [config lo hi]
   (assoc config ::bounds [lo hi]))
 
@@ -170,15 +110,9 @@
              config))
 
 (defn evaluate-modulator
-  "Evaluate a modulator config with the given context.
-   Uses the modulator registry to look up the evaluator fn (hot path).
-   A key config lacks, or holds nil, gets its registry default
-   (reg/get-defaults).
-   A config whose :restart-on names a source (not :own) is evaluated at
-   the time since that source's newest press (pulses/rebase; a Decay
-   counts as once-mode).
-   Returns the calculated value, or default from :value/:min if evaluator
-   not found, inside the range the config was bound to (bounded)."
+  "config's value in context, a missing key at its registry default, timed
+   from :restart-on's newest press, inside its bounded range; :value or :min
+   when its type isn't registered."
   [config context]
   (in-bounds
    (if-let [eval-fn (reg/get-evaluator (:type config))]
@@ -193,11 +127,8 @@
    config))
 
 (defn resolve-param
-  "Resolve a parameter value.
-   - If the param is a modulator config map (pure data), evaluate it if :active? is true
-   - If :active? is false, extract and return the static :value field or midpoint
-   - If it's a static value (number, string, etc.), return it as-is.
-   A modulator's value is inside the range it was bound to (bounded)."
+  "param's value: a modulator evaluated when :active?, else its :value or
+   midpoint, inside its bounded range; any other value as it is."
   [param context]
   (cond
     (not (modulator-config? param))
@@ -219,24 +150,9 @@
   (update-vals params #(resolve-param % context)))
 
 (defn compile-per-point-modulator
-  "Compile a per-point modulator config into an optimized function.
-   
-   This is the main entry point for modulator compilation. It:
-   1. Looks up the compiler from the registry
-   2. Gives config its registry defaults, as evaluate-modulator does
-   3. Calls the compiler to produce an optimized function
-   4. Keeps its values inside the range config was bound to (bounded): as
-      within does, and with nothing boxed when the compiled fn is an
-      IFn$DDLD, as every compiler's is
-   
-   If no compiler is registered for the modulator type, returns nil
-   (caller should fall back to interpreter path).
-   
-   Parameters:
-   - config: Modulator config map (must have :type key)
-   - point-count: Total number of points in frame
-   
-   Returns: (fn [^double x ^double y ^long idx] -> double) or nil"
+  "(fn [^double x ^double y ^long idx] value) compiled from a per-point
+   modulator config for point-count points, with its registry defaults and in
+   its bounded range; nil when its type has no compiler."
   [config point-count]
   (when-let [compiler (reg/get-compiler (:type config))]
     (let [f (compiler (with-defaults config) point-count)]
@@ -250,6 +166,3 @@
                 (if (and hi? (> v hi)) hi (if (and lo? (< v lo)) lo v)))))
           (fn [x y idx] (within (f x y idx) lo hi)))
         f))))
-
-(set! *warn-on-reflection* false)
-(set! *unchecked-math* false)

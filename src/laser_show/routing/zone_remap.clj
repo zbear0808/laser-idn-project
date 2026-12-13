@@ -1,33 +1,9 @@
 (ns laser-show.routing.zone-remap
-  "The zone stage (zones plan Z5, plans/2026-11-19-zones/07@e842569c §4.1, built
-   with vibe Phase 8's names, 11 §4, §7): a cue's frames by key move
-   between places on the beat or on a press, before the point effects run.
-   Pure: it requires no frame service, so the render and the tests reach
-   it alone.
-
-   A frame key is a set of places (spec 01 §1: a target in normal form). A
-   zone pattern turns each key into a new key, or drops it:
-   - move (Alternate, Chase, Ping-pong, Random, from a picture): each key
-     that holds :from becomes (k − {from}) ∪ S, S the step's lit places (an
-     empty S hides the picture); with :from :any every key becomes S;
-   - gate (the same styles, on what is already in the zones): (k − L) ∪
-     (k ∩ L ∩ S), L the lane; nothing left hides the picture;
-   - permute (Shift, Swap): each lane ref is replaced by its image, a
-     bijection, so nothing hides and nothing is copied.
-   A picture lit in several places is one frame under the union of those
-   places (spec §6.1, Z5 S-1), never one object under several keys. Frames
-   that land on one key are joined (animation.frames) in the order of their
-   old keys (routing.compose/key-order), each object once. A remap changes
-   no point and no colour.
-
-   The step is ⌊offset + rate·t + 1e-9⌋ (step-index), t the beats of the
-   pattern's clock (the cue's or the show's, since a press of :restart-on),
-   or a pulse source's press count (pattern-t).
-
-   A step grid (zones plan Z6, plans/2026-11-19-zones/08@e842569c §4) is one more
-   lit style, :steps, whose lit places are data: step k lights steps[k mod
-   L] of its :steps (L of them, each the refs lit on it; [] a rest), those
-   in the lane. With no steps it is the identity."
+  "The zone stage: a cue's frames by key move between places on the beat or a
+   press, before the point effects. Pure. A pattern maps each key to another or
+   drops it (move, gate, permute); frames landing on one key join in old-key
+   order, each object once; no point or colour changes. Step
+   ⌊offset + rate·t + 1e-9⌋, t the pattern clock's beats or a press count."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.frames :as frames]
             [laser-show.animation.pulses :as pulses]
@@ -81,10 +57,8 @@
       :else (mod step n))))
 
 (defn scatter-index
-  "Random's place for step of n (Z5-Q5 A): vibe Phase 4a's golden-ratio walk
-   (pulses/step-index :scatter) at step + seed, which never gives the same
-   place twice in a row for 3 or more, and works for a negative step (its
-   fraction is floored); for 2, (step + seed) mod 2; for 1, 0."
+  "Random's place for step of n: a golden-ratio walk that never repeats for 3
+   or more and floors a negative step; for 2 (step + seed) mod 2; for 1, 0."
   ^long [step n seed]
   (let [n (long n)
         k (+ (long step) (long seed))]
@@ -94,12 +68,8 @@
       :else (pulses/step-index :scatter n k))))
 
 (defn pattern-t
-  "What a pattern's step counts (07 §8.3), for params at ctx {:beats {:cue
-   b :global b} :pulses (the tick's pulse view)}: with :step-on :clock, the
-   beats of its :clock (the cue's from its start, or the show's), or with a
-   :restart-on source the beats since that source's newest press
-   (pulses/rebase), its own clock before the first; with a pulse source,
-   that source's press count in the view, 0 before its first press."
+  "What a pattern's step counts at ctx {:beats :pulses}: its clock's beats
+   (since :restart-on's newest press), or a pulse source's press count."
   ^double [params {:keys [beats pulses]}]
   (let [source (step-on params)]
     (if (= :clock source)
@@ -120,11 +90,8 @@
     (:style params)))
 
 (defn lane
-  "A pattern's places, in order (vibe Phase 8's lane, over refs): refs, with
-   the token :lane/lasers (\"Every laser, left to right\", Z5-Q4 A) put as
-   each laser of lasers (E's ids, in rig order) by its own ref,
-   :auto.laser/<id>, or as the halves Left and Right with one laser; then
-   the refs known? doesn't know, and repeats, dropped."
+  "A pattern's places in order: refs with :lane/lasers put as each laser of
+   lasers (or Left and Right for one), unknown refs and repeats dropped."
   [refs known? lasers]
   (let [known? (or known? (constantly true))]
     (into []
@@ -162,15 +129,9 @@
         (when (sequential? step) step)))))
 
 (defn lit-set
-  "The places of l (a lane) lit at step for a lit style (07 §8.2):
-   Alternate the even places on even steps and the odd ones on odd steps
-   (with one place, none on odd steps: the picture is hidden then); Chase
-   :width places from ring-index along :path (wrapping; with :bounce the
-   window bounces inside the lane); Ping-pong a bouncing Chase; Random
-   :width places from scatter-index (:seed, the default when it isn't a
-   finite number); a step grid (:steps, zones plan Z6) the places of l its
-   step lights (grid-step). A Chase, Ping-pong or Random on one place
-   lights it on every step; no place lights nothing."
+  "The places of lane l lit at step for a lit style: Alternate, Chase,
+   Ping-pong, Random (by :width, :path, :seed) or a step grid's :steps; one
+   place lights on every step, none lights nothing."
   [style params l step]
   (let [n (count l)
         width (clamp-width (:width params) n)]
@@ -190,10 +151,8 @@
         #{}))))
 
 (defn permutation
-  "Where each place of l (a lane) sends what is in it at step, for a
-   permuting style: Shift l[i] → l[(i + step) mod n], Swap l[0] ⇄ l[1] on
-   odd steps. Only the places that move: {} when none does (Shift by a
-   whole turn, Swap on even steps, a lane under two)."
+  "{from to} of the places of lane l that move at step for Shift or Swap; {}
+   when none does."
   [style l step]
   (let [n (count l)]
     (if (< n 2)
@@ -310,11 +269,8 @@
     (step-index (offset params) (pattern-rate params) (pattern-t params ctx))))
 
 (defn run-pattern
-  "One zone pattern (params resolved: effects/resolve-effect-params) on
-   frames at ctx {:beats :pulses :known? (the refs the rig knows) :lasers
-   (E's ids, in rig order) :live-style (the pattern pads')}: {:frames (the
-   frames after it) :step :f (its key function, nil when it changed no
-   key)}."
+  "{:frames :step :f} of one zone pattern (params resolved) on frames at ctx
+   {:beats :pulses :known? :lasers :live-style}; :f nil when no key changed."
   [frames params ctx]
   (let [params (with-defaults params)
         style (effective-style params (:live-style ctx))
@@ -336,26 +292,17 @@
                    (sort-by (comp :index val) (:outputs routing)))}))
 
 (defn table-moves
-  "The entries of a Reroute's :table that move a picture: {from to}, both
-   keywords that known? holds, from not its to; {} for a table that isn't a
-   map. The stage reads it with its routing's :known?, the audience check
-   with every ref (so it counts each to the stage could move a picture to),
-   the chip and tooltip with the refs they can name."
+  "{from to} of a Reroute :table's entries that move a picture, both in
+   known?; {} for a table that isn't a map."
   [table known?]
   (if (map? table)
     (into {} (filter (fn [[from to]] (and (keyword? from) (keyword? to) (not= from to) (known? from) (known? to)))) table)
     {}))
 
 (defn run-reroute
-  "A Reroute (params resolved) on frames at ctx (run-pattern's; it reads
-   :known?): each frame under a key that holds a from ref of its :table
-   moves to the key with each of its refs put through the table and
-   normalised (a union maps ref by ref; Q6 A, the literal key: a frame
-   drawn into All isn't moved by a Left entry). Frames that land on one key
-   join in key order, each object once. Only the table's moves count
-   (table-moves over :known?), so a deleted group leaves a picture where
-   it was. {:frames :step nil :f (nil, and
-   frames itself, when no key moved)}."
+  "{:frames :step nil :f} of a Reroute on frames at ctx: each frame whose
+   literal key holds a from moves under the mapped key; :f nil, and frames
+   itself, when nothing moved."
   [frames params ctx]
   (let [table (table-moves (:table params) (:known? ctx))
         f (when (and (seq table) (seq frames)) (ref-table-fn table))

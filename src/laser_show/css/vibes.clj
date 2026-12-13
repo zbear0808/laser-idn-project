@@ -1,19 +1,8 @@
 (ns laser-show.css.vibes
-  "Vibe mode's styles: the Perform tab (views/tabs/perform.clj), its header,
-   the vibe strip's chips, the five pads, the faders' meters and the
-   BLACKOUT banner, sized to read from two metres; and the Vibes tab
-   (views/tabs/vibes.clj), its
-   list, editor, picker (views/components/vibe_picker.clj), Controls panel
-   (vibe_controls.clj), checklist and lint. A vibe's own colour is data and
-   is applied inline, as the zone group colours are
-   (views/components/zone_chips.clj).
-   
-   cljfx.css writes a map of more than eight rules in hash order, so a state
-   rule has one class more than the rule it overrides, and no two state rules
-   that can apply together set the same property.
-   
-   Usage:
-   Include (::css/url vibes) in your scene's :stylesheets vector."
+  "Vibe mode's styles: the Perform and Vibes tabs, sized to read from two metres; a
+   vibe's own colour is data, applied inline. cljfx.css writes a map of more than eight
+   rules in hash order, so a state rule has one class more than the rule it overrides,
+   and no two state rules that can apply together set the same property."
   (:require [cljfx.css :as css]
             [laser-show.css.colors :as colors]
             [laser-show.css.theme :as theme]))
@@ -22,7 +11,17 @@
   "Perform and Vibes tab styles."
   (css/register ::vibes
     (let [{:keys [bg-interactive text-primary text-secondary text-muted border-default]} theme/semantic-colors
-          {:keys [bg-base blue orange red green]} theme/base-colors]
+          {:keys [bg-base blue orange red green]} theme/base-colors
+          header-button {:-fx-background-color bg-interactive
+                         :-fx-background-radius 6
+                         :-fx-border-color text-primary
+                         :-fx-border-radius 6
+                         :-fx-border-width 2
+                         :-fx-text-fill text-primary
+                         :-fx-font-size 16
+                         :-fx-font-weight "bold"
+                         :-fx-padding "2 10"
+                         :-fx-cursor "hand"}]
       {".vibe-header"
        {:-fx-background-color bg-interactive
         :-fx-background-radius 10
@@ -68,31 +67,13 @@
        {:-fx-border-color orange}
 
        ".toggle-button.vibe-auto"
-       {:-fx-background-color bg-interactive
-        :-fx-background-radius 6
-        :-fx-border-color text-primary
-        :-fx-border-radius 6
-        :-fx-border-width 2
-        :-fx-text-fill text-primary
-        :-fx-font-size 16
-        :-fx-font-weight "bold"
-        :-fx-padding "2 10"
-        :-fx-cursor "hand"}
+       header-button
 
        ".toggle-button.vibe-auto:selected"
        {:-fx-background-color green}
 
        ".toggle-button.vibe-show-lock"
-       {:-fx-background-color bg-interactive
-        :-fx-background-radius 6
-        :-fx-border-color text-primary
-        :-fx-border-radius 6
-        :-fx-border-width 2
-        :-fx-text-fill text-primary
-        :-fx-font-size 16
-        :-fx-font-weight "bold"
-        :-fx-padding "2 10"
-        :-fx-cursor "hand"}
+       header-button
 
        ".toggle-button.vibe-show-lock:selected"
        {:-fx-background-color red}
@@ -121,16 +102,7 @@
         :-fx-padding "2 8"}
 
        ".button.vibe-back-to-show"
-       {:-fx-background-color bg-interactive
-        :-fx-background-radius 6
-        :-fx-border-color border-default
-        :-fx-border-radius 6
-        :-fx-border-width 2
-        :-fx-text-fill text-primary
-        :-fx-font-size 16
-        :-fx-font-weight "bold"
-        :-fx-padding "2 10"
-        :-fx-cursor "hand"}
+       (assoc header-button :-fx-border-color border-default)
 
        ".button.vibe-back-to-show.vibe-back-to-show-lit"
        {:-fx-background-color orange

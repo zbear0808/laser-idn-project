@@ -1,12 +1,8 @@
 (ns laser-show.state.rig-file
-  "The rig as a document of its own (D-30, plans/2026-11-19-zones/09@e842569c): the
-   projectors, their order, safety zones, calibration and group membership
-   belong to the machine and the venue, the show is the art. Pure: the file
-   itself is state.rig-store's.
-
-   The rig file holds the rig paths (rig-paths) and a copy of the groups the
-   rig's lasers are in (group-copy), so New Project can bring them along and
-   a show that doesn't define them can be told so."
+  "The rig as a document of its own (D-30): the projectors, their order,
+   safety zones, calibration and group membership belong to the machine, the
+   show is the art. Pure; the file is state.rig-store's. It holds the rig paths
+   (rig-paths) and a copy of the groups the rig's lasers are in (group-copy)."
   (:require [clojure.string :as str]
             [clojure.walk :as cwalk]
             [laser-show.animation.keyframes :as kf]
@@ -30,22 +26,16 @@
         (concat (vals (:projectors state)) (vals (:virtual-projectors state)))))
 
 (defn group-copy
-  "The rig's copy of the groups its lasers are in: the previous copy
-   ([:rig-file :group-copy]), or the fallback definitions given, with the
-   show's current definitions over it, kept to the groups some projector or
-   virtual projector lists. Membership is the rig's and definitions are the
-   show's (spec 01 §12): the copy lets New Project bring the groups back and
-   the report name them. An undo step's fallback is the definitions its
-   snapshot kept (state.history/restore-snapshot)."
+  "The rig's copy of the groups its lasers are in: fallback (the previous
+   copy) with the show's definitions over it, kept to the groups some laser
+   lists. Membership is the rig's, definitions the show's (spec 01 §12)."
   ([state] (group-copy state (get-in state [:rig-file :group-copy])))
   ([state fallback]
    (select-keys (merge fallback (:zone-groups state)) (listed-groups state))))
 
 (defn with-group-copy
-  "state with its copy ([:rig-file :group-copy]) brought to group-copy of
-   it, from fallback (the copy itself when not given): the definitions
-   this window remembers, written or not. The copy keeps its map when it is
-   equal."
+  "state with [:rig-file :group-copy] brought to group-copy from fallback
+   (the copy itself by default), keeping its map when equal."
   ([state] (with-group-copy state (get-in state [:rig-file :group-copy])))
   ([state fallback]
    (let [copy (group-copy state fallback)]
@@ -63,9 +53,8 @@
 
 (defn rig-changed?
   "Did the rig the file holds change from old to new: a rig path (an equal
-   value rebuilt doesn't count), or the definition of a group the rig's
-   lasers are in (the group copy, when the show's groups or the copy itself
-   changed)?"
+   value rebuilt doesn't count), or the definition of a group its lasers are
+   in?"
   [old new]
   (boolean
    (or (some #(domains/differs? (get-in old %) (get-in new %)) rig-paths)
@@ -80,11 +69,9 @@
     (rig/unique-projector-id taken id)))
 
 (defn pin-map
-  "{show-id rig-id} for each projector in a show's hardware (its
-   hardware.edn): the id of the projector here with the same stable id
-   (rig/settled-ids). One whose unit isn't here keeps its id while no
-   projector here has it, else gets a free one (free-id), so its pins reach
-   nothing here rather than another laser."
+  "{show-id rig-id} for each laser of a show's hardware.edn: the one here
+   with its stable id (rig/settled-ids); one not here keeps its id while free,
+   else gets a free one, so its pins reach nothing here."
   [state hardware]
   (let [show (or (:projectors hardware) {})
         here (or (:projectors state) {})
@@ -99,14 +86,9 @@
             (sort-by (comp str key) show))))
 
 (defn rename-pins
-  "state with every pin to one of a show's lasers (:auto.laser/<show id>)
-   naming that laser's id here (pin-map), wherever it is stored
-   (routing.refs/replace-refs: the targets of cues, items, tracks and clips,
-   the preview's cells, the defaults, and the places,
-   sources and steps of the zone patterns in cues and effect cells, their
-   keyframes' too), so a show's pins follow the units, not the addresses (S-ZR-5). hardware is
-   the show's hardware.edn. state comes back identical? when nothing is
-   renamed."
+  "state with every pin to one of a show's lasers naming its id here
+   (pin-map), wherever refs/replace-refs finds one, so pins follow units, not
+   addresses (S-ZR-5). identical? when nothing is renamed."
   [state hardware]
   (refs/replace-refs state (into {}
                                  (keep (fn [[s r]] (when (not= s r) [(rig/laser-ref s) (rig/laser-ref r)])))
@@ -191,12 +173,9 @@
                  (or (:virtual-projectors hardware) {})))))
 
 (defn set-up-from-show
-  "state with a show's rig as this rig (the set-up question's Set up rig,
-   09 §7): the lasers the show was made with brought on (bring-lasers), at
-   the ids pin-map
-   gives now, and the show's order, middle laser and split width. A pin
-   still naming the id a laser had here when the show was opened (pins-then)
-   follows it to its id now. chains is the show's [:chains :projector-effects]."
+  "state with a show's rig as this rig (Set up rig, 09 §7): its lasers
+   brought on at pin-map's ids, with its order, middle laser and split width;
+   pins-then pins follow. chains is the show's [:chains :projector-effects]."
   [state hardware chains pins-then]
   (let [pins (pin-map state hardware)
         ids (show-lasers hardware)
@@ -281,17 +260,9 @@
           (show-lasers hardware))))
 
 (defn match-report
-  "What doesn't fit when a show (its hardware.edn and calibration chains) is
-   open on this rig (09 §8): {:file :show-lasers :rig-lasers (the lasers
-   on) :groups-without-lasers [{:group-id :name :cues :effect-cells :shows
-   :same-name {:group-id :name :lasers}}]
-   :missing-pins [{:ref :name :cues :effect-cells :shows}] :rig-groups-not-in-show
-   [{:group-id :name :lasers}] :setup-differs [{:projector-id :name :what
-   :unreadable?}] :matched-by-ip [{:name :host}] :new-lasers [show id …]}.
-   The first two are its ⚠ rows (warning-count), one per ref, counting the
-   cues, the effect cells and the shows that store it (:effect-cells and
-   :shows only when there are some); state's [:chains :effect-chains] need
-   only the cells' :items."
+  "What doesn't fit when a show (hardware.edn, calibration chains) is open
+   on this rig (09 §8): {:file :show-lasers :rig-lasers :groups-without-lasers
+   :missing-pins :rig-groups-not-in-show :setup-differs :matched-by-ip :new-lasers}."
   [state hardware chains]
   (let [pins (pin-map state hardware)
         usage (ref-owners state)
@@ -320,10 +291,8 @@
   (+ (count (:groups-without-lasers report)) (count (:missing-pins report))))
 
 (defn import-new-lasers
-  "state with the show's lasers that aren't on this rig brought on
-   (bring-lasers: their setup, calibration and virtual projectors; zones as
-   for the set-up), at the ids their pins have. Never changes a laser
-   already here, nor the order: the new ones follow, by IP."
+  "state with the show's lasers this rig lacks brought on at their pins'
+   ids, after the rest by IP; a laser already here and the order never change."
   [state hardware chains pins-then]
   (let [pins (pin-map state hardware)
         ids (filterv #(not (contains? (:projectors state) (get pins %))) (show-lasers hardware))]
@@ -332,12 +301,9 @@
         (refs/replace-refs (renamed-since pins-then pins)))))
 
 (defn use-show-setup
-  "state with the show's safety zone (through safety/normalize) and
-   calibration for projector-id, a laser here (Use the show's…): nothing
-   else of it changes. nil when the show has no laser with its stable id,
-   or the show's zone can't be read (refused, as every safety edit refuses
-   a zone it can't read). A show's laser with no zone or calibration gives
-   it none."
+  "state with the show's safety zone (safety/normalize) and calibration for
+   projector-id, nothing else; nil when the show has no laser with its stable
+   id or its zone can't be read."
   [state hardware chains projector-id]
   (when-let [s (and (contains? (:projectors state) projector-id)
                     (some (fn [[s r]] (when (= r projector-id) s)) (pin-map state hardware)))]
@@ -381,11 +347,8 @@
             group-ids)))
 
 (defn repin
-  "state with every reference to from, a laser that isn't here, pinned to
-   to instead: one of this rig's lasers (Pin them to…), or :all (Send them
-   to All). Each stored site: a cue's or an item's target, a zone pattern's
-   places, source and steps, in cues and effect cells, keyframes too
-   (routing.refs/replace-refs)."
+  "state with every reference to from, a laser not here, pinned to to: a
+   laser here or :all (refs/replace-refs)."
   [state from to]
   (if (and (rig/laser-of from)
            (not= from to)
@@ -407,13 +370,9 @@
        (every? map? (vals (:projectors doc)))))
 
 (defn apply-rig-document
-  "state with its rig paths replaced by doc's (a rig file): a path the file
-   doesn't have gets its initial value, and a :merge-defaults? path's keys
-   ([:rig]'s) the file doesn't have get their defaults
-   (domains/loaded-value). The file's group copy goes to
-   [:rig-file :group-copy]. Its projector effects' keyframe animations get
-   each setting they miss or hold as a value no edit makes (keyframes/filled). The
-   show's paths are left as they are."
+  "state with its rig paths replaced by doc's (missing: initial;
+   :merge-defaults? keys: defaults), the file's group copy at [:rig-file
+   :group-copy], keyframes filled. The show's paths stay."
   [state doc]
   (let [initial (domains/build-initial-state)]
     (-> (reduce (fn [s {:keys [path] :as row}]

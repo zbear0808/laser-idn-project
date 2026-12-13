@@ -1,28 +1,8 @@
 (ns laser-show.routing.refs
-  "Every place a zone-group id can be stored, in one table: which cues name a
-   group, and re-pointing or clearing every reference at once.
-
-   The places (ref-places):
-   - a cue's :target (zones plan Z4), and a show's ([:chains :shows], a
-     timeline cue map, rewritten as a cue);
-   - the :target of every item and group, recursively (cue chain items,
-     timeline clips and group clips), and of every timeline track and folder,
-     a ref inside a union too;
-   - the preview's [:config :preview :grid-cells i :target];
-   - the grid's column defaults, [:grid :column-targets col], and the
-     show's, [:config :default-target] (Z4);
-   - the zone-stage effects' own fields (Z5, Z6, Reroute), on a cue
-     (:zone-patterns) and in an effect cell (:items, through its groups):
-     each stored parameter map's places (:zones), source (:from), lit
-     steps (:steps) and a Reroute's :table, its keys and its values, the
-     keyframes' too, on or off (pattern-ref-sites).
-
-   Membership lists (a projector's or virtual projector's :zone-groups) are
-   not places: they say which lasers are in a group, not where content goes.
-   Nothing here touches them.
-
-   Rewrites keep the identity of everything they don't change, so a state
-   where nothing names the old id comes back identical?."
+  "Every place a zone-group id is stored (ref-places): cue, item, track and
+   show targets, the preview's cells, the column and show defaults, and the
+   zone-stage effects' fields; not membership lists. Rewrites keep the
+   identity of everything they don't change."
   (:require [laser-show.animation.chains :as chains]
             [laser-show.common.util :as u]
             [laser-show.routing.targets :as targets]
@@ -213,11 +193,8 @@
             (pattern-params items))))
 
 (defn cue-refs
-  "The set of refs cue's own data names in any place, its zone patterns'
-   too. A cue with no target of its own names :all, as the routing falls
-   back to it when its column and the show set none. (What a cue can draw
-   to, its column's and the show's defaults included, is
-   routing.targets/cue-refs.)"
+  "The set of refs cue's own data names, its zone patterns' too; :all for a
+   cue with no target of its own (targets/cue-refs is where it can draw)."
   [cue]
   (let [own (targets/target-refs (:target cue))]
     (into (if (seq own) (set own) #{:all})
@@ -267,13 +244,8 @@
         shows))
 
 (defn chain-ref-usage
-  "Who stores each ref in the show's two grids: {ref {:cues #{[col row] …}
-   :effect-cells #{[col row] …}}}, sorted sets, both there for every ref
-   named; a cue's refs are cue-refs' (its implicit All too), an effect
-   cell's its zone patterns'. Every literal reference, whether or not
-   anything draws there now: the zone catalogue and the rig report read it.
-   Given shows ([:chains :shows]) too, each entry has :shows #{id …} as
-   well, a show's refs as a cue's."
+  "{ref {:cues #{cell} :effect-cells #{cell}}} (and :shows #{id} given shows):
+   every literal reference in the show's two grids, whether or not it draws."
   ([cue-chains effect-chains]
    (ref-usage {:cues (sorted-set) :effect-cells (sorted-set)} cue-chains effect-chains nil))
   ([cue-chains effect-chains shows]
@@ -292,11 +264,8 @@
     (f m)))
 
 (def ref-places
-  "Every place a zone-group id is stored: {:kind :replace}, where :replace
-   is (fn [state smap] state') and keeps state identical? when nothing
-   changes. Later phases add their places here. A cue's zone patterns are
-   the cue's (:cue-chains), an effect cell's its cell's (:effect-chains);
-   a show (a timeline cue map, [:chains :shows]) is rewritten as a cue."
+  "Every place a zone-group id is stored: [{:kind :replace}], :replace (fn
+   [state smap] state'), identical? when nothing changes."
   [{:kind :cue-chains
     :replace (fn [state smap]
                (update-in-same state [:chains :cue-chains]
@@ -327,16 +296,9 @@
                                #(if (map? %) (u/update-same % :default-target (fn [t] (rewrite-target t smap))) %)))}])
 
 (defn replace-refs
-  "Re-point every reference to a zone group in state, by smap {old new}.
-   A nil new clears it: the ref leaves a target (a union keeps its other
-   refs; with none left the key goes and the level inherits), a column
-   default goes, the show default is none (All); a preview
-   cell shows the master view (nil); a zone pattern drops it from its
-   places and steps, and a source of it goes; a Reroute drops every entry
-   naming it, and an entry renamed onto a key its table has goes, the
-   existing one wins (map-pattern-refs).
-   Membership lists are left alone. Returns state itself (identical?) when
-   nothing names an old id."
+  "state with every reference to a zone group re-pointed by smap {old new};
+   a nil new clears it (a level then inherits). Membership lists stay;
+   state itself (identical?) when nothing names an old id."
   [state smap]
   (if (empty? smap)
     state

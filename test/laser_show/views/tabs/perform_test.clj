@@ -1,11 +1,6 @@
 (ns laser-show.views.tabs.perform-test
-  "The Perform tab's ● REC label: its texts for each recording state, and
-   the count-in text while the show clock's tick counts the session in.
-   And what the tab shows for a state, as descriptions (test-support.desc):
-   the ZONE PATTERN row when the show uses patterns,
-   in their place under the faders' meters, and the audience marks of the
-   vibe that plays. Pressing the pads, their meters and the show lock are
-   laser-show.ui-test.perform-test's."
+  "The Perform tab's ● REC texts per recording state and count-in, and as descriptions
+   the ZONE PATTERN row and the playing vibe's audience marks."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.test-support.desc :as desc]

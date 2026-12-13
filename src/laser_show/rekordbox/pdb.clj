@@ -1,18 +1,8 @@
 (ns laser-show.rekordbox.pdb
-  "Reads a rekordbox USB stick's Device Library (PIONEER/rekordbox/export.pdb)
-   with crate-digger, and a track's analysis files (PIONEER/USBANLZ/…) with
-   crate-digger and beat-link's data classes. Both return plain data: the
-   library shape of laser-show.rekordbox.library, and the per-track
-   analysis map.
-
-   Nothing here starts a beat-link finder or touches the network: the
-   signature is computed offline with SignatureFinder.computeTrackSignature,
-   as Beat Link Trigger does when it imports a track from a mounted stick.
-
-   Blocking file I/O: call it off the JavaFX and event threads (the
-   :rekordbox/read effect runs it on a future, plan R2). A track that
-   can't be read is left out (read-pdb) or gets nil fields
-   (track-analysis); only a missing or unreadable export.pdb throws."
+  "Reads a stick's export.pdb with crate-digger into the library shape, and
+   a track's ANLZ files into its analysis map; no beat-link finder or
+   network. Blocking file I/O: call it off the FX and event threads. Only a
+   missing or unreadable export.pdb throws."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
@@ -45,11 +35,9 @@
 (def ^:private isrc-pattern #"[A-Z]{2}[A-Z0-9]{3}[0-9]{7}")
 
 (defn decode-isrc
-  "The ISRC in an export.pdb track row's isrc string, or nil.
-   rekordbox stores it as a UTF-16 DeviceSQL string that really holds a
-   0x03 byte, the ASCII code and a NUL, so crate-digger 0.2.1 decodes it
-   as garbage. Re-encoding that garbage as UTF-16LE gives the original
-   bytes back. Anything that isn't a valid ISRC afterwards is nil."
+  "The ISRC in an export.pdb track row's isrc string, or nil: crate-digger
+   decodes rekordbox's UTF-16 string wrong, and re-encoding it as UTF-16LE
+   gives the bytes back. Anything not a valid ISRC then is nil."
   [s]
   (when-not (str/blank? s)
     (let [clean (fn [^String x] (-> x
@@ -145,10 +133,9 @@
                               :tracks (entry-keys track-keys (get histories id))})))}))
 
 (defn read-pdb
-  "The library on the stick mounted at usb-root (a path or File), read
-   from its PIONEER/rekordbox/export.pdb. Throws when that file is missing
-   or isn't a rekordbox database. The Database is closed before this
-   returns, so the stick can be ejected."
+  "The library on the stick at usb-root, from its export.pdb. Throws when
+   that is missing or not a rekordbox database. The Database is closed
+   before it returns, so the stick can be ejected."
   [usb-root]
   (let [f (pdb-file usb-root)]
     (when-not (.canRead f)
@@ -188,16 +175,9 @@
       nil)))
 
 (defn track-analysis
-  "A track's beat grid and signature from its ANLZ files on the stick at
-   usb-root. track is a library track (needs :anlz, :title, :artist and
-   :duration-ms). Returns
-     {:first-beat-ms  track ms of the first downbeat (beat-in-bar 1), or nil
-      :beats          [{:beat-in-bar 1 :ms 25 :bpm 128.0} …] from PQTZ, or nil
-      :signature      beat-link's 40-hex-digit track signature, or nil}
-   The signature is what SignatureFinder reports when the track plays on a
-   CDJ: SHA-1 of title, artist, whole seconds, the colour waveform detail
-   (PWV5 in the .EXT file) and the beat grid. It needs both files. Never
-   throws: a missing or broken file gives nil fields."
+  "{:first-beat-ms :beats :signature} from track's ANLZ files at usb-root,
+   the signature as SignatureFinder reports it on a CDJ (needs both files).
+   Never throws: a missing or broken file gives nil fields."
   [usb-root track]
   (let [{:keys [dat ext]} (:anlz track)
         ref (DataReference. 0 CdjStatus$TrackSourceSlot/USB_SLOT 0)

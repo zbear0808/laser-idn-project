@@ -1,15 +1,6 @@
 (ns laser-show.animation.effects.curves
-  "Spline interpolation algorithms and LUT generation for RGB curve editor.
-   
-   Implements Catmull-Rom spline interpolation for smooth curve rendering
-   and lookup table (LUT) generation for efficient color transformation.
-   
-   All control points use NORMALIZED values (0.0-1.0):
-   
-   Usage:
-   (def points [[0.0 0.0] [0.25 0.31] [0.75 0.86] [1.0 1.0]])
-   (def lut (generate-curve-lut points))
-   ;; => 256-entry vector with smooth interpolation through control points")
+  "Catmull-Rom curves through normalized 0..1 control points, as a 256-entry
+   lookup table for the RGB curves effect and as samples for its editor.")
 
 (set! *warn-on-reflection* true)
 (set! *unchecked-math* :warn-on-boxed)
@@ -81,13 +72,8 @@
         (double (nth result 1))))))
 
 (defn generate-curve-lut
-  "Generate 256-entry lookup table from NORMALIZED control points.
-   
-   Takes a vector of control points [[x0 y0] [x1 y1] ...] sorted by X,
-   where X and Y are normalized values in [0.0, 1.0] range.
-   Returns a vector of 256 normalized float values (0.0-1.0).
-   
-   Returns vector of 256 floats in [0.0, 1.0] range."
+  "A 256-entry vector of values in 0..1 interpolated through control points
+   [[x y] …] in 0..1, sorted by x."
   [control-points]
   (if (or (nil? control-points) (empty? control-points))
     (mapv (fn [i] (/ (double i) 255.0)) (range 256))
@@ -118,17 +104,8 @@
              false))))
 
 (defn sample-curve-for-display
-  "Sample the curve at regular intervals for smooth rendering.
-   
-   Returns a sequence of [x y] points suitable for drawing a path.
-   All values are normalized (0.0-1.0).
-   Samples at higher resolution (typically 256 points) for smooth appearance.
-   
-   Parameters:
-   - control-points: Vector of [x y] control points (normalized 0.0-1.0)
-   - num-samples: Number of sample points (default 256)
-   
-   Returns vector of [x y] pairs for drawing (normalized 0.0-1.0)."
+  "num-samples [x y] points (0..1) along the curve through control-points,
+   for drawing it."
   ([control-points]
    (sample-curve-for-display control-points 256))
   ([control-points num-samples]

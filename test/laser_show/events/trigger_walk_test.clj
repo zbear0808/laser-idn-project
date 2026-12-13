@@ -1,57 +1,9 @@
 (ns laser-show.events.trigger-walk-test
-  "A seeded walk of the trigger layer
-   (plans/2026-12-03-improvement-review/05 M2): random steps through the
-   input path as the app runs it, with a binding of every action type on
-   every source, checked after each step.
-
-   The world: the starter show with While-held cue cells ([0 1] [1 1] [3 1]
-   [4 1]), a While-held effect cell ([1 3]) and a While-held show, which
-   only their momentary keys and clicks start (no vibe plays them), and
-   bindings on MIDI notes (two channels), OSC buttons, bangs (messages
-   without arguments: QLab's default, and Companion's action without
-   arguments) and an unmapped fader, gamepad buttons and keys.
-
-   The steps: a control's press or release (two in ten MIDI or OSC
-   releases lost on the way, and keys that are down pressed again), a
-   bang, a fader's move, a control change. Each message is built as its
-   library builds it (input.fixtures: midi-clj, osc-clj's encoder and
-   decoder) and goes the app's way: the MIDI and OSC handlers, the
-   gamepad's poll diff, the key filter's rule, then router/dispatch! and
-   the input mapper, whose events (captured) go through
-   events/ordered-pipeline with what they continue with. Also clicks, the
-   Perform pads, the show clock's ticks with their reports and the
-   watchdog's (and a key that sticks past the hold limit), steps of the
-   wall clock, MIDI off, disconnected or its All Notes Off, OSC stopped,
-   moved or off, the gamepad and the keys off and on, the window's focus
-   lost, the channel filter, learns (a role moves to another key), Clear,
-   New and Open, and the show lock.
-
-   The invariants:
-   - I-1: a While-held cell or show that plays has a key holding it (its
-     activation, the key down or its release lost on the way), or a click
-     started it;
-   - I-2: no activation outlives its source's retire (:trigger/retire);
-   - I-3: a press is dropped only while what its key's last press started
-     is still held (a role an input's press holds, by the engine's hold or
-     by the held pulse of a press that played nothing, whoever else holds
-     the role; BLACKOUT, which holds nothing, until its key's release; a
-     While-held cell or show playing; a While-held effect cell on), and
-     plays the key's binding otherwise. The walk judges it by its own
-     record of what each key's last press holds, read off the event that
-     press sent (c-follow-presses), and the keys it records are the ones
-     the app keeps an activation for;
-   - I-4: an input with no binding and no activation changes no root of
-     app state but the trigger runtime's bookkeeping (:held-inputs), and a
-     control change none at all.
-   I-5 (an OSC address toggles a cue at most once per rise from 0) waits
-   for its 05 M1 (decision 11 of its 00 §6), and I-6 (nothing plays during
-   BLACKOUT) for decision 9. Over the default seeds the walk must also
-   reach each side of I-3, a press dropped while held and one played after
-   its hold ended, and a let-go of the watchdog's.
-
-   A failure prints the seed and the steps up to it, then those steps
-   shrunk (test-support.walk/shrink), kept on the same invariant. One seed:
-   TRIGGER_FUZZ_SEED=<seed>; seeds 1 to n: TRIGGER_FUZZ_SEEDS=<n>."
+  "A seeded walk of the trigger layer, every action type bound on every source,
+   each message built as its library builds it and run the app's way. I-1 a
+   held cell or show has a key or click holding it; I-2 no activation outlives
+   its source's retire; I-3 a press drops only while its key's last press holds;
+   I-4 an unbound input changes only :held-inputs. TRIGGER_FUZZ_SEED(S)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [laser-show.animation.show-time :as show-time]
@@ -65,11 +17,10 @@
             [laser-show.input.osc :as osc]
             [laser-show.input.router :as router]
             [laser-show.input.store :as store]
-            [laser-show.state.domains :as domains]
             [laser-show.state.extractors :as ex]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.test-support.starter :as starter]
+            [laser-show.test-support.vibe-starter :as vibe-starter]
             [laser-show.test-support.walk :as walk]
             [laser-show.timeline.model :as model]
             [laser-show.triggers.bindings :as bindings]
@@ -156,9 +107,7 @@
 
 (defn- c-world-state []
   (let [fx (fn [effect-id id] {:items [{:type :effect :effect-id effect-id :id id :enabled? true}]})]
-    (-> (domains/build-initial-state)
-        (starter/apply-starter-cue-chains)
-        (starter/apply-starter-vibes)
+    (-> (vibe-starter/state)
         (assoc-in [:timing :bpm] 120.0)
         (assoc-in [:project :document-id] #uuid "00000000-0000-0000-0000-00000000c0de")
         (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)

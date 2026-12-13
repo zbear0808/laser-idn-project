@@ -1,10 +1,7 @@
 (ns laser-show.views.components.rig-file-status
-  "The Projectors tab's line about the rig file (plans/2026-11-19-zones/09@e842569c
-   §7): when it was saved, that it is saving, or why it couldn't be, with
-   Retry. For a rig another window has, an amber banner says why changes
-   aren't saved. The tooltip says where the file is. It is saved by itself
-   (handlers/rig_autosave.clj), so there is nothing to press while all is
-   well."
+  "The Projectors tab's line about the rig file: when it saved, that it is saving, or
+   why it couldn't, with Retry; an amber banner for a rig another window has. The file
+   saves itself (handlers/rig_autosave.clj)."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.css.core :as css]
@@ -23,10 +20,8 @@
     (str "Rig saved " (.format at (DateTimeFormatter/ofPattern (if today? "HH:mm" "d MMM HH:mm") Locale/ENGLISH)))))
 
 (defn status-line
-  "What the line says of shown (rig-file-shown, what it reads of
-   [:rig-file]) at now in zone: {:text :tone (:muted :normal :error
-   :warning) :retry? :banner?}, or nil without a rig file (tests, the
-   REPL)."
+  "{:text :tone :retry? :banner?} the line says of shown (rig-file-shown) at now in
+   zone, :tone one of :muted :normal :error :warning; nil without a rig file."
   [{:keys [path status read-only? written-at error saving?]} now zone]
   (when path
     (cond

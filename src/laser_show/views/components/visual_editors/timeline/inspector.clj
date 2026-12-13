@@ -3,7 +3,8 @@
    panel. Shows the selected clip, clips, track or folder, or the timeline
    when nothing is selected; their effects sit next to it (device-chain).
    See plans/2026-11-08-timeline-rework/05-visual-design.md@779b0cf8 §3.8."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.views.components.text :as text]
+            [cljfx.api :as fx]
             [laser-show.animation.chains :as chains]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.presets :as presets]
@@ -49,18 +50,9 @@
   (filterv model/leaf-track? (tree-seq model/track-group? #(:items % []) {:type :group :items tracks})))
 
 (defn selection-target
-  "What the detail panel and the effect browser act on:
-   {:kind :clip :entity clip :path p}     one selected clip (p within :items)
-   {:kind k :entity item :path p}         one press, curve or blackout: k is
-                                          :press, :automation or :blackout; a
-                                          :param curve's has :owner, the
-                                          :track target of the track or
-                                          folder whose effect it drives
-   {:kind :clips :ids ids}                several clips
-   {:kind :track :entity track :path p}   the sidebar's track or folder (p within :tracks);
-                                          for a curve track, the track or folder
-                                          it automates (none for an orphan's)
-   {:kind :timeline}                      nothing selected"
+  "What the detail panel and browser act on: {:kind :clip}, {:kind :press, :automation
+   or :blackout} (a :param curve's :owner the track it drives), {:kind :clips :ids},
+   {:kind :track} or {:kind :timeline}."
   [cue selection selected-track-id]
   (let [items (vec (:items cue))
         tracks (vec (:tracks cue))
@@ -107,6 +99,29 @@
       (some->> (takes/take-name ts k) (str "On "))
       (some->> (get-in clip [:take/source :take-id]) (takes/take-name ts) (str "From ")))))
 
+(defn- timing-grid
+  [show-id item length-label]
+  {:fx/type :grid-pane
+   :hgap 8 :vgap 6
+   :children [(assoc (field-label "Start") :grid-pane/row 0 :grid-pane/column 0)
+              (assoc (beats-field {:id "timeline-clip-start"
+                                   :value (model/clip-start item)
+                                   :floor 0.0
+                                   :event-for (fn [v]
+                                                (op-event show-id {:op :move-clips :clip-ids #{(:id item)}
+                                                                   :anchor-id (:id item) :start v
+                                                                   :snap? false}))})
+                     :grid-pane/row 0 :grid-pane/column 1)
+              (assoc (field-label length-label) :grid-pane/row 1 :grid-pane/column 0)
+              (assoc (beats-field {:id "timeline-clip-length"
+                                   :value (model/clip-length item)
+                                   :floor model/min-clip-length
+                                   :event-for (fn [v]
+                                                (op-event show-id {:op :trim-end :clip-id (:id item)
+                                                                   :length v
+                                                                   :snap? false}))})
+                     :grid-pane/row 1 :grid-pane/column 1)]})
+
 (defn- clip-section
   [{:keys [show-id tracks explain]} clip]
   (let [track (model/find-track tracks (:track-id clip))
@@ -119,36 +134,16 @@
      (if take-label
        {:fx/type :label :id "timeline-clip-take" :text take-label :style-class "tl-field-value"}
        {:fx/type :region :managed false})
-     {:fx/type :grid-pane
-      :hgap 8 :vgap 6
-      :children [(assoc (field-label "Start") :grid-pane/row 0 :grid-pane/column 0)
-                 (assoc (beats-field {:id "timeline-clip-start"
-                                      :value (model/clip-start clip)
-                                      :floor 0.0
-                                      :event-for (fn [v]
-                                                   (op-event show-id {:op :move-clips :clip-ids #{(:id clip)}
-                                                                      :anchor-id (:id clip) :start v
-                                                                      :snap? false}))})
-                        :grid-pane/row 0 :grid-pane/column 1)
-                 (assoc (field-label "Length") :grid-pane/row 1 :grid-pane/column 0)
-                 (assoc (beats-field {:id "timeline-clip-length"
-                                      :value (model/clip-length clip)
-                                      :floor model/min-clip-length
-                                      :event-for (fn [v]
-                                                   (op-event show-id {:op :trim-end :clip-id (:id clip)
-                                                                      :length v
-                                                                      :snap? false}))})
-                        :grid-pane/row 1 :grid-pane/column 1)]}
+     (timing-grid show-id clip "Length")
      (field-label "Track")
-     {:fx/type :combo-box
-      :items leaves
-      :value (or (u/seek #(= (:id %) (:id track)) leaves) track)
-      :max-width Double/MAX_VALUE
-      :button-cell (fn [t] {:text (:name t "Track")})
-      :cell-factory {:fx/cell-type :list-cell :describe (fn [t] {:text (:name t "Track")})}
-      :on-value-changed (fn [t]
-                          (when (and t (not= (:id t) (:track-id clip)))
-                            (apply-op! show-id {:op :set-clip-track :clip-id (:id clip) :track-id (:id t)})))}
+     (text/cells {:fx/type :combo-box
+                  :items leaves
+                  :value (or (u/seek #(= (:id %) (:id track)) leaves) track)
+                  :max-width Double/MAX_VALUE
+                  :on-value-changed (fn [t]
+                                      (when (and t (not= (:id t) (:track-id clip)))
+                                        (apply-op! show-id {:op :set-clip-track :clip-id (:id clip) :track-id (:id t)})))}
+                 (fn [t] {:text (:name t "Track")}))
      (if (= :fx (:type clip))
        {:fx/type :region :managed false}
        {:fx/type target-control/target-field
@@ -174,29 +169,6 @@
                     :on-text-event (assoc target :event/type :timeline/update-clip-param)
                     :on-color-event (assoc target :event/type :timeline/update-clip-color)
                     :label-width param-controls/default-label-width})}])))
-
-(defn- timing-grid
-  [show-id item length-label]
-  {:fx/type :grid-pane
-   :hgap 8 :vgap 6
-   :children [(assoc (field-label "Start") :grid-pane/row 0 :grid-pane/column 0)
-              (assoc (beats-field {:id "timeline-clip-start"
-                                   :value (model/clip-start item)
-                                   :floor 0.0
-                                   :event-for (fn [v]
-                                                (op-event show-id {:op :move-clips :clip-ids #{(:id item)}
-                                                                   :anchor-id (:id item) :start v
-                                                                   :snap? false}))})
-                     :grid-pane/row 0 :grid-pane/column 1)
-              (assoc (field-label length-label) :grid-pane/row 1 :grid-pane/column 0)
-              (assoc (beats-field {:id "timeline-clip-length"
-                                   :value (model/clip-length item)
-                                   :floor model/min-clip-length
-                                   :event-for (fn [v]
-                                                (op-event show-id {:op :trim-end :clip-id (:id item)
-                                                                   :length v
-                                                                   :snap? false}))})
-                     :grid-pane/row 1 :grid-pane/column 1)]})
 
 (defn- no-light-section
   [{:keys [show-id tracks]} kind item]
@@ -403,14 +375,12 @@
                                          (when-let [t (tc/parse-tc text fps)]
                                            (op-event show-id {:op :set-tc-start :seconds (tc/tc->seconds t fps)})))})
                  (cell 3 0 (field-label "Frame rate"))
-                 (cell 3 1 {:fx/type :combo-box
-                            :id "timeline-tc-fps"
-                            :items tc/frame-rates
-                            :value fps
-                            :button-cell (fn [f] {:text (fps-name f)})
-                            :cell-factory {:fx/cell-type :list-cell
-                                           :describe (fn [f] {:text (fps-name f)})}
-                            :on-value-changed {:event/type :timeline/set-tc-fps :show-id show-id}})
+                 (cell 3 1 (text/cells {:fx/type :combo-box
+                                        :id "timeline-tc-fps"
+                                        :items tc/frame-rates
+                                        :value fps
+                                        :on-value-changed {:event/type :timeline/set-tc-fps :show-id show-id}}
+                                       (fn [f] {:text (fps-name f)})))
                  (cell 4 0 (field-label "Follow"))
                  (cell 4 1 (assoc (chase-toggle show-id chase) :grid-pane/column-span 2))]}
      {:fx/type mtc-rate-warning :fps fps}

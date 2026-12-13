@@ -95,10 +95,9 @@
       :else b)))
 
 (defn quantize-span
-  "[start′ end′] for the span [start end] by opts {:grid :amount :starts?
-   :ends? :pass}. A start keeps the span's length unless :ends?; an end
-   that would land on or before start′ goes toward the next line after it.
-   With :pass only the start moves, at amount 1 (pass-start)."
+  "[start′ end′] of span [start end] quantized by opts {:grid :amount :starts?
+   :ends? :pass}: a start keeps the length unless :ends?; an end never lands
+   on or before start′; with :pass only the start moves, fully."
   [[start end] {:keys [grid starts? ends? pass] :as opts}]
   (let [start (double start)
         end (double end)

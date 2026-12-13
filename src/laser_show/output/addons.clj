@@ -1,20 +1,9 @@
 (ns laser-show.output.addons
-  "Output drivers from add-on jars (plans/2026-11-19-output-drivers/01@639000ae §4).
-
-   - addons-dir: where the jars go (the laser-show.addons-dir JVM property,
-     else ~/LaserShowProjects/addons).
-   - load-all! loads them once, at startup: it swaps in pending installs,
-     checks each add-on's laser-show-addon.edn (read as EDN, never
-     evaluated), gives each jar its own parent-first URLClassLoader,
-     requires its driver namespaces, validates the drivers and registers all
-     of an add-on's drivers or none. It returns a status per add-on, as data.
-   - install! copies a jar in as <name>.jar.new, which the next load-all!
-     swaps in (a loaded jar is locked on Windows).
-   - Loading this namespace loads laser-show.output.api, the add-ons'
-     facade, with the app's classloader, so every add-on uses that one copy.
-
-   Nothing here touches app state or the UI: app/start! passes the statuses
-   on in :addons/loaded."
+  "Output drivers from add-on jars (docs/OUTPUT_DRIVERS.md §4). load-all!
+   loads them once at startup, each jar under its own parent-first
+   classloader, all of an add-on's drivers or none, and returns a status per
+   add-on as data; install! stages a jar as <name>.jar.new. Loading this
+   loads output.api with the app's classloader. No app state or UI here."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -123,8 +112,15 @@
     (catch Exception e
       {:error (str "Can't read " descriptor-name " in " label ": " (ex-message e))})))
 
-(defn- descriptor-problem
-  [d label]
+(defn- bundles-problem [bundles label]
+  (case bundles
+    :clojure (str label " bundles Clojure; build it with Clojure as a provided dependency")
+    :laser-show (str label " has files under laser_show/: add-on namespaces must not start with laser-show., "
+                     "and laser-show must be a provided dependency, not bundled")
+    nil))
+
+(defn- jar-problem
+  [d bundles label]
   (let [bad (str "Bad " descriptor-name " in " label ": ")
         {:keys [id drivers platforms]} d]
     (cond
@@ -141,8 +137,9 @@
       (str bad ":platforms must be a vector of platforms")
 
       :else
-      (when-let [p (first (remove known-platform? platforms))]
-        (str "Unknown platform " (pr-str p))))))
+      (if-let [p (first (remove known-platform? platforms))]
+        (str "Unknown platform " (pr-str p))
+        (bundles-problem bundles label)))))
 
 (defn- descriptor-keys
   [d]
@@ -170,13 +167,6 @@
       (catch Exception e
         {:error (str "Can't read " label ": " (ex-message e))}))))
 
-(defn- bundles-problem [bundles label]
-  (case bundles
-    :clojure (str label " bundles Clojure; build it with Clojure as a provided dependency")
-    :laser-show (str label " has files under laser_show/: add-on namespaces must not start with laser-show., "
-                     "and laser-show must be a provided dependency, not bundled")
-    nil))
-
 (def ^:private ^URLStreamHandlerFactory uncached-jar-handlers
   (reify URLStreamHandlerFactory
     (createURLStreamHandler [_ protocol]
@@ -201,25 +191,21 @@
 
 (defn- resolve-drivers
   [syms ^ClassLoader loader]
-  (let [thread (Thread/currentThread)
-        old (.getContextClassLoader thread)]
-    (.setContextClassLoader thread loader)
-    (try
-      (with-bindings {clojure.lang.Compiler/LOADER (DynamicClassLoader. loader)}
-        (reduce (fn [acc sym]
-                  (let [ns-sym (symbol (namespace sym))]
-                    (forget-failed-load! ns-sym)
-                    (if-let [error (try (require ns-sym) nil
-                                        (catch Throwable e
-                                          (str "Could not load " ns-sym ": " (root-message e))))]
-                      (reduced {:error error})
-                      (if-let [v (find-var sym)]
-                        (update acc :drivers conj [sym @v])
-                        (reduced {:error (str "Driver var " sym " is not defined")})))))
-                {:drivers []}
-                syms))
-      (finally
-        (.setContextClassLoader thread old)))))
+  (driver/with-loader
+    {::driver/loader loader}
+    #(with-bindings {clojure.lang.Compiler/LOADER (DynamicClassLoader. loader)}
+       (reduce (fn [acc sym]
+                 (let [ns-sym (symbol (namespace sym))]
+                   (forget-failed-load! ns-sym)
+                   (if-let [error (try (require ns-sym) nil
+                                       (catch Throwable e
+                                         (str "Could not load " ns-sym ": " (root-message e))))]
+                     (reduced {:error error})
+                     (if-let [v (find-var sym)]
+                       (update acc :drivers conj [sym @v])
+                       (reduced {:error (str "Driver var " sym " is not defined")})))))
+               {:drivers []}
+               syms))))
 
 (defn- driver-problem
   [[sym d] ids-before]
@@ -301,8 +287,7 @@
         status #(merge (descriptor-keys descriptor) {:source source :state %1 :error %2})]
     (if error
       {:status {:source source :state :failed :error error}}
-      (if-let [problem (or (descriptor-problem descriptor label)
-                           (bundles-problem bundles label))]
+      (if-let [problem (jar-problem descriptor bundles label)]
         {:status (status :failed problem)}
         (cond
           (not (supports-platform? (:platforms descriptor) platform))
@@ -360,19 +345,9 @@
        :error (str "Can't create the add-ons folder: " (ex-message e))})))
 
 (defn load-all!
-  "Load every add-on (01 §4.2) and return a status for each one tried
-   (01 §4.3), in order: the classpath's descriptors, then the folder's jars
-   by file name. A failed or skipped add-on never stops the others, and
-   this never throws.
-
-   opts:
-   - :dir               the add-ons folder (required)
-   - :platform          {:os :arch} to load for (default current-platform)
-   - :classpath-loader  the classloader whose laser-show-addon.edn resources
-                        load first, with it as their loader (default the
-                        context classloader; nil for none)
-   - :parent-loader     the parent of each jar's own loader (default the
-                        context classloader)"
+  "Load every add-on and return a status for each tried, in order: the
+   classpath's descriptors, then the folder's jars by name; never throws.
+   opts: :dir (required), :platform, :classpath-loader, :parent-loader."
   [{:keys [dir platform parent-loader] :as opts}]
   (let [context (.getContextClassLoader (Thread/currentThread))
         dir (io/file dir)
@@ -391,12 +366,9 @@
              sources))))
 
 (defn install!
-  "Copy the add-on jar src into dir as <name>.jar.new, which the next
-   load-all! swaps in: a loaded jar can't be replaced on Windows. Makes dir
-   if it is missing. Returns {:file the .jar.new, :replaced? whether a jar
-   of that name is already there, :descriptor its :id :name :version}.
-   Throws an ex-info, writing nothing, when src isn't a .jar or its
-   descriptor doesn't pass load-all!'s checks."
+  "Copy the add-on jar src into dir as <name>.jar.new for the next
+   load-all! (a loaded jar is locked on Windows): {:file :replaced?
+   :descriptor}. Throws an ex-info, writing nothing, when the jar fails load-all!'s checks."
   [src dir]
   (let [^File src (io/file src)
         ^File dir (io/file dir)
@@ -405,7 +377,7 @@
     (when-not (str/ends-with? (lower-name src) ".jar")
       (fail (str n " is not a .jar file")))
     (let [{:keys [descriptor bundles error]} (read-jar src)]
-      (when-let [problem (or error (descriptor-problem descriptor n) (bundles-problem bundles n))]
+      (when-let [problem (or error (jar-problem descriptor bundles n))]
         (fail problem))
       (Files/createDirectories (.toPath dir) (make-array FileAttribute 0))
       (let [target (io/file dir (str n ".new"))
@@ -424,12 +396,9 @@
         {:file target :replaced? replaced? :descriptor (descriptor-keys descriptor)}))))
 
 (defn unload-all!
-  "Unregister every add-on driver and close the classloader of each one
-   from a jar (a classpath add-on's loader is the app's). Only for
-   when no engine runs: app/stop!, after the output runtime is drained, so
-   the next start (a REPL restart, the next UI test) loads the add-ons again
-   instead of finding their ids taken. A namespace an add-on loaded stays
-   loaded in the JVM. Returns the ids it unregistered."
+  "Unregister every add-on driver and close each jar's classloader, once
+   no engine runs (app/stop!), so the next start loads them again. Their
+   namespaces stay loaded. Returns the ids unregistered."
   []
   (into []
         (keep (fn [d]

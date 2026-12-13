@@ -1,35 +1,9 @@
 (ns laser-show.views.components.list-dnd
-  "Drag-and-drop functionality for the hierarchical list component.
-   
-   This namespace provides JavaFX drag source and target setup functions
-   that work with the list component's event system.
-   
-   Each setup takes `address`, a function of no arguments giving the list's
-   command address, {:component-id :items-path :on-change-event
-   :on-change-params}, or nil once the node is in no list. The handlers are
-   installed once, on a node a later render can give to another list (an
-   editor showing another cell, the same effects at another path), so they
-   call it when an event comes. A drag ends in the list it started in.
-   
-   Event Flow:
-   1. User starts dragging -> setup-drag-source! dispatches :list/start-drag
-   2. User drags over target -> setup-drag-target! dispatches :list/update-drop-target
-   3. User drops -> setup-drag-target! dispatches handle-drop! which triggers :list/perform-drop
-   4. Drag completes -> clears drag state via :list/clear-drag
-   
-   A list drag carries its list and item in the app's private format
-   (drag-content), and the targets take only such drags: text dragged in
-   from another app, or a timeline bank item, is left to the node's other
-   handlers. Of those a list takes only its own (own-dragging): a drag
-   from another list moves nothing, nor do this list's :dragging-ids left
-   over from a drag whose drag-done never came. A drop that moves nothing
-   says so (setDropCompleted false), so the source doesn't take it for a
-   move.
-   
-   CSS Classes Applied:
-   - chain-item-dragging - on item being dragged
-   - chain-item-drop-before / chain-item-drop-after - drop position indicators
-   - group-header-drop-before / group-header-drop-into - group drop indicators"
+  "Drag and drop for the list. Each setup takes address, a fn giving the list's command
+   address (or nil), called when an event comes, since a later render can give the node
+   to another list. A drag carries its list and item in the app's private format and
+   only its own list takes it; a drop that moves nothing says so (setDropCompleted
+   false)."
   (:require
    [laser-show.common.util :as u]
    [laser-show.events.core :as events]
@@ -122,20 +96,9 @@
         (.add style-class class-to-add)))))
 
 (defn setup-drag-source!
-  "Setup drag source handlers on a node.
-   
-   When drag starts:
-   1. Starts it with its list and item in the app's format
-      (dd/start-drag!, which keeps it on the scene for a
-      platform that hides the content until the drop)
-   2. Dispatches :list/start-drag event, in the list at (address)
-   3. Adds 'chain-item-dragging' CSS class
-   
-   When drag completes:
-   1. Removes dragging CSS class
-   2. Clears any lingering drop target styling
-   3. Dispatches :list/clear-drag event, in the list the drag started in
-      (a drop can take the node out of its list first)"
+  "The drag source handlers on node: a drag starts in the app's format (dd/start-drag!)
+   and :list/start-drag; its end clears the styling and sends :list/clear-drag to the
+   list it started in."
   [^Node node item-id address]
   (let [dragging-in (atom nil)]
     (.setOnDragDetected node
@@ -179,18 +142,9 @@
     (if (< y (* height 0.5)) :before :after)))
 
 (defn setup-drag-target!
-  "Setup drag target handlers on a node, for its own list's drags only
-   (own-dragging).
-   
-   Parameters:
-   - target-id: the item node shows
-   - group?: true if this is a group header (enables :into drop position)
-   - address: the list's command address when an event comes (ns doc): its
-     :component-id has the drag state, and a drop changes its items
-   
-   Drop Position Calculation:
-   - For groups: top 25% = :before, middle 50% = :into, bottom 25% = :after
-   - For items: top 50% = :before, bottom 50% = :after"
+  "The drag target handlers on node (target-id) for its own list's drags: a group takes
+   top 25 % :before, middle 50 % :into, bottom 25 % :after; an item top half :before,
+   bottom half :after."
   [^Node node target-id group? address]
   (let [drop-position-atom (atom :before)]
     (.setOnDragOver node
@@ -243,10 +197,8 @@
                                     (.consume event)))))))))))
 
 (defn setup-container-drop-target!
-  "Setup drag target handlers on a container node (e.g. ScrollPane or background VBox)
-   so dropping on empty space appends dragged items to the top-level list:
-   the one at (address) when the drop comes (ns doc). Its own drags only
-   (own-dragging)."
+  "The drop target on a list's container: a drop on empty space appends the dragged
+   items to its top level, in the list at (address) then."
   [^Node node address]
   (.setOnDragOver node
                   (on-fx-event

@@ -62,14 +62,9 @@
        vec))
 
 (defn learn-menu-items
-  "A control's Learn, Cancel Learning and Clear menu items for target,
-   ids id-prefix-learn, -cancel-learn and -clear, read through context:
-   Learn starts a learn into the open show (subs/document-id), Cancel ends
-   the one waiting for target (subs/learn-for-target; disabled while none
-   waits), and Clear, named with its bindings (the noun plural for two or
-   more), sends clear. noun is what the items call it: \"Control\",
-   \"Stop Control\". Every learn menu builds its items here, so they read
-   the same everywhere."
+  "A control's Learn, Cancel Learning and Clear items for target (ids id-prefix-learn,
+   -cancel-learn, -clear): Learn into the open show, Cancel the learn waiting for
+   target, Clear named with its bindings. Every learn menu uses it."
   [context {:keys [id-prefix noun target bindings clear]}]
   (let [learn (fx/sub-ctx context subs/learn-for-target target)
         document-id (fx/sub-ctx context subs/document-id)]
@@ -130,19 +125,9 @@
     :else (str store-key)))
 
 (defn trigger-bank
-  "The Controls dialog's list of the controls learned for a cell, its
-   Behavior picker and its Learn Control… button.
-   
-   Props:
-   - :col, :row - Cell coordinates
-   - :cell-mode - :cue or :effects
-   - :trigger-map - Map of input-key -> target-action
-   - :learn - The learn waiting for this cell, as its Cancel names it
-     ({:learn-id :document-id}), or nil
-   - :behavior - The behaviour shown (:follow or :momentary,
-     subs/trigger-editor-behavior): a waiting learn's, else the cell's
-     first binding's, else the editor's choice
-   - :document-id - The open show's, sent with Learn and the choice"
+  "The Controls dialog's list of a cell's learned controls, its Behavior picker
+   (:behavior: a waiting learn's, else the first binding's, else the editor's choice)
+   and Learn Control…."
   [{:keys [col row cell-mode trigger-map learn behavior document-id]}]
   (let [effects? (= cell-mode :effects)
         target-type (if effects? :trigger-effect :trigger-cue)

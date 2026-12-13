@@ -1,23 +1,9 @@
 (ns laser-show.events.live-edits
-  "A drag's live edits (editor-fps plan B4): what a pressed visual editor
-   has changed that app state doesn't hold yet. The canvas's pump puts its
-   drag's newest events here each pulse instead of dispatching them (put!),
-   and dispatches them once, at release. The show clock applies them to
-   each tick's state for the render only (render-state), and never writes
-   that state back, so a drag changes the laser at the pulse rate while app
-   state, undo and the unsaved flag see one edit, the release's.
-
-   An entry is live (live?) only while it was made in the document that is
-   open and its press is history's open one, not yet due: an edit from
-   elsewhere, the press's deadline or New/Open ends it at the next tick.
-   Each event goes through events.core/inner-pipeline, so the show lock
-   refuses a live edit as it refuses the event. Never live: a projector's
-   calibration (:projector-effects) and its safety zone, which the engines
-   apply next to the safety stage.
-
-   The store: {source-id {:events [event …] :seq n :document-id id}}, the
-   FX thread's writes (put!, release!, clear!) and the show clock's reads
-   (entries), its render state (tick-state, which keeps the last one)."
+  "A drag's live edits: a pressed editor's pump puts its newest events here
+   each pulse and dispatches them once, at release; the show clock applies
+   them to each tick's render state only, so app state and undo see one edit.
+   Live only in the open document while its press is history's open one. Never
+   live: calibration and safety zones. {source-id {:events :seq :document-id}}."
   (:require [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.state.history :as history]))
@@ -87,11 +73,9 @@
     (if (contains? result :state) (:state result) state)))
 
 (defn render-state
-  "{:state :failed}: state with every live? entry of entries applied, in
-   :seq order, through events.core/inner-pipeline at now-ms (epoch ms), for
-   the render only; state itself when none applies. Only an entry's
-   live-event? events apply. An entry whose event throws is left out:
-   :failed is {source-id throwable}; :applied, the sources that applied."
+  "{:state :failed :applied}: state with every live? entry applied in :seq
+   order through inner-pipeline at now-ms, for the render only. An entry that
+   throws is left out, in :failed {source-id throwable}."
   [state entries now-ms]
   (let [live (sort-by (comp :seq val) (filter #(live? state (val %) now-ms) entries))]
     (if (empty? live)
@@ -110,12 +94,9 @@
   (atom nil))
 
 (defn tick-state
-  "The show clock's render state for a tick: render-state of state and the
-   store now, at now-ms, computed once per change of either (the last
-   result is kept, and dropped once the store is empty). {:state :failed
-   :applied}, as render-state's: the failed sources are released from the
-   store, and :failed and :applied are given only on the tick that
-   computed them."
+  "The show clock's render state for a tick (render-state of state and the
+   store), computed once per change; the failed sources are released, and
+   :failed and :applied come only on the tick that computed them."
   [state now-ms]
   (let [entries @!edits]
     (if (empty? entries)

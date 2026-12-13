@@ -1,12 +1,4 @@
 (ns laser-show.events.projector-handlers-test
-  "Tests for complex projector handler logic.
-   
-   Tests projector operations including:
-   - Adding projectors from discovered devices
-   - Corner-pin configuration (on the projectors)
-   - Zone group assignments
-   - Virtual projector management
-   - Path-based selection with Ctrl/Shift modifiers"
   (:require
    [clojure.edn :as edn]
    [clojure.java.io :as io]
@@ -28,7 +20,8 @@
    [laser-show.state.domains :refer [build-initial-state]]
    [laser-show.state.persistent :as persistent]
    [laser-show.state.rig-file :as rig-file]
-   [laser-show.state.rig-store :as rig-store]))
+   [laser-show.state.rig-store :as rig-store]
+   [laser-show.test-support.pipeline :as pipeline]))
 
 (def base-state
   "Base state using actual app initial state structure."
@@ -276,83 +269,35 @@
              (get-in (projector-handlers/handle {:event/type :projectors/scan-failed :error nil :state scanning})
                      [:state :ui :notice :text]))))))
 
-(deftest handle-projectors-add-manual-with-nil-host-throws-test
-  (testing "Manual projector with nil host throws exception"
-    (let [event {:event/type :projectors/add-manual
-                 :name "Invalid Projector"
-                 :host nil
-                 :port 7255
-                 :state sample-state}]
-      (is (thrown? AssertionError (projector-handlers/handle event))
-          "Should throw AssertionError for nil host"))))
-
-(deftest handle-projectors-add-manual-with-blank-host-throws-test
-  (testing "Manual projector with blank host throws exception"
-    (let [event {:event/type :projectors/add-manual
-                 :name "Invalid Projector"
-                 :host ""
-                 :port 7255
-                 :state sample-state}]
-      (is (thrown? AssertionError (projector-handlers/handle event))
-          "Should throw AssertionError for blank host"))))
-
-(deftest handle-projectors-add-manual-with-whitespace-host-throws-test
-  (testing "Manual projector with whitespace-only host throws exception"
-    (let [event {:event/type :projectors/add-manual
-                 :name "Invalid Projector"
-                 :host "   "
-                 :port 7255
-                 :state sample-state}]
-      (is (thrown? AssertionError (projector-handlers/handle event))
-          "Should throw AssertionError for whitespace-only host"))))
+(deftest handle-projectors-add-manual-without-a-host-throws-test
+  (doseq [host [nil "" "   "]]
+    (is (thrown? AssertionError (projector-handlers/handle {:event/type :projectors/add-manual :name "Invalid Projector"
+                                                             :host host :port 7255 :state sample-state}))
+        (pr-str host))))
 
 (deftest handle-scan-complete-skips-invalid-devices-test
-  (testing "Auto-discovered devices with invalid addresses are created but validation happens at streaming time"
-    (let [invalid-device {:address nil
-                          :host-name "BadDevice"
-                          :port 7255
-                          :unit-id "XYZ"
-                          :services [{:service-id 0 :name "Output" :flags {}}]}
-          event {:event/type :projectors/scan-complete
-                 :devices [invalid-device]
-                 :state sample-state}
-          result (try
-                   (projector-handlers/handle event)
-                   (catch AssertionError _e
-                     {:state sample-state}))]
-      (is (or (empty? (get-in result [:state :projectors]))
-              (= sample-state (:state result)))
-          "Should not create projector with invalid host"))))
+  (is (= (:projectors sample-state)
+         (get-in (projector-handlers/handle {:event/type :projectors/scan-complete
+                                             :devices [{:address nil :host-name "BadDevice" :port 7255 :unit-id "XYZ"
+                                                        :services [{:service-id 0 :name "Output" :flags {}}]}]
+                                             :state sample-state})
+                 [:state :projectors]))
+      "a device without an address adds no laser"))
 
-(deftest handle-projectors-update-settings-with-valid-host-test
-  (testing "Updating host to valid value succeeds"
-    (let [event {:event/type :projectors/update-settings
-                 :projector-id test-projector-id
-                 :updates {:host "192.168.1.200"}
-                 :state state-with-projector}
-          result (projector-handlers/handle event)
-          updated-host (get-in result [:state :projectors test-projector-id :host])]
-      (is (= "192.168.1.200" updated-host) "Should update to new valid host"))))
-
-(deftest handle-projectors-update-settings-ignores-nil-host-test
-  (testing "A nil host is ignored; the other updates still apply"
-    (let [event {:event/type :projectors/update-settings
-                 :projector-id test-projector-id
-                 :updates {:host nil :name "Renamed"}
-                 :state state-with-projector}
-          projector (get-in (projector-handlers/handle event) [:state :projectors test-projector-id])]
-      (is (= "192.168.1.100" (:host projector)) "Host is unchanged")
-      (is (= "Renamed" (:name projector))))))
-
-(deftest handle-projectors-update-settings-ignores-blank-host-test
-  (testing "A blank host is ignored instead of throwing"
-    (doseq [blank ["" "   "]]
-      (let [event {:event/type :projectors/update-settings
-                   :projector-id test-projector-id
-                   :updates {:host blank}
-                   :state state-with-projector}]
-        (is (= "192.168.1.100"
-               (get-in (projector-handlers/handle event) [:state :projectors test-projector-id :host])))))))
+(deftest handle-projectors-update-settings-host-test
+  (doseq [[why updates expected] [["a valid host is set" {:host "192.168.1.200"} {:host "192.168.1.200"}]
+                                  ["a nil host is ignored; the other updates still apply" {:host nil :name "Renamed"}
+                                   {:host "192.168.1.100" :name "Renamed"}]
+                                  ["a blank host is ignored instead of throwing" {:host ""} {:host "192.168.1.100"}]
+                                  ["so is a whitespace one" {:host "   "} {:host "192.168.1.100"}]
+                                  ["without a host the rest applies" {:name "Updated Name" :port 7256}
+                                   {:host "192.168.1.100" :name "Updated Name" :port 7256}]]]
+    (is (= expected (select-keys (get-in (projector-handlers/handle {:event/type :projectors/update-settings
+                                                                     :projector-id test-projector-id
+                                                                     :updates updates :state state-with-projector})
+                                         [:state :projectors test-projector-id])
+                                 (keys expected)))
+        why)))
 
 (deftest handle-projectors-update-settings-validates-port-test
   (doseq [[port expected] [[7300 7300] [1 1] [65535 65535]
@@ -364,18 +309,6 @@
                    :state (assoc-in state-with-projector [:projectors test-projector-id :port] 7255)}]
         (is (= expected
                (get-in (projector-handlers/handle event) [:state :projectors test-projector-id :port])))))))
-
-(deftest handle-projectors-update-settings-without-host-succeeds-test
-  (testing "Updating other settings without touching host succeeds"
-    (let [event {:event/type :projectors/update-settings
-                 :projector-id test-projector-id
-                 :updates {:name "Updated Name" :port 7256}
-                 :state state-with-projector}
-          result (projector-handlers/handle event)
-          updated-name (get-in result [:state :projectors test-projector-id :name])
-          updated-port (get-in result [:state :projectors test-projector-id :port])]
-      (is (= "Updated Name" updated-name) "Should update name")
-      (is (= 7256 updated-port) "Should update port"))))
 
 (deftest scan-rate-is-clamped-test
   (doseq [[rate expected] [[25000 25000] [40000 40000] [500 1000] [200000 100000]
@@ -1003,14 +936,6 @@
   [state events]
   (reduce #(:state (projector-handlers/handle (assoc %2 :state %1))) state events))
 
-(defn- run-pipeline
-  [state event]
-  (let [effects (events/handle-event-pipeline (assoc event :state state :time 1000))
-        s (or (:state effects) state)]
-    (if-let [next-event (:dispatch effects)]
-      (run-pipeline s next-event)
-      s)))
-
 (deftest coordinate-intent-validates-current-zone-test
   (let [off (assoc-in outputting-state [:backend :streaming :running?] false)
         zone-of #(get-in % [:projectors :p1 :safety])]
@@ -1095,46 +1020,46 @@
             old-second-row (coord [:blocked 1 0] 0.35 :row-version v0)
             untouched? (fn [s label]
                          (doseq [event old-edits]
-                           (is (= s (run-pipeline s event)) (str label ": the old edit changes nothing")))
-                         (is (= s (run-pipeline s old-second-row)) (str label ": no row is made")))]
+                           (is (= s (pipeline/run-event s event)) (str label ": the old edit changes nothing")))
+                         (is (= s (pipeline/run-event s old-second-row)) (str label ": no row is made")))]
         (testing "after Blocked 1 is removed (Blocked 2 is first now)"
-          (let [removed (run-pipeline s0 {:event/type :projectors/remove-blocked-area :projector-id :p1 :index 0})]
+          (let [removed (pipeline/run-event s0 {:event/type :projectors/remove-blocked-area :projector-id :p1 :index 0})]
             (is (= [[0.3 0.3 0.4 0.4]] (:blocked (zone-of removed))))
             (untouched? removed "removed")
             (is (= [[0.25 0.3 0.4 0.4]]
-                   (:blocked (zone-of (run-pipeline removed (coord [:blocked 0 0] 0.25 :row-version (guard/rows-version removed :p1))))))
+                   (:blocked (zone-of (pipeline/run-event removed (coord [:blocked 0 0] 0.25 :row-version (guard/rows-version removed :p1))))))
                 "an edit from the editor as it is now lands")))
         (testing "after a whole zone with as many rows (copied from another laser)"
-          (untouched? (run-pipeline (with-zone s0 :p2 (update two-rows :blocked (comp vec reverse)))
+          (untouched? (pipeline/run-event (with-zone s0 :p2 (update two-rows :blocked (comp vec reverse)))
                                     {:event/type :projectors/copy-safety :from :p2 :to [:p1]})
                       "replaced"))
         (testing "after Undo puts back the rows"
-          (let [edited (run-pipeline s0 (coord [:blocked 1 2] 0.45 :row-version v0))
-                undone (run-pipeline edited {:event/type :edit/undo})]
+          (let [edited (pipeline/run-event s0 (coord [:blocked 1 2] 0.45 :row-version v0))
+                undone (pipeline/run-event edited {:event/type :edit/undo})]
             (is (= v0 (guard/rows-version edited :p1)) "an edit of one number keeps the rows")
             (is (= two-rows (zone-of undone)))
             (untouched? undone "undone")))
         (testing "a change to the limit only (a copied zone with the same blocked areas) keeps the rows' layout"
-          (let [limited (run-pipeline (with-zone s0 :p2 (assoc two-rows :limit [-0.6 -0.5 0.5 0.5]))
+          (let [limited (pipeline/run-event (with-zone s0 :p2 (assoc two-rows :limit [-0.6 -0.5 0.5 0.5]))
                                       {:event/type :projectors/copy-safety :from :p2 :to [:p1]})]
             (is (= [-0.6 -0.5 0.5 0.5] (:limit (zone-of limited))))
             (is (= v0 (guard/rows-version limited :p1)))
             (is (not= (guard/geometry-version s0 :p1) (guard/geometry-version limited :p1)))
-            (is (= [[-0.3 -0.2 0.2 0.2] [0.3 0.3 0.4 0.4]] (:blocked (zone-of (run-pipeline limited old-edit))))
+            (is (= [[-0.3 -0.2 0.2 0.2] [0.3 0.3 0.4 0.4]] (:blocked (zone-of (pipeline/run-event limited old-edit))))
                 "an edit from before still lands on its row")))
         (testing "a projector removed loses its versions; put back, it gets new ones"
-          (let [stamped (run-pipeline s0 (coord [:limit 0] -0.4))
-                gone (run-pipeline stamped {:event/type :projectors/remove :projector-id :p1})
-                back (run-pipeline gone {:event/type :edit/undo})]
+          (let [stamped (pipeline/run-event s0 (coord [:limit 0] -0.4))
+                gone (pipeline/run-event stamped {:event/type :projectors/remove :projector-id :p1})
+                back (pipeline/run-event gone {:event/type :edit/undo})]
             (is (pos? (guard/geometry-version stamped :p1)))
             (is (not (contains? (get-in gone [:projector-ui :safety-versions :by-id]) :p1)))
             (is (< (guard/geometry-version stamped :p1) (guard/geometry-version back :p1)))
             (is (not= v0 (guard/rows-version back :p1)))
             (untouched? back "put back")))
         (testing "a projector removed: nothing makes it again"
-          (let [gone (run-pipeline s0 {:event/type :projectors/remove :projector-id :p1})]
+          (let [gone (pipeline/run-event s0 {:event/type :projectors/remove :projector-id :p1})]
             (doseq [event [old-edit (coord [:limit 0] -0.4) {:event/type :projectors/reset-safety :projector-id :p1}]]
-              (is (not (contains? (:projectors (run-pipeline gone event)) :p1)) (pr-str (:path event))))))))))
+              (is (not (contains? (:projectors (pipeline/run-event gone event)) :p1)) (pr-str (:path event))))))))))
 
 (defn- allow
   [state]
@@ -1178,18 +1103,18 @@
     (testing "a drag of a blocked area keeps the rows' layout: a field from before still lands on its row"
       (let [s0 (with-zone off :p1 two-rows)
             v0 (guard/rows-version s0 :p1)
-            moved (run-pipeline s0 (drag [:blocked 0] {0 -0.3 1 -0.3 2 0.1 3 0.1} :row-version v0))]
+            moved (pipeline/run-event s0 (drag [:blocked 0] {0 -0.3 1 -0.3 2 0.1 3 0.1} :row-version v0))]
         (is (= v0 (guard/rows-version moved :p1)))
         (is (not= (guard/geometry-version s0 :p1) (guard/geometry-version moved :p1)))
         (is (= [[-0.3 -0.3 0.1 0.1] [0.35 0.3 0.4 0.4]]
-               (:blocked (zone-of (run-pipeline moved (coord [:blocked 1 0] 0.35 :row-version v0))))))))))
+               (:blocked (zone-of (pipeline/run-event moved (coord [:blocked 1 0] 0.35 :row-version v0))))))))))
 
 (deftest a-drag-asks-a-question-of-its-own-test
   (let [live (with-zone outputting-state :p1 small)
         zone-of #(get-in % [:projectors :p1 :safety])
         question #(get-in % [:ui :dialogs :confirm])
         wider (drag [:limit] {2 0.75})
-        asked (run-pipeline live wider)
+        asked (pipeline/run-event live wider)
         id (get-in asked [:ui :dialogs :confirm :safety-review :id])]
     (testing "a drag that widens a live laser's zone asks, and changes nothing yet"
       (is (= small (zone-of asked)))
@@ -1201,29 +1126,29 @@
               :safety-review {:id id :geometry 0
                               :intent {:event/type :projectors/drag-safety :projector-id :p1 :path [:limit] :coordinates {2 0.75}}}}
              (question asked)))
-      (is (= asked (run-pipeline asked (drag [:limit] {3 0.8}))) "another widening while it asks is dropped"))
+      (is (= asked (pipeline/run-event asked (drag [:limit] {3 0.8}))) "another widening while it asks is dropped"))
     (testing "its Allow sets what it moved, in the zone it asked about"
-      (let [allowed (run-pipeline asked (allow asked))]
+      (let [allowed (pipeline/run-event asked (allow asked))]
         (is (= [-0.5 -0.5 0.75 0.5] (:limit (zone-of allowed))))
         (is (= {:open? false} (question allowed)))
         (is (= "Change Safety Zone" (history/undo-label (:history allowed))))))
     (testing "a field's edit before it asked: the drag lands beside it, Allow and all"
-      (let [first-edit (run-pipeline live (coord [:limit 0] -0.4))
-            asked (run-pipeline first-edit wider)]
-        (is (= [-0.4 -0.5 0.75 0.5] (:limit (zone-of (run-pipeline asked (allow asked))))))))
+      (let [first-edit (pipeline/run-event live (coord [:limit 0] -0.4))
+            asked (pipeline/run-event first-edit wider)]
+        (is (= [-0.4 -0.5 0.75 0.5] (:limit (zone-of (pipeline/run-event asked (allow asked))))))))
     (testing "a field's edit while it asks, then the Allow: it writes nothing, and says so"
-      (let [tightened (run-pipeline asked (coord [:limit 0] -0.4))
-            stale (run-pipeline tightened (allow asked))]
+      (let [tightened (pipeline/run-event asked (coord [:limit 0] -0.4))
+            stale (pipeline/run-event tightened (allow asked))]
         (is (= [-0.4 -0.5 0.5 0.5] (:limit (zone-of tightened))) "the edit applies while it asks")
         (is (= [-0.4 -0.5 0.5 0.5] (:limit (zone-of stale))) "the old Allow neither undoes it nor widens the zone")
         (is (= {:open? false} (question stale)))
         (is (= changed-text (get-in stale [:ui :notice :text])))
         (is (= (get-in tightened [:history :undo-stack]) (get-in stale [:history :undo-stack])) "and adds no undo step")))
     (testing "a bare :confirmed? is no permission, nor an answer to no question"
-      (let [s (run-pipeline live (assoc wider :confirmed? true))]
+      (let [s (pipeline/run-event live (assoc wider :confirmed? true))]
         (is (= small (zone-of s)))
         (is (true? (:open? (question s)))))
-      (is (= live (run-pipeline live {:event/type :projectors/drag-safety :review-id id :confirmed? true}))))))
+      (is (= live (pipeline/run-event live {:event/type :projectors/drag-safety :review-id id :confirmed? true}))))))
 
 (deftest removing-a-blocked-area-asks-a-question-of-its-own-test
   (let [three {:limit [-0.9 -0.9 0.9 0.9] :blocked [[-0.8 -0.8 -0.7 -0.7] [-0.2 -0.2 0.2 0.2] [0.5 0.5 0.6 0.6]]}
@@ -1231,18 +1156,18 @@
         zone-of #(get-in % [:projectors :p1 :safety])
         off #(assoc-in % [:backend :streaming :running?] false)
         remove (fn [index] {:event/type :projectors/remove-blocked-area :projector-id :p1 :index index :row-version 0})
-        asked (run-pipeline live (remove 1))]
+        asked (pipeline/run-event live (remove 1))]
     (is (= three (zone-of asked)) "it asks first")
     (testing "its Allow removes the area it asked about"
-      (is (= [[-0.8 -0.8 -0.7 -0.7] [0.5 0.5 0.6 0.6]] (:blocked (zone-of (run-pipeline asked (allow asked)))))))
+      (is (= [[-0.8 -0.8 -0.7 -0.7] [0.5 0.5 0.6 0.6]] (:blocked (zone-of (pipeline/run-event asked (allow asked)))))))
     (testing "Blocked 1 removed while it asks: the Allow removes no other area, and says so"
-      (let [shifted (run-pipeline (off asked) {:event/type :projectors/remove-blocked-area :projector-id :p1 :index 0})
-            stale (run-pipeline (assoc-in shifted [:backend :streaming :running?] true) (allow asked))]
+      (let [shifted (pipeline/run-event (off asked) {:event/type :projectors/remove-blocked-area :projector-id :p1 :index 0})
+            stale (pipeline/run-event (assoc-in shifted [:backend :streaming :running?] true) (allow asked))]
         (is (= [[-0.2 -0.2 0.2 0.2] [0.5 0.5 0.6 0.6]] (:blocked (zone-of shifted))))
         (is (= [[-0.2 -0.2 0.2 0.2] [0.5 0.5 0.6 0.6]] (:blocked (zone-of stale))))
         (is (= changed-text (get-in stale [:ui :notice :text])))
         (testing "and its button, from the layout before, removes nothing either"
-          (is (= (zone-of shifted) (zone-of (run-pipeline shifted (remove 1))))))))))
+          (is (= (zone-of shifted) (zone-of (pipeline/run-event shifted (remove 1))))))))))
 
 (deftest copy-asks-a-question-of-its-own-test
   (let [zone {:limit [-0.7 -0.9 0.8 0.95] :blocked []}
@@ -1254,27 +1179,27 @@
         on #(assoc-in % [:backend :streaming :running?] true)
         zone-of (fn [s id] (get-in s [:projectors id :safety]))
         copy {:event/type :projectors/copy-safety :from :p1 :to [:p2]}
-        asked (run-pipeline live copy)
+        asked (pipeline/run-event live copy)
         id (get-in asked [:ui :dialogs :confirm :safety-review :id])]
     (is (= small (zone-of asked :p2)) "it asks first")
     (is (= {:id id :intent copy :zones {:p2 zone} :geometries {:p2 0}}
            (get-in asked [:ui :dialogs :confirm :safety-review])))
     (testing "its Allow copies the zone it asked about"
-      (is (= zone (zone-of (run-pipeline asked (allow asked)) :p2))))
+      (is (= zone (zone-of (pipeline/run-event asked (allow asked)) :p2))))
     (testing "the zone it copies changed while it asks: the Allow copies nothing, and says so"
-      (let [wider (on (run-pipeline (off asked) (coord [:limit 1] -1.0)))
-            stale (run-pipeline wider (allow asked))]
+      (let [wider (on (pipeline/run-event (off asked) (coord [:limit 1] -1.0)))
+            stale (pipeline/run-event wider (allow asked))]
         (is (= -1.0 (get-in (zone-of wider :p1) [:limit 1])))
         (is (= small (zone-of stale :p2)))
         (is (= {:open? false} (get-in stale [:ui :dialogs :confirm])))
         (is (= changed-text (get-in stale [:ui :notice :text])))))
     (testing "the zone it copies onto changed: nothing copied"
-      (let [tightened (run-pipeline asked (assoc (coord [:limit 0] -0.4) :projector-id :p2))
-            stale (run-pipeline tightened (allow asked))]
+      (let [tightened (pipeline/run-event asked (assoc (coord [:limit 0] -0.4) :projector-id :p2))
+            stale (pipeline/run-event tightened (allow asked))]
         (is (= [-0.4 -0.5 0.5 0.5] (:limit (zone-of stale :p2))))
         (is (= changed-text (get-in stale [:ui :notice :text])))))
     (testing "a bare :confirmed? is no permission: it asks"
-      (let [s (run-pipeline live (assoc copy :confirmed? true))]
+      (let [s (pipeline/run-event live (assoc copy :confirmed? true))]
         (is (= small (zone-of s :p2)))
         (is (true? (get-in s [:ui :dialogs :confirm :open?])))))))
 

@@ -1,10 +1,7 @@
 (ns laser-show.views.components.show-table-test
-  "The Shows table's columns, what a keystroke in its edit field runs
-   (plans/2026-11-25-timeline-shows@f4086ea1 06 §8), and what the Sync and
-   status cells show for shows that follow the CDJs, as their cell
-   factories describe them (test-support.desc): the selected segment, the
-   ⚠ of a CDJ show with no track and the deck that plays a show. Clicking
-   a segment is laser-show.ui-test.shows-cdj-views-test's."
+  "The Shows table's columns, its edit field's keys, and the Sync and status cells of
+   CDJ shows, as their cell factories describe them (clicking is
+   shows-cdj-views-test's)."
   (:require [cljfx.api :as fx]
             [cljfx.lifecycle :as lifecycle]
             [clojure.string :as str]

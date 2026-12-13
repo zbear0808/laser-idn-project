@@ -1,50 +1,9 @@
 (ns laser-show.animation.show-time
-  "Show time: where the global clock and every playing cue are, and the
-   frames of the newest tick.
-
-   The show clock thread (laser-show.services.show-clock) is the only writer.
-   60 times a second it runs step on !runtime, renders every playing cue once
-   and publishes the result (publish!). Each projector's engine waits on
-   frame-signal and sends that tick from its own thread. Everything that reads
-   show time reads it here, so it needn't require the clock thread, which
-   itself needs frame-service and events.core.
-
-   App state keeps what events decide (state/domains :playback), each by
-   playback key: a grid cell [col row] or a show [:show id]
-   (laser-show.timeline.shows, whose cue-at finds the cue a key plays):
-   - [:playback :active-cues key]: an intent, with no position:
-     {:run id :timeline? :start-beat :paused? :seek {:id :beat} :decay-beats :hold?},
-     or {:chasing? true :timeline? true :chase-id k} for a timeline following
-     MIDI timecode or the CDJs (a chase source), k the episode it was
-     installed for;
-   - [:playback :chase-sources]: the version of each cue following a chase
-     source, which an episode belongs to (timeline.playback/source-version);
-   - [:playback :chase-stopped]: {key chase-id}, a follower a press
-     stopped for that episode, which the clock goes on chasing unseen
-     (chase's :stopped?) until a new one begins there;
-   - [:playback :requests]: {:restart {:id} :align {:id} :shift {:id :offset}
-     :re-enable {:id} :look-touch {:id}}, each applied once per id (the last
-     two hand a playing show's recorded look back to it, or to the live
-     vibe: 04 §7.7);
-   - [:playback :pulses]: {source {:id :held?}}, the presses tap reactions
-     follow (laser-show.animation.pulses), stamped on the pulse clock, which
-     no request moves.
-   step reads them once per tick. What the clock learns goes back to app state
-   as events: a run's end (a timeline's, or a vibe cue's decay, with the
-   restart and seek ids of the position that ended) and timecode taking a
-   key over or letting go of it, naming the show, the cue's version and the
-   owner it found there (:show-clock/cue-ended, :show-clock/chase), a run or
-   a follower it couldn't step, by its key (:show-clock/run-failed: a value
-   in its cue that threw; the run stays where it is, the follower goes dark,
-   reported while its source runs, and the others go on),
-   auto-advance's arm and advance and a stuck key's release
-   (laser-show.vibes.rotation and .watchdog, with their own memory,
-   :vibe-sent),
-   and what views show a few times a second, the MTC text, the cue warnings
-   and the overridden automation (:show-clock/status, on status-paths).
-   Positions, the beat in the bar and the frame stats never reach app
-   state: views that move every frame or every beat draw the newest
-   snapshot (views/components/clock_view.clj)."
+  "Show time: the global clock, every playing cue and the newest tick's
+   frames. The show clock thread is the only writer: 60 times a second it
+   steps !runtime from app state's intents, requests and presses
+   ([:playback]), renders and publishes; engines wait on frame-signal. What
+   the clock learns goes back to app state as events (step's :reports)."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.pulses :as pulses]
             [laser-show.backend.output-errors :as output-errors]
@@ -102,11 +61,8 @@
   (atom initial-runtime))
 
 (def status-paths
-  "Where app state holds the show clock's status, which :show-clock/status
-   writes: what views show a few times a second. :cue-warnings are the
-   playing cues too heavy for a laser (routing.compose/cue-warnings);
-   :midi-clock is the incoming MIDI Clock (input.midi-clock/position),
-   whose tempo and newest command the status handler follows."
+  "Where app state holds the show clock's status (:show-clock/status), what
+   views show a few times a second: :cue-warnings, :midi-clock and the rest."
   {:timecode [:backend :timecode]
    :midi-clock [:backend :input :midi :clock]
    :cue-warnings [:backend :streaming :cue-warnings]
@@ -385,11 +341,9 @@
      (run-reports (:failed runtime) failed-before))))
 
 (defn due-reports
-  "[sent' reports]: each of pending goes out unless the same report went out
-   less than report-interval-ms ago, by sent ({report now-ms}, the memory of
-   the reports of one kind: the step's :sent, the show clock's :vibe-sent).
-   Reports that no longer hold are forgotten, so they go out at once if they
-   come back."
+  "[sent' reports]: each of pending unless the same report went out less
+   than report-interval-ms before now-ms by sent ({report ms}); a report
+   that no longer holds is forgotten."
   [sent pending now-ms]
   (reduce (fn [[sent' reports] report]
             (let [last-ms (get sent report)]
@@ -496,49 +450,9 @@
   (update runtime :pulses pulses/stamp (get-in state [:playback :pulses]) (:pulse-clock runtime)))
 
 (defn step
-  "Show time one tick on, at now-ms (fractional milliseconds on the clock's
-   monotonic time base), from app state's intents, requests and presses and
-   the chase sources' inputs (nil for none):
-     {:timecode the position of the timecode source Settings picks
-                (laser-show.input.timecode-hub/resolve-position), or nil
-      :djlink  the CDJs (rekordbox plan R5), or nil:
-               {:positions  {player entry} (input.djlink/positions)
-                :driving    the player driving the lasers ([:backend :djlink
-                            :driving], decks/driving), or nil
-                :show-key   the playback key of its show (shows/play-key of
-                            its deck's :show-id), or nil
-                :track      its deck's track identity (a new one is a new
-                            episode)
-                :latency-ms [:config :djlink :latency-ms]
-                :now-ns     the tick's System/nanoTime, where positions are
-                            read (decks/position-at)}}
-   Pure: returns {:runtime r :reports [event …]}. In order:
-   1. requests not applied yet (restart, align, shift);
-   2. runs: started, moved, paused, seeked or dropped to match the intents;
-   3. every clock advanced to now-ms (advance: a run that throws stays where
-      it is, and the others go on);
-   4. the presses stamped on the pulse clock (pulses/stamp), so a press and
-      the cue it starts reach the render at the same tick;
-   5. the timelines following timecode or the CDJs set from them (chase):
-      an episode only while its show and its cue's version are app
-      state's, so a cue removed, replaced or no longer following is gone
-      from this tick on; a follower that throws goes dark, and the others
-      go on;
-   6. the recording session's step (recording/clock-step, 02a §4): where
-      its passes close and open, the stamps of what was logged since, its
-      fader samples (inputs' :wall-ms, the wall clock read with the tick's
-      state, and :faders, the tick's fader values), its parameter moves
-      while Automation Arm is on (inputs' :live, the tick's render state),
-      and its reports; with
-      no session, Capture's global stamps of the always-on log
-      (recording/capture-step, :capture);
-   7. each playing show's replay index (index-replays), after the
-      session's step so it sees this tick's pass;
-   8. the fader curves a fader move hands back (fader-overrides, from
-      inputs' :faders);
-   9. reports for app state, each at most every report-interval-ms.
-   runtime's :t0-ns, the clock's monotonic origin, and :tick name a new
-   episode: step reads no clock and makes no random id."
+  "{:runtime r :reports [event …]}: show time one tick on at now-ms, from app
+   state and inputs' :timecode, :djlink, :faders and :live. Pure: it reads no
+   clock and makes no random id; a run or follower that throws stays put."
   [runtime state inputs now-ms]
   (let [bpm (ex/bpm state)
         rt (-> runtime
@@ -593,11 +507,8 @@
         (vals (:chase runtime))))
 
 (defn djlink-inputs
-  "The CDJ inputs step reads (its :djlink, see there) from app state's
-   [:backend :djlink] (the driving deck, its show and track) and
-   [:config :djlink :latency-ms], positions (input.djlink/positions) and
-   now-ns. Only lookups: no matching, no strings (the show clock calls it
-   60 times a second)."
+  "step's :djlink inputs from app state's [:backend :djlink], its latency,
+   positions and now-ns: lookups only, as it runs every tick."
   [state positions now-ns]
   (let [{:keys [driving decks]} (get-in state [:backend :djlink])
         deck (when (some? driving) (get decks driving))
@@ -610,19 +521,9 @@
      :now-ns now-ns}))
 
 (defn active-runs
-  "The cues to render: [{:cell :run :cue-chain :cue-timing} …], :cell the
-   playback key and :cue-chain the cue it plays (shows/cue-at), in the order
-   of app state's intents, and on a show that replays something :replay
-   {:index :overridden} (index-replays; what an operator's input handed
-   back), on one whose :param curves drive its track and folder effects
-   :params, their param index (timeline.replay/param-index). Runs the
-   clock hasn't started yet, ended runs and chains without items are left
-   out, and so is the live bed's run while a playing show
-   plays a recorded bed and no operator's input handed it back (R-8, Q-R10
-   A: the run keeps its position, so the bed comes back in time). A chased
-   cue takes its intent's place, or goes last (in shows/key-order) while
-   app state has no chasing intent for it yet, unless a press stopped its
-   episode (:stopped?, chase)."
+  "The cues to render, [{:cell :run :cue-chain :cue-timing} …] in intent
+   order, with :replay and :params for a show that replays or automates;
+   unstarted, ended and empty runs left out, chased cues in their place."
   ([state] (active-runs state @!runtime))
   ([state {:keys [runs chase replay automation]}]
    (let [intents (ex/active-cues state)
@@ -725,13 +626,9 @@
   (> (- (long now-ns) (long (:at-ns snapshot))) (timing/ms->nanos STALE_MS)))
 
 (defn global-beats-at
-  "Where the global clock of runtime (one read of !runtime) is at now-ns
-   (System/nanoTime: the clock's time base, and Link's), at bpm (app
-   state's, the tempo it runs at): {:current (its effective beats)
-   :settled (where they end once its phase offset has glided onto its
-   target)}, its last tick's run on to now-ns. nil before its first tick,
-   or when that tick is more than STALE_MS old (the clock isn't running).
-   Beat alignment with Link reads it (input.link)."
+  "{:current :settled}, the global clock's effective beats at now-ns
+   (System/nanoTime) at bpm and where they settle once its phase glides; nil
+   before its first tick or when that is over STALE_MS old."
   [runtime bpm now-ns]
   (let [{:keys [t0-ns global]} runtime
         {:keys [accumulated-beats phase-offset phase-offset-target last-frame-time]} global]
@@ -773,11 +670,8 @@
             (recur)))))))
 
 (def frame-signal
-  "What an engine paces itself by while the clock runs
-   (streaming-engine/create-driver-engine :frame-signal):
-   - :tick, the newest tick's number (0 before the first);
-   - :running?, whether a clock thread is running;
-   - :await [seen deadline-ns keep-waiting?], see await-tick."
+  "What an engine paces itself by: :tick (the newest tick's number), :running?
+   and :await [seen deadline-ns keep-waiting?] (await-tick)."
   {:tick (fn [] (newest-tick))
    :running? (fn [] @!clock-running?)
    :await (fn [seen deadline-ns keep-waiting?] (await-tick seen deadline-ns keep-waiting?))})

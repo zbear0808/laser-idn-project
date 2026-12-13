@@ -1,22 +1,9 @@
 (ns laser-show.css.colour-literals-test
-  "No file under src/laser_show/views/ or css/ gains a colour literal: each
-   keeps to its count in test-resources/colour-literal-baseline.edn, and a
-   count only goes down (plans/2026-12-03-improvement-review/01-views-ui.md
-   #9). css/theme.clj, where the colours are defined, isn't counted.
-
-   A colour literal, in code the reader keeps (not a comment, a #_ form, a
-   (comment …) form, a docstring or metadata), is:
-   - a hex colour in a string: \"#808080\", in (Color/web \"#…\") too;
-   - a colour JavaFX knows by name: a string that is one (\"white\"), one
-     as a value in a style (\"-fx-text-fill: white;\"), Color/WHITE, or a
-     keyword one after a colour key ({:color :white});
-   - rgb(…), rgba(…), hsb(…) or hsl(…) of numbers in a string, and
-     (Color/rgb 40 40 40) or another Color factory of numbers.
-   transparent isn't one, as no theme could own it, and nor is a colour a
-   view reads from data, such as a group's :color. palettes lists the
-   colours that are data in the code itself.
-
-   The files are read, never loaded."
+  "No file under src/laser_show/views/ or css/ gains a colour literal: each keeps to its
+   count in test-resources/colour-literal-baseline.edn, which only goes down
+   (css/theme.clj isn't counted). A literal is a hex string, a JavaFX colour name,
+   rgb()/hsb() of numbers or a Color factory, in code the reader keeps; palettes lists
+   the ones that are data. Files are read, never loaded."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]

@@ -1,18 +1,9 @@
 (ns laser-show.services.offline-render
   "A cue played alone, away from the show clock, as the clock plays it: for
-   the .ild export and the contact sheet (test-support.contact-sheet).
-
-   - cue-ticks plays a cue from its top and gives what the clock would
-     publish at each of a list of beats;
-   - input-values is one read of the input store (the faders) for it;
-   - sent-frame is one laser's frame of a tick as its engine makes it and
-     its driver is sent it;
-   - ilda-export! renders a cue for a laser at ilda/default-fps and writes
-     it as an .ild file, a frame at a time (animation.ilda).
-
-   Pure but for the input store's read and, outside ilda-export!, what a
-   laser's stages report to backend.output-errors: nothing is published,
-   dispatched or written."
+   the .ild export (ilda-export!) and the contact sheet. cue-ticks gives what
+   the clock would publish at each beat; sent-frame is one laser's frame as
+   its driver gets it. Pure but for the input store's read and, outside
+   ilda-export!, the stages' reports to backend.output-errors."
   (:require [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
             [laser-show.animation.pulses :as pulses]
@@ -130,28 +121,9 @@
           (recur runtime more))))))
 
 (defn cue-ticks
-  "The cue at playback key k in state (a grid cell [col row], a show's
-   [:show id], or just its id), played alone from its top as the show clock
-   plays it, at each of beats (the cue's beats, at its tempo, each finite
-   and none negative): {beat snapshot}, what show-clock/tick! publishes
-   for the preview and the engines to draw from: the rendered cues
-   (:cues), the routing, each laser's frame-service/laser-frames
-   (:composed), which the engines and the preview share,
-   frame-service/preview-data as a delay (:preview), and what the engines
-   read (:playing?, :projector-ctx, :engine-inputs), so
-   multi-engine/projector-frame makes each laser's frame from it as from
-   the clock's.
-
-   The cue plays as a press or Play starts it; one that follows timecode
-   or the CDJs as if started by hand, and no laser shows the test pattern
-   or Identify instead. Show time is stepped as the clock steps it
-   (show-time/step), every quarter beat (or less, so no step is over a
-   second) from a fresh start; each tick is worked out as tick! works it
-   out: the routing, the zone stage's context, the render, with inputs
-   (an input-values read) for the faders. Pure: nothing is published,
-   dispatched or written, and the step's reports are dropped. A render
-   that throws throws here, where the clock would log it and draw nothing
-   for it. Every tick is kept: ilda-export! keeps one at a time."
+  "{beat snapshot} for the cue at playback key k in state, played alone
+   from its top as show-clock/tick! would publish it at each of beats
+   (finite, none negative). Pure; a render that throws throws here."
   [state k beats inputs]
   (let [ticks (volatile! (sorted-map))]
     (play! state k beats inputs (fn [b tick] (vswap! ticks assoc b tick)))
@@ -161,12 +133,9 @@
   [[0.0 0.0 0.0 0.0 0.0]])
 
 (defn sent-frame
-  "Laser pid's frame of tick (a cue-ticks snapshot) as its engine makes it
-   (multi-engine/projector-frame: calibrated, then clipped to its safety
-   zone) and as its driver is sent it (frame-rules/sanitize-frame, cut to
-   ilda/max-points). A tick it draws nothing in (nothing plays for it, a
-   stage failed dark, or it isn't on) is one blanked point at the centre:
-   an ILDA frame has at least one point (IDTF §4.2.6)."
+  "Laser pid's frame of tick (a cue-ticks snapshot) as its driver is sent
+   it: calibrated, clipped, sanitized and cut to ilda/max-points. One blanked
+   centre point when it draws nothing (IDTF §4.2.6: at least one point)."
   [pid tick]
   (let [frame (frame-rules/sanitize-frame (me/projector-frame pid tick) ilda/max-points)]
     (if (seq frame) frame dark-frame)))
@@ -182,23 +151,9 @@
     (mapv #(* step (double %)) (range n))))
 
 (defn ilda-export!
-  "Write the .ild file of laser projector playing the cue at key in state
-   for its first beats beats (Q-PR-1-e ★ A), a piece at a time, by calling
-   write! with each piece's bytes in order: ilda/file-start, then each
-   frame's ilda/frame-section as soon as it is rendered, then
-   ilda/file-end. The frames are the laser's as it is sent them
-   (sent-frame) at ilda/default-fps, the rate a clip of it plays at once
-   imported again, with inputs (an input-values read) for the faders, in
-   format (5 or 1) under name (ilda/encode's opts). Only the frame being
-   written is kept, so a long cue costs no more memory than a short one;
-   together the pieces are ilda/encode's bytes of the same frames. The
-   render reports nothing to backend.output-errors (without-reports): a
-   stage that fails gives a dark frame, as on the wire, but the live
-   lasers' error status is left as it is. Throws
-   ex-info with a sentence when the file can't be written:
-   ilda/file-start's (too many frames, a bad format) before rendering, and
-   cue-ticks' when there's no cue at key; a render that throws throws
-   here, after the pieces before it."
+  "Write the .ild file of laser projector playing the cue at key for its
+   first beats, piece by piece through write!, at ilda/default-fps, keeping
+   one frame at a time; reports nothing. Throws ex-info with a sentence."
   [state {k :key :keys [projector beats] :as opts} inputs write!]
   (let [frame-at (frame-beats state k beats ilda/default-fps)
         n (count frame-at)

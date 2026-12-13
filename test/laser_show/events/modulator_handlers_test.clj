@@ -1,25 +1,19 @@
 (ns laser-show.events.modulator-handlers-test
-  "Tests for modulator event handlers.
-   
-   Tests the modulator toggle, type selection, and sub-parameter update
-   handlers. A field edit names its effect by its instance and changes that
-   field only, of the parameter as it is stored when the edit is handled, so
-   two edits from one render both stay; one for an effect that is gone, or
-   a parameter of another kind or mode, does nothing (reactivity plan 07).
-   The toggle names its effect by its instance too (follow-up B6). And a
-   modulator that is off keeps only a number typed into its parameter's
-   field, through Save and Open."
+  "Modulator events: toggle, type and field edits name their effect by
+   instance and change their own field of the param as stored now, so two edits
+   of one render both stay; a gone effect or another kind does nothing. An off
+   modulator keeps only a typed number, through Save and Open."
   (:require [clojure.test :refer [deftest is testing]]
             [laser-show.animation.effects.intensity]
             [laser-show.animation.effects.points]
             [laser-show.animation.effects.zone]
             [laser-show.animation.modulator-registry :as reg]
-            [laser-show.events.core :as events]
             [laser-show.events.handlers.modulator :as modulator]
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
-            [laser-show.state.serialization :as ser])
+            [laser-show.state.serialization :as ser]
+            [laser-show.test-support.pipeline :as pipeline])
   (:import [java.io File]
            [javafx.event ActionEvent]))
 
@@ -329,14 +323,6 @@
         (is (instance? Long (kpps (slid 25.6))) "a long, not 26.0")
         (is (= {} (slid 25.3)) "25, the 25 it has: nothing")))))
 
-(defn- run
-  [state event]
-  (let [effects (events/handle-event-pipeline (assoc event :state state))
-        state (or (:state effects) state)]
-    (if-let [next-event (:dispatch effects)]
-      (run state next-event)
-      state)))
-
 (deftest typed-numbers-save-and-reopen-test
   (let [amount {:type :sine :active? false :value 0.2 :min 0.0 :max 1.0 :period 1.0}
         intensity {:effect-id :intensity :enabled? true}
@@ -355,10 +341,10 @@
         static (assoc field :event/type :modulator/update-static-value :entity-key [0 0] :effect-instance-id amount-id)
         keyframe (assoc field :event/type :keyframe/update-param :entity-key [1 0] :effect-path [0] :keyframe-idx 1)
         after (-> before
-                  (run (assoc static :text "0.42"))
-                  (run (assoc keyframe :text "0.66"))
-                  (run (assoc static :fx/event (ActionEvent.)))
-                  (run (assoc keyframe :fx/event (ActionEvent.))))
+                  (pipeline/run-event (assoc static :text "0.42"))
+                  (pipeline/run-event (assoc keyframe :text "0.66"))
+                  (pipeline/run-event (assoc static :fx/event (ActionEvent.)))
+                  (pipeline/run-event (assoc keyframe :fx/event (ActionEvent.))))
         file (File/createTempFile "typed-numbers" ".zip")
         path (.getPath file)]
     (try
@@ -397,9 +383,9 @@
                          :effect-instance-id wave-id :param-key :amount :mod-param-key k :fx/event v})
         off-in #(get-in % [:chains :effect-chains [0 0] :items 0 :params :amount])
         wave-in #(get-in % [:chains :effect-chains [1 0] :items 0 :params :amount])
-        edited (-> before (run typed) (run (field :min 0.3)) (run (field :max 0.9)))
-        undone (run edited {:event/type :edit/undo})
-        redone (run undone {:event/type :edit/redo})
+        edited (-> before (pipeline/run-event typed) (pipeline/run-event (field :min 0.3)) (pipeline/run-event (field :max 0.9)))
+        undone (pipeline/run-event edited {:event/type :edit/undo})
+        redone (pipeline/run-event undone {:event/type :edit/redo})
         file (File/createTempFile "field-patches" ".zip")
         path (.getPath file)]
     (try

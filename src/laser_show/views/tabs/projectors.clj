@@ -1,15 +1,8 @@
 (ns laser-show.views.tabs.projectors
-  "Projectors tab - for managing laser projectors, whatever output driver
-   they send through (IDN, LSPS, an add-on's).
-   
-   Features:
-   - The rig strip: every output a scan finds is a card, in rig order; drag
-     the cards into the order the lasers hang in (views/components/rig_strip)
-   - Configure the selected card's projector (the inspector): its settings,
-     its test pattern, its effect chain (color calibration, corner pin), its
-     safety zone, in three columns that each scroll on their own
-   - A divider between the strip and the inspector, kept where it is left
-     for the session (plans/2026-11-19-zones/13@e842569c)"
+  "The Projectors tab, for every output driver: the rig strip (cards in rig order,
+   dragged into hanging order), the selected card's inspector (its settings, test
+   pattern, calibration chain, safety zone, each column scrolling), and a divider
+   between them kept for the session."
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [laser-show.events.core :as events]
@@ -670,11 +663,9 @@
   (some? (fx/sub-ctx context subs/active-projector)))
 
 (defn projectors-tab
-  "The Projectors tab: the rig strip on top (views/components/rig_strip), the
-   selected card's inspector below, and a divider between them to drag: it
-   stays where it is left for the session ([:rig-ui :divider]); until then
-   the inspector gets the room its safety zone needs while a card is
-   selected, and the strip its rows while none is (default-divider)."
+  "The rig strip over the inspector with a divider kept for the session at [:rig-ui
+   :divider]; before it is moved the inspector gets its safety zone's room while a card
+   is selected (default-divider)."
   [{:keys [fx/context]}]
   (let [divider (fx/sub-val context get-in [:rig-ui :divider])
         selected? (fx/sub-ctx context card-selected?)]

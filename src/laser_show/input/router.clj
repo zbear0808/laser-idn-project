@@ -1,13 +1,8 @@
 (ns laser-show.input.router
-  "Event router: every input event goes to each registered handler.
-
-   It also has one slot for the learn attempt listening now (:learn-listener,
-   reactivity plan 24): laser-show.input.learn fills and empties it,
-   replace-learn-listener!, only for the attempt that has it. An input is
-   offered to that listener first, from the same snapshot as the handlers
-   it goes to next; while the attempt binds a control (anything but
-   Settings' identify), a press reaches those handlers marked :learn-only?,
-   so the input mapper doesn't play the key's old binding."
+  "Every input event goes to each registered handler, and first to the one
+   learn slot's listener (input.learn fills it). While an attempt binds a
+   control, a press reaches the handlers marked :learn-only?, so the old
+   binding doesn't play."
   (:require [clojure.tools.logging :as log]
             [laser-show.input.events :as input-events]))
 
@@ -35,11 +30,9 @@
   (swap! !router-state assoc :global-handlers {}))
 
 (defn replace-learn-listener!
-  "Put next-listener ({:learn-id :binding? :offer}, or nil for none) in the
-   learn slot, only if the attempt in it now is expected-id's (nil: the
-   slot is empty). {:displaced listener} (the one taken out, or nil) when
-   it did; nil, changing nothing, when another attempt has the slot. The
-   other handlers stay as they are."
+  "Put next-listener (or nil) in the learn slot only if expected-id's
+   attempt has it: {:displaced listener}, or nil, changing nothing, when
+   another attempt has the slot."
   [expected-id next-listener]
   (let [owns? #(= expected-id (:learn-id (:learn-listener %)))
         [old _] (swap-vals! !router-state #(if (owns? %) (assoc % :learn-listener next-listener) %))]

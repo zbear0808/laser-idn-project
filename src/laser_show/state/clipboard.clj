@@ -1,26 +1,9 @@
 (ns laser-show.state.clipboard
-  "The clipboard's rules, all pure (keyboard plan Phase 4, Steps 4a and 4b).
-
-   A clip is a map with a :type (clipboard-types), as copy builds it:
-     {:type :cue-chain-items :items [...] :copied-at ms}   a cue list's presets and groups
-     {:type :item-effects :effects [...] :copied-at ms}    an effect list's effects
-     {:type :cue-chain :data cell :copied-at ms}           a grid cell
-     {:type :effects-cell :data cell :copied-at ms}        an effects cell
-     {:type :step-grid :grid {:zones :steps} :copied-at ms} a step grid
-
-   A list's type comes from its component id (list-type), and each target
-   takes only what payload says. A copied cell that holds a timeline
-   (timeline-clip?) pastes onto no cell: timelines live in the Shows tab
-   (timeline-shows plan TS-3). Cue items pasted into a list lose their
-   timeline timing, so they never make a plain cue a timeline.
-
-   The clipboard is [:ui :clipboard] in app state, written only in the
-   :state a handler returns: copy puts its clip there, and a paste whose
-   read of the OS clipboard found a clip while the slot was empty (adopt).
-   Only two effects in events/core.clj touch the OS clipboard, on the FX
-   thread: :clipboard/write puts a clip's text there (->system-text), and
-   :clipboard/read reads it back (<-system-text) for a paste made while
-   nothing is copied in this app (events.helpers/with-clipboard)."
+  "The clipboard's rules, pure. A clip {:type :copied-at …} is one of
+   clipboard-types: cue items, item effects, a cue cell, an effects cell, a
+   step grid. It lives at [:ui :clipboard]; only :clipboard/write and
+   :clipboard/read touch the OS clipboard (->system-text, <-system-text). A
+   timeline cell pastes onto no cell (TS-3)."
   (:require [clojure.string :as str]
             [laser-show.animation.cue-chains :as cue-chains]
             [laser-show.animation.keyframes :as kf]
@@ -62,10 +45,8 @@
   5000000)
 
 (defn list-type
-  "The clipboard type of the list with component-id (04 §7, Step 4b): a cue
-   list copies and pastes cue items (:cue-chain-items); an item's effects,
-   the effects grid's chain and a projector's chain copy and paste effects
-   (:item-effects). nil for any other list: it copies and pastes nothing."
+  "The clipboard type of the list component-id: a cue list
+   :cue-chain-items, an effect list :item-effects; nil for any other."
   [component-id]
   (when (vector? component-id)
     (case (first component-id)
@@ -116,11 +97,8 @@
     true))
 
 (defn <-system-text
-  "The clip an OS clipboard text holds, or nil: text from another app, EDN
-   that isn't a map with a known :type or whose parts aren't what that type
-   holds, or a text longer than max-system-text-length (not read at all).
-   Its keyframe animations come in as an opened show's do: each setting
-   one misses or holds as a value no edit makes is filled (keyframes/filled)."
+  "The clip an OS clipboard text holds, keyframes filled, or nil: not EDN,
+   not a known :type or its parts, or longer than max-system-text-length."
   [text]
   (when (and (string? text)
              (<= (count text) max-system-text-length)
@@ -146,15 +124,9 @@
   (mapv #(dissoc % :timeline/start :timeline/duration :track-id) items))
 
 (defn payload
-  "What target takes from clip, or nil (04 §7, second table). A list
-   (list-type) takes the items of a clip of its own type: a cue list
-   (:cue-chain-items) cue items, untimed (no :timeline/start,
-   :timeline/duration or :track-id), an effect list (:item-effects) effects.
-   With D9 A's two conversions, a cue list also takes a copied grid cell's
-   items (not a timeline cue's clips), and an effect list a copied effects
-   cell's effects. A cue or effects cell (:cue-chain, :effects-cell) takes a
-   cell of its type, but a cue cell never a timeline (timeline-clip?); a
-   step grid (:step-grid) a grid."
+  "What target takes from clip, or nil: a list its own type (cue items
+   untimed), or a copied cell's items or effects (D9 A); a cell its own type,
+   never a timeline onto a cue cell; a step grid a grid."
   [clip target]
   (cond
     (= :cue-chain-items target) (case (:type clip)

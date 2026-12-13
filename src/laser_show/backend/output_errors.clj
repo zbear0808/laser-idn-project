@@ -1,33 +1,9 @@
 (ns laser-show.backend.output-errors
-  "Errors on the output path (engine threads, the show clock, effect chains),
-   logged without flooding the log.
-
-   report! logs a WARN with the stack the first time a key fails, then at most
-   once every 10 s per key: with the stack again if the message changed, else
-   with how often it failed meanwhile. ok! clears a key and logs its recovery.
-   Inside without-reports (an .ild export's render) both do nothing.
-
-   Keys: [:engine id], [:provider projector-id], [:projector-effects
-   projector-id], [:calibration projector-id] (a calibration effect was
-   skipped: the message names it), [:item-effects item-id],
-   [:global-effects], [:show-look cells] (a playing show's recorded look
-   chain on its frames, named by its effect cells: the frames stay as they
-   were), [:effect instance-id], [:effect-params instance-id]
-   (a parameter is NaN: the effect runs, its points go dark), [:render
-   cell], [:run cell] (a cue the show clock couldn't step, or a follower it
-   couldn't chase, reported while its source runs: :show-clock/run-failed;
-   forgotten when the clock starts), [:routing] (the show clock's resolver, routing.rig),
-   [:show-clock-status] (its status step), [:vibe-step] (auto-advance and
-   the stuck-key watchdog), [:show-clock], [:live-edit source-id] (a
-   visual editor's drag that the render couldn't apply: it is dropped, and
-   the drag's press aborted).
-
-   Only the next success of what a key names clears it, so the keys of an
-   effect or a cue whose code stops running, [:effect id], [:effect-params
-   id], [:item-effects id], [:show-look cells] and [:render cell] (an
-   effect switched off or deleted, its cue or show stopped), stay failing
-   until the app restarts: failing? stays true, and the log never says
-   they recovered."
+  "Errors on the output path, logged without flooding: report! logs a WARN
+   with the stack the first time a key fails, then at most once every 10 s
+   per key; ok! clears a key and logs its recovery. Keys name what failed:
+   [:engine id], [:provider id], [:effect id], [:render cell], [:show-clock] …
+   Only the next success of what a key names clears it."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]))
 
@@ -37,10 +13,8 @@
 
 (def ^:dynamic *reporting?*
   "False on a thread rendering away from the live output (an .ild export,
-   without-reports): report!, ok! and forget! change nothing there, so the
-   render neither clears a live laser's failing key nor shows its own
-   failures as the live laser's. failing? and snapshot still read the live
-   map."
+   without-reports): report!, ok! and forget! change nothing there. failing?
+   and snapshot still read the live map."
   true)
 
 (defmacro without-reports
@@ -53,10 +27,8 @@
 
 (defn message
   "A failure's message, as a projector's status shows it: an ex-info's
-   message as it is (it is written for people, as a driver's \"E-stop
-   active\" is), any other Throwable's class and message (the class says
-   what failed: \"java.net.SocketException: …\"), a string as it is. A
-   Throwable with no message is its class."
+   message as it is, any other Throwable's class and message (its class
+   alone with no message), a string as it is."
   [e]
   (cond
     (string? e) e
