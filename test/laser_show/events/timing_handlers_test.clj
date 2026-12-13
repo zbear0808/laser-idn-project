@@ -482,3 +482,20 @@
       (is (true? (get-in (sync! linked :clock-transport? true) [:backend :link :sync-enabled?])))
       (is (true? (get-in (sync! linked :mmc? true) [:config :midi :mmc?])))
       (is (= {} (timing/handle {:event/type :timing/midi-clock-sync :setting :enabled? :enabled? false :state linked}))))))
+
+(deftest remote-transport-cannot-relight-blackout-test
+  (testing "Q-PR-7: while BLACKOUT holds the light off, Clock Start and Continue and MMC Play don't play"
+    (let [dark (-> (clocked {:clock-transport? true :mmc? true})
+                   (assoc-in [:playback :playing?] false)
+                   (assoc-in [:vibe-runtime :blackout?] true))]
+      (doseq [kind [:start :continue :mmc-play]]
+        (let [s (clock-status dark {:state :running :bpm 120.0 :command [1 kind]})]
+          (is (false? (get-in s [:playback :playing?])) (name kind))
+          (is (nil? (get-in s [:playback :requests :align])) (name kind))
+          (is (= [1 kind] (get-in s [:backend :input :midi :clock :command])) "the command is spent, not replayed later")))))
+  (testing "Stop, MMC Stop and MMC Pause still stop during BLACKOUT"
+    (let [playing-dark (-> (clocked {:clock-transport? true :mmc? true})
+                           (assoc-in [:playback :playing?] true)
+                           (assoc-in [:vibe-runtime :blackout?] true))]
+      (doseq [kind [:stop :mmc-stop :mmc-pause]]
+        (is (false? (get-in (clock-status playing-dark {:state :running :command [1 kind]}) [:playback :playing?])) (name kind))))))
