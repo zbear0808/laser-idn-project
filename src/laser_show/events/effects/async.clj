@@ -3,7 +3,7 @@
    task's :work on the effects pool or on the FX thread, then dispatches
    the event :done makes of its result, or the one :failed makes of its
    throw, and logs whatever goes wrong on the way, with the throwable. The
-   only namespace outside the views and app that calls Platform/runLater."
+   only namespace outside the views that calls Platform/runLater."
   (:require [clojure.tools.logging :as log]
             [laser-show.common.worker :as worker])
   (:import [java.util.concurrent Callable ExecutorService Executors]

@@ -387,7 +387,7 @@
                                      (tagged (assoc result :event/type (if (contains? result :error)
                                                                          :projectors/scan-failed
                                                                          :projectors/scan-complete))))
-                             :failed (fn [t] (tagged {:event/type :projectors/scan-failed :error (ex-message t)}))
+                             :failed (fn [t] (tagged {:event/type :projectors/scan-failed :error (u/error-text t)}))
                              :level :error
                              :message "Device scan failed"})))
 
@@ -502,7 +502,7 @@
   (try
     (boolean (open dir))
     (catch Throwable t
-      (log/warn "Could not open" (.getAbsolutePath ^File dir) "with" how ":" (.getMessage t))
+      (log/warn t "Could not open" (.getAbsolutePath ^File dir) "with" how)
       false)))
 
 (defn- effect-system-open-folder
@@ -639,7 +639,7 @@
                                       (ilda-files/read-resource resource)
                                       (ilda-files/read-file path))
                              :done #(merge on-result %)
-                             :failed #(assoc on-result :error (str "Couldn't read " what ": " (u/error-text %) "."))
+                             :failed #(merge on-result (ilda-files/read-failure (ilda-files/source-name {:path path :resource resource}) %))
                              :level :warn
                              :message (str "Couldn't read the ILDA file " what)})))
 

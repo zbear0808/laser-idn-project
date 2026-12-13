@@ -1,6 +1,6 @@
 # The test suite: waits instead of sleeps, shared helpers, shorter tests
 
-**Status:** In progress: P1 and P2 built (P1's `wait` `517d4ba1`, P2's commits `52bd02ea` and `a42821f7` on master; the rest on `tech-debt/09-p1`, 2026-12-12, § As built); P3–P7 open   **Last verified against:** `80bead59` (§ 1.3, § 1.5, § 1.6, § 4 P1–P2, the replay flake); `70b87435` (the rest; `status-g.md` has its drift at `e842569c`)
+**Status:** In progress: P1 and P2 built (P1's `wait` `517d4ba1`, P2's commits `52bd02ea` and `a42821f7` on master; the rest in the tech-debt wave of 2026-12-12, § As built); P3–P7 open   **Last verified against:** `80bead59` (§ 1.3, § 1.5, § 1.6, § 4 P1–P2, the replay flake); `70b87435` (the rest; `status-g.md` has its drift at `e842569c`)
 **Depends on:** frame-copying/2, frame-copying/4, tech-debt/02 (one P4 step each, § 10)   **Supersedes:** none   **Related findings:** audit T1–T8; 06 #3, #8, #17, Q4 (item 3.9, its tag part), M2 (item 0.9, not built here); 2026-11-07 06 F7, F11; review decision 25
 
 ## Start here
