@@ -19,7 +19,7 @@
             [laser-show.animation.fit-guard :as fit-guard]
             [laser-show.backend.output-errors :as output-errors]
             [laser-show.events.core :as events]
-            [laser-show.input.mtc :as mtc]
+            [laser-show.input.timecode-hub :as timecode-hub]
             [laser-show.routing.compose :as compose]
             [laser-show.routing.rig :as rig]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -829,7 +829,7 @@
                          prepare))
   (show-time/reset-runtime!)
   (try
-    (with-redefs [mtc/current (constantly {:state :stopped})
+    (with-redefs [timecode-hub/current (constantly {:state :stopped})
                   events/dispatch! (fn [_])]
       (doseq [id (keys shows)]
         (state/swap-state! update :playback cue-timing/activate-cue (shows/play-key id) (random-uuid)

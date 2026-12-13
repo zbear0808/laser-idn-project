@@ -8,6 +8,7 @@
             [laser-show.djlink.decks :as decks]
             [laser-show.events.core :as events]
             [laser-show.input.mtc :as mtc]
+            [laser-show.input.timecode-hub :as timecode-hub]
             [laser-show.input.mtc-test :as mtc-test]
             [laser-show.state.core :as state]
             [laser-show.state.domains :as domains]
@@ -528,7 +529,7 @@
 
 (defn- mtc-at
   ([t] (mtc-at qf-decoder t))
-  ([decoder t] (mtc/position decoder (long (* t ms)) nil)))
+  ([decoder t] (timecode-hub/position decoder (long (* t ms)) {:freewheel-ms 500.0})))
 
 (defn- running [seconds] {:state :running :seconds seconds :fps 25})
 
@@ -720,7 +721,7 @@
                   [3599.99 3600.0 3631.99 3632.0]))))
     (testing "a locate alone doesn't start it"
       (let [located (mtc/step-full-frame mtc/initial-decoder [0x7F 0x7F 0x01 0x01 (bit-or 0x20 1) 0 20 0 0xF7] 0)
-            pos (mtc/position located (* 1000 ms) nil)]
+            pos (timecode-hub/position located (* 1000 ms) {:freewheel-ms 500.0})]
         (is (= [:stopped 3620.0] ((juxt :state :seconds) pos)) "known (beat 40), not running")
         (is (= {} (:chase (:runtime (step (:runtime start) 0.0 pos)))))))
     (testing "a locate back while timecode runs: the same episode, where timecode went"

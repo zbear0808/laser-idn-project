@@ -60,6 +60,7 @@
             [laser-show.events.live-edits :as live-edits]
             [laser-show.input.djlink :as djlink]
             [laser-show.input.mtc :as mtc]
+            [laser-show.input.timecode-hub :as timecode-hub]
             [laser-show.input.store :as store]
             [laser-show.profiling.frame-profiler :as profiler]
             [laser-show.profiling.jfr-profiler :as jfr]
@@ -176,7 +177,7 @@
           held (show-time/app-status state)
           {:keys [value sent sent-at-ms]} (:status runtime)
           value (or value held)
-          value' {:mtc (mtc/mirror-status (:mtc value) mtc-pos now-ms)
+          value' {:mtc (timecode-hub/mirror-status (:mtc value) mtc-pos now-ms)
                   :cue-warnings (if stats-due? (cue-warnings snapshot) (:cue-warnings value))
                   :automation (into {} (filter (comp seq val)) (get-in runtime [:automation :overridden]))}
           send? (and (not= value' held)
@@ -243,7 +244,7 @@
          inputs (faders/tick-inputs (store/get-all-continuous-values)
                                     (get-in state [:config :input :macro-map]))
          input-values (:input-values inputs)
-         mtc-pos (mtc/current)
+         mtc-pos (timecode-hub/current {:mtc (mtc/decoder)})
          chase-inputs {:mtc mtc-pos
                        :djlink (show-time/djlink-inputs state (djlink/positions) now-ns)
                        :wall-ms wall-ms

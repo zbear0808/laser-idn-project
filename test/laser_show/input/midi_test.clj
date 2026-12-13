@@ -2,7 +2,8 @@
   (:require [clojure.test :refer [deftest testing is]]
             [laser-show.input.fixtures :as input-fixtures]
             [laser-show.input.midi :as midi]
-            [laser-show.input.mtc :as mtc]))
+            [laser-show.input.mtc :as mtc]
+            [laser-show.input.timecode-hub :as timecode-hub]))
 
 (deftest fixture-shape-test
   (testing "midi-clj leaves :status nil above channel 0, which is why we read :command"
@@ -138,14 +139,14 @@
     (doseq [b [0x0C 0x10 0x25 0x30 0x40 0x50 0x61 0x72]]
       (handler (input-fixtures/mtc-quarter-frame b)))
     (is (empty? @sent) "no trigger events")
-    (is (= :running (:state (mtc/current))) "channel 1 isn't in the filter, the decoder still got them")
-    (is (= 25 (:fps (mtc/current))))
+    (is (= :running (:state (timecode-hub/current {:mtc (mtc/decoder)}))) "channel 1 isn't in the filter, the decoder still got them")
+    (is (= 25 (:fps (timecode-hub/current {:mtc (mtc/decoder)}))))
     (testing "disabled MIDI ignores MTC too"
       (mtc/reset-decoder!)
       (swap! state assoc :enabled? false)
       (doseq [b [0x0C 0x10 0x25 0x30 0x40 0x50 0x61 0x72]]
         (handler (input-fixtures/mtc-quarter-frame b)))
-      (is (nil? (:seconds (mtc/current)))))
+      (is (nil? (:seconds (timecode-hub/current {:mtc (mtc/decoder)})))))
     (mtc/reset-decoder!)))
 
 (deftest sysex-handler-forwards-mtc-full-frame-test
@@ -154,8 +155,8 @@
         msg (input-fixtures/sysex-msg [0xF0 0x7F 0x7F 0x01 0x01 0x21 0 20 0 0xF7])]
     (is (= 0xF0 (:status msg)))
     (handler (input-fixtures/sysex-msg [0xF0 0x7E 0x7F 0x06 0x01 0xF7]))
-    (is (nil? (:seconds (mtc/current))) "other SysEx is ignored")
+    (is (nil? (:seconds (timecode-hub/current {:mtc (mtc/decoder)}))) "other SysEx is ignored")
     (handler msg)
-    (is (= 3620.0 (:seconds (mtc/current))))
-    (is (= :stopped (:state (mtc/current)))))
+    (is (= 3620.0 (:seconds (timecode-hub/current {:mtc (mtc/decoder)}))))
+    (is (= :stopped (:state (timecode-hub/current {:mtc (mtc/decoder)})))))
   (mtc/reset-decoder!))
