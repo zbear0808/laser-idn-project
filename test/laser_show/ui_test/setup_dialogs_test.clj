@@ -4,7 +4,7 @@
    calibration brightness slider. The Add Projector dialog reopens blank
    after Add, Cancel or window close, and the projector panel's Port: label
    shows whole."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.events.core :as events]
             [laser-show.state.core :as state]
             [laser-show.ui-test.fixtures :as fixtures]
@@ -240,11 +240,11 @@
 
 (deftest delete-group-asks-and-retargets-test
   (let [robot (ui/robot)
-        cue-zone #(get-in (state/get-raw-state) [:chains :cue-chains [0 0] :items 0 :target])]
+        cue-zone #(get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :items 0 :target))]
     (events/write-state! #(-> %
                               (assoc-in [:zone-groups :group-balcony] {:id :group-balcony :name "Balcony"
                                                                        :description "" :color "#FF0000"})
-                              (assoc-in [:chains :cue-chains [0 0]] {:name "Intro"
+                              (tg/with-cue [0 0] {:name "Intro"
                                                                      :items [{:id "p" :type :preset :preset-id :circle
                                                                               :target :group-balcony}]})))
     (ui/click! robot "#zones-tab")

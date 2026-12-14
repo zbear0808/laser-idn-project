@@ -3,7 +3,7 @@
    stepped by hand and its reports late or twice; after every step the
    recording invariants (numbered in each check) hold. RECORD_FUZZ_SEED=<seed>
    for one seed, RECORD_FUZZ_SEEDS=<n> for 1 to n; failures print shrunk."
-  (:require [clojure.test :refer [deftest is]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is]]
             [laser-show.animation.effects.color]
             [laser-show.animation.param-curves :as curves]
             [laser-show.animation.show-time :as show-time]
@@ -68,10 +68,10 @@
       (starter/apply-starter-vibes)
       (assoc-in [:timing :bpm] 120.0)
       (assoc-in [:config :vibes :settings :hit-taps-tempo?] true)
-      (assoc-in [:chains :cue-chains [0 1]] shape)
-      (assoc-in [:chains :cue-chains [1 1]] shape)
-      (assoc-in [:config :vibes :library :vibe-1 :bed] [0 1])
-      (assoc-in [:config :vibes :library :vibe-2 :bed] [1 1])
+      (tg/with-cue [0 1] shape)
+      (tg/with-cue [1 1] shape)
+      (assoc-in [:config :vibes :library :vibe-1 :bed] (tg/ck 0 1))
+      (assoc-in [:config :vibes :library :vibe-2 :bed] (tg/ck 1 1))
       (assoc-in [:config :input :trigger-map {:source :osc :id :b}] {:type :stop-all})
       (assoc-in [:chains :shows s1] (w-show "S1" [{:id t-hit :type :track :record {:input #{:hit :accent :flash}}
                                                    :effects [{:id e-walk :effect-id :set-hue :enabled? true :params {:hue 0.0}}]}

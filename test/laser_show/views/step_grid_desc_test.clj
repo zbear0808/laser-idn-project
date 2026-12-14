@@ -4,7 +4,7 @@
    keyframes are on, and the fold beside the pattern window's.
    Clicking, dragging and typing a pattern is
    laser-show.ui-test.step-grid-test's."
-  (:require [cljfx.api :as fx]
+  (:require [laser-show.test-support.grid :as tg] [cljfx.api :as fx]
             [clojure.test :refer [deftest is testing]]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.subs :as subs]
@@ -13,16 +13,15 @@
             [laser-show.views.dialogs.zone-pattern-editor :as zone-pattern-dialog]))
 
 (def ^:private cue-target
-  {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id #uuid "00000000-0000-0000-0000-00000000a6a1"})
+  {:domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-instance-id #uuid "00000000-0000-0000-0000-00000000a6a1"})
 
-(defn- pattern-path [& ks] (into [:chains :cue-chains [0 0] :zone-patterns 0] ks))
+(defn- pattern-path [& ks] (into [:chains :cue-chains (tg/cid 0 0) :zone-patterns 0] ks))
 
 (defn- grid-on-a1
   [zones]
   (-> (desc/starter-state)
-      (assoc-in [:chains :cue-chains [0 0] :name] "Beams")
-      (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                [(-> (zone-patterns/preset-instance :steps :cue)
+      (tg/assoc-cue-in [0 0] [:name] "Beams")
+      (tg/assoc-cue-in [0 0] [:zone-patterns] [(-> (zone-patterns/preset-instance :steps :cue)
                      (assoc :id (:effect-instance-id cue-target))
                      (assoc-in [:params :zones] zones))])
       (desc/run {:event/type :step-grid/open :target cue-target})))
@@ -65,9 +64,8 @@
                   (assoc :projectors (into {} (for [k (range 1 4)]
                                                 [(keyword (str "p" k)) {:name (str "Laser " k) :host (str "10.0.0." k)
                                                                         :enabled? true :zone-groups []}])))
-                  (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                            [(assoc (zone-patterns/preset-instance :chase :cue) :id (:effect-instance-id cue-target))])
-                  (desc/run {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}}))
+                  (tg/assoc-cue-in [0 0] [:zone-patterns] [(assoc (zone-patterns/preset-instance :chase :cue) :id (:effect-instance-id cue-target))])
+                  (desc/run {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key (tg/ck 0 0)}}))
             windows (fn [s] [(step-grid-window s) (pattern-window s)])]
         (with-redefs [fx/sub-ctx (fn [context f & args]
                                    (when (= f subs/pattern-fold) (swap! lanes conj (first args)))

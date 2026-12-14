@@ -6,12 +6,13 @@
             [laser-show.state.domains :as domains]
             [laser-show.state.history :as history]
             [laser-show.state.persistent :as persistent]
+            [laser-show.test-support.grid :as tg]
             [laser-show.vibes.faders :as faders]
             [laser-show.vibes.library :as library]))
 
 (defn create-starter-cue-chains
-  "A row of basic shape presets with fresh UUIDs, {[col row] {:items [...]}},
-   for [:chains :cue-chains]."
+  "A row of basic shape presets with fresh UUIDs, {[col row] {:items [...]}}:
+   apply-starter-cue-chains places each at its slot."
   []
   {[0 0] {:items [(cue-chains/create-preset-instance :circle)]}
    [1 0] {:items [(cue-chains/create-preset-instance :square)]}
@@ -27,7 +28,7 @@
   [state]
   (let [current-cue-chains (get-in state [:chains :cue-chains] {})]
     (if (empty? current-cue-chains)
-      (assoc-in state [:chains :cue-chains] (create-starter-cue-chains))
+      (tg/with-cues state (create-starter-cue-chains))
       state)))
 
 (defn create-starter-vibes
@@ -38,14 +39,14 @@
    :next-id 3
    :library
    {:vibe-1 {:id :vibe-1 :name "Shapes" :color "#4A90D9" :energy 2 :allow-audience? false
-             :hit {:cells [[0 0] [1 0] [2 0] [3 0]] :select :shuffle :mode :decay :beats 1.0}
-             :accent {:cells [[4 0]] :select :shuffle :mode :decay :beats 2.0}
-             :flash {:cue [6 0] :fx [] :solo? true}
+             :hit {:cells [(tg/ck 0 0) (tg/ck 1 0) (tg/ck 2 0) (tg/ck 3 0)] :select :shuffle :mode :decay :beats 1.0}
+             :accent {:cells [(tg/ck 4 0)] :select :shuffle :mode :decay :beats 2.0}
+             :flash {:cue (tg/ck 6 0) :fx [] :solo? true}
              :bed nil :fx []}
     :vibe-2 {:id :vibe-2 :name "Lines" :color "#9B59B6" :energy 3 :allow-audience? false
-             :hit {:cells [[5 0] [7 0]] :select :shuffle :mode :decay :beats 1.0}
-             :accent {:cells [[6 0]] :select :shuffle :mode :decay :beats 2.0}
-             :flash {:cue [4 0] :fx [] :solo? true}
+             :hit {:cells [(tg/ck 5 0) (tg/ck 7 0)] :select :shuffle :mode :decay :beats 1.0}
+             :accent {:cells [(tg/ck 6 0)] :select :shuffle :mode :decay :beats 2.0}
+             :flash {:cue (tg/ck 4 0) :fx [] :solo? true}
              :bed nil :fx []}}
    :settings (:settings library/empty-library)})
 

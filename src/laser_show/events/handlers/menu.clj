@@ -9,8 +9,8 @@
             [laser-show.dev-config :as dev-config]
             [laser-show.routing.zone-effects :as ze]
             [laser-show.state.persistent :as persistent]
+            [laser-show.state.grid :as grid-layout]
             [laser-show.state.rig-file :as rig-file]
-            [laser-show.timeline.shows :as shows]
             [laser-show.events.helpers :as h]
             [laser-show.events.handlers.grid :as grid]
             [laser-show.events.handlers.effects :as effects-handlers]
@@ -363,7 +363,7 @@
         cell (case tab
                :grid (or (get-in state [:grid :selected-cell])
                          (when playing-cue?
-                           (u/seek shows/grid-cell? (keys (get-in state [:playback :active-cues])))))
+                           (some #(grid-layout/slot-of state %) (keys (get-in state [:playback :active-cues])))))
                :effects (get-in state [:effects :selected-cell])
                nil)]
     (when cell

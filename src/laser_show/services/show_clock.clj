@@ -28,6 +28,7 @@
             [laser-show.services.frame-service :as frame-service]
             [laser-show.state.core :as state]
             [laser-show.state.extractors :as ex]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.recording :as recording]
             [laser-show.timeline.shows :as shows]
             [laser-show.vibes.faders :as faders]
@@ -49,11 +50,11 @@
       {:cell cell :run run :zone-frames {}})))
 
 (defn- show-automation
-  [cues]
+  [state cues]
   (when-let [shows (seq (filter :automation cues))]
     (reduce (fn [acc {:keys [automation]}] (merge automation acc))
             {}
-            (sort-by :cell shows/key-order shows))))
+            (sort-by :cell (shows/key-order state) shows))))
 
 (defn- record-render!
   [cues render-ns global-effects]
@@ -65,10 +66,10 @@
 
 (defn- edited-cells
   [state]
-  (let [{:keys [open? col row]} (get-in state [:ui :dialogs :cue-chain-editor])
+  (let [{:keys [open? cue]} (get-in state [:ui :dialogs :cue-chain-editor])
         {timeline-open? :open? :keys [show-id]} (get-in state [:ui :dialogs :timeline-cue-editor])]
     (cond-> #{}
-      (and open? (some? col) (some? row)) (conj [col row])
+      (and open? (uuid? cue)) (conj (grid/cue-key cue))
       (and timeline-open? (some? show-id)) (conj (shows/play-key show-id)))))
 
 (defn- render
@@ -89,7 +90,7 @@
           render-ns (- (System/nanoTime) t0)]
       (record-render! cues render-ns (:global-effects render-ctx))
       {:cues cues
-       :automation (show-automation cues)
+       :automation (show-automation state cues)
        :projector-ctx (assoc (cue-timing/get-cue-timing-context (:cue-timing (first runs)) bpm)
                              :input-values (:input-values render-ctx))
        :render-us (/ render-ns 1000.0)})))

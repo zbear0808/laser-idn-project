@@ -26,7 +26,16 @@
      :max-hold-secs 60}},
    :input {:trigger-map {}, :macro-map {}}},
   :timing {:bpm 120.0},
-  :grid {:size [8 4], :column-targets {}}},
+  :grid
+  {:size [8 4],
+   :column-targets {},
+   :cues
+   {[0 0] #uuid "63756500-0000-0000-0000-000000000000",
+    [1 0] #uuid "63756500-0000-0000-0000-0000000003e8",
+    [2 0] #uuid "63756500-0000-0000-0000-0000000007d0",
+    [3 0] #uuid "63756500-0000-0000-0000-000000000bb8",
+    [4 0] #uuid "63756500-0000-0000-0000-000000000fa0",
+    [5 0] #uuid "63756500-0000-0000-0000-000000001388"}}},
  "hardware.edn"
  {:projectors
   {:p1
@@ -81,7 +90,7 @@
  "content.edn"
  {:chains
   {:cue-chains
-   {[0 0]
+   {#uuid "63756500-0000-0000-0000-000000000000"
     {:name "Item beats the cue",
      :items
      [{:id "z00a",
@@ -98,7 +107,7 @@
        :params {:num-points 8},
        :effects []}],
      :target :graphics},
-    [1 0]
+    #uuid "63756500-0000-0000-0000-0000000003e8"
     {:name "Group and its children",
      :items
      [{:id "z10g",
@@ -133,7 +142,7 @@
        :enabled? true,
        :params {:num-points 5},
        :effects []}]},
-    [2 0]
+    #uuid "63756500-0000-0000-0000-0000000007d0"
     {:name "Nested groups",
      :items
      [{:id "z20g",
@@ -166,7 +175,7 @@
            {:angle
             {:type :sine, :min 0.0, :max 90.0, :period 4.0}}}]}]}],
      :target :auto/left},
-    [3 0]
+    #uuid "63756500-0000-0000-0000-000000000bb8"
     {:name "A disabled item",
      :items
      [{:id "z30a",
@@ -183,7 +192,7 @@
        :params {:num-points 6},
        :effects []}],
      :target :auto/center},
-    [4 0]
+    #uuid "63756500-0000-0000-0000-000000000fa0"
     {:name "Manual Left and a laser",
      :items
      [{:id "z40a",
@@ -207,7 +216,7 @@
        :params {:num-points 6},
        :effects [],
        :target :auto/right}]},
-    [5 0]
+    #uuid "63756500-0000-0000-0000-000000001388"
     {:name "Group effects across zones",
      :items
      [{:id "z50g",

@@ -17,11 +17,12 @@
 
 (defn window-title
   "\"Step Grid — Cue A1 \"Beams\" · Zone pattern\": where the pattern is and its cue's
-   or cell's name; a show's pattern gives \"Step Grid — Show \"Intro\" · Zone pattern\"."
-  [{:keys [domain entity-key]} chain-name]
+   or cell's name, at slot [col row]; a show's pattern gives \"Step Grid — Show
+   \"Intro\" · Zone pattern\"."
+  [{:keys [domain entity-key]} slot chain-name]
   (if (shows/play-key? entity-key)
     (str "Step Grid — Show \"" (shows/title {:name chain-name}) "\" · Zone pattern")
-    (let [[col row] entity-key]
+    (let [[col row] slot]
       (str "Step Grid — " (if (= :effect-chains domain) "Effects " "Cue ") (u/cell-label col row)
            (when (seq chain-name) (str " \"" chain-name "\""))
            " · Zone pattern"))))
@@ -110,14 +111,15 @@
   [{:keys [fx/context]}]
   (let [{:keys [target editor-id]} (fx/sub-ctx context subs/dialog-data dialog-id)
         entity-key (:entity-key target)
-        [col row] entity-key
+        effects? (= :effect-chains (:domain target))
+        slot (if effects? entity-key (fx/sub-ctx context subs/key-slot entity-key))
+        [col row] slot
         chain-name (cond
-                     (= :effect-chains (:domain target)) (:name (fx/sub-ctx context subs/effect-cell-chain col row))
-                     (shows/play-key? entity-key) (fx/sub-val context get-in (conj (shows/cue-path entity-key) :name))
-                     :else (:name (fx/sub-ctx context subs/cue-cell-chain col row)))]
+                     effects? (:name (fx/sub-ctx context subs/effect-cell-chain col row))
+                     :else (when-let [p (shows/cue-path entity-key)] (fx/sub-val context get-in (conj p :name))))]
     {:fx/type common/dialog-stage
      :dialog-id dialog-id
-     :title (window-title target chain-name)
+     :title (window-title target slot chain-name)
      :min-width 720
      :min-height 460
      :on-close-request (close-request editor-id)

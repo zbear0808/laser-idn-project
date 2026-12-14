@@ -1,5 +1,5 @@
 (ns laser-show.backend.multi-engine-test
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.effects :as effects]
@@ -342,7 +342,7 @@
 (deftest engine-frame-equals-direct-render-test
   (testing "one cue"
     (state/swap-state! #(-> %
-                            (assoc-in [:chains :cue-chains [0 0]] {:items [(preset :circle spin)]})
+                            (tg/with-cue [0 0] {:items [(preset :circle spin)]})
                             (assoc-in [:projectors :p] {})))
     (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})
     (let [[engine direct] (tick-and-compare :p)]
@@ -350,7 +350,7 @@
       (is (= direct engine))))
   (testing "two cues on two zones"
     (state/swap-state! #(-> %
-                            (assoc-in [:chains :cue-chains [1 0]] {:target :left
+                            (tg/with-cue [1 0] {:target :left
                                                                     :items [(preset :square spin)]})
                             (assoc-in [:projectors :p] {:zone-groups [:left]})))
     (events/event-handler {:event/type :grid/trigger-cell :col 1 :row 0})
@@ -382,8 +382,7 @@
 (deftest one-laser-draws-left-and-right-halves-test
   (testing "spec §6.2 b through the clock: one laser, a circle to Left and a wave to Right, each in its half"
     (state/swap-state! #(-> %
-                            (assoc-in [:chains :cue-chains [0 0]]
-                                      {:items [(assoc (preset :circle) :target :auto/left)
+                            (tg/with-cue [0 0] {:items [(assoc (preset :circle) :target :auto/left)
                                                (assoc (preset :wave) :target :auto/right)]})
                             (assoc :projectors {:p {:host "10.0.0.5" :enabled? true :zone-groups []}})))
     (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})
@@ -871,7 +870,7 @@
 
 (deftest calibration-edit-waits-for-the-next-tick-test
   (state/swap-state! #(-> %
-                          (assoc-in [:chains :cue-chains [0 0]] {:items [(preset :circle)]})
+                          (tg/with-cue [0 0] {:items [(preset :circle)]})
                           (assoc-in [:projectors :p] (laser "10.0.0.5"))
                           (assoc-in [:chains :projector-effects :p :items] [(pin 1.0)])))
   (events/event-handler {:event/type :grid/trigger-cell :col 0 :row 0})

@@ -3,7 +3,7 @@
    tab's line about it and the read-only banner, and, after opening a show,
    the set-up question and the report. Each test has a temp folder of its
    own for its rig file, so none reaches the user's app folder."
-  (:require [clojure.java.io :as io]
+  (:require [laser-show.test-support.grid :as tg] [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.events.core :as events]
@@ -57,7 +57,7 @@
   (let [path (str (io/file *dir* name))
         show (cond-> (-> (domains/build-initial-state)
                          (assoc :projectors lasers)
-                         (assoc-in [:chains :cue-chains] cues))
+                         (tg/set-cues cues))
                groups (update :zone-groups merge groups)
                effects (assoc-in [:chains :effect-chains] effects))]
     (persistent/write-project! path (persistent/project-files show))
@@ -179,7 +179,7 @@
     (ui/click! robot "#rig-report-pin-to-projector-10-0-0-9-1")
     (ui/click! robot "#rig-report-pin-projector-10-0-0-9-1-to-projector-10-0-0-5-1")
     (ui/wait-for! #(= [:auto.laser/projector-10-0-0-5-1 :auto.laser/projector-10-0-0-5-1]
-                      (mapv (fn [cell] (get-in (state/get-raw-state) [:chains :cue-chains cell :target])) [[0 0] [1 0]])))
+                      (mapv (fn [cell] (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) cell :target))) [[0 0] [1 0]])))
     (ui/wait-for! #(nil? (ui/query "#rig-report-pin-projector-10-0-0-9-1")))
     (is (true? (get-in (state/get-raw-state) [:project :dirty?])) "a show edit: unsaved")
     (is (= "Re-pin References" (get-in (state/get-raw-state) [:history :undo-stack 0 :description])))))

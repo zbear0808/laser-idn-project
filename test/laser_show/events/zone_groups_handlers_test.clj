@@ -2,6 +2,7 @@
   "Zone group CRUD operations, selection, and the editor dialog. Zone
    groups reference projectors."
   (:require
+   [laser-show.test-support.grid :as tg]
    [clojure.test :refer [deftest is testing]] 
    [laser-show.state.history :as history]
    [laser-show.events.handlers.zone-groups :as zone-groups]
@@ -185,10 +186,10 @@
   (-> base-state
       (assoc-in [:zone-groups :group-balcony] {:id :group-balcony :name "Balcony" :description "" :color "#FF0000"})
       (assoc-in [:projectors test-projector-id :zone-groups] [:all :group-balcony])
-      (assoc-in [:chains :cue-chains [0 0]] {:name "Intro"
+      (tg/with-cue [0 0] {:name "Intro"
                                              :items [{:id "p" :type :preset :preset-id :circle
                                                       :target :group-balcony}]})
-      (assoc-in [:chains :cue-chains [1 2]] {:name "Drop"
+      (tg/with-cue [1 2] {:name "Drop"
                                              :target :group-balcony
                                              :items []})
       (assoc-in [:config :preview :grid-cells] [{:target nil} {:target :group-balcony}])
@@ -232,8 +233,7 @@
       (is (= "Nothing uses it." (:message dialog)))
       (is (nil? (:choice dialog)))))
   (testing "more than six cues: the first six, then how many more"
-    (let [many (reduce (fn [s col] (assoc-in s [:chains :cue-chains [col 0]]
-                                             {:name (str "Cue " col) :target :graphics :items []}))
+    (let [many (reduce (fn [s col] (tg/with-cue s [col 0] {:name (str "Cue " col) :target :graphics :items []}))
                        balcony-state (range 8))
           details (get-in (zone-groups/handle {:event/type :zone-groups/request-remove :group-id :graphics :state many})
                           [:state :ui :dialogs :confirm :details])]
@@ -244,10 +244,10 @@
                                     :retarget-to :graphics :state balcony-state})
         state (:state result)]
     (is (nil? (get-in state [:zone-groups :group-balcony])))
-    (is (= :graphics (get-in state [:chains :cue-chains [0 0] :items 0 :target])))
-    (is (= :graphics (get-in state [:chains :cue-chains [1 2] :target])))
+    (is (= :graphics (get-in state (tg/cue-path state [0 0] :items 0 :target))))
+    (is (= :graphics (get-in state (tg/cue-path state [1 2] :target))))
     (is (= {:target :graphics} (get-in state [:config :preview :grid-cells 1])))
-    (is (= #{} (refs/cues-using (get-in state [:chains :cue-chains]) :group-balcony)))
+    (is (= #{} (refs/cues-using (get-in state [:chains :cue-chains]) (get-in state [:grid :cues]) :group-balcony)))
     (is (nil? (get-in state [:zone-group-ui :selected-group])))
     (is (= "Deleted Balcony · references in 2 cues now name Graphics" (get-in state [:ui :notice :text])))
     (is (= "Deleted Balcony · references in 2 cues now name All"
@@ -259,25 +259,25 @@
   (doseq [[target text] [[:auto/left "Left"] [:auto/even "Even"] [:auto.laser/proj-1 "Test Projector"]]]
     (let [state (:state (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
                                              :retarget-to target :state balcony-state}))]
-      (is (= target (get-in state [:chains :cue-chains [0 0] :items 0 :target])) (str target))
-      (is (= target (get-in state [:chains :cue-chains [1 2] :target])))
+      (is (= target (get-in state (tg/cue-path state [0 0] :items 0 :target))) (str target))
+      (is (= target (get-in state (tg/cue-path state [1 2] :target))))
       (is (= (str "Deleted Balcony · references in 2 cues now name " text) (get-in state [:ui :notice :text]))
           "named as the pickers name it")))
   (testing "a laser that isn't there is no target: All"
     (is (= :all (get-in (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
                                              :retarget-to :auto.laser/gone :state balcony-state})
-                        [:state :chains :cue-chains [0 0] :items 0 :target])))))
+                        [:state :chains :cue-chains (tg/cid 0 0) :items 0 :target])))))
 
 (deftest remove-to-nothing-inherits-test
   (let [state (:state (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
                                            :retarget-to :inherit :state balcony-state}))]
-    (is (not (contains? (get-in state [:chains :cue-chains [0 0] :items 0]) :target)))
-    (is (not (contains? (get-in state [:chains :cue-chains [1 2]]) :target)))
+    (is (not (contains? (get-in state (tg/cue-path state [0 0] :items 0)) :target)))
+    (is (not (contains? (get-in state (tg/cue-path state [1 2])) :target)))
     (is (= "Deleted Balcony · references in 2 cues cleared: targets inherit, patterns drop it" (get-in state [:ui :notice :text]))))
   (testing "nil means Nothing too"
     (let [state (:state (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
                                              :retarget-to nil :state balcony-state}))]
-      (is (not (contains? (get-in state [:chains :cue-chains [0 0] :items 0]) :target))))))
+      (is (not (contains? (get-in state (tg/cue-path state [0 0] :items 0)) :target))))))
 
 (deftest effect-only-group-use-offers-and-applies-clear-test
   (let [nested {:id "zp" :effect-id :zone-pattern :enabled? true
@@ -324,7 +324,7 @@
     (is (= "A1 Intro · C2 Drop" (:details dialog)) "the details list the cues")
     (testing "a show alone asks where its references go"
       (let [only (-> state
-                     (assoc-in [:chains :cue-chains] {})
+                     (tg/set-cues {})
                      (assoc-in [:projectors test-projector-id :zone-groups] [:all]))
             dialog (get-in (zone-groups/handle {:event/type :zone-groups/request-remove :group-id :group-balcony :state only})
                            [:state :ui :dialogs :confirm])]
@@ -347,11 +347,11 @@
   (doseq [target [:no-such-group :group-balcony]]
     (let [state (:state (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
                                              :retarget-to target :state balcony-state}))]
-      (is (= :all (get-in state [:chains :cue-chains [0 0] :items 0 :target])) (str target))))
+      (is (= :all (get-in state (tg/cue-path state [0 0] :items 0 :target))) (str target))))
   (testing "no :retarget-to at all is All"
     (let [state (:state (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
                                              :state balcony-state}))]
-      (is (= :all (get-in state [:chains :cue-chains [0 0] :items 0 :target]))))))
+      (is (= :all (get-in state (tg/cue-path state [0 0] :items 0 :target)))))))
 
 (deftest remove-strips-membership-test
   (let [state (:state (zone-groups/handle {:event/type :zone-groups/remove :group-id :group-balcony
@@ -371,7 +371,7 @@
         confirmed (ui-handlers/handle {:event/type :ui/confirm :state asked})
         after (:state (events/handle-event-pipeline (assoc (:dispatch confirmed) :state (:state confirmed))))]
     (is (nil? (get-in after [:zone-groups :group-balcony])))
-    (is (= :all (get-in after [:chains :cue-chains [0 0] :items 0 :target])))
+    (is (= :all (get-in after (tg/cue-path after [0 0] :items 0 :target))))
     (is (= (inc (pipeline/undo-depth balcony-state)) (pipeline/undo-depth after)) "one undo step")))
 \n
 

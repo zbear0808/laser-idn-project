@@ -3,7 +3,7 @@
    (its Pattern chip, its pattern window) and from an effects cell's, to
    click, drag or type a pattern. What each row says, the notes and the
    guard for a state are laser-show.views.step-grid-desc-test's."
-  (:require [clojure.test :refer [deftest is testing use-fixtures]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.animation.show-time :as show-time]
             [laser-show.events.core :as events]
             [laser-show.routing.zone-patterns :as zone-patterns]
@@ -28,11 +28,11 @@
 (def ^:private C :auto/center)
 
 (def ^:private cue-target
-  {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id #uuid "00000000-0000-0000-0000-00000000a6a1"})
+  {:domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-instance-id #uuid "00000000-0000-0000-0000-00000000a6a1"})
 (def ^:private cell-target
   {:domain :effect-chains :entity-key [3 1] :effect-instance-id #uuid "00000000-0000-0000-0000-00000000a6b2"})
 
-(defn- cue-params [] (get-in (state/get-raw-state) [:chains :cue-chains [0 0] :zone-patterns 0 :params]))
+(defn- cue-params [] (get-in (state/get-raw-state) (tg/cue-path (state/get-raw-state) [0 0] :zone-patterns 0 :params)))
 (defn- cell-params [] (get-in (state/get-raw-state) [:chains :effect-chains [3 1] :items 0 :params]))
 (defn- steps [] (:steps (cue-params)))
 
@@ -42,9 +42,8 @@
   ([] (grid-on-a1! {}))
   ([extra]
    (events/write-state! #(-> %
-                             (assoc-in [:chains :cue-chains [0 0] :name] "Beams")
-                             (assoc-in [:chains :cue-chains [0 0] :zone-patterns]
-                                       [(-> (zone-patterns/preset-instance :steps :cue)
+                             (tg/assoc-cue-in [0 0] [:name] "Beams")
+                             (tg/assoc-cue-in [0 0] [:zone-patterns] [(-> (zone-patterns/preset-instance :steps :cue)
                                             (assoc :id (:effect-instance-id cue-target))
                                             (update :params merge extra))])))))
 
@@ -88,7 +87,7 @@
 (defn- cursor [] (get-in (state/get-raw-state) [:ui :dialogs :step-grid-editor :cursor]))
 
 (deftest opens-from-a-cue-pattern-test
-  (events/write-state! assoc-in [:chains :cue-chains [0 0] :name] "Beams")
+  (events/write-state! tg/assoc-cue-in [0 0] [:name] "Beams")
   (testing "the Pattern chip's Step grid… gives a cue with no pattern a new grid, and opens it"
     (events/dispatch! {:event/type :cue-chain/open-editor :col 0 :row 0})
     (ui/wait-for! #(some? (ui/query "#pattern-chip-cue")))
@@ -111,11 +110,11 @@
     (fire! "#step-grid-close")
     (ui/wait-for! #(not (ui/window-showing? cue-title))))
   (testing "the pattern window's Step grid… makes the pattern a grid of its own first 8 steps"
-    (events/write-state! assoc-in [:chains :cue-chains [0 0] :zone-patterns]
+    (events/write-state! tg/assoc-cue-in [0 0] [:zone-patterns]
                          [(-> (zone-patterns/preset-instance :alternate :cue)
                               (assoc :id #uuid "00000000-0000-0000-0000-00000000a6a2")
                               (assoc-in [:params :zones] [A B C :auto/odd]))])
-    (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
+    (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key (tg/ck 0 0)}})
     (ui/wait-for! #(some? (ui/query "#zone-pattern-step-grid")))
     (ui/click! (ui/robot) "#zone-pattern-step-grid")
     (ui/wait-for! #(ui/window-showing? cue-title))
@@ -519,7 +518,7 @@
   (is (= [] (playhead-columns)) "no playhead while the cue doesn't play")
   (events/dispatch! {:event/type :transport/play})
   (events/dispatch! {:event/type :grid/trigger-cell :col 0 :row 0})
-  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues [0 0]])))
+  (ui/wait-for! #(some? (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 0 0)])))
   (ui/wait-for! #(true? (get-in (state/get-raw-state) [:playback :playing?])))
   (fixtures/with-clock 1000000000
     (fn [at-ms]
@@ -545,7 +544,7 @@
 
 (deftest pattern-window-shows-a-small-grid-test
   (grid-on-a1! {:zones [A B C] :steps [[A] [] [B C] []]})
-  (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key [0 0]}})
+  (events/dispatch! {:event/type :ui/open-dialog :dialog-id :zone-pattern-editor :data {:cue-key (tg/ck 0 0)}})
   (ui/wait-for! #(some? (ui/query "#zone-pattern-mini-grid")))
   (testing "a small read-only grid in place of Zones, with Edit grid…"
     (is (nil? (ui/query "#zone-pattern-row-zones")) "the rows are the grid's")

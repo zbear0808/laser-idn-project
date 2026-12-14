@@ -6,6 +6,7 @@
    (:trigger/retire); New and Open forget every one."
   (:require [laser-show.backend.dark-latch :as dark-latch]
             [laser-show.common.util :as u]
+            [laser-show.state.grid :as grid]
             [laser-show.timeline.shows :as shows]
             [laser-show.triggers.bindings :as bindings]
             [laser-show.vibes.engine :as engine]))
@@ -16,9 +17,9 @@
     (let [press? (bindings/pressed? input-event)
           [col row] target]
       (case type
-        :trigger-cue {:event/type (if press? :grid/activate-cell :grid/release-cell)
-                      :col col
-                      :row row}
+        :trigger-cue (when (grid/cue-key? target)
+                       {:event/type (if press? :grid/activate-key :grid/release-key)
+                        :key target})
         :trigger-effect {:event/type :effects/toggle-cell
                          :col col
                          :row row
@@ -76,10 +77,9 @@
 
       (bindings/pressed? input-event)
       (case type
-        :trigger-cue (when (vector? target)
-                       {:event/type :grid/trigger-cell
-                        :col (first target)
-                        :row (second target)})
+        :trigger-cue (when (grid/cue-key? target)
+                       {:event/type :grid/trigger-key
+                        :key target})
         :trigger-effect (when (vector? target)
                           {:event/type :effects/toggle-cell
                            :col (first target)
@@ -116,7 +116,7 @@
         playing? #(contains? (get-in state [:playback :active-cues]) %)]
     (case type
       :vibe (or (= :blackout role) (engine/holds? state role :input))
-      :trigger-cue (and momentary? (vector? target) (let [[col row] target] (playing? [col row])))
+      :trigger-cue (and momentary? (grid/cue-key? target) (playing? target))
       :trigger-effect (and momentary? (vector? target)
                            (let [[col row] target] (true? (get-in state [:chains :effect-chains [col row] :active?]))))
       :toggle-show (and momentary? (some? (shows/key-show-id target)) (playing? target))

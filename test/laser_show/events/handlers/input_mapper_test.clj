@@ -4,7 +4,7 @@
    catches (K-15) but not the releases. A control learned for a fader writes
    its own key only: the render derives the fader from it
    (plans/2026-11-18-vibe-mode/05@f4139d43 §11)."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.events.core :as events]
             [laser-show.events.handlers.input-mapper :as input-mapper]
             [laser-show.events.helpers :as h]
@@ -260,10 +260,10 @@
   [f]
   (state/init-state! (-> (vibe-starter/state)
                          (assoc-in [:config :vibes :settings :hit-taps-tempo?] false)
-                         (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[3 0]])
+                         (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 3 0)])
                          (assoc-in [:config :input :trigger-map]
                                    {{:source :midi :channel 0 :note 36} {:type :vibe :role :hit}
-                                    {:source :midi :channel 0 :note 60} {:type :trigger-cue :target [0 0] :behavior :momentary}})))
+                                    {:source :midi :channel 0 :note 60} {:type :trigger-cue :target (tg/ck 0 0) :behavior :momentary}})))
   (store/clear-continuous-values!)
   (input-mapper/set-dispatch-fn! events/event-handler)
   (input-mapper/start-mapper!)
@@ -276,7 +276,7 @@
       (input-mapper/set-dispatch-fn! nil)
       (store/clear-continuous-values!))))
 
-(defn- a1-run [] (get-in (state/get-raw-state) [:playback :active-cues [0 0] :run]))
+(defn- a1-run [] (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 0 0) :run]))
 
 (defn- midi-activations []
   (into {} (filter (comp #{:midi} :source key)) (get-in (state/get-raw-state) [:trigger-runtime :activations])))

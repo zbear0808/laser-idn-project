@@ -6,9 +6,9 @@
   (:require [clojure.string :as str]
             [laser-show.animation.cue-timing :as cue-timing]
             [laser-show.animation.ilda :as ilda]
-            [laser-show.common.util :as u]
             [laser-show.events.helpers :as h]
             [laser-show.routing.rig :as rig]
+            [laser-show.state.grid :as grid]
             [laser-show.state.ilda-files :as ilda-files]
             [laser-show.timeline.shows :as shows]))
 
@@ -58,11 +58,11 @@
 
 (defn export-title
   "What the export of the cue at playback key k in state is called: a grid
-   cell's name (its cell-label, \"A1\", when it has none), or a show's."
+   cue's name (its slot's cell-label, \"A1\", when it has none), or a show's."
   [state k]
   (let [cue (shows/cue-at state k)]
-    (if (shows/grid-cell? k)
-      (u/cell-name (:name cue) (nth k 0) (nth k 1))
+    (if (grid/cue-key? k)
+      (or (not-empty (:name cue)) (grid/label state k))
       (str (:name cue)))))
 
 (def ^:private dialog-path [:ui :dialogs :ilda-export])

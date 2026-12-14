@@ -10,41 +10,48 @@
             [laser-show.animation.effects :as effects]
             [laser-show.events.handlers.chain.params :as params]
             [laser-show.events.helpers :as h]
-            [laser-show.state.domains :as domains]))
+            [laser-show.state.domains :as domains]
+            [laser-show.state.grid :as grid]))
 
 (defn- cue-chain-path
-  [col row]
-  [:chains :cue-chains [col row] :items])
+  [state col row]
+  (some-> (grid/key-at state :cues [col row]) (grid/path :items)))
+
+(defn- placed
+  [state col row]
+  (first (grid/ensure-at state :cues [col row])))
 
 (defn- cue-item-path
   [state col row item-id]
-  (let [items-path (cue-chain-path col row)
-        items (get-in state items-path)]
+  (let [items-path (cue-chain-path state col row)
+        items (some->> items-path (get-in state))]
     (when (and (some? item-id) (sequential? items))
       (some->> (chains/find-path-by-id (vec items) item-id) (into items-path)))))
 
 (defn- handle-cue-chain-open-editor
   [{:keys [col row state]}]
   (log/debug "Opening cue chain editor" {:col col :row row})
-  {:state (-> state
-              (update-in [:ui :dialogs :cue-chain-editor] merge
-                         {:open? true
-                          :col col
-                          :row row
-                          :active-preset-tab (get-in domains/ui-initial [:dialogs :cue-chain-editor :active-preset-tab])
-                          :selected-effect-id nil
-                          :item-effects-ui {}
-                          :editing-name? false}))
-   :dispatch {:event/type :list/auto-select-single-item
-              :component-id [:cue-chain col row]
-              :items-path [:chains :cue-chains [col row] :items]}})
+  (let [[state k] (grid/ensure-at state :cues [col row])]
+    {:state (update-in state [:ui :dialogs :cue-chain-editor] merge
+                       {:open? true
+                        :cue (grid/key-id k)
+                        :col col
+                        :row row
+                        :active-preset-tab (get-in domains/ui-initial [:dialogs :cue-chain-editor :active-preset-tab])
+                        :selected-effect-id nil
+                        :item-effects-ui {}
+                        :editing-name? false})
+     :dispatch {:event/type :list/auto-select-single-item
+                :component-id [:cue-chain col row]
+                :items-path (grid/path k :items)}}))
 
 (defn- handle-cue-chain-add-preset
   [{:keys [col row item-id params state]}]
   (let [new-preset (chains/ensure-item-fields (cue-chains/create-preset-instance item-id {:params params}))
-        new-preset-id (:id new-preset)]
+        new-preset-id (:id new-preset)
+        state (placed state col row)]
     {:state (-> state
-                (update-in (cue-chain-path col row) (fnil conj []) new-preset))
+                (update-in (cue-chain-path state col row) (fnil conj []) new-preset))
      :dispatch {:event/type :list/select-item
                 :component-id [:cue-chain col row]
                 :item-id new-preset-id
@@ -70,7 +77,7 @@
 
 (defn- preset-edit
   [{:keys [col row item-id state]} f]
-  (let [config (chain-paths/chain-config :cue-chains [col row])
+  (let [config (chain-paths/chain-config :cue-chains (grid/id-at state :cues [col row]))
         items (get-in state (:items-path config))
         path (when (and (some? item-id) (sequential? items))
                (chains/find-path-by-id (vec items) item-id))
@@ -116,14 +123,14 @@
 
 (defn- handle-cue-chain-set-target
   [{:keys [col row state] :as event}]
-  (if-let [cue (get-in state [:chains :cue-chains [col row]])]
-    {:state (assoc-in state [:chains :cue-chains [col row]] (with-target cue (h/chosen-target event)))}
+  (if-let [k (grid/key-at state :cues [col row])]
+    {:state (update-in state (grid/path k) with-target (h/chosen-target event))}
     {:state state}))
 
 (defn- handle-cue-chain-set-item-target
   [{:keys [col row item-id state] :as event}]
-  (let [items-path (cue-chain-path col row)
-        item-path (when (some? item-id)
+  (let [items-path (cue-chain-path state col row)
+        item-path (when (and items-path (some? item-id))
                     (chains/find-path-by-id (get-in state items-path) item-id))]
     (if item-path
       {:state (update-in state (into items-path item-path) with-target (h/chosen-target event))}
@@ -131,22 +138,21 @@
 
 (defn- handle-cue-chain-set-name
   [{:keys [col row name state]}]
-  (let [name-path [:chains :cue-chains [col row] :name]]
+  (let [state (placed state col row)]
     {:state (-> state
-                (assoc-in name-path (when (seq name) name))
+                (assoc-in (grid/path (grid/key-at state :cues [col row]) :name) (when (seq name) name))
                 (assoc-in [:ui :dialogs :cue-chain-editor :editing-name?] false))}))
 
 (defn- handle-cue-chain-set-trigger-mode
   [{:keys [col row fx/event state]}]
   (let [mode (or (:mode event) (:id event) :toggle)
-        mode-path [:chains :cue-chains [col row] :trigger-mode]]
+        state (placed state col row)]
     (log/debug "Setting per-cue trigger mode:" {:col col :row row :mode mode :fx-event event})
-    {:state (-> state
-                (assoc-in mode-path mode))}))
+    {:state (assoc-in state (grid/path (grid/key-at state :cues [col row]) :trigger-mode) mode)}))
 
 (defn handle
   "Handles a :cue-chain/* event; effect lists, params, curves and UI modes
-   are :chain/* events with {:domain :cue-chains :entity-key [col row]}."
+   are :chain/* events with {:domain :cue-chains :entity-key cue-id}."
   [{:keys [event/type] :as event}]
   (case type
     :cue-chain/open-editor (handle-cue-chain-open-editor event)

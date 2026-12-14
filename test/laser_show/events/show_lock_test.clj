@@ -4,7 +4,7 @@
    nothing but the notice; the performer's events go on as before. Every
    event runs through the real pipeline (events/handle-event-pipeline), as
    the agent runs it."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [clojure.walk :as cwalk]
             [laser-show.events.core :as events]
             [laser-show.events.handlers :as handlers]
@@ -48,13 +48,12 @@
   (update state :ui assoc :notice nil :show-lock-notice nil))
 
 (def ^:private b1-grid
-  {:domain :cue-zone-patterns :entity-key [1 0] :effect-instance-id #uuid "00000000-0000-0000-0000-0000000010b1"})
+  {:domain :cue-zone-patterns :entity-key (tg/ck 1 0) :effect-instance-id #uuid "00000000-0000-0000-0000-0000000010b1"})
 
 (defn- with-b1-grid
   [state]
   (-> state
-      (assoc-in [:chains :cue-chains [1 0] :zone-patterns]
-                [(assoc (zone-patterns/preset-instance :steps :cue) :id (:effect-instance-id b1-grid))])
+      (tg/assoc-cue-in [1 0] [:zone-patterns] [(assoc (zone-patterns/preset-instance :steps :cue) :id (:effect-instance-id b1-grid))])
       (run {:event/type :step-grid/open :target b1-grid})))
 
 (def ^:private a1-item
@@ -97,7 +96,7 @@
    {:event/type :timeline/set-track-target :show-id timeline-u :track-id :t1 :target :auto/left}
    {:event/type :timeline/set-clip-target :show-id timeline-u :item-id :c1 :target :graphics}
    {:event/type :timeline/set-cue-target :show-id timeline-u :target :auto/left}
-   {:event/type :zone-patterns/set-cue-pattern :cue-key [0 0] :style :chase}
+   {:event/type :zone-patterns/set-cue-pattern :cue-key (tg/ck 0 0) :style :chase}
    {:event/type :zone-patterns/new-cell :col 5 :row 2 :style :alternate}
    {:event/type :pattern-pads/set-pad-bar :pad :chase :bar? true}
    {:event/type :pattern-pads/clear-control :pad :chase}
@@ -121,8 +120,8 @@
                (assoc-in [:projectors :p1 :zone-groups] [:graphics])
                (assoc-in [:projectors :p1 :tags] #{:graphics})
                (assoc-in [:virtual-projectors :vp1] {:name "VP 1" :parent-projector-id :p2 :zone-groups []})
-               (assoc-in [:chains :cue-chains [7 3]] {:items [] :target :auto.laser/p9})
-               (assoc-in [:chains :cue-chains [0 0] :items 0 :id] a1-item)
+               (tg/with-cue [7 3] {:items [] :target :auto.laser/p9})
+               (tg/assoc-cue-in [0 0] [:items 0 :id] a1-item)
                (assoc-in [:config :input :trigger-map {:source :midi :channel 0 :note 51}] {:type :pattern-pad :target :chase})
                (with-b1-grid)
                (assoc-in [:chains :shows timeline-u] {:editor-type :timeline
@@ -179,7 +178,7 @@
       (let [effects (handle (lock s0) {:event/type :grid/paste-cell :col 5 :row 2
                                        :clipboard/system {:type :cue-chain :data {:items []} :copied-at 1}})]
         (is (= #{:state :dispatch-later} (set (keys effects))))
-        (is (nil? (get-in effects [:state :chains :cue-chains [5 2]])))))))
+        (is (nil? (get-in (:state effects) (tg/cue-path (:state effects) [5 2]))))))))
 
 (deftest locked-paste-back-for-a-replaced-show-says-nothing-test
   (let [s0 (-> (starter)
@@ -241,7 +240,7 @@
         (is (false? (get-in (back (lock dark)) [:vibe-runtime :blackout?])))
         (is (= (norm (lock (back dark))) (norm (back (lock dark)))))))
     (testing "a grid click starts its cue (its run id is random)"
-      (is (some? (get-in (run (lock s0) {:event/type :grid/trigger-cell :col 0 :row 0}) [:playback :active-cues [0 0]]))))
+      (is (some? (get-in (run (lock s0) {:event/type :grid/trigger-cell :col 0 :row 0}) [:playback :active-cues (tg/ck 0 0)]))))
     (testing "Stream, Play, and learning a key"
       (is (contains? (handle (lock s0) {:event/type :idn/start-multi-streaming}) :multi-engine/start))
       (is (true? (get-in (run (lock (run s0 {:event/type :transport/stop})) {:event/type :transport/play}) [:playback :playing?])))
@@ -268,7 +267,7 @@
       (is (= (assoc-in refused [:ui :show-lock-notice] nil) (assoc-in unlocked [:ui :show-lock?] true))
           "invariant 2: unlocking changes the flag and the notice, nothing else")
       (is (nil? (get-in unlocked [:ui :show-lock-notice])))
-      (is (nil? (get-in (run unlocked {:event/type :grid/clear-cell :col 0 :row 0}) [:chains :cue-chains [0 0]]))
+      (is (nil? (get-in (run unlocked {:event/type :grid/clear-cell :col 0 :row 0}) (tg/cue-path (run unlocked {:event/type :grid/clear-cell :col 0 :row 0}) [0 0])))
           "and the edit works again"))))
 
 (def ^:private grid-session #uuid "00000000-0000-0000-0000-0000000010d1")
@@ -284,7 +283,7 @@
 
 (deftest blocked-events-name-real-events-test
   (let [valid (assoc (grid-press-events)
-                     :cue-chain/set-item-target {:state (assoc-in (starter) [:chains :cue-chains [0 0] :items 0 :id] a1-item)
+                     :cue-chain/set-item-target {:state (tg/assoc-cue-in (starter) [0 0] [:items 0 :id] a1-item)
                                                  :col 0 :row 0 :item-id a1-item :target :auto/right})]
     (doseq [type show-lock/blocked-events]
       (let [event (get valid type {:state (starter) :file-path "x.zip"})
@@ -649,15 +648,15 @@
 (deftest locked-zone-pattern-edits-are-refused-test
   (let [pattern (assoc (zone-patterns/preset-instance :chase :cue) :id :p1)
         s0 (-> (starter)
-               (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [pattern])
+               (tg/assoc-cue-in [0 0] [:zone-patterns] [pattern])
                (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [(assoc (zone-patterns/preset-instance :swap :cell) :id :p2)]})
                (history/mark-clean))
-        refused [{:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0] :param-key :rate :value 2.0}
-                 {:event/type :chain/set-items :domain :cue-zone-patterns :entity-key [0 0] :items []}
+        refused [{:event/type :chain/update-param :domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-path [0] :param-key :rate :value 2.0}
+                 {:event/type :chain/set-items :domain :cue-zone-patterns :entity-key (tg/ck 0 0) :items []}
                  {:event/type :chain/update-param :domain :effect-chains :entity-key [4 2] :effect-path [0] :param-key :zones :value [:auto/left]}
-                 {:event/type :modulator/toggle :domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id :p1
+                 {:event/type :modulator/toggle :domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-instance-id :p1
                   :param-key :offset :param-spec {:min -64.0 :max 64.0} :fx/event true}
-                 {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0] :param-key :steps
+                 {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-path [0] :param-key :steps
                   :value [[:auto/left] []]}]]
     (doseq [event refused]
       (testing (pr-str (select-keys event [:event/type :domain :entity-key]))
@@ -696,14 +695,14 @@
   (let [rr {:id :rr :effect-id :reroute :enabled? true :params {:table {:auto/left :auto/right}}}
         s0 (-> (starter)
                (assoc-in [:chains :effect-chains [4 2]] {:active? false :items [rr]})
-               (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [rr])
+               (tg/assoc-cue-in [0 0] [:zone-patterns] [rr])
                (history/mark-clean))]
     (doseq [event [{:event/type :chain/update-param :domain :effect-chains :entity-key [4 2] :effect-path [0]
                     :param-key :table :value {:auto/left :auto/odd}}
-                   {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key [0 0] :effect-path [0]
+                   {:event/type :chain/update-param :domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-path [0]
                     :param-key :table :value {}}
-                   {:event/type :zone-patterns/add-cue-reroute :cue-key [1 0]}
-                   {:event/type :zone-patterns/remove-cue-reroute :cue-key [0 0]}
+                   {:event/type :zone-patterns/add-cue-reroute :cue-key (tg/ck 1 0)}
+                   {:event/type :zone-patterns/remove-cue-reroute :cue-key (tg/ck 0 0)}
                    {:event/type :zone-patterns/new-cell :col 5 :row 2 :style :reroute}]]
       (testing (pr-str (select-keys event [:event/type :domain :entity-key]))
         (is (not= (history/extract-document-state s0) (history/extract-document-state (run s0 event))) "unlocked, a real edit")
@@ -715,17 +714,16 @@
 
 (deftest locked-step-grid-opens-and-a-drag-lets-go-test
   (let [chase-id #uuid "00000000-0000-0000-0000-0000000010c1"
-        chase-target {:domain :cue-zone-patterns :entity-key [0 0] :effect-instance-id chase-id}
+        chase-target {:domain :cue-zone-patterns :entity-key (tg/ck 0 0) :effect-instance-id chase-id}
         grid-target b1-grid
         s0 (-> (starter)
-               (assoc-in [:chains :cue-chains [0 0] :zone-patterns] [(assoc (zone-patterns/preset-instance :chase :cue) :id chase-id)])
-               (assoc-in [:chains :cue-chains [1 0] :zone-patterns]
-                         [(assoc (zone-patterns/preset-instance :steps :cue) :id (:effect-instance-id grid-target))])
+               (tg/assoc-cue-in [0 0] [:zone-patterns] [(assoc (zone-patterns/preset-instance :chase :cue) :id chase-id)])
+               (tg/assoc-cue-in [1 0] [:zone-patterns] [(assoc (zone-patterns/preset-instance :steps :cue) :id (:effect-instance-id grid-target))])
                (history/mark-clean))]
     (testing "opening a pattern's grid while locked shows it and makes nothing: no grid, no notice"
       (let [s (run (lock s0) {:event/type :step-grid/open :target chase-target})]
         (is (true? (get-in s [:ui :dialogs :step-grid-editor :open?])))
-        (is (= :chase (get-in s [:chains :cue-chains [0 0] :zone-patterns 0 :params :style])))
+        (is (= :chase (get-in s (tg/cue-path s [0 0] :zone-patterns 0 :params :style))))
         (is (= (history/extract-document-state s0) (history/extract-document-state s)))
         (is (nil? (get-in s [:ui :show-lock-notice])))))
     (testing "the cursor and Copy go through"
@@ -848,21 +846,21 @@
     (testing "a cue item's effect's edit goes through, as before: a cue's items aren't patterns"
       (let [p #uuid "0000000a-0000-0000-0000-0000000000e3"
             s1 (-> (starter)
-                   (assoc-in [:chains :cue-chains [0 0] :items 0 :id] p)
-                   (assoc-in [:chains :cue-chains [0 0] :items 0 :effects] [point])
+                   (tg/assoc-cue-in [0 0] [:items 0 :id] p)
+                   (tg/assoc-cue-in [0 0] [:items 0 :effects] [point])
                    (history/mark-clean))
-            event {:event/type :chain/update-param :domain :cue-chains :entity-key [0 0] :effect-path [0 :effects 0]
+            event {:event/type :chain/update-param :domain :cue-chains :entity-key (tg/cid 0 0) :effect-path [0 :effects 0]
                    :effect-instance-id point-id :owner-id p :param-key :amount :value 0.5}
             s (run (lock s1) event)]
         (is (nil? (get-in s [:ui :show-lock-notice])))
-        (is (= 0.5 (get-in s [:chains :cue-chains [0 0] :items 0 :effects 0 :params :amount])))))))
+        (is (= 0.5 (get-in s (tg/cue-path s [0 0] :items 0 :effects 0 :params :amount))))))))
 
 (deftest locked-preset-edits-go-through-test
   (let [circle-id #uuid "0000000a-0000-0000-0000-0000000000d1"
         s0 (-> (starter)
-               (assoc-in [:chains :cue-chains [0 0] :items 0 :id] circle-id)
+               (tg/assoc-cue-in [0 0] [:items 0 :id] circle-id)
                (history/mark-clean))
-        circle #(select-keys (get-in % [:chains :cue-chains [0 0] :items 0 :params]) [:radius :red :green :blue])
+        circle #(select-keys (get-in % (tg/cue-path % [0 0] :items 0 :params)) [:radius :red :green :blue])
         item {:col 0 :row 0 :item-id circle-id}]
     (doseq [event [(assoc item :event/type :cue-chain/update-preset-param :param-key :radius :fx/event 0.3)
                    (assoc item :event/type :cue-chain/update-preset-param-from-text :param-key :radius

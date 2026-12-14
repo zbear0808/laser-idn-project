@@ -4,7 +4,7 @@
    over 500, in a JVM of its own with escape analysis off, against
    scorecard.edn. A metric fails above its baseline × 1.15 and below × 0.85.
    Run it alone: clj -M:<platform>:test scorecard"
-  (:require [clojure.edn :as edn]
+  (:require [laser-show.test-support.grid :as tg] [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -113,7 +113,7 @@
 (defn- tick
   []
   (state/init-state! (-> (domains/build-initial-state)
-                         (assoc-in [:chains :cue-chains] (into {} (for [col (range 4)] [[col 0] (cue col)])))
+                         (tg/set-cues (into {} (for [col (range 4)] [[col 0] (cue col)])))
                          (assoc-in [:chains :effect-chains] {[0 3] {:name "FX set" :active? true :items four-effects}})
                          (assoc-in [:timing :bpm] 120.0)))
   (show-time/reset-runtime!)
@@ -264,7 +264,7 @@
         k [:show plain-show-id]
         hit-run (java.util.UUID. 6 1)
         session {:id (java.util.UUID. 6 2) :show-id plain-show-id :key k :run (java.util.UUID. 6 3) :mode :replace
-                 :routes {:hit #{track} :fader-1 #{track}} :start {:t 0 :mode :playing} :live {hit-run [0 0]}
+                 :routes {:hit #{track} :fader-1 #{track}} :start {:t 0 :mode :playing} :live {hit-run (tg/ck 0 0)}
                  :open {} :open-press {} :next-pass 1 :seq0 1 :master-cell [0 3]}
         fader-key [:midi 0 1]
         report {:event/type :recording/pass-ended :session (:id session) :show-id plain-show-id :pass 1
@@ -272,14 +272,14 @@
                 :stamps (into {} (map (fn [i] [i (* 0.016 i)])) (range 1000))}]
     (state/init-state! (-> (domains/build-initial-state)
                            (assoc-in [:chains :shows plain-show-id] show)
-                           (assoc-in [:chains :cue-chains [0 0]] (cue 0))
+                           (tg/with-cue [0 0] (cue 0))
                            (assoc-in [:chains :effect-chains [0 3]] {:name "Master" :active? true :items []})
                            (assoc-in [:timing :bpm] 120.0)
                            (assoc-in [:config :input :macro-map] {fader-key :slider-1})
                            (assoc-in [:playback :active-cues] {k {:run (:run session) :timeline? true :start-beat 0.0}
-                                                               [0 0] {:run hit-run}})
+                                                               (tg/ck 0 0) {:run hit-run}})
                            (assoc-in [:playback :playing?] true)
-                           (assoc-in [:vibe-runtime :voices :hit] {:cell [0 0] :run hit-run :mode :decay})
+                           (assoc-in [:vibe-runtime :voices :hit] {:cell (tg/ck 0 0) :run hit-run :mode :decay})
                            (assoc-in [:recording :session] session)
                            (assoc-in [:recording :log] [])))
     (show-time/reset-runtime!)
@@ -387,7 +387,7 @@
 (defn- tick-ilda []
   (let [{:keys [file]} (scorecard-ghost)]
     (state/init-state! (-> (domains/build-initial-state)
-                           (assoc-in [:chains :cue-chains] {[0 0] {:items [{:id (java.util.UUID. 5 1) :type :preset :preset-id :ilda
+                           (tg/set-cues {[0 0] {:items [{:id (java.util.UUID. 5 1) :type :preset :preset-id :ilda
                                                                             :enabled? true :effects []
                                                                             :params {:file file :playback :loop :timing :fps :fps 30.0}}]}})
                            (assoc-in [:timing :bpm] 120.0)))

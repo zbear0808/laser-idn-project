@@ -6,6 +6,7 @@
   (:require [clojure.walk :as cwalk]
             [laser-show.common.util :as u]
             [laser-show.state.domains :as domains]
+            [laser-show.state.grid :as grid]
             [laser-show.state.rig-file :as rig-file]
             [laser-show.vibes.refs :as refs]))
 
@@ -50,15 +51,17 @@
 
 (defn extract-document-state
   "The document of state: each document-paths root's :document, whole or
-   the keys it lists (missing: nil). No runtime data."
+   the keys it lists (missing: nil), without the empty cells an editor made
+   (grid/prune-empty). No runtime data."
   [state]
-  (into {}
-        (map (fn [root]
-               (let [v (get state root)]
-                 [root (if-let [ks (document-keys root)]
-                         (into {} (map (fn [k] [k (get v k)])) ks)
-                         v)])))
-        document-roots))
+  (grid/prune-empty
+   (into {}
+         (map (fn [root]
+                (let [v (get state root)]
+                  [root (if-let [ks (document-keys root)]
+                          (into {} (map (fn [k] [k (get v k)])) ks)
+                          v)])))
+         document-roots)))
 
 (defn document-roots-identical?
   "True when no document root changed between the two states (cheap fast path)."
@@ -306,9 +309,9 @@
    restored-chains))
 
 (defn restore-document
-  "state with the undoable content of document-state restored over it, keeping
-   live state (BPM, effect cells' :active?, live item fields), config prefs,
-   this machine's settings and runtime. :dirty? is the pipeline's to derive."
+  "state with document-state's undoable content restored, keeping live state
+   (BPM, effect cells' :active?, live item fields, an editor's empty cells:
+   grid/keep-empty), prefs, this machine's settings and runtime."
   [state document-state]
   (let [{:keys [config grid projectors virtual-projectors zone-groups rig chains]} document-state
         restored-config (merge (:config state) (apply dissoc config prefs-config-keys))]
@@ -316,11 +319,13 @@
         (assoc :config restored-config)
         (assoc-in [:grid :size] (:size grid))
         (assoc-in [:grid :column-targets] (:column-targets grid))
+        (assoc-in [:grid :cues] (:cues grid))
         (assoc :projectors projectors)
         (assoc :virtual-projectors virtual-projectors)
         (assoc :zone-groups zone-groups)
         (assoc :rig rig)
-        (assoc :chains (graft-live-chains (:chains state) chains)))))
+        (assoc :chains (graft-live-chains (:chains state) chains))
+        (grid/keep-empty state))))
 
 (defn restore-snapshot
   "state with snapshot's document restored and the rig's group copy brought

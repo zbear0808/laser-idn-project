@@ -1,6 +1,6 @@
 (ns ^:os-specific laser-show.ui-test.menu-bar-test
   "Menu bar in the title bar."
-  (:require [clojure.java.io :as io]
+  (:require [laser-show.test-support.grid :as tg] [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [laser-show.app :as app]
             [laser-show.common.app-dirs :as app-dirs]
@@ -124,7 +124,7 @@
       (press-in-main-window! KeyCode/ESCAPE)
       (ui/wait-for! #(false? (playing?)))
       (is (true? (get-in (state/get-raw-state) [:vibe-runtime :blackout?])))
-      (is (some? (get-in (state/get-raw-state) [:playback :active-cues [0 0]])) "the cue is held")
+      (is (some? (get-in (state/get-raw-state) [:playback :active-cues (tg/ck 0 0)])) "the cue is held")
       (ui/wait-for! #(= ["Play" "BLACKOUT is on" "Retrigger"] (transport-items))))))
 
 (defn- view-item ^CheckMenuItem [text] (ui/menu-item "#view-menu" {:text text}))

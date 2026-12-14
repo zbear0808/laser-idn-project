@@ -1,7 +1,7 @@
 (ns laser-show.views.tabs.perform-test
   "The Perform tab's ● REC texts per recording state and count-in, and as descriptions
    the ZONE PATTERN row and the playing vibe's audience marks."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [laser-show.test-support.grid :as tg] [clojure.test :refer [deftest is testing]]
             [laser-show.routing.zone-patterns :as zone-patterns]
             [laser-show.test-support.desc :as desc]
             [laser-show.views.tabs.perform :as perform]))
@@ -42,8 +42,7 @@
     (testing "no zone pattern anywhere: no ZONE PATTERN row"
       (is (not (desc/visible? (perform-tab s0) "pattern-row"))))
     (testing "a cue's pattern: the row, under the meters, over the status line"
-      (let [tree (perform-tab (assoc-in s0 [:chains :cue-chains [0 0] :zone-patterns]
-                                    [(zone-patterns/preset-instance :alternate :cue)]))]
+      (let [tree (perform-tab (tg/assoc-cue-in s0 [0 0] [:zone-patterns] [(zone-patterns/preset-instance :alternate :cue)]))]
         (is (= 9 (count (desc/with-class (desc/by-id tree "pattern-row") "pattern-pad"))))
         (is (= ["vibe-meter-row" "pattern-row" "vibe-status"] (rows-in-order tree)))))
     (testing "a cell's, off, counts too"
@@ -53,8 +52,8 @@
 
 (deftest audience-badge-and-pad-mark-test
   (let [s0 (-> (desc/starter-state)
-               (assoc-in [:chains :cue-chains [0 1]] {:items [{:type :preset :preset-id :circle}] :target :crowd})
-               (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [[0 0] [0 1]]))
+               (tg/with-cue [0 1] {:items [{:type :preset :preset-id :circle}] :target :crowd})
+               (assoc-in [:config :vibes :library :vibe-1 :hit :cells] [(tg/ck 0 0) (tg/ck 0 1)]))
         allowed (desc/run s0 {:event/type :vibe/set-option :vibe :vibe-1 :key :allow-audience? :value true})]
     (testing "Shapes doesn't allow audience cells: its HIT pool's crowd cue never plays (V6)"
       (let [tree (perform-tab s0)]
