@@ -969,7 +969,9 @@
 
 (deftest new-and-open-give-a-full-master-test
   (let [file "test-output/faders-open.zip"
+        circle (get (starter/create-starter-cue-chains) [0 0])
         saved (fn [macro-map] (persistent/project-files (-> (persistent/default-show-state (domains/build-initial-state))
+                                                              (assoc-in [:chains :cue-chains [0 0]] circle)
                                                               (assoc-in [:config :input :macro-map] macro-map))))]
     (.mkdirs (io/file "test-output"))
     (try
@@ -981,10 +983,11 @@
                         (cc! 7 0.0)
                         (is (zero? (first (tick-faders)))))]
             (dark!)
-            (testing "File > New: the starter Master, full, though the store still holds the old fader at 0"
+            (testing "File > New: the default show's Master, full, though the store still holds the old fader at 0 (the starter's circle at [0 0], to measure it)"
               (events/event-handler {:event/type :file/new-project :force? true})
               (is (= {} (macro-map)))
               (is (zero? (store/get-continuous-value [:midi 0 7] nil)))
+              (state/swap-state! assoc-in [:chains :cue-chains [0 0]] circle)
               (trigger! 0 0)
               (is (= [true {}] ((juxt #(close? full (first %)) second) (tick-faders)))))
             (testing "File > Open of a project with no fader learned: full"
